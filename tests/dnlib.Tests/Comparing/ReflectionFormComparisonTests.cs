@@ -311,6 +311,24 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(InFile("Other.netmodule"), type));
 		}
 
+		// A generic instance with another number of generic arguments, and a method with another number of
+		// parameters, aren't the reflection type and method
+		[Fact]
+		public void OtherNumbersOfGenericArgumentsOrParametersAreNotEqual() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var list = new GenericInstSig(new ClassSig(CreateTypeRef(typeof(List<>))), types.Int32, types.Int32);
+			var uriRef = CreateTypeRef(typeof(Uri));
+			var method = typeof(Uri).GetMethod(nameof(Uri.IsBaseOf))!;
+			MemberRef IsBaseOf(params TypeSig[] parameters) =>
+				new MemberRefUser(module, nameof(Uri.IsBaseOf), MethodSig.CreateInstance(types.Boolean, parameters), uriRef);
+
+			Assert.False(comparer.Equals(list, typeof(List<int>)));
+			Assert.True(comparer.Equals(IsBaseOf(new ClassSig(uriRef)), method));
+			Assert.False(comparer.Equals(IsBaseOf(new ClassSig(uriRef), types.Int32), method));
+			Assert.False(comparer.Equals(IsBaseOf(), method));
+		}
+
 #if NET
 		public unsafe class FunctionPointers {
 			public delegate*<void>* PointerToAFunctionPointer;

@@ -741,5 +741,40 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(new SigComparer().Equals(Reference(method), Reference(other)));
 			Assert.False(comparer.Equals(Reference(new TypeSpecUser(type.ToTypeSig())), Reference(new ModuleRefUser(module, "A.dll"))));
 		}
+
+		// A type equals a signature of it with modifiers or pinned: they're skipped. Any other kind of signature (an
+		// array, ...) is never a type.
+		[Fact]
+		public void TypeEqualsItsSignatureWithModifiersAndPinned() {
+			var module = CreateModule("A");
+			var type = AddType(module, "Ns", "Type");
+			var typeRef = CreateTypeRef(CreateModule("B"), "Ns", "Type", "A");
+			var exported = new ExportedTypeUser(CreateModule("B"), 0, "Ns", "Type", TypeAttributes.Public, new AssemblyRefUser("A", new Version(1, 0, 0, 0)));
+			var modifier = CreateTypeRef(module, "System.Runtime.CompilerServices", "IsConst", "mscorlib");
+			var modified = new CModOptSig(modifier, new PinnedSig(new ClassSig(type)));
+			var array = new SZArraySig(new ClassSig(type));
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals(type, modified));
+			Assert.True(comparer.Equals(typeRef, modified));
+			Assert.True(comparer.Equals(modified, exported));
+			Assert.False(comparer.Equals(type, array));
+			Assert.False(comparer.Equals(typeRef, array));
+			Assert.False(comparer.Equals(array, exported));
+		}
+
+		// A nested type definition isn't a reference to a type that isn't nested
+		[Fact]
+		public void NestedTypeDefDoesNotEqualATypeRefThatIsNotNested() {
+			var module = CreateModule("A");
+			var outer = AddType(module, "Ns", "Outer");
+			var nested = new TypeDefUser("", "Nested", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			outer.NestedTypes.Add(nested);
+			var other = CreateModule("B");
+
+			Assert.False(new SigComparer().Equals(nested, CreateTypeRef(other, "", "Nested", "A")));
+			Assert.False(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(nested, CreateTypeRef(other, "", "Nested", "A")));
+			Assert.True(new SigComparer().Equals(nested, new TypeRefUser(other, "", "Nested", CreateTypeRef(other, "Ns", "Outer", "A"))));
+		}
 	}
 }
