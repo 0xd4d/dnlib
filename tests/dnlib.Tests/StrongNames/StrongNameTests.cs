@@ -65,6 +65,24 @@ namespace dnlib.Tests.StrongNames {
 			}
 		}
 
+		// The native writer signs the file too
+		[Fact]
+		public void NativeWriteOfASignedAssemblyHasAValidSignature() {
+			var key = new StrongNameKey(keyPair);
+			byte[] signed;
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				options.InitializeStrongNameSigning(module, key);
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+				signed = stream.ToArray();
+			}
+
+			Assert.True(StrongNameVerifier.IsValid(signed));
+			using (var module = ModuleDefMD.Load(signed))
+				Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
+		}
+
 		// Makes sure the verifier isn't the reason the tests above pass
 		[Fact]
 		public void ChangedFileHasAnInvalidSignature() {

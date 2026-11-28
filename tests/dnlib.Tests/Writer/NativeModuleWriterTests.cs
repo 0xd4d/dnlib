@@ -121,6 +121,56 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The characteristics of a 64-bit EXE: not a 32-bit machine and not a DLL
+		[Fact]
+		public void CharacteristicsOfA64BitExeAreCalculated() {
+			var compiled = CSharpCompiler.Compile("public static class Program { public static void Main() { } }",
+				new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication, Platform = Microsoft.CodeAnalysis.Platform.X64 });
+			using (var module = ModuleDefMD.Load(compiled.Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				options.PEHeadersOptions.Characteristics = null;
+				// The module's characteristics say the opposite
+				module.Characteristics |= dnlib.PE.Characteristics.Bit32Machine | dnlib.PE.Characteristics.Dll;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var characteristics = peReader.PEHeaders.CoffHeader.Characteristics;
+					Assert.Equal(System.Reflection.PortableExecutable.Characteristics.ExecutableImage, characteristics & (System.Reflection.PortableExecutable.Characteristics.ExecutableImage | System.Reflection.PortableExecutable.Characteristics.Dll | System.Reflection.PortableExecutable.Characteristics.Bit32Machine));
+					Assert.Equal(PEMagic.PE32Plus, peReader.PEHeaders.PEHeader!.Magic);
+				}
+			}
+		}
+
+		// The values of the optional header that are null in the options are the values of the original file
+		[Fact]
+		public void NullHeaderOptionsKeepTheValuesOfTheFile() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var peOptions = options.PEHeadersOptions;
+				peOptions.MajorLinkerVersion = null;
+				peOptions.MinorLinkerVersion = null;
+				peOptions.MajorOperatingSystemVersion = null;
+				peOptions.MajorImageVersion = null;
+				peOptions.Subsystem = null;
+				peOptions.DllCharacteristics = null;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var original = new PEReader(ImmutableArray.Create(Image)))
+				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var a = original.PEHeaders.PEHeader!;
+					var b = written.PEHeaders.PEHeader!;
+					Assert.Equal(a.MajorLinkerVersion, b.MajorLinkerVersion);
+					Assert.Equal(a.MinorLinkerVersion, b.MinorLinkerVersion);
+					Assert.Equal(a.MajorOperatingSystemVersion, b.MajorOperatingSystemVersion);
+					Assert.Equal(a.MajorImageVersion, b.MajorImageVersion);
+					Assert.Equal(a.Subsystem, b.Subsystem);
+					Assert.Equal(a.DllCharacteristics, b.DllCharacteristics);
+				}
+			}
+		}
+
 		// The sections of the original file and the writer's parts, while the module is written. They don't exist
 		// before Write().
 		[Fact]
