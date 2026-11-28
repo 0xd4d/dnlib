@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
@@ -88,7 +87,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("scope that ends before it starts", "PDB scope's end instruction is before its start instruction")]
 		[InlineData("scope that isn't in its parent", "PDB scope isn't inside its parent scope")]
 		[InlineData("scope with an instruction of another method", "Instruction was removed from the body but is referenced from PdbScope")]
-		[InlineData("1001 nested scopes", "Too many PdbScopes")]
+		[InlineData("257 nested scopes", "Too many PdbScopes")]
 		[InlineData("null local", "PDB local is null")]
 		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
 		[InlineData("local that isn't in the body", "isn't a local of the method body")]
@@ -195,13 +194,8 @@ namespace dnlib.Tests.Pdb {
 				case "scope with an instruction of another method":
 					root.Scopes.Add(new PdbScope { Start = instructions[1], End = otherMethod.Body!.Instructions[0] });
 					break;
-				case "1001 nested scopes":
-					var outer = root;
-					for (int i = 0; i < 1001; i++) {
-						var inner = new PdbScope { Start = instructions[0], End = null };
-						outer.Scopes.Add(inner);
-						outer = inner;
-					}
+				case "257 nested scopes":
+					AddNestedScopes(root, instructions[0], 256);
 					break;
 				case "null local":
 					root.Variables.Add(null!);
@@ -292,24 +286,52 @@ namespace dnlib.Tests.Pdb {
 					throw new InvalidOperationException();
 				}
 
-				if (what == "1001 nested scopes") {
-					// The native writer needs about 1.5 KB of stack for each level
-					CompiledAssembly? result = null;
-					var thread = new Thread(() => result = Write(module, logger), 16 * 1024 * 1024);
-					thread.Start();
-					thread.Join();
-					written = result!;
-				}
-				else
-					written = Write(module, logger);
+				written = Write(module, logger);
 			}
 
 			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
 			// The managed reader reads at most 100 nested scopes
-			var readerOptions = what == "1001 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
+			var readerOptions = what == "257 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
 			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false })) {
 				Assert.Equal(sumLines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
 				Assert.Equal(lambdaLines, GetLines(DebugInfoSource.GetMethod(module, "Lambda")));
+			}
+		}
+
+		// Adds scopes to a scope, each one in the one before it
+		static void AddNestedScopes(PdbScope scope, Instruction start, int count) {
+			for (int i = 0; i < count; i++) {
+				var inner = new PdbScope { Start = start, End = null };
+				scope.Scopes.Add(inner);
+				scope = inner;
+			}
+		}
+
+		// A method can have 256 levels of scopes (the root scope and 255 nested scopes). The native writer needs
+		// stack for each level.
+		// Fixed in this commit: the limit was 1000 levels, and about 680 levels crashed the process with a stack
+		// overflow in the native writer. 257 or more levels are an error now (see above).
+		[Fact]
+		public void MethodCanHave256LevelsOfScopes() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				AddNestedScopes(DebugInfoSource.GetRootScope(module, "Sum"), method.Body!.Instructions[0], 255);
+				written = Write(module, logger);
+			}
+
+			Assert.Empty(logger.Errors);
+			// The managed reader reads at most 100 nested scopes
+			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = PdbReaderOptions.MicrosoftComReader, TryToLoadPdbFromDisk = false })) {
+				var scope = DebugInfoSource.GetRootScope(module, "Sum");
+				int depth = 0;
+				while (scope.Scopes.Count != 0) {
+					scope = scope.Scopes[scope.Scopes.Count - 1];
+					depth++;
+				}
+				Assert.Equal(255, depth);
 			}
 		}
 
