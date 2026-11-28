@@ -127,6 +127,21 @@ public class WithoutSecurity {
 			return declSecurity;
 		}
 
+		// The XML text is the value of a PermissionSetAttribute's XML property of type string. A property of
+		// another type isn't the XML text, even if its value is a string.
+		// Fixed in this commit: the property's type wasn't checked (the value's type was checked twice).
+		[Fact]
+		public void AnXmlPropertyThatIsNotAStringIsNotTheXmlText() {
+			var module = new ModuleDefUser("Test.dll");
+			var attribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { attribute });
+			Assert.Equal(PermissionSetXml, declSecurity.GetNet1xXmlString());
+
+			attribute.NamedArguments[0].Type = module.CorLibTypes.Int32;
+
+			Assert.Null(declSecurity.GetNet1xXmlString());
+		}
+
 		[Fact]
 		public void PermissionSetXmlIsWrittenAsUtf16Text() {
 			byte[] written;

@@ -129,7 +129,7 @@ namespace dnlib.DotNet {
 			var na = sa.NamedArguments[0];
 			if (na is null || !na.IsProperty || na.Name != "XML")
 				return null;
-			if (na.ArgumentType.GetElementType() != ElementType.String)
+			if (na.Type.GetElementType() != ElementType.String)
 				return null;
 			var arg = na.Argument;
 			if (arg.Type.GetElementType() != ElementType.String)
