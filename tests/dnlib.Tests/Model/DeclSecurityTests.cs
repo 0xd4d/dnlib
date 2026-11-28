@@ -181,6 +181,18 @@ public class WithoutSecurity {
 			return new SecurityAttribute(types.GetTypeRef("System.Security.Permissions", "PrincipalPermissionAttribute"), arguments);
 		}
 
+		// The named arguments of a security attribute are fields or properties
+		[Fact]
+		public void NamedArgumentsOfASecurityAttributeAreFieldsOrProperties() {
+			var types = new ModuleDefUser("Test.dll").CorLibTypes;
+			var field = new CANamedArgument(true, types.Int32, "Field", new CAArgument(types.Int32, 1));
+			var property = new CANamedArgument(false, types.Int32, "Property", new CAArgument(types.Int32, 2));
+			var attribute = new SecurityAttribute(types.GetTypeRef("Ns", "MyPermissionAttribute"), new List<CANamedArgument> { field, property });
+
+			Assert.Equal(new[] { field }, attribute.Fields);
+			Assert.Equal(new[] { property }, attribute.Properties);
+		}
+
 		// .NET Framework reads the security attributes of a method when the method is called. Only .NET Framework
 		// does that: .NET ignores them, and Mono only checks them if it's asked to.
 		[Theory]

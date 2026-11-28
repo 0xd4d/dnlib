@@ -182,6 +182,23 @@ namespace dnlib.Tests.Model {
 			return eventDef;
 		}
 
+		// Any method of an event or a property that was read can be the first one that's used
+		[Fact]
+		public void AnyMethodOfAReadEventOrPropertyCanBeReadFirst() {
+			AddEvent("InvokeFirst");
+			AddEvent("RemoveFirst");
+			var property = AddProperty("SetterFirst");
+			property.GetMethod = AddMethod("get_SetterFirst");
+			property.SetMethod = AddMethod("set_SetterFirst");
+
+			using (var read = WriteAndRead()) {
+				var readType = GetType(read);
+				Assert.Equal("raise_InvokeFirst", readType.FindEvent("InvokeFirst")!.InvokeMethod!.Name);
+				Assert.Equal("remove_RemoveFirst", readType.FindEvent("RemoveFirst")!.RemoveMethod!.Name);
+				Assert.Equal("set_SetterFirst", readType.FindProperty("SetterFirst")!.SetMethod!.Name);
+			}
+		}
+
 		// The methods of an event or a property that was read are read when one of them is first used, also if
 		// it's first set: the others are still there
 		[Fact]

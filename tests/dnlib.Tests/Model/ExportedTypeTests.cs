@@ -134,5 +134,18 @@ namespace dnlib.Tests.Model {
 			Assert.Null(inMissingFile.ToTypeRef().ResolutionScope);
 			Assert.Same(facade, inItsOwnFile.ToTypeRef().ResolutionScope);
 		}
+
+		// The declaring type of a nested exported type that was read is the row of its Implementation column
+		[Fact]
+		public void DeclaringTypeOfAReadExportedTypeIsItsImplementation() {
+			var stream = new System.IO.MemoryStream();
+			facade.Write(stream);
+
+			using (var read = ModuleDefMD.Load(stream.ToArray())) {
+				var readNested = Assert.Single(read.ExportedTypes, a => a.TypeName == "Nested");
+				Assert.Equal("Ns.Type", readNested.DeclaringType!.FullName);
+				Assert.Same(readNested.DeclaringType, readNested.Implementation);
+			}
+		}
 	}
 }
