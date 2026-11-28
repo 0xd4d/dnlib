@@ -463,6 +463,34 @@ namespace dnlib.Tests.Emit {
 			Assert.ThrowsAny<Exception>(() => reader.Read());
 		}
 
+		public static int VarArgs(__arglist) => new ArgIterator(__arglist).GetRemainingCount();
+
+		// A call of a method with a variable number of arguments has the types of the extra arguments: the operand
+		// is a reference to the method with those types after the sentinel. The method isn't called, the runtime
+		// supports such calls only on Windows.
+		// Fixed in this commit: the operand was the method itself, without the types of the extra arguments, so the
+		// call didn't match the arguments on the stack.
+		[Fact]
+		public void CallOfAVarArgMethodHasTheTypesOfTheExtraArguments() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("CallVarArgs", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
+			var il = dynamicMethod.GetILGenerator();
+			il.Emit(ReflectionOpCodes.Ldc_I4_1);
+			il.Emit(ReflectionOpCodes.Ldstr, "text");
+			il.EmitCall(ReflectionOpCodes.Call, typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(VarArgs))!, new[] { typeof(int), typeof(string) });
+			il.Emit(ReflectionOpCodes.Ret);
+			var callVarArgs = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+
+			var call = Read(callVarArgs).Body!.Instructions.Single(a => a.OpCode.Code == Code.Call);
+
+			var method = Assert.IsAssignableFrom<MemberRef>(call.Operand);
+			Assert.Equal("VarArgs", method.Name);
+			Assert.Equal("dnlib.Tests.Emit.DynamicMethodBodyReaderTests", method.DeclaringType!.FullName);
+			Assert.Empty(method.MethodSig!.Params);
+			Assert.Equal(dnlib.DotNet.CallingConvention.VarArg, method.MethodSig!.CallingConvention & dnlib.DotNet.CallingConvention.Mask);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.ParamsAfterSentinel!.Select(a => a!.FullName));
+		}
+
 		// Exception handlers with a filter and a finally block, in the bytes of a method created with DynamicILInfo
 		//
 		//   IL_0000: nop           try {
