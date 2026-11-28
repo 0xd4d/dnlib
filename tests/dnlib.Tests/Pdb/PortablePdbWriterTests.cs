@@ -820,6 +820,7 @@ public enum CharEnum : ushort { }
 		}
 
 		[Theory]
+		[InlineData(ChecksumAlgorithm.SHA1, "SHA1", 20)]
 		[InlineData(ChecksumAlgorithm.SHA256, "SHA256", 32)]
 		[InlineData(ChecksumAlgorithm.SHA384, "SHA384", 48)]
 		[InlineData(ChecksumAlgorithm.SHA512, "SHA512", 64)]
@@ -840,6 +841,36 @@ public enum CharEnum : ushort { }
 			var options = new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = PdbReaderOptions.ValidatePdbChecksum, TryToLoadPdbFromDisk = false };
 			using (var module = ModuleDefMD.Load(written.Image, options))
 				Assert.NotNull(module.PdbState);
+		}
+
+		// The writer options of a module that was read from a file use the checksum algorithm of the file's PDB
+		// checksum entry. With an algorithm that dnlib doesn't know, SHA256 is used.
+		[Fact]
+		public void WriterOptionsUseTheChecksumAlgorithmOfTheFile() {
+			var written = ChangeAndWrite(module => { }, options => {
+				options.PdbOptions |= PdbWriterOptions.PdbChecksum;
+				options.PdbChecksumAlgorithm = ChecksumAlgorithm.SHA1;
+			});
+			using (var module = ModuleDefMD.Load(written.Image))
+				Assert.Equal(ChecksumAlgorithm.SHA1, new ModuleWriterOptions(module).PdbChecksumAlgorithm);
+
+			var image = (byte[])written.Image.Clone();
+			using (var peImage = new dnlib.PE.PEImage(written.Image)) {
+				var entry = Assert.Single(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.PdbChecksum);
+				// "SHA1" becomes "XHA1"
+				image[(int)peImage.ToFileOffset(entry.AddressOfRawData)] = (byte)'X';
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(ChecksumAlgorithm.SHA256, new ModuleWriterOptions(module).PdbChecksumAlgorithm);
+		}
+
+		// A checksum algorithm that isn't one of the enum's values can't be used
+		[Fact]
+		public void UnknownPdbChecksumAlgorithmIsRejected() {
+			Assert.Throws<ArgumentOutOfRangeException>(() => ChangeAndWrite(module => { }, options => {
+				options.PdbOptions |= PdbWriterOptions.PdbChecksum;
+				options.PdbChecksumAlgorithm = (ChecksumAlgorithm)0x1234;
+			}));
 		}
 
 		// The checksum is only checked if the reader is asked to

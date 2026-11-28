@@ -123,5 +123,78 @@ namespace dnlib.Tests.Pdb {
 				Assert.True(File.Exists(directory.GetPath("written.pdb")));
 			}
 		}
+
+		sealed class ErrorCollector : ILogger {
+			public readonly System.Collections.Generic.List<string> Errors = new System.Collections.Generic.List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// Without PdbFileName, the PDB file has the name of the module file. If the module is written to a stream
+		// that isn't a file, the module's name is used, and if it's not a file name either, there's no PDB file name.
+		[Theory]
+		[InlineData("")]
+		[InlineData("dir/")]
+		[InlineData("..")]
+		public void ThereIsNoDefaultPdbFileNameIfTheModuleHasNoFileName(string moduleName) {
+			using (var module = DebugInfoSource.Load()) {
+				module.Name = moduleName;
+				var options = CreateOptions(module);
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+				Assert.Contains("it's not possible to guess the default PDB file name", exception.Message);
+
+				// If the error is ignored, the PDB can't be written
+				var logger = new ErrorCollector();
+				options.Logger = logger;
+				exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+				Assert.Contains("Couldn't create a PDB stream", exception.Message);
+				Assert.Contains(logger.Errors, a => a.Contains("it's not possible to guess the default PDB file name"));
+			}
+		}
+
+		// A Windows PDB file is written with the COM writer of Windows: on other OSes it's an error and no PDB is
+		// written
+		[Fact]
+		public void AWindowsPdbCanNotBeWrittenOnOtherOSes() {
+			Assert.SkipWhen(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows), "A Windows PDB can be written on Windows");
+			using (var directory = new TempDirectory()) {
+				var module = new Writer.CreatedModule().Module;
+				module.CreatePdbState(dnlib.DotNet.Pdb.PdbFileKind.WindowsPDB);
+				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
+				options.PdbFileName = directory.GetPath("written.pdb");
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+				Assert.Contains("Could not create a PDB symbol writer", exception.Message);
+
+				// If the error is ignored, the module is written without a PDB
+				options.Logger = DummyLogger.NoThrowInstance;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				Assert.False(File.Exists(directory.GetPath("written.pdb")));
+				using (var peImage = new dnlib.PE.PEImage(stream.ToArray()))
+					Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+			}
+		}
+
+		// A PDB file kind that isn't one of the enum's values is an error, no PDB is written
+		[Fact]
+		public void UnknownPdbFileKindIsAnError() {
+			var module = new Writer.CreatedModule().Module;
+			module.CreatePdbState((dnlib.DotNet.Pdb.PdbFileKind)0x1234);
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+			Assert.Contains("Invalid PDB file kind", exception.Message);
+
+			options.Logger = DummyLogger.NoThrowInstance;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			using (var peImage = new dnlib.PE.PEImage(stream.ToArray()))
+				Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+		}
 	}
 }
