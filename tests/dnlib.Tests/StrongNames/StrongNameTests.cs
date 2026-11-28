@@ -83,6 +83,31 @@ namespace dnlib.Tests.StrongNames {
 				Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
 		}
 
+		// A file can be signed again with StrongNameSigner: it writes the signature at the offset of the strong name
+		// signature directory of the file
+		[Fact]
+		public void SignerWritesTheSignatureIntoAFile() {
+			var key = new StrongNameKey(keyPair);
+			var signed = WriteSigned(CSharpCompiler.Compile(Source).Image, key);
+			long offset;
+			int size;
+			using (var module = ModuleDefMD.Load(signed)) {
+				var directory = module.Metadata.ImageCor20Header.StrongNameSignature;
+				offset = (long)module.Metadata.PEImage.ToFileOffset(directory.VirtualAddress);
+				size = (int)directory.Size;
+			}
+			var unsigned = (byte[])signed.Clone();
+			Array.Clear(unsigned, (int)offset, size);
+			Assert.False(StrongNameVerifier.IsValid(unsigned));
+
+			var stream = new MemoryStream();
+			stream.Write(unsigned, 0, unsigned.Length);
+			var signature = new StrongNameSigner(stream).WriteSignature(key, offset);
+
+			Assert.Equal(size, signature.Length);
+			Assert.True(StrongNameVerifier.IsValid(stream.ToArray()));
+		}
+
 		// Makes sure the verifier isn't the reason the tests above pass
 		[Fact]
 		public void ChangedFileHasAnInvalidSignature() {
