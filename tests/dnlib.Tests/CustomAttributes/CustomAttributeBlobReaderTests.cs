@@ -149,5 +149,27 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal("Ns.Color", argument.Type!.FullName);
 			Assert.Equal(3, argument.Value);
 		}
+
+		// A blob that ends inside an argument, an array without an element type and a string whose length is
+		// truncated can't be read: the bytes are kept. A value type that's a TypeSpec is an enum that can't be
+		// found: its value is read as an int.
+		[Fact]
+		public void TruncatedOrInvalidArgumentsAreKeptAsTheBlob() {
+			var cases = new (byte[] Blob, MemberRefUser Ctor)[] {
+				// An int with only two bytes
+				(Blob(7, 0), Ctor(Types.Int32)),
+				// One element of no type
+				(Blob(1, 0, 0, 0, 0, 0), Ctor(new SZArraySig(null))),
+				// 0x80 is the first byte of a two-byte compressed length
+				(Blob(0x80), Ctor(Types.String)),
+			};
+
+			foreach (var (blob, ctor) in cases) {
+				var ca = Read(blob, ctor);
+				Assert.True(ca.IsRawBlob, ctor.FullName);
+				Assert.Equal(blob, ca.RawData);
+			}
+			Assert.Equal(1, Read(Blob(1, 0, 0, 0, 0, 0), Ctor(new ValueTypeSig(new TypeSpecUser(Types.Int32)))).ConstructorArguments[0].Value);
+		}
 	}
 }
