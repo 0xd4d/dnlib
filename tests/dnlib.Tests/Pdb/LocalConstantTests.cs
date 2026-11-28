@@ -353,5 +353,84 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(new byte[] { 1, 2 }, constants["Class"].Value);
 			}
 		}
+
+		// A native int constant is written as the primitive type of its value, like Roslyn does, so it's read
+		// with that type. Without a value it's the default value of IntPtr or UIntPtr.
+		[Fact]
+		public void NativeIntConstantsHaveTheTypeOfTheirValue() {
+			var constants = WriteAndRead(module => {
+				var types = module.CorLibTypes;
+				return new[] {
+					new Constant("Boolean", types.IntPtr, true),
+					new Constant("Char", types.IntPtr, 'c'),
+					new Constant("SByte", types.IntPtr, (sbyte)-1),
+					new Constant("Byte", types.UIntPtr, (byte)1),
+					new Constant("UInt16", types.UIntPtr, (ushort)2),
+					new Constant("Int64", types.IntPtr, -4L),
+					new Constant("UInt64", types.UIntPtr, 4UL),
+					new Constant("NoValue", types.IntPtr, null),
+					new Constant("UNoValue", types.UIntPtr, null),
+				};
+			}, out var writtenModule);
+
+			using (writtenModule) {
+				Assert.Equal(true, constants["Boolean"].Value);
+				Assert.Equal("System.Boolean", constants["Boolean"].Type!.FullName);
+				Assert.Equal('c', constants["Char"].Value);
+				Assert.Equal((sbyte)-1, constants["SByte"].Value);
+				Assert.Equal((byte)1, constants["Byte"].Value);
+				Assert.Equal((ushort)2, constants["UInt16"].Value);
+				Assert.Equal(-4L, constants["Int64"].Value);
+				Assert.Equal("System.Int64", constants["Int64"].Type!.FullName);
+				Assert.Equal(4UL, constants["UInt64"].Value);
+				Assert.Null(constants["NoValue"].Value);
+				Assert.Equal("System.IntPtr", constants["NoValue"].Type!.FullName);
+				Assert.Equal("System.UIntPtr", constants["UNoValue"].Type!.FullName);
+			}
+		}
+
+		// A TypedReference constant (only possible in IL) has no value
+		[Fact]
+		public void TypedReferenceConstant() {
+			var constants = WriteAndRead(module => new[] {
+				new Constant("TypedRef", module.CorLibTypes.TypedReference, null),
+			}, out var writtenModule);
+
+			using (writtenModule) {
+				Assert.Equal(ElementType.TypedByRef, constants["TypedRef"].Type!.ElementType);
+				Assert.Null(constants["TypedRef"].Value);
+			}
+		}
+
+		public static TheoryData<string, string> InvalidConstants => new TheoryData<string, string> {
+			{ "enum with a Single underlying type", "Invalid enum underlying type" },
+			{ "generic enum with a Single underlying type", "Invalid enum underlying type" },
+			{ "class with a string value", "Expected a null constant" },
+			{ "sentinel", "Unsupported element type in LocalConstant sig blob" },
+		};
+
+		// Constants that can't be written to a portable PDB. They're errors; if the logger ignores them, the
+		// rest of the PDB is still written.
+		[Theory, MemberData(nameof(InvalidConstants))]
+		public void ConstantThatCanNotBeWrittenIsAnError(string kind, string expectedMessage) {
+			using (var module = DebugInfoSource.Load()) {
+				var types = module.CorLibTypes;
+				var (type, value) = kind switch {
+					"enum with a Single underlying type" => (CreateEnum(module, "FloatEnum", types.Single), (object?)1.5f),
+					"generic enum with a Single underlying type" => (new GenericInstSig((ValueTypeSig)CreateEnum(module, "GenericFloatEnum", types.Single), types.Int32), 1.5f),
+					"class with a string value" => (CoreLibraryType(module, "Version", isValueType: false), "text"),
+					"sentinel" => ((TypeSig)new SentinelSig(), null),
+					_ => throw new ArgumentException(kind),
+				};
+				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Invalid", type, value));
+
+				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
+				Assert.Contains(expectedMessage, exception.Message);
+
+				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
+				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+					Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Variables, a => a.Name == "sum");
+			}
+		}
 	}
 }
