@@ -127,6 +127,7 @@ namespace dnlib.Tests.Model {
 				Assert.Null(module.Find(new TypeSpecUser(new ClassSig(otherModule.Find("Ns.Test", isReflectionName: true)))));
 				Assert.Null(module.Find(new TypeSpecUser(new SZArraySig(new ClassSig(type)))));
 				Assert.Null(module.Find(new TypeSpecUser()));
+				Assert.Null(module.Find(new TypeSpecUser(new ClassSig(new TypeSpecUser(new ClassSig(type))))));
 				Assert.Null(module.Find((ITypeDefOrRef?)null));
 				Assert.Null(module.Find((ITypeDefOrRef)new TypeRefUser(module, "Ns", "Missing", module)));
 			}
@@ -156,6 +157,25 @@ namespace dnlib.Tests.Model {
 			Assert.Same(context, assemblyResolver.DefaultModuleContext);
 			// Each call creates a new one
 			Assert.NotSame(context, ModuleDef.CreateModuleContext());
+		}
+
+		// The kind of Windows Runtime file and the two parts of its version string. A module without a version
+		// string isn't one.
+		[Theory]
+		[InlineData("WindowsRuntime 1.4;CLR v4.0.30319", WinMDStatus.Managed, "WindowsRuntime 1.4", "v4.0.30319")]
+		[InlineData("WindowsRuntime 1.4", WinMDStatus.Pure, "WindowsRuntime 1.4", null)]
+		[InlineData(null, WinMDStatus.None, null, null)]
+		public void WinMDStatusAndVersionsAreTheSameEveryTime(string? runtimeVersion, WinMDStatus expectedStatus, string? expectedWinMDVersion, string? expectedRuntimeVersion) {
+			var module = new ModuleDefUser("Test.winmd") { RuntimeVersion = runtimeVersion };
+
+			for (int i = 0; i < 2; i++) {
+				Assert.Equal(expectedStatus, module.WinMDStatus);
+				Assert.Equal(expectedStatus != WinMDStatus.None, module.IsWinMD);
+				Assert.Equal(expectedStatus == WinMDStatus.Managed, module.IsManagedWinMD);
+				Assert.Equal(expectedStatus == WinMDStatus.Pure, module.IsPureWinMD);
+				Assert.Equal(expectedWinMDVersion, module.WinMDVersion);
+				Assert.Equal(expectedRuntimeVersion, module.RuntimeVersionWinMD);
+			}
 		}
 	}
 }

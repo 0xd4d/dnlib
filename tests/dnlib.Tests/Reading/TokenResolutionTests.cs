@@ -244,5 +244,29 @@ namespace dnlib.Tests.Reading {
 				}
 			}
 		}
+
+		// The marshalling info of a field and the hash of a file are blobs too
+		[Fact]
+		public void ReadBlobReturnsTheMarshallingInfoAndTheHashOfAFile() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var field = created.AddField("Field", created.Module.CorLibTypes.Int32);
+			field.MarshalType = new MarshalType(NativeType.I4);
+			var hash = new byte[] { 1, 2, 3, 4 };
+			created.Module.Resources.Add(new LinkedResource("Linked", new FileDefUser("Linked.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, hash), ManifestResourceAttributes.Public));
+
+			using (var read = created.WriteAndRead()) {
+				Assert.Equal(new[] { (byte)NativeType.I4 }, read.ReadBlob(new MDToken(Table.FieldMarshal, 1).Raw));
+				Assert.Equal(hash, read.ReadBlob(new MDToken(Table.File, 1).Raw));
+				Assert.Null(read.ReadBlob(new MDToken(Table.FieldMarshal, 2).Raw));
+				Assert.Null(read.ReadBlob(new MDToken(Table.File, 2).Raw));
+			}
+		}
+
+		[Fact]
+		public void ReadCustomAttributeOfARowThatDoesNotExistIsNull() {
+			Assert.NotNull(module.ReadCustomAttribute(1));
+			Assert.Null(module.ReadCustomAttribute(0));
+			Assert.Null(module.ReadCustomAttribute(module.TablesStream.CustomAttributeTable.Rows + 1));
+		}
 	}
 }
