@@ -63,6 +63,19 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(Code.Ldc_I4, instructions[5].OpCode.Code);
 		}
 
+		// A short form that uses a local or a parameter that doesn't exist gets no operand
+		[Fact]
+		public void SimplifyMacrosOfAMissingLocalOrParameterHasNoOperand() {
+			var instructions = new List<Instruction> { OpCodes.Ldarg_3.ToInstruction(), OpCodes.Ldloc_2.ToInstruction() };
+
+			instructions.SimplifyMacros(new List<Local>(), null!);
+
+			Assert.Equal(Code.Ldarg, instructions[0].OpCode.Code);
+			Assert.Null(instructions[0].Operand);
+			Assert.Equal(Code.Ldloc, instructions[1].OpCode.Code);
+			Assert.Null(instructions[1].Operand);
+		}
+
 		[Fact]
 		public void OptimizeMacrosUsesTheShortestForm() {
 			var module = new ModuleDefUser("Test.dll");
