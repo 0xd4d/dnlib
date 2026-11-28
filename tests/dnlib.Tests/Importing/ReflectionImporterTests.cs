@@ -465,7 +465,7 @@ namespace dnlib.Tests.Importing {
 			}
 		}
 
-		// Reflection escapes the characters of type names that have a meaning in a type name ('A\,B'), and the
+		// .NET's reflection escapes the characters of type names that have a meaning in a type name ('A\,B'), and the
 		// full name of a nested type that has its own namespace is 'Ns.Type+InnerNs.Inner'. The importer uses the
 		// names of the metadata.
 		[Fact]
@@ -478,7 +478,8 @@ namespace dnlib.Tests.Importing {
 			using (var loaded = new LoadedAssembly(created.Write())) {
 				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A"));
 				var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
-				Assert.Equal("A\\,B", reflectionWithComma.Name);
+				// Mono doesn't escape the name
+				Assert.Equal(Type.GetType("Mono.Runtime") is null ? "A\\,B" : "A,B", reflectionWithComma.Name);
 
 				var importer = CreateImporter();
 				var importedWithComma = Assert.IsAssignableFrom<TypeRef>(importer.Import(reflectionWithComma));
@@ -486,11 +487,13 @@ namespace dnlib.Tests.Importing {
 
 				Assert.Equal("Ns", importedWithComma.Namespace);
 				Assert.Equal("A,B", importedWithComma.Name);
-				Assert.Equal("InnerNs", importedNested.Namespace);
-				Assert.Equal("Inner", importedNested.Name);
-				Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
 				Assert.True(new SigComparer().Equals(withComma, reflectionWithComma));
 				Assert.True(new SigComparer().Equals(importedWithComma, reflectionWithComma));
+				Assert.Equal("Inner", importedNested.Name);
+				Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
+				// Mono's full name of the nested type has no namespace
+				if (Type.GetType("Mono.Runtime") is null)
+					Assert.Equal("InnerNs", importedNested.Namespace);
 			}
 		}
 	}
