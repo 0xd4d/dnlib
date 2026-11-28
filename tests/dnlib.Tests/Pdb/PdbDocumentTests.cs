@@ -92,6 +92,22 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// If the document of the PDB file was removed and the user added an equal document (another instance),
+		// the method bodies that are read later use the user's document
+		[Fact]
+		public void RemovedDocumentIsReplacedByAnEqualDocumentThatWasAdded() {
+			using (var module = DebugInfoSource.Load()) {
+				var pdbState = module.PdbState!;
+				var document = pdbState.Documents.Single();
+				Assert.True(pdbState.Remove(document));
+				var copy = new PdbDocument(document.Url, document.Language, document.LanguageVendor, document.DocumentType, document.CheckSumAlgorithmId, document.CheckSum);
+				Assert.Same(copy, pdbState.Add(copy));
+
+				Assert.Same(copy, GetDocumentsOfSequencePoints(module).Single());
+				Assert.Same(copy, pdbState.Documents.Single());
+			}
+		}
+
 		// Fixed in 586b5d2b: only the names were compared, and the case of the letters was ignored. Two
 		// documents with other checksums or languages are two rows in the PDB file.
 		[Fact]
