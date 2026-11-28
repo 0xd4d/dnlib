@@ -183,5 +183,41 @@ namespace dnlib.Tests.Pdb {
 			Assert.Empty(document.CustomDebugInfos);
 			Assert.False(document.Equals("not a document"));
 		}
+
+		// A document that was changed after it was added is found by its new values. Another document with its
+		// old values is then a new document.
+		[Fact]
+		public void DocumentIsFoundByTheValuesItHasNow() {
+			var pdbState = new PdbState(new ModuleDefUser("Module"), PdbFileKind.PortablePDB);
+			var first = pdbState.Add(CreateDocument("a.cs"));
+			var second = pdbState.Add(CreateDocument("b.cs"));
+			first.Url = "c.cs";
+			// Now second has the values of first
+			second.Url = "c.cs";
+
+			var newA = pdbState.Add(CreateDocument("a.cs"));
+			Assert.NotSame(first, newA);
+			Assert.Equal("a.cs", newA.Url);
+			var newB = pdbState.Add(CreateDocument("b.cs"));
+			Assert.NotSame(second, newB);
+			Assert.Same(first, pdbState.GetExisting(CreateDocument("c.cs")));
+
+			Assert.True(pdbState.Remove(second));
+			Assert.True(pdbState.Remove(first));
+			Assert.Null(pdbState.GetExisting(CreateDocument("c.cs")));
+			Assert.Equal(new[] { "a.cs", "b.cs" }, pdbState.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
+		}
+
+		[Fact]
+		public void NullArgumentsThrow() {
+			var module = new ModuleDefUser("Module");
+			Assert.Throws<ArgumentNullException>(() => new PdbState(null!, PdbFileKind.PortablePDB));
+			Assert.Throws<ArgumentNullException>(() => new PdbState(null!, null!));
+			Assert.Throws<ArgumentNullException>(() => new PdbDocument((dnlib.DotNet.Pdb.Symbols.SymbolDocument)null!));
+			var pdbState = new PdbState(module, PdbFileKind.PortablePDB);
+			Assert.Throws<ArgumentNullException>(() => pdbState.Add(null!));
+			Assert.Throws<ArgumentNullException>(() => pdbState.GetExisting(null!));
+			Assert.Throws<ArgumentNullException>(() => pdbState.Remove(null!));
+		}
 	}
 }
