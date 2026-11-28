@@ -26,6 +26,10 @@ public static class Code {
 	public static object Method(decimal d, System.DateTime t, MyStruct s) {
 		return typeof(int);
 	}
+
+	public static object Generic<TStruct, TClass>() where TStruct : struct where TClass : class {
+		return typeof(TStruct).ToString() + typeof(TClass).ToString();
+	}
 }
 ";
 
@@ -33,7 +37,7 @@ public static class Code {
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "ConstantBlobs", PdbKind = PdbKind.Portable }));
 
 		// The element types of the blob
-		const byte I4 = 0x08, Ptr = 0x0F, ByRef = 0x10, ValueType = 0x11, CModOpt = 0x20;
+		const byte I4 = 0x08, Ptr = 0x0F, ByRef = 0x10, ValueType = 0x11, Class = 0x12, CModOpt = 0x20;
 
 		// Coded TypeDefOrRef tokens of types of the module: Decimal, DateTime, Int32 (TypeRefs), MyStruct (a TypeDef)
 		static readonly Lazy<Dictionary<string, int>> types = new Lazy<Dictionary<string, int>>(() => {
@@ -42,6 +46,13 @@ public static class Code {
 				var result = new Dictionary<string, int>();
 				foreach (var handle in metadata.TypeReferences)
 					result[metadata.GetString(metadata.GetTypeReference(handle).Name)] = (MetadataTokens.GetRowNumber(handle) << 2) | 1;
+				// The generic parameters of a method are TypeSpecs: MVAR and the index
+				for (int rid = 1; rid <= metadata.GetTableRowCount(TableIndex.TypeSpec); rid++) {
+					var handle = MetadataTokens.TypeSpecificationHandle(rid);
+					var sig = metadata.GetBlobBytes(metadata.GetTypeSpecification(handle).Signature);
+					if (sig.Length == 2 && sig[0] == 0x1E)
+						result["!!" + sig[1]] = (MetadataTokens.GetRowNumber(handle) << 2) | 2;
+				}
 				foreach (var handle in metadata.TypeDefinitions)
 					result[metadata.GetString(metadata.GetTypeDefinition(handle).Name)] = MetadataTokens.GetRowNumber(handle) << 2;
 				return result;
@@ -57,15 +68,22 @@ public static class Code {
 		// Writes a PDB with one scope in Code.Method that has the constants, and returns the constants that
 		// dnlib reads (name -> constant)
 		static Dictionary<string, PdbConstant> Read(params (string name, byte[] blob)[] constants) {
+			Dictionary<string, PdbConstant>? result = null;
+			Read("Method", (module, read) => result = read, constants);
+			return result!;
+		}
+
+		// check gets the constants while the module isn't disposed
+		static void Read(string methodName, Action<ModuleDefMD, Dictionary<string, PdbConstant>> check, params (string name, byte[] blob)[] constants) {
 			var pdb = RawPortablePdb.Write(compiled.Value, (builder, metadata) => {
-				builder.AddLocalScope(RawPortablePdb.GetMethod(metadata, "Method"), default, MetadataTokens.LocalVariableHandle(1), MetadataTokens.LocalConstantHandle(1), 0, 1);
+				builder.AddLocalScope(RawPortablePdb.GetMethod(metadata, methodName), default, MetadataTokens.LocalVariableHandle(1), MetadataTokens.LocalConstantHandle(1), 0, 1);
 				foreach (var (name, blob) in constants)
 					builder.AddLocalConstant(builder.GetOrAddString(name), builder.GetOrAddBlob(blob));
 			});
 
 			using (var module = RoundTrip.LoadWithPdb(compiled.Value.Image, pdb)) {
-				var scope = module.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!;
-				return scope.Constants.ToDictionary(a => a.Name!);
+				var scope = module.Find("Code", isReflectionName: true)!.FindMethod(methodName)!.Body!.PdbMethod!.Scope!;
+				check(module, scope.Constants.ToDictionary(a => a.Name!));
 			}
 		}
 
@@ -176,6 +194,37 @@ public static class Code {
 			else
 				Assert.False(constants.ContainsKey("Modified"));
 			AssertIsValid(constants);
+		}
+
+		// A constant whose type is a generic parameter of the method (only possible in IL, C# has no such
+		// constants) has no value. Its type is the method's generic parameter, so the writer knows if it's a
+		// value type.
+		// Fixed in this commit: the TypeSpec of the type was read without the method, and the type had no
+		// generic parameter. The writer then wrote a constant of a struct type parameter as a class.
+		[Fact]
+		public void ConstantsWhoseTypesAreGenericParametersOfTheMethod() {
+			Read("Generic", (module, constants) => {
+				var method = module.Find("Code", isReflectionName: true)!.FindMethod("Generic")!;
+				var structType = Assert.IsType<GenericMVar>(constants["Struct"].Type);
+				Assert.Same(method.GenericParameters[0], structType.GenericParam);
+				Assert.Null(constants["Struct"].Value);
+				var classType = Assert.IsType<GenericMVar>(constants["Class"].Type);
+				Assert.Same(method.GenericParameters[1], classType.GenericParam);
+				Assert.Null(constants["Class"].Value);
+
+				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
+				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+					var writtenConstants = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Generic")!.Body!.PdbMethod!.Scope!.Constants;
+					Assert.Equal(new[] { "Struct: TStruct", "Class: TClass" }, writtenConstants.Select(a => $"{a.Name}: {a.Type!.FullName}"));
+				}
+				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb!))) {
+					var reader = provider.GetMetadataReader();
+					// The first byte of the blobs: VALUETYPE and CLASS
+					Assert.Equal(new byte[] { ValueType, Class }, reader.LocalConstants.Select(a => reader.GetBlobBytes(reader.GetLocalConstant(a).Signature)[0]));
+				}
+			},
+				("Struct", Blob((b, t) => { b.WriteByte(ValueType); b.WriteCompressedInteger(t["!!0"]); })),
+				("Class", Blob((b, t) => { b.WriteByte(Class); b.WriteCompressedInteger(t["!!1"]); })));
 		}
 	}
 }
