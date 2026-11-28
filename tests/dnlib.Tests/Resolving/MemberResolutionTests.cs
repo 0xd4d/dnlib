@@ -321,5 +321,26 @@ public class WithStaticConstructor {
 
 			Assert.Same(lastIsNewSlot ? last : first, resolved);
 		}
+
+		// A reference without a class, or with a module reference but no module of its own, has no type to
+		// search
+		[Fact]
+		public void MemberRefWithoutAClassOrModuleDoesNotResolve() {
+			var resolver = new Resolver(new AssemblyResolver());
+			var noClass = new MemberRefUser(module, "OwnMethod", MethodSig.CreateInstance(CorLib.Void));
+			var noModule = new MemberRefUser(null, "Global", MethodSig.CreateStatic(CorLib.Void), new ModuleRefUser(null, "Other.dll"));
+
+			Assert.Null(resolver.Resolve(noClass));
+			Assert.Null(resolver.Resolve(noModule));
+		}
+
+		// The class of a member of a generic type instance is a TypeSpec. The member is searched in the generic type.
+		[Fact]
+		public void MemberRefOfAGenericInstanceResolvesToTheMemberOfTheGenericType() {
+			var instance = new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), CorLib.Int32));
+			var reference = new MemberRefUser(module, "Method", MethodSig.CreateInstance(CorLib.Void, new GenericVar(0)), instance);
+
+			Assert.Same(baseType.FindMethod("Method"), new Resolver(new AssemblyResolver()).Resolve(reference));
+		}
 	}
 }

@@ -86,5 +86,49 @@ namespace dnlib.Tests.Resolving {
 
 			Assert.Same(nested, nestedRef.Resolve());
 		}
+
+		// Resolves the assemblies that a test added
+		sealed class ListAssemblyResolver : IAssemblyResolver {
+			readonly AssemblyDef[] assemblies;
+			public ListAssemblyResolver(params AssemblyDef[] assemblies) => this.assemblies = assemblies;
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) =>
+				Array.Find(assemblies, a => a.Name == assembly?.Name);
+		}
+
+		// A TypeRef without a module can't be resolved if its scope is a module reference or if it has no scope:
+		// the module or the assembly that has the type is unknown
+		[Fact]
+		public void TypeRefWithoutAModuleDoesNotResolveIfItHasNoAssemblyScope() {
+			var resolver = new Resolver(new NullAssemblyResolver());
+
+			Assert.Null(resolver.Resolve(new TypeRefUser(null, "Ns", "InOtherModule", new ModuleRefUser(null, "other.netmodule")), null));
+			Assert.Null(resolver.Resolve(new TypeRefUser(null, "Ns", "InOtherModule"), null));
+		}
+
+		// Another module is only found through the assembly of the TypeRef's module
+		[Fact]
+		public void TypeRefToAnotherModuleDoesNotResolveIfItsModuleHasNoAssembly() {
+			var module = new ModuleDefUser("Asm.dll");
+			var typeRef = new TypeRefUser(module, "Ns", "InOtherModule", new ModuleRefUser(module, "other.netmodule"));
+
+			Assert.Null(new Resolver(new NullAssemblyResolver()).Resolve(typeRef, null));
+		}
+
+		// A module without an assembly can forward a type that it doesn't have to another assembly
+		[Fact]
+		public void TypeRefWithoutAScopeIsFoundThroughTheExportedTypesOfAModuleWithoutAnAssembly() {
+			var target = new AssemblyDefUser("Target");
+			var targetModule = new ModuleDefUser("Target.dll");
+			target.Modules.Add(targetModule);
+			var forwarded = new TypeDefUser("Ns", "Forwarded", targetModule.CorLibTypes.Object.TypeDefOrRef);
+			targetModule.Types.Add(forwarded);
+			var module = new ModuleDefUser("NoAssembly.netmodule");
+			module.Context = new ModuleContext(new ListAssemblyResolver(target));
+			module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "Forwarded", TypeAttributes.Public, new AssemblyRefUser("Target")));
+			var typeRef = new TypeRefUser(module, "Ns", "Forwarded");
+
+			Assert.Same(forwarded, new Resolver(module.Context.AssemblyResolver).Resolve(typeRef, null));
+			Assert.Null(new Resolver(module.Context.AssemblyResolver).Resolve(new TypeRefUser(module, "Ns", "NotExported"), null));
+		}
 	}
 }
