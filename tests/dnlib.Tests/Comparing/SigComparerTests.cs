@@ -645,5 +645,101 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((IType?)null, (Type?)null));
 			Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
 		}
+
+		// A function pointer's signature is a method signature in a valid file. Another kind of signature (or
+		// none) is compared like any other signature.
+		[Fact]
+		public void FunctionPointerWithAnotherKindOfSignatureIsComparedByThatSignature() {
+			var corLib = CreateModule("A").CorLibTypes;
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(new FieldSig(corLib.Int32))));
+			Assert.False(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(new FieldSig(corLib.Int64))));
+			Assert.False(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(null)));
+			Assert.False(comparer.Equals(new FnPtrSig(null), new FnPtrSig(MethodSig.CreateStatic(corLib.Void))));
+			Assert.True(comparer.Equals(new FnPtrSig(null), new FnPtrSig(null)));
+		}
+
+		// A sentinel (the start of the vararg parameters) equals any other sentinel
+		[Fact]
+		public void SentinelsAreEqual() {
+			var comparer = new SigComparer();
+			Assert.True(comparer.Equals(new SentinelSig(), new SentinelSig()));
+			Assert.Equal(comparer.GetHashCode(new SentinelSig()), comparer.GetHashCode(new SentinelSig()));
+			Assert.False(comparer.Equals(new SentinelSig(), CreateModule("A").CorLibTypes.Object));
+		}
+
+		// A modifier type can be a TypeSpec (eg. a generic instance): it's compared by its signature
+		[Fact]
+		public void ModifierThatIsATypeSpecIsComparedByItsSignature() {
+			var corLib = CreateModule("A").CorLibTypes;
+			TypeSig Modified(TypeSig modifier) => new CModOptSig(new TypeSpecUser(modifier), corLib.Int32);
+
+			Assert.True(new SigComparer().Equals(Modified(new SZArraySig(corLib.Int32)), Modified(new SZArraySig(corLib.Int32))));
+			Assert.False(new SigComparer().Equals(Modified(new SZArraySig(corLib.Int32)), Modified(new SZArraySig(corLib.Int64))));
+		}
+
+		// The calling conventions 0x0C-0x0F don't exist: such signatures are never equal, but they have a hash code
+		[Fact]
+		public void SignaturesWithAnUnknownCallingConventionAreNotEqual() {
+			CallingConventionSig unknown1 = new MethodSig((CallingConvention)0x0D);
+			CallingConventionSig unknown2 = new MethodSig((CallingConvention)0x0D);
+			var comparer = new SigComparer();
+
+			Assert.False(comparer.Equals(unknown1, unknown2));
+			Assert.True(comparer.Equals(unknown1, unknown1));
+			Assert.Equal(comparer.GetHashCode(unknown1), comparer.GetHashCode(unknown2));
+			Assert.NotEqual(comparer.GetHashCode(unknown1), comparer.GetHashCode(new MethodSig((CallingConvention)0x0E)));
+		}
+
+		// With CompareSentinelParams, the vararg parameters are also part of the hash code
+		[Fact]
+		public void ParametersAfterTheSentinelAreHashedWithCompareSentinelParams() {
+			var corLib = CreateModule("A").CorLibTypes;
+			MethodSig VarArg(TypeSig afterSentinel) =>
+				new MethodSig(CallingConvention.VarArg, 0, corLib.Void, new[] { corLib.Int32 }, new[] { afterSentinel });
+			var compareThem = new SigComparer(SigComparerOptions.CompareSentinelParams);
+
+			Assert.Equal(new SigComparer().GetHashCode(VarArg(corLib.String)), new SigComparer().GetHashCode(VarArg(corLib.Int64)));
+			Assert.Equal(compareThem.GetHashCode(VarArg(corLib.String)), compareThem.GetHashCode(VarArg(corLib.String)));
+			Assert.NotEqual(compareThem.GetHashCode(VarArg(corLib.String)), compareThem.GetHashCode(VarArg(corLib.Int64)));
+		}
+
+		// The overloads that take an IMethod or an IField compare two definitions like the overloads for
+		// definitions
+		[Fact]
+		public void MethodAndFieldDefinitionsAreComparedThroughTheirInterfaces() {
+			var module = CreateModule("A");
+			var type = AddType(module, "Ns", "Type");
+			var method = AddMethod(type, "M", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			var other = AddMethod(type, "N", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			var field = new FieldDefUser("F", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public);
+			var otherField = new FieldDefUser("G", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public);
+			type.Fields.Add(field);
+			type.Fields.Add(otherField);
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals((IMethod)method, (IMethod)AddMethod(AddType(CreateModule("A"), "Ns", "Type"), "M", MethodSig.CreateStatic(module.CorLibTypes.Void))));
+			Assert.False(comparer.Equals((IMethod)method, (IMethod)other));
+			Assert.False(comparer.Equals((IField)field, (IField)otherField));
+			Assert.True(comparer.Equals((IField)field, (IField)new MemberRefUser(module, "F", new FieldSig(module.CorLibTypes.Int32), type)));
+		}
+
+		// With CompareMethodFieldDeclaringType, a MemberRef's parent is compared: a method (a reference to a
+		// vararg method) equals the same method, a TypeSpec is never a module (the global type)
+		[Fact]
+		public void ParentsOfMemberRefsAreComparedByKind() {
+			var module = CreateModule("A");
+			var type = AddType(module, "Ns", "Type");
+			var method = AddMethod(type, "M", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			var other = AddMethod(type, "N", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			MemberRef Reference(IMemberRefParent parent) => new MemberRefUser(module, "M", MethodSig.CreateStatic(module.CorLibTypes.Void), parent);
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+
+			Assert.True(comparer.Equals(Reference(method), Reference(method)));
+			Assert.False(comparer.Equals(Reference(method), Reference(other)));
+			Assert.True(new SigComparer().Equals(Reference(method), Reference(other)));
+			Assert.False(comparer.Equals(Reference(new TypeSpecUser(type.ToTypeSig())), Reference(new ModuleRefUser(module, "A.dll"))));
+		}
 	}
 }
