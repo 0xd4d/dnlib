@@ -35,22 +35,18 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			reader.Position = recEnd;
 			Root = new DbiScope(this, null, "", Address.Offset, len);
-			Root.Read(new RecursionCounter(), ref reader, end);
-			FixOffsets(new RecursionCounter(), Root);
+			Root.Read(0, ref reader, end);
+			FixOffsets(Root);
 		}
 
-		void FixOffsets(RecursionCounter counter, DbiScope scope) {
-			if (!counter.Increment())
-				return;
-
+		// The depth of the scopes is limited by DbiScope.Read()
+		void FixOffsets(DbiScope scope) {
 			scope.startOffset -= (int)Address.Offset;
 			scope.endOffset -= (int)Address.Offset;
 			var children = scope.Children;
 			int count = children.Count;
 			for (int i = 0; i < count; i++)
-				FixOffsets(counter, (DbiScope)children[i]);
-
-			counter.Decrement();
+				FixOffsets((DbiScope)children[i]);
 		}
 
 		public override SymbolScope RootScope => Root;

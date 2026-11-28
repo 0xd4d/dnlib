@@ -528,8 +528,9 @@ public static class Program {
 				Assert.Equal(original, GetSequencePoints(module));
 		}
 
-		// Adds a function with nested scopes at the end of the symbols. It has the address of Other, so Other's
-		// lines are still Other's (the 1st function with an address gets the 1st lines with that address).
+		// Adds a function with nested scopes at the end of the symbols. It's Other's function: Other's old
+		// function gets the token of a method that doesn't exist. Both have Other's address, and the 1st function
+		// with an address gets the 1st lines with that address, so Other has no sequence points.
 		static byte[] AddFunctionWithNestedScopes(int depth) => Change(file => {
 			var module = file.GetCodeModule();
 			var stream = file.Streams[module.Stream]!;
@@ -544,8 +545,7 @@ public static class Program {
 			WindowsPdbFile.WriteUInt32(symbols, 4, 0);
 			WindowsPdbFile.WriteUInt32(symbols, 8, (uint)(start + endsOffset + depth * EndSize));
 			WindowsPdbFile.WriteUInt32(symbols, 12, 0);
-			// A method that doesn't exist
-			WindowsPdbFile.WriteUInt32(symbols, WindowsPdbFile.FunctionTokenOffset, (uint)(0x06000000 + MethodCount + 10));
+			WindowsPdbFile.WriteUInt32(stream, other.Offset + WindowsPdbFile.FunctionTokenOffset, (uint)(0x06000000 + MethodCount + 10));
 			uint codeSize = WindowsPdbFile.ReadUInt32(stream, other.Offset + 16);
 			uint address = WindowsPdbFile.ReadUInt32(stream, other.Offset + 32);
 			ushort section = WindowsPdbFile.ReadUInt16(stream, other.Offset + 36);
@@ -568,18 +568,29 @@ public static class Program {
 			WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, module.EntryOffset + WindowsPdbFile.DbiModule.SymbolsSizeOffset, (uint)(module.SymbolsSize + symbols.Length));
 		});
 
-		// Scopes can be nested 100 deep. A PDB with deeper scopes isn't used: a reader would need too much stack.
-		[Theory, InlineData(50, true), InlineData(110, false)]
-		public void ScopesCanBeNestedUpToALimit(int depth, bool isLoaded) {
+		// The scopes in a function can be nested 256 deep (the writer's limit). Deeper scopes are ignored, the
+		// rest of the PDB is read.
+		// Fixed in this commit: a PDB with scopes more than 100 deep wasn't used at all.
+		[Theory, InlineData(50), InlineData(256), InlineData(257), InlineData(300)]
+		public void ScopesDeeperThanTheLimitAreIgnored(int depth) {
 			SkipUnlessWindows();
 			List<string> original;
 			using (var module = Load(Compiled.Pdb!))
-				original = GetSequencePoints(module);
+				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ")).ToList();
 
 			using (var module = Load(AddFunctionWithNestedScopes(depth))) {
-				Assert.Equal(isLoaded, module.PdbState is not null);
-				if (isLoaded)
-					Assert.Equal(original, GetSequencePoints(module));
+				Assert.NotNull(module.PdbState);
+				Assert.Equal(original, GetSequencePoints(module));
+				var method = GetMethod(module, "Other");
+				// The function's scope has the nested scopes
+				var scope = method.Body!.PdbMethod!.Scope!;
+				int nested = 0;
+				for (; scope.Scopes.Count != 0; nested++) {
+					scope = Assert.Single(scope.Scopes);
+					Assert.Same(method.Body.Instructions[0], scope.Start);
+					Assert.Null(scope.End);
+				}
+				Assert.Equal(Math.Min(depth, 256), nested);
 			}
 		}
 
