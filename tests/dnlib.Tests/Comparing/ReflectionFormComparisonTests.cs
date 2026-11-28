@@ -88,6 +88,9 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(outerRef, nested));
 			// Nested in another type
 			Assert.False(comparer.Equals(new TypeRefUser(module, string.Empty, "SpecialFolder", CreateTypeRef(typeof(Uri))), nested));
+			// Not nested: a reference to an assembly, or without a scope
+			Assert.False(comparer.Equals(new TypeRefUser(module, "System", "SpecialFolder", AssemblyOf(nested)), nested));
+			Assert.False(comparer.Equals(new TypeRefUser(module, "System", "Environment", null), typeof(Environment)));
 		}
 
 		[Fact]
@@ -237,6 +240,18 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(comparer.Equals((IType)new ClassSig(typeRef), typeof(Uri)));
 			Assert.True(comparer.Equals((IType)CreateExportedType(typeof(Uri)), typeof(Uri)));
 			Assert.False(comparer.Equals((IType)new ClassSig(typeRef), typeof(Version)));
+		}
+
+		// A property without accessors is static or not as its signature says
+		[Fact]
+		public void PropertyWithoutAccessorsIsComparedByItsSignature() {
+			var comparer = new SigComparer();
+			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
+			var instanceProperty = new PropertyDefUser("Major", PropertySig.CreateInstance(module.CorLibTypes.Int32));
+			var staticProperty = new PropertyDefUser("Major", PropertySig.CreateStatic(module.CorLibTypes.Int32));
+
+			Assert.True(comparer.Equals(instanceProperty, major));
+			Assert.False(comparer.Equals(staticProperty, major));
 		}
 
 		// A nested exported type isn't a type that isn't nested, and the other way around
