@@ -118,6 +118,22 @@ public static unsafe class C {
 			Assert.Contains(logger.Warnings, a => a.StartsWith($"StandAloneSig 0x{notGenericSigToken:X8} already exists"));
 		}
 
+		// A field signature can be an operand too: it gets a new StandAloneSig row
+		[Fact]
+		public void AFieldSignatureOperandGetsANewRow() {
+			using var module = Load(out _, out _);
+			var body = GetMethod(module, "NotGeneric").Body!;
+			body.Instructions.Insert(0, new Instruction(OpCodes.Ldtoken, new FieldSig(module.CorLibTypes.String)));
+			body.Instructions.Insert(1, OpCodes.Pop.ToInstruction());
+			uint newToken = NewRowToken(module);
+
+			using var written = WritePreservingTokens(module);
+			var ldtoken = GetMethod(written, "NotGeneric").Body!.Instructions[0];
+			Assert.Equal(Code.Ldtoken, ldtoken.OpCode.Code);
+			var row = written.ResolveStandAloneSig(newToken & 0xFFFFFF)!;
+			Assert.Equal("System.String", Assert.IsType<FieldSig>(row.Signature).Type!.FullName);
+		}
+
 		// A row with generic parameters is read as a new instance for each generic context. A calli can share
 		// the row that was written for another instance if the signature is the same.
 		[Fact]

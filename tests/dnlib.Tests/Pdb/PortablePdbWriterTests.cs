@@ -498,6 +498,12 @@ public enum CharEnum : ushort { }
 			case "null instead of a constant":
 				root.Constants.Add(null!);
 				break;
+			case "hoisted local scope with an instruction that isn't in the method": {
+				var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+				info.Scopes.Add(new StateMachineHoistedLocalScope(dnlib.DotNet.Emit.OpCodes.Nop.ToInstruction(), instructions[1]));
+				method.CustomDebugInfos.Add(info);
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -513,6 +519,7 @@ public enum CharEnum : ushort { }
 		[InlineData("sequence point without a document", "PDB document is null")]
 		[InlineData("null instead of a local", "PDB local is null")]
 		[InlineData("null instead of a constant", "PDB constant is null")]
+		[InlineData("hoisted local scope with an instruction that isn't in the method", "Couldn't find an instruction")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakePdbInfoInvalid(module, what)));
 			Assert.Contains(expectedError, exception.Message);

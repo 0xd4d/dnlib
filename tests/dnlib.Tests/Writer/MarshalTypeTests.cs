@@ -113,6 +113,19 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { (byte)NativeType.CustomMarshaler, 0, 0, 0, 0 }, blob);
 		}
 
+		// A value of a marshal type can only be there if the values before it are there: a safe array with a type
+		// but without a variant type is an error, the type isn't written
+		[Fact]
+		public void SafeArrayWithATypeButWithoutAVariantTypeIsAnError() {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+
+			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.NotInitialized, module.CorLibTypes.String.TypeDefOrRef), new ErrorList(errors))!;
+
+			Assert.Equal(new[] { "MarshalType field UserDefinedSubType is valid even though a previous field was invalid." }, errors);
+			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);
+		}
+
 		sealed class ErrorList : IWriterError {
 			readonly List<string> errors;
 			public ErrorList(List<string> errors) => this.errors = errors;

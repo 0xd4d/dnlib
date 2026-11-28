@@ -169,6 +169,27 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The name of a stream in the metadata header has at most 32 bytes, with its NUL byte
+		[Theory]
+		[InlineData(31, true)]
+		[InlineData(32, false)]
+		public void AHeapNameHasAtMost31Chars(int length, bool canBeWritten) {
+			var created = new CreatedModule();
+			var name = "#" + new string('a', length - 1);
+			var options = new ModuleWriterOptions(created.Module);
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			var stream = new MemoryStream();
+
+			if (!canBeWritten) {
+				var exception = Assert.Throws<ModuleWriterException>(() => created.Module.Write(stream, options));
+				Assert.Contains("is > 32 bytes", exception.Message);
+				return;
+			}
+			created.Module.Write(stream, options);
+			using (var module = ModuleDefMD.Load(stream.ToArray()))
+				Assert.Contains(module.Metadata.AllStreams, a => a.Name == name);
+		}
+
 		// Reset() removes all rows of a table, the next row is row 1 again
 		[Fact]
 		public void ATableThatIsResetHasNoRows() {
