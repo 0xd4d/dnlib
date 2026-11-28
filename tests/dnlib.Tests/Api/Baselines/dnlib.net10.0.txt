@@ -2476,6 +2476,7 @@ namespace dnlib.DotNet
         public MethodDefUser(dnlib.DotNet.UTF8String? name, dnlib.DotNet.MethodSig? methodSig, dnlib.DotNet.MethodAttributes flags) { }
         public MethodDefUser(dnlib.DotNet.UTF8String? name, dnlib.DotNet.MethodSig? methodSig, dnlib.DotNet.MethodImplAttributes implFlags) { }
         public MethodDefUser(dnlib.DotNet.UTF8String? name, dnlib.DotNet.MethodSig? methodSig, dnlib.DotNet.MethodImplAttributes implFlags, dnlib.DotNet.MethodAttributes flags) { }
+        protected override bool CanFreeMethodBody { get; }
     }
     public sealed class MethodEqualityComparer : System.Collections.Generic.IEqualityComparer<dnlib.DotNet.IMethod>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.IMethodDefOrRef>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.MemberRef>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.MethodDef>, System.Collections.Generic.IEqualityComparer<dnlib.DotNet.MethodSpec>
     {
