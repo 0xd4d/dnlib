@@ -55,5 +55,16 @@ namespace dnlib.Tests.Model {
 				Assert.NotEmpty(main.Body!.Instructions);
 			}
 		}
+
+		// The native body is read with the IL body: a method with an IL body has no native body
+		[Fact]
+		public void NativeBodyOfAReadMethodIsReadWithItsBody() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var main = GetMain(module);
+
+				Assert.Null(main.NativeBody);
+				Assert.NotNull(main.Body);
+			}
+		}
 	}
 }

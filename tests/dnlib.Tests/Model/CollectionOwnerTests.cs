@@ -272,5 +272,84 @@ namespace dnlib.Tests.Model {
 			Assert.Empty(second.NestedTypes);
 			Assert.ThrowsAny<InvalidOperationException>(() => nested.DeclaringTypeOrThrow);
 		}
+
+		// The lists of a method and of a generic parameter own their items too: an item of another owner can't be
+		// added, Remove() and Clear() reset the owner
+		public static TheoryData<string> OtherLists => new TheoryData<string> { "MethodGenericParameters", "ParamDefs", "GenericParamConstraints" };
+
+		static object CreateOwner(string list) => list == "GenericParamConstraints" ? new GenericParamUser(0, GenericParamAttributes.NonVariant, "T") : CreateMethod("Owner");
+
+		static object CreateOtherItem(string list) => list switch {
+			"MethodGenericParameters" => new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"),
+			"ParamDefs" => new ParamDefUser("p", 1),
+			"GenericParamConstraints" => new GenericParamConstraintUser(new TypeRefUser(null, "Ns", "Constraint")),
+			_ => throw new ArgumentException(list),
+		};
+
+		sealed class RemovableList {
+			public Action<object> Add = null!;
+			public Func<object, bool> Remove = null!;
+			public Action Clear = null!;
+			public Func<int> Count = null!;
+		}
+
+		static RemovableList WrapRemovable<T>(IList<T> list) => new RemovableList { Add = a => list.Add((T)a), Remove = a => list.Remove((T)a), Clear = list.Clear, Count = () => list.Count };
+
+		static RemovableList GetOtherList(object owner, string list) => list switch {
+			"MethodGenericParameters" => WrapRemovable(((MethodDef)owner).GenericParameters),
+			"ParamDefs" => WrapRemovable(((MethodDef)owner).ParamDefs),
+			"GenericParamConstraints" => WrapRemovable(((GenericParam)owner).GenericParamConstraints),
+			_ => throw new ArgumentException(list),
+		};
+
+		static object? GetOtherOwner(object item) => item switch {
+			GenericParam a => a.Owner,
+			ParamDef a => a.DeclaringMethod,
+			GenericParamConstraint a => a.Owner,
+			_ => throw new ArgumentException(),
+		};
+
+		[Theory, MemberData(nameof(OtherLists))]
+		public void AnItemOfAnotherMethodOrGenericParameterCanNotBeAdded(string list) {
+			var owner = CreateOwner(list);
+			var other = CreateOwner(list);
+			var item = CreateOtherItem(list);
+			GetOtherList(owner, list).Add(item);
+
+			Assert.Throws<InvalidOperationException>(() => GetOtherList(other, list).Add(item));
+
+			Assert.Same(owner, GetOtherOwner(item));
+			Assert.Equal(0, GetOtherList(other, list).Count());
+		}
+
+		[Theory, MemberData(nameof(OtherLists))]
+		public void RemoveAndClearResetTheOwnerOfTheItemsOfAMethodOrGenericParameter(string list) {
+			var owner = CreateOwner(list);
+			var first = CreateOtherItem(list);
+			var second = CreateOtherItem(list);
+			var items = GetOtherList(owner, list);
+			items.Add(first);
+			items.Add(second);
+
+			Assert.True(items.Remove(first));
+			Assert.Null(GetOtherOwner(first));
+			Assert.Same(owner, GetOtherOwner(second));
+			items.Clear();
+
+			Assert.Equal(0, items.Count());
+			Assert.Null(GetOtherOwner(second));
+		}
+
+		// Removing a generic parameter of a type resets its owner
+		[Fact]
+		public void RemovingAGenericParameterOfATypeResetsItsOwner() {
+			var type = new TypeDefUser("Type");
+			var genericParam = new GenericParamUser(0, GenericParamAttributes.NonVariant, "T");
+			type.GenericParameters.Add(genericParam);
+
+			Assert.True(type.GenericParameters.Remove(genericParam));
+
+			Assert.Null(genericParam.Owner);
+		}
 	}
 }
