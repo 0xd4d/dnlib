@@ -405,5 +405,72 @@ namespace Interop {{
 
 			Assert.False(new SigComparer().Equals(a, b));
 		}
+
+		// References to equivalent types in two assemblies (TypeRefs and ExportedTypes of a third module) are
+		// equal: they're resolved and the type definitions are compared
+		[Fact]
+		public void ReferencesToEquivalentTypesAreEqual() {
+			var resolver = new AssemblyResolver { UseGAC = false };
+			resolver.AddToCache(first);
+			resolver.AddToCache(second);
+			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
+			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
+			TypeRef Reference(ModuleDef module) => new TypeRefUser(app, "Interop", "Point", module.Assembly!.ToAssemblyRef());
+			ExportedType Exported(ModuleDef module) => new ExportedTypeUser(app, 0, "Interop", "Point", TypeAttributes.Public, module.Assembly!.ToAssemblyRef());
+
+			Assert.True(new SigComparer().Equals(Reference(first), Reference(second)));
+			Assert.True(new SigComparer().Equals(Exported(first), Exported(second)));
+			Assert.True(new SigComparer().Equals(Reference(first), Exported(second)));
+			Assert.True(new SigComparer().Equals(Exported(first), Reference(second)));
+			Assert.False(new SigComparer().Equals(Reference(first), Reference(different)));
+			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(Reference(first), Reference(second)));
+			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(Exported(first), Reference(second)));
+		}
+
+		// A nested type in an equivalent type is only the same type if it's equivalent too. The enclosing types
+		// are equal because they're equivalent, then the nested types must be compared for type equivalence.
+		[Fact]
+		public void NestedTypesOfEquivalentTypesMustAlsoBeEquivalent() {
+			const string source = @"
+using System.Runtime.InteropServices;
+
+namespace Interop {
+	[TypeIdentifier(""scope"", ""Interop.Outer"")]
+	public struct Outer {
+		public int X;
+
+		[TypeIdentifier(""scope"", ""Interop.Outer.Inner"")]
+		public struct Inner {
+			public int Y;
+		}
+
+		public struct Plain {
+			public int Z;
+		}
+	}
+}";
+			var modules = new[] { "NestedA", "NestedB" }.Select(name =>
+				ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = name }).Image)).ToArray();
+			otherModules.AddRange(modules);
+			var resolver = new AssemblyResolver { UseGAC = false };
+			foreach (var module in modules)
+				resolver.AddToCache(module);
+			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
+			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
+			TypeRef Reference(ModuleDef module, string name) =>
+				new TypeRefUser(app, "", name, new TypeRefUser(app, "Interop", "Outer", module.Assembly!.ToAssemblyRef()));
+			ExportedType Exported(ModuleDef module, string name) =>
+				new ExportedTypeUser(app, 0, "", name, TypeAttributes.NestedPublic,
+					new ExportedTypeUser(app, 0, "Interop", "Outer", TypeAttributes.Public, module.Assembly!.ToAssemblyRef()));
+
+			Assert.True(new SigComparer().Equals(Reference(modules[0], "Inner"), Reference(modules[1], "Inner")));
+			Assert.True(new SigComparer().Equals(Exported(modules[0], "Inner"), Exported(modules[1], "Inner")));
+			Assert.True(new SigComparer().Equals(Reference(modules[0], "Inner"), Exported(modules[1], "Inner")));
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Plain"), Reference(modules[1], "Plain")));
+			Assert.False(new SigComparer().Equals(Exported(modules[0], "Plain"), Exported(modules[1], "Plain")));
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Plain"), Exported(modules[1], "Plain")));
+			// A nested type that doesn't exist
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Missing"), Reference(modules[1], "Missing")));
+		}
 	}
 }

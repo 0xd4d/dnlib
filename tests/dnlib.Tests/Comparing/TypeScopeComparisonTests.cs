@@ -153,5 +153,86 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(new SigComparer().Equals(exportedThroughTheFacade, exportedFromLib));
 			Assert.True(new SigComparer().Equals(throughTheFacade, exportedFromLib));
 		}
+
+		// The type definition in Lib2.netmodule
+		TypeDefUser AddTheType() {
+			var type = new TypeDefUser("Ns", "Type", libSecond.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			libSecond.Types.Add(type);
+			return type;
+		}
+
+		// An exported type is the type definition if its file is the type's module or its assembly is the type's
+		// assembly
+		[Fact]
+		public void TypeDefEqualsExportedTypesOfIt() {
+			var type = AddTheType();
+			var inAnotherFile = new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, new FileDefUser("Lib3.netmodule", FileAttributes.ContainsMetadata, null));
+			var withoutAnImplementation = new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, null);
+
+			AssertEqual(true, type, ExportedByTheMainModule);
+			AssertEqual(true, type, ForwardedByAnotherAssembly);
+			Assert.False(new SigComparer().Equals(type, inAnotherFile));
+			Assert.False(new SigComparer().Equals(inAnotherFile, type));
+			Assert.False(new SigComparer().Equals(type, withoutAnImplementation));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(type, withoutAnImplementation));
+		}
+
+		// A nested type definition isn't an exported type that isn't nested
+		[Fact]
+		public void NestedTypeDefDoesNotEqualAnExportedTypeThatIsNotNested() {
+			var type = AddTheType();
+			var nested = new TypeDefUser("", "Nested", libSecond.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			type.NestedTypes.Add(nested);
+			var nestedExported = new ExportedTypeUser(libMain, 0, "", "Nested", TypeAttributes.NestedPublic, ExportedByTheMainModule);
+			var notNested = new ExportedTypeUser(libMain, 0, "", "Nested", TypeAttributes.Public, new FileDefUser("Lib2.netmodule", FileAttributes.ContainsMetadata, null));
+
+			AssertEqual(true, nested, nestedExported);
+			Assert.False(new SigComparer().Equals(nested, notNested));
+			Assert.False(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(nested, notNested));
+		}
+
+		// A type definition is also the same type as an exported type or a reference that's somewhere else but
+		// resolves to it: a type forwarded by a facade, or a reference in the main module that the main module
+		// exports from its other file
+		[Fact]
+		public void TypeDefEqualsReferencesThatResolveToIt() {
+			var type = AddTheType();
+			libMain.ExportedTypes.Add(ExportedByTheMainModule);
+			facade.ExportedTypes.Add(ForwardedByAnotherAssembly);
+			var resolver = new AssemblyResolver { UseGAC = false };
+			resolver.AddToCache(libMain);
+			resolver.AddToCache(facade);
+			foreach (var module in new[] { app, facade, libMain, libSecond })
+				module.Context = new ModuleContext(resolver);
+			var exportedThroughTheFacade = new ExportedTypeUser(app, 0, "Ns", "Type", TypeAttributes.Public, AssemblyReference("Facade"));
+			var throughTheFacade = new TypeRefUser(app, "Ns", "Type", AssemblyReference("Facade"));
+			var inTheMainModule = new TypeRefUser(libMain, "Ns", "Type", libMain);
+			Assert.Same(type, exportedThroughTheFacade.Resolve());
+			Assert.Same(type, inTheMainModule.Resolve());
+
+			Assert.True(new SigComparer().Equals(type, exportedThroughTheFacade));
+			Assert.True(new SigComparer().Equals(type, throughTheFacade));
+			Assert.True(new SigComparer().Equals(type, inTheMainModule));
+		}
+
+		// Without DontCompareTypeScope a missing scope isn't the scope of another reference. With it, it's
+		// equal unless the other one is nested.
+		[Fact]
+		public void MissingScopeOfAnExportedTypeEqualsAnyScopeWithDontCompareTypeScope() {
+			var withoutAnImplementation = new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, null);
+			var withoutAScope = new TypeRefUser(app, "Ns", "Type", null);
+			var nestedWithoutAnImplementation = new ExportedTypeUser(libMain, 0, "", "Nested", TypeAttributes.NestedPublic, null);
+			var nestedExported = new ExportedTypeUser(libMain, 0, "", "Nested", TypeAttributes.NestedPublic, ExportedByTheMainModule);
+			var nestedRef = new TypeRefUser(app, "", "Nested", FromAnotherAssembly);
+			var scopeIgnored = new SigComparer(SigComparerOptions.DontCompareTypeScope);
+
+			Assert.False(new SigComparer().Equals(withoutAnImplementation, ExportedByTheMainModule));
+			Assert.False(new SigComparer().Equals(withoutAScope, ExportedByTheMainModule));
+			Assert.True(scopeIgnored.Equals(withoutAnImplementation, ExportedByTheMainModule));
+			Assert.True(scopeIgnored.Equals(withoutAnImplementation, FromAnotherAssembly));
+			Assert.True(scopeIgnored.Equals(withoutAScope, ExportedByTheMainModule));
+			Assert.False(scopeIgnored.Equals(nestedWithoutAnImplementation, nestedExported));
+			Assert.False(scopeIgnored.Equals(nestedWithoutAnImplementation, nestedRef));
+		}
 	}
 }
