@@ -70,6 +70,22 @@ namespace dnlib.Tests.Model {
 			Assert.False(TypeHelper.ContainsGenericParameter((CallingConventionSig)new LocalSig(module.CorLibTypes.Int32)));
 		}
 
+		// A function pointer's signature is searched for generic parameters, whatever kind of signature it is
+		[Fact]
+		public void SignatureOfAFunctionPointerIsCheckedForGenericParameters() {
+			var int32 = new ModuleDefUser("Test.dll").CorLibTypes.Int32;
+
+			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(MethodSig.CreateStatic(int32, new GenericMVar(0)))));
+			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new FieldSig(new GenericVar(0)))));
+			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new LocalSig(new GenericVar(0)))));
+			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new GenericInstMethodSig(new GenericMVar(0)))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new FieldSig(int32))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new LocalSig(int32))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new GenericInstMethodSig(int32))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(PropertySig.CreateStatic(int32))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(null)));
+		}
+
 		// A module can get vtables (the methods that native code calls) created with the API
 		[Fact]
 		public void VTablesAreCreatedWithTheirFlags() {

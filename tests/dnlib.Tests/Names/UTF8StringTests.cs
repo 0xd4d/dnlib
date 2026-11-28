@@ -60,6 +60,9 @@ namespace dnlib.Tests.Names {
 			Assert.True(UTF8String.IsNullOrEmpty(UTF8String.Empty));
 			Assert.False(UTF8String.IsNullOrEmpty(new UTF8String("a")));
 			Assert.Equal(0, noData.DataLength);
+			// The string of a UTF8String without data is null
+			Assert.Null(noData.String);
+			Assert.Null(new UTF8String((string)null!).String);
 			Assert.Equal(0, UTF8String.Empty.Length);
 
 			Assert.Null(UTF8String.ToSystemString(none));
