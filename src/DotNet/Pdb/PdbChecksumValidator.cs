@@ -81,6 +81,29 @@ namespace dnlib.DotNet.Pdb {
 			return Hash(algorithm, pdbData, GetWindowsPdbZeroedRanges(signatureOffset));
 		}
 
+		/// <summary>
+		/// Reads the GUID and the age in the PDB info stream of a Windows PDB file. Returns <c>false</c> if they
+		/// can't be read.
+		/// </summary>
+		/// <param name="pdbData">The whole PDB file</param>
+		/// <param name="guid">Updated with the GUID</param>
+		/// <param name="age">Updated with the age</param>
+		public static bool TryGetWindowsPdbGuidAndAge(DataReader pdbData, out Guid guid, out uint age) {
+			guid = Guid.Empty;
+			age = 0;
+			if (!TryGetWindowsPdbSignature(pdbData, out uint signatureOffset, out _))
+				return false;
+			try {
+				pdbData.Position = signatureOffset + 8;
+				age = pdbData.ReadUInt32();
+				guid = pdbData.ReadGuid();
+				return true;
+			}
+			catch (IOException) {
+			}
+			return false;
+		}
+
 		// PDB info stream: uint version, uint timestamp, uint age, Guid guid. The age isn't zeroed.
 		static ZeroedRange[] GetWindowsPdbZeroedRanges(uint signatureOffset) =>
 			new[] {

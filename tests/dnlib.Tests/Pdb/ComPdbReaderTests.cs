@@ -106,12 +106,34 @@ namespace dnlib.Tests.Pdb {
 			CSharpCompiler.Compile("public static class Code { public static int Sum(int count) { return count; } }",
 				new CSharpCompilerOptions { AssemblyName = "DebugInfo", PdbKind = PdbKind.Windows, Optimize = false }));
 
-		// The PDB of another module (another GUID in the PE file's debug directory) isn't loaded. (diasymreader.dll
-		// of .NET Framework can't check it, see wincov/questions.md.)
-		[Fact]
-		public void PdbOfAnotherModuleIsNotLoaded() {
+		// The PDB of another module (another GUID in the PE file's debug directory) isn't loaded.
+		// Fixed in this commit: diasymreader.dll of .NET Framework (NoDiaSymReader) can't check the PDB (it has no
+		// ISymUnmanagedReader4), so the PDB of another module was loaded. dnlib now compares the GUID and age in
+		// the PDB info stream.
+		[Theory]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader)]
+		public void PdbOfAnotherModuleIsNotLoaded(PdbReaderOptions options) {
 			SkipUnlessWindows();
-			using (var module = TryLoad(Windows.Image, otherAssembly.Value.Pdb, PdbReaderOptions.MicrosoftComReader)!)
+			using (var module = TryLoad(Windows.Image, otherAssembly.Value.Pdb, options)!)
+				Assert.Null(module.PdbState);
+		}
+
+		// A PDB whose age (in the PDB info stream) isn't the age in the PE file's debug directory is another
+		// version of the PDB and isn't loaded
+		[Theory]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader)]
+		public void PdbWithAnotherAgeIsNotLoaded(PdbReaderOptions options) {
+			SkipUnlessWindows();
+			var image = (byte[])Windows.Image.Clone();
+			using (var peImage = new PEImage(Windows.Image)) {
+				// RSDS, GUID, age
+				int ageOffset = (int)peImage.ImageDebugDirectories.Single(a => a.Type == ImageDebugType.CodeView).PointerToRawData + 4 + 16;
+				Assert.Equal(1U, LittleEndian.ToUInt32(image, ageOffset));
+				LittleEndian.GetBytes(2).CopyTo(image, ageOffset);
+			}
+			using (var module = TryLoad(image, Windows.Pdb, options)!)
 				Assert.Null(module.PdbState);
 		}
 
