@@ -40,6 +40,13 @@ namespace dnlib.Tests.Writer {
 				field.Attributes |= FieldAttributes.HasFieldRVA;
 				break;
 			}
+			case "initial value of a field without a signature": {
+				var field = created.AddField("Field", Types.Int32);
+				field.InitialValue = new byte[] { 1, 2, 3, 4 };
+				field.Attributes |= FieldAttributes.HasFieldRVA;
+				field.Signature = null;
+				break;
+			}
 			case "exported types that are nested in each other": {
 				var first = new ExportedTypeUser(module, 0, "Ns", "First", TypeAttributes.NestedPublic, null);
 				var second = new ExportedTypeUser(module, 0, "Ns", "Second", TypeAttributes.NestedPublic, first);
@@ -102,6 +109,27 @@ namespace dnlib.Tests.Writer {
 				created.AddField("Field", new ClassSig(first));
 				break;
 			}
+			case "two type references that are nested in each other": {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				created.AddField("Field", new ClassSig(first));
+				break;
+			}
+			case "type reference nested in a short loop of type references": {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				created.AddField("Field", new ClassSig(new TypeRefUser(module, "Ns", "Nested", first)));
+				break;
+			}
+			case "type reference nested in a long loop of type references": {
+				var first = new TypeRefUser(module, "Ns", "Loop0");
+				TypeRef last = first;
+				for (int i = 1; i < 20; i++)
+					last = new TypeRefUser(module, "Ns", "Loop" + i, last);
+				first.ResolutionScope = last;
+				created.AddField("Field", new ClassSig(new TypeRefUser(module, "Ns", "Nested", first)));
+				break;
+			}
 			case "type reference that is nested in itself": {
 				var typeRef = new TypeRefUser(module, "Ns", "Nested");
 				typeRef.ResolutionScope = typeRef;
@@ -117,6 +145,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("constant whose value is not of its type", "Constant value's type is the wrong type")]
 		[InlineData("constant of a type that can't be a constant", "Invalid constant type")]
 		[InlineData("initial value with another size than the field", "initial value size != size of field type")]
+		[InlineData("initial value of a field without a signature", "CallingConventionSig is null")]
 		[InlineData("exported types that are nested in each other", "infinite Implementation loop")]
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]
 		[InlineData("instruction with a token of a row that isn't a type or a member", "Invalid IMDTokenProvider")]
@@ -132,6 +161,9 @@ namespace dnlib.Tests.Writer {
 		[InlineData("property whose getter is in no type", "is not defined in this module")]
 		[InlineData("type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference that is nested in itself", "infinite ResolutionScope loop")]
+		[InlineData("two type references that are nested in each other", "infinite ResolutionScope loop")]
+		[InlineData("type reference nested in a short loop of type references", "infinite ResolutionScope loop")]
+		[InlineData("type reference nested in a long loop of type references", "infinite ResolutionScope loop")]
 		public void ModuleThatCanNotBeWrittenAsItIsIsAnError(string what, string expectedError) {
 			MakeInvalid(what);
 
@@ -181,6 +213,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("instruction", null)]
 		[InlineData("security declaration", null)]
 		[InlineData("interface", null)]
+		[InlineData("vtable", "VTable is null")]
 		[InlineData("other method of a property", null)]
 		public void NullInAListIsAnErrorOrIsLeftOut(string what, string? expectedError) {
 			var module = created.Module;
@@ -198,6 +231,10 @@ namespace dnlib.Tests.Writer {
 			case "instruction": method.Body!.Instructions.Insert(0, null!); break;
 			case "security declaration": created.Type.DeclSecurities.Add(null!); break;
 			case "interface": created.Type.Interfaces.Add(null!); break;
+			case "vtable":
+				module.VTableFixups = new VTableFixups();
+				module.VTableFixups.VTables.Add(null!);
+				break;
 			case "other method of a property": {
 				var property = new PropertyDefUser("Property", PropertySig.CreateStatic(Types.Int32));
 				created.Type.Properties.Add(property);

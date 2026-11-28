@@ -464,5 +464,56 @@ namespace dnlib.Tests.Writer {
 				Assert.True(count >= 14, $"Only {count} properties were checked");
 			}
 		}
+
+		// Null isn't in the module, it has no rid
+		[Fact]
+		public void NullHasNoRid() {
+			Write((module, metadata) => {
+				Assert.Equal(0U, metadata.GetRid((ModuleDef)null!));
+				Assert.Equal(0U, metadata.GetRid((InterfaceImpl)null!));
+				Assert.Equal(0U, metadata.GetRid((ModuleRef)null!));
+				Assert.Equal(0U, metadata.GetCustomAttributeRid(null!));
+				Assert.Equal(1U, metadata.GetRid(module));
+			}, writePdb: false);
+		}
+
+		// The metadata's chunks are the ones of the writer, its logger is the writer (it uses the writer's logger)
+		// unless the options have a metadata logger
+		[Fact]
+		public void TheChunksOfTheMetadataAreTheOnesOfTheWriter() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var options = new ModuleWriterOptions(module);
+				int asked = 0;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.End)
+						return;
+					var metadata = e.Writer.Metadata;
+					Assert.Same(options.MetadataLogger ?? e.Writer, metadata.Logger);
+					Assert.Same(e.Writer.Constants, metadata.Constants);
+					Assert.Same(e.Writer.MethodBodies, metadata.MethodBodyChunks);
+					Assert.Same(e.Writer.NetResources, metadata.NetResources);
+					Assert.Equal(metadata.FileOffset, metadata.MetadataHeader.FileOffset);
+					asked++;
+				};
+				module.Write(new MemoryStream(), options);
+				options.MetadataLogger = DummyLogger.NoThrowInstance;
+				module.Write(new MemoryStream(), options);
+				Assert.Equal(2, asked);
+			}
+		}
+
+		// Argument validation of the metadata's public methods
+		[Fact]
+		public void InvalidArgumentsOfTheMetadataAreRejected() {
+			var module = new CreatedModule().Module;
+			var metadata = Metadata.Create(module, new UniqueChunkList<ByteArrayChunk>(), new MethodBodyChunks(false), new NetResources(4));
+
+			Assert.Throws<ArgumentNullException>(() => new MetadataOptions().PreserveHeapOrder(null, false));
+			Assert.Throws<ArgumentOutOfRangeException>(() => new MetadataProgressEventArgs(metadata, 1.5));
+			Assert.Throws<ArgumentOutOfRangeException>(() => new MetadataProgressEventArgs(metadata, -0.5));
+			Assert.Throws<ArgumentNullException>(() => new MetadataProgressEventArgs(null!, 0.5));
+			Assert.Equal(0.5, new MetadataProgressEventArgs(metadata, 0.5).Progress);
+			Assert.Throws<ArgumentOutOfRangeException>(() => Metadata.Create(module, new UniqueChunkList<ByteArrayChunk>(), new MethodBodyChunks(false), new NetResources(4), null, (DebugMetadataKind)0x1234));
+		}
 	}
 }

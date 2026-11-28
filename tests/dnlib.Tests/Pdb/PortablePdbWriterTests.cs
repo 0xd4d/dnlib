@@ -480,6 +480,15 @@ public enum CharEnum : ushort { }
 			case "null instead of a custom debug info":
 				method.CustomDebugInfos.Add(null!);
 				break;
+			case "sequence point without a document":
+				DebugInfoSource.GetMethod(module, "NoLocals").Body!.Instructions.First(a => a.SequencePoint is not null).SequencePoint!.Document = null!;
+				break;
+			case "null instead of a local":
+				root.Variables.Add(null!);
+				break;
+			case "null instead of a constant":
+				root.Constants.Add(null!);
+				break;
 			default:
 				throw new ArgumentException(what);
 			}
@@ -492,6 +501,9 @@ public enum CharEnum : ushort { }
 		[InlineData("iterator method without the method it was created for", "KickoffMethod is null")]
 		[InlineData("custom debug info of an unknown kind", "Unknown custom debug info")]
 		[InlineData("null instead of a custom debug info", "Custom debug info is null")]
+		[InlineData("sequence point without a document", "PDB document is null")]
+		[InlineData("null instead of a local", "PDB local is null")]
+		[InlineData("null instead of a constant", "PDB constant is null")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakePdbInfoInvalid(module, what)));
 			Assert.Contains(expectedError, exception.Message);
@@ -585,6 +597,38 @@ public enum CharEnum : ushort { }
 				var reader = provider.GetMetadataReader();
 				Assert.DoesNotContain(reader.LocalConstants, a => reader.GetString(reader.GetLocalConstant(a).Name) == "InEmptyScope");
 			}
+		}
+
+		// A root scope without anything in it (no locals, constants, namespaces, import scope, scopes, custom debug
+		// infos, and it starts at the first instruction and has no end) isn't written. A root scope with only one
+		// of these is written. A root scope whose scopes are all null is an error.
+		[Theory]
+		[InlineData("nothing", 0, null)]
+		[InlineData("a namespace", 1, null)]
+		[InlineData("a custom debug info", 1, null)]
+		[InlineData("an end", 1, null)]
+		[InlineData("a null scope", 0, "PDB scope is null")]
+		public void EmptyRootScopeIsNotWritten(string what, int expectedScopes, string? expectedError) {
+			void Change(ModuleDefMD module) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				var root = new PdbScope { Start = body.Instructions[0] };
+				switch (what) {
+				case "nothing": break;
+				case "a namespace": root.Namespaces.Add("System"); break;
+				case "a custom debug info": root.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(new Guid("8C5A1B7E-4F0C-4C8B-9F57-6C1E0B2D3A49"), new byte[] { 1 })); break;
+				case "an end": root.End = body.Instructions[body.Instructions.Count - 1]; break;
+				case "a null scope": root.Scopes.Add(null!); break;
+				default: throw new ArgumentException(what);
+				}
+				body.PdbMethod!.Scope = root;
+			}
+
+			if (expectedError is not null) {
+				var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+				Assert.Contains(expectedError, exception.Message);
+			}
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			Assert.Equal(expectedScopes, GetScopeRangesOfSum(written.Pdb!).Length);
 		}
 
 		// Two scopes of a method are either one inside the other or they have no instruction in common. A scope
