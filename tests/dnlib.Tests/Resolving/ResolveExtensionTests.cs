@@ -73,6 +73,8 @@ namespace dnlib.Tests.Resolving {
 			// An array resolves to its element type: that's the type that has a scope
 			Assert.Same(baseType, new TypeSpecUser(new SZArraySig(new ClassSig(baseTypeRef))).ResolveTypeDef());
 			Assert.Null(new TypeSpecUser(new SZArraySig(new ClassSig(missingTypeRef))).ResolveTypeDef());
+			// A generic parameter has no scope
+			Assert.Null(new TypeSpecUser(new GenericVar(0)).ResolveTypeDef());
 		}
 
 		[Fact]
@@ -84,6 +86,8 @@ namespace dnlib.Tests.Resolving {
 			Assert.Throws<TypeResolveException>(() => missingTypeRef.ResolveTypeDefOrThrow());
 			Assert.Throws<TypeResolveException>(() => ((ITypeDefOrRef?)null).ResolveTypeDefOrThrow());
 			Assert.Throws<TypeResolveException>(() => new TypeSpecUser(new SZArraySig(new ClassSig(missingTypeRef))).ResolveTypeDefOrThrow());
+			Assert.Same(baseType, new TypeSpecUser(new SZArraySig(new ClassSig(baseType))).ResolveTypeDefOrThrow());
+			Assert.Throws<TypeResolveException>(() => new TypeSpecUser(new GenericVar(0)).ResolveTypeDefOrThrow());
 		}
 
 		[Fact]

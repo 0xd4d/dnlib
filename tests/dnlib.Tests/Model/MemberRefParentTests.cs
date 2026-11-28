@@ -126,5 +126,42 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("<Module>", inModuleWithoutAssembly.DeclaringType!.Name);
 			Assert.Equal("<Module>", inModuleWithoutGlobalType.DeclaringType!.Name);
 		}
+
+		// A field reference without a parent, and a reference without a signature: its full name is empty and
+		// its return type can't be set
+		[Fact]
+		public void FieldWithoutAParentAndMemberWithoutASignature() {
+			var field = new MemberRefUser(module, "Field", new FieldSig(module.CorLibTypes.Int32));
+			var noSignature = new MemberRefUser(module, "Member");
+
+			Assert.Null(field.DeclaringType);
+			Assert.Equal("System.Int32 Field", field.FullName);
+			Assert.Equal(string.Empty, noSignature.FullName);
+			noSignature.ReturnType = module.CorLibTypes.Int32;
+			Assert.Null(noSignature.ReturnType);
+		}
+
+		// The return type of a method reference is the one of its signature
+		[Fact]
+		public void ReturnTypeIsTheReturnTypeOfTheSignature() {
+			var method = new MemberRefUser(module, "Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+
+			method.ReturnType = module.CorLibTypes.Int32;
+
+			Assert.Same(module.CorLibTypes.Int32, method.MethodSig!.RetType);
+			Assert.Same(module.CorLibTypes.Int32, method.ReturnType);
+		}
+
+		// A reference without a module has nothing to resolve it with; one that isn't found throws with OrThrow
+		[Fact]
+		public void ReferenceWithoutAModuleOrADefinitionDoesNotResolve() {
+			var type = new TypeRefUser(module, "Ns", "Missing", module);
+			var withoutModule = new MemberRefUser(null, "Method", signature, type);
+			var missing = new MemberRefUser(module, "Method", signature, type);
+
+			Assert.Null(withoutModule.Resolve());
+			Assert.Null(missing.Resolve());
+			Assert.Throws<MemberRefResolveException>(() => missing.ResolveOrThrow());
+		}
 	}
 }

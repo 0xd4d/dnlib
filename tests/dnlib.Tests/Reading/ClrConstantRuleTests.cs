@@ -143,6 +143,11 @@ public static class Marker {
 		[InlineData("Number", "", "44 33 22 11 99 99 99 99", "Int32:0x11223344", "Int32:0x11223344")]
 		[InlineData("Number", "02", "02", "Boolean:1", "Boolean:1")]
 		[InlineData("Number", "02", "", "Boolean:0", "throws BadImageFormatException")]
+		[InlineData("Number", "03", "44", "Char:0x0", "throws BadImageFormatException")]
+		[InlineData("Number", "04", "", "SByte:0x0", "throws BadImageFormatException")]
+		[InlineData("Number", "07", "44", "UInt16:0x0", "throws BadImageFormatException")]
+		[InlineData("Number", "09", "44 33", "UInt32:0x0", "throws BadImageFormatException")]
+		[InlineData("Number", "0C", "44 33", "Single:0x0", "throws BadImageFormatException")]
 		// Strings: UTF-16 chars
 		[InlineData("Text", "", null, "'abc'", "'abc'")]
 		[InlineData("Text", "", "", "''", "''")]

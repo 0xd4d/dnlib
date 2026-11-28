@@ -129,5 +129,23 @@ namespace dnlib.Tests.Signatures {
 			Assert.False(none.GetIsValueType());
 			Assert.False(none.GetIsPrimitive());
 		}
+
+		// A class or struct signature is its type. Another signature becomes a TypeSpec, which gets a row id in
+		// the module of the signature if the signature has one.
+		[Fact]
+		public void ToTypeDefOrRefReturnsTheTypeOrATypeSpec() {
+			Assert.Same(classRef, new ClassSig(classRef).ToTypeDefOrRef());
+			Assert.Null(((TypeSig?)null).ToTypeDefOrRef());
+
+			var withoutModule = new SZArraySig(new GenericVar(0));
+			var noModuleSpec = Assert.IsType<TypeSpecUser>(withoutModule.ToTypeDefOrRef());
+			Assert.Same(withoutModule, noModuleSpec.TypeSig);
+			Assert.Equal(0U, noModuleSpec.Rid);
+
+			var inModule = new SZArraySig(new ClassSig(classRef));
+			var spec = Assert.IsType<TypeSpecUser>(inModule.ToTypeDefOrRef());
+			Assert.Same(inModule, spec.TypeSig);
+			Assert.NotEqual(0U, spec.Rid);
+		}
 	}
 }
