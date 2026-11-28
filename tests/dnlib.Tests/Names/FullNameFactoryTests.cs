@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 using dnlib.DotNet;
 using Xunit;
@@ -390,6 +391,78 @@ namespace dnlib.Tests.Names {
 			var name = FullNameFactory.AssemblyQualifiedName(sig);
 
 			Assert.Contains("[Ns.Other, Odd\\]Name, Version=1.0.0.0", name);
+		}
+
+		// A signature without a type, a TypeSpec that's null and an exported type that's null have no scope,
+		// scope type, assembly or module
+		[Fact]
+		public void MissingTypesHaveNoScopeOrAssembly() {
+			var withNull = new ClassSig(null);
+
+			Assert.Null(FullNameFactory.Scope(withNull));
+			Assert.Null(FullNameFactory.ScopeType(withNull));
+			Assert.Null(FullNameFactory.DefinitionAssembly(withNull));
+			Assert.Null(FullNameFactory.OwnerModule(withNull));
+			Assert.Null(FullNameFactory.Scope((TypeSpec?)null));
+			Assert.Null(FullNameFactory.ScopeType((TypeSpec?)null));
+			Assert.Null(FullNameFactory.DefinitionAssembly((TypeSpec?)null));
+			Assert.Null(FullNameFactory.OwnerModule((TypeSpec?)null));
+			Assert.Null(FullNameFactory.Scope((ExportedType?)null));
+			Assert.Null(FullNameFactory.DefinitionAssembly((ExportedType?)null));
+			Assert.Null(FullNameFactory.Scope((TypeSig?)null));
+		}
+
+		// The scope of a TypeRef is a ModuleRef (another module of the assembly) or the module itself
+		[Fact]
+		public void ScopeOfATypeRefInAModule() {
+			var moduleRef = new ModuleRefUser(module, "Other.netmodule");
+
+			Assert.Same(moduleRef, FullNameFactory.Scope(new TypeRefUser(module, "Ns", "InOther", moduleRef)));
+			Assert.Same(module, FullNameFactory.Scope(new TypeRefUser(module, "Ns", "InModule", module)));
+			Assert.Same(module.Assembly, FullNameFactory.DefinitionAssembly(new TypeRefUser(module, "Ns", "InModule", module)));
+		}
+
+		// The name of a type with an optional modifier: the modifier is written with its name only
+		[Fact]
+		public void NameOfATypeWithAnOptionalModifier() {
+			var isConst = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsConst", CorLib.AssemblyRef);
+			var modified = new CModOptSig(isConst, CorLib.Int32);
+
+			Assert.Equal("Int32 modopt(IsConst)", FullNameFactory.Name(modified, false));
+			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", FullNameFactory.FullName(modified, false));
+			Assert.Equal("Int32", FullNameFactory.Name(modified, true));
+		}
+
+		// A method signature can say that the method has any number of generic parameters. At most 200 of them
+		// are written.
+		[Fact]
+		public void AtMost200GenericParametersOfAMethodAreWritten() {
+			var signature = MethodSig.CreateStaticGeneric(100000, CorLib.Void);
+
+			var name = FullNameFactory.MethodFullName("Ns.Type", "Method", signature);
+
+			Assert.StartsWith("System.Void Ns.Type::Method<!!0,!!1,", name);
+			Assert.EndsWith(",!!198,!!199>()", name);
+		}
+
+		// Says that every type needs the assembly name, and remembers the types it was asked about
+		sealed class RecordingHelper : IFullNameFactoryHelper {
+			public readonly List<IType?> Types = new List<IType?>();
+			public bool MustUseAssemblyName(IType? type) {
+				Types.Add(type);
+				return true;
+			}
+		}
+
+		// The helper is asked about the type definition or reference of a signature, also if it's in a TypeSpec
+		[Fact]
+		public void HelperIsAskedAboutTheTypeInsideATypeSpec() {
+			var helper = new RecordingHelper();
+			var typeRef = new TypeRefUser(module, "Ns", "Element", new AssemblyRefUser(library.Assembly!));
+			var sig = new ClassSig(new TypeSpecUser(new SZArraySig(new ClassSig(typeRef))));
+
+			Assert.Equal("Ns.Element[], " + LibraryName, FullNameFactory.AssemblyQualifiedName(sig, helper));
+			Assert.Contains(typeRef, helper.Types);
 		}
 	}
 }

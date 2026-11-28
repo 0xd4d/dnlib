@@ -459,5 +459,34 @@ namespace dnlib.Tests.Names {
 			Assert.Same(typeDef, typeRef.ResolveThrow(module));
 #pragma warning restore CS0618
 		}
+
+		// A name can start with a generic parameter of the context (!0 of the type, !!0 of the method), followed
+		// by array, pointer and reference chars. An assembly name after it is ignored.
+		[Fact]
+		public void NameThatStartsWithAGenericParameter() {
+			var module = CreateModule();
+			var type = new TypeDefUser("Ns", "Generic`1", module.CorLibTypes.Object.TypeDefOrRef);
+			type.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			module.Types.Add(type);
+			var context = new GenericParamContext(type);
+
+			var array = Assert.IsType<SZArraySig>(TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "!0[]", null, context));
+			var var = Assert.IsType<GenericVar>(array.Next);
+			Assert.Equal(0U, var.Number);
+			Assert.Same(type, var.OwnerType);
+			var byRef = Assert.IsType<ByRefSig>(TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "!!1*&, A", null, context));
+			Assert.Equal(1U, Assert.IsType<GenericMVar>(Assert.IsType<PtrSig>(byRef.Next).Next).Number);
+		}
+
+		// A ']' in the attributes of an assembly name that isn't in a generic argument is ignored
+		[Fact]
+		public void ClosingBracketBetweenTheAttributesOfAnAssemblyNameIsIgnored() {
+			var module = CreateModule();
+			var typeRef = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type, Asm, ], Version=1.2.3.4", null));
+
+			var asmRef = Assert.IsAssignableFrom<AssemblyRef>(typeRef.ResolutionScope);
+			Assert.Equal("Asm", asmRef.Name);
+			Assert.Equal(new Version(1, 2, 3, 4), asmRef.Version);
+		}
 	}
 }
