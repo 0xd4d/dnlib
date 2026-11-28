@@ -272,5 +272,66 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((IMethod)methodSpec, definition.MakeGenericMethod(typeof(long))));
 			Assert.False(comparer.Equals(memberRef, definition.MakeGenericMethod(typeof(int))));
 		}
+
+		// Pinned and modifiers of a signature have no reflection type (Type.GetType() can't create them): they're
+		// ignored when a signature is compared with a type that isn't a modified type. Types that only the
+		// runtime uses never equal a reflection type.
+		[Fact]
+		public void PinnedAndModifiersAreIgnoredWhenComparedWithAReflectionType() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var modifier = CreateTypeRef(typeof(System.Runtime.CompilerServices.IsVolatile));
+
+			Assert.True(comparer.Equals(new PinnedSig(types.Int32), typeof(int)));
+			Assert.True(comparer.Equals(new CModReqdSig(modifier, types.Int32), typeof(int)));
+			Assert.True(comparer.Equals(new CModOptSig(modifier, types.Int32), typeof(int)));
+			Assert.False(comparer.Equals(new CModOptSig(modifier, types.Int32), typeof(long)));
+			Assert.False(comparer.Equals(new ValueArraySig(types.Int32, 2), typeof(int)));
+			Assert.False(comparer.Equals(new ModuleSig(1, types.Int32), typeof(int)));
+		}
+
+#if NET
+		public unsafe class FunctionPointers {
+			public delegate*<void>* PointerToAFunctionPointer;
+			public delegate*<void>[]? ArrayOfFunctionPointers;
+			public volatile int Volatile;
+			public static void ByRef(ref delegate*<void> value) { }
+		}
+
+		// A pointer to, a reference to and an array of a function pointer: the element type of the reflection type
+		// is a function pointer type
+		[Fact]
+		public void TypesThatContainAFunctionPointerEqualTheReflectionTypes() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var functionPointer = new FnPtrSig(MethodSig.CreateStatic(types.Void));
+			var pointer = typeof(FunctionPointers).GetField(nameof(FunctionPointers.PointerToAFunctionPointer))!.FieldType;
+			var array = typeof(FunctionPointers).GetField(nameof(FunctionPointers.ArrayOfFunctionPointers))!.FieldType;
+			var byRef = typeof(FunctionPointers).GetMethod(nameof(FunctionPointers.ByRef))!.GetParameters()[0].ParameterType;
+
+			Assert.True(comparer.Equals(new PtrSig(functionPointer), pointer));
+			Assert.True(comparer.Equals(new SZArraySig(functionPointer), array));
+			Assert.True(comparer.Equals(new ByRefSig(functionPointer), byRef));
+			Assert.False(comparer.Equals(new PtrSig(types.IntPtr), pointer));
+			Assert.False(comparer.Equals(new SZArraySig(types.IntPtr), array));
+			Assert.False(comparer.Equals(new ByRefSig(types.IntPtr), byRef));
+			Assert.False(comparer.Equals(new PtrSig(functionPointer), array));
+		}
+
+		// A modified type (.NET 8, eg. FieldInfo.GetModifiedFieldType()) has the modifiers of the field's type.
+		// They're compared with the signature's modifiers.
+		[Fact]
+		public void ModifiersOfAModifiedTypeAreCompared() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var isVolatile = CreateTypeRef(typeof(System.Runtime.CompilerServices.IsVolatile));
+			var modifiedType = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Volatile))!.GetModifiedFieldType();
+
+			Assert.True(comparer.Equals(new CModReqdSig(isVolatile, types.Int32), modifiedType));
+			Assert.False(comparer.Equals(new CModOptSig(isVolatile, types.Int32), modifiedType));
+			Assert.False(comparer.Equals(types.Int32, modifiedType));
+			Assert.False(comparer.Equals(new CModReqdSig(isVolatile, types.Int64), modifiedType));
+		}
+#endif
 	}
 }
