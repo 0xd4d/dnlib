@@ -677,6 +677,36 @@ public static class Program {
 			}
 		}
 
+		// A document's language, checksum and source code are in its stream (/src/files/ and the name). If the
+		// stream is deleted or its index isn't valid, the document has no stream: it only has its name.
+		// Fixed in this commit: the PDB wasn't used.
+		[Theory, InlineData(-1), InlineData(0x7FFF), InlineData(0x10000)]
+		public void DocumentWithoutAStreamOnlyHasItsName(int streamIndex) {
+			SkipUnlessWindows();
+			List<string> original;
+			using (var module = Load(Compiled.Pdb!))
+				original = GetSequencePoints(module);
+
+			var pdb = Change(file => {
+				if (streamIndex < 0)
+					file.Streams[file.GetNamedStream("/src/files/second.cs")] = null;
+				else
+					file.SetNamedStream("/src/files/second.cs", (uint)streamIndex);
+			});
+			using (var module = Load(pdb)) {
+				Assert.Equal(original, GetSequencePoints(module));
+				var documents = module.PdbState!.Documents.ToList();
+				var first = documents.Single(a => a.Url.EndsWith("first.cs"));
+				Assert.Equal(PdbDocumentConstants.LanguageCSharp, first.Language);
+				Assert.NotEmpty(first.CheckSum);
+				var second = documents.Single(a => a.Url.EndsWith("second.cs"));
+				Assert.Equal(Guid.Empty, second.Language);
+				Assert.Equal(Guid.Empty, second.CheckSumAlgorithmId);
+				Assert.Empty(second.CheckSum);
+				Assert.Empty(second.CustomDebugInfos);
+			}
+		}
+
 		// An empty DBI stream has no modules, so the PDB has no debug info of any method
 		[Fact]
 		public void EmptyDbiStreamHasNoModules() {

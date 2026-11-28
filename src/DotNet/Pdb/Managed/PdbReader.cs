@@ -313,8 +313,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 				doc = new DbiDocument(name);
 
 				// The writer lowercases the stream name and replaces '/' with '\\'. names ignores case.
-				if (names.TryGetValue($"/src/files/{name}", out uint streamId) ||
-					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId))) {
+				// A deleted stream or an invalid index means that there's no stream, like the other optional streams.
+				if ((names.TryGetValue($"/src/files/{name}", out uint streamId) ||
+					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId))) &&
+					streamId <= ushort.MaxValue && IsValidStreamIndex((ushort)streamId)) {
 					// Writers don't make documents share streams so every stream can be read by only one
 					// document. A small file could otherwise use many GBs since every document makes its
 					// own copy of the embedded source code and all of them could use the same big stream.
