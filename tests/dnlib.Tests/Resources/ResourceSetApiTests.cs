@@ -134,10 +134,17 @@ namespace dnlib.Tests.Resources {
 		// (or its corlib) if the name has only the assembly's simple name
 		[Fact]
 		public void UserTypesGetTheFullNameOfTheReferencedAssembly() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+			// A module that references the assembly Other
+			var created = CreateModule();
+			var type = new TypeDefUser("Ns", "Derived", new TypeRefUser(created, "Ns", "Base", new AssemblyRefUser("Other", new Version(1, 2, 3, 4))));
+			created.Types.Add(type);
+			var stream = new MemoryStream();
+			created.Write(stream);
+
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
 				var factory = new ResourceDataFactory(module);
 				var corLib = module.CorLibTypes.AssemblyRef;
-				var asmRef = module.GetAssemblyRefs().First(a => a.Name != corLib.Name);
+				var asmRef = module.GetAssemblyRefs().Single(a => a.Name == "Other");
 
 				Assert.Equal($"System.Int32, {corLib.FullName}", factory.CreateUserResourceType($"System.Int32, {corLib.Name}").Name);
 				Assert.Equal($"MyNamespace.MyType, {asmRef.FullName}", factory.CreateUserResourceType($"MyNamespace.MyType, {asmRef.Name}").Name);
