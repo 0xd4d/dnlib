@@ -1,0 +1,684 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using dnlib.DotNet;
+using dnlib.DotNet.Emit;
+using dnlib.DotNet.MD;
+using dnlib.DotNet.Pdb;
+using dnlib.DotNet.Pdb.Dss;
+using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
+using Xunit;
+
+namespace dnlib.Tests.Pdb {
+	/// <summary>
+	/// The Windows PDB writer: the debug info that it writes with the native COM writer, the streams and files
+	/// that it writes to, and the debug info that it can't write. A writer error is reported to the logger of the
+	/// options. If the logger doesn't throw, the debug info that can't be written is skipped and the rest of the
+	/// PDB is written.
+	/// </summary>
+	public class WindowsPdbWriterTests {
+		static void SkipUnlessWindows() =>
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "A Windows PDB can only be created on Windows");
+
+		static ModuleDefMD Load() =>
+			ModuleDefMD.Load(DebugInfoSource.CompiledWithWindowsPdb.Image, new ModuleCreationOptions {
+				PdbFileOrData = DebugInfoSource.CompiledWithWindowsPdb.Pdb,
+				TryToLoadPdbFromDisk = false,
+			});
+
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		static ModuleWriterOptions CreateOptions(ModuleDef module, ILogger? logger, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbFileName = "written.pdb", PdbOptions = pdbOptions };
+			if (logger is not null)
+				options.Logger = logger;
+			return options;
+		}
+
+		// Writes the module and a Windows PDB to memory
+		static CompiledAssembly Write(ModuleDef module, ILogger? logger = null, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
+			var options = CreateOptions(module, logger, pdbOptions);
+			var pdb = new MemoryStream();
+			options.PdbStream = pdb;
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), pdb.ToArray());
+		}
+
+		static ModuleDefMD LoadWritten(CompiledAssembly written) => RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+
+		// The lines of the sequence points of a method, in the order of its instructions
+		static string GetLines(MethodDef method) =>
+			string.Join(",", method.Body!.Instructions.Where(a => a.SequencePoint is not null).Select(a => a.SequencePoint!.StartLine));
+
+		static T GetInfo<T>(MethodDef method) where T : PdbCustomDebugInfo => method.CustomDebugInfos.OfType<T>().Single();
+
+		static MethodDef GetStateMachineMethod(ModuleDef module) =>
+			module.GetTypes().SelectMany(a => a.Methods).Single(a => a.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>().Any());
+
+		// The debug info that the writer can't write is an error. If the error is ignored, the rest of the
+		// method's debug info and the other methods are written.
+		[Theory]
+		[InlineData("null info", "Custom debug info is null")]
+		[InlineData("async method without the method it was created for", "KickoffMethod is null")]
+		[InlineData("async method of another module", "is not defined in this module")]
+		[InlineData("async step without a yield instruction", "YieldInstruction is null")]
+		[InlineData("async step without a method", "BreakpointMethod is null")]
+		[InlineData("async step without an instruction to continue at", "BreakpointInstruction is null")]
+		[InlineData("two async steps at the same yield instruction", "same yield instruction")]
+		[InlineData("async step that continues in a method without a body", "Method body is null")]
+		[InlineData("async step that continues at an instruction of another method", "Async method instruction has been removed")]
+		[InlineData("entry point of another module", "PDB user entry point method")]
+		[InlineData("null scope", "PDB scope is null")]
+		[InlineData("scope that is in the method twice", "PDB scope is used more than once in the method")]
+		[InlineData("root scope that is its own child", "PDB scope is used more than once in the method")]
+		[InlineData("scope that ends before it starts", "PDB scope's end instruction is before its start instruction")]
+		[InlineData("scope that isn't in its parent", "PDB scope isn't inside its parent scope")]
+		[InlineData("scope with an instruction of another method", "Instruction was removed from the body but is referenced from PdbScope")]
+		[InlineData("1001 nested scopes", "Too many PdbScopes")]
+		[InlineData("null local", "PDB local is null")]
+		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
+		[InlineData("local that isn't in the body", "isn't a local of the method body")]
+		[InlineData("local of a method without locals", "has no local signature token")]
+		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
+		[InlineData("forwarded to a null method", "Method is null")]
+		[InlineData("forwarded to a method of another module", "is not defined in this module")]
+		[InlineData("forwarded to a field", "Not a method")]
+		[InlineData("module info forwarded to a method of another module", "is not defined in this module")]
+		[InlineData("hoisted local scope without a start", "Instruction is null")]
+		[InlineData("hoisted local scope with an instruction of another method", "Instruction is missing in body")]
+		[InlineData("state machine without a type", "State machine type is null")]
+		[InlineData("state machine type name with a zero character", "String contains a NUL char")]
+		[InlineData("null dynamic local", "Dynamic local is null")]
+		[InlineData("dynamic local with 65 flags", "Dynamic local flags is longer than 64 bytes")]
+		[InlineData("dynamic local with a long name", "Dynamic local name is longer than 64 chars")]
+		[InlineData("null tuple names", "Tuple name info is null")]
+		[InlineData("null tuple element name", "String is null")]
+		[InlineData("tuple element name with a zero character", "String contains a NUL char")]
+		[InlineData("state machine state that can't be encoded", "state or syntax offset that can't be encoded")]
+		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
+			SkipUnlessWindows();
+			string sumLines, lambdaLines;
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load())
+			using (var otherModule = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var otherMethod = DebugInfoSource.GetMethod(module, "NoLocals");
+				var methodOfOtherModule = DebugInfoSource.GetMethod(otherModule, "Sum");
+				var instructions = method.Body!.Instructions;
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var infos = method.CustomDebugInfos;
+				sumLines = GetLines(method);
+				lambdaLines = GetLines(DebugInfoSource.GetMethod(module, "Lambda"));
+				void AddAsyncStep(PdbAsyncStepInfo step) {
+					var asyncMethod = new PdbAsyncMethodCustomDebugInfo(otherMethod);
+					asyncMethod.StepInfos.Add(step);
+					infos.Add(asyncMethod);
+				}
+				PdbDynamicLocalsCustomDebugInfo dynamicLocals;
+				PdbTupleElementNamesCustomDebugInfo tupleNames;
+				PdbTupleElementNames names;
+				switch (what) {
+				case "null info":
+					infos.Add(null!);
+					break;
+				case "async method without the method it was created for":
+					infos.Add(new PdbAsyncMethodCustomDebugInfo(null!));
+					break;
+				case "async method of another module":
+					infos.Add(new PdbAsyncMethodCustomDebugInfo(methodOfOtherModule));
+					break;
+				case "async step without a yield instruction":
+					AddAsyncStep(new PdbAsyncStepInfo(null!, method, instructions[1]));
+					break;
+				case "async step without a method":
+					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], null!, instructions[1]));
+					break;
+				case "async step without an instruction to continue at":
+					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], method, null!));
+					break;
+				case "two async steps at the same yield instruction":
+					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], method, instructions[1]));
+					GetInfo<PdbAsyncMethodCustomDebugInfo>(method).StepInfos.Add(new PdbAsyncStepInfo(instructions[0], method, instructions[2]));
+					break;
+				case "async step that continues in a method without a body":
+					var constants = DebugInfoSource.GetMethod(module, "Constants");
+					constants.Body = null;
+					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], constants, instructions[1]));
+					break;
+				case "async step that continues at an instruction of another method":
+					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], otherMethod, instructions[1]));
+					break;
+				case "entry point of another module":
+					module.PdbState!.UserEntryPoint = methodOfOtherModule;
+					break;
+				case "null scope":
+					root.Scopes.Add(null!);
+					break;
+				case "scope that is in the method twice":
+					var twice = new PdbScope { Start = instructions[1], End = instructions[2] };
+					root.Scopes.Add(twice);
+					root.Scopes.Add(twice);
+					break;
+				case "root scope that is its own child":
+					// An empty root scope with one scope that covers the whole method, like the readers return it
+					root.Variables.Clear();
+					root.Constants.Clear();
+					root.Namespaces.Clear();
+					root.Scopes.Clear();
+					root.Start = instructions[0];
+					root.End = null;
+					root.Scopes.Add(root);
+					break;
+				case "scope that ends before it starts":
+					root.Scopes.Add(new PdbScope { Start = instructions[3], End = instructions[1] });
+					break;
+				case "scope that isn't in its parent":
+					var parent = new PdbScope { Start = instructions[2], End = instructions[3] };
+					parent.Scopes.Add(new PdbScope { Start = instructions[1], End = instructions[4] });
+					root.Scopes.Add(parent);
+					break;
+				case "scope with an instruction of another method":
+					root.Scopes.Add(new PdbScope { Start = instructions[1], End = otherMethod.Body!.Instructions[0] });
+					break;
+				case "1001 nested scopes":
+					var outer = root;
+					for (int i = 0; i < 1001; i++) {
+						var inner = new PdbScope { Start = instructions[0], End = null };
+						outer.Scopes.Add(inner);
+						outer = inner;
+					}
+					break;
+				case "null local":
+					root.Variables.Add(null!);
+					break;
+				case "local without a local":
+					root.Variables.Add(new PdbLocal(null!, "noLocal", PdbLocalAttributes.None));
+					break;
+				case "local that isn't in the body":
+					root.Variables.Add(new PdbLocal(new Local(module.CorLibTypes.Int32), "notInBody", PdbLocalAttributes.None));
+					break;
+				case "local of a method without locals":
+					var noLocals = DebugInfoSource.GetMethod(module, "Constants");
+					Assert.Empty(noLocals.Body!.Variables);
+					DebugInfoSource.GetRootScope(module, "Constants").Variables.Add(new PdbLocal(method.Body.Variables[0], "local", PdbLocalAttributes.None));
+					break;
+				case "more than 65535 using counts":
+					var usingGroups = new PdbUsingGroupsCustomDebugInfo();
+					for (int i = 0; i < 0x10000; i++)
+						usingGroups.UsingCounts.Add(1);
+					infos.Add(usingGroups);
+					break;
+				case "forwarded to a null method":
+					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(null!));
+					break;
+				case "forwarded to a method of another module":
+					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(methodOfOtherModule));
+					break;
+				case "forwarded to a field":
+					var field = new MemberRefUser(module, "Field", new FieldSig(module.CorLibTypes.Int32), method.DeclaringType);
+					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(field));
+					break;
+				case "module info forwarded to a method of another module":
+					infos.Add(new PdbForwardModuleInfoCustomDebugInfo(methodOfOtherModule));
+					break;
+				case "hoisted local scope without a start":
+					var hoisted = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+					hoisted.Scopes.Add(new StateMachineHoistedLocalScope(null, instructions[1]));
+					infos.Add(hoisted);
+					break;
+				case "hoisted local scope with an instruction of another method":
+					hoisted = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+					hoisted.Scopes.Add(new StateMachineHoistedLocalScope(otherMethod.Body!.Instructions[0], instructions[1]));
+					infos.Add(hoisted);
+					break;
+				case "state machine without a type":
+					infos.Add(new PdbStateMachineTypeNameCustomDebugInfo(null!));
+					break;
+				case "state machine type name with a zero character":
+					infos.Add(new PdbStateMachineTypeNameCustomDebugInfo(new TypeDefUser("a\0b")));
+					break;
+				case "null dynamic local":
+					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+					dynamicLocals.Locals.Add(null!);
+					infos.Add(dynamicLocals);
+					break;
+				case "dynamic local with 65 flags":
+					var withFlags = new PdbDynamicLocal { Name = "name" };
+					for (int i = 0; i < 65; i++)
+						withFlags.Flags.Add(1);
+					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+					dynamicLocals.Locals.Add(withFlags);
+					infos.Add(dynamicLocals);
+					break;
+				case "dynamic local with a long name":
+					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+					dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = new string('a', 65) });
+					infos.Add(dynamicLocals);
+					break;
+				case "null tuple names":
+					tupleNames = new PdbTupleElementNamesCustomDebugInfo();
+					tupleNames.Names.Add(null!);
+					infos.Add(tupleNames);
+					break;
+				case "null tuple element name":
+				case "tuple element name with a zero character":
+					tupleNames = new PdbTupleElementNamesCustomDebugInfo();
+					names = new PdbTupleElementNames { Name = "local", Local = method.Body.Variables[0] };
+					names.TupleElementNames.Add(what == "null tuple element name" ? null! : "a\0b");
+					tupleNames.Names.Add(names);
+					infos.Add(tupleNames);
+					break;
+				case "state machine state that can't be encoded":
+					var stateMap = new PdbEditAndContinueStateMachineStateMapDebugInfo();
+					stateMap.StateMachineStates.Add(new StateMachineStateInfo(0, (StateMachineState)0x10000000));
+					infos.Add(stateMap);
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+
+				if (what == "1001 nested scopes") {
+					// The native writer needs about 1.5 KB of stack for each level
+					CompiledAssembly? result = null;
+					var thread = new Thread(() => result = Write(module, logger), 16 * 1024 * 1024);
+					thread.Start();
+					thread.Join();
+					written = result!;
+				}
+				else
+					written = Write(module, logger);
+			}
+
+			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
+			// The managed reader reads at most 100 nested scopes
+			var readerOptions = what == "1001 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
+			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false })) {
+				Assert.Equal(sumLines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
+				Assert.Equal(lambdaLines, GetLines(DebugInfoSource.GetMethod(module, "Lambda")));
+			}
+		}
+
+		// A method is written to the PDB if it has debug info, even without a PdbMethod: a local with a name or
+		// with attributes, or a sequence point
+		[Theory]
+		[InlineData("local with a name")]
+		[InlineData("local with attributes")]
+		[InlineData("sequence points")]
+		public void MethodWithoutAPdbMethodIsWrittenIfItHasDebugInfo(string what) {
+			SkipUnlessWindows();
+			string lines;
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var body = method.Body!;
+				lines = GetLines(method);
+				body.PdbMethod = null;
+				Assert.NotNull(body.Variables[0].Name);
+				if (what != "local with a name") {
+					foreach (var local in body.Variables)
+						local.Name = null;
+					if (what == "local with attributes")
+						body.Variables[0].Attributes = PdbLocalAttributes.DebuggerHidden;
+				}
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				Assert.NotNull(method.Body!.PdbMethod);
+				Assert.Equal(lines, GetLines(method));
+			}
+		}
+
+		// A scope without an end instruction ends at the end of the method
+		[Fact]
+		public void ScopeWithoutAnEndEndsAtTheEndOfTheMethod() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			uint startOffset;
+			using (var module = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var instructions = method.Body!.Instructions;
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var scope = new PdbScope { Start = instructions[2], End = null };
+				scope.Variables.Add(new PdbLocal(method.Body.Variables[0], "toTheEnd", PdbLocalAttributes.None));
+				root.Scopes.Add(scope);
+				startOffset = (uint)instructions.Take(2).Sum(a => a.GetSize());
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var scope = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).Single(a => a.Variables.Any(b => b.Name == "toTheEnd"));
+				Assert.Equal(startOffset, scope.Start!.Offset);
+				Assert.Null(scope.End);
+			}
+		}
+
+		// A local that the debugger hides is a compiler generated local in a Windows PDB
+		[Fact]
+		public void HiddenLocalIsWrittenAsACompilerGeneratedLocal() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var local = DebugInfoSource.GetLocal(module, "Sum", "sum");
+				Assert.Equal(PdbLocalAttributes.None, local.Attributes);
+				local.Attributes = PdbLocalAttributes.DebuggerHidden;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				Assert.Equal(PdbLocalAttributes.DebuggerHidden, DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes);
+				Assert.Equal(PdbLocalAttributes.None, DebugInfoSource.GetLocal(module, "Sum", "i").Attributes);
+			}
+		}
+
+		// The async debug info has the catch handler that the compiler adds to the state machine and a step can
+		// continue in another method
+		[Fact]
+		public void CatchHandlerAndAStepThatContinuesInAnotherMethodAreWritten() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			string moveNextName;
+			uint catchOffset, otherOffset;
+			using (var module = Load()) {
+				var moveNext = GetStateMachineMethod(module);
+				moveNextName = moveNext.FullName;
+				var asyncInfo = GetInfo<PdbAsyncMethodCustomDebugInfo>(moveNext);
+				var handler = moveNext.Body!.ExceptionHandlers.Last();
+				asyncInfo.CatchHandlerInstruction = handler.HandlerStart;
+				catchOffset = handler.HandlerStart!.Offset;
+				var otherMethod = DebugInfoSource.GetMethod(module, "Sum");
+				var otherInstruction = otherMethod.Body!.Instructions[3];
+				otherOffset = otherInstruction.Offset;
+				var step = asyncInfo.StepInfos[0];
+				asyncInfo.StepInfos[0] = new PdbAsyncStepInfo(step.YieldInstruction, otherMethod, otherInstruction);
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var moveNext = module.GetTypes().SelectMany(a => a.Methods).Single(a => a.FullName == moveNextName);
+				var asyncInfo = GetInfo<PdbAsyncMethodCustomDebugInfo>(moveNext);
+				Assert.Equal(catchOffset, asyncInfo.CatchHandlerInstruction!.Offset);
+				Assert.Equal("Sum", asyncInfo.StepInfos[0].BreakpointMethod.Name);
+				Assert.Equal(otherOffset, asyncInfo.StepInfos[0].BreakpointInstruction.Offset);
+				Assert.Same(moveNext, asyncInfo.StepInfos[1].BreakpointMethod);
+			}
+		}
+
+		// The tuple element names of a constant have the scope of the constant
+		[Fact]
+		public void TupleElementNamesOfAConstantHaveItsScope() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			uint startOffset, endOffset;
+			using (var module = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var instructions = method.Body!.Instructions;
+				var tupleNames = new PdbTupleElementNamesCustomDebugInfo();
+				var names = new PdbTupleElementNames { Name = "constant", ScopeStart = instructions[1], ScopeEnd = instructions[4] };
+				names.TupleElementNames.Add("first");
+				names.TupleElementNames.Add("second");
+				tupleNames.Names.Add(names);
+				method.CustomDebugInfos.Add(tupleNames);
+				startOffset = instructions[1].Offset;
+				endOffset = instructions[4].Offset;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var names = GetInfo<PdbTupleElementNamesCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Sum")).Names.Single();
+				Assert.True(names.IsConstant);
+				Assert.Equal("constant", names.Name);
+				Assert.Equal(new[] { "first", "second" }, names.TupleElementNames);
+				Assert.Equal(startOffset, names.ScopeStart!.Offset);
+				Assert.Equal(endOffset, names.ScopeEnd!.Offset);
+			}
+		}
+
+		// The name of a generic state machine type is written without its number of generic parameters, like the
+		// compiler writes it. The reader finds the type with the number.
+		[Fact]
+		public void StateMachineTypeNameIsWrittenWithoutTheGenericArity() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			string typeName;
+			using (var module = Load()) {
+				var kickoff = DebugInfoSource.GetMethod(module, "Async");
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type!;
+				type.Name = type.Name + "`1";
+				typeName = type.Name;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var kickoff = DebugInfoSource.GetMethod(module, "Async");
+				Assert.Equal(typeName, GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type!.Name);
+			}
+		}
+
+		// The method that a method's debug info is forwarded to can be a method reference
+		[Fact]
+		public void DebugInfoCanBeForwardedToAMethodReference() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			string methodName;
+			using (var module = Load()) {
+				var memberRef = module.GetTypes().SelectMany(a => a.Methods).Where(a => a.HasBody).SelectMany(a => a.Body!.Instructions)
+					.Select(a => a.Operand).OfType<MemberRef>().First(a => a.IsMethodRef);
+				methodName = memberRef.FullName;
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				method.CustomDebugInfos.Clear();
+				method.CustomDebugInfos.Add(new PdbForwardMethodInfoCustomDebugInfo(memberRef));
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var info = GetInfo<PdbForwardMethodInfoCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Sum"));
+				Assert.Equal(methodName, Assert.IsAssignableFrom<MemberRef>(info.Method).FullName);
+			}
+		}
+
+		// A dynamic local without a name is written with an empty name
+		[Fact]
+		public void DynamicLocalWithoutANameIsWritten() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+				// A local that the compiler created has no name
+				var local = new PdbDynamicLocal { Name = null, Local = method.Body!.Variables.First(a => a.Name is null) };
+				local.Flags.Add(1);
+				dynamicLocals.Locals.Add(local);
+				method.CustomDebugInfos.Add(dynamicLocals);
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var local = GetInfo<PdbDynamicLocalsCustomDebugInfo>(method).Locals.Single();
+				Assert.Equal(new byte[] { 1 }, local.Flags);
+				Assert.Same(method.Body!.Variables.First(a => a.Name is null), local.Local);
+			}
+		}
+
+		// Source link and source server info without data isn't written
+		[Fact]
+		public void SourceLinkAndSourceServerWithoutDataAreNotWritten() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(null!));
+				module.CustomDebugInfos.Add(new PdbSourceServerCustomDebugInfo(null!));
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				Assert.DoesNotContain(module.CustomDebugInfos, a => a is PdbSourceLinkCustomDebugInfo || a is PdbSourceServerCustomDebugInfo);
+				Assert.NotEqual(string.Empty, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
+			}
+		}
+
+		// The native writer reads, seeks and writes. A stream that can't do that gets the PDB when it's done, and
+		// the old data after it is removed.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void PdbIsWrittenToAStreamThatCanNotBeRead(bool isFile) {
+			SkipUnlessWindows();
+			using (var directory = new TempDirectory())
+			using (var module = Load()) {
+				var options = CreateOptions(module, null);
+				var file = directory.GetPath("written.pdb");
+				byte[] pdb;
+				var image = new MemoryStream();
+				if (isFile) {
+					// An old file that's bigger than the PDB
+					File.WriteAllBytes(file, Enumerable.Repeat((byte)0xFF, 1024 * 1024).ToArray());
+					using (var stream = new FileStream(file, FileMode.Open, FileAccess.Write)) {
+						options.PdbStream = stream;
+						module.Write(image, options);
+					}
+					pdb = File.ReadAllBytes(file);
+					Assert.True(pdb.Length < 1024 * 1024);
+				}
+				else {
+					var stream = new WriteOnlyStream();
+					options.PdbStream = stream;
+					module.Write(image, options);
+					pdb = stream.GetWrittenData();
+				}
+
+				using (var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb)))
+					Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
+			}
+		}
+
+		// The PDB file replaces an old file with that name
+		[Fact]
+		public void OldPdbFileIsReplaced() {
+			SkipUnlessWindows();
+			using (var directory = new TempDirectory())
+			using (var module = Load()) {
+				var pdbFile = directory.GetPath("written.pdb");
+				File.WriteAllBytes(pdbFile, Enumerable.Repeat((byte)0xFF, 1024 * 1024).ToArray());
+				var options = CreateOptions(module, null);
+				options.PdbFileName = pdbFile;
+				var image = new MemoryStream();
+
+				module.Write(image, options);
+
+				var pdb = File.ReadAllBytes(pdbFile);
+				Assert.True(pdb.Length < 1024 * 1024);
+				using (var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb)))
+					Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
+			}
+		}
+
+		// If the PDB file can't be created, the write fails with the exception and no file is left behind
+		[Fact]
+		public void PdbFileThatCanNotBeCreatedFailsTheWrite() {
+			SkipUnlessWindows();
+			using (var directory = new TempDirectory())
+			using (var module = Load()) {
+				var pdbFile = directory.GetPath("written.pdb");
+				Directory.CreateDirectory(pdbFile);
+				var moduleFile = directory.GetPath("written.dll");
+				var options = CreateOptions(module, null);
+				options.PdbFileName = pdbFile;
+
+				Assert.Throws<UnauthorizedAccessException>(() => module.Write(moduleFile, options));
+
+				Assert.True(Directory.Exists(pdbFile));
+				Assert.False(File.Exists(moduleFile));
+			}
+		}
+
+		// NoDiaSymReader: the PDB is written by the old writer of .NET Framework (diasymreader.dll). The version
+		// that COM loads in a .NET (Core) process can't write the debug info of async methods: it's an error and
+		// the rest is written.
+		[Fact]
+		public void OldDiaSymReaderWritesThePdb() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			string lines, moveNextName;
+			using (var module = Load()) {
+				lines = GetLines(DebugInfoSource.GetMethod(module, "Sum"));
+				moveNextName = GetStateMachineMethod(module).FullName;
+				written = Write(module, logger, PdbWriterOptions.NoDiaSymReader);
+			}
+
+			bool writesAsyncMethods = logger.Errors.Count == 0;
+			if (!writesAsyncMethods)
+				Assert.Equal(new[] { "PDB symbol writer doesn't support writing async methods" }, logger.Errors);
+			using (var module = LoadWritten(written)) {
+				Assert.Equal(lines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
+				var moveNext = module.GetTypes().SelectMany(a => a.Methods).Single(a => a.FullName == moveNextName);
+				Assert.Equal(writesAsyncMethods, moveNext.CustomDebugInfos.Any(a => a is PdbAsyncMethodCustomDebugInfo));
+				Assert.NotEqual(string.Empty, GetLines(moveNext));
+			}
+		}
+
+		// Without both COM writers, no PDB can be written
+		[Fact]
+		public void NoPdbWriterIsAnError() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			using (var module = Load())
+				Write(module, logger, PdbWriterOptions.NoDiaSymReader | PdbWriterOptions.NoOldDiaSymReader);
+
+			Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
+		}
+
+		// The COM IStream that the native writer writes to copies at most 2 GB at once, and never more than the
+		// rest of the stream. Plain .NET code, so it's tested on every OS.
+		[Fact]
+		public void PdbStreamCopiesTheRestOfTheStreamIfMoreThan2GBAreAsked() {
+			var source = new StreamIStream(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 }));
+			var destinationStream = new MemoryStream();
+			source.CopyTo(new StreamIStream(destinationStream), long.MaxValue, IntPtr.Zero, IntPtr.Zero);
+
+			Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, destinationStream.ToArray());
+		}
+
+		// The metadata that the native writer reads while the module is written returns the base type of a type.
+		// Plain .NET code, so it's tested on every OS.
+		[Fact]
+		public unsafe void PdbWriterMetadataReturnsTheBaseTypeOfAType() {
+			using (var module = DebugInfoSource.Load()) {
+				var options = new ModuleWriterOptions(module);
+				uint extends = 0, expected = 1;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.End)
+						return;
+					var metadata = e.Writer.Metadata;
+					uint rid = metadata.GetRid(module.Find("Code", isReflectionName: true)!);
+					expected = metadata.TablesHeap.TypeDefTable[rid].Extends;
+					uint value = 0;
+					new MDEmitter(metadata).GetTypeDefProps(new MDToken(Table.TypeDef, rid).Raw, null, 0, null, null, &value);
+					extends = value;
+				};
+				module.Write(new MemoryStream(), options);
+
+				Assert.NotEqual(0U, expected);
+				Assert.Equal(expected, extends);
+			}
+		}
+	}
+}
