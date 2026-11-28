@@ -898,7 +898,8 @@ namespace dnlib.DotNet {
 				// The type is in the manifest module of the referenced assembly
 				AssemblyRef asmRef => CreateScopeReference(asmRef, null),
 				ModuleDef mod => CreateScopeReference(mod.Assembly, mod.Name),
-				_ => CreateScopeReference(type.DefinitionAssembly, type.Module?.Name),
+				// No scope: like the CLR, the type is in the TypeRef's own assembly (DefinitionAssembly is null)
+				_ => CreateScopeReference(type.DefinitionAssembly ?? type.Module?.Assembly, type.Module?.Name),
 			};
 
 		/// <summary>

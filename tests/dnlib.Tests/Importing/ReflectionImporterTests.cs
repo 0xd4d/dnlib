@@ -48,6 +48,9 @@ namespace dnlib.Tests.Importing {
 			Assert.Same(module.Find(typeof(Generic<>).FullName!, isReflectionName: true), type);
 			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(Generic<>).GetField("Value")!));
 			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(Generic<>).GetMethod("Create")!));
+			// Also the members of a type that isn't generic
+			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(ReflectionImporterTests).GetMethod(nameof(CreateImporter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!));
+			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(ReflectionImporterTests).GetField(nameof(thisModule), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!));
 			// Without the option, they're references to the module itself
 			var typeRef = Assert.IsAssignableFrom<TypeRef>(new Importer(module).Import(typeof(ReflectionImporterTests)));
 			Assert.Same(module, typeRef.ResolutionScope);
