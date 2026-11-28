@@ -1108,6 +1108,11 @@ namespace dnlib.DotNet {
 			parameterList = new ParameterList(this, null);
 			semAttrs = 0 | SEMATTRS_INITD;
 		}
+
+		/// <summary>
+		/// <c>false</c>: the body of a created method can't be read again, so it's never freed
+		/// </summary>
+		protected override bool CanFreeMethodBody => false;
 	}
 
 	/// <summary>
