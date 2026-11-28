@@ -275,5 +275,36 @@ namespace dnlib.Tests.Comparing {
 			Assert.Null(WinMDHelpers.ToCLR(module, (ExportedType?)null));
 			Assert.Null(WinMDHelpers.ToCLR(module, (TypeDef?)null));
 		}
+
+		// Only the types in the CLR's list are projected, and only a type that isn't nested
+		[Fact]
+		public void TypesThatAreNotInTheListOrNestedAreNotProjected() {
+			var winmd = CreateWindowsRuntimeModule(out var closable, out _);
+			var other = new TypeDefUser("Windows.Foundation", "NotProjected") { Attributes = TypeAttributes.Public | TypeAttributes.WindowsRuntime };
+			winmd.Types.Add(other);
+			var outer = new ExportedTypeUser(module, 0, "Windows.Foundation", "Outer", TypeAttributes.Public, WindowsRuntimeAssembly());
+			var nested = new ExportedTypeUser(module, 0, "Windows.Foundation", "Uri", TypeAttributes.NestedPublic, outer);
+
+			Assert.Null(WinMDHelpers.ToCLR(winmd, other));
+			Assert.Null(WinMDHelpers.ToCLR(winmd, new ClassSig(other)));
+			Assert.Equal("System.IDisposable", WinMDHelpers.ToCLR(winmd, new ClassSig(closable))!.FullName);
+			Assert.Null(WinMDHelpers.ToCLR(module, nested));
+		}
+
+		// Close is only projected if it's a method of a type: not a field named Close, not a global method
+		[Fact]
+		public void CloseThatIsNotAMethodOfIClosableIsNotProjected() {
+			var signature = MethodSig.CreateInstance(module.CorLibTypes.Void);
+			var closeField = new MemberRefUser(module, "Close", new FieldSig(module.CorLibTypes.Int32), WindowsRuntimeType("Windows.Foundation", "IClosable"));
+			var globalClose = new MemberRefUser(module, "Close", signature, new ModuleRefUser(module, "Windows.winmd"));
+			var closeOfADefinition = new MemberRefUser(module, "Close", signature,
+				new TypeSpecUser(new GenericInstSig(new ClassSig(new TypeDefUser("Windows.Foundation", "IClosable`1")), module.CorLibTypes.Int32)));
+			var methodWithoutAType = new MethodDefUser("Close", signature);
+
+			Assert.Null(WinMDHelpers.ToCLR(module, closeField));
+			Assert.Null(WinMDHelpers.ToCLR(module, globalClose));
+			Assert.Null(WinMDHelpers.ToCLR(module, closeOfADefinition));
+			Assert.Null(WinMDHelpers.ToCLR(module, methodWithoutAType));
+		}
 	}
 }

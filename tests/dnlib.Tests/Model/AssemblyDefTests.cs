@@ -117,6 +117,32 @@ namespace Ns {
 			Assert.False(signedFriend.IsFriendAssemblyOf(LoadLibrary()));
 		}
 
+		// A signed library whose InternalsVisibleTo attribute names a friend with its public key
+		static AssemblyDefUser CreateSignedLibrary(PublicKey friendKey) {
+			var library = CreateAssembly("Library");
+			library.PublicKey = new PublicKey(new byte[] { 5, 6, 7, 8 });
+			var module = library.ManifestModule!;
+			var attributeType = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "InternalsVisibleToAttribute");
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), attributeType);
+			var attribute = new CustomAttribute(constructor);
+			attribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, new UTF8String("Friend, PublicKey=" + friendKey)));
+			library.CustomAttributes.Add(attribute);
+			return library;
+		}
+
+		// A signed assembly is a friend only if its public key is the one in the attribute
+		[Fact]
+		public void SignedAssemblyIsAFriendIfTheAttributeHasItsPublicKey() {
+			var library = CreateSignedLibrary(new PublicKey(new byte[] { 1, 2, 3, 4 }));
+			var friend = CreateAssembly("Friend");
+			friend.PublicKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
+			var friendWithAnotherKey = CreateAssembly("Friend");
+			friendWithAnotherKey.PublicKey = new PublicKey(new byte[] { 9, 9, 9, 9 });
+
+			Assert.True(friend.IsFriendAssemblyOf(library));
+			Assert.False(friendWithAnotherKey.IsFriendAssemblyOf(library));
+		}
+
 		[Fact]
 		public void TargetFrameworkAttributeIsParsed() {
 			var library = LoadLibrary();
@@ -125,6 +151,31 @@ namespace Ns {
 			Assert.Equal(".NETFramework", framework);
 			Assert.Equal(new Version(4, 6, 1, 0), version);
 			Assert.Equal("Client", profile);
+		}
+
+		// The attribute can be a type of the assembly itself: its constructor is then a MethodDef
+		[Fact]
+		public void TargetFrameworkAttributeDefinedInTheAssemblyIsParsed() {
+			const string source = @"
+using System;
+using System.Runtime.Versioning;
+
+[assembly: TargetFramework("".NETCoreApp,Version=v8.0"")]
+
+namespace System.Runtime.Versioning {
+	[AttributeUsage(AttributeTargets.Assembly)]
+	sealed class TargetFrameworkAttribute : Attribute {
+		public TargetFrameworkAttribute(string frameworkName) { }
+	}
+}
+";
+			var assembly = AssemblyDef.Load(CSharpCompiler.Compile(source).Image);
+			Assert.IsType<MethodDefMD>(Assert.Single(assembly.CustomAttributes, a => a.TypeFullName == "System.Runtime.Versioning.TargetFrameworkAttribute").Constructor);
+
+			Assert.True(assembly.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out var profile));
+			Assert.Equal(".NETCoreApp", framework);
+			Assert.Equal(new Version(8, 0, 0, 0), version);
+			Assert.Null(profile);
 		}
 
 		[Fact]

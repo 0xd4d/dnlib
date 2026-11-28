@@ -464,5 +464,34 @@ namespace dnlib.Tests.Importing {
 				Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
 			}
 		}
+
+		// Reflection escapes the characters of type names that have a meaning in a type name ('A\,B'), and the
+		// full name of a nested type that has its own namespace is 'Ns.Type+InnerNs.Inner'. The importer uses the
+		// names of the metadata.
+		[Fact]
+		public void TypeNamesAreTheNamesOfTheMetadata() {
+			var created = new CreatedModule();
+			var withComma = new TypeDefUser("Ns", "A,B", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			created.Module.Types.Add(withComma);
+			var nested = new TypeDefUser("InnerNs", "Inner", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			created.Type.NestedTypes.Add(nested);
+			using (var loaded = new LoadedAssembly(created.Write())) {
+				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A"));
+				var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
+				Assert.Equal("A\\,B", reflectionWithComma.Name);
+
+				var importer = CreateImporter();
+				var importedWithComma = Assert.IsAssignableFrom<TypeRef>(importer.Import(reflectionWithComma));
+				var importedNested = Assert.IsAssignableFrom<TypeRef>(importer.Import(reflectionNested));
+
+				Assert.Equal("Ns", importedWithComma.Namespace);
+				Assert.Equal("A,B", importedWithComma.Name);
+				Assert.Equal("InnerNs", importedNested.Namespace);
+				Assert.Equal("Inner", importedNested.Name);
+				Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
+				Assert.True(new SigComparer().Equals(withComma, reflectionWithComma));
+				Assert.True(new SigComparer().Equals(importedWithComma, reflectionWithComma));
+			}
+		}
 	}
 }
