@@ -1,0 +1,756 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using dnlib.DotNet;
+using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb;
+using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace dnlib.Tests.Pdb {
+	/// <summary>
+	/// dnlib's own (managed) Windows PDB reader, the default reader of a Windows PDB: what it reads from a PDB
+	/// that the compiler or dnlib's writer created, and what it does with PDBs that were changed with
+	/// <see cref="WindowsPdbFile"/>. Only Windows can create a Windows PDB, so most tests only run on Windows.
+	/// </summary>
+	public class ManagedWindowsPdbReaderTests {
+		static void SkipUnlessWindows() =>
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "A Windows PDB can only be created on Windows");
+
+		const string Source = @"
+public enum SmallEnum : sbyte { Five = 5 }
+
+public static class Program {
+	public static int Main() {
+		const sbyte PositiveSByte = 5;
+		const byte Byte = 200;
+		const uint BigUInt = 3000000000;
+		const SmallEnum Enum = SmallEnum.Five;
+		const int Big = 100000;
+		const int Zero = 0;
+		const decimal Price = 12.5m;
+		int local = Other();
+		return local + PositiveSByte + Byte + (int)(BigUInt / 1000000000) + (int)Enum + Big + Zero + (int)Price;
+	}
+
+	public static int Other() {
+		int value = 1;
+		return value + 1;
+	}
+
+	public static int TwoFiles(int a) {
+		int b = a + 1;
+#line 100 ""second.cs""
+		b = b * 2;
+		b = b * 3;
+#line 10 ""first.cs""
+		b = b * 4;
+		return b;
+	}
+}";
+
+		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+			CSharpCompiler.Compile(Source, new CSharpCompilerOptions {
+				AssemblyName = "ManagedWindowsPdbReaderTests",
+				OutputKind = OutputKind.ConsoleApplication,
+				PdbKind = PdbKind.Windows,
+				Optimize = false,
+				SourcePath = "first.cs",
+			}));
+		static CompiledAssembly Compiled => compiled.Value;
+
+		static ModuleDefMD Load(byte[] image, byte[] pdb, PdbReaderOptions options = PdbReaderOptions.None) =>
+			ModuleDefMD.Load(image, new ModuleCreationOptions {
+				PdbFileOrData = pdb,
+				PdbOptions = options,
+				TryToLoadPdbFromDisk = false,
+			});
+
+		static ModuleDefMD Load(byte[] pdb) => Load(Compiled.Image, pdb);
+
+		static MethodDef GetMethod(ModuleDef module, string name) => module.Find("Program", isReflectionName: true)!.FindMethod(name)!;
+
+		static IEnumerable<PdbScope> GetScopes(PdbScope scope) {
+			yield return scope;
+			foreach (var child in scope.Scopes) {
+				foreach (var nested in GetScopes(child))
+					yield return nested;
+			}
+		}
+
+		static Dictionary<string, object?> GetConstants(ModuleDef module, string method = "Main") =>
+			GetScopes(GetMethod(module, method).Body!.PdbMethod!.Scope!).SelectMany(a => a.Constants).ToDictionary(a => a.Name!, a => a.Value);
+
+		// The sequence points of all methods: method, IL offset, document and line
+		static List<string> GetSequencePoints(ModuleDef module) =>
+			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
+				.SelectMany(method => method.Body!.Instructions.Where(a => a.SequencePoint is not null)
+					.Select(a => $"{method.Name} {a.Offset:X4} {Path.GetFileName(a.SequencePoint!.Document.Url)} {a.SequencePoint.StartLine}"))
+				.ToList();
+
+		static bool IsLoaded(byte[] image, byte[] pdb, PdbReaderOptions options = PdbReaderOptions.None) {
+			using (var module = Load(image, pdb, options))
+				return module.PdbState is not null;
+		}
+
+		// Changes the compiler's PDB and returns the new file
+		static byte[] Change(Action<WindowsPdbFile> change) => Change(Compiled.Pdb!, change);
+
+		static byte[] Change(byte[] pdb, Action<WindowsPdbFile> change) {
+			var file = new WindowsPdbFile(pdb);
+			change(file);
+			return file.ToArray();
+		}
+
+		static byte[] CodeModuleStream(WindowsPdbFile file) => file.Streams[file.GetCodeModule().Stream]!;
+
+		// A record type that the reader skips
+		const ushort UnknownRecord = 0xFFFF;
+
+		// Makes a symbol record end newEnd bytes after its start. The rest of the record becomes a record that the
+		// reader skips, so the records after it are read as before.
+		static void CutRecord(byte[] stream, WindowsPdbFile.SymbolRecord record, int newEnd) {
+			int rest = record.Size - newEnd;
+			Assert.True(rest >= 4);
+			WindowsPdbFile.WriteUInt16(stream, record.Offset, (ushort)(newEnd - 2));
+			WindowsPdbFile.WriteUInt16(stream, record.Offset + newEnd, (ushort)(rest - 2));
+			WindowsPdbFile.WriteUInt16(stream, record.Offset + newEnd + 2, UnknownRecord);
+		}
+
+		static byte[] Insert(byte[] data, int offset, byte[] bytes) {
+			var result = new byte[data.Length + bytes.Length];
+			Array.Copy(data, 0, result, 0, offset);
+			Array.Copy(bytes, 0, result, offset, bytes.Length);
+			Array.Copy(data, offset, result, offset + bytes.Length, data.Length - offset);
+			return result;
+		}
+
+		// The line number subsections of the code module: their offsets (of the signature) and their sizes
+		// (with the signature and the size). A Lines subsection (0xF2) starts with the offset of its function.
+		static List<(int offset, int size, uint signature)> GetLineSubsections(WindowsPdbFile file) {
+			var module = file.GetCodeModule();
+			var stream = file.Streams[module.Stream]!;
+			var result = new List<(int, int, uint)>();
+			for (int pos = module.SymbolsSize; pos < module.SymbolsSize + module.LinesSize;) {
+				int size = 8 + (int)WindowsPdbFile.ReadUInt32(stream, pos + 4);
+				result.Add((pos, size, WindowsPdbFile.ReadUInt32(stream, pos)));
+				pos += (size + 3) & ~3;
+			}
+			return result;
+		}
+
+		// The Lines subsection of a method, found by the address of its S_GMANPROC record
+		static (int offset, int size) GetLines(WindowsPdbFile file, uint token) {
+			var stream = CodeModuleStream(file);
+			uint address = WindowsPdbFile.ReadUInt32(stream, file.GetFunctions()[token].Offset + 32);
+			var (offset, size, _) = GetLineSubsections(file).Single(a => a.signature == 0xF2 && WindowsPdbFile.ReadUInt32(stream, a.offset + 8) == address);
+			return (offset, size);
+		}
+
+		// The compiler can add other methods (eg. on .NET Framework), so the tokens aren't always the same
+		static uint GetToken(string method) {
+			using (var module = ModuleDefMD.Load(Compiled.Image))
+				return GetMethod(module, method).MDToken.Raw;
+		}
+		static uint MainToken => GetToken("Main");
+		static uint OtherToken => GetToken("Other");
+		static uint TwoFilesToken => GetToken("TwoFiles");
+		static int MethodCount {
+			get {
+				using (var module = ModuleDefMD.Load(Compiled.Image))
+					return (int)module.TablesStream.MethodTable.Rows;
+			}
+		}
+
+		// Constants of types that a Windows PDB doesn't have are stored as other types: an SByte or Byte that
+		// fits in 15 bits is stored as a 16-bit number, and a UInt32 that doesn't fit in 31 bits as an unsigned
+		// 32-bit number. The reader gives them their types again, also an enum's underlying type.
+		[Fact]
+		public void ConstantsHaveTheTypesOfTheirSignatures() {
+			SkipUnlessWindows();
+			using (var module = Load(Compiled.Pdb!)) {
+				var constants = GetConstants(module);
+				Assert.Equal((sbyte)5, constants["PositiveSByte"]);
+				Assert.Equal((byte)200, constants["Byte"]);
+				Assert.Equal(3000000000U, constants["BigUInt"]);
+				Assert.Equal((sbyte)5, constants["Enum"]);
+				Assert.Equal(100000, constants["Big"]);
+				Assert.Equal(12.5m, constants["Price"]);
+			}
+		}
+
+		static CompiledAssembly Write(ModuleDefMD module, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
+			var options = new ModuleWriterOptions(module) {
+				WritePdb = true,
+				PdbStream = new MemoryStream(),
+				PdbFileName = "written.pdb",
+				PdbChecksumAlgorithm = ChecksumAlgorithm.SHA256,
+			};
+			options.PdbOptions = pdbOptions;
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), ((MemoryStream)options.PdbStream).ToArray());
+		}
+
+		static TypeDef AddEnum(ModuleDef module, string name, TypeSig underlyingType) {
+			var type = new TypeDefUser("", name, module.CorLibTypes.GetTypeRef("System", "Enum")) {
+				Attributes = TypeAttributes.Public | TypeAttributes.Sealed,
+			};
+			type.Fields.Add(new FieldDefUser("value__", new FieldSig(underlyingType), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(type);
+			return type;
+		}
+
+		// The constants of enums whose underlying type is Boolean or Char (C# has no such enums, but IL has)
+		// are stored as 16-bit numbers. dnlib's writer writes them, and the reader gives them the underlying type again.
+		[Fact]
+		public void EnumConstantsWithABooleanOrCharUnderlyingTypeHaveThatType() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(Compiled.Pdb!)) {
+				var scope = GetMethod(module, "Main").Body!.PdbMethod!.Scope!;
+				scope.Constants.Add(new PdbConstant("BoolValue", new ValueTypeSig(AddEnum(module, "BoolEnum", module.CorLibTypes.Boolean)), true));
+				scope.Constants.Add(new PdbConstant("CharValue", new ValueTypeSig(AddEnum(module, "CharEnum", module.CorLibTypes.Char)), 'x'));
+				written = Write(module);
+			}
+
+			using (var module = Load(written.Image, written.Pdb!)) {
+				var constants = GetConstants(module);
+				Assert.Equal(true, constants["BoolValue"]);
+				Assert.Equal('x', constants["CharValue"]);
+			}
+		}
+
+		// A local that the debugger doesn't show (eg. one the compiler created) has the DebuggerHidden attribute
+		[Fact]
+		public void HiddenLocalHasTheDebuggerHiddenAttribute() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(Compiled.Pdb!)) {
+				var local = GetScopes(GetMethod(module, "Other").Body!.PdbMethod!.Scope!).SelectMany(a => a.Variables).Single(a => a.Name == "value");
+				Assert.Equal((PdbLocalAttributes)0, local.Attributes);
+				local.Attributes = PdbLocalAttributes.DebuggerHidden;
+				written = Write(module);
+			}
+
+			using (var module = Load(written.Image, written.Pdb!)) {
+				var local = GetScopes(GetMethod(module, "Other").Body!.PdbMethod!.Scope!).SelectMany(a => a.Variables).Single(a => a.Name == "value");
+				Assert.Equal(PdbLocalAttributes.DebuggerHidden, local.Attributes);
+			}
+		}
+
+		// The source link data and the source server data are named streams of the PDB, and the source code
+		// of a document (embedded source) is in the document's stream. If a stream is deleted (its size is
+		// 0xFFFFFFFF), its data isn't read.
+		[Fact]
+		public void SourceLinkSourceServerAndEmbeddedSourceAreRead() {
+			SkipUnlessWindows();
+			var sourceLink = Encoding.UTF8.GetBytes("{\"documents\":{\"/_/*\":\"https://example.com/*\"}}");
+			var sourceServer = Encoding.UTF8.GetBytes("SRCSRV: ini ------------------------------------------------\r\nVERSION=2\r\nSRCSRV: end ------------------------------------------------\r\n");
+			var sourceCode = new byte[] { 0, 0, 0, 0 }.Concat(Encoding.UTF8.GetBytes("class C { }")).ToArray();
+			CompiledAssembly written;
+			using (var module = Load(Compiled.Pdb!)) {
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(sourceLink));
+				module.CustomDebugInfos.Add(new PdbSourceServerCustomDebugInfo(sourceServer));
+				module.PdbState!.Documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
+				written = Write(module);
+			}
+
+			using (var module = Load(written.Image, written.Pdb!)) {
+				Assert.Equal(sourceLink, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+				Assert.Equal(sourceServer, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceServerCustomDebugInfo>()).FileBlob);
+				var documents = module.PdbState!.Documents.ToList();
+				Assert.Equal(sourceCode, Assert.Single(documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
+				Assert.Empty(documents.Single(a => a.Url.EndsWith("first.cs")).CustomDebugInfos);
+			}
+
+			var withoutSourceLink = Change(written.Pdb!, file => file.Streams[file.GetNamedStream("sourcelink")] = null);
+			using (var module = Load(written.Image, withoutSourceLink)) {
+				Assert.Empty(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>());
+				Assert.Equal(sourceServer, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceServerCustomDebugInfo>()).FileBlob);
+			}
+		}
+
+		// The GUID and the age in the PDB must be the ones in the module's debug directory
+		[Fact]
+		public void PdbOfAnotherModuleIsNotUsed() {
+			SkipUnlessWindows();
+			Assert.True(IsLoaded(Fixtures.Fixtures.FeaturesWithWindowsPdb.Image, Fixtures.Fixtures.FeaturesWithWindowsPdb.Pdb!));
+			Assert.False(IsLoaded(Fixtures.Fixtures.FeaturesWithWindowsPdb.Image, Compiled.Pdb!));
+		}
+
+		// The PDB checksum doesn't include the timestamp of the PDB, so the timestamp must also be the one in
+		// the module's debug directory if the checksum is validated
+		[Fact]
+		public void PdbWithAnotherTimestampIsNotUsedIfTheChecksumIsValidated() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(Compiled.Pdb!))
+				written = Write(module, PdbWriterOptions.PdbChecksum | PdbWriterOptions.Deterministic);
+			var image = (byte[])written.Image.Clone();
+			using (var peImage = new dnlib.PE.PEImage(written.Image)) {
+				var codeView = peImage.ImageDebugDirectories.Single(a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+				image[(int)codeView.StartOffset + 4] ^= 1;
+			}
+
+			Assert.True(IsLoaded(written.Image, written.Pdb!, PdbReaderOptions.ValidatePdbChecksum));
+			Assert.False(IsLoaded(image, written.Pdb!, PdbReaderOptions.ValidatePdbChecksum));
+			// The managed reader doesn't compare the timestamps if the checksum isn't validated
+			Assert.True(IsLoaded(image, written.Pdb!));
+		}
+
+		// The COM reader reads a PDB without its last page (the readers don't need it). The checksum can't be
+		// validated if the file is shorter than its header says, and the PDB isn't used.
+		[Fact]
+		public void TruncatedPdbWithAChecksumIsNotUsedByTheComReader() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(Compiled.Pdb!))
+				written = Write(module, PdbWriterOptions.PdbChecksum | PdbWriterOptions.Deterministic);
+			var pdb = new byte[written.Pdb!.Length - (int)new WindowsPdbFile(written.Pdb).PageSize];
+			Array.Copy(written.Pdb, pdb, pdb.Length);
+			Assert.True(IsLoaded(written.Image, pdb, PdbReaderOptions.MicrosoftComReader));
+			Assert.False(IsLoaded(written.Image, pdb, PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.ValidatePdbChecksum));
+		}
+
+		// The custom debug info of a method is in an S_OEM record with the name "MD2" (a UTF-16 string). If the
+		// name doesn't end in the record, the record is ignored.
+		[Fact]
+		public void CustomDebugInfoRecordWithoutTheEndOfItsNameIsIgnored() {
+			SkipUnlessWindows();
+			using (var module = Load(Compiled.Pdb!))
+				Assert.NotEmpty(GetMethod(module, "Other").CustomDebugInfos);
+
+			var pdb = Change(file => {
+				var stream = CodeModuleStream(file);
+				var other = file.GetFunctions()[OtherToken];
+				var oem = file.GetCodeModuleSymbols().First(a => a.Offset > other.Offset && a.Type == S_OEM);
+				// size, type, GUID, type index, name
+				Assert.Equal("MD2", Encoding.Unicode.GetString(stream, oem.Offset + 24, 6));
+				for (int i = 24; i < oem.Size; i++)
+					stream[oem.Offset + i] = (byte)'A';
+			});
+			using (var module = Load(pdb))
+				Assert.Empty(GetMethod(module, "Other").CustomDebugInfos);
+		}
+
+		const ushort S_OEM = 0x0404;
+
+		// The CodeView entry of the debug directory has the GUID and the age of the PDB. If its data isn't
+		// valid (it doesn't start with "RSDS"), a PDB that's passed to the module isn't read.
+		[Fact]
+		public void PdbIsNotUsedIfTheCodeViewDataIsInvalid() {
+			SkipUnlessWindows();
+			var image = (byte[])Compiled.Image.Clone();
+			using (var peImage = new dnlib.PE.PEImage(Compiled.Image)) {
+				var codeView = peImage.ImageDebugDirectories.Single(a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+				Assert.Equal((byte)'R', image[(int)codeView.PointerToRawData]);
+				image[(int)codeView.PointerToRawData] = (byte)'X';
+			}
+
+			Assert.False(IsLoaded(image, Compiled.Pdb!));
+		}
+
+		// The COM reader only reads a file that starts with the signature of a Windows PDB. Any other file is
+		// given to the managed readers, which don't read a file that's too short to be a PDB.
+		[Fact]
+		public void FileShorterThanTheSignatureIsNotReadByTheComReader() {
+			SkipUnlessWindows();
+			Assert.False(IsLoaded(Compiled.Image, new byte[] { 0x4D, 0x69, 0x63, 0x72, 0x6F }, PdbReaderOptions.MicrosoftComReader));
+		}
+
+		// A PDB that a tool (eg. an obfuscator) wrote for a module whose methods it gave other tokens can have a
+		// token map stream (in the DBI debug header): the token of a method in the PDB is the index in the map
+		// of the method's real row. The entry point's token is mapped too.
+		[Fact]
+		public void TokensOfThePdbAreMappedByTheTokenMapStream() {
+			SkipUnlessWindows();
+			List<string> original;
+			using (var module = Load(Compiled.Pdb!))
+				original = GetSequencePoints(module);
+
+			// The PDB says that Main is Other and that Other is Main (also the entry point)
+			void SwapMainAndOther(WindowsPdbFile file) {
+				var stream = CodeModuleStream(file);
+				var functions = file.GetFunctions();
+				WindowsPdbFile.WriteUInt32(stream, functions[MainToken].Offset + WindowsPdbFile.FunctionTokenOffset, OtherToken);
+				WindowsPdbFile.WriteUInt32(stream, functions[OtherToken].Offset + WindowsPdbFile.FunctionTokenOffset, MainToken);
+				var globals = file.Streams[WindowsPdbFile.ReadUInt16(file.Streams[WindowsPdbFile.DbiStream]!, WindowsPdbFile.DbiSymRecordStreamOffset)]!;
+				var entryPoint = WindowsPdbFile.GetSymbolRecords(globals, 0, globals.Length).Single(a => a.Type == WindowsPdbFile.S_PUB32);
+				Assert.Equal(MainToken, WindowsPdbFile.ReadUInt32(globals, entryPoint.Offset + 8));
+				WindowsPdbFile.WriteUInt32(globals, entryPoint.Offset + 8, OtherToken);
+			}
+
+			var swapped = Change(SwapMainAndOther);
+			using (var module = Load(swapped)) {
+				Assert.NotEqual(original, GetSequencePoints(module));
+				Assert.Equal("Other", module.PdbState!.UserEntryPoint!.Name);
+			}
+
+			var mapped = Change(file => {
+				SwapMainAndOther(file);
+				// The real row of the PDB's row of every method, at index 0 is row 0
+				var map = new byte[(MethodCount + 1) * 4];
+				for (int rid = 1; rid <= MethodCount; rid++)
+					WindowsPdbFile.WriteUInt32(map, rid * 4, (uint)rid);
+				WindowsPdbFile.WriteUInt32(map, (int)(MainToken & 0x00FFFFFF) * 4, OtherToken & 0x00FFFFFF);
+				WindowsPdbFile.WriteUInt32(map, (int)(OtherToken & 0x00FFFFFF) * 4, MainToken & 0x00FFFFFF);
+				int mapStream = file.AddStream(map);
+				WindowsPdbFile.WriteUInt16(file.Streams[WindowsPdbFile.DbiStream]!, file.GetDbiDebugHeaderOffset() + 6 * 2, (ushort)mapStream);
+			});
+			using (var module = Load(mapped)) {
+				Assert.Equal(original, GetSequencePoints(module));
+				Assert.Equal("Main", module.PdbState!.UserEntryPoint!.Name);
+			}
+		}
+
+		// A constant's value is a numeric leaf: a 16-bit number, or a 16-bit kind and the value. If the value
+		// doesn't fit in the rest of the record, the constant is ignored and the other constants are read.
+		[Theory]
+		[InlineData(-1)]// No room for the kind
+		[InlineData(0x8000)]// LF_CHAR
+		[InlineData(0x8001)]// LF_SHORT
+		[InlineData(0x8002)]// LF_USHORT
+		[InlineData(0x8003)]// LF_LONG
+		[InlineData(0x8004)]// LF_ULONG
+		[InlineData(0x8005)]// LF_REAL32
+		[InlineData(0x8006)]// LF_REAL64
+		[InlineData(0x8009)]// LF_QUADWORD
+		[InlineData(0x800A)]// LF_UQUADWORD
+		[InlineData(0x8019)]// LF_VARIANT (a decimal)
+		[InlineData(0x801A)]// LF_DATE
+		[InlineData(0x8010)]// LF_VARSTRING, no room for the length
+		[InlineData(0x18010)]// LF_VARSTRING, no room for the string
+		public void ConstantWhoseValueDoesNotFitInItsRecordIsIgnored(int kind) {
+			SkipUnlessWindows();
+			var pdb = Change(file => {
+				var stream = CodeModuleStream(file);
+				var record = file.GetConstant("Big");
+				// size, type, signature token, numeric leaf at offset 8
+				if (kind < 0)
+					CutRecord(stream, record, 8);
+				else if (kind > 0xFFFF) {
+					WindowsPdbFile.WriteUInt16(stream, record.Offset + 8, (ushort)kind);
+					WindowsPdbFile.WriteUInt16(stream, record.Offset + 10, 1);
+					CutRecord(stream, record, 12);
+				}
+				else {
+					WindowsPdbFile.WriteUInt16(stream, record.Offset + 8, (ushort)kind);
+					CutRecord(stream, record, 10);
+				}
+			});
+
+			using (var module = Load(pdb)) {
+				var constants = GetConstants(module);
+				Assert.False(constants.ContainsKey("Big"));
+				Assert.Equal((byte)200, constants["Byte"]);
+				Assert.Equal(12.5m, constants["Price"]);
+			}
+		}
+
+		// A decimal is stored as a VARIANT. A scale (the number of digits after the point) above 28 isn't
+		// valid, and the constant has no value.
+		[Fact]
+		public void DecimalConstantWithAnInvalidScaleHasNoValue() {
+			SkipUnlessWindows();
+			var pdb = Change(file => {
+				var stream = CodeModuleStream(file);
+				var record = file.GetConstant("Price");
+				Assert.Equal(0x8019, WindowsPdbFile.ReadUInt16(stream, record.Offset + 8));
+				// The scale is the 3rd byte of the VARIANT's 1st int
+				Assert.Equal(1, stream[record.Offset + 12]);
+				stream[record.Offset + 12] = 29;
+			});
+
+			using (var module = Load(pdb)) {
+				var constants = GetConstants(module);
+				Assert.True(constants.ContainsKey("Price"));
+				Assert.Null(constants["Price"]);
+			}
+		}
+
+		// The name of a constant ends at its zero byte or at the end of its record. If there's no zero byte in
+		// the record or no room for the name, the name is empty.
+		[Theory, InlineData(true), InlineData(false)]
+		public void NameOfAConstantEndsInItsRecord(bool noZeroByte) {
+			SkipUnlessWindows();
+			var pdb = Change(file => {
+				var stream = CodeModuleStream(file);
+				var record = file.GetConstant("Zero");
+				// size, type, signature token, the value, the name
+				int nameOffset = WindowsPdbFile.GetConstantNameOffset(stream, record);
+				if (noZeroByte) {
+					for (int i = nameOffset; i < record.Size; i++)
+						stream[record.Offset + i] = (byte)'Z';
+				}
+				else
+					CutRecord(stream, record, nameOffset);
+			});
+
+			using (var module = Load(pdb)) {
+				var constants = GetConstants(module);
+				Assert.False(constants.ContainsKey("Zero"));
+				Assert.Equal(0, constants[""]);
+				Assert.Equal(100000, constants["Big"]);
+			}
+		}
+
+		// If the lines of a method are stored twice, the first ones are used
+		[Fact]
+		public void SecondLinesOfAMethodAreIgnored() {
+			SkipUnlessWindows();
+			List<string> original;
+			using (var module = Load(Compiled.Pdb!))
+				original = GetSequencePoints(module);
+
+			var pdb = Change(file => {
+				var module = file.GetCodeModule();
+				var stream = file.Streams[module.Stream]!;
+				var (offset, size) = GetLines(file, OtherToken);
+				var copy = new byte[(size + 3) & ~3];
+				Array.Copy(stream, offset, copy, 0, size);
+				// signature, size, offset, segment, flags, code size, then the 1st file block: file, count, size,
+				// and the lines: IL offset and line
+				uint line = WindowsPdbFile.ReadUInt32(copy, 8 + 12 + 12 + 4);
+				WindowsPdbFile.WriteUInt32(copy, 8 + 12 + 12 + 4, (line & 0xFF000000) | 999);
+				file.Streams[module.Stream] = Insert(stream, module.SymbolsSize + module.LinesSize, copy);
+				WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, module.EntryOffset + WindowsPdbFile.DbiModule.LinesSizeOffset, (uint)(module.LinesSize + copy.Length));
+			});
+
+			using (var module = Load(pdb))
+				Assert.Equal(original, GetSequencePoints(module));
+		}
+
+		// Adds a function with nested scopes at the end of the symbols. It has the address of Other, so Other's
+		// lines are still Other's (the 1st function with an address gets the 1st lines with that address).
+		static byte[] AddFunctionWithNestedScopes(int depth) => Change(file => {
+			var module = file.GetCodeModule();
+			var stream = file.Streams[module.Stream]!;
+			var other = file.GetFunctions()[OtherToken];
+			int start = module.SymbolsSize;
+			const int FunctionSize = 48, BlockSize = 24, EndSize = 4;
+			var symbols = new byte[FunctionSize + depth * BlockSize + (depth + 1) * EndSize];
+			Assert.Equal(FunctionSize, other.Size);
+			Array.Copy(stream, other.Offset, symbols, 0, FunctionSize);
+			int endsOffset = FunctionSize + depth * BlockSize;
+			// S_GMANPROC: parent, end, next, ..., token
+			WindowsPdbFile.WriteUInt32(symbols, 4, 0);
+			WindowsPdbFile.WriteUInt32(symbols, 8, (uint)(start + endsOffset + depth * EndSize));
+			WindowsPdbFile.WriteUInt32(symbols, 12, 0);
+			// A method that doesn't exist
+			WindowsPdbFile.WriteUInt32(symbols, WindowsPdbFile.FunctionTokenOffset, (uint)(0x06000000 + MethodCount + 10));
+			uint codeSize = WindowsPdbFile.ReadUInt32(stream, other.Offset + 16);
+			uint address = WindowsPdbFile.ReadUInt32(stream, other.Offset + 32);
+			ushort section = WindowsPdbFile.ReadUInt16(stream, other.Offset + 36);
+			for (int i = 0; i < depth; i++) {
+				// S_BLOCK32: parent, end, length, offset, section, name
+				int pos = FunctionSize + i * BlockSize;
+				WindowsPdbFile.WriteUInt16(symbols, pos, BlockSize - 2);
+				WindowsPdbFile.WriteUInt16(symbols, pos + 2, WindowsPdbFile.S_BLOCK32);
+				// The innermost scope ends first
+				WindowsPdbFile.WriteUInt32(symbols, pos + 8, (uint)(start + endsOffset + (depth - 1 - i) * EndSize));
+				WindowsPdbFile.WriteUInt32(symbols, pos + 12, codeSize);
+				WindowsPdbFile.WriteUInt32(symbols, pos + 16, address);
+				WindowsPdbFile.WriteUInt16(symbols, pos + 20, section);
+			}
+			for (int i = 0; i <= depth; i++) {
+				WindowsPdbFile.WriteUInt16(symbols, endsOffset + i * EndSize, 2);
+				WindowsPdbFile.WriteUInt16(symbols, endsOffset + i * EndSize + 2, WindowsPdbFile.S_END);
+			}
+			file.Streams[module.Stream] = Insert(stream, start, symbols);
+			WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, module.EntryOffset + WindowsPdbFile.DbiModule.SymbolsSizeOffset, (uint)(module.SymbolsSize + symbols.Length));
+		});
+
+		// Scopes can be nested 100 deep. A PDB with deeper scopes isn't used: a reader would need too much stack.
+		[Theory, InlineData(50, true), InlineData(110, false)]
+		public void ScopesCanBeNestedUpToALimit(int depth, bool isLoaded) {
+			SkipUnlessWindows();
+			List<string> original;
+			using (var module = Load(Compiled.Pdb!))
+				original = GetSequencePoints(module);
+
+			using (var module = Load(AddFunctionWithNestedScopes(depth))) {
+				Assert.Equal(isLoaded, module.PdbState is not null);
+				if (isLoaded)
+					Assert.Equal(original, GetSequencePoints(module));
+			}
+		}
+
+		// A body that a method decrypter returns can have instructions whose offsets aren't sorted. The
+		// sequence points and scopes are then found by a search from the last instruction that was found.
+		sealed class MethodDecrypter : IMethodDecrypter {
+			readonly ModuleDefMD source;
+			readonly uint rid;
+			public MethodDecrypter(ModuleDefMD source, uint rid) {
+				this.source = source;
+				this.rid = rid;
+			}
+
+			public bool GetMethodBody(uint rid, dnlib.PE.RVA rva, IList<Parameter> parameters, GenericParamContext gpContext, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out dnlib.DotNet.Emit.MethodBody? methodBody) {
+				methodBody = null;
+				if (rid != this.rid)
+					return false;
+				var body = ((MethodDef)source.ResolveToken(0x06000000 + rid)!).Body!;
+				// The instruction at offset 9 is missing, and there's a nop with the offset of the 1st instruction
+				body.Instructions.Remove(body.Instructions.Single(a => a.Offset == 9));
+				body.Instructions.Insert(1, new Instruction(OpCodes.Nop) { Offset = body.Instructions[0].Offset });
+				methodBody = body;
+				return true;
+			}
+		}
+
+		[Fact]
+		public void SequencePointsOfADecryptedBodyWithUnsortedOffsetsAreFound() {
+			SkipUnlessWindows();
+			// The lines of TwoFiles are in 3 blocks: first.cs, second.cs, first.cs. The 2nd block becomes the
+			// last one, so the search finds the lines of second.cs before the last line that it found.
+			var pdb = Change(file => {
+				var stream = CodeModuleStream(file);
+				var (offset, size) = GetLines(file, TwoFilesToken);
+				var blocks = new List<byte[]>();
+				for (int pos = offset + 8 + 12; pos < offset + size;) {
+					int blockSize = (int)WindowsPdbFile.ReadUInt32(stream, pos + 8);
+					var block = new byte[blockSize];
+					Array.Copy(stream, pos, block, 0, blockSize);
+					blocks.Add(block);
+					pos += blockSize;
+				}
+				Assert.Equal(3, blocks.Count);
+				int to = offset + 8 + 12;
+				foreach (var block in new[] { blocks[0], blocks[2], blocks[1] }) {
+					Array.Copy(block, 0, stream, to, block.Length);
+					to += block.Length;
+				}
+			});
+
+			List<string> expected;
+			using (var module = Load(pdb))
+				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ") && !a.StartsWith("TwoFiles 0009 ")).ToList();
+			Assert.Equal(6, expected.Count);
+			Assert.Contains("TwoFiles 0005 second.cs 100", expected);
+
+			using (var source = ModuleDefMD.Load(Compiled.Image))
+			using (var module = Load(pdb)) {
+				module.MethodDecrypter = new MethodDecrypter(source, TwoFilesToken & 0x00FFFFFF);
+				var method = GetMethod(module, "TwoFiles");
+				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ")).ToList());
+				var scope = method.Body!.PdbMethod!.Scope!;
+				Assert.Same(method.Body.Instructions[0], scope.Start);
+				Assert.Null(scope.End);
+			}
+		}
+
+		// The old line numbers aren't read, and a negative size of them means that there are none. A negative
+		// size of the symbols makes the module's symbols invalid (they start with a signature), and the PDB isn't used.
+		[Theory]
+		[InlineData(WindowsPdbFile.DbiModule.OldLinesSizeOffset, true)]
+		[InlineData(WindowsPdbFile.DbiModule.SymbolsSizeOffset, false)]
+		public void NegativeSizeInAModule(int sizeOffset, bool isLoaded) {
+			SkipUnlessWindows();
+			List<string> original;
+			using (var module = Load(Compiled.Pdb!))
+				original = GetSequencePoints(module);
+
+			var pdb = Change(file => WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, file.GetCodeModule().EntryOffset + sizeOffset, 0x80000000));
+			using (var module = Load(pdb)) {
+				Assert.Equal(isLoaded, module.PdbState is not null);
+				if (isLoaded)
+					Assert.Equal(original, GetSequencePoints(module));
+			}
+		}
+
+		// An empty DBI stream has no modules, so the PDB has no debug info of any method
+		[Fact]
+		public void EmptyDbiStreamHasNoModules() {
+			SkipUnlessWindows();
+			var pdb = Change(file => file.Streams[WindowsPdbFile.DbiStream] = Array.Empty<byte>());
+			using (var module = Load(pdb)) {
+				Assert.NotNull(module.PdbState);
+				Assert.Empty(GetSequencePoints(module));
+				Assert.Empty(module.PdbState!.Documents);
+			}
+		}
+
+		// Invalid PDBs that aren't used: a stream that must exist doesn't, the string table isn't there or is
+		// invalid, the name map can't be read, two documents have the same stream
+		[Theory]
+		[InlineData("DBI stream deleted")]
+		[InlineData("no string table")]
+		[InlineData("string table count too big")]
+		[InlineData("strings bigger than the table")]
+		[InlineData("name map bit vector too big")]
+		[InlineData("name map has deleted entries")]
+		[InlineData("too many streams")]
+		[InlineData("documents share a stream")]
+		public void InvalidPdbIsNotUsed(string change) {
+			SkipUnlessWindows();
+			Assert.True(IsLoaded(Compiled.Image, Change(file => { })));
+
+			byte[] pdb;
+			if (change == "too many streams") {
+				pdb = Change(file => { });
+				WindowsPdbFile.SetStreamCount(pdb, 0x10000000);
+			}
+			else {
+				pdb = Change(file => {
+					var info = file.Streams[WindowsPdbFile.PdbInfoStream]!;
+					switch (change) {
+					case "DBI stream deleted":
+						file.Streams[WindowsPdbFile.DbiStream] = null;
+						break;
+					case "no string table": {
+						int names = WindowsPdbFile.NamesSizeOffset + 4;
+						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0");
+						Assert.True(pos >= 0);
+						info[names + pos + 5] = (byte)'z';
+						break;
+					}
+					case "string table count too big": {
+						var table = file.Streams[file.GetNamedStream("/names")]!;
+						// signature, version, size of the strings, the strings, the count
+						WindowsPdbFile.WriteUInt32(table, 12 + (int)WindowsPdbFile.ReadUInt32(table, 8), 0x10000000);
+						break;
+					}
+					case "strings bigger than the table": {
+						// More entries, at every offset of the strings: they're the ends of the strings
+						int index = file.GetNamedStream("/names");
+						var table = file.Streams[index]!;
+						int size = (int)WindowsPdbFile.ReadUInt32(table, 8);
+						var newTable = new byte[12 + size + 4 + size * 4 + 4];
+						Array.Copy(table, newTable, 12 + size);
+						WindowsPdbFile.WriteUInt32(newTable, 12 + size, (uint)size);
+						for (int i = 0; i < size; i++)
+							WindowsPdbFile.WriteUInt32(newTable, 12 + size + 4 + i * 4, (uint)i);
+						file.Streams[index] = newTable;
+						break;
+					}
+					case "name map bit vector too big":
+						WindowsPdbFile.WriteUInt32(info, file.GetPresentWordsOffset(), 0x10000000);
+						break;
+					case "name map has deleted entries": {
+						int pos = file.GetPresentWordsOffset();
+						pos += 4 + (int)WindowsPdbFile.ReadUInt32(info, pos) * 4;
+						Assert.Equal(0U, WindowsPdbFile.ReadUInt32(info, pos));
+						WindowsPdbFile.WriteUInt32(info, pos, 1);
+						break;
+					}
+					case "documents share a stream":
+						file.SetNamedStream("/src/files/second.cs", (uint)file.GetNamedStream("/src/files/first.cs"));
+						break;
+					default:
+						throw new InvalidOperationException();
+					}
+				});
+			}
+
+			Assert.False(IsLoaded(Compiled.Image, pdb));
+		}
+	}
+}
