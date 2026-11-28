@@ -9,7 +9,8 @@ using Xunit;
 namespace dnlib.Tests.Model {
 	/// <summary>
 	/// Small parts of the API: the hash algorithms that have a .NET name, the element type of a constant that's
-	/// created from a value, which ITypes contain a generic parameter, and the vtables of a module.
+	/// created from a value, which ITypes contain a generic parameter, the vtables of a module, and the constructors
+	/// and helpers of a few small classes and structs.
 	/// </summary>
 	public class SmallApiTests {
 		// Only the algorithms that .NET has are named
@@ -102,6 +103,134 @@ namespace dnlib.Tests.Model {
 			Assert.Null(((IEnumerable)vtable).Cast<IMethod?>().Single());
 			Assert.Empty(vtables.VTables[1].Methods);
 			Assert.NotNull(vtable.ToString());
+		}
+
+		// The constructors with fewer arguments set the other values to their defaults
+		[Fact]
+		public void ConstructorsWithFewerArgumentsUseDefaults() {
+			Assert.Equal(3U, new GenericVar(3U).Number);
+			Assert.Equal(4U, new GenericMVar(4U).Number);
+			Assert.True(new GenericVar(3U).IsTypeVar);
+			Assert.True(new GenericMVar(4U).IsMethodVar);
+
+			var layout = new ClassLayoutUser();
+			Assert.Equal(0, layout.PackingSize);
+			Assert.Equal(0U, layout.ClassSize);
+			var param = new ParamDefUser();
+			Assert.Equal(0, param.Sequence);
+			Assert.True(UTF8String.IsNullOrEmpty(param.Name));
+			var methodSig = MethodSig.CreateStatic(new ModuleDefUser().CorLibTypes.Void);
+			Assert.Same(methodSig, new StandAloneSigUser(methodSig).MethodSig);
+
+			var context = new ModuleContext();
+			var options = new ModuleCreationOptions(context, CLRRuntimeReaderKind.Mono);
+			Assert.Same(context, options.Context);
+			Assert.Equal(CLRRuntimeReaderKind.Mono, options.Runtime);
+
+			var method = new MethodDefUser("M");
+			var type = new TypeDefUser("T");
+			type.Methods.Add(method);
+			var withoutType = new GenericParamContext(method);
+			Assert.Null(withoutType.Type);
+			Assert.Same(method, withoutType.Method);
+			Assert.Same(type, GenericParamContext.Create(method).Type);
+			Assert.True(GenericParamContext.Create((MethodDef?)null).IsEmpty);
+		}
+
+		// A context with only an assembly resolver gets a resolver that uses it; one with only a resolver has no
+		// assembly resolver
+		[Fact]
+		public void ModuleContextCreatesAResolverForItsAssemblyResolver() {
+			var assemblyResolver = new AssemblyResolver();
+			var resolver = new Resolver(assemblyResolver);
+
+			Assert.IsType<Resolver>(new ModuleContext(assemblyResolver, null).Resolver);
+			var withResolver = new ModuleContext(resolver);
+			Assert.Same(resolver, withResolver.Resolver);
+			Assert.IsType<NullResolver>(withResolver.AssemblyResolver);
+		}
+
+		// A CorLibTypeSig is a TypeDef or a TypeRef. IsValueType is false for a signature that has no type.
+		[Fact]
+		public void SignaturesWithoutATypeAreNotValueTypes() {
+			var corLib = new ModuleDefUser().CorLibTypes;
+			Assert.Throws<ArgumentException>(() => new CorLibTypeSig(new TypeSpecUser(corLib.Int32), ElementType.I4));
+			Assert.False(new PinnedSig(null).IsValueType);
+			Assert.False(new GenericInstSig(null!).IsValueType);
+			Assert.True(new PinnedSig(corLib.Int32).IsValueType);
+			IFullName name = corLib.Int32;
+			Assert.Equal("Int32", name.Name.String);
+			Assert.Throws<NotSupportedException>(() => name.Name = "Other");
+		}
+
+		// The type of the core library that a primitive type is
+		[Fact]
+		public void CorLibTypeOfAType() {
+			var corLibModule = new ModuleDefUser("mscorlib.dll");
+			new AssemblyDefUser("mscorlib").Modules.Add(corLibModule);
+			var uintPtr = new TypeDefUser("System", "UIntPtr");
+			corLibModule.Types.Add(uintPtr);
+			var corLib = corLibModule.CorLibTypes;
+
+			Assert.Same(corLib.UIntPtr, corLib.GetCorLibTypeSig(uintPtr));
+			Assert.Same(corLib.Int32, corLib.GetCorLibTypeSig(corLib.Int32.TypeDefOrRef));
+			Assert.Null(corLib.GetCorLibTypeSig(new TypeDefUser("System", "UIntPtr")));
+		}
+
+		// A vtable without methods, and the non-generic enumerator of a vtable and of the vtables of a module
+		[Fact]
+		public void VTableWithoutMethods() {
+			var vtable = new VTable((dnlib.PE.RVA)0x1234, VTableFlags.Bit32, 0);
+			Assert.Equal("0 00001234", vtable.ToString());
+			Assert.False(((IEnumerable)vtable).GetEnumerator().MoveNext());
+			var fixups = new VTableFixups();
+			fixups.VTables.Add(vtable);
+			var enumerator = ((IEnumerable)fixups).GetEnumerator();
+			Assert.True(enumerator.MoveNext());
+			Assert.Same(vtable, enumerator.Current);
+		}
+
+		// A MethodSpec's signature (as an IMethod) is the one of its generic method, and setting it sets the
+		// method's. Without a method there's nothing to set.
+		[Fact]
+		public void SignatureOfAMethodSpecIsTheOneOfItsMethod() {
+			var corLib = new ModuleDefUser().CorLibTypes;
+			var method = new MethodDefUser("M", MethodSig.CreateStaticGeneric(1, corLib.Void));
+			IMethod spec = new MethodSpecUser(method, new GenericInstMethodSig(corLib.Int32));
+			var newSig = MethodSig.CreateStaticGeneric(1, corLib.Int32);
+
+			spec.MethodSig = newSig;
+
+			Assert.Same(newSig, method.MethodSig);
+			IMethod noMethod = new MethodSpecUser();
+			noMethod.MethodSig = newSig;
+			Assert.Null(noMethod.MethodSig);
+		}
+
+		// The module that a ModuleRef names: the module itself if it has its name (in any case), else another
+		// module of its assembly. Without a module, a ModuleRef or a TypeRef has nothing to look in.
+		[Fact]
+		public void DefinitionModuleOfAModuleRef() {
+			var module = new ModuleDefUser("Asm.dll");
+			var other = new ModuleDefUser("Other.netmodule");
+			var assembly = new AssemblyDefUser("Asm");
+			assembly.Modules.Add(module);
+			assembly.Modules.Add(other);
+
+			Assert.Same(module, new ModuleRefUser(module, "ASM.DLL").DefinitionModule);
+			Assert.Same(other, new ModuleRefUser(module, "Other.netmodule").DefinitionModule);
+			Assert.Null(new ModuleRefUser(null, "Asm.dll").DefinitionModule);
+			Assert.Null(new TypeRefUser(null, "Ns", "Type").Resolve());
+		}
+
+		// The ResolveToken() extension method of an ITokenResolver uses an empty generic parameter context
+		[Fact]
+		public void ResolveTokenWithoutAGenericParameterContext() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				ITokenResolver resolver = module;
+				var type = module.Types[1];
+				Assert.Same(type, resolver.ResolveToken(type.MDToken.Raw));
+			}
 		}
 	}
 }
