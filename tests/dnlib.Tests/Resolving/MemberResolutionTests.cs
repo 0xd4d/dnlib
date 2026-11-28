@@ -342,5 +342,15 @@ public class WithStaticConstructor {
 
 			Assert.Same(baseType.FindMethod("Method"), new Resolver(new AssemblyResolver()).Resolve(reference));
 		}
+
+		// The reference can have the same name object as the member
+		[Fact]
+		public void MemberRefWithTheNameOfTheMemberResolves() {
+			var field = baseType.FindField("Field")!;
+			var method = derived.FindMethod("OwnMethod")!;
+
+			Assert.Same(field, baseType.Resolve(new MemberRefUser(module, field.Name, new FieldSig(CorLib.Int32), baseType)));
+			Assert.Same(method, derived.Resolve(new MemberRefUser(module, method.Name, MethodSig.CreateInstance(CorLib.Void), derived)));
+		}
 	}
 }
