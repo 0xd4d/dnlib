@@ -236,6 +236,8 @@ namespace Interop {{
 			// The same kind with other values
 			Assert.False(AreEqual(PointWithMarshalType(new FixedArrayMarshalType(4)), PointWithMarshalType(new FixedArrayMarshalType(8))));
 			Assert.True(AreEqual(PointWithMarshalType(new FixedArrayMarshalType(4)), PointWithMarshalType(new FixedArrayMarshalType(4))));
+			// Another kind with a longer blob
+			Assert.False(AreEqual(PointWithMarshalType(new MarshalType(NativeType.I4)), PointWithMarshalType(new FixedArrayMarshalType(4))));
 		}
 
 		// Structs that contain pointers to each other and the same struct more than once: the comparison of
@@ -380,6 +382,52 @@ namespace Interop {{
 			}
 
 			Assert.True(new SigComparer().Equals(Create("A"), Create("B")));
+		}
+
+		// The GuidAttribute of the assembly must have a string argument
+		[Theory, InlineData(false), InlineData(true)]
+		public void GuidAttributeWithoutAStringIsNoIdentity(bool hasIntArgument) {
+			TypeDefUser Create(string assemblyName) {
+				var type = CreateStruct(assemblyName, new CAArgument[0]);
+				var module = type.Module!;
+				var types = hasIntArgument ? new[] { module.CorLibTypes.Int32 } : new TypeSig[0];
+				var guidAttribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, types),
+					module.CorLibTypes.GetTypeRef("System.Runtime.InteropServices", "GuidAttribute")));
+				if (hasIntArgument)
+					guidAttribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.Int32, 1));
+				module.Assembly!.CustomAttributes.Add(guidAttribute);
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A"), Create("B")));
+		}
+
+		// Only interfaces, structs, enums and delegates can be equivalent, and both must be the same kind
+		[Fact]
+		public void ClassesAndTypesOfAnotherKindAreNotEqual() {
+			var module = new ModuleDefUser();
+			TypeDefUser Create(string assemblyName, string baseTypeName, TypeAttributes attributes) {
+				var type = CreateStruct(assemblyName, StringArguments(module, "scope", "Interop.Point"));
+				type.BaseType = baseTypeName.Length == 0 ? null : type.Module!.CorLibTypes.GetTypeRef("System", baseTypeName);
+				type.Attributes = TypeAttributes.Public | attributes;
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A", "Object", 0), Create("B", "Object", 0)));
+			Assert.False(new SigComparer().Equals(Create("A", "MulticastDelegate", TypeAttributes.Sealed), Create("B", "", TypeAttributes.Interface | TypeAttributes.Abstract)));
+		}
+
+		// A struct whose field has no signature can't be compared
+		[Fact]
+		public void StructWithAFieldWithoutASignatureIsNotEqual() {
+			var module = new ModuleDefUser();
+			TypeDefUser Create(string assemblyName) {
+				var type = CreateStruct(assemblyName, StringArguments(module, "scope", "Interop.Point"));
+				type.Fields.Add(new FieldDefUser("X", null, FieldAttributes.Public));
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A"), Create("B")));
 		}
 
 		// Without arguments and without a GUID of the assembly there's no identity
