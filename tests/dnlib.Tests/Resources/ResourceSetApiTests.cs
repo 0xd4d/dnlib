@@ -129,5 +129,45 @@ namespace dnlib.Tests.Resources {
 			Assert.StartsWith("System.Version, mscorlib", data.TypeName);
 			Assert.Equal(SerializationFormat.BinaryFormatter, data.Format);
 		}
+
+		// A user type's assembly name is replaced by the full name of the assembly that the module references
+		// (or its corlib) if the name has only the assembly's simple name
+		[Fact]
+		public void UserTypesGetTheFullNameOfTheReferencedAssembly() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var factory = new ResourceDataFactory(module);
+				var corLib = module.CorLibTypes.AssemblyRef;
+				var asmRef = module.GetAssemblyRefs().First(a => a.Name != corLib.Name);
+
+				Assert.Equal($"System.Int32, {corLib.FullName}", factory.CreateUserResourceType($"System.Int32, {corLib.Name}").Name);
+				Assert.Equal($"MyNamespace.MyType, {asmRef.FullName}", factory.CreateUserResourceType($"MyNamespace.MyType, {asmRef.Name}").Name);
+				// Unknown assemblies and type names without an assembly stay the same
+				Assert.Equal("MyNamespace.MyType, Unknown", factory.CreateUserResourceType("MyNamespace.MyType, Unknown").Name);
+				Assert.Equal("MyNamespace.MyType", factory.CreateUserResourceType("MyNamespace.MyType").Name);
+			}
+		}
+
+		// A subclass can say what the full name of an assembly that the module doesn't reference is
+		[Fact]
+		public void AFactorySubclassCanGiveTheFullNameOfAnAssembly() {
+			var factory = new FactoryWithKnownAssembly(CreateModule());
+			Assert.Equal("MyNamespace.MyType, Known, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null", factory.CreateUserResourceType("MyNamespace.MyType, Known").Name);
+			// The same name gets the same type
+			Assert.Same(factory.CreateUserResourceType("MyNamespace.MyType, Known"), factory.CreateUserResourceType("MyNamespace.MyType, Known"));
+			Assert.Equal(1, factory.Count);
+		}
+
+		sealed class FactoryWithKnownAssembly : ResourceDataFactory {
+			public FactoryWithKnownAssembly(ModuleDef module) : base(module) { }
+			protected override string? GetAssemblyFullName(string simpleName) =>
+				simpleName == "Known" ? "Known, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null" : null;
+		}
+
+		// A name that isn't a valid type name is used as it is
+		[Fact]
+		public void AnInvalidUserTypeNameIsUsedAsItIs() {
+			var factory = new ResourceDataFactory(CreateModule());
+			Assert.Equal("A[", factory.CreateUserResourceType("A[").Name);
+		}
 	}
 }
