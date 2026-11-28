@@ -36,6 +36,9 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal(new Version(65535, 65535, 65535, 65535), assembly.ToAssemblyRef()?.Version);
 		}
 
+		[Fact]
+		public void NoAssemblyHasNoReference() => Assert.Null(((IAssembly?)null).ToAssemblyRef());
+
 		// Fixed in dd7fe491: compilers write this flag in a reference to a retargetable assembly
 		[Fact]
 		public void ReferenceToARetargetableAssemblyIsRetargetable() {

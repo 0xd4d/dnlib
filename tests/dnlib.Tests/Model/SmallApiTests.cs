@@ -177,6 +177,20 @@ namespace dnlib.Tests.Model {
 			Assert.Null(corLib.GetCorLibTypeSig(new TypeDefUser("System", "UIntPtr")));
 		}
 
+		// The non-nested scope type of a nested TypeRef is the outermost TypeRef, of other types it's their scope type
+		[Fact]
+		public void NonNestedScopeTypeOfATypeRefIsTheOutermostTypeRef() {
+			var module = new ModuleDefUser("Test.dll");
+			var outer = new TypeRefUser(module, "Ns", "Outer", module);
+			var inner = new TypeRefUser(module, "", "Inner", new TypeRefUser(module, "", "Middle", outer));
+			var definition = new TypeDefUser("Ns", "Type");
+
+			Assert.Same(outer, inner.GetNonNestedTypeRefScope());
+			Assert.Same(outer, new TypeSpecUser(new ClassSig(inner)).GetNonNestedTypeRefScope());
+			Assert.Same(definition, definition.GetNonNestedTypeRefScope());
+			Assert.Null(((IType?)null).GetNonNestedTypeRefScope());
+		}
+
 		// A vtable without methods, and the non-generic enumerator of a vtable and of the vtables of a module
 		[Fact]
 		public void VTableWithoutMethods() {
