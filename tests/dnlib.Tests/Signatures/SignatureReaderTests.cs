@@ -454,6 +454,55 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(ElementType.String, methodSig.Params[1]!.ElementType);
 		}
 
+		// A truncated type or signature at the limit is skipped up to the end of the signature without reading
+		// past it: the last parameter is the arrays of nothing, like any type at the limit
+		public static TheoryData<string, byte[]> TruncatedInnermostTypes => new TheoryData<string, byte[]> {
+			{ "module without its number", new byte[] { Module } },
+			{ "array without a rank", new byte[] { Array, I4 } },
+			{ "array without the number of sizes", new byte[] { Array, I4, 2 } },
+			{ "array with fewer sizes than their number", new byte[] { Array, I4, 2, 3 } },
+			// 0x80 is the first byte of a two-byte compressed number
+			{ "array with a truncated size", new byte[] { Array, I4, 2, 1, 0x80 } },
+			{ "array without the number of lower bounds", new byte[] { Array, I4, 2, 0 } },
+			{ "array with a truncated lower bound", new byte[] { Array, I4, 2, 0, 1, 0x80 } },
+			{ "generic function pointer without the number of generic parameters", new byte[] { FnPtr, GenericFlag } },
+			{ "function pointer without the number of parameters", new byte[] { FnPtr, GenericFlag, 1 } },
+			{ "function pointer with a local signature without its count", new byte[] { FnPtr, LocalCall } },
+		};
+
+		[Theory, MemberData(nameof(TruncatedInnermostTypes))]
+		public void TruncatedTypeThatIsNestedTooDeeplyIsSkipped(string description, byte[] innermostType) {
+			Assert.NotEmpty(description);
+			// static void(int, TooDeep)
+			var signature = new List<byte> { DefaultCall, 2, Void, I4 };
+			signature.AddRange(Enumerable.Repeat(SZArray, 300));
+
+			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.Concat(innermostType).ToArray()));
+
+			Assert.Equal(2, methodSig.Params.Count);
+			Assert.Equal(ElementType.I4, methodSig.Params[0]!.ElementType);
+			var type = methodSig.Params[1];
+			int arrays = 0;
+			for (; type is SZArraySig; type = type.Next)
+				arrays++;
+			Assert.Null(type);
+			Assert.InRange(arrays, 10, 299);
+		}
+
+		// An element type that doesn't start a type (END) is skipped as one byte at the limit, like the CLR's
+		// SigParser::SkipExactlyOne() does
+		[Fact]
+		public void EndElementTypeThatIsNestedTooDeeplyIsOneByte() {
+			var signature = new List<byte> { DefaultCall, 2, Void };
+			signature.AddRange(Enumerable.Repeat(SZArray, 300));
+			signature.Add(0x00);
+			signature.Add(String);
+
+			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.ToArray()));
+
+			Assert.Equal(ElementType.String, methodSig.Params[1]!.ElementType);
+		}
+
 		// The overloads that read a signature from a blob of the module, from a DataReader, or with a helper that
 		// isn't a module all read the same signature
 		[Fact]
