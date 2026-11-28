@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -79,6 +80,41 @@ namespace dnlib.Tests.Writer {
 			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream()));
 
 			Assert.Contains("can't have a TypeSpec", exception.Message);
+		}
+
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// If the errors are ignored, the loop is found when the TypeSpec is added again while its signature is
+		// written, with the normal writer and with the one that keeps the tokens. The file is still written.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeSpecThatIsInItsOwnSignatureIsAnInfiniteLoop(bool preserveTokens) {
+			var stream = new MemoryStream();
+			CreateModule(out _).Write(stream);
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var typeSpec = new TypeSpecUser();
+				typeSpec.TypeSig = new SZArraySig(new ClassSig(typeSpec));
+				module.Types.Add(new TypeDefUser("Ns", "Looping", typeSpec));
+				var logger = new ErrorCollector();
+				var options = new ModuleWriterOptions(module) { Logger = logger };
+				if (preserveTokens)
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+				var written = new MemoryStream();
+
+				module.Write(written, options);
+
+				Assert.Contains(logger.Errors, a => a.Contains("has an infinite TypeSig loop"));
+				using (var read = ModuleDefMD.Load(written.ToArray()))
+					Assert.NotNull(read.Find("Ns.Looping", isReflectionName: true));
+			}
 		}
 	}
 }

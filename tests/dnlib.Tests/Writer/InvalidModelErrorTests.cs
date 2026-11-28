@@ -280,6 +280,28 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The writer that keeps the tokens of a module that was read from a file finds a loop of type references too
+		[Fact]
+		public void TypeReferencesNestedInEachOtherAreAnErrorWhenTheTokensArePreserved() {
+			using (var module = ModuleDefMD.Load(created.Write())) {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				var type = CreatedModule.GetType(module);
+				type.Fields.Add(new FieldDefUser("Field", new FieldSig(new ClassSig(first)), FieldAttributes.Public | FieldAttributes.Static));
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+				Assert.Contains("infinite ResolutionScope loop", exception.Message);
+
+				options.Logger = DummyLogger.NoThrowInstance;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				using (var written = ModuleDefMD.Load(stream.ToArray()))
+					Assert.NotNull(CreatedModule.GetType(written).FindField("Field"));
+			}
+		}
+
 		sealed class ErrorCollector : ILogger {
 			readonly System.Collections.Generic.List<string> errors;
 			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
