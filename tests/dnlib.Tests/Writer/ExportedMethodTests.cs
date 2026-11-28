@@ -218,5 +218,61 @@ public static class Functions {
 				Assert.Equal(MethodExportInfoOptions.FromUnmanaged | MethodExportInfoOptions.CallMostDerived, functions.FindMethod("Second")!.ExportInfo!.Options);
 			}
 		}
+
+		// Changes a 32-bit value of a written file with exports. 'field' is the name of the value: a field of the
+		// export directory, its data directory, or the vtable fixups directory of the .NET header.
+		static byte[] PatchExports(string field, uint value) {
+			var image = WriteWithExports(Machine.AMD64);
+			uint offset;
+			using (var module = ModuleDefMD.Load(image)) {
+				var peImage = module.Metadata.PEImage;
+				var exportDirectory = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[0];
+				uint exportOffset = (uint)peImage.ToFileOffset(exportDirectory.VirtualAddress);
+				offset = field switch {
+					"export directory RVA" => (uint)exportDirectory.StartOffset,
+					"export directory size" => (uint)exportDirectory.StartOffset + 4,
+					"AddressOfFunctions" => exportOffset + 28,
+					"AddressOfNames" => exportOffset + 32,
+					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)BitConverter.ToUInt32(image, (int)exportOffset + 32)),
+					// The vtable fixups directory is at offset 0x30 of the .NET header
+					"vtable fixups RVA" => (uint)module.Metadata.ImageCor20Header.StartOffset + 0x30,
+					_ => throw new ArgumentException(field),
+				};
+			}
+			BitConverter.GetBytes(value).CopyTo(image, (int)offset);
+			return image;
+		}
+
+		static MethodExportInfo? GetExportInfo(ModuleDefMD module, string method) =>
+			module.Find("Functions", isReflectionName: true)!.FindMethod(method)!.ExportInfo;
+
+		// An export directory or a table of it that isn't in the file has no exports; the module is still read
+		[Theory]
+		[InlineData("export directory RVA", 0xFFFFFF00)]
+		[InlineData("export directory size", 0x10)]
+		[InlineData("AddressOfFunctions", 0xFFFFFF00)]
+		[InlineData("vtable fixups RVA", 0xFFFFFF00)]
+		public void InvalidExportDirectoryHasNoExports(string field, uint value) {
+			using (var module = ModuleDefMD.Load(PatchExports(field, value))) {
+				Assert.Null(GetExportInfo(module, "First"));
+				Assert.Null(GetExportInfo(module, "Second"));
+			}
+		}
+
+		// Without the table of names, the exports only have their ordinals. A name whose RVA is 0 is empty.
+		[Fact]
+		public void ExportWithoutANameKeepsItsOrdinal() {
+			using (var module = ModuleDefMD.Load(PatchExports("AddressOfNames", 0xFFFFFF00))) {
+				var first = GetExportInfo(module, "First")!;
+				Assert.Null(first.Name);
+				Assert.Equal((ushort)5, first.Ordinal);
+				Assert.Null(GetExportInfo(module, "Second")!.Name);
+			}
+			using (var module = ModuleDefMD.Load(PatchExports("first name", 0))) {
+				// The names are sorted: ExportedFirst is the first one
+				Assert.Equal(string.Empty, GetExportInfo(module, "First")!.Name);
+				Assert.Equal("ExportedSecond", GetExportInfo(module, "Second")!.Name);
+			}
+		}
 	}
 }
