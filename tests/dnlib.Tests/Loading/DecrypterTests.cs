@@ -103,6 +103,25 @@ public abstract class Program {
 				Assert.Null(GetProgram(module).FindMethod("NoBody")!.Body);
 		}
 
+		sealed class NativeBodyDecrypter : IMethodDecrypter {
+			public bool GetMethodBody(uint rid, RVA rva, IList<Parameter> parameters, GenericParamContext gpContext, out MethodBody methodBody) {
+				methodBody = new NativeMethodBody((RVA)0x1234);
+				return true;
+			}
+		}
+
+		// The decrypter can return a native body: the method's MethodBody is that body and it has no CIL body
+		[Fact]
+		public void DecrypterCanReturnANativeBody() {
+			using (var module = ModuleDefMD.Load(image)) {
+				module.MethodDecrypter = new NativeBodyDecrypter();
+				var number = GetProgram(module).FindMethod("Number")!;
+
+				Assert.Equal((RVA)0x1234, Assert.IsType<NativeMethodBody>(number.MethodBody).RVA);
+				Assert.Null(number.Body);
+			}
+		}
+
 		[Fact]
 		public void StringOfTheDecrypterIsUsed() {
 			using (var module = ModuleDefMD.Load(image)) {

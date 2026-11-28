@@ -105,6 +105,20 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal("N: name, V: Int32: '5'", new ResourceElement("name", factory.Create(5)).ToString());
 		}
 
+		// A value that was created with another type than the type code's type is shown as its text, and a type code
+		// that isn't a built-in type can't be written
+		[Fact]
+		public void BuiltInDataWithAnUnexpectedValueIsShownAsText() {
+			var bytesThatAreText = new BuiltInResourceData(ResourceTypeCode.ByteArray, "text");
+			var userType = new BuiltInResourceData(ResourceTypeCode.UserTypes, 5);
+
+			Assert.Equal("ByteArray: 'text'", bytesThatAreText.ToString());
+			Assert.Equal("UserTypes: '5'", userType.ToString());
+			var set = ResourceElementSet.CreateForResourceReader(CreateModule());
+			set.Add(new ResourceElement("value", userType));
+			Assert.Throws<InvalidOperationException>(() => ResourceWriter.Write(CreateModule(), new MemoryStream(), set));
+		}
+
 		// The type of a value that BinaryFormatter serialized is in the data. .NET has no BinaryFormatter anymore,
 		// so the type can't be found there.
 		[Fact]
