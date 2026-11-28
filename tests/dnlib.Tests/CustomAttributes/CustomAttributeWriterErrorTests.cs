@@ -372,6 +372,113 @@ namespace dnlib.Tests.CustomAttributes {
 			AssertIsAWriterError(attribute, "Infinite recursion");
 		}
 
+		// An array argument that contains itself
+		[Fact]
+		public void ArrayArgumentThatContainsItselfIsAnError() {
+			var list = new List<CAArgument>();
+			var array = new CAArgument(new SZArraySig(Types.Object), list);
+			list.Add(array);
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(array);
+
+			AssertIsAWriterError(attribute, "Infinite recursion");
+		}
+
+		// The type of a boxed value is written before the value: a type that's nested too deeply can't be written
+		[Fact]
+		public void BoxedValueWhoseTypeIsNestedTooDeeplyIsAnError() {
+			TypeSig deep = Types.Int32;
+			for (int i = 0; i < 200; i++)
+				deep = new SZArraySig(deep);
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(new CAArgument(deep, null));
+
+			AssertIsAWriterError(attribute, "Infinite recursion");
+		}
+
+		// The string parameter has an argument of another type
+		[Fact]
+		public void StringParameterWithAnArgumentOfAnotherType() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.String));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, "text"));
+
+			AssertIsAWriterError(attribute, "Custom attribute arg type != value.Type");
+		}
+
+		// The type of a boxed value can only be an enum if it's a value type: a struct that isn't an enum (or a
+		// generic instance of one), or a value type without a type, is an error
+		[Theory]
+		[InlineData("struct")]
+		[InlineData("generic struct")]
+		[InlineData("no type")]
+		public void BoxedValueOfAStructThatIsNotAnEnumIsAnError(string what) {
+			TypeSig structSig;
+			if (what == "no type")
+				structSig = new ValueTypeSig(null);
+			else {
+				var structType = new TypeDefUser("Ns", "Struct", Types.GetTypeRef("System", "ValueType"));
+				created.Module.Types.Add(structType);
+				structSig = new ValueTypeSig(structType);
+				if (what == "generic struct") {
+					structType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+					structSig = new GenericInstSig((ValueTypeSig)structSig, Types.Int32);
+				}
+			}
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(new CAArgument(structSig, 5));
+
+			AssertIsAWriterError(attribute, "Custom attribute type doesn't seem to be an enum.");
+		}
+
+		// A value of an enum that can't be resolved is written as its integer. A value that isn't an integer is an
+		// error.
+		[Theory]
+		[InlineData(null)]
+		[InlineData("text")]
+		public void ValueOfAnUnresolvedEnumThatIsNotAnIntegerIsAnError(string? value) {
+			var unresolved = new ValueTypeSig(new TypeRefUser(created.Module, "Ns", "Enum", new AssemblyRefUser("Missing")));
+			var attribute = new CustomAttribute(CreateConstructor(unresolved));
+			attribute.ConstructorArguments.Add(new CAArgument(unresolved, value));
+
+			AssertIsAWriterError(attribute, "Custom attribute value is not an enum");
+		}
+
+		// An enum nested in a generic type: its value is written as a value of its underlying type. An enum without
+		// a value__ field has no underlying type: the type of the argument is used.
+		[Fact]
+		public void EnumInAGenericTypeWithoutAnUnderlyingTypeIsAnError() {
+			var enumType = new TypeDefUser("Ns", "Enum`1", Types.GetTypeRef("System", "Enum"));
+			enumType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			created.Module.Types.Add(enumType);
+			var instance = new GenericInstSig(new ValueTypeSig(enumType), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(instance));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 3));
+
+			AssertIsAWriterError(attribute, "Custom attribute: Arg type is null");
+		}
+
+		// The value of a class parameter can be an enum nested in a generic type: it's written with its type
+		[Fact]
+		public void AnArgumentOfAClassTypeCanBeAnEnumInAGenericType() {
+			var someClass = new TypeDefUser("Ns", "SomeClass", Types.Object.TypeDefOrRef);
+			created.Module.Types.Add(someClass);
+			var enumType = new TypeDefUser("Ns", "Enum`1", Types.GetTypeRef("System", "Enum"));
+			enumType.Attributes |= TypeAttributes.Sealed;
+			enumType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(Types.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			created.Module.Types.Add(enumType);
+			var instance = new GenericInstSig(new ValueTypeSig(enumType), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(new ClassSig(someClass)));
+			attribute.ConstructorArguments.Add(new CAArgument(instance, 3));
+			created.Type.CustomAttributes.Add(attribute);
+
+			using (var module = created.WriteAndRead()) {
+				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+				Assert.Equal(3, read.ConstructorArguments[0].Value);
+				Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type!.FullName);
+			}
+		}
+
 		// A parameter without a type: the type of the argument is used
 		[Fact]
 		public void AParameterWithoutATypeIsAnError() {

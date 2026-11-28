@@ -234,6 +234,15 @@ namespace dnlib.Tests.Pdb {
 			Assert.True(Contains(writtenPdb, expectedBytes));
 		}
 
+		// The other chars of a name with half a surrogate pair are UTF-8: 2 or 3 bytes, and 4 for a surrogate pair
+		[Fact]
+		public void NameWithHalfASurrogatePairIsUtf8() {
+			var writtenPdb = WriteWithChangedDocument(document => document.Url = "\u00e9\u4e2d\U0001F600\uD800.cs");
+
+			var expectedBytes = new byte[] { 0xC3, 0xA9, 0xE4, 0xB8, 0xAD, 0xF0, 0x9F, 0x98, 0x80, 0xED, 0xA0, 0x80, (byte)'.', (byte)'c', (byte)'s' };
+			Assert.True(Contains(writtenPdb, expectedBytes));
+		}
+
 		static bool Contains(byte[] data, byte[] part) {
 			for (int i = 0; i + part.Length <= data.Length; i++) {
 				if (data.Skip(i).Take(part.Length).SequenceEqual(part))

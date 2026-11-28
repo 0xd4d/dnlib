@@ -121,6 +121,57 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(2U, Assert.IsType<ModuleSig>(SignatureReader.ReadTypeSig(module, moduleBytes)).Index);
 		}
 
+		// A helper that returns a coded token that doesn't fit in a compressed number (29 bits)
+		sealed class TooBigTokenHelper : ISignatureWriterHelper {
+			public List<string> Errors { get; } = new List<string>();
+			public void Error(string message) => Errors.Add(message);
+			public bool MustUseAssemblyName(IType? type) => false;
+			public uint ToEncodedToken(ITypeDefOrRef typeDefOrRef) => 0x20000000;
+		}
+
+		// A token that the helper returns is written as a compressed number. A token that's too big is an error, 0
+		// is written.
+		[Fact]
+		public void TokenThatIsTooBigIsAnError() {
+			var helper = new TooBigTokenHelper();
+
+			var written = SignatureWriter.Write(helper, new ClassSig(module.CorLibTypes.Object.TypeDefOrRef));
+
+			Assert.Equal(new byte[] { (byte)ElementType.Class, 0 }, written);
+			Assert.Equal(new[] { "Encoded token doesn't fit in 29 bits" }, helper.Errors);
+		}
+
+		// A signature of a class that isn't a method, field, property, local or generic instance signature
+		sealed class OtherSig : CallingConventionSig {
+			public OtherSig() : base((CallingConvention)0x0E) { }
+		}
+
+		// A signature that isn't one of dnlib's signature classes is an error: only its calling convention is written
+		[Fact]
+		public void SignatureOfAnotherClassIsAnError() {
+			var helper = new Helper();
+
+			Assert.Equal(new byte[] { 0x0E }, SignatureWriter.Write(helper, new OtherSig()));
+			Assert.Equal(new[] { "Unknown calling convention sig" }, helper.Errors);
+		}
+
+		// The sizes and lower bounds of an array are compressed numbers: a size has 29 bits, a lower bound is
+		// between -2^28 and 2^28-1. A value that doesn't fit is an error, the biggest (or smallest) value is written.
+		[Theory]
+		[InlineData(0x20000000U, 0, "UInt32 value is too big and can't be compressed")]
+		[InlineData(1U, -0x10000001, "Int32 value is too small and can't be compressed.")]
+		[InlineData(1U, 0x10000000, "Int32 value is too big and can't be compressed.")]
+		public void ArraySizeOrLowerBoundThatCanNotBeCompressedIsAnError(uint size, int lowerBound, string expectedError) {
+			var helper = new Helper();
+
+			var written = SignatureWriter.Write(helper, new ArraySig(module.CorLibTypes.Int32, 1U, new[] { size }, new[] { lowerBound }));
+
+			Assert.Equal(new[] { expectedError }, helper.Errors);
+			var array = Assert.IsType<ArraySig>(SignatureReader.ReadTypeSig(module, written));
+			Assert.Equal(Math.Min(size, 0x1FFFFFFFU), array.Sizes.Single());
+			Assert.Equal(Math.Max(Math.Min(lowerBound, 0x0FFFFFFF), -0x10000000), array.LowerBounds.Single());
+		}
+
 		// A type whose element type is the address of a runtime type: dnlib has no class for it
 		sealed class InternalSig : LeafSig {
 			public override ElementType ElementType => ElementType.Internal;
@@ -147,6 +198,11 @@ namespace dnlib.Tests.Writer {
 			AssertError(a => SignatureWriter.Write(a, MethodSig.CreateStatic(deep)), "Infinite recursion");
 			AssertError(a => SignatureWriter.Write(a, new LocalSig(deep)), "Infinite recursion");
 			AssertError(a => SignatureWriter.Write(a, new GenericInstMethodSig(deep)), "Infinite recursion");
+			// A method signature with function pointers in function pointers
+			TypeSig deepFnPtr = types.Int32;
+			for (int i = 0; i < 200; i++)
+				deepFnPtr = new FnPtrSig(MethodSig.CreateStatic(deepFnPtr));
+			AssertError(a => SignatureWriter.Write(a, MethodSig.CreateStatic(deepFnPtr)), "Infinite recursion");
 			// A class without a type
 			var helper = new Helper();
 			Assert.Equal(new byte[] { (byte)ElementType.Class, 0 }, SignatureWriter.Write(helper, new ClassSig(null)));
@@ -182,6 +238,23 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains("System.Collections.Generic.List`1, " + coreLibrary, withAssembly);
 			Assert.Contains("System.Collections.Generic.List`1", withoutAssembly);
 			Assert.DoesNotContain(coreLibrary, withoutAssembly);
+		}
+
+		// A string argument that's a System.String is UTF-8, but half a surrogate pair is kept (3 bytes) as the
+		// compiler writes it
+		[Fact]
+		public void StringArgumentWithHalfASurrogatePairIsUtf8() {
+			var helper = new Helper();
+			var types = module.CorLibTypes;
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, types.String), types.GetTypeRef("System", "SomeAttribute"));
+			var attribute = new CustomAttribute(constructor);
+			attribute.ConstructorArguments.Add(new CAArgument(types.String, "\u00e9\uD800"));
+
+			var written = CustomAttributeWriter.Write(helper, attribute);
+
+			Assert.Empty(helper.Errors);
+			// The prolog, the string's length and its bytes, and no named arguments
+			Assert.Equal(new byte[] { 1, 0, 5, 0xC3, 0xA9, 0xED, 0xA0, 0x80, 0, 0 }, written);
 		}
 
 		[Fact]
@@ -225,6 +298,26 @@ namespace dnlib.Tests.Writer {
 				Assert.Empty(helper.Errors);
 				Assert.True(module.ReadBlob(declSecurity.MDToken.Raw)!.SequenceEqual(written), $"DeclSecurity row {rid}");
 			}
+		}
+
+		// Security attributes in the binary format: '.', the number of attributes, and for each its type and named
+		// arguments. Null is no attributes. A null attribute is an error, an attribute without a name and without
+		// named arguments is written. An error in a named argument is reported.
+		[Fact]
+		public void SecurityAttributesThatAreNullAreErrors() {
+			var helper = new Helper();
+			Assert.Equal(new byte[] { (byte)'.', 0 }, DeclSecurityWriter.Write(module, null, helper));
+			Assert.Empty(helper.Errors);
+
+			var written = DeclSecurityWriter.Write(module, new SecurityAttribute[] { null! }, helper);
+			Assert.Equal(new byte[] { (byte)'.', 1, 0, 1, 0 }, written);
+			Assert.Equal(new[] { "SecurityAttribute is null" }, helper.Errors);
+
+			helper.Errors.Clear();
+			var attribute = new SecurityAttribute(module.CorLibTypes.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute"));
+			attribute.NamedArguments.Add(null!);
+			DeclSecurityWriter.Write(module, new[] { attribute }, helper);
+			Assert.Equal(new[] { "Custom attribute named arg is null" }, helper.Errors);
 		}
 	}
 }
