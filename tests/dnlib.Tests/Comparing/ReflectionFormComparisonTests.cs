@@ -290,6 +290,27 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(new ModuleSig(1, types.Int32), typeof(int)));
 		}
 
+		// An exported type in another file of the assembly is the reflection type if the file is the type's module
+		// (by its file name) and the exported type's assembly is the type's assembly. It's never a constructed
+		// type (an array, ...) and without a scope it's only equal with DontCompareTypeScope.
+		[Fact]
+		public void ExportedTypeInAFileOfTheAssemblyEqualsTheReflectionType() {
+			var type = typeof(ReflectionFormComparisonTests);
+			var manifest = new ModuleDefUser("Manifest.dll");
+			new AssemblyDefUser(type.Assembly.GetName()).Modules.Add(manifest);
+			ExportedType InFile(string fileName) =>
+				new ExportedTypeUser(manifest, 0, type.Namespace, type.Name, TypeAttributes.Public, new FileDefUser(fileName, dnlib.DotNet.FileAttributes.ContainsMetadata, null));
+			var withoutAScope = new ExportedTypeUser(manifest, 0, type.Namespace, type.Name, TypeAttributes.Public, null);
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals(InFile(type.Module.Name), type));
+			Assert.False(comparer.Equals(InFile("Other.netmodule"), type));
+			Assert.False(comparer.Equals(InFile(type.Module.Name), typeof(ReflectionFormComparisonTests[])));
+			Assert.False(comparer.Equals(withoutAScope, type));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(withoutAScope, type));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(InFile("Other.netmodule"), type));
+		}
+
 #if NET
 		public unsafe class FunctionPointers {
 			public delegate*<void>* PointerToAFunctionPointer;
