@@ -253,5 +253,75 @@ public class Marked { }
 			Assert.Contains(created.Type, found.TypeDefs.Keys);
 			Assert.Contains(method, found.MethodDefs.Keys);
 		}
+
+		// Operands that are members of another module aren't collected: the finder only collects what belongs
+		// to the module that it searches
+		[Fact]
+		public void MembersOfAnotherModuleAreNotFound() {
+			var other = new dnlib.Tests.Writer.CreatedModule();
+			var otherField = other.AddField("Field", other.Module.CorLibTypes.Int32);
+			var otherMethod = other.AddMethod("Method", dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			var otherEvent = new EventDefUser("Event", other.Module.CorLibTypes.Object.TypeDefOrRef);
+			other.Type.Events.Add(otherEvent);
+			var otherProperty = new PropertyDefUser("Property", PropertySig.CreateStatic(other.Module.CorLibTypes.Int32));
+			other.Type.Properties.Add(otherProperty);
+			var otherTypeRef = new TypeRefUser(other.Module, "Library", "Ref", new AssemblyRefUser("Library"));
+			var otherMemberRef = new MemberRefUser(other.Module, "M", MethodSig.CreateStatic(other.Module.CorLibTypes.Void), otherTypeRef);
+			var otherMethodSpec = new MethodSpecUser(otherMethod, new GenericInstMethodSig(other.Module.CorLibTypes.Int32));
+			var otherExportedType = new ExportedTypeUser(other.Module, 0, "Library", "Exported", TypeAttributes.Public, new AssemblyRefUser("Library"));
+			var otherTypeSig = new ClassSig(other.Type);
+			var otherTypeSpec = new TypeSpecUser(new SZArraySig(new ClassSig(other.Type)));
+			other.Module.UpdateRowId(otherTypeSpec);
+			Assert.Same(other.Module, otherTypeSpec.Module);
+
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var operands = new object[] { other.Type, otherField, otherMethod, otherEvent, otherProperty, otherTypeRef, otherMemberRef, otherMethodSpec, otherExportedType, otherTypeSig, otherTypeSpec };
+			var method = created.AddMethod("Method", operands.Select(a => new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldtoken, a)).ToArray());
+			// TypeSpecs of the module itself and TypeSpecs without a module are found
+			Assert.Same(created.Module, created.Module.UpdateRowId(new TypeSpecUser(new SZArraySig(created.Module.CorLibTypes.Int32))).Module);
+
+			var found = new MemberFinder().FindAll(created.Module);
+
+			Assert.Contains(method, found.MethodDefs.Keys);
+			Assert.DoesNotContain(other.Type, found.TypeDefs.Keys);
+			Assert.DoesNotContain(otherField, found.FieldDefs.Keys);
+			Assert.DoesNotContain(otherMethod, found.MethodDefs.Keys);
+			Assert.DoesNotContain(otherEvent, found.EventDefs.Keys);
+			Assert.DoesNotContain(otherProperty, found.PropertyDefs.Keys);
+			Assert.DoesNotContain(otherTypeRef, found.TypeRefs.Keys);
+			Assert.DoesNotContain(otherMemberRef, found.MemberRefs.Keys);
+			Assert.DoesNotContain(otherMethodSpec, found.MethodSpecs.Keys);
+			Assert.DoesNotContain(otherExportedType, found.ExportedTypes.Keys);
+			Assert.DoesNotContain(otherTypeSig, found.TypeSigs.Keys);
+			Assert.DoesNotContain(otherTypeSpec, found.TypeSpecs.Keys);
+		}
+
+		sealed class UnknownSig : CallingConventionSig {
+			public UnknownSig() : base(CallingConvention.Unmanaged) { }
+		}
+
+		// The attribute type of a security attribute can be a TypeDef or a TypeSpec, and they're found. A signature
+		// that the finder doesn't know is skipped.
+		[Fact]
+		public void SecurityAttributeTypesOfEveryKindAreFound() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var attributeTypeDef = new TypeDefUser("Ns", "Attr", created.Module.CorLibTypes.Object.TypeDefOrRef);
+			created.Module.Types.Add(attributeTypeDef);
+			var attributeTypeSpec = new TypeSpecUser(new GenericInstSig(new ClassSig(new TypeRefUser(created.Module, "Ns", "Generic`1")), created.Module.CorLibTypes.Int32));
+			var decl = new DeclSecurityUser(SecurityAction.Demand, new[] {
+				new SecurityAttribute { AttributeType = attributeTypeDef },
+				new SecurityAttribute(attributeTypeSpec),
+			});
+			created.Type.DeclSecurities.Add(decl);
+			var unknownSig = new UnknownSig();
+			Assert.Equal(CallingConvention.Unmanaged, unknownSig.GetCallingConvention());
+			created.AddMethod("Method", new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Calli, unknownSig), dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+
+			var found = new MemberFinder().FindAll(created.Module);
+
+			Assert.Contains(attributeTypeDef, found.TypeDefs.Keys);
+			Assert.Contains(attributeTypeSpec, found.TypeSpecs.Keys);
+			Assert.Contains(found.TypeRefs.Keys, a => a.FullName == "Ns.Generic`1");
+		}
 	}
 }
