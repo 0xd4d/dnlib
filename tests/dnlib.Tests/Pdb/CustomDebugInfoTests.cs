@@ -142,6 +142,15 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// A map without states is written, and read as a map without states
+		[Fact]
+		public void StateMachineStateMapWithoutStates() {
+			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbEditAndContinueStateMachineStateMapDebugInfo()));
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Empty(Single<PdbEditAndContinueStateMachineStateMapDebugInfo>(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos).StateMachineStates);
+		}
+
 		// The steps of an async method: the yield instruction is in the method, the breakpoint (where it continues)
 		// can be in another method (the MoveNext() of its state machine)
 		[Fact]
@@ -284,6 +293,12 @@ namespace dnlib.Tests.Pdb {
 				noBody.CustomDebugInfos.Add(new PdbAsyncMethodCustomDebugInfo(method));
 				break;
 			}
+			case "state machine state that can't be compressed": {
+				var states = new PdbEditAndContinueStateMachineStateMapDebugInfo();
+				states.StateMachineStates.Add(new StateMachineStateInfo(0, (StateMachineState)0x10000000));
+				method.CustomDebugInfos.Add(states);
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -314,6 +329,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("primary constructor information without a blob", "Primary constructor information blob is null")]
 		[InlineData("hoisted local scopes of a method without a body", "Method has no body")]
 		[InlineData("async method information of a method without a body", "Method has no body")]
+		[InlineData("state machine state that can't be compressed", "state or syntax offset that can't be encoded")]
 		public void InfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => AddInvalidInfo(module, what)));
 			Assert.Contains(expectedError, exception.Message);
