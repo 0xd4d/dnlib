@@ -275,6 +275,17 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal(ElementType.I4, modifier.Next!.ElementType);
 		}
 
+		// A modified type is imported with its modifiers, unless other modifiers are passed in
+		[Fact]
+		public void ModifiedTypeIsImportedWithItsModifiers() {
+			var importer = CreateImporter();
+			var modifiedType = typeof(Generic<int>).GetField("Counter")!.GetModifiedFieldType();
+
+			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", importer.ImportAsTypeSig(modifiedType)!.FullName);
+			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)",
+				importer.ImportAsTypeSig(modifiedType, null, new[] { typeof(System.Runtime.CompilerServices.IsConst) })!.FullName);
+		}
+
 		public unsafe class FunctionPointers {
 			public delegate*<int, string, void> Managed;
 			public delegate* unmanaged[Cdecl]<byte, long> Unmanaged;

@@ -358,7 +358,7 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// A modified type (.NET 8, eg. FieldInfo.GetModifiedFieldType()) has the modifiers of the field's type.
-		// They're compared with the signature's modifiers.
+		// They're compared with the signature's modifiers, but they aren't part of the hash code.
 		[Fact]
 		public void ModifiersOfAModifiedTypeAreCompared() {
 			var types = module.CorLibTypes;
@@ -370,6 +370,8 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(new CModOptSig(isVolatile, types.Int32), modifiedType));
 			Assert.False(comparer.Equals(types.Int32, modifiedType));
 			Assert.False(comparer.Equals(new CModReqdSig(isVolatile, types.Int64), modifiedType));
+			// Hash codes don't include modifiers
+			Assert.Equal(comparer.GetHashCode(types.Int32), comparer.GetHashCode(modifiedType));
 		}
 #endif
 	}
