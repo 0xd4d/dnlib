@@ -168,6 +168,22 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Null in the list of exception handlers is an error. If it's ignored, the other handlers are written.
+		[Fact]
+		public void OtherExceptionHandlersAreWrittenIfANullHandlerIsIgnored() {
+			var created = new CreatedModule();
+			var method = AddMethodWithHandler(created, out _);
+			method.Body!.ExceptionHandlers.Insert(0, null!);
+
+			Assert.Contains("Exception handler is null", Assert.Throws<ModuleWriterException>(() => created.Write()).Message);
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var handler = Assert.Single(CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers);
+				Assert.Equal(ExceptionHandlerType.Finally, handler.HandlerType);
+			}
+		}
+
 		// Fixed in 2f821c55: a small exception clause has 16-bit flags, the upper bits were lost
 		[Fact]
 		public void ExceptionHandlerWithFlagsThatNeedMoreThan16BitsIsWritten() {

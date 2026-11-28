@@ -128,6 +128,50 @@ public static class Functions {
 			Assert.Equal(new Dictionary<int, string?> { { 4, "ExportedFirst" } }, PEExports.GetFunctions(written));
 		}
 
+		// An export without a name and without an ordinal has the name of the method
+		[Fact]
+		public void ExportWithoutANameOrAnOrdinalHasTheNameOfTheMethod() {
+			var written = WriteWithExports(Machine.I386, functions => functions.FindMethod("First")!.ExportInfo = new MethodExportInfo());
+
+			Assert.Equal(new[] { "First" }, PEExports.GetNames(written));
+		}
+
+		// Two exports can't have the same name, and a name can't be empty. If the error is ignored, the method isn't
+		// exported.
+		[Theory]
+		[InlineData("same name", "Exported method name Exported is used by more than one method")]
+		[InlineData("empty name", "Exported method name is null or empty")]
+		public void InvalidExportNameIsAWriterError(string what, string expectedError) {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what == "same name" ? "Exported" : string.Empty);
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains(expectedError, exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Equal(new[] { "Exported" }, PEExports.GetNames(written));
+		}
+
+		// The export directory has an array of all functions from the smallest to the biggest ordinal, it can't have
+		// more than 65536 functions. If the error is ignored, nothing is exported.
+		[Fact]
+		public void TooManyExportedFunctionsAreAWriterError() {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0);
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second", 0xFFFF);
+				// It gets the next ordinal, 0x10000
+				functions.FindMethod("NotExported")!.ExportInfo = new MethodExportInfo("Third");
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains("Exported function array is too big", exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Empty(PEExports.GetNames(written));
+		}
+
 		[Fact]
 		public void ModuleWithoutExportedMethodsHasNoExportDirectory() =>
 			Assert.Empty(PEExports.GetNames(CSharpCompiler.Compile(Source).Image));
