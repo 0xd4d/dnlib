@@ -809,7 +809,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(sectionSizes.SizeOfHeaders);
 				checkSumOffset = writer.Position;
 				writer.WriteInt32(0);   // CheckSum
-				WriteUInt16(writer, peOptions.Subsystem ?? GetSubsystem());
+				WriteUInt16(writer, peOptions.Subsystem);
 				WriteUInt16(writer, peOptions.DllCharacteristics ?? module.DllCharacteristics);
 				WriteUInt64(writer, peOptions.SizeOfStackReserve);
 				WriteUInt64(writer, peOptions.SizeOfStackCommit);
@@ -934,12 +934,6 @@ namespace dnlib.DotNet.Writer {
 			if (isManagedEntryPoint)
 				return flags & ~ComImageFlags.NativeEntryPoint;
 			return flags | ComImageFlags.NativeEntryPoint;
-		}
-
-		Subsystem GetSubsystem() {
-			if (module.Kind == ModuleKind.Windows)
-				return Subsystem.WindowsGui;
-			return Subsystem.WindowsCui;
 		}
 
 		/// <summary>

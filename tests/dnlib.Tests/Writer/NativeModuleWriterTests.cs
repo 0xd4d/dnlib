@@ -99,14 +99,13 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// Without values in the options, the writer calculates the characteristics (32 or 64 bit, DLL or EXE) and
-		// the subsystem, and the entry point can be set in the options
+		// Without values in the options, the writer calculates the characteristics (32 or 64 bit, DLL or EXE), and
+		// the entry point can be set in the options
 		[Fact]
 		public void HeaderValuesThatTheOptionsDoNotHaveAreCalculated() {
 			using (var module = ModuleDefMD.Load(Image)) {
 				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
 				options.PEHeadersOptions.Characteristics = null;
-				options.PEHeadersOptions.Subsystem = null;
 				options.Cor20HeaderOptions.EntryPoint = 0;
 				var stream = new MemoryStream();
 				module.NativeWrite(stream, options);
@@ -142,10 +141,12 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// The values of the optional header that are null in the options are the values of the original file
+		// The values of the optional header that are null in the options are the values of the original file. The
+		// subsystem too: it isn't the one of the module's kind (a GUI app here, the file is a console DLL).
 		[Fact]
 		public void NullHeaderOptionsKeepTheValuesOfTheFile() {
 			using (var module = ModuleDefMD.Load(Image)) {
+				module.Kind = ModuleKind.Windows;
 				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
 				var peOptions = options.PEHeadersOptions;
 				peOptions.MajorLinkerVersion = null;
