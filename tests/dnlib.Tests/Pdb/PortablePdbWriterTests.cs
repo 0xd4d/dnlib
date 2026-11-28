@@ -656,6 +656,50 @@ public enum CharEnum : ushort { }
 			}
 		}
 
+		// IsDebuggerHidden is the DebuggerHidden bit of the attributes, the other bits don't change
+		[Fact]
+		public void DebuggerHiddenSetsOnlyItsBit() {
+			var written = ChangeAndWrite(module => {
+				var local = DebugInfoSource.GetRootScope(module, "Sum").Variables.Single();
+				local.Attributes = (PdbLocalAttributes)0x8000;
+				local.IsDebuggerHidden = true;
+				Assert.Equal((PdbLocalAttributes)0x8001, local.Attributes);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var local = DebugInfoSource.GetRootScope(module, "Sum").Variables.Single();
+				Assert.True(local.IsDebuggerHidden);
+				local.IsDebuggerHidden = false;
+				Assert.Equal((PdbLocalAttributes)0x8000, local.Attributes);
+			}
+		}
+
+		// A PDB local must be a local of the method body: one without a local, or with a local that was removed
+		// from the body, is an error. If the logger ignores it, the other locals are written.
+		[Theory]
+		[InlineData(false, "has no local (PdbLocal.Local is null)")]
+		[InlineData(true, "isn't a local of the method body")]
+		public void PdbLocalThatIsNotALocalOfTheBodyIsAnError(bool removed, string expectedMessage) {
+			void Change(ModuleDefMD module) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var local = root.Variables.Single();
+				if (removed)
+					DebugInfoSource.GetMethod(module, "Sum").Body!.Variables.Remove(local.Local);
+				else
+					local.Local = null!;
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			Assert.Contains(expectedMessage, exception.Message);
+			Assert.Contains("'sum'", exception.Message);
+
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				Assert.Empty(DebugInfoSource.GetRootScope(module, "Sum").Variables);
+				Assert.Contains(DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Variables), a => a.Name == "twice");
+			}
+		}
+
 		// The names of the streams (the tables and the heaps) in a metadata file
 		static List<string> GetStreamNames(byte[] metadata) {
 			var reader = new BinaryReader(new MemoryStream(metadata));
