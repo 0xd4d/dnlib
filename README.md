@@ -1,4 +1,4 @@
-# dnlib [![NuGet](https://img.shields.io/nuget/v/dnlib.svg)](https://www.nuget.org/packages/dnlib/) [![GitHub CI](https://github.com/0xd4d/dnlib/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/0xd4d/dnlib/actions/workflows/build.yml)
+# dnlib [![NuGet](https://img.shields.io/nuget/v/dnlib.svg)](https://www.nuget.org/packages/dnlib/) [![GitHub CI](https://github.com/0xd4d/dnlib/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/0xd4d/dnlib/actions/workflows/build.yml) [![codecov](https://codecov.io/gh/0xd4d/dnlib/branch/master/graph/badge.svg)](https://codecov.io/gh/0xd4d/dnlib)
 
 .NET module/assembly reader/writer library
 
