@@ -241,6 +241,29 @@ public static class Program {
 			}
 		}
 
+		// The reader first allocates 4 times the size of the compressed data, and all of the size that's in the
+		// entry when the PDB is bigger. A PDB with a big blob of zeros is compressed a lot more than that.
+		[Fact]
+		public void EmbeddedPdbThatIsCompressedALotIsRead() {
+			var guid = new Guid("6E3D3C24-1F2A-4F0B-9C55-2A1B3C4D5E6F");
+			var data = new byte[0x10000];
+			byte[] written;
+			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb)) {
+				original.Find("Program", isReflectionName: true)!.FindMethod("Main")!.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, data));
+				written = Write(original);
+			}
+
+			using (var peReader = new PEReader(new MemoryStream(written))) {
+				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
+				Assert.True(GetEmbeddedPdb(written)!.Length > (entry.DataSize - 8) * 4);
+			}
+			using (var module = ModuleDefMD.Load(written)) {
+				var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+				var info = Assert.Single(main.CustomDebugInfos.OfType<PdbUnknownCustomDebugInfo>(), a => a.Guid == guid);
+				Assert.Equal(data, info.Data);
+			}
+		}
+
 		[Fact]
 		public void EmbeddedPdbIsWrittenIntoTheNewFile() {
 			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb)) {

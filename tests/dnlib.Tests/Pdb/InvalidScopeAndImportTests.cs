@@ -55,6 +55,75 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The type of an ImportType import is a TypeDefOrRef coded token. Its tag is 2 bits, and the tag 3 is no
+		// table: the import is read without a type.
+		[Fact]
+		public void ImportOfATypeWithAnInvalidCodedTokenHasNoType() {
+			var metadata = CreateMetadata();
+			var imports = new BlobBuilder();
+			imports.WriteCompressedInteger(3); // imports a type
+			imports.WriteCompressedInteger((1 << 2) | 3); // rid 1, tag 3
+			imports.WriteCompressedInteger(1); // imports a namespace
+			imports.WriteCompressedInteger(MetadataTokens.GetHeapOffset(AddUtf8Blob(metadata, "After")));
+			AddScope(metadata, 0, CodeSize, metadata.AddImportScope(default, metadata.GetOrAddBlob(imports)));
+			var pdb = RawPortablePdb.Write(metadata);
+
+			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
+				var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
+				Assert.Equal(2, importList.Count);
+				Assert.Null(Assert.IsType<PdbImportType>(importList[0]).TargetType);
+				Assert.Equal("After", Assert.IsType<PdbImportNamespace>(importList[1]).TargetNamespace);
+			}
+		}
+
+		// A scope's import scope is a row of the ImportScope table, and so is the parent of an import scope.
+		// A row that isn't in the table, or a chain of parents with a loop, is no import scope.
+		[Theory]
+		[InlineData("not in the table")]
+		[InlineData("parent's parent isn't in the table")]
+		[InlineData("loop")]
+		[InlineData("valid")]
+		public void ImportScopeWithAnInvalidChainOfParentsIsIgnored(string kind) {
+			var metadata = CreateMetadata();
+			var imports = new BlobBuilder();
+			imports.WriteCompressedInteger(1); // imports a namespace
+			imports.WriteCompressedInteger(MetadataTokens.GetHeapOffset(AddUtf8Blob(metadata, "Ns")));
+			var importsBlob = metadata.GetOrAddBlob(imports);
+			ImportScopeHandle scopeOfTheMethod;
+			switch (kind) {
+			case "not in the table":
+				scopeOfTheMethod = MetadataTokens.ImportScopeHandle(5);
+				break;
+			case "parent's parent isn't in the table":
+				scopeOfTheMethod = metadata.AddImportScope(MetadataTokens.ImportScopeHandle(2), importsBlob);
+				metadata.AddImportScope(MetadataTokens.ImportScopeHandle(99), importsBlob);
+				break;
+			case "loop":
+				scopeOfTheMethod = metadata.AddImportScope(MetadataTokens.ImportScopeHandle(2), importsBlob);
+				metadata.AddImportScope(MetadataTokens.ImportScopeHandle(1), importsBlob);
+				break;
+			case "valid":
+				scopeOfTheMethod = metadata.AddImportScope(MetadataTokens.ImportScopeHandle(2), importsBlob);
+				metadata.AddImportScope(default, importsBlob);
+				break;
+			default: throw new ArgumentException(kind);
+			}
+			AddScope(metadata, 0, CodeSize, scopeOfTheMethod);
+			var pdb = RawPortablePdb.Write(metadata);
+
+			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
+				var importScope = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope;
+				if (kind == "valid") {
+					Assert.NotNull(importScope);
+					Assert.Equal("Ns", Assert.IsType<PdbImportNamespace>(Assert.Single(importScope.Imports)).TargetNamespace);
+					Assert.NotNull(importScope.Parent);
+					Assert.Null(importScope.Parent.Parent);
+				}
+				else
+					Assert.Null(importScope);
+			}
+		}
+
 		// The start and the end of a scope are in [0, 0x80000000). System.Reflection.Metadata returns them as
 		// negative numbers if they aren't.
 		// Fixed in af20934b: dnlib did the same, and it added a scope around all scopes of the method,
