@@ -157,9 +157,10 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// A Windows PDB file is written with the COM writer of Windows: on other OSes it's an error and no PDB is
-		// written
+		// written. The .NET Framework build doesn't check the OS (it tries to load the COM writer).
 		[Fact]
 		public void AWindowsPdbCanNotBeWrittenOnOtherOSes() {
+			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "The .NET Framework build doesn't check the OS");
 			Assert.SkipWhen(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows), "A Windows PDB can be written on Windows");
 			using (var directory = new TempDirectory()) {
 				var module = new Writer.CreatedModule().Module;
