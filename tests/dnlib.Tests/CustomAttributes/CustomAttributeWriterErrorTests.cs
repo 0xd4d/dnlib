@@ -381,5 +381,57 @@ namespace dnlib.Tests.CustomAttributes {
 
 			AssertIsAWriterError(attribute, "argument type is null");
 		}
+
+		// A value that isn't a number at all (a string, or null) for a number argument is an error. If the error
+		// is ignored, 0 (an integer) or NaN (a float) is written.
+		[Theory]
+		[InlineData(typeof(int), "text")]
+		[InlineData(typeof(long), null)]
+		[InlineData(typeof(float), "text")]
+		[InlineData(typeof(double), null)]
+		public void ValueThatIsNotANumberIsAnErrorAndIsWrittenAsZeroOrNaN(Type declared, string? value) {
+			var declaredSig = created.Module.ImportAsTypeSig(declared);
+			var attribute = new CustomAttribute(CreateConstructor(declaredSig));
+			attribute.ConstructorArguments.Add(new CAArgument(declaredSig, value));
+			created.Type.CustomAttributes.Add(attribute);
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("value.Value's type != value.Type", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+				object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared);
+				Assert.Equal(expected, read);
+			}
+		}
+
+		// The type of a number argument (here an int) must be the parameter's type (here a double)
+		[Fact]
+		public void NumberArgumentOfAnotherTypeThanTheParameter() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.Double));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 1));
+
+			AssertIsAWriterError(attribute, "arg type != value.Type");
+		}
+
+		// A string argument whose value is neither a UTF8String nor a string is an error; if the error is ignored
+		// an empty string is written. Fixed in this commit: the empty string was written without an error.
+		[Fact]
+		public void StringArgumentWithAValueThatIsNotAStringIsWrittenAsAnEmptyString() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.String));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.String, 5));
+			created.Type.CustomAttributes.Add(attribute);
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("value.Value's type != value.Type", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+				Assert.Equal(UTF8String.Empty, read);
+			}
+		}
 	}
 }

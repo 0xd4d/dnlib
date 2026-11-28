@@ -480,8 +480,12 @@ namespace dnlib.DotNet.Writer {
 					WriteUTF8String((UTF8String?)value.Value);
 				else if (VerifyTypeAndValue(value, ElementType.String, typeof(string)))
 					WriteString((string)value.Value!);
-				else
+				else {
+					// If the type is wrong, VerifyTypeAndValue() has reported it
+					if (VerifyType(value.Type, ElementType.String))
+						helper.Error("Custom attribute value.Value's type != value.Type");
 					WriteUTF8String(UTF8String.Empty);
+				}
 				break;
 
 			case ElementType.ValueType:
