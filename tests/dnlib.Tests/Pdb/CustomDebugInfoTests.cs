@@ -168,6 +168,37 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The infos that the API creates without data: empty lists, empty strings
+		[Fact]
+		public void NewInfosHaveNoData() {
+			Assert.Empty(new PdbTupleElementNamesCustomDebugInfo(5).Names);
+			Assert.Empty(new PdbTupleElementNames(3).TupleElementNames);
+			var portableNames = new PortablePdbTupleElementNamesCustomDebugInfo(2);
+			Assert.Empty(portableNames.Names);
+			Assert.Equal(PdbCustomDebugInfoKind.TupleElementNames_PortablePdb, portableNames.Kind);
+
+			var reference = new PdbCompilationMetadataReference();
+			Assert.Equal(string.Empty, reference.Name);
+			Assert.Equal(string.Empty, reference.Aliases);
+			Assert.Equal(0U, reference.Timestamp);
+
+			var sourceServer = new PdbSourceServerCustomDebugInfo(new byte[] { 1, 2 });
+			Assert.Equal(PdbCustomDebugInfoKind.SourceServer, sourceServer.Kind);
+			Assert.Equal(Guid.Empty, sourceServer.Guid);
+			Assert.Equal(new byte[] { 1, 2 }, sourceServer.FileBlob);
+		}
+
+		// The name of a tuple local is the name of its local if no name was set
+		[Fact]
+		public void TupleElementNamesHaveTheNameOfTheirLocal() {
+			var local = new dnlib.DotNet.Emit.Local(new ModuleDefUser("Module").CorLibTypes.Int32, "pair");
+			var names = new PdbTupleElementNames { Local = local };
+			Assert.Equal("pair", names.Name);
+			names.Name = "other";
+			Assert.Equal("other", names.Name);
+			Assert.Null(new PdbTupleElementNames().Name);
+		}
+
 		// A map without states is written, and read as a map without states
 		[Fact]
 		public void StateMachineStateMapWithoutStates() {

@@ -219,5 +219,23 @@ namespace dnlib.Tests.Pdb {
 			Assert.Throws<ArgumentNullException>(() => pdbState.GetExisting(null!));
 			Assert.Throws<ArgumentNullException>(() => pdbState.Remove(null!));
 		}
+
+		// A sequence point created with only a document has no lines. A clone has the same document and lines.
+		[Fact]
+		public void SequencePointCanBeCreatedWithADocumentAndCloned() {
+			var document = CreateDocument("a.cs");
+			var sequencePoint = new dnlib.DotNet.Pdb.SequencePoint(document);
+			Assert.Same(document, sequencePoint.Document);
+			Assert.Equal(0, sequencePoint.StartLine);
+
+			sequencePoint.StartLine = 1;
+			sequencePoint.StartColumn = 2;
+			sequencePoint.EndLine = 3;
+			sequencePoint.EndColumn = 4;
+			var clone = sequencePoint.Clone();
+			Assert.NotSame(sequencePoint, clone);
+			Assert.Same(document, clone.Document);
+			Assert.Equal((1, 2, 3, 4), (clone.StartLine, clone.StartColumn, clone.EndLine, clone.EndColumn));
+		}
 	}
 }
