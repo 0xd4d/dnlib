@@ -39,6 +39,28 @@ namespace dnlib.Tests.Model {
 			Assert.Empty(type.Methods);
 		}
 
+		// Setting the declaring type of a field moves it from the list of its type to the list of the new type
+		[Fact]
+		public void SettingTheDeclaringTypeOfAFieldMovesIt() {
+			var first = new TypeDefUser("First");
+			var second = new TypeDefUser("Second");
+			var field = new FieldDefUser("F", new FieldSig(null));
+
+			field.DeclaringType = first;
+			Assert.Same(field, Assert.Single(first.Fields));
+			field.DeclaringType = first;
+			Assert.Single(first.Fields);
+
+			field.DeclaringType = second;
+			Assert.Empty(first.Fields);
+			Assert.Same(field, Assert.Single(second.Fields));
+			Assert.Same(second, field.DeclaringType);
+
+			field.DeclaringType = null;
+			Assert.Empty(second.Fields);
+			Assert.Null(field.DeclaringType);
+		}
+
 		[Fact]
 		public void ItemWithAnOwnerCanNotBeAddedToAnotherList() {
 			var owner = new TypeDefUser("Owner");
