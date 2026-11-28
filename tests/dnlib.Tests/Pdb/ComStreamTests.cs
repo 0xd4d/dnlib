@@ -152,5 +152,18 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.Equal(new byte[] { 3, 4, 5 }, destinationStream.ToArray());
 		}
+
+		// A count that's bigger than an int copies the rest of the data
+		[Fact]
+		public void CopyingMoreThanAnIntCopiesTheRestOfTheData() {
+			var factory = ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4, 5 }, null);
+			var istream = new DataReaderIStream(factory);
+			var destinationStream = new MemoryStream();
+			istream.Seek(1, SeekSet, IntPtr.Zero);
+
+			istream.CopyTo(new StreamIStream(destinationStream), (long)int.MaxValue + 1, IntPtr.Zero, IntPtr.Zero);
+
+			Assert.Equal(new byte[] { 2, 3, 4, 5 }, destinationStream.ToArray());
+		}
 	}
 }
