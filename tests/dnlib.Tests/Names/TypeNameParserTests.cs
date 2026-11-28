@@ -340,6 +340,32 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Other", withAssembly.DefinitionAssembly!.Name);
 		}
 
+		sealed class ThrowingAssemblyFinder : IAssemblyRefFinder {
+			public AssemblyRef? FindAssemblyRef(TypeRef nonNestedTypeRef) => throw new InvalidOperationException("The finder failed");
+		}
+
+		// An exception of the helper is the inner exception of a TypeNameParserException
+		[Fact]
+		public void ExceptionOfTheHelperIsATypeNameParserException() {
+			var module = CreateModule();
+
+			var exception = Assert.Throws<TypeNameParserException>(() => TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type", new ThrowingAssemblyFinder()));
+
+			Assert.Equal("The finder failed", Assert.IsType<InvalidOperationException>(exception.InnerException).Message);
+			Assert.Null(TypeNameParser.ParseReflection(module, "Ns.Type", new ThrowingAssemblyFinder()));
+		}
+
+		// Generic arguments are parsed up to a depth of RecursionCounter.MAX_RECURSION_COUNT
+		[Fact]
+		public void TooDeeplyNestedGenericArgumentsAreInvalid() {
+			static string Nest(int depth) => string.Concat(Enumerable.Repeat("Ns.G`1[", depth)) + "Ns.T" + new string(']', depth);
+
+			Assert.IsType<GenericInstSig>(Parse(Nest(10)));
+			Assert.Null(Parse(Nest(RecursionCounter.MAX_RECURSION_COUNT + 1)));
+			var exception = Assert.Throws<TypeNameParserException>(() => TypeNameParser.ParseAsTypeSigReflectionOrThrow(CreateModule(), Nest(RecursionCounter.MAX_RECURSION_COUNT + 1), null));
+			Assert.Equal("Stack overflow", exception.Message);
+		}
+
 		// A generic parameter (!0, !!0) in a name gets its owner from the context
 		[Fact]
 		public void ParseWithAGenericParameterContext() {
