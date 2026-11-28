@@ -142,6 +142,32 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Many steps with breakpoints in the same other method: the writer finds the offsets of that method's
+		// instructions once and then uses them for all steps
+		[Fact]
+		public void ManyAsyncStepsWithBreakpointsInOneOtherMethod() {
+			var written = ChangeAndWrite(module => {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var info = new PdbAsyncMethodCustomDebugInfo(method);
+				for (int i = 0; i < 4; i++)
+					info.StepInfos.Add(new PdbAsyncStepInfo(method.Body!.Instructions[i], other, other.Body!.Instructions[i % other.Body.Instructions.Count]));
+				method.CustomDebugInfos.Add(info);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var steps = Single<PdbAsyncMethodCustomDebugInfo>(method.CustomDebugInfos).StepInfos;
+				Assert.Equal(4, steps.Count);
+				for (int i = 0; i < 4; i++) {
+					Assert.Same(method.Body!.Instructions[i], steps[i].YieldInstruction);
+					Assert.Same(other, steps[i].BreakpointMethod);
+					Assert.Same(other.Body!.Instructions[i % other.Body.Instructions.Count], steps[i].BreakpointInstruction);
+				}
+			}
+		}
+
 		// A map without states is written, and read as a map without states
 		[Fact]
 		public void StateMachineStateMapWithoutStates() {
