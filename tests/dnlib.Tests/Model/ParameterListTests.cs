@@ -149,6 +149,25 @@ namespace dnlib.Tests.Model {
 			Assert.Single(method.ParamDefs);
 		}
 
+		// A ParamDef gets a row number from the module of the method; without a module it has none
+		[Fact]
+		public void ParamDefOfAMethodWithoutAModuleHasNoRowNumber() {
+			var types = new ModuleDefUser("Test.dll").CorLibTypes;
+			var withoutType = new MethodDefUser("M", MethodSig.CreateStatic(types.Void, types.Int32));
+			var typeWithoutModule = new TypeDefUser("Ns", "Type");
+			var inTypeWithoutModule = new MethodDefUser("M", MethodSig.CreateStatic(types.Void, types.Int32));
+			typeWithoutModule.Methods.Add(inTypeWithoutModule);
+			var module = CreateModule(out var type);
+			var inModule = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32));
+
+			foreach (var method in new[] { withoutType, inTypeWithoutModule, inModule })
+				method.Parameters[0].CreateParamDef();
+
+			Assert.Equal(0U, Assert.Single(withoutType.ParamDefs).Rid);
+			Assert.Equal(0U, Assert.Single(inTypeWithoutModule.ParamDefs).Rid);
+			Assert.NotEqual(0U, Assert.Single(inModule.ParamDefs).Rid);
+		}
+
 		[Fact]
 		public void ReturnParameterAndThisCanHaveAParamDefToo() {
 			var module = CreateModule(out var type);
