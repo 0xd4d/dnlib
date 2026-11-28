@@ -121,6 +121,14 @@ namespace dnlib.Tests.Model {
 			Assert.True(UTF8String.IsNullOrEmpty(param.Name));
 			var methodSig = MethodSig.CreateStatic(new ModuleDefUser().CorLibTypes.Void);
 			Assert.Same(methodSig, new StandAloneSigUser(methodSig).MethodSig);
+			var nativeBody = new dnlib.DotNet.Emit.NativeMethodBody();
+			Assert.Equal((dnlib.PE.RVA)0, nativeBody.RVA);
+			nativeBody.RVA = (dnlib.PE.RVA)0x2000;
+			Assert.Equal((dnlib.PE.RVA)0x2000, nativeBody.RVA);
+			var withImplFlags = new MethodDefUser("M", methodSig, MethodImplAttributes.Native);
+			Assert.Same(methodSig, withImplFlags.MethodSig);
+			Assert.Equal(MethodImplAttributes.Native, withImplFlags.ImplAttributes);
+			Assert.Equal((MethodAttributes)0, withImplFlags.Attributes);
 
 			var context = new ModuleContext();
 			var options = new ModuleCreationOptions(context, CLRRuntimeReaderKind.Mono);

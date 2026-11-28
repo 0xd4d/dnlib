@@ -59,6 +59,11 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		[Fact]
+		public void UnknownFrameworkVersionIsAnError() =>
+			Assert.Throws<ArgumentOutOfRangeException>(() =>
+				FrameworkRedirect.TryApplyFrameworkRedirect(CreateReference("mscorlib", "2.0.0.0", EcmaToken), (FrameworkRedirectVersion)1000, out _));
+
+		[Fact]
 		public void OtherAssembliesAreNotRedirected() {
 			// Not a .NET Framework assembly
 			Assert.False(FrameworkRedirect.TryApplyFrameworkRedirect(CreateReference("MyLibrary", "1.0.0.0", EcmaToken), FrameworkRedirectVersion.Net40, out _));

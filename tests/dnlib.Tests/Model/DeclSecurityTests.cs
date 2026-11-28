@@ -257,6 +257,9 @@ public class WithoutSecurity {
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0], name })));
 			Assert.Null(GetXml(new SecurityAttribute(otherAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0] })));
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute)));
+			// The value must be a string
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> {
+				new CANamedArgument(false, types.String, "XML", new CAArgument(types.Int32, 1)) })));
 			// The value can be a string too
 			var withString = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, PermissionSetXml));
 			Assert.Equal(PermissionSetXml, GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { withString })));
