@@ -221,6 +221,56 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// An address without a layout is first read as a loaded image. If that fails, it's read as a file.
+		[Fact]
+		public void AnAddressWithAFileIsReadAsAFileIfItIsNotALoadedImage() {
+			// The memory layout reads up to SizeOfImage bytes, the rest are 0
+			int size = Math.Max(CreateMemoryLayout(Image).Length, Image.Length);
+			var memory = Marshal.AllocHGlobal(size);
+			try {
+				Marshal.Copy(new byte[size], 0, memory, size);
+				Marshal.Copy(Image, 0, memory, Image.Length);
+
+				using (var module = ModuleDefMD.Load(memory))
+					AssertIsTheExpectedModule(module);
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// A PE file with .NET metadata that has no tables stream (it was renamed)
+		static byte[] ImageWithoutTablesStream => new MetadataPatcher(Image).RenameStream("#~", "#X").ToArray();
+
+		// A file whose metadata is invalid is rejected by every overload, also by those that create the PE image
+		[Fact]
+		public void InvalidMetadataIsRejectedByEveryOverload() {
+			var image = ImageWithoutTablesStream;
+			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(image));
+
+			var fileName = Path.Combine(Path.GetTempPath(), $"dnlib-test-{Guid.NewGuid()}.dll");
+			try {
+				File.WriteAllBytes(fileName, image);
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(fileName));
+			}
+			finally {
+				File.Delete(fileName);
+			}
+
+			var memoryImage = CreateMemoryLayout(image);
+			int size = Math.Max(memoryImage.Length, image.Length);
+			var memory = Marshal.AllocHGlobal(size);
+			try {
+				Marshal.Copy(new byte[size], 0, memory, size);
+				Marshal.Copy(memoryImage, 0, memory, memoryImage.Length);
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(memory));
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(memory, (ModuleCreationOptions?)null, ImageLayout.Memory));
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
 		// The overloads of an address without a layout: the image is a loaded image
 		[Fact]
 		public void AnAddressHasAnImageWithTheMemoryLayout() {
