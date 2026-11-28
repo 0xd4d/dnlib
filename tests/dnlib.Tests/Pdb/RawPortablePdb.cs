@@ -63,6 +63,36 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		/// <summary>
+		/// Writes a PDB file for a compiled assembly that has a portable PDB. The new PDB has the ID of the
+		/// compiled PDB (or dnlib wouldn't read it) and only the rows that <paramref name="addRows"/> adds.
+		/// </summary>
+		/// <param name="compiled">The assembly and its PDB</param>
+		/// <param name="addRows">Adds rows to the debug metadata, it gets the metadata of the assembly</param>
+		public static byte[] Write(CompiledAssembly compiled, System.Action<MetadataBuilder, MetadataReader> addRows) {
+			var builder = new MetadataBuilder();
+			ImmutableArray<int> moduleRowCounts;
+			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Image))) {
+				var metadata = peReader.GetMetadataReader();
+				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
+				addRows(builder, metadata);
+			}
+
+			BlobContentId pdbId;
+			using (var originalPdb = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(compiled.Pdb)))
+				pdbId = new BlobContentId(originalPdb.GetMetadataReader().DebugMetadataHeader!.Id);
+			var pdbBuilder = new PortablePdbBuilder(builder, moduleRowCounts, entryPoint: default, idProvider: _ => pdbId);
+			var pdb = new BlobBuilder();
+			pdbBuilder.Serialize(pdb);
+			return pdb.ToArray();
+		}
+
+		/// <summary>
+		/// Gets a method of an assembly by its name
+		/// </summary>
+		public static MethodDefinitionHandle GetMethod(MetadataReader metadata, string name) =>
+			metadata.MethodDefinitions.Single(a => metadata.GetString(metadata.GetMethodDefinition(a).Name) == name);
+
+		/// <summary>
 		/// Creates a PDB file with one document, <c>test.cs</c>, and the sequence points of the method
 		/// </summary>
 		/// <param name="sequencePoints">The sequence points blob of the method</param>

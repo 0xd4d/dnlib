@@ -57,27 +57,13 @@ public static class Code {
 		// Writes a PDB with one scope in Code.Method that has the constants, and returns the constants that
 		// dnlib reads (name -> constant)
 		static Dictionary<string, PdbConstant> Read(params (string name, byte[] blob)[] constants) {
-			var image = compiled.Value.Image;
-			var builder = new MetadataBuilder();
-			ImmutableArray<int> moduleRowCounts;
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var metadata = peReader.GetMetadataReader();
-				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
-				var method = metadata.MethodDefinitions.Single(a => metadata.GetString(metadata.GetMethodDefinition(a).Name) == "Method");
-				builder.AddLocalScope(method, default, MetadataTokens.LocalVariableHandle(1), MetadataTokens.LocalConstantHandle(1), 0, 1);
+			var pdb = RawPortablePdb.Write(compiled.Value, (builder, metadata) => {
+				builder.AddLocalScope(RawPortablePdb.GetMethod(metadata, "Method"), default, MetadataTokens.LocalVariableHandle(1), MetadataTokens.LocalConstantHandle(1), 0, 1);
 				foreach (var (name, blob) in constants)
 					builder.AddLocalConstant(builder.GetOrAddString(name), builder.GetOrAddBlob(blob));
-			}
+			});
 
-			// dnlib only uses a PDB that has the ID that's stored in the PE file
-			BlobContentId pdbId;
-			using (var originalPdb = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(compiled.Value.Pdb)))
-				pdbId = new BlobContentId(originalPdb.GetMetadataReader().DebugMetadataHeader!.Id);
-			var pdbBuilder = new PortablePdbBuilder(builder, moduleRowCounts, entryPoint: default, idProvider: _ => pdbId);
-			var pdb = new BlobBuilder();
-			pdbBuilder.Serialize(pdb);
-
-			using (var module = RoundTrip.LoadWithPdb(image, pdb.ToArray())) {
+			using (var module = RoundTrip.LoadWithPdb(compiled.Value.Image, pdb)) {
 				var scope = module.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!;
 				return scope.Constants.ToDictionary(a => a.Name!);
 			}
