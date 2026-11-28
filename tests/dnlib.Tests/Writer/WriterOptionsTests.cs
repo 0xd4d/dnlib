@@ -247,5 +247,29 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal((ushort)0x0101, module.TablesHeaderVersion);
 			}
 		}
+
+		// Tables v1.1 (a beta of generics) have a Kind column in the GenericParam table: the type of the generic
+		// parameter. A tables heap of another version doesn't have it.
+		[Fact]
+		public void TablesVersion11HaveTheKindOfAGenericParameter() {
+			var created = new CreatedModule();
+			created.Module.TablesHeaderVersion = 0x0101;
+			var parameter = new GenericParamUser(0, GenericParamAttributes.NonVariant, "T") { Kind = created.Module.CorLibTypes.Int32.TypeDefOrRef };
+			created.Type.GenericParameters.Add(parameter);
+
+			using (var module = created.WriteAndRead()) {
+				Assert.Equal((ushort)0x0101, module.TablesHeaderVersion);
+				Assert.Equal(5, module.TablesStream.GenericParamTable.Columns.Count);
+				var written = CreatedModule.GetType(module).GenericParameters.Single();
+				Assert.Equal("T", written.Name);
+				Assert.Equal("System.Int32", written.Kind!.FullName);
+			}
+
+			created.Module.TablesHeaderVersion = 0x0200;
+			using (var module = created.WriteAndRead()) {
+				Assert.Equal(4, module.TablesStream.GenericParamTable.Columns.Count);
+				Assert.Null(CreatedModule.GetType(module).GenericParameters.Single().Kind);
+			}
+		}
 	}
 }

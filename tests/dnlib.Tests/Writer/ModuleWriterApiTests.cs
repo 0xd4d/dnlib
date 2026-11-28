@@ -63,6 +63,135 @@ namespace dnlib.Tests.Writer {
 			Assert.True(asked);
 		}
 
+		// A ModuleWriter's own chunks (the PE headers, the import table and the startup stub of a 32-bit file, ...)
+		// are created by Write(). They're in the sections they're written to.
+		[Fact]
+		public void TheChunksOfAModuleWriterExistOnlyAfterTheyAreCreated() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			var writer = new ModuleWriter(created.Module, options);
+			Assert.Throws<InvalidOperationException>(() => writer.TextSection);
+			Assert.Throws<InvalidOperationException>(() => writer.RelocSection);
+			Assert.Throws<InvalidOperationException>(() => writer.PEHeaders);
+			Assert.Throws<InvalidOperationException>(() => writer.ImportAddressTable);
+			Assert.Throws<InvalidOperationException>(() => writer.ImageCor20Header);
+			Assert.Throws<InvalidOperationException>(() => writer.ImportDirectory);
+			Assert.Throws<InvalidOperationException>(() => writer.StartupStub);
+			Assert.Throws<InvalidOperationException>(() => writer.RelocDirectory);
+			Assert.Null(writer.RsrcSection);
+
+			bool asked = false;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.End)
+					return;
+				var moduleWriter = (ModuleWriter)e.Writer;
+				Assert.Equal(".text", moduleWriter.TextSection.Name);
+				Assert.Equal(".reloc", moduleWriter.RelocSection.Name);
+				Assert.Same(moduleWriter.RelocSection, moduleWriter.Sections[moduleWriter.Sections.Count - 1]);
+				Assert.Same(moduleWriter.Sections, moduleWriter.PEHeaders.PESections);
+				Assert.Null(moduleWriter.RsrcSection);
+				// The 32-bit startup stub jumps to the function that the import table imports
+				var text = moduleWriter.TextSection;
+				foreach (var chunk in new IChunk[] { moduleWriter.ImportAddressTable, moduleWriter.ImageCor20Header, moduleWriter.ImportDirectory, moduleWriter.StartupStub }) {
+					Assert.True(chunk.FileOffset >= text.FileOffset && chunk.FileOffset < text.FileOffset + text.GetFileLength());
+					Assert.Equal((uint)chunk.RVA - (uint)text.RVA, (uint)chunk.FileOffset - (uint)text.FileOffset);
+				}
+				Assert.True(moduleWriter.RelocDirectory.RVA >= moduleWriter.RelocSection.RVA);
+				asked = true;
+			};
+			writer.Write(new MemoryStream());
+
+			Assert.True(asked);
+		}
+
+		// AddSection() adds a section before the .reloc section, which must be the last section
+		[Fact]
+		public void AddSectionAddsTheSectionBeforeTheRelocSection() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			var section = new PESection(".added", 0x40000040);
+			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.PESectionsCreated)
+					e.Writer.AddSection(section);
+			};
+			var stream = new MemoryStream();
+
+			created.Module.Write(stream, options);
+
+			using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
+				Assert.Equal(new[] { ".text", ".added", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+		}
+
+		// A 64-bit file has no relocations, so a listener can remove the .reloc section. AddSection() then adds the
+		// section at the end.
+		[Fact]
+		public void AddSectionAddsTheSectionAtTheEndIfThereIsNoRelocSection() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+			var section = new PESection(".added", 0x40000040);
+			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.PESectionsCreated) {
+					var writer = (ModuleWriter)e.Writer;
+					Assert.True(writer.Sections.Remove(writer.RelocSection));
+					writer.AddSection(section);
+				}
+			};
+			var stream = new MemoryStream();
+
+			created.Module.Write(stream, options);
+
+			using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
+				Assert.Equal(new[] { ".text", ".added" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+		}
+
+		// A section that's added after the .reloc section (not with AddSection()) is an error
+		[Fact]
+		public void ASectionAfterTheRelocSectionIsAnError() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			var section = new PESection(".added", 0x40000040);
+			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.PESectionsCreated)
+					e.Writer.Sections.Add(section);
+			};
+
+			var exception = Assert.Throws<InvalidOperationException>(() => created.Module.Write(new MemoryStream(), options));
+			Assert.Contains("Reloc section must be the last section", exception.Message);
+		}
+
+		// Is64Bit is true if the machine in the PE options is a 64-bit machine. Without a machine, it's false.
+		[Fact]
+		public void Is64BitIsTheBitnessOfTheMachineInTheOptions() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+			Assert.True(options.Is64Bit);
+			options.PEHeadersOptions.Machine = dnlib.PE.Machine.I386;
+			Assert.False(options.Is64Bit);
+			options.PEHeadersOptions.Machine = null;
+			Assert.False(options.Is64Bit);
+		}
+
+		// The writer is a logger that passes the messages to the logger of the options
+		[Fact]
+		public void TheWriterIsALoggerThatUsesTheLoggerOfTheOptions() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			ILogger writer = new ModuleWriter(created.Module, options);
+
+			// The default logger throws for an error and ignores the other messages
+			Assert.False(writer.IgnoresEvent(LoggerEvent.Error));
+			Assert.True(writer.IgnoresEvent(LoggerEvent.Warning));
+			Assert.Throws<ModuleWriterException>(() => writer.Error(writer, "message"));
+			options.Logger = DummyLogger.NoThrowInstance;
+			Assert.True(writer.IgnoresEvent(LoggerEvent.Error));
+			writer.Error(writer, "message");
+		}
+
 		// The options of the headers can be replaced
 		[Fact]
 		public void TheOptionsOfTheHeadersCanBeReplaced() {

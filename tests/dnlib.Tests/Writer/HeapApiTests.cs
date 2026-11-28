@@ -76,6 +76,99 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(1, table.Rows);
 		}
 
+		// Null is the empty blob or the empty string
+		[Fact]
+		public void NullIsAddedAsTheEmptyBlobOrString() {
+			var blob = new BlobHeap();
+			uint emptyBlob = blob.Create(null!);
+			Assert.NotEqual(0U, emptyBlob);
+			Assert.Equal(1U, blob.GetRawLength() - emptyBlob);
+
+			var us = new USHeap();
+			uint emptyString = us.Add(null);
+			Assert.Equal(emptyString, us.Add(string.Empty));
+		}
+
+		// An offset in #US has 24 bits (it's in a token), a string can't start at a bigger offset
+		[Fact]
+		public void TheUSHeapCanNotBeBiggerThan16MB() {
+			var us = new USHeap();
+			Assert.Equal(1U, us.Add(new string('a', 0x800000)));
+			var exception = Assert.Throws<ModuleWriterException>(() => us.Add("b"));
+			Assert.Contains("#US heap is too big", exception.Message);
+		}
+
+		// The #Pdb stream has the PDB ID (20 bytes), the entry point and the rows of the referenced tables of the
+		// module. Which tables are referenced must be set before its size is known, and can't change after that.
+		[Fact]
+		public void ThePdbHeapNeedsTheReferencedTablesBeforeItsSizeIsKnown() {
+			var heap = new PdbHeap();
+			Assert.Equal("#Pdb", heap.Name);
+			Assert.Equal(new byte[20], heap.PdbId);
+			Assert.Equal(0U, heap.EntryPoint);
+			heap.EntryPoint = 0x06000001;
+			Assert.Equal(0x06000001U, heap.EntryPoint);
+			Assert.Throws<InvalidOperationException>(() => heap.ReferencedTypeSystemTables);
+			Assert.Throws<InvalidOperationException>(() => heap.GetRawLength());
+
+			// Two tables: two row counts
+			heap.ReferencedTypeSystemTables = (1UL << (int)Table.TypeDef) | (1UL << (int)Table.Method);
+			Assert.Equal((1UL << (int)Table.TypeDef) | (1UL << (int)Table.Method), heap.ReferencedTypeSystemTables);
+			Assert.Equal(20U + 4 + 8 + 2 * 4, heap.GetRawLength());
+
+			heap.SetReadOnly();
+			Assert.Throws<InvalidOperationException>(() => heap.ReferencedTypeSystemTables = 0);
+		}
+
+		// The tables heap is the #~ stream (#- if it has deleted rows). Its flags say which heaps are big
+		// (their offsets are 4 bytes).
+		[Fact]
+		public void TheTablesHeapsPropertiesAreItsNameAndItsFlags() {
+			var tables = new TablesHeap(null!, null);
+			Assert.False(tables.IsEmpty);
+			Assert.Equal("#~", tables.Name);
+			Assert.Equal("#~", tables.ToString());
+			tables.HasDeletedRows = true;
+			Assert.True(tables.HasDeletedRows);
+			Assert.Equal("#-", tables.Name);
+
+			tables.BigStrings = true;
+			tables.BigGuid = true;
+			tables.BigBlob = true;
+			Assert.True(tables.BigStrings);
+			Assert.True(tables.BigGuid);
+			Assert.True(tables.BigBlob);
+			Assert.Equal(0U, tables.CalculateAlignment());
+			Assert.Equal(tables.GetFileLength(), tables.GetVirtualSize());
+			tables.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal((FileOffset)0x200, tables.FileOffset);
+			Assert.Equal((RVA)0x2000, tables.RVA);
+		}
+
+		// A #GUID heap bigger than 64KB (4096 GUIDs) is big: the module's GUID columns are 4 bytes
+		[Fact]
+		public void AGuidHeapWithMoreThan4095GuidsIsBig() {
+			var created = new CreatedModule();
+			var mvid = Guid.NewGuid();
+			created.Module.Mvid = mvid;
+			var options = new ModuleWriterOptions(created.Module);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.MDEndCreateTables) {
+					for (int i = 0; i < 4096; i++)
+						e.Writer.Metadata.GuidHeap.Add(Guid.NewGuid());
+				}
+			};
+			var stream = new MemoryStream();
+
+			created.Module.Write(stream, options);
+
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.True(module.TablesStream.HasBigGUID);
+				Assert.False(module.TablesStream.HasBigStrings);
+				Assert.Equal(mvid, module.Mvid);
+			}
+		}
+
 		// Reset() removes all rows of a table, the next row is row 1 again
 		[Fact]
 		public void ATableThatIsResetHasNoRows() {
