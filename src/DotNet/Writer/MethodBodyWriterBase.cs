@@ -167,6 +167,8 @@ namespace dnlib.DotNet.Writer {
 			}
 			else {
 				Error("Unknown instruction");
+				// It's a two-byte opcode, the instructions after it must be at their offsets
+				writer.WriteByte((byte)Code.Nop);
 				writer.WriteByte((byte)Code.Nop);
 			}
 		}

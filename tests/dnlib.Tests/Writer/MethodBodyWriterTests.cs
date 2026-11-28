@@ -314,6 +314,12 @@ namespace dnlib.Tests.Writer {
 			case "ldloc with local 65536": return new[] { new Instruction(OpCodes.Ldloc, LocalWithIndex(65536)), pop, ret };
 			case "switch with one instruction": return new[] { OpCodes.Ldc_I4_0.ToInstruction(), new Instruction(OpCodes.Switch, ret), ret };
 			case "branch without a target": return new[] { new Instruction(OpCodes.Br, null), ret };
+			case "unaligned. with a string": return new[] { new Instruction(OpCodes.Unaligned, "text"), OpCodes.Ldnull.ToInstruction(), OpCodes.Ldind_I4.ToInstruction(), pop, ret };
+			case "opcode with an unknown operand type": return new[] { new Instruction(new OpCode("bad", 0xF0, 0x01, (OperandType)99, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0)), ret };
+			case "jmp with a value on the stack": {
+				var target = new MemberRefUser(module, "Target", MethodSig.CreateStatic(module.CorLibTypes.Void), module.CorLibTypes.Object.TypeDefOrRef);
+				return new[] { OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Jmp, target), ret };
+			}
 			case "short branch to an instruction that is 200 bytes away": {
 				var instructions = new List<Instruction> { new Instruction(OpCodes.Br_S, ret) };
 				instructions.AddRange(Enumerable.Range(0, 200).Select(a => OpCodes.Nop.ToInstruction()));
@@ -336,6 +342,10 @@ namespace dnlib.Tests.Writer {
 		[InlineData("switch with one instruction", "switch operand is not a list of instructions")]
 		// The first error is that the size of the stack can't be calculated
 		[InlineData("branch without a target", "Error calculating max stack value")]
+		// The stack must be empty at a jmp
+		[InlineData("jmp with a value on the stack", "Error calculating max stack value")]
+		[InlineData("unaligned. with a string", "Operand is not a Byte or a SByte")]
+		[InlineData("opcode with an unknown operand type", "Unknown operand type")]
 		[InlineData("short branch to an instruction that is 200 bytes away", "Target instruction is too far away for a short branch")]
 		public void InstructionWithAnOperandItCanNotHaveIsAnError(string what, string expectedError) {
 			var created = new CreatedModule();
@@ -349,6 +359,77 @@ namespace dnlib.Tests.Writer {
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using (var module = ModuleDefMD.Load(stream.ToArray()))
 				Assert.Equal(Code.Ret, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Last().OpCode.Code);
+		}
+
+		// An experimental opcode (0xF0-0xFB followed by a byte) is written; one with an InlinePhi operand
+		// has no operand bytes. The byte operand of unaligned. is written too (it can be a byte or an sbyte).
+		[Fact]
+		public void ExperimentalOpcodesAndAByteOperandAreWritten() {
+			var created = new CreatedModule();
+			var phi = new OpCode("phi", 0xF0, 0x01, OperandType.InlinePhi, FlowControl.Phi, StackBehaviour.Push0, StackBehaviour.Pop0);
+			created.AddMethod("M", new Instruction(phi), OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Unaligned, (byte)2), OpCodes.Ldind_I4.ToInstruction(), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+
+			var data = created.Write();
+			using var module = ModuleDefMD.Load(data);
+			var method = CreatedModule.GetType(module).FindMethod("M")!;
+			var reader = module.Metadata.PEImage.CreateReader(method.RVA);
+			Assert.Equal(1 + 8, reader.ReadByte() >> 2);
+			Assert.Equal(new byte[] { 0xF0, 0x01, 0x14, 0xFE, 0x12, 0x02, 0x4A, 0x26, 0x2A }, reader.ReadBytes(9));
+		}
+
+		// A two-byte opcode must be 0xF0-0xFB or 0xFE followed by a byte. Another one is an error; if errors are
+		// ignored it's written as two nops. Fixed in this commit: it was written as one nop, so the instructions
+		// after it were one byte before their offsets (a branch to them went to the wrong instruction).
+		[Fact]
+		public void UnknownOpcodeIsAnError() {
+			var created = new CreatedModule();
+			var bad = new OpCode("bad", 0xFD, 0x00, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
+			created.AddMethod("M", new Instruction(bad), OpCodes.Ret.ToInstruction());
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("Unknown instruction", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var codes = CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Select(a => a.OpCode.Code).ToArray();
+			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Ret }, codes);
+		}
+
+		// The max stack is a 16-bit value in the fat header; a bigger value is an error and is written as 0xFFFF
+		[Fact]
+		public void MaxStackThatDoesNotFitIn16BitsIsAnError() {
+			var created = new CreatedModule();
+			var instructions = new List<Instruction>();
+			for (int i = 0; i < 0x10000; i++)
+				instructions.Add(OpCodes.Ldnull.ToInstruction());
+			for (int i = 0; i < 0x10000; i++)
+				instructions.Add(OpCodes.Pop.ToInstruction());
+			instructions.Add(OpCodes.Ret.ToInstruction());
+			created.AddMethod("M", instructions.ToArray());
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("MaxStack is too big", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(0xFFFF, CreatedModule.GetType(module).FindMethod("M")!.Body!.MaxStack);
+		}
+
+		// A try block or a handler block that ends before it starts is an error (the length would be negative)
+		[Theory]
+		[InlineData(false, "Exception handler: TryEnd <= TryStart")]
+		[InlineData(true, "Exception handler: HandlerEnd <= HandlerStart")]
+		public void ExceptionHandlerThatEndsBeforeItStartsIsAnError(bool reverseHandler, string expectedError) {
+			var created = new CreatedModule();
+			AddMethodWithHandler(created, out var handler);
+			if (reverseHandler)
+				(handler.HandlerStart, handler.HandlerEnd) = (handler.HandlerEnd, handler.HandlerStart);
+			else
+				(handler.TryStart, handler.TryEnd) = (handler.TryEnd, handler.TryStart);
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains(expectedError, exception.Message);
 		}
 
 		// The operand of an instruction can be a signature: it's written as a row of the StandAloneSig table.
