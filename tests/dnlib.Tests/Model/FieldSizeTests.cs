@@ -187,5 +187,40 @@ public unsafe class Fields {
 
 			Assert.False(field.GetFieldSize(out _));
 		}
+
+		// A struct with automatic layout and only static fields, a field without a type and a field of a struct
+		// that's a TypeSpec have no size that dnlib knows
+		[Fact]
+		public void FieldsOfStructsWithoutAnInstanceFieldOrOfATypeSpecHaveNoSize() {
+			var module = new ModuleDefUser("Test.dll");
+			var valueType = new TypeRefUser(module, "System", "ValueType", module.CorLibTypes.AssemblyRef);
+			var onlyStatics = new TypeDefUser("Ns", "OnlyStatics", valueType);
+			module.Types.Add(onlyStatics);
+			onlyStatics.Fields.Add(new FieldDefUser("Static", new FieldSig(module.CorLibTypes.Int32), dnlib.DotNet.FieldAttributes.Public | dnlib.DotNet.FieldAttributes.Static));
+			var holder = new TypeDefUser("Ns", "Holder", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(holder);
+			var ofOnlyStatics = new FieldDefUser("OfOnlyStatics", new FieldSig(new ValueTypeSig(onlyStatics)));
+			var noType = new FieldDefUser("NoType", new FieldSig(null));
+			var ofTypeSpec = new FieldDefUser("OfTypeSpec", new FieldSig(new ValueTypeSig(new TypeSpecUser(module.CorLibTypes.Int32))));
+			holder.Fields.Add(ofOnlyStatics);
+			holder.Fields.Add(noType);
+			holder.Fields.Add(ofTypeSpec);
+
+			Assert.False(ofOnlyStatics.GetFieldSize(out _));
+			Assert.False(noType.GetFieldSize(out _));
+			Assert.False(ofTypeSpec.GetFieldSize(out _));
+		}
+
+		// A field of a type that isn't in a module has the size of a pointer of a 32-bit process
+		[Fact]
+		public void PointerFieldOfATypeWithoutAModuleHasThe32BitPointerSize() {
+			var corLib = new ModuleDefUser("Test.dll").CorLibTypes;
+			var type = new TypeDefUser("Ns", "NotInAModule");
+			var field = new FieldDefUser("IntPtr", new FieldSig(corLib.IntPtr));
+			type.Fields.Add(field);
+
+			Assert.Null(type.Module);
+			Assert.Equal(4U, field.GetFieldSize());
+		}
 	}
 }

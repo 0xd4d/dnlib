@@ -127,6 +127,21 @@ public class WithoutSecurity {
 			return declSecurity;
 		}
 
+		// The XML text is the value of a PermissionSetAttribute's XML property of type string. A property of
+		// another type isn't the XML text, even if its value is a string.
+		// Fixed in this commit: the property's type wasn't checked (the value's type was checked twice).
+		[Fact]
+		public void AnXmlPropertyThatIsNotAStringIsNotTheXmlText() {
+			var module = new ModuleDefUser("Test.dll");
+			var attribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
+			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { attribute });
+			Assert.Equal(PermissionSetXml, declSecurity.GetNet1xXmlString());
+
+			attribute.NamedArguments[0].Type = module.CorLibTypes.Int32;
+
+			Assert.Null(declSecurity.GetNet1xXmlString());
+		}
+
 		[Fact]
 		public void PermissionSetXmlIsWrittenAsUtf16Text() {
 			byte[] written;
@@ -179,6 +194,18 @@ public class WithoutSecurity {
 			else
 				arguments.Add(new CANamedArgument(false, types.String, "Name", new CAArgument(types.String, new UTF8String(userName))));
 			return new SecurityAttribute(types.GetTypeRef("System.Security.Permissions", "PrincipalPermissionAttribute"), arguments);
+		}
+
+		// The named arguments of a security attribute are fields or properties
+		[Fact]
+		public void NamedArgumentsOfASecurityAttributeAreFieldsOrProperties() {
+			var types = new ModuleDefUser("Test.dll").CorLibTypes;
+			var field = new CANamedArgument(true, types.Int32, "Field", new CAArgument(types.Int32, 1));
+			var property = new CANamedArgument(false, types.Int32, "Property", new CAArgument(types.Int32, 2));
+			var attribute = new SecurityAttribute(types.GetTypeRef("Ns", "MyPermissionAttribute"), new List<CANamedArgument> { field, property });
+
+			Assert.Equal(new[] { field }, attribute.Fields);
+			Assert.Equal(new[] { property }, attribute.Properties);
 		}
 
 		// .NET Framework reads the security attributes of a method when the method is called. Only .NET Framework
@@ -245,6 +272,9 @@ public class WithoutSecurity {
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0], name })));
 			Assert.Null(GetXml(new SecurityAttribute(otherAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0] })));
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute)));
+			// The value must be a string
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> {
+				new CANamedArgument(false, types.String, "XML", new CAArgument(types.Int32, 1)) })));
 			// The value can be a string too
 			var withString = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, PermissionSetXml));
 			Assert.Equal(PermissionSetXml, GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { withString })));

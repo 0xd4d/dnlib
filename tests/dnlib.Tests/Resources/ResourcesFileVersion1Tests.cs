@@ -10,6 +10,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Resources;
 using dnlib.IO;
 using Xunit;
+using dnlib.TestUtils;
 using SystemResourceReader = System.Resources.ResourceReader;
 
 namespace dnlib.Tests.Resources {
@@ -200,6 +201,18 @@ namespace dnlib.Tests.Resources {
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
 			Assert.Contains("Invalid resource type index", exception.Message);
+		}
+
+		// A version 1 file stores a DateTime as its ticks. A value that's too big for a DateTime is an error.
+		[Fact]
+		public void DateTimeWithTooManyTicksIsAnError() {
+			var file = CreateVersion1File(new Dictionary<string, object?> { { "Date", new DateTime(2003, 4, 5) } });
+			// The file ends with the value: the type index 0 and the eight bytes of the ticks
+			Assert.Equal(new DateTime(2003, 4, 5).Ticks, LittleEndian.ToInt64(file, file.Length - 8));
+			Array.Copy(LittleEndian.GetBytes(long.MaxValue), 0, file, file.Length - 8, 8);
+
+			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+			Assert.Contains("Invalid DateTime value", exception.Message);
 		}
 
 		[Theory, InlineData(0), InlineData(3)]

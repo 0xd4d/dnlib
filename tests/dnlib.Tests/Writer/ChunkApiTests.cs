@@ -1,0 +1,224 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.IO;
+using dnlib.DotNet.Writer;
+using dnlib.IO;
+using dnlib.PE;
+using Xunit;
+
+namespace dnlib.Tests.Writer {
+	/// <summary>
+	/// The chunks of the writer (the parts of the PE file, <see cref="IChunk"/>) used directly: lists of chunks,
+	/// method bodies, relocations, the debug directory, .NET resources and the PE headers. Their offsets are
+	/// set by <c>SetOffset()</c>, which is called once all chunks have been added, so most of them can't be
+	/// changed after it.
+	/// </summary>
+	public class ChunkApiTests {
+		static byte[] WriteChunk(IChunk chunk) {
+			var stream = new MemoryStream();
+			chunk.VerifyWriteTo(new DataWriter(stream));
+			return stream.ToArray();
+		}
+
+		// A chunk that writes fewer bytes than its length
+		sealed class ShortChunk : IChunk {
+			public FileOffset FileOffset => 0;
+			public RVA RVA => 0;
+			public void SetOffset(FileOffset offset, RVA rva) { }
+			public uint GetFileLength() => 4;
+			public uint GetVirtualSize() => 4;
+			public uint CalculateAlignment() => 0;
+			public void WriteTo(DataWriter writer) => writer.WriteByte(1);
+		}
+
+		// VerifyWriteTo() checks that a chunk wrote as many bytes as it said it would
+		[Fact]
+		public void AChunkThatWritesFewerBytesThanItsLengthIsAnError() {
+			var ex = Assert.Throws<IOException>(() => WriteChunk(new ShortChunk()));
+			Assert.Contains(nameof(ShortChunk), ex.Message);
+		}
+
+		[Fact]
+		public void DataWriterNeedsAStream() =>
+			Assert.Throws<ArgumentNullException>(() => new DataWriter(null!));
+
+		// A compressed UInt32 has at most 29 bits and a compressed Int32 is between -2^28 and 2^28-1
+		[Fact]
+		public void ValuesThatCanNotBeCompressedAreAnError() {
+			var writer = new DataWriter(new MemoryStream());
+			Assert.Throws<ArgumentOutOfRangeException>(() => writer.WriteCompressedUInt32(0x20000000));
+			Assert.Throws<ArgumentOutOfRangeException>(() => writer.WriteCompressedInt32(0x10000000));
+			Assert.Throws<ArgumentOutOfRangeException>(() => writer.WriteCompressedInt32(-0x10000001));
+			Assert.Throws<ArgumentOutOfRangeException>(() => DataWriter.GetCompressedUInt32Length(0x20000000));
+			Assert.Equal(4, DataWriter.GetCompressedUInt32Length(0x1FFFFFFF));
+		}
+
+		// Chunks can be added to and removed from a list until its offset is set. Removing a chunk that isn't
+		// in the list returns null.
+		[Fact]
+		public void ChunkListCanOnlyBeChangedBeforeItsOffsetIsSet() {
+			var a = new ByteArrayChunk(new byte[] { 1, 2 });
+			var b = new ByteArrayChunk(new byte[] { 3 });
+			var list = new ChunkList<ByteArrayChunk>();
+			list.Add(a, 4);
+			list.Add(null, 4);
+			Assert.Equal(4U, list.Remove(a));
+			Assert.Null(list.Remove(a));
+			Assert.Null(list.Remove(null));
+			list.Add(b, 4);
+			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal(new byte[] { 3 }, WriteChunk(list));
+			Assert.Throws<InvalidOperationException>(() => list.Add(a, 4));
+			Assert.Throws<InvalidOperationException>(() => list.Remove(b));
+
+			var unique = new UniqueChunkList<ByteArrayChunk>();
+			Assert.Null(unique.Add(null, 4));
+			// The same data with the same alignment is only added once
+			Assert.Same(a, unique.Add(a, 4));
+			Assert.Same(a, unique.Add(new ByteArrayChunk(new byte[] { 1, 2 }), 4));
+			Assert.Equal(new byte[] { 1, 2 }, a.Data);
+			unique.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal(new byte[] { 1, 2 }, WriteChunk(unique));
+			Assert.Throws<InvalidOperationException>(() => unique.Add(b, 4));
+		}
+
+		// The data of a DataReaderChunk can be replaced, but only by data of the same size once its offset is set
+		[Fact]
+		public void DataOfADataReaderChunkCanOnlyBeReplacedByDataOfTheSameSizeAfterSetOffset() {
+			var chunk = new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2 }));
+			chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 3, 4, 5 }));
+			chunk.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 6, 7, 8 }));
+			Assert.Throws<InvalidOperationException>(() => chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1 })));
+			Assert.Equal(new byte[] { 6, 7, 8 }, WriteChunk(chunk));
+		}
+
+		// Method bodies with the same bytes are shared if sharing is enabled; a body can be removed until the
+		// offsets are set
+		[Fact]
+		public void MethodBodiesCanBeSharedAndRemoved() {
+			var tiny = new MethodBody(new byte[] { 0x0A, 0x2A });
+			var fatCode = new byte[] { 0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2A };
+			var fat = new MethodBody(fatCode, null);
+			Assert.Same(tiny.Code, tiny.Code);
+			Assert.Equal(new byte[] { 0x0A, 0x2A }, tiny.Code);
+			Assert.Null(fat.ExtraSections);
+			Assert.True(fat.IsFat);
+			Assert.False(tiny.Equals("not a body"));
+
+			var chunks = new MethodBodyChunks(shareBodies: true);
+			Assert.Same(tiny, chunks.Add(tiny));
+			Assert.Same(tiny, chunks.Add(new MethodBody(new byte[] { 0x0A, 0x2A })));
+			Assert.Equal((uint)tiny.GetApproximateSizeOfMethodBody(), chunks.SavedBytes);
+			Assert.Same(fat, chunks.Add(fat));
+			var removed = new MethodBody(new byte[] { 0x06, 0x2A });
+			chunks.Add(removed);
+			Assert.True(chunks.Remove(removed));
+			Assert.False(chunks.Remove(removed));
+			Assert.Throws<ArgumentNullException>(() => chunks.Remove(null!));
+
+			chunks.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal((FileOffset)0x200, chunks.FileOffset);
+			Assert.Equal((RVA)0x2000, chunks.RVA);
+			// The tiny bodies are first, a fat body is 4-byte aligned
+			Assert.Equal((RVA)0x2000, tiny.RVA);
+			Assert.Equal((RVA)0x2004, fat.RVA);
+			Assert.Equal(fat.GetFileLength(), fat.GetVirtualSize());
+			Assert.Equal(0U, fat.CalculateAlignment());
+			Assert.Throws<InvalidOperationException>(() => chunks.Add(removed));
+			Assert.Throws<InvalidOperationException>(() => chunks.Remove(tiny));
+		}
+
+		// The relocations are grouped by 4KB page: each page has a block with its RVA, the block size and an
+		// entry per relocation (padded to an even number of entries)
+		[Fact]
+		public void RelocationsAreGroupedByPage() {
+			var relocs = new RelocDirectory(Machine.I386);
+			relocs.Add((RVA)0x2004);
+			relocs.Add((RVA)0x3008);
+			relocs.Add(null, 0x2010);
+			relocs.SetOffset((FileOffset)0x400, (RVA)0x4000);
+			Assert.Equal((FileOffset)0x400, relocs.FileOffset);
+			Assert.Equal(new byte[] {
+				0x00, 0x20, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x04, 0x30, 0x10, 0x30,
+				0x00, 0x30, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x08, 0x30, 0x00, 0x00,
+			}, WriteChunk(relocs));
+			Assert.Throws<InvalidOperationException>(() => relocs.Add((RVA)0x2000));
+			Assert.Throws<InvalidOperationException>(() => relocs.Add(null, 0x2000));
+		}
+
+		// .NET resources and debug directory entries can only be added before the offsets are set
+		[Fact]
+		public void ResourcesAndDebugEntriesCanOnlyBeAddedBeforeSetOffset() {
+			var resources = new NetResources(8);
+			resources.Add(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2, 3 }));
+			resources.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Throws<InvalidOperationException>(() => resources.Add(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1 })));
+
+			var debugDir = new DebugDirectory();
+			var entry = debugDir.Add(new byte[] { 1, 2, 3, 4 });
+			Assert.Equal(new byte[] { 1, 2, 3, 4 }, ((ByteArrayChunk)entry.Chunk).Data);
+			debugDir.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Throws<InvalidOperationException>(() => debugDir.Add(new byte[] { 1 }));
+		}
+
+		// The section alignment and the file alignment must be powers of two and the file alignment can't be
+		// bigger than the section alignment
+		[Theory]
+		[InlineData(0x2000U, 0x300U)]
+		[InlineData(0x3000U, 0x200U)]
+		[InlineData(0x200U, 0x1000U)]
+		public void InvalidPEAlignmentIsAnError(uint sectionAlignment, uint fileAlignment) {
+			var ex = Assert.Throws<ModuleWriterException>(() => new PEHeaders(new PEHeadersOptions { SectionAlignment = sectionAlignment, FileAlignment = fileAlignment }));
+			Assert.Contains("Invalid PE alignment", ex.Message);
+		}
+
+		// The default PE headers have the default alignments
+		[Fact]
+		public void DefaultPEHeadersHaveTheDefaultAlignments() {
+			var headers = new PEHeaders();
+			Assert.Equal(0x2000U, headers.SectionAlignment);
+			Assert.Equal(0x200U, headers.FileAlignment);
+			headers.PESections = new PESection[0];
+			headers.SetOffset((FileOffset)0, (RVA)0);
+			Assert.Equal((FileOffset)0, headers.FileOffset);
+			Assert.Equal((RVA)0, headers.RVA);
+		}
+
+		// The section characteristics tell what's in the section
+		[Fact]
+		public void ASectionsCharacteristicsSayWhatIsInIt() {
+			var text = new PESection(".text", 0x60000020);
+			Assert.True(text.IsCode);
+			Assert.False(text.IsInitializedData);
+			Assert.False(text.IsUninitializedData);
+			var bss = new PESection(".bss", 0xC0000080);
+			Assert.False(bss.IsCode);
+			Assert.True(bss.IsUninitializedData);
+			Assert.True(new PESection(".data", 0xC0000040).IsInitializedData);
+		}
+
+		// The metadata header and the heaps are chunks too
+		[Fact]
+		public void MetadataHeaderAndHeapsAreChunks() {
+			var header = new MetadataHeader();
+			header.Heaps = new IHeap[0];
+			header.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal((FileOffset)0x200, header.FileOffset);
+			Assert.Equal((RVA)0x2000, header.RVA);
+			Assert.Equal(header.GetFileLength(), header.GetVirtualSize());
+			Assert.Equal(0U, header.CalculateAlignment());
+			Assert.Equal(header.GetFileLength(), (uint)WriteChunk(header).Length);
+
+			var blob = new BlobHeap();
+			blob.Add(new byte[] { 1, 2, 3 });
+			blob.SetOffset((FileOffset)0x300, (RVA)0x3000);
+			Assert.Equal((RVA)0x3000, blob.RVA);
+			Assert.Equal(8U, blob.GetVirtualSize());
+			Assert.Equal(0U, blob.CalculateAlignment());
+			Assert.Equal("#Blob", blob.ToString());
+			Assert.Equal(new byte[] { 0, 3, 1, 2, 3, 0, 0, 0 }, WriteChunk(blob));
+		}
+	}
+}

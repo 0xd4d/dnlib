@@ -118,13 +118,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The minimum is a bit below what's measured (81.4% and 87.0%). Raise it when the coverage grows.
+          # The minimum is a bit below what's measured (89.2% and 95.0%). Raise it when the coverage grows.
           - name: Ubuntu
             os: ubuntu-latest
-            minimum: 79
+            minimum: 87
           - name: Windows
             os: windows-latest
-            minimum: 85
+            minimum: 93
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -150,6 +150,58 @@ jobs:
           name: coverage-${{ matrix.name }}
           path: tests/coverage/
           if-no-files-found: warn
+
+  # Uploads the coverage reports of master to Codecov (stats only, see .github/codecov.yml). A job of its own so
+  # that no build or test code runs with id-token: write. An upload that fails is a warning, the job stays green.
+  codecov:
+    name: Upload coverage to Codecov
+    needs: coverage
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Codecov's OIDC upload, no token
+
+    steps:
+      # Codecov maps the paths in the reports to the files of the repo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage
+
+      - name: Upload the Ubuntu report
+        id: codecov-ubuntu
+        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          # Upload errors show as an annotation on the run; continue-on-error keeps the step and job green
+          fail_ci_if_error: true
+          files: coverage/coverage-Ubuntu/net10.0.cobertura.xml
+          disable_search: true
+          flags: ubuntu
+
+      - name: Upload the Windows report
+        id: codecov-windows
+        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          fail_ci_if_error: true
+          files: coverage/coverage-Windows/net10.0.cobertura.xml
+          disable_search: true
+          flags: windows
+
+      - name: Warn if coverage upload failed
+        if: steps.codecov-ubuntu.outcome == 'failure' || steps.codecov-windows.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::warning::Codecov upload failed"
+          echo "⚠️ Codecov upload failed" >> "$GITHUB_STEP_SUMMARY"
 
   # Make sure it builds on Windows too, and test the code that only runs on Windows or .NET Framework
   build-windows:

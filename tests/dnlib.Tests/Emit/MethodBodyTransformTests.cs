@@ -63,6 +63,19 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(Code.Ldc_I4, instructions[5].OpCode.Code);
 		}
 
+		// A short form that uses a local or a parameter that doesn't exist gets no operand
+		[Fact]
+		public void SimplifyMacrosOfAMissingLocalOrParameterHasNoOperand() {
+			var instructions = new List<Instruction> { OpCodes.Ldarg_3.ToInstruction(), OpCodes.Ldloc_2.ToInstruction() };
+
+			instructions.SimplifyMacros(new List<Local>(), null!);
+
+			Assert.Equal(Code.Ldarg, instructions[0].OpCode.Code);
+			Assert.Null(instructions[0].Operand);
+			Assert.Equal(Code.Ldloc, instructions[1].OpCode.Code);
+			Assert.Null(instructions[1].Operand);
+		}
+
 		[Fact]
 		public void OptimizeMacrosUsesTheShortestForm() {
 			var module = new ModuleDefUser("Test.dll");
@@ -122,6 +135,20 @@ namespace dnlib.Tests.Emit {
 			body.OptimizeBranches();
 			Assert.Equal(shortName, branch.OpCode.Name);
 			Assert.Same(target, branch.Operand);
+
+			// SimplifyMacros() also replaces the short branches
+			body.Instructions.SimplifyMacros(new List<Local>(), new List<Parameter>());
+			Assert.Equal(longName, branch.OpCode.Name);
+		}
+
+		// The operand of ldc.i4.s is an sbyte, of ldc.i4 an int: both get the shortest form
+		[Theory, InlineData(1, "ldc.i4.1"), InlineData(-1, "ldc.i4.m1"), InlineData(100, "ldc.i4.s")]
+		public void AnSByteOperandUsesTheShortestForm(int value, string expectedName) {
+			var instructions = new List<Instruction> { new Instruction(OpCodes.Ldc_I4_S, (sbyte)value), OpCodes.Ret.ToInstruction() };
+
+			instructions.OptimizeMacros();
+
+			Assert.Equal(expectedName, instructions[0].OpCode.Name);
 		}
 
 		[Fact]

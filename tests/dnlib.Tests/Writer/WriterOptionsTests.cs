@@ -176,6 +176,45 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
 
+		// A section that's empty has no section header
+		[Fact]
+		public void AnEmptySectionHasNoHeader() {
+			var written = Write(options => options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.PESectionsCreated)
+					e.Writer.AddSection(new PESection(".empty", 0x40000040));
+			});
+
+			Assert.DoesNotContain(".empty", ReadHeaders(written, a => a.SectionHeaders).Select(a => a.Name));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
+
+		// The alignments must be powers of two and the file alignment can't be bigger than the section
+		// alignment. If the error is ignored, the default alignments are used.
+		[Fact]
+		public void InvalidAlignmentIsAnErrorAndTheDefaultsAreUsedIfItIsIgnored() {
+			var exception = Assert.Throws<ModuleWriterException>(() => Write(options => options.PEHeadersOptions.FileAlignment = 0x300));
+			Assert.Contains("Invalid PE alignment", exception.Message);
+
+			var written = Write(options => {
+				options.PEHeadersOptions.FileAlignment = 0x300;
+				options.Logger = DummyLogger.NoThrowInstance;
+			});
+			Assert.Equal(0x200, ReadHeaders(written, a => a.PEHeader!.FileAlignment));
+			Assert.Equal(0x2000, ReadHeaders(written, a => a.PEHeader!.SectionAlignment));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
+
+		// Without characteristics in the options, a 64-bit file is a large address aware executable image
+		[Fact]
+		public void DefaultCharacteristicsOfA64BitFile() {
+			var written = Write(options => {
+				options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+				options.PEHeadersOptions.Characteristics = null;
+			});
+			Assert.Equal(System.Reflection.PortableExecutable.Characteristics.ExecutableImage | System.Reflection.PortableExecutable.Characteristics.LargeAddressAware,
+				ReadHeaders(written, a => a.CoffHeader.Characteristics));
+		}
+
 		// The default options of a module depend on the runtime that the module is for: a file for .NET Framework
 		// 1.x has the older versions in its headers (its tables have no generics), unless the module itself has
 		// versions (a new module and a module that was read from a file have them).
@@ -206,6 +245,30 @@ namespace dnlib.Tests.Writer {
 			using (var module = created.WriteAndRead()) {
 				Assert.Equal(0x00030007U, module.Cor20HeaderRuntimeVersion);
 				Assert.Equal((ushort)0x0101, module.TablesHeaderVersion);
+			}
+		}
+
+		// Tables v1.1 (a beta of generics) have a Kind column in the GenericParam table: the type of the generic
+		// parameter. A tables heap of another version doesn't have it.
+		[Fact]
+		public void TablesVersion11HaveTheKindOfAGenericParameter() {
+			var created = new CreatedModule();
+			created.Module.TablesHeaderVersion = 0x0101;
+			var parameter = new GenericParamUser(0, GenericParamAttributes.NonVariant, "T") { Kind = created.Module.CorLibTypes.Int32.TypeDefOrRef };
+			created.Type.GenericParameters.Add(parameter);
+
+			using (var module = created.WriteAndRead()) {
+				Assert.Equal((ushort)0x0101, module.TablesHeaderVersion);
+				Assert.Equal(5, module.TablesStream.GenericParamTable.Columns.Count);
+				var written = CreatedModule.GetType(module).GenericParameters.Single();
+				Assert.Equal("T", written.Name);
+				Assert.Equal("System.Int32", written.Kind!.FullName);
+			}
+
+			created.Module.TablesHeaderVersion = 0x0200;
+			using (var module = created.WriteAndRead()) {
+				Assert.Equal(4, module.TablesStream.GenericParamTable.Columns.Count);
+				Assert.Null(CreatedModule.GetType(module).GenericParameters.Single().Kind);
 			}
 		}
 	}

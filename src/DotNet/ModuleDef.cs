@@ -1490,7 +1490,7 @@ namespace dnlib.DotNet {
 		ITypeDefOrRef? ISignatureReaderHelper.ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) {
 			if (!CodedToken.TypeDefOrRef.Decode(codedToken, out uint token))
 				return null;
-			return ResolveToken(token) as ITypeDefOrRef;
+			return ResolveToken(token, gpContext) as ITypeDefOrRef;
 		}
 
 		TypeSig? ISignatureReaderHelper.ConvertRTInternalAddress(IntPtr address) => null;

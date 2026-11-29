@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -75,6 +76,60 @@ namespace dnlib.Tests.Writer {
 					Assert.Equal(text, read.ToString());
 				}
 			}
+		}
+
+		// The user-defined type of a safe array and a custom marshaler can be types: their names are written
+		[Fact]
+		public void TypesOfASafeArrayAndOfACustomMarshalerAreWrittenAsTheirNames() {
+			var created = new CreatedModule();
+			var other = new AssemblyRefUser("Other", new Version(1, 2, 3, 4));
+			created.AddField("SafeArray", created.Module.CorLibTypes.Object).MarshalType =
+				new SafeArrayMarshalType(VariantType.Record, new TypeRefUser(created.Module, "Ns", "Record", other));
+			created.AddField("Custom", created.Module.CorLibTypes.Object).MarshalType =
+				new CustomMarshalType("guid", "native type", new TypeRefUser(created.Module, "Ns", "Marshaler", other), "cookie");
+
+			using (var module = created.WriteAndRead()) {
+				var type = CreatedModule.GetType(module);
+				var safeArray = Assert.IsType<SafeArrayMarshalType>(type.FindField("SafeArray")!.MarshalType);
+				Assert.Equal(VariantType.Record, safeArray.VariantType);
+				Assert.Equal("Ns.Record", safeArray.UserDefinedSubType!.FullName);
+				Assert.Equal("Other, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null", safeArray.UserDefinedSubType.DefinitionAssembly!.FullName);
+				var custom = Assert.IsType<CustomMarshalType>(type.FindField("Custom")!.MarshalType);
+				Assert.Equal("Ns.Marshaler", custom.CustomMarshaler!.FullName);
+				Assert.Equal("Other", custom.CustomMarshaler.DefinitionAssembly!.Name);
+				Assert.Equal("cookie", custom.Cookie);
+			}
+		}
+
+		// The strings of a custom marshaler can't be null: it's an error, and an empty string is written
+		[Fact]
+		public void NullStringsOfACustomMarshalerAreAnError() {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+
+			var blob = MarshalBlobWriter.Write(module, new CustomMarshalType(null, null, (UTF8String?)null, null, null), new ErrorList(errors))!;
+
+			Assert.Equal(4, errors.Count(a => a == "UTF8String is null"));
+			Assert.Equal(new byte[] { (byte)NativeType.CustomMarshaler, 0, 0, 0, 0 }, blob);
+		}
+
+		// A value of a marshal type can only be there if the values before it are there: a safe array with a type
+		// but without a variant type is an error, the type isn't written
+		[Fact]
+		public void SafeArrayWithATypeButWithoutAVariantTypeIsAnError() {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+
+			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.NotInitialized, module.CorLibTypes.String.TypeDefOrRef), new ErrorList(errors))!;
+
+			Assert.Equal(new[] { "MarshalType field UserDefinedSubType is valid even though a previous field was invalid." }, errors);
+			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);
+		}
+
+		sealed class ErrorList : IWriterError {
+			readonly List<string> errors;
+			public ErrorList(List<string> errors) => this.errors = errors;
+			public void Error(string message) => errors.Add(message);
 		}
 
 		// The runtime's reflection returns the marshalling info of a field as a MarshalAsAttribute. The numbers of

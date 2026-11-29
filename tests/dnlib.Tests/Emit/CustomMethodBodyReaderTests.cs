@@ -23,8 +23,8 @@ namespace dnlib.Tests.Emit {
 		sealed class ListTokenReader : MethodBodyReaderBase {
 			readonly IList<object> operands;
 
-			public ListTokenReader(byte[] code, IList<object> operands, IList<Parameter>? parameters = null)
-				: base(ByteArrayDataReaderFactory.CreateReader(code), parameters) => this.operands = operands;
+			public ListTokenReader(byte[] code, IList<object> operands, IList<Parameter>? parameters = null, ModuleContext? context = null)
+				: base(ByteArrayDataReaderFactory.CreateReader(code), parameters, context) => this.operands = operands;
 
 			object? GetOperand(uint token) => token < (uint)operands.Count ? operands[(int)token] : null;
 
@@ -73,6 +73,49 @@ namespace dnlib.Tests.Emit {
 			Assert.Null(reader.FindInstruction(6));
 			Assert.Null(reader.FindInstruction(100));
 			Assert.Throws<InvalidOperationException>(() => reader.FindInstructionOrThrow(6));
+		}
+
+		// The opcodes 0xF0xx - 0xFBxx are experimental opcodes. They're only read if the context knows them, else
+		// the first byte is an unknown one byte opcode.
+		[Fact]
+		public void ExperimentalOpCodesAreReadIfTheContextKnowsThem() {
+			var context = new ModuleContext();
+			var experimental = new OpCode("experimental", 0xF1, 0x02, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
+			// An operand type of the phi instruction that the runtime doesn't have: it has no operand
+			var phi = new OpCode("phi", 0xF1, 0x05, OperandType.InlinePhi, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
+			context.RegisterExperimentalOpCode(experimental);
+			context.RegisterExperimentalOpCode(phi);
+			// experimental; phi; unknown opcode 0xF1 and ldarg.1 (0xF103 isn't known); ret
+			var code = new byte[] { 0xF1, 0x02, 0xF1, 0x05, 0xF1, 0x03, ret };
+			var reader = new ListTokenReader(code, new object[0], context: context);
+
+			reader.ReadCode(code.Length);
+
+			var instructions = reader.Instructions;
+			Assert.Equal(new[] { experimental, phi, OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_1, OpCodes.Ret }, instructions.Select(a => a.OpCode));
+			Assert.Null(instructions[1].Operand);
+			// Without the context, they're all unknown one byte opcodes followed by the second byte
+			var readerWithoutContext = new ListTokenReader(code, new object[0]);
+			readerWithoutContext.ReadCode(code.Length);
+			Assert.Equal(new[] { OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_0, OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_3, OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_1, OpCodes.Ret }, readerWithoutContext.Instructions.Select(a => a.OpCode));
+		}
+
+		// An experimental opcode with an operand type that doesn't exist can't be read
+		[Fact]
+		public void AnOpCodeWithAnInvalidOperandTypeCanNotBeRead() {
+			var context = new ModuleContext();
+			context.RegisterExperimentalOpCode(new OpCode("invalid", 0xF1, 0x02, (OperandType)0x7F, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0));
+			var reader = new ListTokenReader(new byte[] { 0xF1, 0x02, ret }, new object[0], context: context);
+
+			Assert.Throws<InvalidOperationException>(() => reader.ReadCode(3));
+		}
+
+		// A reader that has read no instructions doesn't add an exception handler: its offsets are all 0
+		[Fact]
+		public void NoHandlerIsAddedIfThereAreNoInstructions() {
+			var reader = new ListTokenReader(new byte[0], new object[0]);
+			Assert.False(reader.AddHandler(new ExceptionHandler(ExceptionHandlerType.Finally)));
+			Assert.Empty(reader.ExceptionHandlers);
 		}
 
 		[Fact]

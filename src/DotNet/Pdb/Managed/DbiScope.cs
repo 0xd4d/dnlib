@@ -69,10 +69,19 @@ namespace dnlib.DotNet.Pdb.Managed {
 			0xC9, 0x3F, 0xEA, 0xC6, 0xB3, 0x59, 0xD6, 0x49, 0xBC, 0x25, 0x09, 0x02, 0xBB, 0xAB, 0xB4, 0x60
 		};
 
-		public void Read(RecursionCounter counter, ref DataReader reader, uint scopeEnd) {
-			if (!counter.Increment())
-				throw new PdbException("Scopes too deep");
+		/// <summary>
+		/// The max number of nested scopes in a function (the function's scope isn't counted), like the writer's
+		/// limit. Deeper scopes are ignored.
+		/// </summary>
+		internal const int MaxNestedScopes = 256;
 
+		/// <summary>
+		/// Reads the records of this scope
+		/// </summary>
+		/// <param name="depth">The number of scopes around this scope in its function (0 = the function's scope)</param>
+		/// <param name="reader">Reader</param>
+		/// <param name="scopeEnd">The end of the scope's records</param>
+		public void Read(int depth, ref DataReader reader, uint scopeEnd) {
 			while (reader.Position < scopeEnd) {
 				var size = reader.ReadUInt16();
 				var begin = reader.Position;
@@ -136,12 +145,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 				reader.Position = end;
 				if (child is not null) {
-					child.Read(counter, ref reader, childEnd!.Value);
-					childrenList.Add(child);
+					if (depth < MaxNestedScopes) {
+						child.Read(depth + 1, ref reader, childEnd!.Value);
+						childrenList.Add(child);
+					}
+					else if (childEnd!.Value > reader.Position) {
+						// Too deep: skip the scope and all scopes in it
+						reader.Position = Math.Min(childEnd.Value, reader.Length);
+					}
 					child = null;
 				}
 			}
-			counter.Decrement();
 			if (reader.Position != scopeEnd)
 				Debugger.Break();
 		}

@@ -340,6 +340,32 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Other", withAssembly.DefinitionAssembly!.Name);
 		}
 
+		sealed class ThrowingAssemblyFinder : IAssemblyRefFinder {
+			public AssemblyRef? FindAssemblyRef(TypeRef nonNestedTypeRef) => throw new InvalidOperationException("The finder failed");
+		}
+
+		// An exception of the helper is the inner exception of a TypeNameParserException
+		[Fact]
+		public void ExceptionOfTheHelperIsATypeNameParserException() {
+			var module = CreateModule();
+
+			var exception = Assert.Throws<TypeNameParserException>(() => TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type", new ThrowingAssemblyFinder()));
+
+			Assert.Equal("The finder failed", Assert.IsType<InvalidOperationException>(exception.InnerException).Message);
+			Assert.Null(TypeNameParser.ParseReflection(module, "Ns.Type", new ThrowingAssemblyFinder()));
+		}
+
+		// Generic arguments are parsed up to a depth of RecursionCounter.MAX_RECURSION_COUNT
+		[Fact]
+		public void TooDeeplyNestedGenericArgumentsAreInvalid() {
+			static string Nest(int depth) => string.Concat(Enumerable.Repeat("Ns.G`1[", depth)) + "Ns.T" + new string(']', depth);
+
+			Assert.IsType<GenericInstSig>(Parse(Nest(10)));
+			Assert.Null(Parse(Nest(RecursionCounter.MAX_RECURSION_COUNT + 1)));
+			var exception = Assert.Throws<TypeNameParserException>(() => TypeNameParser.ParseAsTypeSigReflectionOrThrow(CreateModule(), Nest(RecursionCounter.MAX_RECURSION_COUNT + 1), null));
+			Assert.Equal("Stack overflow", exception.Message);
+		}
+
 		// A generic parameter (!0, !!0) in a name gets its owner from the context
 		[Fact]
 		public void ParseWithAGenericParameterContext() {
@@ -438,6 +464,55 @@ namespace dnlib.Tests.Names {
 			var readBack = GetAssembly(ParseTypeRef("Ns.MyType, " + assembly.FullName));
 			Assert.Equal(assembly.Name, readBack.Name);
 			Assert.Equal(assembly.Culture, readBack.Culture);
+		}
+
+		// The old names of the OrThrow methods still work
+		[Fact]
+		public void TheObsoleteThrowMethodsAreTheOrThrowMethods() {
+			var module = CreateModule();
+#pragma warning disable CS0618 // Obsolete
+			Assert.Equal("System.String", TypeNameParser.ParseReflectionThrow(module, "System.String", null).FullName);
+			Assert.Equal("System.String", TypeNameParser.ParseReflectionThrow(module, "System.String", null, new GenericParamContext()).FullName);
+			Assert.Equal("System.String[]", TypeNameParser.ParseAsTypeSigReflectionThrow(module, "System.String[]", null).FullName);
+			Assert.Equal("System.String[]", TypeNameParser.ParseAsTypeSigReflectionThrow(module, "System.String[]", null, new GenericParamContext()).FullName);
+			Assert.ThrowsAny<Exception>(() => TypeNameParser.ParseReflectionThrow(module, "[", null));
+			var typeDef = new TypeDefUser("Ns", "Type", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(typeDef);
+			// A reference to a type of its own module, resolved with the module's context
+			module.Context = ModuleDef.CreateModuleContext();
+			var typeRef = new TypeRefUser(module, "Ns", "Type", module);
+			Assert.Same(typeDef, typeRef.ResolveThrow());
+			Assert.Same(typeDef, typeRef.ResolveThrow(module));
+#pragma warning restore CS0618
+		}
+
+		// A name can start with a generic parameter of the context (!0 of the type, !!0 of the method), followed
+		// by array, pointer and reference chars. An assembly name after it is ignored.
+		[Fact]
+		public void NameThatStartsWithAGenericParameter() {
+			var module = CreateModule();
+			var type = new TypeDefUser("Ns", "Generic`1", module.CorLibTypes.Object.TypeDefOrRef);
+			type.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			module.Types.Add(type);
+			var context = new GenericParamContext(type);
+
+			var array = Assert.IsType<SZArraySig>(TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "!0[]", null, context));
+			var var = Assert.IsType<GenericVar>(array.Next);
+			Assert.Equal(0U, var.Number);
+			Assert.Same(type, var.OwnerType);
+			var byRef = Assert.IsType<ByRefSig>(TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "!!1*&, A", null, context));
+			Assert.Equal(1U, Assert.IsType<GenericMVar>(Assert.IsType<PtrSig>(byRef.Next).Next).Number);
+		}
+
+		// A ']' in the attributes of an assembly name that isn't in a generic argument is ignored
+		[Fact]
+		public void ClosingBracketBetweenTheAttributesOfAnAssemblyNameIsIgnored() {
+			var module = CreateModule();
+			var typeRef = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type, Asm, ], Version=1.2.3.4", null));
+
+			var asmRef = Assert.IsAssignableFrom<AssemblyRef>(typeRef.ResolutionScope);
+			Assert.Equal("Asm", asmRef.Name);
+			Assert.Equal(new Version(1, 2, 3, 4), asmRef.Version);
 		}
 	}
 }

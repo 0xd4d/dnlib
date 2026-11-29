@@ -116,6 +116,12 @@ namespace dnlib.Tests.Signatures {
 			signature.HasThis = false;
 			Assert.Equal(CallingConvention.ExplicitThis | CallingConvention.Generic, signature.CallingConvention);
 			Assert.True(signature.ImplicitThis == false);
+
+			signature.ReservedByCLR = true;
+			Assert.True(signature.ReservedByCLR);
+			Assert.Equal(CallingConvention.ExplicitThis | CallingConvention.Generic | CallingConvention.ReservedByCLR, signature.CallingConvention);
+			signature.ReservedByCLR = false;
+			Assert.False(signature.ReservedByCLR);
 		}
 
 		[Fact]

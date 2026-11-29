@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 using dnlib.DotNet;
 using Xunit;
@@ -276,6 +277,192 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("", FullNameFactory.FullName((IType?)null, isReflection: false, helper: null, sb: null));
 			Assert.Equal("", FullNameFactory.Name((IType?)null, isReflection: true, sb: null));
 			Assert.Equal("", FullNameFactory.Namespace((IType?)null, isReflection: true, sb: null));
+		}
+
+		const string Null = "<<<NULL>>>";
+
+		// The methods for a specific kind of type write "<<<NULL>>>" for null, and so do the methods that take
+		// an ITypeDefOrRef for a missing part, eg. a TypeSpec without a signature
+		[Fact]
+		public void NullIsWrittenAsNull() {
+			Assert.Equal(Null, FullNameFactory.FullName((TypeRef?)null, false));
+			Assert.Equal(Null, FullNameFactory.Name((TypeRef?)null, false));
+			Assert.Equal(Null, FullNameFactory.Namespace((TypeRef?)null, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName((TypeRef?)null));
+			Assert.Equal(Null, FullNameFactory.FullName((TypeDef?)null, false));
+			Assert.Equal(Null, FullNameFactory.Name((TypeDef?)null, false));
+			Assert.Equal(Null, FullNameFactory.Namespace((TypeDef?)null, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName((TypeDef?)null));
+			Assert.Equal(Null, FullNameFactory.FullName((TypeSpec?)null, false));
+			Assert.Equal(Null, FullNameFactory.Name((TypeSpec?)null, false));
+			Assert.Equal(Null, FullNameFactory.Namespace((TypeSpec?)null, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName((TypeSpec?)null));
+			Assert.Equal(Null, FullNameFactory.FullName((TypeSig?)null, false));
+			Assert.Equal(Null, FullNameFactory.Name((TypeSig?)null, false));
+			Assert.Equal(Null, FullNameFactory.Namespace((TypeSig?)null, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName((TypeSig?)null));
+			Assert.Equal(Null, FullNameFactory.FullName((ExportedType?)null, false));
+			Assert.Equal(Null, FullNameFactory.Name((ExportedType?)null, false));
+			Assert.Equal(Null, FullNameFactory.Namespace((ExportedType?)null, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName((ExportedType?)null));
+		}
+
+		// The type of a signature can be any ITypeDefOrRef: a TypeSpec (only an invalid file has one) has the
+		// names of its signature, and null is written as null
+		[Fact]
+		public void TypeSpecOrNullInATypeSignature() {
+			var typeSpec = new TypeSpecUser(new SZArraySig(CorLib.Int32));
+			var withTypeSpec = new ClassSig(typeSpec);
+			var withNull = new ClassSig(null);
+
+			Assert.Equal("System.Int32[]", FullNameFactory.FullName(withTypeSpec, false));
+			Assert.Equal("Int32[]", FullNameFactory.Name(withTypeSpec, false));
+			Assert.Equal("System", FullNameFactory.Namespace(withTypeSpec, false));
+			Assert.StartsWith("System.Int32[], ", FullNameFactory.AssemblyQualifiedName(withTypeSpec));
+			Assert.Equal(Null, FullNameFactory.FullName(withNull, false));
+			Assert.Equal(Null, FullNameFactory.Name(withNull, false));
+			Assert.Equal(Null, FullNameFactory.Namespace(withNull, false));
+			// The type and its assembly are both missing
+			Assert.Equal(Null + ", " + Null, FullNameFactory.AssemblyQualifiedName(withNull));
+			// A modifier that is a TypeSpec
+			var modified = new CModReqdSig(typeSpec, CorLib.Int32);
+			Assert.Equal("System.Int32 modreq(System.Int32[])", FullNameFactory.FullName(modified, false));
+		}
+
+		// A TypeSpec without a signature
+		[Fact]
+		public void TypeSpecWithoutASignature() {
+			var typeSpec = new TypeSpecUser((TypeSig?)null);
+
+			Assert.Equal(Null, FullNameFactory.FullName(typeSpec, false));
+			Assert.Equal(Null, FullNameFactory.Name(typeSpec, false));
+			Assert.Equal(Null, FullNameFactory.Namespace(typeSpec, false));
+			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName(typeSpec));
+			Assert.Null(FullNameFactory.ScopeType(typeSpec));
+			Assert.Null(FullNameFactory.Scope(typeSpec));
+			Assert.Null(FullNameFactory.DefinitionAssembly(typeSpec));
+		}
+
+		// The module and the assembly that a reference is in
+		[Fact]
+		public void OwnerModuleAndDefinitionAssembly() {
+			var typeSpec = new TypeSpecUser(new ClassSig(nestedRef));
+			var exportedType = new ExportedTypeUser(module, 0, "Ns", "Exported", TypeAttributes.Public, new AssemblyRefUser(library.Assembly!));
+
+			Assert.Same(module, FullNameFactory.OwnerModule(nestedRef));
+			Assert.Same(library, FullNameFactory.OwnerModule(nested));
+			Assert.Same(module, FullNameFactory.OwnerModule(typeSpec));
+			Assert.Same(module, FullNameFactory.OwnerModule(new ClassSig(nestedRef)));
+			Assert.Same(module, FullNameFactory.OwnerModule(exportedType));
+			Assert.Null(FullNameFactory.OwnerModule((TypeRef?)null));
+			Assert.Null(FullNameFactory.OwnerModule((ExportedType?)null));
+			Assert.Null(FullNameFactory.OwnerModule((TypeSig?)null));
+			Assert.Equal("Library", FullNameFactory.DefinitionAssembly(typeSpec)!.Name);
+			Assert.Equal("Library", FullNameFactory.DefinitionAssembly(new ClassSig(typeSpec))!.Name);
+			Assert.Same(nestedRef, FullNameFactory.ScopeType(new ClassSig(typeSpec)));
+			Assert.Equal(LibraryName, FullNameFactory.Scope(new ClassSig(typeSpec))!.ScopeName);
+		}
+
+		// An event's type can have generic arguments of the declaring type
+		[Fact]
+		public void EventNameWithGenericArguments() {
+			var handler = new TypeSpecUser(new GenericVar(0));
+
+			Assert.Equal("System.Int32 Ns.Type::Changed", FullNameFactory.EventFullName("Ns.Type", "Changed", handler, new TypeSig[] { CorLib.Int32 }));
+			Assert.Equal("!0 Ns.Type::Changed", FullNameFactory.EventFullName("Ns.Type", "Changed", handler));
+		}
+
+		// A type signature with the generic arguments of a type and of a method
+		[Fact]
+		public void TypeSignatureWithGenericArguments() {
+			var sig = new GenericInstSig(new ClassSig(nestedRef), new GenericVar(0), new GenericMVar(0));
+
+			Assert.Equal("Ns.Outer`1/Nested<System.Int32,System.String>", FullNameFactory.FullName(sig, false, null, new TypeSig[] { CorLib.Int32 }, new TypeSig[] { CorLib.String }));
+			Assert.Equal("Ns.Outer`1/Nested<System.Int32,!!0>", FullNameFactory.FullName(sig, false, null, new TypeSig[] { CorLib.Int32 }, null));
+			Assert.Equal("Ns.Outer`1/Nested<!0,System.String>", FullNameFactory.FullName(sig, false, null, null, new TypeSig[] { CorLib.String }));
+		}
+
+		// A ']' in an assembly name is escaped in an assembly qualified name inside a generic argument
+		[Fact]
+		public void ClosingBracketInAnAssemblyNameIsEscaped() {
+			var other = new TypeRefUser(module, "Ns", "Other", new AssemblyRefUser("Odd]Name", new Version(1, 0, 0, 0)));
+			var sig = new GenericInstSig(new ClassSig(nestedRef), new ClassSig(other));
+
+			var name = FullNameFactory.AssemblyQualifiedName(sig);
+
+			Assert.Contains("[Ns.Other, Odd\\]Name, Version=1.0.0.0", name);
+		}
+
+		// A signature without a type, a TypeSpec that's null and an exported type that's null have no scope,
+		// scope type, assembly or module
+		[Fact]
+		public void MissingTypesHaveNoScopeOrAssembly() {
+			var withNull = new ClassSig(null);
+
+			Assert.Null(FullNameFactory.Scope(withNull));
+			Assert.Null(FullNameFactory.ScopeType(withNull));
+			Assert.Null(FullNameFactory.DefinitionAssembly(withNull));
+			Assert.Null(FullNameFactory.OwnerModule(withNull));
+			Assert.Null(FullNameFactory.Scope((TypeSpec?)null));
+			Assert.Null(FullNameFactory.ScopeType((TypeSpec?)null));
+			Assert.Null(FullNameFactory.DefinitionAssembly((TypeSpec?)null));
+			Assert.Null(FullNameFactory.OwnerModule((TypeSpec?)null));
+			Assert.Null(FullNameFactory.Scope((ExportedType?)null));
+			Assert.Null(FullNameFactory.DefinitionAssembly((ExportedType?)null));
+			Assert.Null(FullNameFactory.Scope((TypeSig?)null));
+		}
+
+		// The scope of a TypeRef is a ModuleRef (another module of the assembly) or the module itself
+		[Fact]
+		public void ScopeOfATypeRefInAModule() {
+			var moduleRef = new ModuleRefUser(module, "Other.netmodule");
+
+			Assert.Same(moduleRef, FullNameFactory.Scope(new TypeRefUser(module, "Ns", "InOther", moduleRef)));
+			Assert.Same(module, FullNameFactory.Scope(new TypeRefUser(module, "Ns", "InModule", module)));
+			Assert.Same(module.Assembly, FullNameFactory.DefinitionAssembly(new TypeRefUser(module, "Ns", "InModule", module)));
+		}
+
+		// The name of a type with an optional modifier: the modifier is written with its name only
+		[Fact]
+		public void NameOfATypeWithAnOptionalModifier() {
+			var isConst = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsConst", CorLib.AssemblyRef);
+			var modified = new CModOptSig(isConst, CorLib.Int32);
+
+			Assert.Equal("Int32 modopt(IsConst)", FullNameFactory.Name(modified, false));
+			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", FullNameFactory.FullName(modified, false));
+			Assert.Equal("Int32", FullNameFactory.Name(modified, true));
+		}
+
+		// A method signature can say that the method has any number of generic parameters. At most 200 of them
+		// are written.
+		[Fact]
+		public void AtMost200GenericParametersOfAMethodAreWritten() {
+			var signature = MethodSig.CreateStaticGeneric(100000, CorLib.Void);
+
+			var name = FullNameFactory.MethodFullName("Ns.Type", "Method", signature);
+
+			Assert.StartsWith("System.Void Ns.Type::Method<!!0,!!1,", name);
+			Assert.EndsWith(",!!198,!!199>()", name);
+		}
+
+		// Says that every type needs the assembly name, and remembers the types it was asked about
+		sealed class RecordingHelper : IFullNameFactoryHelper {
+			public readonly List<IType?> Types = new List<IType?>();
+			public bool MustUseAssemblyName(IType? type) {
+				Types.Add(type);
+				return true;
+			}
+		}
+
+		// The helper is asked about the type definition or reference of a signature, also if it's in a TypeSpec
+		[Fact]
+		public void HelperIsAskedAboutTheTypeInsideATypeSpec() {
+			var helper = new RecordingHelper();
+			var typeRef = new TypeRefUser(module, "Ns", "Element", new AssemblyRefUser(library.Assembly!));
+			var sig = new ClassSig(new TypeSpecUser(new SZArraySig(new ClassSig(typeRef))));
+
+			Assert.Equal("Ns.Element[], " + LibraryName, FullNameFactory.AssemblyQualifiedName(sig, helper));
+			Assert.Contains(typeRef, helper.Types);
 		}
 	}
 }

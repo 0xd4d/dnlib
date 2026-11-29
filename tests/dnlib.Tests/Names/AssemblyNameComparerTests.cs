@@ -192,6 +192,7 @@ namespace dnlib.Tests.Names {
 
 			Assert.True(comparer.Equals(noVersion, noVersionInMetadata));
 			Assert.Equal(0, comparer.CompareTo(noVersion, noVersionInMetadata));
+			Assert.Equal(0, comparer.CompareTo(noVersionInMetadata, noVersion));
 			Assert.Equal(comparer.GetHashCode(noVersion), comparer.GetHashCode(noVersionInMetadata));
 			Assert.False(comparer.Equals(noVersion, Create(version: "0.0.0.0")));
 			// It's a reference to any version: the highest one is the closest

@@ -102,5 +102,44 @@ public class D {
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
 		}
+
+		// The body of a row can also be a MemberRef: of the class itself (a TypeRef to it), of an instance of
+		// the generic class, or a vararg MemberRef whose class is the method. It's the method of the class.
+		[Theory]
+		[InlineData("TypeRef")]
+		[InlineData("TypeSpec")]
+		[InlineData("MethodDef")]
+		public void BodyThatIsAMemberRefIsAMethodOfTheClass(string parent) {
+			var module = new ModuleDefUser("Test.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Test").Modules.Add(module);
+			var iface = new TypeDefUser("Ns", "I") { Attributes = TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract };
+			var declaration = new MethodDefUser("A", MethodSig.CreateInstance(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract | MethodAttributes.NewSlot | MethodAttributes.HideBySig);
+			iface.Methods.Add(declaration);
+			module.Types.Add(iface);
+			var type = new TypeDefUser("Ns", "C", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			type.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			type.Interfaces.Add(new InterfaceImplUser(iface));
+			var body = new MethodDefUser("I.A", MethodSig.CreateInstance(module.CorLibTypes.Void), MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.NewSlot | MethodAttributes.HideBySig);
+			body.Body = new dnlib.DotNet.Emit.CilBody();
+			body.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			type.Methods.Add(body);
+			module.Types.Add(type);
+			IMemberRefParent memberRefParent = parent switch {
+				"TypeRef" => new TypeRefUser(module, "Ns", "C`1", module),
+				"TypeSpec" => new TypeSpecUser(new GenericInstSig(new ClassSig(type), new GenericVar(0, type))),
+				_ => body,
+			};
+			type.Name = "C`1";
+			body.Overrides.Add(new MethodOverride(new MemberRefUser(module, body.Name, MethodSig.CreateInstance(module.CorLibTypes.Void), memberRefParent), declaration));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+
+			using (var read = ModuleDefMD.Load(stream.ToArray())) {
+				var readBody = read.Find("Ns.C`1", false)!.FindMethod("I.A")!;
+				var methodOverride = Assert.Single(readBody.Overrides);
+				Assert.IsType<MemberRefMD>(methodOverride.MethodBody);
+				Assert.Equal("I::A", Name(methodOverride.MethodDeclaration));
+			}
+		}
 	}
 }

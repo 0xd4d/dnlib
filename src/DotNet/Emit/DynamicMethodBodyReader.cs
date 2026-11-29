@@ -75,6 +75,7 @@ namespace dnlib.DotNet.Emit {
 		static readonly ReflectionFieldInfo ehEndFinallyFieldInfo = new ReflectionFieldInfo("m_endFinally");
 		static readonly ReflectionFieldInfo vamMethodFieldInfo = new ReflectionFieldInfo("m_method");
 		static readonly ReflectionFieldInfo vamDynamicMethodFieldInfo = new ReflectionFieldInfo("m_dynamicMethod");
+		static readonly ReflectionFieldInfo vamSignatureFieldInfo = new ReflectionFieldInfo("m_signature");
 		static readonly ReflectionFieldInfo dmDynamicILInfoFieldInfo = new ReflectionFieldInfo("m_DynamicILInfo", "_dynamicILInfo");
 		static readonly ReflectionFieldInfo dynILInfoMaxStackFieldInfo = new ReflectionFieldInfo("m_maxStackSize");
 
@@ -516,7 +517,7 @@ namespace dnlib.DotNet.Emit {
 			if (obj.GetType().ToString() == "System.Reflection.Emit.VarArgMethod") {
 				var method = GetVarArgMethod(obj);
 				if (!(method is DynamicMethod))
-					return importer.ImportAsOperandOrNull(method);
+					return CreateVarArgCallReference(importer.ImportAsOperandOrNull(method), obj);
 				obj = method;
 			}
 
@@ -524,6 +525,21 @@ namespace dnlib.DotNet.Emit {
 				throw new Exception("DynamicMethod calls another DynamicMethod");
 
 			return null;
+		}
+
+		// A call of a vararg method references the method with the signature of the call: it has the types of the
+		// extra arguments after the sentinel. The CLR gets that signature from the VarArgMethod's SignatureHelper.
+		IMethod? CreateVarArgCallReference(IMethod? method, object varArgMethod) {
+			if (method is null || !vamSignatureFieldInfo.Exists(varArgMethod))
+				return method;
+			if (vamSignatureFieldInfo.Read(varArgMethod) is not SignatureHelper sigHelper)
+				return method;
+			if (SignatureReader.ReadSig(this, module.CorLibTypes, sigHelper.GetSignature(), gpContext) is not MethodSig callSig)
+				return method;
+			var parent = method is MemberRef mr ? mr.Class : method as MethodDef;
+			if (parent is null)
+				return method;
+			return module.UpdateRowId(new MemberRefUser(module, method.Name, callSig, parent));
 		}
 
 		SR.MethodInfo? GetVarArgMethod(object obj) {

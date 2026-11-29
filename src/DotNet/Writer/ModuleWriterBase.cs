@@ -1183,12 +1183,16 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		SymbolWriter? GetWindowsPdbSymbolWriter(PdbWriterOptions options, out string? pdbFilename) {
+			// The COM symbol writer only exists on Windows
 #if NETSTANDARD || NETCOREAPP
-			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+			bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+#else
+			bool isWindows = Path.DirectorySeparatorChar == '\\';
+#endif
+			if (!isWindows) {
 				pdbFilename = null;
 				return null;
 			}
-#endif
 			if (TheOptions.PdbStream is not null) {
 				return Pdb.Dss.SymbolReaderWriterFactory.Create(options, TheOptions.PdbStream,
 							pdbFilename = TheOptions.PdbFileName ??

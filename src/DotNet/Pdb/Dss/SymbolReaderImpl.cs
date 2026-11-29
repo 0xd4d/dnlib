@@ -8,6 +8,7 @@ using System.Runtime.Versioning;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb.Symbols;
 using dnlib.DotNet.Pdb.WindowsPdb;
+using dnlib.IO;
 
 namespace dnlib.DotNet.Pdb.Dss {
 #if NETCOREAPP
@@ -159,7 +160,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			objsToKeepAlive = null!;
 		}
 
-		public bool MatchesModule(Guid pdbId, uint stamp, uint age) {
+		public bool MatchesModule(Guid pdbId, uint stamp, uint age, DataReader pdbData) {
 			if (reader is ISymUnmanagedReader4 reader4) {
 				int hr = reader4.MatchesModule(pdbId, stamp, age, out bool result);
 				if (hr < 0)
@@ -167,7 +168,11 @@ namespace dnlib.DotNet.Pdb.Dss {
 				return result;
 			}
 
-			// There seems to be no other method that can verify that we opened the correct PDB, so return true
+			// diasymreader.dll of .NET Framework has no ISymUnmanagedReader4 and no other method that checks the
+			// PDB, so compare the GUID and age in the PDB info stream like the managed reader. If they can't be
+			// read, the PDB is used.
+			if (PdbChecksumValidator.TryGetWindowsPdbGuidAndAge(pdbData, out var pdbGuid, out uint pdbAge))
+				return pdbGuid == pdbId && pdbAge == age;
 			return true;
 		}
 	}

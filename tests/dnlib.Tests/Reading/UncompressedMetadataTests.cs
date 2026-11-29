@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
@@ -119,6 +120,34 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(module.EntryPoint!.MethodSig);
 			// The runtime agrees
 			RunUnlessMono(image);
+		}
+
+		// A portable PDB file has metadata tables too, and its tables stream can be called #- as well. dnlib
+		// reads the same debug info (local variables, constants, scopes) from it.
+		[Fact]
+		public void PortablePdbWithUncompressedMetadataHasTheSameDebugInfo() {
+			var compiled = Pdb.DebugInfoSource.Compiled;
+			var pdb = (byte[])compiled.Pdb!.Clone();
+			// The name of the tables stream is in the first stream headers at the start of the file
+			int nameOffset = IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 });
+			Assert.InRange(nameOffset, 0, 0x100);
+			pdb[nameOffset + 1] = (byte)'-';
+
+			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!))
+			using (var module = RoundTrip.LoadWithPdb(compiled.Image, pdb)) {
+				var scope = Pdb.DebugInfoSource.GetRootScope(module, "Constants");
+				Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));
+				Assert.Equal("twice", Pdb.DebugInfoSource.GetLocal(module, "Sum", "twice").Name);
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { Pdb = true });
+			}
+		}
+
+		static int IndexOf(byte[] data, byte[] value) {
+			for (int i = 0; i + value.Length <= data.Length; i++) {
+				if (data.AsSpan(i, value.Length).SequenceEqual(value))
+					return i;
+			}
+			return -1;
 		}
 	}
 }

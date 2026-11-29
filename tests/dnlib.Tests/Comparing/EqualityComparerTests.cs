@@ -211,5 +211,28 @@ public class Twin {
 				Assert.False(new SigComparer(SigComparerOptions.RawSignatureCompare).Equals(new FieldSig(new ClassSig(members)), new FieldSig(new ClassSig(otherMembers))));
 			}
 		}
+
+		// RawSignatureCompare also compares the generic type of a generic instance and the type of a modifier by
+		// their tokens. The generic arguments are compared like any other type in the signature.
+		[Fact]
+		public void RawSignatureCompareComparesTheTokensOfGenericTypesAndModifiers() {
+			var raw = new SigComparer(SigComparerOptions.RawSignatureCompare);
+			var normal = new SigComparer();
+			var reference = CreateTypeRef("Members");
+			TypeSig Instance(ITypeDefOrRef type, ITypeDefOrRef argument) => new GenericInstSig(new ClassSig(type), new ClassSig(argument));
+			TypeSig Modified(ITypeDefOrRef modifier) => new CModReqdSig(modifier, Types.Int32);
+
+			Assert.True(raw.Equals(Instance(members, twin), Instance(members, twin)));
+			Assert.False(raw.Equals(Instance(members, twin), Instance(twin, twin)));
+			Assert.False(raw.Equals(Instance(members, twin), Instance(members, members)));
+			Assert.False(raw.Equals(Instance(members, twin), Instance(reference, twin)));
+			Assert.True(normal.Equals(Instance(members, twin), Instance(reference, twin)));
+
+			Assert.True(raw.Equals(Modified(members), Modified(members)));
+			Assert.False(raw.Equals(Modified(members), Modified(twin)));
+			Assert.False(raw.Equals(Modified(members), Modified(reference)));
+			Assert.True(normal.Equals(Modified(members), Modified(reference)));
+			Assert.False(raw.Equals(Modified(members), new CModReqdSig(members, Types.Int64)));
+		}
 	}
 }

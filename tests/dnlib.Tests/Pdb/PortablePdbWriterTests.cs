@@ -234,6 +234,15 @@ namespace dnlib.Tests.Pdb {
 			Assert.True(Contains(writtenPdb, expectedBytes));
 		}
 
+		// The other chars of a name with half a surrogate pair are UTF-8: 2 or 3 bytes, and 4 for a surrogate pair
+		[Fact]
+		public void NameWithHalfASurrogatePairIsUtf8() {
+			var writtenPdb = WriteWithChangedDocument(document => document.Url = "\u00e9\u4e2d\U0001F600\uD800.cs");
+
+			var expectedBytes = new byte[] { 0xC3, 0xA9, 0xE4, 0xB8, 0xAD, 0xF0, 0x9F, 0x98, 0x80, 0xED, 0xA0, 0x80, (byte)'.', (byte)'c', (byte)'s' };
+			Assert.True(Contains(writtenPdb, expectedBytes));
+		}
+
 		static bool Contains(byte[] data, byte[] part) {
 			for (int i = 0; i + part.Length <= data.Length; i++) {
 				if (data.Skip(i).Take(part.Length).SequenceEqual(part))
@@ -480,6 +489,21 @@ public enum CharEnum : ushort { }
 			case "null instead of a custom debug info":
 				method.CustomDebugInfos.Add(null!);
 				break;
+			case "sequence point without a document":
+				DebugInfoSource.GetMethod(module, "NoLocals").Body!.Instructions.First(a => a.SequencePoint is not null).SequencePoint!.Document = null!;
+				break;
+			case "null instead of a local":
+				root.Variables.Add(null!);
+				break;
+			case "null instead of a constant":
+				root.Constants.Add(null!);
+				break;
+			case "hoisted local scope with an instruction that isn't in the method": {
+				var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+				info.Scopes.Add(new StateMachineHoistedLocalScope(dnlib.DotNet.Emit.OpCodes.Nop.ToInstruction(), instructions[1]));
+				method.CustomDebugInfos.Add(info);
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -492,6 +516,10 @@ public enum CharEnum : ushort { }
 		[InlineData("iterator method without the method it was created for", "KickoffMethod is null")]
 		[InlineData("custom debug info of an unknown kind", "Unknown custom debug info")]
 		[InlineData("null instead of a custom debug info", "Custom debug info is null")]
+		[InlineData("sequence point without a document", "PDB document is null")]
+		[InlineData("null instead of a local", "PDB local is null")]
+		[InlineData("null instead of a constant", "PDB constant is null")]
+		[InlineData("hoisted local scope with an instruction that isn't in the method", "Couldn't find an instruction")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakePdbInfoInvalid(module, what)));
 			Assert.Contains(expectedError, exception.Message);
@@ -587,6 +615,38 @@ public enum CharEnum : ushort { }
 			}
 		}
 
+		// A root scope without anything in it (no locals, constants, namespaces, import scope, scopes, custom debug
+		// infos, and it starts at the first instruction and has no end) isn't written. A root scope with only one
+		// of these is written. A root scope whose scopes are all null is an error.
+		[Theory]
+		[InlineData("nothing", 0, null)]
+		[InlineData("a namespace", 1, null)]
+		[InlineData("a custom debug info", 1, null)]
+		[InlineData("an end", 1, null)]
+		[InlineData("a null scope", 0, "PDB scope is null")]
+		public void EmptyRootScopeIsNotWritten(string what, int expectedScopes, string? expectedError) {
+			void Change(ModuleDefMD module) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				var root = new PdbScope { Start = body.Instructions[0] };
+				switch (what) {
+				case "nothing": break;
+				case "a namespace": root.Namespaces.Add("System"); break;
+				case "a custom debug info": root.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(new Guid("8C5A1B7E-4F0C-4C8B-9F57-6C1E0B2D3A49"), new byte[] { 1 })); break;
+				case "an end": root.End = body.Instructions[body.Instructions.Count - 1]; break;
+				case "a null scope": root.Scopes.Add(null!); break;
+				default: throw new ArgumentException(what);
+				}
+				body.PdbMethod!.Scope = root;
+			}
+
+			if (expectedError is not null) {
+				var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+				Assert.Contains(expectedError, exception.Message);
+			}
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			Assert.Equal(expectedScopes, GetScopeRangesOfSum(written.Pdb!).Length);
+		}
+
 		// Two scopes of a method are either one inside the other or they have no instruction in common. A scope
 		// that starts in another scope and ends after it is an error. If the error is ignored, it's written
 		// with the end of that other scope.
@@ -653,6 +713,50 @@ public enum CharEnum : ushort { }
 				var local = DebugInfoSource.GetRootScope(module, "Sum").Variables.Single();
 				Assert.Equal(attributes, local.Attributes);
 				Assert.True(local.IsDebuggerHidden);
+			}
+		}
+
+		// IsDebuggerHidden is the DebuggerHidden bit of the attributes, the other bits don't change
+		[Fact]
+		public void DebuggerHiddenSetsOnlyItsBit() {
+			var written = ChangeAndWrite(module => {
+				var local = DebugInfoSource.GetRootScope(module, "Sum").Variables.Single();
+				local.Attributes = (PdbLocalAttributes)0x8000;
+				local.IsDebuggerHidden = true;
+				Assert.Equal((PdbLocalAttributes)0x8001, local.Attributes);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var local = DebugInfoSource.GetRootScope(module, "Sum").Variables.Single();
+				Assert.True(local.IsDebuggerHidden);
+				local.IsDebuggerHidden = false;
+				Assert.Equal((PdbLocalAttributes)0x8000, local.Attributes);
+			}
+		}
+
+		// A PDB local must be a local of the method body: one without a local, or with a local that was removed
+		// from the body, is an error. If the logger ignores it, the other locals are written.
+		[Theory]
+		[InlineData(false, "has no local (PdbLocal.Local is null)")]
+		[InlineData(true, "isn't a local of the method body")]
+		public void PdbLocalThatIsNotALocalOfTheBodyIsAnError(bool removed, string expectedMessage) {
+			void Change(ModuleDefMD module) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var local = root.Variables.Single();
+				if (removed)
+					DebugInfoSource.GetMethod(module, "Sum").Body!.Variables.Remove(local.Local);
+				else
+					local.Local = null!;
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			Assert.Contains(expectedMessage, exception.Message);
+			Assert.Contains("'sum'", exception.Message);
+
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				Assert.Empty(DebugInfoSource.GetRootScope(module, "Sum").Variables);
+				Assert.Contains(DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Variables), a => a.Name == "twice");
 			}
 		}
 
@@ -726,6 +830,26 @@ public enum CharEnum : ushort { }
 			Assert.Equal(expected.Pdb, stream.GetWrittenData());
 		}
 
+		// A deterministic PDB is written to memory first if the stream can't be read (its ID is a hash of the PDB),
+		// and copied to the stream. A file that had more data is made shorter.
+		[Fact]
+		public void DeterministicPdbIsWrittenToAStreamThatCanNotBeRead() {
+			var expected = ChangeAndWrite(module => { }, options => options.PdbOptions |= PdbWriterOptions.Deterministic);
+			using (var directory = new TempDirectory()) {
+				var path = directory.GetPath("written.pdb");
+				File.WriteAllBytes(path, new byte[expected.Pdb!.Length + 1000]);
+				using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write)) {
+					Assert.False(stream.CanRead);
+					ChangeAndWrite(module => { }, options => {
+						options.PdbOptions |= PdbWriterOptions.Deterministic;
+						options.PdbStream = stream;
+					});
+				}
+
+				Assert.Equal(expected.Pdb, File.ReadAllBytes(path));
+			}
+		}
+
 		// The PDB's ID is in the PE file, and a checksum of the PDB too if the original file had one. dnlib
 		// checks both when it reads the files.
 		[Fact]
@@ -756,6 +880,7 @@ public enum CharEnum : ushort { }
 		}
 
 		[Theory]
+		[InlineData(ChecksumAlgorithm.SHA1, "SHA1", 20)]
 		[InlineData(ChecksumAlgorithm.SHA256, "SHA256", 32)]
 		[InlineData(ChecksumAlgorithm.SHA384, "SHA384", 48)]
 		[InlineData(ChecksumAlgorithm.SHA512, "SHA512", 64)]
@@ -776,6 +901,36 @@ public enum CharEnum : ushort { }
 			var options = new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = PdbReaderOptions.ValidatePdbChecksum, TryToLoadPdbFromDisk = false };
 			using (var module = ModuleDefMD.Load(written.Image, options))
 				Assert.NotNull(module.PdbState);
+		}
+
+		// The writer options of a module that was read from a file use the checksum algorithm of the file's PDB
+		// checksum entry. With an algorithm that dnlib doesn't know, SHA256 is used.
+		[Fact]
+		public void WriterOptionsUseTheChecksumAlgorithmOfTheFile() {
+			var written = ChangeAndWrite(module => { }, options => {
+				options.PdbOptions |= PdbWriterOptions.PdbChecksum;
+				options.PdbChecksumAlgorithm = ChecksumAlgorithm.SHA1;
+			});
+			using (var module = ModuleDefMD.Load(written.Image))
+				Assert.Equal(ChecksumAlgorithm.SHA1, new ModuleWriterOptions(module).PdbChecksumAlgorithm);
+
+			var image = (byte[])written.Image.Clone();
+			using (var peImage = new dnlib.PE.PEImage(written.Image)) {
+				var entry = Assert.Single(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.PdbChecksum);
+				// "SHA1" becomes "XHA1"
+				image[(int)peImage.ToFileOffset(entry.AddressOfRawData)] = (byte)'X';
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(ChecksumAlgorithm.SHA256, new ModuleWriterOptions(module).PdbChecksumAlgorithm);
+		}
+
+		// A checksum algorithm that isn't one of the enum's values can't be used
+		[Fact]
+		public void UnknownPdbChecksumAlgorithmIsRejected() {
+			Assert.Throws<ArgumentOutOfRangeException>(() => ChangeAndWrite(module => { }, options => {
+				options.PdbOptions |= PdbWriterOptions.PdbChecksum;
+				options.PdbChecksumAlgorithm = (ChecksumAlgorithm)0x1234;
+			}));
 		}
 
 		// The checksum is only checked if the reader is asked to

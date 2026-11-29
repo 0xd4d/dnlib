@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using Xunit;
 
@@ -39,6 +40,13 @@ namespace dnlib.Tests.Writer {
 				field.Attributes |= FieldAttributes.HasFieldRVA;
 				break;
 			}
+			case "initial value of a field without a signature": {
+				var field = created.AddField("Field", Types.Int32);
+				field.InitialValue = new byte[] { 1, 2, 3, 4 };
+				field.Attributes |= FieldAttributes.HasFieldRVA;
+				field.Signature = null;
+				break;
+			}
 			case "exported types that are nested in each other": {
 				var first = new ExportedTypeUser(module, 0, "Ns", "First", TypeAttributes.NestedPublic, null);
 				var second = new ExportedTypeUser(module, 0, "Ns", "Second", TypeAttributes.NestedPublic, first);
@@ -48,6 +56,12 @@ namespace dnlib.Tests.Writer {
 			}
 			case "instruction with an operand that has no token":
 				created.AddMethod("Method", new Instruction(OpCodes.Ldtoken, new object()), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+				break;
+			case "instruction with a token of a row that isn't a type or a member":
+				created.AddMethod("Method", new Instruction(OpCodes.Ldtoken, new InterfaceImplUser(Types.Object.TypeDefOrRef)), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+				break;
+			case "constant without a value":
+				created.AddField("Field", Types.Int32).Constant = new ConstantUser(null, ElementType.I4);
 				break;
 			case "method body of an unknown kind":
 				created.AddMethod("Method").MethodBody = new UnknownMethodBody();
@@ -95,6 +109,27 @@ namespace dnlib.Tests.Writer {
 				created.AddField("Field", new ClassSig(first));
 				break;
 			}
+			case "two type references that are nested in each other": {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				created.AddField("Field", new ClassSig(first));
+				break;
+			}
+			case "type reference nested in a short loop of type references": {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				created.AddField("Field", new ClassSig(new TypeRefUser(module, "Ns", "Nested", first)));
+				break;
+			}
+			case "type reference nested in a long loop of type references": {
+				var first = new TypeRefUser(module, "Ns", "Loop0");
+				TypeRef last = first;
+				for (int i = 1; i < 20; i++)
+					last = new TypeRefUser(module, "Ns", "Loop" + i, last);
+				first.ResolutionScope = last;
+				created.AddField("Field", new ClassSig(new TypeRefUser(module, "Ns", "Nested", first)));
+				break;
+			}
 			case "type reference that is nested in itself": {
 				var typeRef = new TypeRefUser(module, "Ns", "Nested");
 				typeRef.ResolutionScope = typeRef;
@@ -110,8 +145,11 @@ namespace dnlib.Tests.Writer {
 		[InlineData("constant whose value is not of its type", "Constant value's type is the wrong type")]
 		[InlineData("constant of a type that can't be a constant", "Invalid constant type")]
 		[InlineData("initial value with another size than the field", "initial value size != size of field type")]
+		[InlineData("initial value of a field without a signature", "CallingConventionSig is null")]
 		[InlineData("exported types that are nested in each other", "infinite Implementation loop")]
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]
+		[InlineData("instruction with a token of a row that isn't a type or a member", "Invalid IMDTokenProvider")]
+		[InlineData("constant without a value", "Constant is null")]
 		[InlineData("method body of an unknown kind", "Unsupported method body")]
 		[InlineData("method without a signature", "CallingConventionSig is null")]
 		[InlineData("method with 65536 locals", "Too many locals")]
@@ -123,6 +161,9 @@ namespace dnlib.Tests.Writer {
 		[InlineData("property whose getter is in no type", "is not defined in this module")]
 		[InlineData("type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference that is nested in itself", "infinite ResolutionScope loop")]
+		[InlineData("two type references that are nested in each other", "infinite ResolutionScope loop")]
+		[InlineData("type reference nested in a short loop of type references", "infinite ResolutionScope loop")]
+		[InlineData("type reference nested in a long loop of type references", "infinite ResolutionScope loop")]
 		public void ModuleThatCanNotBeWrittenAsItIsIsAnError(string what, string expectedError) {
 			MakeInvalid(what);
 
@@ -172,6 +213,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("instruction", null)]
 		[InlineData("security declaration", null)]
 		[InlineData("interface", null)]
+		[InlineData("vtable", "VTable is null")]
 		[InlineData("other method of a property", null)]
 		public void NullInAListIsAnErrorOrIsLeftOut(string what, string? expectedError) {
 			var module = created.Module;
@@ -189,6 +231,10 @@ namespace dnlib.Tests.Writer {
 			case "instruction": method.Body!.Instructions.Insert(0, null!); break;
 			case "security declaration": created.Type.DeclSecurities.Add(null!); break;
 			case "interface": created.Type.Interfaces.Add(null!); break;
+			case "vtable":
+				module.VTableFixups = new VTableFixups();
+				module.VTableFixups.VTables.Add(null!);
+				break;
 			case "other method of a property": {
 				var property = new PropertyDefUser("Property", PropertySig.CreateStatic(Types.Int32));
 				created.Type.Properties.Add(property);
@@ -234,6 +280,28 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The writer that keeps the tokens of a module that was read from a file finds a loop of type references too
+		[Fact]
+		public void TypeReferencesNestedInEachOtherAreAnErrorWhenTheTokensArePreserved() {
+			using (var module = ModuleDefMD.Load(created.Write())) {
+				var first = new TypeRefUser(module, "Ns", "First");
+				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+				var type = CreatedModule.GetType(module);
+				type.Fields.Add(new FieldDefUser("Field", new FieldSig(new ClassSig(first)), FieldAttributes.Public | FieldAttributes.Static));
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+				Assert.Contains("infinite ResolutionScope loop", exception.Message);
+
+				options.Logger = DummyLogger.NoThrowInstance;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				using (var written = ModuleDefMD.Load(stream.ToArray()))
+					Assert.NotNull(CreatedModule.GetType(written).FindField("Field"));
+			}
+		}
+
 		sealed class ErrorCollector : ILogger {
 			readonly System.Collections.Generic.List<string> errors;
 			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
@@ -242,6 +310,47 @@ namespace dnlib.Tests.Writer {
 					errors.Add(string.Format(format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// The token of an instruction can be the row of a signature or of the assembly. A reader only returns
+		// types and members, so the tokens are read from the method's code.
+		[Fact]
+		public void TokensOfASignatureAndOfTheAssemblyAreWritten() {
+			var signature = new StandAloneSigUser(new LocalSig(Types.Int32));
+			created.AddMethod("Method",
+				new Instruction(OpCodes.Ldtoken, signature), OpCodes.Pop.ToInstruction(),
+				new Instruction(OpCodes.Ldtoken, created.Module.Assembly!), OpCodes.Pop.ToInstruction(),
+				OpCodes.Ret.ToInstruction());
+
+			using (var module = created.WriteAndRead()) {
+				var method = CreatedModule.GetType(module).FindMethod("Method")!;
+				// A tiny header (1 byte), then ldtoken (0xD0) and its token
+				var code = module.Metadata.PEImage.CreateReader(method.RVA);
+				code.ReadByte();
+				Assert.Equal(0xD0, code.ReadByte());
+				Assert.Equal(Table.StandAloneSig, new MDToken(code.ReadUInt32()).Table);
+				code.ReadByte();
+				Assert.Equal(0xD0, code.ReadByte());
+				Assert.Equal(new MDToken(Table.Assembly, 1), new MDToken(code.ReadUInt32()));
+			}
+		}
+
+		// The same resource object twice in the list of resources has one row
+		[Fact]
+		public void AResourceThatIsTwiceInTheListHasOneRow() {
+			var embedded = new EmbeddedResource("Embedded", new byte[] { 1 });
+			var inAssembly = new AssemblyLinkedResource("InAssembly", new AssemblyRefUser("Other"), ManifestResourceAttributes.Public);
+			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, new byte[0]);
+			var inFile = new LinkedResource("InFile", file, ManifestResourceAttributes.Public);
+			// Another resource in the same file
+			var alsoInFile = new LinkedResource("AlsoInFile", file, ManifestResourceAttributes.Public);
+			foreach (var resource in new Resource[] { embedded, inAssembly, inFile, alsoInFile, embedded, inAssembly, inFile })
+				created.Module.Resources.Add(resource);
+
+			using (var module = created.WriteAndRead()) {
+				Assert.Equal(4U, module.TablesStream.ManifestResourceTable.Rows);
+				Assert.Equal(1U, module.TablesStream.FileTable.Rows);
+			}
 		}
 	}
 }

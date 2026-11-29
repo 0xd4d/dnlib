@@ -327,5 +327,54 @@ namespace dnlib.Tests.Resources {
 			// anymore, so it can be part of it.
 			Assert.Equal(new byte[] { 1, 2, 3 }, first.Take(3));
 		}
+
+		// The length of a resource's name is a 7-bit encoded number. If it's negative, the file is rejected.
+		[Fact]
+		public void NegativeNameLengthIsAnError() {
+			var file = WriteUserTypeResources(("abcd", new byte[] { 1 }));
+			// The name's length (one byte) and the name (8 bytes) are before the data offset field
+			int lengthOffset = FindDataOffsetField(file, "abcd") - 9;
+			Assert.Equal(8, file[lengthOffset]);
+			// 0x80000000
+			Array.Copy(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 }, 0, file, lengthOffset, 5);
+
+			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+			Assert.Contains("Invalid resource name length", exception.Message);
+		}
+
+		// If many resources use the same data, the reader would read more bytes than the file has. The file is
+		// rejected so a small file can't use a lot of memory.
+		[Fact]
+		public void ResourcesThatUseMoreBytesThanTheFileHasAreAnError() {
+			var data = new byte[100];
+			var file = WriteUserTypeResources(("r1", data), ("r2", data), ("r3", data), ("r4", data), ("r5", data));
+			int firstOffsetField = FindDataOffsetField(file, "r1");
+			foreach (var name in new[] { "r2", "r3", "r4", "r5" })
+				Array.Copy(file, firstOffsetField, file, FindDataOffsetField(file, name), 4);
+
+			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+			Assert.Contains("use more bytes than the file has", exception.Message);
+		}
+
+		// A DeserializingResourceReader file stores how a value was serialized. An unknown format is an error.
+		[Fact]
+		public void UnknownSerializationFormatIsAnError() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForDeserializingResourceReader(new Version(4, 0, 0, 0));
+			var data = new byte[] { 0xAB, 0xCD, 0xEF };
+			set.Add(new ResourceElement("value", factory.CreateSerialized(data, SerializationFormat.TypeConverterByteArray, factory.CreateUserResourceType(UserTypeName))));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, factory, stream, set);
+			var file = stream.ToArray();
+			// The value is the type code, the format, the length and the data
+			int dataOffset = file.Length - data.Length;
+			Assert.Equal(data, file.Skip(dataOffset));
+			Assert.Equal((byte)SerializationFormat.TypeConverterByteArray, file[dataOffset - 2]);
+			file[dataOffset - 2] = 0x7F;
+
+			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+			Assert.Contains("Invalid serialization format", exception.Message);
+		}
 	}
 }

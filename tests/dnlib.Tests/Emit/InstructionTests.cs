@@ -162,6 +162,10 @@ namespace dnlib.Tests.Emit {
 			var instantiated = new TypeSpecUser(new GenericInstSig(new ClassSig(genericType), types.Int32));
 			Assert.Equal("Ns.Generic`1<System.Int32>", OpCodes.Ldarg_0.ToInstruction().GetArgumentType(instanceSig, instantiated)!.FullName);
 
+			// 'this' of a type in another assembly that can't be resolved is a class of that type
+			var typeRef = new TypeRefUser(module, "Other", "Type", new AssemblyRefUser("Other"));
+			Assert.Equal("Other.Type", OpCodes.Ldarg_0.ToInstruction().GetArgumentType(instanceSig, typeRef)!.FullName);
+
 			// Nothing is known without a signature, and 'this' has no type without a declaring type
 			Assert.Null(OpCodes.Ldarg_0.ToInstruction().GetArgumentType(null, classType));
 			Assert.Null(OpCodes.Ldarg_0.ToInstruction().GetArgumentType(instanceSig, null));
@@ -173,6 +177,13 @@ namespace dnlib.Tests.Emit {
 		[Theory]
 		[InlineData(-1, Code.Ldc_I4_M1)]
 		[InlineData(0, Code.Ldc_I4_0)]
+		[InlineData(1, Code.Ldc_I4_1)]
+		[InlineData(2, Code.Ldc_I4_2)]
+		[InlineData(3, Code.Ldc_I4_3)]
+		[InlineData(4, Code.Ldc_I4_4)]
+		[InlineData(5, Code.Ldc_I4_5)]
+		[InlineData(6, Code.Ldc_I4_6)]
+		[InlineData(7, Code.Ldc_I4_7)]
 		[InlineData(8, Code.Ldc_I4_8)]
 		[InlineData(9, Code.Ldc_I4_S)]
 		[InlineData(-2, Code.Ldc_I4_S)]
@@ -204,6 +215,9 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal((0, 1), GetStackUsage(OpCodes.Pop.ToInstruction()));
 			Assert.Equal((0, 3), GetStackUsage(OpCodes.Stelem_I4.ToInstruction()));
 			Assert.Equal((0, 2), GetStackUsage(OpCodes.Beq.ToInstruction(OpCodes.Nop.ToInstruction())));
+			// A push or pop value that isn't a push or pop (an opcode that someone created) is 0
+			var odd = new OpCode("odd", 0xF1, 0x02, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Pop1, StackBehaviour.Push1);
+			Assert.Equal((0, 0), GetStackUsage(new Instruction(odd)));
 		}
 
 		[Fact]
@@ -241,6 +255,8 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal((0, 3), GetStackUsage(OpCodes.Calli.ToInstruction(staticVoid.MethodSig!)));
 			// No signature: nothing is known
 			Assert.Equal((0, 0), GetStackUsage(new Instruction(OpCodes.Call, null)));
+			// jmp uses the arguments of the current method, the stack must be empty
+			Assert.Equal((0, 0), GetStackUsage(OpCodes.Jmp.ToInstruction(staticVoid)));
 		}
 
 		[Fact]
@@ -316,6 +332,7 @@ namespace dnlib.Tests.Emit {
 			Assert.True(OpCodes.Ldarg_S.ToInstruction(parameters[1]).IsLdarg());
 			Assert.True(OpCodes.Starg_S.ToInstruction(parameters[1]).IsStarg());
 			Assert.False(OpCodes.Ldarga.ToInstruction(parameters[1]).IsLdarg());
+			Assert.False(OpCodes.Ldarg_0.ToInstruction().IsStarg());
 
 			// The type of the argument: 'this' is the declaring type, the others are in the signature
 			Assert.Equal("System.String", OpCodes.Ldarg_2.ToInstruction().GetArgumentType(method.MethodSig, type)!.FullName);
@@ -407,6 +424,25 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(original.OpCode, clone.OpCode);
 			Assert.Same(original.Operand, clone.Operand);
 			Assert.Equal(12U, clone.Offset);
+		}
+
+		// An instruction that doesn't load an Int32 constant has no Int32 value
+		[Fact]
+		public void OnlyLdcI4InstructionsHaveAnInt32Value() =>
+			Assert.Throws<System.InvalidOperationException>(() => OpCodes.Ldc_I8.ToInstruction(1L).GetLdcI4Value());
+
+		// The ToInstruction() overloads of an opcode create an instruction with that operand
+		[Fact]
+		public void ToInstructionCreatesAnInstructionWithTheOperand() {
+			Assert.Equal((byte)5, OpCodes.Unaligned.ToInstruction((byte)5).Operand);
+			Assert.Equal((sbyte)-5, OpCodes.Ldc_I4_S.ToInstruction((sbyte)-5).Operand);
+			Assert.Equal(1.5f, OpCodes.Ldc_R4.ToInstruction(1.5f).Operand);
+			Assert.Equal(2.5, OpCodes.Ldc_R8.ToInstruction(2.5).Operand);
+			ITokenOperand token = CorLibTypes.Int32.TypeDefOrRef!;
+			var ldtoken = OpCodes.Ldtoken.ToInstruction(token);
+			Assert.Same(OpCodes.Ldtoken, ldtoken.OpCode);
+			Assert.Same(token, ldtoken.Operand);
+			Assert.Equal("ldc.i4.s", OpCodes.Ldc_I4_S.ToString());
 		}
 	}
 }

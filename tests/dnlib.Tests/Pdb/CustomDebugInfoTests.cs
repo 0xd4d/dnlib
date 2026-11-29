@@ -142,6 +142,98 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Many steps with breakpoints in the same other method: the writer finds the offsets of that method's
+		// instructions once and then uses them for all steps
+		[Fact]
+		public void ManyAsyncStepsWithBreakpointsInOneOtherMethod() {
+			var written = ChangeAndWrite(module => {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var info = new PdbAsyncMethodCustomDebugInfo(method);
+				for (int i = 0; i < 4; i++)
+					info.StepInfos.Add(new PdbAsyncStepInfo(method.Body!.Instructions[i], other, other.Body!.Instructions[i % other.Body.Instructions.Count]));
+				method.CustomDebugInfos.Add(info);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var steps = Single<PdbAsyncMethodCustomDebugInfo>(method.CustomDebugInfos).StepInfos;
+				Assert.Equal(4, steps.Count);
+				for (int i = 0; i < 4; i++) {
+					Assert.Same(method.Body!.Instructions[i], steps[i].YieldInstruction);
+					Assert.Same(other, steps[i].BreakpointMethod);
+					Assert.Same(other.Body!.Instructions[i % other.Body.Instructions.Count], steps[i].BreakpointInstruction);
+				}
+			}
+		}
+
+		// The infos that the API creates without data: empty lists, empty strings
+		[Fact]
+		public void NewInfosHaveNoData() {
+			Assert.Empty(new PdbTupleElementNamesCustomDebugInfo(5).Names);
+			Assert.Empty(new PdbTupleElementNames(3).TupleElementNames);
+			var portableNames = new PortablePdbTupleElementNamesCustomDebugInfo(2);
+			Assert.Empty(portableNames.Names);
+			Assert.Equal(PdbCustomDebugInfoKind.TupleElementNames_PortablePdb, portableNames.Kind);
+
+			var reference = new PdbCompilationMetadataReference();
+			Assert.Equal(string.Empty, reference.Name);
+			Assert.Equal(string.Empty, reference.Aliases);
+			Assert.Equal(0U, reference.Timestamp);
+
+			var sourceServer = new PdbSourceServerCustomDebugInfo(new byte[] { 1, 2 });
+			Assert.Equal(PdbCustomDebugInfoKind.SourceServer, sourceServer.Kind);
+			Assert.Equal(Guid.Empty, sourceServer.Guid);
+			Assert.Equal(new byte[] { 1, 2 }, sourceServer.FileBlob);
+		}
+
+		// The name of a tuple local is the name of its local if no name was set
+		[Fact]
+		public void TupleElementNamesHaveTheNameOfTheirLocal() {
+			var local = new dnlib.DotNet.Emit.Local(new ModuleDefUser("Module").CorLibTypes.Int32, "pair");
+			var names = new PdbTupleElementNames { Local = local };
+			Assert.Equal("pair", names.Name);
+			names.Name = "other";
+			Assert.Equal("other", names.Name);
+			Assert.Null(new PdbTupleElementNames().Name);
+		}
+
+		// A map without states is written, and read as a map without states
+		[Fact]
+		public void StateMachineStateMapWithoutStates() {
+			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbEditAndContinueStateMachineStateMapDebugInfo()));
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Empty(Single<PdbEditAndContinueStateMachineStateMapDebugInfo>(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos).StateMachineStates);
+		}
+
+		// The steps of an async method: the yield instruction is in the method, the breakpoint (where it continues)
+		// can be in another method (the MoveNext() of its state machine)
+		[Fact]
+		public void AsyncStepsWithABreakpointInAnotherMethod() {
+			var written = ChangeAndWrite(module => {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var info = new PdbAsyncMethodCustomDebugInfo(method);
+				info.CatchHandlerInstruction = method.Body!.Instructions[1];
+				info.StepInfos.Add(new PdbAsyncStepInfo(method.Body.Instructions[0], other, other.Body!.Instructions[other.Body.Instructions.Count - 1]));
+				info.StepInfos.Add(new PdbAsyncStepInfo(method.Body.Instructions[1], method, method.Body.Instructions[2]));
+				method.CustomDebugInfos.Add(info);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				var other = DebugInfoSource.GetMethod(module, "NoLocals");
+				var info = Single<PdbAsyncMethodCustomDebugInfo>(method.CustomDebugInfos);
+				Assert.Same(method.Body!.Instructions[1], info.CatchHandlerInstruction);
+				Assert.Equal(2, info.StepInfos.Count);
+				Assert.Same(other, info.StepInfos[0].BreakpointMethod);
+				Assert.Same(other.Body!.Instructions[other.Body.Instructions.Count - 1], info.StepInfos[0].BreakpointInstruction);
+				Assert.Same(method.Body.Instructions[2], info.StepInfos[1].BreakpointInstruction);
+			}
+		}
+
 		// Custom debug info that only a Windows PDB can store is an error when a portable PDB is written
 		[Fact]
 		public void WindowsPdbOnlyKindIsAnErrorInAPortablePdb() {
@@ -240,6 +332,30 @@ namespace dnlib.Tests.Pdb {
 				AddAsyncStep(method, new PdbAsyncStepInfo(instructions[0], otherMethod, instructionOfAnotherMethod));
 				break;
 			}
+			case "dynamic local variables without flags":
+				method.CustomDebugInfos.Add(new PdbDynamicLocalVariablesCustomDebugInfo(null!));
+				break;
+			case "primary constructor information without a blob":
+				method.DeclaringType!.CustomDebugInfos.Add(new PrimaryConstructorInformationBlobDebugInfo(null!));
+				break;
+			case "hoisted local scopes of a method without a body": {
+				var noBody = new MethodDefUser("NoBody", MethodSig.CreateInstance(module.CorLibTypes.Void), MethodAttributes.Abstract | MethodAttributes.Virtual);
+				method.DeclaringType!.Methods.Add(noBody);
+				noBody.CustomDebugInfos.Add(new PdbStateMachineHoistedLocalScopesCustomDebugInfo());
+				break;
+			}
+			case "async method information of a method without a body": {
+				var noBody = new MethodDefUser("NoBody", MethodSig.CreateInstance(module.CorLibTypes.Void), MethodAttributes.Abstract | MethodAttributes.Virtual);
+				method.DeclaringType!.Methods.Add(noBody);
+				noBody.CustomDebugInfos.Add(new PdbAsyncMethodCustomDebugInfo(method));
+				break;
+			}
+			case "state machine state that can't be compressed": {
+				var states = new PdbEditAndContinueStateMachineStateMapDebugInfo();
+				states.StateMachineStates.Add(new StateMachineStateInfo(0, (StateMachineState)0x10000000));
+				method.CustomDebugInfos.Add(states);
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -266,6 +382,11 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("async step without a breakpoint instruction", "BreakpointInstruction is null")]
 		[InlineData("async step with a breakpoint in a method without a body", "Method has no body")]
 		[InlineData("async step with an instruction that the breakpoint method does not have", "Couldn't find an instruction")]
+		[InlineData("dynamic local variables without flags", "Dynamic flags is null")]
+		[InlineData("primary constructor information without a blob", "Primary constructor information blob is null")]
+		[InlineData("hoisted local scopes of a method without a body", "Method has no body")]
+		[InlineData("async method information of a method without a body", "Method has no body")]
+		[InlineData("state machine state that can't be compressed", "state or syntax offset that can't be encoded")]
 		public void InfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => AddInvalidInfo(module, what)));
 			Assert.Contains(expectedError, exception.Message);

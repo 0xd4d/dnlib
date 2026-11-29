@@ -88,6 +88,9 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(outerRef, nested));
 			// Nested in another type
 			Assert.False(comparer.Equals(new TypeRefUser(module, string.Empty, "SpecialFolder", CreateTypeRef(typeof(Uri))), nested));
+			// Not nested: a reference to an assembly, or without a scope
+			Assert.False(comparer.Equals(new TypeRefUser(module, "System", "SpecialFolder", AssemblyOf(nested)), nested));
+			Assert.False(comparer.Equals(new TypeRefUser(module, "System", "Environment", null), typeof(Environment)));
 		}
 
 		[Fact]
@@ -227,5 +230,164 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((TypeRef?)null, typeof(Uri)));
 			Assert.False(comparer.Equals((MemberRef?)null, typeof(Uri).GetMethod("get_IsFile")));
 		}
+
+		// A type signature and an exported type as an IType, and other kinds of ITypes that are never a reflection type
+		[Fact]
+		public void EveryKindOfITypeIsComparedWithAReflectionType() {
+			var comparer = new SigComparer();
+			var typeRef = CreateTypeRef(typeof(Uri));
+
+			Assert.True(comparer.Equals((IType)new ClassSig(typeRef), typeof(Uri)));
+			Assert.True(comparer.Equals((IType)CreateExportedType(typeof(Uri)), typeof(Uri)));
+			Assert.False(comparer.Equals((IType)new ClassSig(typeRef), typeof(Version)));
+		}
+
+		// A property without accessors is static or not as its signature says
+		[Fact]
+		public void PropertyWithoutAccessorsIsComparedByItsSignature() {
+			var comparer = new SigComparer();
+			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
+			var instanceProperty = new PropertyDefUser("Major", PropertySig.CreateInstance(module.CorLibTypes.Int32));
+			var staticProperty = new PropertyDefUser("Major", PropertySig.CreateStatic(module.CorLibTypes.Int32));
+
+			Assert.True(comparer.Equals(instanceProperty, major));
+			Assert.False(comparer.Equals(staticProperty, major));
+		}
+
+		// A nested exported type isn't a type that isn't nested, and the other way around
+		[Fact]
+		public void ANestedExportedTypeIsOnlyANestedReflectionType() {
+			var comparer = new SigComparer();
+			var nestedExported = new ExportedTypeUser(module, 0, string.Empty, "SpecialFolder", TypeAttributes.NestedPublic, CreateExportedType(typeof(Environment)));
+			var notNested = new ExportedTypeUser(module, 0, "System", "SpecialFolder", TypeAttributes.Public, AssemblyOf(typeof(Environment)));
+
+			Assert.False(comparer.Equals(nestedExported, typeof(Environment)));
+			Assert.False(comparer.Equals(notNested, typeof(Environment.SpecialFolder)));
+			Assert.False(comparer.Equals(nestedExported, typeof(Uri)));
+		}
+
+		public static class GenericMethods {
+			public static T Identity<T>(T value) => value;
+		}
+
+		// A reflection method instantiated with its own generic parameters is the generic method definition: a
+		// MemberRef to the generic method. A MethodSpec is compared with the instantiation.
+		[Fact]
+		public void AGenericMethodInstantiatedWithItsOwnParametersIsTheDefinition() {
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+			var definition = typeof(GenericMethods).GetMethod(nameof(GenericMethods.Identity))!;
+			var withOwnParameters = definition.MakeGenericMethod(definition.GetGenericArguments());
+			// GenericMethods is nested in this class
+			var methodsRef = new TypeRefUser(module, "", nameof(GenericMethods), CreateTypeRef(typeof(ReflectionFormComparisonTests)));
+			var memberRef = new MemberRefUser(module, nameof(GenericMethods.Identity), MethodSig.CreateStaticGeneric(1, new GenericMVar(0), new GenericMVar(0)), methodsRef);
+			var methodSpec = new MethodSpecUser(memberRef, new GenericInstMethodSig(module.CorLibTypes.Int32));
+
+			Assert.True(comparer.Equals(memberRef, withOwnParameters));
+			Assert.True(comparer.Equals((IMethod)methodSpec, definition.MakeGenericMethod(typeof(int))));
+			Assert.False(comparer.Equals((IMethod)methodSpec, definition.MakeGenericMethod(typeof(long))));
+			Assert.False(comparer.Equals(memberRef, definition.MakeGenericMethod(typeof(int))));
+		}
+
+		// Pinned and modifiers of a signature have no reflection type (Type.GetType() can't create them): they're
+		// ignored when a signature is compared with a type that isn't a modified type. Types that only the
+		// runtime uses never equal a reflection type.
+		[Fact]
+		public void PinnedAndModifiersAreIgnoredWhenComparedWithAReflectionType() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var modifier = CreateTypeRef(typeof(System.Runtime.CompilerServices.IsVolatile));
+
+			Assert.True(comparer.Equals(new PinnedSig(types.Int32), typeof(int)));
+			Assert.True(comparer.Equals(new CModReqdSig(modifier, types.Int32), typeof(int)));
+			Assert.True(comparer.Equals(new CModOptSig(modifier, types.Int32), typeof(int)));
+			Assert.False(comparer.Equals(new CModOptSig(modifier, types.Int32), typeof(long)));
+			Assert.False(comparer.Equals(new ValueArraySig(types.Int32, 2), typeof(int)));
+			Assert.False(comparer.Equals(new ModuleSig(1, types.Int32), typeof(int)));
+		}
+
+		// An exported type in another file of the assembly is the reflection type if the file is the type's module
+		// (by its file name) and the exported type's assembly is the type's assembly. It's never a constructed
+		// type (an array, ...) and without a scope it's only equal with DontCompareTypeScope.
+		[Fact]
+		public void ExportedTypeInAFileOfTheAssemblyEqualsTheReflectionType() {
+			var type = typeof(ReflectionFormComparisonTests);
+			var manifest = new ModuleDefUser("Manifest.dll");
+			new AssemblyDefUser(type.Assembly.GetName()).Modules.Add(manifest);
+			ExportedType InFile(string fileName) =>
+				new ExportedTypeUser(manifest, 0, type.Namespace, type.Name, TypeAttributes.Public, new FileDefUser(fileName, dnlib.DotNet.FileAttributes.ContainsMetadata, null));
+			var withoutAScope = new ExportedTypeUser(manifest, 0, type.Namespace, type.Name, TypeAttributes.Public, null);
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals(InFile(type.Module.Name), type));
+			Assert.False(comparer.Equals(InFile("Other.netmodule"), type));
+			Assert.False(comparer.Equals(InFile(type.Module.Name), typeof(ReflectionFormComparisonTests[])));
+			Assert.False(comparer.Equals(withoutAScope, type));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(withoutAScope, type));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(InFile("Other.netmodule"), type));
+		}
+
+		// A generic instance with another number of generic arguments, and a method with another number of
+		// parameters, aren't the reflection type and method
+		[Fact]
+		public void OtherNumbersOfGenericArgumentsOrParametersAreNotEqual() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var list = new GenericInstSig(new ClassSig(CreateTypeRef(typeof(List<>))), types.Int32, types.Int32);
+			var uriRef = CreateTypeRef(typeof(Uri));
+			var method = typeof(Uri).GetMethod(nameof(Uri.IsBaseOf))!;
+			MemberRef IsBaseOf(params TypeSig[] parameters) =>
+				new MemberRefUser(module, nameof(Uri.IsBaseOf), MethodSig.CreateInstance(types.Boolean, parameters), uriRef);
+
+			Assert.False(comparer.Equals(list, typeof(List<int>)));
+			Assert.True(comparer.Equals(IsBaseOf(new ClassSig(uriRef)), method));
+			Assert.False(comparer.Equals(IsBaseOf(new ClassSig(uriRef), types.Int32), method));
+			Assert.False(comparer.Equals(IsBaseOf(), method));
+		}
+
+#if NET
+		public unsafe class FunctionPointers {
+			public delegate*<void>* PointerToAFunctionPointer;
+			public delegate*<void>[]? ArrayOfFunctionPointers;
+			public volatile int Volatile;
+			public static void ByRef(ref delegate*<void> value) { }
+		}
+
+		// A pointer to, a reference to and an array of a function pointer: the element type of the reflection type
+		// is a function pointer type
+		[Fact]
+		public void TypesThatContainAFunctionPointerEqualTheReflectionTypes() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var functionPointer = new FnPtrSig(MethodSig.CreateStatic(types.Void));
+			var pointer = typeof(FunctionPointers).GetField(nameof(FunctionPointers.PointerToAFunctionPointer))!.FieldType;
+			var array = typeof(FunctionPointers).GetField(nameof(FunctionPointers.ArrayOfFunctionPointers))!.FieldType;
+			var byRef = typeof(FunctionPointers).GetMethod(nameof(FunctionPointers.ByRef))!.GetParameters()[0].ParameterType;
+
+			Assert.True(comparer.Equals(new PtrSig(functionPointer), pointer));
+			Assert.True(comparer.Equals(new SZArraySig(functionPointer), array));
+			Assert.True(comparer.Equals(new ByRefSig(functionPointer), byRef));
+			Assert.False(comparer.Equals(new PtrSig(types.IntPtr), pointer));
+			Assert.False(comparer.Equals(new SZArraySig(types.IntPtr), array));
+			Assert.False(comparer.Equals(new ByRefSig(types.IntPtr), byRef));
+			Assert.False(comparer.Equals(new PtrSig(functionPointer), array));
+		}
+
+		// A modified type (.NET 8, eg. FieldInfo.GetModifiedFieldType()) has the modifiers of the field's type.
+		// They're compared with the signature's modifiers, but they aren't part of the hash code.
+		[Fact]
+		public void ModifiersOfAModifiedTypeAreCompared() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var isVolatile = CreateTypeRef(typeof(System.Runtime.CompilerServices.IsVolatile));
+			var modifiedType = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Volatile))!.GetModifiedFieldType();
+
+			Assert.True(comparer.Equals(new CModReqdSig(isVolatile, types.Int32), modifiedType));
+			Assert.False(comparer.Equals(new CModOptSig(isVolatile, types.Int32), modifiedType));
+			Assert.False(comparer.Equals(types.Int32, modifiedType));
+			Assert.False(comparer.Equals(new CModReqdSig(isVolatile, types.Int64), modifiedType));
+			// Hash codes don't include modifiers
+			Assert.Equal(comparer.GetHashCode(types.Int32), comparer.GetHashCode(modifiedType));
+		}
+#endif
 	}
 }

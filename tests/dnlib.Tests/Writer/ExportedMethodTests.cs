@@ -128,6 +128,50 @@ public static class Functions {
 			Assert.Equal(new Dictionary<int, string?> { { 4, "ExportedFirst" } }, PEExports.GetFunctions(written));
 		}
 
+		// An export without a name and without an ordinal has the name of the method
+		[Fact]
+		public void ExportWithoutANameOrAnOrdinalHasTheNameOfTheMethod() {
+			var written = WriteWithExports(Machine.I386, functions => functions.FindMethod("First")!.ExportInfo = new MethodExportInfo());
+
+			Assert.Equal(new[] { "First" }, PEExports.GetNames(written));
+		}
+
+		// Two exports can't have the same name, and a name can't be empty. If the error is ignored, the method isn't
+		// exported.
+		[Theory]
+		[InlineData("same name", "Exported method name Exported is used by more than one method")]
+		[InlineData("empty name", "Exported method name is null or empty")]
+		public void InvalidExportNameIsAWriterError(string what, string expectedError) {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what == "same name" ? "Exported" : string.Empty);
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains(expectedError, exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Equal(new[] { "Exported" }, PEExports.GetNames(written));
+		}
+
+		// The export directory has an array of all functions from the smallest to the biggest ordinal, it can't have
+		// more than 65536 functions. If the error is ignored, nothing is exported.
+		[Fact]
+		public void TooManyExportedFunctionsAreAWriterError() {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0);
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second", 0xFFFF);
+				// It gets the next ordinal, 0x10000
+				functions.FindMethod("NotExported")!.ExportInfo = new MethodExportInfo("Third");
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains("Exported function array is too big", exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Empty(PEExports.GetNames(written));
+		}
+
 		[Fact]
 		public void ModuleWithoutExportedMethodsHasNoExportDirectory() =>
 			Assert.Empty(PEExports.GetNames(CSharpCompiler.Compile(Source).Image));
@@ -196,6 +240,82 @@ public static class Functions {
 			using (var module = ModuleDefMD.Load(written)) {
 				Assert.Equal(Machine.RISCV64, module.Machine);
 				Assert.NotNull(module.Find("Functions", isReflectionName: true)!.FindMethod("First"));
+			}
+		}
+
+		// The options of an exported method are the flags of its vtable: methods with other options are in
+		// other vtables
+		[Fact]
+		public void TheOptionsOfAnExportAreTheFlagsOfItsVTable() {
+			var written = WriteWithExports(Machine.AMD64, functions => {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("ExportedFirst", null, MethodExportInfoOptions.FromUnmanaged | MethodExportInfoOptions.FromUnmanagedRetainAppDomain);
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("ExportedSecond", null, MethodExportInfoOptions.FromUnmanaged | MethodExportInfoOptions.CallMostDerived);
+			});
+
+			using (var module = ModuleDefMD.Load(written)) {
+				var vtables = module.VTableFixups!.VTables;
+				Assert.Equal(2, vtables.Count);
+				Assert.Contains(vtables, a => (a.Flags & VTableFlags.FromUnmanagedRetainAppDomain) != 0);
+				Assert.Contains(vtables, a => (a.Flags & VTableFlags.CallMostDerived) != 0);
+				var functions = module.Find("Functions", isReflectionName: true)!;
+				Assert.Equal(MethodExportInfoOptions.FromUnmanaged | MethodExportInfoOptions.FromUnmanagedRetainAppDomain, functions.FindMethod("First")!.ExportInfo!.Options);
+				Assert.Equal(MethodExportInfoOptions.FromUnmanaged | MethodExportInfoOptions.CallMostDerived, functions.FindMethod("Second")!.ExportInfo!.Options);
+			}
+		}
+
+		// Changes a 32-bit value of a written file with exports. 'field' is the name of the value: a field of the
+		// export directory, its data directory, or the vtable fixups directory of the .NET header.
+		static byte[] PatchExports(string field, uint value) {
+			var image = WriteWithExports(Machine.AMD64);
+			uint offset;
+			using (var module = ModuleDefMD.Load(image)) {
+				var peImage = module.Metadata.PEImage;
+				var exportDirectory = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[0];
+				uint exportOffset = (uint)peImage.ToFileOffset(exportDirectory.VirtualAddress);
+				offset = field switch {
+					"export directory RVA" => (uint)exportDirectory.StartOffset,
+					"export directory size" => (uint)exportDirectory.StartOffset + 4,
+					"AddressOfFunctions" => exportOffset + 28,
+					"AddressOfNames" => exportOffset + 32,
+					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)BitConverter.ToUInt32(image, (int)exportOffset + 32)),
+					// The vtable fixups directory is at offset 0x30 of the .NET header
+					"vtable fixups RVA" => (uint)module.Metadata.ImageCor20Header.StartOffset + 0x30,
+					_ => throw new ArgumentException(field),
+				};
+			}
+			BitConverter.GetBytes(value).CopyTo(image, (int)offset);
+			return image;
+		}
+
+		static MethodExportInfo? GetExportInfo(ModuleDefMD module, string method) =>
+			module.Find("Functions", isReflectionName: true)!.FindMethod(method)!.ExportInfo;
+
+		// An export directory or a table of it that isn't in the file has no exports; the module is still read
+		[Theory]
+		[InlineData("export directory RVA", 0xFFFFFF00)]
+		[InlineData("export directory size", 0x10)]
+		[InlineData("AddressOfFunctions", 0xFFFFFF00)]
+		[InlineData("vtable fixups RVA", 0xFFFFFF00)]
+		public void InvalidExportDirectoryHasNoExports(string field, uint value) {
+			using (var module = ModuleDefMD.Load(PatchExports(field, value))) {
+				Assert.Null(GetExportInfo(module, "First"));
+				Assert.Null(GetExportInfo(module, "Second"));
+			}
+		}
+
+		// Without the table of names, the exports only have their ordinals. A name whose RVA is 0 is empty.
+		[Fact]
+		public void ExportWithoutANameKeepsItsOrdinal() {
+			using (var module = ModuleDefMD.Load(PatchExports("AddressOfNames", 0xFFFFFF00))) {
+				var first = GetExportInfo(module, "First")!;
+				Assert.Null(first.Name);
+				Assert.Equal((ushort)5, first.Ordinal);
+				Assert.Null(GetExportInfo(module, "Second")!.Name);
+			}
+			using (var module = ModuleDefMD.Load(PatchExports("first name", 0))) {
+				// The names are sorted: ExportedFirst is the first one
+				Assert.Equal(string.Empty, GetExportInfo(module, "First")!.Name);
+				Assert.Equal("ExportedSecond", GetExportInfo(module, "Second")!.Name);
 			}
 		}
 	}

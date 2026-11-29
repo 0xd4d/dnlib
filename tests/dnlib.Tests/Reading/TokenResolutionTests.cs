@@ -80,6 +80,21 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
+		// A coded token whose tag bits name no table (eg. tag 3 of a HasConstant, which only has 3 tables), and one
+		// whose rid is too big for a token, are invalid
+		[Fact]
+		public void CodedTokenWithAnInvalidTagOrRidIsNull() {
+			foreach (var pair in resolvers) {
+				var codedToken = pair.Key;
+				for (uint tag = (uint)codedToken.TableTypes.Length; tag < (1U << codedToken.Bits); tag++)
+					Assert.Null(pair.Value((1U << codedToken.Bits) | tag));
+				Assert.Null(pair.Value(uint.MaxValue));
+			}
+			// The tags of a CustomAttributeType that aren't used
+			Assert.Null(module.ResolveCustomAttributeType((1U << 3) | 0));
+			Assert.Null(module.ResolveCustomAttributeType((1U << 3) | 4));
+		}
+
 		[Fact]
 		public void TokenOfEveryTableWithObjectsIsResolved() {
 			var tablesWithObjects = new[] {
@@ -228,6 +243,30 @@ namespace dnlib.Tests.Reading {
 					Assert.Equal(reader.GetBlobBytes(reader.GetCustomAttribute(handle).Value), module.ReadBlob((uint)token));
 				}
 			}
+		}
+
+		// The marshalling info of a field and the hash of a file are blobs too
+		[Fact]
+		public void ReadBlobReturnsTheMarshallingInfoAndTheHashOfAFile() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var field = created.AddField("Field", created.Module.CorLibTypes.Int32);
+			field.MarshalType = new MarshalType(NativeType.I4);
+			var hash = new byte[] { 1, 2, 3, 4 };
+			created.Module.Resources.Add(new LinkedResource("Linked", new FileDefUser("Linked.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, hash), ManifestResourceAttributes.Public));
+
+			using (var read = created.WriteAndRead()) {
+				Assert.Equal(new[] { (byte)NativeType.I4 }, read.ReadBlob(new MDToken(Table.FieldMarshal, 1).Raw));
+				Assert.Equal(hash, read.ReadBlob(new MDToken(Table.File, 1).Raw));
+				Assert.Null(read.ReadBlob(new MDToken(Table.FieldMarshal, 2).Raw));
+				Assert.Null(read.ReadBlob(new MDToken(Table.File, 2).Raw));
+			}
+		}
+
+		[Fact]
+		public void ReadCustomAttributeOfARowThatDoesNotExistIsNull() {
+			Assert.NotNull(module.ReadCustomAttribute(1));
+			Assert.Null(module.ReadCustomAttribute(0));
+			Assert.Null(module.ReadCustomAttribute(module.TablesStream.CustomAttributeTable.Rows + 1));
 		}
 	}
 }

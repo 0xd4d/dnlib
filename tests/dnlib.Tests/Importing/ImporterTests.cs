@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using dnlib.DotNet;
+using dnlib.TestUtils;
 using Xunit;
 using FieldAttributes = dnlib.DotNet.FieldAttributes;
 
@@ -356,6 +357,16 @@ namespace dnlib.Tests.Importing {
 			Assert.Null(importer.ImportOrNull((Type?)null));
 			Assert.Null(importer.ImportOrNull((MethodBase?)null));
 			Assert.Null(importer.ImportOrNull((FieldInfo?)null));
+			Assert.Null(importer.ImportOrNull((CallingConventionSig?)null));
+			Assert.Null(importer.ImportOrNull((FieldSig?)null));
+			Assert.Null(importer.ImportOrNull((MethodSig?)null));
+			Assert.Null(importer.ImportOrNull((PropertySig?)null));
+			Assert.Null(importer.ImportOrNull((LocalSig?)null));
+			Assert.Null(importer.ImportOrNull((GenericInstMethodSig?)null));
+			Assert.Null(importer.ImportOrNull((IField?)null));
+			Assert.Null(importer.ImportOrNull((IMethod?)null));
+			Assert.Null(importer.Import((Type?)null, null, null));
+			Assert.Null(importer.ImportAsTypeSig((Type?)null, null, null));
 		}
 
 		// Fixed in 0c607eef: the scope was created from the module the TypeRef is in, not from its own scope
@@ -449,6 +460,167 @@ namespace dnlib.Tests.Importing {
 			var imported = new Importer(CreateModule("Target")).ImportOrNull(method);
 
 			Assert.IsAssignableFrom<MemberRef>(imported);
+		}
+
+		// A mapper that doesn't replace anything: the base class's methods return null, so everything is imported
+		sealed class MapperThatMapsNothing : ImportMapper {
+		}
+
+		[Fact]
+		public void AMapperThatReturnsNullChangesNothing() {
+			var source = CreateSourceModule(out var type, out var method, out var field);
+			var target = CreateModule("Target");
+			var importer = new Importer(target, 0, new GenericParamContext(), new MapperThatMapsNothing());
+			var memberRef = new MemberRefUser(source, "Method", method.MethodSig, new TypeRefUser(source, "Ns", "Source", source));
+
+			Assert.Equal("Ns.Source", importer.Import(type).FullName);
+			Assert.Equal(method.FullName, importer.Import(method).FullName);
+			Assert.Equal(field.FullName, importer.Import(field).FullName);
+			Assert.Equal(memberRef.FullName, importer.Import(memberRef).FullName);
+			Assert.Equal("System.Uri", importer.Import(typeof(Uri)).FullName);
+			Assert.Equal("System.Uri", importer.Import((ITypeDefOrRef)new TypeRefUser(source, "System", "Uri", source.CorLibTypes.AssemblyRef)).FullName);
+		}
+
+		// The other ways to import a System.Type
+		[Fact]
+		public void TheOverloadsThatImportASystemType() {
+			var target = CreateModule("Target");
+			var importer = new Importer(target, new GenericParamContext());
+
+			Assert.Equal("System.Uri", importer.ImportOrNull(typeof(Uri))!.FullName);
+			Assert.Null(importer.ImportOrNull((Type?)null));
+#pragma warning disable CS0618 // Obsolete
+			Assert.Equal("System.Uri", importer.ImportDeclaringType(typeof(Uri))!.FullName);
+#pragma warning restore CS0618
+			var withModifier = importer.ImportOrNull(typeof(int), new[] { typeof(System.Runtime.CompilerServices.IsVolatile) }, null)!;
+			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", withModifier.FullName);
+			Assert.Null(importer.ImportAsTypeSigOrNull((Type?)null));
+		}
+
+		// The types of the runtime's own signatures and a sentinel are copied
+		[Fact]
+		public void TheRuntimesOwnSignatureTypesAreImported() {
+			var source = CreateModule("Source");
+			var importer = new Importer(CreateModule("Target"));
+
+			var valueArray = Assert.IsType<ValueArraySig>(importer.Import(new ValueArraySig(source.CorLibTypes.Int32, 4)));
+			Assert.Equal(4U, valueArray.Size);
+			var moduleSig = Assert.IsType<ModuleSig>(importer.Import(new ModuleSig(3, source.CorLibTypes.Int32)));
+			Assert.Equal(3U, moduleSig.Index);
+			Assert.IsType<SentinelSig>(importer.Import(new SentinelSig()));
+		}
+
+		// An IType can be any kind of type
+		[Fact]
+		public void AnITypeOfEveryKindIsImported() {
+			CreateSourceModule(out var type, out _, out _);
+			var importer = new Importer(CreateModule("Target"));
+
+			Assert.Equal("Ns.Source", importer.ImportOrNull((IType)type)!.FullName);
+			Assert.Equal("Ns.Source[]", importer.ImportOrNull((IType)new SZArraySig(new ClassSig(type)))!.FullName);
+			Assert.Null(importer.ImportOrNull((IType?)null));
+		}
+
+		// A TypeRef whose scope is the module that has it is a reference to that module's assembly
+		[Fact]
+		public void ATypeRefToItsOwnModuleIsAReferenceToTheModulesAssembly() {
+			var source = CreateModule("Source");
+			var typeRef = new TypeRefUser(source, "Ns", "InSource", source);
+
+			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef));
+
+			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope).Name);
+		}
+
+		// A field or a method that isn't in a type has no parent. A global method (in <Module>) of another module
+		// is in a ModuleRef with the name of its module.
+		[Fact]
+		public void ParentOfAnImportedFieldOrMethodIsItsTypeOrItsModule() {
+			var source = CreateModule("Source");
+			var looseField = new FieldDefUser("Loose", new FieldSig(source.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.Static);
+			var looseMethod = new MethodDefUser("Loose", MethodSig.CreateStatic(source.CorLibTypes.Void));
+			var globalMethod = new MethodDefUser("Global", MethodSig.CreateStatic(source.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			source.GlobalType!.Methods.Add(globalMethod);
+			var importer = new Importer(CreateModule("Target"));
+
+			var field = Assert.IsAssignableFrom<MemberRef>(importer.Import(looseField));
+			Assert.Equal("Loose", field.Name);
+			Assert.Null(field.Class);
+			Assert.Null(Assert.IsAssignableFrom<MemberRef>(importer.Import(looseMethod)).Class);
+			var global = Assert.IsAssignableFrom<MemberRef>(importer.Import(globalMethod));
+			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(global.Class).Name);
+		}
+
+		// A type that isn't in a module isn't in an assembly: its reference has no scope
+		[Fact]
+		public void TypeDefThatIsNotInAModuleBecomesATypeRefWithoutAScope() {
+			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(new TypeDefUser("Ns", "Loose")));
+
+			Assert.Equal("Ns.Loose", imported.FullName);
+			Assert.Null(imported.ResolutionScope);
+		}
+
+		// With TryToUseExistingAssemblyRefs, a reference to the type's assembly that the target module already has
+		// (in its AssemblyRef table) is the scope of the imported type, also if it's another version
+		[Fact]
+		public void ExistingAssemblyRefIsTheScopeOfAnImportedTypeDefWithTheOption() {
+			using var target = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+			var existing = target.GetAssemblyRefs().First();
+			var source = new ModuleDefUser(existing.Name + ".dll");
+			new AssemblyDefUser(existing.Name, new Version(1, 2, 3, 4)).Modules.Add(source);
+			var type = new TypeDefUser("Ns", "InSource", source.CorLibTypes.Object.TypeDefOrRef);
+			source.Types.Add(type);
+
+			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(target, ImporterOptions.TryToUseExistingAssemblyRefs).Import(type));
+			Assert.Same(existing, imported.ResolutionScope);
+			var withoutTheOption = Assert.IsAssignableFrom<TypeRef>(new Importer(target).Import(type));
+			Assert.NotSame(existing, withoutTheOption.ResolutionScope);
+			Assert.Equal(new Version(1, 2, 3, 4), ((AssemblyRef)withoutTheOption.ResolutionScope!).Version);
+		}
+
+		// A TypeRef without a scope is a type of its own assembly (see SigComparer): the imported reference is to
+		// that assembly. Fixed in this commit: the imported TypeRef had no scope, so it was a type of the target
+		// module's assembly.
+		[Fact]
+		public void TypeRefWithoutAScopeBecomesAReferenceToTheAssemblyOfItsModule() {
+			var source = CreateModule("Source");
+			var typeRef = new TypeRefUser(source, "Ns", "NoScope", null);
+
+			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef));
+
+			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope).Name);
+			// In another module of the same assembly, it's a reference to the TypeRef's module
+			var sameAssembly = new ModuleDefUser("Second.netmodule");
+			source.Assembly!.Modules.Add(sameAssembly);
+			var inSameAssembly = Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(typeRef));
+			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(inSameAssembly.ResolutionScope).Name);
+			// A TypeRef that isn't in a module stays without a scope
+			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(new TypeRefUser(null, "Ns", "NoScope", null))).ResolutionScope);
+		}
+
+		// A class or value type signature of a core library type (the long form, eg. 'valuetype System.Int32')
+		// becomes the target module's core library type signature
+		[Fact]
+		public void LongFormOfACoreLibraryTypeBecomesTheCoreLibraryTypeSig() {
+			var source = CreateModule("Source");
+			var target = CreateModule("Target");
+			var int32 = new TypeRefUser(source, "System", "Int32", source.CorLibTypes.AssemblyRef);
+			var importer = new Importer(target);
+
+			Assert.Same(target.CorLibTypes.Int32, importer.Import(new ValueTypeSig(int32)));
+			Assert.Same(target.CorLibTypes.String, importer.Import(new ClassSig(new TypeRefUser(source, "System", "String", source.CorLibTypes.AssemblyRef))));
+		}
+
+		// The modifiers of a System.Type are added in the order of the lists: the required ones first
+		[Fact]
+		public void RequiredAndOptionalModifiersOfASystemType() {
+			var importer = new Importer(CreateModule("Target"));
+			var required = new[] { typeof(System.Runtime.CompilerServices.IsVolatile) };
+			var optional = new[] { typeof(System.Runtime.CompilerServices.IsConst) };
+
+			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile) modopt(System.Runtime.CompilerServices.IsConst)",
+				importer.ImportAsTypeSig(typeof(int), required, optional)!.FullName);
+			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", importer.Import(typeof(int), null, optional)!.FullName);
 		}
 	}
 }

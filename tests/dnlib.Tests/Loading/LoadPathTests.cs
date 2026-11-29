@@ -192,5 +192,114 @@ namespace dnlib.Tests.Loading {
 			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(new MemoryStream(new byte[] { (byte)'M', (byte)'Z', 0, 0 })));
 			Assert.ThrowsAny<IOException>(() => ModuleDefMD.Load(Path.Combine(Path.GetTempPath(), "dnlib-test-file-that-does-not-exist.dll")));
 		}
+
+		// The overloads with a context or options: the module gets them
+		[Fact]
+		public void TheOverloadsWithAContextUseIt() {
+			var context = new ModuleContext();
+			var runtimeModule = typeof(LoadPathTests).Module;
+			var memory = Marshal.AllocHGlobal(Image.Length);
+			try {
+				Marshal.Copy(Image, 0, memory, Image.Length);
+				var modules = new[] {
+					ModuleDefMD.Load(runtimeModule, context),
+					ModuleDefMD.Load(runtimeModule, new ModuleCreationOptions(context)),
+					ModuleDefMD.Load(runtimeModule, context, ImageLayout.Memory),
+					ModuleDefMD.Load(new PEImage(Image), context),
+					ModuleDefMD.Load(new PEImage(Image), new ModuleCreationOptions(context)),
+					ModuleDefMD.Load(memory, context, ImageLayout.File),
+				};
+				foreach (var module in modules) {
+					Assert.Same(context, module.Context);
+					module.Dispose();
+				}
+				using (var module = ModuleDefMD.Load(new PEImage(Image)))
+					AssertIsTheExpectedModule(module);
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// An address without a layout is first read as a loaded image. If that fails, it's read as a file.
+		[Fact]
+		public void AnAddressWithAFileIsReadAsAFileIfItIsNotALoadedImage() {
+			// The memory layout reads up to SizeOfImage bytes, the rest are 0
+			int size = Math.Max(CreateMemoryLayout(Image).Length, Image.Length);
+			var memory = Marshal.AllocHGlobal(size);
+			try {
+				Marshal.Copy(new byte[size], 0, memory, size);
+				Marshal.Copy(Image, 0, memory, Image.Length);
+
+				using (var module = ModuleDefMD.Load(memory))
+					AssertIsTheExpectedModule(module);
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// A PE file with .NET metadata that has no tables stream (it was renamed)
+		static byte[] ImageWithoutTablesStream => new MetadataPatcher(Image).RenameStream("#~", "#X").ToArray();
+
+		// A file whose metadata is invalid is rejected by every overload, also by those that create the PE image
+		[Fact]
+		public void InvalidMetadataIsRejectedByEveryOverload() {
+			var image = ImageWithoutTablesStream;
+			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(image));
+
+			var fileName = Path.Combine(Path.GetTempPath(), $"dnlib-test-{Guid.NewGuid()}.dll");
+			try {
+				File.WriteAllBytes(fileName, image);
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(fileName));
+			}
+			finally {
+				File.Delete(fileName);
+			}
+
+			var memoryImage = CreateMemoryLayout(image);
+			int size = Math.Max(memoryImage.Length, image.Length);
+			var memory = Marshal.AllocHGlobal(size);
+			try {
+				Marshal.Copy(new byte[size], 0, memory, size);
+				Marshal.Copy(memoryImage, 0, memory, memoryImage.Length);
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(memory));
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(memory, (ModuleCreationOptions?)null, ImageLayout.Memory));
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// The overloads of an address without a layout: the image is a loaded image
+		[Fact]
+		public void AnAddressHasAnImageWithTheMemoryLayout() {
+			var memoryImage = CreateMemoryLayout(Image);
+			var memory = Marshal.AllocHGlobal(memoryImage.Length);
+			try {
+				Marshal.Copy(memoryImage, 0, memory, memoryImage.Length);
+				var context = new ModuleContext();
+
+				using (var module = ModuleDefMD.Load(memory))
+					AssertIsTheExpectedModule(module);
+				using (var module = ModuleDefMD.Load(memory, context)) {
+					Assert.Same(context, module.Context);
+					AssertIsTheExpectedModule(module);
+				}
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// A module that was created in memory (System.Reflection.Emit) has no file and no PE image.
+		// Fixed in this commit: on .NET, dnlib tried to read a file with the name of the module (FileNotFoundException).
+		[Fact]
+		public void ADynamicModuleCanNotBeRead() {
+			var assemblyBuilder = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("Dynamic"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+			var moduleBuilder = assemblyBuilder.DefineDynamicModule("Dynamic");
+
+			Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(moduleBuilder));
+		}
 	}
 }

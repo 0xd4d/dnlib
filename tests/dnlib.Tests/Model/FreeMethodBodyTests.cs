@@ -55,5 +55,32 @@ namespace dnlib.Tests.Model {
 				Assert.NotEmpty(main.Body!.Instructions);
 			}
 		}
+
+		// The body of a method created with the API can't be read again from a file, so it isn't freed.
+		// Fixed in this commit: FreeMethodBody() set it to null for good.
+		[Fact]
+		public void TheBodyOfACreatedMethodIsNotFreed() {
+			var module = new ModuleDefUser("Test.dll");
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			var body = new CilBody();
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			method.Body = body;
+
+			method.FreeMethodBody();
+
+			Assert.Same(body, method.Body);
+			Assert.True(method.HasBody);
+		}
+
+		// The native body is read with the IL body: a method with an IL body has no native body
+		[Fact]
+		public void NativeBodyOfAReadMethodIsReadWithItsBody() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var main = GetMain(module);
+
+				Assert.Null(main.NativeBody);
+				Assert.NotNull(main.Body);
+			}
+		}
 	}
 }

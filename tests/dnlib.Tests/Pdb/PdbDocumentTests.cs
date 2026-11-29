@@ -92,6 +92,22 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// If the document of the PDB file was removed and the user added an equal document (another instance),
+		// the method bodies that are read later use the user's document
+		[Fact]
+		public void RemovedDocumentIsReplacedByAnEqualDocumentThatWasAdded() {
+			using (var module = DebugInfoSource.Load()) {
+				var pdbState = module.PdbState!;
+				var document = pdbState.Documents.Single();
+				Assert.True(pdbState.Remove(document));
+				var copy = new PdbDocument(document.Url, document.Language, document.LanguageVendor, document.DocumentType, document.CheckSumAlgorithmId, document.CheckSum);
+				Assert.Same(copy, pdbState.Add(copy));
+
+				Assert.Same(copy, GetDocumentsOfSequencePoints(module).Single());
+				Assert.Same(copy, pdbState.Documents.Single());
+			}
+		}
+
 		// Fixed in 586b5d2b: only the names were compared, and the case of the letters was ignored. Two
 		// documents with other checksums or languages are two rows in the PDB file.
 		[Fact]
@@ -171,6 +187,71 @@ namespace dnlib.Tests.Pdb {
 
 				Assert.Empty(ReadDocumentNamesWithSrm(written.Pdb!));
 			}
+		}
+
+		// A document created without values has an empty URL and checksum, and isn't equal to something else
+		[Fact]
+		public void ANewDocumentIsEmpty() {
+			var document = new PdbDocument();
+
+			Assert.Equal(string.Empty, document.Url);
+			Assert.Empty(document.CheckSum);
+			Assert.Empty(document.CustomDebugInfos);
+			Assert.False(document.Equals("not a document"));
+		}
+
+		// A document that was changed after it was added is found by its new values. Another document with its
+		// old values is then a new document.
+		[Fact]
+		public void DocumentIsFoundByTheValuesItHasNow() {
+			var pdbState = new PdbState(new ModuleDefUser("Module"), PdbFileKind.PortablePDB);
+			var first = pdbState.Add(CreateDocument("a.cs"));
+			var second = pdbState.Add(CreateDocument("b.cs"));
+			first.Url = "c.cs";
+			// Now second has the values of first
+			second.Url = "c.cs";
+
+			var newA = pdbState.Add(CreateDocument("a.cs"));
+			Assert.NotSame(first, newA);
+			Assert.Equal("a.cs", newA.Url);
+			var newB = pdbState.Add(CreateDocument("b.cs"));
+			Assert.NotSame(second, newB);
+			Assert.Same(first, pdbState.GetExisting(CreateDocument("c.cs")));
+
+			Assert.True(pdbState.Remove(second));
+			Assert.True(pdbState.Remove(first));
+			Assert.Null(pdbState.GetExisting(CreateDocument("c.cs")));
+			Assert.Equal(new[] { "a.cs", "b.cs" }, pdbState.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
+		}
+
+		[Fact]
+		public void NullArgumentsThrow() {
+			var module = new ModuleDefUser("Module");
+			Assert.Throws<ArgumentNullException>(() => new PdbState(null!, PdbFileKind.PortablePDB));
+			Assert.Throws<ArgumentNullException>(() => new PdbState(null!, null!));
+			Assert.Throws<ArgumentNullException>(() => new PdbDocument((dnlib.DotNet.Pdb.Symbols.SymbolDocument)null!));
+			var pdbState = new PdbState(module, PdbFileKind.PortablePDB);
+			Assert.Throws<ArgumentNullException>(() => pdbState.Add(null!));
+			Assert.Throws<ArgumentNullException>(() => pdbState.GetExisting(null!));
+			Assert.Throws<ArgumentNullException>(() => pdbState.Remove(null!));
+		}
+
+		// A sequence point created with only a document has no lines. A clone has the same document and lines.
+		[Fact]
+		public void SequencePointCanBeCreatedWithADocumentAndCloned() {
+			var document = CreateDocument("a.cs");
+			var sequencePoint = new dnlib.DotNet.Pdb.SequencePoint(document);
+			Assert.Same(document, sequencePoint.Document);
+			Assert.Equal(0, sequencePoint.StartLine);
+
+			sequencePoint.StartLine = 1;
+			sequencePoint.StartColumn = 2;
+			sequencePoint.EndLine = 3;
+			sequencePoint.EndColumn = 4;
+			var clone = sequencePoint.Clone();
+			Assert.NotSame(sequencePoint, clone);
+			Assert.Same(document, clone.Document);
+			Assert.Equal((1, 2, 3, 4), (clone.StartLine, clone.StartColumn, clone.EndLine, clone.EndColumn));
 		}
 	}
 }

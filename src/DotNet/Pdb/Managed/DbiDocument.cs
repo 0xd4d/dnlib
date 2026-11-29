@@ -13,7 +13,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Guid languageVendor;
 		Guid documentType;
 		Guid checkSumAlgorithmId;
-		byte[] checkSum = null!;
+		byte[] checkSum = Array2.Empty<byte>();
 		byte[]? sourceCode;
 
 		public override string URL => url;

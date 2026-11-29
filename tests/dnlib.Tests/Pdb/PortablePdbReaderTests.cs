@@ -206,5 +206,91 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal("inner", Assert.Single(Assert.Single(rootScope.Scopes).Variables).Name);
 			}
 		}
+
+		static bool IsLoaded(byte[] image, byte[] pdb) {
+			var options = new ModuleCreationOptions { PdbFileOrData = pdb, TryToLoadPdbFromDisk = false };
+			using (var module = ModuleDefMD.Load(image, options))
+				return module.PdbState is not null;
+		}
+
+		// Many rows can use the same blob, and each row reads its own copy. The PDB isn't read if all rows
+		// together use more than 16 MB (or twice the #Blob heap if it's bigger), so a small file can't use a
+		// lot of memory. Here all rows use one blob of 1 MB.
+		const int OneMB = 1024 * 1024;
+
+		[Theory]
+		[InlineData(16, true)]
+		[InlineData(17, false)]
+		public void PdbIsNotReadIfCustomDebugInfoRowsShareTooMuchBlobData(int rows, bool loaded) {
+			var metadata = new MetadataBuilder();
+			metadata.AddMethodDebugInformation(default, default);
+			var blob = metadata.GetOrAddBlob(new byte[OneMB]);
+			var kind = metadata.GetOrAddGuid(new Guid("4E2B9D8A-1C3F-4B6E-8A7D-5F0E1D2C3B4A"));
+			for (int i = 0; i < rows; i++)
+				metadata.AddCustomDebugInformation(MetadataTokens.MethodDefinitionHandle(1), kind, blob);
+
+			Assert.Equal(loaded, IsLoaded(RawPortablePdb.Image, RawPortablePdb.Write(metadata)));
+		}
+
+		// The same for the imports of an ImportScope row: each import reads its own copy of its string blob
+		[Theory]
+		[InlineData(15, true)]
+		[InlineData(17, false)]
+		public void PdbIsNotReadIfImportsShareTooMuchBlobData(int imports, bool loaded) {
+			var metadata = new MetadataBuilder();
+			metadata.AddMethodDebugInformation(default, default);
+			int name = MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(new byte[OneMB]));
+			var blob = new BlobBuilder();
+			for (int i = 0; i < imports; i++) {
+				blob.WriteCompressedInteger(1); // imports a namespace
+				blob.WriteCompressedInteger(name);
+			}
+			metadata.AddImportScope(default, metadata.GetOrAddBlob(blob));
+
+			Assert.Equal(loaded, IsLoaded(RawPortablePdb.Image, RawPortablePdb.Write(metadata)));
+		}
+
+		// The same for the names of the documents: a name has parts that are other blobs, and its length is
+		// at most 64K chars. Rows that use the same name blob share the name.
+		[Theory]
+		[InlineData(250, true)]
+		[InlineData(270, false)]
+		public void PdbIsNotReadIfDocumentNamesShareTooMuchBlobData(int documents, bool loaded) {
+			var metadata = new MetadataBuilder();
+			int part = MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(Enumerable.Repeat((byte)'a', 0x8000).ToArray()));
+			DocumentHandle firstDocument = default;
+			for (int i = 0; i < documents; i++) {
+				var name = new BlobBuilder();
+				name.WriteByte((byte)'/');
+				name.WriteCompressedInteger(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlobUTF8(i.ToString())));
+				name.WriteCompressedInteger(part);
+				name.WriteCompressedInteger(part);
+				var document = metadata.AddDocument(MetadataTokens.DocumentNameBlobHandle(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(name))), default, default, default);
+				if (i == 0)
+					firstDocument = document;
+			}
+			metadata.AddMethodDebugInformation(firstDocument, default);
+
+			Assert.Equal(loaded, IsLoaded(RawPortablePdb.Image, RawPortablePdb.Write(metadata)));
+		}
+
+		// The age in the CodeView entry of the PE file is always 1 for a portable PDB. A module with another
+		// age doesn't use the PDB.
+		[Theory]
+		[InlineData(1, true)]
+		[InlineData(2, false)]
+		public void PdbIsOnlyReadIfTheAgeInTheCodeViewEntryIs1(int age, bool loaded) {
+			var image = (byte[])RawPortablePdb.Image.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(RawPortablePdb.Image))) {
+				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+				// "RSDS", the GUID and then the age
+				Assert.Equal(1, LittleEndian.ToInt32(image, entry.DataPointer + 20));
+				LittleEndian.GetBytes(age).CopyTo(image, entry.DataPointer + 20);
+			}
+
+			var metadata = new MetadataBuilder();
+			metadata.AddMethodDebugInformation(default, default);
+			Assert.Equal(loaded, IsLoaded(image, RawPortablePdb.Write(metadata)));
+		}
 	}
 }

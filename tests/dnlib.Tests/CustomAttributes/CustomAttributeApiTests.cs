@@ -156,6 +156,22 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal(1, inner[0].Value);
 		}
 
+		// An argument of type System.Object has the boxed value as an argument with the value's type: the copy has its
+		// own copy of it
+		[Fact]
+		public void CloneOfABoxedArgumentCopiesTheBoxedArgument() {
+			var array = new List<CAArgument> { new CAArgument(Types.Int32, 1) };
+			var argument = new CAArgument(Types.Object, new CAArgument(new SZArraySig(Types.Int32), array));
+
+			var clone = argument.Clone();
+
+			var boxed = Assert.IsType<CAArgument>(clone.Value);
+			Assert.Same(argument.Type, clone.Type);
+			Assert.Equal("System.Int32[]", boxed.Type!.FullName);
+			Assert.NotSame(array, boxed.Value);
+			Assert.Equal(new object[] { 1 }, Assert.IsAssignableFrom<IList<CAArgument>>(boxed.Value).Select(a => a.Value));
+		}
+
 		[Fact]
 		public void NamedArgumentIsAFieldOrAPropertyWithAValue() {
 			var named = new CANamedArgument(isField: true, Types.Int32, "Count", new CAArgument(Types.Int32, 5));
@@ -205,6 +221,43 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal(1, ((IList<CAArgument>)clone.Value!)[0].Value);
 			Assert.True(clone.IsProperty);
 			Assert.Equal("Values", clone.Name);
+		}
+
+		// The attributes of a collection are found by their type: by its full name, or by comparing the type
+		[Fact]
+		public void AttributesAreFoundAndRemovedByTheirType() {
+			var some = new CustomAttribute(CreateConstructor());
+			var other = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void), new TypeRefUser(module, "Ns", "OtherAttribute", module)));
+			var secondSome = new CustomAttribute(CreateConstructor(Types.Int32));
+			var collection = new CustomAttributeCollection { some, other, secondSome };
+			var someType = new TypeRefUser(module, "Ns", "SomeAttribute", module);
+
+			Assert.Same(some, collection.Find(someType));
+			Assert.Same(some, collection.Find(someType, SigComparerOptions.DontCompareTypeScope));
+			Assert.Equal(new[] { some, secondSome }, collection.FindAll(someType));
+			Assert.Equal(new[] { some, secondSome }, collection.FindAll(someType, SigComparerOptions.DontCompareTypeScope));
+			Assert.Null(collection.Find(new TypeRefUser(module, "Ns", "Missing", module)));
+			Assert.Null(collection.Find((string?)null));
+			Assert.Empty(collection.FindAll((string?)null));
+
+			collection.RemoveAll((string?)null);
+			Assert.Equal(3, collection.Count);
+			collection.RemoveAll("Ns.SomeAttribute");
+			Assert.Same(other, Assert.Single(collection));
+		}
+
+		// A generic attribute is found by the full name of its generic type and by its own full name
+		[Fact]
+		public void GenericAttributeIsFoundByTheNameOfItsGenericType() {
+			var genericType = new TypeRefUser(module, "Ns", "GenericAttribute`1", module);
+			var instance = new TypeSpecUser(new GenericInstSig(new ClassSig(genericType), Types.Int32));
+			var attribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void), instance));
+			var collection = new CustomAttributeCollection { attribute };
+
+			Assert.Same(attribute, collection.Find("Ns.GenericAttribute`1"));
+			Assert.Same(attribute, collection.Find("Ns.GenericAttribute`1<System.Int32>"));
+			Assert.Null(collection.Find("Ns.GenericAttribute`1<System.String>"));
+			Assert.Null(collection.Find("GenericAttribute`1"));
 		}
 	}
 }

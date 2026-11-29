@@ -171,5 +171,109 @@ namespace dnlib.Tests.Model {
 			Assert.Null(property.Module);
 			Assert.Null(eventDef.Module);
 		}
+
+		EventDefUser AddEvent(string name) {
+			var eventDef = new EventDefUser(name, module.CorLibTypes.GetTypeRef("System", "EventHandler"));
+			type.Events.Add(eventDef);
+			eventDef.AddMethod = AddMethod("add_" + name);
+			eventDef.RemoveMethod = AddMethod("remove_" + name);
+			eventDef.InvokeMethod = AddMethod("raise_" + name);
+			eventDef.OtherMethods.Add(AddMethod("other_" + name));
+			return eventDef;
+		}
+
+		// Any method of an event or a property that was read can be the first one that's used
+		[Fact]
+		public void AnyMethodOfAReadEventOrPropertyCanBeReadFirst() {
+			AddEvent("InvokeFirst");
+			AddEvent("RemoveFirst");
+			var property = AddProperty("SetterFirst");
+			property.GetMethod = AddMethod("get_SetterFirst");
+			property.SetMethod = AddMethod("set_SetterFirst");
+
+			using (var read = WriteAndRead()) {
+				var readType = GetType(read);
+				Assert.Equal("raise_InvokeFirst", readType.FindEvent("InvokeFirst")!.InvokeMethod!.Name);
+				Assert.Equal("remove_RemoveFirst", readType.FindEvent("RemoveFirst")!.RemoveMethod!.Name);
+				Assert.Equal("set_SetterFirst", readType.FindProperty("SetterFirst")!.SetMethod!.Name);
+			}
+		}
+
+		// The methods of an event or a property that was read are read when one of them is first used, also if
+		// it's first set: the others are still there
+		[Fact]
+		public void MethodsOfAReadEventOrPropertyCanBeSetFirst() {
+			foreach (var name in new[] { "SetAdd", "SetInvoke", "SetRemove", "Other" })
+				AddEvent(name);
+			foreach (var name in new[] { "SetSetter", "Setters" }) {
+				var property = AddProperty(name);
+				property.GetMethod = AddMethod("get_" + name);
+				property.SetMethod = AddMethod("set_" + name);
+			}
+
+			using (var read = WriteAndRead()) {
+				var readType = GetType(read);
+				var replacement = readType.FindMethod("other_Other")!;
+				var setAdd = readType.FindEvent("SetAdd")!;
+				setAdd.AddMethod = replacement;
+				Assert.Same(replacement, setAdd.AddMethod);
+				Assert.Equal("remove_SetAdd", setAdd.RemoveMethod!.Name);
+				var setInvoke = readType.FindEvent("SetInvoke")!;
+				setInvoke.InvokeMethod = replacement;
+				Assert.Equal("add_SetInvoke", setInvoke.AddMethod!.Name);
+				var setRemove = readType.FindEvent("SetRemove")!;
+				setRemove.RemoveMethod = replacement;
+				Assert.Equal("raise_SetRemove", setRemove.InvokeMethod!.Name);
+				Assert.Equal("other_Other", readType.FindEvent("Other")!.OtherMethods.Single().Name);
+
+				var setSetter = readType.FindProperty("SetSetter")!;
+				setSetter.SetMethod = replacement;
+				Assert.Same(replacement, setSetter.SetMethod);
+				Assert.Equal("get_SetSetter", setSetter.GetMethod!.Name);
+				Assert.Equal("set_Setters", readType.FindProperty("Setters")!.SetMethods.Single().Name);
+			}
+		}
+
+		// An event or a property that's removed from its type before its methods are read has no methods: they
+		// are found through the type
+		[Fact]
+		public void ReadEventOrPropertyRemovedFromItsTypeHasNoMethods() {
+			AddEvent("Changed");
+			var property = AddProperty("Property");
+			property.GetMethod = AddMethod("get_Property");
+
+			using (var read = WriteAndRead()) {
+				var readType = GetType(read);
+				var readEvent = readType.FindEvent("Changed")!;
+				var readProperty = readType.FindProperty("Property")!;
+				readEvent.DeclaringType = null;
+				readProperty.DeclaringType = null;
+
+				Assert.Null(readEvent.AddMethod);
+				Assert.Empty(readEvent.OtherMethods);
+				Assert.Null(readProperty.GetMethod);
+				Assert.Empty(readProperty.SetMethods);
+			}
+		}
+
+		// The semantics flags of a method that was read are read from the MethodSemantics table, also when a flag
+		// is first changed
+		[Fact]
+		public void SemanticsFlagsOfAReadMethodCanBeChangedFirst() {
+			var property = AddProperty("Property");
+			property.GetMethod = AddMethod("get_Property");
+			property.SetMethod = AddMethod("set_Property");
+
+			using (var read = WriteAndRead()) {
+				var getter = GetType(read).FindMethod("get_Property")!;
+				var setter = GetType(read).FindMethod("set_Property")!;
+
+				getter.IsOther = true;
+				setter.IsSetter = false;
+
+				Assert.Equal(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Other, getter.SemanticsAttributes);
+				Assert.Equal(MethodSemanticsAttributes.None, setter.SemanticsAttributes);
+			}
+		}
 	}
 }

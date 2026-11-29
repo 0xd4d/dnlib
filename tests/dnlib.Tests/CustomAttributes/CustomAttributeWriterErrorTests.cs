@@ -282,5 +282,263 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Equal(expected, Assert.Single(read.ConstructorArguments).Value);
 			}
 		}
+
+		CustomAttribute WriteAndReadAttribute(CustomAttribute attribute) {
+			created.Type.CustomAttributes.Add(attribute);
+			var module = created.WriteAndRead();
+			return Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+		}
+
+		// A string argument can be a System.String instead of a UTF8String
+		[Fact]
+		public void AStringValueIsWrittenLikeAUTF8String() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.String));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.String, "text"));
+
+			var read = WriteAndReadAttribute(attribute);
+
+			Assert.Equal("text", ((UTF8String)read.ConstructorArguments[0].Value!).String);
+		}
+
+		// The CLR reads an argument whose type is a class (eg. an interface) like a System.Object argument: the
+		// value has its type before it. A class of the module, and a generic instance of a class of the module.
+		[Fact]
+		public void AnArgumentOfAClassTypeIsWrittenWithTheTypeOfItsValue() {
+			var someClass = new TypeDefUser("Ns", "SomeClass", Types.Object.TypeDefOrRef);
+			created.Module.Types.Add(someClass);
+			var genericClass = new TypeDefUser("Ns", "GenericClass`1", Types.Object.TypeDefOrRef);
+			genericClass.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			created.Module.Types.Add(genericClass);
+			var instance = new GenericInstSig(new ClassSig(genericClass), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(new ClassSig(someClass), instance));
+			// The argument has the type of the boxed value, like an argument of a System.Object parameter
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.String, new UTF8String("x")));
+			created.Type.CustomAttributes.Add(attribute);
+
+			// The constructor's parameters are read with the module's types
+			using (var module = created.WriteAndRead()) {
+				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+				Assert.Equal(5, read.ConstructorArguments[0].Value);
+				Assert.Equal(ElementType.I4, read.ConstructorArguments[0].Type!.ElementType);
+				Assert.Equal("x", ((UTF8String)read.ConstructorArguments[1].Value!).String);
+			}
+		}
+
+		// An enum nested in a generic type that can't be resolved: the value is written as an integer without an error
+		[Fact]
+		public void AnArgumentOfAnUnresolvedGenericInstanceIsWrittenAsAnEnumValue() {
+			var unresolved = new GenericInstSig(new ValueTypeSig(new TypeRefUser(created.Module, "Ns", "Outer`1", new AssemblyRefUser("Missing"))), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(unresolved));
+			attribute.ConstructorArguments.Add(new CAArgument(unresolved, 7));
+
+			created.Type.CustomAttributes.Add(attribute);
+			var image = created.Write();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+				Assert.Equal(7, read.ConstructorArguments[0].Value);
+			}
+		}
+
+		// Named arguments of type object with a value of every small primitive type have the type of the value
+		[Theory]
+		[InlineData(typeof(sbyte))]
+		[InlineData(typeof(ulong))]
+		[InlineData(typeof(float))]
+		public void ABoxedNamedArgumentHasTheTypeOfItsValue(Type type) {
+			var valueType = created.Module.ImportAsTypeSig(type);
+			var value = Convert.ChangeType(3, type);
+			var attribute = new CustomAttribute(CreateConstructor());
+			attribute.NamedArguments.Add(new CANamedArgument(true, Types.Object, "Value", new CAArgument(valueType, value)));
+
+			var read = WriteAndReadAttribute(attribute);
+
+			var argument = Assert.Single(read.NamedArguments).Argument;
+			Assert.Equal(value, argument.Value);
+			Assert.Equal(valueType.ElementType, argument.Type!.ElementType);
+		}
+
+		// object { object[] { object[] { ... } } } nested too deeply
+		[Fact]
+		public void ArgumentsNestedTooDeeplyAreAnError() {
+			var objectArray = new SZArraySig(Types.Object);
+			var value = new CAArgument(Types.Int32, 1);
+			for (int i = 0; i < 200; i++)
+				value = new CAArgument(Types.Object, new CAArgument(objectArray, new List<CAArgument> { value }));
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(value);
+
+			AssertIsAWriterError(attribute, "Infinite recursion");
+		}
+
+		// An array argument that contains itself
+		[Fact]
+		public void ArrayArgumentThatContainsItselfIsAnError() {
+			var list = new List<CAArgument>();
+			var array = new CAArgument(new SZArraySig(Types.Object), list);
+			list.Add(array);
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(array);
+
+			AssertIsAWriterError(attribute, "Infinite recursion");
+		}
+
+		// The type of a boxed value is written before the value: a type that's nested too deeply can't be written
+		[Fact]
+		public void BoxedValueWhoseTypeIsNestedTooDeeplyIsAnError() {
+			TypeSig deep = Types.Int32;
+			for (int i = 0; i < 200; i++)
+				deep = new SZArraySig(deep);
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(new CAArgument(deep, null));
+
+			AssertIsAWriterError(attribute, "Infinite recursion");
+		}
+
+		// The string parameter has an argument of another type
+		[Fact]
+		public void StringParameterWithAnArgumentOfAnotherType() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.String));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, "text"));
+
+			AssertIsAWriterError(attribute, "Custom attribute arg type != value.Type");
+		}
+
+		// The type of a boxed value can only be an enum if it's a value type: a struct that isn't an enum (or a
+		// generic instance of one), or a value type without a type, is an error
+		[Theory]
+		[InlineData("struct")]
+		[InlineData("generic struct")]
+		[InlineData("no type")]
+		public void BoxedValueOfAStructThatIsNotAnEnumIsAnError(string what) {
+			TypeSig structSig;
+			if (what == "no type")
+				structSig = new ValueTypeSig(null);
+			else {
+				var structType = new TypeDefUser("Ns", "Struct", Types.GetTypeRef("System", "ValueType"));
+				created.Module.Types.Add(structType);
+				structSig = new ValueTypeSig(structType);
+				if (what == "generic struct") {
+					structType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+					structSig = new GenericInstSig((ValueTypeSig)structSig, Types.Int32);
+				}
+			}
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(new CAArgument(structSig, 5));
+
+			AssertIsAWriterError(attribute, "Custom attribute type doesn't seem to be an enum.");
+		}
+
+		// A value of an enum that can't be resolved is written as its integer. A value that isn't an integer is an
+		// error.
+		[Theory]
+		[InlineData(null)]
+		[InlineData("text")]
+		public void ValueOfAnUnresolvedEnumThatIsNotAnIntegerIsAnError(string? value) {
+			var unresolved = new ValueTypeSig(new TypeRefUser(created.Module, "Ns", "Enum", new AssemblyRefUser("Missing")));
+			var attribute = new CustomAttribute(CreateConstructor(unresolved));
+			attribute.ConstructorArguments.Add(new CAArgument(unresolved, value));
+
+			AssertIsAWriterError(attribute, "Custom attribute value is not an enum");
+		}
+
+		// An enum nested in a generic type: its value is written as a value of its underlying type. An enum without
+		// a value__ field has no underlying type: the type of the argument is used.
+		[Fact]
+		public void EnumInAGenericTypeWithoutAnUnderlyingTypeIsAnError() {
+			var enumType = new TypeDefUser("Ns", "Enum`1", Types.GetTypeRef("System", "Enum"));
+			enumType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			created.Module.Types.Add(enumType);
+			var instance = new GenericInstSig(new ValueTypeSig(enumType), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(instance));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 3));
+
+			AssertIsAWriterError(attribute, "Custom attribute: Arg type is null");
+		}
+
+		// The value of a class parameter can be an enum nested in a generic type: it's written with its type
+		[Fact]
+		public void AnArgumentOfAClassTypeCanBeAnEnumInAGenericType() {
+			var someClass = new TypeDefUser("Ns", "SomeClass", Types.Object.TypeDefOrRef);
+			created.Module.Types.Add(someClass);
+			var enumType = new TypeDefUser("Ns", "Enum`1", Types.GetTypeRef("System", "Enum"));
+			enumType.Attributes |= TypeAttributes.Sealed;
+			enumType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(Types.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			created.Module.Types.Add(enumType);
+			var instance = new GenericInstSig(new ValueTypeSig(enumType), Types.Int32);
+			var attribute = new CustomAttribute(CreateConstructor(new ClassSig(someClass)));
+			attribute.ConstructorArguments.Add(new CAArgument(instance, 3));
+			created.Type.CustomAttributes.Add(attribute);
+
+			using (var module = created.WriteAndRead()) {
+				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+				Assert.Equal(3, read.ConstructorArguments[0].Value);
+				Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type!.FullName);
+			}
+		}
+
+		// A parameter without a type: the type of the argument is used
+		[Fact]
+		public void AParameterWithoutATypeIsAnError() {
+			var constructor = new MemberRefUser(created.Module, ".ctor", MethodSig.CreateInstance(Types.Void, new TypeSig?[] { null }!), Types.GetTypeRef("System", "SomeAttribute"));
+			var attribute = new CustomAttribute(constructor);
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
+
+			AssertIsAWriterError(attribute, "argument type is null");
+		}
+
+		// A value that isn't a number at all (a string, or null) for a number argument is an error. If the error
+		// is ignored, 0 (an integer) or NaN (a float) is written.
+		[Theory]
+		[InlineData(typeof(int), "text")]
+		[InlineData(typeof(long), null)]
+		[InlineData(typeof(float), "text")]
+		[InlineData(typeof(double), null)]
+		public void ValueThatIsNotANumberIsAnErrorAndIsWrittenAsZeroOrNaN(Type declared, string? value) {
+			var declaredSig = created.Module.ImportAsTypeSig(declared);
+			var attribute = new CustomAttribute(CreateConstructor(declaredSig));
+			attribute.ConstructorArguments.Add(new CAArgument(declaredSig, value));
+			created.Type.CustomAttributes.Add(attribute);
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("value.Value's type != value.Type", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+				object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared);
+				Assert.Equal(expected, read);
+			}
+		}
+
+		// The type of a number argument (here an int) must be the parameter's type (here a double)
+		[Fact]
+		public void NumberArgumentOfAnotherTypeThanTheParameter() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.Double));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 1));
+
+			AssertIsAWriterError(attribute, "arg type != value.Type");
+		}
+
+		// A string argument whose value is neither a UTF8String nor a string is an error; if the error is ignored
+		// an empty string is written. Fixed in this commit: the empty string was written without an error.
+		[Fact]
+		public void StringArgumentWithAValueThatIsNotAStringIsWrittenAsAnEmptyString() {
+			var attribute = new CustomAttribute(CreateConstructor(Types.String));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.String, 5));
+			created.Type.CustomAttributes.Add(attribute);
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("value.Value's type != value.Type", exception.Message);
+
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+				Assert.Equal(UTF8String.Empty, read);
+			}
+		}
 	}
 }

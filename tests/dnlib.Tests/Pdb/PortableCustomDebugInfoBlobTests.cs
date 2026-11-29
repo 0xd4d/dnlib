@@ -1,0 +1,176 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using dnlib.DotNet;
+using dnlib.DotNet.Pdb;
+using dnlib.TestUtils;
+using Xunit;
+
+namespace dnlib.Tests.Pdb {
+	/// <summary>
+	/// Custom debug info blobs of a portable PDB, written byte by byte: blobs that compilers don't write, eg.
+	/// async stepping info with offsets in another method, or blobs that are cut off. A blob that can't be
+	/// read is ignored, the rest of the PDB is read.
+	/// </summary>
+	public class PortableCustomDebugInfoBlobTests {
+		const string Source = @"
+public abstract class Code {
+	public static int Method(int a) {
+		int b = a + 1;
+		return b * 2;
+	}
+
+	public static int Other(int a) {
+		return a + 3;
+	}
+
+	public abstract void NoBody();
+}
+";
+
+		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "CustomDebugInfoBlobs", PdbKind = PdbKind.Portable }));
+
+		static ModuleDefMD Load(Action<MetadataBuilder, MetadataReader> addRows) =>
+			RoundTrip.LoadWithPdb(compiled.Value.Image, RawPortablePdb.Write(compiled.Value, addRows));
+
+		static MethodDef GetMethod(ModuleDef module, string name) => module.Find("Code", isReflectionName: true)!.FindMethod(name)!;
+
+		static void AddInfo(MetadataBuilder builder, EntityHandle parent, Guid kind, BlobBuilder blob) =>
+			builder.AddCustomDebugInformation(parent, builder.GetOrAddGuid(kind), builder.GetOrAddBlob(blob));
+
+		// The async stepping info: the catch handler offset + 1 (0: none), then for each await the offset of
+		// the yield, the offset where it resumes and the method of that offset (the MoveNext method)
+		static BlobBuilder AsyncSteppingInfo(int moveNextRid, uint resumeOffset) {
+			var blob = new BlobBuilder();
+			blob.WriteUInt32(0);
+			blob.WriteUInt32(0); // yield offset
+			blob.WriteUInt32(resumeOffset);
+			blob.WriteCompressedInteger(moveNextRid);
+			return blob;
+		}
+
+		// The async stepping info of a MoveNext method becomes an async method info that has the kickoff
+		// method of the StateMachineMethod row. Here the resume offset is in another method.
+		[Fact]
+		public void AsyncSteppingInfoWithAResumeOffsetInAnotherMethod() {
+			using (var module = Load((builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				var other = RawPortablePdb.GetMethod(metadata, "Other");
+				builder.AddStateMachineMethod(other, method);
+				AddInfo(builder, other, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(MetadataTokens.GetRowNumber(method), 0));
+			})) {
+				var method = GetMethod(module, "Method");
+				var other = GetMethod(module, "Other");
+				var info = Assert.Single(other.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
+				Assert.Same(method, info.KickoffMethod);
+				Assert.Null(info.CatchHandlerInstruction);
+				var step = Assert.Single(info.StepInfos);
+				Assert.Same(other.Body!.Instructions[0], step.YieldInstruction);
+				Assert.Same(method, step.BreakpointMethod);
+				Assert.Same(method.Body!.Instructions[0], step.BreakpointInstruction);
+			}
+		}
+
+		// The resume offset must be the offset of an instruction of a method with a body. A kickoff method that
+		// isn't in the module, or no kickoff method at all, also gives no async method info.
+		[Theory]
+		[InlineData("resume offset in a method without a body")]
+		[InlineData("kickoff method isn't in the module")]
+		[InlineData("no kickoff method")]
+		public void InvalidAsyncSteppingInfoIsIgnored(string kind) {
+			using (var module = Load((builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				var other = RawPortablePdb.GetMethod(metadata, "Other");
+				var noBody = RawPortablePdb.GetMethod(metadata, "NoBody");
+				if (kind == "kickoff method isn't in the module")
+					builder.AddStateMachineMethod(other, MetadataTokens.MethodDefinitionHandle(999));
+				else if (kind != "no kickoff method")
+					builder.AddStateMachineMethod(other, method);
+				int moveNext = MetadataTokens.GetRowNumber(kind == "resume offset in a method without a body" ? noBody : method);
+				AddInfo(builder, other, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(moveNext, 0));
+				AddInfo(builder, other, new Guid("0B8A4DF2-7E05-4D31-9A38-1C2B3D4E5F60"), new BlobBuilder());
+			})) {
+				var other = GetMethod(module, "Other");
+				Assert.Empty(other.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
+				// The other info of the method is read
+				Assert.Single(other.CustomDebugInfos.OfType<PdbUnknownCustomDebugInfo>());
+			}
+		}
+
+		// A StateMachineMethod row without async stepping info is an iterator. Its kickoff method must be in
+		// the module.
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void IteratorKickoffMethodMustBeInTheModule(bool inTheModule) {
+			using (var module = Load((builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				builder.AddStateMachineMethod(RawPortablePdb.GetMethod(metadata, "Other"), inTheModule ? method : MetadataTokens.MethodDefinitionHandle(999));
+			})) {
+				var infos = GetMethod(module, "Other").CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().ToArray();
+				if (inTheModule)
+					Assert.Same(GetMethod(module, "Method"), Assert.Single(infos).KickoffMethod);
+				else
+					Assert.Empty(infos);
+			}
+		}
+
+		// Infos with offsets of instructions are only read for a method. A document can't have them.
+		[Fact]
+		public void InfosWithInstructionsOfADocumentAreIgnored() {
+			using (var module = Load((builder, metadata) => {
+				var document = builder.AddDocument(builder.GetOrAddDocumentName("a.cs"), default, default, default);
+				builder.AddMethodDebugInformation(default, default);
+				builder.AddMethodDebugInformation(default, default);
+				builder.AddMethodDebugInformation(default, default);
+				builder.AddMethodDebugInformation(default, default);
+				AddInfo(builder, document, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(1, 0));
+				var scopes = new BlobBuilder();
+				scopes.WriteUInt32(0);
+				scopes.WriteUInt32(1);
+				AddInfo(builder, document, CustomDebugInfoGuids.StateMachineHoistedLocalScopes, scopes);
+				var sourceLink = new BlobBuilder();
+				sourceLink.WriteUTF8("{}");
+				AddInfo(builder, document, CustomDebugInfoGuids.SourceLink, sourceLink);
+			})) {
+				var document = Assert.Single(module.PdbState!.Documents);
+				Assert.Equal("a.cs", document.Url);
+				Assert.IsType<PdbSourceLinkCustomDebugInfo>(Assert.Single(document.CustomDebugInfos));
+			}
+		}
+
+		// Blobs that end too early: tuple element names whose last name has no zero byte, async stepping info
+		// that is cut off in the middle of an offset
+		[Theory]
+		[InlineData("tuple element names")]
+		[InlineData("async stepping info")]
+		public void InfoThatIsCutOffIsIgnored(string kind) {
+			using (var module = Load((builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				var blob = new BlobBuilder();
+				if (kind == "tuple element names") {
+					blob.WriteUTF8("first");
+					blob.WriteByte(0);
+					blob.WriteUTF8("second");
+					AddInfo(builder, method, CustomDebugInfoGuids.TupleElementNames, blob);
+				}
+				else {
+					blob.WriteUInt32(0);
+					blob.WriteUInt16(0);
+					builder.AddStateMachineMethod(method, RawPortablePdb.GetMethod(metadata, "Other"));
+					AddInfo(builder, method, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, blob);
+				}
+				AddInfo(builder, method, new Guid("0B8A4DF2-7E05-4D31-9A38-1C2B3D4E5F60"), new BlobBuilder());
+			})) {
+				var infos = GetMethod(module, "Method").CustomDebugInfos;
+				Assert.Empty(infos.OfType<PortablePdbTupleElementNamesCustomDebugInfo>());
+				Assert.Empty(infos.OfType<PdbAsyncMethodCustomDebugInfo>());
+				Assert.Single(infos.OfType<PdbUnknownCustomDebugInfo>());
+			}
+		}
+	}
+}

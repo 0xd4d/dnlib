@@ -147,6 +147,36 @@ public static class Program {
 				Assert.Null(module.PdbState);
 		}
 
+		// The CodeView entry of the debug directory must start with "RSDS" and its data must be in the file.
+		// Else dnlib doesn't know the ID of the PDB file and reads none.
+		[Theory]
+		[InlineData("another signature")]
+		[InlineData("address of the data isn't in a section")]
+		[InlineData("data ends after the end of the file")]
+		public void NoPdbIsLoadedIfTheCodeViewDataIsInvalid(string change) {
+			var image = (byte[])compiled.Image.Clone();
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				var entries = peReader.ReadDebugDirectory();
+				int index = entries.IndexOf(entries.Single(a => a.Type == DebugDirectoryEntryType.CodeView));
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				// An entry has 28 bytes, the size of its data is at offset 16 and its RVA at offset 20
+				int entryOffset = tableOffset + index * 28;
+				switch (change) {
+				case "another signature": image[entries[index].DataPointer] = (byte)'X'; break;
+				case "address of the data isn't in a section": LittleEndian.GetBytes(0x7FFF0000).CopyTo(image, entryOffset + 20); break;
+				case "data ends after the end of the file": LittleEndian.GetBytes(0x01000000).CopyTo(image, entryOffset + 16); break;
+				default: throw new ArgumentException(change);
+				}
+			}
+			string modulePath = WriteFile("TestAssembly.exe", image);
+			WriteFile(CodeViewName, compiled.Pdb!);
+
+			using (var module = ModuleDefMD.Load(modulePath))
+				Assert.Null(module.PdbState);
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb!, TryToLoadPdbFromDisk = false }))
+				Assert.Null(module.PdbState);
+		}
+
 		[Fact]
 		public void PdbWithTheNameOfTheModuleIsLoaded() {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);
@@ -218,6 +248,39 @@ public static class Program {
 				AssertHasDebugInfo(module);
 			using (var module = ModuleDefMD.Load(modulePath, new ModuleCreationOptions { PdbFileOrData = PathOf("DoesNotExist.pdb"), TryToLoadPdbFromDisk = false }))
 				Assert.Null(module.PdbState);
+		}
+
+		// A PDB file that another program has opened without sharing it can't be read, and isn't loaded
+		[Fact]
+		public void PdbFileThatIsOpenedWithoutSharingIsNotLoaded() {
+			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono doesn't lock files on Unix");
+			string modulePath = WriteFile("TestAssembly.exe", compiled.Image);
+			string pdbPath = WriteFile("TestAssembly.pdb", compiled.Pdb!);
+
+			using (new FileStream(pdbPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+				using (var module = ModuleDefMD.Load(modulePath))
+					Assert.Null(module.PdbState);
+			}
+			using (var module = ModuleDefMD.Load(modulePath))
+				AssertHasDebugInfo(module);
+		}
+
+		// A module without a CodeView entry in its debug directory has no PDB: a PDB that is passed to it isn't read
+		[Fact]
+		public void PdbIsNotLoadedForAModuleWithoutACodeViewDebugDirectoryEntry() {
+			var noPdb = CSharpCompiler.Compile(Source, new CSharpCompilerOptions { PdbKind = PdbKind.None, OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication });
+			string pdbPath = WriteFile("TestAssembly.pdb", compiled.Pdb!);
+			using (var peImage = new dnlib.PE.PEImage(noPdb.Image))
+				Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+
+			using (var module = ModuleDefMD.Load(noPdb.Image)) {
+				module.LoadPdb(pdbPath);
+				Assert.Null(module.PdbState);
+				module.LoadPdb(compiled.Pdb!);
+				Assert.Null(module.PdbState);
+				module.LoadPdb(ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null));
+				Assert.Null(module.PdbState);
+			}
 		}
 
 		[Fact]

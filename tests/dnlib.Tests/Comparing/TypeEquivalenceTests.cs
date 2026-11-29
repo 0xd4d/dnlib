@@ -236,6 +236,8 @@ namespace Interop {{
 			// The same kind with other values
 			Assert.False(AreEqual(PointWithMarshalType(new FixedArrayMarshalType(4)), PointWithMarshalType(new FixedArrayMarshalType(8))));
 			Assert.True(AreEqual(PointWithMarshalType(new FixedArrayMarshalType(4)), PointWithMarshalType(new FixedArrayMarshalType(4))));
+			// Another kind with a longer blob
+			Assert.False(AreEqual(PointWithMarshalType(new MarshalType(NativeType.I4)), PointWithMarshalType(new FixedArrayMarshalType(4))));
 		}
 
 		// Structs that contain pointers to each other and the same struct more than once: the comparison of
@@ -315,6 +317,208 @@ namespace Interop {{
 			Assert.True(new SigComparer().Equals(CreateSignature(first), CreateSignature(second)));
 			Assert.False(new SigComparer().Equals(CreateSignature(first), CreateSignature(different)));
 			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(CreateSignature(first), CreateSignature(second)));
+		}
+
+		// A struct with a TypeIdentifierAttribute in a new assembly. 'scope' and 'identifier' are the attribute's
+		// arguments (their types can be wrong).
+		static TypeDefUser CreateStruct(string assemblyName, CAArgument[] arguments, string @namespace = "Interop", string name = "Point") {
+			var module = new ModuleDefUser(assemblyName + ".dll");
+			new AssemblyDefUser(assemblyName, new System.Version(1, 0, 0, 0)).Modules.Add(module);
+			var types = module.CorLibTypes;
+			var type = new TypeDefUser(@namespace, name, types.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout };
+			module.Types.Add(type);
+			var attributeType = types.GetTypeRef("System.Runtime.InteropServices", "TypeIdentifierAttribute");
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, arguments.Select(a => a.Type!).ToArray()), attributeType);
+			var attribute = new CustomAttribute(ctor);
+			foreach (var argument in arguments)
+				attribute.ConstructorArguments.Add(argument);
+			type.CustomAttributes.Add(attribute);
+			return type;
+		}
+
+		static CAArgument[] StringArguments(ModuleDef module, string scope, string identifier) =>
+			new[] { new CAArgument(module.CorLibTypes.String, new UTF8String(scope)), new CAArgument(module.CorLibTypes.String, identifier) };
+
+		// The identifier can be a UTF8String or a string
+		[Fact]
+		public void TheArgumentsOfTheAttributeCanBeUTF8StringsOrStrings() {
+			var types = new ModuleDefUser().CorLibTypes;
+			var a = CreateStruct("A", StringArguments(new ModuleDefUser(), "scope", "Interop.Point"));
+			var b = CreateStruct("B", StringArguments(new ModuleDefUser(), "scope", "Interop.Point"));
+
+			Assert.True(new SigComparer().Equals(a, b));
+		}
+
+		// The scope and the identifier must be strings
+		[Theory, InlineData(0), InlineData(1)]
+		public void ArgumentsOfAnotherTypeAreNotAnIdentity(int intArgument) {
+			var module = new ModuleDefUser();
+			CAArgument[] Arguments() {
+				var arguments = StringArguments(module, "scope", "Interop.Point");
+				arguments[intArgument] = new CAArgument(module.CorLibTypes.Int32, 1);
+				return arguments;
+			}
+			var a = CreateStruct("A", Arguments());
+			var b = CreateStruct("B", Arguments());
+
+			Assert.False(new SigComparer().Equals(a, b));
+		}
+
+		// Without arguments, the identity is the GUID of the assembly and the name of the type: a type without a
+		// namespace or without a name is identified too
+		[Theory]
+		[InlineData("Interop", "Point")]
+		[InlineData("", "Point")]
+		[InlineData("Interop", "")]
+		public void WithoutArgumentsTheIdentityIsTheGuidOfTheAssemblyAndTheName(string @namespace, string name) {
+			TypeDefUser Create(string assemblyName) {
+				var type = CreateStruct(assemblyName, new CAArgument[0], @namespace, name);
+				var module = type.Module!;
+				var guidAttribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String),
+					module.CorLibTypes.GetTypeRef("System.Runtime.InteropServices", "GuidAttribute")));
+				guidAttribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, "11111111-2222-3333-4444-555555555555"));
+				module.Assembly!.CustomAttributes.Add(guidAttribute);
+				return type;
+			}
+
+			Assert.True(new SigComparer().Equals(Create("A"), Create("B")));
+		}
+
+		// The GuidAttribute of the assembly must have a string argument
+		[Theory, InlineData(false), InlineData(true)]
+		public void GuidAttributeWithoutAStringIsNoIdentity(bool hasIntArgument) {
+			TypeDefUser Create(string assemblyName) {
+				var type = CreateStruct(assemblyName, new CAArgument[0]);
+				var module = type.Module!;
+				var types = hasIntArgument ? new[] { module.CorLibTypes.Int32 } : new TypeSig[0];
+				var guidAttribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, types),
+					module.CorLibTypes.GetTypeRef("System.Runtime.InteropServices", "GuidAttribute")));
+				if (hasIntArgument)
+					guidAttribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.Int32, 1));
+				module.Assembly!.CustomAttributes.Add(guidAttribute);
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A"), Create("B")));
+		}
+
+		// Only interfaces, structs, enums and delegates can be equivalent, and both must be the same kind
+		[Fact]
+		public void ClassesAndTypesOfAnotherKindAreNotEqual() {
+			var module = new ModuleDefUser();
+			TypeDefUser Create(string assemblyName, string baseTypeName, TypeAttributes attributes) {
+				var type = CreateStruct(assemblyName, StringArguments(module, "scope", "Interop.Point"));
+				type.BaseType = baseTypeName.Length == 0 ? null : type.Module!.CorLibTypes.GetTypeRef("System", baseTypeName);
+				type.Attributes = TypeAttributes.Public | attributes;
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A", "Object", 0), Create("B", "Object", 0)));
+			Assert.False(new SigComparer().Equals(Create("A", "MulticastDelegate", TypeAttributes.Sealed), Create("B", "", TypeAttributes.Interface | TypeAttributes.Abstract)));
+		}
+
+		// A struct whose field has no signature can't be compared
+		[Fact]
+		public void StructWithAFieldWithoutASignatureIsNotEqual() {
+			var module = new ModuleDefUser();
+			TypeDefUser Create(string assemblyName) {
+				var type = CreateStruct(assemblyName, StringArguments(module, "scope", "Interop.Point"));
+				type.Fields.Add(new FieldDefUser("X", null, FieldAttributes.Public));
+				return type;
+			}
+
+			Assert.False(new SigComparer().Equals(Create("A"), Create("B")));
+		}
+
+		// Without arguments and without a GUID of the assembly there's no identity
+		[Fact]
+		public void WithoutArgumentsAndWithoutAGuidThereIsNoIdentity() {
+			var a = CreateStruct("A", new CAArgument[0]);
+			var b = CreateStruct("B", new CAArgument[0]);
+
+			Assert.False(new SigComparer().Equals(a, b));
+			// A type without a module has no assembly
+			var noModule = new TypeDefUser("Interop", "Point");
+			noModule.CustomAttributes.Add(a.CustomAttributes[0]);
+			Assert.False(new SigComparer().Equals(noModule, b));
+		}
+
+		// A Windows Runtime type is never equivalent
+		[Fact]
+		public void AWindowsRuntimeTypeIsNotEquivalent() {
+			var module = new ModuleDefUser();
+			var a = CreateStruct("A", StringArguments(module, "scope", "Interop.Point"));
+			var b = CreateStruct("B", StringArguments(module, "scope", "Interop.Point"));
+			a.Attributes |= TypeAttributes.WindowsRuntime;
+
+			Assert.False(new SigComparer().Equals(a, b));
+		}
+
+		// References to equivalent types in two assemblies (TypeRefs and ExportedTypes of a third module) are
+		// equal: they're resolved and the type definitions are compared
+		[Fact]
+		public void ReferencesToEquivalentTypesAreEqual() {
+			var resolver = new AssemblyResolver { UseGAC = false };
+			resolver.AddToCache(first);
+			resolver.AddToCache(second);
+			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
+			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
+			TypeRef Reference(ModuleDef module) => new TypeRefUser(app, "Interop", "Point", module.Assembly!.ToAssemblyRef());
+			ExportedType Exported(ModuleDef module) => new ExportedTypeUser(app, 0, "Interop", "Point", TypeAttributes.Public, module.Assembly!.ToAssemblyRef());
+
+			Assert.True(new SigComparer().Equals(Reference(first), Reference(second)));
+			Assert.True(new SigComparer().Equals(Exported(first), Exported(second)));
+			Assert.True(new SigComparer().Equals(Reference(first), Exported(second)));
+			Assert.True(new SigComparer().Equals(Exported(first), Reference(second)));
+			Assert.False(new SigComparer().Equals(Reference(first), Reference(different)));
+			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(Reference(first), Reference(second)));
+			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(Exported(first), Reference(second)));
+		}
+
+		// A nested type in an equivalent type is only the same type if it's equivalent too. The enclosing types
+		// are equal because they're equivalent, then the nested types must be compared for type equivalence.
+		[Fact]
+		public void NestedTypesOfEquivalentTypesMustAlsoBeEquivalent() {
+			const string source = @"
+using System.Runtime.InteropServices;
+
+namespace Interop {
+	[TypeIdentifier(""scope"", ""Interop.Outer"")]
+	public struct Outer {
+		public int X;
+
+		[TypeIdentifier(""scope"", ""Interop.Outer.Inner"")]
+		public struct Inner {
+			public int Y;
+		}
+
+		public struct Plain {
+			public int Z;
+		}
+	}
+}";
+			var modules = new[] { "NestedA", "NestedB" }.Select(name =>
+				ModuleDefMD.Load(CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = name }).Image)).ToArray();
+			otherModules.AddRange(modules);
+			var resolver = new AssemblyResolver { UseGAC = false };
+			foreach (var module in modules)
+				resolver.AddToCache(module);
+			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
+			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
+			TypeRef Reference(ModuleDef module, string name) =>
+				new TypeRefUser(app, "", name, new TypeRefUser(app, "Interop", "Outer", module.Assembly!.ToAssemblyRef()));
+			ExportedType Exported(ModuleDef module, string name) =>
+				new ExportedTypeUser(app, 0, "", name, TypeAttributes.NestedPublic,
+					new ExportedTypeUser(app, 0, "Interop", "Outer", TypeAttributes.Public, module.Assembly!.ToAssemblyRef()));
+
+			Assert.True(new SigComparer().Equals(Reference(modules[0], "Inner"), Reference(modules[1], "Inner")));
+			Assert.True(new SigComparer().Equals(Exported(modules[0], "Inner"), Exported(modules[1], "Inner")));
+			Assert.True(new SigComparer().Equals(Reference(modules[0], "Inner"), Exported(modules[1], "Inner")));
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Plain"), Reference(modules[1], "Plain")));
+			Assert.False(new SigComparer().Equals(Exported(modules[0], "Plain"), Exported(modules[1], "Plain")));
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Plain"), Exported(modules[1], "Plain")));
+			// A nested type that doesn't exist
+			Assert.False(new SigComparer().Equals(Reference(modules[0], "Missing"), Reference(modules[1], "Missing")));
 		}
 	}
 }

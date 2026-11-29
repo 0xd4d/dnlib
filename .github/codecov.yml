@@ -1,0 +1,8 @@
+# Coverage is only for stats, it must never pass/fail a commit or PR (the coverage job in build.yml does that)
+coverage:
+  status:
+    project: off
+    patch: off
+
+# Stats only, no PR comments
+comment: false

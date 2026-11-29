@@ -178,5 +178,22 @@ namespace dnlib.Tests.Model {
 			uint firstOffset = userStringsHeap.Create(null);
 			Assert.Equal(firstOffset + 2, userStringsHeap.Create(string.Empty));
 		}
+
+		// The methods that load a file and the constructors of assembly names throw if a required argument is null
+		[Fact]
+		public void LoadAndAssemblyNameConstructorsRejectNull() {
+			Assert.Throws<ArgumentNullException>(() => AssemblyDef.Load((string)null!));
+			Assert.Throws<ArgumentNullException>(() => AssemblyDef.Load((byte[])null!));
+			Assert.Throws<ArgumentNullException>(() => AssemblyDef.Load((System.IO.Stream)null!));
+			Assert.Throws<ArgumentNullException>(() => ModuleDefMD.Load((System.IO.Stream)null!));
+
+			var version = new Version(1, 0, 0, 0);
+			Assert.Throws<ArgumentNullException>(() => new AssemblyDefUser(null!, version, null, UTF8String.Empty));
+			Assert.Throws<ArgumentNullException>(() => new AssemblyDefUser("A", version, null, null!));
+			Assert.Throws<ArgumentNullException>(() => new AssemblyDefUser((IAssembly)null!));
+			Assert.Throws<ArgumentNullException>(() => new AssemblyRefUser(null!, version, null, UTF8String.Empty));
+			Assert.Throws<ArgumentNullException>(() => new AssemblyRefUser("A", version, null, null!));
+			Assert.Throws<ArgumentNullException>(() => new AssemblyRefUser((IAssembly)null!));
+		}
 	}
 }

@@ -259,5 +259,54 @@ namespace dnlib.Tests.Model {
 			Assert.Contains(nested, module.Types);
 			Assert.Same(module, nested.Module);
 		}
+
+		// Nothing is added, and a type of another module isn't moved to this module
+		[Fact]
+		public void TypesOfAnotherModuleAndNullAreNotAdded() {
+			var module = new ModuleDefUser("New.dll");
+			var other = new ModuleDefUser("Other.dll");
+			var type = new TypeDefUser("Ns", "Type");
+			other.Types.Add(type);
+
+			module.AddAsNonNestedType(null);
+			Assert.Throws<InvalidOperationException>(() => module.Types.Add(type));
+
+			Assert.Same(module.GlobalType, Assert.Single(module.Types));
+			Assert.Same(other, type.Module);
+		}
+
+		// A module has one PDB state
+		[Fact]
+		public void PdbStateIsOnlySetOnce() {
+			var module = new ModuleDefUser("New.dll");
+			var pdbState = new dnlib.DotNet.Pdb.PdbState(module, dnlib.DotNet.Pdb.PdbFileKind.PortablePDB);
+
+			Assert.Throws<ArgumentNullException>(() => module.SetPdbState(null!));
+			module.SetPdbState(pdbState);
+			Assert.Throws<InvalidOperationException>(() => module.SetPdbState(new dnlib.DotNet.Pdb.PdbState(module, dnlib.DotNet.Pdb.PdbFileKind.PortablePDB)));
+
+			Assert.Same(pdbState, module.PdbState);
+		}
+
+		// The .NET header version of a module for x86 or any processor decides if it can be loaded in a 64-bit
+		// process. Without one, a module of CLR 1.x is always loaded in a 32-bit process.
+		[Theory]
+		[InlineData("v1.1.4322", 4)]
+		[InlineData("v4.0.30319", 8)]
+		public void PointerSizeOfAModuleWithoutADotNetHeaderVersionDependsOnTheRuntimeVersion(string runtimeVersion, int expectedPointerSize) {
+			var module = new ModuleDefUser("New.dll") { RuntimeVersion = runtimeVersion, Cor20HeaderRuntimeVersion = null, Machine = Machine.I386 };
+
+			Assert.Equal(expectedPointerSize, module.GetPointerSize(8));
+		}
+
+		// A token that's an int is the same token
+		[Fact]
+		public void ResolveTokenTakesAnIntToken() {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
+				var type = module.Find("Program", isReflectionName: true)!;
+
+				Assert.Same(type, module.ResolveToken((int)type.MDToken.Raw, new GenericParamContext()));
+			}
+		}
 	}
 }

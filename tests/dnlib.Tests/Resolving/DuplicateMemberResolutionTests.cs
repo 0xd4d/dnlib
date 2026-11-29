@@ -237,5 +237,30 @@ namespace dnlib.Tests.Resolving {
 
 			AssertDnlibFindsWhatTheRuntimeFinds(2, CallInstanceMethodOfDerivedTypeByName(baseType));
 		}
+
+		// The method of the base type is in the base type of the base type
+		[Fact]
+		public void NewVirtualMethodIsFoundBeforeAnOverrideOfAMethodOfABaseTypeFurtherUp() {
+			SkipOnMono();
+			var baseOfBase = AddBaseTypeWithTheVirtualMethod();
+			var baseType = new TypeDefUser("", "Middle", baseOfBase) { Attributes = TypeAttributes.Public };
+			module.Types.Add(baseType);
+			AddConstructor(baseType, baseOfBase);
+			type.BaseType = baseType;
+			AddMethod(type, MethodAttributes.PrivateScope | MethodAttributes.Virtual | MethodAttributes.NewSlot);
+			AddMethod(type, MethodAttributes.Public | MethodAttributes.Virtual);
+
+			AssertDnlibFindsWhatTheRuntimeFinds(1, CallInstanceMethodOfDerivedTypeByName(baseType));
+		}
+
+		// Neither virtual method is a new slot, but no base type has the method so both get a new slot
+		[Fact]
+		public void LastOfTwoVirtualMethodsIsFoundIfNoneOverridesAMethod() {
+			SkipOnMono();
+			AddMethod(type, MethodAttributes.PrivateScope | MethodAttributes.Virtual);
+			AddMethod(type, MethodAttributes.Public | MethodAttributes.Virtual);
+
+			AssertDnlibFindsWhatTheRuntimeFinds(2, CallInstanceMethodByName());
+		}
 	}
 }
