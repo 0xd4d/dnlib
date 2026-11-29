@@ -786,7 +786,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.IImplementation? implementation;
-        protected bool implementation_isInitialized;
+        protected volatile bool implementation_isInitialized;
         protected dnlib.DotNet.ModuleDef? module;
         protected uint rid;
         protected uint typeDefId;
@@ -1072,22 +1072,22 @@ namespace dnlib.DotNet
     {
         protected int attributes;
         protected dnlib.DotNet.Constant? constant;
-        protected bool constant_isInitialized;
+        protected volatile bool constant_isInitialized;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.TypeDef? declaringType2;
         protected uint? fieldOffset;
-        protected bool fieldOffset_isInitialized;
+        protected volatile bool fieldOffset_isInitialized;
         protected dnlib.DotNet.ImplMap? implMap;
-        protected bool implMap_isInitialized;
+        protected volatile bool implMap_isInitialized;
         protected byte[]? initialValue;
-        protected bool initialValue_isInitialized;
+        protected volatile bool initialValue_isInitialized;
         protected dnlib.DotNet.MarshalType? marshalType;
-        protected bool marshalType_isInitialized;
+        protected volatile bool marshalType_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected uint rid;
         protected dnlib.PE.RVA rva;
-        protected bool rva_isInitialized;
+        protected volatile bool rva_isInitialized;
         protected dnlib.DotNet.CallingConventionSig? signature;
         protected FieldDef() { }
         public dnlib.DotNet.FieldAttributes Access { get; set; }
@@ -2331,9 +2331,9 @@ namespace dnlib.DotNet
         protected dnlib.Utils.LazyList<dnlib.DotNet.GenericParam>? genericParameters;
         protected int implAttributes;
         protected dnlib.DotNet.ImplMap? implMap;
-        protected bool implMap_isInitialized;
+        protected volatile bool implMap_isInitialized;
         protected dnlib.DotNet.Emit.MethodBody? methodBody;
-        protected bool methodBody_isInitialized;
+        protected volatile bool methodBody_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected System.Collections.Generic.IList<dnlib.DotNet.MethodOverride>? overrides;
         protected dnlib.Utils.LazyList<dnlib.DotNet.ParamDef>? paramDefs;
@@ -2684,16 +2684,16 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.IManagedEntryPoint? managedEntryPoint;
         protected System.Guid? mvid;
         protected dnlib.DotNet.UTF8String name;
-        protected bool nativeAndManagedEntryPoint_initialized;
+        protected volatile bool nativeAndManagedEntryPoint_initialized;
         protected dnlib.PE.RVA nativeEntryPoint;
         protected dnlib.DotNet.Pdb.PdbState? pdbState;
         protected dnlib.DotNet.ResourceCollection? resources;
         protected uint rid;
         protected dnlib.Utils.LazyList<dnlib.DotNet.TypeDef>? types;
         protected dnlib.DotNet.VTableFixups? vtableFixups;
-        protected bool vtableFixups_isInitialized;
+        protected volatile bool vtableFixups_isInitialized;
         protected dnlib.W32Resources.Win32Resources? win32Resources;
-        protected bool win32Resources_isInitialized;
+        protected volatile bool win32Resources_isInitialized;
         protected ModuleDef() { }
         public dnlib.DotNet.AssemblyDef? Assembly { get; }
         public dnlib.DotNet.AssemblyDef AssemblyOrThrow { get; }
@@ -3178,12 +3178,12 @@ namespace dnlib.DotNet
     {
         protected int attributes;
         protected dnlib.DotNet.Constant? constant;
-        protected bool constant_isInitialized;
+        protected volatile bool constant_isInitialized;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.MethodDef? declaringMethod;
         protected dnlib.DotNet.MarshalType? marshalType;
-        protected bool marshalType_isInitialized;
+        protected volatile bool marshalType_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected uint rid;
         protected ushort sequence;
@@ -3296,7 +3296,7 @@ namespace dnlib.DotNet
     {
         protected int attributes;
         protected dnlib.DotNet.Constant? constant;
-        protected bool constant_isInitialized;
+        protected volatile bool constant_isInitialized;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.TypeDef? declaringType2;
@@ -3898,21 +3898,21 @@ namespace dnlib.DotNet
     {
         protected int attributes;
         protected dnlib.DotNet.ITypeDefOrRef? baseType;
-        protected bool baseType_isInitialized;
+        protected volatile bool baseType_isInitialized;
         protected dnlib.DotNet.ClassLayout? classLayout;
-        protected bool classLayout_isInitialized;
+        protected volatile bool classLayout_isInitialized;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected System.Collections.Generic.IList<dnlib.DotNet.DeclSecurity>? declSecurities;
         protected dnlib.DotNet.TypeDef? declaringType2;
-        protected bool declaringType2_isInitialized;
+        protected volatile bool declaringType2_isInitialized;
         protected dnlib.Utils.LazyList<dnlib.DotNet.EventDef>? events;
         protected dnlib.Utils.LazyList<dnlib.DotNet.FieldDef>? fields;
         protected dnlib.Utils.LazyList<dnlib.DotNet.GenericParam>? genericParameters;
         protected System.Collections.Generic.IList<dnlib.DotNet.InterfaceImpl>? interfaces;
         protected dnlib.Utils.LazyList<dnlib.DotNet.MethodDef>? methods;
         protected dnlib.DotNet.ModuleDef? module2;
-        protected bool module2_isInitialized;
+        protected volatile bool module2_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected dnlib.DotNet.UTF8String @namespace;
         protected dnlib.Utils.LazyList<dnlib.DotNet.TypeDef>? nestedTypes;
@@ -4192,7 +4192,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.UTF8String name;
         protected dnlib.DotNet.UTF8String @namespace;
         protected dnlib.DotNet.IResolutionScope? resolutionScope;
-        protected bool resolutionScope_isInitialized;
+        protected volatile bool resolutionScope_isInitialized;
         protected uint rid;
         protected TypeRef() { }
         public string AssemblyQualifiedName { get; }
@@ -4313,7 +4313,7 @@ namespace dnlib.DotNet
         protected byte[]? extraData;
         protected uint rid;
         protected dnlib.DotNet.TypeSig? typeSig;
-        protected bool typeSigAndExtraData_isInitialized;
+        protected volatile bool typeSigAndExtraData_isInitialized;
         protected TypeSpec() { }
         public string AssemblyQualifiedName { get; }
         public bool ContainsGenericParameter { get; }

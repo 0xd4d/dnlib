@@ -105,7 +105,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected MarshalType? marshalType;
 		/// <summary/>
-		protected bool marshalType_isInitialized;
+		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
 #if THREAD_SAFE
@@ -149,7 +149,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected Constant? constant;
 		/// <summary/>
-		protected bool constant_isInitialized;
+		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
 #if THREAD_SAFE

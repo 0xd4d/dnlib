@@ -126,7 +126,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected IResolutionScope? resolutionScope;
 		/// <summary/>
-		protected bool resolutionScope_isInitialized;
+		protected volatile bool resolutionScope_isInitialized;
 
 		void InitializeResolutionScope() {
 #if THREAD_SAFE

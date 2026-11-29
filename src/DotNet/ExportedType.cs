@@ -228,7 +228,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected IImplementation? implementation;
 		/// <summary/>
-		protected bool implementation_isInitialized;
+		protected volatile bool implementation_isInitialized;
 
 		void InitializeImplementation() {
 #if THREAD_SAFE

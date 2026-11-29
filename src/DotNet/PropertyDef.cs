@@ -94,7 +94,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected Constant? constant;
 		/// <summary/>
-		protected bool constant_isInitialized;
+		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
 #if THREAD_SAFE

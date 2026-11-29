@@ -121,7 +121,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected ModuleDef? module2;
 		/// <summary/>
-		protected bool module2_isInitialized;
+		protected volatile bool module2_isInitialized;
 
 		void InitializeModule2() {
 #if THREAD_SAFE
@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected ITypeDefOrRef? baseType;
 		/// <summary/>
-		protected bool baseType_isInitialized;
+		protected volatile bool baseType_isInitialized;
 
 		void InitializeBaseType() {
 #if THREAD_SAFE
@@ -337,7 +337,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected ClassLayout? classLayout;
 		/// <summary/>
-		protected bool classLayout_isInitialized;
+		protected volatile bool classLayout_isInitialized;
 
 		void InitializeClassLayout() {
 #if THREAD_SAFE
@@ -427,7 +427,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected TypeDef? declaringType2;
 		/// <summary/>
-		protected bool declaringType2_isInitialized;
+		protected volatile bool declaringType2_isInitialized;
 
 		void InitializeDeclaringType2() {
 #if THREAD_SAFE
