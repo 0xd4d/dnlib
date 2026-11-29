@@ -6,3 +6,13 @@ coverage:
 
 # Stats only, no PR comments
 comment: false
+
+# Only dnlib's code: the reports also contain the test projects and the examples
+ignore:
+  - "tests/**"
+  - "Examples/**"
+
+# A line is covered if it ran, like tests/coverage-summary.py (not only if every branch was taken)
+parsers:
+  cobertura:
+    partials_as_hits: true
