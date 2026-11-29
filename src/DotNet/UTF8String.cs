@@ -42,15 +42,10 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the value as a UTF8 decoded string. Only use it for display purposes,
-		/// not for serialization.
+		/// not for serialization. It's never <c>null</c>: it's an empty string if there's no data
+		/// (use <see cref="ToSystemString(UTF8String?)"/> or <see cref="IsNull(UTF8String?)"/> to check that).
 		/// </summary>
-		public string String {
-			get {
-				if (asString is null)
-					asString = ConvertFromUTF8(data);
-				return asString!;
-			}
-		}
+		public string String => asString ??= ConvertFromUTF8(data);
 
 		/// <summary>
 		/// Gets the original encoded data. Don't modify this data.
@@ -215,15 +210,15 @@ namespace dnlib.DotNet {
 			: this(s is null ? null! : Encoding.UTF8.GetBytes(s)) {
 		}
 
-		static string? ConvertFromUTF8(byte[]? data) {
+		static string ConvertFromUTF8(byte[]? data) {
 			if (data is null)
-				return null;
+				return string.Empty;
 			try {
 				return Encoding.UTF8.GetString(data);
 			}
 			catch {
 			}
-			return null;
+			return string.Empty;
 		}
 
 		/// <summary>
