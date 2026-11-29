@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -274,6 +275,67 @@ namespace dnlib.Tests.Model {
 				Assert.Equal(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Other, getter.SemanticsAttributes);
 				Assert.Equal(MethodSemanticsAttributes.None, setter.SemanticsAttributes);
 			}
+		}
+
+		// A derived class that only initializes otherMethods (the only one its MemberNotNull attribute names)
+		sealed class PropertyWithOnlyOtherMethods : PropertyDef {
+			public int InitializeCount;
+			protected override void InitializePropertyMethods_NoLock() {
+				InitializeCount++;
+				otherMethods = new List<MethodDef>();
+			}
+			public void Reset() => ResetMethods();
+		}
+
+		sealed class EventWithOnlyOtherMethods : EventDef {
+			public int InitializeCount;
+			protected override void InitializeEventMethods_NoLock() {
+				InitializeCount++;
+				otherMethods = new List<MethodDef>();
+			}
+			public void Reset() => ResetMethods();
+		}
+
+		[Fact]
+		public void PropertyListsAreNotNullIfADerivedClassOnlyInitializesOtherMethods() {
+			var property = new PropertyWithOnlyOtherMethods();
+			Assert.Empty(property.GetMethods);
+			Assert.Empty(property.SetMethods);
+			Assert.Empty(property.OtherMethods);
+			Assert.Null(property.GetMethod);
+			Assert.True(property.IsEmpty);
+			Assert.Equal(1, property.InitializeCount);
+		}
+
+		[Fact]
+		public void PropertyMethodsAreInitializedAgainAfterResetMethods() {
+			var property = new PropertyWithOnlyOtherMethods();
+			var getter = AddMethod("get_P");
+			property.GetMethod = getter;
+			Assert.Same(getter, property.GetMethod);
+
+			property.Reset();
+			// The derived class doesn't set getMethods, the old list is kept
+			Assert.Same(getter, property.GetMethod);
+			Assert.Empty(property.OtherMethods);
+			Assert.Equal(2, property.InitializeCount);
+		}
+
+		[Fact]
+		public void EventMethodsAreInitializedAgainAfterResetMethods() {
+			var @event = new EventWithOnlyOtherMethods();
+			Assert.Empty(@event.OtherMethods);
+			Assert.True(@event.IsEmpty);
+			var adder = AddMethod("add_E");
+			@event.AddMethod = adder;
+			Assert.Same(adder, @event.AddMethod);
+			Assert.Equal(1, @event.InitializeCount);
+
+			@event.Reset();
+			// The derived class doesn't set addMethod, the old value is kept
+			Assert.Same(adder, @event.AddMethod);
+			Assert.Empty(@event.OtherMethods);
+			Assert.Equal(2, @event.InitializeCount);
 		}
 	}
 }
