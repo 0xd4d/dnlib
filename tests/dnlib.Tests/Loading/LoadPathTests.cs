@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
@@ -300,6 +301,63 @@ namespace dnlib.Tests.Loading {
 			var moduleBuilder = assemblyBuilder.DefineDynamicModule("Dynamic");
 
 			Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(moduleBuilder));
+		}
+
+		// The layout of an image in memory is found from where its .NET header and metadata are
+		[Fact]
+		public void TheLayoutOfAnImageInMemoryIsFound() {
+			foreach (var (image, layout) in new[] { (Image, ImageLayout.File), (CreateMemoryLayout(Image), ImageLayout.Memory) }) {
+				var memory = Marshal.AllocHGlobal(image.Length);
+				try {
+					Marshal.Copy(image, 0, memory, image.Length);
+					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory));
+				}
+				finally {
+					Marshal.FreeHGlobal(memory);
+				}
+			}
+		}
+
+		// Sets IMAGE_SCN_MEM_WRITE of the .rsrc section (the loader rejects a writable .text or .reloc section)
+		static byte[] WithAWritableSection(byte[] image) {
+			image = (byte[])image.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int index = headers.SectionHeaders.IndexOf(headers.SectionHeaders.First(a => a.Name == ".rsrc"));
+				int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + index * 40;
+				int characteristics = sectionHeader + 36;
+				var value = BitConverter.ToUInt32(image, characteristics) | 0x80000000;
+				BitConverter.GetBytes(value).CopyTo(image, characteristics);
+			}
+			return image;
+		}
+
+		// A module that the runtime loaded from a byte array. There's no file: the module is read from the runtime's
+		// memory if the runtime has its address (Windows), else it can't be read. The runtime (CoreCLR) keeps an image
+		// as it is in the byte array (file layout) unless it has a writable section: then it's loaded like a file is
+		// (memory layout). Fixed in this commit: dnlib used the file layout for every module of a byte array.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ModuleThatTheRuntimeLoadedFromABytesArray(bool writableSection) {
+			var name = "LoadedFromBytes" + (writableSection ? "Writable" : "");
+			var image = CSharpCompiler.Compile("public class C { public static int M() => 42; }", new CSharpCompilerOptions { AssemblyName = name, Win32Resources = true }).Image;
+			if (writableSection) {
+				// CoreCLR on other OSes (and Mono) doesn't load such an image from a byte array
+				Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Only Windows loads an image with a writable section from a byte array");
+				image = WithAWritableSection(image);
+			}
+			using (var fromBytes = ModuleDefMD.Load(image))
+			using (var loaded = new LoadedAssembly(image)) {
+				var runtimeModule = loaded.Assembly.ManifestModule;
+				var handle = Marshal.GetHINSTANCE(runtimeModule);
+				if (handle == IntPtr.Zero || handle == new IntPtr(-1)) {
+					Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(runtimeModule));
+					return;
+				}
+				using (var fromRuntime = ModuleDefMD.Load(runtimeModule))
+					ModuleComparer.AssertEqual(fromBytes, fromRuntime, new ModuleDumpOptions { MaxStack = true });
+			}
 		}
 	}
 }

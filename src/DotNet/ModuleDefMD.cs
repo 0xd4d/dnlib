@@ -195,12 +195,68 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => Load(mod, options, GetImageLayout(mod));
 
+		// The layout of the image that the runtime loaded. It can't be found from the name: an image that was loaded
+		// from a byte array (its name is "<Unknown>") has the file layout, but CoreCLR loads it like a file (memory
+		// layout) if it has writable sections or native code (R2R). If there's no image, it doesn't matter.
 		[RequiresAssemblyFiles]
 		static ImageLayout GetImageLayout(System.Reflection.Module mod) {
-			var fqn = mod.FullyQualifiedName;
-			if (fqn.Length > 0 && fqn[0] == '<' && fqn[fqn.Length - 1] == '>')
-				return ImageLayout.File;
-			return ImageLayout.Memory;
+			var addr = GetModuleHandle(mod);
+			return HasImage(addr) ? GetImageLayout(addr) : ImageLayout.Memory;
+		}
+
+		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
+
+		/// <summary>
+		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
+		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. Only the file offsets are read: they're
+		/// in the image whatever its layout is (in the file, and before the RVA if it's loaded), but the RVA of an image
+		/// with the file layout can be after its end.
+		/// </summary>
+		internal static ImageLayout GetImageLayout(IntPtr addr) {
+			try {
+				using (var peImage = new PEImage(addr, ImageLayout.File, verify: true)) {
+					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
+						return ImageLayout.Memory;
+					var cor20Rva = dataDirs[14].VirtualAddress;
+					var cor20Offset = peImage.ToFileOffset(cor20Rva);
+					// The same position in both layouts
+					if ((uint)cor20Offset == (uint)cor20Rva)
+						return ImageLayout.Memory;
+					var reader = peImage.CreateReader(cor20Offset, 0x48);
+					if (reader.ReadUInt32() < 0x48)
+						return ImageLayout.Memory;
+					reader.Position = 8;
+					var metadataRva = (RVA)reader.ReadUInt32();
+					var metadataOffset = peImage.ToFileOffset(metadataRva);
+					if (metadataOffset == 0)
+						return ImageLayout.Memory;
+					// "BSJB"
+					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
+				}
+			}
+			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is ArgumentException) {
+				// Not valid at the file offsets
+				return ImageLayout.Memory;
+			}
+		}
+
+		// A dynamic module or a module that was loaded from a byte array: there's no file to read. A dynamic module's
+		// name is "<In Memory Module>" (.NET Framework) or "RefEmit_InMemoryManifestModule" (.NET, it's a
+		// ModuleBuilder), the name of a module from a byte array is "<Unknown>" (Mono: "data-0x" and its address).
+		// The name of a module from a file is its full path.
+		[RequiresAssemblyFiles]
+		static bool HasNoFile(System.Reflection.Module mod) {
+			var location = mod.FullyQualifiedName;
+			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
+				return true;
+			try {
+				return !Path.IsPathRooted(location);
+			}
+			catch (ArgumentException) {
+				// Invalid path chars (.NET Framework)
+				return true;
+			}
 		}
 
 		/// <summary>
@@ -236,13 +292,11 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
 			var addr = GetModuleHandle(mod);
-			if (addr != IntPtr.Zero && addr != new IntPtr(-1))
+			if (HasImage(addr))
 				return Load(addr, options, imageLayout);
-			var location = mod.FullyQualifiedName;
-			// A dynamic module's name is "<In Memory Module>" (.NET Framework) or "RefEmit_InMemoryManifestModule" (.NET)
-			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
+			if (HasNoFile(mod))
 				throw new InvalidOperationException($"Module {mod} has no HINSTANCE");
-			return Load(location, options);
+			return Load(mod.FullyQualifiedName, options);
 		}
 
 		/// <summary>
