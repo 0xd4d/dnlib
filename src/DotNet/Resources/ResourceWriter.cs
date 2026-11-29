@@ -12,14 +12,12 @@ namespace dnlib.DotNet.Resources {
 	/// Writes .NET resources
 	/// </summary>
 	public sealed class ResourceWriter {
-		ModuleDef module;
 		BinaryWriter writer;
 		ResourceElementSet resources;
 		ResourceDataFactory typeCreator;
 		Dictionary<IResourceData, UserResourceType> dataToNewType = new Dictionary<IResourceData, UserResourceType>();
 
-		ResourceWriter(ModuleDef module, ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) {
-			this.module = module;
+		ResourceWriter(ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) {
 			this.typeCreator = typeCreator;
 			writer = new BinaryWriter(stream);
 			this.resources = resources;
@@ -32,7 +30,7 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="stream">Output stream</param>
 		/// <param name="resources">.NET resources</param>
 		public static void Write(ModuleDef module, Stream stream, ResourceElementSet resources) =>
-			new ResourceWriter(module, new ResourceDataFactory(module), stream, resources).Write();
+			new ResourceWriter(new ResourceDataFactory(module), stream, resources).Write();
 
 		/// <summary>
 		/// Write .NET resources
@@ -42,7 +40,7 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="stream">Output stream</param>
 		/// <param name="resources">.NET resources</param>
 		public static void Write(ModuleDef module, ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) =>
-			new ResourceWriter(module, typeCreator, stream, resources).Write();
+			new ResourceWriter(typeCreator, stream, resources).Write();
 
 		void Write() {
 			if (resources.FormatVersion != 1 && resources.FormatVersion != 2)
@@ -142,23 +140,11 @@ namespace dnlib.DotNet.Resources {
 		void WriteReaderType() {
 			var memStream = new MemoryStream();
 			var headerWriter = new BinaryWriter(memStream);
-			if (resources.ResourceReaderTypeName is not null && resources.ResourceSetTypeName is not null) {
-				headerWriter.Write(resources.ResourceReaderTypeName);
-				headerWriter.Write(resources.ResourceSetTypeName);
-			}
-			else {
-				var mscorlibFullName = GetMscorlibFullname();
-				headerWriter.Write($"System.Resources.ResourceReader, {mscorlibFullName}");
-				headerWriter.Write("System.Resources.RuntimeResourceSet");
-			}
+			// Both names are always set: see the factory methods of ResourceElementSet
+			headerWriter.Write(resources.ResourceReaderTypeName);
+			headerWriter.Write(resources.ResourceSetTypeName);
 			writer.Write((int)memStream.Position);
 			writer.Write(memStream.ToArray());
-		}
-
-		string GetMscorlibFullname() {
-			if (module.CorLibTypes.AssemblyRef.Name == "mscorlib")
-				return module.CorLibTypes.AssemblyRef.FullName;
-			return "mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
 		}
 	}
 }

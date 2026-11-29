@@ -85,11 +85,6 @@ namespace dnlib.DotNet.Writer {
 		public override PESection TextSection => ModuleWriterBase.ThrowIfNotCreated(textSection, nameof(TextSection));
 
 		/// <summary>
-		/// Gets the <c>.sdata</c> section
-		/// </summary>
-		internal PESection SdataSection => sdataSection;
-
-		/// <summary>
 		/// Gets the <c>.rsrc</c> section or null if none
 		/// </summary>
 		public override PESection? RsrcSection => rsrcSection;

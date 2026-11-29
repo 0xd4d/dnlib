@@ -370,6 +370,33 @@ public static class Marker {
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadMethodWithDnlib(image), expectedRuntime, () => ReadMethodWithTheRuntime(image));
 		}
 
+		// The System.Type of the native view of a type ("VALUETYPE" in System.Reflection) is imported as a
+		// NativeValueTypeZapSig, also when it's in another type (a pointer, a by-ref type) or in another native view.
+		// The imported type is equal to the System.Type.
+		[Theory]
+		[InlineData("00 01 01 3D 05", "System.Void(VALUETYPESystem.Byte)")]
+		[InlineData("00 01 01 3D 3D 05", "System.Void(VALUETYPEVALUETYPESystem.Byte)")]
+		[InlineData("00 01 01 3D 1D 05", "System.Void(VALUETYPESystem.Byte[])")]
+		[InlineData("00 01 01 10 3D 05", "System.Void(VALUETYPESystem.Byte&)")]
+		[InlineData("00 01 01 0F 3D 05", "System.Void(VALUETYPESystem.Byte*)")]
+		[InlineData("00 01 01 3D 11 {DateTime}", "System.Void(VALUETYPESystem.DateTime)")]
+		[InlineData("00 00 3D 05", "VALUETYPESystem.Byte()")]
+		public void NativeValueTypeOfARuntimeMethodIsImported(string signature, string expected) {
+			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib",
+				"Only .NET has a usable System.Type for it (in .NET Framework, eg. GetElementType() of its by-ref type is null and its FullName throws)");
+			var image = CreateImage(signature, Table.Method);
+			using (var loaded = new LoadedAssembly(image)) {
+				var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+				var imported = new Importer(new ModuleDefUser("Importer.dll")).Import(method);
+				var sig = imported.MethodSig!;
+				string Name(TypeSig? type) => WithoutAssemblyNames(type!.ReflectionFullName);
+				Assert.Equal(expected, $"{Name(sig.RetType)}({string.Join(",", sig.Params.Select(Name))})");
+				var types = sig.Params.Count == 0 ? new[] { (sig.RetType, method.ReturnType) } : new[] { (sig.Params[0], method.GetParameters()[0].ParameterType) };
+				var (importedType, reflectionType) = types[0];
+				Assert.True(new SigComparer().Equals(importedType, reflectionType), $"{importedType} != {reflectionType}");
+			}
+		}
+
 		// Fixed in this commit: the parameters after a sentinel were in MethodSig.ParamsAfterSentinel, so the
 		// method had fewer parameters than the method the runtime loads
 		[Fact]

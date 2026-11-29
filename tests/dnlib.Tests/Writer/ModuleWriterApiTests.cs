@@ -213,6 +213,34 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal("v4.0.12345", module.RuntimeVersion);
 		}
 
+		// An entry point in the options is written instead of the module's entry point: any token (here another
+		// method's), or 0 for no entry point
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void TheEntryPointInTheOptionsIsWrittenInsteadOfTheModulesEntryPoint(bool otherMethod) {
+			var created = CreateModule();
+			created.Module.Kind = ModuleKind.Console;
+			var main = created.AddMethod("Main", OpCodes.Ret.ToInstruction());
+			created.Module.EntryPoint = main;
+			var options = new ModuleWriterOptions(created.Module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
+			// "Method" is the first method (rid 1), Main the second one
+			uint entryPoint = otherMethod ? 0x06000001U : 0U;
+			options.Cor20HeaderOptions.EntryPoint = entryPoint;
+			var stream = new MemoryStream();
+
+			created.Module.Write(stream, options);
+
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.Equal(entryPoint, module.Metadata.ImageCor20Header.EntryPointToken_or_RVA);
+				if (otherMethod)
+					Assert.Equal("Method", Assert.IsAssignableFrom<MethodDef>(module.ManagedEntryPoint).Name);
+				else
+					Assert.Null(module.ManagedEntryPoint);
+			}
+		}
+
 		// The other constructors of the metadata options
 		[Fact]
 		public void TheConstructorsOfTheMetadataOptions() {

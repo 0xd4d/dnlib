@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Text;
-using System.Text.RegularExpressions;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Resources {
@@ -326,15 +325,11 @@ namespace dnlib.DotNet.Resources {
 			string resourceReaderTypeName = reader.ReadSerializedString();
 			string resourceSetTypeName = reader.ReadSerializedString();
 
-			ResourceReaderType readerType;
-			if (Regex.IsMatch(resourceReaderTypeName, ResourceElementSet.ResourceReaderTypeNameRegex))
-				readerType = ResourceReaderType.ResourceReader;
-			else if (Regex.IsMatch(resourceReaderTypeName, ResourceElementSet.DeserializingResourceReaderTypeNameRegex))
-				readerType = ResourceReaderType.DeserializingResourceReader;
-			else
+			var readerType = ResourceElementSet.GetReaderType(resourceReaderTypeName);
+			if (readerType is null)
 				return null;
 
-			return new ResourceElementSet(resourceReaderTypeName, resourceSetTypeName, readerType);
+			return new ResourceElementSet(resourceReaderTypeName, resourceSetTypeName, readerType.Value);
 		}
 	}
 }

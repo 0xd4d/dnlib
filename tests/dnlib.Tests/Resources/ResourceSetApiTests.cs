@@ -190,5 +190,18 @@ namespace dnlib.Tests.Resources {
 			var factory = new ResourceDataFactory(CreateModule());
 			Assert.Equal("A[", factory.CreateUserResourceType("A[").Name);
 		}
+
+		// System.Resources.Extensions' reader isn't a default type: the CLR loads it with Type.GetType(), so it needs
+		// its assembly name, and the assembly's simple name is case insensitive
+		[Theory]
+		[InlineData("System.Resources.Extensions.DeserializingResourceReader, System.Resources.Extensions, Version=8.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51", ResourceReaderType.DeserializingResourceReader)]
+		[InlineData("System.Resources.Extensions.DeserializingResourceReader, system.resources.extensions", ResourceReaderType.DeserializingResourceReader)]
+		[InlineData("System.Resources.Extensions.DeserializingResourceReader", null)]
+		[InlineData("System.Resources.Extensions.DeserializingResourceReader, System.Resources.ExtensionsX", null)]
+		[InlineData("System.Resources.Extensions.DeserializingResourceReader, mscorlib", null)]
+		[InlineData("System.Resources.ResourceReader, mscorlib", ResourceReaderType.ResourceReader)]
+		[InlineData("", null)]
+		public void ReaderTypeOfAReaderTypeName(string readerTypeName, ResourceReaderType? expected) =>
+			Assert.Equal(expected, ResourceElementSet.GetReaderType(readerTypeName));
 	}
 }

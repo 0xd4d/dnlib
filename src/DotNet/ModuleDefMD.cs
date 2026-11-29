@@ -4,9 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using System.Security;
 using System.Threading;
 using dnlib.PE;
 using dnlib.Utils;
@@ -195,12 +193,74 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => Load(mod, options, GetImageLayout(mod));
 
+		// The layout of the image that the runtime loaded. A module from a file was loaded by the OS loader: memory
+		// layout. Its memory isn't read: it can have pages without memory (eg. between the headers and the first
+		// section), and .NET can't catch an access violation. A module from a byte array (its name is "<Unknown>")
+		// has the file layout, but CoreCLR loads it like a file (memory layout) if it has writable sections or
+		// native code (R2R). Both are memory without holes: a copy of the byte array, or SizeOfImage bytes that
+		// CoreCLR allocated and copied the sections to. If there's no image, the layout doesn't matter.
 		[RequiresAssemblyFiles]
 		static ImageLayout GetImageLayout(System.Reflection.Module mod) {
-			var fqn = mod.FullyQualifiedName;
-			if (fqn.Length > 0 && fqn[0] == '<' && fqn[fqn.Length - 1] == '>')
-				return ImageLayout.File;
-			return ImageLayout.Memory;
+			var addr = GetModuleHandle(mod);
+			if (!HasImage(addr) || !HasNoFile(mod))
+				return ImageLayout.Memory;
+			return GetImageLayout(addr);
+		}
+
+		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
+
+		/// <summary>
+		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
+		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. Only the file offsets are read: they're
+		/// in the image whatever its layout is (in the file, and before the RVA if it's loaded), but the RVA of an image
+		/// with the file layout can be after its end. The memory up to the image's size (or the file's size if it has
+		/// the file layout) must be readable: it's read with a pointer, an access violation can't be caught.
+		/// </summary>
+		internal static ImageLayout GetImageLayout(IntPtr addr) {
+			try {
+				using (var peImage = new PEImage(addr, ImageLayout.File, verify: true)) {
+					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
+						return ImageLayout.Memory;
+					var cor20Rva = dataDirs[14].VirtualAddress;
+					var cor20Offset = peImage.ToFileOffset(cor20Rva);
+					// The same position in both layouts
+					if ((uint)cor20Offset == (uint)cor20Rva)
+						return ImageLayout.Memory;
+					var reader = peImage.CreateReader(cor20Offset, 0x48);
+					if (reader.ReadUInt32() < 0x48)
+						return ImageLayout.Memory;
+					reader.Position = 8;
+					var metadataRva = (RVA)reader.ReadUInt32();
+					var metadataOffset = peImage.ToFileOffset(metadataRva);
+					if (metadataOffset == 0)
+						return ImageLayout.Memory;
+					// "BSJB"
+					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
+				}
+			}
+			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is ArgumentException) {
+				// Not valid at the file offsets
+				return ImageLayout.Memory;
+			}
+		}
+
+		// A dynamic module or a module that was loaded from a byte array: there's no file to read. A dynamic module's
+		// name is "<In Memory Module>" (.NET Framework) or "RefEmit_InMemoryManifestModule" (.NET, it's a
+		// ModuleBuilder), the name of a module from a byte array is "<Unknown>" (Mono: "data-0x" and its address).
+		// The name of a module from a file is its full path.
+		[RequiresAssemblyFiles]
+		static bool HasNoFile(System.Reflection.Module mod) {
+			var location = mod.FullyQualifiedName;
+			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
+				return true;
+			try {
+				return !Path.IsPathRooted(location);
+			}
+			catch (ArgumentException) {
+				// Invalid path chars (.NET Framework)
+				return true;
+			}
 		}
 
 		/// <summary>
@@ -236,13 +296,11 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
 			var addr = GetModuleHandle(mod);
-			if (addr != IntPtr.Zero && addr != new IntPtr(-1))
+			if (HasImage(addr))
 				return Load(addr, options, imageLayout);
-			var location = mod.FullyQualifiedName;
-			// A dynamic module's name is "<In Memory Module>" (.NET Framework) or "RefEmit_InMemoryManifestModule" (.NET)
-			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
+			if (HasNoFile(mod))
 				throw new InvalidOperationException($"Module {mod} has no HINSTANCE");
-			return Load(location, options);
+			return Load(mod.FullyQualifiedName, options);
 		}
 
 		/// <summary>
@@ -1804,12 +1862,6 @@ namespace dnlib.DotNet {
 			return new EmbeddedResourceMD(this, mr, Array2.Empty<byte>());
 		}
 
-		// Required attributes on .NET Framework 4.0
-		// HandleProcessCorruptedStateExceptions is obsolete on .NET Core and newer
-#if !NETCOREAPP
-		[HandleProcessCorruptedStateExceptions]
-#endif
-		[SecurityCritical]
 		bool TryCreateResourceStream(uint offset, [NotNullWhen(true)] out DataReaderFactory? dataReaderFactory, out uint resourceOffset, out uint resourceLength) {
 			dataReaderFactory = null;
 			resourceOffset = 0;
@@ -1820,6 +1872,12 @@ namespace dnlib.DotNet {
 				var cor20Header = metadata.ImageCor20Header;
 				var resources = cor20Header.Resources;
 				if (resources.VirtualAddress == 0 || resources.Size == 0)
+					return false;
+				// Every resource is checked to be in the resources directory. If the image is in memory, the directory
+				// must be in a section, like the CLR checks it (PEDecoder::CheckCorHeader()): there can be pages without
+				// memory outside the sections (eg. between the headers and the first section), and .NET can't catch
+				// an access violation.
+				if (peImage.MayHaveInvalidAddresses && !IsInOneSection(peImage, resources.VirtualAddress, resources.Size))
 					return false;
 				var fullReader = peImage.CreateReader();
 
@@ -1838,20 +1896,22 @@ namespace dnlib.DotNet {
 				if ((ulong)fullReader.Position - resourcesBaseOffs + resourceLength - 1 >= resources.Size)
 					return false;
 
-				if (peImage.MayHaveInvalidAddresses) {
-					var rsrcReader = peImage.CreateReader((FileOffset)fullReader.Position, resourceLength);
-					for (; rsrcReader.Position < rsrcReader.Length; rsrcReader.Position += Math.Min(rsrcReader.BytesLeft, 0x1000))
-						rsrcReader.ReadByte();  // Could throw
-					rsrcReader.Position = rsrcReader.Length - 1;    // length is never 0 if we're here
-					rsrcReader.ReadByte();  // Could throw
-				}
-
 				dataReaderFactory = peImage.DataReaderFactory;
 				return true;
 			}
 			catch (IOException) {
 			}
-			catch (AccessViolationException) {
+			return false;
+		}
+
+		// true if [rva, rva + size) is in the memory of one section (its VirtualSize, or SizeOfRawData if it's 0,
+		// like the Windows loader)
+		static bool IsInOneSection(IPEImage peImage, RVA rva, uint size) {
+			foreach (var section in peImage.ImageSectionHeaders) {
+				ulong start = (uint)section.VirtualAddress;
+				ulong end = start + section.LoadedVirtualSize;
+				if ((uint)rva >= start && (uint)rva < end)
+					return (ulong)(uint)rva + size <= end;
 			}
 			return false;
 		}

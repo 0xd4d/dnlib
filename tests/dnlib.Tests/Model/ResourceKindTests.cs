@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Pdb;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Model {
@@ -145,6 +147,54 @@ namespace dnlib.Tests.Model {
 					Assert.Equal(module.Resources.Select(a => a.Attributes), written.Resources.Select(a => a.Attributes));
 					Assert.Equal(fileHash, written.Resources.FindLinkedResource("InAFile")!.Hash);
 				}
+			}
+		}
+
+		// Every kind of resource and the file of a linked resource can have custom attributes (in the module) and
+		// custom debug infos (in the portable PDB). A resource and the ManifestResource row are the same row.
+		[Fact]
+		public void CustomAttributesAndDebugInfosOfResourcesAndFilesAreRead() {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
+			var types = module.CorLibTypes;
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, types.Int32), types.GetTypeRef("System", "SomeAttribute"));
+			var guid = new Guid("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE");
+			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, fileHash);
+			var resources = new Resource[] {
+				new EmbeddedResource("Embedded", new byte[] { 1, 2, 3 }, ManifestResourceAttributes.Public),
+				new AssemblyLinkedResource("InAnAssembly", new AssemblyRefUser("Other", new Version(2, 0, 0, 0)), ManifestResourceAttributes.Public),
+				new LinkedResource("InAFile", file, ManifestResourceAttributes.Public),
+			};
+			for (int i = 0; i < resources.Length; i++) {
+				var attribute = new CustomAttribute(ctor);
+				attribute.ConstructorArguments.Add(new CAArgument(types.Int32, i + 1));
+				resources[i].CustomAttributes.Add(attribute);
+				resources[i].CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { (byte)(i + 1) }));
+				module.Resources.Add(resources[i]);
+			}
+			var fileAttribute = new CustomAttribute(ctor);
+			fileAttribute.ConstructorArguments.Add(new CAArgument(types.Int32, 100));
+			file.CustomAttributes.Add(fileAttribute);
+			file.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 100 }));
+			var written = RoundTrip.WriteWithPortablePdb(module);
+
+			using (var read = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				static void Check(IHasCustomAttribute owner, IHasCustomDebugInformation debugInfoOwner, int value) {
+					Assert.Equal(value, Assert.Single(owner.CustomAttributes).ConstructorArguments[0].Value);
+					var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(debugInfoOwner.CustomDebugInfos));
+					Assert.Equal(new byte[] { (byte)value }, info.Data);
+				}
+				Assert.IsAssignableFrom<EmbeddedResource>(read.Resources[0]);
+				Assert.IsAssignableFrom<AssemblyLinkedResource>(read.Resources[1]);
+				var linked = Assert.IsAssignableFrom<LinkedResource>(read.Resources[2]);
+				for (int i = 0; i < resources.Length; i++) {
+					Check(read.Resources[i], read.Resources[i], i + 1);
+					var row = read.ResolveManifestResource((uint)i + 1)!;
+					Check(row, row, i + 1);
+				}
+				Check(linked.File, linked.File, 100);
+				Check(read.ResolveFile(1)!, read.ResolveFile(1)!, 100);
 			}
 		}
 	}

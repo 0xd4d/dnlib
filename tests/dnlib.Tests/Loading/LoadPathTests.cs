@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
@@ -300,6 +301,101 @@ namespace dnlib.Tests.Loading {
 			var moduleBuilder = assemblyBuilder.DefineDynamicModule("Dynamic");
 
 			Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(moduleBuilder));
+		}
+
+		// The layout of an image in memory is found from where its .NET header and metadata are
+		[Fact]
+		public void TheLayoutOfAnImageInMemoryIsFound() {
+			foreach (var (image, layout) in new[] { (Image, ImageLayout.File), (CreateMemoryLayout(Image), ImageLayout.Memory) }) {
+				var memory = Marshal.AllocHGlobal(image.Length);
+				try {
+					Marshal.Copy(image, 0, memory, image.Length);
+					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory));
+				}
+				finally {
+					Marshal.FreeHGlobal(memory);
+				}
+			}
+		}
+
+		// Sets IMAGE_SCN_MEM_WRITE of the .rsrc section (the loader rejects a writable .text or .reloc section)
+		static byte[] WithAWritableSection(byte[] image) {
+			image = (byte[])image.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int index = headers.SectionHeaders.IndexOf(headers.SectionHeaders.First(a => a.Name == ".rsrc"));
+				int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + index * 40;
+				int characteristics = sectionHeader + 36;
+				var value = BitConverter.ToUInt32(image, characteristics) | 0x80000000;
+				BitConverter.GetBytes(value).CopyTo(image, characteristics);
+			}
+			return image;
+		}
+
+		// A module that the runtime loaded from a byte array. There's no file: the module is read from the runtime's
+		// memory if the runtime has its address (Windows), else it can't be read. The runtime (CoreCLR) keeps an image
+		// as it is in the byte array (file layout) unless it has a writable section: then it's loaded like a file is
+		// (memory layout). Fixed in this commit: dnlib used the file layout for every module of a byte array.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ModuleThatTheRuntimeLoadedFromABytesArray(bool writableSection) {
+			var name = "LoadedFromBytes" + (writableSection ? "Writable" : "");
+			var image = CSharpCompiler.Compile("public class C { public static int M() => 42; }", new CSharpCompilerOptions { AssemblyName = name, Win32Resources = true }).Image;
+			if (writableSection) {
+				// CoreCLR on other OSes (and Mono) doesn't load such an image from a byte array
+				Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Only Windows loads an image with a writable section from a byte array");
+				image = WithAWritableSection(image);
+			}
+			using (var fromBytes = ModuleDefMD.Load(image))
+			using (var loaded = new LoadedAssembly(image)) {
+				var runtimeModule = loaded.Assembly.ManifestModule;
+				var handle = Marshal.GetHINSTANCE(runtimeModule);
+				if (handle == IntPtr.Zero || handle == new IntPtr(-1)) {
+					Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(runtimeModule));
+					return;
+				}
+				using (var fromRuntime = ModuleDefMD.Load(runtimeModule))
+					ModuleComparer.AssertEqual(fromBytes, fromRuntime, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
+
+		// The resources of an image in memory are only read if the resources directory is in a section, like the
+		// CLR checks it: outside the sections, there can be pages without memory (eg. between the headers and the first
+		// section), and .NET can't catch an access violation. Fixed in this commit: dnlib read the resource (and
+		// caught an access violation, which only .NET Framework can do).
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ResourcesOfAnImageInMemoryMustBeInASection(bool moveResourcesOutOfTheSections) {
+			var data = new byte[] { 1, 2, 3, 4, 5 };
+			var options = new CSharpCompilerOptions { AssemblyName = "WithAResource" };
+			options.Resources.Add("Resource", data);
+			var image = CreateMemoryLayout(CSharpCompiler.Compile("public class C { }", options).Image);
+			if (moveResourcesOutOfTheSections) {
+				using (var peReader = new PEReader(new MemoryStream(image), PEStreamOptions.IsLoadedImage)) {
+					var headers = peReader.PEHeaders;
+					var resources = headers.CorHeader!.ResourcesDirectory;
+					// Between the headers and the first section: the memory exists here, but it's in no section
+					int gap = headers.PEHeader!.SizeOfHeaders;
+					Assert.True(gap + resources.Size <= headers.SectionHeaders[0].VirtualAddress);
+					Array.Copy(image, resources.RelativeVirtualAddress, image, gap, resources.Size);
+					// IMAGE_COR20_HEADER.Resources.VirtualAddress
+					int corHeader = headers.CorHeaderStartOffset;
+					BitConverter.GetBytes(gap).CopyTo(image, corHeader + 24);
+				}
+			}
+			var memory = Marshal.AllocHGlobal(image.Length);
+			try {
+				Marshal.Copy(image, 0, memory, image.Length);
+				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
+					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+					Assert.Equal(moveResourcesOutOfTheSections ? new byte[0] : data, resource.CreateReader().ToArray());
+				}
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
 		}
 	}
 }
