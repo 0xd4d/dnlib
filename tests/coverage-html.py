@@ -512,8 +512,10 @@ INDEX_SCRIPT = """
 
 
 def page(title, header, body, script, style_path):
+    # darkreader-lock: the Dark Reader browser extension leaves the page alone, it has its own dark colors
+    # (Dark Reader changes the colors of the code, eg. the blue of members becomes gray)
     return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
-            f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="darkreader-lock">'
             f'<link rel="stylesheet" href="{style_path}"><script>{THEME_HEAD_SCRIPT}</script></head>\n'
             f'<body><header>{header}{THEME_SELECT}</header>\n{body}\n'
             f'<script>{THEME_SCRIPT}{script}</script></body></html>\n')
