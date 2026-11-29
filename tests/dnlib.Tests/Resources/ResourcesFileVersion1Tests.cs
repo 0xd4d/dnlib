@@ -85,7 +85,7 @@ namespace dnlib.Tests.Resources {
 		/// Creates a version 1 file. A <c>byte[]</c> value is the serialized data of an object of the type
 		/// <paramref name="serializedTypeName"/>.
 		/// </summary>
-		static byte[] CreateVersion1File(Dictionary<string, object?> resources, string? serializedTypeName = null, int formatVersion = 1) {
+		static byte[] CreateVersion1File(Dictionary<string, object?> resources, string? serializedTypeName = null, int formatVersion = 1, string? readerTypeName = null) {
 			var sortedNames = resources.Keys.OrderBy(GetHash).ToList();
 			var typeNames = new List<string>();
 			int GetTypeIndex(object value) {
@@ -124,7 +124,7 @@ namespace dnlib.Tests.Resources {
 			// The header that says which class reads the file
 			var readerTypes = new MemoryStream();
 			var readerTypesWriter = new BinaryWriter(readerTypes);
-			readerTypesWriter.Write("System.Resources.ResourceReader" + CoreLibrary);
+			readerTypesWriter.Write(readerTypeName ?? "System.Resources.ResourceReader" + CoreLibrary);
 			readerTypesWriter.Write("System.Resources.RuntimeResourceSet" + CoreLibrary);
 			writer.Write(0xBEEFCACE);
 			writer.Write(1);
@@ -288,6 +288,35 @@ namespace dnlib.Tests.Resources {
 			var set = ResourceElementSet.CreateForResourceReader(new Version(4, 0, 0, 0), formatVersion);
 
 			Assert.Throws<ArgumentException>(() => ResourceWriter.Write(module, new MemoryStream(), set));
+		}
+
+		// The header says which class reads the file. Like the CLR, dnlib reads it if it's System.Resources.ResourceReader
+		// in mscorlib (any case, any version) or without an assembly name. Another reader is a class that only the
+		// app knows. .NET's ResourceReader checks the same name, see ResourceManager.IsDefaultType().
+		[Theory]
+		[InlineData("System.Resources.ResourceReader, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true)]
+		[InlineData("System.Resources.ResourceReader, mscorlib", true)]
+		[InlineData("System.Resources.ResourceReader,mscorlib", true)]
+		[InlineData("System.Resources.ResourceReader, MSCORLIB, Version=2.0.0.0", true)]
+		[InlineData("System.Resources.ResourceReader,  mscorlib  , Version=2.0.0.0", true)]
+		[InlineData("System.Resources.ResourceReader", true)]
+		[InlineData("System.Resources.ResourceReader, System.Private.CoreLib", false)]
+		[InlineData("System.Resources.ResourceReader, mscorlib2", false)]
+		[InlineData("System.Resources.resourcereader, mscorlib", false)]
+		[InlineData("System.Resources.ResourceReaderX, mscorlib", false)]
+		[InlineData("My.ResourceReader, MyAssembly", false)]
+		public void ReaderTypeNameIsCheckedLikeTheClr(string readerTypeName, bool isRead) {
+			var file = CreateVersion1File(values, readerTypeName: readerTypeName);
+			if (isRead)
+				Assert.Equal(ResourceReaderType.ResourceReader, ReadWithDnlib(file).ReaderType);
+			else
+				Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+#if NETCOREAPP
+			if (isRead)
+				Assert.Equal(values.Count, ReadWithDotNet(file).Count);
+			else
+				Assert.Throws<NotSupportedException>(() => ReadWithDotNet(file));
+#endif
 		}
 	}
 }

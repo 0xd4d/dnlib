@@ -8,8 +8,39 @@ namespace dnlib.DotNet.Resources {
 	/// Resource element set
 	/// </summary>
 	public sealed class ResourceElementSet {
-		internal const string DeserializingResourceReaderTypeNameRegex = @"^System\.Resources\.Extensions\.DeserializingResourceReader,\s*System\.Resources\.Extensions";
-		internal const string ResourceReaderTypeNameRegex = @"^System\.Resources\.ResourceReader,\s*mscorlib";
+		const string DefaultReaderTypeName = "System.Resources.ResourceReader";
+		const string DeserializingReaderTypeName = "System.Resources.Extensions.DeserializingResourceReader";
+		const string ResourcesExtensionsAssemblyName = "System.Resources.Extensions";
+
+		/// <summary>
+		/// Gets the reader type of a reader type name in the header of a .resources file, or <c>null</c> if it's
+		/// another reader. Like the CLR (<c>ResourceManager.IsDefaultType()</c>): the type name is case sensitive,
+		/// the assembly's simple name isn't and the rest of the assembly name (version, public key token) is ignored.
+		/// The default reader is <c>System.Resources.ResourceReader</c> in <c>mscorlib</c> or without an
+		/// assembly name. It's always <c>mscorlib</c>, also on .NET where the type is in System.Private.CoreLib: the
+		/// name is a magic string, the CLR doesn't load the type.
+		/// </summary>
+		internal static ResourceReaderType? GetReaderType(string asmTypeName) {
+			if (IsType(asmTypeName, DefaultReaderTypeName, "mscorlib", noAssemblyName: true))
+				return ResourceReaderType.ResourceReader;
+			// Not a default type: the CLR loads it with Type.GetType()
+			if (IsType(asmTypeName, DeserializingReaderTypeName, ResourcesExtensionsAssemblyName, noAssemblyName: false))
+				return ResourceReaderType.DeserializingResourceReader;
+			return null;
+		}
+
+		static bool IsType(string asmTypeName, string typeName, string assemblySimpleName, bool noAssemblyName) {
+			int firstComma = asmTypeName.IndexOf(',');
+			int typeNameLength = firstComma >= 0 ? firstComma : asmTypeName.Length;
+			if (typeNameLength != typeName.Length || string.CompareOrdinal(asmTypeName, 0, typeName, 0, typeNameLength) != 0)
+				return false;
+			if (firstComma < 0)
+				return noAssemblyName;
+			int secondComma = asmTypeName.IndexOf(',', firstComma + 1);
+			int end = secondComma >= 0 ? secondComma : asmTypeName.Length;
+			var simpleName = asmTypeName.Substring(firstComma + 1, end - (firstComma + 1)).Trim();
+			return StringComparer.OrdinalIgnoreCase.Equals(simpleName, assemblySimpleName);
+		}
 
 		readonly Dictionary<string, ResourceElement> dict = new Dictionary<string, ResourceElement>(StringComparer.Ordinal);
 
@@ -79,16 +110,15 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="module">Module in which the set will reside</param>
 		/// /// <param name="formatVersion">Resource format version, the default is 2</param>
 		public static ResourceElementSet CreateForResourceReader(ModuleDef module, int formatVersion = 2) {
+			// It must be mscorlib, not the corlib of the module (eg. System.Runtime): the CLR only uses its
+			// ResourceReader if the assembly's simple name is mscorlib (see GetReaderType()). MSBuild also writes
+			// mscorlib 4.0.0.0 for .NET Core and .NET 5+.
 			string mscorlibFullName;
-			if (module.CorLibTypes.AssemblyRef.Name == "mscorlib") {
-				// Use mscorlib reference found in module.
+			if (module.CorLibTypes.AssemblyRef.Name == "mscorlib")
 				mscorlibFullName = module.CorLibTypes.AssemblyRef.FullName;
-			}
-			else {
-				// Use a reference to 4.0.0.0 mscorlib for compatibility with .NET Core, .NET 5, and later.
+			else
 				mscorlibFullName = "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
-			}
-			return new ResourceElementSet($"System.Resources.ResourceReader, {mscorlibFullName}", "System.Resources.RuntimeResourceSet", ResourceReaderType.ResourceReader) {
+			return new ResourceElementSet($"{DefaultReaderTypeName}, {mscorlibFullName}", "System.Resources.RuntimeResourceSet", ResourceReaderType.ResourceReader) {
 				FormatVersion = formatVersion
 			};
 		}
