@@ -184,7 +184,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected ImplMap? implMap;
 		/// <summary/>
-		protected bool implMap_isInitialized;
+		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
 #if THREAD_SAFE
@@ -230,7 +230,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected MethodBody? methodBody;
 		/// <summary/>
-		protected bool methodBody_isInitialized;
+		protected volatile bool methodBody_isInitialized;
 
 		void InitializeMethodBody() {
 #if THREAD_SAFE

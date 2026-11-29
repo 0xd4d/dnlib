@@ -202,7 +202,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected byte[]? extraData;
 		/// <summary/>
-		protected bool typeSigAndExtraData_isInitialized;
+		protected volatile bool typeSigAndExtraData_isInitialized;
 
 		void InitializeTypeSigAndExtraData() {
 #if THREAD_SAFE

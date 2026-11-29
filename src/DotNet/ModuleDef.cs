@@ -279,7 +279,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected IManagedEntryPoint? managedEntryPoint;
 		/// <summary/>
-		protected bool nativeAndManagedEntryPoint_initialized;
+		protected volatile bool nativeAndManagedEntryPoint_initialized;
 
 		void InitializeNativeAndManagedEntryPoint() {
 #if THREAD_SAFE
@@ -370,7 +370,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected VTableFixups? vtableFixups;
 		/// <summary/>
-		protected bool vtableFixups_isInitialized;
+		protected volatile bool vtableFixups_isInitialized;
 
 		void InitializeVTableFixups() {
 #if THREAD_SAFE
@@ -516,7 +516,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected Win32Resources? win32Resources;
 		/// <summary/>
-		protected bool win32Resources_isInitialized;
+		protected volatile bool win32Resources_isInitialized;
 
 		void InitializeWin32Resources() {
 #if THREAD_SAFE

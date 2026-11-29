@@ -119,12 +119,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodDef? AddMethod {
 			get {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				return addMethod;
 			}
 			set {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				addMethod = value;
 			}
@@ -135,12 +135,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodDef? InvokeMethod {
 			get {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				return invokeMethod;
 			}
 			set {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				invokeMethod = value;
 			}
@@ -151,12 +151,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodDef? RemoveMethod {
 			get {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				return removeMethod;
 			}
 			set {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
 				removeMethod = value;
 			}
@@ -167,19 +167,26 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> OtherMethods {
 			get {
-				if (otherMethods is null)
+				if (!eventMethods_isInitialized)
 					InitializeEventMethods();
-				return otherMethods;
+				return otherMethods!;
 			}
 		}
 
-		[MemberNotNull(nameof(otherMethods))]
 		void InitializeEventMethods() {
 #if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
 #endif
+				if (eventMethods_isInitialized)
+					return;
 				if (otherMethods is null)
 					InitializeEventMethods_NoLock();
+				// A derived class could forget it
+				otherMethods ??= new List<MethodDef>();
+				// Must be last: it's a volatile write (a release), so a thread that reads true (a volatile read,
+				// an acquire) also sees the methods. Without it, on ARM64 (and other CPUs with a weak memory
+				// model), another thread could see the flag (or otherMethods) but not addMethod etc.
+				eventMethods_isInitialized = true;
 #if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
@@ -202,9 +209,15 @@ namespace dnlib.DotNet {
 		protected MethodDef? removeMethod;
 		/// <summary/>
 		protected IList<MethodDef>? otherMethods;
+		// true if addMethod, invokeMethod, removeMethod and otherMethods are initialized. It's the only field that
+		// the getters read before the lock, see InitializeEventMethods()
+		volatile bool eventMethods_isInitialized;
 
 		/// <summary>Reset <see cref="AddMethod"/>, <see cref="InvokeMethod"/>, <see cref="RemoveMethod"/>, <see cref="OtherMethods"/></summary>
-		protected void ResetMethods() => otherMethods = null;
+		protected void ResetMethods() {
+			eventMethods_isInitialized = false;
+			otherMethods = null;
+		}
 
 		/// <summary>
 		/// <c>true</c> if there are no methods attached to this event

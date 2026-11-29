@@ -140,7 +140,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected uint? fieldOffset;
 		/// <summary/>
-		protected bool fieldOffset_isInitialized;
+		protected volatile bool fieldOffset_isInitialized;
 
 		void InitializeFieldOffset() {
 #if THREAD_SAFE
@@ -181,7 +181,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected MarshalType? marshalType;
 		/// <summary/>
-		protected bool marshalType_isInitialized;
+		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
 #if THREAD_SAFE
@@ -228,7 +228,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected RVA rva;
 		/// <summary/>
-		protected bool rva_isInitialized;
+		protected volatile bool rva_isInitialized;
 
 		void InitializeRVA() {
 #if THREAD_SAFE
@@ -275,7 +275,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected byte[]? initialValue;
 		/// <summary/>
-		protected bool initialValue_isInitialized;
+		protected volatile bool initialValue_isInitialized;
 
 		void InitializeInitialValue() {
 #if THREAD_SAFE
@@ -319,7 +319,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected ImplMap? implMap;
 		/// <summary/>
-		protected bool implMap_isInitialized;
+		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
 #if THREAD_SAFE
@@ -360,7 +360,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected Constant? constant;
 		/// <summary/>
-		protected bool constant_isInitialized;
+		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
 #if THREAD_SAFE

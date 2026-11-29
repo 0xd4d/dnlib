@@ -94,7 +94,7 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected Constant? constant;
 		/// <summary/>
-		protected bool constant_isInitialized;
+		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
 #if THREAD_SAFE
@@ -162,12 +162,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodDef? GetMethod {
 			get {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				return getMethods!.Count == 0 ? null : getMethods[getMethods.Count - 1];
 			}
 			set {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				if (value is null)
 					getMethods!.Clear();
@@ -184,12 +184,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodDef? SetMethod {
 			get {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				return setMethods!.Count == 0 ? null : setMethods[setMethods.Count - 1];
 			}
 			set {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				if (value is null)
 					setMethods!.Clear();
@@ -205,7 +205,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> GetMethods {
 			get {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				return getMethods!;
 			}
@@ -216,7 +216,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> SetMethods {
 			get {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
 				return setMethods!;
 			}
@@ -227,19 +227,28 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> OtherMethods {
 			get {
-				if (otherMethods is null)
+				if (!propertyMethods_isInitialized)
 					InitializePropertyMethods();
-				return otherMethods;
+				return otherMethods!;
 			}
 		}
 
-		[MemberNotNull(nameof(otherMethods))]
 		void InitializePropertyMethods() {
 #if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
 #endif
+				if (propertyMethods_isInitialized)
+					return;
 				if (otherMethods is null)
 					InitializePropertyMethods_NoLock();
+				// A derived class could forget one of them
+				getMethods ??= new List<MethodDef>();
+				setMethods ??= new List<MethodDef>();
+				otherMethods ??= new List<MethodDef>();
+				// Must be last: it's a volatile write (a release), so a thread that reads true (a volatile read,
+				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
+				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
+				propertyMethods_isInitialized = true;
 #if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
@@ -263,9 +272,15 @@ namespace dnlib.DotNet {
 		protected IList<MethodDef>? setMethods;
 		/// <summary/>
 		protected IList<MethodDef>? otherMethods;
+		// true if getMethods, setMethods and otherMethods are initialized. It's the only field that the getters
+		// read before the lock, see InitializePropertyMethods()
+		volatile bool propertyMethods_isInitialized;
 
 		/// <summary>Reset <see cref="GetMethods"/>, <see cref="SetMethods"/>, <see cref="OtherMethods"/></summary>
-		protected void ResetMethods() => otherMethods = null;
+		protected void ResetMethods() {
+			propertyMethods_isInitialized = false;
+			otherMethods = null;
+		}
 
 		/// <summary>
 		/// <c>true</c> if there are no methods attached to this property
@@ -546,7 +561,6 @@ namespace dnlib.DotNet {
 				dt.InitializeProperty(this, out newGetMethods, out newSetMethods, out newOtherMethods);
 			getMethods = newGetMethods;
 			setMethods = newSetMethods;
-			// Must be initialized last
 			otherMethods = newOtherMethods;
 		}
 	}
