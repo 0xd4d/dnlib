@@ -604,8 +604,8 @@ public static class Program {
 				this.rid = rid;
 			}
 
-			public bool GetMethodBody(uint rid, dnlib.PE.RVA rva, IList<Parameter> parameters, GenericParamContext gpContext, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out dnlib.DotNet.Emit.MethodBody? methodBody) {
-				methodBody = null;
+			public bool GetMethodBody(uint rid, dnlib.PE.RVA rva, IList<Parameter> parameters, GenericParamContext gpContext, out dnlib.DotNet.Emit.MethodBody methodBody) {
+				methodBody = null!;
 				if (rid != this.rid)
 					return false;
 				var body = ((MethodDef)source.ResolveToken(0x06000000 + rid)!).Body!;
