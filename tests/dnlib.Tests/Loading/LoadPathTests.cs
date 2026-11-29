@@ -359,5 +359,43 @@ namespace dnlib.Tests.Loading {
 					ModuleComparer.AssertEqual(fromBytes, fromRuntime, new ModuleDumpOptions { MaxStack = true });
 			}
 		}
+
+		// The resources of an image in memory are only read if the resources directory is in a section, like the
+		// CLR checks it: outside the sections, there can be pages without memory (eg. between the headers and the first
+		// section), and .NET can't catch an access violation. Fixed in this commit: dnlib read the resource (and
+		// caught an access violation, which only .NET Framework can do).
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ResourcesOfAnImageInMemoryMustBeInASection(bool moveResourcesOutOfTheSections) {
+			var data = new byte[] { 1, 2, 3, 4, 5 };
+			var options = new CSharpCompilerOptions { AssemblyName = "WithAResource" };
+			options.Resources.Add("Resource", data);
+			var image = CreateMemoryLayout(CSharpCompiler.Compile("public class C { }", options).Image);
+			if (moveResourcesOutOfTheSections) {
+				using (var peReader = new PEReader(new MemoryStream(image), PEStreamOptions.IsLoadedImage)) {
+					var headers = peReader.PEHeaders;
+					var resources = headers.CorHeader!.ResourcesDirectory;
+					// Between the headers and the first section: the memory exists here, but it's in no section
+					int gap = headers.PEHeader!.SizeOfHeaders;
+					Assert.True(gap + resources.Size <= headers.SectionHeaders[0].VirtualAddress);
+					Array.Copy(image, resources.RelativeVirtualAddress, image, gap, resources.Size);
+					// IMAGE_COR20_HEADER.Resources.VirtualAddress
+					int corHeader = headers.CorHeaderStartOffset;
+					BitConverter.GetBytes(gap).CopyTo(image, corHeader + 24);
+				}
+			}
+			var memory = Marshal.AllocHGlobal(image.Length);
+			try {
+				Marshal.Copy(image, 0, memory, image.Length);
+				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
+					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+					Assert.Equal(moveResourcesOutOfTheSections ? new byte[0] : data, resource.CreateReader().ToArray());
+				}
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
 	}
 }

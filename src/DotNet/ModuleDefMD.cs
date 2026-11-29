@@ -4,9 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using System.Security;
 using System.Threading;
 using dnlib.PE;
 using dnlib.Utils;
@@ -1864,12 +1862,6 @@ namespace dnlib.DotNet {
 			return new EmbeddedResourceMD(this, mr, Array2.Empty<byte>());
 		}
 
-		// Required attributes on .NET Framework 4.0
-		// HandleProcessCorruptedStateExceptions is obsolete on .NET Core and newer
-#if !NETCOREAPP
-		[HandleProcessCorruptedStateExceptions]
-#endif
-		[SecurityCritical]
 		bool TryCreateResourceStream(uint offset, [NotNullWhen(true)] out DataReaderFactory? dataReaderFactory, out uint resourceOffset, out uint resourceLength) {
 			dataReaderFactory = null;
 			resourceOffset = 0;
@@ -1880,6 +1872,12 @@ namespace dnlib.DotNet {
 				var cor20Header = metadata.ImageCor20Header;
 				var resources = cor20Header.Resources;
 				if (resources.VirtualAddress == 0 || resources.Size == 0)
+					return false;
+				// Every resource is checked to be in the resources directory. If the image is in memory, the directory
+				// must be in a section, like the CLR checks it (PEDecoder::CheckCorHeader()): there can be pages without
+				// memory outside the sections (eg. between the headers and the first section), and .NET can't catch
+				// an access violation.
+				if (peImage.MayHaveInvalidAddresses && !IsInOneSection(peImage, resources.VirtualAddress, resources.Size))
 					return false;
 				var fullReader = peImage.CreateReader();
 
@@ -1898,20 +1896,22 @@ namespace dnlib.DotNet {
 				if ((ulong)fullReader.Position - resourcesBaseOffs + resourceLength - 1 >= resources.Size)
 					return false;
 
-				if (peImage.MayHaveInvalidAddresses) {
-					var rsrcReader = peImage.CreateReader((FileOffset)fullReader.Position, resourceLength);
-					for (; rsrcReader.Position < rsrcReader.Length; rsrcReader.Position += Math.Min(rsrcReader.BytesLeft, 0x1000))
-						rsrcReader.ReadByte();  // Could throw
-					rsrcReader.Position = rsrcReader.Length - 1;    // length is never 0 if we're here
-					rsrcReader.ReadByte();  // Could throw
-				}
-
 				dataReaderFactory = peImage.DataReaderFactory;
 				return true;
 			}
 			catch (IOException) {
 			}
-			catch (AccessViolationException) {
+			return false;
+		}
+
+		// true if [rva, rva + size) is in the memory of one section (its VirtualSize, or SizeOfRawData if it's 0,
+		// like the Windows loader)
+		static bool IsInOneSection(IPEImage peImage, RVA rva, uint size) {
+			foreach (var section in peImage.ImageSectionHeaders) {
+				ulong start = (uint)section.VirtualAddress;
+				ulong end = start + section.LoadedVirtualSize;
+				if ((uint)rva >= start && (uint)rva < end)
+					return (ulong)(uint)rva + size <= end;
 			}
 			return false;
 		}
