@@ -195,13 +195,18 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => Load(mod, options, GetImageLayout(mod));
 
-		// The layout of the image that the runtime loaded. It can't be found from the name: an image that was loaded
-		// from a byte array (its name is "<Unknown>") has the file layout, but CoreCLR loads it like a file (memory
-		// layout) if it has writable sections or native code (R2R). If there's no image, it doesn't matter.
+		// The layout of the image that the runtime loaded. A module from a file was loaded by the OS loader: memory
+		// layout. Its memory isn't read: it can have pages without memory (eg. between the headers and the first
+		// section), and .NET can't catch an access violation. A module from a byte array (its name is "<Unknown>")
+		// has the file layout, but CoreCLR loads it like a file (memory layout) if it has writable sections or
+		// native code (R2R). Both are memory without holes: a copy of the byte array, or SizeOfImage bytes that
+		// CoreCLR allocated and copied the sections to. If there's no image, the layout doesn't matter.
 		[RequiresAssemblyFiles]
 		static ImageLayout GetImageLayout(System.Reflection.Module mod) {
 			var addr = GetModuleHandle(mod);
-			return HasImage(addr) ? GetImageLayout(addr) : ImageLayout.Memory;
+			if (!HasImage(addr) || !HasNoFile(mod))
+				return ImageLayout.Memory;
+			return GetImageLayout(addr);
 		}
 
 		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
@@ -210,7 +215,8 @@ namespace dnlib.DotNet {
 		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
 		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. Only the file offsets are read: they're
 		/// in the image whatever its layout is (in the file, and before the RVA if it's loaded), but the RVA of an image
-		/// with the file layout can be after its end.
+		/// with the file layout can be after its end. The memory up to the image's size (or the file's size if it has
+		/// the file layout) must be readable: it's read with a pointer, an access violation can't be caught.
 		/// </summary>
 		internal static ImageLayout GetImageLayout(IntPtr addr) {
 			try {
