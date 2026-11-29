@@ -494,5 +494,30 @@ namespace dnlib.Tests.Resolving {
 			Assert.Empty(resolver.GetPrivatePaths(new ModuleDefUser("NoAssembly.dll")));
 			Assert.Empty(resolver.GetPrivatePaths(inAssembly));
 		}
+
+		// On Mono, the prefix is found from the corlib's file name, eg. /usr/lib/mono/4.5/mscorlib.dll -> /usr.
+		// It's done in the static constructor, a corlib with another file name must not make it throw.
+		[Fact]
+		public void GetMonoPrefix_returns_the_directory_four_levels_up() {
+			var root = Path.GetPathRoot(Path.GetTempPath())!;
+			var usr = Path.Combine(root, "usr");
+			Assert.Equal(usr, AssemblyResolver.GetMonoPrefix(Path.Combine(usr, "lib", "mono", "4.5", "mscorlib.dll")));
+			Assert.Equal(root, AssemblyResolver.GetMonoPrefix(Path.Combine(root, "lib", "mono", "4.5", "mscorlib.dll")));
+		}
+
+		[Theory]
+		[InlineData(null)]
+		[InlineData("")]
+		[InlineData("<Unknown>")]
+		[InlineData("mscorlib.dll")]
+		public void GetMonoPrefix_is_null_if_the_corlib_has_no_directory(string? corLibFilename) =>
+			Assert.Null(AssemblyResolver.GetMonoPrefix(corLibFilename));
+
+		[Fact]
+		public void GetMonoPrefix_is_null_if_the_corlib_is_less_than_four_directories_deep() {
+			var root = Path.GetPathRoot(Path.GetTempPath())!;
+			Assert.Null(AssemblyResolver.GetMonoPrefix(Path.Combine(root, "mono", "4.5", "mscorlib.dll")));
+			Assert.Null(AssemblyResolver.GetMonoPrefix(Path.Combine(root, "mscorlib.dll")));
+		}
 	}
 }

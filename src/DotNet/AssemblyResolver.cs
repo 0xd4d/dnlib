@@ -120,15 +120,31 @@ namespace dnlib.DotNet {
 		}
 
 		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "Only called when running on Mono, which has no single-file apps")]
-		static string GetCurrentMonoPrefix() {
-			var path = typeof(object).Module.FullyQualifiedName;
-			for (int i = 0; i < 4; i++)
-				path = Path.GetDirectoryName(path);
-			return path!;
+		static string? GetCurrentMonoPrefix() => GetMonoPrefix(typeof(object).Module.FullyQualifiedName);
+
+		/// <summary>
+		/// Returns the Mono prefix (the directory with <c>lib/mono</c>) or <c>null</c> if the corlib isn't at
+		/// <c>prefix/lib/mono/version/mscorlib.dll</c>, eg. it's less than 4 directories deep or it's a bundled
+		/// app and the module has no file name (it's eg. <c>&lt;Unknown&gt;</c>). This runs in the static
+		/// constructor, it must not throw.
+		/// </summary>
+		internal static string? GetMonoPrefix(string? corLibFilename) {
+			string? path = corLibFilename;
+			try {
+				for (int i = 0; i < 4 && !String2.IsNullOrEmpty(path); i++)
+					path = Path.GetDirectoryName(path);
+			}
+			catch (ArgumentException) {
+				// Invalid path chars (eg. '<' on Windows) or an invalid path
+				return null;
+			}
+			return String2.IsNullOrEmpty(path) ? null : path;
 		}
 
 		static IEnumerable<string> FindMonoPrefixes() {
-			yield return GetCurrentMonoPrefix();
+			var currentPrefix = GetCurrentMonoPrefix();
+			if (currentPrefix is not null)
+				yield return currentPrefix;
 
 			var prefixes = Environment.GetEnvironmentVariable("MONO_GAC_PREFIX");
 			if (!String2.IsNullOrEmpty(prefixes)) {
