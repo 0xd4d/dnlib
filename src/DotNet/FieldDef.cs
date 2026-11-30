@@ -842,8 +842,21 @@ namespace dnlib.DotNet {
 		protected override byte[]? GetInitialValue_NoLock() {
 			if (!GetFieldRVA_NoLock(out var rva2))
 				return null;
-			return ReadInitialValue_NoLock(rva2);
+			var value = ReadInitialValue_NoLock(rva2);
+			// The runtime reads the headers at the image base. The writer writes RVA 0 again if this is still the value.
+			if (rva2 == 0)
+				initialValueAtImageBase = value;
+			return value;
 		}
+
+		// The initial value of a field at RVA 0 (eg. C++/CLI's __ImageBase: its address is the module's address)
+		volatile byte[]? initialValueAtImageBase;
+
+		/// <summary>
+		/// <c>true</c> if the field's RVA is 0 (the image base) and <paramref name="initialValue"/> is the value that
+		/// was read there (it wasn't replaced)
+		/// </summary>
+		internal bool IsInitialValueAtImageBase(byte[] initialValue) => initialValueAtImageBase is byte[] value && ReferenceEquals(value, initialValue);
 
 		/// <inheritdoc/>
 		protected override ImplMap? GetImplMap_NoLock() =>
