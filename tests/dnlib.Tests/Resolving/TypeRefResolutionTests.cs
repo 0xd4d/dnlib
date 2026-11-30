@@ -87,6 +87,35 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(nested, nestedRef.Resolve());
 		}
 
+		// Fixed in this commit: the CLR ignores the enclosing types of a nested TypeRef if the outermost one has no
+		// scope, it looks for a non-nested type with the nested TypeRef's namespace and name (measured on .NET 10:
+		// "A/B" is the non-nested B). dnlib resolved it to the nested type.
+		[Fact]
+		public void NestedTypeRefWhoseDeclaringTypeHasNoScopeIsANonNestedType() {
+			CreateTwoModuleAssembly(out var manifestModule, out var otherModule);
+			var nested = new TypeDefUser("Ns", "InOtherModule");
+			manifestModule.Types[1].NestedTypes.Add(nested);
+			var declaringTypeRef = new TypeRefUser(manifestModule, "Ns", "InManifestModule");
+			var nestedRef = new TypeRefUser(manifestModule, "Ns", "InOtherModule", declaringTypeRef);
+
+			Assert.Same(otherModule.Types[1], nestedRef.Resolve());
+			// With a scope it's the nested type
+			declaringTypeRef.ResolutionScope = manifestModule;
+			Assert.Same(nested, nestedRef.Resolve());
+		}
+
+		// The CLR doesn't find a type if there's no such non-nested type. dnlib reads more: it's the nested type.
+		[Fact]
+		public void NestedTypeRefWhoseDeclaringTypeHasNoScopeIsTheNestedTypeIfThereIsNoNonNestedType() {
+			CreateTwoModuleAssembly(out var manifestModule, out _);
+			var nested = new TypeDefUser("Nested");
+			manifestModule.Types[1].NestedTypes.Add(nested);
+			var declaringTypeRef = new TypeRefUser(manifestModule, "Ns", "InManifestModule");
+			var nestedRef = new TypeRefUser(manifestModule, "", "Nested", declaringTypeRef);
+
+			Assert.Same(nested, nestedRef.Resolve());
+		}
+
 		// Resolves the assemblies that a test added
 		sealed class ListAssemblyResolver : IAssemblyResolver {
 			readonly AssemblyDef[] assemblies;
