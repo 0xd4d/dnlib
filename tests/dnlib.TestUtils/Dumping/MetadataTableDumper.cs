@@ -17,12 +17,15 @@ namespace dnlib.TestUtils.Dumping {
 	/// Offsets in the heaps aren't written, the strings, GUIDs and bytes at those offsets are. Two files with
 	/// the same rows in the same order have the same text, even if their heaps are in another order.
 	///
-	/// Not in the text: where method bodies and field data are in the file (RVAs), the method bodies, and the
-	/// row numbers of the AssemblyRef and ModuleRef tables (dnlib has no option to preserve them).
+	/// Not in the text: where method bodies and field data are in the file (RVAs), the method bodies, the
+	/// row numbers of the AssemblyRef and ModuleRef tables (dnlib has no option to preserve them), and the
+	/// AssemblyRef and ModuleRef rows that no other row references (dnlib only writes the references that are used).
 	/// </remarks>
 	public sealed class MetadataTableDumper {
 		readonly MetadataReader reader;
 		readonly StringBuilder text = new StringBuilder();
+		// The AssemblyRef and ModuleRef rows that other rows reference (see Row())
+		readonly System.Collections.Generic.HashSet<Handle> referenced = new System.Collections.Generic.HashSet<Handle>();
 
 		MetadataTableDumper(MetadataReader reader) => this.reader = reader;
 
@@ -41,10 +44,14 @@ namespace dnlib.TestUtils.Dumping {
 		string Row(Handle handle) {
 			if (handle.IsNil)
 				return "nil";
-			if (handle.Kind == HandleKind.AssemblyReference)
+			if (handle.Kind == HandleKind.AssemblyReference) {
+				referenced.Add(handle);
 				return "AssemblyReference " + Text(reader.GetAssemblyReference((AssemblyReferenceHandle)handle).Name);
-			if (handle.Kind == HandleKind.ModuleReference)
+			}
+			if (handle.Kind == HandleKind.ModuleReference) {
+				referenced.Add(handle);
 				return "ModuleReference " + Text(reader.GetModuleReference((ModuleReferenceHandle)handle).Name);
+			}
 			return $"{handle.Kind} {MetadataTokens.GetToken(reader, handle) & 0x00FFFFFF}";
 		}
 		string Text(StringHandle handle) => handle.IsNil ? "nil" : "\"" + reader.GetString(handle) + "\"";
@@ -61,21 +68,8 @@ namespace dnlib.TestUtils.Dumping {
 				var assembly = reader.GetAssemblyDefinition();
 				text.AppendLine($"Assembly: {Text(assembly.Name)}, {assembly.Version}, culture {Text(assembly.Culture)}, {assembly.Flags}, {assembly.HashAlgorithm}, public key {Blob(assembly.PublicKey)}");
 			}
-			// Sorted by name, see Row()
-			var assemblyReferences = new System.Collections.Generic.List<string>();
-			foreach (var handle in reader.AssemblyReferences) {
-				var row = reader.GetAssemblyReference(handle);
-				assemblyReferences.Add($"AssemblyRef: {Text(row.Name)}, {row.Version}, culture {Text(row.Culture)}, {row.Flags}, public key or token {Blob(row.PublicKeyOrToken)}, hash {Blob(row.HashValue)}");
-			}
-			assemblyReferences.Sort(StringComparer.Ordinal);
-			foreach (var line in assemblyReferences)
-				text.AppendLine(line);
-			var moduleReferences = new System.Collections.Generic.List<string>();
-			for (int rid = 1; rid <= reader.GetTableRowCount(TableIndex.ModuleRef); rid++)
-				moduleReferences.Add("ModuleRef: " + Text(reader.GetModuleReference(MetadataTokens.ModuleReferenceHandle(rid)).Name));
-			moduleReferences.Sort(StringComparer.Ordinal);
-			foreach (var line in moduleReferences)
-				text.AppendLine(line);
+			// The references are added after the other rows: only the referenced ones (see Row()), sorted by name
+			int referencesPosition = text.Length;
 			foreach (var handle in reader.AssemblyFiles) {
 				var row = reader.GetAssemblyFile(handle);
 				Line("File", handle, $"{Text(row.Name)}, has metadata {row.ContainsMetadata}, hash {Blob(row.HashValue)}");
@@ -138,6 +132,27 @@ namespace dnlib.TestUtils.Dumping {
 				var row = reader.GetManifestResource(handle);
 				Line("ManifestResource", handle, $"{Text(row.Name)}, {row.Attributes}, implementation {Row(row.Implementation)}");
 			}
+			var references = new StringBuilder();
+			var assemblyReferences = new System.Collections.Generic.List<string>();
+			foreach (var handle in reader.AssemblyReferences) {
+				if (!referenced.Contains(handle))
+					continue;
+				var row = reader.GetAssemblyReference(handle);
+				assemblyReferences.Add($"AssemblyRef: {Text(row.Name)}, {row.Version}, culture {Text(row.Culture)}, {row.Flags}, public key or token {Blob(row.PublicKeyOrToken)}, hash {Blob(row.HashValue)}");
+			}
+			assemblyReferences.Sort(StringComparer.Ordinal);
+			foreach (var line in assemblyReferences)
+				references.AppendLine(line);
+			var moduleReferences = new System.Collections.Generic.List<string>();
+			for (int rid = 1; rid <= reader.GetTableRowCount(TableIndex.ModuleRef); rid++) {
+				var handle = MetadataTokens.ModuleReferenceHandle(rid);
+				if (referenced.Contains(handle))
+					moduleReferences.Add("ModuleRef: " + Text(reader.GetModuleReference(handle).Name));
+			}
+			moduleReferences.Sort(StringComparer.Ordinal);
+			foreach (var line in moduleReferences)
+				references.AppendLine(line);
+			text.Insert(referencesPosition, references.ToString());
 			return text.ToString();
 		}
 

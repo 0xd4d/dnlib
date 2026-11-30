@@ -503,6 +503,8 @@ namespace dnlib.DotNet.Writer {
 		internal readonly SortedRows<MethodDef, RawMethodSemanticsRow> methodSemanticsInfos = new SortedRows<MethodDef, RawMethodSemanticsRow>();
 		internal readonly SortedRows<MethodDef, RawMethodImplRow> methodImplInfos = new SortedRows<MethodDef, RawMethodImplRow>();
 		internal readonly Rows<ModuleRef> moduleRefInfos = new Rows<ModuleRef>();
+		// The names of the written ModuleRefs, see AddModuleRefFiles()
+		readonly HashSet<string> moduleRefNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new SortedRows<IMemberForwarded, RawImplMapRow>();
 		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new SortedRows<FieldDef, RawFieldRVARow>();
 		internal readonly Rows<AssemblyDef> assemblyInfos = new Rows<AssemblyDef>();
@@ -1594,6 +1596,9 @@ namespace dnlib.DotNet.Writer {
 			WriteMethodBodies();
 			OnMetadataEvent(Writer.MetadataEvent.EndWriteMethodBodies);
 
+			// After the method bodies (they can add ModuleRefs), before the custom attributes are sorted
+			AddModuleRefFiles();
+
 			BeforeSortingCustomAttributes();
 			InitializeCustomAttributeAndCustomDebugInfoTables();
 			OnMetadataEvent(Writer.MetadataEvent.OnAllTablesSorted);
@@ -1889,6 +1894,24 @@ namespace dnlib.DotNet.Writer {
 			int count = sortedTypes.Count;
 			for (int i = 0; i < count; i++)
 				AddExportedType(sortedTypes[i]);
+		}
+
+		/// <summary>
+		/// The runtime finds a module of a multi-module assembly (eg. the scope of a <c>TypeRef</c> is a
+		/// <c>ModuleRef</c>) with the manifest's <c>File</c> table: a file whose name is a written <c>ModuleRef</c>'s
+		/// is written even if no exported type or resource references it. Only the original file's rows are known
+		/// (a module has no list of its assembly's files).
+		/// </summary>
+		void AddModuleRefFiles() {
+			if (moduleRefNames.Count == 0 || module is not ModuleDefMD mod)
+				return;
+			using var _ = errorContext.SetSource("files");
+			uint count = mod.TablesStream.FileTable.Rows;
+			for (uint rid = 1; rid <= count; rid++) {
+				var file = mod.ResolveFile(rid);
+				if (file is not null && moduleRefNames.Contains(UTF8String.ToSystemStringOrEmpty(file.Name)))
+					AddFile(file);
+			}
 		}
 
 		/// <summary>
@@ -2684,6 +2707,7 @@ namespace dnlib.DotNet.Writer {
 			var row = new RawModuleRefRow(stringsHeap.Add(modRef.Name));
 			rid = tablesHeap.ModuleRefTable.Add(row);
 			moduleRefInfos.Add(modRef, rid);
+			moduleRefNames.Add(UTF8String.ToSystemStringOrEmpty(modRef.Name));
 			AddCustomAttributes(Table.ModuleRef, rid, modRef);
 			AddCustomDebugInformationList(Table.ModuleRef, rid, modRef);
 			return rid;
@@ -2892,9 +2916,18 @@ namespace dnlib.DotNet.Writer {
 				fieldRVAInfos.Add(field, row);
 			}
 			else {
-				if (field is null || field.InitialValue is null)
+				if (field is null)
 					return;
 				var ivBytes = field.InitialValue;
+				// RVA 0 is the image base, eg. C++/CLI's __ImageBase (its address is the module's address, its value is the
+				// headers there): it's written at RVA 0 again if its value wasn't replaced. A field without a value has
+				// no data either.
+				if (field.RVA == 0 && (ivBytes is null ? field.HasFieldRVA : field is FieldDefMD md && md.IsInitialValueAtImageBase(ivBytes))) {
+					fieldRVAInfos.Add(field, new RawFieldRVARow(0, GetRid(field)));
+					return;
+				}
+				if (ivBytes is null)
+					return;
 				if (!VerifyFieldSize(field, ivBytes.Length))
 					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type.", field, field.MDToken.Raw);
 				uint rid = GetRid(field);

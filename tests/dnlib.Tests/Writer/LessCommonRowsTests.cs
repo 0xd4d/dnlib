@@ -9,8 +9,8 @@ using Xunit;
 namespace dnlib.Tests.Writer {
 	/// <summary>
 	/// Parts of a module that few files have and that the writer must still write: an entry point in another
-	/// file of the assembly, custom attributes on a <c>DeclSecurity</c> row, and resources of a kind the
-	/// writer doesn't know.
+	/// file of the assembly, custom attributes on a <c>DeclSecurity</c> row, resources of a kind the
+	/// writer doesn't know, a field at RVA 0 and the file of a <c>ModuleRef</c>.
 	/// </summary>
 	public class LessCommonRowsTests {
 		static CreatedModule CreateModuleWithAFileEntryPoint() {
@@ -41,6 +41,70 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			module.NativeWrite(stream);
 			AssertTheEntryPointIsTheFile(stream.ToArray());
+		}
+
+		// C++/CLI's __ImageBase: its FieldRVA row has RVA 0, the field's address is the image base. Its value (the
+		// headers at RVA 0, like the runtime reads it) was written as data (the field had another address).
+		[Fact]
+		public void AFieldAtRva0KeepsRva0() {
+			var created = new CreatedModule();
+			var field = created.AddField("__ImageBase", created.Module.CorLibTypes.Int32);
+			// A field without a value is at RVA 0 too
+			field.HasFieldRVA = true;
+			var image = created.Write();
+			Assert.Equal(0U, GetFieldRva(image));
+
+			using var module = ModuleDefMD.Load(image);
+			var read = CreatedModule.GetType(module).FindField("__ImageBase")!;
+			Assert.True(read.HasFieldRVA);
+			Assert.Equal((dnlib.PE.RVA)0, read.RVA);
+			Assert.Equal(new byte[] { (byte)'M', (byte)'Z', 0x90, 0 }, read.InitialValue);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			Assert.Equal(0U, GetFieldRva(stream.ToArray()));
+			stream = new MemoryStream();
+			module.NativeWrite(stream);
+			Assert.Equal(0U, GetFieldRva(stream.ToArray()));
+
+			// A new value is data
+			read.InitialValue = new byte[] { 1, 2, 3, 4 };
+			stream = new MemoryStream();
+			module.Write(stream);
+			Assert.NotEqual(0U, GetFieldRva(stream.ToArray()));
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(new byte[] { 1, 2, 3, 4 }, CreatedModule.GetType(written).FindField("__ImageBase")!.InitialValue);
+		}
+
+		static uint GetFieldRva(byte[] image) {
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(1U, module.TablesStream.FieldRVATable.Rows);
+			Assert.True(module.TablesStream.TryReadFieldRVARow(1, out var row));
+			return row.RVA;
+		}
+
+		// A module of a multi-module assembly is found with the File table: the File row of a ModuleRef (eg. the scope
+		// of a TypeRef) is written even if nothing else references it
+		[Fact]
+		public void TheFileOfAModuleRefIsWritten() {
+			var created = new CreatedModule();
+			var file = new FileDefUser("Other.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, new byte[20]);
+			created.Module.ExportedTypes.Add(new ExportedTypeUser(created.Module, 0, "Ns", "Exported", TypeAttributes.Public, file));
+			var other = new TypeRefUser(created.Module, "Ns", "Other", new ModuleRefUser(created.Module, "other.NETMODULE"));
+			created.AddField("Field", new ClassSig(other));
+			var unused = new FileDefUser("Unused.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, new byte[20]);
+			created.Module.ExportedTypes.Add(new ExportedTypeUser(created.Module, 0, "Ns", "Exported2", TypeAttributes.Public, unused));
+
+			using var module = created.WriteAndRead();
+			Assert.Equal(2U, module.TablesStream.FileTable.Rows);
+			// Nothing references the files now, only the ModuleRef's file (the name is case insensitive) is written
+			module.ExportedTypes.Clear();
+			foreach (var write in new System.Action<ModuleDefMD, Stream>[] { (m, s) => m.Write(s), (m, s) => m.NativeWrite(s) }) {
+				var stream = new MemoryStream();
+				write(module, stream);
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				Assert.Equal(1U, written.TablesStream.FileTable.Rows);
+				Assert.Equal("Other.netmodule", written.ResolveFile(1)!.Name);
+			}
 		}
 
 		// A DeclSecurity row can have custom attributes (HasCustomAttribute coded index)
