@@ -75,6 +75,42 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { 1, 2, 3, 4 }, CreatedModule.GetType(written).FindField("__ImageBase")!.InitialValue);
 		}
 
+		// Fixed in this commit: a field that was read with HasFieldRVA and without a FieldRVA row (the runtime doesn't
+		// load the type of such a static field) got a FieldRVA row with RVA 0 when it was written (the runtime loads
+		// the type then, the field's value is the headers)
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AReadFieldWithoutAFieldRvaRowGetsNoRow(bool nativeWrite) {
+			var created = new CreatedModule();
+			created.AddField("NoRow", created.Module.CorLibTypes.Int32);
+			var image = created.Write();
+			// Set HasFieldRVA in the Field row: there's no FieldRVA row
+			using (var original = ModuleDefMD.Load(image)) {
+				var table = original.TablesStream.FieldTable;
+				uint rid = CreatedModule.GetType(original).FindField("NoRow")!.Rid;
+				int offset = (int)table.StartOffset + (int)((rid - 1) * table.RowSize);
+				image[offset + 1] |= (byte)((int)dnlib.DotNet.FieldAttributes.HasFieldRVA >> 8);
+			}
+
+			using var module = ModuleDefMD.Load(image);
+			var field = CreatedModule.GetType(module).FindField("NoRow")!;
+			Assert.True(field.HasFieldRVA);
+			Assert.Equal((dnlib.PE.RVA)0, field.RVA);
+			Assert.Null(field.InitialValue);
+			var stream = new MemoryStream();
+			if (nativeWrite)
+				module.NativeWrite(stream);
+			else
+				module.Write(stream);
+
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(0U, written.TablesStream.FieldRVATable.Rows);
+			var writtenField = CreatedModule.GetType(written).FindField("NoRow")!;
+			Assert.True(writtenField.HasFieldRVA);
+			Assert.Null(writtenField.InitialValue);
+		}
+
 		static uint GetFieldRva(byte[] image) {
 			using var module = ModuleDefMD.Load(image);
 			Assert.Equal(1U, module.TablesStream.FieldRVATable.Rows);
