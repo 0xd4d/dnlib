@@ -3942,8 +3942,6 @@ namespace dnlib.DotNet
         protected virtual dnlib.DotNet.ClassLayout? GetClassLayout_NoLock() { }
         protected virtual dnlib.DotNet.TypeDef? GetDeclaringType2_NoLock() { }
         public dnlib.DotNet.TypeSig? GetEnumUnderlyingType() { }
-        public dnlib.DotNet.FieldDef? GetField(dnlib.DotNet.UTF8String? name) { }
-        public System.Collections.Generic.IList<dnlib.DotNet.FieldDef> GetFields(dnlib.DotNet.UTF8String? name) { }
         protected virtual dnlib.DotNet.ModuleDef? GetModule2_NoLock() { }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.TypeDef> GetTypes() { }
         protected virtual void InitializeCustomAttributes() { }

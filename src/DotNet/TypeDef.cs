@@ -2299,39 +2299,6 @@ namespace dnlib.DotNet {
 				gp.Owner = null;
 		}
 
-		/// <summary>
-		/// Gets all fields named <paramref name="name"/>
-		/// </summary>
-		/// <param name="name">Field name</param>
-		/// <returns>A list of 0 or more fields with name <paramref name="name"/></returns>
-		public IList<FieldDef> GetFields(UTF8String? name) {
-			var result = new List<FieldDef>();
-			var fields = Fields;
-			int count = fields.Count;
-			for (int i = 0; i < count; i++) {
-				var field = fields[i];
-				if (field.Name == name)
-					result.Add(field);
-			}
-			return result;
-		}
-
-		/// <summary>
-		/// Gets the first field named <paramref name="name"/>
-		/// </summary>
-		/// <param name="name">Field name</param>
-		/// <returns>The field or <c>null</c> if none found</returns>
-		public FieldDef? GetField(UTF8String? name) {
-			var fields = Fields;
-			int count = fields.Count;
-			for (int i = 0; i < count; i++) {
-				var field = fields[i];
-				if (field.Name == name)
-					return field;
-			}
-			return null;
-		}
-
 		internal static bool GetClassSize(TypeDef? td, ref RecursionCounter recursionCounter, out uint size) {
 			size = 0;
 			if (td is null)
