@@ -419,9 +419,28 @@ All assemblies that you yourself open should be added to the assembly resolver c
 ```C#
     ModuleDefMD mod = ModuleDefMD.Load(...);
     mod.Context = modCtx;	// Use the previously created (and shared) context
-    // This code assumes you're using the default assembly resolver
-    ((AssemblyResolver)mod.Context.AssemblyResolver).AddToCache(mod);
+    // AssemblyResolver and DotNetAssemblyResolver are ICachingAssemblyResolvers
+    ((ICachingAssemblyResolver)mod.Context.AssemblyResolver).AddToCache(mod);
 ```
+
+`AssemblyResolver` resolves like .NET Framework and Mono (GAC, framework redirects, the app's directory). .NET (.NET Core, .NET 5 and later) resolves differently: the .NET host finds the app's frameworks (`app.runtimeconfig.json`, roll forward) and makes a list of the app's and the frameworks' assemblies (`*.deps.json`), and the runtime finds an assembly by its simple name in that list. `DotNetAssemblyResolver` does the same. `AssemblyResolverFactory` creates the right resolver for an assembly: if it's in a .NET app's directory, it resolves like that app, else its target framework decides (a .NET library uses the installed frameworks of its .NET version, a .NET Standard library the latest installed .NET).
+
+```C#
+    // A DLL that you don't know is a .NET Framework or a .NET assembly. The factory reads the loaded module
+    // (not the file again), adds it to the resolver's cache and sets its Context.
+    ModuleDefMD mod = ModuleDefMD.Load(filename);
+    AssemblyResolverFactory.SetModuleContext(mod);
+
+    // Or: all assemblies of a .NET app resolve like the app (app.dll is next to app.runtimeconfig.json).
+    // Add the modules you load to the cache, else a reference to one of them loads a second copy.
+    ICachingAssemblyResolver asmResolver = AssemblyResolverFactory.CreateForApp(@"C:\path\to\app.dll");
+    ModuleDefMD appMod = ModuleDefMD.Load(@"C:\path\to\app.dll", asmResolver.DefaultModuleContext);
+    asmResolver.AddToCache(appMod);
+```
+
+`AssemblyResolverFactory.Create(filename)` and `CreateForApp(filename)` only differ in the app search: `Create` searches the file's directory for the app it belongs to (eg. a plugin DLL in an app's directory), `CreateForApp` uses the file itself as the app (or its app host's app).
+
+Create one assembly resolver per app. The assembly resolver automatically inserts resolved assemblies into its cache. If every assembly gets its own assembly resolver, you'll likely get the same assembly loaded in each assembly resolver and you're wasting memory.
 
 Resolving types, methods, etc from metadata tokens
 --------------------------------------------------

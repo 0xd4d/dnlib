@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.Serialization;
 using System.Security.Cryptography;
 using System.Threading;
+using dnlib.IO;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -168,7 +169,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="filename">Public key file</param>
 		/// <exception cref="InvalidKeyException">Strong name key is invalid</exception>
-		public StrongNamePublicKey(string filename) : this(File.ReadAllBytes(filename)) { }
+		public StrongNamePublicKey(string filename) : this(RegularFile.ReadAllBytes(filename)) { }
 
 		/// <summary>
 		/// Constructor
@@ -329,7 +330,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="filename">Strong name key file</param>
 		/// <exception cref="InvalidKeyException">Strong name key is invalid</exception>
-		public StrongNameKey(string filename) : this(File.ReadAllBytes(filename)) { }
+		public StrongNameKey(string filename) : this(RegularFile.ReadAllBytes(filename)) { }
 
 		/// <summary>
 		/// Constructor

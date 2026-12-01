@@ -1,0 +1,773 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using dnlib.DotNet.DotNetHost;
+using dnlib.IO;
+
+namespace dnlib.DotNet {
+	/// <summary>
+	/// A .NET (Core) assembly resolver. Use <see cref="AssemblyResolverFactory"/> to create an instance.
+	///
+	/// <para>
+	/// Resolves assemblies like .NET (.NET Core, .NET 5 and later) does when it runs an app: the .NET host finds the
+	/// app's frameworks (runtimeconfig.json, roll forward) and makes a list of assemblies from the app's and the
+	/// frameworks' deps.json files, and the runtime finds an assembly by its simple name in that list. There's no GAC,
+	/// no framework redirect and no probing of other directories.
+	/// </para>
+	/// <para>
+	/// The app is the assembly given to the constructor. A DLL in an app's directory resolves like the app: create the
+	/// resolver for the app (eg. <c>app.dll</c>, the file next to <c>app.runtimeconfig.json</c>) or use
+	/// <see cref="AssemblyResolverFactory"/>. A library without a runtimeconfig.json file uses the frameworks of its
+	/// target framework (<see cref="DotNetAssemblyResolverOptions.LibraryRollForward"/>,
+	/// <see cref="DotNetAssemblyResolverOptions.LibraryFrameworkVersion"/>, <see cref="DotNetAssemblyResolverOptions.UseReferencePacks"/>),
+	/// the assemblies in its deps.json file (if it has one) and all assemblies in its directory.
+	/// Like .NET, the directory of the module with the reference isn't searched (use <see cref="PostSearchPaths"/>).
+	/// Create one resolver per app since each resolver reads the app's and the frameworks' files and has its own cache.
+	/// </para>
+	/// <para>
+	/// Differences from .NET: if no installed framework matches the roll forward settings, .NET doesn't start the app,
+	/// dnlib uses the closest framework version (and its assemblies even if their versions are lower than the requested
+	/// versions). Like the host, an assembly in a deps.json file is only checked on disk if the app has probe paths
+	/// (additionalProbingPaths): <see cref="AssemblyPaths"/> can have a file that doesn't exist (the runtime and
+	/// <see cref="Resolve(IAssembly, ModuleDef)"/> then don't find the assembly). With probe paths, .NET doesn't start the
+	/// app if a file is missing, dnlib leaves it out. A network path in additionalProbingPaths isn't used on Windows (a
+	/// hostile file could make it connect to a server). Single-file apps (extract them first), the servicing directory,
+	/// the shared store (<c>dotnet store</c>) and additional deps.json files (<c>DOTNET_ADDITIONAL_DEPS</c>, the
+	/// host's <c>--additional-deps</c> option) aren't supported.
+	/// </para>
+	/// </summary>
+	public sealed class DotNetAssemblyResolver : ICachingAssemblyResolver {
+		readonly ReadOnlyCollection<DotNetFrameworkInfo> frameworks;
+		readonly ReadOnlyCollection<string> assemblyPaths;
+		readonly ReadOnlyCollection<string> resourceDirectories;
+		// Simple name -> path of the TPA list
+		readonly Dictionary<string, string> tpa;
+		// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
+		readonly List<string> appPaths;
+		readonly List<string> preSearchPaths = [];
+		readonly List<string> postSearchPaths = [];
+		// Simple name + culture -> assembly. .NET loads one assembly with a simple name.
+		readonly Dictionary<string, AssemblyDef> cachedAssemblies = new(BinderNameComparer.Instance);
+		// Paths that aren't assemblies, they're not loaded again
+		readonly HashSet<string> failedPaths = new(StringComparer.Ordinal);
+		// Paths of assemblies whose simple name or culture didn't match, they're only loaded again by the AppPaths (they
+		// don't check the culture of a neutral request) and the satellite fallback (it doesn't check them)
+		readonly HashSet<string> mismatchedPaths = new(StringComparer.Ordinal);
+		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
+		// eg. many TypeRefs to a missing assembly with PreSearchPaths)
+		readonly HashSet<string> notFound = new(BinderNameComparer.Instance);
+		// Assemblies whose version isn't checked: a framework's that doesn't match the roll forward settings (eg. .NET 9
+		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
+		readonly HashSet<AssemblyDef> anyVersionAssemblies = [];
+		readonly string[] olderFrameworkDirs;
+#if THREAD_SAFE
+		readonly Lock theLock = Lock.Create();
+#endif
+
+		/// <summary>
+		/// Creates a resolver for an app or a library
+		/// </summary>
+		/// <param name="filename">The app's main assembly (it has a runtimeconfig.json file, eg. <c>app.dll</c>), its app
+		/// host (<c>app.exe</c>, or <c>app</c> on Linux and macOS) or a library</param>
+		/// <param name="options">Options or <c>null</c></param>
+		/// <remarks>Add the modules you load to the cache (<see cref="AddToCache(ModuleDef)"/>), else a reference to one of
+		/// them loads a second copy. <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>
+		/// does that.</remarks>
+		public DotNetAssemblyResolver(string filename, DotNetAssemblyResolverOptions? options = null)
+			: this(filename ?? throw new ArgumentNullException(nameof(filename)), null, options) {
+		}
+
+		/// <summary>
+		/// Creates a resolver for an app or a library. <see cref="ModuleDef.Location"/> is the app's main assembly or
+		/// a library. If it's empty (eg. the module was loaded from a byte array), only the frameworks are used.
+		/// </summary>
+		/// <param name="module">The app's main module or a library</param>
+		/// <param name="options">Options or <c>null</c></param>
+		/// <remarks>The module isn't added to the cache, call <see cref="AddToCache(ModuleDef)"/> (else a reference to it
+		/// loads a second copy), or use <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>.</remarks>
+		public DotNetAssemblyResolver(ModuleDef module, DotNetAssemblyResolverOptions? options = null)
+			: this(GetLocation(module ?? throw new ArgumentNullException(nameof(module))), module, options) {
+		}
+
+		internal DotNetAssemblyResolver(string? filename, ModuleDef? module, DotNetAssemblyResolverOptions? options, JsonFileCache? jsonCache = null) {
+			var appContext = AppContextBuilder.Create(filename, module, options ?? new DotNetAssemblyResolverOptions(), jsonCache);
+			AppPath = appContext.AppPath;
+			AppDirectory = appContext.AppDirectory;
+			DotNetRoot = appContext.DotNetRoot;
+			RuntimeIdentifier = appContext.Rid.Rid;
+			IsSelfContained = appContext.IsSelfContained;
+			IsTargetFrameworkGuess = appContext.IsGuessed;
+			frameworks = appContext.Frameworks.Select(a => new DotNetFrameworkInfo(a.Name, a.RequestedVersion, a.FoundVersion, a.Directory, a.IsReferencePack, a.IsRollForwardMatch)).ToList().AsReadOnly();
+			assemblyPaths = appContext.TpaPaths.AsReadOnly();
+			resourceDirectories = appContext.ResourceRoots.AsReadOnly();
+			tpa = appContext.Tpa;
+			appPaths = appContext.AppPaths;
+			olderFrameworkDirs = appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => GetFullPath(a.Directory)).
+				OfType<string>().Select(a => a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar).ToArray();
+			// The resolved modules resolve their references with this resolver (a source module's default context
+			// would use the .NET Framework AssemblyResolver: the GAC and framework redirects)
+			DefaultModuleContext = new ModuleContext(this, new Resolver(this));
+		}
+
+		// The path can be a TPA path, a search path's file (eg. a PostSearchPaths directory with other separators or
+		// another case) or a satellite assembly. Both are full paths (GetFullPath() also removes "." and "..", eg.
+		// from a deps.json file's relative path).
+		bool IsInOlderFramework(string path) {
+			if (olderFrameworkDirs.Length == 0 || GetFullPath(path) is not string fullPath)
+				return false;
+			foreach (var dir in olderFrameworkDirs) {
+				if (fullPath.StartsWith(dir, pathComparison))
+					return true;
+			}
+			return false;
+		}
+
+		static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+		static string? GetFullPath(string path) {
+			try {
+				return Path.GetFullPath(path);
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				return null;
+			}
+		}
+
+		internal static string? GetLocation(ModuleDef module) {
+			var location = module.Assembly?.ManifestModule?.Location ?? module.Location;
+			return String2.IsNullOrEmpty(location) ? null : location;
+		}
+
+		/// <summary>
+		/// Gets/sets the default <see cref="ModuleContext"/> of the resolved assemblies. The default is a context that
+		/// uses this resolver. If it's <c>null</c>, the source module's context is used.
+		/// </summary>
+		public ModuleContext? DefaultModuleContext { get; set; }
+
+		/// <summary>
+		/// <c>true</c> (default) to enable the <see cref="TypeDef"/> cache of the resolved modules
+		/// (<see cref="ModuleDef.EnableTypeDefFindCache"/>)
+		/// </summary>
+		public bool EnableTypeDefCache { get; set; } = true;
+
+		/// <summary>
+		/// Directories that are searched before the app's assemblies. Add them before assemblies are resolved: an
+		/// assembly that wasn't found isn't searched again (until <see cref="Clear()"/> is called).
+		/// </summary>
+		public IList<string> PreSearchPaths => preSearchPaths;
+
+		/// <summary>
+		/// Directories that are searched after the app's assemblies. Add them before assemblies are resolved: an
+		/// assembly that wasn't found isn't searched again (until <see cref="Clear()"/> is called).
+		/// </summary>
+		public IList<string> PostSearchPaths => postSearchPaths;
+
+		/// <summary>
+		/// The full path of the app's main assembly (eg. <c>app.dll</c>, also if its app host or another assembly of
+		/// the app was given to <see cref="AssemblyResolverFactory"/>) or the library, or <c>null</c> if it's unknown
+		/// (eg. a module loaded from a byte array)
+		/// </summary>
+		public string? AppPath { get; }
+
+		/// <summary>
+		/// The app's directory (or the library's), or <c>null</c> if it's unknown
+		/// </summary>
+		public string? AppDirectory { get; }
+
+		/// <summary>
+		/// The .NET installation directory with the frameworks, or <c>null</c> if it's a self-contained app or if no
+		/// installation was found
+		/// </summary>
+		public string? DotNetRoot { get; }
+
+		/// <summary>
+		/// The runtime identifier, eg. <c>linux-x64</c>
+		/// </summary>
+		public string RuntimeIdentifier { get; }
+
+		/// <summary>
+		/// <c>true</c> if it's a self-contained app (the runtime is in the app's directory)
+		/// </summary>
+		public bool IsSelfContained { get; }
+
+		/// <summary>
+		/// <c>true</c> if there's no runtimeconfig.json file (eg. it's a library) and the frameworks were found from
+		/// the target framework
+		/// </summary>
+		public bool IsTargetFrameworkGuess { get; }
+
+		/// <summary>
+		/// The frameworks, the app's frameworks first and <c>Microsoft.NETCore.App</c> last (read-only)
+		/// </summary>
+		public IList<DotNetFrameworkInfo> Frameworks => frameworks;
+
+		/// <summary>
+		/// The paths of the app's assemblies and the frameworks' assemblies (the trusted platform assemblies, TPA). Like
+		/// the host's list, a file in it may not exist if the app has no probe paths (additionalProbingPaths). (read-only)
+		/// </summary>
+		public IList<string> AssemblyPaths => assemblyPaths;
+
+		/// <summary>
+		/// The directories with the culture directories of satellite assemblies (read-only)
+		/// </summary>
+		public IList<string> ResourceDirectories => resourceDirectories;
+
+		static bool IsNeutralCulture(UTF8String? culture) {
+			var s = UTF8String.ToSystemStringOrEmpty(culture);
+			return s.Length == 0 || StringComparer.OrdinalIgnoreCase.Equals(s, "neutral");
+		}
+
+		static string GetCultureName(UTF8String? culture) => IsNeutralCulture(culture) ? string.Empty : UTF8String.ToSystemStringOrEmpty(culture);
+		static string GetKey(string simpleName, string culture) => culture.Length == 0 ? simpleName : simpleName + "\0" + culture;
+		static string GetKey(IAssembly asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
+
+		/// <inheritdoc/>
+		public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
+			if (assembly is null)
+				return null;
+			var simpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+			// .NET 5 and later can't load WinMD files
+			if (assembly.IsContentTypeWindowsRuntime)
+				return null;
+			var culture = GetCultureName(assembly.Culture);
+			var version = assembly.Version;
+			// The runtime uses its CoreLib for any reference with its name, whatever the version or culture
+			// (AssemblySpec::IsCoreLib())
+			if (IsCoreLibName(simpleName)) {
+				simpleName = CoreLibName;
+				culture = string.Empty;
+				version = null;
+			}
+			if (simpleName.Length == 0 || !IsFileName(simpleName))
+				return null;
+			// The culture is a directory name
+			if (culture.Length != 0 && !IsFileName(culture))
+				return null;
+
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context);
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
+		}
+
+		const string CoreLibName = "System.Private.CoreLib";
+
+		// The runtime's BaseAssemblySpec::IsCoreLib(): the name (a C string) is System.Private.CoreLib.dll (case
+		// insensitive, the invariant uppercase: U+0131 is I and U+017F is S), or starts with System.Private.CoreLib
+		// (ASCII case insensitive) followed by nothing or a comma
+		internal static bool IsCoreLibName(string name) {
+			int nul = name.IndexOf('\0');
+			if (nul >= 0)
+				name = name.Substring(0, nul);
+			const string CoreLibFileName = CoreLibName + ".dll";
+			if (name.Length == CoreLibFileName.Length && StartsWithIgnoreCase(name, CoreLibFileName, invariantUpper: true))
+				return true;
+			return name.Length >= CoreLibName.Length && StartsWithIgnoreCase(name, CoreLibName, invariantUpper: false) &&
+				(name.Length == CoreLibName.Length || name[CoreLibName.Length] == ',');
+		}
+
+		static bool StartsWithIgnoreCase(string s, string asciiPrefix, bool invariantUpper) {
+			for (int i = 0; i < asciiPrefix.Length; i++) {
+				if (ToUpper(s[i], invariantUpper) != ToUpper(asciiPrefix[i], invariantUpper))
+					return false;
+			}
+			return true;
+		}
+
+		// The non-ASCII chars whose uppercase is an ASCII letter are U+0131 (I) and U+017F (S)
+		static char ToUpper(char c, bool invariantUpper) {
+			if (c >= 'a' && c <= 'z')
+				return (char)(c - 0x20);
+			if (invariantUpper) {
+				if (c == '\u0131')
+					return 'I';
+				if (c == '\u017F')
+					return 'S';
+			}
+			return c;
+		}
+
+		// The lock is held
+		AssemblyDef? ResolveLocked(string simpleName, string culture, Version? version, ModuleContext? moduleContext) {
+			var key = GetKey(simpleName, culture);
+			if (cachedAssemblies.TryGetValue(key, out var cached)) {
+				if (IsCompatibleVersion(version, cached.Version) || anyVersionAssemblies.Contains(cached))
+					return cached;
+				// The runtime's satellite fallback loads the same file again (eg. it was found in a resource root and
+				// a later reference wants a higher version)
+				if (culture.Length != 0 && cached.ManifestModule?.Location is string location &&
+					GetSatelliteFallbackPaths(simpleName, culture, moduleContext).Contains(location, StringComparer.Ordinal)) {
+					anyVersionAssemblies.Add(cached);
+					return cached;
+				}
+				return null;
+			}
+
+			if (notFound.Contains(key))
+				return null;
+			// The assembly with the highest version that's too old, it's cached if no other file has a good version
+			AssemblyDef? tooOld = null;
+			// The loaded assembly that isn't cached or disposed yet
+			AssemblyDef? asm = null;
+			try {
+				bool foundAppPathsCandidate = false;
+				foreach (var probe in GetPaths(simpleName, culture, moduleContext)) {
+					var path = probe.Path;
+					// The runtime only uses the first assembly it finds in the AppPaths (E1.dll, else E1.exe)
+					if (probe.Kind == ProbeKind.AppPaths && foundAppPathsCandidate)
+						continue;
+					if (failedPaths.Contains(path) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(path)))
+						continue;
+					asm = TryLoad(path, moduleContext);
+					if (asm is null) {
+						failedPaths.Add(path);
+						continue;
+					}
+					if (probe.Kind == ProbeKind.AppPaths)
+						foundAppPathsCandidate = true;
+					// The runtime's satellite fallback doesn't check the name, culture or version
+					bool isFallback = probe.Kind == ProbeKind.SatelliteFallback;
+					if (!isFallback && !IsMatch(asm, simpleName, culture, probe.Kind)) {
+						mismatchedPaths.Add(path);
+						DisposeAndClear(ref asm);
+						continue;
+					}
+					bool isOlderFramework = IsInOlderFramework(path);
+					// The runtime fails if the version is lower than the requested version. dnlib tries the other paths (eg. PostSearchPaths).
+					if (!isFallback && !isOlderFramework && !IsCompatibleVersion(version, asm.Version)) {
+						// The highest version is kept (a later reference may want a lower version)
+						if (tooOld is null || Utils.CompareTo(asm.Version, tooOld.Version) > 0) {
+							DisposeAndClear(ref tooOld);
+							tooOld = asm;
+							asm = null;
+						}
+						else
+							DisposeAndClear(ref asm);
+						continue;
+					}
+					DisposeAndClear(ref tooOld);
+					var resolved = asm;
+					asm = null;
+					if (isOlderFramework || isFallback)
+						anyVersionAssemblies.Add(resolved);
+					AddResolved(key, resolved);
+					return resolved;
+				}
+				if (tooOld is not null) {
+					var resolved = tooOld;
+					tooOld = null;
+					AddResolved(key, resolved);
+				}
+				else
+					notFound.Add(key);
+				return null;
+			}
+			finally {
+				// Something threw: the assemblies that weren't cached are disposed
+				DisposeAndClear(ref asm);
+				DisposeAndClear(ref tooOld);
+			}
+		}
+
+		// The runtime checks the simple name and the culture (not the public key token) of the file's assembly. A neutral
+		// request found in the AppPaths matches any culture (TestCandidateRefMatchesDef()).
+		static bool IsMatch(AssemblyDef asm, string simpleName, string culture, ProbeKind kind) =>
+			BinderNameComparer.Instance.Equals(UTF8String.ToSystemStringOrEmpty(asm.Name), simpleName) &&
+			((kind == ProbeKind.AppPaths && culture.Length == 0) || BinderNameComparer.Instance.Equals(GetCultureName(asm.Culture), culture));
+
+		// The lock is held
+		void AddResolved(string key, AssemblyDef asm) {
+			cachedAssemblies[key] = asm;
+			if (EnableTypeDefCache) {
+				foreach (var module in asm.Modules)
+					module?.EnableTypeDefFindCache = true;
+			}
+		}
+
+		static void DisposeAndClear(ref AssemblyDef? asm) {
+			if (asm is null)
+				return;
+			var modules = asm.Modules;
+			asm = null;
+			foreach (var module in modules)
+				module?.Dispose();
+		}
+
+		static bool IsFileName(string name) => name.IndexOfAny(invalidNameChars) < 0 && name != "." && name != "..";
+		static readonly char[] invalidNameChars = Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).Distinct().ToArray();
+
+		enum ProbeKind : byte {
+			Normal,
+			// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
+			AppPaths,
+			// The runtime's satellite fallback: <parent dir>/<culture>/<name>.dll
+			SatelliteFallback,
+		}
+
+		readonly struct ProbePath(string path, DotNetAssemblyResolver.ProbeKind kind) {
+			public readonly string Path = path;
+			public readonly ProbeKind Kind = kind;
+		}
+
+		// The lock is held
+		IEnumerable<ProbePath> GetPaths(string simpleName, string culture, ModuleContext? moduleContext) {
+			foreach (var path in GetSearchPathFiles(preSearchPaths, simpleName, culture))
+				yield return new ProbePath(path, ProbeKind.Normal);
+			if (culture.Length == 0) {
+				if (tpa.TryGetValue(simpleName, out var tpaPath))
+					yield return new ProbePath(tpaPath, ProbeKind.Normal);
+				// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
+				foreach (var path in GetSearchPathFiles(appPaths, simpleName, culture))
+					yield return new ProbePath(path, ProbeKind.AppPaths);
+			}
+			else {
+				// Satellite assemblies: <resource root>/<culture>/<name>.dll
+				foreach (var root in GetResourceRoots(culture)) {
+					var path = Combine(Combine(root, culture), simpleName + ".dll");
+					ResourceRootChecks++;
+					if (path is not null && File2.Exists(path))
+						yield return new ProbePath(path, ProbeKind.Normal);
+				}
+				foreach (var dir in appPaths) {
+					var path = Combine(Combine(dir, culture), simpleName + ".dll");
+					if (path is not null && File2.Exists(path))
+						yield return new ProbePath(path, ProbeKind.Normal);
+				}
+				foreach (var path in GetSatelliteFallbackPaths(simpleName, culture, moduleContext))
+					yield return new ProbePath(path, ProbeKind.SatelliteFallback);
+			}
+			foreach (var path in GetSearchPathFiles(postSearchPaths, simpleName, culture))
+				yield return new ProbePath(path, ProbeKind.Normal);
+		}
+
+		// The lock is held. The runtime's fallback (AssemblyLoadContext.ResolveSatelliteAssembly()): <name>.resources is
+		// in the <culture> directory of its parent assembly <name> (a satellite assembly that the deps.json files don't
+		// have). The lowercase culture is also tried if names are case sensitive. The runtime loads the file without
+		// checking its simple name, culture or version.
+		IEnumerable<string> GetSatelliteFallbackPaths(string simpleName, string culture, ModuleContext? moduleContext) {
+			const string satelliteSuffix = ".resources";
+			if (simpleName.Length > satelliteSuffix.Length && simpleName.EndsWith(satelliteSuffix, StringComparison.Ordinal) &&
+				ResolveLocked(simpleName.Substring(0, simpleName.Length - satelliteSuffix.Length), string.Empty, null, moduleContext) is AssemblyDef parent &&
+				GetDirectoryName(parent.ManifestModule?.Location) is string parentDir) {
+				// The runtime uses AssemblyName.CultureName, the culture's name (eg. DE-de is de-DE)
+				var cultureName = GetCultureInfoName(culture);
+				var path = Combine(Combine(parentDir, cultureName), simpleName + ".dll");
+				if (path is not null && File2.Exists(path))
+					yield return path;
+				else if (!isCaseInsensitiveFileSystem && cultureName.ToLowerInvariant() != cultureName) {
+					path = Combine(Combine(parentDir, cultureName.ToLowerInvariant()), simpleName + ".dll");
+					if (path is not null && File2.Exists(path))
+						yield return path;
+				}
+			}
+		}
+
+		// The lock is held. The resource roots (in order) that may have a <culture> directory. A hostile deps.json can
+		// have many roots (each asset's localPath can be a new one) and a module many satellite references: each root is
+		// listed once, the first time, and a culture's lookup only checks the roots with an entry with its name (any
+		// case, the path is still checked). Roots that exist but can't be listed are checked for each culture.
+		IEnumerable<string> GetResourceRoots(string culture) {
+			var roots = resourceDirectories;
+			if (resourceRootsByEntry is null)
+				IndexResourceRoots(roots);
+			resourceRootsByEntry!.TryGetValue(culture, out var listed);
+			var unlisted = unlistedResourceRoots!;
+			int i = 0, j = 0;
+			while (true) {
+				int a = listed is not null && i < listed.Count ? listed[i] : int.MaxValue;
+				int b = j < unlisted.Count ? unlisted[j] : int.MaxValue;
+				if (a == int.MaxValue && b == int.MaxValue)
+					break;
+				if (a < b) {
+					i++;
+					yield return roots[a];
+				}
+				else {
+					j++;
+					yield return roots[b];
+				}
+			}
+		}
+		// For tests: the number of files that were checked in the resource roots
+		internal int ResourceRootChecks;
+		// Entry name (any case) -> indexes of the resource roots with the entry
+		Dictionary<string, List<int>>? resourceRootsByEntry;
+		List<int>? unlistedResourceRoots;
+		// A real app's resource roots (the app directory, packages) have a few thousand entries. More roots aren't used.
+		internal const int MaxResourceRootEntries = 256 * 1024;
+		internal const int MaxUnlistedResourceRoots = 64;
+
+		void IndexResourceRoots(IList<string> roots) {
+			var byEntry = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+			var unlisted = new List<int>();
+			int entries = 0;
+			for (int i = 0; i < roots.Count && entries < MaxResourceRootEntries; i++) {
+				string[] paths;
+				try {
+					paths = Directory.GetFileSystemEntries(roots[i]);
+				}
+				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException || ex is NotSupportedException) {
+					// No permission to list it (a missing root or a file is ignored)
+					if (unlisted.Count < MaxUnlistedResourceRoots && Directory.Exists(roots[i]))
+						unlisted.Add(i);
+					continue;
+				}
+				foreach (var path in paths) {
+					if (entries >= MaxResourceRootEntries)
+						break;
+					entries++;
+					var name = Path.GetFileName(path);
+					if (!byEntry.TryGetValue(name, out var list))
+						byEntry.Add(name, list = []);
+					// The names of a directory are unique but they can differ only in case
+					if (list.Count == 0 || list[list.Count - 1] != i)
+						list.Add(i);
+				}
+			}
+			resourceRootsByEntry = byEntry;
+			unlistedResourceRoots = unlisted;
+		}
+
+		static IEnumerable<string> GetSearchPathFiles(List<string> dirs, string simpleName, string culture) {
+			foreach (var dir in dirs.ToArray()) {
+				var dir2 = culture.Length == 0 ? dir : Combine(dir, culture);
+				if (dir2 is null)
+					continue;
+				foreach (var ext in extensions) {
+					var path = Combine(dir2, simpleName + ext);
+					if (path is not null && File2.Exists(path))
+						yield return path;
+				}
+			}
+		}
+		static readonly string[] extensions = [".dll", ".exe"];
+
+		// Windows and macOS (by default) don't compare names case sensitively (the runtime's PathInternal.IsCaseSensitive)
+		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) == HostOS.Windows || HostEnvironment.GetOS(null) == HostOS.MacOS;
+
+		// The casing of a culture's name (CultureInfo.Name, eg. DE-de is de-DE): BCP-47 rules, a lowercase language,
+		// a title-case 4-letter script and an uppercase 2-letter region; after a 1-letter subtag (an extension, eg.
+		// x-private) everything is lowercase. CultureInfo.GetCultureInfo() isn't used: with ICU it accepts any well-
+		// formed name (eg. qq-1a from a hostile module) and caches it for the life of the process.
+		internal static string GetCultureInfoName(string culture) {
+			var parts = culture.Split('-');
+			bool isExtension = false;
+			for (int i = 0; i < parts.Length; i++) {
+				var part = parts[i];
+				if (part.Length == 1)
+					isExtension = true;
+				if (i == 0 || isExtension || !IsAsciiLetters(part))
+					parts[i] = part.ToLowerInvariant();
+				else if (part.Length == 2)
+					parts[i] = part.ToUpperInvariant();
+				else if (part.Length == 4)
+					parts[i] = part.Substring(0, 1).ToUpperInvariant() + part.Substring(1).ToLowerInvariant();
+				// The known names that don't follow the rules: ICU's en-US-POSIX and .NET's legacy zh-CHS and zh-CHT
+				else if (StringComparer.OrdinalIgnoreCase.Equals(part, "POSIX") || StringComparer.OrdinalIgnoreCase.Equals(part, "CHS") || StringComparer.OrdinalIgnoreCase.Equals(part, "CHT"))
+					parts[i] = part.ToUpperInvariant();
+				else
+					parts[i] = part.ToLowerInvariant();
+			}
+			return string.Join("-", parts);
+		}
+
+		static bool IsAsciiLetters(string s) {
+			foreach (var c in s) {
+				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
+					return false;
+			}
+			return true;
+		}
+
+		static string? GetDirectoryName(string? path) {
+			if (String2.IsNullOrEmpty(path))
+				return null;
+			try {
+				var dir = Path.GetDirectoryName(path);
+				return String2.IsNullOrEmpty(dir) ? null : dir;
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException) {
+				return null;
+			}
+		}
+
+		static string? Combine(string? dir, string name) {
+			if (dir is null)
+				return null;
+			try {
+				return Path.Combine(dir, name);
+			}
+			catch (ArgumentException) {
+				return null;
+			}
+		}
+
+		static AssemblyDef? TryLoad(string path, ModuleContext? moduleContext) {
+			// A FIFO (eg. a *.dll in the app's directory) or a link to a pipe would block the load
+			if (!RegularFile.HasData(path))
+				return null;
+			ModuleDefMD? module = null;
+			try {
+				module = ModuleDefMD.Load(path, moduleContext);
+				if (module.Assembly is AssemblyDef asm) {
+					module = null;
+					return asm;
+				}
+			}
+			catch {
+			}
+			finally {
+				module?.Dispose();
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// The runtime's rule (src/coreclr/binder/assemblybindercommon.cpp, <c>IsCompatibleAssemblyVersion()</c>):
+		/// the found version must be the requested version or higher. A missing version number (-1 or 65535, the
+		/// metadata's value, eg. a reference without a version is 65535.65535.65535.65535) matches any number, a found
+		/// missing number only matches a missing requested number.
+		/// </summary>
+		internal static bool IsCompatibleVersion(Version? requested, Version? found) {
+			if (requested is null)
+				return true;
+			if (found is null)
+				return false;
+			int[] r = [requested.Major, requested.Minor, requested.Build, requested.Revision];
+			int[] f = [found.Major, found.Minor, found.Build, found.Revision];
+			for (int i = 0; i < 4; i++) {
+				if (IsUnspecified(r[i]))
+					return true;
+				if (IsUnspecified(f[i]) || r[i] > f[i])
+					return false;
+				if (r[i] < f[i])
+					return true;
+			}
+			return true;
+		}
+		static bool IsUnspecified(int value) => value < 0 || value == ushort.MaxValue;
+
+		/// <summary>
+		/// Adds a module's assembly to the cache
+		/// </summary>
+		/// <param name="module">The module</param>
+		/// <returns><c>true</c> if its assembly is cached, <c>false</c> if another assembly with the same simple name
+		/// and culture is cached or if <paramref name="module"/> or its assembly is <c>null</c></returns>
+		public bool AddToCache(ModuleDef? module) => module is not null && AddToCache(module.Assembly);
+
+		/// <summary>
+		/// Adds an assembly to the cache
+		/// </summary>
+		/// <param name="asm">The assembly</param>
+		/// <returns><c>true</c> if it's cached, <c>false</c> if another assembly with the same simple name and culture
+		/// is cached or if <paramref name="asm"/> is <c>null</c></returns>
+		public bool AddToCache(AssemblyDef? asm) {
+			if (asm is null)
+				return false;
+			var key = GetKey(asm);
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				if (cachedAssemblies.TryGetValue(key, out var cached))
+					return cached == asm;
+				cachedAssemblies[key] = asm;
+				notFound.Remove(key);
+				return true;
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
+		}
+
+		/// <summary>
+		/// Removes a module's assembly from the cache
+		/// </summary>
+		/// <param name="module">The module</param>
+		/// <returns><c>true</c> if it was removed</returns>
+		public bool Remove(ModuleDef? module) => module is not null && Remove(module.Assembly);
+
+		/// <summary>
+		/// Removes an assembly from the cache
+		/// </summary>
+		/// <param name="asm">The assembly</param>
+		/// <returns><c>true</c> if it was removed</returns>
+		public bool Remove(AssemblyDef? asm) {
+			if (asm is null)
+				return false;
+			string? key = GetKey(asm);
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				if (!cachedAssemblies.TryGetValue(key, out var cached) || cached != asm) {
+					// It can be cached under the requested name (eg. a satellite assembly found by the runtime's
+					// fallback, or a neutral request found in the AppPaths, has another name or culture)
+					key = null;
+					foreach (var kv in cachedAssemblies) {
+						if (kv.Value == asm) {
+							key = kv.Key;
+							break;
+						}
+					}
+					if (key is null)
+						return false;
+				}
+				anyVersionAssemblies.Remove(asm);
+				return cachedAssemblies.Remove(key);
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
+		}
+
+		/// <summary>
+		/// Clears the cache and calls <see cref="IDisposable.Dispose()"/> on each cached module. Use
+		/// <see cref="Remove(AssemblyDef)"/> to remove the assemblies you added with <see cref="AddToCache(AssemblyDef)"/>
+		/// first if you don't want them disposed.
+		/// </summary>
+		public void Clear() {
+			List<AssemblyDef> asms;
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				asms = new List<AssemblyDef>(cachedAssemblies.Values);
+				cachedAssemblies.Clear();
+				failedPaths.Clear();
+				mismatchedPaths.Clear();
+				notFound.Clear();
+				anyVersionAssemblies.Clear();
+				resourceRootsByEntry = null;
+				unlistedResourceRoots = null;
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
+			foreach (var asm in asms) {
+				foreach (var mod in asm.Modules)
+					mod?.Dispose();
+			}
+		}
+
+		/// <summary>
+		/// Gets the cached assemblies
+		/// </summary>
+		/// <returns>The cached assemblies</returns>
+		public IEnumerable<AssemblyDef> GetCachedAssemblies() {
+#if THREAD_SAFE
+			theLock.EnterReadLock(); try {
+#endif
+				return cachedAssemblies.Values.ToArray();
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitReadLock(); }
+#endif
+		}
+	}
+}

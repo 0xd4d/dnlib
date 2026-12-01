@@ -391,4 +391,42 @@ public static class Program {
 			Assert.Equal(new[] { "NoDebugInfo.exe", "NoWritePdb.exe" }, Directory.GetFiles(directory.Path).Select(Path.GetFileName).OrderBy(a => a).ToArray());
 		}
 	}
+
+	// The tests change the current directory
+	[Collection(Examples.CurrentDirectoryCollection.Name)]
+	public sealed class PdbFileNameWithADriveTests : IDisposable {
+		readonly TempDirectory directory = new TempDirectory();
+		readonly string oldCurrentDirectory = Environment.CurrentDirectory;
+
+		public void Dispose() {
+			Environment.CurrentDirectory = oldCurrentDirectory;
+			directory.Dispose();
+		}
+
+		// Windows: the debug directory's "C:Dbg.pdb" is Dbg.pdb in the current directory of drive C:. Only its name is
+		// used, the file next to the module is read.
+		[Fact]
+		public void ADriveInThePdbNameIsNotUsed() {
+			Assert.SkipUnless(Path.DirectorySeparatorChar == '\\', "A drive-relative path is a Windows path");
+			var compiled = CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { PdbKind = PdbKind.Portable, SourcePath = "/src/C.cs" });
+			var name = directory.Path.Substring(0, 2) + "Dbg.pdb\0";
+			Assert.Equal(':', name[1]);
+			var image = (byte[])compiled.Image.Clone();
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+				System.Text.Encoding.ASCII.GetBytes(name).CopyTo(image, entry.DataPointer + 24);
+			}
+			var moduleDir = Path.Combine(directory.Path, "module");
+			var otherDir = Path.Combine(directory.Path, "other");
+			Directory.CreateDirectory(moduleDir);
+			Directory.CreateDirectory(otherDir);
+			var modulePath = Path.Combine(moduleDir, "M.dll");
+			File.WriteAllBytes(modulePath, image);
+			File.WriteAllBytes(Path.Combine(moduleDir, "Dbg.pdb"), compiled.Pdb!);
+			File.WriteAllBytes(Path.Combine(otherDir, "Dbg.pdb"), new byte[100]);
+			Environment.CurrentDirectory = otherDir;
+			using (var module = ModuleDefMD.Load(modulePath))
+				Assert.Equal("/src/C.cs", Assert.Single(module.PdbState!.Documents).Url);
+		}
+	}
 }

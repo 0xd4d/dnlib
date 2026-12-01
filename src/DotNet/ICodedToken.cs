@@ -180,7 +180,6 @@ namespace dnlib.DotNet {
 			// The CLR finds its core library by name only: a reference to it with a culture is still a reference to
 			// the core library (mscorlib on .NET Framework, System.Private.CoreLib on .NET). A reference to one of
 			// the others isn't found if it has a culture.
-			// System.Private.CoreLib could change but since CoreCLR is used a lot, it's worth supporting.
 			if (asmName.Equals("mscorlib", StringComparison.OrdinalIgnoreCase) ||
 				asmName.Equals("System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
 				return true;

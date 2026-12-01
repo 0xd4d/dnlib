@@ -6,13 +6,14 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Xml;
+using dnlib.IO;
 using dnlib.Threading;
 
 namespace dnlib.DotNet {
 	/// <summary>
 	/// Resolves assemblies
 	/// </summary>
-	public class AssemblyResolver : IAssemblyResolver {
+	public class AssemblyResolver : ICachingAssemblyResolver {
 		static readonly ModuleDef nullModule = new ModuleDefUser();
 
 		// DLL files are searched before EXE files
@@ -182,7 +183,8 @@ namespace dnlib.DotNet {
 		/// <c>true</c> if resolved .NET framework assemblies can be redirected to the source
 		/// module's framework assembly version. Eg. if a resolved .NET Framework 3.5 assembly can be
 		/// redirected to a .NET Framework 4.0 assembly if the source module is a .NET Framework 4.0 assembly. This is
-		/// ignored if <see cref="FindExactMatch"/> is <c>true</c>.
+		/// ignored if <see cref="FindExactMatch"/> is <c>true</c>. An assembly reference in a .NET (Core) module
+		/// (see <see cref="TargetRuntimeDetector"/>) is never redirected, .NET has no framework redirects.
 		/// </summary>
 		public bool EnableFrameworkRedirect {
 			get => enableFrameworkRedirect;
@@ -258,8 +260,9 @@ namespace dnlib.DotNet {
 			enableFrameworkRedirect = true;
 		}
 
-		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef? sourceModule) {
-			if (sourceModule is not null && sourceModule.IsClr40) {
+		// sourceModule isn't a .NET module (Resolve() checked it)
+		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef sourceModule) {
+			if (sourceModule.IsClr40) {
 				if (frameworkRedirectVersion is { } version) {
 					if (version >= DotNet.FrameworkRedirectVersion.Net40) {
 						FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
@@ -273,7 +276,7 @@ namespace dnlib.DotNet {
 					return;
 				}
 			}
-			FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, sourceModule);
+			FrameworkRedirect.ApplyFrameworkRedirectToNonDotNetModule(ref assembly, sourceModule);
 		}
 
 		/// <inheritdoc/>
@@ -281,7 +284,11 @@ namespace dnlib.DotNet {
 			if (assembly is null)
 				return null;
 
-			if (EnableFrameworkRedirect && !FindExactMatch)
+			// Only a CLR 2.0/4.0 source module's references are redirected. FrameworkRedirect's methods with a
+			// FrameworkRedirectVersion (used if FrameworkRedirectVersion or UseTargetFrameworkForFrameworkRedirect is
+			// set) don't check if it's a .NET module, so it's checked here too (last, it's the slowest check).
+			if (EnableFrameworkRedirect && !FindExactMatch && sourceModule is not null && (sourceModule.IsClr40 || sourceModule.IsClr20) &&
+				TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)
 				ApplyFrameworkRedirect(ref assembly, sourceModule);
 
 #if THREAD_SAFE
@@ -514,6 +521,9 @@ namespace dnlib.DotNet {
 			if (paths is null)
 				return null;
 			foreach (var path in paths) {
+				// A found file (eg. a link to a pipe would block the load)
+				if (!RegularFile.HasData(path))
+					continue;
 				ModuleDefMD? mod = null;
 				try {
 					mod = ModuleDefMD.Load(path, moduleContext);
@@ -568,6 +578,9 @@ namespace dnlib.DotNet {
 				return closest;
 			var asmComparer = AssemblyNameComparer.CompareAll;
 			foreach (var path in paths) {
+				// A found file (eg. a link to a pipe would block the load)
+				if (!RegularFile.HasData(path))
+					continue;
 				ModuleDefMD? mod = null;
 				try {
 					mod = ModuleDefMD.Load(path, moduleContext);
@@ -929,6 +942,9 @@ namespace dnlib.DotNet {
 				var dirName = Path.GetDirectoryName(Path.GetFullPath(configFileName))!;
 				searchPaths.Add(dirName);
 
+				// An empty file has no paths, and a FIFO (its size is 0) would block the open
+				if (!RegularFile.HasData(configFileName))
+					return searchPaths;
 				using (var xmlStream = new FileStream(configFileName, FileMode.Open, FileAccess.Read, FileShare.Read)) {
 					var doc = new XmlDocument();
 					doc.Load(XmlReader.Create(xmlStream));

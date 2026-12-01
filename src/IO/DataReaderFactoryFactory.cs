@@ -17,6 +17,9 @@ namespace dnlib.IO {
 #endif
 
 		public static DataReaderFactory Create(string fileName) {
+			// A FIFO (its size is 0) would block the open: it's read like an empty file
+			if (RegularFile.IsEmpty(fileName))
+				return ByteArrayDataReaderFactory.Create(Array2.Empty<byte>(), fileName);
 			var creator = CreateDataReaderFactory(fileName);
 			if (creator is not null)
 				return creator;
