@@ -82,19 +82,15 @@ public sealed class SealedClass { public class Nested { } }
 			Assert.Equal(3, derived.FindMethods("Method").Count());
 			Assert.All(derived.FindMethods("Method"), a => Assert.Equal("Method", a.Name));
 			Assert.Equal(new[] { derived.FindField("Field") }, derived.FindFields("Field"));
-			Assert.Equal(new[] { derived.FindField("Field")! }, derived.GetFields("Field"));
-			Assert.Same(derived.FindField("Field"), derived.GetField("Field"));
 			Assert.Equal(new[] { derived.FindProperty("Number") }, derived.FindProperties("Number"));
 			Assert.Equal(new[] { derived.FindEvent("Changed") }, derived.FindEvents("Changed"));
 
 			// Not the members of the base type, and no member has no name
 			Assert.Empty(derived.FindMethods("BaseMethod"));
 			Assert.Empty(derived.FindFields("BaseField"));
-			Assert.Empty(derived.GetFields("BaseField"));
-			Assert.Null(derived.GetField("BaseField"));
 			Assert.Empty(derived.FindProperties("BaseProperty"));
 			Assert.Empty(derived.FindEvents("BaseEvent"));
-			Assert.Empty(derived.GetFields(null));
+			Assert.Empty(derived.FindFields(null));
 			Assert.Empty(derived.FindMethods(null));
 		}
 
@@ -151,7 +147,6 @@ public sealed class SealedClass { public class Nested { } }
 			Assert.NotNull(derived.FindField("Field", new FieldSig(CorLibTypes.Int32)));
 			Assert.Null(derived.FindField("Field", new FieldSig(CorLibTypes.String)));
 			Assert.Single(derived.FindFields("Text"));
-			Assert.Same(derived.FindField("Field"), derived.GetField("Field"));
 			Assert.Null(derived.FindField("BaseField"));
 			Assert.Same(Find("Base").FindField("BaseField"), derived.FindFieldCheckBaseType("BaseField"));
 			Assert.Same(Find("Base").FindField("BaseField"), derived.FindFieldCheckBaseType("BaseField", new FieldSig(CorLibTypes.Int32)));
