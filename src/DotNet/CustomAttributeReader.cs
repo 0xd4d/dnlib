@@ -326,7 +326,8 @@ namespace dnlib.DotNet {
 				throw new CABlobParserException("null argType");
 			CAArgument result;
 
-			if (argType is SZArraySig arrayType)
+			// Reflection reads a multi-dimensional array argument like a single-dimensional array of its element type
+			if (argType is ArraySigBase arrayType)
 				result = ReadArrayArgument(arrayType);
 			else
 				result = ReadElem(argType);
@@ -487,6 +488,11 @@ namespace dnlib.DotNet {
 				}
 				throw new CABlobParserException("Invalid element type");
 
+			// Reflection reads an argument whose type is a pointer, a function pointer or a by-ref type like a
+			// System.Object argument (Type.IsClass is true for these types). The CLR can't create the attribute.
+			case (SerializationType)ElementType.Ptr:
+			case (SerializationType)ElementType.ByRef:
+			case (SerializationType)ElementType.FnPtr:
 			// The CLR loads a class for these types of its own signatures (a generic parameter, a native value type,
 			// System.__Canon) and reads the argument like a System.Object argument, see the ET.Class case above
 			case (SerializationType)ElementType.VarZapSig:
@@ -579,15 +585,19 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		CAArgument ReadArrayArgument(SZArraySig arrayType) {
+		CAArgument ReadArrayArgument(ArraySigBase arrayType) {
 			if (!recursionCounter.Increment())
 				throw new CABlobParserException("Too much recursion");
 			var elementType = arrayType.Next;
 			if (genericArguments is not null) {
 				// The argument's type is eg. int[] and not T[] if the attribute type is a generic instance type
 				elementType = FixTypeSig(elementType);
-				if (elementType != arrayType.Next)
-					arrayType = new SZArraySig(elementType);
+				if (elementType != arrayType.Next) {
+					if (arrayType is ArraySig mdArrayType)
+						arrayType = new ArraySig(elementType, mdArrayType.Rank, mdArrayType.Sizes, mdArrayType.LowerBounds);
+					else
+						arrayType = new SZArraySig(elementType);
+				}
 			}
 			var arg = new CAArgument(arrayType);
 
