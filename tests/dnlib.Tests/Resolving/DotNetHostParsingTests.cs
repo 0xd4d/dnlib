@@ -511,6 +511,9 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal("es-419", DotNetAssemblyResolver.GetCultureInfoName("ES-419"));
 			Assert.Equal("qq-1a", DotNetAssemblyResolver.GetCultureInfoName("QQ-1A"));
 			Assert.Equal("en-x-abcd", DotNetAssemblyResolver.GetCultureInfoName("EN-X-ABCD"));
+			// A variant (5-8 letters) and a 3-letter subtag are lowercase
+			Assert.Equal("ca-ES-valencia", DotNetAssemblyResolver.GetCultureInfoName("CA-es-VALENCIA"));
+			Assert.Equal("zh-yue-HK", DotNetAssemblyResolver.GetCultureInfoName("ZH-YUE-hk"));
 		}
 
 		// The host stores a configProperties value that isn't a string as its JSON text, and the

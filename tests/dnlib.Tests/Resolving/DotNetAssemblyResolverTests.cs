@@ -681,6 +681,19 @@ namespace dnlib.Tests.Resolving {
 			Assert.NotNull(r.Resolve(new AssemblyRefUser("System.Runtime", new Version(10, 0, 0, 0)), null));
 		}
 
+		// Only the older framework's assemblies resolve lower versions, not the app's
+		[Fact]
+		public void AnOlderFrameworkDoesNotResolveLowerVersionsOfTheAppsAssemblies() {
+			AddNetCoreApp("8.0.1");
+			var app = WriteFrameworkDependentApp("10.0.0");
+			WriteAssembly(Path.Combine(AppDir, "Lib.dll"), "Lib", "1.0.0.0");
+			var r = Create(app);
+			Assert.False(r.Frameworks[0].IsRollForwardMatch);
+			Assert.Null(r.Resolve(new AssemblyRefUser("Lib", new Version(2, 0, 0, 0)), null));
+			Assert.NotNull(r.Resolve(new AssemblyRefUser("Lib", new Version(1, 0, 0, 0)), null));
+			Assert.NotNull(r.Resolve(new AssemblyRefUser("System.Runtime", new Version(10, 0, 0, 0)), null));
+		}
+
 		// A search path that is the older framework's directory, written another way (eg. with ".." or other
 		// separators): its assemblies are the framework's, the lower versions are used too
 		[Fact]
@@ -716,6 +729,24 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(r.Resolve(new AssemblyRefUser("User"), null));
 			r.Clear();
 			Assert.Empty(r.GetCachedAssemblies());
+			Assert.False(r.AddToCache((AssemblyDef?)null));
+			Assert.False(r.AddToCache((ModuleDef?)null));
+			Assert.False(r.Remove((AssemblyDef?)null));
+			Assert.False(r.Remove((ModuleDef?)null));
+			Assert.Empty(r.GetCachedAssemblies());
+		}
+
+		// .NET 5 and later can't load WinMD files: a Windows Runtime reference isn't resolved (a framework assembly with
+		// its name isn't used)
+		[Fact]
+		public void AWindowsRuntimeReferenceIsNotResolved() {
+			AddNetCoreApp("8.0.1");
+			var r = Create(WriteFrameworkDependentApp());
+			var winRT = new AssemblyRefUser("System.Runtime", new Version(8, 0, 0, 0));
+			winRT.Attributes |= AssemblyAttributes.ContentType_WindowsRuntime;
+			Assert.Null(r.Resolve(winRT, null));
+			Assert.NotNull(r.Resolve(new AssemblyRefUser("System.Runtime", new Version(8, 0, 0, 0)), null));
+			Assert.Null(r.Resolve(winRT, null));
 		}
 
 		// A library has no runtimeconfig.json: the frameworks of its target framework are used, and its directory
@@ -744,9 +775,12 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal("Microsoft.NETCore.App 9.0.0", Fx(Create(lib, options)));
 		}
 
-		string WriteNet8Library(string name, byte[]? references = null) {
+		string WriteNet8Library(string name, byte[]? references = null) => WriteLibraryInApp(name, ".NETCoreApp,Version=v8.0", references);
+
+		// A library with a target framework that can reference another assembly
+		string WriteLibraryInApp(string name, string targetFramework, byte[]? references) {
 			var compilerOptions = new CSharpCompilerOptions { AssemblyName = name };
-			var source = "[assembly: System.Runtime.Versioning.TargetFramework(\".NETCoreApp,Version=v8.0\")] public class D { }";
+			var source = $"[assembly: System.Runtime.Versioning.TargetFramework(\"{targetFramework}\")] public class D {{ }}";
 			if (references is not null) {
 				compilerOptions.References.Add(references);
 				source += " public class E : C { }";
@@ -771,6 +805,27 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(Create(WriteNet8Library("Base", GetImage("WindowsBase", "4.0.0.0")))));
 			Assert.Equal("Microsoft.AspNetCore.App 10.0.0;Microsoft.NETCore.App 10.0.0", Fx(Create(WriteNet8Library("Web", GetImage("Microsoft.AspNetCore", "10.0.0.0")))));
 			Assert.Equal("Microsoft.WindowsDesktop.App 8.0.1;Microsoft.NETCore.App 8.0.1", Fx(Create(WriteNet8Library("Wpf", GetImage("PresentationFramework", "8.0.0.0")))));
+		}
+
+		// A library without a .NET version (.NET Standard, .NET Framework) uses the latest version of the frameworks it
+		// references. A .NET Framework library's ASP.NET isn't ASP.NET Core.
+		[Fact]
+		public void ALibraryWithoutADotNetVersionUsesTheLatestFrameworksItReferences() {
+			AddNetCoreApp("8.0.1");
+			AddNetCoreApp("10.0.0", "10.0.0.0");
+			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
+			AddFramework(AspNetCoreApp, "10.0.0", new[] { ("Microsoft.AspNetCore", "10.0.0.0") }, new[] { (NetCoreApp, "10.0.0") });
+			AddFramework("Microsoft.WindowsDesktop.App", "8.0.1", new[] { ("PresentationFramework", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
+			AddFramework("Microsoft.WindowsDesktop.App", "10.0.0", new[] { ("PresentationFramework", "10.0.0.0") }, new[] { (NetCoreApp, "10.0.0") });
+			const string NetStandard = ".NETStandard,Version=v2.0", NetFramework = ".NETFramework,Version=v4.8";
+			var aspNet = GetImage("Microsoft.AspNetCore", "8.0.0.0");
+			var wpf = GetImage("PresentationFramework", "4.0.0.0");
+
+			Assert.Equal("Microsoft.NETCore.App 10.0.0", Fx(Create(WriteLibraryInApp("Std", NetStandard, null))));
+			Assert.Equal("Microsoft.AspNetCore.App 10.0.0;Microsoft.NETCore.App 10.0.0", Fx(Create(WriteLibraryInApp("StdWeb", NetStandard, aspNet))));
+			Assert.Equal("Microsoft.WindowsDesktop.App 10.0.0;Microsoft.NETCore.App 10.0.0", Fx(Create(WriteLibraryInApp("StdWpf", NetStandard, wpf))));
+			Assert.Equal("Microsoft.NETCore.App 10.0.0", Fx(Create(WriteLibraryInApp("FxWeb", NetFramework, aspNet))));
+			Assert.Equal("Microsoft.WindowsDesktop.App 10.0.0;Microsoft.NETCore.App 10.0.0", Fx(Create(WriteLibraryInApp("FxWpf", NetFramework, wpf))));
 		}
 
 		[Fact]
@@ -1114,6 +1169,47 @@ namespace dnlib.Tests.Resolving {
 			Assert.Empty(r.Frameworks);
 		}
 
+		// No runtimeconfig.json file but the runtime is in the app's directory: the host runs it as a self-contained app.
+		// Without a deps.json file all assemblies in the directory are used.
+		[Fact]
+		public void AnAppWithoutARuntimeConfigFileIsSelfContainedIfTheRuntimeIsInItsDirectory() {
+			AddNetCoreApp("8.0.1");
+			var app = Path.Combine(AppDir, "App.dll");
+			WriteAssembly(app, "App", "1.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "Lib.dll"), "Lib", "1.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "System.Runtime.dll"), "System.Runtime", "10.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "System.Private.CoreLib.dll"), "System.Private.CoreLib", "10.0.0.0");
+			WriteText(Path.Combine(AppDir, "libcoreclr.so"), "");
+
+			var r = Create(app);
+			Assert.True(r.IsSelfContained);
+			Assert.False(r.IsTargetFrameworkGuess);
+			Assert.Null(r.DotNetRoot);
+			Assert.Empty(r.Frameworks);
+			Assert.Equal(new[] { "app/App.dll", "app/Lib.dll", "app/System.Private.CoreLib.dll", "app/System.Runtime.dll" }, RelTpa(r));
+			Assert.Equal(new Version(10, 0, 0, 0), r.Resolve(new AssemblyRefUser("System.Runtime", new Version(10, 0, 0, 0)), null)?.Version);
+
+			// The factory finds no app (no runtimeconfig.json file), any assembly in the directory is resolved like one
+			var options = new AssemblyResolverFactoryOptions { DotNetOptions = Options() };
+			var lib = Path.Combine(AppDir, "Lib.dll");
+			Assert.Null(AssemblyResolverFactory.FindApp(lib));
+			foreach (var create in new Func<IAssemblyResolver>[] {
+				() => AssemblyResolverFactory.Create(lib, options),
+				() => AssemblyResolverFactory.CreateForApp(lib, options),
+				() => {
+					using (var module = ModuleDefMD.Load(lib))
+						return AssemblyResolverFactory.Create(module, options);
+				},
+			}) {
+				var r2 = Assert.IsType<DotNetAssemblyResolver>(create());
+				Assert.True(r2.IsSelfContained);
+				Assert.False(r2.IsTargetFrameworkGuess);
+				Assert.Empty(r2.Frameworks);
+				Assert.Equal(Path.GetFullPath(lib), r2.AppPath);
+				Assert.Equal(RelTpa(r), RelTpa(r2));
+			}
+		}
+
 		// A framework name is a directory name in shared/: a name with separators or ".." isn't used (the host reads
 		// that directory, eg. outside the .NET root)
 		[Theory]
@@ -1237,7 +1333,8 @@ namespace dnlib.Tests.Resolving {
 			var up = string.Concat(Enumerable.Repeat("../", Path.GetFullPath(AppDir).Count(c => c == '/')));
 			// A RID-specific asset's relative path is used (other assets: only the file name in the app's directory)
 			WriteAppDeps(@"""Pkg/2.0.0"": { ""runtimeTargets"": { " + Json(up + "net/host/Pkg.dll") + @": { ""rid"": ""linux"", ""assetType"": ""runtime"" } } }", @"""Pkg/2.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """" }");
-			var app = WriteFrameworkDependentApp();
+			var app = WriteRuntimeConfig("{\"runtimeOptions\": {\"framework\": {\"name\": " + Json(NetCoreApp) + ", \"version\": \"8.0.0\"}, " +
+				"\"additionalProbingPaths\": [\"/net/host/probe\", " + Json(up + "net/host/probe") + "]}}");
 			Assert.DoesNotContain(RelTpa(Create(app)), a => a.IndexOf("Pkg.dll", StringComparison.Ordinal) >= 0);
 			Assert.Null(Create(app).Resolve(new AssemblyRefUser("Pkg"), null));
 		}
@@ -1496,6 +1593,46 @@ namespace dnlib.Tests.Resolving {
 			finally {
 				File.SetUnixFileMode(noRead, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 				File.SetUnixFileMode(Path.Combine(dir, "none"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+			}
+		}
+
+		// A resource root that can't be listed (no read permission) is checked for each culture, in the roots' order
+		[Fact]
+		[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+		public void ASatelliteAssemblyIsFoundInARootThatCantBeListed() {
+			Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix permissions");
+			AddNetCoreApp("8.0.1");
+			var assets = string.Join(", ", Enumerable.Range(0, 4).Select(i =>
+				Json("lib/net8.0/de/R" + i + ".resources.dll") + ": { \"locale\": \"de\", \"localPath\": " + Json("r" + i + "/de/R" + i + ".resources.dll") + " }"));
+			WriteAppDeps(@"""Lib/1.0.0"": { ""resources"": { " + assets + " } }", @"""Lib/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			// r0 has no de/, r1 and r3 can't be listed, r2 can
+			WriteAssembly(Path.Combine(AppDir, "r0", "fr", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "fr");
+			WriteAssembly(Path.Combine(AppDir, "r1", "de", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "de");
+			WriteAssembly(Path.Combine(AppDir, "r2", "de", "Lib.resources.dll"), "Lib.resources", "2.0.0.0", "de");
+			WriteAssembly(Path.Combine(AppDir, "r2", "de", "Two.resources.dll"), "Two.resources", "1.0.0.0", "de");
+			WriteAssembly(Path.Combine(AppDir, "r3", "de", "Lib.resources.dll"), "Lib.resources", "3.0.0.0", "de");
+			WriteAssembly(Path.Combine(AppDir, "r3", "it", "Three.resources.dll"), "Three.resources", "1.0.0.0", "it");
+			var app = WriteFrameworkDependentApp();
+			var noList = new[] { Path.Combine(AppDir, "r1"), Path.Combine(AppDir, "r3") };
+			foreach (var dir in noList)
+				File.SetUnixFileMode(dir, UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+			try {
+				Assert.SkipWhen(TryList(noList[0]), "Permissions aren't checked (root)");
+				var r = Create(app);
+				Assert.Equal(4, r.ResourceDirectories.Count);
+				string? Find(string name, string version, string culture) =>
+					r.Resolve(new AssemblyRefUser(name + ".resources", new Version(version), null, culture), null)?.ManifestModule?.Location;
+				// The first root with a new enough version
+				Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "r3", "de", "Lib.resources.dll")), Find("Lib", "3.0.0.0", "de"));
+				Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "r2", "de", "Two.resources.dll")), Find("Two", "1.0.0.0", "de"));
+				// No listed root has it/
+				Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "r3", "it", "Three.resources.dll")), Find("Three", "1.0.0.0", "it"));
+				Assert.Null(Find("Missing", "1.0.0.0", "de"));
+				Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "r1", "de", "Lib.resources.dll")), Create(app).Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null)?.ManifestModule?.Location);
+			}
+			finally {
+				foreach (var dir in noList)
+					File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 			}
 		}
 

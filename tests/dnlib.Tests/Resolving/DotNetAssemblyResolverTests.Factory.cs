@@ -385,6 +385,32 @@ namespace dnlib.Tests.Resolving {
 			Assert.False(r.IsTargetFrameworkGuess);
 		}
 
+		// An asset's localPath is its path in the app's directory
+		[Fact]
+		public void AnAssetWithALocalPathBelongsToTheAppWhoseDepsJsonHasIt() {
+			AddNetCoreApp("8.0.1");
+			WriteAppDeps(@"""Pkg/2.0.0"": { ""runtime"": { ""lib/net8.0/Pkg.dll"": { ""localPath"": ""runtimes/any/Pkg.dll"" }, ""lib/net8.0/Pkg2.dll"": { ""localPath"": ""runtimes/any/sub/Pkg2.dll"" } } }",
+				@"""Pkg/2.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			var app = WriteFrameworkDependentApp();
+			var asset = Path.Combine(AppDir, "runtimes", "any", "Pkg.dll");
+			WriteAssembly(asset, "Pkg", "2.0.0.0");
+			var asset2 = Path.Combine(AppDir, "runtimes", "any", "sub", "Pkg2.dll");
+			WriteAssembly(asset2, "Pkg2", "2.0.0.0");
+			var other = Path.Combine(AppDir, "runtimes", "any", "Other.dll");
+			WriteAssembly(other, "Other", "1.0.0.0");
+			// The asset's name in the package isn't its path
+			var packagePath = Path.Combine(AppDir, "runtimes", "lib", "net8.0", "Pkg.dll");
+			WriteAssembly(packagePath, "Pkg", "2.0.0.0");
+
+			Assert.Equal(Path.GetFullPath(app), AssemblyResolverFactory.FindApp(asset));
+			Assert.Equal(Path.GetFullPath(app), AssemblyResolverFactory.FindApp(asset2));
+			Assert.Null(AssemblyResolverFactory.FindApp(other));
+			Assert.Null(AssemblyResolverFactory.FindApp(packagePath));
+			var r = Assert.IsType<DotNetAssemblyResolver>(AssemblyResolverFactory.Create(asset, new AssemblyResolverFactoryOptions { DotNetOptions = Options() }));
+			Assert.False(r.IsTargetFrameworkGuess);
+			Assert.Contains("app/runtimes/any/Pkg.dll", RelTpa(r));
+		}
+
 		// Like ModuleDef.CreateModuleContext(): the resolved modules get a context that uses the resolver
 		[Fact]
 		public void ACreatedResolverHasAContextThatUsesIt() {
