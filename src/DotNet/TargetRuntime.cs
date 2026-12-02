@@ -51,6 +51,12 @@ namespace dnlib.DotNet {
 			return GetTargetRuntimeFromCoreLibraryName(UTF8String.ToSystemStringOrEmpty(module.CorLibTypes.AssemblyRef.Name));
 		}
 
+		/// <summary>
+		/// Gets the framework name of the module's assembly's <c>TargetFrameworkAttribute</c>, eg. <c>.NETFramework</c>
+		/// or <c>Silverlight</c>
+		/// </summary>
+		internal static bool TryGetTargetFrameworkName(ModuleDef module, out string framework) => TryGetTargetFramework(module.Assembly, out framework);
+
 		static bool TryGetTargetFramework(AssemblyDef? asm, out string framework) {
 			framework = string.Empty;
 			if (asm is null)

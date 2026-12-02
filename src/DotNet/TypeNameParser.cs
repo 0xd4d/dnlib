@@ -659,13 +659,28 @@ namespace dnlib.DotNet {
 			return result!;
 		}
 
+		// A name without a public key (token) is a partial name ("Lib" or "Lib, Version=1.2.3.4"): like the CLR, it's
+		// also the name of this assembly if this assembly has a strong name (the version must still be this
+		// assembly's). "Lib, PublicKeyToken=null" (and nothing else) is such a name too in .NET Framework, but not
+		// "Lib, Version=1.2.3.4, PublicKeyToken=null" or "Lib, Culture=neutral, PublicKeyToken=null".
+		bool IsPartialNameOf(AssemblyRef asmRef, AssemblyDef asm) {
+			if (asmRef != lastAssemblyRef)
+				return false;
+			if (lastHasPublicKeyOrToken && !(lastHasNullPublicKeyToken && !lastHasVersionOrCulture))
+				return false;
+			var token = PublicKeyBase.ToPublicKeyToken(asm.PublicKey);
+			if (PublicKeyBase.IsNullOrEmpty2(token))
+				return false;
+			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
+		}
+
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
 			var asm = ownerModule.Assembly;
 			if (asm is null)
 				return null;
 			// A name without a version (or with a version number that has no value) is this assembly too.
 			// The full name of an assembly whose version has such a number is written without it.
-			if (!(AssemblyResolver.IsExactMatch(asmRef, asm) && asmRef.IsRetargetable == asm.IsRetargetable))
+			if (!((AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable))
 				return null;
 			// Finding a type is slow if the module's type cache isn't enabled (all types are checked),
 			// and this method is called once per type, so try to find it without checking all types.
@@ -801,8 +816,18 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		// The last assembly name that was read, and what it has
+		AssemblyRef? lastAssemblyRef;
+		bool lastHasPublicKeyOrToken;
+		bool lastHasNullPublicKeyToken;
+		bool lastHasVersionOrCulture;
+
 		AssemblyRef ReadAssemblyRef() {
 			var asmRef = new AssemblyRefUser();
+			lastAssemblyRef = asmRef;
+			lastHasPublicKeyOrToken = false;
+			lastHasNullPublicKeyToken = false;
+			lastHasVersionOrCulture = false;
 			// A name without "Version=" has no version: it's a reference to any version, like in the CLR
 			asmRef.Version = Utils.NoAssemblyVersion;
 			if (ownerModule is not null)
@@ -839,6 +864,7 @@ namespace dnlib.DotNet {
 				case "VERSION":
 					// The setters throw if the value is null; ParseAsTypeSig() and ParseAssemblyRef() catch it
 					asmRef.Version = Utils.ParseVersion(value)!;
+					lastHasVersionOrCulture = true;
 					break;
 
 				case "CONTENTTYPE":
@@ -862,19 +888,27 @@ namespace dnlib.DotNet {
 					else
 						asmRef.PublicKeyOrToken = PublicKeyBase.CreatePublicKey(Utils.ParseBytes(value))!;
 					asmRef.Attributes |= AssemblyAttributes.PublicKey;
+					lastHasPublicKeyOrToken = true;
+					lastHasNullPublicKeyToken = false;
 					break;
 
 				case "PUBLICKEYTOKEN":
 					if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
-						value.Equals("neutral", StringComparison.OrdinalIgnoreCase))
+						value.Equals("neutral", StringComparison.OrdinalIgnoreCase)) {
 						asmRef.PublicKeyOrToken = new PublicKeyToken();
-					else
+						lastHasNullPublicKeyToken = !lastHasPublicKeyOrToken;
+					}
+					else {
 						asmRef.PublicKeyOrToken = PublicKeyBase.CreatePublicKeyToken(Utils.ParseBytes(value))!;
+						lastHasNullPublicKeyToken = false;
+					}
 					asmRef.Attributes &= ~AssemblyAttributes.PublicKey;
+					lastHasPublicKeyOrToken = true;
 					break;
 
 				case "CULTURE":
 				case "LANGUAGE":
+					lastHasVersionOrCulture = true;
 					if (value.Equals("neutral", StringComparison.OrdinalIgnoreCase))
 						asmRef.Culture = UTF8String.Empty;
 					else

@@ -134,8 +134,9 @@ public class Program {
 		//	'text'			a new string. {dir} is the full path of the program's directory.
 		//	[hex bytes]		a new blob
 		//	the public key	a new blob: the public key of the library with a strong name
-		byte[] CreateImage(string changes, bool signed = false) {
-			var image = signed ? signedBaseImage : baseImage;
+		byte[] CreateImage(string changes, bool signed = false) => CreateImage(changes, signed ? signedBaseImage : baseImage);
+
+		byte[] CreateImage(string changes, byte[] image) {
 			uint row = new MetadataPatcher(image).FindRow(Table.AssemblyRef, "Name", "Lib");
 			var cells = new List<(string column, uint value)>();
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
@@ -280,7 +281,9 @@ public class Program {
 		[InlineData("PublicKeyOrToken = the public key; Flags = 1", "app/Lib.dll; exact: app/Lib.dll", "app/Lib.dll")]
 		[InlineData("Flags = 1", "app/Lib.dll; exact: null", "throws SecurityException")]
 		[InlineData("PublicKeyOrToken = 0; Flags = 1", "app/Lib.dll; exact: null", "throws FileLoadException")]
-		[InlineData("Flags = 256", "app/Lib.dll; exact: app/Lib.dll", "throws FileLoadException")]
+		// Changed in this commit: a reference with the Retargetable flag is a reference to an assembly of another
+		// framework, an assembly without the flag isn't that assembly
+		[InlineData("Flags = 256", "app/Lib.dll; exact: null", "throws FileLoadException")]
 		// The culture
 		[InlineData("Locale = 'de'", "app/de/Lib.dll; exact: app/de/Lib.dll", "app/de/Lib.dll")]
 		[InlineData("Locale = 'fr'", "app/Lib.dll; exact: null", "throws FileNotFoundException")]
@@ -342,6 +345,105 @@ public class Program {
 		public void NamesThatOnlyWindowsFinds(string changes, string expectedDnlib, string expectedNetFramework) {
 			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows), "The names are other files if this isn't Windows");
 			LibraryOfAReference(changes, expectedDnlib, expectedNetFramework);
+		}
+
+		// The main assembly as an assembly of .NET Framework on every runtime that runs the tests: the compiler uses
+		// the reference assemblies of that runtime, and the resolver only redirects the references of a module of
+		// .NET Framework
+		static readonly byte[] netFrameworkBaseImage = ClrReaderComparison.CreateBaseImage(
+			MainSource.Replace("public class Program", "[assembly: System.Runtime.Versioning.TargetFramework(\".NETFramework,Version=v4.8\")] public class Program"), compilerOptions: CreateOptions(signedLibraryImage));
+
+		// Remembers the names it was asked to search for, and finds nothing
+		sealed class RecordingResolver : AssemblyResolver {
+			public readonly List<IAssembly> Searched = new List<IAssembly>();
+
+			public RecordingResolver() => UseGAC = false;
+
+			protected override IEnumerable<string>? FindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
+				Searched.Add(assembly);
+				return null;
+			}
+		}
+
+		// The assembly that the resolver searches for the main file's reference
+		static string GetSearchedAssembly(string mainFile) {
+			var resolver = new RecordingResolver();
+			using (var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver))) {
+				// The row of the reference to the library (the test can change its name to "mscorlib")
+				var reference = module.ResolveAssemblyRef(new MetadataPatcher(netFrameworkBaseImage).FindRow(Table.AssemblyRef, "Name", "Lib"))!;
+				resolver.Resolve(reference, module);
+				return resolver.Searched[0].FullNameToken;
+			}
+		}
+
+		// The CLR loads the assembly of .NET Framework for a reference to an assembly of another framework: one
+		// with the Retargetable flag (a portable library, .NET Compact Framework), and a few Silverlight assemblies
+		// without it. The value of dnlib is the assembly that the resolver searches for. The runtime "throws
+		// TypeLoadException" if it has loaded an assembly: an assembly of .NET Framework doesn't have the type that the
+		// program uses.
+		// Fixed in this commit: the resolver searched for the reference's assembly.
+		[Theory]
+		// A portable library: the Retargetable flag (256) and the public key tokens of Silverlight
+		[InlineData("Name = 'mscorlib'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 5; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Net'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Net, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Xml.Linq'; PublicKeyOrToken = [31 bf 38 56 ad 36 4e 35]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Windows'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Windows, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 4; RevisionNumber = 0; Flags = 256", "System.Core, Version=2.0.4.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 100; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Core, Version=100.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'System.Xml.Linq'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "System.Xml.Linq, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'system.CORE'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 256", "system.CORE, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		// .NET Compact Framework: the name can change too
+		[InlineData("Name = 'System'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 3; MinorVersion = 5; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 1; MinorVersion = 0; BuildNumber = 5000; RevisionNumber = 0; Flags = 256", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Data.SqlClient'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 3; MinorVersion = 5; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Data, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Windows.Forms.DataGrid'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 11; RevisionNumber = 0; Flags = 256", "System, Version=2.0.11.0, Culture=neutral, PublicKeyToken=969db8053d3322ac, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 3; MinorVersion = 5; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'Microsoft.VisualBasic'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 8; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "Microsoft.VisualBasic, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "throws TypeLoadException")]
+		// Without the flag: only a few Silverlight assemblies with versions 2.0.0.0-5.9.0.0
+		[InlineData("Name = 'System'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 5; MinorVersion = 9; BuildNumber = 0; RevisionNumber = 0; Flags = 0", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 5; MinorVersion = 9; BuildNumber = 0; RevisionNumber = 1; Flags = 0", "System.Core, Version=5.9.0.1, Culture=neutral, PublicKeyToken=7cec85d7bea7798e", "throws FileNotFoundException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 1; MinorVersion = 9; BuildNumber = 0; RevisionNumber = 0; Flags = 0", "System.Core, Version=1.9.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e", "throws FileNotFoundException")]
+		[InlineData("Name = 'System.ComponentModel.Composition'; PublicKeyOrToken = [31 bf 38 56 ad 36 4e 35]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "System.ComponentModel.Composition, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'Microsoft.VisualBasic'; PublicKeyOrToken = [31 bf 38 56 ad 36 4e 35]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "Microsoft.VisualBasic, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", "throws TypeLoadException")]
+		[InlineData("Name = 'mscorlib'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System.Xml'; PublicKeyOrToken = [7c ec 85 d7 be a7 79 8e]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "System.Xml, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e", "throws FileNotFoundException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [96 9d b8 05 3d 33 22 ac]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 0", "System, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac", "throws FileNotFoundException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [31 bf 38 56 ad 36 4e 35]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 5; RevisionNumber = 0; Flags = 0", "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35", "throws FileNotFoundException")]
+		// The flag and an assembly that isn't in the CLR's table, or that is the assembly of .NET Framework
+		[InlineData("Name = 'System.Runtime'; PublicKeyOrToken = [b0 3f 5f 7f 11 d5 0a 3a]; MajorVersion = 4; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Runtime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [b7 7a 5c 56 19 34 e0 89]; MajorVersion = 4; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'System.Core'; PublicKeyOrToken = [b7 7a 5c 56 19 34 e0 89]; MajorVersion = 3; MinorVersion = 5; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'Accessibility'; PublicKeyOrToken = [b0 3f 5f 7f 11 d5 0a 3a]; MajorVersion = 4; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "Accessibility, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Retargetable=Yes", "throws FileLoadException")]
+		[InlineData("Name = 'mscorlib'; PublicKeyOrToken = [b7 7a 5c 56 19 34 e0 89]; MajorVersion = 2; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'System'; PublicKeyOrToken = [b7 7a 5c 56 19 34 e0 89]; MajorVersion = 1; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		// mscorlib: the CLR has one, any reference with that name is a reference to it
+		[InlineData("Name = 'mscorlib'; PublicKeyOrToken = [01 02 03 04 05 06 07 08]; MajorVersion = 9; MinorVersion = 9; BuildNumber = 9; RevisionNumber = 9; Flags = 0", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'mscorlib'; PublicKeyOrToken = 0; MajorVersion = 9; MinorVersion = 9; BuildNumber = 9; RevisionNumber = 9; Flags = 0", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'MSCORLIB'; PublicKeyOrToken = [01 02 03 04 05 06 07 08]; MajorVersion = 1; MinorVersion = 0; BuildNumber = 0; RevisionNumber = 0; Flags = 256", "MSCORLIB, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		[InlineData("Name = 'mscorlib'; Locale = 'de'; MajorVersion = 9", "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", "throws TypeLoadException")]
+		public void ReferenceToAnAssemblyOfAnotherFramework(string changes, string expectedDnlib, string expectedNetFramework) {
+			var mainFile = WriteFiles(CreateImage(changes, netFrameworkBaseImage), signed: true);
+
+			Assert.Equal(expectedDnlib, GetSearchedAssembly(mainFile));
+			if (ClrReaderComparison.IsDotNet || ClrReaderComparison.IsRuntimeNotAsked)
+				return;
+			// "The runtime throws" isn't enough here: the kind of exception is the result
+			const string loaded = "throws TypeLoadException";
+			string runtime;
+			try {
+				runtime = ReadWithTheRuntime(mainFile);
+			}
+			catch (Exception ex) {
+				runtime = "throws " + ex.GetType().Name;
+			}
+			Assert.True((runtime == loaded) == (expectedNetFramework == loaded) && runtime.StartsWith("throws "), $".NET Framework reads '{runtime}', expected '{expectedNetFramework}'");
 		}
 	}
 }

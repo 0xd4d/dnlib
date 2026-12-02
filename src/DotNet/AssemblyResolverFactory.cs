@@ -78,7 +78,9 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates an assembly resolver for an app. A .NET app (it has a runtimeconfig.json file, or it's a .NET
 		/// assembly) gets a <see cref="DotNetAssemblyResolver"/>, any assembly in its directory then resolves like the
-		/// app. A .NET Framework app gets an <see cref="AssemblyResolver"/>.
+		/// app. A .NET Framework app gets an <see cref="AssemblyResolver"/> that resolves like the app
+		/// (<see cref="AssemblyResolver.SetApplication(string)"/>: its directory, its <c>.config</c> file and its
+		/// process architecture), and so does a .NET Framework EXE file in the other <c>Create</c> methods.
 		/// </summary>
 		/// <param name="appFilename">The app's main assembly, eg. <c>app.dll</c> next to <c>app.runtimeconfig.json</c> (or its app host:
 		/// <c>app.exe</c>, or <c>app</c> on Linux and macOS, also one in another directory, see <see cref="FindApp(string)"/>)</param>
@@ -178,7 +180,14 @@ namespace dnlib.DotNet {
 				bool useDotNet = kind == TargetRuntime.DotNet ||
 					(kind == TargetRuntime.NetStandard && options.UseDotNetForNetStandard && !IsInMonoDirectory(filename));
 				if (!useDotNet) {
-					return new AssemblyResolver();
+					var resolver = new AssemblyResolver();
+					// A .NET Framework app (CreateForApp(), or an EXE file): its directory, its config file
+					// (app.exe.config) and its process architecture are used for all references
+					if (module is not null && (!searchApp || module.Kind != ModuleKind.Dll)) {
+						// A module that was loaded here has no context and is disposed, only its headers are read
+						resolver.SetApplication(loaded is not null ? filename : module.Location, module);
+					}
+					return resolver;
 				}
 				// A module that couldn't be loaded is Unknown (an AssemblyResolver). The resolver doesn't keep the
 				// module, a loaded module can be disposed.

@@ -382,9 +382,12 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Ns.T[]", TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "Ns.T[], A", null, context).FullName);
 		}
 
-		static ModuleDefUser CreateModuleWithAType(Version assemblyVersion) {
+		// Not a real key: only the public key token is compared
+		static readonly PublicKey TestKey = new PublicKey(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 160), i => (byte)i)));
+
+		static ModuleDefUser CreateModuleWithAType(Version assemblyVersion, bool strongName = false) {
 			var module = new ModuleDefUser("Test.dll");
-			new AssemblyDefUser("Test", assemblyVersion).Modules.Add(module);
+			new AssemblyDefUser("Test", assemblyVersion, strongName ? TestKey : null).Modules.Add(module);
 			module.Types.Add(new TypeDefUser("Ns", "MyType", module.CorLibTypes.Object.TypeDefOrRef));
 			return module;
 		}
@@ -409,15 +412,60 @@ namespace dnlib.Tests.Names {
 			Assert.Same(module.Types[1], type);
 		}
 
+		// The CLR doesn't check the version of an assembly without a strong name: .NET Framework 4.8 finds the
+		// type of the assembly itself with all these names (Type.GetType() in an assembly "Test" 1.2.3.4).
+		// Changed in this commit: a name with another version was a reference to another assembly.
 		[Theory]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.5")]
 		[InlineData("Ns.MyType, Test, Version=1.3")]
+		[InlineData("Ns.MyType, Test, Version=9.9.9.9, Culture=neutral, PublicKeyToken=null")]
+		public void NameWithAnotherVersionIsTheTypeOfTheModuleIfItHasNoStrongName(string name) {
+			var module = CreateModuleWithAType(new Version(1, 2, 3, 4));
+
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, name, null));
+		}
+
+		[Theory]
 		[InlineData("Ns.MyType, Test, Version=1.2, Culture=de")]
+		[InlineData("Ns.MyType, Test, Version=1.2.3.4, PublicKeyToken=0123456789abcdef")]
 		[InlineData("Ns.MyType, Other")]
 		public void NameOfAnotherAssemblyIsNotTheTypeOfTheModule(string name) {
 			var module = CreateModuleWithAType(new Version(1, 2, 3, 4));
 
 			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, name, null));
+		}
+
+		// The version of an assembly with a strong name is checked
+		[Theory]
+		[InlineData("1.2.3.4", true)]
+		[InlineData("1.2", true)]
+		[InlineData("1.2.3.5", false)]
+		[InlineData("1.3", false)]
+		public void NameWithAnotherVersionIsNotTheTypeOfTheModuleIfItHasAStrongName(string version, bool expectedIsTheType) {
+			var module = CreateModuleWithAType(new Version(1, 2, 3, 4), strongName: true);
+
+			var type = TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}, PublicKeyToken={TestKey.Token}", null);
+
+			if (expectedIsTheType)
+				Assert.Same(module.Types[1], type);
+			else
+				Assert.IsAssignableFrom<TypeRef>(type);
+			// A name without a public key token is a partial name: like in the CLR, it's the assembly too if the version
+			// is the assembly's. Fixed in this commit: it was a reference to another assembly.
+			var partial = TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}", null);
+			if (expectedIsTheType)
+				Assert.Same(module.Types[1], partial);
+			else
+				Assert.IsAssignableFrom<TypeRef>(partial);
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test", null));
+			// "No public key token" isn't a partial name if the name has a version or a culture, but it is one
+			// without them (.NET Framework finds the type with such a name)
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}, PublicKeyToken=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, Culture=neutral, PublicKeyToken=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKey=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=0123456789abcdef", null));
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=null", null));
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, publickeytoken=NEUTRAL", null));
 		}
 
 		// Fixed in this commit: the full name of an assembly ends its version before the first number that is

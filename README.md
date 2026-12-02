@@ -440,6 +440,21 @@ All assemblies that you yourself open should be added to the assembly resolver c
 
 `AssemblyResolverFactory.Create(filename)` and `CreateForApp(filename)` only differ in the app search: `Create` searches the file's directory for the app it belongs to (eg. a plugin DLL in an app's directory), `CreateForApp` uses the file itself as the app (or its app host's app).
 
+A .NET Framework app can have a config file (`app.exe.config`) that redirects assembly references to other versions (`<bindingRedirect>`), tells where an assembly's file is (`<codeBase>`) and adds directories (`<probing>`). `AssemblyResolver` uses the app's directory and its config file for all references if it knows the app: `AssemblyResolverFactory` sets it if the file is a .NET Framework EXE (or with `CreateForApp`), or call `SetApplication()`:
+
+```C#
+    AssemblyResolver asmResolver = new AssemblyResolver();
+    asmResolver.DefaultModuleContext = new ModuleContext(asmResolver);
+    // Sets ApplicationBase (the directory), ConfigurationFile (app.exe.config) and
+    // Is64BitProcess (the GAC has 32-bit and 64-bit directories)
+    asmResolver.SetApplication(@"C:\path\to\app.exe");
+    // A reference of a DLL in another directory (eg. a plugin) is now also found in the app's directory
+    ModuleDefMD pluginMod = ModuleDefMD.Load(@"C:\path\to\plugins\plugin.dll", asmResolver.DefaultModuleContext);
+    asmResolver.AddToCache(pluginMod);
+```
+
+Without an app, only the directory of the module that has the reference is searched (and the GAC). A reference without a public key token is a reference to any version of the assembly (the CLR doesn't check the version of an assembly without a strong name). Set `FindExactMatch` if only the assembly that the CLR would load should be found; by default, another version is found if that one doesn't exist.
+
 Create one assembly resolver per app. The assembly resolver automatically inserts resolved assemblies into its cache. If every assembly gets its own assembly resolver, you'll likely get the same assembly loaded in each assembly resolver and you're wasting memory.
 
 Resolving types, methods, etc from metadata tokens
