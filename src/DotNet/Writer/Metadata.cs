@@ -2921,8 +2921,9 @@ namespace dnlib.DotNet.Writer {
 				var ivBytes = field.InitialValue;
 				// RVA 0 is the image base, eg. C++/CLI's __ImageBase (its address is the module's address, its value is the
 				// headers there): it's written at RVA 0 again if its value wasn't replaced. A field without a value has
-				// no data either.
-				if (field.RVA == 0 && (ivBytes is null ? field.HasFieldRVA : field is FieldDefMD md && md.IsInitialValueAtImageBase(ivBytes))) {
+				// no data either, but a field that was read without a FieldRVA row doesn't get one (the runtime doesn't
+				// load its type, it would load it if it had a row).
+				if (field.RVA == 0 && (ivBytes is null ? field.HasFieldRVA && !(field is FieldDefMD { IsFieldRVARowMissing: true }) : field is FieldDefMD md && md.IsInitialValueAtImageBase(ivBytes))) {
 					fieldRVAInfos.Add(field, new RawFieldRVARow(0, GetRid(field)));
 					return;
 				}

@@ -858,6 +858,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal bool IsInitialValueAtImageBase(byte[] initialValue) => initialValueAtImageBase is byte[] value && ReferenceEquals(value, initialValue);
 
+		/// <summary>
+		/// <c>true</c> if the field that was read has <see cref="FieldAttributes.HasFieldRVA"/> and no <c>FieldRVA</c>
+		/// row (the runtime fails to load the type of such a static field)
+		/// </summary>
+		internal bool IsFieldRVARowMissing =>
+			(origAttributes & FieldAttributes.HasFieldRVA) != 0 &&
+			!readerModule.TablesStream.TryReadFieldRVARow(readerModule.Metadata.GetFieldRVARid(origRid), out _);
+
 		/// <inheritdoc/>
 		protected override ImplMap? GetImplMap_NoLock() =>
 			readerModule.ResolveImplMap(readerModule.Metadata.GetImplMapRid(Table.Field, origRid));

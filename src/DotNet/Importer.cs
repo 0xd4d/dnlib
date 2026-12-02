@@ -456,23 +456,23 @@ namespace dnlib.DotNet {
 				return IsThisModule(modRef);
 
 			var asmRef = scopeType.ResolutionScope as AssemblyRef;
-			return Equals(module.Assembly, asmRef);
+			return IsThisAssembly(asmRef);
 		}
 
+		// Module names are compared case insensitively, like the runtime and SigComparer do
 		bool IsThisModule(ModuleRef? modRef) =>
 			modRef is not null &&
-			module.Name == modRef.Name &&
-			Equals(module.Assembly, modRef.DefinitionAssembly);
+			UTF8String.CaseInsensitiveEquals(module.Name, modRef.Name) &&
+			IsThisAssembly(modRef.DefinitionAssembly);
 
-		static bool Equals(IAssembly? a, IAssembly? b) {
-			if (a == b)
+		// Like CreateScopeReference(): an assembly with the name of this module's assembly (compared case
+		// insensitively, like the runtime and SigComparer do) is this module's assembly, whatever its version,
+		// public key token or culture: a module can't reference another version of its own assembly
+		bool IsThisAssembly(IAssembly? asm) {
+			var modAsm = module.Assembly;
+			if (modAsm == asm)
 				return true;
-			if (a is null || b is null)
-				return false;
-			return Utils.Equals(a.Version, b.Version) &&
-				PublicKeyBase.TokenEquals(a.PublicKeyOrToken, b.PublicKeyOrToken) &&
-				UTF8String.Equals(a.Name, b.Name) &&
-				UTF8String.CaseInsensitiveEquals(a.Culture, b.Culture);
+			return modAsm is not null && asm is not null && UTF8String.CaseInsensitiveEquals(modAsm.Name, asm.Name);
 		}
 
 		ITypeDefOrRef? CreateTypeDefOrRef(Type type) {

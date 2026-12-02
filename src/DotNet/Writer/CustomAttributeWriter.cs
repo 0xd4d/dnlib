@@ -166,7 +166,8 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 
-			if (argType is SZArraySig arrayType) {
+			// Reflection reads a multi-dimensional array argument like a single-dimensional array of its element type
+			if (argType is ArraySigBase arrayType) {
 				var argsArray = value.Value as IList<CAArgument>;
 				if (argsArray is null && value.Value is not null)
 					helper.Error("CAArgument.Value is not null or an array");
@@ -178,7 +179,7 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void WriteArrayValue(SZArraySig? arrayType, IList<CAArgument>? args) {
+		void WriteArrayValue(ArraySigBase? arrayType, IList<CAArgument>? args) {
 			if (arrayType is null) {
 				helper.Error("Custom attribute: Array type is null");
 				return;
@@ -532,6 +533,7 @@ namespace dnlib.DotNet.Writer {
 				goto default;
 
 			case ElementType.SZArray:
+			case ElementType.Array:
 				WriteValue(argType, value);
 				break;
 
@@ -546,6 +548,18 @@ namespace dnlib.DotNet.Writer {
 			case ElementType.NativeValueTypeZapSig:
 			case ElementType.CanonZapSig:
 				if (IsBoxedType(value.Type)) {
+					WriteFieldOrPropType(value.Type);
+					WriteElem(value.Type, value);
+					break;
+				}
+				goto default;
+
+			// Reflection reads an argument whose type is a pointer, a function pointer or a by-ref type like a
+			// System.Object argument. The type of the value can't be one of these types.
+			case ElementType.Ptr:
+			case ElementType.ByRef:
+			case ElementType.FnPtr:
+				if (value.Type.RemoveModifiers() is not (PtrSig or ByRefSig or FnPtrSig) && IsBoxedType(value.Type)) {
 					WriteFieldOrPropType(value.Type);
 					WriteElem(value.Type, value);
 					break;
@@ -577,16 +591,12 @@ namespace dnlib.DotNet.Writer {
 
 			case ElementType.End:
 			case ElementType.Void:
-			case ElementType.Ptr:
-			case ElementType.ByRef:
 			case ElementType.Var:
-			case ElementType.Array:
 			case ElementType.TypedByRef:
 			case ElementType.ValueArray:
 			case ElementType.I:
 			case ElementType.U:
 			case ElementType.R:
-			case ElementType.FnPtr:
 			case ElementType.MVar:
 			case ElementType.CModReqd:
 			case ElementType.CModOpt:

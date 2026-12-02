@@ -71,16 +71,28 @@ namespace dnlib.DotNet {
 				// We check all modules' ExportedTypes, but only the manifest module should have any.
 				if (nonNestedModule is null)
 					return null;
-				var td = nonNestedModule.Find(typeRef);
-				if (td is not null)
-					return td;
-				var nonNestedAssembly = nonNestedModule.Assembly;
-				if (nonNestedAssembly is null)
-					return ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
-				return nonNestedAssembly.Find(typeRef) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule);
+				// The CLR ignores the enclosing types of a nested TypeRef if the outermost one has no scope: it looks for
+				// a non-nested type with the nested TypeRef's namespace and name. If there's no such type, the nested
+				// type is used (the CLR doesn't find a type then).
+				if (!ReferenceEquals(typeRef, nonNestedTypeRef)) {
+					var nonNested = ResolveNoScope(new TypeRefUser(nonNestedModule, typeRef.Namespace, typeRef.Name), nonNestedModule, sourceModule);
+					if (nonNested is not null)
+						return nonNested;
+				}
+				return ResolveNoScope(typeRef, nonNestedModule, sourceModule);
 			}
 
 			return null;
+		}
+
+		TypeDef? ResolveNoScope(TypeRef typeRef, ModuleDef nonNestedModule, ModuleDef? sourceModule) {
+			var td = nonNestedModule.Find(typeRef);
+			if (td is not null)
+				return td;
+			var nonNestedAssembly = nonNestedModule.Assembly;
+			if (nonNestedAssembly is null)
+				return ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
+			return nonNestedAssembly.Find(typeRef) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule);
 		}
 
 		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule) {

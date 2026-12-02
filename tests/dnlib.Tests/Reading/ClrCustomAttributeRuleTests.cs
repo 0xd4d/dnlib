@@ -253,7 +253,8 @@ public class Marker { }
 				case "generic parameter U of G, a value type (3B)": type = new byte[] { 0x3B, (byte)genericParameters[1].Rid }; break;
 				case "native Int32 (3D 08)": type = new byte[] { 0x3D, 0x08 }; break;
 				case "native Object (3D 1C)": type = new byte[] { 0x3D, 0x1C }; break;
-				default: throw new ArgumentException(parameterType);
+				// Any other type: the bytes of the type in the parentheses
+				default: type = ParseBytes(parameterType.Substring(parameterType.LastIndexOf('(') + 1).TrimEnd(')')); break;
 				}
 			}
 			var bytes = ParseBytes(attributeBytes);
@@ -306,6 +307,45 @@ public class Marker { }
 		[InlineData("native Int32 (3D 08)", "01 00 0E S:abc 00 00", "'abc'", "'abc'")]
 		[InlineData("native Object (3D 1C)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
 		public void ConstructorParameterOfARuntimeOwnType(string parameterType, string attributeBytes, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImageWithConstructorParameter(parameterType, attributeBytes);
+
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadDataWithTheRuntime(image));
+
+			// The writer writes the same bytes: dnlib reads the same from the file that it wrote
+			using (var module = ModuleDefMD.Load(image)) {
+				var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
+				bool wasRead = !attribute.IsRawBlob;
+				var stream = new System.IO.MemoryStream();
+				module.Write(stream);
+				Assert.Equal(expectedDnlib, ReadWithDnlib(stream.ToArray()));
+				Assert.Equal(expectedDnlib != "not read", wasRead);
+			}
+		}
+
+		// Fixed in this commit: a constructor parameter whose type is a pointer, a function pointer, a by-ref type
+		// or a multi-dimensional array wasn't read, dnlib only had the bytes of the attribute. The runtime can't
+		// create the attribute, but reflection (CustomAttributeData) reads a pointer, a function pointer or a by-ref
+		// argument like a System.Object argument (Type.IsClass is true for these types) and a multi-dimensional
+		// array argument like a single-dimensional array of its element type. The writer writes them the same way.
+		[Theory]
+		[InlineData("void* (0F 01)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
+		[InlineData("void* (0F 01)", "01 00 0E S:abc 00 00", "'abc'", "'abc'")]
+		[InlineData("void* (0F 01)", "01 00 1D 08 02 00 00 00 01 00 00 00 02 00 00 00 00 00", "[Int32:1,Int32:2]", "[Int32:1,Int32:2]")]
+		[InlineData("void* (0F 01)", "01 00 1C 00 00", "not read", "throws CustomAttributeFormatException")]
+		[InlineData("Int32* (0F 08)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
+		[InlineData("function pointer void() (1B 00 00 01)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
+		[InlineData("Int32& (10 08)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
+		[InlineData("Object& (10 1C)", "01 00 0E S:abc 00 00", "'abc'", "'abc'")]
+		[InlineData("void*[] (1D 0F 01)", "01 00 01 00 00 00 08 05 00 00 00 00 00", "[Int32:5]", "[Int32:5]")]
+		[InlineData("Int32[,] (14 08 02 00 00)", "01 00 02 00 00 00 01 00 00 00 02 00 00 00 00 00", "[Int32:1,Int32:2]", "[Int32:1,Int32:2]")]
+		[InlineData("Int32[,] (14 08 02 00 00)", "01 00 FF FF FF FF 00 00", "null", "null")]
+		[InlineData("Int32[1...2] (14 08 01 01 02 01 02)", "01 00 01 00 00 00 05 00 00 00 00 00", "[Int32:5]", "[Int32:5]")]
+		[InlineData("Object[,] (14 1C 02 00 00)", "01 00 01 00 00 00 0E S:abc 00 00", "['abc']", "['abc']")]
+		[InlineData("void*[,] (14 0F 01 02 00 00)", "01 00 01 00 00 00 08 05 00 00 00 00 00", "[Int32:5]", "[Int32:5]")]
+		// Neither reads an argument whose type is a value type that isn't an enum
+		[InlineData("IntPtr (18)", "01 00 08 05 00 00 00 00 00", "not read", "throws CustomAttributeFormatException")]
+		[InlineData("TypedReference (16)", "01 00 08 05 00 00 00 00 00", "not read", "throws CustomAttributeFormatException")]
+		public void ConstructorParameterThatReflectionReadsLikeAnObjectOrAnArray(string parameterType, string attributeBytes, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImageWithConstructorParameter(parameterType, attributeBytes);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadDataWithTheRuntime(image));
