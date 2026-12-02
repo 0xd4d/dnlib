@@ -256,6 +256,27 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal("Third.netmodule", Assert.IsAssignableFrom<ModuleRef>(imported.Class).Name);
 		}
 
+		// Fixed in this commit: the name of the ModuleRef was compared case sensitively with the target module's
+		// name, so the global method stayed a MemberRef. The runtime and SigComparer compare module names case
+		// insensitively. The assembly of the ModuleRef is also compared like the rest of the importer does it: an
+		// assembly with the name of the target's assembly (case insensitive) is the target's assembly.
+		[Theory]
+		[InlineData("Source.dll", "Source", "1.2.3.4")]
+		[InlineData("SOURCE.DLL", "Source", "1.2.3.4")]
+		[InlineData("Source.dll", "SOURCE", "1.2.3.4")]
+		[InlineData("Source.dll", "Source", "9.9.9.9")]
+		public void ReferenceToAGlobalMethodThroughAModuleRefWithAnotherCaseBecomesItsDef(string moduleRefName, string assemblyName, string assemblyVersion) {
+			var module = CreateSourceModuleThatResolvesItself(out _, out _, out _);
+			var globalMethod = new MethodDefUser("Global", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			module.GlobalType!.Methods.Add(globalMethod);
+			// Another module of an assembly with the name of the target's assembly (another instance)
+			var otherModule = new ModuleDefUser("Other.netmodule");
+			new AssemblyDefUser(assemblyName, new Version(assemblyVersion)).Modules.Add(otherModule);
+			var reference = new MemberRefUser(otherModule, "Global", MethodSig.CreateStatic(otherModule.CorLibTypes.Void), new ModuleRefUser(otherModule, moduleRefName));
+
+			Assert.Same(globalMethod, new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)reference));
+		}
+
 		// The target module can't reference another version of its own assembly: an assembly with its name is
 		// the assembly itself
 		[Fact]
