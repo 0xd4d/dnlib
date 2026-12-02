@@ -1021,10 +1021,12 @@ namespace dnlib.DotNet {
 					continue;
 				if (ns != nameSystemRuntimeVersioning || name != nameTargetFrameworkAttribute)
 					continue;
-				var ca = CustomAttributeReader.Read(readerModule, caType, caRow.Value, gpContext);
-				if (ca is null || ca.ConstructorArguments.Count != 1)
+				// Only TargetFrameworkAttribute(string): the custom attribute reader resolves the types of enum
+				// arguments (a constructor argument or a named argument), and the assembly resolver calls this method
+				// again (eg. TargetRuntimeDetector) and the stack overflows. The string is read without the reader.
+				if (!IsCtorWithOneStringParameter(caType))
 					continue;
-				var s = ca.ConstructorArguments[0].Value as UTF8String;
+				var s = ReadFirstStringArgument(caRow.Value);
 				if (s is null)
 					continue;
 				if (TryCreateTargetFrameworkInfo(s, out var tmpFramework, out var tmpVersion, out var tmpProfile)) {
@@ -1038,6 +1040,34 @@ namespace dnlib.DotNet {
 
 			hasInitdTFA = true;
 		}
+		static bool IsCtorWithOneStringParameter(ICustomAttributeType? caType) {
+			var sig = (caType as IMethod)?.MethodSig;
+			return sig is not null && sig.HasThis && sig.GenParamCount == 0 && sig.ParamsAfterSentinel is null &&
+				sig.Params.Count == 1 && sig.Params[0]?.ElementType == ElementType.String && sig.RetType?.ElementType == ElementType.Void;
+		}
+
+		// The custom attribute blob: prolog 0x0001, then the string (a compressed length and UTF-8 bytes, or 0xFF if
+		// it's null). The named arguments are ignored.
+		string? ReadFirstStringArgument(uint blobOffset) {
+			if (!readerModule.BlobStream.TryCreateReader(blobOffset, out var reader))
+				return null;
+			if (reader.BytesLeft < 3 || reader.ReadUInt16() != 1)
+				return null;
+			// BytesLeft >= 1
+			if (PeekByte(ref reader) == 0xFF)
+				return null;
+			if (!reader.TryReadCompressedUInt32(out uint length) || length > reader.BytesLeft)
+				return null;
+			return reader.ReadUtf8String((int)length);
+		}
+
+		static byte PeekByte(ref dnlib.IO.DataReader reader) {
+			var pos = reader.Position;
+			var b = reader.ReadByte();
+			reader.Position = pos;
+			return b;
+		}
+
 		static readonly UTF8String nameSystemRuntimeVersioning = new UTF8String("System.Runtime.Versioning");
 		static readonly UTF8String nameTargetFrameworkAttribute = new UTF8String("TargetFrameworkAttribute");
 
@@ -1062,7 +1092,7 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		static bool TryCreateTargetFrameworkInfo(string attrString, [NotNullWhen(true)] out string? framework, [NotNullWhen(true)] out Version? version, out string? profile) {
+		internal static bool TryCreateTargetFrameworkInfo(string attrString, [NotNullWhen(true)] out string? framework, [NotNullWhen(true)] out Version? version, out string? profile) {
 			framework = null;
 			version = null;
 			profile = null;

@@ -1323,7 +1323,8 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Creates a new <see cref="ModuleContext"/> instance. There should normally only be one
-		/// instance shared by all <see cref="ModuleDef"/>s.
+		/// instance shared by all <see cref="ModuleDef"/>s. It uses an <see cref="AssemblyResolver"/>
+		/// (.NET Framework, Mono); for .NET (Core) assemblies use <see cref="AssemblyResolverFactory"/>.
 		/// </summary>
 		/// <returns>A new <see cref="ModuleContext"/> instance</returns>
 		public static ModuleContext CreateModuleContext() {

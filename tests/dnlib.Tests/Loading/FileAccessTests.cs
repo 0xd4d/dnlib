@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.IO;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -48,6 +49,212 @@ namespace dnlib.Tests.Loading {
 			// A directory isn't a file
 			Assert.ThrowsAny<Exception>(() => ModuleDefMD.Load(directory.Path));
 		}
+
+		// A FIFO (named pipe, eg. from an extracted tar file) blocks the open until another process writes to it: it's
+		// read like an empty file
+		[Fact]
+		public void FifoIsReadLikeAnEmptyFile() {
+			var fifo = directory.GetPath("Fifo.dll");
+			Assert.SkipUnless(Fifo.TryCreate(fifo), "mkfifo is needed (Windows has no FIFOs)");
+			var empty = WriteFile(new byte[0], "Empty.dll");
+
+			Assert.True(Fifo.RunWithTimeout(() => new[] {
+				Record.Exception(() => ModuleDefMD.Load(fifo)),
+				Record.Exception(() => AssemblyDef.Load(fifo)),
+				Record.Exception(() => new dnlib.PE.PEImage(fifo)),
+				Record.Exception(() => new StrongNameKey(fifo)),
+				Record.Exception(() => new StrongNamePublicKey(fifo)),
+			}, out var fifoErrors), "Reading a FIFO blocked");
+			var emptyErrors = new[] {
+				Record.Exception(() => ModuleDefMD.Load(empty)),
+				Record.Exception(() => AssemblyDef.Load(empty)),
+				Record.Exception(() => new dnlib.PE.PEImage(empty)),
+				Record.Exception(() => new StrongNameKey(empty)),
+				Record.Exception(() => new StrongNamePublicKey(empty)),
+			};
+			Assert.All(emptyErrors, a => Assert.NotNull(a));
+			Assert.Equal(emptyErrors.Select(a => a!.GetType()), fifoErrors.Select(a => a?.GetType()));
+		}
+
+		// A PDB file, an app's .config file or an assembly that the resolver finds that's a FIFO isn't read
+		[Fact]
+		public void FifoNextToAModuleIsNotRead() {
+			var file = WriteFile(image, "App.dll");
+			var pdb = directory.GetPath("App.pdb");
+			Assert.SkipUnless(Fifo.TryCreate(pdb), "mkfifo is needed (Windows has no FIFOs)");
+			Assert.True(Fifo.TryCreate(file + ".config"));
+			Assert.True(Fifo.TryCreate(directory.GetPath("Foo.dll")));
+
+			Assert.True(Fifo.RunWithTimeout(() => {
+				using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions { PdbFileOrData = pdb })) {
+					var pdbState = module.PdbState;
+					module.LoadPdb(pdb);
+					var resolver = new AssemblyResolver { UseGAC = false };
+					return (pdbState, module.PdbState, resolver.Resolve(new AssemblyRefUser("Foo"), module));
+				}
+			}, out var result), "Reading a FIFO blocked");
+			Assert.Null(result.Item1);
+			Assert.Null(result.Item2);
+			Assert.Null(result.Item3);
+		}
+
+		// A reserved device name opens the device (reading CON waits for keyboard input). A name with an extension
+		// (eg. CON.dll) is a device before Windows 11, Windows decides (the full path is \\.\CON).
+		[Theory]
+		[InlineData("CON")]
+		[InlineData("NUL")]
+		[InlineData("CONIN$")]
+		[InlineData("COM1")]
+		[InlineData("CON.dll")]
+		public void WindowsDeviceIsReadLikeAnEmptyFile(string name) {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Windows device names");
+			var path = directory.GetPath(name);
+			bool isDevice = Path.GetFullPath(path).StartsWith(@"\\.\", StringComparison.Ordinal);
+			Assert.SkipWhen(!isDevice, "Not a device on this Windows version");
+			Assert.True(RegularFile.IsEmpty(path));
+			Assert.True(Fifo.RunWithTimeout(() => Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(path)), out _));
+			Assert.Empty(RegularFile.ReadAllBytes(path));
+		}
+
+		// The size of a symbolic link is the link's, its target is checked (a FIFO blocks, /dev/zero never ends)
+		[Theory]
+		[InlineData("fifo")]
+		[InlineData("link to fifo")]
+		[InlineData("/dev/zero")]
+		public void SymbolicLinkToAFifoOrADeviceIsReadLikeAnEmptyFile(string kind) {
+			string target;
+			if (kind == "/dev/zero")
+				target = kind;
+			else {
+				target = directory.GetPath("Fifo");
+				Assert.SkipUnless(Fifo.TryCreate(target), "mkfifo is needed (Windows has no FIFOs)");
+			}
+			var link = directory.GetPath("Link.dll");
+			Assert.SkipUnless(Fifo.TryCreateSymbolicLink(link, target), "ln is needed");
+			if (kind == "link to fifo") {
+				var link2 = directory.GetPath("Link2.dll");
+				Assert.True(Fifo.TryCreateSymbolicLink(link2, link));
+				link = link2;
+			}
+			Assert.True(RegularFile.IsEmpty(link));
+			Assert.True(Fifo.RunWithTimeout(() => Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(link)), out _));
+			Assert.True(Fifo.RunWithTimeout(() => RegularFile.ReadAllBytes(link), out var bytes));
+			Assert.Empty(bytes);
+		}
+
+		// A link whose target has ".." after another link (f.dll -> sub/../x.dll, sub -> deep/inner): the kernel opens
+		// deep/x.dll (a FIFO), not the regular x.dll next to the link
+		[Fact]
+		public void ALinkTargetWithDotDotAfterALinkIsCheckedLikeTheKernelOpensIt() {
+			Directory.CreateDirectory(directory.GetPath(Path.Combine("deep", "inner")));
+			Assert.SkipUnless(Fifo.TryCreate(directory.GetPath(Path.Combine("deep", "x.dll"))), "mkfifo is needed (Windows has no FIFOs)");
+			File.WriteAllBytes(directory.GetPath("x.dll"), new byte[100]);
+			Assert.True(Fifo.TryCreateSymbolicLink(directory.GetPath("sub"), "deep/inner"));
+			var link = directory.GetPath("f.dll");
+			Assert.True(Fifo.TryCreateSymbolicLink(link, "sub/../x.dll"));
+			Assert.False(RegularFile.HasData(link));
+			Assert.True(RegularFile.IsEmpty(link));
+			Assert.True(Fifo.RunWithTimeout(() => Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(link)), out _));
+		}
+
+		// An assembly's other module (a File row) is a file that dnlib finds: a FIFO or a link to a pipe (eg. /dev/stdin
+		// while stdin is a pipe) isn't read
+		[Theory]
+		[InlineData("fifo")]
+		[InlineData("link to pipe")]
+		public void AnAssemblysModuleThatIsAPipeIsNotRead(string kind) {
+			var mod = new ModuleDefUser("Evil.dll");
+			var asm = new AssemblyDefUser("Evil", new Version(1, 0, 0, 0));
+			asm.Modules.Add(mod);
+			var file = new FileDefUser("evil.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, Array2.Empty<byte>());
+			mod.ExportedTypes.Add(new ExportedTypeUser(mod, 0, "N", "T", TypeAttributes.Public, file));
+			var path = directory.GetPath("Evil.dll");
+			mod.Write(path);
+			var netmodule = directory.GetPath("evil.netmodule");
+			using (var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out)) {
+				if (kind == "fifo")
+					Assert.SkipUnless(Fifo.TryCreate(netmodule), "mkfifo is needed (Windows has no FIFOs)");
+				else {
+					var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+					Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
+					Assert.True(Fifo.TryCreateSymbolicLink(netmodule, target));
+				}
+				Assert.True(Fifo.RunWithTimeout(() => {
+					using (var module = ModuleDefMD.Load(path))
+						return module.Assembly!.Modules[1].Name.String;
+				}, out var name));
+				// A module that can't be read
+				Assert.Equal("INVALID", name);
+			}
+		}
+
+		// A link to a missing file or a link loop: not empty, opening it throws
+		[Fact]
+		public void BrokenSymbolicLinkThrows() {
+			var link = directory.GetPath("Link.dll");
+			Assert.SkipUnless(Fifo.TryCreateSymbolicLink(link, directory.GetPath("Missing.dll")), "ln is needed");
+			var loop = directory.GetPath("Loop.dll");
+			Assert.True(Fifo.TryCreateSymbolicLink(loop, loop));
+			foreach (var path in new[] { link, loop }) {
+				Assert.False(RegularFile.IsEmpty(path));
+				Assert.ThrowsAny<IOException>(() => ModuleDefMD.Load(path));
+			}
+		}
+
+		// A PDB path that the user gives is read even if it's a link to a pipe (eg. bash's process substitution,
+		// "<(cat x.pdb)" is /dev/fd/63 -> pipe:[123]). A PDB file next to the module (dnlib found it) isn't read.
+		[Fact]
+		public void APdbFileThatIsALinkToAPipeIsOnlyReadIfTheUserGivesIt() {
+			var compiled = CSharpCompiler.Compile("public class C { void M() { } }", new CSharpCompilerOptions { PdbKind = PdbKind.Portable });
+			var file = WriteFile(compiled.Image, "Target.dll");
+			using (var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out)) {
+				var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+				Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
+				Assert.True(Fifo.TryCreateSymbolicLink(directory.GetPath("Target.pdb"), target));
+				Assert.True(Fifo.RunWithTimeout(() => {
+					using (var module = ModuleDefMD.Load(file))
+						return module.PdbState is null;
+				}, out bool noPdb));
+				Assert.True(noPdb);
+
+				var writer = new System.Threading.Thread(() => {
+					pipe.Write(compiled.Pdb!, 0, compiled.Pdb!.Length);
+					pipe.Dispose();
+				}) { IsBackground = true };
+				writer.Start();
+				Assert.True(Fifo.RunWithTimeout(() => {
+					using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
+						module.LoadPdb(target);
+						return module.PdbState is not null;
+					}
+				}, out bool loaded));
+				Assert.True(loaded);
+			}
+		}
+
+#if NET
+		// The size of a symbolic link on Windows is the link's (0): it isn't read like an empty file (a FIFO)
+		[Fact]
+		public void SymbolicLinksToAModuleAndItsPdbFileAreRead() {
+			var compiled = CSharpCompiler.Compile("public class C { void M() { } }", new CSharpCompilerOptions { PdbKind = PdbKind.Portable });
+			var file = WriteFile(compiled.Image, "Target.dll");
+			var pdb = WriteFile(compiled.Pdb!, "Target.pdb");
+			var fileLink = directory.GetPath("Link.dll");
+			var pdbLink = directory.GetPath("Link.pdb");
+			try {
+				File.CreateSymbolicLink(fileLink, file);
+				File.CreateSymbolicLink(pdbLink, pdb);
+			}
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+				Assert.Skip("A symbolic link can't be created: " + ex.Message);
+			}
+
+			using (var module = ModuleDefMD.Load(fileLink, new ModuleCreationOptions { PdbFileOrData = pdbLink })) {
+				Assert.NotNull(module.Find("C", isReflectionName: true));
+				Assert.NotNull(module.PdbState);
+			}
+		}
+#endif
 
 		// Other code that only reads the file doesn't keep it from being loaded
 		[Fact]

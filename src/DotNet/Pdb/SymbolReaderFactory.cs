@@ -17,8 +17,9 @@ namespace dnlib.DotNet.Pdb {
 			if (!pdbContext.TryGetCodeViewData(out var guid, out uint age, out var pdbWindowsFilename))
 				return null;
 
+			// Windows: a ':' isn't a name char ("C:x.pdb" is x.pdb in the current directory of drive C:)
 			string pdbFilename;
-			int index = pdbWindowsFilename.LastIndexOfAny(windowsPathSepChars);
+			int index = pdbWindowsFilename.LastIndexOfAny(Path.DirectorySeparatorChar == '\\' ? windowsNameSepChars : windowsPathSepChars);
 			if (index >= 0)
 				pdbFilename = pdbWindowsFilename.Substring(index + 1);
 			else
@@ -37,15 +38,19 @@ namespace dnlib.DotNet.Pdb {
 			catch (ArgumentException) {
 				return null;// Invalid filename
 			}
-			return Create(options, metadata, fileToCheck);
+			return Create(options, metadata, fileToCheck, isFoundFile: true);
 		}
 		static readonly char[] windowsPathSepChars = new char[] { '\\', '/' };
+		static readonly char[] windowsNameSepChars = new char[] { '\\', '/', ':' };
 
-		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName) {
+		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName) =>
+			Create(options, metadata, pdbFileName, isFoundFile: false);
+
+		static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName, bool isFoundFile) {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
 			if (!pdbContext.HasDebugInfo)
 				return null;
-			return CreateCore(pdbContext, metadata, DataReaderFactoryUtils.TryCreateDataReaderFactory(pdbFileName));
+			return CreateCore(pdbContext, metadata, DataReaderFactoryUtils.TryCreateDataReaderFactory(pdbFileName, isFoundFile));
 		}
 
 		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, byte[] pdbData) {

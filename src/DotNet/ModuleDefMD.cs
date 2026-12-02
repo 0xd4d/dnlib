@@ -1716,7 +1716,8 @@ namespace dnlib.DotNet {
 			if (!fileDef.ContainsMetadata)
 				return null;
 			var fileName = GetValidFilename(GetBaseDirectoryOfImage(), UTF8String.ToSystemString(fileDef.Name));
-			if (fileName is null)
+			// A file that dnlib found (not one the user gave): a FIFO or a link to a pipe (eg. /dev/stdin) would block
+			if (fileName is null || !RegularFile.HasData(fileName))
 				return null;
 			ModuleDefMD? module;
 			try {

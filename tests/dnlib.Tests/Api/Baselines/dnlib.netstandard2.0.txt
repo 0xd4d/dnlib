@@ -315,7 +315,7 @@ namespace dnlib.DotNet
         protected AssemblyResolveException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public AssemblyResolveException(string message, System.Exception? innerException) { }
     }
-    public class AssemblyResolver : dnlib.DotNet.IAssemblyResolver
+    public class AssemblyResolver : dnlib.DotNet.IAssemblyResolver, dnlib.DotNet.ICachingAssemblyResolver
     {
         public AssemblyResolver() { }
         public AssemblyResolver(dnlib.DotNet.ModuleContext? defaultModuleContext) { }
@@ -340,6 +340,22 @@ namespace dnlib.DotNet
         public bool Remove(dnlib.DotNet.AssemblyDef? asm) { }
         public bool Remove(dnlib.DotNet.ModuleDef? module) { }
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
+    }
+    public static class AssemblyResolverFactory
+    {
+        public static dnlib.DotNet.ICachingAssemblyResolver Create(dnlib.DotNet.ModuleDef module, dnlib.DotNet.AssemblyResolverFactoryOptions? options = null) { }
+        public static dnlib.DotNet.ICachingAssemblyResolver Create(string filename, dnlib.DotNet.AssemblyResolverFactoryOptions? options = null) { }
+        public static dnlib.DotNet.ICachingAssemblyResolver CreateForApp(string appFilename, dnlib.DotNet.AssemblyResolverFactoryOptions? options = null) { }
+        public static string? FindApp(string filename) { }
+        public static dnlib.DotNet.ModuleContext GetModuleContext(dnlib.DotNet.IAssemblyResolver assemblyResolver) { }
+        public static dnlib.DotNet.ModuleContext SetModuleContext(dnlib.DotNet.ModuleDef module, dnlib.DotNet.AssemblyResolverFactoryOptions? options = null) { }
+    }
+    public sealed class AssemblyResolverFactoryOptions
+    {
+        public AssemblyResolverFactoryOptions() { }
+        public System.Action<dnlib.DotNet.ICachingAssemblyResolver>? ConfigureResolver { get; set; }
+        public dnlib.DotNet.DotNetAssemblyResolverOptions DotNetOptions { get; set; }
+        public bool UseDotNetForNetStandard { get; set; }
     }
     public sealed class ByRefSig : dnlib.DotNet.NonLeafSig
     {
@@ -629,6 +645,62 @@ namespace dnlib.DotNet
         public DeclSecurityUser() { }
         public DeclSecurityUser(dnlib.DotNet.SecurityAction action, System.Collections.Generic.IList<dnlib.DotNet.SecurityAttribute>? securityAttrs) { }
         public override byte[]? GetBlob() { }
+    }
+    public sealed class DotNetAssemblyResolver : dnlib.DotNet.IAssemblyResolver, dnlib.DotNet.ICachingAssemblyResolver
+    {
+        public DotNetAssemblyResolver(dnlib.DotNet.ModuleDef module, dnlib.DotNet.DotNetAssemblyResolverOptions? options = null) { }
+        public DotNetAssemblyResolver(string filename, dnlib.DotNet.DotNetAssemblyResolverOptions? options = null) { }
+        public string? AppDirectory { get; }
+        public string? AppPath { get; }
+        public System.Collections.Generic.IList<string> AssemblyPaths { get; }
+        public dnlib.DotNet.ModuleContext? DefaultModuleContext { get; set; }
+        public string? DotNetRoot { get; }
+        public bool EnableTypeDefCache { get; set; }
+        public System.Collections.Generic.IList<dnlib.DotNet.DotNetFrameworkInfo> Frameworks { get; }
+        public bool IsSelfContained { get; }
+        public bool IsTargetFrameworkGuess { get; }
+        public System.Collections.Generic.IList<string> PostSearchPaths { get; }
+        public System.Collections.Generic.IList<string> PreSearchPaths { get; }
+        public System.Collections.Generic.IList<string> ResourceDirectories { get; }
+        public string RuntimeIdentifier { get; }
+        public bool AddToCache(dnlib.DotNet.AssemblyDef? asm) { }
+        public bool AddToCache(dnlib.DotNet.ModuleDef? module) { }
+        public void Clear() { }
+        public System.Collections.Generic.IEnumerable<dnlib.DotNet.AssemblyDef> GetCachedAssemblies() { }
+        public bool Remove(dnlib.DotNet.AssemblyDef? asm) { }
+        public bool Remove(dnlib.DotNet.ModuleDef? module) { }
+        public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
+    }
+    public sealed class DotNetAssemblyResolverOptions
+    {
+        public DotNetAssemblyResolverOptions() { }
+        public string? DotNetRoot { get; set; }
+        public System.Version? LibraryFrameworkVersion { get; set; }
+        public dnlib.DotNet.DotNetRollForward LibraryRollForward { get; set; }
+        public dnlib.DotNet.DotNetRollForward? RollForward { get; set; }
+        public bool? RollForwardToPrerelease { get; set; }
+        public string? RuntimeIdentifier { get; set; }
+        public bool UseEnvironmentVariables { get; set; }
+        public bool UseReferencePacks { get; set; }
+    }
+    public sealed class DotNetFrameworkInfo
+    {
+        public string Directory { get; }
+        public bool IsReferencePack { get; }
+        public bool IsRollForwardMatch { get; }
+        public string Name { get; }
+        public string RequestedVersion { get; }
+        public string Version { get; }
+        public override string ToString() { }
+    }
+    public enum DotNetRollForward
+    {
+        Disable = 0,
+        LatestPatch = 1,
+        Minor = 2,
+        LatestMinor = 3,
+        Major = 4,
+        LatestMajor = 5,
     }
     public sealed class DummyLogger : dnlib.DotNet.ILogger
     {
@@ -1559,6 +1631,19 @@ namespace dnlib.DotNet
     public interface IAssemblyResolver
     {
         dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule);
+    }
+    public interface ICachingAssemblyResolver : dnlib.DotNet.IAssemblyResolver
+    {
+        dnlib.DotNet.ModuleContext? DefaultModuleContext { get; set; }
+        bool EnableTypeDefCache { get; set; }
+        System.Collections.Generic.IList<string> PostSearchPaths { get; }
+        System.Collections.Generic.IList<string> PreSearchPaths { get; }
+        bool AddToCache(dnlib.DotNet.AssemblyDef? asm);
+        bool AddToCache(dnlib.DotNet.ModuleDef? module);
+        void Clear();
+        System.Collections.Generic.IEnumerable<dnlib.DotNet.AssemblyDef> GetCachedAssemblies();
+        bool Remove(dnlib.DotNet.AssemblyDef? asm);
+        bool Remove(dnlib.DotNet.ModuleDef? module);
     }
     public interface ICodedToken : dnlib.DotNet.IMDTokenProvider { }
     public interface IContainsGenericParameter
@@ -3743,6 +3828,17 @@ namespace dnlib.DotNet
         public StrongNameSigner(System.IO.Stream stream, long baseOffset) { }
         public byte[] CalculateSignature(dnlib.DotNet.StrongNameKey snk, long snSigOffset) { }
         public byte[] WriteSignature(dnlib.DotNet.StrongNameKey snk, long snSigOffset) { }
+    }
+    public enum TargetRuntime
+    {
+        Unknown = 0,
+        NetFramework = 1,
+        DotNet = 2,
+        NetStandard = 3,
+    }
+    public static class TargetRuntimeDetector
+    {
+        public static dnlib.DotNet.TargetRuntime Detect(dnlib.DotNet.ModuleDef? module) { }
     }
     [System.Flags]
     public enum TypeAttributes : uint

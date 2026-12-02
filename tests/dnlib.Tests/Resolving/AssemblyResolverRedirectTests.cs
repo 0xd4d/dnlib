@@ -97,6 +97,42 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// .NET has no framework redirects: a reference in a .NET module (it's also a CLR 4.0 module) is searched as it is,
+		// eg. System.Runtime 8.0 isn't "redirected" to .NET Framework's older System.Runtime version
+		[Theory]
+		[InlineData(4)]
+		[InlineData(8)]
+		public void AReferenceInADotNetModuleIsNotRedirected(int major) {
+			using (var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0")) {
+				var reference = new AssemblyRefUser("System.Runtime", new Version(major, 0, 0, 0), new PublicKeyToken(MicrosoftToken));
+				foreach (var configure in new Action<RecordingResolver>[] {
+					a => { },
+					a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48,
+					a => a.UseTargetFrameworkForFrameworkRedirect = true,
+				}) {
+					var resolver = new RecordingResolver();
+					configure(resolver);
+					Assert.Null(resolver.Resolve(reference, module));
+					Assert.Equal(new Version(major, 0, 0, 0), resolver.Searched.First().Version);
+				}
+
+				Assert.False(FrameworkRedirect.TryApplyFrameworkRedirect(reference, module, out _));
+				IAssembly asm = reference;
+				FrameworkRedirect.ApplyFrameworkRedirect(ref asm, module);
+				Assert.Same(reference, asm);
+			}
+		}
+
+		// A .NET Standard library can run on .NET Framework, its references are redirected like before
+		[Fact]
+		public void AReferenceInANetStandardModuleIsRedirected() {
+			using (var module = CompileWithTargetFramework(".NETStandard,Version=v2.0")) {
+				var version = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48, module);
+
+				Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
+			}
+		}
+
 		[Fact]
 		public void NothingIsRedirectedIfRedirectsAreDisabled() {
 			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
