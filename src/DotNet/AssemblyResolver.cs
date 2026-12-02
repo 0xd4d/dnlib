@@ -558,9 +558,19 @@ namespace dnlib.DotNet {
 			if (assembly is null)
 				return null;
 
-			// The application's <bindingRedirect> is first, then the framework's
+			// A reference to an assembly of another framework (the Retargetable flag, Silverlight) is a reference to
+			// the assembly of .NET Framework. Then the application's <bindingRedirect>, then the framework's.
 			string? architecture = null;
-			if (application is { } app)
+			var app = application;
+			if (FrameworkRetarget.IsCandidate(assembly) && (sourceModule is null || FrameworkRetarget.IsModuleOfNetFramework(sourceModule))) {
+				var config = app?.Config;
+				assembly = FrameworkRetarget.Apply(assembly, sourceModule is null || sourceModule.IsClr40,
+					config is null || config.SupportsPlatformPortability, config is null || config.SupportsLibraryPortability);
+				// The CLR of the module's process has one mscorlib
+				if (sourceModule is not null && (sourceModule.IsClr40 || sourceModule.IsClr20))
+					assembly = FrameworkRetarget.ApplyCorLib(assembly, sourceModule.IsClr40 ? corLibVersion40 : corLibVersion20);
+			}
+			if (app is not null)
 				assembly = app.Config.ApplyBindingRedirect(assembly, IsGac64Bit(sourceModule), out architecture);
 
 			// Only a CLR 2.0/4.0 source module's references are redirected. FrameworkRedirect's methods with a
@@ -854,6 +864,11 @@ namespace dnlib.DotNet {
 		internal static bool IsExactMatch(IAssembly requested, AssemblyDef assembly) {
 			if (PublicKeyBase.IsNullOrEmpty2(requested.PublicKeyOrToken))
 				return allExceptVersionComparer.Equals(requested, assembly);
+			// A reference with the Retargetable flag is a reference to an assembly of another framework: the CLR
+			// doesn't load an assembly without the flag for it, and the other way around. A reference that the CLR
+			// redirects to an assembly of .NET Framework has no flag any more (see FrameworkRetarget).
+			if (((requested.Attributes ^ assembly.Attributes) & AssemblyAttributes.Retargetable) != 0)
+				return false;
 			if (!Utils.HasVersionNumberWithoutValue(requested.Version))
 				return AssemblyNameComparer.CompareAll.Equals(requested, assembly);
 			if (!allExceptVersionComparer.Equals(requested, assembly))
@@ -861,6 +876,8 @@ namespace dnlib.DotNet {
 			Utils.GetRequestedVersionRange(requested.Version, out var lowest, out var highest);
 			return Utils.CompareTo(assembly.Version, lowest) >= 0 && Utils.CompareTo(assembly.Version, highest) <= 0;
 		}
+		static readonly Version corLibVersion40 = new Version(4, 0, 0, 0);
+		static readonly Version corLibVersion20 = new Version(2, 0, 0, 0);
 		static readonly AssemblyNameComparer allExceptVersionComparer = new AssemblyNameComparer(AssemblyNameComparerFlags.All & ~AssemblyNameComparerFlags.Version);
 
 		/// <summary>
@@ -1173,9 +1190,12 @@ namespace dnlib.DotNet {
 						break;
 					}
 					baseDir = Path.Combine(baseDir, $"{gacInfo.Prefix}{verString}_{cultureString}_{pktString}");
-					var pathName = Path.Combine(baseDir, asmSimpleName + ".dll");
-					if (File2.Exists(pathName))
-						yield return pathName;
+					// An EXE file can be in the GAC too
+					foreach (var ext in assemblyExtensions) {
+						var pathName = Path.Combine(baseDir, asmSimpleName + ext);
+						if (File2.Exists(pathName))
+							yield return pathName;
+					}
 				}
 			}
 		}
@@ -1204,9 +1224,11 @@ namespace dnlib.DotNet {
 						break;
 					}
 					foreach (var dir in GetDirs(baseDir)) {
-						var pathName = Path.Combine(dir, asmSimpleName + ".dll");
-						if (File2.Exists(pathName))
-							yield return pathName;
+						foreach (var ext in assemblyExtensions) {
+							var pathName = Path.Combine(dir, asmSimpleName + ext);
+							if (File2.Exists(pathName))
+								yield return pathName;
+						}
 					}
 				}
 			}

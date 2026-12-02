@@ -455,6 +455,57 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(redirected, Resolve(resolver, Reference("Other", "1.0.0.0", strongName: true)));
 		}
 
+		// The CLR loads the assembly of .NET Framework for a reference to a few Silverlight assemblies (see
+		// AssemblyResolverRedirectTests). A config file can turn that off, but not for a reference with the
+		// Retargetable flag.
+		[Theory]
+		[InlineData("", true, true)]
+		[InlineData("<supportPortability PKT=\"7cec85d7bea7798e\" enable=\"false\" />", false, true)]
+		[InlineData("<supportPortability PKT=\"7CEC85D7BEA7798E\" enable=\"FALSE\" />", false, true)]
+		[InlineData("<supportPortability PKT=\"31bf3856ad364e35\" enable=\"false\" />", true, false)]
+		[InlineData("<supportPortability PKT=\"7cec85d7bea7798e\" enable=\"false\" /><supportPortability PKT=\"31bf3856ad364e35\" enable=\"false\" />", false, false)]
+		[InlineData("<supportPortability PKT=\"7cec85d7bea7798e\" enable=\"false\" /><supportPortability PKT=\"7cec85d7bea7798e\" enable=\"true\" />", true, true)]
+		[InlineData("<supportPortability PKT=\"7cec85d7bea7798e\" enable=\"no\" /><supportPortability PKT=\"0123456789abcdef\" enable=\"false\" /><supportPortability enable=\"false\" />", true, true)]
+		public void SupportPortability_turns_the_redirect_of_Silverlight_references_off(string elements, bool expectedPlatform, bool expectedLibrary) {
+			var appFile = WriteApp();
+			WriteConfig(appFile, elements);
+			var config = AppConfigFile.Load(appFile + ".config", MDHeaderRuntimeVersion.MS_CLR_40);
+			Assert.Equal(expectedPlatform, config.SupportsPlatformPortability);
+			Assert.Equal(expectedLibrary, config.SupportsLibraryPortability);
+
+			// The resolver searches for these assemblies
+			var searched = new List<string>();
+			var resolver = new SearchRecordingResolver(searched);
+			resolvers.Add(resolver);
+			resolver.SetApplication(appFile);
+			var platformToken = new PublicKeyToken("7cec85d7bea7798e");
+			resolver.Resolve(new AssemblyRefUser("System.Core", new Version(2, 0, 5, 0), platformToken), null);
+			resolver.Resolve(new AssemblyRefUser("Microsoft.VisualBasic", new Version(2, 0, 5, 0), new PublicKeyToken("31bf3856ad364e35")), null);
+			resolver.Resolve(new AssemblyRefUser("System", new Version(2, 0, 5, 0), platformToken) { IsRetargetable = true }, null);
+
+			Assert.Equal(new[] {
+				expectedPlatform ? "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" : "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+				expectedLibrary ? "Microsoft.VisualBasic, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" : "Microsoft.VisualBasic, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35",
+				"System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089",
+			}, searched);
+		}
+
+		// Remembers the names it was asked to search for (once each), and finds nothing
+		sealed class SearchRecordingResolver : AssemblyResolver {
+			readonly List<string> searched;
+
+			public SearchRecordingResolver(List<string> searched) {
+				this.searched = searched;
+				UseGAC = false;
+			}
+
+			protected override IEnumerable<string>? FindAssemblies(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
+				if (!searched.Contains(assembly.FullNameToken))
+					searched.Add(assembly.FullNameToken);
+				return null;
+			}
+		}
+
 		// The settings of an <assemblyBinding appliesTo="..."> are only for that version of the CLR
 		[Theory]
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_40, "v4.0.30319", true)]

@@ -49,6 +49,161 @@ namespace dnlib.Tests.Resolving {
 			return redirected.Version;
 		}
 
+		const string SilverlightPlatformToken = "7cec85d7bea7798e";
+		const string SilverlightToken = "31bf3856ad364e35";
+		const string CompactFrameworkToken = "969db8053d3322ac";
+
+		static AssemblyRefUser CreateReference(string name, string version, string? token, bool retargetable, string culture = "") {
+			var reference = new AssemblyRefUser(name, new Version(version), token is null ? null : new PublicKeyToken(token), culture);
+			reference.IsRetargetable = retargetable;
+			return reference;
+		}
+
+		static string GetSearchedName(IAssembly reference, ModuleDef? sourceModule) {
+			var resolver = new RecordingResolver();
+			Assert.Null(resolver.Resolve(reference, sourceModule));
+			return resolver.Searched.First().FullNameToken;
+		}
+
+		// The CLR of .NET Framework 4 loads the assembly of .NET Framework for a reference to an assembly of another
+		// framework: a reference with the Retargetable flag (a portable library's mscorlib 2.0.5.0, .NET Compact
+		// Framework), and a few Silverlight assemblies without the flag. ClrAssemblyBindingRuleTests asks the runtime.
+		// Fixed in this commit: the reference's assembly was searched for.
+		[Theory]
+		[InlineData("mscorlib", "2.0.5.0", SilverlightPlatformToken, true, "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("System.Core", "2.0.5.0", SilverlightPlatformToken, true, "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("System.Net", "2.0.5.0", SilverlightPlatformToken, true, "System.Net, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a")]
+		[InlineData("System.Xml.Linq", "5.0.5.0", SilverlightToken, true, "System.Xml.Linq, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		// The name changes too
+		[InlineData("System.Data.SqlClient", "3.5.0.0", CompactFrameworkToken, true, "System.Data, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("System.Windows.Forms.DataGrid", "1.0.5000.0", CompactFrameworkToken, true, "System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("Microsoft.VisualBasic", "8.0.0.0", CompactFrameworkToken, true, "Microsoft.VisualBasic, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a")]
+		// A version, a token or a name that the CLR doesn't know, a culture, no token: it's still the same reference
+		[InlineData("System.Core", "2.0.4.0", SilverlightPlatformToken, true, "System.Core, Version=2.0.4.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes")]
+		[InlineData("System", "2.0.11.0", CompactFrameworkToken, true, "System, Version=2.0.11.0, Culture=neutral, PublicKeyToken=969db8053d3322ac, Retargetable=Yes")]
+		[InlineData("System.Xml.Linq", "2.0.5.0", SilverlightPlatformToken, true, "System.Xml.Linq, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes")]
+		[InlineData("System.Runtime", "4.0.0.0", MicrosoftToken, true, "System.Runtime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, Retargetable=Yes")]
+		[InlineData("System.Core", "2.0.5.0", null, true, "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=null, Retargetable=Yes")]
+		// Without the flag: System, System.Core, Microsoft.VisualBasic and System.ComponentModel.Composition of
+		// Silverlight, versions 2.0.0.0-5.9.0.0
+		[InlineData("System", "2.0.5.0", SilverlightPlatformToken, false, "System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("System.Core", "5.9.0.0", SilverlightPlatformToken, false, "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("Microsoft.VisualBasic", "2.0.5.0", SilverlightToken, false, "Microsoft.VisualBasic, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a")]
+		[InlineData("System.ComponentModel.Composition", "2.0.5.0", SilverlightToken, false, "System.ComponentModel.Composition, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")]
+		[InlineData("System.Core", "5.9.0.1", SilverlightPlatformToken, false, "System.Core, Version=5.9.0.1, Culture=neutral, PublicKeyToken=7cec85d7bea7798e")]
+		[InlineData("System.Core", "1.9.0.0", SilverlightPlatformToken, false, "System.Core, Version=1.9.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e")]
+		[InlineData("System.Core", "2.0.5.0", SilverlightToken, false, "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")]
+		[InlineData("System.Xml", "2.0.5.0", SilverlightPlatformToken, false, "System.Xml, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e")]
+		[InlineData("System", "2.0.0.0", CompactFrameworkToken, false, "System, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac")]
+		public void ReferenceToAnAssemblyOfAnotherFrameworkIsAReferenceToTheAssemblyOfNetFramework(string name, string version, string? token, bool retargetable, string expected) =>
+			Assert.Equal(expected, GetSearchedName(CreateReference(name, version, token, retargetable), sourceModule: null));
+
+		[Fact]
+		public void ReferenceWithACultureIsNotAReferenceToAnAssemblyOfAnotherFramework() =>
+			Assert.Equal("System.Core, Version=2.0.5.0, Culture=de, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes",
+				GetSearchedName(CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: true, culture: "de"), sourceModule: null));
+
+		// The CLR has one mscorlib: every reference with that name is a reference to it
+		[Theory]
+		[InlineData("mscorlib", "2.0.5.0", SilverlightPlatformToken, false, "")]
+		[InlineData("mscorlib", "9.9.9.9", "0102030405060708", false, "")]
+		[InlineData("MSCORLIB", "1.0.0.0", null, true, "")]
+		[InlineData("mscorlib", "4.0.0.0", "b77a5c561934e089", false, "de")]
+		public void ReferenceToMscorlibIsAReferenceToTheMscorlibOfTheModulesClr(string name, string version, string? token, bool retargetable, string culture) {
+			var reference = CreateReference(name, version, token, retargetable, culture);
+			using (var clr4 = CompileWithTargetFramework(".NETFramework,Version=v4.8"))
+				Assert.Equal(name + ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(reference, clr4));
+
+			var clr2 = new ModuleDefUser("clr2.dll") { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20 };
+			Assert.Equal(name + ", Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(reference, clr2));
+		}
+
+		// A module of Silverlight, Windows Phone or Xamarin references its framework's own mscorlib (2.0.5.0, no
+		// Retargetable flag). The CLR of .NET Framework doesn't run it, and its references are references to the
+		// assemblies of its framework (eg. next to the module). A portable library's references have the flag.
+		// Fixed before this was released: they were redirected to the assemblies of .NET Framework.
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(true, true)]
+		public void ReferencesOfAModuleOfAnotherFrameworkAreNotRedirected(bool corLibIsRetargetable, bool expectedRedirected) {
+			var corLib = CreateReference("mscorlib", "2.0.5.0", SilverlightPlatformToken, corLibIsRetargetable);
+			var module = new ModuleDefUser("other.dll", null, corLib) { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 };
+			new AssemblyDefUser("Other", new Version(1, 0, 0, 0)).Modules.Add(module);
+
+			foreach (var name in new[] { "mscorlib", "System", "System.Core" }) {
+				var reference = CreateReference(name, "2.0.5.0", SilverlightPlatformToken, corLibIsRetargetable);
+				string expected = expectedRedirected ? name + ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" : name + ", Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
+				Assert.Equal(expected, GetSearchedName(reference, module));
+			}
+			// Never redirected: it's not in the CLR's table
+			Assert.Equal("System.Xml, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e",
+				GetSearchedName(CreateReference("System.Xml", "2.0.5.0", SilverlightPlatformToken, false), module));
+		}
+
+		// The TargetFrameworkAttribute says what the module is compiled for
+		[Theory]
+		[InlineData(".NETFramework,Version=v4.5", true)]
+		[InlineData(".NETPortable,Version=v4.0,Profile=Profile136", true)]
+		[InlineData(".NETStandard,Version=v2.0", true)]
+		[InlineData("Silverlight,Version=v5.0", false)]
+		[InlineData("WindowsPhone,Version=v8.0", false)]
+		[InlineData("MonoAndroid,Version=v9.0", false)]
+		[InlineData("Xamarin.iOS,Version=v1.0", false)]
+		[InlineData(".NETCore,Version=v4.5", false)]
+		[InlineData(".NETCoreApp,Version=v8.0", false)]
+		public void ReferencesOfAModuleWithATargetFrameworkOfAnotherFrameworkAreNotRedirected(string targetFramework, bool expectedRedirected) {
+			using (var module = CompileWithTargetFramework(targetFramework)) {
+				Assert.Equal(expectedRedirected, FrameworkRetarget.IsModuleOfNetFramework(module));
+				var reference = CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: false);
+				string expected = expectedRedirected ? "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" : "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
+				Assert.Equal(expected, GetSearchedName(reference, module));
+			}
+		}
+
+		// The references that almost all modules have aren't checked further
+		[Theory]
+		[InlineData("mscorlib", "4.0.0.0", "b77a5c561934e089", false, false)]
+		[InlineData("System", "4.0.0.0", "b77a5c561934e089", false, false)]
+		[InlineData("System.Core", "3.5.0.0", "b77a5c561934e089", false, false)]
+		[InlineData("System.Xml", "4.0.0.0", "b77a5c561934e089", false, false)]
+		[InlineData("Other", "1.0.0.0", "7cec85d7bea7798e", false, false)]
+		[InlineData("System.Core", "4.0.0.0", "b03f5f7f11d50a3a", false, false)]
+		[InlineData("System.Core", "4.0.0.0", null, false, false)]
+		[InlineData("System.Core", "2.0.5.0", "7cec85d7bea7798e", false, true)]
+		[InlineData("Microsoft.VisualBasic", "2.0.5.0", "31bf3856ad364e35", false, true)]
+		[InlineData("mscorlib", "2.0.5.0", "7cec85d7bea7798e", false, true)]
+		[InlineData("mscorlib", "4.0.0.0", null, false, true)]
+		[InlineData("Other", "1.0.0.0", null, true, true)]
+		public void IsCandidate_is_false_for_references_to_assemblies_of_NetFramework(string name, string version, string? token, bool retargetable, bool expected) =>
+			Assert.Equal(expected, FrameworkRetarget.IsCandidate(CreateReference(name, version, token, retargetable)));
+
+		// The CLR 2.0 doesn't know portable libraries, and .NET has no such redirects
+		[Fact]
+		public void OnlyAModuleOfNetFramework4HasReferencesOfPortableLibraries() {
+			var portable = CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: true);
+			var silverlight = CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: false);
+			var compactFramework = CreateReference("System", "2.0.0.0", CompactFrameworkToken, retargetable: true);
+			const string portableName = "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e, Retargetable=Yes";
+			const string silverlightName = "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
+
+			var clr2 = new ModuleDefUser("clr2.dll") { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20 };
+			Assert.Equal(portableName, GetSearchedName(portable, clr2));
+			Assert.Equal(silverlightName, GetSearchedName(silverlight, clr2));
+			// The assembly of .NET Framework, and the CLR 2.0 has version 2.0.0.0 of it
+			Assert.Equal("System, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(compactFramework, clr2));
+
+			using (var dotNet = CompileWithTargetFramework(".NETCoreApp,Version=v8.0")) {
+				Assert.Equal(portableName, GetSearchedName(portable, dotNet));
+				Assert.Equal(silverlightName, GetSearchedName(silverlight, dotNet));
+				Assert.Equal("System, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac, Retargetable=Yes", GetSearchedName(compactFramework, dotNet));
+			}
+
+			using (var clr4 = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
+				Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(portable, clr4));
+				Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(silverlight, clr4));
+			}
+		}
+
 		[Fact]
 		public void TheFrameworkRedirectVersionIsUsedIfItIsSet() {
 			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.5")) {

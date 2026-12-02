@@ -458,8 +458,14 @@ namespace dnlib.Tests.Names {
 			else
 				Assert.IsAssignableFrom<TypeRef>(partial);
 			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test", null));
-			// "No public key token" isn't a partial name
+			// "No public key token" isn't a partial name if the name has a version or a culture, but it is one
+			// without them (.NET Framework finds the type with such a name)
 			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}, PublicKeyToken=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, Culture=neutral, PublicKeyToken=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKey=null", null));
+			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=0123456789abcdef", null));
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=null", null));
+			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, publickeytoken=NEUTRAL", null));
 		}
 
 		// Fixed in this commit: the full name of an assembly ends its version before the first number that is

@@ -127,6 +127,21 @@ namespace dnlib.Tests.Resolving {
 			Assert.Contains("\\GAC_64\\", ResolveFile(new AssemblyResolver(), "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", sourceModule: null));
 		}
 
+		// An EXE file can be in the GAC too, eg. MSBuild.exe of .NET Framework.
+		// Fixed in this commit: only DLL files were found.
+		[Theory, InlineData(true), InlineData(false)]
+		public void ExeFileIsFoundInTheGac(bool findExactMatch) {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Only the GAC of .NET Framework has MSBuild.exe");
+			// Another version than the one in the GAC if any version is good enough
+			var name = $"MSBuild, Version={(findExactMatch ? "4.0.0.0" : "4.0.9.9")}, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
+
+			var file = ResolveFile(new AssemblyResolver { FindExactMatch = findExactMatch }, name, sourceModule: null);
+
+			Assert.NotNull(file);
+			Assert.True(IsInTheGac(file), file);
+			Assert.EndsWith("MSBuild.exe", file, StringComparison.OrdinalIgnoreCase);
+		}
+
 		static string? ResolveFile(AssemblyResolver resolver, string assemblyFullName, ModuleDef? sourceModule) {
 			resolver.DefaultModuleContext = new ModuleContext(resolver);
 			resolver.EnableFrameworkRedirect = false;

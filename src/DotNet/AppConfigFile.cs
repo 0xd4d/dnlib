@@ -188,6 +188,18 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// <c>false</c> if <c>&lt;supportPortability PKT="7cec85d7bea7798e" enable="false"/&gt;</c> turns the redirect of
+		/// references to Silverlight platform assemblies off (see <see cref="FrameworkRetarget"/>)
+		/// </summary>
+		public bool SupportsPlatformPortability { get; private set; } = true;
+
+		/// <summary>
+		/// <c>false</c> if <c>&lt;supportPortability PKT="31bf3856ad364e35" enable="false"/&gt;</c> turns the redirect of
+		/// references to Silverlight library assemblies off (see <see cref="FrameworkRetarget"/>)
+		/// </summary>
+		public bool SupportsLibraryPortability { get; private set; } = true;
+
+		/// <summary>
 		/// The paths of the first <c>&lt;probing privatePath="..."&gt;</c> element: not empty, in file order, every
 		/// path once, and as they're written in the file (they're relative to the application's directory)
 		/// </summary>
@@ -272,6 +284,17 @@ namespace dnlib.DotNet {
 						break;
 					if (name == "dependentAssembly")
 						current = new PendingDependentAssembly();
+					else if (name == "supportPortability") {
+						var enable = reader.GetAttribute("enable");
+						bool? isEnabled = "true".Equals(enable, StringComparison.OrdinalIgnoreCase) ? true : "false".Equals(enable, StringComparison.OrdinalIgnoreCase) ? false : (bool?)null;
+						var pkt = reader.GetAttribute("PKT");
+						if (isEnabled is bool value && pkt is not null) {
+							if (pkt.Equals("7cec85d7bea7798e", StringComparison.OrdinalIgnoreCase))
+								SupportsPlatformPortability = value;
+							else if (pkt.Equals("31bf3856ad364e35", StringComparison.OrdinalIgnoreCase))
+								SupportsLibraryPortability = value;
+						}
+					}
 					else if (name == "probing" && !hasProbing) {
 						// Only the first <probing> with a path is used
 						var privatePath = reader.GetAttribute("privatePath");

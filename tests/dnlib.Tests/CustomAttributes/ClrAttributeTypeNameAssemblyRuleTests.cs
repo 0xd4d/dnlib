@@ -160,9 +160,9 @@ public class Program {
 		[InlineData("Ns.MyType, Test, Version=1.2", "own type", "own type")]
 		[InlineData("Ns.MyType, Test, Culture=neutral", "own type", "own type")]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.4, Culture=de", "reference to Test", "throws FileNotFoundException")]
-		// The only known difference: .NET Framework finds the type although the name says that the assembly has no
-		// public key token (but not if the name also has the version). dnlib doesn't do that.
-		[InlineData("Ns.MyType, Test, PublicKeyToken=null", "reference to Test", "own type")]
+		// .NET Framework finds the type although the name says that the assembly has no public key token, but not if
+		// the name also has a version or a culture
+		[InlineData("Ns.MyType, Test, PublicKeyToken=null", "own type", "own type")]
 		[InlineData("Ns.MyType, Test, PublicKeyToken={T}", "own type", "own type")]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.4, PublicKeyToken={T}", "own type", "own type")]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.4, Culture=neutral, PublicKeyToken={T}", "own type", "own type")]
@@ -172,6 +172,14 @@ public class Program {
 		[InlineData("Ns.MyType, Test, Version=0.0.0.0, PublicKeyToken={T}", "reference to Test", "throws FileLoadException")]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.4, PublicKeyToken=0123456789abcdef", "reference to Test", "throws FileLoadException")]
 		[InlineData("Ns.MyType, Test, Version=1.2.3.4, Culture=de, PublicKeyToken={T}", "reference to Test", "throws FileNotFoundException")]
+		[InlineData("Ns.MyType, Test, Culture=neutral, PublicKeyToken=null", "reference to Test", "throws FileLoadException")]
+		[InlineData("Ns.MyType, Test, Version=1.2, PublicKeyToken=null", "reference to Test", "throws FileLoadException")]
+		[InlineData("Ns.MyType, Test, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null", "reference to Test", "throws FileLoadException")]
+		[InlineData("Ns.MyType, Test, PublicKey=null", "reference to Test", "throws FileLoadException")]
+		[InlineData("Ns.MyType, Test, PublicKeyToken=0123456789abcdef", "reference to Test", "throws FileLoadException")]
+		[InlineData("Ns.MyType, Test, Culture=de, PublicKeyToken=null", "reference to Test", "throws FileNotFoundException")]
+		[InlineData("Ns.MyType, Test, PublicKeyToken=NULL", "own type", "own type")]
+		[InlineData("Ns.MyType, Test, PublicKeyToken=neutral", "own type", "own type")]
 		public void AssemblyWithAStrongName(string typeName, string expectedDnlib, string expectedNetFramework) =>
 			Check(signed: true, typeName, expectedDnlib, expectedNetFramework);
 	}
