@@ -659,13 +659,25 @@ namespace dnlib.DotNet {
 			return result!;
 		}
 
+		// A name without a public key token ("Lib" or "Lib, Version=1.2.3.4", but not "Lib, PublicKeyToken=null") is
+		// a partial name: like the CLR, it's also the name of this assembly if this assembly has a strong name (the
+		// version must still be this assembly's)
+		bool IsPartialNameOf(AssemblyRef asmRef, AssemblyDef asm) {
+			if (asmRef != partialNameAssemblyRef)
+				return false;
+			var token = PublicKeyBase.ToPublicKeyToken(asm.PublicKey);
+			if (PublicKeyBase.IsNullOrEmpty2(token))
+				return false;
+			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
+		}
+
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
 			var asm = ownerModule.Assembly;
 			if (asm is null)
 				return null;
 			// A name without a version (or with a version number that has no value) is this assembly too.
 			// The full name of an assembly whose version has such a number is written without it.
-			if (!(AssemblyResolver.IsExactMatch(asmRef, asm) && asmRef.IsRetargetable == asm.IsRetargetable))
+			if (!((AssemblyResolver.IsExactMatch(asmRef, asm) || IsPartialNameOf(asmRef, asm)) && asmRef.IsRetargetable == asm.IsRetargetable))
 				return null;
 			// Finding a type is slow if the module's type cache isn't enabled (all types are checked),
 			// and this method is called once per type, so try to find it without checking all types.
@@ -801,8 +813,12 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		// The last assembly name that was read if it has no public key (token): a partial name
+		AssemblyRef? partialNameAssemblyRef;
+
 		AssemblyRef ReadAssemblyRef() {
 			var asmRef = new AssemblyRefUser();
+			partialNameAssemblyRef = asmRef;
 			// A name without "Version=" has no version: it's a reference to any version, like in the CLR
 			asmRef.Version = Utils.NoAssemblyVersion;
 			if (ownerModule is not null)
@@ -862,6 +878,7 @@ namespace dnlib.DotNet {
 					else
 						asmRef.PublicKeyOrToken = PublicKeyBase.CreatePublicKey(Utils.ParseBytes(value))!;
 					asmRef.Attributes |= AssemblyAttributes.PublicKey;
+					partialNameAssemblyRef = null;
 					break;
 
 				case "PUBLICKEYTOKEN":
@@ -871,6 +888,7 @@ namespace dnlib.DotNet {
 					else
 						asmRef.PublicKeyOrToken = PublicKeyBase.CreatePublicKeyToken(Utils.ParseBytes(value))!;
 					asmRef.Attributes &= ~AssemblyAttributes.PublicKey;
+					partialNameAssemblyRef = null;
 					break;
 
 				case "CULTURE":

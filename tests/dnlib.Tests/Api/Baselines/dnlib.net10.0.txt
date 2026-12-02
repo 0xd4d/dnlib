@@ -325,11 +325,14 @@ namespace dnlib.DotNet
     {
         public AssemblyResolver() { }
         public AssemblyResolver(dnlib.DotNet.ModuleContext? defaultModuleContext) { }
+        public string? ApplicationBase { get; set; }
+        public string? ConfigurationFile { get; set; }
         public dnlib.DotNet.ModuleContext? DefaultModuleContext { get; set; }
         public bool EnableFrameworkRedirect { get; set; }
         public bool EnableTypeDefCache { get; set; }
         public bool FindExactMatch { get; set; }
         public dnlib.DotNet.FrameworkRedirectVersion? FrameworkRedirectVersion { get; set; }
+        public bool? Is64BitProcess { get; set; }
         public System.Collections.Generic.IList<string> PostSearchPaths { get; }
         public System.Collections.Generic.IList<string> PreSearchPaths { get; }
         public bool UseGAC { get; set; }
@@ -346,6 +349,8 @@ namespace dnlib.DotNet
         public bool Remove(dnlib.DotNet.AssemblyDef? asm) { }
         public bool Remove(dnlib.DotNet.ModuleDef? module) { }
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
+        public void SetApplication(dnlib.DotNet.ModuleDef appModule) { }
+        public void SetApplication(string appFilename) { }
     }
     public static class AssemblyResolverFactory
     {

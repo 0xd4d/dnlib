@@ -5,8 +5,9 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using System.Xml;
+using dnlib.DotNet.MD;
 using dnlib.IO;
+using dnlib.PE;
 using dnlib.Threading;
 
 namespace dnlib.DotNet {
@@ -40,6 +41,9 @@ namespace dnlib.DotNet {
 		bool useTargetFrameworkForFrameworkRedirect;
 		bool enableTypeDefCache = true;
 		bool useGac = true;
+		// Replaced (never changed) when the application is changed: it's read without the lock
+		volatile Application? application;
+		bool? is64BitProcess;
 #if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
 #endif
@@ -48,14 +52,114 @@ namespace dnlib.DotNet {
 			public readonly int Version;
 			public readonly string Path;
 			public readonly string Prefix;
-			public readonly string[] SubDirs;
+			// The directories in the order a 32-bit and a 64-bit process use them
+			readonly string[] subDirs32;
+			readonly string[] subDirs64;
 
 			public GacInfo(int version, string prefix, string path, string[] subDirs) {
 				Version = version;
 				Prefix = prefix;
 				Path = path;
-				SubDirs = subDirs;
+				subDirs32 = GetGacSubDirs(subDirs, is64Bit: false);
+				subDirs64 = GetGacSubDirs(subDirs, is64Bit: true);
 			}
+
+			public string[] GetSubDirs(bool is64Bit) => is64Bit ? subDirs64 : subDirs32;
+		}
+
+		// The settings of the application (see SetApplication()). The config file is read when it's first needed.
+		sealed class Application {
+			// Full paths
+			public readonly string? BaseDirectory;
+			public readonly string? ConfigurationFile;
+			// The CLR that runs the application (eg. v4.0.30319) or null if it's not known
+			public readonly string? RuntimeVersion;
+			readonly string? effectiveBaseDirectory;
+			volatile AppConfigFile? config;
+			volatile SearchPathList? searchPaths;
+
+			public Application(string? baseDirectory, string? configurationFile, string? runtimeVersion) {
+				BaseDirectory = baseDirectory;
+				ConfigurationFile = configurationFile;
+				RuntimeVersion = runtimeVersion;
+				effectiveBaseDirectory = baseDirectory;
+				if (effectiveBaseDirectory is null && configurationFile is not null) {
+					try {
+						effectiveBaseDirectory = Path.GetDirectoryName(configurationFile);
+					}
+					catch (ArgumentException) {
+					}
+				}
+			}
+
+			// Two threads can read the file at the same time, both get the same settings
+			public AppConfigFile Config => config ??= ConfigurationFile is null ? AppConfigFile.Empty :
+				AppConfigFile.Load(ConfigurationFile, RuntimeVersion ?? MDHeaderRuntimeVersion.MS_CLR_40);
+
+			// The application's directory, or the directory of its config file if only that is known
+			public string? GetBaseDirectory() => effectiveBaseDirectory;
+
+			// The application's directory and its private paths. It's created once: a config file can have
+			// thousands of private paths and every module's references are searched for in them.
+			public SearchPathList SearchPaths {
+				get {
+					if (searchPaths is { } list)
+						return list;
+					var paths = new List<string>();
+					var seen = new HashSet<string>(StringComparer.Ordinal);
+					if (effectiveBaseDirectory is string baseDir) {
+						paths.Add(baseDir);
+						seen.Add(baseDir);
+						AddPrivatePaths(paths, seen, baseDir, baseDir, Config);
+					}
+					return searchPaths = new SearchPathList(paths.ToArray(), seen);
+				}
+			}
+		}
+
+		sealed class SearchPathList {
+			public readonly string[] Paths;
+			readonly HashSet<string> set;
+
+			public SearchPathList(string[] paths, HashSet<string> set) {
+				Paths = paths;
+				this.set = set;
+			}
+
+			public bool Contains(string path) => set.Contains(path);
+		}
+
+		/// <summary>
+		/// Sorts the directories of a GAC like the CLR uses them: the directory of the process' architecture
+		/// (<c>GAC_64</c> or <c>GAC_32</c>), then <c>GAC_MSIL</c>. The directory of the other architecture (the CLR
+		/// never uses it) and all other directories are last, in their old order.
+		/// </summary>
+		internal static string[] GetGacSubDirs(string[] subDirs, bool is64Bit) {
+			var result = new List<string>(subDirs.Length);
+			foreach (var wanted in new[] { is64Bit ? "GAC_64" : "GAC_32", "GAC_MSIL" }) {
+				foreach (var subDir in subDirs) {
+					if (subDir == wanted)
+						result.Add(subDir);
+				}
+			}
+			foreach (var subDir in subDirs) {
+				if (!result.Contains(subDir))
+					result.Add(subDir);
+			}
+			return result.ToArray();
+		}
+
+		/// <summary>
+		/// <c>true</c> if a process that is started from this module is a 64-bit process on a 64-bit OS: its files
+		/// are compiled for a 64-bit CPU or for any CPU (and 32-bit isn't preferred)
+		/// </summary>
+		internal static bool IsStartedAs64BitProcess(ModuleDef module) {
+			var machine = module.Machine;
+			if (machine.Is64Bit())
+				return true;
+			if (!machine.IsI386())
+				return false;
+			return module.IsILOnly && !module.Is32BitRequired;
 		}
 
 		static AssemblyResolver() {
@@ -173,7 +277,12 @@ namespace dnlib.DotNet {
 		/// <remarks>A version number of the requested assembly that is 65535 (or that is missing in its
 		/// <see cref="Version"/>) has no value: like in the CLR, an assembly with any number there, and with
 		/// any numbers after it, matches exactly. Eg. a reference with version 1.2.65535.65535 matches
-		/// assemblies with version 1.2.0.0 and 1.2.3.4, and 65535.65535.65535.65535 matches every version.</remarks>
+		/// assemblies with version 1.2.0.0 and 1.2.3.4, and 65535.65535.65535.65535 matches every version.
+		/// <br/>
+		/// <br/>
+		/// A reference without a public key (token) is a reference to an assembly without a strong name. Like in the
+		/// CLR, its version isn't checked: every version of that assembly matches exactly, and the first one that's
+		/// found is used.</remarks>
 		public bool FindExactMatch {
 			get => findExactMatch;
 			set => findExactMatch = value;
@@ -235,6 +344,89 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's
+		/// directory), or <c>null</c> (default) if it's not known. See also <see cref="SetApplication(string)"/>.
+		/// <br/>
+		/// <br/>
+		/// If it's set, every assembly reference is searched for like the CLR does it in a process of that
+		/// application: in this directory (and in a directory with the assembly's name), then in the private paths of
+		/// <see cref="ConfigurationFile"/>. The directory of the module that has the reference is searched last (the
+		/// CLR only does that if the module was loaded from another directory, eg. a plugin), and that module's own
+		/// <c>.config</c> file isn't read.
+		/// <br/>
+		/// <br/>
+		/// If it's <c>null</c> and <see cref="ConfigurationFile"/> isn't, it's the directory of that file. If both
+		/// are <c>null</c>, only the directory of the module that has the reference is searched, and the private
+		/// paths of that module's <c>.config</c> file (eg. <c>lib.dll.config</c>).
+		/// <br/>
+		/// <br/>
+		/// Set it before any assembly is resolved: assemblies that are already resolved stay in the cache.
+		/// </summary>
+		public string? ApplicationBase {
+			get => application?.BaseDirectory;
+			set => SetApplicationCore(value, application?.ConfigurationFile, application?.RuntimeVersion);
+		}
+
+		/// <summary>
+		/// The configuration file of the .NET Framework application whose assemblies are resolved (eg.
+		/// <c>app.exe.config</c>), or <c>null</c> (default) if there's none. A file that doesn't exist or that can't
+		/// be read is ignored. See also <see cref="SetApplication(string)"/>.
+		/// <br/>
+		/// <br/>
+		/// These settings of <c>&lt;configuration&gt;&lt;runtime&gt;&lt;assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1"&gt;</c>
+		/// are used for every assembly reference, like .NET Framework 4.8 does it (elements that it ignores are
+		/// ignored, eg. one without the XML namespace, a version without four numbers, or a
+		/// <c>&lt;dependentAssembly&gt;</c> with a <c>processorArchitecture</c> that isn't the process' CPU, see
+		/// <see cref="Is64BitProcess"/>):
+		/// <br/>
+		/// - <c>&lt;probing privatePath&gt;</c>: more directories of the application (see <see cref="ApplicationBase"/>).
+		/// Only the first one with a path is used.
+		/// <br/>
+		/// - <c>&lt;bindingRedirect&gt;</c>: a reference to a strong named assembly gets the new version. It's done
+		/// before a framework redirect (<see cref="EnableFrameworkRedirect"/>) and also if <see cref="FindExactMatch"/>
+		/// is <c>true</c> (the new version must then match exactly).
+		/// <br/>
+		/// - <c>&lt;codeBase&gt;</c>: the file of an assembly. It's used after the GAC and before the application's
+		/// directories. The <c>href</c> must be a path or a <c>file:</c> URL of a local file (nothing is downloaded
+		/// and no file of another computer is opened). The file of an assembly without a strong name must be in the
+		/// application's directory or in a subdirectory of it. Like in the CLR, the application's directories aren't
+		/// searched if the file doesn't exist or isn't that assembly (but a file with another version can still be
+		/// found there if <see cref="FindExactMatch"/> is <c>false</c>).
+		/// <br/>
+		/// <br/>
+		/// An <c>&lt;assemblyBinding appliesTo="..."&gt;</c> is only used if it's the version of the CLR that runs the
+		/// application: the version in the application's file if <see cref="SetApplication(string)"/> was called (eg.
+		/// <c>v2.0.50727</c>), else <c>v4.0.30319</c>. Publisher policy assemblies and <c>machine.config</c> aren't
+		/// supported. A file that is bigger than 1 MiB isn't read. A relative path is made a full path when it's set,
+		/// and a path that isn't valid is <c>null</c>.
+		/// Set it before any assembly is resolved: assemblies that are already resolved stay in the cache.
+		/// </summary>
+		public string? ConfigurationFile {
+			get => application?.ConfigurationFile;
+			set => SetApplicationCore(application?.BaseDirectory, value, application?.RuntimeVersion);
+		}
+
+		/// <summary>
+		/// <c>true</c> if the application runs as a 64-bit process, <c>false</c> if it runs as a 32-bit process:
+		/// the GAC has directories for both (<c>GAC_64</c>, <c>GAC_32</c>) and the CLR only uses the one of the process
+		/// (and <c>GAC_MSIL</c>), eg. <c>mscorlib.dll</c> and <c>System.Data.dll</c> are in both of them. The directory
+		/// of the other architecture is searched last. <see cref="SetApplication(string)"/> sets it.
+		/// <br/>
+		/// <br/>
+		/// If it's <c>null</c> (default), the module that has the reference decides: it's 32-bit if the module is
+		/// compiled for a 32-bit CPU (or it's a module for any CPU that prefers or requires 32-bit), else it's
+		/// 64-bit (also if there's no module).
+		/// <br/>
+		/// <br/>
+		/// It also decides which <c>&lt;dependentAssembly&gt;</c> elements of <see cref="ConfigurationFile"/> with a
+		/// <c>processorArchitecture</c> (<c>amd64</c> or <c>x86</c>) are used.
+		/// </summary>
+		public bool? Is64BitProcess {
+			get => is64BitProcess;
+			set => is64BitProcess = value;
+		}
+
+		/// <summary>
 		/// Gets paths searched before trying the standard locations
 		/// </summary>
 		public IList<string> PreSearchPaths => preSearchPaths;
@@ -258,6 +450,88 @@ namespace dnlib.DotNet {
 		public AssemblyResolver(ModuleContext? defaultModuleContext) {
 			this.defaultModuleContext = defaultModuleContext;
 			enableFrameworkRedirect = true;
+		}
+
+		/// <summary>
+		/// Sets the .NET Framework application whose assemblies are resolved: <see cref="ApplicationBase"/> is the
+		/// file's directory, <see cref="ConfigurationFile"/> is the file's <c>.config</c> file (eg.
+		/// <c>app.exe.config</c>) and <see cref="Is64BitProcess"/> is read from the file (<c>null</c> if it can't be
+		/// read). An application for any CPU is a 64-bit process (the OS is assumed to be 64-bit) unless it
+		/// prefers 32-bit.
+		/// </summary>
+		/// <param name="appFilename">The application's <c>.exe</c> file</param>
+		public void SetApplication(string appFilename) {
+			if (appFilename is null)
+				throw new ArgumentNullException(nameof(appFilename));
+			bool? is64Bit = null;
+			string? runtimeVersion = null;
+			try {
+				if (File2.Exists(appFilename) && RegularFile.HasData(appFilename)) {
+					using (var module = ModuleDefMD.Load(appFilename, AssemblyResolverFactory.NoPdbOptions)) {
+						is64Bit = IsStartedAs64BitProcess(module);
+						runtimeVersion = module.RuntimeVersion;
+					}
+				}
+			}
+			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException) {
+			}
+			SetApplication(appFilename, is64Bit, runtimeVersion);
+		}
+
+		/// <summary>
+		/// Sets the .NET Framework application whose assemblies are resolved, see <see cref="SetApplication(string)"/>.
+		/// If the module has no file (<see cref="ModuleDef.Location"/>), only <see cref="Is64BitProcess"/> is set
+		/// (<see cref="ApplicationBase"/> and <see cref="ConfigurationFile"/> aren't changed).
+		/// </summary>
+		/// <param name="appModule">The module of the application's <c>.exe</c> file</param>
+		public void SetApplication(ModuleDef appModule) {
+			if (appModule is null)
+				throw new ArgumentNullException(nameof(appModule));
+			SetApplication(appModule.Location, appModule);
+		}
+
+		// The module of the file (it can be a module that was only loaded to read this)
+		internal void SetApplication(string? appFilename, ModuleDef appModule) =>
+			SetApplication(appFilename, IsStartedAs64BitProcess(appModule), appModule.RuntimeVersion);
+
+		// If there's no file name or it's not a valid path, the application's directory and config file aren't changed
+		void SetApplication(string? appFilename, bool? is64Bit, string? runtimeVersion) {
+			if (!String2.IsNullOrEmpty(appFilename)) {
+				try {
+					var fullPath = Path.GetFullPath(appFilename);
+					SetApplicationCore(Path.GetDirectoryName(fullPath), fullPath + ".config", runtimeVersion);
+				}
+				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				}
+			}
+			is64BitProcess = is64Bit;
+		}
+
+		// A relative path is relative to the current directory now, not when the path is first used
+		static string? GetFullPathOrNull(string? path) {
+			if (String2.IsNullOrEmpty(path))
+				return null;
+			try {
+				return Path.GetFullPath(path);
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				return null;
+			}
+		}
+
+		void SetApplicationCore(string? baseDirectory, string? configurationFile, string? runtimeVersion) {
+			baseDirectory = GetFullPathOrNull(baseDirectory);
+			configurationFile = GetFullPathOrNull(configurationFile);
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				application = baseDirectory is null && configurationFile is null ? null : new Application(baseDirectory, configurationFile, runtimeVersion);
+				// They can have the paths of the old application
+				moduleSearchPaths.Clear();
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
 		}
 
 		// sourceModule isn't a .NET module (Resolve() checked it)
@@ -284,6 +558,11 @@ namespace dnlib.DotNet {
 			if (assembly is null)
 				return null;
 
+			// The application's <bindingRedirect> is first, then the framework's
+			string? architecture = null;
+			if (application is { } app)
+				assembly = app.Config.ApplyBindingRedirect(assembly, IsGac64Bit(sourceModule), out architecture);
+
 			// Only a CLR 2.0/4.0 source module's references are redirected. FrameworkRedirect's methods with a
 			// FrameworkRedirectVersion (used if FrameworkRedirectVersion or UseTargetFrameworkForFrameworkRedirect is
 			// set) don't check if it's a .NET module, so it's checked here too (last, it's the slowest check).
@@ -294,7 +573,7 @@ namespace dnlib.DotNet {
 #if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
 #endif
-				var resolvedAssembly = Resolve2(assembly, sourceModule);
+				var resolvedAssembly = Resolve2(assembly, sourceModule, architecture);
 				if (resolvedAssembly is null) {
 					string asmName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
 					string asmNameTrimmed = asmName.Trim();
@@ -306,7 +585,7 @@ namespace dnlib.DotNet {
 							Culture = assembly.Culture,
 							Attributes = assembly.Attributes,
 						};
-						resolvedAssembly = Resolve2(assembly, sourceModule);
+						resolvedAssembly = Resolve2(assembly, sourceModule, architecture);
 					}
 				}
 
@@ -415,8 +694,8 @@ namespace dnlib.DotNet {
 #endif
 				if (asm.ManifestModule is { } module)
 					moduleSearchPaths.Remove(module);
-				if (findExactMatch)
-					return cachedAssemblies.Remove(asmKey);
+				// It can also be the assembly of references with other versions (a version number without a value, or a
+				// reference without a public key token)
 				string[] keys = [.. cachedAssemblies.Where(x => x.Value == asm).Select(x => x.Key)];
 				foreach (string key in keys)
 					cachedAssemblies.Remove(key);
@@ -476,7 +755,9 @@ namespace dnlib.DotNet {
 			return asmName.FullNameToken;
 		}
 
-		AssemblyDef? Resolve2(IAssembly assembly, ModuleDef? sourceModule) {
+		// architecture: the processorArchitecture of the config file's <dependentAssembly> that redirected the
+		// reference, or null
+		AssemblyDef? Resolve2(IAssembly assembly, ModuleDef? sourceModule, string? architecture) {
 			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly))
 				return resolvedAssembly;
 
@@ -487,15 +768,22 @@ namespace dnlib.DotNet {
 			// If a version number of the requested assembly has no value, more than one version matches
 			// exactly: it can then be an assembly that's already cached or one in another directory of the GAC
 			bool hasOneVersion = !Utils.HasVersionNumberWithoutValue(assembly.Version);
-			if (!hasOneVersion) {
+			// A reference without a public key (token) is a reference to any version
+			if (!hasOneVersion || PublicKeyBase.IsNullOrEmpty2(assembly.PublicKeyOrToken)) {
 				foreach (var kv in cachedAssemblies) {
 					if (kv.Value is { } asm && IsExactMatch(assembly, asm))
 						return asm;
 				}
 			}
-			resolvedAssembly = FindExactAssembly(assembly, PreFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext) ??
-					FindExactAssembly(assembly, FindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext) ??
-					FindExactAssembly(assembly, PostFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext);
+			// The reference was redirected by a <dependentAssembly> with a processorArchitecture: like the CLR, only
+			// an assembly for that CPU is the assembly, unless its file is the <codeBase> of a <dependentAssembly>
+			// without a processorArchitecture
+			if (architecture is not null && application is { } app &&
+				app.Config.GetCodeBases(assembly, true, IsGac64Bit(sourceModule), out var codeBaseArchitecture) is not null && codeBaseArchitecture is null)
+				architecture = null;
+			resolvedAssembly = FindExactAssembly(assembly, PreFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture) ??
+					FindExactAssembly(assembly, FindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture) ??
+					FindExactAssembly(assembly, PostFindAssemblies(assembly, sourceModule, hasOneVersion), moduleContext, architecture);
 			if (resolvedAssembly is not null)
 				return resolvedAssembly;
 
@@ -515,9 +803,11 @@ namespace dnlib.DotNet {
 		/// <param name="assembly">Assembly to find</param>
 		/// <param name="paths">Search paths or <c>null</c> if none</param>
 		/// <param name="moduleContext">Module context</param>
+		/// <param name="architecture">The CPU that the assembly must be compiled for (see
+		/// <see cref="HasProcessorArchitecture"/>) or <c>null</c> if it can be any</param>
 		/// <returns>An <see cref="AssemblyDef"/> instance or <c>null</c> if an exact match
 		/// couldn't be found.</returns>
-		AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleContext? moduleContext) {
+		AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleContext? moduleContext, string? architecture = null) {
 			if (paths is null)
 				return null;
 			foreach (var path in paths) {
@@ -528,7 +818,7 @@ namespace dnlib.DotNet {
 				try {
 					mod = ModuleDefMD.Load(path, moduleContext);
 					var asm = mod.Assembly;
-					if (asm is not null && IsExactMatch(assembly, asm)) {
+					if (asm is not null && IsExactMatch(assembly, asm) && (architecture is null || HasProcessorArchitecture(mod, architecture))) {
 						mod = null;
 						return asm;
 					}
@@ -543,9 +833,27 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
+		/// <summary>
+		/// <c>true</c> if the module is compiled for the CPU of a config file's <c>processorArchitecture</c>:
+		/// <c>msil</c> (any CPU), <c>amd64</c> or <c>x86</c>
+		/// </summary>
+		internal static bool HasProcessorArchitecture(ModuleDef module, string architecture) {
+			var machine = module.Machine;
+			bool isAnyCpu = machine.IsI386() && module.IsILOnly && (!module.Is32BitRequired || module.Is32BitPreferred);
+			switch (architecture) {
+			case AppConfigFile.Msil: return isAnyCpu;
+			case AppConfigFile.Amd64: return machine.IsAMD64();
+			case AppConfigFile.X86: return machine.IsI386() && !isAnyCpu;
+			default: return false;
+			}
+		}
+
 		// A requested version number that has no value (65535) matches any number, and so do the numbers
-		// after it, like in the CLR
+		// after it, like in the CLR. And the CLR doesn't check the version of a reference without a public key
+		// (token): any version of the assembly (it has no strong name) is the assembly.
 		internal static bool IsExactMatch(IAssembly requested, AssemblyDef assembly) {
+			if (PublicKeyBase.IsNullOrEmpty2(requested.PublicKeyOrToken))
+				return allExceptVersionComparer.Equals(requested, assembly);
 			if (!Utils.HasVersionNumberWithoutValue(requested.Version))
 				return AssemblyNameComparer.CompareAll.Equals(requested, assembly);
 			if (!allExceptVersionComparer.Equals(requested, assembly))
@@ -696,8 +1004,97 @@ namespace dnlib.DotNet {
 						yield return path;
 				}
 			}
+			var codeBaseFiles = GetCodeBaseFiles(assembly, sourceModule, matchExactly, out bool hasCodeBase);
+			if (codeBaseFiles is not null) {
+				foreach (var path in codeBaseFiles)
+					yield return path;
+			}
+			// Like the CLR, the application's directories aren't searched if the config file says where the file is
+			if (hasCodeBase && matchExactly)
+				yield break;
 			foreach (var path in FindAssembliesModuleSearchPaths(assembly, sourceModule, matchExactly))
 				yield return path;
+		}
+
+		// The files of the application config file's <codeBase> elements that exist. matchExactly: only the one that
+		// the CLR uses (hasCodeBase is true if there's one, also if its file doesn't exist), else the ones of all
+		// versions.
+		List<string>? GetCodeBaseFiles(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly, out bool hasCodeBase) {
+			hasCodeBase = false;
+			if (application is not { } app)
+				return null;
+			var hrefs = app.Config.GetCodeBases(assembly, matchExactly, IsGac64Bit(sourceModule), out _);
+			if (hrefs is null)
+				return null;
+			hasCodeBase = true;
+			bool isStrongNamed = !PublicKeyBase.IsNullOrEmpty2(assembly.PublicKeyOrToken);
+			var baseDirectory = app.GetBaseDirectory();
+			var files = new List<string>();
+			// A file is only tried once (a config file can have thousands of elements with the same file)
+			HashSet<string>? tried = null;
+			foreach (var href in hrefs) {
+				var path = GetCodeBasePath(href, baseDirectory, mustBeInBaseDirectory: !isStrongNamed);
+				if (path is null)
+					continue;
+				if (hrefs.Count > 1 && !(tried ??= new HashSet<string>(StringComparer.Ordinal)).Add(path))
+					continue;
+				if (File2.Exists(path))
+					files.Add(path);
+			}
+			return files;
+		}
+
+		/// <summary>
+		/// Gets the local file of a <c>&lt;codeBase href&gt;</c>: a path (a relative path is relative to the
+		/// application's directory) or a <c>file:</c> URL. It's <c>null</c> if it's another URL (nothing is
+		/// downloaded), a file of another computer or a device (a hostile config file could make Windows log in
+		/// to a server), or if it must be in the application's directory and isn't.
+		/// </summary>
+		internal static string? GetCodeBasePath(string href, string? baseDirectory, bool mustBeInBaseDirectory) {
+			try {
+				string path;
+				// A URL: "scheme://", and the CLR also reads "file:C:\\dir\\file.dll"
+				if (href.IndexOf("://", StringComparison.Ordinal) >= 0 || href.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) {
+					if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc || !String2.IsNullOrEmpty(uri.Host))
+						return null;
+					path = uri.LocalPath;
+				}
+				else
+					path = href.Replace('\\', Path.DirectorySeparatorChar);
+				if (IsNetworkOrDevicePath(href) || IsNetworkOrDevicePath(path))
+					return null;
+				if (!Path.IsPathRooted(path)) {
+					if (baseDirectory is null)
+						return null;
+					path = Path.Combine(baseDirectory, path);
+				}
+				path = Path.GetFullPath(path);
+				if (IsNetworkOrDevicePath(path))
+					return null;
+				if (mustBeInBaseDirectory && (baseDirectory is null || !IsInDirectory(path, baseDirectory)))
+					return null;
+				return path;
+			}
+			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is UriFormatException || ex is System.Security.SecurityException) {
+				return null;
+			}
+		}
+
+		// \\server\share, \\?\C:\, \\.\pipe\name (also with '/')
+		static bool IsNetworkOrDevicePath(string path) =>
+			path.Length >= 2 && (path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/');
+
+		// true if the file or directory is in the directory (or in a subdirectory of it). Both are full paths. The
+		// characters are compared (no culture: it ignores some characters), without case on Windows.
+		static bool IsInDirectory(string fullPath, string directory) {
+			if (directory.Length == 0)
+				return false;
+			// A root directory ("/", "C:\\") ends with a separator
+			char last = directory[directory.Length - 1];
+			if (last != Path.DirectorySeparatorChar && last != Path.AltDirectorySeparatorChar)
+				directory += Path.DirectorySeparatorChar;
+			bool isWindows = Path.DirectorySeparatorChar == '\\';
+			return fullPath.Length > directory.Length && fullPath.StartsWith(directory, isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 		}
 
 		IEnumerable<string> FindAssembliesGac(IAssembly assembly, ModuleDef? sourceModule, bool matchExactly) {
@@ -747,6 +1144,16 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		// true if the references of the module are resolved for a 64-bit process (its GAC directories, and the
+		// <dependentAssembly> elements of its CPU)
+		bool IsGac64Bit(ModuleDef? sourceModule) {
+			if (is64BitProcess is bool is64Bit)
+				return is64Bit;
+			if (sourceModule is null)
+				return true;
+			return IsStartedAs64BitProcess(sourceModule);
+		}
+
 		IEnumerable<string> FindAssembliesGacExactly(GacInfo gacInfo, IAssembly assembly, ModuleDef? sourceModule) {
 			var pkt = PublicKeyBase.ToPublicKeyToken(assembly.PublicKeyOrToken);
 			if (gacInfo is not null && pkt is not null) {
@@ -756,7 +1163,7 @@ namespace dnlib.DotNet {
 				if (cultureString.Equals("neutral", StringComparison.OrdinalIgnoreCase))
 					cultureString = string.Empty;
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				foreach (var subDir in gacInfo.SubDirs) {
+				foreach (var subDir in gacInfo.GetSubDirs(IsGac64Bit(sourceModule))) {
 					var baseDir = Path.Combine(gacInfo.Path, subDir);
 					try {
 						baseDir = Path.Combine(baseDir, asmSimpleName);
@@ -787,7 +1194,7 @@ namespace dnlib.DotNet {
 		IEnumerable<string> FindAssembliesGacAny(GacInfo gacInfo, IAssembly assembly, ModuleDef? sourceModule) {
 			if (gacInfo is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				foreach (var subDir in gacInfo.SubDirs) {
+				foreach (var subDir in gacInfo.GetSubDirs(IsGac64Bit(sourceModule))) {
 					var baseDir = Path.Combine(gacInfo.Path, subDir);
 					try {
 						baseDir = Path.Combine(baseDir, asmSimpleName);
@@ -849,7 +1256,7 @@ namespace dnlib.DotNet {
 			string asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
 			if (!IsFileName(asmSimpleName))
 				yield break;
-			var searchPaths = GetSearchPaths(sourceModule);
+			var searchPaths = GetAllSearchPaths(sourceModule);
 			var exts = assembly.IsContentTypeWindowsRuntime ? winMDAssemblyExtensions : assemblyExtensions;
 			// The CLR looks for an assembly with a culture (eg. a satellite assembly with resources) in a directory
 			// with the name of the culture
@@ -869,10 +1276,29 @@ namespace dnlib.DotNet {
 							// Invalid path chars
 							yield break;
 						}
-						if (File2.Exists(path2))
+						if (File2.Exists(path2)) {
 							yield return path2;
+							// Like the CLR, the first file that's found is the assembly's file or the assembly isn't
+							// found: the next directories aren't searched
+							if (matchExactly)
+								yield break;
+						}
 					}
 				}
+			}
+		}
+
+		// The application's paths (the same array for all modules), then the module's paths
+		IEnumerable<string> GetAllSearchPaths(ModuleDef? module) {
+			var modulePaths = GetSearchPaths(module);
+			var appPaths = application?.SearchPaths;
+			if (appPaths is not null) {
+				foreach (var path in appPaths.Paths)
+					yield return path;
+			}
+			foreach (var path in modulePaths) {
+				if (appPaths is null || !appPaths.Contains(path))
+					yield return path;
 			}
 		}
 
@@ -901,7 +1327,9 @@ namespace dnlib.DotNet {
 		protected virtual IEnumerable<string> GetModuleSearchPaths(ModuleDef? module) => GetModulePrivateSearchPaths(module);
 
 		/// <summary>
-		/// Gets all private assembly search paths as found in the module's <c>.config</c> file.
+		/// Gets all private assembly search paths as found in the module's <c>.config</c> file. If there's an
+		/// application (<see cref="ApplicationBase"/>, <see cref="ConfigurationFile"/>), it's only the module's
+		/// directory: the application's directories are always searched first.
 		/// </summary>
 		/// <param name="module">The module or <c>null</c> if unknown</param>
 		/// <returns>A list of search paths</returns>
@@ -915,6 +1343,8 @@ namespace dnlib.DotNet {
 			if (module is null)
 				return Array2.Empty<string>();  // Should never happen
 
+			// If there's an application, its config file is used and not the module's
+			bool hasApplication = application is not null;
 			string? baseDir = null;
 			try {
 				var imageName = module.Location;
@@ -922,6 +1352,8 @@ namespace dnlib.DotNet {
 					var directoryInfo = Directory.GetParent(imageName);
 					if (directoryInfo is not null) {
 						baseDir = directoryInfo.FullName;
+						if (hasApplication)
+							return new List<string> { baseDir };
 						var configName = imageName + ".config";
 						if (File2.Exists(configName))
 							return GetPrivatePaths(baseDir, configName);
@@ -941,39 +1373,36 @@ namespace dnlib.DotNet {
 			try {
 				var dirName = Path.GetDirectoryName(Path.GetFullPath(configFileName))!;
 				searchPaths.Add(dirName);
-
-				// An empty file has no paths, and a FIFO (its size is 0) would block the open
-				if (!RegularFile.HasData(configFileName))
-					return searchPaths;
-				using (var xmlStream = new FileStream(configFileName, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-					var doc = new XmlDocument();
-					doc.Load(XmlReader.Create(xmlStream));
-					foreach (var tmp in doc.GetElementsByTagName("probing")) {
-						var probingElem = tmp as XmlElement;
-						if (probingElem is null)
-							continue;
-						var privatePath = probingElem.GetAttribute("privatePath");
-						if (String2.IsNullOrEmpty(privatePath))
-							continue;
-						foreach (var tmp2 in privatePath.Split(';')) {
-							var path = tmp2.Trim();
-							if (path == "")
-								continue;
-							var newPath = Path.GetFullPath(Path.Combine(dirName, path.Replace('\\', Path.DirectorySeparatorChar)));
-							if (Directory.Exists(newPath) && newPath.StartsWith(baseDir + Path.DirectorySeparatorChar))
-								searchPaths.Add(newPath);
-						}
-					}
-				}
+				// A module's config file has no <assemblyBinding appliesTo> that is used
+				var config = AppConfigFile.Load(configFileName, MDHeaderRuntimeVersion.MS_CLR_40);
+				AddPrivatePaths(searchPaths, new HashSet<string>(StringComparer.Ordinal) { dirName }, dirName, baseDir, config);
 			}
 			catch (ArgumentException) {
 			}
 			catch (IOException) {
 			}
-			catch (XmlException) {
-			}
 
 			return searchPaths;
+		}
+
+		// Adds the private paths that exist and that are in the application's directory (baseDir), every directory once
+		static void AddPrivatePaths(List<string> searchPaths, HashSet<string> seen, string dirName, string baseDir, AppConfigFile config) {
+			foreach (var path in config.PrivatePaths) {
+				try {
+					// A path (relative to the application's directory) or a file: URL, like a <codeBase href>
+					var newPath = GetCodeBasePath(path, dirName, mustBeInBaseDirectory: false);
+					if (newPath is not null && IsInDirectory(newPath, baseDir) && !seen.Contains(newPath) && Directory.Exists(newPath)) {
+						seen.Add(newPath);
+						searchPaths.Add(newPath);
+					}
+				}
+				catch (ArgumentException) {
+				}
+				catch (IOException) {
+				}
+				catch (NotSupportedException) {
+				}
+			}
 		}
 	}
 }

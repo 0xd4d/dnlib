@@ -42,6 +42,24 @@ namespace dnlib.Tests.Resolving {
 
 		static AssemblyRefUser CreateReference(string name, string version) => new AssemblyRefUser(name, new Version(version));
 
+		// The CLR only checks the version of a reference with a public key (token): the tests of versions use
+		// assemblies with this key (it's not a real key, the resolver only compares public key tokens)
+		static readonly PublicKey TestKey = new PublicKey(Enumerable.Range(0, 160).Select(i => (byte)i).ToArray());
+
+		static AssemblyRefUser CreateReferenceWithToken(string name, string version) => new AssemblyRefUser(name, new Version(version), TestKey.Token);
+
+		// Creates the directory 'directoryName' with an assembly 'name' that has the version and the public key
+		string WriteLibraryWithPublicKey(string directoryName, string name, string version) {
+			var module = new ModuleDefUser(name + ".dll") { Kind = ModuleKind.Dll };
+			var assembly = new AssemblyDefUser(name, new Version(version), TestKey);
+			assembly.Modules.Add(module);
+			var libraryDirectory = directory.GetPath(directoryName);
+			Directory.CreateDirectory(libraryDirectory);
+			var file = Path.Combine(libraryDirectory, name + ".dll");
+			module.Write(file);
+			return file;
+		}
+
 		// The resolver keeps the files open
 		static void DisposeAll(AssemblyResolver resolver) {
 			foreach (var assembly in resolver.GetCachedAssemblies().Distinct().ToList()) {
@@ -255,7 +273,7 @@ namespace dnlib.Tests.Resolving {
 <configuration>
   <runtime>
     <assemblyBinding xmlns=""urn:schemas-microsoft-com:asm.v1"">
-      <probing privatePath=""missing; lib ;..\outside"" />
+      <probing privatePath=""missing;lib;..\outside"" />
     </assemblyBinding>
   </runtime>
 </configuration>");
@@ -298,10 +316,10 @@ namespace dnlib.Tests.Resolving {
 		// By default, another version of the assembly is good enough
 		[Fact]
 		public void AnotherVersionIsUsedUnlessAnExactMatchIsRequired() {
-			var file = WriteLibrary("libs", LibraryName, "2.0.0.0");
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "2.0.0.0");
 			var resolver = CreateResolver(Path.GetDirectoryName(file)!);
 			try {
-				var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), sourceModule: null);
+				var assembly = resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.0.0.0"), sourceModule: null);
 				Assert.NotNull(assembly);
 				Assert.Equal(new Version(2, 0, 0, 0), assembly.Version);
 			}
@@ -312,8 +330,8 @@ namespace dnlib.Tests.Resolving {
 			var exactResolver = CreateResolver(Path.GetDirectoryName(file)!);
 			exactResolver.FindExactMatch = true;
 			try {
-				Assert.Null(exactResolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), sourceModule: null));
-				Assert.NotNull(exactResolver.Resolve(CreateReference(LibraryName, "2.0.0.0"), sourceModule: null));
+				Assert.Null(exactResolver.Resolve(CreateReferenceWithToken(LibraryName, "1.0.0.0"), sourceModule: null));
+				Assert.NotNull(exactResolver.Resolve(CreateReferenceWithToken(LibraryName, "2.0.0.0"), sourceModule: null));
 			}
 			finally {
 				DisposeAll(exactResolver);
@@ -340,11 +358,11 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("1.2.3.5", false)]
 		[InlineData("0.0.0.0", false)]
 		public void VersionNumberWithoutValueMatchesAnyNumberExactly(string requestedVersion, bool expectedFound) {
-			var file = WriteLibrary("libs", LibraryName, "1.2.3.4");
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "1.2.3.4");
 			var resolver = CreateResolver(Path.GetDirectoryName(file)!);
 			resolver.FindExactMatch = true;
 			try {
-				var assembly = resolver.Resolve(CreateReference(LibraryName, requestedVersion), sourceModule: null);
+				var assembly = resolver.Resolve(CreateReferenceWithToken(LibraryName, requestedVersion), sourceModule: null);
 				Assert.Equal(expectedFound ? "1.2.3.4" : null, assembly?.Version.ToString());
 			}
 			finally {
@@ -356,12 +374,12 @@ namespace dnlib.Tests.Resolving {
 		public void VersionNumberWithoutValueMatchesACachedAssemblyExactly() {
 			var resolver = CreateResolver();
 			resolver.FindExactMatch = true;
-			var assembly = new AssemblyDefUser(LibraryName, new Version(1, 2, 3, 4));
+			var assembly = new AssemblyDefUser(LibraryName, new Version(1, 2, 3, 4), TestKey);
 			resolver.AddToCache(assembly);
 
-			Assert.Same(assembly, resolver.Resolve(CreateReference(LibraryName, "1.2.65535.65535"), sourceModule: null));
-			Assert.Null(resolver.Resolve(CreateReference(LibraryName, "1.3.65535.65535"), sourceModule: null));
-			Assert.Null(resolver.Resolve(CreateReference("Other", "1.2.65535.65535"), sourceModule: null));
+			Assert.Same(assembly, resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.2.65535.65535"), sourceModule: null));
+			Assert.Null(resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.3.65535.65535"), sourceModule: null));
+			Assert.Null(resolver.Resolve(CreateReferenceWithToken("Other", "1.2.65535.65535"), sourceModule: null));
 		}
 
 		// Fixed in this commit: a name without a version (null) was version 0.0.0.0, which no assembly matched
@@ -381,11 +399,11 @@ namespace dnlib.Tests.Resolving {
 
 		[Fact]
 		public void TheVersionThatMatchesIsPreferred() {
-			var oldFile = WriteLibrary("old", LibraryName, "1.0.0.0");
-			var newFile = WriteLibrary("new", LibraryName, "2.0.0.0");
+			var oldFile = WriteLibraryWithPublicKey("old", LibraryName, "1.0.0.0");
+			var newFile = WriteLibraryWithPublicKey("new", LibraryName, "2.0.0.0");
 			var resolver = CreateResolver(Path.GetDirectoryName(oldFile)!, Path.GetDirectoryName(newFile)!);
 			try {
-				var assembly = resolver.Resolve(CreateReference(LibraryName, "2.0.0.0"), sourceModule: null);
+				var assembly = resolver.Resolve(CreateReferenceWithToken(LibraryName, "2.0.0.0"), sourceModule: null);
 
 				Assert.NotNull(assembly);
 				Assert.Equal(newFile, assembly.ManifestModule!.Location);
@@ -393,6 +411,57 @@ namespace dnlib.Tests.Resolving {
 			finally {
 				DisposeAll(resolver);
 			}
+		}
+
+		// The CLR doesn't check the version of a reference without a public key (token): the assembly has no strong
+		// name, and every version of it is the assembly. Changed in this commit: only the version of the reference
+		// was an exact match.
+		[Theory, InlineData(false), InlineData(true)]
+		public void ReferenceWithoutAPublicKeyTokenIsAReferenceToAnyVersion(bool findExactMatch) {
+			var oldFile = WriteLibrary("old", LibraryName, "1.0.0.0");
+			var newFile = WriteLibrary("new", LibraryName, "2.0.0.0");
+			var resolver = CreateResolver(Path.GetDirectoryName(oldFile)!, Path.GetDirectoryName(newFile)!);
+			resolver.FindExactMatch = findExactMatch;
+			try {
+				// The first file that's found, like the CLR
+				var assembly = resolver.Resolve(CreateReference(LibraryName, "2.0.0.0"), sourceModule: null);
+				Assert.NotNull(assembly);
+				Assert.Equal(oldFile, assembly.ManifestModule!.Location);
+				// And it's the assembly of every other version
+				Assert.Same(assembly, resolver.Resolve(CreateReference(LibraryName, "3.0.0.0"), sourceModule: null));
+				Assert.Null(resolver.Resolve(CreateReference(LibraryName + "2", "1.0.0.0"), sourceModule: null));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		[Fact]
+		public void ReferenceWithoutAPublicKeyTokenIsNotAReferenceToAnAssemblyWithAPublicKey() {
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "1.0.0.0");
+			var resolver = CreateResolver(Path.GetDirectoryName(file)!);
+			resolver.FindExactMatch = true;
+			try {
+				Assert.Null(resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), sourceModule: null));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
+		[Fact]
+		public void CachedAssemblyIsFoundThroughAReferenceWithoutAPublicKeyTokenAndAnotherVersion() {
+			var resolver = CreateResolver();
+			resolver.FindExactMatch = true;
+			var assembly = new AssemblyDefUser(LibraryName, new Version(1, 2, 3, 4));
+			assembly.Modules.Add(new ModuleDefUser("Cached.dll"));
+			resolver.AddToCache(assembly);
+			var otherVersion = CreateReference(LibraryName, "9.0.0.0");
+
+			Assert.Same(assembly, resolver.Resolve(otherVersion, sourceModule: null));
+			// Fixed in this commit: with FindExactMatch, Remove() only removed the assembly's own name
+			Assert.True(resolver.Remove(assembly));
+			Assert.Null(resolver.Resolve(otherVersion, sourceModule: null));
 		}
 
 		[Fact]

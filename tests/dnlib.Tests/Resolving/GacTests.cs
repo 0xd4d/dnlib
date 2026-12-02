@@ -98,5 +98,47 @@ namespace dnlib.Tests.Resolving {
 				Assert.Null(resolver.Resolve(assemblyName, sourceModule: null));
 			}
 		}
+
+		// The GAC of .NET Framework has directories for 32-bit and 64-bit assemblies (GAC_32, GAC_64), mscorlib.dll
+		// is in both. The CLR uses the one of the process.
+		[Theory]
+		[InlineData(true, "GAC_64")]
+		[InlineData(false, "GAC_32")]
+		public void AssemblyOfTheProcessArchitectureIsFoundInTheGac(bool is64BitProcess, string expectedDirectory) {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && Environment.Is64BitOperatingSystem, "Only 64-bit Windows has both directories");
+			const string mscorlib = "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
+
+			// The application's process architecture
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, sourceModule: null));
+
+			// It's not known: the module with the reference decides (a module for any CPU is used by a 64-bit process)
+			var module = new ModuleDefUser("x.dll") { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 };
+			if (!is64BitProcess)
+				module.Is32BitRequired = true;
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver(), mscorlib, module));
+			// The application's architecture is used if it's known
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, new ModuleDefUser("y.dll") { Is32BitRequired = is64BitProcess }));
+		}
+
+		[Fact]
+		public void AssemblyIsFoundInTheGacOfA64BitProcessIfThereIsNoModule() {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && Environment.Is64BitOperatingSystem, "Only 64-bit Windows has both directories");
+
+			Assert.Contains("\\GAC_64\\", ResolveFile(new AssemblyResolver(), "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", sourceModule: null));
+		}
+
+		static string? ResolveFile(AssemblyResolver resolver, string assemblyFullName, ModuleDef? sourceModule) {
+			resolver.DefaultModuleContext = new ModuleContext(resolver);
+			resolver.EnableFrameworkRedirect = false;
+			try {
+				return resolver.Resolve(new AssemblyNameInfo(assemblyFullName), sourceModule)?.ManifestModule!.Location;
+			}
+			finally {
+				// The resolver keeps the files open
+				foreach (var module in resolver.GetCachedAssemblies().Distinct().SelectMany(a => a.Modules).ToList())
+					module.Dispose();
+				resolver.Clear();
+			}
+		}
 	}
 }
