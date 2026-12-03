@@ -47,11 +47,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public ITypeDefOrRef Constraint {
-			get => constraint;
-			set => constraint = InvalidTypeDefOrRef.IfNull(value);
+			get => constraint ?? InvalidTypeDefOrRef.Instance;
+			set => constraint = value;
 		}
-		/// <summary>Constraint. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected ITypeDefOrRef constraint = InvalidTypeDefOrRef.Instance;
+		/// <summary>The constraint or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
+		protected ITypeDefOrRef? constraint;
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -113,7 +113,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="constraint">The constraint</param>
-		public GenericParamConstraintUser(ITypeDefOrRef? constraint) => this.constraint = InvalidTypeDefOrRef.IfNull(constraint);
+		public GenericParamConstraintUser(ITypeDefOrRef? constraint) => this.constraint = constraint;
 	}
 
 	/// <summary>
@@ -165,7 +165,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadGenericParamConstraintRow(origRid, out var row);
 			Debug2.Assert(b);
-			constraint = InvalidTypeDefOrRef.IfNull(readerModule.ResolveTypeDefOrRef(row.Constraint, gpContext));
+			constraint = readerModule.ResolveTypeDefOrRef(row.Constraint, gpContext);
 			owner = readerModule.GetOwner(this);
 		}
 

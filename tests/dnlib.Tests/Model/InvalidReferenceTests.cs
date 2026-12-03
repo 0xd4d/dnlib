@@ -302,6 +302,59 @@ public class C {
 			Assert.Contains("MethodDefOrRef is invalid", exception.Message);
 		}
 
+		// Other libraries have their own subclasses that write the protected fields (eg. a debugger that reads
+		// the metadata of a process). A field that's null is still an invalid object when it's read.
+		sealed class OwnInterfaceImpl : InterfaceImpl {
+			public OwnInterfaceImpl() => @interface = null;
+		}
+		sealed class OwnGenericParamConstraint : GenericParamConstraint {
+			public OwnGenericParamConstraint() => constraint = null;
+		}
+		sealed class OwnMethodSpec : MethodSpec {
+			public OwnMethodSpec() => method = null;
+		}
+		sealed class OwnMemberRef : MemberRef {
+			public OwnMemberRef() {
+				@class = null;
+				signature = null;
+			}
+		}
+		sealed class OwnExportedType : ExportedType {
+			public OwnExportedType() {
+				implementation = null;
+				implementation_isInitialized = true;
+			}
+		}
+		sealed class OwnTypeSpec : TypeSpec {
+			public OwnTypeSpec() {
+				typeSig = null;
+				typeSigAndExtraData_isInitialized = true;
+			}
+		}
+		sealed class OwnMethodBaseSig : MethodBaseSig {
+			public OwnMethodBaseSig() {
+				retType = null;
+				parameters = new System.Collections.Generic.List<TypeSig>();
+			}
+		}
+
+		[Fact]
+		public void SubclassThatWritesNullToAFieldStillHasAnInvalidObject() {
+			Assert.True(new OwnInterfaceImpl().Interface.IsInvalid());
+			Assert.True(new OwnGenericParamConstraint().Constraint.IsInvalid());
+			var methodSpec = new OwnMethodSpec();
+			Assert.True(methodSpec.Method.IsInvalid());
+			Assert.Equal("<<<NULL>>>", methodSpec.FullName);
+			Assert.True(((IMethod)methodSpec).MethodSig!.IsInvalid);
+			var memberRef = new OwnMemberRef();
+			Assert.True(memberRef.Class.IsInvalid());
+			Assert.Null(memberRef.DeclaringType);
+			Assert.True(memberRef.Signature.IsInvalid);
+			Assert.True(new OwnExportedType().Implementation.IsInvalid());
+			Assert.True(new OwnTypeSpec().TypeSig.IsInvalid);
+			Assert.True(new OwnMethodBaseSig().RetType.IsInvalid);
+		}
+
 		// These can be null in a valid module, so their OrThrow property throws a NullValueException
 		[Fact]
 		public void OptionalValuesThrowANullValueException() {

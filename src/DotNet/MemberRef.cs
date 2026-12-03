@@ -49,11 +49,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public IMemberRefParent Class {
-			get => @class;
-			set => @class = value ?? InvalidTypeDefOrRef.Instance;
+			get => @class ?? InvalidTypeDefOrRef.Instance;
+			set => @class = value;
 		}
-		/// <summary>Class. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected IMemberRefParent @class = InvalidTypeDefOrRef.Instance;
+		/// <summary>The class or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
+		protected IMemberRefParent? @class;
 
 		/// <summary>
 		/// From column MemberRef.Name
@@ -525,7 +525,7 @@ namespace dnlib.DotNet {
 		public MemberRefUser(ModuleDef? module, UTF8String? name, FieldSig? sig, IMemberRefParent? @class) {
 			this.module = module;
 			this.name = UTF8String.EmptyIfNull(name);
-			this.@class = @class ?? InvalidTypeDefOrRef.Instance;
+			this.@class = @class;
 			signature = sig;
 		}
 
@@ -549,7 +549,7 @@ namespace dnlib.DotNet {
 		public MemberRefUser(ModuleDef? module, UTF8String? name, MethodSig? sig, IMemberRefParent? @class) {
 			this.module = module;
 			this.name = UTF8String.EmptyIfNull(name);
-			this.@class = @class ?? InvalidTypeDefOrRef.Instance;
+			this.@class = @class;
 			signature = sig;
 		}
 	}
@@ -611,7 +611,7 @@ namespace dnlib.DotNet {
 			bool b = readerModule.TablesStream.TryReadMemberRefRow(origRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
-			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext) ?? InvalidTypeDefOrRef.Instance;
+			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext);
 			// null if it can't be read or if it's not a method or field signature: it's then an invalid method signature
 			signature = GetValidSignature(readerModule.ReadSignature(row.Signature, GetSignatureGenericParamContext(gpContext, @class)));
 		}

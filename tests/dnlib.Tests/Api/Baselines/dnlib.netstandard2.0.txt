@@ -844,7 +844,7 @@ namespace dnlib.DotNet
         protected int attributes;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
-        protected dnlib.DotNet.IImplementation implementation;
+        protected dnlib.DotNet.IImplementation? implementation;
         protected volatile bool implementation_isInitialized;
         protected dnlib.DotNet.ModuleDef? module;
         protected uint rid;
@@ -1535,7 +1535,7 @@ namespace dnlib.DotNet
     }
     public abstract class GenericParamConstraint : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IMDTokenProvider
     {
-        protected dnlib.DotNet.ITypeDefOrRef constraint;
+        protected dnlib.DotNet.ITypeDefOrRef? constraint;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.GenericParam? owner;
@@ -2045,7 +2045,7 @@ namespace dnlib.DotNet
     {
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
-        protected dnlib.DotNet.ITypeDefOrRef @interface;
+        protected dnlib.DotNet.ITypeDefOrRef? @interface;
         protected uint rid;
         protected InterfaceImpl() { }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
@@ -2233,7 +2233,7 @@ namespace dnlib.DotNet
     }
     public abstract class MemberRef : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.ICustomAttributeType, dnlib.DotNet.IField, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMemberRef, dnlib.DotNet.IMethod, dnlib.DotNet.IMethodDefOrRef, dnlib.DotNet.IOwnerModule, dnlib.DotNet.ITokenOperand
     {
-        protected dnlib.DotNet.IMemberRefParent @class;
+        protected dnlib.DotNet.IMemberRefParent? @class;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.ModuleDef? module;
@@ -2338,7 +2338,7 @@ namespace dnlib.DotNet
         protected uint genParamCount;
         protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig> parameters;
         protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? paramsAfterSentinel;
-        protected dnlib.DotNet.TypeSig retType;
+        protected dnlib.DotNet.TypeSig? retType;
         protected MethodBaseSig() { }
         public dnlib.DotNet.CallingConvention CallingConvention { get; set; }
         public uint GenParamCount { get; set; }
@@ -2612,7 +2612,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.GenericInstMethodSig? instantiation;
-        protected dnlib.DotNet.IMethodDefOrRef method;
+        protected dnlib.DotNet.IMethodDefOrRef? method;
         protected uint rid;
         protected MethodSpec() { }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
@@ -4247,7 +4247,7 @@ namespace dnlib.DotNet
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected byte[]? extraData;
         protected uint rid;
-        protected dnlib.DotNet.TypeSig typeSig;
+        protected dnlib.DotNet.TypeSig? typeSig;
         protected volatile bool typeSigAndExtraData_isInitialized;
         protected TypeSpec() { }
         public string AssemblyQualifiedName { get; }

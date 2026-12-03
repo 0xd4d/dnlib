@@ -163,13 +163,13 @@ namespace dnlib.DotNet {
 			get {
 				if (!typeSigAndExtraData_isInitialized)
 					InitializeTypeSigAndExtraData();
-				return typeSig;
+				return typeSig ?? InvalidTypeSig.Instance;
 			}
 			set {
 #if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 #endif
-					typeSig = InvalidTypeSig.IfNull(value);
+					typeSig = value;
 					if (!typeSigAndExtraData_isInitialized)
 						GetTypeSigAndExtraData_NoLock(out extraData);
 					typeSigAndExtraData_isInitialized = true;
@@ -195,8 +195,8 @@ namespace dnlib.DotNet {
 				extraData = value;
 			}
 		}
-		/// <summary>Type sig. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected TypeSig typeSig = InvalidTypeSig.Instance;
+		/// <summary>The type sig or <c>null</c> if there's none: the property then returns the invalid type. A subclass can write <c>null</c>.</summary>
+		protected TypeSig? typeSig;
 		/// <summary/>
 		protected byte[]? extraData;
 		/// <summary/>
@@ -208,7 +208,7 @@ namespace dnlib.DotNet {
 #endif
 				if (typeSigAndExtraData_isInitialized)
 					return;
-				typeSig = InvalidTypeSig.IfNull(GetTypeSigAndExtraData_NoLock(out extraData));
+				typeSig = GetTypeSigAndExtraData_NoLock(out extraData);
 				typeSigAndExtraData_isInitialized = true;
 #if THREAD_SAFE
 			}
@@ -284,7 +284,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="typeSig">A type sig</param>
 		public TypeSpecUser(TypeSig? typeSig) {
-			this.typeSig = InvalidTypeSig.IfNull(typeSig);
+			this.typeSig = typeSig;
 			extraData = null;
 			typeSigAndExtraData_isInitialized = true;
 		}

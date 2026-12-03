@@ -38,11 +38,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public ITypeDefOrRef Interface {
-			get => @interface;
-			set => @interface = InvalidTypeDefOrRef.IfNull(value);
+			get => @interface ?? InvalidTypeDefOrRef.Instance;
+			set => @interface = value;
 		}
-		/// <summary>Interface. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected ITypeDefOrRef @interface = InvalidTypeDefOrRef.Instance;
+		/// <summary>The interface or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
+		protected ITypeDefOrRef? @interface;
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -104,7 +104,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="interface">The interface the type implements</param>
-		public InterfaceImplUser(ITypeDefOrRef? @interface) => this.@interface = InvalidTypeDefOrRef.IfNull(@interface);
+		public InterfaceImplUser(ITypeDefOrRef? @interface) => this.@interface = @interface;
 	}
 
 	/// <summary>
@@ -156,7 +156,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadInterfaceImplRow(origRid, out var row);
 			Debug2.Assert(b);
-			@interface = InvalidTypeDefOrRef.IfNull(readerModule.ResolveTypeDefOrRef(row.Interface, gpContext));
+			@interface = readerModule.ResolveTypeDefOrRef(row.Interface, gpContext);
 		}
 	}
 }

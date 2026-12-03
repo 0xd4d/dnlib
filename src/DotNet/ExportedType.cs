@@ -209,13 +209,13 @@ namespace dnlib.DotNet {
 			get {
 				if (!implementation_isInitialized)
 					InitializeImplementation();
-				return implementation;
+				return implementation ?? InvalidImplementation.Instance;
 			}
 			set {
 #if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 #endif
-					implementation = InvalidImplementation.IfNull(value);
+					implementation = value;
 					implementation_isInitialized = true;
 #if THREAD_SAFE
 				}
@@ -223,8 +223,8 @@ namespace dnlib.DotNet {
 #endif
 			}
 		}
-		/// <summary>Implementation. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected IImplementation implementation = InvalidImplementation.Instance;
+		/// <summary>The implementation or <c>null</c> if there's none: the property then returns the invalid implementation. A subclass can write <c>null</c>.</summary>
+		protected IImplementation? implementation;
 		/// <summary/>
 		protected volatile bool implementation_isInitialized;
 
@@ -234,7 +234,7 @@ namespace dnlib.DotNet {
 #endif
 				if (implementation_isInitialized)
 					return;
-				implementation = InvalidImplementation.IfNull(GetImplementation_NoLock());
+				implementation = GetImplementation_NoLock();
 				implementation_isInitialized = true;
 #if THREAD_SAFE
 			}
@@ -667,7 +667,7 @@ namespace dnlib.DotNet {
 			this.typeName = UTF8String.EmptyIfNull(typeName);
 			this.typeNamespace = UTF8String.EmptyIfNull(typeNamespace);
 			attributes = (int)flags;
-			this.implementation = InvalidImplementation.IfNull(implementation);
+			this.implementation = implementation;
 			implementation_isInitialized = true;
 		}
 	}

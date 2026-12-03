@@ -38,11 +38,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public IMethodDefOrRef Method {
-			get => method;
-			set => method = InvalidMethodDefOrRef.IfNull(value);
+			get => method ?? InvalidMethodDefOrRef.Instance;
+			set => method = value;
 		}
-		/// <summary>Method. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
-		protected IMethodDefOrRef method = InvalidMethodDefOrRef.Instance;
+		/// <summary>The method or <c>null</c> if there's none: the property then returns the invalid method reference. A subclass can write <c>null</c>.</summary>
+		protected IMethodDefOrRef? method;
 
 		/// <summary>
 		/// From column MethodSpec.Instantiation. Obsolete, use <see cref="GenericInstMethodSig"/>.
@@ -102,33 +102,33 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		MethodSig? IMethod.MethodSig {
-			get => method?.MethodSig;
+			get => Method.MethodSig;
 			set {
-				var m = method;
+				var m = Method;
 				if (m is not null)
 					m.MethodSig = value;
 			}
 		}
 
 		// null if the method is a field reference
-		MethodSig IMethod.MethodSigOrThrow => OrThrowHelper.NotNullOptional(method.MethodSig, nameof(IMethod.MethodSig));
+		MethodSig IMethod.MethodSigOrThrow => OrThrowHelper.NotNullOptional(Method.MethodSig, nameof(IMethod.MethodSig));
 
 		/// <inheritdoc/>
 		[AllowNull]
 		public UTF8String Name {
 			get {
-				var m = method;
+				var m = Method;
 				return m is null ? UTF8String.Empty : m.Name;
 			}
 			set {
-				var m = method;
+				var m = Method;
 				if (m is not null)
 					m.Name = value;
 			}
 		}
 
 		/// <inheritdoc/>
-		public ITypeDefOrRef? DeclaringType => method?.DeclaringType;
+		public ITypeDefOrRef? DeclaringType => Method.DeclaringType;
 
 		/// <summary>
 		/// Same as <see cref="DeclaringType"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>
@@ -155,7 +155,7 @@ namespace dnlib.DotNet {
 		int IGenericParameterProvider.NumberOfGenericParameters => GenericInstMethodSig.GenericArguments.Count;
 
 		/// <inheritdoc/>
-		public ModuleDef? Module => method?.Module;
+		public ModuleDef? Module => Method.Module;
 
 		/// <summary>
 		/// Same as <see cref="Module"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>
@@ -168,7 +168,7 @@ namespace dnlib.DotNet {
 		public string FullName {
 			get {
 				var methodGenArgs = GenericInstMethodSig.GenericArguments;
-				var m = method;
+				var m = Method;
 				if (m is MethodDef methodDef)
 					return FullNameFactory.MethodFullName(methodDef.DeclaringType?.FullName, methodDef.Name, methodDef.MethodSig, null, methodGenArgs, null, null);
 
@@ -232,7 +232,7 @@ namespace dnlib.DotNet {
 		/// <param name="method">The generic method</param>
 		/// <param name="sig">The instantiated method sig</param>
 		public MethodSpecUser(IMethodDefOrRef? method, GenericInstMethodSig? sig) {
-			this.method = InvalidMethodDefOrRef.IfNull(method);
+			this.method = method;
 			instantiation = sig;
 		}
 	}
@@ -292,7 +292,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadMethodSpecRow(origRid, out var row);
 			Debug2.Assert(b);
-			method = InvalidMethodDefOrRef.IfNull(readerModule.ResolveMethodDefOrRef(row.Method, gpContext));
+			method = readerModule.ResolveMethodDefOrRef(row.Method, gpContext);
 			// null if it can't be read or if it's not a generic method instantiation: it's then an invalid signature
 			instantiation = readerModule.ReadSignature(row.Instantiation, gpContext) as GenericInstMethodSig;
 		}
