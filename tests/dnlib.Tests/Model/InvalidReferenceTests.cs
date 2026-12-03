@@ -411,6 +411,47 @@ public class C {
 			Assert.True(variable.Type.IsInvalid);
 		}
 
+		// The hash of an assembly reference or of a file whose #Blob offset is invalid is an empty array too
+		[Fact]
+		public void HashWithAnInvalidBlobOffsetIsAnEmptyArray() {
+			var created = new CreatedModule();
+			var other = new AssemblyRefUser("Other", new System.Version(1, 0, 0, 0)) { Hash = new byte[] { 1, 2, 3 } };
+			created.AddField("Field", new ClassSig(new TypeRefUser(created.Module, "Ns", "Type", other)));
+			var file = new FileDefUser("Linked.bin", FileAttributes.ContainsNoMetadata, new byte[] { 4, 5, 6 });
+			created.Module.Resources.Add(new LinkedResource("Linked", file, ManifestResourceAttributes.Public));
+			var image = created.Write();
+			var patcher = new MetadataPatcher(image);
+			uint otherRid = patcher.FindRow(Table.AssemblyRef, "Name", "Other");
+			using (var valid = ModuleDefMD.Load(image)) {
+				Assert.Equal(new byte[] { 1, 2, 3 }, valid.ResolveAssemblyRef(otherRid)!.Hash);
+				Assert.Equal(new byte[] { 4, 5, 6 }, valid.ResolveFile(1)!.HashValue);
+			}
+			// The biggest offset the column can have: it's after the end of the #Blob heap
+			patcher.SetCell(Table.AssemblyRef, otherRid, "HashValue", patcher.GetMaxCellValue(Table.AssemblyRef, "HashValue"));
+			patcher.SetCell(Table.File, 1, "HashValue", patcher.GetMaxCellValue(Table.File, "HashValue"));
+
+			byte[] written;
+			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
+				// The blob can't be read
+				Assert.Null(readModule.ReadBlob(new MDToken(Table.File, 1).Raw));
+				var assemblyRef = readModule.ResolveAssemblyRef(otherRid)!;
+				Assert.NotNull(assemblyRef.Hash);
+				Assert.Empty(assemblyRef.Hash);
+				var readFile = readModule.ResolveFile(1)!;
+				Assert.NotNull(readFile.HashValue);
+				Assert.Empty(readFile.HashValue);
+				var linked = Assert.IsAssignableFrom<LinkedResource>(readModule.Resources.Single(a => a.Name == "Linked"));
+				Assert.Empty(linked.Hash);
+				// It's written as no hash
+				var stream = new System.IO.MemoryStream();
+				readModule.Write(stream);
+				written = stream.ToArray();
+			}
+			var writtenPatcher = new MetadataPatcher(written);
+			Assert.Equal(0U, writtenPatcher.GetCell(Table.AssemblyRef, writtenPatcher.FindRow(Table.AssemblyRef, "Name", "Other"), "HashValue"));
+			Assert.Equal(0U, writtenPatcher.GetCell(Table.File, 1, "HashValue"));
+		}
+
 		// These can be null in a valid module, so their OrThrow property throws a NullValueException
 		[Fact]
 		public void OptionalValuesThrowANullValueException() {

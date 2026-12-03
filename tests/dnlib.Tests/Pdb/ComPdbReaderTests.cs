@@ -240,5 +240,34 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(77, constant.Value);
 			}
 		}
+
+		// The name of a constant is never null: a constant that's created without a name has an empty name, and
+		// the native writer gets an empty string (it used to get null)
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader)]
+		public void ConstantWithoutANameIsWrittenWithAnEmptyName(PdbReaderOptions options) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			int constantsBefore;
+			using (var module = Load(Windows, PdbReaderOptions.None)) {
+				var scope = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).First(a => a.Constants.Count != 0);
+				constantsBefore = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).Sum(a => a.Constants.Count);
+				var constant = new PdbConstant(null, module.CorLibTypes.Int32, 12345);
+				Assert.Equal("", constant.Name);
+				scope.Constants.Add(constant);
+				written = Write(module);
+			}
+
+			using (var module = Load(written, options)) {
+				var constants = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).SelectMany(a => a.Constants).ToArray();
+				Assert.Equal(constantsBefore + 1, constants.Length);
+				var constant = Assert.Single(constants, a => a.Name == "");
+				Assert.Equal(12345, constant.Value);
+				// The other constants are still read
+				Assert.Equal(constantsBefore, constants.Count(a => a.Name != ""));
+			}
+		}
 	}
 }
