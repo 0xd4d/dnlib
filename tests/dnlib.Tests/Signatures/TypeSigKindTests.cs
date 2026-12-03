@@ -16,10 +16,14 @@ namespace dnlib.Tests.Signatures {
 		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
 
 		static readonly string[] kindProperties = {
-			"IsTypeDefOrRef", "IsCorLibType", "IsClassSig", "IsValueTypeSig", "IsGenericParameter", "IsGenericTypeParameter", "IsGenericMethodParameter",
-			"IsSentinel", "IsFunctionPointer", "IsGenericInstanceType", "IsPointer", "IsByRef", "IsSingleOrMultiDimensionalArray", "IsArray", "IsSZArray",
-			"IsModifier", "IsRequiredModifier", "IsOptionalModifier", "IsPinned", "IsValueArray", "IsModuleSig",
-			"IsVarZapSig", "IsNativeValueTypeZapSig", "IsCanonZapSig", "IsInvalid",
+			nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsCorLibType), nameof(TypeSig.IsClassSig),
+			nameof(TypeSig.IsValueTypeSig), nameof(TypeSig.IsGenericParameter), nameof(TypeSig.IsGenericTypeParameter),
+			nameof(TypeSig.IsGenericMethodParameter), nameof(TypeSig.IsSentinel), nameof(TypeSig.IsFunctionPointer),
+			nameof(TypeSig.IsGenericInstanceType), nameof(TypeSig.IsPointer), nameof(TypeSig.IsByRef),
+			nameof(TypeSig.IsSingleOrMultiDimensionalArray), nameof(TypeSig.IsArray), nameof(TypeSig.IsSZArray),
+			nameof(TypeSig.IsModifier), nameof(TypeSig.IsRequiredModifier), nameof(TypeSig.IsOptionalModifier),
+			nameof(TypeSig.IsPinned), nameof(TypeSig.IsValueArray), nameof(TypeSig.IsModuleSig), nameof(TypeSig.IsVarZapSig),
+			nameof(TypeSig.IsNativeValueTypeZapSig), nameof(TypeSig.IsCanonZapSig), nameof(TypeSig.IsInvalid),
 		};
 
 		static TypeSig Create(string kind) {
@@ -53,42 +57,42 @@ namespace dnlib.Tests.Signatures {
 		}
 
 		[Theory]
-		[InlineData("core library type", "IsTypeDefOrRef IsCorLibType")]
-		[InlineData("class", "IsTypeDefOrRef IsClassSig")]
-		[InlineData("value type", "IsTypeDefOrRef IsValueTypeSig")]
-		[InlineData("type parameter", "IsGenericParameter IsGenericTypeParameter")]
-		[InlineData("method parameter", "IsGenericParameter IsGenericMethodParameter")]
-		[InlineData("sentinel", "IsSentinel")]
-		[InlineData("function pointer", "IsFunctionPointer")]
-		[InlineData("generic instance", "IsGenericInstanceType")]
-		[InlineData("pointer", "IsPointer")]
-		[InlineData("reference", "IsByRef")]
-		[InlineData("array with bounds", "IsSingleOrMultiDimensionalArray IsArray")]
-		[InlineData("array", "IsSingleOrMultiDimensionalArray IsSZArray")]
-		[InlineData("required modifier", "IsModifier IsRequiredModifier")]
-		[InlineData("optional modifier", "IsModifier IsOptionalModifier")]
-		[InlineData("pinned", "IsPinned")]
-		[InlineData("value array", "IsValueArray")]
-		[InlineData("module", "IsModuleSig")]
+		[InlineData("core library type", nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsCorLibType))]
+		[InlineData("class", nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsClassSig))]
+		[InlineData("value type", nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsValueTypeSig))]
+		[InlineData("type parameter", nameof(TypeSig.IsGenericParameter), nameof(TypeSig.IsGenericTypeParameter))]
+		[InlineData("method parameter", nameof(TypeSig.IsGenericParameter), nameof(TypeSig.IsGenericMethodParameter))]
+		[InlineData("sentinel", nameof(TypeSig.IsSentinel))]
+		[InlineData("function pointer", nameof(TypeSig.IsFunctionPointer))]
+		[InlineData("generic instance", nameof(TypeSig.IsGenericInstanceType))]
+		[InlineData("pointer", nameof(TypeSig.IsPointer))]
+		[InlineData("reference", nameof(TypeSig.IsByRef))]
+		[InlineData("array with bounds", nameof(TypeSig.IsSingleOrMultiDimensionalArray), nameof(TypeSig.IsArray))]
+		[InlineData("array", nameof(TypeSig.IsSingleOrMultiDimensionalArray), nameof(TypeSig.IsSZArray))]
+		[InlineData("required modifier", nameof(TypeSig.IsModifier), nameof(TypeSig.IsRequiredModifier))]
+		[InlineData("optional modifier", nameof(TypeSig.IsModifier), nameof(TypeSig.IsOptionalModifier))]
+		[InlineData("pinned", nameof(TypeSig.IsPinned))]
+		[InlineData("value array", nameof(TypeSig.IsValueArray))]
+		[InlineData("module", nameof(TypeSig.IsModuleSig))]
 		// Fixed in this commit: the three kinds that the runtime uses in its own signatures and also reads in
 		// a method signature of a file had no TypeSig class
 		// The row isn't known here (the module wasn't read from a file): not known whether it's owned by a type or a method
-		[InlineData("generic parameter row", "IsGenericParameter IsVarZapSig")]
-		[InlineData("native view", "IsNativeValueTypeZapSig")]
-		[InlineData("canonical type", "IsCanonZapSig")]
-		[InlineData("invalid", "IsInvalid")]
-		public void OnlyThePropertiesOfTheKindAreTrue(string kind, string expectedProperties) {
+		[InlineData("generic parameter row", nameof(TypeSig.IsGenericParameter), nameof(TypeSig.IsVarZapSig))]
+		[InlineData("native view", nameof(TypeSig.IsNativeValueTypeZapSig))]
+		[InlineData("canonical type", nameof(TypeSig.IsCanonZapSig))]
+		[InlineData("invalid", nameof(TypeSig.IsInvalid))]
+		public void OnlyThePropertiesOfTheKindAreTrue(string kind, params string[] expectedProperties) {
 			var signature = Create(kind);
 
 			var trueProperties = kindProperties.Where(name => (bool)typeof(TypeSig).GetProperty(name)!.GetValue(signature, null)!).ToArray();
 
-			Assert.Equal(expectedProperties.Split(' ').OrderBy(a => a).ToArray(), trueProperties.OrderBy(a => a).ToArray());
+			Assert.Equal(expectedProperties.OrderBy(a => a).ToArray(), trueProperties.OrderBy(a => a).ToArray());
 		}
 
 		// The list above has every property of TypeSig that says what kind of signature it is
 		[Fact]
 		public void EveryKindPropertyIsChecked() {
-			var otherProperties = new[] { "IsValueType", "IsPrimitive" };
+			var otherProperties = new[] { nameof(TypeSig.IsValueType), nameof(TypeSig.IsPrimitive) };
 			var properties = typeof(TypeSig).GetProperties().Where(a => a.PropertyType == typeof(bool) && a.Name.StartsWith("Is", StringComparison.Ordinal)).Select(a => a.Name);
 
 			Assert.Equal(kindProperties.OrderBy(a => a).ToArray(), properties.Except(otherProperties).OrderBy(a => a).ToArray());

@@ -26,8 +26,8 @@ namespace dnlib.Tests.Writer {
 			get {
 				var data = new TheoryData<Machine, string>();
 				foreach (var machine in new[] { Machine.I386, Machine.AMD64, Machine.IA64, Machine.ARMNT, Machine.ARM64, Machine.AMD64_Native_Linux, Machine.I386_Native_Apple, Machine.ARMNT_Native_FreeBSD, Machine.ARM64_Native_Linux }) {
-					data.Add(machine, "Export");
-					data.Add(machine, "EntryPoint");
+					data.Add(machine, nameof(StubType.Export));
+					data.Add(machine, nameof(StubType.EntryPoint));
 				}
 				return data;
 			}

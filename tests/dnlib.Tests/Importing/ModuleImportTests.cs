@@ -47,7 +47,7 @@ public class Plain {
 			Assert.Equal(typeof(Uri).Assembly.GetName().Name, type.DefinitionAssembly!.Name);
 			Assert.Equal("System.Collections.Generic.List`1<System.Int32>", Assert.IsAssignableFrom<TypeSpec>(module.Import(typeof(List<int>))).FullName);
 
-			var field = module.Import(typeof(Uri).GetField("SchemeDelimiter"))!;
+			var field = module.Import(typeof(Uri).GetField(nameof(Uri.SchemeDelimiter)))!;
 			Assert.True(field.IsFieldRef);
 			Assert.Equal("System.String System.Uri::SchemeDelimiter", field.FullName);
 			Assert.Same(module, field.Module);
@@ -56,7 +56,7 @@ public class Plain {
 			Assert.Equal("System.String System.Uri::get_Host()", method.FullName);
 			var constructor = module.Import(typeof(Uri).GetConstructor(new[] { typeof(string) }))!;
 			Assert.Equal("System.Void System.Uri::.ctor(System.String)", constructor.FullName);
-			var genericMethod = typeof(Array).GetMethods().Single(a => a.Name == "Empty").MakeGenericMethod(typeof(int));
+			var genericMethod = typeof(Array).GetMethods().Single(a => a.Name == nameof(Array.Empty)).MakeGenericMethod(typeof(int));
 			Assert.Equal("System.Int32", Assert.IsAssignableFrom<MethodSpec>(module.Import(genericMethod)).GenericInstMethodSig.GenericArguments.Single().FullName);
 
 			Assert.Null(module.Import((Type?)null));

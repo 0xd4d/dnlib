@@ -258,7 +258,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void MethodSpecWhoseDeclaringTypeUsesTheCallersGenericParameterHasTheHashCodeOfTheReflectionMethod() {
 			var callerArguments = typeof(Caller).GetMethod(nameof(Caller.Call))!.GetGenericArguments();
-			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod("Method")!
+			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<int>.Method))!
 				.MakeGenericMethod(callerArguments[1], callerArguments[0]);
 			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module)) {
 				var methodSpec = Assert.IsAssignableFrom<MethodSpec>(new Importer(module).Import(reflectionMethod));
@@ -605,7 +605,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void NullIsOnlyEqualToNullInEveryEqualsMethod() {
 			var samples = CreateSamples();
-			var equalsMethods = typeof(SigComparer).GetMethods().Where(a => a.Name == "Equals" && a.GetParameters().Length == 2 && a.ReturnType == typeof(bool)).ToList();
+			var equalsMethods = typeof(SigComparer).GetMethods().Where(a => a.Name == nameof(SigComparer.Equals) && a.GetParameters().Length == 2 && a.ReturnType == typeof(bool)).ToList();
 			Assert.True(equalsMethods.Count >= 70, $"Only {equalsMethods.Count} Equals() methods were found");
 
 			foreach (var equals in equalsMethods) {

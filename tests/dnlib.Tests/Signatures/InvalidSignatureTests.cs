@@ -197,8 +197,8 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void InvalidSignatureIsNotEqualToAReflectionMember() {
 			var comparer = new SigComparer(SigComparerOptions.DontCompareReturnType);
-			var staticMethod = typeof(System.GC).GetMethod("Collect", System.Type.EmptyTypes);
-			var field = typeof(string).GetField("Empty");
+			var staticMethod = typeof(System.GC).GetMethod(nameof(System.GC.Collect), System.Type.EmptyTypes);
+			var field = typeof(string).GetField(nameof(string.Empty));
 			var invalidMethodSig = new MethodDefUser("Method").MethodSig;
 			var invalidFieldSig = new FieldDefUser("Field").FieldSig;
 

@@ -166,12 +166,12 @@ namespace dnlib.TestUtils.Dumping {
 				return true;
 			switch (name) {
 			// Not compared: tokens. The writer can give everything a new token.
-			case "MDToken":
-			case "Rid":
+			case nameof(IMDTokenProvider.MDToken):
+			case nameof(IMDTokenProvider.Rid):
 			// Calculated from other properties, or the same for all instances of a class
-			case "HasCustomDebugInfos":
-			case "HasCustomDebugInformationTag":
-			case "HasImports":
+			case nameof(IHasCustomDebugInformation.HasCustomDebugInfos):
+			case nameof(IHasCustomDebugInformation.HasCustomDebugInformationTag):
+			case nameof(PdbImportScope.HasImports):
 				return true;
 			default:
 				return false;

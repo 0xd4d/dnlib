@@ -210,7 +210,7 @@ public class Second { }
 		static string Describe(ICustomAttributeProvider owner) {
 			try {
 				return string.Join(", ", owner.GetCustomAttributes(false).OfType<System.Security.Permissions.SecurityAttribute>().Select(attribute => {
-					var properties = attribute.GetType().GetProperties().Where(a => a.Name != "Action" && a.Name != "TypeId").OrderBy(a => a.Name, StringComparer.Ordinal)
+					var properties = attribute.GetType().GetProperties().Where(a => a.Name != nameof(System.Security.Permissions.SecurityAttribute.Action) && a.Name != nameof(Attribute.TypeId)).OrderBy(a => a.Name, StringComparer.Ordinal)
 						.Select(a => (a.Name, value: a.GetValue(attribute, null)))
 						.Where(a => a.value is not null && !a.value.Equals(false) && Convert.ToInt64(a.value is Enum or int ? a.value : 1) != 0)
 						.Select(a => a.Name + "=" + ToText(a.value));
