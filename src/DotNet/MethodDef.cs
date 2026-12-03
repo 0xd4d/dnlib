@@ -487,7 +487,7 @@ namespace dnlib.DotNet {
 
 		MethodSig InitializeInvalidMethodSig() {
 			Interlocked.CompareExchange(ref signature, MethodSig.CreateInvalid(), null);
-			return signature!;
+			return signature;
 		}
 
 #pragma warning disable RS0030 // Implements the OrThrow interface member

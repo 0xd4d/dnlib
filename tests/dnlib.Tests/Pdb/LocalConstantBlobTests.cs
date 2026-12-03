@@ -86,7 +86,7 @@ public static class Code {
 
 			using (var module = RoundTrip.LoadWithPdb(image, pdb)) {
 				var scope = module.Find("Code", isReflectionName: true)!.FindMethod(methodName)!.Body!.PdbMethod!.Scope!;
-				check(module, scope.Constants.ToDictionary(a => a.Name!));
+				check(module, scope.Constants.ToDictionary(a => a.Name));
 			}
 		}
 
@@ -248,7 +248,7 @@ public static class Code {
 					var writtenConstants = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Generic")!.Body!.PdbMethod!.Scope!.Constants;
 					Assert.Equal(new[] { "Struct: TStruct", "Class: TClass" }, writtenConstants.Select(a => $"{a.Name}: {a.Type!.FullName}"));
 				}
-				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb!))) {
+				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
 					var reader = provider.GetMetadataReader();
 					// The first byte of the blobs: VALUETYPE and CLASS
 					Assert.Equal(new byte[] { ValueType, Class }, reader.LocalConstants.Select(a => reader.GetBlobBytes(reader.GetLocalConstant(a).Signature)[0]));

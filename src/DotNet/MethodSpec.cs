@@ -148,7 +148,7 @@ namespace dnlib.DotNet {
 
 		GenericInstMethodSig InitializeInvalidGenericInstMethodSig() {
 			Interlocked.CompareExchange(ref instantiation, GenericInstMethodSig.CreateInvalid(), null);
-			return instantiation!;
+			return instantiation;
 		}
 
 		/// <inheritdoc/>

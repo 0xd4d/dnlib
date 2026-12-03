@@ -133,7 +133,7 @@ namespace dnlib.Tests.Comparing {
 		// A null type is the global type, so it equals the global type of a module
 		[Fact]
 		public void ANullTypeIsTheGlobalType() {
-			var globalType = new ModuleDefUser("Other.dll").GlobalType!;
+			var globalType = new ModuleDefUser("Other.dll").GlobalType;
 			var comparer = new SigComparer();
 
 			Assert.True(comparer.Equals(globalType, (Type?)null));

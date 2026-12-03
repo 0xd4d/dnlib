@@ -285,7 +285,7 @@ namespace dnlib.Tests.Resolving {
 			var app = WriteFrameworkDependentApp("8.0.0", "LatestMajor");
 			var r = Create(app, EnvOptions(new Dictionary<string, string>(), System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier));
 			Assert.NotNull(r.DotNetRoot);
-			Assert.True(Directory.Exists(Path.Combine(r.DotNetRoot!, "shared", NetCoreApp)));
+			Assert.True(Directory.Exists(Path.Combine(r.DotNetRoot, "shared", NetCoreApp)));
 			Assert.NotEmpty(r.Frameworks);
 			Assert.NotNull(r.Resolve(new AssemblyRefUser("System.Runtime"), null));
 		}

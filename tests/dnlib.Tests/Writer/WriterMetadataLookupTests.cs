@@ -352,7 +352,7 @@ namespace dnlib.Tests.Writer {
 						foreach (var local in scope.Variables)
 							locals.Add(metadata.GetRid(local), local.Name!);
 						foreach (var constant in scope.Constants)
-							constants.Add(metadata.GetRid(constant), constant.Name!);
+							constants.Add(metadata.GetRid(constant), constant.Name);
 						if (scope.ImportScope is not null)
 							importScopeRids.Add(metadata.GetRid(scope.ImportScope));
 					}

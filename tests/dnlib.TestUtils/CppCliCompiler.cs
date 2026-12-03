@@ -78,7 +78,7 @@ namespace dnlib.TestUtils {
 					return reason;
 				if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.OSArchitecture != Architecture.X64)
 					return "The ARM64 C++/CLI compiler that's used is the one that runs on x64 Windows";
-				var tools = Path.Combine(Path.GetDirectoryName(vcvarsFile.Value!)!, "..", "..", "Tools", "MSVC");
+				var tools = Path.Combine(Path.GetDirectoryName(vcvarsFile.Value)!, "..", "..", "Tools", "MSVC");
 				if (!Directory.Exists(tools) || Directory.GetFiles(tools, "cl.exe", SearchOption.AllDirectories).All(a => !a.EndsWith(Path.Combine("Hostx64", "arm64", "cl.exe"), StringComparison.OrdinalIgnoreCase)))
 					return "Visual Studio's component Microsoft.VisualStudio.Component.VC.Tools.ARM64 wasn't found";
 				if (arm64LibraryDirectory.Value is null)

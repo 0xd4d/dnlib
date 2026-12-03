@@ -332,7 +332,7 @@ namespace dnlib.DotNet {
 
 		PropertySig InitializeInvalidPropertySig() {
 			Interlocked.CompareExchange(ref type, PropertySig.CreateInvalid(), null);
-			return type!;
+			return type;
 		}
 
 		/// <summary>

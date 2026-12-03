@@ -150,7 +150,7 @@ namespace dnlib.Tests.Reading {
 				if (isOneObject)
 					Assert.Contains(interfaceImpl, module.ResolveTypeDef(row.Class)!.Interfaces);
 				Assert.True(CodedToken.TypeDefOrRef.Decode(row.Interface, out MDToken interfaceToken));
-				Assert.Equal(interfaceToken, interfaceImpl.Interface!.MDToken);
+				Assert.Equal(interfaceToken, interfaceImpl.Interface.MDToken);
 			}
 			for (uint rid = 1; rid <= tables.GenericParamConstraintTable.Rows; rid++) {
 				Assert.True(tables.TryReadGenericParamConstraintRow(rid, out var row));
@@ -196,7 +196,7 @@ namespace dnlib.Tests.Reading {
 		public void ReadBlobReturnsTheSignatureOfARow() {
 			var type = module.Find("Features.Code", isReflectionName: true)!;
 			var field = module.GetTypes().SelectMany(a => a.Fields).First();
-			var method = type.Methods.First(a => a.MethodSig!.Params.Count == 0 && a.IsStatic);
+			var method = type.Methods.First(a => a.MethodSig.Params.Count == 0 && a.IsStatic);
 
 			// A field signature starts with 6, a static method without generic parameters with 0
 			Assert.Equal(6, module.ReadBlob(field.MDToken.Raw)![0]);

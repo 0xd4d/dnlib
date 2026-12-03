@@ -420,7 +420,7 @@ namespace dnlib.Tests.Resolving {
 			foreach (var r in new[] { AssemblyResolverFactory.Create(app, options), AssemblyResolverFactory.CreateForApp(app, options) }) {
 				var ctx = r.DefaultModuleContext;
 				Assert.NotNull(ctx);
-				Assert.Same(r, ctx!.AssemblyResolver);
+				Assert.Same(r, ctx.AssemblyResolver);
 				Assert.NotNull(ctx.Resolver);
 				var asm = r.Resolve(new AssemblyRefUser("System.Runtime"), null);
 				Assert.Same(ctx, asm?.ManifestModule?.Context);
@@ -491,7 +491,7 @@ namespace dnlib.Tests.Resolving {
 				foreach (var r in new[] { new DotNetAssemblyResolver(app, Options()), new DotNetAssemblyResolver(module, Options()) }) {
 					var ctx = r.DefaultModuleContext;
 					Assert.NotNull(ctx);
-					Assert.Same(r, ctx!.AssemblyResolver);
+					Assert.Same(r, ctx.AssemblyResolver);
 					Assert.NotNull(ctx.Resolver);
 					Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Runtime"), null)?.ManifestModule?.Context);
 					Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Text.Json"), module)?.ManifestModule?.Context);

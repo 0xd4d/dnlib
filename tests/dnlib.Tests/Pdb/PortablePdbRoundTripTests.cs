@@ -59,7 +59,7 @@ namespace dnlib.Tests.Pdb {
 				var rootScope = body.PdbMethod!.Scope!;
 				Assert.Same(body.Instructions[0], rootScope.Start);
 				Assert.NotNull(rootScope.ImportScope);
-				var constants = rootScope.Constants.ToDictionary(a => a.Name!, a => a.Value);
+				var constants = rootScope.Constants.ToDictionary(a => a.Name, a => a.Value);
 				Assert.Equal(3, constants["Factor"]);
 				Assert.Equal("label", constants["Label"]);
 				Assert.Equal(0.5, constants["Half"]);

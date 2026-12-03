@@ -97,7 +97,7 @@ namespace dnlib.Tests.Resolving {
 				var writtenGet = written.Find("Holder", isReflectionName: true)!.FindMethod("Get")!;
 				var reference = writtenGet.Body!.Instructions.Select(a => a.Operand).OfType<MemberRef>().Single(a => a.Name != ".ctor");
 				// The MemberRef names a type of its own module
-				var member = ((TypeDef)reference.Class!).Resolve(reference);
+				var member = ((TypeDef)reference.Class).Resolve(reference);
 				int numberInDnlib;
 				if (member is FieldDef field)
 					numberInDnlib = field.DeclaringType!.Fields.IndexOf(field) + 1;
@@ -174,7 +174,7 @@ namespace dnlib.Tests.Resolving {
 
 		// The instructions for 'new Holder().Method()', a call that doesn't use the virtual method table
 		Instruction[] CallInstanceMethodByName() {
-			var constructor = AddConstructor(type, CorLib.Object.TypeDefOrRef!);
+			var constructor = AddConstructor(type, CorLib.Object.TypeDefOrRef);
 			return new[] {
 				OpCodes.Newobj.ToInstruction(constructor),
 				OpCodes.Call.ToInstruction(new MemberRefUser(module, "Method", MethodSig.CreateInstance(CorLib.Int32), type)),
@@ -203,7 +203,7 @@ namespace dnlib.Tests.Resolving {
 		TypeDefUser AddBaseTypeWithTheVirtualMethod() {
 			var baseType = new TypeDefUser("", "Base", CorLib.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
 			module.Types.Add(baseType);
-			AddConstructor(baseType, CorLib.Object.TypeDefOrRef!);
+			AddConstructor(baseType, CorLib.Object.TypeDefOrRef);
 			AddMethod(baseType, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot);
 			type.BaseType = baseType;
 			return baseType;

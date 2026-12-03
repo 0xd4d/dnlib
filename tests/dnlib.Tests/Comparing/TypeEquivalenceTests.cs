@@ -179,7 +179,7 @@ namespace Interop {{
 			var withOtherValues = Find(CompileAnother(), "Color");
 			withOtherValues.Fields.Remove(withOtherValues.FindField("Green")!);
 			var withOtherType = Find(CompileAnother(), "Color");
-			withOtherType.FindField("value__")!.FieldSig!.Type = withOtherType.Module!.CorLibTypes.Int64;
+			withOtherType.FindField("value__")!.FieldSig.Type = withOtherType.Module!.CorLibTypes.Int64;
 
 			Assert.True(AreEqual(color, withOtherValues));
 			Assert.False(AreEqual(color, withOtherType));
@@ -343,7 +343,7 @@ namespace Interop {{
 			var type = new TypeDefUser(@namespace, name, types.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout };
 			module.Types.Add(type);
 			var attributeType = types.GetTypeRef("System.Runtime.InteropServices", "TypeIdentifierAttribute");
-			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, arguments.Select(a => a.Type!).ToArray()), attributeType);
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, arguments.Select(a => a.Type).ToArray()), attributeType);
 			var attribute = new CustomAttribute(ctor);
 			foreach (var argument in arguments)
 				attribute.ConstructorArguments.Add(argument);
@@ -478,8 +478,8 @@ namespace Interop {{
 			resolver.AddToCache(second);
 			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
 			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
-			TypeRef Reference(ModuleDef module) => new TypeRefUser(app, "Interop", "Point", module.Assembly!.ToAssemblyRef());
-			ExportedType Exported(ModuleDef module) => new ExportedTypeUser(app, 0, "Interop", "Point", TypeAttributes.Public, module.Assembly!.ToAssemblyRef());
+			TypeRef Reference(ModuleDef module) => new TypeRefUser(app, "Interop", "Point", module.Assembly.ToAssemblyRef());
+			ExportedType Exported(ModuleDef module) => new ExportedTypeUser(app, 0, "Interop", "Point", TypeAttributes.Public, module.Assembly.ToAssemblyRef());
 
 			Assert.True(new SigComparer().Equals(Reference(first), Reference(second)));
 			Assert.True(new SigComparer().Equals(Exported(first), Exported(second)));
@@ -521,10 +521,10 @@ namespace Interop {
 			var app = new ModuleDefUser("App.dll") { Context = new ModuleContext(resolver) };
 			new AssemblyDefUser("App", new Version(1, 0, 0, 0)).Modules.Add(app);
 			TypeRef Reference(ModuleDef module, string name) =>
-				new TypeRefUser(app, "", name, new TypeRefUser(app, "Interop", "Outer", module.Assembly!.ToAssemblyRef()));
+				new TypeRefUser(app, "", name, new TypeRefUser(app, "Interop", "Outer", module.Assembly.ToAssemblyRef()));
 			ExportedType Exported(ModuleDef module, string name) =>
 				new ExportedTypeUser(app, 0, "", name, TypeAttributes.NestedPublic,
-					new ExportedTypeUser(app, 0, "Interop", "Outer", TypeAttributes.Public, module.Assembly!.ToAssemblyRef()));
+					new ExportedTypeUser(app, 0, "Interop", "Outer", TypeAttributes.Public, module.Assembly.ToAssemblyRef()));
 
 			Assert.True(new SigComparer().Equals(Reference(modules[0], "Inner"), Reference(modules[1], "Inner")));
 			Assert.True(new SigComparer().Equals(Exported(modules[0], "Inner"), Exported(modules[1], "Inner")));

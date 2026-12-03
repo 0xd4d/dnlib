@@ -164,11 +164,11 @@ public class WithoutSecurity {
 				// It's read as a PermissionSetAttribute of the core library with the text as its XML property
 				var attribute = Assert.Single(declSecurity.SecurityAttributes);
 				Assert.Equal("System.Security.Permissions.PermissionSetAttribute", attribute.TypeFullName);
-				Assert.Same(module.CorLibTypes.AssemblyRef, attribute.AttributeType!.DefinitionAssembly);
+				Assert.Same(module.CorLibTypes.AssemblyRef, attribute.AttributeType.DefinitionAssembly);
 				var property = Assert.Single(attribute.NamedArguments);
 				Assert.True(property.IsProperty);
 				Assert.Equal("XML", property.Name);
-				Assert.Equal(ElementType.String, property.Type!.ElementType);
+				Assert.Equal(ElementType.String, property.Type.ElementType);
 				Assert.Equal(PermissionSetXml, (UTF8String)property.Value!);
 
 				var reader = peReader.GetMetadataReader();

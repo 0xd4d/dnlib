@@ -51,7 +51,7 @@ namespace dnlib.DotNet {
 
 		CallingConventionSig InitializeInvalidSignature() {
 			Interlocked.CompareExchange(ref signature, dnlib.DotNet.LocalSig.CreateInvalid(), null);
-			return signature!;
+			return signature;
 		}
 
 		/// <summary>

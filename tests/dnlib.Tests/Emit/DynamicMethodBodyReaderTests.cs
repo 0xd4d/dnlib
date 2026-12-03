@@ -53,8 +53,8 @@ namespace dnlib.Tests.Emit {
 
 			Assert.Equal(new[] { Code.Ldarg_0, Code.Ldarg_1, Code.Add, Code.Ret }, GetCodes(method));
 			Assert.True(method.IsStatic);
-			Assert.Equal("System.Int32", method.MethodSig!.RetType!.FullName);
-			Assert.Equal(new[] { "System.Int32", "System.Int32" }, method.MethodSig.Params.Select(a => a!.FullName));
+			Assert.Equal("System.Int32", method.MethodSig.RetType.FullName);
+			Assert.Equal(new[] { "System.Int32", "System.Int32" }, method.MethodSig.Params.Select(a => a.FullName));
 			Assert.Same(method.Parameters[0], method.Body!.Instructions[0].GetParameter(method.Parameters));
 		}
 
@@ -86,7 +86,7 @@ namespace dnlib.Tests.Emit {
 			var method = Read(operands);
 			var instructions = method.Body!.Instructions;
 
-			Assert.Equal(new[] { "System.Int32", "System.String[]" }, method.Body.Variables.Select(a => a.Type!.FullName));
+			Assert.Equal(new[] { "System.Int32", "System.String[]" }, method.Body.Variables.Select(a => a.Type.FullName));
 			var field = Assert.IsAssignableFrom<IField>(instructions[0].Operand);
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", field.FullName);
 			var calledMethod = Assert.IsAssignableFrom<IMethod>(instructions[1].Operand);
@@ -234,9 +234,9 @@ namespace dnlib.Tests.Emit {
 				"System.Collections.Generic.List`1<System.String>",
 				"dnlib.Tests.Emit.DynamicMethodBodyReaderTests",
 				"dnlib.Tests.Emit.DynamicMethodBodyReaderTests/GenericHolder`1<System.Int32>[]",
-			}, method.Body!.Variables.Select(a => a.Type!.FullName));
-			Assert.True(method.Body.Variables[0].Type!.IsValueType);
-			Assert.False(method.Body.Variables[1].Type!.IsValueType);
+			}, method.Body!.Variables.Select(a => a.Type.FullName));
+			Assert.True(method.Body.Variables[0].Type.IsValueType);
+			Assert.False(method.Body.Variables[1].Type.IsValueType);
 		}
 
 		// A member of an instantiated generic type is stored with its type
@@ -259,11 +259,11 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(holder, field.DeclaringType!.FullName);
 			Assert.Equal("Value", field.Name);
 			// The signature is the one of the definition: the field's type is the generic parameter T
-			Assert.Equal(ElementType.Var, field.FieldSig!.Type!.ElementType);
+			Assert.Equal(ElementType.Var, field.FieldSig!.Type.ElementType);
 			var calledMethod = Assert.IsAssignableFrom<MemberRef>(instructions[3].Operand);
 			Assert.Equal(holder, calledMethod.DeclaringType!.FullName);
 			Assert.Equal("Echo", calledMethod.Name);
-			Assert.Equal(ElementType.Var, calledMethod.MethodSig!.RetType!.ElementType);
+			Assert.Equal(ElementType.Var, calledMethod.MethodSig!.RetType.ElementType);
 		}
 
 		// ldtoken of a type, a method and a field, and a call of an instantiated generic method
@@ -289,7 +289,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsAssignableFrom<IField>(instructions[4].Operand).FullName);
 			var emptyArray = Assert.IsAssignableFrom<MethodSpec>(instructions[6].Operand);
 			Assert.Equal("System.Array", emptyArray.DeclaringType!.FullName);
-			Assert.Equal("System.Int32", Assert.Single(emptyArray.GenericInstMethodSig!.GenericArguments)!.FullName);
+			Assert.Equal("System.Int32", Assert.Single(emptyArray.GenericInstMethodSig.GenericArguments).FullName);
 		}
 
 		// An indirect call has the signature of the called method as its operand
@@ -308,8 +308,8 @@ namespace dnlib.Tests.Emit {
 
 			Assert.Equal(Code.Calli, instructions[2].OpCode.Code);
 			var signature = Assert.IsType<MethodSig>(instructions[2].Operand);
-			Assert.Equal("System.Int32", signature.RetType!.FullName);
-			Assert.Equal("System.Int32", Assert.Single(signature.Params)!.FullName);
+			Assert.Equal("System.Int32", signature.RetType.FullName);
+			Assert.Equal("System.Int32", Assert.Single(signature.Params).FullName);
 			Assert.False(signature.HasThis);
 		}
 
@@ -428,7 +428,7 @@ namespace dnlib.Tests.Emit {
 			reader.RestoreMethod(method);
 
 			Assert.Equal(new[] { Code.Ldc_I4_7, Code.Ret }, GetCodes(method));
-			Assert.True(method.Body!.InitLocals);
+			Assert.True(method.Body.InitLocals);
 			Assert.True(method.Body.MaxStack >= 1);
 		}
 
@@ -487,8 +487,8 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal("VarArgs", method.Name);
 			Assert.Equal("dnlib.Tests.Emit.DynamicMethodBodyReaderTests", method.DeclaringType!.FullName);
 			Assert.Empty(method.MethodSig!.Params);
-			Assert.Equal(dnlib.DotNet.CallingConvention.VarArg, method.MethodSig!.CallingConvention & dnlib.DotNet.CallingConvention.Mask);
-			Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.ParamsAfterSentinel!.Select(a => a!.FullName));
+			Assert.Equal(dnlib.DotNet.CallingConvention.VarArg, method.MethodSig.CallingConvention & dnlib.DotNet.CallingConvention.Mask);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.ParamsAfterSentinel!.Select(a => a.FullName));
 		}
 
 		// Exception handlers with a filter and a finally block, in the bytes of a method created with DynamicILInfo

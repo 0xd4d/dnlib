@@ -192,7 +192,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="opCode">The opcode</param>
 		/// <param name="type">The type</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
-		public static Instruction Create(OpCode opCode, CorLibTypeSig type) => Create(opCode, type.TypeDefOrRef!);
+		public static Instruction Create(OpCode opCode, CorLibTypeSig type) => Create(opCode, type.TypeDefOrRef);
 
 		/// <summary>
 		/// Creates a new instruction with a method/field operand

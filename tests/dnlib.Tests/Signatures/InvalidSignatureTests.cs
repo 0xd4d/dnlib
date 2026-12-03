@@ -94,13 +94,13 @@ namespace dnlib.Tests.Signatures {
 			memberRef.Signature = null;
 			standAloneSig.Signature = null;
 
-			Assert.True(method.MethodSig!.IsInvalid);
-			Assert.True(field.FieldSig!.IsInvalid);
-			Assert.True(property.PropertySig!.IsInvalid);
-			Assert.True(methodSpec.GenericInstMethodSig!.IsInvalid);
-			Assert.True(memberRef.Signature!.IsInvalid);
+			Assert.True(method.MethodSig.IsInvalid);
+			Assert.True(field.FieldSig.IsInvalid);
+			Assert.True(property.PropertySig.IsInvalid);
+			Assert.True(methodSpec.GenericInstMethodSig.IsInvalid);
+			Assert.True(memberRef.Signature.IsInvalid);
 			Assert.True(memberRef.IsMethodRef);
-			Assert.True(standAloneSig.Signature!.IsInvalid);
+			Assert.True(standAloneSig.Signature.IsInvalid);
 			Assert.NotNull(standAloneSig.LocalSig);
 		}
 
@@ -197,8 +197,8 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void InvalidSignatureIsNotEqualToAReflectionMember() {
 			var comparer = new SigComparer(SigComparerOptions.DontCompareReturnType);
-			var staticMethod = typeof(System.GC).GetMethod("Collect", System.Type.EmptyTypes)!;
-			var field = typeof(string).GetField("Empty")!;
+			var staticMethod = typeof(System.GC).GetMethod("Collect", System.Type.EmptyTypes);
+			var field = typeof(string).GetField("Empty");
 			var invalidMethodSig = new MethodDefUser("Method").MethodSig;
 			var invalidFieldSig = new FieldDefUser("Field").FieldSig;
 
@@ -262,7 +262,7 @@ namespace dnlib.Tests.Signatures {
 			var comparer = new SigComparer();
 			var invalidMethod = new MethodDefUser("Method").MethodSig;
 			var invalidField = new FieldDefUser("Field").FieldSig;
-			var invalidLocals = new StandAloneSigUser().LocalSig!;
+			var invalidLocals = new StandAloneSigUser().LocalSig;
 			var invalidInstantiation = new MethodSpecUser().GenericInstMethodSig;
 
 			Assert.True(comparer.Equals(invalidMethod, new MethodDefUser("Other").MethodSig));
@@ -290,13 +290,13 @@ namespace dnlib.Tests.Signatures {
 		public void ImporterKeepsAnInvalidSignature() {
 			var importer = new Importer(new ModuleDefUser("Target.dll"));
 
-			Assert.True(importer.Import(new MethodDefUser("Method").MethodSig)!.IsInvalid);
-			Assert.True(importer.Import(new FieldDefUser("Field").FieldSig)!.IsInvalid);
-			Assert.True(importer.Import(new PropertyDefUser("Property").PropertySig)!.IsInvalid);
-			Assert.True(importer.Import(new MethodSpecUser().GenericInstMethodSig)!.IsInvalid);
+			Assert.True(importer.Import(new MethodDefUser("Method").MethodSig).IsInvalid);
+			Assert.True(importer.Import(new FieldDefUser("Field").FieldSig).IsInvalid);
+			Assert.True(importer.Import(new PropertyDefUser("Property").PropertySig).IsInvalid);
+			Assert.True(importer.Import(new MethodSpecUser().GenericInstMethodSig).IsInvalid);
 			Assert.True(importer.Import(new StandAloneSigUser().LocalSig)!.IsInvalid);
-			Assert.True(importer.Import(new MemberRefUser(module, "Member").Signature)!.IsInvalid);
-			Assert.False(importer.Import(MethodSig.CreateStatic(Types.Void))!.IsInvalid);
+			Assert.True(importer.Import(new MemberRefUser(module, "Member").Signature).IsInvalid);
+			Assert.False(importer.Import(MethodSig.CreateStatic(Types.Void)).IsInvalid);
 			var fnPtr = Assert.IsType<FnPtrSig>(importer.Import(new FnPtrSig(null)));
 			Assert.True(fnPtr.MethodSig.IsInvalid);
 		}
@@ -327,10 +327,10 @@ namespace dnlib.Tests.Signatures {
 		public void GenericSubstitutionKeepsAnInvalidSignature() {
 			var typeArgs = new List<TypeSig> { Types.Int32 };
 
-			Assert.True(GenericTypeArgsSubstitutor.Substitute(new MethodDefUser("Method").MethodSig, typeArgs)!.IsInvalid);
-			Assert.True(GenericTypeArgsSubstitutor.Substitute(new FieldDefUser("Field").FieldSig, typeArgs)!.IsInvalid);
-			Assert.True(GenericTypeArgsSubstitutor.Substitute(new PropertyDefUser("Property").PropertySig, typeArgs)!.IsInvalid);
-			Assert.False(GenericTypeArgsSubstitutor.Substitute(new FieldSig(new GenericVar(0)), typeArgs)!.IsInvalid);
+			Assert.True(GenericTypeArgsSubstitutor.Substitute(new MethodDefUser("Method").MethodSig, typeArgs).IsInvalid);
+			Assert.True(GenericTypeArgsSubstitutor.Substitute(new FieldDefUser("Field").FieldSig, typeArgs).IsInvalid);
+			Assert.True(GenericTypeArgsSubstitutor.Substitute(new PropertyDefUser("Property").PropertySig, typeArgs).IsInvalid);
+			Assert.False(GenericTypeArgsSubstitutor.Substitute(new FieldSig(new GenericVar(0)), typeArgs).IsInvalid);
 		}
 
 		[Fact]

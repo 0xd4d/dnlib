@@ -137,7 +137,7 @@ namespace dnlib.Tests.Emit {
 			using (var written = created.WriteAndRead()) {
 				var body = dnlib.Tests.Writer.CreatedModule.GetType(written).FindMethod("M")!.Body!;
 				var local = Assert.Single(body.Variables);
-				Assert.Equal("System.Int64", local.Type!.FullName);
+				Assert.Equal("System.Int64", local.Type.FullName);
 				// The instruction now loads local 0 (it's still an ldloc: the writer doesn't change the form)
 				Assert.Same(local, body.Instructions[0].Operand);
 				Assert.Equal(Code.Ldloc, body.Instructions[0].OpCode.Code);

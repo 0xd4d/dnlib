@@ -246,7 +246,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void PropertyWithoutAccessorsIsComparedByItsSignature() {
 			var comparer = new SigComparer();
-			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
+			var major = typeof(Version).GetProperty(nameof(Version.Major));
 			var instanceProperty = new PropertyDefUser("Major", PropertySig.CreateInstance(module.CorLibTypes.Int32));
 			var staticProperty = new PropertyDefUser("Major", PropertySig.CreateStatic(module.CorLibTypes.Int32));
 
@@ -334,7 +334,7 @@ namespace dnlib.Tests.Comparing {
 			var comparer = new SigComparer();
 			var list = new GenericInstSig(new ClassSig(CreateTypeRef(typeof(List<>))), types.Int32, types.Int32);
 			var uriRef = CreateTypeRef(typeof(Uri));
-			var method = typeof(Uri).GetMethod(nameof(Uri.IsBaseOf))!;
+			var method = typeof(Uri).GetMethod(nameof(Uri.IsBaseOf));
 			MemberRef IsBaseOf(params TypeSig[] parameters) =>
 				new MemberRefUser(module, nameof(Uri.IsBaseOf), MethodSig.CreateInstance(types.Boolean, parameters), uriRef);
 

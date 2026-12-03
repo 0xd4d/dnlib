@@ -405,9 +405,9 @@ public static class Marker {
 
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(methodRid)!;
-				Assert.Null(method.MethodSig!.ParamsAfterSentinel);
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a!.FullName));
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type!.FullName));
+				Assert.Null(method.MethodSig.ParamsAfterSentinel);
+				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a.FullName));
+				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type.FullName));
 			}
 		}
 

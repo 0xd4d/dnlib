@@ -319,7 +319,7 @@ namespace dnlib.Tests.Writer {
 			var signature = new StandAloneSigUser(new LocalSig(Types.Int32));
 			created.AddMethod("Method",
 				new Instruction(OpCodes.Ldtoken, signature), OpCodes.Pop.ToInstruction(),
-				new Instruction(OpCodes.Ldtoken, created.Module.Assembly!), OpCodes.Pop.ToInstruction(),
+				new Instruction(OpCodes.Ldtoken, created.Module.Assembly), OpCodes.Pop.ToInstruction(),
 				OpCodes.Ret.ToInstruction());
 
 			using (var module = created.WriteAndRead()) {

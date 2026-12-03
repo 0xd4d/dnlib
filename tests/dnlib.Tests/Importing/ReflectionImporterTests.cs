@@ -46,11 +46,11 @@ namespace dnlib.Tests.Importing {
 
 			var type = Assert.IsAssignableFrom<TypeDef>(importer.Import(typeof(Generic<>)));
 			Assert.Same(module.Find(typeof(Generic<>).FullName!, isReflectionName: true), type);
-			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(Generic<>).GetField("Value")!));
-			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(Generic<>).GetMethod("Create")!));
+			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(Generic<>).GetField("Value")));
+			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(Generic<>).GetMethod("Create")));
 			// Also the members of a type that isn't generic
-			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(ReflectionImporterTests).GetMethod(nameof(CreateImporter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!));
-			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(ReflectionImporterTests).GetField(nameof(thisModule), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!));
+			Assert.IsAssignableFrom<MethodDef>(importer.Import(typeof(ReflectionImporterTests).GetMethod(nameof(CreateImporter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)));
+			Assert.IsAssignableFrom<FieldDef>(importer.Import(typeof(ReflectionImporterTests).GetField(nameof(thisModule), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)));
 			// Without the option, they're references to the module itself
 			var typeRef = Assert.IsAssignableFrom<TypeRef>(new Importer(module).Import(typeof(ReflectionImporterTests)));
 			Assert.Same(module, typeRef.ResolutionScope);
@@ -126,8 +126,8 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<System.Int32>", Assert.IsAssignableFrom<TypeSpec>(memberRef.Class).FullName);
 			var signature = memberRef.MethodSig!;
 			Assert.True(signature.HasThis);
-			Assert.Equal(ElementType.Var, signature.RetType!.ElementType);
-			Assert.Equal(ElementType.Var, Assert.Single(signature.Params)!.ElementType);
+			Assert.Equal(ElementType.Var, signature.RetType.ElementType);
+			Assert.Equal(ElementType.Var, Assert.Single(signature.Params).ElementType);
 		}
 
 		// The method of the generic type definition (typeof(Generic<>)) is referenced through a TypeRef, not
@@ -138,7 +138,7 @@ namespace dnlib.Tests.Importing {
 
 			var memberRef = Assert.IsAssignableFrom<MemberRef>(imported);
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1", Assert.IsAssignableFrom<TypeRef>(memberRef.Class).FullName);
-			Assert.Equal(ElementType.Var, memberRef.MethodSig!.RetType!.ElementType);
+			Assert.Equal(ElementType.Var, memberRef.MethodSig!.RetType.ElementType);
 		}
 
 		// Code inside a generic type uses the type with its own parameters: in Generic<T>, the operand of
@@ -150,7 +150,7 @@ namespace dnlib.Tests.Importing {
 
 			var typeSpec = Assert.IsAssignableFrom<TypeSpec>(importer.ImportAsOperand(typeof(Generic<>)));
 			var instance = Assert.IsType<GenericInstSig>(typeSpec.TypeSig);
-			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1", instance.GenericType!.FullName);
+			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1", instance.GenericType.FullName);
 			var argument = Assert.IsType<GenericVar>(Assert.Single(instance.GenericArguments));
 			Assert.Equal(0U, argument.Number);
 
@@ -172,11 +172,11 @@ namespace dnlib.Tests.Importing {
 			var methodRef = Assert.IsAssignableFrom<MemberRef>(importer.ImportAsOperand(method));
 			var methodOwner = Assert.IsAssignableFrom<TypeSpec>(methodRef.Class);
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<!0>", methodOwner.FullName);
-			Assert.Equal(ElementType.Var, methodRef.MethodSig!.RetType!.ElementType);
+			Assert.Equal(ElementType.Var, methodRef.MethodSig!.RetType.ElementType);
 
 			var fieldRef = Assert.IsAssignableFrom<MemberRef>(importer.ImportAsOperand(field));
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/KeyValuePairHolder`1<!0>", Assert.IsAssignableFrom<TypeSpec>(fieldRef.Class).FullName);
-			Assert.Equal(ElementType.Var, fieldRef.FieldSig!.Type!.ElementType);
+			Assert.Equal(ElementType.Var, fieldRef.FieldSig!.Type.ElementType);
 			// Without "as an operand", the member is in the definition
 			Assert.IsAssignableFrom<TypeRef>(Assert.IsAssignableFrom<MemberRef>(importer.Import(field)).Class);
 
@@ -196,12 +196,12 @@ namespace dnlib.Tests.Importing {
 
 			var methodSpec = Assert.IsAssignableFrom<MethodSpec>(CreateImporter().Import(method));
 
-			Assert.Equal("System.Collections.Generic.List`1<System.String>", Assert.Single(methodSpec.GenericInstMethodSig!.GenericArguments)!.FullName);
+			Assert.Equal("System.Collections.Generic.List`1<System.String>", Assert.Single(methodSpec.GenericInstMethodSig.GenericArguments).FullName);
 			var memberRef = Assert.IsAssignableFrom<MemberRef>(methodSpec.Method);
 			Assert.Equal("Convert", memberRef.Name);
 			Assert.Equal(1U, memberRef.MethodSig!.GenParamCount);
-			Assert.Equal(ElementType.MVar, memberRef.MethodSig.RetType!.ElementType);
-			Assert.Equal(ElementType.Var, memberRef.MethodSig.Params[0]!.ElementType);
+			Assert.Equal(ElementType.MVar, memberRef.MethodSig.RetType.ElementType);
+			Assert.Equal(ElementType.Var, memberRef.MethodSig.Params[0].ElementType);
 		}
 
 		// Fixed in 2f7b7afd and 46e58086: the type of a member that's its own declaring type is 'Generic`1<!0>'
@@ -213,11 +213,11 @@ namespace dnlib.Tests.Importing {
 
 			var create = Assert.IsAssignableFrom<MemberRef>(importer.Import(typeof(Generic<>).GetMethod("Create")));
 			var returnType = Assert.IsType<GenericInstSig>(create.MethodSig!.RetType);
-			Assert.Equal(ElementType.Var, Assert.Single(returnType.GenericArguments)!.ElementType);
+			Assert.Equal(ElementType.Var, Assert.Single(returnType.GenericArguments).ElementType);
 
 			var self = importer.Import(typeof(Generic<>).GetField("Self")!);
 			var fieldType = Assert.IsType<GenericInstSig>(self.FieldSig!.Type);
-			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments)!.ElementType);
+			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments).ElementType);
 		}
 
 		[Fact]
@@ -225,7 +225,7 @@ namespace dnlib.Tests.Importing {
 			var imported = CreateImporter().Import(typeof(Generic<string>).GetField("Value")!);
 
 			Assert.Equal("Value", imported.Name);
-			Assert.Equal(ElementType.Var, imported.FieldSig!.Type!.ElementType);
+			Assert.Equal(ElementType.Var, imported.FieldSig!.Type.ElementType);
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<System.String>", imported.DeclaringType!.FullName);
 		}
 
@@ -255,7 +255,7 @@ namespace dnlib.Tests.Importing {
 
 			var imported = CreateImporter().Import(method);
 
-			Assert.Equal(new[] { "System.Int32&", "System.Byte*", "System.String[]", "System.Int64[0...,0...]" }, imported.MethodSig!.Params.Select(a => a!.FullName));
+			Assert.Equal(new[] { "System.Int32&", "System.Byte*", "System.String[]", "System.Int64[0...,0...]" }, imported.MethodSig!.Params.Select(a => a.FullName));
 			Assert.False(imported.MethodSig.HasThis);
 		}
 
@@ -271,8 +271,8 @@ namespace dnlib.Tests.Importing {
 			var imported = CreateImporter().Import(typeof(Generic<int>).GetField("Counter")!);
 
 			var modifier = Assert.IsType<CModReqdSig>(imported.FieldSig!.Type);
-			Assert.Equal("System.Runtime.CompilerServices.IsVolatile", modifier.Modifier!.FullName);
-			Assert.Equal(ElementType.I4, modifier.Next!.ElementType);
+			Assert.Equal("System.Runtime.CompilerServices.IsVolatile", modifier.Modifier.FullName);
+			Assert.Equal(ElementType.I4, modifier.Next.ElementType);
 		}
 
 		// A modified type is imported with its modifiers, unless other modifiers are passed in
@@ -281,9 +281,9 @@ namespace dnlib.Tests.Importing {
 			var importer = CreateImporter();
 			var modifiedType = typeof(Generic<int>).GetField("Counter")!.GetModifiedFieldType();
 
-			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", importer.ImportAsTypeSig(modifiedType)!.FullName);
+			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", importer.ImportAsTypeSig(modifiedType).FullName);
 			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)",
-				importer.ImportAsTypeSig(modifiedType, null, new[] { typeof(System.Runtime.CompilerServices.IsConst) })!.FullName);
+				importer.ImportAsTypeSig(modifiedType, null, new[] { typeof(System.Runtime.CompilerServices.IsConst) }).FullName);
 		}
 
 		public unsafe class FunctionPointers {
@@ -311,7 +311,7 @@ namespace dnlib.Tests.Importing {
 			var fieldInfo = typeof(FunctionPointers).GetField(field)!;
 			var imported = CreateImporter().Import(fieldInfo);
 
-			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig!;
+			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig;
 			Assert.Equal(expected, signature.CallingConvention);
 			// The imported field is the field of the type
 			Assert.True(new SigComparer().Equals(imported, fieldInfo));
@@ -322,9 +322,9 @@ namespace dnlib.Tests.Importing {
 		public void FunctionPointerType() {
 			var imported = CreateImporter().Import(typeof(FunctionPointers).GetField("Managed")!);
 
-			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig!;
-			Assert.Equal("System.Void", signature.RetType!.FullName);
-			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.Params.Select(a => a!.FullName));
+			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig;
+			Assert.Equal("System.Void", signature.RetType.FullName);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.Params.Select(a => a.FullName));
 			Assert.Equal(CallingConvention.Default, signature.CallingConvention);
 		}
 
@@ -333,9 +333,9 @@ namespace dnlib.Tests.Importing {
 		public void UnmanagedFunctionPointerTypeHasItsCallingConvention() {
 			var imported = CreateImporter().Import(typeof(FunctionPointers).GetField("Unmanaged")!);
 
-			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig!;
+			var signature = Assert.IsType<FnPtrSig>(imported.FieldSig!.Type).MethodSig;
 			Assert.Equal(CallingConvention.C, signature.CallingConvention);
-			Assert.Equal("System.Int64", signature.RetType!.FullName);
+			Assert.Equal("System.Int64", signature.RetType.FullName);
 		}
 
 		// A field whose type is a function pointer is the reflection field only if the function pointer has the same
@@ -349,8 +349,8 @@ namespace dnlib.Tests.Importing {
 			var owner = new TypeRefUser(module, "", nameof(FunctionPointers), outer);
 			MemberRef Field(string name, MethodSig sig) => new MemberRefUser(module, name, new FieldSig(new FnPtrSig(sig)), owner);
 			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
-			var managed = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Managed))!;
-			var unmanaged = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Unmanaged))!;
+			var managed = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Managed));
+			var unmanaged = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Unmanaged));
 			var managedSig = MethodSig.CreateStatic(types.Void, types.Int32, types.String);
 			var cdeclSig = new MethodSig(CallingConvention.C, 0, types.Int64, types.Byte);
 
@@ -373,8 +373,8 @@ namespace dnlib.Tests.Importing {
 
 			var list = Assert.IsType<GenericInstSig>(imported.FieldSig!.Type);
 			var array = Assert.IsType<SZArraySig>(Assert.Single(list.GenericArguments));
-			var signature = Assert.IsType<FnPtrSig>(array.Next).MethodSig!;
-			Assert.Equal(new[] { "System.Int32" }, signature.Params.Select(a => a!.FullName));
+			var signature = Assert.IsType<FnPtrSig>(array.Next).MethodSig;
+			Assert.Equal(new[] { "System.Int32" }, signature.Params.Select(a => a.FullName));
 		}
 
 		// Fixed in efdc8f31: same as DeclaringTypeInASignatureOfItsOwnMemberIsAGenericInstance, for a type with
@@ -385,7 +385,7 @@ namespace dnlib.Tests.Importing {
 
 			var modifier = Assert.IsType<CModReqdSig>(imported.FieldSig!.Type);
 			var fieldType = Assert.IsType<GenericInstSig>(modifier.Next);
-			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments)!.ElementType);
+			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments).ElementType);
 		}
 #endif
 
@@ -448,7 +448,7 @@ namespace dnlib.Tests.Importing {
 				var genericMethod = Assert.IsAssignableFrom<MemberRef>(imported.Method);
 				Assert.Equal("GenericGlobalMethod", genericMethod.Name);
 				Assert.Equal("Created.dll", Assert.IsAssignableFrom<ModuleRef>(genericMethod.Class).Name);
-				Assert.Equal(new[] { "System.String" }, imported.GenericInstMethodSig!.GenericArguments.Select(a => a!.FullName));
+				Assert.Equal(new[] { "System.String" }, imported.GenericInstMethodSig.GenericArguments.Select(a => a.FullName));
 
 				Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
 			}

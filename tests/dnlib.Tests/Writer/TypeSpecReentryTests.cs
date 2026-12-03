@@ -38,7 +38,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal("Ns.Base`1<System.Int32>", baseType.FullName);
 				var baseRef = module.GetTypeRefs().Single(a => a.Name == "Base`1");
 				var attribute = Assert.Single(baseRef.CustomAttributes);
-				Assert.Same(baseType, attribute.Constructor!.DeclaringType);
+				Assert.Same(baseType, attribute.Constructor.DeclaringType);
 			}
 		}
 

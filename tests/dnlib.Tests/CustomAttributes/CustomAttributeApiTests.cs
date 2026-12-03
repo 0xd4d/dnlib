@@ -166,7 +166,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var boxed = Assert.IsType<CAArgument>(clone.Value);
 			Assert.Same(argument.Type, clone.Type);
-			Assert.Equal("System.Int32[]", boxed.Type!.FullName);
+			Assert.Equal("System.Int32[]", boxed.Type.FullName);
 			Assert.NotSame(array, boxed.Value);
 			Assert.Equal(new object[] { 1 }, Assert.IsAssignableFrom<IList<CAArgument>>(boxed.Value).Select(a => a.Value));
 		}

@@ -133,7 +133,7 @@ namespace dnlib.Tests.Reading {
 			Assert.InRange(nameOffset, 0, 0x100);
 			pdb[nameOffset + 1] = (byte)'-';
 
-			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!))
+			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb))
 			using (var module = RoundTrip.LoadWithPdb(compiled.Image, pdb)) {
 				var scope = Pdb.DebugInfoSource.GetRootScope(module, "Constants");
 				Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));

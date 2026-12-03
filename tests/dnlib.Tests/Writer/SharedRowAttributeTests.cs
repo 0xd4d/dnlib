@@ -61,7 +61,7 @@ public class Second<U> {
 				var method = GetUseMethod(module, typeName);
 				var operands = method.Body!.Instructions.Where(a => a.OpCode == OpCodes.Call).Select(a => a.Operand).ToList();
 				MemberRef = operands.OfType<MemberRef>().Single();
-				TypeSpec = (TypeSpec)MemberRef.Class!;
+				TypeSpec = (TypeSpec)MemberRef.Class;
 				MethodSpec = operands.OfType<MethodSpec>().Single();
 				// The signature of the method's locals
 				StandAloneSig = module.ResolveStandAloneSig(MDToken.ToRID(method.Body.LocalVarSigTok), new GenericParamContext(method.DeclaringType))!;

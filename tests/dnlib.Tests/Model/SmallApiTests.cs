@@ -158,7 +158,7 @@ namespace dnlib.Tests.Model {
 			var corLib = new ModuleDefUser().CorLibTypes;
 			Assert.Throws<ArgumentException>(() => new CorLibTypeSig(new TypeSpecUser(corLib.Int32), ElementType.I4));
 			Assert.False(new PinnedSig(null).IsValueType);
-			Assert.False(new GenericInstSig(null!).IsValueType);
+			Assert.False(new GenericInstSig(null).IsValueType);
 			Assert.True(new PinnedSig(corLib.Int32).IsValueType);
 			IFullName name = corLib.Int32;
 			Assert.Equal("Int32", name.Name.String);
@@ -221,7 +221,7 @@ namespace dnlib.Tests.Model {
 			IMethod noMethod = new MethodSpecUser();
 			noMethod.MethodSig = newSig;
 			// Without a method it has the invalid method reference, whose signature is an invalid signature that can't be set
-			Assert.True(noMethod.MethodSig!.IsInvalid);
+			Assert.True(noMethod.MethodSig.IsInvalid);
 		}
 
 		// The module that a ModuleRef names: the module itself if it has its name (in any case), else another

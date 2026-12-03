@@ -15,7 +15,7 @@ namespace dnlib.Tests.Signatures {
 		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
-		static string[] ParameterNames(MethodBaseSig signature) => signature.Params.Select(a => a!.FullName).ToArray();
+		static string[] ParameterNames(MethodBaseSig signature) => signature.Params.Select(a => a.FullName).ToArray();
 
 		[Fact]
 		public void StaticAndInstanceMethodSignatures() {
@@ -130,7 +130,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.True(new LocalSig(Types.Int32, Types.String).IsLocalSig);
 			Assert.Equal(2, new LocalSig(Types.Int32, Types.String).Locals.Count);
 			Assert.True(new GenericInstMethodSig(Types.Int32).IsGenericInst);
-			Assert.Equal("System.Int32", new GenericInstMethodSig(Types.Int32, Types.String).GenericArguments[0]!.FullName);
+			Assert.Equal("System.Int32", new GenericInstMethodSig(Types.Int32, Types.String).GenericArguments[0].FullName);
 			Assert.True(PropertySig.CreateStatic(Types.Int32).IsProperty);
 		}
 
@@ -233,7 +233,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(1U, clone.GenParamCount);
 			Assert.Same(original.RetType, clone.RetType);
 			Assert.Equal(ParameterNames(original), ParameterNames(clone));
-			Assert.Equal("System.Byte", clone.ParamsAfterSentinel!.Single()!.FullName);
+			Assert.Equal("System.Byte", clone.ParamsAfterSentinel!.Single().FullName);
 			Assert.True(new SigComparer().Equals(original, clone));
 		}
 
@@ -260,7 +260,7 @@ namespace dnlib.Tests.Signatures {
 
 			Assert.Same(Types.Int32, int32Ref.ToTypeSig());
 			Assert.Same(Types.String, Types.GetTypeRef("System", "String").ToTypeSig());
-			Assert.Equal("System.Int32", Types.Int32.ToTypeDefOrRef()!.FullName);
+			Assert.Equal("System.Int32", Types.Int32.ToTypeDefOrRef().FullName);
 		}
 
 		[Fact]

@@ -99,7 +99,7 @@ namespace dnlib.Tests.Signatures {
 
 			// The compiler thinks that a property that was set to null is null
 			Assert.True(fieldSig.Type!.IsInvalid);
-			Assert.True(methodSig.RetType!.IsInvalid);
+			Assert.True(methodSig.RetType.IsInvalid);
 			Assert.True(local.Type!.IsInvalid);
 			Assert.True(parameter.Type!.IsInvalid);
 			Assert.True(typeSpec.TypeSig!.IsInvalid);
@@ -113,7 +113,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.True(new CAArgument(null, 1).Type.IsInvalid);
 			var argument = new CAArgument(Types.Int32, 1);
 			argument.Type = null;
-			Assert.True(argument.Type!.IsInvalid);
+			Assert.True(argument.Type.IsInvalid);
 			Assert.True(argument.Clone().Type.IsInvalid);
 
 			Assert.True(new CANamedArgument().Type.IsInvalid);
@@ -125,8 +125,8 @@ namespace dnlib.Tests.Signatures {
 			var named = new CANamedArgument(true, Types.Int32, "Name", new CAArgument(Types.Int32, 1));
 			named.Type = null;
 			named.ArgumentType = null;
-			Assert.True(named.Type!.IsInvalid);
-			Assert.True(named.ArgumentType!.IsInvalid);
+			Assert.True(named.Type.IsInvalid);
+			Assert.True(named.ArgumentType.IsInvalid);
 			Assert.True(named.Clone().Type.IsInvalid);
 		}
 
@@ -217,19 +217,19 @@ namespace dnlib.Tests.Signatures {
 			Assert.Same(invalid, importer.ImportOrNull(invalid));
 			Assert.Same(invalid, importer.Import(invalid));
 			Assert.True(Assert.IsType<PtrSig>(importer.Import(new PtrSig(null))).Next.IsInvalid);
-			var methodSig = importer.Import(MethodSig.CreateStatic(null, Types.Int32, null))!;
+			var methodSig = importer.Import(MethodSig.CreateStatic(null, Types.Int32, null));
 			Assert.True(methodSig.RetType.IsInvalid);
 			Assert.Equal("System.Int32", methodSig.Params[0].FullName);
 			Assert.True(methodSig.Params[1].IsInvalid);
-			Assert.True(importer.Import(new FieldSig())!.Type.IsInvalid);
-			Assert.True(importer.Import(new LocalSig((TypeSig?)null))!.Locals[0].IsInvalid);
-			Assert.True(importer.Import(new GenericInstMethodSig((TypeSig?)null))!.GenericArguments[0].IsInvalid);
+			Assert.True(importer.Import(new FieldSig()).Type.IsInvalid);
+			Assert.True(importer.Import(new LocalSig((TypeSig?)null)).Locals[0].IsInvalid);
+			Assert.True(importer.Import(new GenericInstMethodSig((TypeSig?)null)).GenericArguments[0].IsInvalid);
 			var genericInst = Assert.IsType<GenericInstSig>(importer.Import(new GenericInstSig(new ClassSig(Types.GetTypeRef("System", "List`1")), (TypeSig?)null)));
 			Assert.True(genericInst.GenericArguments[0].IsInvalid);
 			// A null that the user put in a list is imported as the invalid type
 			var withNull = MethodSig.CreateStatic(Types.Void);
 			withNull.Params.Add(null!);
-			Assert.True(importer.Import(withNull)!.Params[0].IsInvalid);
+			Assert.True(importer.Import(withNull).Params[0].IsInvalid);
 		}
 
 		// A generic argument that's invalid is like a generic argument that doesn't exist: the generic
@@ -238,9 +238,9 @@ namespace dnlib.Tests.Signatures {
 		public void InvalidGenericArgumentIsNotSubstituted() {
 			var typeArgs = new List<TypeSig> { Invalid, Types.String };
 
-			Assert.Equal("!0", GenericTypeArgsSubstitutor.Substitute(new GenericVar(0), typeArgs)!.FullName);
-			Assert.Equal("System.String", GenericTypeArgsSubstitutor.Substitute(new GenericVar(1), typeArgs)!.FullName);
-			Assert.Equal("!0[]", GenericTypeArgsSubstitutor.Substitute(new SZArraySig(new GenericVar(0)), typeArgs)!.FullName);
+			Assert.Equal("!0", GenericTypeArgsSubstitutor.Substitute(new GenericVar(0), typeArgs).FullName);
+			Assert.Equal("System.String", GenericTypeArgsSubstitutor.Substitute(new GenericVar(1), typeArgs).FullName);
+			Assert.Equal("!0[]", GenericTypeArgsSubstitutor.Substitute(new SZArraySig(new GenericVar(0)), typeArgs).FullName);
 
 			var genericArguments = new GenericArguments();
 			genericArguments.PushTypeArgs(typeArgs);

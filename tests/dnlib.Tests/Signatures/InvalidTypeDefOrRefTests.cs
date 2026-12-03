@@ -136,8 +136,8 @@ namespace dnlib.Tests.Signatures {
 			var interfaceImpl = new InterfaceImplUser(typeRef) { Interface = null };
 			var constraint = new GenericParamConstraintUser(typeRef) { Constraint = null };
 			var genericInst = new GenericInstSig(new ClassSig(typeRef)) { GenericType = null };
-			Assert.True(interfaceImpl.Interface!.IsInvalid());
-			Assert.True(constraint.Constraint!.IsInvalid());
+			Assert.True(interfaceImpl.Interface.IsInvalid());
+			Assert.True(constraint.Constraint.IsInvalid());
 			Assert.True(genericInst.GenericType!.TypeDefOrRef.IsInvalid());
 		}
 

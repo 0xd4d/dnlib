@@ -87,7 +87,7 @@ namespace dnlib.Tests.Model {
 			var module = CreateModule(out var type);
 			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32));
 
-			method.MethodSig!.Params.Add(module.CorLibTypes.String);
+			method.MethodSig.Params.Add(module.CorLibTypes.String);
 			method.MethodSig.RetType = module.CorLibTypes.Boolean;
 			method.Parameters.UpdateParameterTypes();
 

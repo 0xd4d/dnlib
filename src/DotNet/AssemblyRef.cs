@@ -85,7 +85,7 @@ namespace dnlib.DotNet {
 
 		PublicKeyBase InitializeEmptyPublicKeyOrToken() {
 			Interlocked.CompareExchange(ref publicKeyOrToken, new PublicKeyToken(), null);
-			return publicKeyOrToken!;
+			return publicKeyOrToken;
 		}
 		/// <summary>The public key or token, or <c>null</c> if there's none: the property then creates an empty <see cref="PublicKeyToken"/></summary>
 		protected PublicKeyBase? publicKeyOrToken;

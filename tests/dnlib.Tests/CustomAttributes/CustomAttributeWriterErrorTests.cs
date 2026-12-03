@@ -320,7 +320,7 @@ namespace dnlib.Tests.CustomAttributes {
 			using (var module = created.WriteAndRead()) {
 				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
 				Assert.Equal(5, read.ConstructorArguments[0].Value);
-				Assert.Equal(ElementType.I4, read.ConstructorArguments[0].Type!.ElementType);
+				Assert.Equal(ElementType.I4, read.ConstructorArguments[0].Type.ElementType);
 				Assert.Equal("x", ((UTF8String)read.ConstructorArguments[1].Value!).String);
 			}
 		}
@@ -356,7 +356,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var argument = Assert.Single(read.NamedArguments).Argument;
 			Assert.Equal(value, argument.Value);
-			Assert.Equal(valueType.ElementType, argument.Type!.ElementType);
+			Assert.Equal(valueType.ElementType, argument.Type.ElementType);
 		}
 
 		// object { object[] { object[] { ... } } } nested too deeply
@@ -475,14 +475,14 @@ namespace dnlib.Tests.CustomAttributes {
 			using (var module = created.WriteAndRead()) {
 				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
 				Assert.Equal(3, read.ConstructorArguments[0].Value);
-				Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type!.FullName);
+				Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type.FullName);
 			}
 		}
 
 		// A parameter without a type: the type of the argument is used
 		[Fact]
 		public void AParameterWithoutATypeIsAnError() {
-			var constructor = new MemberRefUser(created.Module, ".ctor", MethodSig.CreateInstance(Types.Void, new TypeSig?[] { null }!), Types.GetTypeRef("System", "SomeAttribute"));
+			var constructor = new MemberRefUser(created.Module, ".ctor", MethodSig.CreateInstance(Types.Void, new TypeSig?[] { null }), Types.GetTypeRef("System", "SomeAttribute"));
 			var attribute = new CustomAttribute(constructor);
 			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
 

@@ -101,7 +101,7 @@ public static class Program {
 
 			using (var module = ModuleDefMD.Load(modulePath))
 				AssertHasDebugInfo(module);
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb!, TryToLoadPdbFromDisk = false }))
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb, TryToLoadPdbFromDisk = false }))
 				AssertHasDebugInfo(module);
 		}
 
@@ -143,7 +143,7 @@ public static class Program {
 
 			using (var module = ModuleDefMD.Load(modulePath))
 				Assert.Null(module.PdbState);
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb!, TryToLoadPdbFromDisk = false }))
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb, TryToLoadPdbFromDisk = false }))
 				Assert.Null(module.PdbState);
 		}
 
@@ -173,7 +173,7 @@ public static class Program {
 
 			using (var module = ModuleDefMD.Load(modulePath))
 				Assert.Null(module.PdbState);
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb!, TryToLoadPdbFromDisk = false }))
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb, TryToLoadPdbFromDisk = false }))
 				Assert.Null(module.PdbState);
 		}
 

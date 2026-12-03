@@ -354,7 +354,7 @@ public enum CharEnum : ushort { }
 		static void SetUnderlyingType(ModuleDef module, string enumName, TypeSig underlyingType) {
 			// The type of an enum's only instance field
 			var valueField = module.Find(enumName, isReflectionName: true)!.Fields.Single(a => !a.IsStatic);
-			valueField.FieldSig!.Type = underlyingType;
+			valueField.FieldSig.Type = underlyingType;
 		}
 
 		// An assembly resolver that only knows one assembly
@@ -416,7 +416,7 @@ public enum CharEnum : ushort { }
 				Assert.Equal(new byte[] { (byte)ElementType.Object }, GetConstantSignature(reader, "NoTypeNull"));
 			}
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name!);
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name);
 				Assert.Equal(0x12345678, constants["NoTypeNumber"].Value);
 				Assert.Equal(ElementType.I4, constants["NoTypeNumber"].Type!.ElementType);
 				Assert.Equal("ab", constants["NoTypeText"].Value);

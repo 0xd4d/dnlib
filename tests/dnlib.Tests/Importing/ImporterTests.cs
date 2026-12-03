@@ -216,7 +216,7 @@ namespace dnlib.Tests.Importing {
 			var imported = Assert.IsAssignableFrom<MemberRef>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodRef));
 
 			var importedInstance = Assert.IsType<GenericInstSig>(Assert.IsAssignableFrom<TypeSpec>(imported.Class).TypeSig);
-			Assert.Same(type, importedInstance.GenericType!.TypeDefOrRef);
+			Assert.Same(type, importedInstance.GenericType.TypeDefOrRef);
 		}
 
 		// An instantiated generic method: the MethodSpec is of the MethodDef
@@ -234,7 +234,7 @@ namespace dnlib.Tests.Importing {
 			var imported = Assert.IsAssignableFrom<MethodSpec>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodSpec));
 
 			Assert.Same(genericMethod, imported.Method);
-			Assert.Equal("System.Int32", Assert.Single(imported.GenericInstMethodSig!.GenericArguments)!.FullName);
+			Assert.Equal("System.Int32", Assert.Single(imported.GenericInstMethodSig.GenericArguments).FullName);
 		}
 
 		// A global method is referenced through a ModuleRef with the name of its module
@@ -469,7 +469,7 @@ namespace dnlib.Tests.Importing {
 
 			var imported = Assert.IsAssignableFrom<MethodSpec>(new Importer(CreateModule("Target")).ImportOrNull(method));
 
-			var argument = Assert.Single(imported.GenericInstMethodSig!.GenericArguments);
+			var argument = Assert.Single(imported.GenericInstMethodSig.GenericArguments);
 			Assert.IsType<GenericVar>(argument);
 			Assert.Equal("Create", imported.Method?.Name);
 		}
@@ -511,7 +511,7 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal("System.Uri", importer.ImportOrNull(typeof(Uri))!.FullName);
 			Assert.Null(importer.ImportOrNull((Type?)null));
 #pragma warning disable CS0618 // Obsolete
-			Assert.Equal("System.Uri", importer.ImportDeclaringType(typeof(Uri))!.FullName);
+			Assert.Equal("System.Uri", importer.ImportDeclaringType(typeof(Uri)).FullName);
 #pragma warning restore CS0618
 			var withModifier = importer.ImportOrNull(typeof(int), new[] { typeof(System.Runtime.CompilerServices.IsVolatile) }, null)!;
 			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", withModifier.FullName);
@@ -641,8 +641,8 @@ namespace dnlib.Tests.Importing {
 			var optional = new[] { typeof(System.Runtime.CompilerServices.IsConst) };
 
 			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile) modopt(System.Runtime.CompilerServices.IsConst)",
-				importer.ImportAsTypeSig(typeof(int), required, optional)!.FullName);
-			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", importer.Import(typeof(int), null, optional)!.FullName);
+				importer.ImportAsTypeSig(typeof(int), required, optional).FullName);
+			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", importer.Import(typeof(int), null, optional).FullName);
 		}
 	}
 }

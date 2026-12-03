@@ -33,12 +33,12 @@ namespace dnlib.Tests.Signatures {
 			Assert.IsType<PinnedSig>(GenericTypeArgsSubstitutor.Substitute(new PinnedSig(t1), Args));
 			var valueArray = Assert.IsType<ValueArraySig>(GenericTypeArgsSubstitutor.Substitute(new ValueArraySig(t0, 3), Args));
 			Assert.Equal(3U, valueArray.Size);
-			Assert.Equal(ElementType.I4, valueArray.Next!.ElementType);
+			Assert.Equal(ElementType.I4, valueArray.Next.ElementType);
 			var moduleSig = Assert.IsType<ModuleSig>(GenericTypeArgsSubstitutor.Substitute(new ModuleSig(2, t1), Args));
 			Assert.Equal(2U, moduleSig.Index);
-			Assert.Equal(ElementType.String, moduleSig.Next!.ElementType);
+			Assert.Equal(ElementType.String, moduleSig.Next.ElementType);
 			var nativeValueType = Assert.IsType<NativeValueTypeZapSig>(GenericTypeArgsSubstitutor.Substitute(new NativeValueTypeZapSig(t0), Args));
-			Assert.Equal(ElementType.I4, nativeValueType.Next!.ElementType);
+			Assert.Equal(ElementType.I4, nativeValueType.Next.ElementType);
 		}
 
 		// A signature without generic parameters is returned as it is, and so is a missing one
@@ -58,15 +58,15 @@ namespace dnlib.Tests.Signatures {
 
 		[Fact]
 		public void TheGenericParametersOfOtherSignaturesAreReplaced() {
-			var property = GenericTypeArgsSubstitutor.Substitute(PropertySig.CreateInstance(new GenericVar(1), new GenericVar(0)), Args)!;
-			Assert.Equal(ElementType.String, property.RetType!.ElementType);
-			Assert.Equal(ElementType.I4, property.Params[0]!.ElementType);
+			var property = GenericTypeArgsSubstitutor.Substitute(PropertySig.CreateInstance(new GenericVar(1), new GenericVar(0)), Args);
+			Assert.Equal(ElementType.String, property.RetType.ElementType);
+			Assert.Equal(ElementType.I4, property.Params[0].ElementType);
 
-			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig> { new GenericVar(1), CorLib.Boolean }, Args)!;
-			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, new[] { list[0]!.ElementType, list[1]!.ElementType });
+			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig> { new GenericVar(1), CorLib.Boolean }, Args);
+			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, new[] { list[0].ElementType, list[1].ElementType });
 
-			var field = (FieldSig)GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)new FieldSig(new GenericVar(0)), Args)!;
-			Assert.Equal(ElementType.I4, field.Type!.ElementType);
+			var field = (FieldSig)GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)new FieldSig(new GenericVar(0)), Args);
+			Assert.Equal(ElementType.I4, field.Type.ElementType);
 			// A signature that isn't a method, field or property signature isn't changed
 			var local = new LocalSig(new GenericVar(0));
 			Assert.Same(local, GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)local, Args));

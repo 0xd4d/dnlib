@@ -138,7 +138,7 @@ public class Generic<TFirst, TSecond> {
 				Assert.Same(type.GenericParameters[1], fieldType.GenericParam);
 				Assert.Equal("TSecond", fieldType.GenericParam!.Name);
 
-				var firstParameter = Assert.IsType<GenericVar>(method.MethodSig!.Params[0]);
+				var firstParameter = Assert.IsType<GenericVar>(method.MethodSig.Params[0]);
 				Assert.Same(type, firstParameter.OwnerType);
 				Assert.Equal("TFirst", firstParameter.GenericParam!.Name);
 

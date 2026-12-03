@@ -66,7 +66,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(method, instructions[1].Operand);
 			// The target of a branch is the instruction, not its offset
 			Assert.Same(instructions[6], instructions[4].Operand);
-			Assert.Equal(new[] { "System.Int32", "System.String" }, reader.Locals.Select(a => a.Type!.FullName));
+			Assert.Equal(new[] { "System.Int32", "System.String" }, reader.Locals.Select(a => a.Type.FullName));
 			Assert.Same(instructions[2], reader.FindInstruction(10));
 			Assert.Same(instructions[2], reader.FindInstructionOrThrow(10));
 			// Offset 6 is in the middle of the call instruction
@@ -221,7 +221,7 @@ namespace dnlib.Tests.Emit {
 			reader.RestoreMethod(method);
 
 			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Nop, Code.Ret }, method.Body.Instructions.Select(a => a.OpCode.Code).ToArray());
-			Assert.Equal("System.Int32", Assert.Single(method.Body.Variables).Type!.FullName);
+			Assert.Equal("System.Int32", Assert.Single(method.Body.Variables).Type.FullName);
 			Assert.Single(method.Body.ExceptionHandlers);
 			// A method without a body can't get one this way
 			var noBody = new MethodDefUser("NoBody", MethodSig.CreateStatic(created.Module.CorLibTypes.Void));

@@ -66,10 +66,10 @@ public class C {
 			attribute.Constructor = null;
 			exportedType.Implementation = null;
 
-			Assert.True(memberRef.Class!.IsInvalid());
-			Assert.True(methodSpec.Method!.IsInvalid());
-			Assert.True(attribute.Constructor!.IsInvalid());
-			Assert.True(exportedType.Implementation!.IsInvalid());
+			Assert.True(memberRef.Class.IsInvalid());
+			Assert.True(methodSpec.Method.IsInvalid());
+			Assert.True(attribute.Constructor.IsInvalid());
+			Assert.True(exportedType.Implementation.IsInvalid());
 		}
 
 		// One method for every kind of invalid object: there's no ambiguity for an object that's more than one
@@ -133,7 +133,7 @@ public class C {
 
 			Assert.Equal(0U, method.Rid);
 			Assert.Equal("<<<NULL>>>", method.Name.String);
-			Assert.True(method.MethodSig!.IsInvalid);
+			Assert.True(method.MethodSig.IsInvalid);
 			Assert.Empty(method.CustomAttributes);
 			Assert.Equal(0U, implementation.Rid);
 			Assert.Equal("<<<NULL>>>", implementation.Name.String);
@@ -288,7 +288,7 @@ public class C {
 
 			withMethods.MethodBody = null;
 			withMethods.MethodDeclaration = invalid;
-			Assert.True(withMethods.MethodBody!.IsInvalid());
+			Assert.True(withMethods.MethodBody.IsInvalid());
 			Assert.Equal(unset, withMethods);
 		}
 
@@ -369,14 +369,14 @@ public class C {
 			Assert.Same(typeRef, securityAttribute.AttributeType);
 			Assert.Equal("Ns.Type", securityAttribute.TypeFullName);
 			securityAttribute.AttributeType = null;
-			Assert.True(securityAttribute.AttributeType!.IsInvalid());
+			Assert.True(securityAttribute.AttributeType.IsInvalid());
 
 			Assert.True(new dnlib.DotNet.Pdb.PdbImportType().TargetType.IsInvalid());
 			Assert.True(new dnlib.DotNet.Pdb.PdbImportType(null).TargetType.IsInvalid());
 			Assert.True(new dnlib.DotNet.Pdb.PdbAliasType().TargetType.IsInvalid());
 			Assert.True(new dnlib.DotNet.Pdb.PdbAliasType("Alias", null).TargetType.IsInvalid());
 			var import = new dnlib.DotNet.Pdb.PdbImportType(typeRef) { TargetType = null };
-			Assert.True(import.TargetType!.IsInvalid());
+			Assert.True(import.TargetType.IsInvalid());
 		}
 
 		// Values that are data and not references are empty, they're never null
@@ -391,7 +391,7 @@ public class C {
 			assemblyRef.Hash = new byte[] { 1, 2 };
 			Assert.Equal(new byte[] { 1, 2 }, assemblyRef.Hash);
 			assemblyRef.Hash = null;
-			Assert.Empty(assemblyRef.Hash!);
+			Assert.Empty(assemblyRef.Hash);
 			Assert.NotNull(new AssemblyRefUser("Other", new System.Version(1, 0, 0, 0), null).PublicKeyOrToken);
 
 			var file = new FileDefUser("File.netmodule", FileAttributes.ContainsMetadata, null);
@@ -405,7 +405,7 @@ public class C {
 			Assert.Equal("", new dnlib.DotNet.Pdb.PdbConstant().Name);
 			constant.Name = "Name";
 			constant.Name = null;
-			Assert.Equal("", constant.Name!);
+			Assert.Equal("", constant.Name);
 			// The type of a variable is never null
 			dnlib.DotNet.IVariable variable = new Local(null);
 			Assert.True(variable.Type.IsInvalid);

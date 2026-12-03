@@ -481,7 +481,7 @@ namespace dnlib.Tests.Pdb {
 			string typeName;
 			using (var module = Load()) {
 				var kickoff = DebugInfoSource.GetMethod(module, "Async");
-				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type!;
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type;
 				type.Name = type.Name + "`1";
 				typeName = type.Name;
 				written = Write(module);
@@ -489,7 +489,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadWritten(written)) {
 				var kickoff = DebugInfoSource.GetMethod(module, "Async");
-				Assert.Equal(typeName, GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type!.Name);
+				Assert.Equal(typeName, GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type.Name);
 			}
 		}
 

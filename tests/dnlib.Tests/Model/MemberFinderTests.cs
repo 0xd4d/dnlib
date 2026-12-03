@@ -66,9 +66,9 @@ namespace dnlib.Tests.Model {
 				foreach (var interfaceType in type.Interfaces.Select(a => a.Interface).OfType<TypeRef>())
 					Assert.True(finder.TypeRefs.ContainsKey(interfaceType), interfaceType.FullName);
 				foreach (var field in type.Fields)
-					Assert.True(finder.TypeSigs.ContainsKey(field.FieldSig!.Type!), field.FullName);
+					Assert.True(finder.TypeSigs.ContainsKey(field.FieldSig.Type), field.FullName);
 				foreach (var method in type.Methods)
-					Assert.True(finder.TypeSigs.ContainsKey(method.MethodSig!.RetType!), method.FullName);
+					Assert.True(finder.TypeSigs.ContainsKey(method.MethodSig.RetType), method.FullName);
 			}
 		}
 

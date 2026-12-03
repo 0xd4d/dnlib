@@ -237,7 +237,7 @@ namespace dnlib.Tests.Comparing {
 
 			// IClosable.Close() is IDisposable.Dispose()
 			const SigComparerOptions options = SigComparerOptions.CompareMethodFieldDeclaringType;
-			var disposable = WinMDHelpers.ToCLR(module, WindowsRuntimeType("Windows.Foundation", "IClosable"))!;
+			var disposable = WinMDHelpers.ToCLR(module, WindowsRuntimeType("Windows.Foundation", "IClosable"));
 			var disposeRef = new MemberRefUser(module, "Dispose", MethodSig.CreateInstance(module.CorLibTypes.Void), disposable);
 			Assert.True(new SigComparer(options).Equals(close, disposeRef));
 			Assert.True(new SigComparer(options).Equals((IMethod)close, disposeRef));
@@ -255,7 +255,7 @@ namespace dnlib.Tests.Comparing {
 			const SigComparerOptions options = SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.DontCompareTypeScope;
 
 			Assert.True(new SigComparer(options).Equals(uri, typeof(Uri)));
-			Assert.True(new SigComparer(options).Equals(close, typeof(IDisposable).GetMethod(nameof(IDisposable.Dispose))!));
+			Assert.True(new SigComparer(options).Equals(close, typeof(IDisposable).GetMethod(nameof(IDisposable.Dispose))));
 		}
 
 		// Only Close of IClosable is projected: a member of a generic instance (its class is a TypeSpec) is projected

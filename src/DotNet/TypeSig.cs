@@ -1023,7 +1023,7 @@ namespace dnlib.DotNet {
 		ClassOrValueTypeSig InitializeInvalidGenericType() {
 			// Every generic instance type has its own: a signature can be changed (eg. its rid) so it isn't shared
 			Interlocked.CompareExchange(ref genericType, new ClassSig(InvalidTypeDefOrRef.Instance), null);
-			return genericType!;
+			return genericType;
 		}
 
 		/// <summary>
