@@ -253,10 +253,15 @@ namespace dnlib.DotNet {
 			var sig = method.MethodSig;
 			int index = param.MethodSigIndex;
 			// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
-			if (sig.IsInvalid && index != Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
+			bool wasInvalid = sig.IsInvalid;
+			if (wasInvalid && index != Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
 				return;
-			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
+			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX) {
 				sig.RetType = param.Type;
+				// The list must now have the signature's parameters (eg. ones added while it was invalid)
+				if (wasInvalid && !sig.IsInvalid)
+					UpdateParameterTypes();
+			}
 			else if (index >= 0)
 				sig.Params[index] = param.Type;
 		}

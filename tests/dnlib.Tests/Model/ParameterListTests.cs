@@ -309,5 +309,26 @@ namespace dnlib.Tests.Model {
 			Assert.True(method.Parameters.ReturnParameter.Type.IsInvalid);
 			Assert.Same(method.MethodSig.RetType, method.Parameters.ReturnParameter.Type);
 		}
+
+		// Fixed in this commit: setting the return type of an invalid signature makes it valid, but the list didn't
+		// get the signature's parameters
+		[Fact]
+		public void SettingTheReturnTypeOfAnInvalidSignatureAddsItsParameters() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void));
+			method.MethodSig = null;
+			method.Parameters.UpdateParameterTypes();
+			method.MethodSig.Params.Add(module.CorLibTypes.Int32);
+			Assert.True(method.MethodSig.IsInvalid);
+			Assert.Empty(method.Parameters);
+
+			method.Parameters.ReturnParameter.Type = module.CorLibTypes.Boolean;
+
+			Assert.False(method.MethodSig.IsInvalid);
+			Assert.Same(module.CorLibTypes.Boolean, method.MethodSig.RetType);
+			var parameter = Assert.Single(method.Parameters);
+			Assert.Same(module.CorLibTypes.Int32, parameter.Type);
+			Assert.Equal(0, method.Parameters.MethodSigIndexBase);
+		}
 	}
 }
