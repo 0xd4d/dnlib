@@ -78,7 +78,7 @@ public static class Marker {
 					bool isPinned = type is PinnedSig;
 					if (type is PinnedSig pinned)
 						type = pinned.Next;
-					return (isPinned ? "pinned " : "") + (type is null ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
+					return (isPinned ? "pinned " : "") + (type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
 				}));
 			}
 		}

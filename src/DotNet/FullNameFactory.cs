@@ -244,7 +244,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Property full name</returns>
-		public static string PropertyFullName(string? declaringType, UTF8String? name, CallingConventionSig? propertySig, IList<TypeSig?>? typeGenArgs = null, StringBuilder? sb = null) =>
+		public static string PropertyFullName(string? declaringType, UTF8String? name, CallingConventionSig? propertySig, IList<TypeSig>? typeGenArgs = null, StringBuilder? sb = null) =>
 			PropertyFullNameSB(declaringType, name, propertySig, typeGenArgs, sb).ToString();
 
 		/// <summary>
@@ -256,7 +256,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Property full name</returns>
-		public static StringBuilder PropertyFullNameSB(string? declaringType, UTF8String? name, CallingConventionSig? propertySig, IList<TypeSig?>? typeGenArgs, StringBuilder? sb) {
+		public static StringBuilder PropertyFullNameSB(string? declaringType, UTF8String? name, CallingConventionSig? propertySig, IList<TypeSig>? typeGenArgs, StringBuilder? sb) {
 			var fnc = new FullNameFactory(false, null, sb);
 			if (typeGenArgs is not null) {
 				fnc.genericArguments = new GenericArguments();
@@ -276,7 +276,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Property full name</returns>
-		public static string EventFullName(string? declaringType, UTF8String? name, ITypeDefOrRef? typeDefOrRef, IList<TypeSig?>? typeGenArgs = null, StringBuilder? sb = null) =>
+		public static string EventFullName(string? declaringType, UTF8String? name, ITypeDefOrRef? typeDefOrRef, IList<TypeSig>? typeGenArgs = null, StringBuilder? sb = null) =>
 			EventFullNameSB(declaringType, name, typeDefOrRef, typeGenArgs, sb).ToString();
 
 		/// <summary>
@@ -288,7 +288,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Property full name</returns>
-		public static StringBuilder EventFullNameSB(string? declaringType, UTF8String? name, ITypeDefOrRef? typeDefOrRef, IList<TypeSig?>? typeGenArgs, StringBuilder? sb) {
+		public static StringBuilder EventFullNameSB(string? declaringType, UTF8String? name, ITypeDefOrRef? typeDefOrRef, IList<TypeSig>? typeGenArgs, StringBuilder? sb) {
 			var fnc = new FullNameFactory(false, null, sb);
 			if (typeGenArgs is not null) {
 				fnc.genericArguments = new GenericArguments();
@@ -308,7 +308,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Field full name</returns>
-		public static string FieldFullName(string? declaringType, string? name, FieldSig? fieldSig, IList<TypeSig?>? typeGenArgs = null, StringBuilder? sb = null) =>
+		public static string FieldFullName(string? declaringType, string? name, FieldSig? fieldSig, IList<TypeSig>? typeGenArgs = null, StringBuilder? sb = null) =>
 			FieldFullNameSB(declaringType, name, fieldSig, typeGenArgs, sb).ToString();
 
 		/// <summary>
@@ -320,7 +320,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeGenArgs">Type generic arguments or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Field full name</returns>
-		public static StringBuilder FieldFullNameSB(string? declaringType, string? name, FieldSig? fieldSig, IList<TypeSig?>? typeGenArgs, StringBuilder? sb) {
+		public static StringBuilder FieldFullNameSB(string? declaringType, string? name, FieldSig? fieldSig, IList<TypeSig>? typeGenArgs, StringBuilder? sb) {
 			var fnc = new FullNameFactory(false, null, sb);
 			if (typeGenArgs is not null) {
 				fnc.genericArguments = new GenericArguments();
@@ -342,7 +342,7 @@ namespace dnlib.DotNet {
 		/// <param name="gppMethod">Generic parameter owner method or <c>null</c></param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Method full name</returns>
-		public static string MethodFullName(string? declaringType, string? name, MethodSig? methodSig, IList<TypeSig?>? typeGenArgs = null, IList<TypeSig?>? methodGenArgs = null, MethodDef? gppMethod = null, StringBuilder? sb = null) =>
+		public static string MethodFullName(string? declaringType, string? name, MethodSig? methodSig, IList<TypeSig>? typeGenArgs = null, IList<TypeSig>? methodGenArgs = null, MethodDef? gppMethod = null, StringBuilder? sb = null) =>
 			MethodFullNameSB(declaringType, name, methodSig, typeGenArgs, methodGenArgs, gppMethod, sb).ToString();
 
 		/// <summary>
@@ -356,7 +356,7 @@ namespace dnlib.DotNet {
 		/// <param name="gppMethod">Generic parameter owner method or <c>null</c></param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>Method full name</returns>
-		public static StringBuilder MethodFullNameSB(string? declaringType, string? name, MethodSig? methodSig, IList<TypeSig?>? typeGenArgs, IList<TypeSig?>? methodGenArgs, MethodDef? gppMethod, StringBuilder? sb) {
+		public static StringBuilder MethodFullNameSB(string? declaringType, string? name, MethodSig? methodSig, IList<TypeSig>? typeGenArgs, IList<TypeSig>? methodGenArgs, MethodDef? gppMethod, StringBuilder? sb) {
 			var fnc = new FullNameFactory(false, null, sb);
 			if (typeGenArgs is not null || methodGenArgs is not null)
 				fnc.genericArguments = new GenericArguments();
@@ -826,7 +826,7 @@ namespace dnlib.DotNet {
 		/// <param name="methodGenArgs">Method generic args or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>The full name</returns>
-		public static string FullName(TypeSig? typeSig, bool isReflection, IFullNameFactoryHelper? helper = null, IList<TypeSig?>? typeGenArgs = null, IList<TypeSig?>? methodGenArgs = null, StringBuilder? sb = null) =>
+		public static string FullName(TypeSig? typeSig, bool isReflection, IFullNameFactoryHelper? helper = null, IList<TypeSig>? typeGenArgs = null, IList<TypeSig>? methodGenArgs = null, StringBuilder? sb = null) =>
 			FullNameSB(typeSig, isReflection, helper, typeGenArgs, methodGenArgs, sb).ToString();
 
 		/// <summary>
@@ -839,7 +839,7 @@ namespace dnlib.DotNet {
 		/// <param name="methodGenArgs">Method generic args or <c>null</c> if none</param>
 		/// <param name="sb">String builder to use or null</param>
 		/// <returns>The full name</returns>
-		public static StringBuilder FullNameSB(TypeSig? typeSig, bool isReflection, IFullNameFactoryHelper? helper, IList<TypeSig?>? typeGenArgs, IList<TypeSig?>? methodGenArgs, StringBuilder? sb) {
+		public static StringBuilder FullNameSB(TypeSig? typeSig, bool isReflection, IFullNameFactoryHelper? helper, IList<TypeSig>? typeGenArgs, IList<TypeSig>? methodGenArgs, StringBuilder? sb) {
 			var fnc = new FullNameFactory(isReflection, helper, sb);
 			if (typeGenArgs is not null || methodGenArgs is not null)
 				fnc.genericArguments = new GenericArguments();
@@ -1306,7 +1306,8 @@ namespace dnlib.DotNet {
 
 
 		void CreateAssemblyQualifiedName(TypeSig? typeSig) {
-			if (typeSig is null) {
+			// The invalid type has no name, like null
+			if (typeSig is null || typeSig.IsInvalid) {
 				AppendNullValue();
 				return;
 			}
@@ -1342,7 +1343,8 @@ namespace dnlib.DotNet {
 		const int TYPESIG_NAME = 2;
 		const int TYPESIG_ONLY_NAMESPACE = 4;
 		void CreateTypeSigName(TypeSig? typeSig, int flags) {
-			if (typeSig is null) {
+			// The invalid type has no name, like null
+			if (typeSig is null || typeSig.IsInvalid) {
 				AppendNullValue();
 				return;
 			}
@@ -2374,7 +2376,7 @@ namespace dnlib.DotNet {
 			sb.Append(')');
 		}
 
-		int PrintMethodArgList(IList<TypeSig?>? args, bool hasPrintedArgs, bool isAfterSentinel) {
+		int PrintMethodArgList(IList<TypeSig>? args, bool hasPrintedArgs, bool isAfterSentinel) {
 			if (args is null)
 				return 0;
 			if (isAfterSentinel) {

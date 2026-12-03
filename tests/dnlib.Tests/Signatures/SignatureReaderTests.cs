@@ -44,7 +44,9 @@ namespace dnlib.Tests.Signatures {
 			return (byte)codedToken;
 		}
 
-		TypeSig? ReadType(params byte[] signature) => SignatureReader.ReadTypeSig(module, signature);
+		TypeSig ReadType(params byte[] signature) => SignatureReader.ReadTypeSig(module, signature);
+		// A type that can't be read is the invalid type, it's never null
+		static void AssertInvalid(TypeSig? type) => Assert.True(type is not null && type.IsInvalid, "Expected the invalid type");
 		CallingConventionSig? ReadSig(params byte[] signature) => SignatureReader.ReadSig(module, signature);
 
 		[Fact]
@@ -182,8 +184,8 @@ namespace dnlib.Tests.Signatures {
 		[InlineData(new byte[] { FnPtr })]
 		// An element type that doesn't exist
 		[InlineData(new byte[] { 0x7E })]
-		public void TruncatedOrUnknownTypeIsNull(byte[] signature) =>
-			Assert.Null(ReadType(signature));
+		public void TruncatedOrUnknownTypeIsInvalid(byte[] signature) =>
+			AssertInvalid(ReadType(signature));
 
 		[Fact]
 		public void ClassWithoutATokenHasNoType() {
@@ -193,9 +195,9 @@ namespace dnlib.Tests.Signatures {
 		}
 
 		// Fixed in 03599a1c: there's a limit on how deeply types can be nested. Only the type at the limit is
-		// null, the types around it are still read.
+		// the invalid type, the types around it are still read.
 		[Fact]
-		public void TypeNestedTooDeeplyIsNullAtTheLimit() {
+		public void TypeNestedTooDeeplyIsInvalidAtTheLimit() {
 			// 1000 times "array of", then int
 			var signature = Enumerable.Repeat(SZArray, 1000).Concat(new[] { I4 }).ToArray();
 
@@ -204,7 +206,7 @@ namespace dnlib.Tests.Signatures {
 			int arrays = 0;
 			for (; type is SZArraySig; type = type.Next)
 				arrays++;
-			Assert.Null(type);
+			AssertInvalid(type);
 			Assert.InRange(arrays, 10, 999);
 		}
 
@@ -259,7 +261,7 @@ namespace dnlib.Tests.Signatures {
 			var type = methodSig.Params[0];
 			while (type is SZArraySig)
 				type = type.Next;
-			Assert.Null(type);
+			AssertInvalid(type);
 		}
 
 		// Fixed in this commit: these three element types weren't read. The runtime uses them in its own
@@ -295,9 +297,9 @@ namespace dnlib.Tests.Signatures {
 
 		[Fact]
 		public void GenericParameterRowWithoutItsRidIsNotRead() {
-			Assert.Null(ReadType(VarZapSig));
+			AssertInvalid(ReadType(VarZapSig));
 			// The rid is a compressed number: 0x80 needs a second byte
-			Assert.Null(ReadType(VarZapSig, 0x80));
+			AssertInvalid(ReadType(VarZapSig, 0x80));
 		}
 
 		// Fixed in this commit: it was read as a class, so TypeSig.IsValueType was false and CLASS was written
@@ -409,15 +411,15 @@ namespace dnlib.Tests.Signatures {
 			Assert.Null(ReadSig(signature));
 
 		[Fact]
-		public void MethodSignatureWithAMissingParameterHasANullParameter() {
+		public void MethodSignatureWithAMissingParameterHasAnInvalidParameter() {
 			// 2 parameters, but only one is there
 			var signature = ReadSig(DefaultCall, 2, Void, I4);
 
 			// dnlib keeps what it could read: the caller sees which parameter is invalid
 			if (signature is MethodSig methodSig) {
 				Assert.Equal(2, methodSig.Params.Count);
-				Assert.Equal("System.Int32", methodSig.Params[0]?.FullName);
-				Assert.Null(methodSig.Params[1]);
+				Assert.Equal("System.Int32", methodSig.Params[0].FullName);
+				Assert.True(methodSig.Params[1].IsInvalid);
 			}
 		}
 
@@ -485,7 +487,7 @@ namespace dnlib.Tests.Signatures {
 			int arrays = 0;
 			for (; type is SZArraySig; type = type.Next)
 				arrays++;
-			Assert.Null(type);
+			AssertInvalid(type);
 			Assert.InRange(arrays, 10, 299);
 		}
 
@@ -540,13 +542,13 @@ namespace dnlib.Tests.Signatures {
 			Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, row.Signature));
 			Assert.IsType<MethodSig>(module.ReadSignature(row.Signature));
 			// A method signature isn't a type: the reader reads the calling convention byte as an element type
-			Assert.Null(SignatureReader.ReadTypeSig(module, uint.MaxValue));
-			Assert.Null(SignatureReader.ReadTypeSig(module, uint.MaxValue, out var extraData));
+			AssertInvalid(SignatureReader.ReadTypeSig(module, uint.MaxValue));
+			AssertInvalid(SignatureReader.ReadTypeSig(module, uint.MaxValue, out var extraData));
 			Assert.Null(extraData);
-			Assert.Null(module.ReadTypeSignature(uint.MaxValue));
-			Assert.Null(module.ReadTypeSignature(uint.MaxValue, new GenericParamContext()));
-			Assert.Null(module.ReadTypeSignature(uint.MaxValue, out _));
-			Assert.Null(module.ReadTypeSignature(uint.MaxValue, new GenericParamContext(), out _));
+			AssertInvalid(module.ReadTypeSignature(uint.MaxValue));
+			AssertInvalid(module.ReadTypeSignature(uint.MaxValue, new GenericParamContext()));
+			AssertInvalid(module.ReadTypeSignature(uint.MaxValue, out _));
+			AssertInvalid(module.ReadTypeSignature(uint.MaxValue, new GenericParamContext(), out _));
 		}
 
 		// Converts the address 0x1234 of a runtime type to System.Int64
@@ -571,7 +573,7 @@ namespace dnlib.Tests.Signatures {
 			var optional = SignatureReader.ReadTypeSig(helper, corLib, new byte[] { CModInternal, 0 }.Concat(Address(0x1234)).Concat(new[] { I4 }).ToArray());
 			Assert.Equal("System.Int64", Assert.IsType<CModOptSig>(optional).Modifier!.FullName);
 			// An address that the helper doesn't know
-			Assert.Null(SignatureReader.ReadTypeSig(helper, corLib, new byte[] { Internal }.Concat(Address(0x4321)).ToArray()));
+			AssertInvalid(SignatureReader.ReadTypeSig(helper, corLib, new byte[] { Internal }.Concat(Address(0x4321)).ToArray()));
 		}
 	}
 }

@@ -110,7 +110,7 @@ namespace dnlib.Tests.Comparing {
 				comparer.Equals(new TypeSpecUser(deepA), new TypeSpecUser(deepB));
 				comparer.Equals((IType)new TypeSpecUser(deepA), new TypeSpecUser(deepB));
 				comparer.GetHashCode((IType)new TypeSpecUser(deepA));
-				comparer.Equals(new List<TypeSig?> { deepA }, new List<TypeSig?> { deepB });
+				comparer.Equals(new List<TypeSig> { deepA }, new List<TypeSig> { deepB });
 				comparer.Equals(new FieldSig(deepA), new FieldSig(deepB));
 				comparer.GetHashCode(new FieldSig(deepA));
 				comparer.Equals(MethodSig.CreateStatic(deepA), MethodSig.CreateStatic(deepB));

@@ -289,7 +289,7 @@ namespace dnlib.DotNet {
 		public string FullName {
 			get {
 				var parent = @class;
-				IList<TypeSig?>? typeGenArgs = null;
+				IList<TypeSig>? typeGenArgs = null;
 				if (parent is TypeSpec) {
 					if (((TypeSpec)parent).TypeSig is GenericInstSig sig)
 						typeGenArgs = sig.GenericArguments;

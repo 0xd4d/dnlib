@@ -327,10 +327,10 @@ namespace dnlib.DotNet.Emit {
 			return module.CorLibTypes.Void;
 		}
 
-		List<TypeSig?> GetParameters(SR.MethodBase delMethod) {
-			var pms = new List<TypeSig?>();
+		List<TypeSig> GetParameters(SR.MethodBase delMethod) {
+			var pms = new List<TypeSig>();
 			foreach (var param in delMethod.GetParameters())
-				pms.Add(importer.ImportAsTypeSigOrNull(param.ParameterType));
+				pms.Add(InvalidTypeSig.IfNull(importer.ImportAsTypeSigOrNull(param.ParameterType)));
 			return pms;
 		}
 

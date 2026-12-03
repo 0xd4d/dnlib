@@ -2340,7 +2340,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public virtual MDToken GetToken(IList<TypeSig?>? locals, uint origToken) {
+		public virtual MDToken GetToken(IList<TypeSig>? locals, uint origToken) {
 			if (locals is null || locals.Count == 0)
 				return new MDToken((Table)0, 0);
 
@@ -3358,6 +3358,11 @@ namespace dnlib.DotNet.Writer {
 			byte[]? blob;
 			if (ts is null) {
 				Error("TypeSig is null");
+				blob = null;
+			}
+			else if (ts.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("TypeSig is invalid");
 				blob = null;
 			}
 			else {

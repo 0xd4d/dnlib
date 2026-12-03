@@ -362,7 +362,7 @@ namespace dnlib.Tests.Importing {
 			// Another return type, other parameters, and parameters after a sentinel (reflection doesn't have them)
 			Assert.False(comparer.Equals(Field("Managed", MethodSig.CreateStatic(types.Int32, types.Int32, types.String)), managed));
 			Assert.False(comparer.Equals(Field("Managed", MethodSig.CreateStatic(types.Void, types.Int32)), managed));
-			var varArg = new MethodSig(CallingConvention.VarArg, 0, types.Void, types.Int32, types.String) { ParamsAfterSentinel = new List<TypeSig?> { types.Int32 } };
+			var varArg = new MethodSig(CallingConvention.VarArg, 0, types.Void, types.Int32, types.String) { ParamsAfterSentinel = new List<TypeSig> { types.Int32 } };
 			Assert.False(comparer.Equals(Field("Managed", varArg), managed));
 		}
 

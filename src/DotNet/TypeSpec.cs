@@ -155,9 +155,11 @@ namespace dnlib.DotNet {
 		public ModuleDef ModuleOrThrow => OrThrowHelper.NotNullOptional(Module, nameof(Module));
 
 		/// <summary>
-		/// From column TypeSpec.Signature
+		/// From column TypeSpec.Signature. It's never <c>null</c>, it's the invalid type
+		/// (see <see cref="dnlib.DotNet.TypeSig.IsInvalid"/>) if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? TypeSig {
+		[AllowNull]
+		public TypeSig TypeSig {
 			get {
 				if (!typeSigAndExtraData_isInitialized)
 					InitializeTypeSigAndExtraData();
@@ -167,7 +169,7 @@ namespace dnlib.DotNet {
 #if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 #endif
-					typeSig = value;
+					typeSig = InvalidTypeSig.IfNull(value);
 					if (!typeSigAndExtraData_isInitialized)
 						GetTypeSigAndExtraData_NoLock(out extraData);
 					typeSigAndExtraData_isInitialized = true;
@@ -178,10 +180,6 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		/// <summary>
-		/// Same as <see cref="TypeSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public TypeSig TypeSigOrThrow => OrThrowHelper.NotNull(TypeSig, nameof(TypeSig));
 		/// <summary>
 		/// Gets/sets the extra data that was found after the signature
 		/// </summary>
@@ -197,8 +195,8 @@ namespace dnlib.DotNet {
 				extraData = value;
 			}
 		}
-		/// <summary/>
-		protected TypeSig? typeSig;
+		/// <summary>Type sig. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
+		protected TypeSig typeSig = InvalidTypeSig.Instance;
 		/// <summary/>
 		protected byte[]? extraData;
 		/// <summary/>
@@ -210,7 +208,7 @@ namespace dnlib.DotNet {
 #endif
 				if (typeSigAndExtraData_isInitialized)
 					return;
-				typeSig = GetTypeSigAndExtraData_NoLock(out extraData);
+				typeSig = InvalidTypeSig.IfNull(GetTypeSigAndExtraData_NoLock(out extraData));
 				typeSigAndExtraData_isInitialized = true;
 #if THREAD_SAFE
 			}
@@ -218,7 +216,7 @@ namespace dnlib.DotNet {
 #endif
 		}
 
-		/// <summary>Called to initialize <see cref="typeSig"/></summary>
+		/// <summary>Called to initialize <see cref="typeSig"/>. If it returns <c>null</c>, the invalid type is used.</summary>
 		protected virtual TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
 			extraData = null;
 			return null;
@@ -286,7 +284,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="typeSig">A type sig</param>
 		public TypeSpecUser(TypeSig? typeSig) {
-			this.typeSig = typeSig;
+			this.typeSig = InvalidTypeSig.IfNull(typeSig);
 			extraData = null;
 			typeSigAndExtraData_isInitialized = true;
 		}

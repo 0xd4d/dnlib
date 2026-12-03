@@ -435,7 +435,7 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var signature = MethodSig.CreateStatic(source.CorLibTypes.Void, source.CorLibTypes.Int32);
 			signature.CallingConvention |= CallingConvention.VarArg;
-			signature.ParamsAfterSentinel = new List<TypeSig?> { source.CorLibTypes.String, source.CorLibTypes.Double };
+			signature.ParamsAfterSentinel = new List<TypeSig> { source.CorLibTypes.String, source.CorLibTypes.Double };
 
 			var imported = new Importer(CreateModule("Target")).ImportOrNull(signature);
 

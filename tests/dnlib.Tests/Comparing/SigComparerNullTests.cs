@@ -61,7 +61,7 @@ namespace dnlib.Tests.Comparing {
 				new MethodSpecUser(methodRef, new GenericInstMethodSig(types.Int32)),
 				MethodSig.CreateStatic(types.Void), new FieldSig(types.Int32), PropertySig.CreateStatic(types.Int32),
 				new LocalSig(types.Int32), new GenericInstMethodSig(types.Int32),
-				new List<TypeSig?> { types.Int32 },
+				new List<TypeSig> { types.Int32 },
 				new AssemblyRefUser("Other"), module, new ModuleRefUser(module, "Other.dll"),
 				thisType, thisType.GetMethod(nameof(Members.Method))!, thisType.GetField(nameof(Members.Field))!,
 				thisType.GetProperty(nameof(Members.Property))!, thisType.GetEvent(nameof(Members.Event))!, thisType.Module, thisType.Assembly,

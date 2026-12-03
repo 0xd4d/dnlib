@@ -106,7 +106,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var attribute = new CustomAttribute(CreateConstructor());
 			attribute.NamedArguments.Add(new CANamedArgument(isField: true, null, "Field", new CAArgument(Types.Int32, 5)));
 
-			AssertIsAWriterError(attribute, "Field/property type is null");
+			AssertIsAWriterError(attribute, "Field/property type is invalid");
 		}
 
 		[Fact]
@@ -173,7 +173,7 @@ namespace dnlib.Tests.CustomAttributes {
 		public void ConstructorWithParametersAfterTheSentinel() {
 			var signature = MethodSig.CreateInstance(Types.Void);
 			signature.CallingConvention |= CallingConvention.VarArg;
-			signature.ParamsAfterSentinel = new List<TypeSig?> { Types.Int32 };
+			signature.ParamsAfterSentinel = new List<TypeSig> { Types.Int32 };
 			var constructor = new MemberRefUser(created.Module, ".ctor", signature, Types.GetTypeRef("System", "SomeAttribute"));
 
 			AssertIsAWriterError(new CustomAttribute(constructor), "parameters after the sentinel");
@@ -486,7 +486,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var attribute = new CustomAttribute(constructor);
 			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
 
-			AssertIsAWriterError(attribute, "argument type is null");
+			AssertIsAWriterError(attribute, "argument type is invalid");
 		}
 
 		// A value that isn't a number at all (a string, or null) for a number argument is an error. If the error

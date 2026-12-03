@@ -1,7 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.Serialization;
 
@@ -121,19 +120,6 @@ namespace dnlib.DotNet {
 			return value;
 		}
 
-		/// <summary>
-		/// Returns <paramref name="list"/> or throws if any of its elements is <c>null</c>. The same list
-		/// instance is returned, there's no copy.
-		/// </summary>
-		public static IList<T> NoNullElements<T>(IList<T?> list, string memberName) where T : class {
-			int count = list.Count;
-			for (int i = 0; i < count; i++) {
-				if (list[i] is null)
-					ThrowHasNullElement(memberName, i);
-			}
-			return list!;
-		}
-
 		[DoesNotReturn]
 		static void ThrowIsNull(string memberName) =>
 			throw new InvalidMetadataException($"{memberName} is null");
@@ -141,9 +127,5 @@ namespace dnlib.DotNet {
 		[DoesNotReturn]
 		static void ThrowOptionalIsNull(string memberName) =>
 			throw new NullValueException($"{memberName} is null");
-
-		[DoesNotReturn]
-		static void ThrowHasNullElement(string memberName, int index) =>
-			throw new InvalidMetadataException($"{memberName}[{index}] is null");
 	}
 }

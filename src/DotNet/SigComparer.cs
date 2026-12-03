@@ -2191,7 +2191,8 @@ exit:;
 				b = b.RemoveModifiers();
 			}
 			// In strict mode, identical sigs must still be compared since they can change the 'type equivalence forbidden' state
-			if (a == b && (a is null || !typeEquivalenceStrict))
+			// The invalid type is only equal to itself, like null
+			if (a == b && (a is null || a.IsInvalid || !typeEquivalenceStrict))
 				return true;
 			if (a is null || b is null)
 				return false;
@@ -2521,7 +2522,7 @@ exit:;
 		/// <param name="a">Type list #1</param>
 		/// <param name="b">Type list #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		public bool Equals(IList<TypeSig?>? a, IList<TypeSig?>? b) {
+		public bool Equals(IList<TypeSig>? a, IList<TypeSig>? b) {
 			// In strict mode, identical sigs must still be compared since they can change the 'type equivalence forbidden' state
 			if (a == b && (a is null || !typeEquivalenceStrict))
 				return true;
@@ -2551,9 +2552,9 @@ exit:;
 		/// </summary>
 		/// <param name="a">The type list</param>
 		/// <returns>The hash code</returns>
-		public int GetHashCode(IList<TypeSig?>? a) => GetHashCode(a, true);
+		public int GetHashCode(IList<TypeSig>? a) => GetHashCode(a, true);
 
-		int GetHashCode(IList<TypeSig?>? a, bool substituteGenericParameters) {
+		int GetHashCode(IList<TypeSig>? a, bool substituteGenericParameters) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -2766,7 +2767,7 @@ exit:;
 		}
 
 		// null and empty are the same (no params after the sentinel). GetHashCode(IList<TypeSig>) returns 0 for both.
-		bool SentinelParamsEquals(IList<TypeSig?>? a, IList<TypeSig?>? b) {
+		bool SentinelParamsEquals(IList<TypeSig>? a, IList<TypeSig>? b) {
 			if ((a is null || a.Count == 0) && (b is null || b.Count == 0))
 				return true;
 			return Equals(a, b);
@@ -3123,7 +3124,7 @@ exit:;
 		// methodArgs are the generic arguments of a MethodSpec. They're only used to substitute the
 		// signature, not the declaring type (eg. the !!0 in G<!!0> is the caller's method generic
 		// parameter, see Equals(MethodSpec, MethodBase)).
-		int GetHashCode(MemberRef? a, IList<TypeSig?>? methodArgs) {
+		int GetHashCode(MemberRef? a, IList<TypeSig>? methodArgs) {
 			// ********************************************************************************
 			// IMPORTANT: This hash code must match the MethodDef/FieldDef/MethodBase hash code
 			// ********************************************************************************
@@ -3219,7 +3220,7 @@ exit:;
 		// so the generic arguments are only hashed if at least one of them isn't a method generic parameter.
 		// This must match AreAllMethodGenericParameters(IList<Type>): a TypeSig is a method generic parameter
 		// here if Equals(TypeSig, Type) can be true for a Type that's a method generic parameter.
-		bool AreAllMethodGenericParameters(IList<TypeSig?>? a) {
+		bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
 			if (a is null)
 				return true;
 			for (int i = 0; i < a.Count; i++) {
@@ -4380,7 +4381,7 @@ exit:;
 		/// treat <paramref name="b"/> as a generic instance type</param>
 		/// <param name="modifiedB">The .NET 8+ modified types of <paramref name="b"/> or <c>null</c></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig?>? a, IList<Type>? b, Type? declaringType, IList<Type>? modifiedB = null) {
+		bool Equals(IList<TypeSig>? a, IList<Type>? b, Type? declaringType, IList<Type>? modifiedB = null) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5046,7 +5047,7 @@ exit:;
 		/// <param name="b">Type list #2</param>
 		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="b"/></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig?>? a, IList<ParameterInfo>? b, Type? declaringType) {
+		bool Equals(IList<TypeSig>? a, IList<ParameterInfo>? b, Type? declaringType) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)

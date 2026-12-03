@@ -333,7 +333,7 @@ namespace dnlib.DotNet {
 			return res;
 		}
 
-		bool ContainsGenericParameter(IList<TypeSig?>? types) {
+		bool ContainsGenericParameter(IList<TypeSig>? types) {
 			if (types is null)
 				return false;
 			if (!recursionCounter.Increment())

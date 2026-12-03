@@ -37,7 +37,7 @@ namespace dnlib.Tests.Emit {
 
 			public void ReadCode(int codeSize) => ReadInstructionsNumBytes((uint)codeSize);
 			public void ReadSomeInstructions(int count) => ReadInstructions(count);
-			public void SetLocalTypes(IList<TypeSig?>? types) => SetLocals(types);
+			public void SetLocalTypes(IList<TypeSig>? types) => SetLocals(types);
 			public void CopyLocals(IList<Local>? locals) => SetLocals(locals);
 			public Instruction? FindInstruction(uint offset) => GetInstruction(offset);
 			public Instruction FindInstructionOrThrow(uint offset) => GetInstructionOrThrow(offset);
@@ -55,7 +55,7 @@ namespace dnlib.Tests.Emit {
 			// ldstr (token 0); call (token 1); ldloc.1; pop; br.s to the ret; nop; ret
 			var code = new byte[] { ldstr, 0, 0, 0, 0, call, 1, 0, 0, 0, ldloc1, pop, brS, 1, nop, ret };
 			var reader = new ListTokenReader(code, new object[] { "text", method });
-			reader.SetLocalTypes(new TypeSig?[] { Types.Int32, Types.String });
+			reader.SetLocalTypes(new TypeSig[] { Types.Int32, Types.String });
 
 			reader.ReadCode(code.Length);
 
@@ -142,9 +142,9 @@ namespace dnlib.Tests.Emit {
 			Assert.NotSame(original, copy);
 			Assert.Same(Types.Int32, copy.Type);
 
-			reader.SetLocalTypes(new TypeSig?[] { Types.String, null });
+			reader.SetLocalTypes(new TypeSig[] { Types.String, null! });
 			Assert.Equal(2, reader.Locals.Count);
-			Assert.Null(reader.Locals[1].Type);
+			Assert.True(reader.Locals[1].Type.IsInvalid);
 			reader.SetLocalTypes(null);
 			Assert.Empty(reader.Locals);
 			reader.CopyLocals(null);
@@ -209,7 +209,7 @@ namespace dnlib.Tests.Emit {
 			var method = created.AddMethod("M", OpCodes.Ldc_I4_0.ToInstruction(), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			method.Body!.Variables.Add(new Local(created.Module.CorLibTypes.Int64));
 			var reader = new ListTokenReader(new byte[] { nop, nop, nop, ret }, new object[0]);
-			reader.SetLocalTypes(new TypeSig?[] { created.Module.CorLibTypes.Int32 });
+			reader.SetLocalTypes(new TypeSig[] { created.Module.CorLibTypes.Int32 });
 			reader.ReadCode(4);
 			Assert.True(reader.AddHandler(new ExceptionHandler(ExceptionHandlerType.Finally) {
 				TryStart = reader.Instructions[0],

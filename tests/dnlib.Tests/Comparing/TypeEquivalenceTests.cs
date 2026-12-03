@@ -319,6 +319,21 @@ namespace Interop {{
 			Assert.False(new SigComparer(SigComparerOptions.DontCheckTypeEquivalence).Equals(CreateSignature(first), CreateSignature(second)));
 		}
 
+		// If an equivalent type is found in a generic instance type or after a function pointer, the signature is
+		// compared again and then every type is compared in full, also the same instance of a type. The invalid
+		// type (a type that couldn't be read) must still be equal to itself: 'IFace<Point, invalid>'.
+		[Fact]
+		public void InvalidTypeIsEqualToItselfWhenTheSignatureIsComparedAgain() {
+			var module = new ModuleDefUser("Module.dll");
+			var iface = new TypeDefUser("Ns", "IFace`2") { Attributes = TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract };
+			module.Types.Add(iface);
+			TypeSig CreateSignature(ModuleDef pointModule) =>
+				new GenericInstSig(new ClassSig(iface), Find(pointModule, "Point").ToTypeSig(), null);
+
+			Assert.True(new SigComparer().Equals(CreateSignature(first), CreateSignature(second)));
+			Assert.False(new SigComparer().Equals(CreateSignature(first), CreateSignature(different)));
+		}
+
 		// A struct with a TypeIdentifierAttribute in a new assembly. 'scope' and 'identifier' are the attribute's
 		// arguments (their types can be wrong).
 		static TypeDefUser CreateStruct(string assemblyName, CAArgument[] arguments, string @namespace = "Interop", string name = "Point") {

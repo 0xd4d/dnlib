@@ -754,7 +754,9 @@ namespace dnlib.DotNet.Emit {
 				TypeSig declSig;
 				bool isValueType;
 				if (declaringType is TypeSpec spec) {
-					if (spec.TypeSig is not TypeSig specSig)
+					var specSig = spec.TypeSig;
+					// 'this' has no type if the declaring type has no valid signature
+					if (specSig.IsInvalid)
 						return null;
 					declSig = specSig;
 					isValueType = declSig.IsValueType;
@@ -768,7 +770,7 @@ namespace dnlib.DotNet.Emit {
 					ClassOrValueTypeSig cvSig = isValueType ? new ValueTypeSig(td) : new ClassSig(td);
 					if (td.HasGenericParameters) {
 						int gpCount = td.GenericParameters.Count;
-						var genArgs = new List<TypeSig?>(gpCount);
+						var genArgs = new List<TypeSig>(gpCount);
 						for (int i = 0; i < gpCount; i++)
 							genArgs.Add(new GenericVar(i, td));
 						declSig = new GenericInstSig(cvSig, genArgs);

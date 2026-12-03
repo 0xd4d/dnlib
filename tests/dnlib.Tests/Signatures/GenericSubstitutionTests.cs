@@ -12,7 +12,7 @@ namespace dnlib.Tests.Signatures {
 	public class GenericSubstitutionTests {
 		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
 		static ICorLibTypes CorLib => module.CorLibTypes;
-		static readonly IList<TypeSig?> Args = new TypeSig?[] { CorLib.Int32, CorLib.String };
+		static readonly IList<TypeSig> Args = new TypeSig[] { CorLib.Int32, CorLib.String };
 		static readonly TypeRefUser modifier = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsVolatile");
 
 		static string? Substitute(TypeSig sig) => GenericTypeArgsSubstitutor.Substitute(sig, Args)?.FullName;
@@ -52,7 +52,7 @@ namespace dnlib.Tests.Signatures {
 			var property = PropertySig.CreateStatic(CorLib.Int32);
 			Assert.Same(property, GenericTypeArgsSubstitutor.Substitute(property, Args));
 			Assert.Null(GenericTypeArgsSubstitutor.Substitute((PropertySig?)null, Args));
-			var list = new List<TypeSig?> { CorLib.Int32 };
+			var list = new List<TypeSig> { CorLib.Int32 };
 			Assert.Same(list, GenericTypeArgsSubstitutor.Substitute(list, null));
 		}
 
@@ -62,7 +62,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(ElementType.String, property.RetType!.ElementType);
 			Assert.Equal(ElementType.I4, property.Params[0]!.ElementType);
 
-			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig?> { new GenericVar(1), CorLib.Boolean }, Args)!;
+			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig> { new GenericVar(1), CorLib.Boolean }, Args)!;
 			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, new[] { list[0]!.ElementType, list[1]!.ElementType });
 
 			var field = (FieldSig)GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)new FieldSig(new GenericVar(0)), Args)!;

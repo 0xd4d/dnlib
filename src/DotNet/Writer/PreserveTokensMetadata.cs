@@ -1238,7 +1238,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public override MDToken GetToken(IList<TypeSig?>? locals, uint origToken) {
+		public override MDToken GetToken(IList<TypeSig>? locals, uint origToken) {
 			if (!PreserveStandAloneSigRids || !IsValidStandAloneSigToken(origToken))
 				return base.GetToken(locals, origToken);
 

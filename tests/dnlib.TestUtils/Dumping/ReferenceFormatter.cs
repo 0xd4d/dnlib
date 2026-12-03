@@ -113,7 +113,7 @@ namespace dnlib.TestUtils.Dumping {
 			return sb.ToString();
 		}
 
-		static string FormatTypeSigs(IList<TypeSig?> typeSigs, int depth) {
+		static string FormatTypeSigs(IList<TypeSig> typeSigs, int depth) {
 			var texts = new List<string>(typeSigs.Count);
 			foreach (var typeSig in typeSigs)
 				texts.Add(FormatTypeSig(typeSig, depth));

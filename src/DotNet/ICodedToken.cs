@@ -629,7 +629,7 @@ namespace dnlib.DotNet {
 		/// <param name="method">this</param>
 		/// <returns>The normal visible parameters, or <c>null</c> if <paramref name="method"/> is <c>null</c></returns>
 		[return: NotNullIfNotNull(nameof(method))]
-		public static IList<TypeSig?>? GetParams(this IMethod? method) => method?.MethodSig.GetParams();
+		public static IList<TypeSig>? GetParams(this IMethod? method) => method?.MethodSig.GetParams();
 
 		/// <summary>
 		/// Gets the normal visible parameter count, doesn't include the hidden 'this' parameter
@@ -1107,8 +1107,10 @@ namespace dnlib.DotNet {
 		/// Converts a <see cref="TypeSig"/> to a <see cref="ITypeDefOrRef"/>
 		/// </summary>
 		/// <param name="sig">The sig</param>
+		/// <returns>A <see cref="ITypeDefOrRef"/> or <c>null</c> if <paramref name="sig"/> is <c>null</c> or
+		/// the invalid type (see <see cref="TypeSig.IsInvalid"/>)</returns>
 		public static ITypeDefOrRef? ToTypeDefOrRef(this TypeSig? sig) {
-			if (sig is null)
+			if (sig is null || sig.IsInvalid)
 				return null;
 			if (sig is TypeDefOrRefSig tdrSig)
 				return tdrSig.TypeDefOrRef;

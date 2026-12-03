@@ -19,7 +19,7 @@ namespace dnlib.Tests.Signatures {
 			"IsTypeDefOrRef", "IsCorLibType", "IsClassSig", "IsValueTypeSig", "IsGenericParameter", "IsGenericTypeParameter", "IsGenericMethodParameter",
 			"IsSentinel", "IsFunctionPointer", "IsGenericInstanceType", "IsPointer", "IsByRef", "IsSingleOrMultiDimensionalArray", "IsArray", "IsSZArray",
 			"IsModifier", "IsRequiredModifier", "IsOptionalModifier", "IsPinned", "IsValueArray", "IsModuleSig",
-			"IsVarZapSig", "IsNativeValueTypeZapSig", "IsCanonZapSig",
+			"IsVarZapSig", "IsNativeValueTypeZapSig", "IsCanonZapSig", "IsInvalid",
 		};
 
 		static TypeSig Create(string kind) {
@@ -46,6 +46,8 @@ namespace dnlib.Tests.Signatures {
 			case "generic parameter row": return new VarZapSig(1, module);
 			case "native view": return new NativeValueTypeZapSig(int32);
 			case "canonical type": return new CanonZapSig(module);
+			// Users can't create it: it's the type of everything that got null instead of a type
+			case "invalid": return new PtrSig(null).Next;
 			default: throw new ArgumentException(kind);
 			}
 		}
@@ -74,6 +76,7 @@ namespace dnlib.Tests.Signatures {
 		[InlineData("generic parameter row", "IsGenericParameter IsVarZapSig")]
 		[InlineData("native view", "IsNativeValueTypeZapSig")]
 		[InlineData("canonical type", "IsCanonZapSig")]
+		[InlineData("invalid", "IsInvalid")]
 		public void OnlyThePropertiesOfTheKindAreTrue(string kind, string expectedProperties) {
 			var signature = Create(kind);
 

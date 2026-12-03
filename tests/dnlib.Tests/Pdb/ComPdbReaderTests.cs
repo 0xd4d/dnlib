@@ -200,5 +200,45 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(77, constant.Value);
 			}
 		}
+
+		// The type of a constant is the type of a field signature in the module. If that type can't be read,
+		// the constant has no type (null), like a constant without a signature: it isn't the invalid type
+		// (see TypeSig.IsInvalid) that other signatures have, since the writers write a constant without a type.
+		// PdbReaderOptions.None is dnlib's own reader.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader)]
+		public void ConstantWhoseTypeCanNotBeReadHasNoType(PdbReaderOptions options) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(Windows, PdbReaderOptions.None)) {
+				var scope = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).First(a => a.Constants.Count != 0);
+				// A type that nothing else in the module uses, so the bytes of its signature are found below
+				scope.Constants.Add(new PdbConstant("BadType", new PinnedSig(new PinnedSig(module.CorLibTypes.UInt16)), 77));
+				written = Write(module);
+			}
+			// The blob of the field signature: length, FIELD, PINNED, PINNED, U2. Change the first PINNED to an
+			// element type that doesn't exist.
+			var image = written.Image;
+			var positions = Enumerable.Range(0, image.Length - 4).Where(i => image[i] == 4 && image[i + 1] == 6 && image[i + 2] == 0x45 && image[i + 3] == 0x45 && image[i + 4] == 7).ToArray();
+			int position = Assert.Single(positions);
+			image[position + 2] = 0x7E;
+
+			CompiledAssembly writtenAgain;
+			using (var module = Load(written, options)) {
+				var constant = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).SelectMany(a => a.Constants).Single(a => a.Name == "BadType");
+				Assert.Null(constant.Type);
+				Assert.Equal(77, constant.Value);
+				// It's written like a constant without a type: no error
+				writtenAgain = Write(module);
+			}
+
+			using (var module = Load(writtenAgain, options)) {
+				var constant = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Constants")).SelectMany(a => a.Constants).Single(a => a.Name == "BadType");
+				Assert.Null(constant.Type);
+				Assert.Equal(77, constant.Value);
+			}
+		}
 	}
 }

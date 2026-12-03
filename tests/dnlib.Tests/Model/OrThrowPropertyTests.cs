@@ -18,8 +18,6 @@ namespace dnlib.Tests.Model {
 	/// <item>if the property isn't <c>null</c>, the twin returns the same object</item>
 	/// <item>if it's <c>null</c>, the twin throws <see cref="InvalidMetadataException"/> (the value is required
 	/// in valid metadata) or <see cref="NullValueException"/> (the value is optional)</item>
-	/// <item>if the property is a list that can have <c>null</c> elements, the twin returns the same list if it
-	/// has none and throws if it has one</item>
 	/// </list>
 	/// The test checks this for every such pair of every object it can find.
 	/// </summary>
@@ -88,20 +86,6 @@ namespace dnlib.Tests.Model {
 			var moduleWithoutTypes = new ModuleDefUser();
 			moduleWithoutTypes.Types.Clear();
 			objects.Add(moduleWithoutTypes);
-			// A signature with a null in its lists
-			var methodSig = new MethodSig { RetType = null };
-			methodSig.Params.Add(null);
-			methodSig.ParamsAfterSentinel = new List<TypeSig?> { null };
-			objects.Add(methodSig);
-			var localSig = new LocalSig();
-			localSig.Locals.Add(null);
-			objects.Add(localSig);
-			var genericInstSig = new GenericInstSig();
-			genericInstSig.GenericArguments.Add(null);
-			objects.Add(genericInstSig);
-			var genericInstMethodSig = new GenericInstMethodSig();
-			genericInstMethodSig.GenericArguments.Add(null);
-			objects.Add(genericInstMethodSig);
 			return objects;
 		}
 
@@ -121,15 +105,9 @@ namespace dnlib.Tests.Model {
 					var twinField = obj.GetType().GetField(twinName, BindingFlags.Public | BindingFlags.Instance);
 					Assert.True(twinProperty is not null || twinField is not null, $"{name} has no property or field called {twinName}");
 					var value = twinProperty is not null ? twinProperty.GetValue(obj, null) : twinField!.GetValue(obj);
-					var twinType = twinProperty is not null ? twinProperty.PropertyType : twinField!.FieldType;
-					if (value is not null && !HasNullElement(value)) {
+					if (value is not null) {
 						Assert.True(ReferenceEquals(value, orThrowProperty.GetValue(obj, null)), $"{name} didn't return the value of {twinName}");
 						returnedTheValue.Add(name);
-					}
-					else if (value is null && IsListOfSignatures(twinType)) {
-						// The OrThrow twin of a list only promises that no element is null. A list that's
-						// optional (MethodSig.ParamsAfterSentinel) is still null if there's no list.
-						Assert.True(orThrowProperty.GetValue(obj, null) is null, $"{name} didn't return null");
 					}
 					else {
 						Exception? exception = null;
@@ -152,12 +130,6 @@ namespace dnlib.Tests.Model {
 			Assert.True(all.IsSubsetOf(returnedTheValue), "Not tested with a value: " + string.Join(", ", all.Except(returnedTheValue).OrderBy(a => a)));
 			Assert.True(all.IsSubsetOf(threw), "Not tested without a value: " + string.Join(", ", all.Except(threw).OrderBy(a => a)));
 		}
-
-		// A list of signatures with a null in it, eg. MethodSig.Params
-		static bool HasNullElement(object value) =>
-			value is IEnumerable<TypeSig?> list && list.Contains(null);
-
-		static bool IsListOfSignatures(Type type) => typeof(IEnumerable<TypeSig?>).IsAssignableFrom(type);
 
 		static HashSet<string> GetAllOrThrowProperties() {
 			var names = new HashSet<string>();

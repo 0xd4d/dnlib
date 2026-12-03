@@ -94,6 +94,12 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteByte((byte)DEFAULT_ELEMENT_TYPE);
 				return;
 			}
+			if (typeSig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("TypeSig is invalid");
+				writer.WriteByte((byte)DEFAULT_ELEMENT_TYPE);
+				return;
+			}
 			if (!recursionCounter.Increment()) {
 				helper.Error("Infinite recursion");
 				writer.WriteByte((byte)DEFAULT_ELEMENT_TYPE);

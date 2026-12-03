@@ -314,7 +314,7 @@ namespace dnlib.DotNet {
 				var modGenArgs = modifiedType.GetModifiedGenericArguments(typeGenArgs);
 				var git = new GenericInstSig(ImportAsTypeSigOrNull(type.GetGenericTypeDefinition(), null, false) as ClassOrValueTypeSig, (uint)typeGenArgs.Length);
 				for (int i = 0; i < typeGenArgs.Length; i++)
-					git.GenericArguments.Add(ImportAsTypeSigOrNull(typeGenArgs[i], declaringType, null, modGenArgs?[i]));
+					git.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(typeGenArgs[i], declaringType, null, modGenArgs?[i])));
 				result = git;
 				break;
 
@@ -358,7 +358,7 @@ namespace dnlib.DotNet {
 			var sig = new MethodSig(cc ?? (type.IsUnmanagedFunctionPointer2() ? CallingConvention.Unmanaged : CallingConvention.Default));
 			sig.RetType = ImportFnPtrPart(retType, modRetType, declaringType);
 			for (int i = 0; i < paramTypes.Length; i++)
-				sig.Params.Add(ImportFnPtrPart(paramTypes[i], modParamTypes?[i], declaringType));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportFnPtrPart(paramTypes[i], modParamTypes?[i], declaringType)));
 			return new FnPtrSig(sig);
 		}
 
@@ -653,7 +653,7 @@ namespace dnlib.DotNet {
 				sig.RetType = module.CorLibTypes.Void;
 
 			foreach (var p in mb.GetParameters())
-				sig.Params.Add(ImportAsTypeSigOrNull(p, mb.DeclaringType));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(p, mb.DeclaringType)));
 
 			if (mb.IsGenericMethodDefinition)
 				sig.GenParamCount = (uint)mb.GetGenericArguments().Length;
@@ -702,7 +702,7 @@ namespace dnlib.DotNet {
 			// Same as the method's param types: if a generic method arg is the declaring type (a generic type def), it's a
 			// generic inst instantiated with its own generic params since a sig can't have a generic type def
 			foreach (var gma in genMethodArgs)
-				gim.GenericArguments.Add(ImportAsTypeSigOrNull(gma, mb.DeclaringType));
+				gim.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(gma, mb.DeclaringType)));
 			return gim;
 		}
 
@@ -911,7 +911,8 @@ namespace dnlib.DotNet {
 			if (type is null)
 				return null;
 			var sig = ImportOrNull(type.TypeSig);
-			if (sig is null)
+			// A TypeSpec without a valid signature can't be imported
+			if (sig is null || sig.IsInvalid)
 				return null;
 			return module.UpdateRowId(new TypeSpecUser(sig));
 		}
@@ -920,10 +921,14 @@ namespace dnlib.DotNet {
 		/// Imports a <see cref="TypeSig"/>
 		/// </summary>
 		/// <param name="type">The type</param>
-		/// <returns>The imported type or <c>null</c></returns>
+		/// <returns>The imported type or <c>null</c>. The invalid type (see <see cref="TypeSig.IsInvalid"/>) is
+		/// returned as it is.</returns>
 		public TypeSig? ImportOrNull(TypeSig? type) {
 			if (type is null)
 				return null;
+			// The invalid type is the same type in every module
+			if (type.IsInvalid)
+				return type;
 			if (!recursionCounter.Increment())
 				return null;
 
@@ -976,9 +981,9 @@ namespace dnlib.DotNet {
 
 			case ElementType.GenericInst:
 				var gis = (GenericInstSig)type;
-				var genArgs = new List<TypeSig?>(gis.GenericArguments.Count);
+				var genArgs = new List<TypeSig>(gis.GenericArguments.Count);
 				foreach (var ga in gis.GenericArguments)
-					genArgs.Add(ImportOrNull(ga));
+					genArgs.Add(InvalidTypeSig.IfNull(ImportOrNull(ga)));
 				result = new GenericInstSig(ImportOrNull(gis.GenericType) as ClassOrValueTypeSig, genArgs);
 				break;
 
@@ -1079,13 +1084,13 @@ namespace dnlib.DotNet {
 		T ImportOrNull<T>(T sig, T old) where T : MethodBaseSig {
 			sig.RetType = ImportOrNull(old.RetType);
 			foreach (var p in old.Params)
-				sig.Params.Add(ImportOrNull(p));
+				sig.Params.Add(InvalidTypeSig.IfNull(ImportOrNull(p)));
 			sig.GenParamCount = old.GenParamCount;
 			var oldParamsAfterSentinel = old.ParamsAfterSentinel;
 			if (oldParamsAfterSentinel is not null) {
-				var paramsAfterSentinel = new List<TypeSig?>(oldParamsAfterSentinel.Count);
+				var paramsAfterSentinel = new List<TypeSig>(oldParamsAfterSentinel.Count);
 				foreach (var p in oldParamsAfterSentinel)
-					paramsAfterSentinel.Add(ImportOrNull(p));
+					paramsAfterSentinel.Add(InvalidTypeSig.IfNull(ImportOrNull(p)));
 				sig.ParamsAfterSentinel = paramsAfterSentinel;
 			}
 			return sig;
@@ -1121,7 +1126,7 @@ namespace dnlib.DotNet {
 
 			var result = new LocalSig(sig.GetCallingConvention(), (uint)sig.Locals.Count);
 			foreach (var l in sig.Locals)
-				result.Locals.Add(ImportOrNull(l));
+				result.Locals.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
 
 			recursionCounter.Decrement();
 			return result;
@@ -1140,7 +1145,7 @@ namespace dnlib.DotNet {
 
 			var result = new GenericInstMethodSig(sig.GetCallingConvention(), (uint)sig.GenericArguments.Count);
 			foreach (var l in sig.GenericArguments)
-				result.GenericArguments.Add(ImportOrNull(l));
+				result.GenericArguments.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
 
 			recursionCounter.Decrement();
 			return result;

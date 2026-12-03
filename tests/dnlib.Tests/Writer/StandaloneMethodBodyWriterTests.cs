@@ -53,7 +53,7 @@ namespace dnlib.Tests.Writer {
 			}
 
 			// The body's locals keep the token they have in the module
-			public MDToken GetToken(IList<TypeSig?> locals, uint origToken) => new MDToken(origToken);
+			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new MDToken(origToken);
 
 			public void Error(string message) => Errors.Add(message);
 

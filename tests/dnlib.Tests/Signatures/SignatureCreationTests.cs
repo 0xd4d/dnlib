@@ -186,7 +186,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a }), new GenericInstSig(genericType, a)));
 			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a, b }), new GenericInstSig(genericType, a, b)));
 			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a, b, c }), new GenericInstSig(genericType, a, b, c)));
-			Assert.True(comparer.Equals(new GenericInstSig(genericType, new List<TypeSig?> { a, b }), new GenericInstSig(genericType, a, b)));
+			Assert.True(comparer.Equals(new GenericInstSig(genericType, new List<TypeSig> { a, b }), new GenericInstSig(genericType, a, b)));
 			// Only the generic type, the arguments are added later
 			var empty = new GenericInstSig(genericType);
 			Assert.Empty(empty.GenericArguments);
@@ -217,7 +217,7 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void CloneCopiesAMethodSignature() {
 			var original = MethodSig.CreateInstanceGeneric(1, Types.Int32, Types.String);
-			original.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig?> { Types.Byte };
+			original.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig> { Types.Byte };
 
 			var clone = original.Clone();
 
@@ -321,7 +321,7 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void PartsOfASignatureThatCanBeNull() {
 			var method = MethodSig.CreateStaticGeneric(2, Types.Void, Types.Int32, Types.String);
-			method.ParamsAfterSentinel = new List<TypeSig?> { Types.Object };
+			method.ParamsAfterSentinel = new List<TypeSig> { Types.Object };
 			var field = new FieldSig(Types.Int64);
 			var locals = new LocalSig(Types.Int32, Types.String);
 			var typeArguments = new GenericInstMethodSig(Types.Int32);
@@ -360,12 +360,13 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void SignaturesCreatedWithTheirConstructors() {
 			var generic = new MethodSig(CallingConvention.Default | CallingConvention.Generic, 2);
-			var withTypes = new MethodSig(CallingConvention.HasThis, 0, Types.Void, new List<TypeSig?> { Types.Int32 }.AsEnumerable());
+			var withTypes = new MethodSig(CallingConvention.HasThis, 0, Types.Void, new List<TypeSig> { Types.Int32 }.AsEnumerable());
 			var property = new PropertySig(hasThis: true);
 
 			Assert.Equal(2U, generic.GenParamCount);
 			Assert.True(generic.Generic);
-			Assert.Null(generic.RetType);
+			// A signature without a return type has the invalid type
+			Assert.True(generic.RetType.IsInvalid);
 			Assert.Empty(generic.Params);
 			Assert.True(withTypes.HasThis);
 			Assert.Same(Types.Int32, withTypes.Params.Single());

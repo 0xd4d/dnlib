@@ -297,10 +297,13 @@ namespace dnlib.DotNet {
 		object? value;
 
 		/// <summary>
-		/// Gets/sets the argument type
+		/// Gets/sets the argument type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? Type {
-			readonly get => type;
+		[AllowNull]
+		public TypeSig Type {
+			// It's null in a default(CAArgument)
+			readonly get => InvalidTypeSig.IfNull(type);
 			set => type = value;
 		}
 
@@ -355,7 +358,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override readonly string ToString() => $"{value ?? "null"} ({type})";
+		public override readonly string ToString() => $"{value ?? "null"} ({InvalidTypeSig.ToNull(type)})";
 	}
 
 	/// <summary>
@@ -363,7 +366,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class CANamedArgument : ICloneable {
 		bool isField;
-		TypeSig? type;
+		TypeSig type = InvalidTypeSig.Instance;
 		UTF8String? name;
 		CAArgument argument;
 
@@ -384,11 +387,13 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the field/property type
+		/// Gets/sets the field/property type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? Type {
+		[AllowNull]
+		public TypeSig Type {
 			get => type;
-			set => type = value;
+			set => type = InvalidTypeSig.IfNull(value);
 		}
 
 		/// <summary>
@@ -408,9 +413,11 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the argument type
+		/// Gets/sets the argument type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? ArgumentType {
+		[AllowNull]
+		public TypeSig ArgumentType {
 			get => argument.Type;
 			set => argument.Type = value;
 		}
@@ -442,7 +449,7 @@ namespace dnlib.DotNet {
 		/// <param name="type">Field/property type</param>
 		public CANamedArgument(bool isField, TypeSig? type) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 		}
 
 		/// <summary>
@@ -453,7 +460,7 @@ namespace dnlib.DotNet {
 		/// <param name="name">Name of field/property</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 			this.name = name;
 		}
 
@@ -466,7 +473,7 @@ namespace dnlib.DotNet {
 		/// <param name="argument">Field/property argument</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name, CAArgument argument) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 			this.name = name;
 			this.argument = argument;
 		}
@@ -480,6 +487,8 @@ namespace dnlib.DotNet {
 		public CANamedArgument Clone() => new CANamedArgument(isField, type, name, argument.Clone());
 
 		/// <inheritdoc/>
-		public override string ToString() => $"({(isField ? "field" : "property")}) {type} {name} = {Value ?? "null"} ({ArgumentType})";
+		public override string ToString() =>
+			// No text for a type that isn't known
+			$"({(isField ? "field" : "property")}) {InvalidTypeSig.ToNull(type)} {name} = {Value ?? "null"} ({InvalidTypeSig.ToNull(ArgumentType)})";
 	}
 }

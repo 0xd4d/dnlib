@@ -1151,7 +1151,7 @@ namespace dnlib.DotNet {
 			// type's non-virtual methods. A base type's vtable is the same as ours except that we can have
 			// overrides (with the same name and sig), so if there was no match in our vtable, there's no
 			// match in theirs either.
-			IList<TypeSig?>? typeArgs = null;
+			IList<TypeSig>? typeArgs = null;
 			var td = this;
 			MethodDef? baseNonVirtual = null;
 			bool searchBaseNonVirtual = true;
@@ -1189,7 +1189,7 @@ namespace dnlib.DotNet {
 		// type has several matching virtual methods, the last one that creates a new slot wins, or else
 		// the first override (the CLR's FindMethod() sees the first method that's put in a slot).
 		[MethodImpl(AggressiveOptimization)]
-		static MethodDef? FindMethodInSlotOrder(TypeDef td, IList<TypeSig?>? typeArgs, int level, UTF8String? name, MethodSig sig, SigComparer comparer, bool caseInsensitive, out MethodDef? nonVirtualMethod) {
+		static MethodDef? FindMethodInSlotOrder(TypeDef td, IList<TypeSig>? typeArgs, int level, UTF8String? name, MethodSig sig, SigComparer comparer, bool caseInsensitive, out MethodDef? nonVirtualMethod) {
 			if (td.methods is null)
 				td.InitializeMethods();
 			var methods = td.methods;
@@ -1275,7 +1275,7 @@ namespace dnlib.DotNet {
 
 		// Checks if a base type has a virtual method with the same name and sig (which means that
 		// the CLR puts this non-newslot virtual method in that method's vtable slot)
-		static bool OverridesBaseTypeMethod(TypeDef td, IList<TypeSig?>? typeArgs, int level, MethodDef method) {
+		static bool OverridesBaseTypeMethod(TypeDef td, IList<TypeSig>? typeArgs, int level, MethodDef method) {
 			var methodSig = GenericTypeArgsSubstitutor.Substitute(method.MethodSig, typeArgs);
 			var comparer = new SigComparer();
 			var baseType = GetBaseTypeDef(td, ref typeArgs);
@@ -1300,7 +1300,7 @@ namespace dnlib.DotNet {
 
 		// Compares a method's sig with a MemberRef sig. The number of params is checked first since the
 		// SigComparer compares the return types before it finds out that the param counts are different.
-		static bool SigEquals(MethodSig? methodSig, IList<TypeSig?>? typeArgs, MethodSig? sig, int paramCount, ref SigComparer comparer) {
+		static bool SigEquals(MethodSig? methodSig, IList<TypeSig>? typeArgs, MethodSig? sig, int paramCount, ref SigComparer comparer) {
 			if (methodSig is null)
 				return false;
 			var methodParams = methodSig.Params;
@@ -1358,7 +1358,7 @@ namespace dnlib.DotNet {
 		public MethodDef? FindMethod(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef? sourceModule) =>
 			FindMethod(name, sig, options, sourceModule, null);
 
-		MethodDef? FindMethod(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig?>? typeArgs) {
+		MethodDef? FindMethod(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig>? typeArgs) {
 			if (UTF8String.IsNull(name) || sig is null)
 				return null;
 			var comparer = new SigComparer(options, sourceModule);
@@ -1527,7 +1527,7 @@ namespace dnlib.DotNet {
 		public FieldDef? FindField(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule) =>
 			FindField(name, sig, options, sourceModule, null);
 
-		FieldDef? FindField(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig?>? typeArgs) {
+		FieldDef? FindField(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig>? typeArgs) {
 			if (UTF8String.IsNull(name) || sig is null)
 				return null;
 			var comparer = new SigComparer(options, sourceModule);
@@ -1606,7 +1606,7 @@ namespace dnlib.DotNet {
 		public EventDef? FindEvent(UTF8String? name, IType? type, SigComparerOptions options, ModuleDef? sourceModule) =>
 			FindEvent(name, type, options, sourceModule, null);
 
-		EventDef? FindEvent(UTF8String? name, IType? type, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig?>? typeArgs) {
+		EventDef? FindEvent(UTF8String? name, IType? type, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig>? typeArgs) {
 			if (UTF8String.IsNull(name) || type is null)
 				return null;
 			var comparer = new SigComparer(options, sourceModule);
@@ -1623,7 +1623,7 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		static IType? SubstituteEventType(ITypeDefOrRef? eventType, IList<TypeSig?>? typeArgs) {
+		static IType? SubstituteEventType(ITypeDefOrRef? eventType, IList<TypeSig>? typeArgs) {
 			if (typeArgs is null || eventType is not TypeSpec ts)
 				return eventType;
 			var sig = ts.TypeSig;
@@ -1690,7 +1690,7 @@ namespace dnlib.DotNet {
 		public PropertyDef? FindProperty(UTF8String? name, CallingConventionSig? propSig, SigComparerOptions options, ModuleDef? sourceModule) =>
 			FindProperty(name, propSig, options, sourceModule, null);
 
-		PropertyDef? FindProperty(UTF8String? name, CallingConventionSig? propSig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig?>? typeArgs) {
+		PropertyDef? FindProperty(UTF8String? name, CallingConventionSig? propSig, SigComparerOptions options, ModuleDef? sourceModule, IList<TypeSig>? typeArgs) {
 			if (UTF8String.IsNull(name) || propSig is null)
 				return null;
 			var comparer = new SigComparer(options, sourceModule);
@@ -1749,7 +1749,7 @@ namespace dnlib.DotNet {
 		/// <param name="td">Type</param>
 		/// <param name="typeArgs">In: generic args of <paramref name="td"/> or <c>null</c> if no
 		/// substitution is needed. Out: generic args of the base type or <c>null</c>.</param>
-		static TypeDef? GetBaseTypeDef(TypeDef td, ref IList<TypeSig?>? typeArgs) {
+		static TypeDef? GetBaseTypeDef(TypeDef td, ref IList<TypeSig>? typeArgs) {
 			var baseType = td.BaseType;
 			if ((baseType as TypeSpec)?.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
 				typeArgs = GenericTypeArgsSubstitutor.Substitute(gis.GenericArguments, typeArgs);
@@ -1803,7 +1803,7 @@ namespace dnlib.DotNet {
 		/// <returns>The method or <c>null</c> if it wasn't found</returns>
 		public MethodDef? FindMethodCheckBaseType(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
-			IList<TypeSig?>? typeArgs = null;
+			IList<TypeSig>? typeArgs = null;
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var md = td.FindMethod(name, sig, options, sourceModule, typeArgs);
 				if (md is not null)
@@ -1874,7 +1874,7 @@ namespace dnlib.DotNet {
 		/// <returns>The field or <c>null</c> if it wasn't found</returns>
 		public FieldDef? FindFieldCheckBaseType(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
-			IList<TypeSig?>? typeArgs = null;
+			IList<TypeSig>? typeArgs = null;
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var fd = td.FindField(name, sig, options, sourceModule, typeArgs);
 				if (fd is not null)
@@ -1945,7 +1945,7 @@ namespace dnlib.DotNet {
 		/// <returns>The event or <c>null</c> if it wasn't found</returns>
 		public EventDef? FindEventCheckBaseType(UTF8String? name, ITypeDefOrRef? eventType, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
-			IList<TypeSig?>? typeArgs = null;
+			IList<TypeSig>? typeArgs = null;
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var ed = td.FindEvent(name, eventType, options, sourceModule, typeArgs);
 				if (ed is not null)
@@ -2016,7 +2016,7 @@ namespace dnlib.DotNet {
 		/// <returns>The property or <c>null</c> if it wasn't found</returns>
 		public PropertyDef? FindPropertyCheckBaseType(UTF8String? name, PropertySig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
 			var td = this;
-			IList<TypeSig?>? typeArgs = null;
+			IList<TypeSig>? typeArgs = null;
 			for (int i = 0; td is not null && i < MAX_BASE_TYPE_DEPTH; i++) {
 				var pd = td.FindProperty(name, sig, options, sourceModule, typeArgs);
 				if (pd is not null)

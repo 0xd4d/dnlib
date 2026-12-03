@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace dnlib.DotNet {
 	readonly struct GenericArgumentsStack {
-		readonly List<IList<TypeSig?>> argsStack;
+		readonly List<IList<TypeSig>> argsStack;
 		readonly bool isTypeVar;
 
 		/// <summary>
@@ -13,7 +13,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="isTypeVar"><c>true</c> if it's for generic types, <c>false</c> if generic methods</param>
 		public GenericArgumentsStack(bool isTypeVar) {
-			argsStack = new List<IList<TypeSig?>>();
+			argsStack = new List<IList<TypeSig>>();
 			this.isTypeVar = isTypeVar;
 		}
 
@@ -21,13 +21,13 @@ namespace dnlib.DotNet {
 		/// Pushes generic arguments
 		/// </summary>
 		/// <param name="args">The generic arguments</param>
-		public void Push(IList<TypeSig?> args) => argsStack.Add(args);
+		public void Push(IList<TypeSig> args) => argsStack.Add(args);
 
 		/// <summary>
 		/// Pops generic arguments
 		/// </summary>
 		/// <returns>The popped generic arguments</returns>
-		public IList<TypeSig?> Pop() {
+		public IList<TypeSig> Pop() {
 			int index = argsStack.Count - 1;
 			var result = argsStack[index];
 			argsStack.RemoveAt(index);
@@ -67,25 +67,25 @@ namespace dnlib.DotNet {
 		/// Pushes generic arguments
 		/// </summary>
 		/// <param name="typeArgs">The generic arguments</param>
-		public void PushTypeArgs(IList<TypeSig?> typeArgs) => typeArgsStack.Push(typeArgs);
+		public void PushTypeArgs(IList<TypeSig> typeArgs) => typeArgsStack.Push(typeArgs);
 
 		/// <summary>
 		/// Pops generic arguments
 		/// </summary>
 		/// <returns>The popped generic arguments</returns>
-		public IList<TypeSig?> PopTypeArgs() => typeArgsStack.Pop();
+		public IList<TypeSig> PopTypeArgs() => typeArgsStack.Pop();
 
 		/// <summary>
 		/// Pushes generic arguments
 		/// </summary>
 		/// <param name="methodArgs">The generic arguments</param>
-		public void PushMethodArgs(IList<TypeSig?> methodArgs) => methodArgsStack.Push(methodArgs);
+		public void PushMethodArgs(IList<TypeSig> methodArgs) => methodArgsStack.Push(methodArgs);
 
 		/// <summary>
 		/// Pops generic arguments
 		/// </summary>
 		/// <returns>The popped generic arguments</returns>
-		public IList<TypeSig?> PopMethodArgs() => methodArgsStack.Pop();
+		public IList<TypeSig> PopMethodArgs() => methodArgsStack.Pop();
 
 		/// <summary>
 		/// Replaces a generic type/method var with its generic argument (if any). If
@@ -104,14 +104,16 @@ namespace dnlib.DotNet {
 
 			if (sig is GenericMVar genericMVar) {
 				var newSig = methodArgsStack.Resolve(genericMVar.Number);
-				if (newSig is null || newSig == sig)
+				// An invalid generic argument is like no generic argument
+				if (newSig is null || newSig.IsInvalid || newSig == sig)
 					return sig;
 				return newSig;
 			}
 
 			if (sig is GenericVar genericVar) {
 				var newSig = typeArgsStack.Resolve(genericVar.Number);
-				if (newSig is null || newSig == sig)
+				// An invalid generic argument is like no generic argument
+				if (newSig is null || newSig.IsInvalid || newSig == sig)
 					return sig;
 				return newSig;
 			}
@@ -125,51 +127,51 @@ namespace dnlib.DotNet {
 	/// generic arguments. Generic method vars (<c>!!n</c>) are left as is.
 	/// </summary>
 	struct GenericTypeArgsSubstitutor {
-		readonly IList<TypeSig?> typeArgs;
+		readonly IList<TypeSig> typeArgs;
 		RecursionCounter recursionCounter;
 
-		GenericTypeArgsSubstitutor(IList<TypeSig?> typeArgs) {
+		GenericTypeArgsSubstitutor(IList<TypeSig> typeArgs) {
 			this.typeArgs = typeArgs;
 			recursionCounter = new RecursionCounter();
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
-		public static MethodSig? Substitute(MethodSig? sig, IList<TypeSig?>? typeArgs) {
+		public static MethodSig? Substitute(MethodSig? sig, IList<TypeSig>? typeArgs) {
 			if (sig is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(sig))
 				return sig;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sig);
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
-		public static FieldSig? Substitute(FieldSig? sig, IList<TypeSig?>? typeArgs) {
+		public static FieldSig? Substitute(FieldSig? sig, IList<TypeSig>? typeArgs) {
 			if (sig is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(sig))
 				return sig;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sig);
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
-		public static PropertySig? Substitute(PropertySig? sig, IList<TypeSig?>? typeArgs) {
+		public static PropertySig? Substitute(PropertySig? sig, IList<TypeSig>? typeArgs) {
 			if (sig is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(sig))
 				return sig;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sig);
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
-		public static CallingConventionSig? Substitute(CallingConventionSig? sig, IList<TypeSig?>? typeArgs) {
+		public static CallingConventionSig? Substitute(CallingConventionSig? sig, IList<TypeSig>? typeArgs) {
 			if (sig is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(sig))
 				return sig;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sig);
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
-		public static TypeSig? Substitute(TypeSig? sig, IList<TypeSig?>? typeArgs) {
+		public static TypeSig? Substitute(TypeSig? sig, IList<TypeSig>? typeArgs) {
 			if (sig is null || typeArgs is null || !TypeHelper.ContainsGenericParameter(sig))
 				return sig;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sig);
 		}
 
 		[return: NotNullIfNotNull(nameof(sigs))]
-		public static IList<TypeSig?>? Substitute(IList<TypeSig?>? sigs, IList<TypeSig?>? typeArgs) {
+		public static IList<TypeSig>? Substitute(IList<TypeSig>? sigs, IList<TypeSig>? typeArgs) {
 			if (sigs is null || typeArgs is null)
 				return sigs;
 			return new GenericTypeArgsSubstitutor(typeArgs).Create(sigs);
@@ -207,8 +209,8 @@ namespace dnlib.DotNet {
 			return newSig;
 		}
 
-		IList<TypeSig?> Create(IList<TypeSig?> sigs) {
-			var list = new List<TypeSig?>(sigs.Count);
+		IList<TypeSig> Create(IList<TypeSig> sigs) {
+			var list = new List<TypeSig>(sigs.Count);
 			for (int i = 0; i < sigs.Count; i++)
 				list.Add(Create(sigs[i]));
 			return list;
@@ -224,7 +226,10 @@ namespace dnlib.DotNet {
 			TypeSig result;
 			switch (sig) {
 			case GenericVar gv:
-				result = gv.Number < (uint)typeArgs.Count ? typeArgs[(int)gv.Number] ?? sig : sig;
+				result = sig;
+				// An invalid generic argument is like no generic argument
+				if (gv.Number < (uint)typeArgs.Count && typeArgs[(int)gv.Number] is TypeSig typeArg && !typeArg.IsInvalid)
+					result = typeArg;
 				break;
 			case GenericInstSig gis:
 				var genericType = Create(gis.GenericType) as ClassOrValueTypeSig ?? gis.GenericType;

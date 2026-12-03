@@ -329,7 +329,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class GenericInstSpec : TSpec {
-			public readonly List<TypeSig?> args = new List<TypeSig?>();
+			public readonly List<TypeSig> args = new List<TypeSig>();
 
 			public GenericInstSpec()
 				: base(ElementType.GenericInst) {

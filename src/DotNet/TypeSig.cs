@@ -19,6 +19,7 @@ TypeSig								base class
 			GenericVar				Generic type parameter
 			GenericMVar				Generic method parameter
 		SentinelSig					Sentinel
+		InvalidTypeSig				Invalid type: it couldn't be read or it was null (internal class, see TypeSig.IsInvalid)
 		VarZapSig					Generic parameter referenced by its GenericParam rid (internal CLR type, don't use it)
 		CanonZapSig					System.__Canon (internal CLR type, don't use it)
 		FnPtrSig					Function pointer sig
@@ -46,8 +47,7 @@ namespace dnlib.DotNet {
 		uint rid;
 
 		/// <summary>
-		/// Returns the wrapped element type. Can only be <c>null</c> if it was an invalid sig or
-		/// if it's a <see cref="LeafSig"/>
+		/// Returns the wrapped element type or <c>null</c> if it's a <see cref="LeafSig"/>
 		/// </summary>
 		public abstract TypeSig? Next { get; }
 
@@ -61,13 +61,27 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public abstract ElementType ElementType { get; }
 
+		/// <summary>
+		/// <c>true</c> if this is the invalid type. dnlib uses it instead of <c>null</c> when a type in a signature
+		/// couldn't be read (invalid metadata), and when <c>null</c> is passed to a constructor or property setter
+		/// that needs a type. It's a type with no name whose <see cref="ElementType"/> is
+		/// <see cref="dnlib.DotNet.ElementType.End"/>, it's only equal to itself and it can't be written to a file:
+		/// the writer reports an error. Only this type is checked, not the types it's part of or the types that
+		/// are part of it, eg. it's <c>false</c> if this is a pointer to the invalid type.
+		/// </summary>
+		public bool IsInvalid => this is InvalidTypeSig;
+
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.TypeSpec, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
 			get => rid;
-			set => rid = value;
+			set {
+				// There's only one invalid type and every module uses it
+				if (!IsInvalid)
+					rid = value;
+			}
 		}
 
 		/// <inheritdoc/>
@@ -822,6 +836,46 @@ namespace dnlib.DotNet {
 	}
 
 	/// <summary>
+	/// The invalid type, see <see cref="TypeSig.IsInvalid"/>. There's only one instance and it can't be changed.
+	/// </summary>
+	sealed class InvalidTypeSig : LeafSig {
+		/// <summary>
+		/// The only instance
+		/// </summary>
+		public static readonly InvalidTypeSig Instance = new InvalidTypeSig();
+
+		/// <inheritdoc/>
+		public override ElementType ElementType => ElementType.End;
+
+		InvalidTypeSig() {
+		}
+
+		/// <summary>
+		/// Returns <paramref name="type"/> or the invalid type if it's <c>null</c>
+		/// </summary>
+		/// <param name="type">A type or <c>null</c></param>
+		public static TypeSig IfNull(TypeSig? type) => type ?? Instance;
+
+		/// <summary>
+		/// Returns <paramref name="type"/> or <c>null</c> if it's the invalid type. Used where a type is optional
+		/// and <c>null</c> means that there's no type, eg. the type of a constant in a PDB.
+		/// </summary>
+		/// <param name="type">A type or <c>null</c></param>
+		public static TypeSig? ToNull(TypeSig? type) => type is null || type.IsInvalid ? null : type;
+
+		/// <summary>
+		/// Creates a new list with all types, every <c>null</c> type is replaced with the invalid type
+		/// </summary>
+		/// <param name="types">Types</param>
+		public static List<TypeSig> ToList(IEnumerable<TypeSig?> types) {
+			var list = types is ICollection<TypeSig?> coll ? new List<TypeSig>(coll.Count) : new List<TypeSig>();
+			foreach (var type in types)
+				list.Add(type ?? Instance);
+			return list;
+		}
+	}
+
+	/// <summary>
 	/// Represents a <see cref="dnlib.DotNet.ElementType.Sentinel"/>
 	/// </summary>
 	public sealed class SentinelSig : LeafSig {
@@ -942,7 +996,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class GenericInstSig : LeafSig {
 		ClassOrValueTypeSig? genericType;
-		readonly IList<TypeSig?> genericArgs;
+		readonly IList<TypeSig> genericArgs;
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.GenericInst;
@@ -963,19 +1017,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the generic arguments (it's never <c>null</c>)
 		/// </summary>
-		public IList<TypeSig?> GenericArguments => genericArgs;
-
-		/// <summary>
-		/// Same as <see cref="GenericArguments"/> but throws an <see cref="InvalidMetadataException"/> if a
-		/// generic argument is <c>null</c>. Every element is checked each time this property is called, so
-		/// save the returned list in a local if it's used more than once.
-		/// </summary>
-		public IList<TypeSig> GenericArgumentsOrThrow => OrThrowHelper.NoNullElements(genericArgs, nameof(GenericArguments));
+		public IList<TypeSig> GenericArguments => genericArgs;
 
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public GenericInstSig() => genericArgs = new List<TypeSig?>();
+		public GenericInstSig() => genericArgs = new List<TypeSig>();
 
 		/// <summary>
 		/// Constructor
@@ -983,7 +1030,7 @@ namespace dnlib.DotNet {
 		/// <param name="genericType">The generic type</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?>();
+			genericArgs = new List<TypeSig>();
 		}
 
 		/// <summary>
@@ -993,7 +1040,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgCount">Number of generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, uint genArgCount) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?>((int)genArgCount);
+			genericArgs = new List<TypeSig>((int)genArgCount);
 		}
 
 		/// <summary>
@@ -1012,7 +1059,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg1">Generic argument #1</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?> { genArg1 };
+			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1) };
 		}
 
 		/// <summary>
@@ -1023,7 +1070,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg2">Generic argument #2</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?> { genArg1, genArg2 };
+			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2) };
 		}
 
 		/// <summary>
@@ -1035,7 +1082,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg3">Generic argument #3</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2, TypeSig? genArg3) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?> { genArg1, genArg2, genArg3 };
+			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2), InvalidTypeSig.IfNull(genArg3) };
 		}
 
 		/// <summary>
@@ -1045,7 +1092,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgs">Generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, params TypeSig?[] genArgs) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?>(genArgs);
+			genericArgs = InvalidTypeSig.ToList(genArgs);
 		}
 
 		/// <summary>
@@ -1055,7 +1102,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgs">Generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, IEnumerable<TypeSig?> genArgs) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig?>(genArgs);
+			genericArgs = InvalidTypeSig.ToList(genArgs);
 		}
 	}
 
@@ -1063,16 +1110,19 @@ namespace dnlib.DotNet {
 	/// Base class of non-leaf element types
 	/// </summary>
 	public abstract class NonLeafSig : TypeSig {
-		readonly TypeSig? nextSig;
+		readonly TypeSig nextSig;
 
-		/// <inheritdoc/>
-		public sealed override TypeSig? Next => nextSig;
+		/// <summary>
+		/// Returns the wrapped element type. It's never <c>null</c>, it's the invalid type
+		/// (see <see cref="TypeSig.IsInvalid"/>) if it couldn't be read or if <c>null</c> was passed to the constructor.
+		/// </summary>
+		public sealed override TypeSig Next => nextSig;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		/// <param name="nextSig">Next sig</param>
-		protected NonLeafSig(TypeSig? nextSig) => this.nextSig = nextSig;
+		/// <param name="nextSig">Next sig, <c>null</c> is the invalid type (see <see cref="TypeSig.IsInvalid"/>)</param>
+		protected NonLeafSig(TypeSig? nextSig) => this.nextSig = InvalidTypeSig.IfNull(nextSig);
 	}
 
 	/// <summary>

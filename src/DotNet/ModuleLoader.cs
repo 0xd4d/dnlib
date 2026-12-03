@@ -701,7 +701,7 @@ namespace dnlib.DotNet {
 				Add(item);
 		}
 
-		void Add(IList<TypeSig?>? list) {
+		void Add(IList<TypeSig>? list) {
 			if (list is null)
 				return;
 			foreach (var item in list)
