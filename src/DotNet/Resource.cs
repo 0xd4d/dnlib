@@ -314,9 +314,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the hash
+		/// Gets/sets the hash. It's never <c>null</c>, it's an empty array if the file has no hash.
 		/// </summary>
-		public byte[]? Hash {
+		[AllowNull]
+		public byte[] Hash {
 			get => file.HashValue;
 			set => file.HashValue = value;
 		}

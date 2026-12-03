@@ -78,8 +78,9 @@ namespace dnlib.DotNet.Writer {
 				}
 				var attrType = sa.AttributeType;
 				string fqn;
-				if (attrType is null) {
-					helper.Error("SecurityAttribute attribute type is null");
+				if (attrType.IsInvalid()) {
+					// Its name couldn't be read (invalid metadata) or the user passed in null
+					helper.Error("SecurityAttribute attribute type is invalid");
 					fqn = string.Empty;
 				}
 				else {

@@ -157,7 +157,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("custom marshaler without its values", "a custom marshaler must be a CustomMarshalType")]
 		[InlineData("raw marshal blob without its data", "a raw blob must be a RawMarshalType")]
 		[InlineData("safe array with a type name but no variant type", "is valid even though a previous field was invalid")]
-		[InlineData("security attribute without a type", "SecurityAttribute attribute type is null")]
+		[InlineData("security attribute without a type", "SecurityAttribute attribute type is invalid")]
 		[InlineData("property whose getter is in no type", "is not defined in this module")]
 		[InlineData("type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference that is nested in itself", "infinite ResolutionScope loop")]

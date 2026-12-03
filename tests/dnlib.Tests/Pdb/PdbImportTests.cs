@@ -148,7 +148,7 @@ namespace dnlib.Tests.Pdb {
 		// nil token is written.
 		[Theory]
 		[InlineData("namespace", "String is null")]
-		[InlineData("type", "ITypeDefOrRef is null")]
+		[InlineData("type", "ITypeDefOrRef is invalid")]
 		public void AnImportWithoutItsTargetIsAnError(string what, string expectedError) {
 			Action<ModuleDefMD> addImport = module => {
 				var scope = DebugInfoSource.GetRootScope(module, "Sum");

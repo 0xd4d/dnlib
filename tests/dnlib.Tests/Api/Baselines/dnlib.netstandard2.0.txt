@@ -265,7 +265,7 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasPublicKey { get; set; }
-        public byte[]? Hash { get; set; }
+        public byte[] Hash { get; set; }
         public int ImplementationTag { get; }
         public bool IsContentTypeDefault { get; }
         public bool IsContentTypeWindowsRuntime { get; }
@@ -282,7 +282,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.UTF8String Name { get; set; }
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitecture { get; set; }
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitectureFull { get; set; }
-        public dnlib.DotNet.PublicKeyBase? PublicKeyOrToken { get; set; }
+        public dnlib.DotNet.PublicKeyBase PublicKeyOrToken { get; set; }
         public string RealFullName { get; }
         public int ResolutionScopeTag { get; }
         public uint Rid { get; set; }
@@ -1272,7 +1272,7 @@ namespace dnlib.DotNet
         public bool HasCustomAttributes { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public byte[]? HashValue { get; set; }
+        public byte[] HashValue { get; set; }
         public int ImplementationTag { get; }
         public dnlib.DotNet.MDToken MDToken { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
@@ -1877,7 +1877,7 @@ namespace dnlib.DotNet
     {
         int Index { get; }
         string? Name { get; set; }
-        dnlib.DotNet.TypeSig? Type { get; }
+        dnlib.DotNet.TypeSig Type { get; }
     }
     [System.Diagnostics.DebuggerDisplay("{Module} {Name}")]
     public abstract class ImplMap : dnlib.DotNet.IMDTokenProvider
@@ -2099,7 +2099,7 @@ namespace dnlib.DotNet
         public LinkedResource(dnlib.DotNet.UTF8String? name, dnlib.DotNet.FileDef file, dnlib.DotNet.ManifestResourceAttributes flags) { }
         public dnlib.DotNet.FileDef File { get; set; }
         public dnlib.DotNet.UTF8String FileName { get; }
-        public byte[]? Hash { get; set; }
+        public byte[] Hash { get; set; }
         public override dnlib.DotNet.ResourceType ResourceType { get; }
         public override string ToString() { }
     }
@@ -3533,7 +3533,7 @@ namespace dnlib.DotNet
         public SecurityAttribute() { }
         public SecurityAttribute(dnlib.DotNet.ITypeDefOrRef? attrType) { }
         public SecurityAttribute(dnlib.DotNet.ITypeDefOrRef? attrType, System.Collections.Generic.IList<dnlib.DotNet.CANamedArgument>? namedArguments) { }
-        public dnlib.DotNet.ITypeDefOrRef? AttributeType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef AttributeType { get; set; }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument> Fields { get; }
         public bool HasNamedArguments { get; }
         public System.Collections.Generic.IList<dnlib.DotNet.CANamedArgument> NamedArguments { get; }
@@ -6576,7 +6576,7 @@ namespace dnlib.DotNet.Pdb
         public PdbAliasType(string alias, dnlib.DotNet.ITypeDefOrRef? targetType) { }
         public string Alias { get; set; }
         public override sealed dnlib.DotNet.Pdb.PdbImportDefinitionKind Kind { get; }
-        public dnlib.DotNet.ITypeDefOrRef? TargetType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef TargetType { get; set; }
     }
     public sealed class PdbAsyncMethodCustomDebugInfo : dnlib.DotNet.Pdb.PdbCustomDebugInfo
     {
@@ -6634,7 +6634,7 @@ namespace dnlib.DotNet.Pdb
         public System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo> CustomDebugInfos { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public string? Name { get; set; }
+        public string Name { get; set; }
         public dnlib.DotNet.TypeSig? Type { get; set; }
         public object? Value { get; set; }
         public override string ToString() { }
@@ -6840,7 +6840,7 @@ namespace dnlib.DotNet.Pdb
         public PdbImportType() { }
         public PdbImportType(dnlib.DotNet.ITypeDefOrRef? targetType) { }
         public override sealed dnlib.DotNet.Pdb.PdbImportDefinitionKind Kind { get; }
-        public dnlib.DotNet.ITypeDefOrRef? TargetType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef TargetType { get; set; }
     }
     [System.Diagnostics.DebuggerDisplay("{GetDebuggerString(),nq}")]
     public sealed class PdbImportXmlNamespace : dnlib.DotNet.Pdb.PdbImport

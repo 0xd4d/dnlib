@@ -355,6 +355,62 @@ public class C {
 			Assert.True(new OwnMethodBaseSig().RetType.IsInvalid);
 		}
 
+		// The type of a security attribute and the type of a PDB import must exist too
+		[Fact]
+		public void SecurityAttributeAndPdbImportsWithoutATypeHaveTheInvalidTypeReference() {
+			var typeRef = new TypeRefUser(module, "Ns", "Type");
+
+			var securityAttribute = new SecurityAttribute(null);
+			Assert.True(securityAttribute.AttributeType.IsInvalid());
+			Assert.True(new SecurityAttribute().AttributeType.IsInvalid());
+			// It has no name, like a custom attribute without a constructor
+			Assert.Equal("", securityAttribute.TypeFullName);
+			securityAttribute.AttributeType = typeRef;
+			Assert.Same(typeRef, securityAttribute.AttributeType);
+			Assert.Equal("Ns.Type", securityAttribute.TypeFullName);
+			securityAttribute.AttributeType = null;
+			Assert.True(securityAttribute.AttributeType!.IsInvalid());
+
+			Assert.True(new dnlib.DotNet.Pdb.PdbImportType().TargetType.IsInvalid());
+			Assert.True(new dnlib.DotNet.Pdb.PdbImportType(null).TargetType.IsInvalid());
+			Assert.True(new dnlib.DotNet.Pdb.PdbAliasType().TargetType.IsInvalid());
+			Assert.True(new dnlib.DotNet.Pdb.PdbAliasType("Alias", null).TargetType.IsInvalid());
+			var import = new dnlib.DotNet.Pdb.PdbImportType(typeRef) { TargetType = null };
+			Assert.True(import.TargetType!.IsInvalid());
+		}
+
+		// Values that are data and not references are empty, they're never null
+		[Fact]
+		public void HashesPublicKeyTokensAndConstantNamesAreNeverNull() {
+			var assemblyRef = new AssemblyRefUser("Other");
+			Assert.Empty(assemblyRef.Hash);
+			Assert.NotNull(assemblyRef.PublicKeyOrToken);
+			Assert.True(PublicKeyBase.IsNullOrEmpty2(assemblyRef.PublicKeyOrToken));
+			Assert.Same(assemblyRef.PublicKeyOrToken, assemblyRef.PublicKeyOrToken);
+			Assert.Throws<System.ArgumentNullException>(() => assemblyRef.PublicKeyOrToken = null!);
+			assemblyRef.Hash = new byte[] { 1, 2 };
+			Assert.Equal(new byte[] { 1, 2 }, assemblyRef.Hash);
+			assemblyRef.Hash = null;
+			Assert.Empty(assemblyRef.Hash!);
+			Assert.NotNull(new AssemblyRefUser("Other", new System.Version(1, 0, 0, 0), null).PublicKeyOrToken);
+
+			var file = new FileDefUser("File.netmodule", FileAttributes.ContainsMetadata, null);
+			Assert.Empty(file.HashValue);
+			Assert.Empty(new LinkedResource("Resource", file, ManifestResourceAttributes.Public).Hash);
+			file.HashValue = new byte[] { 3 };
+			Assert.Equal(new byte[] { 3 }, file.HashValue);
+
+			var constant = new dnlib.DotNet.Pdb.PdbConstant(null, Types.Int32, 1);
+			Assert.Equal("", constant.Name);
+			Assert.Equal("", new dnlib.DotNet.Pdb.PdbConstant().Name);
+			constant.Name = "Name";
+			constant.Name = null;
+			Assert.Equal("", constant.Name!);
+			// The type of a variable is never null
+			dnlib.DotNet.IVariable variable = new Local(null);
+			Assert.True(variable.Type.IsInvalid);
+		}
+
 		// These can be null in a valid module, so their OrThrow property throws a NullValueException
 		[Fact]
 		public void OptionalValuesThrowANullValueException() {

@@ -179,7 +179,7 @@ public class Second { }
 					return new[] { action + " without attributes" };
 				return declSecurity.SecurityAttributes.Select(attribute => {
 					var arguments = attribute.NamedArguments.Select(a => (a.IsField ? "field " : "") + a.Name + "=" + ToText(a.Value));
-					return $"{action} {attribute.AttributeType?.Name ?? "null"}({string.Join(" ", arguments)})";
+					return $"{action} {(attribute.AttributeType.IsInvalid() ? "null" : attribute.AttributeType.Name.String)}({string.Join(" ", arguments)})";
 				});
 			}));
 

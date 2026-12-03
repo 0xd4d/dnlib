@@ -55,13 +55,15 @@ namespace dnlib.DotNet {
 		protected UTF8String name = UTF8String.Empty;
 
 		/// <summary>
-		/// From column File.HashValue
+		/// From column File.HashValue. It's never <c>null</c>, it's an empty array if there's no hash, if it
+		/// couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public byte[]? HashValue {
-			get => hashValue;
+		[AllowNull]
+		public byte[] HashValue {
+			get => hashValue ?? Array2.Empty<byte>();
 			set => hashValue = value;
 		}
-		/// <summary/>
+		/// <summary>The hash or <c>null</c> if there's none: the property then returns an empty array</summary>
 		protected byte[]? hashValue;
 
 		/// <summary>

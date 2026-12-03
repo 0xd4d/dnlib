@@ -1,22 +1,24 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet.Pdb {
 	/// <summary>
 	/// A constant in a method scope, eg. "const int SomeConstant = 123;"
 	/// </summary>
 	public sealed class PdbConstant : IHasCustomDebugInformation {
-		string? name;
+		string name = string.Empty;
 		TypeSig? type;
 		object? value;
 
 		/// <summary>
 		/// Gets/sets the name
 		/// </summary>
-		public string? Name {
+		[AllowNull]
+		public string Name {
 			get => name;
-			set => name = value;
+			set => name = value ?? string.Empty;
 		}
 
 		/// <summary>
@@ -48,7 +50,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="type">Type of constant</param>
 		/// <param name="value">Constant value</param>
 		public PdbConstant(string? name, TypeSig? type, object? value) {
-			this.name = name;
+			this.name = name ?? string.Empty;
 			this.type = type;
 			this.value = value;
 		}

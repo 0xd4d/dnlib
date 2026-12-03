@@ -1,21 +1,25 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet {
 	/// <summary>
 	/// A <c>DeclSecurity</c> security attribute
 	/// </summary>
 	public sealed class SecurityAttribute : ICustomAttribute {
-		ITypeDefOrRef? attrType;
+		ITypeDefOrRef attrType;
 		readonly IList<CANamedArgument> namedArguments;
 
 		/// <summary>
-		/// Gets/sets the attribute type
+		/// Gets/sets the attribute type. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if its name couldn't be read or if it was set to
+		/// <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? AttributeType {
+		[AllowNull]
+		public ITypeDefOrRef AttributeType {
 			get => attrType;
-			set => attrType = value;
+			set => attrType = InvalidTypeDefOrRef.IfNull(value);
 		}
 
 		/// <summary>
@@ -23,8 +27,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public string TypeFullName {
 			get {
+				// No name if the type isn't known
 				var at = attrType;
-				return at is null ? string.Empty : at.FullName;
+				return at.IsInvalid() ? string.Empty : at.FullName;
 			}
 		}
 
@@ -103,7 +108,7 @@ namespace dnlib.DotNet {
 		/// <param name="attrType">Attribute type</param>
 		/// <param name="namedArguments">Named arguments that will be owned by this instance</param>
 		public SecurityAttribute(ITypeDefOrRef? attrType, IList<CANamedArgument>? namedArguments) {
-			this.attrType = attrType;
+			this.attrType = InvalidTypeDefOrRef.IfNull(attrType);
 			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
 		}
 
