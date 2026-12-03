@@ -170,10 +170,12 @@ namespace dnlib.DotNet {
 
 		void UpdateParameterTypes_NoLock() {
 			var sig = method.MethodSig;
-			// A method without a valid signature has no parameters
+			// A method without a valid signature has no parameters. Its return parameter has the signature's return
+			// type, the invalid type.
 			if (sig.IsInvalid) {
 				methodSigIndexBase = -1;
 				parameters.Clear();
+				returnParameter.Type = sig.RetType;
 				return;
 			}
 			if (UpdateThisParameter_NoLock(sig))

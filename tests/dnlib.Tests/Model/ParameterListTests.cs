@@ -294,5 +294,20 @@ namespace dnlib.Tests.Model {
 
 			Assert.Single(method.Parameters);
 		}
+
+		// Fixed in this commit: the return parameter kept the old return type when the signature was removed
+		[Fact]
+		public void TheReturnParameterHasTheInvalidTypeIfTheSignatureIsRemoved() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateInstance(module.CorLibTypes.Double, module.CorLibTypes.Int32));
+			Assert.Equal("System.Double", method.Parameters.ReturnParameter.Type.FullName);
+
+			method.MethodSig = null;
+			method.Parameters.UpdateParameterTypes();
+
+			Assert.Empty(method.Parameters);
+			Assert.True(method.Parameters.ReturnParameter.Type.IsInvalid);
+			Assert.Same(method.MethodSig.RetType, method.Parameters.ReturnParameter.Type);
+		}
 	}
 }
