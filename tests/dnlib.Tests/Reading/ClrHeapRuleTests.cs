@@ -264,7 +264,7 @@ public static class Marker {
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(textMethodRid)!;
-				dnlib = method.MethodSig is null ? "no signature" : method.MethodSig.RetType?.FullName ?? "no return type";
+				dnlib = method.MethodSig.IsInvalid ? "no signature" : method.MethodSig.RetType.IsInvalid ? "no return type" : method.MethodSig.RetType.FullName;
 			}
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => ReadWithTheRuntime(image, (module, type) => {

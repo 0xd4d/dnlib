@@ -39,7 +39,7 @@ namespace dnlib.Tests.Pdb {
 				written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
 			}
 			writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
-			return DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants.ToDictionary(a => a.Name!);
+			return DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants.ToDictionary(a => a.Name);
 		}
 
 		static TypeSig CoreLibraryType(ModuleDef module, string name, bool isValueType) {

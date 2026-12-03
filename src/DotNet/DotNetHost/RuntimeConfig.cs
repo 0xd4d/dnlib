@@ -268,13 +268,13 @@ namespace dnlib.DotNet.DotNetHost {
 					if (Properties.ContainsKey(name))
 						continue;
 					// The host serializes a value that isn't a string (eg. [true] is "[true]", it's not "true")
-					Properties[name] = kv.Value.IsString ? kv.Value.String! : kv.Value.ToJsonText();
+					Properties[name] = kv.Value.IsString ? kv.Value.String : kv.Value.ToJsonText();
 				}
 			}
 
 			if (opts["additionalProbingPaths"] is JsonValue probePaths) {
 				if (probePaths.IsString)
-					ProbePaths.Insert(0, probePaths.String!);
+					ProbePaths.Insert(0, probePaths.String);
 				else if (probePaths.IsArray) {
 					var list = new List<string>(probePaths.Elements.Count);
 					foreach (var elem in probePaths.Elements) {

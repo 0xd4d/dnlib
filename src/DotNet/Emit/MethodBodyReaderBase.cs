@@ -94,7 +94,7 @@ namespace dnlib.DotNet.Emit {
 		/// Sets new locals
 		/// </summary>
 		/// <param name="newLocals">A list of types of all locals or <c>null</c> if none</param>
-		protected void SetLocals(IList<TypeSig?>? newLocals) {
+		protected void SetLocals(IList<TypeSig>? newLocals) {
 			var locals = this.locals;
 			locals.Clear();
 			if (newLocals is null)

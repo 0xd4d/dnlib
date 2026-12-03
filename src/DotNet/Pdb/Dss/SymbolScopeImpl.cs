@@ -109,7 +109,8 @@ namespace dnlib.DotNet.Pdb.Dss {
 				if (sigBytes.Length == 0)
 					signature = null;
 				else
-					signature = SignatureReader.ReadTypeSig(module, module.CorLibTypes, sigBytes, gpContext);
+					// A constant has no type either if the type can't be read
+					signature = InvalidTypeSig.ToNull(SignatureReader.ReadTypeSig(module, module.CorLibTypes, sigBytes, gpContext));
 				nss[i] = new PdbConstant(name, signature, value);
 			}
 			return nss;

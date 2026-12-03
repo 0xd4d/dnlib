@@ -192,7 +192,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="opCode">The opcode</param>
 		/// <param name="type">The type</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
-		public static Instruction Create(OpCode opCode, CorLibTypeSig type) => Create(opCode, type.TypeDefOrRef!);
+		public static Instruction Create(OpCode opCode, CorLibTypeSig type) => Create(opCode, type.TypeDefOrRef);
 
 		/// <summary>
 		/// Creates a new instruction with a method/field operand
@@ -401,7 +401,9 @@ namespace dnlib.DotNet.Emit {
 				sig = method.MethodSig;
 			else
 				sig = op as MethodSig;  // calli instruction
-			if (sig is null)
+
+			// Nothing is known about the stack without a valid signature
+			if (sig is null || sig.IsInvalid)
 				return;
 			bool implicitThis = sig.ImplicitThis;
 			if (!IsSystemVoid(sig.RetType) || (code == Code.Newobj && sig.HasThis))
@@ -754,7 +756,9 @@ namespace dnlib.DotNet.Emit {
 				TypeSig declSig;
 				bool isValueType;
 				if (declaringType is TypeSpec spec) {
-					if (spec.TypeSig is not TypeSig specSig)
+					var specSig = spec.TypeSig;
+					// 'this' has no type if the declaring type has no valid signature
+					if (specSig.IsInvalid)
 						return null;
 					declSig = specSig;
 					isValueType = declSig.IsValueType;
@@ -768,7 +772,7 @@ namespace dnlib.DotNet.Emit {
 					ClassOrValueTypeSig cvSig = isValueType ? new ValueTypeSig(td) : new ClassSig(td);
 					if (td.HasGenericParameters) {
 						int gpCount = td.GenericParameters.Count;
-						var genArgs = new List<TypeSig?>(gpCount);
+						var genArgs = new List<TypeSig>(gpCount);
 						for (int i = 0; i < gpCount; i++)
 							genArgs.Add(new GenericVar(i, td));
 						declSig = new GenericInstSig(cvSig, genArgs);

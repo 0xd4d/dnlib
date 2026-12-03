@@ -23,7 +23,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="origToken">The original token or <c>0</c> if none</param>
 		/// <returns>A <c>StandAloneSig</c> token or <c>0</c> if <paramref name="locals"/> is
 		/// empty.</returns>
-		MDToken GetToken(IList<TypeSig?> locals, uint origToken);
+		MDToken GetToken(IList<TypeSig> locals, uint origToken);
 	}
 
 	/// <summary>
@@ -189,8 +189,8 @@ namespace dnlib.DotNet.Writer {
 				Error("Didn't write all code bytes");
 		}
 
-		IList<TypeSig?> GetLocals() {
-			var localsSig = new TypeSig?[cilBody.Variables.Count];
+		IList<TypeSig> GetLocals() {
+			var localsSig = new TypeSig[cilBody.Variables.Count];
 			for (int i = 0; i < cilBody.Variables.Count; i++)
 				localsSig[i] = cilBody.Variables[i].Type;
 			return localsSig;

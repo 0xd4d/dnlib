@@ -57,7 +57,7 @@ public class Plain {
 			var constructor = module.Import(typeof(Uri).GetConstructor(new[] { typeof(string) }))!;
 			Assert.Equal("System.Void System.Uri::.ctor(System.String)", constructor.FullName);
 			var genericMethod = typeof(Array).GetMethods().Single(a => a.Name == "Empty").MakeGenericMethod(typeof(int));
-			Assert.Equal("System.Int32", Assert.IsAssignableFrom<MethodSpec>(module.Import(genericMethod)).GenericInstMethodSig!.GenericArguments.Single()!.FullName);
+			Assert.Equal("System.Int32", Assert.IsAssignableFrom<MethodSpec>(module.Import(genericMethod)).GenericInstMethodSig.GenericArguments.Single().FullName);
 
 			Assert.Null(module.Import((Type?)null));
 			Assert.Null(module.Import((System.Reflection.FieldInfo?)null));
@@ -83,7 +83,7 @@ public class Plain {
 			var instance = new GenericInstSig(new ClassSig(Generic), library.CorLibTypes.Int32);
 			var importedSig = Assert.IsType<GenericInstSig>(module.Import((TypeSig)instance));
 			Assert.Equal("Library`1<System.Int32>", importedSig.FullName);
-			Assert.Same(module, importedSig.GenericType!.TypeDefOrRef!.Module);
+			Assert.Same(module, importedSig.GenericType.TypeDefOrRef.Module);
 			var importedSpec = module.Import(new TypeSpecUser(instance));
 			Assert.Equal("Library`1<System.Int32>", importedSpec.FullName);
 			Assert.Equal("Plain", module.Import((IType)Plain).FullName);
@@ -125,8 +125,8 @@ public class Plain {
 			var importedSpec = module.Import(methodSpec);
 			Assert.NotSame(methodSpec, importedSpec);
 			Assert.True(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(methodSpec, importedSpec));
-			Assert.Equal("System.Int32", importedSpec.GenericInstMethodSig!.GenericArguments.Single()!.FullName);
-			Assert.Same(module, ((MemberRef)importedSpec.Method!).Module);
+			Assert.Equal("System.Int32", importedSpec.GenericInstMethodSig.GenericArguments.Single().FullName);
+			Assert.Same(module, ((MemberRef)importedSpec.Method).Module);
 
 			Assert.Null(module.Import((FieldDef?)null));
 			Assert.Null(module.Import((MethodDef?)null));

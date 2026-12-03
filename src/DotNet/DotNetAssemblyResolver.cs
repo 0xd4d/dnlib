@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet.DotNetHost;
@@ -661,7 +662,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">The module</param>
 		/// <returns><c>true</c> if its assembly is cached, <c>false</c> if another assembly with the same simple name
 		/// and culture is cached or if <paramref name="module"/> or its assembly is <c>null</c></returns>
-		public bool AddToCache(ModuleDef? module) => module is not null && AddToCache(module.Assembly);
+		public bool AddToCache([NotNullWhen(true)] ModuleDef? module) => module is not null && AddToCache(module.Assembly);
 
 		/// <summary>
 		/// Adds an assembly to the cache
@@ -669,7 +670,7 @@ namespace dnlib.DotNet {
 		/// <param name="asm">The assembly</param>
 		/// <returns><c>true</c> if it's cached, <c>false</c> if another assembly with the same simple name and culture
 		/// is cached or if <paramref name="asm"/> is <c>null</c></returns>
-		public bool AddToCache(AssemblyDef? asm) {
+		public bool AddToCache([NotNullWhen(true)] AssemblyDef? asm) {
 			if (asm is null)
 				return false;
 			var key = GetKey(asm);
@@ -692,14 +693,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="module">The module</param>
 		/// <returns><c>true</c> if it was removed</returns>
-		public bool Remove(ModuleDef? module) => module is not null && Remove(module.Assembly);
+		public bool Remove([NotNullWhen(true)] ModuleDef? module) => module is not null && Remove(module.Assembly);
 
 		/// <summary>
 		/// Removes an assembly from the cache
 		/// </summary>
 		/// <param name="asm">The assembly</param>
 		/// <returns><c>true</c> if it was removed</returns>
-		public bool Remove(AssemblyDef? asm) {
+		public bool Remove([NotNullWhen(true)] AssemblyDef? asm) {
 			if (asm is null)
 				return false;
 			string? key = GetKey(asm);

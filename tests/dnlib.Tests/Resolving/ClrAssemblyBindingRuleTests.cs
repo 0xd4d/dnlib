@@ -370,7 +370,7 @@ public class Program {
 			var resolver = new RecordingResolver();
 			using (var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver))) {
 				// The row of the reference to the library (the test can change its name to "mscorlib")
-				var reference = module.ResolveAssemblyRef(new MetadataPatcher(netFrameworkBaseImage).FindRow(Table.AssemblyRef, "Name", "Lib"))!;
+				var reference = module.ResolveAssemblyRef(new MetadataPatcher(netFrameworkBaseImage).FindRow(Table.AssemblyRef, "Name", "Lib"));
 				resolver.Resolve(reference, module);
 				return resolver.Searched[0].FullNameToken;
 			}

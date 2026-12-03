@@ -285,14 +285,15 @@ namespace dnlib.DotNet.Pdb.Portable {
 				return null;
 			if (module.CorLibTypes.GetCorLibTypeSig(tdr) is { } corLibType)
 				return corLibType;
+			// A constant has no type if the TypeSpec's signature can't be read
 			if (tdr is TypeSpec ts)
-				return ts.TypeSig;
+				return InvalidTypeSig.ToNull(ts.TypeSig);
 			return new ValueTypeSig(tdr);
 		}
 
 		// Roslyn writes constants of types such as arrays, pointers and generic instances as (CLASS|VALUETYPE) TypeSpec.
 		// Use the TypeSpec's type, eg. an SZArraySig, instead of a ClassSig/ValueTypeSig that has a TypeSpec.
-		static TypeSig? GetTypeSpecSig(ITypeDefOrRef? tdr) => (tdr as TypeSpec)?.TypeSig;
+		static TypeSig? GetTypeSpecSig(ITypeDefOrRef? tdr) => InvalidTypeSig.ToNull((tdr as TypeSpec)?.TypeSig);
 
 		ITypeDefOrRef? ReadTypeDefOrRef() {
 			uint codedToken;

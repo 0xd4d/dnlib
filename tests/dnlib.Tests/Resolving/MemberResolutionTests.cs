@@ -88,14 +88,14 @@ public class WithStaticConstructor {
 		[Fact]
 		public void GenericArgumentIsUsedInEveryPartOfASignature() {
 			var expected = baseType.FindMethod("Shapes")!;
-			var original = expected.MethodSig!.Params;
+			var original = expected.MethodSig.Params;
 
 			// The same signature with another type instead of T
 			MethodSig CreateSignature(TypeSig t) {
-				var array = (ArraySig)original[1]!;
-				var list = ((GenericInstSig)original[2]!).GenericType;
-				var functionPointer = ((FnPtrSig)original[4]!).MethodSig!;
-				var func = ((GenericInstSig)original[5]!).GenericType;
+				var array = (ArraySig)original[1];
+				var list = ((GenericInstSig)original[2]).GenericType;
+				var functionPointer = ((FnPtrSig)original[4]).MethodSig;
+				var func = ((GenericInstSig)original[5]).GenericType;
 				return MethodSig.CreateInstance(CorLib.Void,
 					new SZArraySig(t),
 					new ArraySig(t, array.Rank, array.Sizes, array.LowerBounds),

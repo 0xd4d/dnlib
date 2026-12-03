@@ -71,19 +71,13 @@ namespace dnlib.Tests.Model {
 			Assert.False(TypeHelper.ContainsGenericParameter((CallingConventionSig)new LocalSig(module.CorLibTypes.Int32)));
 		}
 
-		// A function pointer's signature is searched for generic parameters, whatever kind of signature it is
+		// A function pointer's signature is searched for generic parameters
 		[Fact]
 		public void SignatureOfAFunctionPointerIsCheckedForGenericParameters() {
 			var int32 = new ModuleDefUser("Test.dll").CorLibTypes.Int32;
 
 			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(MethodSig.CreateStatic(int32, new GenericMVar(0)))));
-			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new FieldSig(new GenericVar(0)))));
-			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new LocalSig(new GenericVar(0)))));
-			Assert.True(TypeHelper.ContainsGenericParameter(new FnPtrSig(new GenericInstMethodSig(new GenericMVar(0)))));
-			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new FieldSig(int32))));
-			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new LocalSig(int32))));
-			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(new GenericInstMethodSig(int32))));
-			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(PropertySig.CreateStatic(int32))));
+			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(MethodSig.CreateStatic(int32, int32))));
 			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(null)));
 		}
 
@@ -164,7 +158,7 @@ namespace dnlib.Tests.Model {
 			var corLib = new ModuleDefUser().CorLibTypes;
 			Assert.Throws<ArgumentException>(() => new CorLibTypeSig(new TypeSpecUser(corLib.Int32), ElementType.I4));
 			Assert.False(new PinnedSig(null).IsValueType);
-			Assert.False(new GenericInstSig(null!).IsValueType);
+			Assert.False(new GenericInstSig(null).IsValueType);
 			Assert.True(new PinnedSig(corLib.Int32).IsValueType);
 			IFullName name = corLib.Int32;
 			Assert.Equal("Int32", name.Name.String);
@@ -226,7 +220,8 @@ namespace dnlib.Tests.Model {
 			Assert.Same(newSig, method.MethodSig);
 			IMethod noMethod = new MethodSpecUser();
 			noMethod.MethodSig = newSig;
-			Assert.Null(noMethod.MethodSig);
+			// Without a method it has the invalid method reference, whose signature is an invalid signature that can't be set
+			Assert.True(noMethod.MethodSig.IsInvalid);
 		}
 
 		// The module that a ModuleRef names: the module itself if it has its name (in any case), else another

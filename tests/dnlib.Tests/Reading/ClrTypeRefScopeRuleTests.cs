@@ -68,7 +68,7 @@ public class C {
 
 		static string ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image, ModuleDef.CreateModuleContext())) {
-				var typeRef = (TypeRef)module.Find("C", false)!.FindField("F")!.FieldSig!.Type.ToTypeDefOrRef()!;
+				var typeRef = (TypeRef)module.Find("C", false)!.FindField("F")!.FieldSig.Type.ToTypeDefOrRef();
 				var scope = typeRef.ResolutionScope;
 				string scopeText = scope is null ? "nothing" :
 					scope is AssemblyRef ? "the core library" :

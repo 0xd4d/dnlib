@@ -38,10 +38,10 @@ namespace dnlib.Tests.Writer {
 
 				Assert.Equal(new byte[] { 0x00, 0x06, 0x3E, 0x3D, 0x05, 0x1D, 0x3D, 0x3D, 0x08, 0x3B, 0x01, 0x10, 0x3B, 0x92, 0x34, 0x3E, 0x0E },
 					GetSignatureBlob(module, readMethod));
-				var signature = readMethod.MethodSig!;
+				var signature = readMethod.MethodSig;
 				Assert.IsType<CanonZapSig>(signature.RetType);
 				Assert.Equal(new[] { "native System.Byte", "native native System.Int32[]", "GenericParam(1)", "GenericParam(4660)&", "System.__Canon", "System.String" },
-					signature.Params.Select(a => a!.FullName));
+					signature.Params.Select(a => a.FullName));
 				Assert.Equal(6, readMethod.Parameters.Count);
 				// A rid is a row of a module: the signature that was read has the module that was read, which
 				// isn't the module that was written, so the two signatures aren't equal
@@ -71,7 +71,7 @@ namespace dnlib.Tests.Writer {
 				var type = CreatedModule.GetType(module);
 				var readMethod = type.FindMethod("Method")!;
 
-				Assert.Equal("native System.Int32", type.FindField("Field")!.FieldType!.FullName);
+				Assert.Equal("native System.Int32", type.FindField("Field")!.FieldType.FullName);
 				Assert.Equal(2U, Assert.IsType<VarZapSig>(readMethod.Body!.Variables[0].Type).GenericParamRid);
 				var readTypeSpec = Assert.IsAssignableFrom<TypeSpec>(readMethod.Body.Instructions[0].Operand);
 				Assert.IsType<CanonZapSig>(Assert.IsType<SZArraySig>(readTypeSpec.TypeSig).Next);
@@ -87,17 +87,17 @@ namespace dnlib.Tests.Writer {
 			method.MethodSig = MethodSig.CreateStatic(created.Module.CorLibTypes.Void, new GenericVar(0), new VarZapSig(1, created.Module));
 
 			using (var module = created.WriteAndRead()) {
-				var signature = module.Find("Ns.Type", isReflectionName: true)!.FindMethod("Method")!.MethodSig!;
+				var signature = module.Find("Ns.Type", isReflectionName: true)!.FindMethod("Method")!.MethodSig;
 
-				Assert.True(signature.Params[0]!.IsGenericParameter);
+				Assert.True(signature.Params[0].IsGenericParameter);
 				// Changed in this commit: it's a generic parameter too (it was only true for a GenericVar/GenericMVar),
 				// but it's not a GenericSig and it's not equal to one
-				Assert.True(signature.Params[1]!.IsGenericParameter);
-				Assert.True(signature.Params[1]!.IsGenericTypeParameter);
-				Assert.False(signature.Params[1]!.IsGenericMethodParameter);
+				Assert.True(signature.Params[1].IsGenericParameter);
+				Assert.True(signature.Params[1].IsGenericTypeParameter);
+				Assert.False(signature.Params[1].IsGenericMethodParameter);
 				Assert.False(signature.Params[1] is GenericSig);
 				Assert.Null(signature.Params[1].ToGenericSig());
-				Assert.True(signature.Params[1]!.ContainsGenericParameter);
+				Assert.True(signature.Params[1].ContainsGenericParameter);
 				Assert.False(new SigComparer().Equals(signature.Params[0], signature.Params[1]));
 
 				// It knows the module it was read from, so the generic parameter with that rid is known

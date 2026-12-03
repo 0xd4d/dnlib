@@ -127,8 +127,8 @@ namespace dnlib.Tests.Names {
 		// !0 and !!0 in the signature are replaced by the generic arguments
 		[Fact]
 		public void MemberNamesWithGenericArguments() {
-			var typeArguments = new TypeSig?[] { CorLib.Int32 };
-			var methodArguments = new TypeSig?[] { CorLib.String };
+			var typeArguments = new TypeSig[] { CorLib.Int32 };
+			var methodArguments = new TypeSig[] { CorLib.String };
 			var methodSig = MethodSig.CreateStaticGeneric(1, new GenericVar(0), new GenericMVar(0), new SZArraySig(new GenericVar(0)));
 
 			Assert.Equal("System.Int32 Owner::Method<System.String>(System.String,System.Int32[])",
@@ -165,7 +165,7 @@ namespace dnlib.Tests.Names {
 
 			// The parameters after the sentinel of a call to a method with a variable number of arguments
 			var varArgSig = new MethodSig(CallingConvention.VarArg, 0, CorLib.Void, CorLib.Int32);
-			varArgSig.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig?> { CorLib.String };
+			varArgSig.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig> { CorLib.String };
 			Assert.Equal("System.Void (System.Int32,...,System.String)", FullNameFactory.MethodBaseSigFullName(varArgSig));
 		}
 
@@ -321,7 +321,8 @@ namespace dnlib.Tests.Names {
 			Assert.StartsWith("System.Int32[], ", FullNameFactory.AssemblyQualifiedName(withTypeSpec));
 			Assert.Equal(Null, FullNameFactory.FullName(withNull, false));
 			Assert.Equal(Null, FullNameFactory.Name(withNull, false));
-			Assert.Equal(Null, FullNameFactory.Namespace(withNull, false));
+			// A type that doesn't exist has no namespace: only its name says that it doesn't exist
+			Assert.Equal("", FullNameFactory.Namespace(withNull, false));
 			// The type and its assembly are both missing
 			Assert.Equal(Null + ", " + Null, FullNameFactory.AssemblyQualifiedName(withNull));
 			// A modifier that is a TypeSpec
@@ -336,7 +337,8 @@ namespace dnlib.Tests.Names {
 
 			Assert.Equal(Null, FullNameFactory.FullName(typeSpec, false));
 			Assert.Equal(Null, FullNameFactory.Name(typeSpec, false));
-			Assert.Equal(Null, FullNameFactory.Namespace(typeSpec, false));
+			// A type that doesn't exist has no namespace: only its name says that it doesn't exist
+			Assert.Equal("", FullNameFactory.Namespace(typeSpec, false));
 			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName(typeSpec));
 			Assert.Null(FullNameFactory.ScopeType(typeSpec));
 			Assert.Null(FullNameFactory.Scope(typeSpec));

@@ -32,18 +32,16 @@ namespace dnlib.DotNet {
 		public int HasCustomAttributeTag => 5;
 
 		/// <summary>
-		/// From column InterfaceImpl.Interface
+		/// From column InterfaceImpl.Interface. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set
+		/// to <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? Interface {
-			get => @interface;
+		[AllowNull]
+		public ITypeDefOrRef Interface {
+			get => @interface ?? InvalidTypeDefOrRef.Instance;
 			set => @interface = value;
 		}
-
-		/// <summary>
-		/// Same as <see cref="Interface"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef InterfaceOrThrow => OrThrowHelper.NotNull(@interface, nameof(Interface));
-		/// <summary/>
+		/// <summary>The interface or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
 		protected ITypeDefOrRef? @interface;
 
 		/// <summary>

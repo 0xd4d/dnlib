@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Diagnostics.CodeAnalysis;
 using System;
 using dnlib.IO;
 using dnlib.PE;
@@ -39,6 +40,7 @@ namespace dnlib.DotNet.Writer {
 		public RVA EntryPointRVA => rva + (cpuArch is null ? 0 : cpuArch.GetStubCodeOffset(stubType));
 
 		internal bool Enable { get; set; }
+		[MemberNotNullWhen(true, nameof(cpuArch))]
 		internal bool HasRelocs => cpuArch is not null && cpuArch.HasStubRelocs;
 		internal uint Alignment => cpuArch is null ? 1 : cpuArch.GetStubAlignment(stubType);
 

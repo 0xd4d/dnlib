@@ -45,7 +45,7 @@ public class C { }";
 		static string ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				return string.Join(", ", module.ExportedTypes.Select(a => {
-					string implementation = a.Implementation is null ? "null" :
+					string implementation = a.Implementation.IsInvalid() ? "null" :
 						a.Implementation is AssemblyRef ? "the core library" :
 						a.Implementation is ExportedType exportedType ? "exported type " + exportedType.TypeName :
 						a.Implementation.GetType().Name;

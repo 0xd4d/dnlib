@@ -21,9 +21,6 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		/// <inheritdoc/>
-		public override byte[]? Data => data;
-
 		/// <summary>
 		/// Constructor
 		/// </summary>

@@ -48,7 +48,8 @@ namespace dnlib.Tests.Model {
 			// A MemberRef is a method or a field: its signature says which
 			Assert.Equal("MemberRef method", GetKinds(new MemberRefUser(module, "Method", methodSig, typeRef)));
 			Assert.Equal("MemberRef field", GetKinds(new MemberRefUser(module, "Field", new FieldSig(types.Int32), typeRef)));
-			Assert.Equal("MemberRef", GetKinds(new MemberRefUser(module, "NoSignature")));
+			// Without a signature it's a method reference with an invalid signature: most references are method references
+			Assert.Equal("MemberRef method", GetKinds(new MemberRefUser(module, "NoSignature")));
 			Assert.Equal("MethodSpec method", GetKinds(new MethodSpecUser(genericMethodRef, new GenericInstMethodSig(types.Int32))));
 			Assert.Equal("PropertyDef", GetKinds(new PropertyDefUser("Property", PropertySig.CreateStatic(types.Int32))));
 			Assert.Equal("EventDef", GetKinds(new EventDefUser("Event", typeRef)));

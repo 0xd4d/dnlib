@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using dnlib.Utils;
@@ -106,14 +107,17 @@ namespace dnlib.DotNet {
 		protected UTF8String name = UTF8String.Empty;
 
 		/// <summary>
-		/// From column Method.Signature
+		/// From column Method.Signature. Obsolete, use <see cref="MethodSig"/>.
 		/// </summary>
-		public CallingConventionSig? Signature {
-			get => signature;
-			set => signature = value;
+		[Obsolete("Use " + nameof(MethodSig) + " instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[AllowNull]
+		public MethodSig Signature {
+			get => MethodSig;
+			set => MethodSig = value;
 		}
-		/// <summary/>
-		protected CallingConventionSig? signature;
+		/// <summary>The signature or <c>null</c> if there's no valid signature: the property then creates an invalid signature</summary>
+		protected MethodSig? signature;
 
 		/// <summary>
 		/// From column Method.ParamList
@@ -471,17 +475,24 @@ namespace dnlib.DotNet {
 		public string FullName => FullNameFactory.MethodFullName(declaringType2?.FullName, name, MethodSig, null, null, this, null);
 
 		/// <summary>
-		/// Gets/sets the <see cref="MethodSig"/>
+		/// Gets/sets the <see cref="MethodSig"/> (column Method.Signature). It's never <c>null</c>: it's an invalid signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read, if it isn't a method signature
+		/// or if it was set to <c>null</c>.
 		/// </summary>
-		public MethodSig? MethodSig {
-			get => signature as MethodSig;
+		[AllowNull]
+		public MethodSig MethodSig {
+			get => signature ?? InitializeInvalidMethodSig();
 			set => signature = value;
 		}
 
-		/// <summary>
-		/// Same as <see cref="MethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public MethodSig MethodSigOrThrow => OrThrowHelper.NotNull(signature as MethodSig, nameof(MethodSig));
+		MethodSig InitializeInvalidMethodSig() {
+			Interlocked.CompareExchange(ref signature, MethodSig.CreateInvalid(), null);
+			return signature;
+		}
+
+#pragma warning disable RS0030 // Implements the OrThrow interface member
+		MethodSig IMethod.MethodSigOrThrow => MethodSig;
+#pragma warning restore RS0030
 
 		/// <summary>
 		/// Gets the parameters
@@ -527,17 +538,14 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the method return type
+		/// Gets/sets the method return type. It's never <c>null</c>, it's the invalid type
+		/// (see <see cref="TypeSig.IsInvalid"/>) if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? ReturnType {
-			get => MethodSig?.RetType;
+		[AllowNull]
+		public TypeSig ReturnType {
+			get => MethodSig.RetType;
 			set => parameterList.ReturnParameter.Type = value;
 		}
-
-		/// <summary>
-		/// Same as <see cref="ReturnType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public TypeSig ReturnTypeOrThrow => OrThrowHelper.NotNull(MethodSig?.RetType, nameof(ReturnType));
 
 		/// <summary>
 		/// <c>true</c> if the method returns a value (i.e., return type is not <see cref="System.Void"/>)
@@ -1213,11 +1221,12 @@ namespace dnlib.DotNet {
 			origRva = rva;
 			origImplAttributes = (MethodImplAttributes)implAttributes;
 			declaringType2 = readerModule.GetOwnerType(this);
-			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2, this));
+			// null if it can't be read or if it's not a method signature: it's then an invalid signature
+			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
 			// A sentinel has no meaning in the signature of a method definition: the CLR ignores one sentinel before
 			// any type (SigParser::SkipAnyVASentinel()), so the method has all the params. Only a reference
 			// (a MemberRef or a call site) has params after a sentinel.
-			if (signature is MethodSig { ParamsAfterSentinel: { } paramsAfterSentinel } methodSig) {
+			if (signature is { ParamsAfterSentinel: { } paramsAfterSentinel } methodSig) {
 				foreach (var param in paramsAfterSentinel)
 					methodSig.Params.Add(param);
 				methodSig.ParamsAfterSentinel = null;
@@ -1231,7 +1240,7 @@ namespace dnlib.DotNet {
 			MemberMDInitializer.Initialize(Attributes);
 			MemberMDInitializer.Initialize(ImplAttributes);
 			MemberMDInitializer.Initialize(Name);
-			MemberMDInitializer.Initialize(Signature);
+			MemberMDInitializer.Initialize(MethodSig);
 			MemberMDInitializer.Initialize(ImplMap);
 			MemberMDInitializer.Initialize(MethodBody);
 			MemberMDInitializer.Initialize(DeclaringType);

@@ -158,7 +158,7 @@ namespace dnlib.Tests.Loading {
 			var mainFile = WriteAssembly();
 			byte[] image;
 			using (var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile))) {
-				var file = (FileDef)main.ExportedTypes.Single().Implementation!;
+				var file = (FileDef)main.ExportedTypes.Single().Implementation;
 				main.ExportedTypes.Single().Implementation = new AssemblyRefUser("NoSuchAssembly", new Version(1, 0, 0, 0));
 				// The row of another type keeps the file in the File table
 				main.ExportedTypes.Add(new ExportedTypeUser(main, 0, "Ns", "Unused", TypeAttributes.Public, file));

@@ -44,7 +44,7 @@ namespace dnlib.Tests.Writer {
 				var field = created.AddField("Field", Types.Int32);
 				field.InitialValue = new byte[] { 1, 2, 3, 4 };
 				field.Attributes |= FieldAttributes.HasFieldRVA;
-				field.Signature = null;
+				field.FieldSig = null;
 				break;
 			}
 			case "exported types that are nested in each other": {
@@ -67,7 +67,7 @@ namespace dnlib.Tests.Writer {
 				created.AddMethod("Method").MethodBody = new UnknownMethodBody();
 				break;
 			case "method without a signature":
-				created.AddMethod("Method", OpCodes.Ret.ToInstruction()).Signature = null;
+				created.AddMethod("Method", OpCodes.Ret.ToInstruction()).MethodSig = null;
 				break;
 			case "method with 65536 locals": {
 				var body = created.AddMethod("Method", OpCodes.Ret.ToInstruction()).Body!;
@@ -145,19 +145,19 @@ namespace dnlib.Tests.Writer {
 		[InlineData("constant whose value is not of its type", "Constant value's type is the wrong type")]
 		[InlineData("constant of a type that can't be a constant", "Invalid constant type")]
 		[InlineData("initial value with another size than the field", "initial value size != size of field type")]
-		[InlineData("initial value of a field without a signature", "CallingConventionSig is null")]
+		[InlineData("initial value of a field without a signature", "CallingConventionSig is invalid")]
 		[InlineData("exported types that are nested in each other", "infinite Implementation loop")]
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]
 		[InlineData("instruction with a token of a row that isn't a type or a member", "Invalid IMDTokenProvider")]
 		[InlineData("constant without a value", "Constant is null")]
 		[InlineData("method body of an unknown kind", "Unsupported method body")]
-		[InlineData("method without a signature", "CallingConventionSig is null")]
+		[InlineData("method without a signature", "CallingConventionSig is invalid")]
 		[InlineData("method with 65536 locals", "Too many locals")]
 		[InlineData("marshal type with an unknown native type", "Invalid MarshalType.NativeType")]
 		[InlineData("custom marshaler without its values", "a custom marshaler must be a CustomMarshalType")]
 		[InlineData("raw marshal blob without its data", "a raw blob must be a RawMarshalType")]
 		[InlineData("safe array with a type name but no variant type", "is valid even though a previous field was invalid")]
-		[InlineData("security attribute without a type", "SecurityAttribute attribute type is null")]
+		[InlineData("security attribute without a type", "SecurityAttribute attribute type is invalid")]
 		[InlineData("property whose getter is in no type", "is not defined in this module")]
 		[InlineData("type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference that is nested in itself", "infinite ResolutionScope loop")]
@@ -208,7 +208,7 @@ namespace dnlib.Tests.Writer {
 		// Fixed in this commit: null in the list of exception handlers threw a NullReferenceException.
 		[Theory]
 		[InlineData("exception handler", "Exception handler is null")]
-		[InlineData("method override", "MethodDefOrRef is null")]
+		[InlineData("method override", "MethodDefOrRef is invalid")]
 		[InlineData("custom attribute argument", "Custom attribute arguments count != method sig arguments count")]
 		[InlineData("instruction", null)]
 		[InlineData("security declaration", null)]
@@ -319,7 +319,7 @@ namespace dnlib.Tests.Writer {
 			var signature = new StandAloneSigUser(new LocalSig(Types.Int32));
 			created.AddMethod("Method",
 				new Instruction(OpCodes.Ldtoken, signature), OpCodes.Pop.ToInstruction(),
-				new Instruction(OpCodes.Ldtoken, created.Module.Assembly!), OpCodes.Pop.ToInstruction(),
+				new Instruction(OpCodes.Ldtoken, created.Module.Assembly), OpCodes.Pop.ToInstruction(),
 				OpCodes.Ret.ToInstruction());
 
 			using (var module = created.WriteAndRead()) {

@@ -176,7 +176,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Ns.T extra", Parse("Ns.T extra")!.FullName);
 			var instance = Assert.IsType<GenericInstSig>(Parse("Ns.T[x]"));
 			Assert.Equal("Ns.T<x>", instance.FullName);
-			Assert.Equal("x", Assert.Single(instance.GenericArguments)!.TypeName);
+			Assert.Equal("x", Assert.Single(instance.GenericArguments).TypeName);
 		}
 
 		[Theory]
@@ -276,7 +276,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expectedRank, array.Rank);
 			Assert.Equal(expectedLowerBounds, array.LowerBounds);
 			Assert.Equal(expectedSizes, array.Sizes);
-			Assert.Equal("Ns.T", array.Next!.FullName);
+			Assert.Equal("Ns.T", array.Next.FullName);
 		}
 
 		[Theory]

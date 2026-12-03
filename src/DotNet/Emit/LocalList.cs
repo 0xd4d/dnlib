@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using dnlib.Utils;
 using dnlib.DotNet.Pdb;
 
@@ -117,23 +118,20 @@ namespace dnlib.DotNet.Emit {
 	/// A method local
 	/// </summary>
 	public sealed class Local : IVariable {
-		TypeSig? typeSig;
+		TypeSig typeSig;
 		int index;
 		string? name;
 		PdbLocalAttributes attributes;
 
 		/// <summary>
-		/// Gets/sets the type of the local
+		/// Gets/sets the type of the local. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? Type {
+		[AllowNull]
+		public TypeSig Type {
 			get => typeSig;
-			set => typeSig = value;
+			set => typeSig = InvalidTypeSig.IfNull(value);
 		}
-
-		/// <summary>
-		/// Same as <see cref="Type"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public TypeSig TypeOrThrow => OrThrowHelper.NotNull(typeSig, nameof(Type));
 
 		/// <summary>
 		/// Local index
@@ -166,7 +164,7 @@ namespace dnlib.DotNet.Emit {
 		/// Constructor
 		/// </summary>
 		/// <param name="typeSig">The type</param>
-		public Local(TypeSig? typeSig) => this.typeSig = typeSig;
+		public Local(TypeSig? typeSig) => this.typeSig = InvalidTypeSig.IfNull(typeSig);
 
 		/// <summary>
 		/// Constructor
@@ -174,7 +172,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="typeSig">The type</param>
 		/// <param name="name">Name of local</param>
 		public Local(TypeSig? typeSig, string? name) {
-			this.typeSig = typeSig;
+			this.typeSig = InvalidTypeSig.IfNull(typeSig);
 			this.name = name;
 		}
 
@@ -185,7 +183,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="name">Name of local</param>
 		/// <param name="index">Index, should only be used if you don't add it to the locals list</param>
 		public Local(TypeSig? typeSig, string? name, int index) {
-			this.typeSig = typeSig;
+			this.typeSig = InvalidTypeSig.IfNull(typeSig);
 			this.name = name;
 			this.index = index;
 		}

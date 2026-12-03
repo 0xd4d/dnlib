@@ -43,18 +43,16 @@ namespace dnlib.DotNet {
 		public int CustomAttributeTypeTag => 3;
 
 		/// <summary>
-		/// From column MemberRef.Class
+		/// From column MemberRef.Class. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>. <see cref="DeclaringType"/> is then <c>null</c>.
 		/// </summary>
-		public IMemberRefParent? Class {
-			get => @class;
+		[AllowNull]
+		public IMemberRefParent Class {
+			get => @class ?? InvalidTypeDefOrRef.Instance;
 			set => @class = value;
 		}
-
-		/// <summary>
-		/// Same as <see cref="Class"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public IMemberRefParent ClassOrThrow => OrThrowHelper.NotNull(@class, nameof(Class));
-		/// <summary/>
+		/// <summary>The class or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
 		protected IMemberRefParent? @class;
 
 		/// <summary>
@@ -69,13 +67,36 @@ namespace dnlib.DotNet {
 		protected UTF8String name = UTF8String.Empty;
 
 		/// <summary>
-		/// From column MemberRef.Signature
+		/// From column MemberRef.Signature. It's a <see cref="dnlib.DotNet.MethodSig"/> or a
+		/// <see cref="dnlib.DotNet.FieldSig"/> and it's never <c>null</c>: it's an invalid method signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read, if the metadata has another
+		/// kind of signature or if it was set to <c>null</c>. Most references are method references, so a
+		/// reference without a valid signature is a method reference.
 		/// </summary>
-		public CallingConventionSig? Signature {
-			get => signature;
-			set => signature = value;
+		/// <exception cref="ArgumentException">It's set to a signature that isn't a method or a field signature</exception>
+		[AllowNull]
+		public CallingConventionSig Signature {
+			get => signature ?? InitializeInvalidSignature();
+			set {
+				if (value is not null && GetValidSignature(value) is null)
+					throw new ArgumentException("The signature of a MemberRef must be a MethodSig or a FieldSig", nameof(value));
+				signature = value;
+			}
 		}
-		/// <summary/>
+
+		CallingConventionSig InitializeInvalidSignature() {
+			Interlocked.CompareExchange(ref signature, dnlib.DotNet.MethodSig.CreateInvalid(), null);
+			return signature;
+		}
+
+		/// <summary>
+		/// Returns <paramref name="sig"/> if it's a method or a field signature, else <c>null</c>
+		/// </summary>
+		/// <param name="sig">A signature or <c>null</c></param>
+		internal static CallingConventionSig? GetValidSignature(CallingConventionSig? sig) =>
+			sig is dnlib.DotNet.MethodSig || sig is dnlib.DotNet.FieldSig ? sig : null;
+
+		/// <summary>The signature (a method or a field signature) or <c>null</c> if there's no valid signature: the property then creates an invalid method signature</summary>
 		protected CallingConventionSig? signature;
 
 		/// <summary>
@@ -125,6 +146,10 @@ namespace dnlib.DotNet {
 		public ITypeDefOrRef? DeclaringType {
 			get {
 				var owner = @class;
+
+				// No declaring type if the class isn't known
+				if (owner is InvalidTypeDefOrRef)
+					return null;
 
 				if (owner is ITypeDefOrRef tdr)
 					return tdr;
@@ -203,27 +228,37 @@ namespace dnlib.DotNet {
 		/// Gets/sets the method sig
 		/// </summary>
 		public MethodSig? MethodSig {
-			get => signature as MethodSig;
-			set => signature = value;
+			get => Signature as MethodSig;
+			set {
+				// Setting it to null only removes the signature if it's this kind of signature
+				if (value is not null || signature is MethodSig)
+					signature = value;
+			}
 		}
 
 		/// <summary>
-		/// Same as <see cref="MethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="MethodSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie.
+		/// if this is a field reference
 		/// </summary>
-		public MethodSig MethodSigOrThrow => OrThrowHelper.NotNull(signature as MethodSig, nameof(MethodSig));
+		public MethodSig MethodSigOrThrow => OrThrowHelper.NotNullOptional(MethodSig, nameof(MethodSig));
 
 		/// <summary>
 		/// Gets/sets the field sig
 		/// </summary>
 		public FieldSig? FieldSig {
-			get => signature as FieldSig;
-			set => signature = value;
+			get => Signature as FieldSig;
+			set {
+				// Setting it to null only removes the signature if it's this kind of signature
+				if (value is not null || signature is FieldSig)
+					signature = value;
+			}
 		}
 
 		/// <summary>
-		/// Same as <see cref="FieldSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="FieldSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie.
+		/// if this is a method reference
 		/// </summary>
-		public FieldSig FieldSigOrThrow => OrThrowHelper.NotNull(signature as FieldSig, nameof(FieldSig));
+		public FieldSig FieldSigOrThrow => OrThrowHelper.NotNullOptional(FieldSig, nameof(FieldSig));
 
 		/// <inheritdoc/>
 		public ModuleDef? Module => module;
@@ -276,9 +311,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Same as <see cref="ReturnType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="ReturnType"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie.
+		/// if this is a field reference
 		/// </summary>
-		public TypeSig ReturnTypeOrThrow => OrThrowHelper.NotNull(MethodSig?.RetType, nameof(ReturnType));
+		public TypeSig ReturnTypeOrThrow => OrThrowHelper.NotNullOptional(MethodSig?.RetType, nameof(ReturnType));
 
 		/// <inheritdoc/>
 		int IGenericParameterProvider.NumberOfGenericParameters => (int)(MethodSig?.GenParamCount ?? 0);
@@ -289,18 +325,15 @@ namespace dnlib.DotNet {
 		public string FullName {
 			get {
 				var parent = @class;
-				IList<TypeSig?>? typeGenArgs = null;
+				IList<TypeSig>? typeGenArgs = null;
 				if (parent is TypeSpec) {
 					if (((TypeSpec)parent).TypeSig is GenericInstSig sig)
 						typeGenArgs = sig.GenericArguments;
 				}
-				var methodSig = MethodSig;
-				if (methodSig is not null)
-					return FullNameFactory.MethodFullName(GetDeclaringTypeFullName(parent), name, methodSig, typeGenArgs, null, null, null);
-				var fieldSig = FieldSig;
-				if (fieldSig is not null)
+				// It's always a field or a method signature
+				if (Signature is FieldSig fieldSig)
 					return FullNameFactory.FieldFullName(GetDeclaringTypeFullName(parent), name, fieldSig, typeGenArgs, null);
-				return string.Empty;
+				return FullNameFactory.MethodFullName(GetDeclaringTypeFullName(parent), name, MethodSig, typeGenArgs, null, null, null);
 			}
 		}
 
@@ -311,7 +344,7 @@ namespace dnlib.DotNet {
 		public string? GetDeclaringTypeFullName() => GetDeclaringTypeFullName(@class);
 
 		string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
-			if (parent is null)
+			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).FullName;
@@ -331,7 +364,7 @@ namespace dnlib.DotNet {
 		internal string? GetDeclaringTypeName() => GetDeclaringTypeName(@class);
 
 		string? GetDeclaringTypeName(IMemberRefParent? parent) {
-			if (parent is null)
+			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).Name;
@@ -579,7 +612,8 @@ namespace dnlib.DotNet {
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext);
-			signature = readerModule.ReadSignature(row.Signature, GetSignatureGenericParamContext(gpContext, @class));
+			// null if it can't be read or if it's not a method or field signature: it's then an invalid method signature
+			signature = GetValidSignature(readerModule.ReadSignature(row.Signature, GetSignatureGenericParamContext(gpContext, @class)));
 		}
 	}
 }

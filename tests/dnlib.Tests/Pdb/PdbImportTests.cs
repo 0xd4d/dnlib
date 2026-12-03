@@ -61,7 +61,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(coreLibraryName, assemblyNamespace.TargetAssembly!.Name);
 				Assert.Equal("Assembly.Namespace", assemblyNamespace.TargetNamespace);
 
-				Assert.Equal("System.Console", ((PdbImportType)imports[2]).TargetType!.FullName);
+				Assert.Equal("System.Console", ((PdbImportType)imports[2]).TargetType.FullName);
 
 				var xmlNamespace = (PdbImportXmlNamespace)imports[3];
 				Assert.Equal("xml", xmlNamespace.Alias);
@@ -84,7 +84,7 @@ namespace dnlib.Tests.Pdb {
 
 				var typeAlias = (PdbAliasType)imports[8];
 				Assert.Equal("TypeAlias", typeAlias.Alias);
-				Assert.Equal("System.Console", typeAlias.TargetType!.FullName);
+				Assert.Equal("System.Console", typeAlias.TargetType.FullName);
 
 				// The scope the compiler created is the parent, the other methods still use it
 				Assert.NotNull(scope.Parent);
@@ -148,7 +148,7 @@ namespace dnlib.Tests.Pdb {
 		// nil token is written.
 		[Theory]
 		[InlineData("namespace", "String is null")]
-		[InlineData("type", "ITypeDefOrRef is null")]
+		[InlineData("type", "ITypeDefOrRef is invalid")]
 		public void AnImportWithoutItsTargetIsAnError(string what, string expectedError) {
 			Action<ModuleDefMD> addImport = module => {
 				var scope = DebugInfoSource.GetRootScope(module, "Sum");

@@ -1067,6 +1067,9 @@ namespace dnlib.DotNet {
 		/// <returns>The hash code</returns>
 		public int GetHashCode(ITypeDefOrRef? a) => GetHashCode((IType?)a);
 
+		// true if it's the invalid type reference or the invalid type
+		static bool IsInvalidType(IType type) => type is InvalidTypeDefOrRef || (type is TypeSig sig && sig.IsInvalid);
+
 		/// <summary>
 		/// Compares types
 		/// </summary>
@@ -1079,6 +1082,10 @@ namespace dnlib.DotNet {
 				return true;
 			if (a is null || b is null)
 				return false;
+			// The invalid type reference and the invalid type are only equal to each other, like null
+			bool invalidA = IsInvalidType(a), invalidB = IsInvalidType(b);
+			if (invalidA || invalidB)
+				return invalidA && invalidB;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2191,7 +2198,8 @@ exit:;
 				b = b.RemoveModifiers();
 			}
 			// In strict mode, identical sigs must still be compared since they can change the 'type equivalence forbidden' state
-			if (a == b && (a is null || !typeEquivalenceStrict))
+			// The invalid type is only equal to itself, like null
+			if (a == b && (a is null || a.IsInvalid || !typeEquivalenceStrict))
 				return true;
 			if (a is null || b is null)
 				return false;
@@ -2292,8 +2300,8 @@ exit:;
 				case ElementType.FnPtr:
 					// The CLR compares the fnptr calling convention byte exactly (incl. bit 0x80), unless
 					// modifiers are ignored, see FnPtrCallingConventionEquals()
-					var fpa = ((FnPtrSig)a).Signature;
-					var fpb = ((FnPtrSig)b).Signature;
+					var fpa = ((FnPtrSig)a).MethodSig;
+					var fpb = ((FnPtrSig)b).MethodSig;
 					// The CLR doesn't allow type equivalence inside (and after) function pointers. The state isn't restored afterwards.
 					if (typeEquivalenceStrict)
 						typeEquivalenceForbidden = true;
@@ -2521,7 +2529,7 @@ exit:;
 		/// <param name="a">Type list #1</param>
 		/// <param name="b">Type list #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		public bool Equals(IList<TypeSig?>? a, IList<TypeSig?>? b) {
+		public bool Equals(IList<TypeSig>? a, IList<TypeSig>? b) {
 			// In strict mode, identical sigs must still be compared since they can change the 'type equivalence forbidden' state
 			if (a == b && (a is null || !typeEquivalenceStrict))
 				return true;
@@ -2551,9 +2559,9 @@ exit:;
 		/// </summary>
 		/// <param name="a">The type list</param>
 		/// <returns>The hash code</returns>
-		public int GetHashCode(IList<TypeSig?>? a) => GetHashCode(a, true);
+		public int GetHashCode(IList<TypeSig>? a) => GetHashCode(a, true);
 
-		int GetHashCode(IList<TypeSig?>? a, bool substituteGenericParameters) {
+		int GetHashCode(IList<TypeSig>? a, bool substituteGenericParameters) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -2609,6 +2617,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 			bool result;
@@ -2662,7 +2673,8 @@ exit:;
 		/// <param name="a">The sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(CallingConventionSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2724,6 +2736,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2746,7 +2761,8 @@ exit:;
 		/// <param name="a">The method/property sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(MethodBaseSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2766,7 +2782,7 @@ exit:;
 		}
 
 		// null and empty are the same (no params after the sentinel). GetHashCode(IList<TypeSig>) returns 0 for both.
-		bool SentinelParamsEquals(IList<TypeSig?>? a, IList<TypeSig?>? b) {
+		bool SentinelParamsEquals(IList<TypeSig>? a, IList<TypeSig>? b) {
 			if ((a is null || a.Count == 0) && (b is null || b.Count == 0))
 				return true;
 			return Equals(a, b);
@@ -2815,6 +2831,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2830,7 +2849,8 @@ exit:;
 		/// <param name="a">The field sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(FieldSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2853,6 +2873,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2868,7 +2891,8 @@ exit:;
 		/// <param name="a">The local sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(LocalSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2891,6 +2915,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2906,7 +2933,8 @@ exit:;
 		/// <param name="a">The generic inst method sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(GenericInstMethodSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -3016,7 +3044,7 @@ exit:;
 			}
 			result = (PrivateScopeMethodIsComparable || !a.IsPrivateScope) &&
 					Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.MethodSig, b.Signature) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.Class));
 
 exit:;
@@ -3050,7 +3078,7 @@ exit:;
 				}
 			}
 			result = Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.MethodSig, b.MethodSig) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 exit:;
@@ -3079,7 +3107,7 @@ exit:;
 				return 0;
 
 			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.Signature);
+					GetHashCode(a.MethodSig);
 			if (HashMethodFieldDeclaringType)
 				hash += GetHashCode_DeclaringType(a.DeclaringType);
 
@@ -3123,7 +3151,7 @@ exit:;
 		// methodArgs are the generic arguments of a MethodSpec. They're only used to substitute the
 		// signature, not the declaring type (eg. the !!0 in G<!!0> is the caller's method generic
 		// parameter, see Equals(MethodSpec, MethodBase)).
-		int GetHashCode(MemberRef? a, IList<TypeSig?>? methodArgs) {
+		int GetHashCode(MemberRef? a, IList<TypeSig>? methodArgs) {
 			// ********************************************************************************
 			// IMPORTANT: This hash code must match the MethodDef/FieldDef/MethodBase hash code
 			// ********************************************************************************
@@ -3172,7 +3200,7 @@ exit:;
 			if (!recursionCounter.Increment())
 				return false;
 
-			bool result = Equals(a.Method, b.Method) && Equals(a.Instantiation, b.Instantiation);
+			bool result = Equals(a.Method, b.Method) && Equals(a.GenericInstMethodSig, b.GenericInstMethodSig);
 
 			recursionCounter.Decrement();
 			return result;
@@ -3219,7 +3247,7 @@ exit:;
 		// so the generic arguments are only hashed if at least one of them isn't a method generic parameter.
 		// This must match AreAllMethodGenericParameters(IList<Type>): a TypeSig is a method generic parameter
 		// here if Equals(TypeSig, Type) can be true for a Type that's a method generic parameter.
-		bool AreAllMethodGenericParameters(IList<TypeSig?>? a) {
+		bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
 			if (a is null)
 				return true;
 			for (int i = 0; i < a.Count; i++) {
@@ -3433,7 +3461,7 @@ exit:;
 
 			bool result = (PrivateScopeFieldIsComparable || !a.IsPrivateScope) &&
 					Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.FieldSig, b.Signature) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.Class));
 
 			recursionCounter.Decrement();
@@ -3457,7 +3485,7 @@ exit:;
 				return false;
 
 			bool result = Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.FieldSig, b.FieldSig) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
@@ -3479,7 +3507,7 @@ exit:;
 				return 0;
 
 			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.Signature);
+					GetHashCode(a.FieldSig);
 			if (HashMethodFieldDeclaringType)
 				hash += GetHashCode_DeclaringType(a.DeclaringType);
 
@@ -3504,7 +3532,7 @@ exit:;
 				return false;
 
 			bool result = Equals_PropertyNames(a.Name, b.Name) &&
-					Equals(a.Type, b.Type) &&
+					Equals(a.PropertySig, b.PropertySig) &&
 					(!ComparePropertyDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
@@ -4050,7 +4078,8 @@ exit:;
 		/// <param name="declaringType">Root declaring type</param>
 		/// <param name="modifiedB">Modified type of <paramref name="b"/> or <c>null</c></param>
 		bool Equals(MethodSig? a, Type b, Type? declaringType, Type? modifiedB) {
-			if (a is null)
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a is null || a.IsInvalid)
 				return false;
 			if (modifiedB is not null && !modifiedB.IsFunctionPointer2())
 				modifiedB = null;
@@ -4380,7 +4409,7 @@ exit:;
 		/// treat <paramref name="b"/> as a generic instance type</param>
 		/// <param name="modifiedB">The .NET 8+ modified types of <paramref name="b"/> or <c>null</c></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig?>? a, IList<Type>? b, Type? declaringType, IList<Type>? modifiedB = null) {
+		bool Equals(IList<TypeSig>? a, IList<Type>? b, Type? declaringType, IList<Type>? modifiedB = null) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -4659,6 +4688,9 @@ exit:;
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
+				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
 				return false;
 			if (!recursionCounter.Increment())
 				return false;
@@ -5046,7 +5078,7 @@ exit:;
 		/// <param name="b">Type list #2</param>
 		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="b"/></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig?>? a, IList<ParameterInfo>? b, Type? declaringType) {
+		bool Equals(IList<TypeSig>? a, IList<ParameterInfo>? b, Type? declaringType) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5229,6 +5261,9 @@ exit:;
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
+				return false;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -5347,6 +5382,9 @@ exit:;
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
+				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
 				return false;
 			if (!recursionCounter.Increment())
 				return false;

@@ -155,13 +155,15 @@ namespace dnlib.DotNet {
 		public ModuleDef ModuleOrThrow => OrThrowHelper.NotNullOptional(Module, nameof(Module));
 
 		/// <summary>
-		/// From column TypeSpec.Signature
+		/// From column TypeSpec.Signature. It's never <c>null</c>, it's the invalid type
+		/// (see <see cref="dnlib.DotNet.TypeSig.IsInvalid"/>) if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? TypeSig {
+		[AllowNull]
+		public TypeSig TypeSig {
 			get {
 				if (!typeSigAndExtraData_isInitialized)
 					InitializeTypeSigAndExtraData();
-				return typeSig;
+				return typeSig ?? InvalidTypeSig.Instance;
 			}
 			set {
 #if THREAD_SAFE
@@ -179,10 +181,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Same as <see cref="TypeSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public TypeSig TypeSigOrThrow => OrThrowHelper.NotNull(TypeSig, nameof(TypeSig));
-		/// <summary>
 		/// Gets/sets the extra data that was found after the signature
 		/// </summary>
 		public byte[]? ExtraData {
@@ -197,7 +195,7 @@ namespace dnlib.DotNet {
 				extraData = value;
 			}
 		}
-		/// <summary/>
+		/// <summary>The type sig or <c>null</c> if there's none: the property then returns the invalid type. A subclass can write <c>null</c>.</summary>
 		protected TypeSig? typeSig;
 		/// <summary/>
 		protected byte[]? extraData;
@@ -218,7 +216,7 @@ namespace dnlib.DotNet {
 #endif
 		}
 
-		/// <summary>Called to initialize <see cref="typeSig"/></summary>
+		/// <summary>Called to initialize <see cref="typeSig"/>. If it returns <c>null</c>, the invalid type is used.</summary>
 		protected virtual TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
 			extraData = null;
 			return null;

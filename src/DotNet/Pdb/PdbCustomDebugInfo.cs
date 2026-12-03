@@ -425,14 +425,16 @@ namespace dnlib.DotNet.Pdb {
 
 		/// <summary>
 		/// Gets/sets the name of the local. The name must have at most 64 characters and no char can be NUL (0x0000).
-		/// If null is written, <see cref="dnlib.DotNet.Emit.Local.Name"/> is returned instead.
+		/// If null is written, <see cref="dnlib.DotNet.Emit.Local.Name"/> is returned instead. It's never <c>null</c>,
+		/// it's an empty string if there's no name.
 		/// </summary>
-		public string? Name {
+		[AllowNull]
+		public string Name {
 			get {
 				var n = name;
 				if (n is not null)
 					return n;
-				return local?.Name;
+				return local?.Name ?? string.Empty;
 			}
 			set => name = value;
 		}
@@ -569,13 +571,15 @@ namespace dnlib.DotNet.Pdb {
 
 		/// <summary>
 		/// Gets/sets the name of the local. If null is written, <see cref="dnlib.DotNet.Emit.Local.Name"/> is returned instead.
+		/// It's never <c>null</c>, it's an empty string if there's no name.
 		/// </summary>
-		public string? Name {
+		[AllowNull]
+		public string Name {
 			get {
 				var n = name;
 				if (n is not null)
 					return n;
-				return local?.Name;
+				return local?.Name ?? string.Empty;
 			}
 			set => name = value;
 		}

@@ -121,7 +121,7 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void MethodSignatureIsCompared() =>
-			Assert.Contains("method \"Add\"", GetDifference(module => FindMethod(module, "Features.Native", "Add").MethodSig!.Params[0] = module.CorLibTypes.UInt32));
+			Assert.Contains("method \"Add\"", GetDifference(module => FindMethod(module, "Features.Native", "Add").MethodSig.Params[0] = module.CorLibTypes.UInt32));
 
 		[Fact]
 		public void MethodFlagsAreCompared() =>

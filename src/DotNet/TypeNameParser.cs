@@ -264,7 +264,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <returns>A new <see cref="IType"/> instance</returns>
 		/// <exception cref="TypeNameParserException">If parsing failed</exception>
-		internal ITypeDefOrRef Parse() => ownerModule.UpdateRowId(ParseAsTypeSig().ToTypeDefOrRef()!);
+		internal ITypeDefOrRef Parse() => ownerModule.UpdateRowId(ParseAsTypeSig().ToTypeDefOrRef());
 
 		/// <summary>
 		/// Parses a type name and creates a <see cref="TypeSig"/>
@@ -329,7 +329,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class GenericInstSpec : TSpec {
-			public readonly List<TypeSig?> args = new List<TypeSig?>();
+			public readonly List<TypeSig> args = new List<TypeSig>();
 
 			public GenericInstSpec()
 				: base(ElementType.GenericInst) {

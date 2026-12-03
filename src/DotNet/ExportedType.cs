@@ -200,13 +200,16 @@ namespace dnlib.DotNet {
 		protected UTF8String typeNamespace = UTF8String.Empty;
 
 		/// <summary>
-		/// From column ExportedType.Implementation
+		/// From column ExportedType.Implementation. It's never <c>null</c>, it's the invalid implementation
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>.
 		/// </summary>
-		public IImplementation? Implementation {
+		[AllowNull]
+		public IImplementation Implementation {
 			get {
 				if (!implementation_isInitialized)
 					InitializeImplementation();
-				return implementation;
+				return implementation ?? InvalidImplementation.Instance;
 			}
 			set {
 #if THREAD_SAFE
@@ -220,12 +223,7 @@ namespace dnlib.DotNet {
 #endif
 			}
 		}
-
-		/// <summary>
-		/// Same as <see cref="Implementation"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public IImplementation ImplementationOrThrow => OrThrowHelper.NotNull(Implementation, nameof(Implementation));
-		/// <summary/>
+		/// <summary>The implementation or <c>null</c> if there's none: the property then returns the invalid implementation. A subclass can write <c>null</c>.</summary>
 		protected IImplementation? implementation;
 		/// <summary/>
 		protected volatile bool implementation_isInitialized;

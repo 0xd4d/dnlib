@@ -308,9 +308,9 @@ namespace dnlib.DotNet.Emit {
 			var retType = GetReturnType(delMethod);
 			var pms = GetParameters(delMethod);
 			if (isStatic)
-				method.Signature = MethodSig.CreateStatic(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateStatic(retType, pms.ToArray());
 			else
-				method.Signature = MethodSig.CreateInstance(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateInstance(retType, pms.ToArray());
 
 			method.Parameters.UpdateParameterTypes();
 			method.ImplAttributes = MethodImplAttributes.IL;
@@ -327,10 +327,10 @@ namespace dnlib.DotNet.Emit {
 			return module.CorLibTypes.Void;
 		}
 
-		List<TypeSig?> GetParameters(SR.MethodBase delMethod) {
-			var pms = new List<TypeSig?>();
+		List<TypeSig> GetParameters(SR.MethodBase delMethod) {
+			var pms = new List<TypeSig>();
 			foreach (var param in delMethod.GetParameters())
-				pms.Add(importer.ImportAsTypeSigOrNull(param.ParameterType));
+				pms.Add(InvalidTypeSig.IfNull(importer.ImportAsTypeSigOrNull(param.ParameterType)));
 			return pms;
 		}
 

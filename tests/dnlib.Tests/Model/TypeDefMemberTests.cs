@@ -113,7 +113,7 @@ public sealed class SealedClass { public class Nested { } }
 
 			Assert.Equal(2, derived.FindInstanceConstructors().Count());
 			Assert.Equal(3, derived.FindConstructors().Count());
-			Assert.Empty(derived.FindDefaultConstructor()!.MethodSig!.Params);
+			Assert.Empty(derived.FindDefaultConstructor()!.MethodSig.Params);
 			var staticConstructor = derived.FindStaticConstructor()!;
 			Assert.Equal(".cctor", staticConstructor.Name);
 			Assert.True(staticConstructor.IsStatic);
@@ -201,7 +201,7 @@ public sealed class SealedClass { public class Nested { } }
 		public void RemovingAnInvokeMethodRemovesItFromItsEvent() {
 			var derived = Find("Derived");
 			var changed = derived.FindEvent("Changed")!;
-			var raise = derived.FindMethod("Method", MethodSig.CreateInstance(CorLibTypes.Void))!;
+			var raise = derived.FindMethod("Method", MethodSig.CreateInstance(CorLibTypes.Void));
 			changed.InvokeMethod = raise;
 
 			derived.Remove(raise);

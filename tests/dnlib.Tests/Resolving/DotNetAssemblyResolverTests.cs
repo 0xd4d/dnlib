@@ -351,7 +351,7 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(new[] { Path.GetFullPath(AppDir) }, r.ResourceDirectories);
 			var asm = r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null);
 			Assert.NotNull(asm);
-			Assert.Equal("de", asm!.Culture);
+			Assert.Equal("de", asm.Culture);
 			Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "fr"), null));
 			// A neutral reference doesn't find the satellite assembly
 			Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0)), null));
@@ -649,7 +649,7 @@ namespace dnlib.Tests.Resolving {
 
 			var asm = r.Resolve(new AssemblyRefUser("System.Runtime", new Version(4, 2, 0, 0), token), null);
 			Assert.NotNull(asm);
-			Assert.Equal(new Version(8, 0, 0, 0), asm!.Version);
+			Assert.Equal(new Version(8, 0, 0, 0), asm.Version);
 			Assert.Same(asm, r.Resolve(new AssemblyRefUser("SYSTEM.RUNTIME", new Version(8, 0, 0, 0), new PublicKeyToken("0123456789abcdef")), null));
 			Assert.Same(asm, r.Resolve(new AssemblyRefUser("System.Runtime"), null));
 			// A higher version isn't loaded by the runtime

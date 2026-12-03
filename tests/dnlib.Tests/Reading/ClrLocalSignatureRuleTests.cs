@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
@@ -35,6 +36,8 @@ public static class Marker {
 		static readonly byte[] baseImage = ClrReaderComparison.CreateBaseImage(Source);
 		static readonly uint methodRid, signatureRid;
 		static readonly string objectToken;
+		// The same file, but the code of the method doesn't use its variables: it's 'ldnull; ret'
+		static readonly byte[] baseImageWithoutUsedVariables;
 
 		static ClrLocalSignatureRuleTests() {
 			using (var module = ModuleDefMD.Load(baseImage)) {
@@ -46,12 +49,24 @@ public static class Marker {
 				uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
 				Assert.True(token < 0x80);
 				objectToken = token.ToString("X2");
+
+				// It has variables, so it has a fat header (12 bytes) with the size of the code at offset 4
+				int bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+				Assert.Equal(0x3003, (baseImage[bodyOffset] | baseImage[bodyOffset + 1] << 8) & 0xF007);
+				int codeSize = LittleEndian.ToInt32(baseImage, bodyOffset + 4);
+				// nops, ldnull, ret
+				var code = new byte[codeSize];
+				code[codeSize - 2] = 0x14;
+				code[codeSize - 1] = 0x2A;
+				baseImageWithoutUsedVariables = new MetadataPatcher(baseImage).SetBytes(bodyOffset + 12, code).ToArray();
 			}
 		}
 
 		// The bytes as hex numbers. {Object} is the token of System.Object. The signature is added to the
 		// end of the #Blob heap; the method then has these variables.
-		static byte[] CreateImage(string signature) {
+		static byte[] CreateImage(string signature) => CreateImage(signature, baseImage);
+
+		static byte[] CreateImage(string signature, byte[] baseImage) {
 			var bytes = signature.Replace("{Object}", objectToken).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.StandAloneSig, signatureRid, "Signature", (uint)heapLength).ToArray());
@@ -78,7 +93,7 @@ public static class Marker {
 					bool isPinned = type is PinnedSig;
 					if (type is PinnedSig pinned)
 						type = pinned.Next;
-					return (isPinned ? "pinned " : "") + (type is null ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
+					return (isPinned ? "pinned " : "") + (type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
 				}));
 			}
 		}
@@ -134,6 +149,48 @@ public static class Marker {
 			var image = CreateImage(signature);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+		}
+
+		// The number of variables of the signature, or "invalid" if it's not a signature of local variables
+		// that dnlib can read
+		static string ReadSignatureWithDnlib(byte[] image) {
+			using (var module = ModuleDefMD.Load(image)) {
+				var localSig = module.ResolveStandAloneSig(signatureRid)!.LocalSig;
+				int variables = module.ResolveMethod(methodRid)!.Body!.Variables.Count;
+				if (localSig is null || localSig.IsInvalid) {
+					Assert.Equal(0, variables);
+					return "invalid";
+				}
+				Assert.Equal(localSig.Locals.Count, variables);
+				return localSig.Locals.Count + " variables";
+			}
+		}
+
+		static string CallWithTheRuntime(byte[] image) {
+			try {
+				using (var loaded = new LoadedAssembly(image)) {
+					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+					return "returns " + (method.Invoke(null, null) ?? "null");
+				}
+			}
+			catch (TargetInvocationException ex) {
+				return "throws " + ex.InnerException!.GetType().Name;
+			}
+		}
+
+		// A signature without variables (the number is 0) is a valid signature and not the same as a signature
+		// that can't be read: the runtime compiles and calls a method that has one. The code of the method
+		// doesn't use variables, so only the signature decides whether the method can be called.
+		[Theory]
+		[InlineData("07 00", "0 variables", "returns null")]
+		[InlineData("07 01 08", "1 variables", "returns null")]
+		[InlineData("07 02 08 0E", "2 variables", "returns null")]
+		[InlineData("07 03 08 0E", "invalid", "throws BadImageFormatException")]
+		[InlineData("06 00", "invalid", "throws BadImageFormatException")]
+		public void MethodThatDoesNotUseItsVariablesIsCalled(string signature, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(signature, baseImageWithoutUsedVariables);
+
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadSignatureWithDnlib(image), expectedRuntime, () => CallWithTheRuntime(image));
 		}
 	}
 }

@@ -203,7 +203,7 @@ namespace dnlib.Tests.Pdb {
 			SkipUnlessWindows();
 			using (var module = Load(Windows, readerOptions)) {
 				var rootScope = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
-				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name!, a => a.Value);
+				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
 
 				Assert.Equal(3, constants["Factor"]);
 				Assert.Equal("label", constants["Label"]);
@@ -569,7 +569,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(PdbFileKind.WindowsPDB, module.PdbState!.PdbFileKind);
 				Assert.Equal(PdbDocumentConstants.LanguageVisualBasic, module.PdbState.Documents.Single().Language);
 				var rootScope = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!.Body!.PdbMethod!.Scope!;
-				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name!, a => a.Value);
+				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
 
 				Assert.Equal(new System.DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
 				Assert.Equal(12.5m, constants["Price"]);

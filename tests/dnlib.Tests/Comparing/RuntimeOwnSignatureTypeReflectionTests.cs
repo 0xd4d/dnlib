@@ -82,7 +82,7 @@ public static class Generic<T> {
 			var image = CreateImage(signature);
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig!.Params[1]!;
+				var lastParam = method.MethodSig.Params[1];
 				// Like System.Type.FullName, the full name of a type with a generic parameter is null
 				Assert.Equal(expectedName, string.IsNullOrEmpty(lastParam.ReflectionFullName) ? lastParam.ReflectionName : lastParam.ReflectionFullName);
 				if (!IsRuntimeAsked)
@@ -128,7 +128,7 @@ public static class Generic<T> {
 			var image = CreateImage(signature);
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig!.Params[1]!;
+				var lastParam = method.MethodSig.Params[1];
 				bool hasGenericParameter = signature.Contains("3B") || signature.Contains("13");
 				Assert.Equal(hasGenericParameter, lastParam.ReflectionFullName == string.Empty);
 				Assert.Equal(lastParam.ReflectionFullName, new TypeSpecUser(lastParam).ReflectionFullName);
@@ -159,7 +159,7 @@ public static class Generic<T> {
 			var image = CreateImage(signature);
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig!.Params[1]!;
+				var lastParam = method.MethodSig.Params[1];
 				Assert.Equal(isGenericParameter, lastParam.IsGenericParameter);
 				Assert.Equal(isTypeParameter, lastParam.IsGenericTypeParameter);
 				Assert.Equal(isMethodParameter, lastParam.IsGenericMethodParameter);
@@ -202,7 +202,7 @@ public static class Generic<T> {
 				var runtimeType = closedType.GetMethod("Method")!.GetParameters()[1].ParameterType;
 
 				Assert.True(runtimeType.IsGenericParameter);
-				Assert.True(new SigComparer().Equals(method.MethodSig!.Params[1], runtimeType));
+				Assert.True(new SigComparer().Equals(method.MethodSig.Params[1], runtimeType));
 				Assert.False(new SigComparer().Equals(method.MethodSig.Params[1], typeof(int)));
 			}
 		}
@@ -229,7 +229,7 @@ public static class Generic<T> {
 			using (var module = ModuleDefMD.Load(genericParamImage))
 			using (var loaded = new LoadedAssembly(genericParamImage)) {
 				var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!.GetParameters()[1].ParameterType;
-				var withRid = module.ResolveMethod(methodRid)!.MethodSig!.Params[1]!;
+				var withRid = module.ResolveMethod(methodRid)!.MethodSig.Params[1];
 
 				Assert.True(comparer.Equals(new GenericVar(0), runtimeType));
 				Assert.Equal(comparer.GetHashCode(new GenericVar(0)), comparer.GetHashCode(runtimeType));
@@ -254,7 +254,7 @@ public static class Generic<T> {
 				var imported = new Importer(target).ImportAsTypeSig(runtimeType);
 
 				var native = Assert.IsType<NativeValueTypeZapSig>(Assert.IsType<SZArraySig>(imported).Next);
-				Assert.Equal(ElementType.U1, native.Next!.ElementType);
+				Assert.Equal(ElementType.U1, native.Next.ElementType);
 				Assert.True(new SigComparer().Equals(imported, runtimeType));
 			}
 		}

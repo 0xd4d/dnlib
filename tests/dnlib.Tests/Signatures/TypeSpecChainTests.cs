@@ -16,7 +16,7 @@ namespace dnlib.Tests.Signatures {
 		static int WriteAndCountTypeSpecs(int typeSpecCount) {
 			var created = new CreatedModule();
 			var int32 = created.Module.CorLibTypes.Int32;
-			ITypeDefOrRef modifier = created.Module.CorLibTypes.Object.TypeDefOrRef!;
+			ITypeDefOrRef modifier = created.Module.CorLibTypes.Object.TypeDefOrRef;
 			for (int i = 0; i < typeSpecCount; i++)
 				modifier = new TypeSpecUser(new CModOptSig(modifier, int32));
 			created.AddField("Field", new CModOptSig(modifier, int32));
@@ -24,7 +24,7 @@ namespace dnlib.Tests.Signatures {
 			using (var module = created.WriteAndRead()) {
 				Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
 				int count = 0;
-				var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig!.Type as CModOptSig;
+				var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type as CModOptSig;
 				while (signature?.Modifier is TypeSpec typeSpec) {
 					count++;
 					signature = typeSpec.TypeSig as CModOptSig;

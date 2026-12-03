@@ -24,10 +24,10 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			var types = created.Module.CorLibTypes;
 
-			created.AddField("Field", types.Int32).FieldSig!.ExtraData = extraData;
+			created.AddField("Field", types.Int32).FieldSig.ExtraData = extraData;
 
 			var property = new PropertyDefUser("Property", PropertySig.CreateStatic(types.Int32));
-			property.PropertySig!.ExtraData = extraData;
+			property.PropertySig.ExtraData = extraData;
 			created.Type.Properties.Add(property);
 
 			// A method with a local, a call of an instantiated generic method and a type that's a TypeSpec
@@ -39,7 +39,7 @@ namespace dnlib.Tests.Writer {
 				OpCodes.Ldtoken.ToInstruction(new MethodSpecUser(genericMethod, instantiation)), OpCodes.Pop.ToInstruction(),
 				OpCodes.Ldtoken.ToInstruction(arrayType), OpCodes.Pop.ToInstruction(),
 				OpCodes.Ret.ToInstruction());
-			method.MethodSig!.ExtraData = extraData;
+			method.MethodSig.ExtraData = extraData;
 			method.Body!.Variables.Add(new Local(types.Int32));
 			return created;
 		}
@@ -58,11 +58,11 @@ namespace dnlib.Tests.Writer {
 				return true;
 			}
 			var found = new[] {
-				HasExtraData(type.FindField("Field")!.FieldSig!.ExtraData) ? "field" : null,
-				HasExtraData(type.FindProperty("Property")!.PropertySig!.ExtraData) ? "property" : null,
-				HasExtraData(method.MethodSig!.ExtraData) ? "method" : null,
-				HasExtraData(methodSpec.Method!.MethodSig!.ExtraData) ? "member reference" : null,
-				HasExtraData(methodSpec.GenericInstMethodSig!.ExtraData) ? "generic method arguments" : null,
+				HasExtraData(type.FindField("Field")!.FieldSig.ExtraData) ? "field" : null,
+				HasExtraData(type.FindProperty("Property")!.PropertySig.ExtraData) ? "property" : null,
+				HasExtraData(method.MethodSig.ExtraData) ? "method" : null,
+				HasExtraData(methodSpec.Method.MethodSig!.ExtraData) ? "member reference" : null,
+				HasExtraData(methodSpec.GenericInstMethodSig.ExtraData) ? "generic method arguments" : null,
 				HasExtraData(typeSpec.ExtraData) ? "type" : null,
 			};
 			return string.Join(", ", found.Where(a => a is not null));
@@ -105,9 +105,9 @@ namespace dnlib.Tests.Writer {
 		public void RuntimeLoadsSignaturesWithExtraData() {
 			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono doesn't accept every signature with extra data");
 			var created = new CreatedModule();
-			created.AddField("Field", created.Module.CorLibTypes.Int32).FieldSig!.ExtraData = extraData;
+			created.AddField("Field", created.Module.CorLibTypes.Int32).FieldSig.ExtraData = extraData;
 			var method = created.AddMethod("Method", OpCodes.Ret.ToInstruction());
-			method.MethodSig!.ExtraData = extraData;
+			method.MethodSig.ExtraData = extraData;
 
 			using (var loaded = new LoadedAssembly(Write(created.Module, preserveExtraData: true))) {
 				var type = loaded.Assembly.GetType("Ns.Type")!;

@@ -103,13 +103,14 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 
-			if (ca.Constructor is null) {
-				helper.Error("Custom attribute ctor is null");
+			if (ca.Constructor.IsInvalid()) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("Custom attribute ctor is invalid");
 				return;
 			}
 
 			var methodSig = GetMethodSig(ca.Constructor);
-			if (methodSig is null) {
+			if (methodSig is null || methodSig.IsInvalid) {
 				helper.Error("Custom attribute ctor's method signature is invalid");
 				return;
 			}
@@ -157,8 +158,12 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void WriteValue(TypeSig? argType, CAArgument value) {
-			if (argType is null || value.Type is null) {
+			if (argType is null) {
 				helper.Error("Custom attribute argument type is null");
+				return;
+			}
+			if (argType.IsInvalid || value.Type.IsInvalid) {
+				helper.Error("Custom attribute argument type is invalid");
 				return;
 			}
 			if (!recursionCounter.Increment()) {
@@ -381,7 +386,7 @@ namespace dnlib.DotNet.Writer {
 			if (argType is null) {
 				helper.Error("Custom attribute: Arg type is null");
 				argType = value.Type;
-				if (argType is null)
+				if (argType.IsInvalid)
 					return;
 			}
 			if (!recursionCounter.Increment()) {
@@ -715,6 +720,10 @@ namespace dnlib.DotNet.Writer {
 			type = type.RemoveModifiers();
 			if (type is null) {
 				helper.Error("Custom attribute: Field/property type is null");
+				return;
+			}
+			if (type.IsInvalid) {
+				helper.Error("Custom attribute: Field/property type is invalid");
 				return;
 			}
 			if (!recursionCounter.Increment()) {

@@ -86,7 +86,7 @@ public static class Program {
 		}
 
 		static Dictionary<string, object?> GetConstants(ModuleDef module, string method = "Main") =>
-			GetScopes(GetMethod(module, method).Body!.PdbMethod!.Scope!).SelectMany(a => a.Constants).ToDictionary(a => a.Name!, a => a.Value);
+			GetScopes(GetMethod(module, method).Body!.PdbMethod!.Scope!).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
 
 		// The sequence points of all methods: method, IL offset, document and line
 		static List<string> GetSequencePoints(ModuleDef module) =>
@@ -715,7 +715,7 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				Assert.NotNull(module.PdbState);
 				Assert.Empty(GetSequencePoints(module));
-				Assert.Empty(module.PdbState!.Documents);
+				Assert.Empty(module.PdbState.Documents);
 			}
 		}
 

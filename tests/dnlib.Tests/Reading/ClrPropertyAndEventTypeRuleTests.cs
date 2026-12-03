@@ -89,7 +89,7 @@ public class Marker {
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image)) {
 				var sig = module.Find("Marker", isReflectionName: true)!.Properties.Single().PropertySig;
-				dnlib = sig is null ? "no signature" : sig.RetType?.ReflectionFullName ?? "no type";
+				dnlib = sig.IsInvalid ? "no signature" : sig.RetType.IsInvalid ? "no type" : sig.RetType.ReflectionFullName;
 			}
 			string Runtime() {
 				using (var loaded = new LoadedAssembly(image))
@@ -139,15 +139,15 @@ public class Marker {
 		public void PropertySignatureWithAnotherFirstByteSurvivesAWrite() {
 			using (var module = ModuleDefMD.Load(CreateImageWithPropertySignature("20 00 08"))) {
 				var property = module.Find("Marker", isReflectionName: true)!.Properties.Single();
-				Assert.Equal("System.Int32", property.PropertySig!.RetType!.FullName);
+				Assert.Equal("System.Int32", property.PropertySig.RetType.FullName);
 				Assert.Equal(CallingConvention.HasThis, property.PropertySig.GetCallingConvention());
 
 				var stream = new System.IO.MemoryStream();
 				module.Write(stream);
 				using (var written = ModuleDefMD.Load(stream.ToArray())) {
 					var writtenProperty = written.Find("Marker", isReflectionName: true)!.Properties.Single();
-					Assert.Equal(CallingConvention.HasThis, writtenProperty.PropertySig!.GetCallingConvention());
-					Assert.Equal("System.Int32", writtenProperty.PropertySig.RetType!.FullName);
+					Assert.Equal(CallingConvention.HasThis, writtenProperty.PropertySig.GetCallingConvention());
+					Assert.Equal("System.Int32", writtenProperty.PropertySig.RetType.FullName);
 				}
 			}
 		}

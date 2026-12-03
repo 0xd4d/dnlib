@@ -131,7 +131,7 @@ namespace dnlib.DotNet
         protected virtual void InitializeCustomDebugInfos() { }
         protected virtual void InitializeDeclSecurities() { }
         protected virtual void InitializeModules() { }
-        public bool IsFriendAssemblyOf(dnlib.DotNet.AssemblyDef? targetAsm) { }
+        public bool IsFriendAssemblyOf([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? targetAsm) { }
         public override string ToString() { }
         public virtual bool TryGetOriginalTargetFrameworkAttribute([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? framework, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out System.Version? version, out string? profile) { }
         public void UpdateOrCreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
@@ -235,7 +235,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitecture { get; set; }
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitectureFull { get; set; }
         public dnlib.DotNet.PublicKeyBase? PublicKeyOrToken { get; set; }
-        public System.Version? Version { get; set; }
+        public System.Version Version { get; set; }
         public override string ToString() { }
     }
     public abstract class AssemblyRef : dnlib.DotNet.IAssembly, dnlib.DotNet.ICodedToken, dnlib.DotNet.IFullName, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IImplementation, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IResolutionScope, dnlib.DotNet.IScope
@@ -265,7 +265,7 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasPublicKey { get; set; }
-        public byte[]? Hash { get; set; }
+        public byte[] Hash { get; set; }
         public int ImplementationTag { get; }
         public bool IsContentTypeDefault { get; }
         public bool IsContentTypeWindowsRuntime { get; }
@@ -282,7 +282,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.UTF8String Name { get; set; }
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitecture { get; set; }
         public dnlib.DotNet.AssemblyAttributes ProcessorArchitectureFull { get; set; }
-        public dnlib.DotNet.PublicKeyBase? PublicKeyOrToken { get; set; }
+        public dnlib.DotNet.PublicKeyBase PublicKeyOrToken { get; set; }
         public string RealFullName { get; }
         public int ResolutionScopeTag { get; }
         public uint Rid { get; set; }
@@ -331,8 +331,8 @@ namespace dnlib.DotNet
         public System.Collections.Generic.IList<string> PreSearchPaths { get; }
         public bool UseGAC { get; set; }
         public bool UseTargetFrameworkForFrameworkRedirect { get; set; }
-        public bool AddToCache(dnlib.DotNet.AssemblyDef? asm) { }
-        public bool AddToCache(dnlib.DotNet.ModuleDef? module) { }
+        public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
+        public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module) { }
         public void Clear() { }
         protected virtual System.Collections.Generic.IEnumerable<string>? FindAssemblies(dnlib.DotNet.IAssembly assembly, dnlib.DotNet.ModuleDef? sourceModule, bool matchExactly) { }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.AssemblyDef> GetCachedAssemblies() { }
@@ -340,8 +340,8 @@ namespace dnlib.DotNet
         protected virtual System.Collections.Generic.IEnumerable<string> GetModuleSearchPaths(dnlib.DotNet.ModuleDef? module) { }
         protected virtual System.Collections.Generic.IEnumerable<string>? PostFindAssemblies(dnlib.DotNet.IAssembly assembly, dnlib.DotNet.ModuleDef? sourceModule, bool matchExactly) { }
         protected virtual System.Collections.Generic.IEnumerable<string>? PreFindAssemblies(dnlib.DotNet.IAssembly assembly, dnlib.DotNet.ModuleDef? sourceModule, bool matchExactly) { }
-        public bool Remove(dnlib.DotNet.AssemblyDef? asm) { }
-        public bool Remove(dnlib.DotNet.ModuleDef? module) { }
+        public bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
+        public bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module) { }
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
         public void SetApplication(dnlib.DotNet.ModuleDef appModule) { }
         public void SetApplication(string appFilename) { }
@@ -371,7 +371,7 @@ namespace dnlib.DotNet
     {
         public CAArgument(dnlib.DotNet.TypeSig? type) { }
         public CAArgument(dnlib.DotNet.TypeSig? type, object? value) { }
-        public dnlib.DotNet.TypeSig? Type { get; set; }
+        public dnlib.DotNet.TypeSig Type { get; set; }
         public object? Value { get; set; }
         public dnlib.DotNet.CAArgument Clone() { }
         public override string ToString() { }
@@ -392,11 +392,11 @@ namespace dnlib.DotNet
         public CANamedArgument(bool isField, dnlib.DotNet.TypeSig? type, dnlib.DotNet.UTF8String? name) { }
         public CANamedArgument(bool isField, dnlib.DotNet.TypeSig? type, dnlib.DotNet.UTF8String? name, dnlib.DotNet.CAArgument argument) { }
         public dnlib.DotNet.CAArgument Argument { get; set; }
-        public dnlib.DotNet.TypeSig? ArgumentType { get; set; }
+        public dnlib.DotNet.TypeSig ArgumentType { get; set; }
         public bool IsField { get; set; }
         public bool IsProperty { get; set; }
         public dnlib.DotNet.UTF8String? Name { get; set; }
-        public dnlib.DotNet.TypeSig? Type { get; set; }
+        public dnlib.DotNet.TypeSig Type { get; set; }
         public object? Value { get; set; }
         public dnlib.DotNet.CANamedArgument Clone() { }
         public override string ToString() { }
@@ -455,6 +455,7 @@ namespace dnlib.DotNet
         public bool IsFastCall { get; }
         public bool IsField { get; }
         public bool IsGenericInst { get; }
+        public bool IsInvalid { get; }
         public bool IsLocalSig { get; }
         public bool IsNativeVarArg { get; }
         public bool IsProperty { get; }
@@ -554,9 +555,8 @@ namespace dnlib.DotNet
         public CustomAttribute(dnlib.DotNet.ICustomAttributeType? ctor, System.Collections.Generic.IEnumerable<dnlib.DotNet.CAArgument>? arguments, System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument>? namedArguments, uint caBlobOffset) { }
         public dnlib.DotNet.ITypeDefOrRef? AttributeType { get; }
         public uint BlobOffset { get; }
-        public dnlib.DotNet.ICustomAttributeType? Constructor { get; set; }
+        public dnlib.DotNet.ICustomAttributeType Constructor { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.CAArgument> ConstructorArguments { get; }
-        public dnlib.DotNet.ICustomAttributeType ConstructorOrThrow { get; }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument> Fields { get; }
         public bool HasConstructorArguments { get; }
         public bool HasNamedArguments { get; }
@@ -668,12 +668,12 @@ namespace dnlib.DotNet
         public System.Collections.Generic.IList<string> PreSearchPaths { get; }
         public System.Collections.Generic.IList<string> ResourceDirectories { get; }
         public string RuntimeIdentifier { get; }
-        public bool AddToCache(dnlib.DotNet.AssemblyDef? asm) { }
-        public bool AddToCache(dnlib.DotNet.ModuleDef? module) { }
+        public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
+        public bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module) { }
         public void Clear() { }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.AssemblyDef> GetCachedAssemblies() { }
-        public bool Remove(dnlib.DotNet.AssemblyDef? asm) { }
-        public bool Remove(dnlib.DotNet.ModuleDef? module) { }
+        public bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm) { }
+        public bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module) { }
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
     }
     public sealed class DotNetAssemblyResolverOptions
@@ -866,8 +866,7 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasSecurity { get; set; }
-        public dnlib.DotNet.IImplementation? Implementation { get; set; }
-        public dnlib.DotNet.IImplementation ImplementationOrThrow { get; }
+        public dnlib.DotNet.IImplementation Implementation { get; set; }
         public int ImplementationTag { get; }
         public bool IsAbstract { get; set; }
         public bool IsAnsiClass { get; }
@@ -966,11 +965,11 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.TypeSig? GetFieldType(this dnlib.DotNet.FieldSig? sig) { }
         public static string GetFullName(this dnlib.DotNet.TypeSig? a) { }
         public static uint GetGenParamCount(this dnlib.DotNet.MethodBaseSig? sig) { }
-        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> GetGenericArguments(this dnlib.DotNet.GenericInstMethodSig? sig) { }
-        public static bool GetIsDefault(this dnlib.DotNet.CallingConventionSig? sig) { }
-        public static bool GetIsPrimitive(this dnlib.DotNet.TypeSig? self) { }
-        public static bool GetIsValueType(this dnlib.DotNet.TypeSig? self) { }
-        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> GetLocals(this dnlib.DotNet.LocalSig? sig) { }
+        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GetGenericArguments(this dnlib.DotNet.GenericInstMethodSig? sig) { }
+        public static bool GetIsDefault([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.CallingConventionSig? sig) { }
+        public static bool GetIsPrimitive([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.TypeSig? self) { }
+        public static bool GetIsValueType([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.TypeSig? self) { }
+        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GetLocals(this dnlib.DotNet.LocalSig? sig) { }
         public static string GetName(this dnlib.DotNet.TypeSig? a) { }
         public static string GetNamespace(this dnlib.DotNet.TypeSig? a) { }
         public static dnlib.DotNet.TypeSig? GetNext(this dnlib.DotNet.TypeSig? self) { }
@@ -979,19 +978,20 @@ namespace dnlib.DotNet
         public static int GetParamCount(this dnlib.DotNet.IMethod? method) { }
         public static int GetParamCount(this dnlib.DotNet.MethodBaseSig? sig) { }
         [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("method")]
-        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? GetParams(this dnlib.DotNet.IMethod? method) { }
-        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> GetParams(this dnlib.DotNet.MethodBaseSig? sig) { }
-        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? GetParamsAfterSentinel(this dnlib.DotNet.MethodBaseSig? sig) { }
+        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? GetParams(this dnlib.DotNet.IMethod? method) { }
+        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GetParams(this dnlib.DotNet.MethodBaseSig? sig) { }
+        public static System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? GetParamsAfterSentinel(this dnlib.DotNet.MethodBaseSig? sig) { }
         public static int GetPrimitiveSize(this dnlib.DotNet.ElementType etype, int ptrSize = -1) { }
         public static dnlib.DotNet.TypeSig? GetRetType(this dnlib.DotNet.MethodBaseSig? sig) { }
-        public static bool HasParams(this dnlib.DotNet.IMethod? method) { }
+        public static bool HasParams([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.IMethod? method) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, params object?[] args) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1, object? arg2) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1, object? arg2, object? arg3) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1, object? arg2, object? arg3, object? arg4) { }
-        public static bool IsCorLib(this dnlib.DotNet.IAssembly? asm) { }
+        public static bool IsCorLib([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.IAssembly? asm) { }
+        public static bool IsInvalid([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.ICodedToken? token) { }
         public static bool IsPrimitive(this dnlib.DotNet.ElementType etype) { }
         public static bool IsValueType(this dnlib.DotNet.ElementType etype) { }
         public static dnlib.DotNet.TypeSig? RemoveModifiers(this dnlib.DotNet.TypeSig? a) { }
@@ -1057,6 +1057,7 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.GenericVar? ToGenericVar(this dnlib.DotNet.TypeSig? type) { }
         public static dnlib.DotNet.PtrSig? ToPtrSig(this dnlib.DotNet.TypeSig? type) { }
         public static dnlib.DotNet.SZArraySig? ToSZArraySig(this dnlib.DotNet.TypeSig? type) { }
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("sig")]
         public static dnlib.DotNet.ITypeDefOrRef? ToTypeDefOrRef(this dnlib.DotNet.TypeSig? sig) { }
         public static dnlib.DotNet.TypeDefOrRefSig? ToTypeDefOrRefSig(this dnlib.DotNet.TypeSig? type) { }
         public static dnlib.DotNet.TypeSig? ToTypeSig(this dnlib.DotNet.ITypeDefOrRef? type, bool resolveToCheckValueType = true) { }
@@ -1077,7 +1078,7 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.TypeRef? TryGetTypeRef(this dnlib.DotNet.TypeSig? a) { }
         public static dnlib.DotNet.TypeSpec? TryGetTypeSpec(this dnlib.DotNet.TypeSig? a) { }
         public static dnlib.DotNet.ValueTypeSig? TryGetValueTypeSig(this dnlib.DotNet.ITypeDefOrRef? type) { }
-        public static bool TypeExists(this dnlib.DotNet.ITypeDefFinder self, dnlib.DotNet.TypeRef? typeRef) { }
+        public static bool TypeExists(this dnlib.DotNet.ITypeDefFinder self, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.TypeRef? typeRef) { }
         public static bool TypeExists(this dnlib.DotNet.ITypeDefFinder self, string fullName, bool isReflectionName) { }
         public static bool TypeExistsNormal(this dnlib.DotNet.ITypeDefFinder self, string fullName) { }
         public static bool TypeExistsReflection(this dnlib.DotNet.ITypeDefFinder self, string fullName) { }
@@ -1143,7 +1144,7 @@ namespace dnlib.DotNet
         protected uint rid;
         protected dnlib.PE.RVA rva;
         protected volatile bool rva_isInitialized;
-        protected dnlib.DotNet.CallingConventionSig? signature;
+        protected dnlib.DotNet.FieldSig? signature;
         protected FieldDef() { }
         public dnlib.DotNet.FieldAttributes Access { get; set; }
         public dnlib.DotNet.FieldAttributes Attributes { get; set; }
@@ -1155,10 +1156,8 @@ namespace dnlib.DotNet
         public dnlib.DotNet.TypeDef DeclaringTypeOrThrow { get; }
         public dnlib.DotNet.ElementType ElementType { get; }
         public uint? FieldOffset { get; set; }
-        public dnlib.DotNet.FieldSig? FieldSig { get; set; }
-        public dnlib.DotNet.FieldSig FieldSigOrThrow { get; }
-        public dnlib.DotNet.TypeSig? FieldType { get; set; }
-        public dnlib.DotNet.TypeSig FieldTypeOrThrow { get; }
+        public dnlib.DotNet.FieldSig FieldSig { get; set; }
+        public dnlib.DotNet.TypeSig FieldType { get; set; }
         public string FullName { get; }
         public bool HasConstant { get; }
         public int HasConstantTag { get; }
@@ -1198,7 +1197,8 @@ namespace dnlib.DotNet
         public dnlib.DotNet.UTF8String Name { get; set; }
         public dnlib.PE.RVA RVA { get; set; }
         public uint Rid { get; set; }
-        public dnlib.DotNet.CallingConventionSig? Signature { get; set; }
+        [System.Obsolete("Use FieldSig instead")]
+        public dnlib.DotNet.FieldSig Signature { get; set; }
         protected virtual dnlib.DotNet.Constant? GetConstant_NoLock() { }
         protected virtual uint? GetFieldOffset_NoLock() { }
         public uint GetFieldSize() { }
@@ -1243,8 +1243,7 @@ namespace dnlib.DotNet
     {
         public FieldSig() { }
         public FieldSig(dnlib.DotNet.TypeSig? type) { }
-        public dnlib.DotNet.TypeSig? Type { get; set; }
-        public dnlib.DotNet.TypeSig TypeOrThrow { get; }
+        public dnlib.DotNet.TypeSig Type { get; set; }
         public dnlib.DotNet.FieldSig Clone() { }
         public override string ToString() { }
     }
@@ -1273,7 +1272,7 @@ namespace dnlib.DotNet
         public bool HasCustomAttributes { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public byte[]? HashValue { get; set; }
+        public byte[] HashValue { get; set; }
         public int ImplementationTag { get; }
         public dnlib.DotNet.MDToken MDToken { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
@@ -1310,9 +1309,9 @@ namespace dnlib.DotNet
     {
         public FnPtrSig(dnlib.DotNet.CallingConventionSig? signature) { }
         public override dnlib.DotNet.ElementType ElementType { get; }
-        public dnlib.DotNet.MethodSig? MethodSig { get; }
-        public dnlib.DotNet.MethodSig MethodSigOrThrow { get; }
-        public dnlib.DotNet.CallingConventionSig? Signature { get; }
+        public dnlib.DotNet.MethodSig MethodSig { get; }
+        [System.Obsolete("Use MethodSig instead")]
+        public dnlib.DotNet.MethodSig Signature { get; }
     }
     public static class FrameworkRedirect
     {
@@ -1374,28 +1373,28 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.IAssembly? DefinitionAssembly(dnlib.DotNet.TypeRef? typeRef) { }
         public static dnlib.DotNet.IAssembly? DefinitionAssembly(dnlib.DotNet.TypeSig? typeSig) { }
         public static dnlib.DotNet.IAssembly? DefinitionAssembly(dnlib.DotNet.TypeSpec? typeSpec) { }
-        public static string EventFullName(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.ITypeDefOrRef? typeDefOrRef, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
-        public static System.Text.StringBuilder EventFullNameSB(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.ITypeDefOrRef? typeDefOrRef, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs, System.Text.StringBuilder? sb) { }
-        public static string FieldFullName(string? declaringType, string? name, dnlib.DotNet.FieldSig? fieldSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
-        public static System.Text.StringBuilder FieldFullNameSB(string? declaringType, string? name, dnlib.DotNet.FieldSig? fieldSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs, System.Text.StringBuilder? sb) { }
+        public static string EventFullName(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.ITypeDefOrRef? typeDefOrRef, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
+        public static System.Text.StringBuilder EventFullNameSB(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.ITypeDefOrRef? typeDefOrRef, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs, System.Text.StringBuilder? sb) { }
+        public static string FieldFullName(string? declaringType, string? name, dnlib.DotNet.FieldSig? fieldSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
+        public static System.Text.StringBuilder FieldFullNameSB(string? declaringType, string? name, dnlib.DotNet.FieldSig? fieldSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs, System.Text.StringBuilder? sb) { }
         public static string FullName(dnlib.DotNet.ExportedType? exportedType, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Text.StringBuilder? sb = null) { }
         public static string FullName(dnlib.DotNet.IType? type, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
         public static string FullName(dnlib.DotNet.TypeDef? typeDef, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Text.StringBuilder? sb = null) { }
         public static string FullName(dnlib.DotNet.TypeRef? typeRef, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Text.StringBuilder? sb = null) { }
         public static string FullName(dnlib.DotNet.TypeSpec? typeSpec, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Text.StringBuilder? sb = null) { }
-        public static string FullName(dnlib.DotNet.TypeSig? typeSig, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? methodGenArgs = null, System.Text.StringBuilder? sb = null) { }
+        public static string FullName(dnlib.DotNet.TypeSig? typeSig, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? methodGenArgs = null, System.Text.StringBuilder? sb = null) { }
         public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.ExportedType? exportedType, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
         public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.IType? type, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
         public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.TypeDef? typeDef, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
         public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.TypeRef? typeRef, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
         public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.TypeSpec? typeSpec, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Text.StringBuilder? sb) { }
-        public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.TypeSig? typeSig, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? methodGenArgs, System.Text.StringBuilder? sb) { }
+        public static System.Text.StringBuilder FullNameSB(dnlib.DotNet.TypeSig? typeSig, bool isReflection, dnlib.DotNet.IFullNameFactoryHelper? helper, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? methodGenArgs, System.Text.StringBuilder? sb) { }
         public static string MethodBaseSigFullName(dnlib.DotNet.MethodBaseSig? sig, System.Text.StringBuilder? sb = null) { }
         public static string MethodBaseSigFullName(string? declType, string? name, dnlib.DotNet.MethodBaseSig? sig, dnlib.DotNet.MethodDef? gppMethod, System.Text.StringBuilder? sb = null) { }
         public static System.Text.StringBuilder MethodBaseSigFullNameSB(dnlib.DotNet.MethodBaseSig? sig, System.Text.StringBuilder? sb) { }
         public static System.Text.StringBuilder MethodBaseSigFullNameSB(string? declType, string? name, dnlib.DotNet.MethodBaseSig? sig, dnlib.DotNet.MethodDef? gppMethod, System.Text.StringBuilder? sb) { }
-        public static string MethodFullName(string? declaringType, string? name, dnlib.DotNet.MethodSig? methodSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? methodGenArgs = null, dnlib.DotNet.MethodDef? gppMethod = null, System.Text.StringBuilder? sb = null) { }
-        public static System.Text.StringBuilder MethodFullNameSB(string? declaringType, string? name, dnlib.DotNet.MethodSig? methodSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? methodGenArgs, dnlib.DotNet.MethodDef? gppMethod, System.Text.StringBuilder? sb) { }
+        public static string MethodFullName(string? declaringType, string? name, dnlib.DotNet.MethodSig? methodSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs = null, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? methodGenArgs = null, dnlib.DotNet.MethodDef? gppMethod = null, System.Text.StringBuilder? sb = null) { }
+        public static System.Text.StringBuilder MethodFullNameSB(string? declaringType, string? name, dnlib.DotNet.MethodSig? methodSig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? methodGenArgs, dnlib.DotNet.MethodDef? gppMethod, System.Text.StringBuilder? sb) { }
         public static bool MustUseAssemblyName(dnlib.DotNet.ModuleDef module, dnlib.DotNet.IType? type) { }
         public static bool MustUseAssemblyName(dnlib.DotNet.ModuleDef module, dnlib.DotNet.IType? type, bool allowCorlib) { }
         public static string Name(dnlib.DotNet.ExportedType? exportedType, bool isReflection, System.Text.StringBuilder? sb = null) { }
@@ -1427,8 +1426,8 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.ModuleDef? OwnerModule(dnlib.DotNet.TypeRef? typeRef) { }
         public static dnlib.DotNet.ModuleDef? OwnerModule(dnlib.DotNet.TypeSig? typeSig) { }
         public static dnlib.DotNet.ModuleDef? OwnerModule(dnlib.DotNet.TypeSpec? typeSpec) { }
-        public static string PropertyFullName(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.CallingConventionSig? propertySig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
-        public static System.Text.StringBuilder PropertyFullNameSB(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.CallingConventionSig? propertySig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? typeGenArgs, System.Text.StringBuilder? sb) { }
+        public static string PropertyFullName(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.CallingConventionSig? propertySig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs = null, System.Text.StringBuilder? sb = null) { }
+        public static System.Text.StringBuilder PropertyFullNameSB(string? declaringType, dnlib.DotNet.UTF8String? name, dnlib.DotNet.CallingConventionSig? propertySig, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? typeGenArgs, System.Text.StringBuilder? sb) { }
         public static dnlib.DotNet.IScope? Scope(dnlib.DotNet.ExportedType? exportedType) { }
         public static dnlib.DotNet.IScope? Scope(dnlib.DotNet.TypeRef? typeRef) { }
         public static dnlib.DotNet.IScope? Scope(dnlib.DotNet.TypeSig? typeSig) { }
@@ -1445,8 +1444,7 @@ namespace dnlib.DotNet
         public GenericInstMethodSig(params dnlib.DotNet.TypeSig?[] args) { }
         public GenericInstMethodSig(dnlib.DotNet.TypeSig? arg1, dnlib.DotNet.TypeSig? arg2) { }
         public GenericInstMethodSig(dnlib.DotNet.TypeSig? arg1, dnlib.DotNet.TypeSig? arg2, dnlib.DotNet.TypeSig? arg3) { }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> GenericArguments { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GenericArgumentsOrThrow { get; }
+        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GenericArguments { get; }
         public dnlib.DotNet.GenericInstMethodSig Clone() { }
     }
     public sealed class GenericInstSig : dnlib.DotNet.LeafSig
@@ -1461,10 +1459,8 @@ namespace dnlib.DotNet
         public GenericInstSig(dnlib.DotNet.ClassOrValueTypeSig? genericType, dnlib.DotNet.TypeSig? genArg1, dnlib.DotNet.TypeSig? genArg2) { }
         public GenericInstSig(dnlib.DotNet.ClassOrValueTypeSig? genericType, dnlib.DotNet.TypeSig? genArg1, dnlib.DotNet.TypeSig? genArg2, dnlib.DotNet.TypeSig? genArg3) { }
         public override dnlib.DotNet.ElementType ElementType { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> GenericArguments { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GenericArgumentsOrThrow { get; }
-        public dnlib.DotNet.ClassOrValueTypeSig? GenericType { get; set; }
-        public dnlib.DotNet.ClassOrValueTypeSig GenericTypeOrThrow { get; }
+        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> GenericArguments { get; }
+        public dnlib.DotNet.ClassOrValueTypeSig GenericType { get; set; }
     }
     public sealed class GenericMVar : dnlib.DotNet.GenericSig
     {
@@ -1545,8 +1541,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.GenericParam? owner;
         protected uint rid;
         protected GenericParamConstraint() { }
-        public dnlib.DotNet.ITypeDefOrRef? Constraint { get; set; }
-        public dnlib.DotNet.ITypeDefOrRef ConstraintOrThrow { get; }
+        public dnlib.DotNet.ITypeDefOrRef Constraint { get; set; }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
         public System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo> CustomDebugInfos { get; }
         public int HasCustomAttributeTag { get; }
@@ -1627,7 +1622,7 @@ namespace dnlib.DotNet
         dnlib.DotNet.AssemblyAttributes ProcessorArchitecture { get; set; }
         dnlib.DotNet.AssemblyAttributes ProcessorArchitectureFull { get; set; }
         dnlib.DotNet.PublicKeyBase? PublicKeyOrToken { get; }
-        System.Version? Version { get; set; }
+        System.Version Version { get; set; }
     }
     public interface IAssemblyRefFinder
     {
@@ -1643,12 +1638,12 @@ namespace dnlib.DotNet
         bool EnableTypeDefCache { get; set; }
         System.Collections.Generic.IList<string> PostSearchPaths { get; }
         System.Collections.Generic.IList<string> PreSearchPaths { get; }
-        bool AddToCache(dnlib.DotNet.AssemblyDef? asm);
-        bool AddToCache(dnlib.DotNet.ModuleDef? module);
+        bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm);
+        bool AddToCache([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module);
         void Clear();
         System.Collections.Generic.IEnumerable<dnlib.DotNet.AssemblyDef> GetCachedAssemblies();
-        bool Remove(dnlib.DotNet.AssemblyDef? asm);
-        bool Remove(dnlib.DotNet.ModuleDef? module);
+        bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? asm);
+        bool Remove([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.ModuleDef? module);
     }
     public interface ICodedToken : dnlib.DotNet.IMDTokenProvider { }
     public interface IContainsGenericParameter
@@ -1882,7 +1877,7 @@ namespace dnlib.DotNet
     {
         int Index { get; }
         string? Name { get; set; }
-        dnlib.DotNet.TypeSig? Type { get; }
+        dnlib.DotNet.TypeSig Type { get; }
     }
     [System.Diagnostics.DebuggerDisplay("{Module} {Name}")]
     public abstract class ImplMap : dnlib.DotNet.IMDTokenProvider
@@ -2059,8 +2054,7 @@ namespace dnlib.DotNet
         public bool HasCustomAttributes { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public dnlib.DotNet.ITypeDefOrRef? Interface { get; set; }
-        public dnlib.DotNet.ITypeDefOrRef InterfaceOrThrow { get; }
+        public dnlib.DotNet.ITypeDefOrRef Interface { get; set; }
         public dnlib.DotNet.MDToken MDToken { get; }
         public uint Rid { get; set; }
         protected virtual void InitializeCustomAttributes() { }
@@ -2105,7 +2099,7 @@ namespace dnlib.DotNet
         public LinkedResource(dnlib.DotNet.UTF8String? name, dnlib.DotNet.FileDef file, dnlib.DotNet.ManifestResourceAttributes flags) { }
         public dnlib.DotNet.FileDef File { get; set; }
         public dnlib.DotNet.UTF8String FileName { get; }
-        public byte[]? Hash { get; set; }
+        public byte[] Hash { get; set; }
         public override dnlib.DotNet.ResourceType ResourceType { get; }
         public override string ToString() { }
     }
@@ -2117,8 +2111,7 @@ namespace dnlib.DotNet
         public LocalSig(params dnlib.DotNet.TypeSig?[] locals) { }
         public LocalSig(dnlib.DotNet.TypeSig? local1, dnlib.DotNet.TypeSig? local2) { }
         public LocalSig(dnlib.DotNet.TypeSig? local1, dnlib.DotNet.TypeSig? local2, dnlib.DotNet.TypeSig? local3) { }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> Locals { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> LocalsOrThrow { get; }
+        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> Locals { get; }
         public dnlib.DotNet.LocalSig Clone() { }
     }
     public enum LoggerEvent
@@ -2249,8 +2242,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CallingConventionSig? signature;
         protected MemberRef() { }
         public dnlib.DotNet.CallingConvention CallingConvention { get; }
-        public dnlib.DotNet.IMemberRefParent? Class { get; set; }
-        public dnlib.DotNet.IMemberRefParent ClassOrThrow { get; }
+        public dnlib.DotNet.IMemberRefParent Class { get; set; }
         public int CustomAttributeTypeTag { get; }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
         public System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo> CustomDebugInfos { get; }
@@ -2277,7 +2269,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.TypeSig? ReturnType { get; set; }
         public dnlib.DotNet.TypeSig ReturnTypeOrThrow { get; }
         public uint Rid { get; set; }
-        public dnlib.DotNet.CallingConventionSig? Signature { get; set; }
+        public dnlib.DotNet.CallingConventionSig Signature { get; set; }
         public string? GetDeclaringTypeFullName() { }
         protected virtual void InitializeCustomAttributes() { }
         protected virtual void InitializeCustomDebugInfos() { }
@@ -2344,18 +2336,15 @@ namespace dnlib.DotNet
     public abstract class MethodBaseSig : dnlib.DotNet.CallingConventionSig
     {
         protected uint genParamCount;
-        protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> parameters;
-        protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? paramsAfterSentinel;
+        protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig> parameters;
+        protected System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? paramsAfterSentinel;
         protected dnlib.DotNet.TypeSig? retType;
         protected MethodBaseSig() { }
         public dnlib.DotNet.CallingConvention CallingConvention { get; set; }
         public uint GenParamCount { get; set; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> Params { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? ParamsAfterSentinel { get; set; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? ParamsAfterSentinelOrThrow { get; }
-        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> ParamsOrThrow { get; }
-        public dnlib.DotNet.TypeSig? RetType { get; set; }
-        public dnlib.DotNet.TypeSig RetTypeOrThrow { get; }
+        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig> Params { get; }
+        public System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? ParamsAfterSentinel { get; set; }
+        public dnlib.DotNet.TypeSig RetType { get; set; }
     }
     public abstract class MethodDef : dnlib.DotNet.ICodedToken, dnlib.DotNet.ICustomAttributeType, dnlib.DotNet.IDnlibDef, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IHasDeclSecurity, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IManagedEntryPoint, dnlib.DotNet.IMemberDef, dnlib.DotNet.IMemberForwarded, dnlib.DotNet.IMemberRef, dnlib.DotNet.IMemberRefParent, dnlib.DotNet.IMethod, dnlib.DotNet.IMethodDefOrRef, dnlib.DotNet.IOwnerModule, dnlib.DotNet.ITokenOperand, dnlib.DotNet.ITypeOrMethodDef, dnlib.Utils.IListListener<dnlib.DotNet.GenericParam>, dnlib.Utils.IListListener<dnlib.DotNet.ParamDef>
     {
@@ -2378,7 +2367,7 @@ namespace dnlib.DotNet
         protected uint rid;
         protected dnlib.PE.RVA rva;
         protected int semAttrs;
-        protected dnlib.DotNet.CallingConventionSig? signature;
+        protected dnlib.DotNet.MethodSig? signature;
         protected static int SEMATTRS_INITD;
         protected MethodDef() { }
         public dnlib.DotNet.MethodAttributes Access { get; set; }
@@ -2466,8 +2455,7 @@ namespace dnlib.DotNet
         public int MemberRefParentTag { get; }
         public dnlib.DotNet.Emit.MethodBody? MethodBody { get; set; }
         public int MethodDefOrRefTag { get; }
-        public dnlib.DotNet.MethodSig? MethodSig { get; set; }
-        public dnlib.DotNet.MethodSig MethodSigOrThrow { get; }
+        public dnlib.DotNet.MethodSig MethodSig { get; set; }
         public dnlib.DotNet.ModuleDef? Module { get; }
         public dnlib.DotNet.ModuleDef ModuleOrThrow { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
@@ -2476,11 +2464,11 @@ namespace dnlib.DotNet
         public System.Collections.Generic.IList<dnlib.DotNet.ParamDef> ParamDefs { get; }
         public dnlib.DotNet.ParameterList Parameters { get; }
         public dnlib.PE.RVA RVA { get; set; }
-        public dnlib.DotNet.TypeSig? ReturnType { get; set; }
-        public dnlib.DotNet.TypeSig ReturnTypeOrThrow { get; }
+        public dnlib.DotNet.TypeSig ReturnType { get; set; }
         public uint Rid { get; set; }
         public dnlib.DotNet.MethodSemanticsAttributes SemanticsAttributes { get; set; }
-        public dnlib.DotNet.CallingConventionSig? Signature { get; set; }
+        [System.Obsolete("Use MethodSig instead")]
+        public dnlib.DotNet.MethodSig Signature { get; set; }
         public int TypeOrMethodDefTag { get; }
         public void FreeMethodBody() { }
         protected virtual dnlib.DotNet.ImplMap? GetImplMap_NoLock() { }
@@ -2568,11 +2556,9 @@ namespace dnlib.DotNet
     }
     public struct MethodOverride
     {
-        public dnlib.DotNet.IMethodDefOrRef? MethodBody;
-        public dnlib.DotNet.IMethodDefOrRef? MethodDeclaration;
         public MethodOverride(dnlib.DotNet.IMethodDefOrRef? methodBody, dnlib.DotNet.IMethodDefOrRef? methodDeclaration) { }
-        public dnlib.DotNet.IMethodDefOrRef MethodBodyOrThrow { get; }
-        public dnlib.DotNet.IMethodDefOrRef MethodDeclarationOrThrow { get; }
+        public dnlib.DotNet.IMethodDefOrRef MethodBody { get; set; }
+        public dnlib.DotNet.IMethodDefOrRef MethodDeclaration { get; set; }
     }
     [System.Flags]
     public enum MethodSemanticsAttributes : ushort
@@ -2625,7 +2611,7 @@ namespace dnlib.DotNet
     {
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
-        protected dnlib.DotNet.CallingConventionSig? instantiation;
+        protected dnlib.DotNet.GenericInstMethodSig? instantiation;
         protected dnlib.DotNet.IMethodDefOrRef? method;
         protected uint rid;
         protected MethodSpec() { }
@@ -2634,16 +2620,15 @@ namespace dnlib.DotNet
         public dnlib.DotNet.ITypeDefOrRef? DeclaringType { get; }
         public dnlib.DotNet.ITypeDefOrRef DeclaringTypeOrThrow { get; }
         public string FullName { get; }
-        public dnlib.DotNet.GenericInstMethodSig? GenericInstMethodSig { get; set; }
-        public dnlib.DotNet.GenericInstMethodSig GenericInstMethodSigOrThrow { get; }
+        public dnlib.DotNet.GenericInstMethodSig GenericInstMethodSig { get; set; }
         public int HasCustomAttributeTag { get; }
         public bool HasCustomAttributes { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public dnlib.DotNet.CallingConventionSig? Instantiation { get; set; }
+        [System.Obsolete("Use GenericInstMethodSig instead")]
+        public dnlib.DotNet.GenericInstMethodSig Instantiation { get; set; }
         public dnlib.DotNet.MDToken MDToken { get; }
-        public dnlib.DotNet.IMethodDefOrRef? Method { get; set; }
-        public dnlib.DotNet.IMethodDefOrRef MethodOrThrow { get; }
+        public dnlib.DotNet.IMethodDefOrRef Method { get; set; }
         public dnlib.DotNet.ModuleDef? Module { get; }
         public dnlib.DotNet.ModuleDef ModuleOrThrow { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
@@ -2661,8 +2646,7 @@ namespace dnlib.DotNet
     public abstract class ModifierSig : dnlib.DotNet.NonLeafSig
     {
         protected ModifierSig(dnlib.DotNet.ITypeDefOrRef? modifier, dnlib.DotNet.TypeSig? nextSig) { }
-        public dnlib.DotNet.ITypeDefOrRef? Modifier { get; }
-        public dnlib.DotNet.ITypeDefOrRef ModifierOrThrow { get; }
+        public dnlib.DotNet.ITypeDefOrRef Modifier { get; }
     }
     public class ModuleContext
     {
@@ -2920,10 +2904,10 @@ namespace dnlib.DotNet
         public byte[]? ReadDataAt(dnlib.PE.RVA rva, int size) { }
         public dnlib.DotNet.CallingConventionSig? ReadSignature(uint sig) { }
         public dnlib.DotNet.CallingConventionSig? ReadSignature(uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
-        public dnlib.DotNet.TypeSig? ReadTypeSignature(uint sig) { }
-        public dnlib.DotNet.TypeSig? ReadTypeSignature(uint sig, out byte[]? extraData) { }
-        public dnlib.DotNet.TypeSig? ReadTypeSignature(uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
-        public dnlib.DotNet.TypeSig? ReadTypeSignature(uint sig, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
+        public dnlib.DotNet.TypeSig ReadTypeSignature(uint sig) { }
+        public dnlib.DotNet.TypeSig ReadTypeSignature(uint sig, out byte[]? extraData) { }
+        public dnlib.DotNet.TypeSig ReadTypeSignature(uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
+        public dnlib.DotNet.TypeSig ReadTypeSignature(uint sig, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
         public string ReadUserString(uint token) { }
         public dnlib.DotNet.AssemblyDef? ResolveAssembly(uint rid) { }
         public dnlib.DotNet.AssemblyRef? ResolveAssemblyRef(uint rid) { }
@@ -3121,7 +3105,7 @@ namespace dnlib.DotNet
     public abstract class NonLeafSig : dnlib.DotNet.TypeSig
     {
         protected NonLeafSig(dnlib.DotNet.TypeSig? nextSig) { }
-        public override sealed dnlib.DotNet.TypeSig? Next { get; }
+        public override sealed dnlib.DotNet.TypeSig Next { get; }
     }
     public sealed class NullResolver : dnlib.DotNet.IAssemblyResolver, dnlib.DotNet.IMemberRefResolver, dnlib.DotNet.IResolver, dnlib.DotNet.ITypeResolver
     {
@@ -3249,8 +3233,7 @@ namespace dnlib.DotNet
         public string Name { get; set; }
         public dnlib.DotNet.ParamDef? ParamDef { get; }
         public dnlib.DotNet.ParamDef ParamDefOrThrow { get; }
-        public dnlib.DotNet.TypeSig? Type { get; set; }
-        public dnlib.DotNet.TypeSig TypeOrThrow { get; }
+        public dnlib.DotNet.TypeSig Type { get; set; }
         public void CreateParamDef() { }
         public override string ToString() { }
     }
@@ -3299,7 +3282,7 @@ namespace dnlib.DotNet
         protected System.Collections.Generic.IList<dnlib.DotNet.MethodDef>? otherMethods;
         protected uint rid;
         protected System.Collections.Generic.IList<dnlib.DotNet.MethodDef>? setMethods;
-        protected dnlib.DotNet.CallingConventionSig? type;
+        protected dnlib.DotNet.PropertySig? type;
         protected PropertyDef() { }
         public dnlib.DotNet.PropertyAttributes Attributes { get; set; }
         public dnlib.DotNet.Constant? Constant { get; set; }
@@ -3329,12 +3312,12 @@ namespace dnlib.DotNet
         public dnlib.DotNet.ModuleDef ModuleOrThrow { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.MethodDef> OtherMethods { get; }
-        public dnlib.DotNet.PropertySig? PropertySig { get; set; }
-        public dnlib.DotNet.PropertySig PropertySigOrThrow { get; }
+        public dnlib.DotNet.PropertySig PropertySig { get; set; }
         public uint Rid { get; set; }
         public dnlib.DotNet.MethodDef? SetMethod { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.MethodDef> SetMethods { get; }
-        public dnlib.DotNet.CallingConventionSig? Type { get; set; }
+        [System.Obsolete("Use PropertySig instead")]
+        public dnlib.DotNet.PropertySig Type { get; set; }
         protected virtual dnlib.DotNet.Constant? GetConstant_NoLock() { }
         protected virtual void InitializeCustomAttributes() { }
         protected virtual void InitializeCustomDebugInfos() { }
@@ -3393,7 +3376,6 @@ namespace dnlib.DotNet
         public PublicKey() { }
         public PublicKey(byte[]? data) { }
         public PublicKey(string? hexString) { }
-        public override byte[]? Data { get; }
         public override dnlib.DotNet.PublicKeyToken? Token { get; }
         public override bool Equals(object? obj) { }
         public override int GetHashCode() { }
@@ -3550,7 +3532,7 @@ namespace dnlib.DotNet
         public SecurityAttribute() { }
         public SecurityAttribute(dnlib.DotNet.ITypeDefOrRef? attrType) { }
         public SecurityAttribute(dnlib.DotNet.ITypeDefOrRef? attrType, System.Collections.Generic.IList<dnlib.DotNet.CANamedArgument>? namedArguments) { }
-        public dnlib.DotNet.ITypeDefOrRef? AttributeType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef AttributeType { get; set; }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument> Fields { get; }
         public bool HasNamedArguments { get; }
         public System.Collections.Generic.IList<dnlib.DotNet.CANamedArgument> NamedArguments { get; }
@@ -3568,7 +3550,7 @@ namespace dnlib.DotNet
     {
         public SigComparer(dnlib.DotNet.SigComparerOptions options) { }
         public SigComparer(dnlib.DotNet.SigComparerOptions options, dnlib.DotNet.ModuleDef? sourceModule) { }
-        public bool Equals(System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? a, System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? b) { }
+        public bool Equals(System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? a, System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? b) { }
         public bool Equals(System.Reflection.FieldInfo? a, dnlib.DotNet.FieldDef? b) { }
         public bool Equals(System.Reflection.FieldInfo? a, dnlib.DotNet.IField? b) { }
         public bool Equals(System.Reflection.FieldInfo? a, dnlib.DotNet.MemberRef? b) { }
@@ -3644,7 +3626,7 @@ namespace dnlib.DotNet
         public bool Equals(dnlib.DotNet.TypeSpec? a, dnlib.DotNet.TypeRef? b) { }
         public bool Equals(dnlib.DotNet.TypeSpec? a, dnlib.DotNet.TypeSig? b) { }
         public bool Equals(dnlib.DotNet.TypeSpec? a, dnlib.DotNet.TypeSpec? b) { }
-        public int GetHashCode(System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? a) { }
+        public int GetHashCode(System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? a) { }
         public int GetHashCode(System.Reflection.EventInfo? a) { }
         public int GetHashCode(System.Reflection.FieldInfo? a) { }
         public int GetHashCode(System.Reflection.MethodBase? a) { }
@@ -3743,20 +3725,20 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.CallingConventionSig? ReadSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
         public static dnlib.DotNet.CallingConventionSig? ReadSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature, dnlib.DotNet.GenericParamContext gpContext) { }
         public static dnlib.DotNet.CallingConventionSig? ReadSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD module, byte[] signature) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD module, dnlib.IO.DataReader signature) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD module, byte[] signature, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD module, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, out byte[]? extraData) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
-        public static dnlib.DotNet.TypeSig? ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD module, byte[] signature) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD module, dnlib.IO.DataReader signature) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD module, byte[] signature, dnlib.DotNet.GenericParamContext gpContext) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD module, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, out byte[]? extraData) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, dnlib.DotNet.GenericParamContext gpContext) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature, dnlib.DotNet.GenericParamContext gpContext) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ModuleDefMD readerModule, uint sig, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, byte[] signature, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
+        public static dnlib.DotNet.TypeSig ReadTypeSig(dnlib.DotNet.ISignatureReaderHelper helper, dnlib.DotNet.ICorLibTypes corLibTypes, dnlib.IO.DataReader signature, dnlib.DotNet.GenericParamContext gpContext, out byte[]? extraData) { }
     }
     public abstract class StandAloneSig : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IMDTokenProvider
     {
@@ -3776,7 +3758,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.MDToken MDToken { get; }
         public dnlib.DotNet.MethodSig? MethodSig { get; set; }
         public uint Rid { get; set; }
-        public dnlib.DotNet.CallingConventionSig? Signature { get; set; }
+        public dnlib.DotNet.CallingConventionSig Signature { get; set; }
         protected virtual void InitializeCustomAttributes() { }
         protected virtual void InitializeCustomDebugInfos() { }
     }
@@ -4069,8 +4051,7 @@ namespace dnlib.DotNet
         public bool IsTypeRef { get; }
         public bool IsTypeSpec { get; }
         public dnlib.DotNet.TypeDef? TypeDef { get; }
-        public dnlib.DotNet.ITypeDefOrRef? TypeDefOrRef { get; }
-        public dnlib.DotNet.ITypeDefOrRef TypeDefOrRefOrThrow { get; }
+        public dnlib.DotNet.ITypeDefOrRef TypeDefOrRef { get; }
         public dnlib.DotNet.TypeRef? TypeRef { get; }
         public dnlib.DotNet.TypeSpec? TypeSpec { get; }
     }
@@ -4227,6 +4208,7 @@ namespace dnlib.DotNet
         public bool IsGenericMethodParameter { get; }
         public bool IsGenericParameter { get; }
         public bool IsGenericTypeParameter { get; }
+        public bool IsInvalid { get; }
         public bool IsModifier { get; }
         public bool IsModuleSig { get; }
         public bool IsNativeValueTypeZapSig { get; }
@@ -4292,8 +4274,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.ITypeDefOrRef? ScopeType { get; }
         public int TypeDefOrRefTag { get; }
         public string TypeName { get; }
-        public dnlib.DotNet.TypeSig? TypeSig { get; set; }
-        public dnlib.DotNet.TypeSig TypeSigOrThrow { get; }
+        public dnlib.DotNet.TypeSig TypeSig { get; set; }
         protected virtual dnlib.DotNet.TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) { }
         protected virtual void InitializeCustomAttributes() { }
         protected virtual void InitializeCustomDebugInfos() { }
@@ -4933,8 +4914,7 @@ namespace dnlib.DotNet.Emit
         public dnlib.DotNet.Pdb.PdbLocalAttributes Attributes { get; set; }
         public int Index { get; }
         public string? Name { get; set; }
-        public dnlib.DotNet.TypeSig? Type { get; set; }
-        public dnlib.DotNet.TypeSig TypeOrThrow { get; }
+        public dnlib.DotNet.TypeSig Type { get; set; }
         public override string ToString() { }
     }
     [System.Diagnostics.DebuggerDisplay("Count = {Count}")]
@@ -5045,7 +5025,7 @@ namespace dnlib.DotNet.Emit
         protected virtual dnlib.DotNet.Emit.Local? ReadShortInlineVarLocal(dnlib.DotNet.Emit.Instruction instr) { }
         public virtual void RestoreMethod(dnlib.DotNet.MethodDef method) { }
         protected void SetLocals(System.Collections.Generic.IList<dnlib.DotNet.Emit.Local>? newLocals) { }
-        protected void SetLocals(System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? newLocals) { }
+        protected void SetLocals(System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? newLocals) { }
         protected static bool IsArgOperandInstruction(dnlib.DotNet.Emit.Instruction instr) { }
     }
     [System.Flags]
@@ -6595,7 +6575,7 @@ namespace dnlib.DotNet.Pdb
         public PdbAliasType(string alias, dnlib.DotNet.ITypeDefOrRef? targetType) { }
         public string Alias { get; set; }
         public override sealed dnlib.DotNet.Pdb.PdbImportDefinitionKind Kind { get; }
-        public dnlib.DotNet.ITypeDefOrRef? TargetType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef TargetType { get; set; }
     }
     public sealed class PdbAsyncMethodCustomDebugInfo : dnlib.DotNet.Pdb.PdbCustomDebugInfo
     {
@@ -6653,7 +6633,7 @@ namespace dnlib.DotNet.Pdb
         public System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo> CustomDebugInfos { get; }
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
-        public string? Name { get; set; }
+        public string Name { get; set; }
         public dnlib.DotNet.TypeSig? Type { get; set; }
         public object? Value { get; set; }
         public override string ToString() { }
@@ -6736,7 +6716,7 @@ namespace dnlib.DotNet.Pdb
         public bool IsConstant { get; }
         public bool IsVariable { get; }
         public dnlib.DotNet.Emit.Local? Local { get; set; }
-        public string? Name { get; set; }
+        public string Name { get; set; }
     }
     public sealed class PdbDynamicLocalVariablesCustomDebugInfo : dnlib.DotNet.Pdb.PdbCustomDebugInfo
     {
@@ -6859,7 +6839,7 @@ namespace dnlib.DotNet.Pdb
         public PdbImportType() { }
         public PdbImportType(dnlib.DotNet.ITypeDefOrRef? targetType) { }
         public override sealed dnlib.DotNet.Pdb.PdbImportDefinitionKind Kind { get; }
-        public dnlib.DotNet.ITypeDefOrRef? TargetType { get; set; }
+        public dnlib.DotNet.ITypeDefOrRef TargetType { get; set; }
     }
     [System.Diagnostics.DebuggerDisplay("{GetDebuggerString(),nq}")]
     public sealed class PdbImportXmlNamespace : dnlib.DotNet.Pdb.PdbImport
@@ -6887,7 +6867,7 @@ namespace dnlib.DotNet.Pdb
         public int Index { get; }
         public bool IsDebuggerHidden { get; set; }
         public dnlib.DotNet.Emit.Local Local { get; set; }
-        public string? Name { get; set; }
+        public string Name { get; set; }
     }
     [System.Flags]
     public enum PdbLocalAttributes
@@ -6980,7 +6960,7 @@ namespace dnlib.DotNet.Pdb
         public bool IsConstant { get; }
         public bool IsVariable { get; }
         public dnlib.DotNet.Emit.Local? Local { get; set; }
-        public string? Name { get; set; }
+        public string Name { get; set; }
         public dnlib.DotNet.Emit.Instruction? ScopeEnd { get; set; }
         public dnlib.DotNet.Emit.Instruction? ScopeStart { get; set; }
         public System.Collections.Generic.IList<string> TupleElementNames { get; }
@@ -7495,6 +7475,8 @@ namespace dnlib.DotNet.Writer
     public static class Extensions
     {
         public static void VerifyWriteTo(this dnlib.DotNet.Writer.IChunk chunk, dnlib.DotNet.Writer.DataWriter writer) { }
+        [System.Obsolete("Use WriteZeros() instead")]
+        public static void WriteZeroes(this dnlib.DotNet.Writer.DataWriter writer, int count) { }
         public static void WriteZeros(this dnlib.DotNet.Writer.DataWriter writer, int count) { }
     }
     public sealed class GuidHeap : dnlib.DotNet.Writer.HeapBase, dnlib.DotNet.Writer.IOffsetHeap<System.Guid>
@@ -7567,7 +7549,7 @@ namespace dnlib.DotNet.Writer
     public interface ITokenProvider : dnlib.DotNet.Writer.IWriterError
     {
         dnlib.DotNet.MDToken GetToken(object? o);
-        dnlib.DotNet.MDToken GetToken(System.Collections.Generic.IList<dnlib.DotNet.TypeSig?> locals, uint origToken);
+        dnlib.DotNet.MDToken GetToken(System.Collections.Generic.IList<dnlib.DotNet.TypeSig> locals, uint origToken);
     }
     public interface IWriterError
     {
@@ -7844,7 +7826,7 @@ namespace dnlib.DotNet.Writer
         public uint GetStateMachineMethodRid(dnlib.DotNet.Pdb.PdbAsyncMethodCustomDebugInfo asyncMethod) { }
         public uint GetStateMachineMethodRid(dnlib.DotNet.Pdb.PdbIteratorMethodCustomDebugInfo iteratorMethod) { }
         public dnlib.DotNet.MDToken GetToken(object? o) { }
-        public virtual dnlib.DotNet.MDToken GetToken(System.Collections.Generic.IList<dnlib.DotNet.TypeSig?>? locals, uint origToken) { }
+        public virtual dnlib.DotNet.MDToken GetToken(System.Collections.Generic.IList<dnlib.DotNet.TypeSig>? locals, uint origToken) { }
         public uint GetVirtualSize() { }
         protected virtual void Initialize() { }
         protected void OnMetadataEvent(dnlib.DotNet.Writer.MetadataEvent evt) { }

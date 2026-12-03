@@ -265,7 +265,7 @@ namespace dnlib.DotNet {
 
 		CustomAttribute Read(ICustomAttributeType? ctor) {
 			var methodSig = ctor?.MethodSig;
-			if (methodSig is null)
+			if (methodSig is null || methodSig.IsInvalid)
 				throw new CABlobParserException("ctor is null or not a method");
 
 			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig is GenericInstSig gis) {

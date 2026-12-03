@@ -438,7 +438,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal((sbyte)-5, OpCodes.Ldc_I4_S.ToInstruction((sbyte)-5).Operand);
 			Assert.Equal(1.5f, OpCodes.Ldc_R4.ToInstruction(1.5f).Operand);
 			Assert.Equal(2.5, OpCodes.Ldc_R8.ToInstruction(2.5).Operand);
-			ITokenOperand token = CorLibTypes.Int32.TypeDefOrRef!;
+			ITokenOperand token = CorLibTypes.Int32.TypeDefOrRef;
 			var ldtoken = OpCodes.Ldtoken.ToInstruction(token);
 			Assert.Same(OpCodes.Ldtoken, ldtoken.OpCode);
 			Assert.Same(token, ldtoken.Operand);

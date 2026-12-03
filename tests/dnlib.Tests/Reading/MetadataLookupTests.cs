@@ -116,7 +116,7 @@ namespace dnlib.Tests.Reading {
 			Assert.True(blob.IsValidOffset(0, 0));
 			Assert.True(blob.IsValidOffset(1, 1));
 			Assert.False(blob.IsValidOffset(blob.StreamLength, 1));
-			Assert.True(Metadata.GuidStream!.IsValidIndex(1));
+			Assert.True(Metadata.GuidStream.IsValidIndex(1));
 			Assert.False(Metadata.GuidStream.IsValidIndex(0x10000001));
 			Assert.False(blob.TryCreateReader(uint.MaxValue, out _));
 		}

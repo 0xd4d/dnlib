@@ -379,7 +379,7 @@ namespace dnlib.DotNet {
 				return null;
 
 			var msig = mr.MethodSig;
-			if (msig is null)
+			if (msig is null || msig.IsInvalid)
 				return null;
 
 			var cl = mr.Class;

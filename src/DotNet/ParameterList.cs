@@ -140,7 +140,7 @@ namespace dnlib.DotNet {
 				TypeSig thisTypeSig;
 				if (methodDeclaringType.HasGenericParameters) {
 					int gpCount = methodDeclaringType.GenericParameters.Count;
-					var genArgs = new List<TypeSig?>(gpCount);
+					var genArgs = new List<TypeSig>(gpCount);
 					for (int i = 0; i < gpCount; i++)
 						genArgs.Add(new GenericVar(i, methodDeclaringType));
 					thisTypeSig = new GenericInstSig(instSig, genArgs);
@@ -170,7 +170,8 @@ namespace dnlib.DotNet {
 
 		void UpdateParameterTypes_NoLock() {
 			var sig = method.MethodSig;
-			if (sig is null) {
+			// A method without a valid signature has no parameters
+			if (sig.IsInvalid) {
 				methodSigIndexBase = -1;
 				parameters.Clear();
 				return;
@@ -186,11 +187,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool UpdateThisParameter_NoLock(MethodSig methodSig) {
-			int newIndex;
-			if (methodSig is null)
-				newIndex = -1;
-			else
-				newIndex = methodSig.ImplicitThis ? 1 : 0;
+			int newIndex = methodSig.ImplicitThis ? 1 : 0;
 			if (methodSigIndexBase == newIndex)
 				return false;
 			methodSigIndexBase = newIndex;
@@ -252,9 +249,10 @@ namespace dnlib.DotNet {
 
 		internal void TypeUpdated(Parameter param) {
 			var sig = method.MethodSig;
-			if (sig is null)
-				return;
 			int index = param.MethodSigIndex;
+			// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
+			if (sig.IsInvalid && index != Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
+				return;
 			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
 				sig.RetType = param.Type;
 			else if (index >= 0)
@@ -400,7 +398,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class Parameter : IVariable {
 		readonly ParameterList? parameterList;
-		TypeSig? typeSig;
+		TypeSig typeSig = InvalidTypeSig.Instance;
 		readonly int paramIndex;
 		readonly int methodSigIndex;
 
@@ -444,21 +442,18 @@ namespace dnlib.DotNet {
 		public bool IsReturnTypeParameter => methodSigIndex == RETURN_TYPE_METHOD_SIG_INDEX;
 
 		/// <summary>
-		/// Gets the parameter type
+		/// Gets the parameter type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? Type {
+		[AllowNull]
+		public TypeSig Type {
 			get => typeSig;
 			set {
-				typeSig = value;
+				typeSig = InvalidTypeSig.IfNull(value);
 				if (parameterList is not null)
 					parameterList.TypeUpdated(this);
 			}
 		}
-
-		/// <summary>
-		/// Same as <see cref="Type"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public TypeSig TypeOrThrow => OrThrowHelper.NotNull(typeSig, nameof(Type));
 
 		/// <summary>
 		/// Gets the owner method
@@ -515,7 +510,7 @@ namespace dnlib.DotNet {
 		public Parameter(int paramIndex, TypeSig? type) {
 			this.paramIndex = paramIndex;
 			methodSigIndex = paramIndex;
-			typeSig = type;
+			typeSig = InvalidTypeSig.IfNull(type);
 		}
 
 		/// <summary>
@@ -537,7 +532,7 @@ namespace dnlib.DotNet {
 		public Parameter(int paramIndex, int methodSigIndex, TypeSig? type) {
 			this.paramIndex = paramIndex;
 			this.methodSigIndex = methodSigIndex;
-			typeSig = type;
+			typeSig = InvalidTypeSig.IfNull(type);
 		}
 
 		internal Parameter(ParameterList parameterList, int paramIndex, int methodSigIndex) {

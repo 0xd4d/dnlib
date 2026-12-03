@@ -41,18 +41,16 @@ namespace dnlib.DotNet {
 		protected GenericParam? owner;
 
 		/// <summary>
-		/// From column GenericParamConstraint.Constraint
+		/// From column GenericParamConstraint.Constraint. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set
+		/// to <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? Constraint {
-			get => constraint;
+		[AllowNull]
+		public ITypeDefOrRef Constraint {
+			get => constraint ?? InvalidTypeDefOrRef.Instance;
 			set => constraint = value;
 		}
-
-		/// <summary>
-		/// Same as <see cref="Constraint"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef ConstraintOrThrow => OrThrowHelper.NotNull(constraint, nameof(Constraint));
-		/// <summary/>
+		/// <summary>The constraint or <c>null</c> if there's none: the property then returns the invalid type reference. A subclass can write <c>null</c>.</summary>
 		protected ITypeDefOrRef? constraint;
 
 		/// <summary>

@@ -178,7 +178,7 @@ public static class Program {
 		// the embedded PDB, so it's the PDB of the file and it's used.
 		[Fact]
 		public void PdbThatIsPassedInIsPreferredToTheEmbeddedPdb() {
-			var pdb = GetEmbeddedPdb(imageWithEmbeddedPdb)!;
+			var pdb = GetEmbeddedPdb(imageWithEmbeddedPdb);
 			var options = new ModuleCreationOptions { PdbFileOrData = pdb, TryToLoadPdbFromDisk = false };
 
 			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options)) {

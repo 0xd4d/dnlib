@@ -190,7 +190,7 @@ public class Second { public int SecondProperty { get; set; } }
 				Assert.Equal(sizeUpToTheEndOfTheFile, module.BlobStream.StreamLength);
 				// The signatures are in the #Blob stream
 				var property = module.Find("First", isReflectionName: true)!.Properties.Single();
-				Assert.Equal(ElementType.I4, property.PropertySig!.RetType!.ElementType);
+				Assert.Equal(ElementType.I4, property.PropertySig.RetType.ElementType);
 			}
 		}
 

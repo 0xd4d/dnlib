@@ -61,7 +61,7 @@ namespace dnlib.Tests.Comparing {
 				new MethodSpecUser(methodRef, new GenericInstMethodSig(types.Int32)),
 				MethodSig.CreateStatic(types.Void), new FieldSig(types.Int32), PropertySig.CreateStatic(types.Int32),
 				new LocalSig(types.Int32), new GenericInstMethodSig(types.Int32),
-				new List<TypeSig?> { types.Int32 },
+				new List<TypeSig> { types.Int32 },
 				new AssemblyRefUser("Other"), module, new ModuleRefUser(module, "Other.dll"),
 				thisType, thisType.GetMethod(nameof(Members.Method))!, thisType.GetField(nameof(Members.Field))!,
 				thisType.GetProperty(nameof(Members.Property))!, thisType.GetEvent(nameof(Members.Event))!, thisType.Module, thisType.Assembly,
@@ -133,7 +133,7 @@ namespace dnlib.Tests.Comparing {
 		// A null type is the global type, so it equals the global type of a module
 		[Fact]
 		public void ANullTypeIsTheGlobalType() {
-			var globalType = new ModuleDefUser("Other.dll").GlobalType!;
+			var globalType = new ModuleDefUser("Other.dll").GlobalType;
 			var comparer = new SigComparer();
 
 			Assert.True(comparer.Equals(globalType, (Type?)null));

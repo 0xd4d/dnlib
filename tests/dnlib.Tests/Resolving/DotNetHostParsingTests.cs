@@ -23,7 +23,7 @@ namespace dnlib.Tests.Resolving {
 		public void JsonObjectsArraysAndValuesAreRead() {
 			var json = Parse("{\"a\": [1, -2.5e+3, true, false, null, \"s\"], \"b\": {\"c\": \"d\"}}");
 			Assert.NotNull(json);
-			var a = json!["a"]!;
+			var a = json["a"]!;
 			// Strings: Mono's xUnit compares a byte enum array with another enum sequence as different
 			Assert.Equal(new[] { "Number", "Number", "True", "False", "Null", "String" }, a.Elements.Select(e => e.Kind.ToString()).ToArray());
 			Assert.Equal("-2.5e+3", a.Elements[1].NumberText);
@@ -102,7 +102,7 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void ARepeatedLibraryNameAddsItsAssetsOnce() {
 			var json = JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(@"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""a.dll"": {}, ""b.dll"": {}}}}},
-				""libraries"": {""L/1"": {""type"": ""package""}, ""L/1"": {""type"": ""project""}, ""L/1"": {""type"": ""package""}}}"))!;
+				""libraries"": {""L/1"": {""type"": ""package""}, ""L/1"": {""type"": ""project""}, ""L/1"": {""type"": ""package""}}}"));
 			var deps = DepsJson.Read("unused.deps.json", json, true, new[] { "any" }, null, null);
 			Assert.True(deps.IsValid);
 			var entries = deps.GetEntries(DepsAssetType.Runtime);
@@ -126,7 +126,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("{\"runtimeTargets\": null}", false)]
 		public void DepsJsonObjectsMustBeObjects(string library, bool valid) {
 			var text = "{\"runtimeTarget\": \"t\", \"targets\": {\"t\": {\"L/1\": " + library + "}}, \"libraries\": {\"L/1\": {\"type\": \"package\"}}}";
-			var deps = DepsJson.Read("unused.deps.json", JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(text))!, true, new[] { "any" }, null, null);
+			var deps = DepsJson.Read("unused.deps.json", JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(text)), true, new[] { "any" }, null, null);
 			Assert.Equal(valid, deps.IsValid);
 		}
 
@@ -136,7 +136,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("{\"runtimeTarget\": \"t\", \"targets\": {\"t\": null}}", false)]
 		[InlineData("{\"runtimeTarget\": \"t\", \"libraries\": true}", false)]
 		public void DepsJsonTargetsAndLibrariesMustBeObjects(string text, bool valid) {
-			var deps = DepsJson.Read("unused.deps.json", JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(text))!, true, new[] { "any" }, null, null);
+			var deps = DepsJson.Read("unused.deps.json", JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(text)), true, new[] { "any" }, null, null);
 			Assert.Equal(valid, deps.IsValid);
 		}
 
@@ -147,7 +147,7 @@ namespace dnlib.Tests.Resolving {
 			var json = JsonReader.TryParse(System.Text.Encoding.UTF8.GetBytes(@"{""runtimeTarget"": ""t"", ""targets"": {""t"": {
 				""L/1"": {""runtime"": {""a.dll"": {}, ""b.dll"": {}, ""a.dll"": {}, ""b.dll"": {""assemblyVersion"": ""2.0.0.0""}}},
 				""R/1"": {""runtimeTargets"": {""r/x/c.dll"": {""rid"": ""any"", ""assetType"": ""runtime""}, ""r/x/c.dll"": {""rid"": ""any"", ""assetType"": ""runtime""}, ""r/y/c.dll"": {""rid"": ""any"", ""assetType"": ""runtime""}}}}},
-				""libraries"": {""L/1"": {""type"": ""package""}, ""R/1"": {""type"": ""package""}}}"))!;
+				""libraries"": {""L/1"": {""type"": ""package""}, ""R/1"": {""type"": ""package""}}}"));
 			var deps = DepsJson.Read("unused.deps.json", json, true, new[] { "any" }, null, null);
 			Assert.True(deps.IsValid);
 			Assert.Equal(new[] { "a.dll", "b.dll", "r/x/c.dll", "r/y/c.dll" }, deps.GetEntries(DepsAssetType.Runtime).Select(a => a.Asset.RelativePath.Replace('\\', '/')).OrderBy(a => a, StringComparer.Ordinal));

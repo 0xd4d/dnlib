@@ -127,8 +127,8 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("<Module>", inModuleWithoutGlobalType.DeclaringType!.Name);
 		}
 
-		// A field reference without a parent, and a reference without a signature: its full name is empty and
-		// its return type can't be set
+		// A field reference without a parent, and a reference without a signature: it's a method reference with
+		// an invalid signature, which has no name. Setting its return type makes the signature valid.
 		[Fact]
 		public void FieldWithoutAParentAndMemberWithoutASignature() {
 			var field = new MemberRefUser(module, "Field", new FieldSig(module.CorLibTypes.Int32));
@@ -136,9 +136,13 @@ namespace dnlib.Tests.Model {
 
 			Assert.Null(field.DeclaringType);
 			Assert.Equal("System.Int32 Field", field.FullName);
-			Assert.Equal(string.Empty, noSignature.FullName);
+			Assert.True(noSignature.IsMethodRef);
+			Assert.True(noSignature.Signature.IsInvalid);
+			Assert.Equal("<<<NULL>>>", noSignature.FullName);
 			noSignature.ReturnType = module.CorLibTypes.Int32;
-			Assert.Null(noSignature.ReturnType);
+			Assert.Same(module.CorLibTypes.Int32, noSignature.ReturnType);
+			Assert.False(noSignature.Signature.IsInvalid);
+			Assert.Equal("System.Int32 Member()", noSignature.FullName);
 		}
 
 		// The return type of a method reference is the one of its signature

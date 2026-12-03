@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -37,7 +38,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">The module</param>
 		/// <returns><c>true</c> if its assembly is cached, <c>false</c> if another assembly with the same name is
 		/// cached or if <paramref name="module"/> or its assembly is <c>null</c></returns>
-		bool AddToCache(ModuleDef? module);
+		bool AddToCache([NotNullWhen(true)] ModuleDef? module);
 
 		/// <summary>
 		/// Adds an assembly to the cache
@@ -45,21 +46,21 @@ namespace dnlib.DotNet {
 		/// <param name="asm">The assembly</param>
 		/// <returns><c>true</c> if it's cached, <c>false</c> if another assembly with the same name is cached or if
 		/// <paramref name="asm"/> is <c>null</c></returns>
-		bool AddToCache(AssemblyDef? asm);
+		bool AddToCache([NotNullWhen(true)] AssemblyDef? asm);
 
 		/// <summary>
 		/// Removes a module's assembly from the cache
 		/// </summary>
 		/// <param name="module">The module</param>
 		/// <returns><c>true</c> if it was removed</returns>
-		bool Remove(ModuleDef? module);
+		bool Remove([NotNullWhen(true)] ModuleDef? module);
 
 		/// <summary>
 		/// Removes an assembly from the cache
 		/// </summary>
 		/// <param name="asm">The assembly</param>
 		/// <returns><c>true</c> if it was removed</returns>
-		bool Remove(AssemblyDef? asm);
+		bool Remove([NotNullWhen(true)] AssemblyDef? asm);
 
 		/// <summary>
 		/// Clears the cache and calls <see cref="IDisposable.Dispose()"/> on each cached module.

@@ -8,7 +8,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the variable type
 		/// </summary>
-		TypeSig? Type { get; }
+		TypeSig Type { get; }
 
 		/// <summary>
 		/// Gets the 0-based position

@@ -115,9 +115,9 @@ namespace dnlib.Tests.Reading {
 			var image = patcher.SetCell(Table.Method, rid, "Signature", 0x12340000 | signatureOffset).ToArray();
 
 			using (var module = ModuleDefMD.Load(image))
-				Assert.NotNull(module.EntryPoint!.MethodSig);
+				Assert.False(module.EntryPoint!.MethodSig.IsInvalid);
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)))
-				Assert.Null(module.EntryPoint!.MethodSig);
+				Assert.True(module.EntryPoint!.MethodSig.IsInvalid);
 			// The runtime agrees
 			RunUnlessMono(image);
 		}
@@ -133,7 +133,7 @@ namespace dnlib.Tests.Reading {
 			Assert.InRange(nameOffset, 0, 0x100);
 			pdb[nameOffset + 1] = (byte)'-';
 
-			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!))
+			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb))
 			using (var module = RoundTrip.LoadWithPdb(compiled.Image, pdb)) {
 				var scope = Pdb.DebugInfoSource.GetRootScope(module, "Constants");
 				Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));

@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet.Pdb {
 	/// <summary>
@@ -161,7 +162,14 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the target type
 		/// </summary>
-		public ITypeDefOrRef? TargetType { get; set; }
+		/// <remarks>It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
+		[AllowNull]
+		public ITypeDefOrRef TargetType {
+			get => targetType;
+			set => targetType = InvalidTypeDefOrRef.IfNull(value);
+		}
+		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor
@@ -409,7 +417,14 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the target type
 		/// </summary>
-		public ITypeDefOrRef? TargetType { get; set; }
+		/// <remarks>It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
+		[AllowNull]
+		public ITypeDefOrRef TargetType {
+			get => targetType;
+			set => targetType = InvalidTypeDefOrRef.IfNull(value);
+		}
+		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor

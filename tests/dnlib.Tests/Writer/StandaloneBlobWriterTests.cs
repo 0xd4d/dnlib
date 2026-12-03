@@ -71,7 +71,7 @@ namespace dnlib.Tests.Writer {
 				var written = SignatureWriter.Write(helper, signature);
 
 				Assert.Empty(helper.Errors);
-				Assert.True(module.BlobStream.Read(offset)!.SequenceEqual(written), $"{table} row {rid}: {signature}");
+				Assert.True(module.BlobStream.Read(offset).SequenceEqual(written), $"{table} row {rid}: {signature}");
 			}
 		}
 
@@ -88,7 +88,7 @@ namespace dnlib.Tests.Writer {
 				var written = SignatureWriter.Write(helper, signature);
 
 				Assert.Empty(helper.Errors);
-				Assert.True(module.BlobStream.Read(offset)!.SequenceEqual(written), $"TypeSpec row {rid}: {signature}");
+				Assert.True(module.BlobStream.Read(offset).SequenceEqual(written), $"TypeSpec row {rid}: {signature}");
 			}
 		}
 
@@ -220,7 +220,7 @@ namespace dnlib.Tests.Writer {
 				var written = CustomAttributeWriter.Write(helper, attribute);
 
 				Assert.Empty(helper.Errors);
-				var original = module.ReadBlob(new MDToken(Table.CustomAttribute, rid).Raw)!;
+				var original = module.ReadBlob(new MDToken(Table.CustomAttribute, rid).Raw);
 				Assert.True(original.SequenceEqual(written), $"CustomAttribute row {rid}: {attribute.TypeFullName}");
 			}
 		}
@@ -279,7 +279,7 @@ namespace dnlib.Tests.Writer {
 				var written = MarshalBlobWriter.Write(module, owner.MarshalType, helper);
 
 				Assert.Empty(helper.Errors);
-				Assert.True(module.BlobStream.Read(row.NativeType)!.SequenceEqual(written), $"FieldMarshal row {rid}: {owner.MarshalType}");
+				Assert.True(module.BlobStream.Read(row.NativeType).SequenceEqual(written), $"FieldMarshal row {rid}: {owner.MarshalType}");
 			}
 			Assert.Null(MarshalBlobWriter.Write(module, null, new Helper()));
 		}
@@ -296,7 +296,7 @@ namespace dnlib.Tests.Writer {
 				var written = DeclSecurityWriter.Write(module, declSecurity.SecurityAttributes, helper);
 
 				Assert.Empty(helper.Errors);
-				Assert.True(module.ReadBlob(declSecurity.MDToken.Raw)!.SequenceEqual(written), $"DeclSecurity row {rid}");
+				Assert.True(module.ReadBlob(declSecurity.MDToken.Raw).SequenceEqual(written), $"DeclSecurity row {rid}");
 			}
 		}
 

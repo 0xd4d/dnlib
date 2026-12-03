@@ -41,7 +41,7 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal("hi", ((UTF8String)ca.ConstructorArguments[0].Value!).String);
 			// The argument has the type of the boxed value
 			Assert.Equal(5, ca.ConstructorArguments[1].Value);
-			Assert.Equal(ElementType.I4, ca.ConstructorArguments[1].Type!.ElementType);
+			Assert.Equal(ElementType.I4, ca.ConstructorArguments[1].Type.ElementType);
 		}
 
 		// A named argument of an enum type has the type name after ENUM (0x55)
@@ -56,7 +56,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var named = Assert.Single(ca.NamedArguments);
 			Assert.True(named.IsField);
 			Assert.Equal("Color", named.Name);
-			Assert.Equal("Ns.Color", named.Type!.FullName);
+			Assert.Equal("Ns.Color", named.Type.FullName);
 			Assert.Equal(2, named.Argument.Value);
 		}
 
@@ -146,7 +146,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.False(ca.IsRawBlob);
 			var argument = ca.ConstructorArguments[0];
-			Assert.Equal("Ns.Color", argument.Type!.FullName);
+			Assert.Equal("Ns.Color", argument.Type.FullName);
 			Assert.Equal(3, argument.Value);
 		}
 

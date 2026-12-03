@@ -2,6 +2,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -159,7 +160,7 @@ namespace dnlib.DotNet {
 		/// <param name="self">this</param>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns><c>true</c> if the <see cref="TypeDef"/> exists, <c>false</c> otherwise</returns>
-		public static bool TypeExists(this ITypeDefFinder self, TypeRef? typeRef) => self.Find(typeRef) is not null;
+		public static bool TypeExists(this ITypeDefFinder self, [NotNullWhen(true)] TypeRef? typeRef) => typeRef is not null && self.Find(typeRef) is not null;
 
 		/// <summary>
 		/// Checks whether a <see cref="TypeDef"/> exists

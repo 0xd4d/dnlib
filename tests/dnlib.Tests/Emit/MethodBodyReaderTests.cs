@@ -245,7 +245,7 @@ namespace dnlib.Tests.Emit {
 				var calli = method.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
 				var operand = Assert.IsType<MethodSig>(calli.Operand);
 				Assert.Equal(3, operand.Params.Count);
-				Assert.Equal(ElementType.I8, operand.RetType!.ElementType);
+				Assert.Equal(ElementType.I8, operand.RetType.ElementType);
 			}
 		}
 

@@ -87,7 +87,7 @@ namespace dnlib.Tests.Model {
 			var module = CreateModule(out var type);
 			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32));
 
-			method.MethodSig!.Params.Add(module.CorLibTypes.String);
+			method.MethodSig.Params.Add(module.CorLibTypes.String);
 			method.MethodSig.RetType = module.CorLibTypes.Boolean;
 			method.Parameters.UpdateParameterTypes();
 
@@ -201,7 +201,7 @@ namespace dnlib.Tests.Model {
 			Assert.Equal(Parameter.HIDDEN_THIS_METHOD_SIG_INDEX, parameters[0].MethodSigIndex);
 			Assert.Equal(Parameter.RETURN_TYPE_METHOD_SIG_INDEX, parameters.ReturnParameter.MethodSigIndex);
 			Assert.Equal(1, parameters.MethodSigIndexBase);
-			Assert.Same(module.CorLibTypes.Int32, parameters[1].TypeOrThrow);
+			Assert.Same(module.CorLibTypes.Int32, parameters[1].Type);
 		}
 
 		// The list always has the parameters of the method's signature: it can't be changed directly
@@ -243,7 +243,8 @@ namespace dnlib.Tests.Model {
 			var returnParameter = new Parameter(-1, -1);
 
 			Assert.Equal((1, 1), (first.Index, first.MethodSigIndex));
-			Assert.Null(first.Type);
+			// A parameter without a type has the invalid type
+			Assert.True(first.Type.IsInvalid);
 			Assert.Equal((2, 2), (second.Index, second.MethodSigIndex));
 			Assert.Same(type, second.Type);
 			Assert.Equal((3, 2), (third.Index, third.MethodSigIndex));

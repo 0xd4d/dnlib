@@ -199,9 +199,9 @@ Exported methods should not be generic.
 The method's calling convention should be changed to eg. stdcall, or cdecl, by adding an optional modifier to `MethodDef.MethodSig.RetType`. It must be a `System.Runtime.CompilerServices.CallConvCdecl`, `System.Runtime.CompilerServices.CallConvStdcall`, `System.Runtime.CompilerServices.CallConvThiscall`, or a `System.Runtime.CompilerServices.CallConvFastcall`, eg.:
 
 ```C#
-var type = method.MethodSigOrThrow.RetType;
+var type = method.MethodSig.RetType;
 type = new CModOptSig(module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "CallConvCdecl"), type);
-method.MethodSigOrThrow.RetType = type;
+method.MethodSig.RetType = type;
 ```
 
 Requirements:

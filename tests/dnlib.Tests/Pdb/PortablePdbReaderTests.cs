@@ -19,7 +19,7 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class PortablePdbReaderTests {
 		static Dictionary<string, PdbConstant> ReadConstants(ModuleDef module) =>
-			DebugInfoSource.GetRootScope(module, "Constants").Constants.ToDictionary(a => a.Name!);
+			DebugInfoSource.GetRootScope(module, "Constants").Constants.ToDictionary(a => a.Name);
 
 		[Fact]
 		public void ConstantsHaveTheirValues() {

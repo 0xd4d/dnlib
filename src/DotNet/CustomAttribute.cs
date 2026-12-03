@@ -9,29 +9,27 @@ namespace dnlib.DotNet {
 	/// A custom attribute
 	/// </summary>
 	public sealed class CustomAttribute : ICustomAttribute {
-		ICustomAttributeType? ctor;
+		ICustomAttributeType ctor;
 		byte[]? rawData;
 		readonly IList<CAArgument> arguments;
 		readonly IList<CANamedArgument> namedArguments;
 		uint caBlobOffset;
 
 		/// <summary>
-		/// Gets/sets the custom attribute constructor
+		/// Gets/sets the custom attribute constructor. It's never <c>null</c>, it's the invalid method reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>. <see cref="AttributeType"/> is then <c>null</c>.
 		/// </summary>
-		public ICustomAttributeType? Constructor {
+		[AllowNull]
+		public ICustomAttributeType Constructor {
 			get => ctor;
-			set => ctor = value;
+			set => ctor = InvalidMethodDefOrRef.IfNull(value);
 		}
-
-		/// <summary>
-		/// Same as <see cref="Constructor"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ICustomAttributeType ConstructorOrThrow => OrThrowHelper.NotNull(ctor, nameof(Constructor));
 
 		/// <summary>
 		/// Gets the attribute type
 		/// </summary>
-		public ITypeDefOrRef? AttributeType => ctor?.DeclaringType;
+		public ITypeDefOrRef? AttributeType => ctor.DeclaringType;
 
 		/// <summary>
 		/// Gets the full name of the attribute type
@@ -203,7 +201,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments or <c>null</c> if none</param>
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		public CustomAttribute(ICustomAttributeType? ctor, IEnumerable<CAArgument>? arguments, IEnumerable<CANamedArgument>? namedArguments, uint caBlobOffset) {
-			this.ctor = ctor;
+			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
 			this.arguments = arguments is null ? new List<CAArgument>() : new List<CAArgument>(arguments);
 			this.namedArguments = namedArguments is null ? new List<CANamedArgument>() : new List<CANamedArgument>(namedArguments);
 			this.caBlobOffset = caBlobOffset;
@@ -217,7 +215,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments. The list is now owned by this instance.</param>
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		internal CustomAttribute(ICustomAttributeType? ctor, List<CAArgument>? arguments, List<CANamedArgument>? namedArguments, uint caBlobOffset) {
-			this.ctor = ctor;
+			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
 			this.arguments = arguments ?? new List<CAArgument>();
 			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
 			this.caBlobOffset = caBlobOffset;
@@ -297,10 +295,13 @@ namespace dnlib.DotNet {
 		object? value;
 
 		/// <summary>
-		/// Gets/sets the argument type
+		/// Gets/sets the argument type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? Type {
-			readonly get => type;
+		[AllowNull]
+		public TypeSig Type {
+			// It's null in a default(CAArgument)
+			readonly get => InvalidTypeSig.IfNull(type);
 			set => type = value;
 		}
 
@@ -355,7 +356,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override readonly string ToString() => $"{value ?? "null"} ({type})";
+		public override readonly string ToString() => $"{value ?? "null"} ({InvalidTypeSig.ToNull(type)})";
 	}
 
 	/// <summary>
@@ -363,7 +364,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class CANamedArgument : ICloneable {
 		bool isField;
-		TypeSig? type;
+		TypeSig type = InvalidTypeSig.Instance;
 		UTF8String? name;
 		CAArgument argument;
 
@@ -384,11 +385,13 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the field/property type
+		/// Gets/sets the field/property type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? Type {
+		[AllowNull]
+		public TypeSig Type {
 			get => type;
-			set => type = value;
+			set => type = InvalidTypeSig.IfNull(value);
 		}
 
 		/// <summary>
@@ -408,9 +411,11 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the argument type
+		/// Gets/sets the argument type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it was set to <c>null</c> or never set.
 		/// </summary>
-		public TypeSig? ArgumentType {
+		[AllowNull]
+		public TypeSig ArgumentType {
 			get => argument.Type;
 			set => argument.Type = value;
 		}
@@ -442,7 +447,7 @@ namespace dnlib.DotNet {
 		/// <param name="type">Field/property type</param>
 		public CANamedArgument(bool isField, TypeSig? type) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 		}
 
 		/// <summary>
@@ -453,7 +458,7 @@ namespace dnlib.DotNet {
 		/// <param name="name">Name of field/property</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 			this.name = name;
 		}
 
@@ -466,7 +471,7 @@ namespace dnlib.DotNet {
 		/// <param name="argument">Field/property argument</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name, CAArgument argument) {
 			this.isField = isField;
-			this.type = type;
+			this.type = InvalidTypeSig.IfNull(type);
 			this.name = name;
 			this.argument = argument;
 		}
@@ -480,6 +485,8 @@ namespace dnlib.DotNet {
 		public CANamedArgument Clone() => new CANamedArgument(isField, type, name, argument.Clone());
 
 		/// <inheritdoc/>
-		public override string ToString() => $"({(isField ? "field" : "property")}) {type} {name} = {Value ?? "null"} ({ArgumentType})";
+		public override string ToString() =>
+			// No text for a type that isn't known
+			$"({(isField ? "field" : "property")}) {InvalidTypeSig.ToNull(type)} {name} = {Value ?? "null"} ({InvalidTypeSig.ToNull(ArgumentType)})";
 	}
 }

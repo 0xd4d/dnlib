@@ -107,7 +107,7 @@ namespace dnlib.Tests.Writer {
 			var module = new CreatedModule().Module;
 			var errors = new List<string>();
 
-			var blob = MarshalBlobWriter.Write(module, new CustomMarshalType(null, null, (UTF8String?)null, null, null), new ErrorList(errors))!;
+			var blob = MarshalBlobWriter.Write(module, new CustomMarshalType(null, null, (UTF8String?)null, null, null), new ErrorList(errors));
 
 			Assert.Equal(4, errors.Count(a => a == "UTF8String is null"));
 			Assert.Equal(new byte[] { (byte)NativeType.CustomMarshaler, 0, 0, 0, 0 }, blob);
@@ -120,7 +120,7 @@ namespace dnlib.Tests.Writer {
 			var module = new CreatedModule().Module;
 			var errors = new List<string>();
 
-			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.NotInitialized, module.CorLibTypes.String.TypeDefOrRef), new ErrorList(errors))!;
+			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.NotInitialized, module.CorLibTypes.String.TypeDefOrRef), new ErrorList(errors));
 
 			Assert.Equal(new[] { "MarshalType field UserDefinedSubType is valid even though a previous field was invalid." }, errors);
 			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);

@@ -74,16 +74,19 @@ public static class Code {
 		}
 
 		// check gets the constants while the module isn't disposed
-		static void Read(string methodName, Action<ModuleDefMD, Dictionary<string, PdbConstant>> check, params (string name, byte[] blob)[] constants) {
+		static void Read(string methodName, Action<ModuleDefMD, Dictionary<string, PdbConstant>> check, params (string name, byte[] blob)[] constants) =>
+			Read(compiled.Value.Image, methodName, check, constants);
+
+		static void Read(byte[] image, string methodName, Action<ModuleDefMD, Dictionary<string, PdbConstant>> check, params (string name, byte[] blob)[] constants) {
 			var pdb = RawPortablePdb.Write(compiled.Value, (builder, metadata) => {
 				builder.AddLocalScope(RawPortablePdb.GetMethod(metadata, methodName), default, MetadataTokens.LocalVariableHandle(1), MetadataTokens.LocalConstantHandle(1), 0, 1);
 				foreach (var (name, blob) in constants)
 					builder.AddLocalConstant(builder.GetOrAddString(name), builder.GetOrAddBlob(blob));
 			});
 
-			using (var module = RoundTrip.LoadWithPdb(compiled.Value.Image, pdb)) {
+			using (var module = RoundTrip.LoadWithPdb(image, pdb)) {
 				var scope = module.Find("Code", isReflectionName: true)!.FindMethod(methodName)!.Body!.PdbMethod!.Scope!;
-				check(module, scope.Constants.ToDictionary(a => a.Name!));
+				check(module, scope.Constants.ToDictionary(a => a.Name));
 			}
 		}
 
@@ -166,6 +169,34 @@ public static class Code {
 			AssertIsValid(constants);
 		}
 
+		// The type of a constant can be a TypeSpec. If the signature of the TypeSpec can't be read, the constant is
+		// read like before there was an invalid type (see TypeSig.IsInvalid): an enum constant has no type (null,
+		// the writer then uses the type of the value), and a class or value type constant has the TypeSpec as its type.
+		[Fact]
+		public void TypeSpecWhoseSignatureCanNotBeReadIsNotTheTypeOfAConstant() {
+			// The signature of the TypeSpec of the second generic parameter (MVAR 1) is the blob 02 1E 01:
+			// change MVAR to an element type that doesn't exist
+			var image = (byte[])compiled.Value.Image.Clone();
+			var positions = Enumerable.Range(0, image.Length - 2).Where(i => image[i] == 2 && image[i + 1] == 0x1E && image[i + 2] == 1).ToArray();
+			int position = Assert.Single(positions);
+			image[position + 1] = 0x7E;
+
+			Read(image, "Generic", (module, constants) => {
+				var typeSpec = Assert.IsAssignableFrom<TypeSpec>(module.ResolveToken(0x1B000000 + (uint)(types.Value["!!1"] >> 2)));
+				Assert.True(typeSpec.TypeSig.IsInvalid);
+
+				Assert.Null(constants["Enum"].Type);
+				Assert.Equal(1, constants["Enum"].Value);
+				Assert.Same(typeSpec, Assert.IsType<ValueTypeSig>(constants["Struct"].Type).TypeDefOrRef);
+				Assert.Same(typeSpec, Assert.IsType<ClassSig>(constants["Class"].Type).TypeDefOrRef);
+				AssertIsValid(constants);
+			},
+			("Enum", Blob((b, t) => { b.WriteByte(I4); b.WriteInt32(1); b.WriteCompressedInteger(t["!!1"]); })),
+			("Struct", Blob((b, t) => { b.WriteByte(ValueType); b.WriteCompressedInteger(t["!!1"]); })),
+			("Class", Blob((b, t) => { b.WriteByte(Class); b.WriteCompressedInteger(t["!!1"]); })),
+			ValidConstant());
+		}
+
 		// Custom modifiers can be nested, but not deeper than dnlib's recursion limit (100)
 		[Theory]
 		[InlineData(98, true)]
@@ -217,7 +248,7 @@ public static class Code {
 					var writtenConstants = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Generic")!.Body!.PdbMethod!.Scope!.Constants;
 					Assert.Equal(new[] { "Struct: TStruct", "Class: TClass" }, writtenConstants.Select(a => $"{a.Name}: {a.Type!.FullName}"));
 				}
-				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb!))) {
+				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
 					var reader = provider.GetMetadataReader();
 					// The first byte of the blobs: VALUETYPE and CLASS
 					Assert.Equal(new byte[] { ValueType, Class }, reader.LocalConstants.Select(a => reader.GetBlobBytes(reader.GetLocalConstant(a).Signature)[0]));

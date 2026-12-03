@@ -72,7 +72,7 @@ namespace dnlib.Tests.Writer {
 		public void ParamDefsAreSortedBySequence() {
 			var created = new CreatedModule();
 			var method = created.AddMethod("M", OpCodes.Ret.ToInstruction());
-			method.MethodSig!.Params.Add(created.Module.CorLibTypes.Int32);
+			method.MethodSig.Params.Add(created.Module.CorLibTypes.Int32);
 			method.MethodSig.Params.Add(created.Module.CorLibTypes.Int32);
 			method.ParamDefs.Add(new ParamDefUser("second", 2));
 			method.ParamDefs.Add(new ParamDefUser("first", 1));

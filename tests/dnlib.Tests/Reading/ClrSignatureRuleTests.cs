@@ -14,7 +14,7 @@ namespace dnlib.Tests.Reading {
 	/// element types that aren't types, bytes after the end. Every test writes the bytes of a signature to
 	/// a file and reads the type of the field with dnlib and with the runtime that runs the tests. If the
 	/// runtime reads a type, dnlib must read the same type. If it doesn't, dnlib reads what is there or has
-	/// no type (null).
+	/// no type (the invalid type).
 	/// </summary>
 	public class ClrSignatureRuleTests {
 		// Other.Method has the only row of the TypeSpec table (the type List<long>), Marker.Method is the last method
@@ -88,13 +88,13 @@ public static class Marker {
 		static string ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var field = module.ResolveField(fieldRid)!;
-				if (field.FieldSig is null)
+				if (field.FieldSig.IsInvalid)
 					return "no signature";
 				var type = field.FieldSig.Type;
 				// The reflection name of a function pointer doesn't show its signature
 				if (type is FnPtrSig || type is VarZapSig)
 					return type.FullName;
-				return WithoutAssemblyNames(type?.ReflectionFullName ?? "no type");
+				return type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
 			}
 		}
 
@@ -227,10 +227,10 @@ public static class Marker {
 		static string ReadMethodWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var sig = module.ResolveMethod(methodRid)!.MethodSig;
-				if (sig is null)
+				if (sig.IsInvalid)
 					return "no signature";
 				// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
-				string Name(TypeSig? type) => type is null ? "no type" : type is GenericSig || type is VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
+				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig || type is VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
 				var parameters = sig.Params.Select(Name);
 				if (sig.ParamsAfterSentinel is not null)
 					parameters = parameters.Concat(new[] { "..." }).Concat(sig.ParamsAfterSentinel.Select(Name));
@@ -405,9 +405,9 @@ public static class Marker {
 
 			using (var module = ModuleDefMD.Load(image)) {
 				var method = module.ResolveMethod(methodRid)!;
-				Assert.Null(method.MethodSig!.ParamsAfterSentinel);
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a!.FullName));
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type!.FullName));
+				Assert.Null(method.MethodSig.ParamsAfterSentinel);
+				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a.FullName));
+				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type.FullName));
 			}
 		}
 
@@ -429,7 +429,7 @@ public static class Marker {
 		static string ReadTypeSpecWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var type = module.ResolveTypeSpec(1)!.TypeSig;
-				if (type is null)
+				if (type.IsInvalid)
 					return "no type";
 				// The reflection name of a function pointer doesn't show its signature, and the reflection full
 				// name of a generic parameter with a rid is an empty string

@@ -71,7 +71,8 @@ namespace dnlib.Tests.Pdb {
 			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
 				var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
 				Assert.Equal(2, importList.Count);
-				Assert.Null(Assert.IsType<PdbImportType>(importList[0]).TargetType);
+				// It has the invalid type reference
+				Assert.True(dnlib.DotNet.Extensions.IsInvalid(Assert.IsType<PdbImportType>(importList[0]).TargetType));
 				Assert.Equal("After", Assert.IsType<PdbImportNamespace>(importList[1]).TargetNamespace);
 			}
 		}

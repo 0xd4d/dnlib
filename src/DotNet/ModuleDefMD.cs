@@ -1437,18 +1437,18 @@ namespace dnlib.DotNet {
 		/// Reads a type signature from the #Blob stream
 		/// </summary>
 		/// <param name="sig">#Blob stream offset of signature</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public TypeSig? ReadTypeSignature(uint sig) => SignatureReader.ReadTypeSig(this, sig, new GenericParamContext());
+		public TypeSig ReadTypeSignature(uint sig) => SignatureReader.ReadTypeSig(this, sig, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a type signature from the #Blob stream
 		/// </summary>
 		/// <param name="sig">#Blob stream offset of signature</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public TypeSig? ReadTypeSignature(uint sig, GenericParamContext gpContext) => SignatureReader.ReadTypeSig(this, sig, gpContext);
+		public TypeSig ReadTypeSignature(uint sig, GenericParamContext gpContext) => SignatureReader.ReadTypeSig(this, sig, gpContext);
 
 		/// <summary>
 		/// Reads a type signature from the #Blob stream
@@ -1456,9 +1456,9 @@ namespace dnlib.DotNet {
 		/// <param name="sig">#Blob stream offset of signature</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public TypeSig? ReadTypeSignature(uint sig, out byte[]? extraData) => SignatureReader.ReadTypeSig(this, sig, new GenericParamContext(), out extraData);
+		public TypeSig ReadTypeSignature(uint sig, out byte[]? extraData) => SignatureReader.ReadTypeSig(this, sig, new GenericParamContext(), out extraData);
 
 		/// <summary>
 		/// Reads a type signature from the #Blob stream
@@ -1467,9 +1467,9 @@ namespace dnlib.DotNet {
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public TypeSig? ReadTypeSignature(uint sig, GenericParamContext gpContext, out byte[]? extraData) => SignatureReader.ReadTypeSig(this, sig, gpContext, out extraData);
+		public TypeSig ReadTypeSignature(uint sig, GenericParamContext gpContext, out byte[]? extraData) => SignatureReader.ReadTypeSig(this, sig, gpContext, out extraData);
 
 		/// <summary>
 		/// Reads a <see cref="MarshalType"/> from the blob

@@ -41,7 +41,7 @@ public class Box<T> { }
 			for (; signature is not null; signature = signature.Next) {
 				switch (signature) {
 				case TypeDefOrRefSig typeDefOrRefSig:
-					types.Add(typeDefOrRefSig.TypeDefOrRef!);
+					types.Add(typeDefOrRefSig.TypeDefOrRef);
 					break;
 				case GenericInstSig genericInstSig:
 					CollectTypes(genericInstSig.GenericType, types);
@@ -52,7 +52,7 @@ public class Box<T> { }
 					CollectTypes(fnPtrSig.MethodSig, types);
 					break;
 				case ModifierSig modifierSig:
-					types.Add(modifierSig.Modifier!);
+					types.Add(modifierSig.Modifier);
 					break;
 				}
 			}
@@ -165,7 +165,7 @@ public class Box<T> { }
 			var original = new FnPtrSig(signature);
 			AssertImported(original);
 
-			var imported = Assert.IsType<FnPtrSig>(importer.Import(original)).MethodSig!;
+			var imported = Assert.IsType<FnPtrSig>(importer.Import(original)).MethodSig;
 			Assert.NotSame(signature, imported);
 			Assert.Equal(CallingConvention.StdCall, imported.CallingConvention);
 			Assert.Equal(2, imported.Params.Count);
@@ -192,16 +192,16 @@ public class Box<T> { }
 		[Fact]
 		public void MethodSignature() {
 			var original = MethodSig.CreateInstanceGeneric(2, Thing, Value, new GenericMVar(1), SourceTypes.Int32);
-			original.ParamsAfterSentinel = new List<TypeSig?> { Thing };
+			original.ParamsAfterSentinel = new List<TypeSig> { Thing };
 
 			var imported = importer.Import(original);
 
 			Assert.NotSame(original, imported);
 			Assert.Equal(original.CallingConvention, imported.CallingConvention);
 			Assert.Equal(2U, imported.GenParamCount);
-			Assert.Equal(original.Params.Select(a => a!.FullName), imported.Params.Select(a => a!.FullName));
+			Assert.Equal(original.Params.Select(a => a.FullName), imported.Params.Select(a => a.FullName));
 			Assert.Same(target.CorLibTypes.Int32, imported.Params[2]);
-			Assert.Equal("Thing", imported.ParamsAfterSentinel!.Single()!.FullName);
+			Assert.Equal("Thing", imported.ParamsAfterSentinel!.Single().FullName);
 			var types = new List<ITypeDefOrRef>();
 			CollectTypes(imported, types);
 			CollectTypes(imported.ParamsAfterSentinel!.Single(), types);
@@ -211,18 +211,18 @@ public class Box<T> { }
 		[Fact]
 		public void OtherSignatures() {
 			var field = importer.Import(new FieldSig(new SZArraySig(Thing)));
-			Assert.Equal("Thing[]", field.Type!.FullName);
+			Assert.Equal("Thing[]", field.Type.FullName);
 
 			var property = importer.Import(PropertySig.CreateInstance(Value, SourceTypes.Int32));
 			Assert.True(property.HasThis);
-			Assert.Equal("Value", property.RetType!.FullName);
+			Assert.Equal("Value", property.RetType.FullName);
 			Assert.Same(target.CorLibTypes.Int32, property.Params[0]);
 
 			var locals = importer.Import(new LocalSig(Thing, new PinnedSig(new ByRefSig(Value))));
-			Assert.Equal(new[] { "Thing", "Value&" }, locals.Locals.Select(a => a!.FullName));
+			Assert.Equal(new[] { "Thing", "Value&" }, locals.Locals.Select(a => a.FullName));
 
 			var instantiation = importer.Import(new GenericInstMethodSig(Thing, SourceTypes.String));
-			Assert.Equal(new[] { "Thing", "System.String" }, instantiation.GenericArguments.Select(a => a!.FullName));
+			Assert.Equal(new[] { "Thing", "System.String" }, instantiation.GenericArguments.Select(a => a.FullName));
 			Assert.Same(target.CorLibTypes.String, instantiation.GenericArguments[1]);
 
 			// The method that takes any signature returns the same kind of signature

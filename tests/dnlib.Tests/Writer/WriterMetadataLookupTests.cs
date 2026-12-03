@@ -350,9 +350,9 @@ namespace dnlib.Tests.Writer {
 					foreach (var scope in Pdb.DebugInfoSource.GetScopes(rootScope)) {
 						scopeRids.Add(metadata.GetRid(scope));
 						foreach (var local in scope.Variables)
-							locals.Add(metadata.GetRid(local), local.Name!);
+							locals.Add(metadata.GetRid(local), local.Name);
 						foreach (var constant in scope.Constants)
-							constants.Add(metadata.GetRid(constant), constant.Name!);
+							constants.Add(metadata.GetRid(constant), constant.Name);
 						if (scope.ImportScope is not null)
 							importScopeRids.Add(metadata.GetRid(scope.ImportScope));
 					}

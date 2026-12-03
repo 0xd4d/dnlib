@@ -193,7 +193,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var saSig = module.ResolveToken(info.SignatureToken, gpContext) as StandAloneSig;
 				var fieldSig = saSig is null ? null : saSig.Signature as FieldSig;
 				// The signature token can be 0 (eg. Pdb2Pdb if the module has no StandAloneSig with the constant's type)
-				signature = fieldSig?.Type;
+				// A constant has no type either if the type can't be read
+				signature = InvalidTypeSig.ToNull(fieldSig?.Type);
 				res[i] = new PdbConstant(info.Name, signature, info.Value);
 			}
 			return res;

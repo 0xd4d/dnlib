@@ -472,7 +472,7 @@ namespace dnlib.DotNet.Emit {
 		/// Reads the locals
 		/// </summary>
 		/// <returns>All locals or <c>null</c> if there are none</returns>
-		IList<TypeSig?>? ReadLocals() {
+		IList<TypeSig>? ReadLocals() {
 			var standAloneSig = opResolver.ResolveToken(localVarSigTok, gpContext) as StandAloneSig;
 			if (standAloneSig is null)
 				return null;

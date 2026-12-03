@@ -16,11 +16,13 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Returns <c>true</c> if <see cref="Data"/> is <c>null</c> or empty
 		/// </summary>
-		public bool IsNullOrEmpty => data is null || data.Length == 0;
+		[MemberNotNullWhen(false, nameof(Data))]
+		public bool IsNullOrEmpty => Data is not { Length: > 0 };
 
 		/// <summary>
 		/// Returns <c>true</c> if <see cref="Data"/> is <c>null</c>
 		/// </summary>
+		[MemberNotNullWhen(false, nameof(Data))]
 		public bool IsNull => Data is null;
 
 		/// <summary>

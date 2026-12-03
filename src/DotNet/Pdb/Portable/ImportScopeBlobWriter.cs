@@ -104,6 +104,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				helper.Error("ITypeDefOrRef is null");
 				return 0;
 			}
+			if (tdr.IsInvalid()) {
+				helper.Error("ITypeDefOrRef is invalid");
+				return 0;
+			}
 			var token = systemMetadata.GetToken(tdr);
 			if (MD.CodedToken.TypeDefOrRef.Encode(token, out uint codedToken))
 				return codedToken;

@@ -92,7 +92,7 @@ namespace dnlib.AotTests {
 			var instructions = method!.Body!.Instructions;
 			Check(instructions.Count == 6, "number of instructions");
 			Check(instructions[3].GetLdcI4Value() == 1000, "ldc.i4 operand");
-			Check(method.MethodSig!.Params.Count == 2, "number of parameters");
+			Check(method.MethodSig.Params.Count == 2, "number of parameters");
 		}
 
 		static void CreateWriteAndRead() {

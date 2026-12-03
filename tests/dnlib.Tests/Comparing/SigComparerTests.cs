@@ -335,7 +335,7 @@ namespace dnlib.Tests.Comparing {
 				var signature = MethodSig.CreateStatic(corLib.Void);
 				signature.CallingConvention |= CallingConvention.VarArg;
 				if (afterSentinel is not null)
-					signature.ParamsAfterSentinel = new List<TypeSig?> { afterSentinel };
+					signature.ParamsAfterSentinel = new List<TypeSig> { afterSentinel };
 				return new FnPtrSig(signature);
 			}
 			var comparer = new SigComparer();
@@ -351,7 +351,7 @@ namespace dnlib.Tests.Comparing {
 			MethodSig Create(TypeSig afterSentinel) {
 				var signature = MethodSig.CreateStatic(corLib.Void);
 				signature.CallingConvention |= CallingConvention.VarArg;
-				signature.ParamsAfterSentinel = new List<TypeSig?> { afterSentinel };
+				signature.ParamsAfterSentinel = new List<TypeSig> { afterSentinel };
 				return signature;
 			}
 
@@ -593,7 +593,7 @@ namespace dnlib.Tests.Comparing {
 				new MemberRefUser(module, "Method", methodSig, typeRef), new MethodSpecUser(genericMethodRef, new GenericInstMethodSig(int32)),
 				new PropertyDefUser("Property", PropertySig.CreateStatic(int32)), new EventDefUser("Event", typeRef),
 				methodSig, new FieldSig(int32), PropertySig.CreateStatic(int32), new LocalSig(int32), new GenericInstMethodSig(int32),
-				new List<TypeSig?> { int32 },
+				new List<TypeSig> { int32 },
 				typeof(SigComparerTests), typeof(SigComparerTests).GetMethod(nameof(CreateSamples), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!,
 				typeof(SigComparerTests).GetField(nameof(SampleField))!, typeof(SigComparerTests).GetProperty(nameof(SampleProperty))!,
 				typeof(SigComparerTests).GetEvent(nameof(SampleEvent))!,
@@ -646,16 +646,14 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
 		}
 
-		// A function pointer's signature is a method signature in a valid file. Another kind of signature (or
-		// none) is compared like any other signature.
+		// A function pointer's signature is a method signature. Without one it has an invalid signature, which
+		// is only equal to another invalid signature.
 		[Fact]
-		public void FunctionPointerWithAnotherKindOfSignatureIsComparedByThatSignature() {
+		public void FunctionPointerWithoutASignatureHasAnInvalidSignature() {
 			var corLib = CreateModule("A").CorLibTypes;
 			var comparer = new SigComparer();
 
-			Assert.True(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(new FieldSig(corLib.Int32))));
-			Assert.False(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(new FieldSig(corLib.Int64))));
-			Assert.False(comparer.Equals(new FnPtrSig(new FieldSig(corLib.Int32)), new FnPtrSig(null)));
+			Assert.True(new FnPtrSig(null).MethodSig.IsInvalid);
 			Assert.False(comparer.Equals(new FnPtrSig(null), new FnPtrSig(MethodSig.CreateStatic(corLib.Void))));
 			Assert.True(comparer.Equals(new FnPtrSig(null), new FnPtrSig(null)));
 		}

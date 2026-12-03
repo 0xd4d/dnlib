@@ -97,7 +97,7 @@ public static unsafe class C {
 			using var written = WritePreservingTokens(module, logger);
 			Assert.Equal(notGenericSigToken, CalliToken(GetMethod(written, "NotGeneric")));
 			Assert.Equal(newToken, CalliToken(GetMethod(written, "Other")));
-			Assert.Equal("System.Int32 (System.String)", written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature!.ToString());
+			Assert.Equal("System.Int32 (System.String)", written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature.ToString());
 			Assert.Contains(logger.Warnings, a => a.StartsWith($"Could not preserve StandAloneSig token 0x{notGenericSigToken:X8}"));
 		}
 
@@ -114,7 +114,7 @@ public static unsafe class C {
 			var logger = new RecordingLogger();
 			using var written = WritePreservingTokens(module, logger);
 			Assert.Equal(newToken, CalliToken(GetMethod(written, "NotGeneric")));
-			Assert.Equal(written.ResolveStandAloneSig(notGenericSigToken & 0xFFFFFF)!.Signature!.ToString(), written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature!.ToString());
+			Assert.Equal(written.ResolveStandAloneSig(notGenericSigToken & 0xFFFFFF)!.Signature.ToString(), written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature.ToString());
 			Assert.Contains(logger.Warnings, a => a.StartsWith($"StandAloneSig 0x{notGenericSigToken:X8} already exists"));
 		}
 
@@ -131,7 +131,7 @@ public static unsafe class C {
 			var ldtoken = GetMethod(written, "NotGeneric").Body!.Instructions[0];
 			Assert.Equal(Code.Ldtoken, ldtoken.OpCode.Code);
 			var row = written.ResolveStandAloneSig(newToken & 0xFFFFFF)!;
-			Assert.Equal("System.String", Assert.IsType<FieldSig>(row.Signature).Type!.FullName);
+			Assert.Equal("System.String", Assert.IsType<FieldSig>(row.Signature).Type.FullName);
 		}
 
 		// A row with generic parameters is read as a new instance for each generic context. A calli can share
@@ -141,7 +141,7 @@ public static unsafe class C {
 			using var module = Load(out uint genericSigToken, out uint notGenericSigToken);
 			var method = GetMethod(module, "Generic");
 			uint genericRid = genericSigToken & 0xFFFFFF;
-			var instance = module.ResolveStandAloneSig(genericRid, new GenericParamContext(method))!;
+			var instance = module.ResolveStandAloneSig(genericRid, new GenericParamContext(method));
 			Assert.NotSame(module.ResolveStandAloneSig(genericRid), instance);
 			uint rows = module.TablesStream.StandAloneSigTable.Rows;
 			method.Body!.Instructions.Insert(0, new Instruction(OpCodes.Ldtoken, instance));

@@ -210,9 +210,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">Reader module</param>
 		/// <param name="sig">#Blob stream offset of signature</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD readerModule, uint sig) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD readerModule, uint sig) =>
 			ReadTypeSig(readerModule, sig, new GenericParamContext());
 
 		/// <summary>
@@ -221,15 +221,15 @@ namespace dnlib.DotNet {
 		/// <param name="readerModule">Reader module</param>
 		/// <param name="sig">#Blob stream offset of signature</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
+		public static TypeSig ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
 			try {
 				var reader = new SignatureReader(readerModule, sig, gpContext);
 				return reader.ReadType();
 			}
 			catch {
-				return null;
+				return InvalidTypeSig.Instance;
 			}
 		}
 
@@ -240,9 +240,9 @@ namespace dnlib.DotNet {
 		/// <param name="sig">#Blob stream offset of signature</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD readerModule, uint sig, out byte[]? extraData) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD readerModule, uint sig, out byte[]? extraData) =>
 			ReadTypeSig(readerModule, sig, new GenericParamContext(), out extraData);
 
 		/// <summary>
@@ -253,9 +253,9 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext, out byte[]? extraData) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext, out byte[]? extraData) =>
 			ReadTypeSig(readerModule, sig, gpContext, 0, out extraData);
 
 		/// <summary>
@@ -269,26 +269,26 @@ namespace dnlib.DotNet {
 		/// recursion limit.</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="sig"/> is invalid.</returns>
-		internal static TypeSig? ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext, int recursionDepth, out byte[]? extraData) {
+		internal static TypeSig ReadTypeSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext, int recursionDepth, out byte[]? extraData) {
 			try {
 				var reader = new SignatureReader(readerModule, sig, gpContext);
 				reader.recursionCounter = new RecursionCounter(recursionDepth);
-				TypeSig? ts;
+				TypeSig ts;
 				try {
 					ts = reader.ReadType();
 				}
 				catch (IOException) {
 					reader.reader.Position = 0;
-					ts = null;
+					ts = InvalidTypeSig.Instance;
 				}
 				extraData = reader.GetExtraData();
 				return ts;
 			}
 			catch {
 				extraData = null;
-				return null;
+				return InvalidTypeSig.Instance;
 			}
 		}
 
@@ -297,9 +297,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="module">The module where the signature is located in</param>
 		/// <param name="signature">The signature data</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD module, byte[] signature) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD module, byte[] signature) =>
 			ReadTypeSig(module, module.CorLibTypes, ByteArrayDataReaderFactory.CreateReader(signature), new GenericParamContext());
 
 		/// <summary>
@@ -308,9 +308,9 @@ namespace dnlib.DotNet {
 		/// <param name="module">The module where the signature is located in</param>
 		/// <param name="signature">The signature data</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD module, byte[] signature, GenericParamContext gpContext) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD module, byte[] signature, GenericParamContext gpContext) =>
 			ReadTypeSig(module, module.CorLibTypes, ByteArrayDataReaderFactory.CreateReader(signature), gpContext);
 
 		/// <summary>
@@ -318,9 +318,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="module">The module where the signature is located in</param>
 		/// <param name="signature">The signature reader</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD module, DataReader signature) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD module, DataReader signature) =>
 			ReadTypeSig(module, module.CorLibTypes, signature, new GenericParamContext());
 
 		/// <summary>
@@ -329,9 +329,9 @@ namespace dnlib.DotNet {
 		/// <param name="module">The module where the signature is located in</param>
 		/// <param name="signature">The signature reader</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ModuleDefMD module, DataReader signature, GenericParamContext gpContext) =>
+		public static TypeSig ReadTypeSig(ModuleDefMD module, DataReader signature, GenericParamContext gpContext) =>
 			ReadTypeSig(module, module.CorLibTypes, signature, gpContext);
 
 		/// <summary>
@@ -340,9 +340,9 @@ namespace dnlib.DotNet {
 		/// <param name="helper">Token resolver</param>
 		/// <param name="corLibTypes">A <see cref="ICorLibTypes"/> instance</param>
 		/// <param name="signature">The signature data</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature) =>
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature) =>
 			ReadTypeSig(helper, corLibTypes, ByteArrayDataReaderFactory.CreateReader(signature), new GenericParamContext());
 
 		/// <summary>
@@ -352,9 +352,9 @@ namespace dnlib.DotNet {
 		/// <param name="corLibTypes">A <see cref="ICorLibTypes"/> instance</param>
 		/// <param name="signature">The signature data</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature, GenericParamContext gpContext) =>
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature, GenericParamContext gpContext) =>
 			ReadTypeSig(helper, corLibTypes, ByteArrayDataReaderFactory.CreateReader(signature), gpContext);
 
 		/// <summary>
@@ -363,9 +363,9 @@ namespace dnlib.DotNet {
 		/// <param name="helper">Token resolver</param>
 		/// <param name="corLibTypes">A <see cref="ICorLibTypes"/> instance</param>
 		/// <param name="signature">The signature reader</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature) =>
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature) =>
 			ReadTypeSig(helper, corLibTypes, signature, new GenericParamContext());
 
 		/// <summary>
@@ -375,9 +375,9 @@ namespace dnlib.DotNet {
 		/// <param name="corLibTypes">A <see cref="ICorLibTypes"/> instance</param>
 		/// <param name="signature">The signature reader</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext) =>
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext) =>
 			ReadTypeSig(helper, corLibTypes, signature, gpContext, out var extraData);
 
 		/// <summary>
@@ -389,9 +389,9 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature, GenericParamContext gpContext, out byte[]? extraData) =>
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, byte[] signature, GenericParamContext gpContext, out byte[]? extraData) =>
 			ReadTypeSig(helper, corLibTypes, ByteArrayDataReaderFactory.CreateReader(signature), gpContext, out extraData);
 
 		/// <summary>
@@ -403,25 +403,25 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <param name="extraData">If there's any extra data after the signature, it's saved
 		/// here, else this will be <c>null</c></param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if
+		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
-		public static TypeSig? ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext, out byte[]? extraData) {
+		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext, out byte[]? extraData) {
 			try {
 				var reader = new SignatureReader(helper, corLibTypes, ref signature, gpContext);
-				TypeSig? ts;
+				TypeSig ts;
 				try {
 					ts = reader.ReadType();
 				}
 				catch (IOException) {
 					reader.reader.Position = 0;
-					ts = null;
+					ts = InvalidTypeSig.Instance;
 				}
 				extraData = reader.GetExtraData();
 				return ts;
 			}
 			catch {
 				extraData = null;
-				return null;
+				return InvalidTypeSig.Instance;
 			}
 		}
 
@@ -618,7 +618,7 @@ namespace dnlib.DotNet {
 			for (uint i = 0; i < numParams; i++) {
 				// A sentinel is part of the next param, ReadType() skips it
 				if (methodSig.ParamsAfterSentinel is null && PeekIsSentinel())
-					methodSig.ParamsAfterSentinel = parameters = new List<TypeSig?>((int)(numParams - i));
+					methodSig.ParamsAfterSentinel = parameters = new List<TypeSig>((int)(numParams - i));
 				parameters.Add(ReadType());
 			}
 
@@ -661,16 +661,17 @@ namespace dnlib.DotNet {
 		/// Reads the next type
 		/// </summary>
 		/// <param name="allowTypeSpec"><c>true</c> if a <c>TypeSpec</c> is allowed if the next type is a class/value-type</param>
-		/// <returns>A new <see cref="TypeSig"/> instance or <c>null</c> if invalid element type</returns>
-		TypeSig? ReadType(bool allowTypeSpec = false) {
+		/// <returns>A <see cref="TypeSig"/> instance or the invalid type if it can't be read</returns>
+		TypeSig ReadType(bool allowTypeSpec = false) {
 			if (!recursionCounter.Increment()) {
 				// Skip it so the rest of the signature is read from the correct position
 				SkipType();
-				return null;
+				return InvalidTypeSig.Instance;
 			}
 
 			uint num, i;
-			TypeSig? nextType, result = null;
+			TypeSig nextType;
+			TypeSig? result = null;
 			var etype = (ElementType)reader.ReadByte();
 			// The CLR ignores one sentinel before any type (SigParser::SkipAnyVASentinel())
 			if (etype == ElementType.Sentinel)
@@ -699,7 +700,8 @@ namespace dnlib.DotNet {
 			case ElementType.ByRef: result = new ByRefSig(ReadType()); break;
 			case ElementType.ValueType: result = new ValueTypeSig(ReadTypeDefOrRef(allowTypeSpec)); break;
 			case ElementType.Class: result = new ClassSig(ReadTypeDefOrRef(allowTypeSpec)); break;
-			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(isFnPtr: true)); break;
+			// It's an invalid signature if it can't be read or if it's not a method signature
+			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(isFnPtr: true) as MethodSig); break;
 			case ElementType.SZArray: result = new SZArraySig(ReadType()); break;
 			case ElementType.CModReqd: result = new CModReqdSig(ReadTypeDefOrRef(true), ReadType()); break;
 			case ElementType.CModOpt: result = new CModOptSig(ReadTypeDefOrRef(true), ReadType()); break;
@@ -838,7 +840,7 @@ namespace dnlib.DotNet {
 				break;
 			}
 			recursionCounter.Decrement();
-			return result;
+			return result ?? InvalidTypeSig.Instance;
 		}
 
 		enum SkipKind : byte {
@@ -1126,17 +1128,18 @@ namespace dnlib.DotNet {
 			return etype == ElementType.Sentinel;
 		}
 
-		ITypeDefOrRef? ReadTypeDefOrRef(bool allowTypeSpec) {
+		// Returns the invalid type reference if it can't be read
+		ITypeDefOrRef ReadTypeDefOrRef(bool allowTypeSpec) {
 			if (!reader.TryReadCompressedUInt32(out uint codedToken))
-				return null;
+				return InvalidTypeDefOrRef.Instance;
 			if (CodedToken.TypeDefOrRef.Decode2(codedToken).Table == Table.TypeSpec) {
 				if (!allowTypeSpec)
-					return null;
+					return InvalidTypeDefOrRef.Instance;
 				// If the TypeSpec hasn't been read yet, its signature is read now, while this signature
 				// is being read. It continues at our recursion depth, see TypeSpecMD.Create().
 				TypeSpecMD.SetOuterSignatureDepth(recursionCounter.Counter);
 			}
-			return helper.ResolveTypeDefOrRef(codedToken, default);
+			return InvalidTypeDefOrRef.IfNull(helper.ResolveTypeDefOrRef(codedToken, default));
 		}
 	}
 }

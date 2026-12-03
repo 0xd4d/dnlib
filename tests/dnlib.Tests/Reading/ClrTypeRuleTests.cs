@@ -78,7 +78,7 @@ public class Marker : Base, I1, I2 {
 			using (var module = ModuleDefMD.Load(image)) {
 				var marker = module.ResolveTypeDef(MarkerRid)!;
 				var nested = module.ResolveTypeDef(NestedRid)!;
-				return Describe(marker.BaseType?.ReflectionFullName, marker.Interfaces.Select(a => a.Interface?.ReflectionFullName ?? "null").ToArray(),
+				return Describe(marker.BaseType?.ReflectionFullName, marker.Interfaces.Select(a => a.Interface.IsInvalid() ? "null" : a.Interface.ReflectionFullName).ToArray(),
 					marker.DeclaringType?.Name, nested.DeclaringType?.Name);
 			}
 		}

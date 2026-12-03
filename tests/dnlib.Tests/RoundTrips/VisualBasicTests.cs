@@ -80,7 +80,7 @@ namespace dnlib.Tests.RoundTrips {
 		public void DateAndDecimalLocalConstantsAreReadFromThePdb() {
 			using (var module = RoundTrip.LoadWithPdb(Compiled.Image, Compiled.Pdb!)) {
 				var method = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!;
-				var constants = method.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name!, a => a.Value);
+				var constants = method.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name, a => a.Value);
 
 				Assert.Equal(new DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
 				Assert.Equal(12.5m, constants["Price"]);

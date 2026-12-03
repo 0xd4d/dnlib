@@ -156,7 +156,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					bool isValueType = gis.GenericType is ValueTypeSig;
 					var gisTypeSpec = new TypeSpecUser(gis);
 					if (isValueType) {
-						if (!TryGetEnumElementType(gis.GenericType!.TypeDefOrRef, value, out enumEt))
+						if (!TryGetEnumElementType(gis.GenericType.TypeDefOrRef, value, out enumEt))
 							return;
 						if (enumEt != ElementType.End) {
 							WriteEnumValue(writer, enumEt, value, gisTypeSpec);

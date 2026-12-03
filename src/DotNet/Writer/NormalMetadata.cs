@@ -352,7 +352,7 @@ namespace dnlib.DotNet.Writer {
 			if (methodSpecInfos.TryGetRid(ms, out uint rid))
 				return rid;
 			var row = new RawMethodSpecRow(AddMethodDefOrRef(ms.Method),
-						GetSignature(ms.Instantiation));
+						GetSignature(ms.GenericInstMethodSig));
 			rid = tablesHeap.MethodSpecTable.Add(row);
 			methodSpecInfos.Add(ms, rid);
 			AddCustomAttributes(Table.MethodSpec, rid, ms);

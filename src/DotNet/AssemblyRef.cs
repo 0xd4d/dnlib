@@ -75,13 +75,19 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// From column AssemblyRef.PublicKeyOrToken
 		/// </summary>
+		/// <remarks>It's never <c>null</c>: an assembly reference without a public key or token has an empty
+		/// <see cref="PublicKeyToken"/></remarks>
 		/// <exception cref="ArgumentNullException">If <paramref name="value"/> is <c>null</c></exception>
-		[DisallowNull]
-		public PublicKeyBase? PublicKeyOrToken {
-			get => publicKeyOrToken;
+		public PublicKeyBase PublicKeyOrToken {
+			get => publicKeyOrToken ?? InitializeEmptyPublicKeyOrToken();
 			set => publicKeyOrToken = value ?? throw new ArgumentNullException(nameof(value));
 		}
-		/// <summary/>
+
+		PublicKeyBase InitializeEmptyPublicKeyOrToken() {
+			Interlocked.CompareExchange(ref publicKeyOrToken, new PublicKeyToken(), null);
+			return publicKeyOrToken;
+		}
+		/// <summary>The public key or token, or <c>null</c> if there's none: the property then creates an empty <see cref="PublicKeyToken"/></summary>
 		protected PublicKeyBase? publicKeyOrToken;
 
 		/// <summary>
@@ -107,13 +113,15 @@ namespace dnlib.DotNet {
 		protected UTF8String culture = UTF8String.Empty;
 
 		/// <summary>
-		/// From column AssemblyRef.HashValue
+		/// From column AssemblyRef.HashValue. It's never <c>null</c>, it's an empty array if there's no hash, if
+		/// it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public byte[]? Hash {
-			get => hashValue;
+		[AllowNull]
+		public byte[] Hash {
+			get => hashValue ?? Array2.Empty<byte>();
 			set => hashValue = value;
 		}
-		/// <summary/>
+		/// <summary>The hash or <c>null</c> if there's none: the property then returns an empty array</summary>
 		protected byte[]? hashValue;
 
 		/// <summary>
@@ -404,7 +412,7 @@ namespace dnlib.DotNet {
 			if (assembly is null)
 				throw new ArgumentNullException("asmName");
 
-			version = assembly.Version ?? Utils.NoAssemblyVersion;
+			version = assembly.Version;
 			publicKeyOrToken = assembly.PublicKeyOrToken;
 			name = UTF8String.IsNullOrEmpty(assembly.Name) ? UTF8String.Empty : assembly.Name;
 			culture = UTF8String.EmptyIfNull(assembly.Culture);

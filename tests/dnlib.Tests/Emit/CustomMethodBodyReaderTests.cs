@@ -37,7 +37,7 @@ namespace dnlib.Tests.Emit {
 
 			public void ReadCode(int codeSize) => ReadInstructionsNumBytes((uint)codeSize);
 			public void ReadSomeInstructions(int count) => ReadInstructions(count);
-			public void SetLocalTypes(IList<TypeSig?>? types) => SetLocals(types);
+			public void SetLocalTypes(IList<TypeSig>? types) => SetLocals(types);
 			public void CopyLocals(IList<Local>? locals) => SetLocals(locals);
 			public Instruction? FindInstruction(uint offset) => GetInstruction(offset);
 			public Instruction FindInstructionOrThrow(uint offset) => GetInstructionOrThrow(offset);
@@ -55,7 +55,7 @@ namespace dnlib.Tests.Emit {
 			// ldstr (token 0); call (token 1); ldloc.1; pop; br.s to the ret; nop; ret
 			var code = new byte[] { ldstr, 0, 0, 0, 0, call, 1, 0, 0, 0, ldloc1, pop, brS, 1, nop, ret };
 			var reader = new ListTokenReader(code, new object[] { "text", method });
-			reader.SetLocalTypes(new TypeSig?[] { Types.Int32, Types.String });
+			reader.SetLocalTypes(new TypeSig[] { Types.Int32, Types.String });
 
 			reader.ReadCode(code.Length);
 
@@ -66,7 +66,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(method, instructions[1].Operand);
 			// The target of a branch is the instruction, not its offset
 			Assert.Same(instructions[6], instructions[4].Operand);
-			Assert.Equal(new[] { "System.Int32", "System.String" }, reader.Locals.Select(a => a.Type!.FullName));
+			Assert.Equal(new[] { "System.Int32", "System.String" }, reader.Locals.Select(a => a.Type.FullName));
 			Assert.Same(instructions[2], reader.FindInstruction(10));
 			Assert.Same(instructions[2], reader.FindInstructionOrThrow(10));
 			// Offset 6 is in the middle of the call instruction
@@ -142,9 +142,9 @@ namespace dnlib.Tests.Emit {
 			Assert.NotSame(original, copy);
 			Assert.Same(Types.Int32, copy.Type);
 
-			reader.SetLocalTypes(new TypeSig?[] { Types.String, null });
+			reader.SetLocalTypes(new TypeSig[] { Types.String, null! });
 			Assert.Equal(2, reader.Locals.Count);
-			Assert.Null(reader.Locals[1].Type);
+			Assert.True(reader.Locals[1].Type.IsInvalid);
 			reader.SetLocalTypes(null);
 			Assert.Empty(reader.Locals);
 			reader.CopyLocals(null);
@@ -209,7 +209,7 @@ namespace dnlib.Tests.Emit {
 			var method = created.AddMethod("M", OpCodes.Ldc_I4_0.ToInstruction(), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			method.Body!.Variables.Add(new Local(created.Module.CorLibTypes.Int64));
 			var reader = new ListTokenReader(new byte[] { nop, nop, nop, ret }, new object[0]);
-			reader.SetLocalTypes(new TypeSig?[] { created.Module.CorLibTypes.Int32 });
+			reader.SetLocalTypes(new TypeSig[] { created.Module.CorLibTypes.Int32 });
 			reader.ReadCode(4);
 			Assert.True(reader.AddHandler(new ExceptionHandler(ExceptionHandlerType.Finally) {
 				TryStart = reader.Instructions[0],
@@ -221,7 +221,7 @@ namespace dnlib.Tests.Emit {
 			reader.RestoreMethod(method);
 
 			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Nop, Code.Ret }, method.Body.Instructions.Select(a => a.OpCode.Code).ToArray());
-			Assert.Equal("System.Int32", Assert.Single(method.Body.Variables).Type!.FullName);
+			Assert.Equal("System.Int32", Assert.Single(method.Body.Variables).Type.FullName);
 			Assert.Single(method.Body.ExceptionHandlers);
 			// A method without a body can't get one this way
 			var noBody = new MethodDefUser("NoBody", MethodSig.CreateStatic(created.Module.CorLibTypes.Void));

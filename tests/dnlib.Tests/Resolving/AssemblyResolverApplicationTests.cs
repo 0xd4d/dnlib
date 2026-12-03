@@ -313,7 +313,7 @@ namespace dnlib.Tests.Resolving {
 						}
 					}
 					var redirected = config.ApplyBindingRedirect(Reference("Lib", "1.0.0." + revision, strongName: true), is64BitProcess: true, out _);
-					Assert.Equal(expected, redirected.Version!.Major == 2 ? redirected.Version.Revision : -1);
+					Assert.Equal(expected, redirected.Version.Major == 2 ? redirected.Version.Revision : -1);
 				}
 			}
 		}

@@ -40,8 +40,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The assembly version
 		/// </summary>
-		[DisallowNull]
-		Version? Version { get; set; }
+		Version Version { get; set; }
 
 		/// <summary>
 		/// Assembly flags
@@ -164,7 +163,7 @@ namespace dnlib.DotNet {
 		/// eg. mscorlib, etc, even if it internally possibly references a private corlib.
 		/// </summary>
 		/// <param name="asm">The assembly</param>
-		public static bool IsCorLib(this IAssembly? asm) {
+		public static bool IsCorLib([NotNullWhen(true)] this IAssembly? asm) {
 			if (asm is AssemblyDef asmDef) {
 				var manifestModule = asmDef.ManifestModule;
 				if (manifestModule is not null) {
@@ -199,7 +198,7 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return null;
 			// Always create a new one, even if it happens to be an AssemblyRef
-			return new AssemblyRefUser(asm.Name, asm.Version ?? Utils.NoAssemblyVersion, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
+			return new AssemblyRefUser(asm.Name, asm.Version, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
 		}
 
 		/// <summary>
@@ -233,6 +232,10 @@ namespace dnlib.DotNet {
 
 			if (type is TypeSpec ts)
 				return ts.TypeSig;
+
+			// The invalid type reference is the invalid type
+			if (type.IsInvalid())
+				return InvalidTypeSig.Instance;
 
 			return null;
 		}
@@ -629,7 +632,7 @@ namespace dnlib.DotNet {
 		/// <param name="method">this</param>
 		/// <returns>The normal visible parameters, or <c>null</c> if <paramref name="method"/> is <c>null</c></returns>
 		[return: NotNullIfNotNull(nameof(method))]
-		public static IList<TypeSig?>? GetParams(this IMethod? method) => method?.MethodSig.GetParams();
+		public static IList<TypeSig>? GetParams(this IMethod? method) => method?.MethodSig.GetParams();
 
 		/// <summary>
 		/// Gets the normal visible parameter count, doesn't include the hidden 'this' parameter
@@ -643,7 +646,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="method">this</param>
 		/// <returns><c>true</c> if there's at least one normal visible parameter</returns>
-		public static bool HasParams(this IMethod? method) => method.GetParamCount() > 0;
+		public static bool HasParams([NotNullWhen(true)] this IMethod? method) => method is not null && method.GetParamCount() > 0;
 
 		/// <summary>
 		/// Gets a normal visible parameter, doesn't include the hidden 'this' parameter
@@ -860,12 +863,15 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public interface IField : ICodedToken, ITokenOperand, IFullName, IMemberRef {
 		/// <summary>
-		/// Gets/sets the field signature
+		/// Gets/sets the field signature. It's <c>null</c> if this is a <see cref="MemberRef"/> that is a method
+		/// reference (a <see cref="MemberRef"/> is a field or a method). The signature of a <see cref="FieldDef"/>
+		/// is never <c>null</c>.
 		/// </summary>
 		FieldSig? FieldSig { get; set; }
 
 		/// <summary>
-		/// Same as <see cref="FieldSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="FieldSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie. if
+		/// this is a <see cref="MemberRef"/> that is a method reference
 		/// </summary>
 		FieldSig FieldSigOrThrow { get; }
 	}
@@ -875,12 +881,15 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public interface IMethod : ICodedToken, ITokenOperand, IFullName, IGenericParameterProvider, IMemberRef {
 		/// <summary>
-		/// Method signature
+		/// Method signature. It's <c>null</c> if this is a <see cref="MemberRef"/> that is a field reference
+		/// (a <see cref="MemberRef"/> is a field or a method), or a <see cref="MethodSpec"/> of one. The
+		/// signature of a <see cref="MethodDef"/> is never <c>null</c>.
 		/// </summary>
 		MethodSig? MethodSig { get; set; }
 
 		/// <summary>
-		/// Same as <see cref="MethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="MethodSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie. if
+		/// this is a <see cref="MemberRef"/> that is a field reference, or a <see cref="MethodSpec"/> of one
 		/// </summary>
 		MethodSig MethodSigOrThrow { get; }
 	}
@@ -1107,9 +1116,15 @@ namespace dnlib.DotNet {
 		/// Converts a <see cref="TypeSig"/> to a <see cref="ITypeDefOrRef"/>
 		/// </summary>
 		/// <param name="sig">The sig</param>
+		/// <returns>A <see cref="ITypeDefOrRef"/> or <c>null</c> if <paramref name="sig"/> is <c>null</c>. The
+		/// invalid type (see <see cref="TypeSig.IsInvalid"/>) is the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>).</returns>
+		[return: NotNullIfNotNull(nameof(sig))]
 		public static ITypeDefOrRef? ToTypeDefOrRef(this TypeSig? sig) {
 			if (sig is null)
 				return null;
+			if (sig.IsInvalid)
+				return InvalidTypeDefOrRef.Instance;
 			if (sig is TypeDefOrRefSig tdrSig)
 				return tdrSig.TypeDefOrRef;
 			var module = sig.Module;

@@ -214,7 +214,7 @@ namespace dnlib.Tests.Model {
 
 			using (var read = WriteAndRead()) {
 				var readType = GetType(read);
-				var replacement = readType.FindMethod("other_Other")!;
+				var replacement = readType.FindMethod("other_Other");
 				var setAdd = readType.FindEvent("SetAdd")!;
 				setAdd.AddMethod = replacement;
 				Assert.Same(replacement, setAdd.AddMethod);
