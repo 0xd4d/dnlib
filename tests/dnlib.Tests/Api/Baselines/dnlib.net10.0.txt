@@ -7639,6 +7639,8 @@ namespace dnlib.DotNet.Writer
     public static class Extensions
     {
         public static void VerifyWriteTo(this dnlib.DotNet.Writer.IChunk chunk, dnlib.DotNet.Writer.DataWriter writer) { }
+        [System.Obsolete("Use WriteZeros() instead")]
+        public static void WriteZeroes(this dnlib.DotNet.Writer.DataWriter writer, int count) { }
         public static void WriteZeros(this dnlib.DotNet.Writer.DataWriter writer, int count) { }
     }
     public sealed class GuidHeap : dnlib.DotNet.Writer.HeapBase, dnlib.DotNet.Writer.IOffsetHeap<System.Guid>
