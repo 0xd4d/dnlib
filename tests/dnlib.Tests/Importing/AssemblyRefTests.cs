@@ -31,7 +31,7 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void ReferenceToAnAssemblyWithoutAVersionHasNoVersion() {
 			var assembly = new AssemblyNameInfo { Name = "Name" };
-			Assert.Null(assembly.Version);
+			Assert.Equal(new Version(65535, 65535, 65535, 65535), assembly.Version);
 
 			Assert.Equal(new Version(65535, 65535, 65535, 65535), assembly.ToAssemblyRef()?.Version);
 		}

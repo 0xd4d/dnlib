@@ -565,9 +565,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					continue;
 				}
 				uint attrs = GetPdbLocalFlags(local.Attributes);
-				if (attrs == 0 && local.Name is null)
+				// A local without a name and without attributes isn't written
+				if (attrs == 0 && local.Name.Length == 0)
 					continue;
-				writer.DefineLocalVariable(local.Name ?? string.Empty, attrs,
+				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
 			}
 		}

@@ -25,10 +25,12 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the <see cref="Version"/> or <c>null</c> if none specified
+		/// Gets/sets the <see cref="Version"/>. It's never <c>null</c>: if there's no version (none was set or it was
+		/// set to <c>null</c>), it's 65535.65535.65535.65535, which is how "no version" is stored in the metadata.
 		/// </summary>
-		public Version? Version {
-			get => version;
+		[AllowNull]
+		public Version Version {
+			get => version ?? Utils.NoAssemblyVersion;
 			set => version = value;
 		}
 
@@ -229,7 +231,7 @@ namespace dnlib.DotNet {
 				return;
 			var asmDef = asm as AssemblyDef;
 			hashAlgId = asmDef is null ? 0 : asmDef.HashAlgorithm;
-			version = asm.Version ?? Utils.NoAssemblyVersion;
+			version = asm.Version;
 			flags = asm.Attributes;
 			publicKeyOrToken = asm.PublicKeyOrToken;
 			name = UTF8String.IsNullOrEmpty(asm.Name) ? UTF8String.Empty : asm.Name;

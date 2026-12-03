@@ -218,6 +218,28 @@ namespace dnlib.Tests.Names {
 			}
 		}
 
+		// The version is never null. A name without a version has the version 65535.65535.65535.65535, which is
+		// "no version" in the metadata: both have the same full name and are a reference to any version.
+		[Fact]
+		public void NameWithoutAVersionHasTheVersionThatMeansNoVersion() {
+			var noVersion = new Version(65535, 65535, 65535, 65535);
+			var info = new AssemblyNameInfo { Name = "Lib", Culture = "" };
+			Assert.Equal(noVersion, info.Version);
+			Assert.Equal("Lib, Culture=neutral, PublicKeyToken=null", info.FullName);
+			info.Version = new Version(1, 2, 3, 4);
+			Assert.Equal(new Version(1, 2, 3, 4), info.Version);
+			info.Version = null;
+			Assert.Equal(noVersion, info.Version);
+			Assert.Equal(noVersion, new AssemblyNameInfo((IAssembly?)null).Version);
+			Assert.Equal(noVersion, new AssemblyNameInfo(info).Version);
+			Assert.Equal(noVersion, info.ToAssemblyRef().Version);
+
+			// An assembly that's created from a name without a version has that version too (it was 0.0.0.0)
+			Assert.Equal(noVersion, new AssemblyDefUser(info).Version);
+			Assert.Equal(noVersion, new AssemblyDefUser(new AssemblyNameInfo { Name = "Lib", Version = noVersion }).Version);
+			Assert.Equal(noVersion, new AssemblyDefUser(new AssemblyNameInfo("Lib")).Version);
+		}
+
 		// Fixed in this commit: the parser reads a version like System.Reflection.AssemblyName does. A third
 		// or fourth number that is missing or 65535 has no value (it was 0), and a version with one number,
 		// with more than four numbers or with a number that isn't 0-65535 is an invalid name.

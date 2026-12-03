@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using dnlib.DotNet.Emit;
 
 namespace dnlib.DotNet.Pdb {
@@ -26,9 +27,15 @@ namespace dnlib.DotNet.Pdb {
 		public Local Local { get; set; }
 
 		/// <summary>
-		/// Gets/sets the name
+		/// Gets/sets the name. It's never <c>null</c>, it's an empty string if the local has no name or if it was
+		/// set to <c>null</c>.
 		/// </summary>
-		public string? Name { get; set; }
+		[AllowNull]
+		public string Name {
+			get => name;
+			set => name = value ?? string.Empty;
+		}
+		string name = string.Empty;
 
 		/// <summary>
 		/// Gets/sets the attributes

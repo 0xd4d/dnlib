@@ -196,7 +196,28 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal("pair", names.Name);
 			names.Name = "other";
 			Assert.Equal("other", names.Name);
-			Assert.Null(new PdbTupleElementNames().Name);
+			// The name is never null
+			Assert.Equal("", new PdbTupleElementNames().Name);
+			names.Name = null;
+			Assert.Equal("pair", names.Name);
+			Assert.Equal("", new PdbTupleElementNames { Local = new dnlib.DotNet.Emit.Local(local.Type) }.Name);
+			Assert.Equal("", new PdbDynamicLocal().Name);
+			Assert.Equal("pair", new PdbDynamicLocal { Local = local }.Name);
+			Assert.Equal("", new PdbDynamicLocal { Local = new dnlib.DotNet.Emit.Local(local.Type) }.Name);
+		}
+
+		// The name of a local in a scope is never null: it's an empty string if it has no name
+		[Fact]
+		public void LocalWithoutANameHasAnEmptyName() {
+			var local = new dnlib.DotNet.Emit.Local(new ModuleDefUser("Module").CorLibTypes.Int32);
+			var pdbLocal = new PdbLocal(local, null, PdbLocalAttributes.None);
+			Assert.Equal("", pdbLocal.Name);
+			pdbLocal.Name = "name";
+			Assert.Equal("name", pdbLocal.Name);
+			pdbLocal.Name = null;
+			Assert.Equal("", pdbLocal.Name);
+			// The name of the local itself (it's set when a PDB is read) can still be null
+			Assert.Null(local.Name);
 		}
 
 		// A map without states is written, and read as a map without states

@@ -1094,6 +1094,6 @@ namespace dnlib.DotNet {
 		/// <param name="sig">this</param>
 		/// <returns>The type's <see cref="CallingConventionSig.IsDefault"/> property or
 		/// <c>false</c> if input is<c>null</c></returns>
-		public static bool GetIsDefault(this CallingConventionSig? sig) => sig?.IsDefault ?? false;
+		public static bool GetIsDefault([NotNullWhen(true)] this CallingConventionSig? sig) => sig?.IsDefault ?? false;
 	}
 }

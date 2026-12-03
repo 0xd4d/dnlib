@@ -654,7 +654,7 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if <paramref name="module"/>'s assembly is cached, <c>false</c>
 		/// if it's not cached because some other assembly with the exact same full name has
 		/// already been cached or if <paramref name="module"/> or its assembly is <c>null</c>.</returns>
-		public bool AddToCache(ModuleDef? module) => module is not null && AddToCache(module.Assembly);
+		public bool AddToCache([NotNullWhen(true)] ModuleDef? module) => module is not null && AddToCache(module.Assembly);
 
 		/// <summary>
 		/// Add an assembly to the assembly cache
@@ -663,7 +663,7 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if <paramref name="asm"/> is cached, <c>false</c> if it's not
 		/// cached because some other assembly with the exact same full name has already been
 		/// cached or if <paramref name="asm"/> is <c>null</c>.</returns>
-		public bool AddToCache(AssemblyDef? asm) {
+		public bool AddToCache([NotNullWhen(true)] AssemblyDef? asm) {
 			if (asm is null)
 				return false;
 			var asmKey = GetAssemblyNameKey(asm);
@@ -687,7 +687,7 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if its assembly was removed, <c>false</c> if it wasn't removed
 		/// since it wasn't in the cache, it has no assembly, or <paramref name="module"/> was
 		/// <c>null</c></returns>
-		public bool Remove(ModuleDef? module) => module is not null && Remove(module.Assembly);
+		public bool Remove([NotNullWhen(true)] ModuleDef? module) => module is not null && Remove(module.Assembly);
 
 		/// <summary>
 		/// Removes the assembly from the cache
@@ -695,7 +695,7 @@ namespace dnlib.DotNet {
 		/// <param name="asm">The assembly</param>
 		/// <returns><c>true</c> if it was removed, <c>false</c> if it wasn't removed since it
 		/// wasn't in the cache or if <paramref name="asm"/> was <c>null</c></returns>
-		public bool Remove(AssemblyDef? asm) {
+		public bool Remove([NotNullWhen(true)] AssemblyDef? asm) {
 			if (asm is null)
 				return false;
 			var asmKey = GetAssemblyNameKey(asm);

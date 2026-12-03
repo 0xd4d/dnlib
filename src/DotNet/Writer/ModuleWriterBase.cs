@@ -891,8 +891,8 @@ namespace dnlib.DotNet.Writer {
 				int len = TheOptions.StrongNamePublicKey.CreatePublicKey().Length - 0x20;
 				strongNameSignature = new StrongNameSignature(len > 0 ? len : 0x80);
 			}
-			else if (Module.Assembly is not null && !PublicKeyBase.IsNullOrEmpty2(Module.Assembly.PublicKey)) {
-				int len = Module.Assembly.PublicKey.Data!.Length - 0x20;
+			else if (Module.Assembly is not null && !Module.Assembly.PublicKey.IsNullOrEmpty) {
+				int len = Module.Assembly.PublicKey.Data.Length - 0x20;
 				strongNameSignature = new StrongNameSignature(len > 0 ? len : 0x80);
 			}
 			else if (((TheOptions.Cor20HeaderOptions.Flags ?? Module.Cor20HeaderFlags) & ComImageFlags.StrongNameSigned) != 0)

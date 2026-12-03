@@ -224,8 +224,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 							return null;
 						}
 						var name = dynLoc.Name;
-						if (name is null)
-							name = string.Empty;
 						if (name.Length > 64) {
 							Error("Dynamic local name is longer than 64 chars");
 							return null;

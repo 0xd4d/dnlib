@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using dnlib.IO;
@@ -49,6 +50,7 @@ namespace dnlib.DotNet.DotNetHost {
 
 		public bool IsObject => Kind == JsonKind.Object;
 		public bool IsArray => Kind == JsonKind.Array;
+		[MemberNotNullWhen(true, nameof(String))]
 		public bool IsString => Kind == JsonKind.String;
 		public bool IsBool => Kind == JsonKind.True || Kind == JsonKind.False;
 

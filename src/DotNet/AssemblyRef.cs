@@ -412,7 +412,7 @@ namespace dnlib.DotNet {
 			if (assembly is null)
 				throw new ArgumentNullException("asmName");
 
-			version = assembly.Version ?? Utils.NoAssemblyVersion;
+			version = assembly.Version;
 			publicKeyOrToken = assembly.PublicKeyOrToken;
 			name = UTF8String.IsNullOrEmpty(assembly.Name) ? UTF8String.Empty : assembly.Name;
 			culture = UTF8String.EmptyIfNull(assembly.Culture);

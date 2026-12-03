@@ -367,6 +367,40 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// A local of a scope is written if it has a name or attributes. One without both isn't written: it has
+		// nothing that a debugger could show. One with attributes but without a name has an empty name.
+		[Theory]
+		[InlineData("name", PdbLocalAttributes.None, "name:None")]
+		[InlineData("name", PdbLocalAttributes.DebuggerHidden, "name:DebuggerHidden")]
+		[InlineData(null, PdbLocalAttributes.DebuggerHidden, ":DebuggerHidden")]
+		[InlineData(null, PdbLocalAttributes.None, "not written")]
+		// An empty name is no name: such a local was written until the name of a local could no longer be null
+		[InlineData("", PdbLocalAttributes.DebuggerHidden, ":DebuggerHidden")]
+		[InlineData("", PdbLocalAttributes.None, "not written")]
+		public void LocalIsWrittenIfItHasANameOrAttributes(string? name, PdbLocalAttributes attributes, string expected) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			int index, localsBefore;
+			using (var module = Load()) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var all = DebugInfoSource.GetScopes(root).SelectMany(a => a.Variables).ToArray();
+				localsBefore = all.Length;
+				var local = all[0];
+				index = local.Index;
+				local.Name = name;
+				local.Attributes = attributes;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var all = DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Variables).ToArray();
+				var local = all.SingleOrDefault(a => a.Index == index);
+				Assert.Equal(expected, local is null ? "not written" : local.Name + ":" + local.Attributes);
+				// The other locals are still written
+				Assert.Equal(localsBefore - (local is null ? 1 : 0), all.Length);
+			}
+		}
+
 		// A scope without an end instruction ends at the end of the method
 		[Fact]
 		public void ScopeWithoutAnEndEndsAtTheEndOfTheMethod() {

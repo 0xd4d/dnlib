@@ -40,8 +40,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The assembly version
 		/// </summary>
-		[DisallowNull]
-		Version? Version { get; set; }
+		Version Version { get; set; }
 
 		/// <summary>
 		/// Assembly flags
@@ -164,7 +163,7 @@ namespace dnlib.DotNet {
 		/// eg. mscorlib, etc, even if it internally possibly references a private corlib.
 		/// </summary>
 		/// <param name="asm">The assembly</param>
-		public static bool IsCorLib(this IAssembly? asm) {
+		public static bool IsCorLib([NotNullWhen(true)] this IAssembly? asm) {
 			if (asm is AssemblyDef asmDef) {
 				var manifestModule = asmDef.ManifestModule;
 				if (manifestModule is not null) {
@@ -199,7 +198,7 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return null;
 			// Always create a new one, even if it happens to be an AssemblyRef
-			return new AssemblyRefUser(asm.Name, asm.Version ?? Utils.NoAssemblyVersion, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
+			return new AssemblyRefUser(asm.Name, asm.Version, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
 		}
 
 		/// <summary>
@@ -647,7 +646,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="method">this</param>
 		/// <returns><c>true</c> if there's at least one normal visible parameter</returns>
-		public static bool HasParams(this IMethod? method) => method.GetParamCount() > 0;
+		public static bool HasParams([NotNullWhen(true)] this IMethod? method) => method is not null && method.GetParamCount() > 0;
 
 		/// <summary>
 		/// Gets a normal visible parameter, doesn't include the hidden 'this' parameter

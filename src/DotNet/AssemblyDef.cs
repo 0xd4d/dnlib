@@ -659,7 +659,7 @@ namespace dnlib.DotNet {
 		/// Checks whether this assembly is a friend assembly of <paramref name="targetAsm"/>
 		/// </summary>
 		/// <param name="targetAsm">Target assembly</param>
-		public bool IsFriendAssemblyOf(AssemblyDef? targetAsm) {
+		public bool IsFriendAssemblyOf([NotNullWhen(true)] AssemblyDef? targetAsm) {
 			if (targetAsm is null)
 				return false;
 			if (this == targetAsm)
@@ -898,14 +898,15 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		/// <param name="asmName">Assembly name info</param>
+		/// <param name="asmName">Assembly name info. If it has no version, the assembly has the version
+		/// 65535.65535.65535.65535 too ("no version").</param>
 		/// <exception cref="ArgumentNullException">If <paramref name="asmName"/> is <c>null</c></exception>
 		public AssemblyDefUser(IAssembly asmName) {
 			if (asmName is null)
 				throw new ArgumentNullException(nameof(asmName));
 			modules = new LazyList<ModuleDef>(this);
 			name = UTF8String.EmptyIfNull(asmName.Name);
-			version = asmName.Version ?? new Version(0, 0, 0, 0);
+			version = asmName.Version;
 			publicKey = asmName.PublicKeyOrToken as PublicKey ?? new PublicKey();
 			culture = UTF8String.EmptyIfNull(asmName.Culture);
 			attributes = (int)asmName.ContentType;

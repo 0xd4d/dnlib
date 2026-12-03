@@ -858,7 +858,7 @@ namespace dnlib.DotNet {
 				pkt = null;
 			if (TryToUseExistingAssemblyRefs && module.GetAssemblyRef(defAsm.Name) is AssemblyRef asmRef)
 				return asmRef;
-			return module.UpdateRowId(new AssemblyRefUser(defAsm.Name, defAsm.Version!, pkt, defAsm.Culture) { Attributes = defAsm.Attributes & ~AssemblyAttributes.PublicKey });
+			return module.UpdateRowId(new AssemblyRefUser(defAsm.Name, defAsm.Version, pkt, defAsm.Culture) { Attributes = defAsm.Attributes & ~AssemblyAttributes.PublicKey });
 		}
 
 		/// <summary>

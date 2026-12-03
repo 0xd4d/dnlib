@@ -465,7 +465,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="self">this</param>
 		/// <returns></returns>
-		public static bool GetIsValueType(this TypeSig? self) => self is null ? false : self.IsValueType;
+		public static bool GetIsValueType([NotNullWhen(true)] this TypeSig? self) => self is null ? false : self.IsValueType;
 
 		/// <summary>
 		/// Gets the <see cref="TypeSig.IsPrimitive"/> value or <c>false</c> if
@@ -473,7 +473,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="self">this</param>
 		/// <returns></returns>
-		public static bool GetIsPrimitive(this TypeSig? self) => self is null ? false : self.IsPrimitive;
+		public static bool GetIsPrimitive([NotNullWhen(true)] this TypeSig? self) => self is null ? false : self.IsPrimitive;
 
 		/// <summary>
 		/// Gets the element type

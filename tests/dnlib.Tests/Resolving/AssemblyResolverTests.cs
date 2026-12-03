@@ -382,8 +382,8 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(resolver.Resolve(CreateReferenceWithToken("Other", "1.2.65535.65535"), sourceModule: null));
 		}
 
-		// Fixed in this commit: a name without a version (null) was version 0.0.0.0, which no assembly matched
-		// exactly. It's now a reference to any version.
+		// A name without a version was version 0.0.0.0, which no assembly matched exactly. It's a reference to
+		// any version: its version is 65535.65535.65535.65535 ("no version"), it's never null.
 		[Fact]
 		public void NameWithoutAVersionMatchesAnyVersionExactly() {
 			var resolver = CreateResolver();
@@ -391,7 +391,7 @@ namespace dnlib.Tests.Resolving {
 			var assembly = new AssemblyDefUser(LibraryName, new Version(1, 2, 3, 4));
 			resolver.AddToCache(assembly);
 			var nameWithoutVersion = new AssemblyNameInfo { Name = LibraryName, Culture = "" };
-			Assert.Null(nameWithoutVersion.Version);
+			Assert.Equal(new Version(65535, 65535, 65535, 65535), nameWithoutVersion.Version);
 
 			Assert.Same(assembly, resolver.Resolve(nameWithoutVersion, sourceModule: null));
 			Assert.Null(resolver.Resolve(new AssemblyNameInfo { Name = "Other", Culture = "" }, sourceModule: null));
