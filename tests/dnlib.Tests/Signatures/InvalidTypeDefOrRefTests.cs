@@ -16,7 +16,7 @@ namespace dnlib.Tests.Signatures {
 	/// type of a generic instance, an implemented interface, the constraint of a generic parameter), the
 	/// <see cref="ITypeDefOrRef"/> is never <c>null</c>. If it can't be read (invalid metadata) or if <c>null</c>
 	/// is passed to a constructor or a property setter, it's the invalid type reference:
-	/// <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/> is <c>true</c>. There's only one, it's not a
+	/// <see cref="Extensions.IsInvalid(ICodedToken?)"/> is <c>true</c>. There's only one, it's not a
 	/// <see cref="TypeDef"/>, <see cref="TypeRef"/> or <see cref="TypeSpec"/>, it can't be changed, it's only
 	/// equal to itself and the writer reports an error when it finds it. A type that's optional (a base type,
 	/// the type of an event, the catch type of an exception handler) is still <c>null</c> if there's none.

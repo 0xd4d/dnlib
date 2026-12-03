@@ -551,7 +551,7 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the the <c>TypeDefOrRef</c>. It's never <c>null</c>, it's the invalid type reference
-		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if the
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if the
 		/// constructor got <c>null</c>.
 		/// </summary>
 		public ITypeDefOrRef TypeDefOrRef => typeDefOrRef;
@@ -594,7 +594,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="typeDefOrRef">A <see cref="TypeRef"/>, <see cref="TypeDef"/> or
 		/// a <see cref="TypeSpec"/>. <c>null</c> is the invalid type reference
-		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).</param>
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>).</param>
 		protected TypeDefOrRefSig(ITypeDefOrRef? typeDefOrRef) => this.typeDefOrRef = InvalidTypeDefOrRef.IfNull(typeDefOrRef);
 	}
 
@@ -838,7 +838,7 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// The invalid type, see <see cref="TypeSig.IsInvalid"/>. There's only one instance and it can't be changed.
 	/// </summary>
-	sealed class InvalidTypeSig : LeafSig {
+	sealed class InvalidTypeSig : LeafSig, IInvalidMetadataObject {
 		/// <summary>
 		/// The only instance
 		/// </summary>
@@ -846,6 +846,8 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.End;
+
+		string IInvalidMetadataObject.InvalidObjectKind => "TypeSig";
 
 		InvalidTypeSig() {
 		}
@@ -1010,7 +1012,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the generic type. It's never <c>null</c>: if it couldn't be read or if it's set to <c>null</c>,
 		/// it's a <see cref="ClassSig"/> whose type is the invalid type reference
-		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>).
 		/// </summary>
 		[AllowNull]
 		public ClassOrValueTypeSig GenericType {
@@ -1358,7 +1360,7 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Returns the modifier type. It's never <c>null</c>, it's the invalid type reference
-		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if the
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if the
 		/// constructor got <c>null</c>.
 		/// </summary>
 		public ITypeDefOrRef Modifier => modifier;

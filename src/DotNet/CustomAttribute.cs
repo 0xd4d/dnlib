@@ -9,29 +9,27 @@ namespace dnlib.DotNet {
 	/// A custom attribute
 	/// </summary>
 	public sealed class CustomAttribute : ICustomAttribute {
-		ICustomAttributeType? ctor;
+		ICustomAttributeType ctor;
 		byte[]? rawData;
 		readonly IList<CAArgument> arguments;
 		readonly IList<CANamedArgument> namedArguments;
 		uint caBlobOffset;
 
 		/// <summary>
-		/// Gets/sets the custom attribute constructor
+		/// Gets/sets the custom attribute constructor. It's never <c>null</c>, it's the invalid method reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>. <see cref="AttributeType"/> is then <c>null</c>.
 		/// </summary>
-		public ICustomAttributeType? Constructor {
+		[AllowNull]
+		public ICustomAttributeType Constructor {
 			get => ctor;
-			set => ctor = value;
+			set => ctor = InvalidMethodDefOrRef.IfNull(value);
 		}
-
-		/// <summary>
-		/// Same as <see cref="Constructor"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ICustomAttributeType ConstructorOrThrow => OrThrowHelper.NotNull(ctor, nameof(Constructor));
 
 		/// <summary>
 		/// Gets the attribute type
 		/// </summary>
-		public ITypeDefOrRef? AttributeType => ctor?.DeclaringType;
+		public ITypeDefOrRef? AttributeType => ctor.DeclaringType;
 
 		/// <summary>
 		/// Gets the full name of the attribute type
@@ -203,7 +201,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments or <c>null</c> if none</param>
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		public CustomAttribute(ICustomAttributeType? ctor, IEnumerable<CAArgument>? arguments, IEnumerable<CANamedArgument>? namedArguments, uint caBlobOffset) {
-			this.ctor = ctor;
+			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
 			this.arguments = arguments is null ? new List<CAArgument>() : new List<CAArgument>(arguments);
 			this.namedArguments = namedArguments is null ? new List<CANamedArgument>() : new List<CANamedArgument>(namedArguments);
 			this.caBlobOffset = caBlobOffset;
@@ -217,7 +215,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments. The list is now owned by this instance.</param>
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		internal CustomAttribute(ICustomAttributeType? ctor, List<CAArgument>? arguments, List<CANamedArgument>? namedArguments, uint caBlobOffset) {
-			this.ctor = ctor;
+			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
 			this.arguments = arguments ?? new List<CAArgument>();
 			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
 			this.caBlobOffset = caBlobOffset;

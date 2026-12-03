@@ -11,9 +11,9 @@ namespace dnlib.DotNet.Pdb {
 		public PdbScope? Scope { get; set; }
 
 		/// <summary>
-		/// Same as <see cref="Scope"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="Scope"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: a method without scopes is valid
 		/// </summary>
-		public PdbScope ScopeOrThrow => OrThrowHelper.NotNull(Scope, nameof(Scope));
+		public PdbScope ScopeOrThrow => OrThrowHelper.NotNullOptional(Scope, nameof(Scope));
 
 		/// <summary>
 		/// Constructor

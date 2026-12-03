@@ -2390,9 +2390,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint AddMDTokenProvider(IMDTokenProvider tp) {
-			if (tp is InvalidTypeDefOrRef) {
-				// A type that couldn't be read (invalid metadata) or null that the user passed in
-				Error("TypeDefOrRef is invalid");
+			if (tp is IInvalidMetadataObject invalidObject) {
+				// An object that couldn't be read (invalid metadata) or null that the user passed in
+				Error("{0} is invalid", invalidObject.InvalidObjectKind);
 				return 0;
 			}
 			if (tp is not null) {
@@ -2594,6 +2594,11 @@ namespace dnlib.DotNet.Writer {
 				Error("MethodDefOrRef is null");
 				return 0;
 			}
+			if (mdr is IInvalidMetadataObject) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("MethodDefOrRef is invalid");
+				return 0;
+			}
 
 			var token = new MDToken(mdr.MDToken.Table, AddMDTokenProvider(mdr));
 			if (!CodedToken.MethodDefOrRef.Encode(token, out uint encodedToken)) {
@@ -2611,6 +2616,11 @@ namespace dnlib.DotNet.Writer {
 		protected uint AddMemberRefParent(IMemberRefParent? parent) {
 			if (parent is null) {
 				Error("MemberRefParent is null");
+				return 0;
+			}
+			if (parent is IInvalidMetadataObject) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("MemberRefParent is invalid");
 				return 0;
 			}
 
@@ -2632,6 +2642,11 @@ namespace dnlib.DotNet.Writer {
 				Error("Implementation is null");
 				return 0;
 			}
+			if (impl is IInvalidMetadataObject) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("Implementation is invalid");
+				return 0;
+			}
 
 			var token = new MDToken(impl.MDToken.Table, AddMDTokenProvider(impl));
 			if (!CodedToken.Implementation.Encode(token, out uint encodedToken)) {
@@ -2649,6 +2664,11 @@ namespace dnlib.DotNet.Writer {
 		protected uint AddCustomAttributeType(ICustomAttributeType? cat) {
 			if (cat is null) {
 				Error("CustomAttributeType is null");
+				return 0;
+			}
+			if (cat is IInvalidMetadataObject) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("CustomAttributeType is invalid");
 				return 0;
 			}
 

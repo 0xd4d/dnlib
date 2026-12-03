@@ -43,19 +43,17 @@ namespace dnlib.DotNet {
 		public int CustomAttributeTypeTag => 3;
 
 		/// <summary>
-		/// From column MemberRef.Class
+		/// From column MemberRef.Class. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>. <see cref="DeclaringType"/> is then <c>null</c>.
 		/// </summary>
-		public IMemberRefParent? Class {
+		[AllowNull]
+		public IMemberRefParent Class {
 			get => @class;
-			set => @class = value;
+			set => @class = value ?? InvalidTypeDefOrRef.Instance;
 		}
-
-		/// <summary>
-		/// Same as <see cref="Class"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public IMemberRefParent ClassOrThrow => OrThrowHelper.NotNull(@class, nameof(Class));
-		/// <summary/>
-		protected IMemberRefParent? @class;
+		/// <summary>Class. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
+		protected IMemberRefParent @class = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// From column MemberRef.Name
@@ -148,6 +146,10 @@ namespace dnlib.DotNet {
 		public ITypeDefOrRef? DeclaringType {
 			get {
 				var owner = @class;
+
+				// No declaring type if the class isn't known
+				if (owner is InvalidTypeDefOrRef)
+					return null;
 
 				if (owner is ITypeDefOrRef tdr)
 					return tdr;
@@ -342,7 +344,7 @@ namespace dnlib.DotNet {
 		public string? GetDeclaringTypeFullName() => GetDeclaringTypeFullName(@class);
 
 		string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
-			if (parent is null)
+			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).FullName;
@@ -362,7 +364,7 @@ namespace dnlib.DotNet {
 		internal string? GetDeclaringTypeName() => GetDeclaringTypeName(@class);
 
 		string? GetDeclaringTypeName(IMemberRefParent? parent) {
-			if (parent is null)
+			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).Name;
@@ -523,7 +525,7 @@ namespace dnlib.DotNet {
 		public MemberRefUser(ModuleDef? module, UTF8String? name, FieldSig? sig, IMemberRefParent? @class) {
 			this.module = module;
 			this.name = UTF8String.EmptyIfNull(name);
-			this.@class = @class;
+			this.@class = @class ?? InvalidTypeDefOrRef.Instance;
 			signature = sig;
 		}
 
@@ -547,7 +549,7 @@ namespace dnlib.DotNet {
 		public MemberRefUser(ModuleDef? module, UTF8String? name, MethodSig? sig, IMemberRefParent? @class) {
 			this.module = module;
 			this.name = UTF8String.EmptyIfNull(name);
-			this.@class = @class;
+			this.@class = @class ?? InvalidTypeDefOrRef.Instance;
 			signature = sig;
 		}
 	}
@@ -609,7 +611,7 @@ namespace dnlib.DotNet {
 			bool b = readerModule.TablesStream.TryReadMemberRefRow(origRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
-			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext);
+			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext) ?? InvalidTypeDefOrRef.Instance;
 			// null if it can't be read or if it's not a method or field signature: it's then an invalid method signature
 			signature = GetValidSignature(readerModule.ReadSignature(row.Signature, GetSignatureGenericParamContext(gpContext, @class)));
 		}

@@ -54,7 +54,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 		[Fact]
 		public void AttributeWithoutAConstructor() =>
-			AssertIsAWriterError(new CustomAttribute(null), "ctor is null");
+			AssertIsAWriterError(new CustomAttribute(null), "is invalid");
 
 		[Fact]
 		public void TooFewArguments() =>

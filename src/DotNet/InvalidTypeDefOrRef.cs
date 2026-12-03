@@ -11,9 +11,9 @@ namespace dnlib.DotNet {
 	/// <see cref="TypeRef"/> or a <see cref="TypeSpec"/>, it has no name, no module and no token that can be
 	/// written, it's only equal to itself and the writer reports an error when it finds it. There's only one
 	/// instance, every module uses it and it can't be changed: writes to it are ignored.
-	/// Use <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/> to check for it.
+	/// Use <see cref="Extensions.IsInvalid(ICodedToken?)"/> to check for it.
 	/// </summary>
-	sealed class InvalidTypeDefOrRef : ITypeDefOrRef {
+	sealed class InvalidTypeDefOrRef : ITypeDefOrRef, IInvalidMetadataObject {
 		/// <summary>
 		/// The only instance
 		/// </summary>
@@ -21,7 +21,9 @@ namespace dnlib.DotNet {
 
 		// A table that doesn't exist: code that checks the table of a token finds no table it knows (like
 		// it finds no object if it gets null), and the token can't be encoded as a coded token
-		const Table InvalidTable = (Table)0xFF;
+		internal const Table InvalidTable = (Table)0xFF;
+
+		string IInvalidMetadataObject.InvalidObjectKind => "TypeDefOrRef";
 
 		InvalidTypeDefOrRef() {
 		}
@@ -77,9 +79,10 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public UTF8String Name {
-			get => new UTF8String(TypeName);
+			get => invalidName;
 			set { }
 		}
+		static readonly UTF8String invalidName = new UTF8String(FullNameFactory.NULLVALUE);
 
 		/// <inheritdoc/>
 		public string TypeName => FullNameFactory.Name(this, false, null);
@@ -179,19 +182,32 @@ namespace dnlib.DotNet {
 		public override string ToString() => FullName;
 	}
 
+	/// <summary>
+	/// Implemented by the objects that dnlib uses instead of <c>null</c> where a value must exist, see
+	/// <see cref="Extensions.IsInvalid(ICodedToken?)"/>
+	/// </summary>
+	interface IInvalidMetadataObject {
+		/// <summary>
+		/// What it is, for the writer's error message, eg. <c>TypeDefOrRef</c>
+		/// </summary>
+		string InvalidObjectKind { get; }
+	}
+
 	public static partial class Extensions {
 		/// <summary>
-		/// Returns <c>true</c> if it's the invalid type reference. dnlib uses it instead of <c>null</c> where a
-		/// type must exist (eg. the type of a <see cref="ClassSig"/>, an implemented interface, a custom
-		/// modifier): when a type token couldn't be read (invalid metadata), and when <c>null</c> is passed to a
-		/// constructor or property setter that needs a type. It's not a <see cref="TypeDef"/>, a
-		/// <see cref="TypeRef"/> or a <see cref="TypeSpec"/>, it has no name and no module, it's only equal to
-		/// itself, it can't be changed and it can't be written to a file: the writer reports an error.
-		/// <c>null</c> is not the invalid type reference: a type that's optional (eg. a base type) is still
-		/// <c>null</c> if there's none.
+		/// Returns <c>true</c> if it's an invalid object. dnlib uses one instead of <c>null</c> where a value
+		/// must exist (eg. the type of a <see cref="ClassSig"/>, an implemented interface, a custom modifier,
+		/// the class of a <see cref="MemberRef"/>): when its token couldn't be read (invalid metadata), and when
+		/// <c>null</c> is passed to a constructor or property setter that needs a value. An invalid object is
+		/// none of the classes that the value can be (eg. the invalid type reference isn't a
+		/// <see cref="TypeDef"/>, a <see cref="TypeRef"/> or a <see cref="TypeSpec"/>), it has no name and no
+		/// module, it's only equal to itself, it can't be changed and it can't be written to a file: the writer
+		/// reports an error. <c>null</c> is not an invalid object: a value that's optional (eg. a base type)
+		/// is still <c>null</c> if there's none. It also returns <c>true</c> for the invalid type, like
+		/// <see cref="TypeSig.IsInvalid"/>.
 		/// </summary>
-		/// <param name="type">The type or <c>null</c></param>
-		/// <returns><c>true</c> if it's the invalid type reference, <c>false</c> if it's <c>null</c> or any other type</returns>
-		public static bool IsInvalid([NotNullWhen(true)] this ITypeDefOrRef? type) => type is InvalidTypeDefOrRef;
+		/// <param name="token">The object or <c>null</c></param>
+		/// <returns><c>true</c> if it's an invalid object, <c>false</c> if it's <c>null</c> or any other object</returns>
+		public static bool IsInvalid([NotNullWhen(true)] this ICodedToken? token) => token is IInvalidMetadataObject;
 	}
 }

@@ -28,9 +28,9 @@ namespace dnlib.DotNet.Emit {
 		public Instruction? FilterStart;
 
 		/// <summary>
-		/// Same as <see cref="FilterStart"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>. Only use it if <see cref="IsFilter"/> is <see langword="true" />
+		/// Same as <see cref="FilterStart"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: only a filter handler has a filter
 		/// </summary>
-		public Instruction FilterStartOrThrow => OrThrowHelper.NotNull(FilterStart, nameof(FilterStart));
+		public Instruction FilterStartOrThrow => OrThrowHelper.NotNullOptional(FilterStart, nameof(FilterStart));
 
 		/// <summary>
 		/// First instruction of try handler block
@@ -54,9 +54,9 @@ namespace dnlib.DotNet.Emit {
 		public ITypeDefOrRef? CatchType;
 
 		/// <summary>
-		/// Same as <see cref="CatchType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>. Only use it if <see cref="IsCatch"/> is <see langword="true" />
+		/// Same as <see cref="CatchType"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: only a catch handler has a catch type
 		/// </summary>
-		public ITypeDefOrRef CatchTypeOrThrow => OrThrowHelper.NotNull(CatchType, nameof(CatchType));
+		public ITypeDefOrRef CatchTypeOrThrow => OrThrowHelper.NotNullOptional(CatchType, nameof(CatchType));
 
 		/// <summary>
 		/// Type of exception handler clause

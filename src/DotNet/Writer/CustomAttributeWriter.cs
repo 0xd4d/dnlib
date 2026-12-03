@@ -103,8 +103,9 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 
-			if (ca.Constructor is null) {
-				helper.Error("Custom attribute ctor is null");
+			if (ca.Constructor.IsInvalid()) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("Custom attribute ctor is invalid");
 				return;
 			}
 

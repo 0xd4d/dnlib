@@ -200,9 +200,12 @@ namespace dnlib.DotNet {
 		protected UTF8String typeNamespace = UTF8String.Empty;
 
 		/// <summary>
-		/// From column ExportedType.Implementation
+		/// From column ExportedType.Implementation. It's never <c>null</c>, it's the invalid implementation
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to
+		/// <c>null</c>.
 		/// </summary>
-		public IImplementation? Implementation {
+		[AllowNull]
+		public IImplementation Implementation {
 			get {
 				if (!implementation_isInitialized)
 					InitializeImplementation();
@@ -212,7 +215,7 @@ namespace dnlib.DotNet {
 #if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 #endif
-					implementation = value;
+					implementation = InvalidImplementation.IfNull(value);
 					implementation_isInitialized = true;
 #if THREAD_SAFE
 				}
@@ -220,13 +223,8 @@ namespace dnlib.DotNet {
 #endif
 			}
 		}
-
-		/// <summary>
-		/// Same as <see cref="Implementation"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public IImplementation ImplementationOrThrow => OrThrowHelper.NotNull(Implementation, nameof(Implementation));
-		/// <summary/>
-		protected IImplementation? implementation;
+		/// <summary>Implementation. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
+		protected IImplementation implementation = InvalidImplementation.Instance;
 		/// <summary/>
 		protected volatile bool implementation_isInitialized;
 
@@ -236,7 +234,7 @@ namespace dnlib.DotNet {
 #endif
 				if (implementation_isInitialized)
 					return;
-				implementation = GetImplementation_NoLock();
+				implementation = InvalidImplementation.IfNull(GetImplementation_NoLock());
 				implementation_isInitialized = true;
 #if THREAD_SAFE
 			}
@@ -669,7 +667,7 @@ namespace dnlib.DotNet {
 			this.typeName = UTF8String.EmptyIfNull(typeName);
 			this.typeNamespace = UTF8String.EmptyIfNull(typeNamespace);
 			attributes = (int)flags;
-			this.implementation = implementation;
+			this.implementation = InvalidImplementation.IfNull(implementation);
 			implementation_isInitialized = true;
 		}
 	}

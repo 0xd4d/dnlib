@@ -220,7 +220,8 @@ namespace dnlib.Tests.Model {
 			Assert.Same(newSig, method.MethodSig);
 			IMethod noMethod = new MethodSpecUser();
 			noMethod.MethodSig = newSig;
-			Assert.Null(noMethod.MethodSig);
+			// Without a method it has the invalid method reference, whose signature is an invalid signature that can't be set
+			Assert.True(noMethod.MethodSig!.IsInvalid);
 		}
 
 		// The module that a ModuleRef names: the module itself if it has its name (in any case), else another

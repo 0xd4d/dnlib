@@ -182,7 +182,7 @@ public class InMain {
 				try {
 					var types = TypeNames.Select(a => assembly.Find(a, isReflectionName: true)).Where(a => a is not null).Select(a => Describe(a!));
 					var exportedTypes = module.ExportedTypes.Select(a => {
-						string implementation = a.Implementation is FileDef file ? "file " + file.Name.String.Replace(GetPath("app"), "{dir}") : a.Implementation is null ? "null" : a.Implementation.GetType().Name;
+						string implementation = a.Implementation is FileDef file ? "file " + file.Name.String.Replace(GetPath("app"), "{dir}") : a.Implementation.IsInvalid() ? "null" : a.Implementation.GetType().Name;
 						return $"{a.ReflectionFullName} in {implementation} = {(a.Resolve() is TypeDef resolved ? Describe(resolved) : "null")}";
 					});
 					var resources = module.Resources.Select(a => a.Name + ": " + (

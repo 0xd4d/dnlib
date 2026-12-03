@@ -208,7 +208,7 @@ namespace dnlib.Tests.Writer {
 		// Fixed in this commit: null in the list of exception handlers threw a NullReferenceException.
 		[Theory]
 		[InlineData("exception handler", "Exception handler is null")]
-		[InlineData("method override", "MethodDefOrRef is null")]
+		[InlineData("method override", "MethodDefOrRef is invalid")]
 		[InlineData("custom attribute argument", "Custom attribute arguments count != method sig arguments count")]
 		[InlineData("instruction", null)]
 		[InlineData("security declaration", null)]

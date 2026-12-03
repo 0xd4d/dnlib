@@ -25,7 +25,6 @@ namespace dnlib.Tests.CustomAttributes {
 			var attribute = new CustomAttribute(constructor);
 
 			Assert.Same(constructor, attribute.Constructor);
-			Assert.Same(constructor, attribute.ConstructorOrThrow);
 			Assert.Same(constructor.Class, attribute.AttributeType);
 			Assert.Equal("Ns.SomeAttribute", attribute.TypeFullName);
 			Assert.Equal("Ns.SomeAttribute", attribute.ToString());
@@ -38,10 +37,10 @@ namespace dnlib.Tests.CustomAttributes {
 		public void AttributeWithoutAConstructorHasNoType() {
 			var attribute = new CustomAttribute(null);
 
-			Assert.Null(attribute.Constructor);
+			// Without a constructor it has the invalid method reference, and still no type
+			Assert.True(attribute.Constructor.IsInvalid());
 			Assert.Null(attribute.AttributeType);
 			Assert.Equal("", attribute.TypeFullName);
-			Assert.Throws<InvalidMetadataException>(() => attribute.ConstructorOrThrow);
 		}
 
 		// The constructor can also be a MethodDef: the name is the name of its class

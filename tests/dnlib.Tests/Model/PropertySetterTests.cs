@@ -181,6 +181,10 @@ namespace dnlib.Tests.Model {
 			int properties = 0;
 			foreach (var o in objects) {
 				foreach (var property in GetSettableProperties(o.GetType())) {
+					// An invalid object (eg. the invalid type reference) is shared by all modules: writes are ignored
+					// and it creates what can be changed (eg. its custom attributes) every time
+					if (o is ICodedToken codedToken && codedToken.IsInvalid())
+						continue;
 					var value = property.GetValue(o);
 					property.SetValue(o, value);
 					var after = property.GetValue(o);

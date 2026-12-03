@@ -207,10 +207,9 @@ namespace dnlib.DotNet {
 		public ModuleDef? ManifestModule => Modules.Count == 0 ? null : Modules[0];
 
 		/// <summary>
-		/// Same as <see cref="ManifestModule"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>,
-		/// which it is if <see cref="Modules"/> is empty
+		/// Same as <see cref="ManifestModule"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: an assembly has no manifest module until a module is added to <see cref="Modules"/>
 		/// </summary>
-		public ModuleDef ManifestModuleOrThrow => OrThrowHelper.NotNull(ManifestModule, nameof(ManifestModule));
+		public ModuleDef ManifestModuleOrThrow => OrThrowHelper.NotNullOptional(ManifestModule, nameof(ManifestModule));
 
 		/// <summary>
 		/// Modify <see cref="attributes"/> property: <see cref="attributes"/> =

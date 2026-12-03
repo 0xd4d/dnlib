@@ -120,9 +120,9 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Same as <see cref="ResolutionScope"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="ResolutionScope"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: a type reference without a scope is valid, the type is then found in the exported types
 		/// </summary>
-		public IResolutionScope ResolutionScopeOrThrow => OrThrowHelper.NotNull(ResolutionScope, nameof(ResolutionScope));
+		public IResolutionScope ResolutionScopeOrThrow => OrThrowHelper.NotNullOptional(ResolutionScope, nameof(ResolutionScope));
 		/// <summary/>
 		protected IResolutionScope? resolutionScope;
 		/// <summary/>

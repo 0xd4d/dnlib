@@ -51,7 +51,7 @@ public class Handlers {
 			Assert.Equal("System.InvalidOperationException", handler.CatchType!.FullName);
 			Assert.Same(handler.CatchType, handler.CatchTypeOrThrow);
 			Assert.Null(handler.FilterStart);
-			Assert.ThrowsAny<InvalidMetadataException>(() => handler.FilterStartOrThrow);
+			Assert.Throws<NullValueException>(() => handler.FilterStartOrThrow);
 		}
 
 		// The filter is code between the protected block and the handler: it ends with "endfilter"
@@ -61,7 +61,7 @@ public class Handlers {
 
 			AssertKind(handler, ExceptionHandlerType.Filter);
 			Assert.Null(handler.CatchType);
-			Assert.ThrowsAny<InvalidMetadataException>(() => handler.CatchTypeOrThrow);
+			Assert.Throws<NullValueException>(() => handler.CatchTypeOrThrow);
 			Assert.NotNull(handler.FilterStart);
 			Assert.Same(handler.FilterStart, handler.FilterStartOrThrow);
 			Assert.True(handler.FilterStart.Offset < handler.HandlerStart!.Offset);

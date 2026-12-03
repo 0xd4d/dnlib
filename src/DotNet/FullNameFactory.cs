@@ -28,7 +28,7 @@ namespace dnlib.DotNet {
 		const uint MaxArrayRank = 100;
 		const uint MaxMethodGenParamCount = 200;
 		const string RECURSION_ERROR_RESULT_STRING = "<<<INFRECURSION>>>";
-		const string NULLVALUE = "<<<NULL>>>";
+		internal const string NULLVALUE = "<<<NULL>>>";
 		readonly StringBuilder sb;
 		readonly bool isReflection;
 		readonly IFullNameFactoryHelper? helper;

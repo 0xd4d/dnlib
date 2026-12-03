@@ -1189,6 +1189,9 @@ namespace dnlib.DotNet {
 		public IMethod? ImportOrNull(IMethod? method) {
 			if (method is null)
 				return null;
+			// The invalid method reference is the same object in every module
+			if (method is InvalidMethodDefOrRef)
+				return method;
 			if (!recursionCounter.Increment())
 				return null;
 
@@ -1282,8 +1285,9 @@ namespace dnlib.DotNet {
 				return null;
 
 			// An ImportMapper can return any IMethod, eg. a MethodSpec, which can't be the generic method of a MethodSpec
+			// A MethodSpec without a valid method can't be imported
 			MethodSpec? result = null;
-			if (ImportOrNull(method.Method) is IMethodDefOrRef genericMethod) {
+			if (ImportOrNull(method.Method) is IMethodDefOrRef genericMethod && !genericMethod.IsInvalid()) {
 				result = module.UpdateRowId(new MethodSpecUser(genericMethod));
 				result.GenericInstMethodSig = ImportOrNull(method.GenericInstMethodSig);
 			}
@@ -1311,7 +1315,8 @@ namespace dnlib.DotNet {
 			MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
 			result.Signature = ImportOrNull(memberRef.Signature);
 			result.Class = ImportOrNull(memberRef.Class);
-			if (result.Class is null)   // Will be null if memberRef.Class is null or a MethodDef
+			// A reference without a valid class can't be imported (a MethodDef of another module is imported as null)
+			if (result.Class.IsInvalid())
 				result = null;
 
 			recursionCounter.Decrement();

@@ -566,8 +566,9 @@ namespace dnlib.Tests.Importing {
 
 			var field = Assert.IsAssignableFrom<MemberRef>(importer.Import(looseField));
 			Assert.Equal("Loose", field.Name);
-			Assert.Null(field.Class);
-			Assert.Null(Assert.IsAssignableFrom<MemberRef>(importer.Import(looseMethod)).Class);
+			// No class: it's the invalid type reference
+			Assert.True(field.Class.IsInvalid());
+			Assert.True(Assert.IsAssignableFrom<MemberRef>(importer.Import(looseMethod)).Class.IsInvalid());
 			var global = Assert.IsAssignableFrom<MemberRef>(importer.Import(globalMethod));
 			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(global.Class).Name);
 		}

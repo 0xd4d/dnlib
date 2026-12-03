@@ -864,12 +864,15 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public interface IField : ICodedToken, ITokenOperand, IFullName, IMemberRef {
 		/// <summary>
-		/// Gets/sets the field signature
+		/// Gets/sets the field signature. It's <c>null</c> if this is a <see cref="MemberRef"/> that is a method
+		/// reference (a <see cref="MemberRef"/> is a field or a method). The signature of a <see cref="FieldDef"/>
+		/// is never <c>null</c>.
 		/// </summary>
 		FieldSig? FieldSig { get; set; }
 
 		/// <summary>
-		/// Same as <see cref="FieldSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="FieldSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie. if
+		/// this is a <see cref="MemberRef"/> that is a method reference
 		/// </summary>
 		FieldSig FieldSigOrThrow { get; }
 	}
@@ -879,12 +882,15 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public interface IMethod : ICodedToken, ITokenOperand, IFullName, IGenericParameterProvider, IMemberRef {
 		/// <summary>
-		/// Method signature
+		/// Method signature. It's <c>null</c> if this is a <see cref="MemberRef"/> that is a field reference
+		/// (a <see cref="MemberRef"/> is a field or a method), or a <see cref="MethodSpec"/> of one. The
+		/// signature of a <see cref="MethodDef"/> is never <c>null</c>.
 		/// </summary>
 		MethodSig? MethodSig { get; set; }
 
 		/// <summary>
-		/// Same as <see cref="MethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="MethodSig"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>, ie. if
+		/// this is a <see cref="MemberRef"/> that is a field reference, or a <see cref="MethodSpec"/> of one
 		/// </summary>
 		MethodSig MethodSigOrThrow { get; }
 	}
@@ -1113,7 +1119,7 @@ namespace dnlib.DotNet {
 		/// <param name="sig">The sig</param>
 		/// <returns>A <see cref="ITypeDefOrRef"/> or <c>null</c> if <paramref name="sig"/> is <c>null</c>. The
 		/// invalid type (see <see cref="TypeSig.IsInvalid"/>) is the invalid type reference
-		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).</returns>
+		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>).</returns>
 		[return: NotNullIfNotNull(nameof(sig))]
 		public static ITypeDefOrRef? ToTypeDefOrRef(this TypeSig? sig) {
 			if (sig is null)

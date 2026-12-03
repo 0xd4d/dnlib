@@ -561,9 +561,8 @@ namespace dnlib.DotNet
         public CustomAttribute(dnlib.DotNet.ICustomAttributeType? ctor, System.Collections.Generic.IEnumerable<dnlib.DotNet.CAArgument>? arguments, System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument>? namedArguments, uint caBlobOffset) { }
         public dnlib.DotNet.ITypeDefOrRef? AttributeType { get; }
         public uint BlobOffset { get; }
-        public dnlib.DotNet.ICustomAttributeType? Constructor { get; set; }
+        public dnlib.DotNet.ICustomAttributeType Constructor { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.CAArgument> ConstructorArguments { get; }
-        public dnlib.DotNet.ICustomAttributeType ConstructorOrThrow { get; }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.CANamedArgument> Fields { get; }
         public bool HasConstructorArguments { get; }
         public bool HasNamedArguments { get; }
@@ -863,7 +862,7 @@ namespace dnlib.DotNet
         protected int attributes;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
-        protected dnlib.DotNet.IImplementation? implementation;
+        protected dnlib.DotNet.IImplementation implementation;
         protected volatile bool implementation_isInitialized;
         protected dnlib.DotNet.ModuleDef? module;
         protected uint rid;
@@ -885,8 +884,7 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasSecurity { get; set; }
-        public dnlib.DotNet.IImplementation? Implementation { get; set; }
-        public dnlib.DotNet.IImplementation ImplementationOrThrow { get; }
+        public dnlib.DotNet.IImplementation Implementation { get; set; }
         public int ImplementationTag { get; }
         public bool IsAbstract { get; set; }
         public bool IsAnsiClass { get; }
@@ -1015,7 +1013,7 @@ namespace dnlib.DotNet
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1, object? arg2, object? arg3) { }
         public static void Info(this dnlib.DotNet.ILogger logger, object? sender, string message, object? arg1, object? arg2, object? arg3, object? arg4) { }
         public static bool IsCorLib(this dnlib.DotNet.IAssembly? asm) { }
-        public static bool IsInvalid([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.ITypeDefOrRef? type) { }
+        public static bool IsInvalid([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] this dnlib.DotNet.ICodedToken? token) { }
         public static bool IsPrimitive(this dnlib.DotNet.ElementType etype) { }
         public static bool IsValueType(this dnlib.DotNet.ElementType etype) { }
         public static dnlib.DotNet.TypeSig? RemoveModifiers(this dnlib.DotNet.TypeSig? a) { }
@@ -2282,7 +2280,7 @@ namespace dnlib.DotNet
     }
     public abstract class MemberRef : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.ICustomAttributeType, dnlib.DotNet.IField, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMemberRef, dnlib.DotNet.IMethod, dnlib.DotNet.IMethodDefOrRef, dnlib.DotNet.IOwnerModule, dnlib.DotNet.ITokenOperand
     {
-        protected dnlib.DotNet.IMemberRefParent? @class;
+        protected dnlib.DotNet.IMemberRefParent @class;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.ModuleDef? module;
@@ -2291,8 +2289,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CallingConventionSig? signature;
         protected MemberRef() { }
         public dnlib.DotNet.CallingConvention CallingConvention { get; }
-        public dnlib.DotNet.IMemberRefParent? Class { get; set; }
-        public dnlib.DotNet.IMemberRefParent ClassOrThrow { get; }
+        public dnlib.DotNet.IMemberRefParent Class { get; set; }
         public int CustomAttributeTypeTag { get; }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
         public System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo> CustomDebugInfos { get; }
@@ -2622,11 +2619,9 @@ namespace dnlib.DotNet
     }
     public struct MethodOverride
     {
-        public dnlib.DotNet.IMethodDefOrRef? MethodBody;
-        public dnlib.DotNet.IMethodDefOrRef? MethodDeclaration;
         public MethodOverride(dnlib.DotNet.IMethodDefOrRef? methodBody, dnlib.DotNet.IMethodDefOrRef? methodDeclaration) { }
-        public dnlib.DotNet.IMethodDefOrRef MethodBodyOrThrow { get; }
-        public dnlib.DotNet.IMethodDefOrRef MethodDeclarationOrThrow { get; }
+        public dnlib.DotNet.IMethodDefOrRef MethodBody { get; set; }
+        public dnlib.DotNet.IMethodDefOrRef MethodDeclaration { get; set; }
     }
     [System.Flags]
     public enum MethodSemanticsAttributes : ushort
@@ -2680,7 +2675,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.GenericInstMethodSig? instantiation;
-        protected dnlib.DotNet.IMethodDefOrRef? method;
+        protected dnlib.DotNet.IMethodDefOrRef method;
         protected uint rid;
         protected MethodSpec() { }
         public dnlib.DotNet.CustomAttributeCollection CustomAttributes { get; }
@@ -2696,8 +2691,7 @@ namespace dnlib.DotNet
         [System.Obsolete("Use GenericInstMethodSig instead")]
         public dnlib.DotNet.GenericInstMethodSig Instantiation { get; set; }
         public dnlib.DotNet.MDToken MDToken { get; }
-        public dnlib.DotNet.IMethodDefOrRef? Method { get; set; }
-        public dnlib.DotNet.IMethodDefOrRef MethodOrThrow { get; }
+        public dnlib.DotNet.IMethodDefOrRef Method { get; set; }
         public dnlib.DotNet.ModuleDef? Module { get; }
         public dnlib.DotNet.ModuleDef ModuleOrThrow { get; }
         public dnlib.DotNet.UTF8String Name { get; set; }
