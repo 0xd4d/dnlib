@@ -109,7 +109,7 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			var methodSig = GetMethodSig(ca.Constructor);
-			if (methodSig is null) {
+			if (methodSig is null || methodSig.IsInvalid) {
 				helper.Error("Custom attribute ctor's method signature is invalid");
 				return;
 			}

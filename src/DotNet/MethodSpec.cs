@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -46,14 +47,17 @@ namespace dnlib.DotNet {
 		protected IMethodDefOrRef? method;
 
 		/// <summary>
-		/// From column MethodSpec.Instantiation
+		/// From column MethodSpec.Instantiation. Obsolete, use <see cref="GenericInstMethodSig"/>.
 		/// </summary>
-		public CallingConventionSig? Instantiation {
-			get => instantiation;
-			set => instantiation = value;
+		[Obsolete("Use " + nameof(GenericInstMethodSig) + " instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[AllowNull]
+		public GenericInstMethodSig Instantiation {
+			get => GenericInstMethodSig;
+			set => GenericInstMethodSig = value;
 		}
-		/// <summary/>
-		protected CallingConventionSig? instantiation;
+		/// <summary>The signature or <c>null</c> if there's no valid signature: the property then creates an invalid signature</summary>
+		protected GenericInstMethodSig? instantiation;
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -133,20 +137,23 @@ namespace dnlib.DotNet {
 		public ITypeDefOrRef DeclaringTypeOrThrow => OrThrowHelper.NotNullOptional(DeclaringType, nameof(DeclaringType));
 
 		/// <summary>
-		/// Gets/sets the generic instance method sig
+		/// Gets/sets the generic instance method sig (column MethodSpec.Instantiation). It's never <c>null</c>: it's an invalid signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read, if it isn't a generic method instantiation
+		/// or if it was set to <c>null</c>.
 		/// </summary>
-		public GenericInstMethodSig? GenericInstMethodSig {
-			get => instantiation as GenericInstMethodSig;
+		[AllowNull]
+		public GenericInstMethodSig GenericInstMethodSig {
+			get => instantiation ?? InitializeInvalidGenericInstMethodSig();
 			set => instantiation = value;
 		}
 
-		/// <summary>
-		/// Same as <see cref="GenericInstMethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public GenericInstMethodSig GenericInstMethodSigOrThrow => OrThrowHelper.NotNull(instantiation as GenericInstMethodSig, nameof(GenericInstMethodSig));
+		GenericInstMethodSig InitializeInvalidGenericInstMethodSig() {
+			Interlocked.CompareExchange(ref instantiation, GenericInstMethodSig.CreateInvalid(), null);
+			return instantiation!;
+		}
 
 		/// <inheritdoc/>
-		int IGenericParameterProvider.NumberOfGenericParameters => GenericInstMethodSig?.GenericArguments.Count ?? 0;
+		int IGenericParameterProvider.NumberOfGenericParameters => GenericInstMethodSig.GenericArguments.Count;
 
 		/// <inheritdoc/>
 		public ModuleDef? Module => method?.Module;
@@ -161,7 +168,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public string FullName {
 			get {
-				var methodGenArgs = GenericInstMethodSig?.GenericArguments;
+				var methodGenArgs = GenericInstMethodSig.GenericArguments;
 				var m = method;
 				if (m is MethodDef methodDef)
 					return FullNameFactory.MethodFullName(methodDef.DeclaringType?.FullName, methodDef.Name, methodDef.MethodSig, null, methodGenArgs, null, null);
@@ -283,7 +290,8 @@ namespace dnlib.DotNet {
 			bool b = readerModule.TablesStream.TryReadMethodSpecRow(origRid, out var row);
 			Debug2.Assert(b);
 			method = readerModule.ResolveMethodDefOrRef(row.Method, gpContext);
-			instantiation = readerModule.ReadSignature(row.Instantiation, gpContext);
+			// null if it can't be read or if it's not a generic method instantiation: it's then an invalid signature
+			instantiation = readerModule.ReadSignature(row.Instantiation, gpContext) as GenericInstMethodSig;
 		}
 	}
 }

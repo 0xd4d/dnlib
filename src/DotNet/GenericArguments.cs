@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 				paramsAfterSentinel is null ? null : Create(paramsAfterSentinel));
 			newSig.OriginalToken = sig.OriginalToken;
 			newSig.ExtraData = sig.ExtraData;
-			return newSig;
+			return CallingConventionSig.CopyInvalid(newSig, sig);
 		}
 
 		PropertySig Create(PropertySig sig) {
@@ -200,13 +200,13 @@ namespace dnlib.DotNet {
 			var newSig = new PropertySig(sig.CallingConvention, sig.GenParamCount, Create(sig.RetType), Create(sig.Params),
 				paramsAfterSentinel is null ? null : Create(paramsAfterSentinel));
 			newSig.ExtraData = sig.ExtraData;
-			return newSig;
+			return CallingConventionSig.CopyInvalid(newSig, sig);
 		}
 
 		FieldSig Create(FieldSig sig) {
 			var newSig = new FieldSig(sig.GetCallingConvention(), Create(sig.Type));
 			newSig.ExtraData = sig.ExtraData;
-			return newSig;
+			return CallingConventionSig.CopyInvalid(newSig, sig);
 		}
 
 		IList<TypeSig> Create(IList<TypeSig> sigs) {
@@ -236,7 +236,7 @@ namespace dnlib.DotNet {
 				result = new GenericInstSig(genericType, Create(gis.GenericArguments));
 				break;
 			case FnPtrSig fnPtr:
-				result = new FnPtrSig(Create(fnPtr.Signature));
+				result = new FnPtrSig(Create(fnPtr.MethodSig));
 				break;
 			case PtrSig ptr:
 				result = new PtrSig(Create(ptr.Next));

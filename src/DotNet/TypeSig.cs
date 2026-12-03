@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using dnlib.DotNet.MD;
@@ -964,31 +965,36 @@ namespace dnlib.DotNet {
 	/// Represents a <see cref="dnlib.DotNet.ElementType.FnPtr"/>
 	/// </summary>
 	public sealed class FnPtrSig : LeafSig {
-		readonly CallingConventionSig? signature;
+		readonly MethodSig signature;
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.FnPtr;
 
 		/// <summary>
-		/// Gets the signature
+		/// Gets the signature. Obsolete, use <see cref="MethodSig"/>.
 		/// </summary>
-		public CallingConventionSig? Signature => signature;
+		[Obsolete("Use " + nameof(MethodSig) + " instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public MethodSig Signature => signature;
 
 		/// <summary>
-		/// Gets the <see cref="MethodSig"/>
+		/// Gets the <see cref="MethodSig"/>. It's never <c>null</c>: it's an invalid signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read or if the constructor got
+		/// <c>null</c>.
 		/// </summary>
-		public MethodSig? MethodSig => signature as MethodSig;
-
-		/// <summary>
-		/// Same as <see cref="MethodSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public MethodSig MethodSigOrThrow => OrThrowHelper.NotNull(signature as MethodSig, nameof(MethodSig));
+		public MethodSig MethodSig => signature;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		/// <param name="signature">The method signature</param>
-		public FnPtrSig(CallingConventionSig? signature) => this.signature = signature;
+		/// <param name="signature">The method signature. If it's <c>null</c>, an invalid method signature is used
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>).</param>
+		/// <exception cref="ArgumentException"><paramref name="signature"/> isn't a <see cref="dnlib.DotNet.MethodSig"/></exception>
+		public FnPtrSig(CallingConventionSig? signature) {
+			if (signature is not null && signature is not dnlib.DotNet.MethodSig)
+				throw new ArgumentException("The signature of a function pointer must be a MethodSig", nameof(signature));
+			this.signature = (MethodSig?)signature ?? MethodSig.CreateInvalid();
+		}
 	}
 
 	/// <summary>

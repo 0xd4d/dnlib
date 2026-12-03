@@ -306,7 +306,8 @@ namespace dnlib.DotNet {
 		static bool CompareDelegates(ref SigComparer comparer, TypeDef td1, TypeDef td2) {
 			var sig1 = td1.FindMethod(InvokeString)?.MethodSig;
 			var sig2 = td2.FindMethod(InvokeString)?.MethodSig;
-			if (sig1 is null || sig2 is null)
+			// Not equivalent without a valid signature
+			if (sig1 is null || sig2 is null || sig1.IsInvalid || sig2.IsInvalid)
 				return false;
 			return comparer.EqualsForTypeEquivalence(sig1, sig2);
 		}
@@ -333,7 +334,8 @@ namespace dnlib.DotNet {
 					return false;
 				var fieldSig1 = fd1.FieldSig;
 				var fieldSig2 = fd2.FieldSig;
-				if (fieldSig1 is null || fieldSig2 is null)
+				// Not equivalent without a valid signature
+				if (fieldSig1.IsInvalid || fieldSig2.IsInvalid)
 					return false;
 				if (!comparer.EqualsForTypeEquivalence(fieldSig1, fieldSig2))
 					return false;

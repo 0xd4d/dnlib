@@ -34,19 +34,19 @@ namespace dnlib.TestUtils.Dumping {
 			case TypeSpec typeSpec:
 				return "typespec(" + FormatTypeSig(typeSpec.TypeSig, depth) + ")";
 			case FieldDef field:
-				return "fielddef:" + FormatTypeDefName(field.DeclaringType) + "::" + DumpText.Quote(field.Name) + " " + Format(field.Signature, depth);
+				return "fielddef:" + FormatTypeDefName(field.DeclaringType) + "::" + DumpText.Quote(field.Name) + " " + Format(field.FieldSig, depth);
 			case MethodDef method:
-				return "methoddef:" + FormatTypeDefName(method.DeclaringType) + "::" + DumpText.Quote(method.Name) + " " + Format(method.Signature, depth);
+				return "methoddef:" + FormatTypeDefName(method.DeclaringType) + "::" + DumpText.Quote(method.Name) + " " + Format(method.MethodSig, depth);
 			case MemberRef memberRef:
 				return "memberref:" + Format(memberRef.Class, depth) + "::" + DumpText.Quote(memberRef.Name) + " " + Format(memberRef.Signature, depth);
 			case MethodSpec methodSpec:
-				return "methodspec:" + Format(methodSpec.Method, depth) + " " + Format(methodSpec.Instantiation, depth);
+				return "methodspec:" + Format(methodSpec.Method, depth) + " " + Format(methodSpec.GenericInstMethodSig, depth);
 			case StandAloneSig standAloneSig:
 				return "standalonesig:" + Format(standAloneSig.Signature, depth);
 			case EventDef @event:
 				return "eventdef:" + FormatTypeDefName(@event.DeclaringType) + "::" + DumpText.Quote(@event.Name) + " " + Format(@event.EventType, depth);
 			case PropertyDef property:
-				return "propertydef:" + FormatTypeDefName(property.DeclaringType) + "::" + DumpText.Quote(property.Name) + " " + Format(property.Type, depth);
+				return "propertydef:" + FormatTypeDefName(property.DeclaringType) + "::" + DumpText.Quote(property.Name) + " " + Format(property.PropertySig, depth);
 			case AssemblyRef assemblyRef:
 				return FormatAssemblyRef(assemblyRef);
 			case AssemblyDef assembly:
@@ -140,7 +140,7 @@ namespace dnlib.TestUtils.Dumping {
 			case SentinelSig:
 				return "sentinel";
 			case FnPtrSig fnPtrSig:
-				return "fnptr " + Format(fnPtrSig.Signature, depth);
+				return "fnptr " + Format(fnPtrSig.MethodSig, depth);
 			case GenericInstSig genericInstSig:
 				return FormatTypeSig(genericInstSig.GenericType, depth) + "<" + FormatTypeSigs(genericInstSig.GenericArguments, depth) + ">";
 			case PtrSig:

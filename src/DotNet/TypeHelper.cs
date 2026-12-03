@@ -28,7 +28,7 @@ namespace dnlib.DotNet {
 				return tdr.ContainsGenericParameter;
 
 			if (cl is MethodDef md)
-				return TypeHelper.ContainsGenericParameter(md.Signature);
+				return TypeHelper.ContainsGenericParameter(md.MethodSig);
 
 			return false;
 		}
@@ -224,7 +224,7 @@ namespace dnlib.DotNet {
 				break;
 
 			case ElementType.FnPtr:
-				res = ContainsGenericParameterInternal(((FnPtrSig)type).Signature);
+				res = ContainsGenericParameterInternal(((FnPtrSig)type).MethodSig);
 				break;
 
 			case ElementType.GenericInst:

@@ -180,7 +180,7 @@ namespace dnlib.DotNet {
 
 			case ElementType.FnPtr:
 				var fpsig = (FnPtrSig)ts;
-				Add(fpsig.Signature);
+				Add(fpsig.MethodSig);
 				break;
 
 			case ElementType.CModReqd:
@@ -352,7 +352,7 @@ namespace dnlib.DotNet {
 			Add(obj.CustomAttributes);
 			Add(obj.Attributes);
 			Add(obj.Name);
-			Add(obj.Signature);
+			Add(obj.FieldSig);
 			Add(obj.FieldOffset);
 			Add(obj.MarshalType);
 			Add(obj.RVA);
@@ -369,7 +369,7 @@ namespace dnlib.DotNet {
 			Add(obj.ImplAttributes);
 			Add(obj.Attributes);
 			Add(obj.Name);
-			Add(obj.Signature);
+			Add(obj.MethodSig);
 			Add(obj.ParamDefs);
 			Add(obj.GenericParameters);
 			Add(obj.DeclSecurities);
@@ -459,7 +459,7 @@ namespace dnlib.DotNet {
 				return;
 			Add(obj.Attributes);
 			Add(obj.Name);
-			Add(obj.Type);
+			Add(obj.PropertySig);
 			Add(obj.Constant);
 			Add(obj.CustomAttributes);
 			Add(obj.GetMethods);
@@ -595,7 +595,7 @@ namespace dnlib.DotNet {
 			if (obj is null)
 				return;
 			Add(obj.Method);
-			Add(obj.Instantiation);
+			Add(obj.GenericInstMethodSig);
 			Add(obj.CustomAttributes);
 		}
 

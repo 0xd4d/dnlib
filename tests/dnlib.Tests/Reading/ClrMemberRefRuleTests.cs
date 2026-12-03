@@ -87,13 +87,13 @@ public class C {
 			if (memberRef is null)
 				return "null";
 			string owner = memberRef.Class is null ? "null" : memberRef.Class is MethodDef method ? "method " + method.Name : memberRef.Class.GetType().Name.Replace("MD", "") + " " + memberRef.Class.Name;
-			return $"{owner}::{memberRef.Name}{(memberRef.Signature is null ? " no signature" : memberRef.IsFieldRef ? " field" : "(" + memberRef.MethodSig!.Params.Count + ")")}";
+			return $"{owner}::{memberRef.Name}{(memberRef.Signature.IsInvalid ? " no signature" : memberRef.IsFieldRef ? " field" : "(" + memberRef.MethodSig!.Params.Count + ")")}";
 		}
 		static string Describe(MethodSpec? methodSpec) {
 			if (methodSpec is null)
 				return "null";
 			string method = methodSpec.Method is null ? "null" : methodSpec.Method is MemberRef memberRef ? Describe(memberRef) : methodSpec.Method.DeclaringType?.Name + "::" + methodSpec.Method.Name;
-			string arguments = methodSpec.Instantiation is GenericInstMethodSig sig ? string.Join(",", sig.GenericArguments.Select(a => a?.FullName ?? "null")) : "no instantiation";
+			string arguments = methodSpec.GenericInstMethodSig is { IsInvalid: false } sig ? string.Join(",", sig.GenericArguments.Select(a => a?.FullName ?? "null")) : "no instantiation";
 			return $"{method}<{arguments}>";
 		}
 

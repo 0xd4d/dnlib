@@ -193,7 +193,7 @@ namespace dnlib.DotNet.Writer {
 
 			case ElementType.FnPtr:
 				writer.WriteByte((byte)typeSig.ElementType);
-				Write(((FnPtrSig)typeSig).Signature);
+				Write(((FnPtrSig)typeSig).MethodSig);
 				break;
 
 			case ElementType.CModReqd:
@@ -242,6 +242,11 @@ namespace dnlib.DotNet.Writer {
 				helper.Error("sig is null");
 				return;
 			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("sig is invalid");
+				return;
+			}
 			// Don't increment recursionCounter here. This method only dispatches to the
 			// typed Write() overloads which increment it. Counting here too would count each
 			// sig twice and the writer would fail on sigs the reader (one count per sig) can read.
@@ -268,6 +273,11 @@ namespace dnlib.DotNet.Writer {
 		void Write(MethodBaseSig? sig) {
 			if (sig is null) {
 				helper.Error("sig is null");
+				return;
+			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("sig is invalid");
 				return;
 			}
 			if (!recursionCounter.Increment()) {
@@ -302,6 +312,11 @@ namespace dnlib.DotNet.Writer {
 				helper.Error("sig is null");
 				return;
 			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("sig is invalid");
+				return;
+			}
 			if (!recursionCounter.Increment()) {
 				helper.Error("Infinite recursion");
 				return;
@@ -316,6 +331,11 @@ namespace dnlib.DotNet.Writer {
 		void Write(LocalSig? sig) {
 			if (sig is null) {
 				helper.Error("sig is null");
+				return;
+			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("sig is invalid");
 				return;
 			}
 			if (!recursionCounter.Increment()) {
@@ -338,6 +358,11 @@ namespace dnlib.DotNet.Writer {
 		void Write(GenericInstMethodSig? sig) {
 			if (sig is null) {
 				helper.Error("sig is null");
+				return;
+			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("sig is invalid");
 				return;
 			}
 			if (!recursionCounter.Increment()) {

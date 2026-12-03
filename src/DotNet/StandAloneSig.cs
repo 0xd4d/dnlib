@@ -31,13 +31,37 @@ namespace dnlib.DotNet {
 		public int HasCustomAttributeTag => 11;
 
 		/// <summary>
-		/// From column StandAloneSig.Signature
+		/// From column StandAloneSig.Signature. It's a <see cref="dnlib.DotNet.LocalSig"/>, a
+		/// <see cref="dnlib.DotNet.MethodSig"/> or a <see cref="dnlib.DotNet.FieldSig"/> and it's never <c>null</c>:
+		/// it's an invalid locals signature (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be
+		/// read, if the metadata has another kind of signature or if it was set to <c>null</c>. Most of these
+		/// signatures are the locals of a method, so one without a valid signature is a locals signature
+		/// without locals.
 		/// </summary>
-		public CallingConventionSig? Signature {
-			get => signature;
-			set => signature = value;
+		/// <exception cref="ArgumentException">It's set to a signature that isn't a locals, a method or a field signature</exception>
+		[AllowNull]
+		public CallingConventionSig Signature {
+			get => signature ?? InitializeInvalidSignature();
+			set {
+				if (value is not null && GetValidSignature(value) is null)
+					throw new ArgumentException("The signature of a StandAloneSig must be a LocalSig, a MethodSig or a FieldSig", nameof(value));
+				signature = value;
+			}
 		}
-		/// <summary/>
+
+		CallingConventionSig InitializeInvalidSignature() {
+			Interlocked.CompareExchange(ref signature, dnlib.DotNet.LocalSig.CreateInvalid(), null);
+			return signature!;
+		}
+
+		/// <summary>
+		/// Returns <paramref name="sig"/> if it's a locals, a method or a field signature, else <c>null</c>
+		/// </summary>
+		/// <param name="sig">A signature or <c>null</c></param>
+		internal static CallingConventionSig? GetValidSignature(CallingConventionSig? sig) =>
+			sig is dnlib.DotNet.LocalSig || sig is dnlib.DotNet.MethodSig || sig is dnlib.DotNet.FieldSig ? sig : null;
+
+		/// <summary>The signature (a locals, a method or a field signature) or <c>null</c> if there's no valid signature: the property then creates an invalid locals signature</summary>
 		protected CallingConventionSig? signature;
 
 		/// <summary>
@@ -87,16 +111,24 @@ namespace dnlib.DotNet {
 		/// Gets/sets the method sig
 		/// </summary>
 		public MethodSig? MethodSig {
-			get => signature as MethodSig;
-			set => signature = value;
+			get => Signature as MethodSig;
+			set {
+				// Setting it to null only removes the signature if it's this kind of signature
+				if (value is not null || signature is MethodSig)
+					signature = value;
+			}
 		}
 
 		/// <summary>
 		/// Gets/sets the locals sig
 		/// </summary>
 		public LocalSig? LocalSig {
-			get => signature as LocalSig;
-			set => signature = value;
+			get => Signature as LocalSig;
+			set {
+				// Setting it to null only removes the signature if it's this kind of signature
+				if (value is not null || signature is LocalSig)
+					signature = value;
+			}
 		}
 
 		/// <inheritdoc/>
@@ -179,7 +211,8 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadStandAloneSigRow(origRid, out var row);
 			Debug2.Assert(b);
-			signature = readerModule.ReadSignature(row.Signature, gpContext);
+			// null if it can't be read or if it's another kind of signature: it's then an invalid locals signature
+			signature = GetValidSignature(readerModule.ReadSignature(row.Signature, gpContext));
 		}
 
 		/// <summary>

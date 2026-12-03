@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -107,14 +108,17 @@ namespace dnlib.DotNet {
 		protected UTF8String name = UTF8String.Empty;
 
 		/// <summary>
-		/// From column Field.Signature
+		/// From column Field.Signature. Obsolete, use <see cref="FieldSig"/>.
 		/// </summary>
-		public CallingConventionSig? Signature {
-			get => signature;
-			set => signature = value;
+		[Obsolete("Use " + nameof(FieldSig) + " instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[AllowNull]
+		public FieldSig Signature {
+			get => FieldSig;
+			set => FieldSig = value;
 		}
-		/// <summary/>
-		protected CallingConventionSig? signature;
+		/// <summary>The signature or <c>null</c> if there's no valid signature: the property then creates an invalid signature</summary>
+		protected FieldSig? signature;
 
 		/// <summary>
 		/// Gets/sets the field layout offset
@@ -430,17 +434,24 @@ namespace dnlib.DotNet {
 		protected TypeDef? declaringType2;
 
 		/// <summary>
-		/// Gets/sets the <see cref="FieldSig"/>
+		/// Gets/sets the <see cref="FieldSig"/> (column Field.Signature). It's never <c>null</c>: it's an invalid signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read, if it isn't a field signature
+		/// or if it was set to <c>null</c>.
 		/// </summary>
-		public FieldSig? FieldSig {
-			get => signature as FieldSig;
+		[AllowNull]
+		public FieldSig FieldSig {
+			get => signature ?? InitializeInvalidFieldSig();
 			set => signature = value;
 		}
 
-		/// <summary>
-		/// Same as <see cref="FieldSig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public FieldSig FieldSigOrThrow => OrThrowHelper.NotNull(signature as FieldSig, nameof(FieldSig));
+		FieldSig InitializeInvalidFieldSig() {
+			Interlocked.CompareExchange(ref signature, FieldSig.CreateInvalid(), null);
+			return signature!;
+		}
+
+#pragma warning disable RS0030 // Implements the OrThrow interface member
+		FieldSig IField.FieldSigOrThrow => FieldSig;
+#pragma warning restore RS0030
 
 		/// <inheritdoc/>
 		public ModuleDef? Module => declaringType2?.Module;
@@ -493,22 +504,14 @@ namespace dnlib.DotNet {
 		public bool HasMarshalType => MarshalType is not null;
 
 		/// <summary>
-		/// Gets/sets the field type
+		/// Gets/sets the field type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
+		/// if it couldn't be read or if it was set to <c>null</c>.
 		/// </summary>
-		public TypeSig? FieldType {
-			get => FieldSig.GetFieldType();
-			set {
-				var sig = FieldSig;
-				if (sig is not null)
-					sig.Type = value;
-			}
+		[AllowNull]
+		public TypeSig FieldType {
+			get => FieldSig.Type;
+			set => FieldSig.Type = value;
 		}
-
-		/// <summary>
-		/// Same as <see cref="FieldType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>,
-		/// which it is if <see cref="FieldSig"/> or its type is <c>null</c>
-		/// </summary>
-		public TypeSig FieldTypeOrThrow => OrThrowHelper.NotNull(FieldSig.GetFieldType(), nameof(FieldType));
 
 		/// <summary>
 		/// Modify <see cref="attributes"/> field: <see cref="attributes"/> =
@@ -897,7 +900,8 @@ namespace dnlib.DotNet {
 			attributes = row.Flags;
 			origAttributes = (FieldAttributes)attributes;
 			declaringType2 = readerModule.GetOwnerType(this);
-			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2));
+			// null if it can't be read or if it's not a field signature: it's then an invalid signature
+			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2)) as FieldSig;
 		}
 
 		internal FieldDefMD InitializeAll() {
@@ -906,7 +910,7 @@ namespace dnlib.DotNet {
 			// depend on the declaring type's fields) can read other lists (recursive lock).
 			MemberMDInitializer.Initialize(Attributes);
 			MemberMDInitializer.Initialize(Name);
-			MemberMDInitializer.Initialize(Signature);
+			MemberMDInitializer.Initialize(FieldSig);
 			MemberMDInitializer.Initialize(FieldOffset);
 			MemberMDInitializer.Initialize(MarshalType);
 			MemberMDInitializer.Initialize(RVA);
@@ -930,7 +934,7 @@ namespace dnlib.DotNet {
 		}
 
 		byte[]? ReadInitialValue_NoLock(RVA rva) {
-			if (!GetFieldSize(declaringType2, signature as FieldSig, out uint size))
+			if (!GetFieldSize(declaringType2, signature, out uint size))
 				return null;
 			if (size >= int.MaxValue)
 				return null;

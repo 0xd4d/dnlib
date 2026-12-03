@@ -26,6 +26,50 @@ namespace dnlib.DotNet {
 		protected CallingConvention callingConvention;
 
 		byte[]? extraData;
+		// true if dnlib created it because there was no valid signature, see IsInvalid
+		bool createdAsInvalid;
+
+		/// <summary>
+		/// <c>true</c> if this is an invalid signature. dnlib creates one instead of using <c>null</c> when a
+		/// signature couldn't be read (invalid metadata) or isn't the kind of signature that's needed (eg. the
+		/// signature of a method is a field signature), and when a signature that must exist is set to
+		/// <c>null</c>. It's a signature without types: the return type or field type is the invalid type
+		/// (see <see cref="TypeSig.IsInvalid"/>) and it has no parameters, locals or generic arguments. It's
+		/// only equal to another invalid signature and it can't be written to a file: the writer reports an
+		/// error. It's no longer invalid once its type has been set, or a local or generic argument has
+		/// been added. A signature that could be read is never invalid, also if some of its types are the
+		/// invalid type.
+		/// </summary>
+		public bool IsInvalid {
+			get {
+				if (!createdAsInvalid)
+					return false;
+				switch (this) {
+				case FieldSig fieldSig: return fieldSig.Type.IsInvalid;
+				case MethodBaseSig methodBaseSig: return methodBaseSig.RetType.IsInvalid;
+				case LocalSig localSig: return localSig.Locals.Count == 0;
+				case GenericInstMethodSig genericInstMethodSig: return genericInstMethodSig.GenericArguments.Count == 0;
+				default: return false;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Marks a new signature as invalid, see <see cref="IsInvalid"/>
+		/// </summary>
+		internal static T MarkInvalid<T>(T sig) where T : CallingConventionSig {
+			sig.createdAsInvalid = true;
+			return sig;
+		}
+
+		/// <summary>
+		/// Called when <paramref name="copy"/> was created from <paramref name="original"/>: a copy of an invalid
+		/// signature is an invalid signature
+		/// </summary>
+		internal static T CopyInvalid<T>(T copy, CallingConventionSig original) where T : CallingConventionSig {
+			copy.createdAsInvalid = original.createdAsInvalid;
+			return copy;
+		}
 
 		/// <summary>
 		/// Gets/sets the extra data found after the signature
@@ -203,6 +247,11 @@ namespace dnlib.DotNet {
 		public FieldSig() => callingConvention = CallingConvention.Field;
 
 		/// <summary>
+		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
+		/// </summary>
+		internal static FieldSig CreateInvalid() => MarkInvalid(new FieldSig());
+
+		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="type">Field type</param>
@@ -224,7 +273,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public FieldSig Clone() => new FieldSig(callingConvention, type);
+		public FieldSig Clone() => CopyInvalid(new FieldSig(callingConvention, type), this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.FullName(type, false, null, null, null, null);
@@ -465,6 +514,11 @@ namespace dnlib.DotNet {
 		public MethodSig() => parameters = new List<TypeSig>();
 
 		/// <summary>
+		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
+		/// </summary>
+		internal static MethodSig CreateInvalid() => MarkInvalid(new MethodSig());
+
+		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="callingConvention">Calling convention</param>
@@ -589,7 +643,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public MethodSig Clone() => new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel);
+		public MethodSig Clone() => CopyInvalid(new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel), this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);
@@ -680,6 +734,11 @@ namespace dnlib.DotNet {
 			callingConvention = CallingConvention.Property;
 			parameters = new List<TypeSig>();
 		}
+
+		/// <summary>
+		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
+		/// </summary>
+		internal static PropertySig CreateInvalid() => MarkInvalid(new PropertySig());
 
 		/// <summary>
 		/// Constructor
@@ -780,7 +839,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public PropertySig Clone() => new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel);
+		public PropertySig Clone() => CopyInvalid(new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel), this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);
@@ -804,6 +863,11 @@ namespace dnlib.DotNet {
 			callingConvention = CallingConvention.LocalSig;
 			locals = new List<TypeSig>();
 		}
+
+		/// <summary>
+		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
+		/// </summary>
+		internal static LocalSig CreateInvalid() => MarkInvalid(new LocalSig());
 
 		/// <summary>
 		/// Constructor
@@ -876,7 +940,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public LocalSig Clone() => new LocalSig(locals);
+		public LocalSig Clone() => CopyInvalid(new LocalSig(locals), this);
 	}
 
 	/// <summary>
@@ -897,6 +961,11 @@ namespace dnlib.DotNet {
 			callingConvention = CallingConvention.GenericInst;
 			genericArgs = new List<TypeSig>();
 		}
+
+		/// <summary>
+		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
+		/// </summary>
+		internal static GenericInstMethodSig CreateInvalid() => MarkInvalid(new GenericInstMethodSig());
 
 		/// <summary>
 		/// Constructor
@@ -959,7 +1028,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public GenericInstMethodSig Clone() => new GenericInstMethodSig(genericArgs);
+		public GenericInstMethodSig Clone() => CopyInvalid(new GenericInstMethodSig(genericArgs), this);
 	}
 
 	public static partial class Extensions {

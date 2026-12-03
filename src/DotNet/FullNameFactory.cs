@@ -2344,7 +2344,8 @@ namespace dnlib.DotNet {
 		}
 
 		void CreateMethodFullName(string? declaringType, string? name, MethodBaseSig? methodSig, MethodDef? gppMethod) {
-			if (methodSig is null) {
+			// An invalid signature has no name, like null
+			if (methodSig is null || methodSig.IsInvalid) {
 				AppendNullValue();
 				return;
 			}

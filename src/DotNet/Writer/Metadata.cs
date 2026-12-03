@@ -1654,7 +1654,7 @@ namespace dnlib.DotNet.Writer {
 					}
 					using var __ = errorContext.SetSource(field);
 					uint rid = GetRid(field);
-					var row = new RawFieldRow((ushort)field.Attributes, stringsHeap.Add(field.Name), GetSignature(field.Signature));
+					var row = new RawFieldRow((ushort)field.Attributes, stringsHeap.Add(field.Name), GetSignature(field.FieldSig));
 					tablesHeap.FieldTable[rid] = row;
 					AddFieldLayout(field);
 					AddFieldMarshal(new MDToken(Table.Field, rid), field);
@@ -1676,7 +1676,7 @@ namespace dnlib.DotNet.Writer {
 						ExportedMethods.Add(method);
 					uint rid = GetRid(method);
 					var row = tablesHeap.MethodTable[rid];
-					row = new RawMethodRow(row.RVA, (ushort)method.ImplAttributes, (ushort)method.Attributes, stringsHeap.Add(method.Name), GetSignature(method.Signature), row.ParamList);
+					row = new RawMethodRow(row.RVA, (ushort)method.ImplAttributes, (ushort)method.Attributes, stringsHeap.Add(method.Name), GetSignature(method.MethodSig), row.ParamList);
 					tablesHeap.MethodTable[rid] = row;
 					AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
 					AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
@@ -1723,7 +1723,7 @@ namespace dnlib.DotNet.Writer {
 					}
 					using var __ = errorContext.SetSource(prop);
 					uint rid = GetRid(prop);
-					var row = new RawPropertyRow((ushort)prop.Attributes, stringsHeap.Add(prop.Name), GetSignature(prop.Type));
+					var row = new RawPropertyRow((ushort)prop.Attributes, stringsHeap.Add(prop.Name), GetSignature(prop.PropertySig));
 					tablesHeap.PropertyTable[rid] = row;
 					AddConstant(new MDToken(Table.Property, rid), prop);
 					AddMethodSemantics(prop);
@@ -3382,6 +3382,11 @@ namespace dnlib.DotNet.Writer {
 		protected uint GetSignature(CallingConventionSig? sig) {
 			if (sig is null) {
 				Error("CallingConventionSig is null");
+				return 0;
+			}
+			if (sig.IsInvalid) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("CallingConventionSig is invalid");
 				return 0;
 			}
 

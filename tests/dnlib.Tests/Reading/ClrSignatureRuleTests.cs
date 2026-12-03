@@ -88,7 +88,7 @@ public static class Marker {
 		static string ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var field = module.ResolveField(fieldRid)!;
-				if (field.FieldSig is null)
+				if (field.FieldSig.IsInvalid)
 					return "no signature";
 				var type = field.FieldSig.Type;
 				// The reflection name of a function pointer doesn't show its signature
@@ -227,7 +227,7 @@ public static class Marker {
 		static string ReadMethodWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var sig = module.ResolveMethod(methodRid)!.MethodSig;
-				if (sig is null)
+				if (sig.IsInvalid)
 					return "no signature";
 				// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
 				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig || type is VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);

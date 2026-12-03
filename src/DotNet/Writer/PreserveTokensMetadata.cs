@@ -1329,7 +1329,7 @@ namespace dnlib.DotNet.Writer {
 				return rid;
 
 			bool isOld = forceIsOld || (PreserveMethodSpecRids && IsOriginalMethodSpec(ms));
-			var row = new RawMethodSpecRow(AddMethodDefOrRef(ms.Method), GetSignature(ms.Instantiation));
+			var row = new RawMethodSpecRow(AddMethodDefOrRef(ms.Method), GetSignature(ms.GenericInstMethodSig));
 			if (isOld && !forceIsOld) {
 				// See AddTypeSpec()
 				var oldRow = tablesHeap.MethodSpecTable[ms.Rid];

@@ -170,7 +170,8 @@ namespace dnlib.DotNet {
 
 		void UpdateParameterTypes_NoLock() {
 			var sig = method.MethodSig;
-			if (sig is null) {
+			// A method without a valid signature has no parameters
+			if (sig.IsInvalid) {
 				methodSigIndexBase = -1;
 				parameters.Clear();
 				return;
@@ -186,11 +187,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool UpdateThisParameter_NoLock(MethodSig methodSig) {
-			int newIndex;
-			if (methodSig is null)
-				newIndex = -1;
-			else
-				newIndex = methodSig.ImplicitThis ? 1 : 0;
+			int newIndex = methodSig.ImplicitThis ? 1 : 0;
 			if (methodSigIndexBase == newIndex)
 				return false;
 			methodSigIndexBase = newIndex;
@@ -252,9 +249,10 @@ namespace dnlib.DotNet {
 
 		internal void TypeUpdated(Parameter param) {
 			var sig = method.MethodSig;
-			if (sig is null)
-				return;
 			int index = param.MethodSigIndex;
+			// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
+			if (sig.IsInvalid && index != Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
+				return;
 			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
 				sig.RetType = param.Type;
 			else if (index >= 0)

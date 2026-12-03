@@ -44,7 +44,7 @@ namespace dnlib.Tests.Writer {
 				var field = created.AddField("Field", Types.Int32);
 				field.InitialValue = new byte[] { 1, 2, 3, 4 };
 				field.Attributes |= FieldAttributes.HasFieldRVA;
-				field.Signature = null;
+				field.FieldSig = null;
 				break;
 			}
 			case "exported types that are nested in each other": {
@@ -67,7 +67,7 @@ namespace dnlib.Tests.Writer {
 				created.AddMethod("Method").MethodBody = new UnknownMethodBody();
 				break;
 			case "method without a signature":
-				created.AddMethod("Method", OpCodes.Ret.ToInstruction()).Signature = null;
+				created.AddMethod("Method", OpCodes.Ret.ToInstruction()).MethodSig = null;
 				break;
 			case "method with 65536 locals": {
 				var body = created.AddMethod("Method", OpCodes.Ret.ToInstruction()).Body!;
@@ -145,13 +145,13 @@ namespace dnlib.Tests.Writer {
 		[InlineData("constant whose value is not of its type", "Constant value's type is the wrong type")]
 		[InlineData("constant of a type that can't be a constant", "Invalid constant type")]
 		[InlineData("initial value with another size than the field", "initial value size != size of field type")]
-		[InlineData("initial value of a field without a signature", "CallingConventionSig is null")]
+		[InlineData("initial value of a field without a signature", "CallingConventionSig is invalid")]
 		[InlineData("exported types that are nested in each other", "infinite Implementation loop")]
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]
 		[InlineData("instruction with a token of a row that isn't a type or a member", "Invalid IMDTokenProvider")]
 		[InlineData("constant without a value", "Constant is null")]
 		[InlineData("method body of an unknown kind", "Unsupported method body")]
-		[InlineData("method without a signature", "CallingConventionSig is null")]
+		[InlineData("method without a signature", "CallingConventionSig is invalid")]
 		[InlineData("method with 65536 locals", "Too many locals")]
 		[InlineData("marshal type with an unknown native type", "Invalid MarshalType.NativeType")]
 		[InlineData("custom marshaler without its values", "a custom marshaler must be a CustomMarshalType")]

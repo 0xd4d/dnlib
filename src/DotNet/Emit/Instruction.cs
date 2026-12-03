@@ -401,7 +401,9 @@ namespace dnlib.DotNet.Emit {
 				sig = method.MethodSig;
 			else
 				sig = op as MethodSig;  // calli instruction
-			if (sig is null)
+
+			// Nothing is known about the stack without a valid signature
+			if (sig is null || sig.IsInvalid)
 				return;
 			bool implicitThis = sig.ImplicitThis;
 			if (!IsSystemVoid(sig.RetType) || (code == Code.Newobj && sig.HasThis))

@@ -154,7 +154,7 @@ namespace dnlib.Tests.Signatures {
 			// static void(int)
 			var type = Assert.IsType<FnPtrSig>(ReadType(FnPtr, DefaultCall, 1, Void, I4));
 
-			var signature = Assert.IsType<MethodSig>(type.Signature);
+			var signature = Assert.IsType<MethodSig>(type.MethodSig);
 			Assert.Equal("System.Void", signature.RetType?.FullName);
 			Assert.Equal("System.Int32", Assert.Single(signature.Params)?.FullName);
 		}

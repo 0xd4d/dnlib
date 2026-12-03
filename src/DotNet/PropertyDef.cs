@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -63,14 +64,17 @@ namespace dnlib.DotNet {
 		protected UTF8String name = UTF8String.Empty;
 
 		/// <summary>
-		/// From column Property.Type
+		/// From column Property.Type. Obsolete, use <see cref="PropertySig"/>.
 		/// </summary>
-		public CallingConventionSig? Type {
-			get => type;
-			set => type = value;
+		[Obsolete("Use " + nameof(PropertySig) + " instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[AllowNull]
+		public PropertySig Type {
+			get => PropertySig;
+			set => PropertySig = value;
 		}
-		/// <summary/>
-		protected CallingConventionSig? type;
+		/// <summary>The signature or <c>null</c> if there's no valid signature: the property then creates an invalid signature</summary>
+		protected PropertySig? type;
 
 		/// <inheritdoc/>
 		public Constant? Constant {
@@ -316,17 +320,20 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets/sets the property sig
+		/// Gets/sets the property sig (column Property.Type). It's never <c>null</c>: it's an invalid signature
+		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read, if it isn't a property signature
+		/// or if it was set to <c>null</c>.
 		/// </summary>
-		public PropertySig? PropertySig {
-			get => type as PropertySig;
+		[AllowNull]
+		public PropertySig PropertySig {
+			get => type ?? InitializeInvalidPropertySig();
 			set => type = value;
 		}
 
-		/// <summary>
-		/// Same as <see cref="PropertySig"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public PropertySig PropertySigOrThrow => OrThrowHelper.NotNull(type as PropertySig, nameof(PropertySig));
+		PropertySig InitializeInvalidPropertySig() {
+			Interlocked.CompareExchange(ref type, PropertySig.CreateInvalid(), null);
+			return type!;
+		}
 
 		/// <summary>
 		/// Gets/sets the declaring type (owner type)
@@ -379,7 +386,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the full name of the property
 		/// </summary>
-		public string FullName => FullNameFactory.PropertyFullName(declaringType2?.FullName, name, type, null, null);
+		public string FullName => FullNameFactory.PropertyFullName(declaringType2?.FullName, name, PropertySig, null, null);
 
 		bool IIsTypeOrMethod.IsType => false;
 		bool IIsTypeOrMethod.IsMethod => false;
@@ -528,13 +535,14 @@ namespace dnlib.DotNet {
 			attributes = row.PropFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			declaringType2 = readerModule.GetOwnerType(this);
-			type = SignatureReader.ReadPropertySig(readerModule, row.Type, new GenericParamContext(declaringType2));
+			// null if it can't be read or if it's a field signature: it's then an invalid signature
+			type = SignatureReader.ReadPropertySig(readerModule, row.Type, new GenericParamContext(declaringType2)) as PropertySig;
 		}
 
 		internal PropertyDefMD InitializeAll() {
 			MemberMDInitializer.Initialize(Attributes);
 			MemberMDInitializer.Initialize(Name);
-			MemberMDInitializer.Initialize(Type);
+			MemberMDInitializer.Initialize(PropertySig);
 			MemberMDInitializer.Initialize(Constant);
 			// CustomAttributes isn't initialized: this is called by the owner's list (holding its lock) when there's more
 			// than one owner, and reading a CA can read other lists, eg. an enum's fields (recursive lock).

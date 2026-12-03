@@ -2293,8 +2293,8 @@ exit:;
 				case ElementType.FnPtr:
 					// The CLR compares the fnptr calling convention byte exactly (incl. bit 0x80), unless
 					// modifiers are ignored, see FnPtrCallingConventionEquals()
-					var fpa = ((FnPtrSig)a).Signature;
-					var fpb = ((FnPtrSig)b).Signature;
+					var fpa = ((FnPtrSig)a).MethodSig;
+					var fpb = ((FnPtrSig)b).MethodSig;
 					// The CLR doesn't allow type equivalence inside (and after) function pointers. The state isn't restored afterwards.
 					if (typeEquivalenceStrict)
 						typeEquivalenceForbidden = true;
@@ -2610,6 +2610,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 			bool result;
@@ -2663,7 +2666,8 @@ exit:;
 		/// <param name="a">The sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(CallingConventionSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2725,6 +2729,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2747,7 +2754,8 @@ exit:;
 		/// <param name="a">The method/property sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(MethodBaseSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2816,6 +2824,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2831,7 +2842,8 @@ exit:;
 		/// <param name="a">The field sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(FieldSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2854,6 +2866,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2869,7 +2884,8 @@ exit:;
 		/// <param name="a">The local sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(LocalSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -2892,6 +2908,9 @@ exit:;
 				return true;
 			if (a is null || b is null)
 				return false;
+			// An invalid signature is only equal to another invalid signature, like null
+			if (a.IsInvalid || b.IsInvalid)
+				return a.IsInvalid && b.IsInvalid;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -2907,7 +2926,8 @@ exit:;
 		/// <param name="a">The generic inst method sig</param>
 		/// <returns>The hash code</returns>
 		public int GetHashCode(GenericInstMethodSig? a) {
-			if (a is null)
+			// An invalid signature has the hash code of null
+			if (a is null || a.IsInvalid)
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
@@ -3017,7 +3037,7 @@ exit:;
 			}
 			result = (PrivateScopeMethodIsComparable || !a.IsPrivateScope) &&
 					Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.MethodSig, b.Signature) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.Class));
 
 exit:;
@@ -3051,7 +3071,7 @@ exit:;
 				}
 			}
 			result = Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.MethodSig, b.MethodSig) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 exit:;
@@ -3080,7 +3100,7 @@ exit:;
 				return 0;
 
 			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.Signature);
+					GetHashCode(a.MethodSig);
 			if (HashMethodFieldDeclaringType)
 				hash += GetHashCode_DeclaringType(a.DeclaringType);
 
@@ -3173,7 +3193,7 @@ exit:;
 			if (!recursionCounter.Increment())
 				return false;
 
-			bool result = Equals(a.Method, b.Method) && Equals(a.Instantiation, b.Instantiation);
+			bool result = Equals(a.Method, b.Method) && Equals(a.GenericInstMethodSig, b.GenericInstMethodSig);
 
 			recursionCounter.Decrement();
 			return result;
@@ -3434,7 +3454,7 @@ exit:;
 
 			bool result = (PrivateScopeFieldIsComparable || !a.IsPrivateScope) &&
 					Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.FieldSig, b.Signature) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.Class));
 
 			recursionCounter.Decrement();
@@ -3458,7 +3478,7 @@ exit:;
 				return false;
 
 			bool result = Equals_MethodFieldNames(a.Name, b.Name) &&
-					Equals(a.Signature, b.Signature) &&
+					Equals(a.FieldSig, b.FieldSig) &&
 					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
@@ -3480,7 +3500,7 @@ exit:;
 				return 0;
 
 			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.Signature);
+					GetHashCode(a.FieldSig);
 			if (HashMethodFieldDeclaringType)
 				hash += GetHashCode_DeclaringType(a.DeclaringType);
 
@@ -3505,7 +3525,7 @@ exit:;
 				return false;
 
 			bool result = Equals_PropertyNames(a.Name, b.Name) &&
-					Equals(a.Type, b.Type) &&
+					Equals(a.PropertySig, b.PropertySig) &&
 					(!ComparePropertyDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
@@ -4051,7 +4071,8 @@ exit:;
 		/// <param name="declaringType">Root declaring type</param>
 		/// <param name="modifiedB">Modified type of <paramref name="b"/> or <c>null</c></param>
 		bool Equals(MethodSig? a, Type b, Type? declaringType, Type? modifiedB) {
-			if (a is null)
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a is null || a.IsInvalid)
 				return false;
 			if (modifiedB is not null && !modifiedB.IsFunctionPointer2())
 				modifiedB = null;
@@ -4661,6 +4682,9 @@ exit:;
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
+				return false;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -5230,6 +5254,9 @@ exit:;
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
+				return false;
 			if (!recursionCounter.Increment())
 				return false;
 
@@ -5348,6 +5375,9 @@ exit:;
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
+				return false;
+			// An invalid signature isn't equal to anything that exists, like null
+			if (a.IsInvalid)
 				return false;
 			if (!recursionCounter.Increment())
 				return false;

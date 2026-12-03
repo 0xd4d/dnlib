@@ -7,7 +7,7 @@ using System.Runtime.Serialization;
 namespace dnlib.DotNet {
 #pragma warning disable RS0030 // Docs only
 	/// <summary>
-	/// Thrown by the <c>XyzOrThrow</c> properties (eg. <see cref="FieldDef.FieldSigOrThrow"/>) if the value is
+	/// Thrown by the <c>XyzOrThrow</c> properties (eg. <see cref="EventDef.EventTypeOrThrow"/>) if the value is
 	/// <c>null</c> and it's a value that's always present in valid metadata, ie. the metadata is invalid or the
 	/// instance hasn't been fully initialized. Optional values (eg. <see cref="MethodDef.BodyOrThrow"/>) throw
 	/// a <see cref="NullValueException"/> instead.

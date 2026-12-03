@@ -89,7 +89,7 @@ public class Marker {
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image)) {
 				var sig = module.Find("Marker", isReflectionName: true)!.Properties.Single().PropertySig;
-				dnlib = sig is null ? "no signature" : sig.RetType.IsInvalid ? "no type" : sig.RetType.ReflectionFullName;
+				dnlib = sig.IsInvalid ? "no signature" : sig.RetType.IsInvalid ? "no type" : sig.RetType.ReflectionFullName;
 			}
 			string Runtime() {
 				using (var loaded = new LoadedAssembly(image))

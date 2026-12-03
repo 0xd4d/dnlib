@@ -700,7 +700,8 @@ namespace dnlib.DotNet {
 			case ElementType.ByRef: result = new ByRefSig(ReadType()); break;
 			case ElementType.ValueType: result = new ValueTypeSig(ReadTypeDefOrRef(allowTypeSpec)); break;
 			case ElementType.Class: result = new ClassSig(ReadTypeDefOrRef(allowTypeSpec)); break;
-			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(isFnPtr: true)); break;
+			// It's an invalid signature if it can't be read or if it's not a method signature
+			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(isFnPtr: true) as MethodSig); break;
 			case ElementType.SZArray: result = new SZArraySig(ReadType()); break;
 			case ElementType.CModReqd: result = new CModReqdSig(ReadTypeDefOrRef(true), ReadType()); break;
 			case ElementType.CModOpt: result = new CModOptSig(ReadTypeDefOrRef(true), ReadType()); break;

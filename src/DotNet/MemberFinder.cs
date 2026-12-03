@@ -382,7 +382,7 @@ namespace dnlib.DotNet {
 				return;
 			FieldDefs[fd] = true;
 			Add(fd.CustomAttributes);
-			Add(fd.Signature);
+			Add(fd.FieldSig);
 			Add(fd.DeclaringType);
 			Add(fd.MarshalType);
 		}
@@ -443,7 +443,7 @@ namespace dnlib.DotNet {
 			if (md.DeclaringType is not null && md.DeclaringType.Module != validModule)
 				return;
 			MethodDefs[md] = true;
-			Add(md.Signature);
+			Add(md.MethodSig);
 			Add(md.ParamDefs);
 			Add(md.GenericParameters);
 			Add(md.DeclSecurities);
@@ -585,7 +585,7 @@ namespace dnlib.DotNet {
 				return;
 			MethodSpecs[ms] = true;
 			Push(ms.Method);
-			Add(ms.Instantiation);
+			Add(ms.GenericInstMethodSig);
 			Add(ms.CustomAttributes);
 		}
 
@@ -602,7 +602,7 @@ namespace dnlib.DotNet {
 			if (pd.DeclaringType is not null && pd.DeclaringType.Module != validModule)
 				return;
 			PropertyDefs[pd] = true;
-			Add(pd.Type);
+			Add(pd.PropertySig);
 			Add(pd.CustomAttributes);
 			Add(pd.GetMethods);
 			Add(pd.SetMethods);
@@ -702,7 +702,7 @@ namespace dnlib.DotNet {
 
 				case ElementType.FnPtr:
 					var fps = (FnPtrSig)ts;
-					Add(fps.Signature);
+					Add(fps.MethodSig);
 					break;
 
 				case ElementType.GenericInst:

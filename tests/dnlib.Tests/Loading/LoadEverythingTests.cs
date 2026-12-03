@@ -130,7 +130,7 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal(3, type.Methods.Count);
 			Assert.Equal(2, type.CustomAttributes.Count);
 			Assert.Equal(3, module.Resources.Count);
-			Assert.Null(type.FindMethod("NoSignature")!.Signature);
+			Assert.True(type.FindMethod("NoSignature")!.MethodSig.IsInvalid);
 		}
 	}
 }

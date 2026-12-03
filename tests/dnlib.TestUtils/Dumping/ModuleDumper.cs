@@ -173,7 +173,7 @@ namespace dnlib.TestUtils.Dumping {
 		}
 
 		void WriteField(FieldDef field) {
-			var text = "field " + DumpText.Quote(field.Name) + " " + field.Attributes + " offset=" + Format(field.FieldOffset) + " " + ReferenceFormatter.Format(field.Signature);
+			var text = "field " + DumpText.Quote(field.Name) + " " + field.Attributes + " offset=" + Format(field.FieldOffset) + " " + ReferenceFormatter.Format(field.FieldSig);
 			if (field.HasFieldRVA || field.InitialValue is not null)
 				text += " initialvalue=" + DumpText.Hex(field.InitialValue);
 			writer.Line(text);
@@ -187,7 +187,7 @@ namespace dnlib.TestUtils.Dumping {
 
 		void WriteMethod(MethodDef method) {
 			SetCurrentMethodBody(method.Body);
-			writer.Line("method " + DumpText.Quote(method.Name) + " " + ReferenceFormatter.Format(method.Signature));
+			writer.Line("method " + DumpText.Quote(method.Name) + " " + ReferenceFormatter.Format(method.MethodSig));
 			writer.Indent();
 			writer.Line("flags=" + method.Attributes + " implflags=" + method.ImplAttributes + " semantics=" + method.SemanticsAttributes);
 			foreach (var paramDef in method.ParamDefs) {
@@ -228,7 +228,7 @@ namespace dnlib.TestUtils.Dumping {
 		}
 
 		void WriteProperty(PropertyDef property) {
-			writer.Line("property " + DumpText.Quote(property.Name) + " " + property.Attributes + " " + ReferenceFormatter.Format(property.Type));
+			writer.Line("property " + DumpText.Quote(property.Name) + " " + property.Attributes + " " + ReferenceFormatter.Format(property.PropertySig));
 			writer.Indent();
 			foreach (var method in property.GetMethods)
 				WriteAccessor("get", method);

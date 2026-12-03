@@ -958,7 +958,7 @@ namespace dnlib.DotNet {
 			case ElementType.Class: result = CreateClassOrValueType(((ClassOrValueTypeSig)type).TypeDefOrRef, false); break;
 			case ElementType.Var: result = new GenericVar(((GenericVar)type).Number, gpContext.Type); break;
 			case ElementType.ValueArray: result = new ValueArraySig(ImportOrNull(type.Next), ((ValueArraySig)type).Size); break;
-			case ElementType.FnPtr: result = new FnPtrSig(ImportOrNull(((FnPtrSig)type).Signature)); break;
+			case ElementType.FnPtr: result = new FnPtrSig(ImportOrNull(((FnPtrSig)type).MethodSig)); break;
 			case ElementType.SZArray: result = new SZArraySig(ImportOrNull(type.Next)); break;
 			case ElementType.MVar: result = new GenericMVar(((GenericMVar)type).Number, gpContext.Method); break;
 			case ElementType.CModReqd: result = new CModReqdSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
@@ -1058,7 +1058,7 @@ namespace dnlib.DotNet {
 			if (!recursionCounter.Increment())
 				return null;
 
-			var result = new FieldSig(sig.GetCallingConvention(), ImportOrNull(sig.Type));
+			var result = CallingConventionSig.CopyInvalid(new FieldSig(sig.GetCallingConvention(), ImportOrNull(sig.Type)), sig);
 
 			recursionCounter.Decrement();
 			return result;
@@ -1093,7 +1093,8 @@ namespace dnlib.DotNet {
 					paramsAfterSentinel.Add(InvalidTypeSig.IfNull(ImportOrNull(p)));
 				sig.ParamsAfterSentinel = paramsAfterSentinel;
 			}
-			return sig;
+			// An imported invalid signature is an invalid signature
+			return CallingConventionSig.CopyInvalid(sig, old);
 		}
 
 		/// <summary>
@@ -1124,7 +1125,7 @@ namespace dnlib.DotNet {
 			if (!recursionCounter.Increment())
 				return null;
 
-			var result = new LocalSig(sig.GetCallingConvention(), (uint)sig.Locals.Count);
+			var result = CallingConventionSig.CopyInvalid(new LocalSig(sig.GetCallingConvention(), (uint)sig.Locals.Count), sig);
 			foreach (var l in sig.Locals)
 				result.Locals.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
 
@@ -1143,7 +1144,7 @@ namespace dnlib.DotNet {
 			if (!recursionCounter.Increment())
 				return null;
 
-			var result = new GenericInstMethodSig(sig.GetCallingConvention(), (uint)sig.GenericArguments.Count);
+			var result = CallingConventionSig.CopyInvalid(new GenericInstMethodSig(sig.GetCallingConvention(), (uint)sig.GenericArguments.Count), sig);
 			foreach (var l in sig.GenericArguments)
 				result.GenericArguments.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
 
@@ -1225,7 +1226,7 @@ namespace dnlib.DotNet {
 			}
 
 			MemberRef result = module.UpdateRowId(new MemberRefUser(module, field.Name));
-			result.Signature = ImportOrNull(field.Signature);
+			result.Signature = ImportOrNull(field.FieldSig);
 			result.Class = ImportParent(field.DeclaringType);
 
 			recursionCounter.Decrement();
@@ -1259,7 +1260,7 @@ namespace dnlib.DotNet {
 			}
 
 			MemberRef result = module.UpdateRowId(new MemberRefUser(module, method.Name));
-			result.Signature = ImportOrNull(method.Signature);
+			result.Signature = ImportOrNull(method.MethodSig);
 			result.Class = ImportParent(method.DeclaringType);
 
 			recursionCounter.Decrement();
@@ -1281,7 +1282,7 @@ namespace dnlib.DotNet {
 			MethodSpec? result = null;
 			if (ImportOrNull(method.Method) is IMethodDefOrRef genericMethod) {
 				result = module.UpdateRowId(new MethodSpecUser(genericMethod));
-				result.Instantiation = ImportOrNull(method.Instantiation);
+				result.GenericInstMethodSig = ImportOrNull(method.GenericInstMethodSig);
 			}
 
 			recursionCounter.Decrement();

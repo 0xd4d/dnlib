@@ -964,9 +964,10 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < count; i++) {
 				var field = fields[i];
 				if (!field.IsLiteral && !field.IsStatic) {
+					// A field without a valid signature is ignored. null if the field's type isn't known.
 					var fieldSig = field.FieldSig;
-					if (fieldSig is not null)
-						return fieldSig.Type;
+					if (!fieldSig.IsInvalid)
+						return InvalidTypeSig.ToNull(fieldSig.Type);
 				}
 			}
 			return null;
@@ -1001,6 +1002,10 @@ namespace dnlib.DotNet {
 			// The CLR's MemberRef lookup doesn't skip private scope members (it fails the access
 			// check later if the MemberRef is in another module)
 			options |= SigComparerOptions.PrivateScopeIsComparable;
+
+			// A reference without a valid signature isn't resolved
+			if (memberRef.Signature.IsInvalid)
+				return null;
 
 			var methodSig = memberRef.MethodSig;
 			if (methodSig is not null)
@@ -1493,7 +1498,7 @@ namespace dnlib.DotNet {
 				if (!method.IsInstanceConstructor)
 					continue;
 				var sig = method.MethodSig;
-				if (sig is not null && sig.Params.Count == 0)
+				if (!sig.IsInvalid && sig.Params.Count == 0)
 					return method;
 			}
 			return null;
@@ -1701,7 +1706,7 @@ namespace dnlib.DotNet {
 				var prop = properties[i];
 				if (!SigComparer.Equals_Names(caseInsensitive, prop.Name, name))
 					continue;
-				if (comparer.Equals(GenericTypeArgsSubstitutor.Substitute(prop.Type, typeArgs), propSig))
+				if (comparer.Equals(GenericTypeArgsSubstitutor.Substitute(prop.PropertySig, typeArgs), propSig))
 					return prop;
 			}
 			return null;
