@@ -26,21 +26,26 @@ namespace dnlib.Tests.Signatures {
 		Dictionary<TypeSig, string[]> CreateSignatures() {
 			var int32 = module.CorLibTypes.Int32;
 			return new Dictionary<TypeSig, string[]> {
-				{ int32, new[] { "ToTypeDefOrRefSig" } },
-				{ new ClassSig(classRef), new[] { "ToTypeDefOrRefSig", "ToClassOrValueTypeSig", "ToClassSig" } },
-				{ new ValueTypeSig(structRef), new[] { "ToTypeDefOrRefSig", "ToClassOrValueTypeSig", "ToValueTypeSig" } },
-				{ new GenericVar(0), new[] { "ToGenericSig", "ToGenericVar" } },
-				{ new GenericMVar(1), new[] { "ToGenericSig", "ToGenericMVar" } },
-				{ new GenericInstSig(new ClassSig(classRef), int32), new[] { "ToGenericInstSig" } },
-				{ new PtrSig(int32), new[] { "ToPtrSig" } },
-				{ new ByRefSig(int32), new[] { "ToByRefSig" } },
-				{ new ArraySig(int32, 2), new[] { "ToArraySig" } },
-				{ new SZArraySig(int32), new[] { "ToSZArraySig" } },
+				{ int32, new[] { nameof(dnlib.DotNet.Extensions.ToTypeDefOrRefSig) } },
+				{ new ClassSig(classRef), new[] {
+					nameof(dnlib.DotNet.Extensions.ToTypeDefOrRefSig), nameof(dnlib.DotNet.Extensions.ToClassOrValueTypeSig), nameof(dnlib.DotNet.Extensions.ToClassSig),
+				} },
+				{ new ValueTypeSig(structRef), new[] {
+					nameof(dnlib.DotNet.Extensions.ToTypeDefOrRefSig), nameof(dnlib.DotNet.Extensions.ToClassOrValueTypeSig), nameof(dnlib.DotNet.Extensions.ToValueTypeSig),
+				} },
+				{ new GenericVar(0), new[] { nameof(dnlib.DotNet.Extensions.ToGenericSig), nameof(dnlib.DotNet.Extensions.ToGenericVar) } },
+				{ new GenericMVar(1), new[] { nameof(dnlib.DotNet.Extensions.ToGenericSig), nameof(dnlib.DotNet.Extensions.ToGenericMVar) } },
+				{ new GenericInstSig(new ClassSig(classRef), int32), new[] { nameof(dnlib.DotNet.Extensions.ToGenericInstSig) } },
+				{ new PtrSig(int32), new[] { nameof(dnlib.DotNet.Extensions.ToPtrSig) } },
+				{ new ByRefSig(int32), new[] { nameof(dnlib.DotNet.Extensions.ToByRefSig) } },
+				{ new ArraySig(int32, 2), new[] { nameof(dnlib.DotNet.Extensions.ToArraySig) } },
+				{ new SZArraySig(int32), new[] { nameof(dnlib.DotNet.Extensions.ToSZArraySig) } },
 			};
 		}
 
 		static readonly string[] conversions = typeof(dnlib.DotNet.Extensions).GetMethods()
-			.Where(a => a.Name.StartsWith("To") && a.Name.EndsWith("Sig") || a.Name == "ToGenericVar" || a.Name == "ToGenericMVar")
+			.Where(a => a.Name.StartsWith("To") && a.Name.EndsWith("Sig")
+				|| a.Name == nameof(dnlib.DotNet.Extensions.ToGenericVar) || a.Name == nameof(dnlib.DotNet.Extensions.ToGenericMVar))
 			.Where(a => a.GetParameters().Length == 1 && a.GetParameters()[0].ParameterType == typeof(TypeSig))
 			.Select(a => a.Name).Distinct().OrderBy(a => a, StringComparer.Ordinal).ToArray();
 

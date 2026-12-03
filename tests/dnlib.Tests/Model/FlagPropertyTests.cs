@@ -72,97 +72,110 @@ namespace dnlib.Tests.Model {
 		}
 
 		[Theory]
-		[InlineData(MethodAttributes.PrivateScope, "IsCompilerControlled IsPrivateScope")]
-		[InlineData(MethodAttributes.Private, "IsPrivate")]
-		[InlineData(MethodAttributes.FamANDAssem, "IsFamilyAndAssembly")]
-		[InlineData(MethodAttributes.Assembly, "IsAssembly")]
-		[InlineData(MethodAttributes.Family, "IsFamily")]
-		[InlineData(MethodAttributes.FamORAssem, "IsFamilyOrAssembly")]
-		[InlineData(MethodAttributes.Public, "IsPublic")]
-		public void MethodAccess(MethodAttributes access, string expectedTrueProperties) {
+		[InlineData(MethodAttributes.PrivateScope, nameof(MethodDef.IsCompilerControlled), nameof(MethodDef.IsPrivateScope))]
+		[InlineData(MethodAttributes.Private, nameof(MethodDef.IsPrivate))]
+		[InlineData(MethodAttributes.FamANDAssem, nameof(MethodDef.IsFamilyAndAssembly))]
+		[InlineData(MethodAttributes.Assembly, nameof(MethodDef.IsAssembly))]
+		[InlineData(MethodAttributes.Family, nameof(MethodDef.IsFamily))]
+		[InlineData(MethodAttributes.FamORAssem, nameof(MethodDef.IsFamilyOrAssembly))]
+		[InlineData(MethodAttributes.Public, nameof(MethodDef.IsPublic))]
+		public void MethodAccess(MethodAttributes access, params string[] expectedTrueProperties) {
 			var method = new MethodDefUser("Method", null, MethodAttributes.Static | MethodAttributes.HideBySig) { Access = access };
 
 			Assert.Equal(access, method.Access);
 			Assert.Equal(access | MethodAttributes.Static | MethodAttributes.HideBySig, method.Attributes);
-			AssertOnlyTheseAreTrue(method, expectedTrueProperties, "IsCompilerControlled IsPrivateScope IsPrivate IsFamilyAndAssembly IsAssembly IsFamily IsFamilyOrAssembly IsPublic");
+			AssertOnlyTheseAreTrue(method, expectedTrueProperties,
+				nameof(MethodDef.IsCompilerControlled), nameof(MethodDef.IsPrivateScope), nameof(MethodDef.IsPrivate),
+				nameof(MethodDef.IsFamilyAndAssembly), nameof(MethodDef.IsAssembly), nameof(MethodDef.IsFamily),
+				nameof(MethodDef.IsFamilyOrAssembly), nameof(MethodDef.IsPublic));
 		}
 
 		[Theory]
-		[InlineData(FieldAttributes.PrivateScope, "IsCompilerControlled IsPrivateScope")]
-		[InlineData(FieldAttributes.Private, "IsPrivate")]
-		[InlineData(FieldAttributes.FamANDAssem, "IsFamilyAndAssembly")]
-		[InlineData(FieldAttributes.Assembly, "IsAssembly")]
-		[InlineData(FieldAttributes.Family, "IsFamily")]
-		[InlineData(FieldAttributes.FamORAssem, "IsFamilyOrAssembly")]
-		[InlineData(FieldAttributes.Public, "IsPublic")]
-		public void FieldAccess(FieldAttributes access, string expectedTrueProperties) {
+		[InlineData(FieldAttributes.PrivateScope, nameof(FieldDef.IsCompilerControlled), nameof(FieldDef.IsPrivateScope))]
+		[InlineData(FieldAttributes.Private, nameof(FieldDef.IsPrivate))]
+		[InlineData(FieldAttributes.FamANDAssem, nameof(FieldDef.IsFamilyAndAssembly))]
+		[InlineData(FieldAttributes.Assembly, nameof(FieldDef.IsAssembly))]
+		[InlineData(FieldAttributes.Family, nameof(FieldDef.IsFamily))]
+		[InlineData(FieldAttributes.FamORAssem, nameof(FieldDef.IsFamilyOrAssembly))]
+		[InlineData(FieldAttributes.Public, nameof(FieldDef.IsPublic))]
+		public void FieldAccess(FieldAttributes access, params string[] expectedTrueProperties) {
 			var field = new FieldDefUser("Field", null, FieldAttributes.Static) { Access = access };
 
 			Assert.Equal(access, field.Access);
 			Assert.Equal(access | FieldAttributes.Static, field.Attributes);
-			AssertOnlyTheseAreTrue(field, expectedTrueProperties, "IsCompilerControlled IsPrivateScope IsPrivate IsFamilyAndAssembly IsAssembly IsFamily IsFamilyOrAssembly IsPublic");
+			AssertOnlyTheseAreTrue(field, expectedTrueProperties,
+				nameof(FieldDef.IsCompilerControlled), nameof(FieldDef.IsPrivateScope), nameof(FieldDef.IsPrivate),
+				nameof(FieldDef.IsFamilyAndAssembly), nameof(FieldDef.IsAssembly), nameof(FieldDef.IsFamily),
+				nameof(FieldDef.IsFamilyOrAssembly), nameof(FieldDef.IsPublic));
 		}
 
 		[Theory]
-		[InlineData(TypeAttributes.NotPublic, "IsNotPublic")]
-		[InlineData(TypeAttributes.Public, "IsPublic")]
-		[InlineData(TypeAttributes.NestedPublic, "IsNestedPublic")]
-		[InlineData(TypeAttributes.NestedPrivate, "IsNestedPrivate")]
-		[InlineData(TypeAttributes.NestedFamily, "IsNestedFamily")]
-		[InlineData(TypeAttributes.NestedAssembly, "IsNestedAssembly")]
-		[InlineData(TypeAttributes.NestedFamANDAssem, "IsNestedFamilyAndAssembly")]
-		[InlineData(TypeAttributes.NestedFamORAssem, "IsNestedFamilyOrAssembly")]
-		public void TypeVisibility(TypeAttributes visibility, string expectedTrueProperties) {
+		[InlineData(TypeAttributes.NotPublic, nameof(TypeDef.IsNotPublic))]
+		[InlineData(TypeAttributes.Public, nameof(TypeDef.IsPublic))]
+		[InlineData(TypeAttributes.NestedPublic, nameof(TypeDef.IsNestedPublic))]
+		[InlineData(TypeAttributes.NestedPrivate, nameof(TypeDef.IsNestedPrivate))]
+		[InlineData(TypeAttributes.NestedFamily, nameof(TypeDef.IsNestedFamily))]
+		[InlineData(TypeAttributes.NestedAssembly, nameof(TypeDef.IsNestedAssembly))]
+		[InlineData(TypeAttributes.NestedFamANDAssem, nameof(TypeDef.IsNestedFamilyAndAssembly))]
+		[InlineData(TypeAttributes.NestedFamORAssem, nameof(TypeDef.IsNestedFamilyOrAssembly))]
+		public void TypeVisibility(TypeAttributes visibility, params string[] expectedTrueProperties) {
 			var type = new TypeDefUser("Type") { Attributes = TypeAttributes.Sealed };
 			type.Visibility = visibility;
 
 			Assert.Equal(visibility, type.Visibility);
 			Assert.Equal(visibility | TypeAttributes.Sealed, type.Attributes);
-			AssertOnlyTheseAreTrue(type, expectedTrueProperties, "IsNotPublic IsPublic IsNestedPublic IsNestedPrivate IsNestedFamily IsNestedAssembly IsNestedFamilyAndAssembly IsNestedFamilyOrAssembly");
+			AssertOnlyTheseAreTrue(type, expectedTrueProperties,
+				nameof(TypeDef.IsNotPublic), nameof(TypeDef.IsPublic), nameof(TypeDef.IsNestedPublic),
+				nameof(TypeDef.IsNestedPrivate), nameof(TypeDef.IsNestedFamily), nameof(TypeDef.IsNestedAssembly),
+				nameof(TypeDef.IsNestedFamilyAndAssembly), nameof(TypeDef.IsNestedFamilyOrAssembly));
 		}
 
 		[Theory]
-		[InlineData(TypeAttributes.AutoLayout, "IsAutoLayout")]
-		[InlineData(TypeAttributes.SequentialLayout, "IsSequentialLayout")]
-		[InlineData(TypeAttributes.ExplicitLayout, "IsExplicitLayout")]
-		public void TypeLayout(TypeAttributes layout, string expectedTrueProperties) {
+		[InlineData(TypeAttributes.AutoLayout, nameof(TypeDef.IsAutoLayout))]
+		[InlineData(TypeAttributes.SequentialLayout, nameof(TypeDef.IsSequentialLayout))]
+		[InlineData(TypeAttributes.ExplicitLayout, nameof(TypeDef.IsExplicitLayout))]
+		public void TypeLayout(TypeAttributes layout, params string[] expectedTrueProperties) {
 			var type = new TypeDefUser("Type") { Attributes = TypeAttributes.Public };
 			type.Layout = layout;
 
 			Assert.Equal(layout, type.Layout);
-			AssertOnlyTheseAreTrue(type, expectedTrueProperties, "IsAutoLayout IsSequentialLayout IsExplicitLayout");
+			AssertOnlyTheseAreTrue(type, expectedTrueProperties,
+				nameof(TypeDef.IsAutoLayout), nameof(TypeDef.IsSequentialLayout), nameof(TypeDef.IsExplicitLayout));
 		}
 
 		[Theory]
-		[InlineData(TypeAttributes.AnsiClass, "IsAnsiClass")]
-		[InlineData(TypeAttributes.UnicodeClass, "IsUnicodeClass")]
-		[InlineData(TypeAttributes.AutoClass, "IsAutoClass")]
-		[InlineData(TypeAttributes.CustomFormatClass, "IsCustomFormatClass")]
-		public void TypeStringFormat(TypeAttributes stringFormat, string expectedTrueProperties) {
+		[InlineData(TypeAttributes.AnsiClass, nameof(TypeDef.IsAnsiClass))]
+		[InlineData(TypeAttributes.UnicodeClass, nameof(TypeDef.IsUnicodeClass))]
+		[InlineData(TypeAttributes.AutoClass, nameof(TypeDef.IsAutoClass))]
+		[InlineData(TypeAttributes.CustomFormatClass, nameof(TypeDef.IsCustomFormatClass))]
+		public void TypeStringFormat(TypeAttributes stringFormat, params string[] expectedTrueProperties) {
 			var type = new TypeDefUser("Type") { Attributes = TypeAttributes.Public };
 			type.StringFormat = stringFormat;
 
 			Assert.Equal(stringFormat, type.StringFormat);
-			AssertOnlyTheseAreTrue(type, expectedTrueProperties, "IsAnsiClass IsUnicodeClass IsAutoClass IsCustomFormatClass");
+			AssertOnlyTheseAreTrue(type, expectedTrueProperties,
+				nameof(TypeDef.IsAnsiClass), nameof(TypeDef.IsUnicodeClass), nameof(TypeDef.IsAutoClass),
+				nameof(TypeDef.IsCustomFormatClass));
 		}
 
 		[Theory]
-		[InlineData(MethodImplAttributes.IL, "IsIL")]
-		[InlineData(MethodImplAttributes.Native, "IsNative")]
-		[InlineData(MethodImplAttributes.OPTIL, "IsOPTIL")]
-		[InlineData(MethodImplAttributes.Runtime, "IsRuntime")]
-		public void MethodCodeType(MethodImplAttributes codeType, string expectedTrueProperties) {
+		[InlineData(MethodImplAttributes.IL, nameof(MethodDef.IsIL))]
+		[InlineData(MethodImplAttributes.Native, nameof(MethodDef.IsNative))]
+		[InlineData(MethodImplAttributes.OPTIL, nameof(MethodDef.IsOPTIL))]
+		[InlineData(MethodImplAttributes.Runtime, nameof(MethodDef.IsRuntime))]
+		public void MethodCodeType(MethodImplAttributes codeType, params string[] expectedTrueProperties) {
 			var method = new MethodDefUser("Method", null, MethodImplAttributes.NoInlining, 0) { CodeType = codeType };
 
 			Assert.Equal(codeType, method.CodeType);
 			Assert.Equal(codeType | MethodImplAttributes.NoInlining, method.ImplAttributes);
-			AssertOnlyTheseAreTrue(method, expectedTrueProperties, "IsIL IsNative IsOPTIL IsRuntime");
+			AssertOnlyTheseAreTrue(method, expectedTrueProperties,
+				nameof(MethodDef.IsIL), nameof(MethodDef.IsNative), nameof(MethodDef.IsOPTIL), nameof(MethodDef.IsRuntime));
 		}
 
-		// Of the properties in 'all' (names with spaces between them), only those in 'expectedTrue' are true
-		static void AssertOnlyTheseAreTrue(object obj, string expectedTrue, string all) {
-			var trueProperties = all.Split(' ').Where(name => (bool)obj.GetType().GetProperty(name)!.GetValue(obj)!);
-			Assert.Equal(expectedTrue, string.Join(" ", trueProperties));
+		// Of the properties in 'all', only those in 'expectedTrue' are true
+		static void AssertOnlyTheseAreTrue(object obj, string[] expectedTrue, params string[] all) {
+			var trueProperties = all.Where(name => (bool)obj.GetType().GetProperty(name)!.GetValue(obj)!);
+			Assert.Equal(expectedTrue, trueProperties.ToArray());
 		}
 	}
 }

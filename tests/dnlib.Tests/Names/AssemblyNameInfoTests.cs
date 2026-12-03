@@ -143,13 +143,13 @@ namespace dnlib.Tests.Names {
 		}
 
 		[Theory]
-		[InlineData(AssemblyAttributes.PA_None, "None")]
-		[InlineData(AssemblyAttributes.PA_MSIL, "MSIL")]
-		[InlineData(AssemblyAttributes.PA_x86, "X86")]
-		[InlineData(AssemblyAttributes.PA_IA64, "IA64")]
-		[InlineData(AssemblyAttributes.PA_AMD64, "X64")]
-		[InlineData(AssemblyAttributes.PA_ARM, "ARM")]
-		[InlineData(AssemblyAttributes.PA_NoPlatform, "NoPlatform")]
+		[InlineData(AssemblyAttributes.PA_None, nameof(AssemblyNameInfo.IsProcessorArchitectureNone))]
+		[InlineData(AssemblyAttributes.PA_MSIL, nameof(AssemblyNameInfo.IsProcessorArchitectureMSIL))]
+		[InlineData(AssemblyAttributes.PA_x86, nameof(AssemblyNameInfo.IsProcessorArchitectureX86))]
+		[InlineData(AssemblyAttributes.PA_IA64, nameof(AssemblyNameInfo.IsProcessorArchitectureIA64))]
+		[InlineData(AssemblyAttributes.PA_AMD64, nameof(AssemblyNameInfo.IsProcessorArchitectureX64))]
+		[InlineData(AssemblyAttributes.PA_ARM, nameof(AssemblyNameInfo.IsProcessorArchitectureARM))]
+		[InlineData(AssemblyAttributes.PA_NoPlatform, nameof(AssemblyNameInfo.IsProcessorArchitectureNoPlatform))]
 		public void ProcessorArchitectureIsOneOfSevenValues(AssemblyAttributes architecture, string expectedProperty) {
 			var info = new AssemblyNameInfo { Attributes = AssemblyAttributes.Retargetable };
 
@@ -158,8 +158,14 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(architecture, info.ProcessorArchitecture);
 			Assert.Equal(architecture | AssemblyAttributes.Retargetable, info.Attributes);
 			// Only the property of this architecture is true
-			foreach (var name in new[] { "None", "MSIL", "X86", "IA64", "X64", "ARM", "NoPlatform" }) {
-				bool value = (bool)typeof(AssemblyNameInfo).GetProperty("IsProcessorArchitecture" + name)!.GetValue(info, null)!;
+			var properties = new[] {
+				nameof(AssemblyNameInfo.IsProcessorArchitectureNone), nameof(AssemblyNameInfo.IsProcessorArchitectureMSIL),
+				nameof(AssemblyNameInfo.IsProcessorArchitectureX86), nameof(AssemblyNameInfo.IsProcessorArchitectureIA64),
+				nameof(AssemblyNameInfo.IsProcessorArchitectureX64), nameof(AssemblyNameInfo.IsProcessorArchitectureARM),
+				nameof(AssemblyNameInfo.IsProcessorArchitectureNoPlatform),
+			};
+			foreach (var name in properties) {
+				bool value = (bool)typeof(AssemblyNameInfo).GetProperty(name)!.GetValue(info, null)!;
 				Assert.True(value == (name == expectedProperty), name);
 			}
 			// The architecture with the bit that says that there is one

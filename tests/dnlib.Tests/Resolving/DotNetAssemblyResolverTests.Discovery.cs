@@ -136,10 +136,10 @@ namespace dnlib.Tests.Resolving {
 
 		// The last fallback: the directory of dotnet in PATH (a quoted directory too)
 		[Theory]
-		[InlineData("MacOS", "osx-arm64", "arm64", "dotnet")]
-		[InlineData("MacOS", "osx-x64", "arm64", "dotnet")]
-		[InlineData("FreeBSD", "freebsd-x64", "x64", "dotnet")]
-		[InlineData("Windows", "win-x64", "x64", "dotnet.exe")]
+		[InlineData(nameof(HostOS.MacOS), "osx-arm64", "arm64", "dotnet")]
+		[InlineData(nameof(HostOS.MacOS), "osx-x64", "arm64", "dotnet")]
+		[InlineData(nameof(HostOS.FreeBSD), "freebsd-x64", "x64", "dotnet")]
+		[InlineData(nameof(HostOS.Windows), "win-x64", "x64", "dotnet.exe")]
 		public void TheDirectoryOfDotNetInPathIsUsed(string osName, string rid, string osArch, string exeName) {
 			var os = ParseOS(osName);
 			var root = CreateRoot("inpath", "8.0.1");
@@ -184,11 +184,11 @@ namespace dnlib.Tests.Resolving {
 
 		// Without a RID option: this OS's portable RID and the app's architecture (AnyCPU: the OS's)
 		[Theory]
-		[InlineData("Windows", "x86", "win-x86")]
-		[InlineData("MacOS", "arm64", "osx-arm64")]
-		[InlineData("Linux", "x64", "linux-x64")]
-		[InlineData("FreeBSD", "x64", "freebsd-x64")]
-		[InlineData("Other", "x64", "unix-x64")]
+		[InlineData(nameof(HostOS.Windows), "x86", "win-x86")]
+		[InlineData(nameof(HostOS.MacOS), "arm64", "osx-arm64")]
+		[InlineData(nameof(HostOS.Linux), "x64", "linux-x64")]
+		[InlineData(nameof(HostOS.FreeBSD), "x64", "freebsd-x64")]
+		[InlineData(nameof(HostOS.Other), "x64", "unix-x64")]
 		public void TheDefaultRidIsThisOSAndArchitecture(string osName, string osArch, string expected) {
 			var os = ParseOS(osName);
 			var options = DiscoveryOptions("unused", os: os, osArch: osArch);

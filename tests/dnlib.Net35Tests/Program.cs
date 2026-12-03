@@ -169,7 +169,7 @@ namespace dnlib.Net35Tests {
 			var importer = new Importer(module);
 			var listOfInt = importer.ImportAsTypeSig(typeof(List<int>));
 			Check(listOfInt?.FullName == "System.Collections.Generic.List`1<System.Int32>", "imported List<int>: " + listOfInt?.FullName);
-			var concat = importer.Import(typeof(string).GetMethod("Concat", new[] { typeof(string), typeof(string) }));
+			var concat = importer.Import(typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string) }));
 			Check(concat?.FullName == "System.String System.String::Concat(System.String,System.String)", "imported string.Concat: " + concat?.FullName);
 			Check(new SigComparer().Equals(listOfInt, typeof(List<int>)), "List<int> equals typeof(List<int>)");
 		}

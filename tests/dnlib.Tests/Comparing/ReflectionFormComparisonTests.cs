@@ -125,24 +125,24 @@ namespace dnlib.Tests.Comparing {
 			var schemeDelimiter = new MemberRefUser(module, "SchemeDelimiter", new FieldSig(module.CorLibTypes.String), uriRef);
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), uriRef);
 
-			Assert.True(comparer.Equals(toString, typeof(Uri).GetMethod("ToString", Type.EmptyTypes)));
+			Assert.True(comparer.Equals(toString, typeof(Uri).GetMethod(nameof(Uri.ToString), Type.EmptyTypes)));
 			Assert.True(comparer.Equals(typeof(Uri).GetMethod("get_IsFile"), isFile));
 			Assert.True(comparer.Equals((IMethod)isFile, typeof(Uri).GetMethod("get_IsFile")));
 			Assert.True(comparer.Equals(constructor, typeof(Uri).GetConstructor(new[] { typeof(string) })));
-			Assert.True(comparer.Equals(schemeDelimiter, typeof(Uri).GetField("SchemeDelimiter")));
-			Assert.True(comparer.Equals(typeof(Uri).GetField("SchemeDelimiter"), (IField)schemeDelimiter));
+			Assert.True(comparer.Equals(schemeDelimiter, typeof(Uri).GetField(nameof(Uri.SchemeDelimiter))));
+			Assert.True(comparer.Equals(typeof(Uri).GetField(nameof(Uri.SchemeDelimiter)), (IField)schemeDelimiter));
 			Assert.Equal(comparer.GetHashCode(typeof(Uri).GetMethod("get_IsFile")), comparer.GetHashCode(isFile));
-			Assert.Equal(comparer.GetHashCode(typeof(Uri).GetField("SchemeDelimiter")), comparer.GetHashCode(schemeDelimiter));
+			Assert.Equal(comparer.GetHashCode(typeof(Uri).GetField(nameof(Uri.SchemeDelimiter))), comparer.GetHashCode(schemeDelimiter));
 
 			// Another name, another signature
 			Assert.False(comparer.Equals(isFile, typeof(Uri).GetMethod("get_IsUnc")));
 			Assert.False(comparer.Equals(constructor, typeof(Uri).GetConstructor(new[] { typeof(string), typeof(UriKind) })));
-			Assert.False(comparer.Equals(schemeDelimiter, typeof(Uri).GetField("UriSchemeFile")));
+			Assert.False(comparer.Equals(schemeDelimiter, typeof(Uri).GetField(nameof(Uri.UriSchemeFile))));
 			// The declaring type is only compared with the option
 			var inAnotherType = new MemberRefUser(module, "ToString", MethodSig.CreateInstance(module.CorLibTypes.String), CreateTypeRef(typeof(Version)));
-			Assert.True(comparer.Equals(inAnotherType, typeof(Uri).GetMethod("ToString", Type.EmptyTypes)));
-			Assert.False(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(inAnotherType, typeof(Uri).GetMethod("ToString", Type.EmptyTypes)));
-			Assert.True(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(toString, typeof(Uri).GetMethod("ToString", Type.EmptyTypes)));
+			Assert.True(comparer.Equals(inAnotherType, typeof(Uri).GetMethod(nameof(Uri.ToString), Type.EmptyTypes)));
+			Assert.False(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(inAnotherType, typeof(Uri).GetMethod(nameof(Uri.ToString), Type.EmptyTypes)));
+			Assert.True(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(toString, typeof(Uri).GetMethod(nameof(Uri.ToString), Type.EmptyTypes)));
 		}
 
 		// A method can be a MethodDef, a MemberRef or a MethodSpec (a generic method with type arguments). The
@@ -152,9 +152,9 @@ namespace dnlib.Tests.Comparing {
 		public void EveryFormOfAMemberEqualsTheReflectionMemberOfTheSameType() {
 			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
 			var isFile = typeof(Uri).GetMethod("get_IsFile");
-			var schemeDelimiter = typeof(Uri).GetField("SchemeDelimiter");
+			var schemeDelimiter = typeof(Uri).GetField(nameof(Uri.SchemeDelimiter));
 			// T Interlocked.Exchange<T>(ref T, T), called with a string
-			var exchange = typeof(System.Threading.Interlocked).GetMethods().Single(a => a.Name == "Exchange" && a.IsGenericMethodDefinition).MakeGenericMethod(typeof(string));
+			var exchange = typeof(System.Threading.Interlocked).GetMethods().Single(a => a.Name == nameof(System.Threading.Interlocked.Exchange) && a.IsGenericMethodDefinition).MakeGenericMethod(typeof(string));
 
 			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module)) {
 				var uriDef = uriModule.Find(typeof(Uri).FullName!, isReflectionName: true)!;
@@ -182,7 +182,7 @@ namespace dnlib.Tests.Comparing {
 				Assert.False(comparer.Equals(exchangeSpec, isFile));
 				Assert.False(comparer.Equals(isFileDef, exchange));
 				Assert.False(comparer.Equals(fieldRefInAnotherType, schemeDelimiter));
-				Assert.False(comparer.Equals(fieldDef, typeof(Uri).GetField("UriSchemeFile")));
+				Assert.False(comparer.Equals(fieldDef, typeof(Uri).GetField(nameof(Uri.UriSchemeFile))));
 			}
 		}
 
@@ -201,23 +201,23 @@ namespace dnlib.Tests.Comparing {
 			var comparer = new SigComparer();
 			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module)) {
 				var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
-				var value = holder.FindProperty("Value");
+				var value = holder.FindProperty(nameof(Holder<int>.Value));
 				var indexer = holder.FindProperty("Item");
-				var changed = holder.FindEvent("Changed");
+				var changed = holder.FindEvent(nameof(Holder<int>.Changed));
 
 				foreach (var type in new[] { typeof(Holder<>), typeof(Holder<int>), typeof(Holder<string[]>) }) {
-					Assert.True(comparer.Equals(value, type.GetProperty("Value")), type.ToString());
-					Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty("Value")));
+					Assert.True(comparer.Equals(value, type.GetProperty(nameof(Holder<int>.Value))), type.ToString());
+					Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty(nameof(Holder<int>.Value))));
 					Assert.True(comparer.Equals(indexer, type.GetProperty("Item")), type.ToString());
-					Assert.True(comparer.Equals(changed, type.GetEvent("Changed")), type.ToString());
-					Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent("Changed")));
+					Assert.True(comparer.Equals(changed, type.GetEvent(nameof(Holder<int>.Changed))), type.ToString());
+					Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent(nameof(Holder<int>.Changed))));
 
 					// Other members
 					Assert.False(comparer.Equals(value, type.GetProperty("Item")), type.ToString());
-					Assert.False(comparer.Equals(indexer, type.GetProperty("Value")), type.ToString());
+					Assert.False(comparer.Equals(indexer, type.GetProperty(nameof(Holder<int>.Value))), type.ToString());
 				}
-				Assert.False(comparer.Equals(value, typeof(Uri).GetProperty("Host")));
-				Assert.False(comparer.Equals(changed, typeof(AppDomain).GetEvent("ProcessExit")));
+				Assert.False(comparer.Equals(value, typeof(Uri).GetProperty(nameof(Uri.Host))));
+				Assert.False(comparer.Equals(changed, typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))));
 			}
 		}
 

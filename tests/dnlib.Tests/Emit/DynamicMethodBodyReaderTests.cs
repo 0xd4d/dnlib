@@ -245,9 +245,9 @@ namespace dnlib.Tests.Emit {
 			var dynamicMethod = new DynamicMethod("Generic", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
 			var il = dynamicMethod.GetILGenerator();
 			il.Emit(ReflectionOpCodes.Ldc_I4_3);
-			il.Emit(ReflectionOpCodes.Stsfld, typeof(GenericHolder<int>).GetField("Value")!);
-			il.Emit(ReflectionOpCodes.Ldsfld, typeof(GenericHolder<int>).GetField("Value")!);
-			il.Emit(ReflectionOpCodes.Call, typeof(GenericHolder<int>).GetMethod("Echo")!);
+			il.Emit(ReflectionOpCodes.Stsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!);
+			il.Emit(ReflectionOpCodes.Ldsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!);
+			il.Emit(ReflectionOpCodes.Call, typeof(GenericHolder<int>).GetMethod(nameof(GenericHolder<int>.Echo))!);
 			il.Emit(ReflectionOpCodes.Ret);
 			var generic = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			Assert.Equal(3, generic());

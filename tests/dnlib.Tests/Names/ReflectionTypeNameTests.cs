@@ -153,7 +153,7 @@ namespace dnlib.Tests.Names {
 			Assert.Null(typeParameter.MakeArrayType().FullName);
 			Assert.Null(typeParameter.MakePointerType().FullName);
 
-			var methodParameter = typeof(Array).GetMethod("Empty")!.GetGenericArguments()[0];
+			var methodParameter = typeof(Array).GetMethod(nameof(Array.Empty))!.GetGenericArguments()[0];
 			Assert.Equal("System", methodParameter.Namespace);
 		}
 
