@@ -1128,17 +1128,18 @@ namespace dnlib.DotNet {
 			return etype == ElementType.Sentinel;
 		}
 
-		ITypeDefOrRef? ReadTypeDefOrRef(bool allowTypeSpec) {
+		// Returns the invalid type reference if it can't be read
+		ITypeDefOrRef ReadTypeDefOrRef(bool allowTypeSpec) {
 			if (!reader.TryReadCompressedUInt32(out uint codedToken))
-				return null;
+				return InvalidTypeDefOrRef.Instance;
 			if (CodedToken.TypeDefOrRef.Decode2(codedToken).Table == Table.TypeSpec) {
 				if (!allowTypeSpec)
-					return null;
+					return InvalidTypeDefOrRef.Instance;
 				// If the TypeSpec hasn't been read yet, its signature is read now, while this signature
 				// is being read. It continues at our recursion depth, see TypeSpecMD.Create().
 				TypeSpecMD.SetOuterSignatureDepth(recursionCounter.Counter);
 			}
-			return helper.ResolveTypeDefOrRef(codedToken, default);
+			return InvalidTypeDefOrRef.IfNull(helper.ResolveTypeDefOrRef(codedToken, default));
 		}
 	}
 }

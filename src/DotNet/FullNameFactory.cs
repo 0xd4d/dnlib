@@ -107,7 +107,7 @@ namespace dnlib.DotNet {
 				return FullNameSB(sig, isReflection, helper, null, null, sb);
 			if (type is ExportedType et)
 				return FullNameSB(et, isReflection, helper, sb);
-			return sb ?? new StringBuilder();
+			return InvalidOrNoName(type, sb);
 		}
 
 		/// <summary>
@@ -138,7 +138,7 @@ namespace dnlib.DotNet {
 				return NameSB(sig, isReflection, sb);
 			if (type is ExportedType et)
 				return NameSB(et, isReflection, sb);
-			return sb ?? new StringBuilder();
+			return InvalidOrNoName(type, sb);
 		}
 
 		/// <summary>
@@ -169,7 +169,7 @@ namespace dnlib.DotNet {
 				return NamespaceSB(sig, isReflection, sb);
 			if (type is ExportedType et)
 				return NamespaceSB(et, isReflection, sb);
-			return sb ?? new StringBuilder();
+			return InvalidOrNoName(type, sb, isNamespace: true);
 		}
 
 		/// <summary>
@@ -232,7 +232,7 @@ namespace dnlib.DotNet {
 			if (type is ExportedType et)
 				return AssemblyQualifiedNameSB(et, helper, sb);
 
-			return sb ?? new StringBuilder();
+			return InvalidOrNoName(type, sb);
 		}
 
 		/// <summary>
@@ -1066,6 +1066,15 @@ namespace dnlib.DotNet {
 			hasError = false;
 		}
 
+		// The name of a type that isn't one of the known kinds of types: the invalid type reference has the name
+		// of null (it has no name), any other type (or null) has an empty name
+		static StringBuilder InvalidOrNoName(IType? type, StringBuilder? sb, bool isNamespace = false) {
+			sb ??= new StringBuilder();
+			if (type is InvalidTypeDefOrRef && !isNamespace)
+				sb.Append(NULLVALUE);
+			return sb;
+		}
+
 		void AppendNullValue() {
 			hasError = true;
 			sb.Append(NULLVALUE);
@@ -1121,6 +1130,10 @@ namespace dnlib.DotNet {
 				CreateNamespace((TypeDef)typeDefOrRef, onlyNamespace);
 			else if (typeDefOrRef is TypeSpec)
 				CreateNamespace((TypeSpec)typeDefOrRef, onlyNamespace);
+			else if (typeDefOrRef is InvalidTypeDefOrRef) {
+				// The invalid type reference has no namespace, only its name says that it doesn't exist
+				hasError = true;
+			}
 			else
 				AppendNullValue();
 		}
@@ -1343,9 +1356,16 @@ namespace dnlib.DotNet {
 		const int TYPESIG_NAME = 2;
 		const int TYPESIG_ONLY_NAMESPACE = 4;
 		void CreateTypeSigName(TypeSig? typeSig, int flags) {
-			// The invalid type has no name, like null
-			if (typeSig is null || typeSig.IsInvalid) {
+			if (typeSig is null) {
 				AppendNullValue();
+				return;
+			}
+			// The invalid type has no name, like null. It has no namespace: only its name says that it doesn't exist.
+			if (typeSig.IsInvalid) {
+				if ((flags & TYPESIG_NAME) != 0)
+					AppendNullValue();
+				else
+					hasError = true;
 				return;
 			}
 			if (!recursionCounter.Increment()) {

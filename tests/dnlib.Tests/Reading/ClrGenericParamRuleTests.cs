@@ -76,7 +76,7 @@ public static class Other<TC> { }
 		static string[] ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				string Read(string name, ITypeOrMethodDef owner) =>
-					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, a.GenericParamConstraints.Select(b => b.Constraint?.Name.String ?? "null").ToArray())))}]";
+					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String).ToArray())))}]";
 				return new[] {
 					Read("Marker", module.ResolveTypeDef(MarkerRid)!),
 					Read("M", module.ResolveMethod(MethodRid)!),

@@ -191,7 +191,11 @@ namespace dnlib.Tests.Signatures {
 		public void ClassWithoutATokenHasNoType() {
 			var type = Assert.IsType<ClassSig>(ReadType(Class));
 
-			Assert.Null(type.TypeDefOrRef);
+			// It has the invalid type reference
+			Assert.True(type.TypeDefOrRef.IsInvalid());
+			Assert.Null(type.TypeDef);
+			Assert.Null(type.TypeRef);
+			Assert.Null(type.TypeSpec);
 		}
 
 		// Fixed in 03599a1c: there's a limit on how deeply types can be nested. Only the type at the limit is

@@ -193,7 +193,13 @@ namespace dnlib.Tests.Signatures {
 			Assert.Same(genericType, empty.GenericType);
 			Assert.Empty(new GenericInstSig(genericType, 3).GenericArguments);
 			Assert.Empty(new GenericInstSig(genericType, 3U).GenericArguments);
-			Assert.Null(new GenericInstSig().GenericType);
+			// Without a generic type it's a class whose type is the invalid type reference
+			Assert.True(Assert.IsType<ClassSig>(new GenericInstSig().GenericType).TypeDefOrRef.IsInvalid());
+			// Every generic instance type has its own, and it's the same object every time
+			var withoutGenericType = new GenericInstSig(null);
+			Assert.Same(withoutGenericType.GenericType, withoutGenericType.GenericType);
+			Assert.NotSame(new GenericInstSig().GenericType, withoutGenericType.GenericType);
+			Assert.True(new SigComparer().Equals(new GenericInstSig().GenericType, withoutGenericType.GenericType));
 		}
 
 		[Fact]

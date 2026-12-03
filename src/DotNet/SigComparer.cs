@@ -1067,6 +1067,9 @@ namespace dnlib.DotNet {
 		/// <returns>The hash code</returns>
 		public int GetHashCode(ITypeDefOrRef? a) => GetHashCode((IType?)a);
 
+		// true if it's the invalid type reference or the invalid type
+		static bool IsInvalidType(IType type) => type is InvalidTypeDefOrRef || (type is TypeSig sig && sig.IsInvalid);
+
 		/// <summary>
 		/// Compares types
 		/// </summary>
@@ -1079,6 +1082,10 @@ namespace dnlib.DotNet {
 				return true;
 			if (a is null || b is null)
 				return false;
+			// The invalid type reference and the invalid type are only equal to each other, like null
+			bool invalidA = IsInvalidType(a), invalidB = IsInvalidType(b);
+			if (invalidA || invalidB)
+				return invalidA && invalidB;
 			if (!recursionCounter.Increment())
 				return false;
 

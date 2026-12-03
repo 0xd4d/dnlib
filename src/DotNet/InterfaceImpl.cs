@@ -32,19 +32,17 @@ namespace dnlib.DotNet {
 		public int HasCustomAttributeTag => 5;
 
 		/// <summary>
-		/// From column InterfaceImpl.Interface
+		/// From column InterfaceImpl.Interface. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if it was set
+		/// to <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? Interface {
+		[AllowNull]
+		public ITypeDefOrRef Interface {
 			get => @interface;
-			set => @interface = value;
+			set => @interface = InvalidTypeDefOrRef.IfNull(value);
 		}
-
-		/// <summary>
-		/// Same as <see cref="Interface"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef InterfaceOrThrow => OrThrowHelper.NotNull(@interface, nameof(Interface));
-		/// <summary/>
-		protected ITypeDefOrRef? @interface;
+		/// <summary>Interface. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
+		protected ITypeDefOrRef @interface = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -106,7 +104,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="interface">The interface the type implements</param>
-		public InterfaceImplUser(ITypeDefOrRef? @interface) => this.@interface = @interface;
+		public InterfaceImplUser(ITypeDefOrRef? @interface) => this.@interface = InvalidTypeDefOrRef.IfNull(@interface);
 	}
 
 	/// <summary>
@@ -158,7 +156,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadInterfaceImplRow(origRid, out var row);
 			Debug2.Assert(b);
-			@interface = readerModule.ResolveTypeDefOrRef(row.Interface, gpContext);
+			@interface = InvalidTypeDefOrRef.IfNull(readerModule.ResolveTypeDefOrRef(row.Interface, gpContext));
 		}
 	}
 }

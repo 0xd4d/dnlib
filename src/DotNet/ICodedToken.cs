@@ -234,6 +234,10 @@ namespace dnlib.DotNet {
 			if (type is TypeSpec ts)
 				return ts.TypeSig;
 
+			// The invalid type reference is the invalid type
+			if (type.IsInvalid())
+				return InvalidTypeSig.Instance;
+
 			return null;
 		}
 
@@ -1107,11 +1111,15 @@ namespace dnlib.DotNet {
 		/// Converts a <see cref="TypeSig"/> to a <see cref="ITypeDefOrRef"/>
 		/// </summary>
 		/// <param name="sig">The sig</param>
-		/// <returns>A <see cref="ITypeDefOrRef"/> or <c>null</c> if <paramref name="sig"/> is <c>null</c> or
-		/// the invalid type (see <see cref="TypeSig.IsInvalid"/>)</returns>
+		/// <returns>A <see cref="ITypeDefOrRef"/> or <c>null</c> if <paramref name="sig"/> is <c>null</c>. The
+		/// invalid type (see <see cref="TypeSig.IsInvalid"/>) is the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).</returns>
+		[return: NotNullIfNotNull(nameof(sig))]
 		public static ITypeDefOrRef? ToTypeDefOrRef(this TypeSig? sig) {
-			if (sig is null || sig.IsInvalid)
+			if (sig is null)
 				return null;
+			if (sig.IsInvalid)
+				return InvalidTypeDefOrRef.Instance;
 			if (sig is TypeDefOrRefSig tdrSig)
 				return tdrSig.TypeDefOrRef;
 			var module = sig.Module;

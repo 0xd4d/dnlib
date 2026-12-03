@@ -778,6 +778,9 @@ namespace dnlib.DotNet {
 		public IType? ImportOrNull(IType? type) {
 			if (type is null)
 				return null;
+			// The invalid type reference is the same object in every module
+			if (type is InvalidTypeDefOrRef)
+				return type;
 			if (!recursionCounter.Increment())
 				return null;
 

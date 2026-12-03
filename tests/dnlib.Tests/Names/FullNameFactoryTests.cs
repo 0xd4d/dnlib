@@ -321,7 +321,8 @@ namespace dnlib.Tests.Names {
 			Assert.StartsWith("System.Int32[], ", FullNameFactory.AssemblyQualifiedName(withTypeSpec));
 			Assert.Equal(Null, FullNameFactory.FullName(withNull, false));
 			Assert.Equal(Null, FullNameFactory.Name(withNull, false));
-			Assert.Equal(Null, FullNameFactory.Namespace(withNull, false));
+			// A type that doesn't exist has no namespace: only its name says that it doesn't exist
+			Assert.Equal("", FullNameFactory.Namespace(withNull, false));
 			// The type and its assembly are both missing
 			Assert.Equal(Null + ", " + Null, FullNameFactory.AssemblyQualifiedName(withNull));
 			// A modifier that is a TypeSpec
@@ -336,7 +337,8 @@ namespace dnlib.Tests.Names {
 
 			Assert.Equal(Null, FullNameFactory.FullName(typeSpec, false));
 			Assert.Equal(Null, FullNameFactory.Name(typeSpec, false));
-			Assert.Equal(Null, FullNameFactory.Namespace(typeSpec, false));
+			// A type that doesn't exist has no namespace: only its name says that it doesn't exist
+			Assert.Equal("", FullNameFactory.Namespace(typeSpec, false));
 			Assert.Equal(Null, FullNameFactory.AssemblyQualifiedName(typeSpec));
 			Assert.Null(FullNameFactory.ScopeType(typeSpec));
 			Assert.Null(FullNameFactory.Scope(typeSpec));

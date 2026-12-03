@@ -4,6 +4,7 @@ using System;
 using System.ComponentModel;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using dnlib.DotNet.MD;
 
 /*
@@ -546,17 +547,14 @@ namespace dnlib.DotNet {
 	/// Wraps a <see cref="ITypeDefOrRef"/>
 	/// </summary>
 	public abstract class TypeDefOrRefSig : LeafSig {
-		readonly ITypeDefOrRef? typeDefOrRef;
+		readonly ITypeDefOrRef typeDefOrRef;
 
 		/// <summary>
-		/// Gets the the <c>TypeDefOrRef</c>
+		/// Gets the the <c>TypeDefOrRef</c>. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if the
+		/// constructor got <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? TypeDefOrRef => typeDefOrRef;
-
-		/// <summary>
-		/// Same as <see cref="TypeDefOrRef"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef TypeDefOrRefOrThrow => OrThrowHelper.NotNull(typeDefOrRef, nameof(TypeDefOrRef));
+		public ITypeDefOrRef TypeDefOrRef => typeDefOrRef;
 
 		/// <summary>
 		/// Returns <c>true</c> if <see cref="TypeRef"/> != <c>null</c>
@@ -595,8 +593,9 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="typeDefOrRef">A <see cref="TypeRef"/>, <see cref="TypeDef"/> or
-		/// a <see cref="TypeSpec"/></param>
-		protected TypeDefOrRefSig(ITypeDefOrRef? typeDefOrRef) => this.typeDefOrRef = typeDefOrRef;
+		/// a <see cref="TypeSpec"/>. <c>null</c> is the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).</param>
+		protected TypeDefOrRefSig(ITypeDefOrRef? typeDefOrRef) => this.typeDefOrRef = InvalidTypeDefOrRef.IfNull(typeDefOrRef);
 	}
 
 	/// <summary>
@@ -1001,6 +1000,7 @@ namespace dnlib.DotNet {
 	/// Represents a <see cref="dnlib.DotNet.ElementType.GenericInst"/>
 	/// </summary>
 	public sealed class GenericInstSig : LeafSig {
+		// null if there's no generic type: the property then creates a class whose type is the invalid type reference
 		ClassOrValueTypeSig? genericType;
 		readonly IList<TypeSig> genericArgs;
 
@@ -1008,17 +1008,21 @@ namespace dnlib.DotNet {
 		public override ElementType ElementType => ElementType.GenericInst;
 
 		/// <summary>
-		/// Gets the generic type
+		/// Gets the generic type. It's never <c>null</c>: if it couldn't be read or if it's set to <c>null</c>,
+		/// it's a <see cref="ClassSig"/> whose type is the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>).
 		/// </summary>
-		public ClassOrValueTypeSig? GenericType {
-			get => genericType;
+		[AllowNull]
+		public ClassOrValueTypeSig GenericType {
+			get => genericType ?? InitializeInvalidGenericType();
 			set => genericType = value;
 		}
 
-		/// <summary>
-		/// Same as <see cref="GenericType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ClassOrValueTypeSig GenericTypeOrThrow => OrThrowHelper.NotNull(genericType, nameof(GenericType));
+		ClassOrValueTypeSig InitializeInvalidGenericType() {
+			// Every generic instance type has its own: a signature can be changed (eg. its rid) so it isn't shared
+			Interlocked.CompareExchange(ref genericType, new ClassSig(InvalidTypeDefOrRef.Instance), null);
+			return genericType!;
+		}
 
 		/// <summary>
 		/// Gets the generic arguments (it's never <c>null</c>)
@@ -1350,17 +1354,14 @@ namespace dnlib.DotNet {
 	/// Base class for modifier type sigs
 	/// </summary>
 	public abstract class ModifierSig : NonLeafSig {
-		readonly ITypeDefOrRef? modifier;
+		readonly ITypeDefOrRef modifier;
 
 		/// <summary>
-		/// Returns the modifier type
+		/// Returns the modifier type. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if the
+		/// constructor got <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? Modifier => modifier;
-
-		/// <summary>
-		/// Same as <see cref="Modifier"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef ModifierOrThrow => OrThrowHelper.NotNull(modifier, nameof(Modifier));
+		public ITypeDefOrRef Modifier => modifier;
 
 		/// <summary>
 		/// Constructor
@@ -1368,7 +1369,7 @@ namespace dnlib.DotNet {
 		/// <param name="modifier">Modifier type</param>
 		/// <param name="nextSig">The next element type</param>
 		protected ModifierSig(ITypeDefOrRef? modifier, TypeSig? nextSig)
-			: base(nextSig) => this.modifier = modifier;
+			: base(nextSig) => this.modifier = InvalidTypeDefOrRef.IfNull(modifier);
 	}
 
 	/// <summary>

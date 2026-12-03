@@ -41,19 +41,17 @@ namespace dnlib.DotNet {
 		protected GenericParam? owner;
 
 		/// <summary>
-		/// From column GenericParamConstraint.Constraint
+		/// From column GenericParamConstraint.Constraint. It's never <c>null</c>, it's the invalid type reference
+		/// (see <see cref="Extensions.IsInvalid(ITypeDefOrRef?)"/>) if it couldn't be read or if it was set
+		/// to <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef? Constraint {
+		[AllowNull]
+		public ITypeDefOrRef Constraint {
 			get => constraint;
-			set => constraint = value;
+			set => constraint = InvalidTypeDefOrRef.IfNull(value);
 		}
-
-		/// <summary>
-		/// Same as <see cref="Constraint"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
-		/// </summary>
-		public ITypeDefOrRef ConstraintOrThrow => OrThrowHelper.NotNull(constraint, nameof(Constraint));
-		/// <summary/>
-		protected ITypeDefOrRef? constraint;
+		/// <summary>Constraint. Never <c>null</c>: a subclass that writes it must not write <c>null</c></summary>
+		protected ITypeDefOrRef constraint = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -115,7 +113,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="constraint">The constraint</param>
-		public GenericParamConstraintUser(ITypeDefOrRef? constraint) => this.constraint = constraint;
+		public GenericParamConstraintUser(ITypeDefOrRef? constraint) => this.constraint = InvalidTypeDefOrRef.IfNull(constraint);
 	}
 
 	/// <summary>
@@ -167,7 +165,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadGenericParamConstraintRow(origRid, out var row);
 			Debug2.Assert(b);
-			constraint = readerModule.ResolveTypeDefOrRef(row.Constraint, gpContext);
+			constraint = InvalidTypeDefOrRef.IfNull(readerModule.ResolveTypeDefOrRef(row.Constraint, gpContext));
 			owner = readerModule.GetOwner(this);
 		}
 

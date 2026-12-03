@@ -2390,6 +2390,11 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint AddMDTokenProvider(IMDTokenProvider tp) {
+			if (tp is InvalidTypeDefOrRef) {
+				// A type that couldn't be read (invalid metadata) or null that the user passed in
+				Error("TypeDefOrRef is invalid");
+				return 0;
+			}
 			if (tp is not null) {
 				switch (tp.MDToken.Table) {
 				case Table.Module:
@@ -2499,6 +2504,11 @@ namespace dnlib.DotNet.Writer {
 		protected uint AddTypeDefOrRef(ITypeDefOrRef? tdr) {
 			if (tdr is null) {
 				Error("TypeDefOrRef is null");
+				return 0;
+			}
+			if (tdr.IsInvalid()) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				Error("TypeDefOrRef is invalid");
 				return 0;
 			}
 

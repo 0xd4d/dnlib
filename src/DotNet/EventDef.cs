@@ -68,9 +68,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Same as <see cref="EventType"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
+		/// Same as <see cref="EventType"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>. The
+		/// type of an event is optional in the metadata (the runtime doesn't use it).
 		/// </summary>
-		public ITypeDefOrRef EventTypeOrThrow => OrThrowHelper.NotNull(eventType, nameof(EventType));
+		public ITypeDefOrRef EventTypeOrThrow => OrThrowHelper.NotNullOptional(eventType, nameof(EventType));
 		/// <summary/>
 		protected ITypeDefOrRef? eventType;
 

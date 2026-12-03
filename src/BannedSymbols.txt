@@ -147,17 +147,16 @@ P:dnlib.DotNet.ExportedType.ImplementationOrThrow;dnlib must not throw when read
 P:dnlib.DotNet.ExportedType.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.FieldDef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.FieldDef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
-P:dnlib.DotNet.GenericInstSig.GenericTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.GenericParam.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.GenericParam.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
-P:dnlib.DotNet.GenericParamConstraint.ConstraintOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.IField.FieldSigOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.IMemberDef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.IMemberRef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.IMethod.MethodSigOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.IOwnerModule.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.ImplMap.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
-P:dnlib.DotNet.InterfaceImpl.InterfaceOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
+P:dnlib.DotNet.InvalidTypeDefOrRef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
+P:dnlib.DotNet.InvalidTypeDefOrRef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.MemberRef.ClassOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.MemberRef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.MemberRef.FieldSigOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
@@ -172,7 +171,6 @@ P:dnlib.DotNet.MethodOverride.MethodDeclarationOrThrow;dnlib must not throw when
 P:dnlib.DotNet.MethodSpec.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.MethodSpec.MethodOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.MethodSpec.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
-P:dnlib.DotNet.ModifierSig.ModifierOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.ModuleDef.AssemblyOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.ModuleDef.GlobalTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.ModuleRef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
@@ -183,7 +181,6 @@ P:dnlib.DotNet.PropertyDef.DeclaringTypeOrThrow;dnlib must not throw when readin
 P:dnlib.DotNet.PropertyDef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.TypeDef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.TypeDef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
-P:dnlib.DotNet.TypeDefOrRefSig.TypeDefOrRefOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.TypeRef.DeclaringTypeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.TypeRef.ModuleOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix
 P:dnlib.DotNet.TypeRef.ResolutionScopeOrThrow;dnlib must not throw when reading invalid metadata, use the member without the OrThrow suffix

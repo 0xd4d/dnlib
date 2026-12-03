@@ -228,6 +228,12 @@ namespace dnlib.DotNet.Writer {
 				WriteCompressedUInt32(0);
 				return;
 			}
+			if (tdr.IsInvalid()) {
+				// It couldn't be read (invalid metadata) or the user passed in null
+				helper.Error("TypeDefOrRef is invalid");
+				WriteCompressedUInt32(0);
+				return;
+			}
 
 			uint encodedToken = helper.ToEncodedToken(tdr);
 			if (encodedToken > 0x1FFFFFFF) {

@@ -172,8 +172,14 @@ namespace dnlib.Tests.Signatures {
 
 			Assert.Equal("<<<NULL>>>", invalid.FullName);
 			Assert.Equal("<<<NULL>>>", invalid.ToString());
+			Assert.Equal("<<<NULL>>>", invalid.TypeName);
+			// Only the name says that it doesn't exist
+			Assert.Equal("", invalid.Namespace);
+			Assert.Equal("", new PtrSig(null).Namespace);
 			Assert.Equal("<<<NULL>>>*", new PtrSig(null).FullName);
-			Assert.Null(invalid.ToTypeDefOrRef());
+			// The invalid type is the invalid type reference, and the other way round
+			Assert.True(invalid.ToTypeDefOrRef().IsInvalid());
+			Assert.Same(invalid, invalid.ToTypeDefOrRef().ToTypeSig());
 			Assert.Null(invalid.TryGetTypeDefOrRef());
 			Assert.Same(invalid, invalid.RemovePinnedAndModifiers());
 			Assert.Equal(ElementType.End, invalid.GetElementType());
