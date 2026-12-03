@@ -7,11 +7,15 @@ using System.Runtime.Serialization;
 namespace dnlib.DotNet {
 #pragma warning disable RS0030 // Docs only
 	/// <summary>
-	/// Thrown by the <c>XyzOrThrow</c> properties (eg. <see cref="EventDef.EventTypeOrThrow"/>) if the value is
+	/// Thrown by the <c>XyzOrThrow</c> properties (eg. <see cref="ImplMap.ModuleOrThrow"/>) if the value is
 	/// <c>null</c> and it's a value that's always present in valid metadata, ie. the metadata is invalid or the
 	/// instance hasn't been fully initialized. Optional values (eg. <see cref="MethodDef.BodyOrThrow"/>) throw
 	/// a <see cref="NullValueException"/> instead.
 	/// The properties without the <c>OrThrow</c> suffix return <c>null</c> instead of throwing.
+	/// Most values that are always present in valid metadata are never <c>null</c> and have no <c>OrThrow</c>
+	/// property: types, signatures and references are an invalid object if the metadata is invalid, see
+	/// <see cref="TypeSig.IsInvalid"/>, <see cref="CallingConventionSig.IsInvalid"/> and
+	/// <see cref="Extensions.IsInvalid(ICodedToken?)"/>.
 	/// </summary>
 #pragma warning restore RS0030
 	[Serializable]
