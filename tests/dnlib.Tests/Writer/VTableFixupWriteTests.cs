@@ -246,6 +246,18 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains(expectedError, exception.Message);
 		}
 
+		// A vtable's number of slots is a 16-bit field, more slots can't be written even if the logger ignores errors
+		[Fact]
+		public void VTableWithMoreThan65535SlotsCanNotBeWritten() {
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => {
+				var methods = module.VTableFixups!.VTables[0].Methods;
+				while (methods.Count <= ushort.MaxValue)
+					methods.Add(null);
+			}, DummyLogger.NoThrowInstance));
+
+			Assert.Equal("Too many methods in vtable", exception.Message);
+		}
+
 		// If the errors are ignored, the file keeps all its original vtables: half of the new ones would be worse
 		[Theory, MemberData(nameof(ChangesThatDoNotFit))]
 		public void NoVTableIsWrittenIfOneDoesNotFit(string change, string expectedError) {
