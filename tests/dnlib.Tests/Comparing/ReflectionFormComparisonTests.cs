@@ -459,6 +459,24 @@ namespace dnlib.Tests.Comparing {
 				Assert.True(comparer.Equals(spec, instantiation));
 				Assert.Equal(comparer.GetHashCode(instantiation), comparer.GetHashCode(spec));
 			}
+			// The reference to the generic method is that instantiation too, but not one with another type
+			Assert.True(comparer.Equals(memberRef, instantiation));
+			Assert.False(comparer.Equals(memberRef, generic.MakeGenericMethod(typeof(int))));
+		}
+
+		public class GenericType<T> {
+			public TResult Convert<TResult>(T value) => default!;
+		}
+
+		// A method signature is compared with the generic method definition of a reflection method of a generic
+		// type instance: the generic parameters of the type and of the method are compared, not their arguments
+		[Fact]
+		public void MethodSignatureIsComparedWithTheDefinitionOfAMethodOfAGenericInstance() {
+			var comparer = new SigComparer();
+			var convert = typeof(GenericType<int>).GetMethod(nameof(GenericType<int>.Convert))!.MakeGenericMethod(typeof(string));
+
+			Assert.True(comparer.Equals(MethodSig.CreateInstanceGeneric(1, new GenericMVar(0), new GenericVar(0)), convert));
+			Assert.False(comparer.Equals(MethodSig.CreateInstanceGeneric(1, module.CorLibTypes.String, module.CorLibTypes.Int32), convert));
 		}
 
 		public class CallingConventions {
