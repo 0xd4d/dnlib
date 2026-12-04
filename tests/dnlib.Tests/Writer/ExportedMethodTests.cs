@@ -3,6 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using PEReader = System.Reflection.PortableExecutable.PEReader;
+using System.Collections.Immutable;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
@@ -170,6 +172,73 @@ public static class Functions {
 
 			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
 			Assert.Empty(PEExports.GetNames(written));
+		}
+
+		// The export directory's name of the DLL is the module's name. If an export has the same name, both use
+		// the same string.
+		[Fact]
+		public void ExportWithTheNameOfTheModuleUsesTheSameString() {
+			var image = CSharpCompiler.Compile(Source).Image;
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Name = "Exported";
+				module.Find("Functions", isReflectionName: true)!.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+				var options = new ModuleWriterOptions(module);
+				options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				written = stream.ToArray();
+			}
+
+			Assert.Equal(new[] { "Exported" }, PEExports.GetNames(written));
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
+				// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12, AddressOfNames at offset 32
+				directory.Offset = 12;
+				int nameRva = directory.ReadInt32();
+				directory.Offset = 32;
+				int addressOfNames = directory.ReadInt32();
+				Assert.Equal(nameRva, peReader.GetSectionData(addressOfNames).GetReader().ReadInt32());
+			}
+		}
+
+		// While the module is written, the export directory and the vtable fixups are chunks of the PE headers and
+		// of the .NET header, at the place where they're written
+		[Fact]
+		public void ExportDirectoryAndVTableFixupsAreChunksOfTheHeaders() {
+			var image = CSharpCompiler.Compile(Source).Image;
+			byte[] written;
+			IChunk? exportDirectory = null, vtableFixups = null;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Find("Functions", isReflectionName: true)!.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+				var options = new ModuleWriterOptions(module);
+				options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.End)
+						return;
+					var writer = (ModuleWriter)e.Writer;
+					exportDirectory = writer.PEHeaders.ExportDirectory;
+					vtableFixups = writer.ImageCor20Header.VtableFixups;
+				};
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				written = stream.ToArray();
+			}
+
+			Assert.NotNull(exportDirectory);
+			Assert.NotNull(vtableFixups);
+			Assert.Equal(0U, exportDirectory!.CalculateAlignment());
+			Assert.Equal(0U, vtableFixups!.CalculateAlignment());
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var exports = peReader.PEHeaders.PEHeader!.ExportTableDirectory;
+				Assert.Equal(exports.RelativeVirtualAddress, (int)exportDirectory.RVA);
+				Assert.Equal(exports.Size, (int)exportDirectory.GetFileLength());
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(exports, out int offset));
+				Assert.Equal(offset, (int)exportDirectory.FileOffset);
+				Assert.Equal(peReader.PEHeaders.CorHeader!.VtableFixupsDirectory.RelativeVirtualAddress, (int)vtableFixups.RVA);
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.CorHeader.VtableFixupsDirectory, out offset));
+				Assert.Equal(offset, (int)vtableFixups.FileOffset);
+			}
 		}
 
 		[Fact]
