@@ -568,5 +568,73 @@ namespace dnlib.Tests.Emit {
 			// The second time, it's the type that was found the first time
 			Assert.Same(typeof(Uri), MethodTableToTypeConverter.Convert(address));
 		}
+
+		// DynamicILInfo stores the handle of a field or a method for its token (ILGenerator stores more info).
+		// The member of the handle is read, with or without the option that lets the runtime guess the declaring type.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void HandlesOfAMethodCreatedFromBytesAreRead(bool guessDeclaringType) {
+			// Mono can't create a method with DynamicILInfo
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Handles", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
+			var info = dynamicMethod.GetDynamicILInfo();
+			var fieldToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(DynamicMethodBodyReaderTests).GetField(nameof(StaticField))!.FieldHandle));
+			var methodToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(Twice))!.MethodHandle));
+			// ldsfld StaticField; call Twice; ret
+			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x28 }).Concat(methodToken).Concat(new byte[] { 0x2A }).ToArray(), 1);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var handles = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+			Assert.Equal(StaticField * 2, handles());
+			var module = CreateModule();
+			var options = guessDeclaringType ? DynamicMethodBodyReaderOptions.GuessDeclaringType : DynamicMethodBodyReaderOptions.None;
+
+			var reader = new DynamicMethodBodyReader(module, handles, new Importer(module, ImporterOptions.TryToUseDefs), options);
+			Assert.True(reader.Read());
+			var instructions = reader.GetMethod().Body!.Instructions;
+
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsAssignableFrom<IField>(instructions[0].Operand).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsAssignableFrom<IMethod>(instructions[1].Operand).FullName);
+		}
+
+		// The operand of calli is read as a method signature even if its calling convention isn't a method's (the
+		// CLR does the same), and it's null if the token isn't a signature. A method created with DynamicILInfo can
+		// be read before it's compiled: the code and the exception handlers are still in the DynamicILInfo.
+		[Fact]
+		public void CalliSignaturesOfAMethodCreatedFromBytesThatIsNotCompiled() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Calli", typeof(void), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			// LOCAL_SIG callconv, 0 params, int32
+			var sigToken = LittleEndian.GetBytes(info.GetTokenFor(new byte[] { 0x07, 0x00, 0x08 }));
+			var badToken = LittleEndian.GetBytes(0x11000000 | 0x123456);
+			// try { ldnull; calli sig; pop; ldnull; calli bad; leave } catch (Exception) { pop; leave } ret
+			var code = new byte[] { 0x14, 0x29 }.Concat(sigToken).Concat(new byte[] { 0x26, 0x14, 0x29 }).Concat(badToken)
+				.Concat(new byte[] { 0xDE, 0x03, 0x26, 0xDE, 0x00, 0x2A }).ToArray();
+			info.SetCode(code, 2);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var exceptionToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(Exception).TypeHandle));
+			info.SetExceptions(new byte[] {
+				0x01, 16, 0, 0,     // exception handlers, 4 + 12 bytes
+				0, 0,               // catch
+				0, 0, 15,           // try: offset 0, 15 bytes
+				15, 0, 3,           // handler: offset 15, 3 bytes
+			}.Concat(exceptionToken).ToArray());
+			var module = CreateModule();
+
+			var reader = new DynamicMethodBodyReader(module, dynamicMethod);
+			Assert.True(reader.Read());
+			var body = reader.GetMethod().Body!;
+
+			Assert.Equal(new[] { Code.Ldnull, Code.Calli, Code.Pop, Code.Ldnull, Code.Calli, Code.Leave_S, Code.Pop, Code.Leave_S, Code.Ret }, body.Instructions.Select(a => a.OpCode.Code));
+			var sig = Assert.IsType<MethodSig>(body.Instructions[1].Operand);
+			Assert.Equal(CallingConvention.Default, sig.CallingConvention);
+			Assert.Equal("System.Int32", sig.RetType.FullName);
+			Assert.Empty(sig.Params);
+			Assert.Null(body.Instructions[4].Operand);
+			var handler = Assert.Single(body.ExceptionHandlers);
+			Assert.Equal("System.Exception", handler.CatchType!.FullName);
+			Assert.Same(body.Instructions[6], handler.HandlerStart);
+		}
 	}
 }
