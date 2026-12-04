@@ -535,5 +535,29 @@ namespace Interop {
 			// A nested type that doesn't exist
 			Assert.False(new SigComparer().Equals(Reference(modules[0], "Missing"), Reference(modules[1], "Missing")));
 		}
+
+		// Equivalent types are compared up to the comparer's recursion limit: inside too many arrays, their
+		// members aren't compared and they're not equal
+		[Theory]
+		[InlineData("IThing")]
+		[InlineData("Point")]
+		[InlineData("Color")]
+		[InlineData("Callback")]
+		public void EquivalentTypesInsideTooManyArraysAreNotEqual(string typeName) {
+			TypeSig Wrap(TypeDef type, int depth) {
+				TypeSig sig = type.ToTypeSig()!;
+				for (int i = 0; i < depth; i++)
+					sig = new SZArraySig(sig);
+				return sig;
+			}
+			var a = Find(first, typeName);
+			var b = Find(second, typeName);
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals(Wrap(a, 3), Wrap(b, 3)));
+			for (int depth = RecursionCounter.MAX_RECURSION_COUNT - 8; depth <= RecursionCounter.MAX_RECURSION_COUNT; depth++)
+				comparer.Equals(Wrap(a, depth), Wrap(b, depth));
+			Assert.False(comparer.Equals(Wrap(a, RecursionCounter.MAX_RECURSION_COUNT + 5), Wrap(b, RecursionCounter.MAX_RECURSION_COUNT + 5)));
+		}
 	}
 }
