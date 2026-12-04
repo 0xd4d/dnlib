@@ -774,5 +774,45 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(nested, CreateTypeRef(other, "", "Nested", "A")));
 			Assert.True(new SigComparer().Equals(nested, new TypeRefUser(other, "", "Nested", CreateTypeRef(other, "Ns", "Outer", "A"))));
 		}
+
+		// The global type isn't equal to a TypeRef or an ExportedType with its name (they can't reference it)
+		// unless TypeRefCanReferenceGlobalType is set
+		[Fact]
+		public void GlobalTypeIsOnlyEqualToAReferenceWithItsNameWithTypeRefCanReferenceGlobalType() {
+			var module = CreateModule("A");
+			var other = CreateModule("B");
+			var global = module.GlobalType!;
+			var typeRef = CreateTypeRef(other, "", "<Module>", "A");
+			var exported = new ExportedTypeUser(other, 0, "", "<Module>", TypeAttributes.Public, new AssemblyRefUser("A", new Version(1, 0, 0, 0)));
+			var canReference = new SigComparer(SigComparerOptions.TypeRefCanReferenceGlobalType);
+
+			Assert.False(new SigComparer().Equals(global, typeRef));
+			Assert.False(new SigComparer().Equals(global, exported));
+			Assert.True(canReference.Equals(global, typeRef));
+			Assert.True(canReference.Equals(global, exported));
+		}
+
+		// A MethodSpec whose generic arguments are the method's own generic parameters, also with modifiers, pinned
+		// or in a TypeSpec, is hashed like the generic method: it equals the reflection method instantiated with
+		// its generic parameters. A TypeSpec that contains itself isn't a generic parameter.
+		[Fact]
+		public void MethodSpecWithItsOwnGenericParametersIsHashedLikeTheMethod() {
+			var module = CreateModule("A");
+			var types = module.CorLibTypes;
+			var typeRef = CreateTypeRef(module, "Ns", "Type", "B");
+			var memberRef = new MemberRefUser(module, "M", MethodSig.CreateStaticGeneric(1, types.Void, new GenericMVar(0)), typeRef);
+			var comparer = new SigComparer();
+			int Hash(TypeSig argument) => comparer.GetHashCode(new MethodSpecUser(memberRef, new GenericInstMethodSig(argument)));
+			var loop = new TypeSpecUser();
+			loop.TypeSig = new ClassSig(loop);
+
+			int hash = Hash(new GenericMVar(0));
+			Assert.Equal(hash, Hash(new CModReqdSig(typeRef, new GenericMVar(0))));
+			Assert.Equal(hash, Hash(new CModOptSig(typeRef, new GenericMVar(0))));
+			Assert.Equal(hash, Hash(new PinnedSig(new GenericMVar(0))));
+			Assert.Equal(hash, Hash(new ClassSig(new TypeSpecUser(new GenericMVar(0)))));
+			Assert.NotEqual(hash, Hash(types.Int32));
+			Assert.NotEqual(hash, Hash(new ClassSig(loop)));
+		}
 	}
 }
