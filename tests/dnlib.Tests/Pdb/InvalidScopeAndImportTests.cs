@@ -77,6 +77,25 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The namespace of an import is the offset of a blob. An offset after the end of the #Blob heap is an
+		// empty namespace, and the imports after it are still read.
+		[Fact]
+		public void NamespaceAfterTheEndOfTheBlobHeapIsEmpty() {
+			var metadata = CreateMetadata();
+			var imports = new BlobBuilder();
+			imports.WriteCompressedInteger(1); // imports a namespace
+			imports.WriteCompressedInteger(0x1FFFFFFF);
+			imports.WriteCompressedInteger(1); // imports a namespace
+			imports.WriteCompressedInteger(MetadataTokens.GetHeapOffset(AddUtf8Blob(metadata, "After")));
+			AddScope(metadata, 0, CodeSize, metadata.AddImportScope(default, metadata.GetOrAddBlob(imports)));
+			var pdb = RawPortablePdb.Write(metadata);
+
+			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
+				var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
+				Assert.Equal(new[] { "", "After" }, importList.Select(a => Assert.IsType<PdbImportNamespace>(a).TargetNamespace));
+			}
+		}
+
 		// A scope's import scope is a row of the ImportScope table, and so is the parent of an import scope.
 		// A row that isn't in the table, or a chain of parents with a loop, is no import scope.
 		[Theory]
