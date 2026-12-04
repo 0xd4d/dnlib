@@ -309,5 +309,60 @@ namespace dnlib.Tests.Loading {
 			var exception = Record.Exception(() => new PEImage(image));
 			Assert.True(exception is BadImageFormatException || exception is System.IO.IOException, exception?.ToString());
 		}
+
+		// An image without sections only has its headers: a file offset is the same RVA, and an image in memory
+		// without a length is as big as its headers (rounded up to the section alignment)
+		[Fact]
+		public void ImageWithoutSectionsOnlyHasItsHeaders() {
+			var image = (byte[])Image.Clone();
+			uint sizeOfHeaders, sectionAlignment;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				sizeOfHeaders = (uint)headers.PEHeader!.SizeOfHeaders;
+				sectionAlignment = (uint)headers.PEHeader.SectionAlignment;
+				// The file header: the machine and then the number of sections
+				LittleEndian.GetBytes((ushort)0).CopyTo(image, headers.CoffHeaderStartOffset + 2);
+			}
+
+			using (var peImage = new PEImage(image)) {
+				Assert.Empty(peImage.ImageSectionHeaders);
+				Assert.Equal((RVA)0x123, peImage.ToRVA((FileOffset)0x123));
+			}
+			using (var peImage = new PEImage(CopyToMemory(image), ImageLayout.Memory, verify: true)) {
+				Assert.Empty(peImage.ImageSectionHeaders);
+				Assert.Equal((sizeOfHeaders + sectionAlignment - 1) & ~(sectionAlignment - 1), peImage.CreateReader().Length);
+			}
+		}
+
+		// A PE32+ optional header (64-bit) is at least 0x70 bytes. If it's too small for all 16 data directories,
+		// the missing ones are empty. With verification, it can't end after the end of the file.
+		[Fact]
+		public void OptionalHeader64WithoutSomeDataDirectories() {
+			var data = new byte[0x70 + 2 * 8];
+			LittleEndian.GetBytes((ushort)0x20B).CopyTo(data, 0);
+			// The first 2 data directories
+			LittleEndian.GetBytes(0x1000U).CopyTo(data, 0x70);
+			LittleEndian.GetBytes(0x10U).CopyTo(data, 0x74);
+			LittleEndian.GetBytes(0x2000U).CopyTo(data, 0x78);
+			LittleEndian.GetBytes(0x20U).CopyTo(data, 0x7C);
+
+			var reader = ByteArrayDataReaderFactory.CreateReader(data);
+			var header = new ImageOptionalHeader64(ref reader, (uint)data.Length, verify: true);
+			Assert.Equal((uint)data.Length, reader.Position);
+			Assert.Equal(0x20B, header.Magic);
+			Assert.Equal(16, header.DataDirectories.Length);
+			Assert.Equal((RVA)0x1000, header.DataDirectories[0].VirtualAddress);
+			Assert.Equal(0x20U, header.DataDirectories[1].Size);
+			Assert.All(header.DataDirectories.Skip(2), a => Assert.True(a.VirtualAddress == 0 && a.Size == 0));
+
+			Assert.Throws<BadImageFormatException>(() => {
+				var r = ByteArrayDataReaderFactory.CreateReader(data);
+				return new ImageOptionalHeader64(ref r, 0x6F, verify: false);
+			});
+			Assert.Throws<BadImageFormatException>(() => {
+				var r = ByteArrayDataReaderFactory.CreateReader(data);
+				return new ImageOptionalHeader64(ref r, 0xF0, verify: true);
+			});
+		}
 	}
 }
