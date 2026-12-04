@@ -241,5 +241,51 @@ namespace dnlib.Tests.Emit {
 			// There's no parameter 9
 			Assert.Null(reader.Instructions[5].Operand);
 		}
+
+		/// <summary>
+		/// A reader that uses the other constructors of the base class. It has no tokens.
+		/// </summary>
+		sealed class OtherConstructorsReader : MethodBodyReaderBase {
+			// The reader is set by the derived class
+			public OtherConstructorsReader(byte[] code) => reader = ByteArrayDataReaderFactory.CreateReader(code);
+			public OtherConstructorsReader(DataReader reader) : base(reader) { }
+			public OtherConstructorsReader(DataReader reader, IList<Parameter> parameters) : base(reader, parameters) { }
+
+			protected override IField? ReadInlineField(Instruction instr) => null;
+			protected override IMethod? ReadInlineMethod(Instruction instr) => null;
+			protected override MethodSig? ReadInlineSig(Instruction instr) => null;
+			protected override string ReadInlineString(Instruction instr) => string.Empty;
+			protected override ITokenOperand? ReadInlineTok(Instruction instr) => null;
+			protected override ITypeDefOrRef? ReadInlineType(Instruction instr) => null;
+
+			public void ReadCode(int codeSize) => ReadInstructionsNumBytes((uint)codeSize);
+#pragma warning disable CS0618 // Type or member is obsolete
+			public Instruction FindInstructionWithTheOldMethod(uint offset) => GetInstructionThrow(offset);
+#pragma warning restore CS0618 // Type or member is obsolete
+		}
+
+		// A reader created without a module context or without parameters reads the same instructions. Without
+		// parameters, an argument operand is null.
+		[Fact]
+		public void ReadersCreatedWithTheOtherConstructors() {
+			const byte ldargS = 0x0E;
+			var code = new byte[] { ldargS, 0, ret };
+			var method = new MethodDefUser("M", MethodSig.CreateStatic(Types.Void, Types.Int32));
+			var readers = new[] {
+				new OtherConstructorsReader(code),
+				new OtherConstructorsReader(ByteArrayDataReaderFactory.CreateReader(code)),
+				new OtherConstructorsReader(ByteArrayDataReaderFactory.CreateReader(code), method.Parameters),
+			};
+
+			foreach (var reader in readers) {
+				reader.ReadCode(code.Length);
+				Assert.Equal(new[] { Code.Ldarg_S, Code.Ret }, reader.Instructions.Select(a => a.OpCode.Code).ToArray());
+				Assert.Same(reader.Instructions[1], reader.FindInstructionWithTheOldMethod(2));
+				Assert.Throws<InvalidOperationException>(() => reader.FindInstructionWithTheOldMethod(1));
+			}
+			Assert.Null(readers[0].Instructions[0].Operand);
+			Assert.Null(readers[1].Instructions[0].Operand);
+			Assert.Same(method.Parameters[0], readers[2].Instructions[0].Operand);
+		}
 	}
 }
