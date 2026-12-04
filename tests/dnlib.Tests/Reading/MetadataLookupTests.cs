@@ -72,6 +72,25 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(withProperty.Rid, Metadata.GetOwnerTypeOfProperty(withProperty.Properties[0].Rid));
 		}
 
+		// The owner of a parameter, a generic parameter or a constraint is found, a row that doesn't exist has no owner
+		[Fact]
+		public void TheOwnerOfAParameterOrAGenericParameterThatDoesNotExistIsNoRow() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var metadata = module.Metadata;
+				var method = module.GetTypes().SelectMany(a => a.Methods).First(a => a.ParamDefs.Count > 0);
+				var constraint = module.GetTypes().SelectMany(a => a.GenericParameters).First(a => a.GenericParamConstraints.Count > 0);
+				var owner = (TypeDef)constraint.Owner!;
+
+				Assert.Equal(method.Rid, metadata.GetOwnerOfParam(method.ParamDefs[0].Rid));
+				Assert.True(CodedToken.TypeOrMethodDef.Decode(metadata.GetOwnerOfGenericParam(constraint.Rid), out MDToken token));
+				Assert.Equal(owner.MDToken, token);
+				Assert.Equal(constraint.Rid, metadata.GetOwnerOfGenericParamConstraint(constraint.GenericParamConstraints[0].Rid));
+				Assert.Equal(0U, metadata.GetOwnerOfParam(0xFFFFFF));
+				Assert.Equal(0U, metadata.GetOwnerOfGenericParam(0xFFFFFF));
+				Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(0xFFFFFF));
+			}
+		}
+
 		[Fact]
 		public void TheMetadataHasTheValuesOfItsHeaders() {
 			Assert.Equal(((uint)Metadata.MetadataHeader.MajorVersion << 16) | Metadata.MetadataHeader.MinorVersion, Metadata.Version);
