@@ -969,6 +969,28 @@ namespace dnlib.Tests.Resolving {
 			Assert.False(Assert.Single(Create(lib, options).Frameworks).IsReferencePack);
 		}
 
+		// Roll forward Disable uses the reference pack of the library's exact version
+		[Fact]
+		public void RollForwardDisableUsesTheReferencePackOfTheExactVersion() {
+			AddNetCoreApp("8.0.1");
+			var pack = AddReferencePack(NetCoreApp, "8.0.0", "net8.0", ("System.Runtime", "8.0.0.0"));
+			AddReferencePack(NetCoreApp, "8.0.11", "net8.0", ("System.Runtime", "8.0.0.0"));
+			var options = Options();
+			options.UseReferencePacks = true;
+			options.LibraryRollForward = DotNetRollForward.Disable;
+			var fx = Assert.Single(Create(WriteNet8Library("Lib"), options).Frameworks);
+			Assert.True(fx.IsReferencePack);
+			Assert.Equal(pack, fx.Directory);
+		}
+
+		// A framework name with another case is the same framework on Windows (the same directory): it's used once
+		[Fact]
+		public void AFrameworkNameWithAnotherCaseIsUsedOnce() {
+			AddNetCoreApp("8.0.1");
+			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""frameworks"": [{{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}}, {{""name"": {Json(NetCoreApp.ToLowerInvariant())}, ""version"": ""8.0.0""}}]}}}}");
+			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(Create(app)));
+		}
+
 		// The host would fail, dnlib uses the frameworks of the target framework
 		[Theory]
 		[InlineData("not json")]
@@ -1021,7 +1043,29 @@ namespace dnlib.Tests.Resolving {
 				var r = new DotNetAssemblyResolver(module, Options());
 				Assert.Null(r.AppDirectory);
 				Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
+
+				// The .NET installation is found without an app host
+				var options = Options();
+				options.DotNetRoot = null;
+				options.UseEnvironmentVariables = true;
+				options.EnvironmentVariables = name => name == "DOTNET_ROOT" ? Root : null;
+				r = new DotNetAssemblyResolver(module, options);
+				Assert.Equal(Path.GetFullPath(Root), r.DotNetRoot);
+				Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
 			}
+		}
+
+		// A relative path to a missing app (in the current directory): there's no app host, the frameworks are guessed
+		[Fact]
+		public void AMissingAppInTheCurrentDirectoryUsesTheDotNetRootVariable() {
+			AddNetCoreApp("8.0.1");
+			var options = Options();
+			options.DotNetRoot = null;
+			options.UseEnvironmentVariables = true;
+			options.EnvironmentVariables = name => name == "DOTNET_ROOT" ? Root : null;
+			var r = new DotNetAssemblyResolver("dnlib-missing-app-" + Guid.NewGuid().ToString("N") + ".dll", options);
+			Assert.Equal(Path.GetFullPath(Root), r.DotNetRoot);
+			Assert.True(r.IsTargetFrameworkGuess);
 		}
 
 		[Fact]
@@ -1049,7 +1093,7 @@ namespace dnlib.Tests.Resolving {
 				@"""A/1.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """", ""path"": ""a/1.0.0"" },
 				  ""B/1.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """", ""path"": ""b/1.0.0"" }");
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""tfm"": ""net8.0"", ""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}},
-				""additionalProbingPaths"": [{Json(Path.Combine(temp.Path, "missing"))}, ""a\u0000b"", ""a|b"", ""\u0000|arch|/|tfm|"", {Json(store + "/|arch|/|tfm|")}]}}}}");
+				""additionalProbingPaths"": [{Json(Path.Combine(temp.Path, "missing"))}, """", ""a\u0000b"", ""a|b"", ""\u0000|arch|/|tfm|"", {Json(store + "/|arch|/|tfm|")}]}}}}");
 			var tpa = RelTpa(Create(app)).ToArray();
 			Assert.Contains("store/x64/net8.0/a/1.0.0/A.dll", tpa);
 			Assert.Contains("fxcache/b/1.0.0/B.dll", tpa);
@@ -1069,9 +1113,13 @@ namespace dnlib.Tests.Resolving {
 			r.PostSearchPaths.Add(post);
 			Assert.Equal(Path.Combine(post, "Lib.dll"), r.Resolve(new AssemblyRefUser("Lib", new Version(2, 0, 0, 0)), null)?.ManifestModule?.Location);
 
-			// Only old versions: the highest one is cached, a reference to a lower version gets it
+			// Only old versions: the highest one is cached (not a lower one that's found later), a reference to a lower
+			// version gets it
+			var post2 = Path.Combine(temp.Path, "post2");
+			WriteAssembly(Path.Combine(post2, "Lib.dll"), "Lib", "0.5.0.0");
 			var r2 = Create(WriteFrameworkDependentApp());
 			r2.PreSearchPaths.Add(pre);
+			r2.PostSearchPaths.Add(post2);
 			Assert.Null(r2.Resolve(new AssemblyRefUser("Lib", new Version(3, 0, 0, 0)), null));
 			Assert.Equal(Path.Combine(pre, "Lib.exe"), r2.Resolve(new AssemblyRefUser("Lib", new Version(1, 0, 0, 0)), null)?.ManifestModule?.Location);
 		}

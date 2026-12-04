@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.TestUtils;
@@ -116,6 +117,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("App.exe", 0x02, "../app", false)]
 		[InlineData("App.exe", 0x02, "/dotnet", false)]
 		[InlineData("App.exe", 0x12, "../dotnet", false)]
+		[InlineData("App.exe", 0x02, "../dot:net", false)]
 		public void AnAppHostsAppRelativeDotNetIsUsed(string appHostName, byte flags, string? relativeDotNet, bool isUsed) {
 			AddNetCoreApp("8.0.1");
 			var app = WriteFrameworkDependentApp();
@@ -190,6 +192,51 @@ namespace dnlib.Tests.Resolving {
 			bytes[1] = (byte)magic[1];
 			File.WriteAllBytes(appHost, bytes);
 			Assert.Null(AssemblyResolverFactory.FindApp(appHost));
+		}
+
+		// The file next to an app with the app's name isn't an app host if it's too small or not a native executable, and
+		// an executable (eg. a Linux ELF file) without the .NET search options has no app-relative .NET
+		[Theory]
+		[InlineData("short")]
+		[InlineData("text")]
+		[InlineData("elf")]
+		public void AFileThatIsNotAPatchedAppHostHasNoAppRelativeDotNet(string kind) {
+			AddNetCoreApp("8.0.1");
+			var app = WriteFrameworkDependentApp();
+			var data = kind switch {
+				"short" => new byte[] { (byte)'M', (byte)'Z', 1, 2 },
+				"text" => System.Text.Encoding.ASCII.GetBytes(new string('x', 100)),
+				_ => new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F' }.Concat(Enumerable.Repeat((byte)'A', 600)).ToArray(),
+			};
+			File.WriteAllBytes(Path.Combine(AppDir, "App.exe"), data);
+			var root = CreateRoot("other", "8.0.2");
+			var options = Options();
+			options.DotNetRoot = null;
+			options.UseEnvironmentVariables = true;
+			options.EnvironmentVariables = name => name == "DOTNET_ROOT" ? root : null;
+			var r = Create(app, options);
+			Assert.Equal(Path.GetFullPath(root), r.DotNetRoot);
+			Assert.Equal("8.0.2", Assert.Single(r.Frameworks).Version);
+		}
+
+		// An app host string that's longer than the host's buffer isn't a path, and a file that ends with a '.' that isn't
+		// ".dll" has no app path
+		[Fact]
+		public void AnAppHostStringLongerThanThePathBufferIsNotUsed() {
+			AddNetCoreApp("8.0.1");
+			var app = WriteFrameworkDependentApp();
+			var appHost = Path.Combine(temp.Path, "Other.exe");
+			var data = new System.Collections.Generic.List<byte> { (byte)'M', (byte)'Z', 0 };
+			data.AddRange(System.Text.Encoding.UTF8.GetBytes(new string('a', 1100) + "/app/App.dll"));
+			data.AddRange(new byte[100]);
+			File.WriteAllBytes(appHost, data.ToArray());
+			Assert.Null(AssemblyResolverFactory.FindApp(appHost));
+
+			data.AddRange(System.Text.Encoding.UTF8.GetBytes("app/App.dll"));
+			data.AddRange(new byte[100]);
+			data.AddRange(System.Text.Encoding.UTF8.GetBytes("x.abcd"));
+			File.WriteAllBytes(appHost, data.ToArray());
+			Assert.Equal(Path.GetFullPath(app), AssemblyResolverFactory.FindApp(appHost));
 		}
 
 		// Each string that ends with .dll counts, also one that isn't valid UTF-8 (a hostile app host with millions of them
@@ -580,7 +627,8 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void ANetFrameworkFileThatTheAppsDepsJsonDoesNotHaveIsNotTheApps() {
 			AddNetCoreApp("8.0.1");
-			WriteAppDeps(@"""Listed/1.0.0"": { ""runtime"": { ""lib/net48/Listed.dll"": {} } }", @"""Listed/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			WriteAppDeps(@"""Listed/1.0.0"": { ""runtime"": { ""lib/net48/Listed.dll"": {} } }, ""Native/1.0.0"": { ""native"": { ""runtimes/win/native/NativeFx.dll"": {} } }",
+				@"""Listed/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }, ""Native/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
 			WriteFrameworkDependentApp();
 			var options = new AssemblyResolverFactoryOptions { DotNetOptions = Options() };
 			var tool = Path.Combine(AppDir, "Tool.exe");
@@ -596,9 +644,18 @@ namespace dnlib.Tests.Resolving {
 			var listed = Path.Combine(AppDir, "Listed.dll");
 			WriteLibrary(listed, ".NETFramework,Version=v4.8", "Listed");
 			Assert.IsType<DotNetAssemblyResolver>(AssemblyResolverFactory.Create(listed, options));
-			// No deps.json: all files in the app's directory are the app's
+			// And so is one that it has as a native asset (its relative path)
+			var nativeFx = Path.Combine(AppDir, "runtimes", "win", "native", "NativeFx.dll");
+			WriteLibrary(nativeFx, ".NETFramework,Version=v4.8", "NativeFx");
+			Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "App.dll")), Assert.IsType<DotNetAssemblyResolver>(AssemblyResolverFactory.Create(nativeFx, options)).AppPath);
+			// A deps.json without targets has no files
+			WriteText(Path.Combine(AppDir, "App.deps.json"), "{}");
+			Assert.IsType<AssemblyResolver>(AssemblyResolverFactory.Create(tool, options));
+			Assert.Null(AssemblyResolverFactory.FindApp(nativeFx));
+			// No deps.json: all files in the app's directory are the app's (but not in runtimes/: its deps.json decides)
 			File.Delete(Path.Combine(AppDir, "App.deps.json"));
 			Assert.IsType<DotNetAssemblyResolver>(AssemblyResolverFactory.Create(tool, options));
+			Assert.Null(AssemblyResolverFactory.FindApp(nativeFx));
 		}
 
 		[Fact]
@@ -616,6 +673,14 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(configured, Assert.IsType<DotNetAssemblyResolver>(r));
 			Assert.Equal(new[] { temp.Path }, r.PostSearchPaths);
 			Assert.NotNull(r.DefaultModuleContext);
+		}
+
+		// A drive or file system root and a file in it aren't in an app's directory
+		[Fact]
+		public void ARootDirectoryHasNoApp() {
+			var root = Path.GetPathRoot(Path.GetFullPath(temp.Path))!;
+			Assert.Null(AssemblyResolverFactory.FindApp(root));
+			Assert.Null(AssemblyResolverFactory.FindApp(Path.Combine(root, "dnlib-missing-" + Guid.NewGuid().ToString("N") + ".dll")));
 		}
 
 		[Fact]
