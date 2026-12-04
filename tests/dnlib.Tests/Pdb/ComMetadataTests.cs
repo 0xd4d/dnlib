@@ -134,5 +134,77 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.True(asked);
 		}
+
+		// The native PDB writer only asks the emitter for type and method names, the enclosing type and a token
+		// for a local signature. All other IMetaDataEmit methods throw NotImplementedException.
+		[Fact]
+		public void TheEmitterDoesNotImplementTheMethodsThePdbWriterDoesNotCall() {
+			var md = module.Value;
+			var options = new ModuleWriterOptions(md);
+			int count = 0;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.End)
+					return;
+				IMetaDataEmit emitter = new MDEmitter(e.Writer.Metadata);
+				var calls = new Action[] {
+					() => emitter.SetModuleProps("a"),
+					() => emitter.Save("a", 0),
+					() => emitter.SaveToStream(null!, 0),
+					() => emitter.GetSaveSize(0, out _),
+					() => emitter.DefineTypeDef("a", 0, 0, null!, out _),
+					() => emitter.DefineNestedType("a", 0, 0, null!, 0, out _),
+					() => emitter.SetHandler(null!),
+					() => emitter.DefineMethod(0, "a", 0, IntPtr.Zero, 0, 0, 0, out _),
+					() => emitter.DefineMethodImpl(0, 0, 0),
+					() => emitter.DefineTypeRefByName(0, "a", out _),
+					() => emitter.DefineImportType(IntPtr.Zero, IntPtr.Zero, 0, null!, 0, IntPtr.Zero, out _),
+					() => emitter.DefineMemberRef(0, "a", IntPtr.Zero, 0, out _),
+					() => emitter.DefineImportMember(IntPtr.Zero, IntPtr.Zero, 0, null!, 0, IntPtr.Zero, 0, out _),
+					() => emitter.DefineEvent(0, "a", 0, 0, 0, 0, 0, null!, out _),
+					() => emitter.SetClassLayout(0, 0, IntPtr.Zero, 0),
+					() => emitter.DeleteClassLayout(0),
+					() => emitter.SetFieldMarshal(0, IntPtr.Zero, 0),
+					() => emitter.DeleteFieldMarshal(0),
+					() => emitter.DefinePermissionSet(0, 0, IntPtr.Zero, 0, out _),
+					() => emitter.SetRVA(0, 0),
+					() => emitter.DefineModuleRef("a", out _),
+					() => emitter.SetParent(0, 0),
+					() => emitter.GetTokenFromTypeSpec(IntPtr.Zero, 0, out _),
+					() => emitter.SaveToMemory(IntPtr.Zero, 0),
+					() => emitter.DefineUserString("a", 1, out _),
+					() => emitter.DeleteToken(0),
+					() => emitter.SetMethodProps(0, 0, 0, 0),
+					() => emitter.SetTypeDefProps(0, 0, 0, null!),
+					() => emitter.SetEventProps(0, 0, 0, 0, 0, 0, null!),
+					() => emitter.SetPermissionSetProps(0, 0, IntPtr.Zero, 0, out _),
+					() => emitter.DefinePinvokeMap(0, 0, "a", 0),
+					() => emitter.SetPinvokeMap(0, 0, "a", 0),
+					() => emitter.DeletePinvokeMap(0),
+					() => emitter.DefineCustomAttribute(0, 0, IntPtr.Zero, 0, out _),
+					() => emitter.SetCustomAttributeValue(0, IntPtr.Zero, 0),
+					() => emitter.DefineField(0, "a", 0, IntPtr.Zero, 0, 0, IntPtr.Zero, 0, out _),
+					() => emitter.DefineProperty(0, "a", 0, IntPtr.Zero, 0, 0, IntPtr.Zero, 0, 0, 0, null!, out _),
+					() => emitter.DefineParam(0, 0, "a", 0, 0, IntPtr.Zero, 0, out _),
+					() => emitter.SetFieldProps(0, 0, 0, IntPtr.Zero, 0),
+					() => emitter.SetPropertyProps(0, 0, 0, IntPtr.Zero, 0, 0, 0, null!),
+					() => emitter.SetParamProps(0, "a", 0, 0, IntPtr.Zero, 0),
+					() => emitter.DefineSecurityAttributeSet(0, IntPtr.Zero, 0, out _),
+					() => emitter.ApplyEditAndContinue(null!),
+					() => emitter.TranslateSigWithScope(IntPtr.Zero, IntPtr.Zero, 0, null!, IntPtr.Zero, 0, IntPtr.Zero, null!, IntPtr.Zero, 0, out _),
+					() => emitter.SetMethodImplFlags(0, 0),
+					() => emitter.SetFieldRVA(0, 0),
+					() => emitter.Merge(null!, IntPtr.Zero, null!),
+					() => emitter.MergeEnd(),
+				};
+				foreach (var call in calls) {
+					Assert.Throws<NotImplementedException>(call);
+					count++;
+				}
+			};
+
+			md.Write(new MemoryStream(), options);
+
+			Assert.Equal(48, count);
+		}
 	}
 }
