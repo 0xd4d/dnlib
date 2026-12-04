@@ -344,6 +344,51 @@ namespace dnlib.Tests.Win32Resources {
 			}
 		}
 
+		// A name that can't be read (its offset or its length is past the end of the resources) is an empty name
+		[Theory]
+		[InlineData("length past the end")]
+		[InlineData("offset past the end")]
+		[InlineData("offset of the last byte")]
+		public void NameThatCanNotBeReadIsEmpty(string what) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
+				var root = module.Win32Resources!.Root!;
+				Add(root, 3, "SOMENAME", CreateData(1033, new byte[] { 1, 2, 3 }));
+				var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
+				var stream = new MemoryStream();
+				writer.Write(stream);
+				image = stream.ToArray();
+
+				var chunk = writer.Win32Resources!;
+				uint resourcesLength = chunk.GetVirtualSize();
+				// The type directory has one entry, it has a name. A directory entry is 16 bytes, followed by its
+				// entries: the offset of the name (with the high bit set) and the offset of the name's directory.
+				int entryOffset = (int)chunk.GetFileOffset(root.FindDirectory(3)!) + 16;
+				uint nameOffset = (uint)chunk.GetFileOffset("SOMENAME") - (uint)chunk.FileOffset;
+				Assert.Equal(0x80000000 | nameOffset, LittleEndian.ToUInt32(image, entryOffset));
+				switch (what) {
+				case "length past the end":
+					image[(int)chunk.GetFileOffset("SOMENAME")] = 0xFF;
+					image[(int)chunk.GetFileOffset("SOMENAME") + 1] = 0x7F;
+					break;
+				case "offset past the end":
+					Array.Copy(LittleEndian.GetBytes(0x80000000 | (resourcesLength + 1)), 0, image, entryOffset, 4);
+					break;
+				case "offset of the last byte":
+					Array.Copy(LittleEndian.GetBytes(0x80000000 | (resourcesLength - 1)), 0, image, entryOffset, 4);
+					break;
+				default:
+					throw new ArgumentException(what);
+				}
+			}
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var nameDirectory = Assert.Single(module.Win32Resources!.Find(3)!.Directories);
+				Assert.Equal(new ResourceName(string.Empty), nameDirectory.Name);
+				Assert.Equal(new byte[] { 1, 2, 3 }, ((ResourceDirectory)nameDirectory).Data[0].CreateReader().ToArray());
+			}
+		}
+
 		// The same name in two directories is read once from the written file, and both directories have it
 		[Fact]
 		public void ANameThatIsInTwoDirectoriesIsReadForBoth() {
