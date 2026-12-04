@@ -553,8 +553,9 @@ namespace dnlib.Tests.Comparing {
 		public void ScopeOfAReferenceOrDefinitionIsComparedWithTheReflectionTypesModule() {
 			var withoutAPlace = new TypeRefUser(null, "System", "Uri");
 			var withoutAModule = new TypeDefUser("System", "Uri");
-			var corLib = new ModuleDefUser("mscorlib.dll");
-			new AssemblyDefUser("mscorlib", new Version(4, 0, 0, 0)).Modules.Add(corLib);
+			// Not the runtime's corlib name (mscorlib on .NET Framework and Mono), so only the corlib rule makes it equal
+			var corLib = new ModuleDefUser("OtherCorLib.dll") { IsCoreLibraryModule = true };
+			new AssemblyDefUser("OtherCorLib", new Version(4, 0, 0, 0)).Modules.Add(corLib);
 			var inACorLibModule = new TypeRefUser(corLib, "System", "Object", corLib);
 			var corLibType = new TypeDefUser("System", "Object");
 			corLib.Types.Add(corLibType);
