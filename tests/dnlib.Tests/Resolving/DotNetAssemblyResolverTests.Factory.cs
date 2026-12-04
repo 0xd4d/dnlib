@@ -675,11 +675,16 @@ namespace dnlib.Tests.Resolving {
 			Assert.NotNull(r.DefaultModuleContext);
 		}
 
-		// A drive or file system root and a file in it aren't in an app's directory
+		// A drive or file system root, a file in it and an empty path aren't in an app's directory
 		[Fact]
 		public void ARootDirectoryHasNoApp() {
 			var root = Path.GetPathRoot(Path.GetFullPath(temp.Path))!;
 			Assert.Null(AssemblyResolverFactory.FindApp(root));
+			// An empty path isn't a file
+			Assert.Null(AssemblyResolverFactory.FindApp(string.Empty));
+			// An empty path isn't a .NET app or assembly: the .NET Framework resolver is used
+			Assert.IsType<AssemblyResolver>(AssemblyResolverFactory.Create(string.Empty));
+			Assert.IsType<AssemblyResolver>(AssemblyResolverFactory.CreateForApp(string.Empty));
 			Assert.Null(AssemblyResolverFactory.FindApp(Path.Combine(root, "dnlib-missing-" + Guid.NewGuid().ToString("N") + ".dll")));
 		}
 

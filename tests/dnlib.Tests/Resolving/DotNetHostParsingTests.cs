@@ -349,6 +349,8 @@ namespace dnlib.Tests.Resolving {
 				cache.AddRoot(temp.Path);
 				bool isWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
 				Assert.Equal(!isWindows, cache.IsOtherAutomountPath("/net/host/x.dll"));
+				// It's not looked up (it would mount the share)
+				Assert.False(cache.FileExists("/net/host/x.dll"));
 				Assert.False(cache.IsOtherAutomountPath(Path.Combine(temp.Path, "x.dll")));
 			}
 		}
@@ -913,13 +915,13 @@ namespace dnlib.Tests.Resolving {
 		public void ADepsJsonFileIsRead() {
 			using (var temp = new TempDirectory()) {
 				var path = temp.GetPath("app.deps.json");
-				File.WriteAllText(path, @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""lib/a.dll"": {}, ""lib/noext"": {}}}}},
+				File.WriteAllText(path, @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""lib/a.dll"": {}, ""lib/noext"": {}, """": {}}}}},
 					""libraries"": {""L/1"": {""type"": ""Package"", ""path"": ""l/1""}}}");
 				var deps = DepsJson.Read(path, true, new[] { "any" }, null, null);
 				Assert.True(deps.Exists);
 				Assert.True(deps.IsValid);
 				var entries = deps.GetEntries(DepsAssetType.Runtime);
-				Assert.Equal(new[] { "a", "noext" }, entries.Select(a => a.Asset.Name));
+				Assert.Equal(new[] { "a", "noext", "" }, entries.Select(a => a.Asset.Name));
 				Assert.All(entries, a => Assert.Equal("package", a.LibraryType));
 				Assert.Null(entries[0].ToLibraryPackagePath(""));
 				Assert.Equal(Path.Combine("base", "l", "1", "lib", "a.dll"), entries[0].ToLibraryPackagePath("base"));
