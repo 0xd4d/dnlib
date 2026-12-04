@@ -469,6 +469,32 @@ namespace dnlib.Tests.Resolving {
 			Assert.False(r.Remove(other));
 		}
 
+		// The satellite fallback needs the parent assembly's directory: a cached parent without a file has none
+		[Fact]
+		public void TheSatelliteFallbackNeedsTheParentsFile() {
+			AddNetCoreApp("8.0.1");
+			// No resource roots: the app's deps.json has no resources
+			WriteAppDeps("", "");
+			WriteAssembly(Path.Combine(AppDir, "de", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "de");
+			var r = Create(WriteFrameworkDependentApp());
+			Assert.Empty(r.ResourceDirectories);
+			using (var parent = ModuleDefMD.Load(GetImage("Lib", "1.0.0.0"))) {
+				r.AddToCache(parent);
+				Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null));
+			}
+		}
+
+		// A file with the assembly's name that is a module without an assembly (a netmodule) isn't the assembly
+		[Fact]
+		public void ANetModuleIsNotAnAssembly() {
+			AddNetCoreApp("8.0.1");
+			Directory.CreateDirectory(AppDir);
+			new ModuleDefUser("Lib.dll") { Kind = ModuleKind.NetModule }.Write(Path.Combine(AppDir, "Lib.dll"));
+			var r = Create(WriteFrameworkDependentApp());
+			Assert.Contains("app/Lib.dll", RelTpa(r));
+			Assert.Null(r.Resolve(new AssemblyRefUser("Lib"), null));
+		}
+
 		// A satellite assembly in a resource root with a lower version: the fallback finds the same file
 		[Fact]
 		public void TheSatelliteFallbackFindsALowerVersionInAResourceRoot() {
