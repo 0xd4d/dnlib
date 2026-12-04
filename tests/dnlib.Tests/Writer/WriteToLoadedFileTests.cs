@@ -121,6 +121,14 @@ namespace dnlib.Tests.Writer {
 			AssertFileIsUnchanged();
 		}
 
+		// A file name that isn't a valid path isn't the loaded file: creating the file fails like it does for any module
+		[Fact]
+		public void InvalidFileNameIsNotTheLoadedFile() {
+			using (var module = ModuleDefMD.Load(fileName))
+				Assert.Throws<ArgumentException>(() => module.Write(directory.GetPath("a\0b.dll")));
+			AssertFileIsUnchanged();
+		}
+
 		[Fact]
 		public void WritingToAnotherFileWorks() {
 			var otherFile = directory.GetPath("Other.dll");
