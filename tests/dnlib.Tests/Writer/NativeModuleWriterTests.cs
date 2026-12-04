@@ -209,6 +209,31 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// AddSection() adds a section after the original sections and the sections that the native writer adds
+		[Fact]
+		public void AddSectionAddsASectionAfterTheNewSections() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var section = new PESection(".added", 0x40000040);
+				section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.PESectionsCreated)
+						e.Writer.AddSection(section);
+				};
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var names = peReader.PEHeaders.SectionHeaders.Select(a => a.Name).ToList();
+					// The new .text section is empty (everything fits in the original sections), so it's not written
+					Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Select(a => a.DisplayName).Concat(new[] { ".added" }), names);
+					Assert.Equal(".added", names[names.Count - 1]);
+					var header = peReader.PEHeaders.SectionHeaders[names.Count - 1];
+					Assert.Equal(new byte[] { 1, 2, 3 }, peReader.GetSectionData(header.VirtualAddress).GetContent(0, 3));
+				}
+			}
+		}
+
 		// NativeWrite() to a file and to a stream with the default options
 		[Fact]
 		public void NativeWriteToAFileOrAStream() {
