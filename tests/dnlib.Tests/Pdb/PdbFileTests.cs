@@ -156,6 +156,50 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// If the module is written to a stream that isn't a file, the PDB's name in the debug directory is the module's
+		// name with the extension .pdb. A name that isn't a module file name (.dll, .exe, .netmodule) keeps its extension.
+		[Theory]
+		[InlineData("Module.dll", "Module.pdb")]
+		[InlineData("Module.netmodule", "Module.pdb")]
+		[InlineData("Module", "Module.pdb")]
+		[InlineData("Module.v2", "Module.v2.pdb")]
+		[InlineData("dir/Module.exe", "Module.pdb")]
+		public void PdbNameInTheDebugDirectoryIsTheModulesName(string moduleName, string expectedPdbName) {
+			using (var module = DebugInfoSource.Load()) {
+				module.Name = moduleName;
+				var options = CreateOptions(module);
+				options.PdbStream = new MemoryStream();
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+
+				using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(stream.ToArray()))) {
+					var codeView = System.Linq.Enumerable.Single(peReader.ReadDebugDirectory(), a => a.Type == System.Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView);
+					Assert.Equal(expectedPdbName, peReader.ReadCodeViewDebugDirectoryData(codeView).Path);
+				}
+			}
+		}
+
+		// A Windows PDB file is written to a file. Without PdbFileName and a file name of the module, there's no file
+		// name: the PDB isn't written.
+		[Fact]
+		public void WindowsPdbIsNotWrittenWithoutAFileName() {
+			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows), "The Windows PDB writer needs Windows");
+			var module = new Writer.CreatedModule().Module;
+			module.Name = "";
+			module.CreatePdbState(dnlib.DotNet.Pdb.PdbFileKind.WindowsPDB);
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
+			var logger = new ErrorCollector();
+			options.Logger = logger;
+
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+
+			Assert.Contains(logger.Errors, a => a.Contains("it's not possible to guess the default PDB file name"));
+			Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
+			using (var peImage = new dnlib.PE.PEImage(stream.ToArray()))
+				Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.CodeView);
+		}
+
 		// A Windows PDB file is written with the COM writer of Windows: on other OSes it's an error and no PDB is
 		// written. Fixed in this commit: the .NET Framework builds (on Mono) didn't check the OS, loading the COM
 		// writer threw an exception.
