@@ -129,7 +129,7 @@ namespace dnlib.DotNet {
 
 		void UpdateThisParameterType_NoLock(TypeDef? methodDeclaringType) {
 			if (methodDeclaringType is null)
-				hiddenThisParameter.Type = null;
+				hiddenThisParameter.SetType_NoLock(null);
 			else {
 				bool isValueType = methodDeclaringType.IsValueType;
 				ClassOrValueTypeSig instSig;
@@ -147,7 +147,7 @@ namespace dnlib.DotNet {
 				}
 				else
 					thisTypeSig = instSig;
-				hiddenThisParameter.Type = isValueType ? new ByRefSig(thisTypeSig) : thisTypeSig;
+				hiddenThisParameter.SetType_NoLock(isValueType ? new ByRefSig(thisTypeSig) : thisTypeSig);
 			}
 		}
 
@@ -170,20 +170,22 @@ namespace dnlib.DotNet {
 
 		void UpdateParameterTypes_NoLock() {
 			var sig = method.MethodSig;
-			// A method without a valid signature has no parameters
+			// A method without a valid signature has no parameters. Its return parameter has the signature's return
+			// type, the invalid type.
 			if (sig.IsInvalid) {
 				methodSigIndexBase = -1;
 				parameters.Clear();
+				returnParameter.SetType_NoLock(sig.RetType);
 				return;
 			}
 			if (UpdateThisParameter_NoLock(sig))
 				parameters.Clear();
-			returnParameter.Type = sig.RetType;
+			returnParameter.SetType_NoLock(sig.RetType);
 			ResizeParameters_NoLock(sig.Params.Count + methodSigIndexBase);
 			if (methodSigIndexBase > 0)
 				parameters[0] = hiddenThisParameter;
 			for (int i = 0; i < sig.Params.Count; i++)
-				parameters[i + methodSigIndexBase].Type = sig.Params[i];
+				parameters[i + methodSigIndexBase].SetType_NoLock(sig.Params[i]);
 		}
 
 		bool UpdateThisParameter_NoLock(MethodSig methodSig) {
@@ -248,15 +250,41 @@ namespace dnlib.DotNet {
 		}
 
 		internal void TypeUpdated(Parameter param) {
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				TypeUpdated_NoLock(param);
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
+		}
+
+		internal void TypeUpdated_NoLock(Parameter param) {
 			var sig = method.MethodSig;
 			int index = param.MethodSigIndex;
-			// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
-			if (sig.IsInvalid && index != Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
-				return;
-			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX)
+			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX) {
+				// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
+				// and the list must have the signature's parameters (eg. ones added while it was invalid). It's
+				// an invalid signature again, without parameters, if its return type is set to the invalid type.
+				bool wasInvalid = sig.IsInvalid;
 				sig.RetType = param.Type;
-			else if (index >= 0)
+				if (wasInvalid != sig.IsInvalid) {
+					UpdateThisParameterType_NoLock(method.DeclaringType);
+					UpdateParameterTypes_NoLock();
+				}
+			}
+			else if (index >= 0) {
+				// A parameter that is no longer in the list (the signature got fewer parameters, or the list got new
+				// parameters) isn't a parameter of the signature
+				int listIndex = param.Index;
+				if ((uint)listIndex >= (uint)parameters.Count || parameters[listIndex] != param)
+					return;
+				// Not in the signature if UpdateParameterTypes() wasn't called after the signature was changed
+				if (sig.IsInvalid || index >= sig.Params.Count)
+					return;
 				sig.Params[index] = param.Type;
+			}
 		}
 
 		internal void CreateParamDef(Parameter param) {
@@ -453,6 +481,14 @@ namespace dnlib.DotNet {
 				if (parameterList is not null)
 					parameterList.TypeUpdated(this);
 			}
+		}
+
+		/// <summary>
+		/// Sets the type, called by the owner list when it has its lock
+		/// </summary>
+		internal void SetType_NoLock(TypeSig? type) {
+			typeSig = InvalidTypeSig.IfNull(type);
+			parameterList!.TypeUpdated_NoLock(this);
 		}
 
 		/// <summary>

@@ -38,6 +38,30 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("{\"a\": \"b\"} trailing garbage {")]
 		public void JsonLikeTheHostIsRead(string text) => Assert.Equal("b", Parse(text)?.GetString("a"));
 
+		// Fixed in this commit: after the host has skipped a UTF-8 BOM, RapidJSON skips the bytes EF, BB and BF if
+		// they're there (each one), so the host also reads a file with a second or a partial BOM
+		[Theory]
+		[InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF })]
+		[InlineData(new byte[] { 0xEF, 0xBB })]
+		[InlineData(new byte[] { 0xEF, 0xBF })]
+		[InlineData(new byte[] { 0xBB })]
+		[InlineData(new byte[] { 0xBF })]
+		[InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0xBB, 0xBF })]
+		public void JsonWithBomBytesLikeTheHostIsRead(byte[] prefix) {
+			var data = prefix.Concat(Encoding.UTF8.GetBytes("{\"a\": \"b\"}")).ToArray();
+			Assert.Equal("b", JsonReader.TryParse(data)?.GetString("a"));
+		}
+
+		// RapidJSON skips each byte only once and only in this order
+		[Theory]
+		[InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, 0xEF })]
+		[InlineData(new byte[] { 0xBB, 0xEF })]
+		[InlineData(new byte[] { 0xBF, 0xBF })]
+		public void JsonWithOtherBomBytesIsNotRead(byte[] prefix) {
+			var data = prefix.Concat(Encoding.UTF8.GetBytes("{\"a\": \"b\"}")).ToArray();
+			Assert.Null(JsonReader.TryParse(data));
+		}
+
 		[Theory]
 		[InlineData("")]
 		[InlineData("[1]")]
@@ -57,11 +81,11 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("{'a': 1}")]
 		public void InvalidJsonIsNull(string text) => Assert.Null(Parse(text));
 
-		// Like the host: a number must fit in a double. A NUL byte isn't valid outside a comment.
+		// Like the host: a number must fit in a double. A NUL byte isn't valid outside a comment. (Two BOMs are valid,
+		// see JsonWithBomBytesLikeTheHostIsRead.)
 		[Theory]
 		[InlineData("{\"a\": 1e309}")]
 		[InlineData("{\"a\": -1e309}")]
-		[InlineData("﻿﻿{\"a\": 1}")]
 		[InlineData("{\"a\": 1\u0000}")]
 		public void InvalidJsonLikeTheHostIsNull(string text) => Assert.Null(Parse(text));
 

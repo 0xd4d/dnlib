@@ -294,5 +294,96 @@ namespace dnlib.Tests.Model {
 
 			Assert.Single(method.Parameters);
 		}
+
+		// Fixed in this commit: the return parameter kept the old return type when the signature was removed
+		[Fact]
+		public void TheReturnParameterHasTheInvalidTypeIfTheSignatureIsRemoved() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateInstance(module.CorLibTypes.Double, module.CorLibTypes.Int32));
+			Assert.Equal("System.Double", method.Parameters.ReturnParameter.Type.FullName);
+
+			method.MethodSig = null;
+			method.Parameters.UpdateParameterTypes();
+
+			Assert.Empty(method.Parameters);
+			Assert.True(method.Parameters.ReturnParameter.Type.IsInvalid);
+			Assert.Same(method.MethodSig.RetType, method.Parameters.ReturnParameter.Type);
+		}
+
+		// Fixed in this commit: setting the return type of an invalid signature makes it valid, but the list didn't
+		// get the signature's parameters
+		[Fact]
+		public void SettingTheReturnTypeOfAnInvalidSignatureAddsItsParameters() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void));
+			method.MethodSig = null;
+			method.Parameters.UpdateParameterTypes();
+			method.MethodSig.Params.Add(module.CorLibTypes.Int32);
+			Assert.True(method.MethodSig.IsInvalid);
+			Assert.Empty(method.Parameters);
+
+			method.Parameters.ReturnParameter.Type = module.CorLibTypes.Boolean;
+
+			Assert.False(method.MethodSig.IsInvalid);
+			Assert.Same(module.CorLibTypes.Boolean, method.MethodSig.RetType);
+			var parameter = Assert.Single(method.Parameters);
+			Assert.Same(module.CorLibTypes.Int32, parameter.Type);
+			Assert.Equal(0, method.Parameters.MethodSigIndexBase);
+		}
+
+		// Fixed in this commit: setting the return type of a signature that was invalid back to the invalid type
+		// makes it an invalid signature again, but the list kept its parameters
+		[Fact]
+		public void RemovingTheReturnTypeOfASignatureThatWasInvalidRemovesTheParameters() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void));
+			method.MethodSig = null;
+			method.MethodSig.HasThis = true;
+			method.MethodSig.Params.Add(module.CorLibTypes.Int32);
+			method.Parameters.UpdateParameterTypes();
+			method.Parameters.ReturnParameter.Type = module.CorLibTypes.Boolean;
+			Assert.False(method.MethodSig.IsInvalid);
+			Assert.Equal(2, method.Parameters.Count);
+			Assert.Equal(1, method.Parameters.MethodSigIndexBase);
+
+			method.Parameters.ReturnParameter.Type = null;
+
+			Assert.True(method.MethodSig.IsInvalid);
+			Assert.Empty(method.Parameters);
+			Assert.Equal(0, method.Parameters.MethodSigIndexBase);
+			Assert.Same(method.MethodSig.RetType, method.Parameters.ReturnParameter.Type);
+		}
+
+		// Fixed in this commit: it threw an ArgumentOutOfRangeException
+		[Fact]
+		public void SettingTheTypeOfAParameterThatWasRemovedFromTheListDoesNotThrow() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32, module.CorLibTypes.String));
+			var removed = method.Parameters[1];
+			method.MethodSig.Params.RemoveAt(1);
+			method.Parameters.UpdateParameterTypes();
+
+			removed.Type = module.CorLibTypes.Boolean;
+
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.MethodSig.Params));
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.Parameters).Type);
+		}
+
+		// Fixed in this commit: it changed the signature, which then had another type than the list's parameter
+		[Fact]
+		public void SettingTheTypeOfAParameterThatWasReplacedInTheListDoesNotChangeTheSignature() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32));
+			var replaced = method.Parameters[0];
+			// The list gets new parameters when the method gets a hidden 'this' parameter
+			method.MethodSig.HasThis = true;
+			method.Parameters.UpdateParameterTypes();
+			Assert.NotSame(replaced, method.Parameters[1]);
+
+			replaced.Type = module.CorLibTypes.Boolean;
+
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.MethodSig.Params));
+			Assert.Same(module.CorLibTypes.Int32, method.Parameters[1].Type);
+		}
 	}
 }

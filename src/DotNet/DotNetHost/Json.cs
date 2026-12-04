@@ -325,9 +325,17 @@ namespace dnlib.DotNet.DotNetHost {
 		/// <param name="data">UTF-8 data</param>
 		/// <returns></returns>
 		public static JsonValue? TryParse(byte[] data) {
+			// The host skips a UTF-8 BOM, then RapidJSON's input stream skips the bytes EF, BB and BF if they're there
+			// (each one, eg. a second BOM or only EF BB)
 			int start = 0;
 			if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
 				start = 3;
+			if (start < data.Length && data[start] == 0xEF)
+				start++;
+			if (start < data.Length && data[start] == 0xBB)
+				start++;
+			if (start < data.Length && data[start] == 0xBF)
+				start++;
 			var parser = new Parser(data, start);
 			var value = parser.ParseRoot();
 			if (value is null || !value.IsObject)
