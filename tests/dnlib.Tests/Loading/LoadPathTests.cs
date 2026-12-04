@@ -61,6 +61,27 @@ namespace dnlib.Tests.Loading {
 				AssertIsTheExpectedModule(module);
 		}
 
+		// A stream that says it's longer than 2 GB
+		sealed class HugeStream : Stream {
+			public override bool CanRead => true;
+			public override bool CanSeek => true;
+			public override bool CanWrite => false;
+			public override long Length => (long)int.MaxValue + 1;
+			public override long Position { get; set; }
+			public override void Flush() { }
+			public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+			public override void SetLength(long value) => throw new NotSupportedException();
+			public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+		}
+
+		// The stream is read into an array, so it can't be longer than an array
+		[Fact]
+		public void StreamLongerThanAnArrayIsRejected() {
+			var exception = Assert.Throws<ArgumentException>(() => ModuleDefMD.Load(new HugeStream()));
+			Assert.Equal("Stream is too big", exception.Message);
+		}
+
 		[Fact]
 		public void PEImageOfAByteArray() {
 			using (var module = ModuleDefMD.Load(new PEImage(Image)))
