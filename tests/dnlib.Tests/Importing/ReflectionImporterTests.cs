@@ -387,6 +387,18 @@ namespace dnlib.Tests.Importing {
 			var fieldType = Assert.IsType<GenericInstSig>(modifier.Next);
 			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments).ElementType);
 		}
+
+		// A function pointer type that isn't a modified type (the type of a field, not its modified type) is
+		// imported without modifiers and with the default calling convention
+		[Fact]
+		public void FunctionPointerTypeWithoutItsModifiedType() {
+			var type = typeof(FunctionPointers).GetField(nameof(FunctionPointers.Managed))!.FieldType;
+
+			var imported = Assert.IsType<FnPtrSig>(CreateImporter().ImportAsTypeSig(type));
+
+			Assert.Equal("System.Void (System.Int32,System.String)", imported.FullName);
+			Assert.Equal(CallingConvention.Default, imported.MethodSig.CallingConvention);
+		}
 #endif
 
 		// A module with a method that's outside of all classes (C# can't create one)
@@ -495,6 +507,55 @@ namespace dnlib.Tests.Importing {
 				if (Type.GetType("Mono.Runtime") is null)
 					Assert.Equal("InnerNs", importedNested.Namespace);
 			}
+		}
+
+		// A type in more arrays than the importer's recursion limit: the part that's too deep isn't imported, it's
+		// the invalid type
+		[Fact]
+		public void PartOfATypeThatIsTooDeepIsNotImported() {
+			var importer = CreateImporter();
+			Type Arrays(int depth) {
+				var type = typeof(int);
+				for (int i = 0; i < depth; i++)
+					type = type.MakeArrayType();
+				return type;
+			}
+
+			Assert.Equal("System.Int32[][][]", importer.ImportAsTypeSigOrNull(Arrays(3))!.FullName);
+			Assert.StartsWith("<<<NULL>>>[][]", importer.ImportAsTypeSigOrNull(Arrays(RecursionCounter.MAX_RECURSION_COUNT + 5))!.FullName);
+			Assert.Null(importer.ImportAsTypeSigOrNull(null));
+		}
+
+		public static class GenericMethodOwner {
+			public static T Identity<T>(T value) => value;
+		}
+
+		// With TryToUseDefs, an instantiation of a generic method of the module itself is a MethodSpec of the
+		// method's definition
+		[Fact]
+		public void InstantiatedGenericMethodOfTheModuleItselfIsAMethodSpecOfTheDefinition() {
+			var module = thisModule.Value;
+			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
+
+			var imported = Assert.IsAssignableFrom<MethodSpec>(importer.Import(typeof(GenericMethodOwner).GetMethod(nameof(GenericMethodOwner.Identity))!.MakeGenericMethod(typeof(int))));
+
+			var definition = Assert.IsAssignableFrom<MethodDef>(imported.Method);
+			Assert.Same(module.Find(typeof(GenericMethodOwner).FullName!, isReflectionName: true), definition.DeclaringType);
+			Assert.Equal("System.Int32", Assert.Single(imported.GenericInstMethodSig!.GenericArguments).FullName);
+		}
+
+		// With TryToUseExistingAssemblyRefs, the AssemblyRef that the module already has for the type's assembly
+		// is the scope of the imported type
+		[Fact]
+		public void ExistingAssemblyRefOfTheModuleIsTheScopeOfTheImportedType() {
+			var module = thisModule.Value;
+			var existing = module.GetAssemblyRef(typeof(Assert).Assembly.GetName().Name!);
+			Assert.NotNull(existing);
+
+			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(module, ImporterOptions.TryToUseExistingAssemblyRefs).Import(typeof(Assert)));
+
+			Assert.Same(existing, imported.ResolutionScope);
+			Assert.NotSame(existing, Assert.IsAssignableFrom<TypeRef>(new Importer(module).Import(typeof(Assert))).ResolutionScope);
 		}
 	}
 }

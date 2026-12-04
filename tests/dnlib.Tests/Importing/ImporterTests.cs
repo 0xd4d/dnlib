@@ -644,5 +644,31 @@ namespace dnlib.Tests.Importing {
 				importer.ImportAsTypeSig(typeof(int), required, optional).FullName);
 			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)", importer.Import(typeof(int), null, optional).FullName);
 		}
+
+		// An exported type isn't imported as an IType: only types, references and signatures are
+		[Fact]
+		public void ExportedTypeIsNotImportedAsAType() {
+			var importer = new Importer(CreateModule("Target"));
+			var exported = new ExportedTypeUser(CreateModule("Source"), 0, "Ns", "Type", dnlib.DotNet.TypeAttributes.Public, new AssemblyRefUser("Other"));
+
+			Assert.Null(importer.ImportOrNull((IType)exported));
+		}
+
+		// With TryToUseDefs, a reference whose signature is of the other kind (a field signature in a method
+		// reference, a method signature in a field reference) stays a reference
+		[Fact]
+		public void ReferenceWithASignatureOfTheOtherKindStaysAReference() {
+			var module = CreateSourceModuleThatResolvesItself(out _, out _, out _);
+			CreateReferencesToTheSourceModule(new Version(1, 2, 3, 4), out var typeRef, out var methodRef, out var fieldRef);
+			var methodWithAFieldSig = new MemberRefUser(methodRef.Module, "Method", new FieldSig(module.CorLibTypes.Int64), typeRef);
+			var fieldWithAMethodSig = new MemberRefUser(fieldRef.Module, "Field", MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.String), typeRef);
+			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
+
+			var importedMethod = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)methodWithAFieldSig));
+			var importedField = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IField)fieldWithAMethodSig));
+
+			Assert.True(importedMethod.IsFieldRef);
+			Assert.True(importedField.IsMethodRef);
+		}
 	}
 }
