@@ -6,6 +6,7 @@ using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -191,6 +192,29 @@ public class Second<U> {
 			Assert.Equal(originalCount + 1, CountCustomAttributeRows(written));
 			using (var module = ModuleDefMD.Load(written))
 				Assert.Equal(2, new RowObjects(module, "Second`1").MemberRef.CustomAttributes.Count);
+		}
+
+		// The custom debug infos of a row are shared like its custom attributes: they're written once to the PDB
+		[Theory, InlineData(false), InlineData(true)]
+		public void CustomDebugInfosAreWrittenOnce(bool preserveMetadata) {
+			var kind = Guid.NewGuid();
+			var compiled = CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Optimize = false, PdbKind = PdbKind.Portable });
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!)) {
+				var first = new RowObjects(module, "First`1");
+				var second = new RowObjects(module, "Second`1");
+				first.MemberRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(kind, new byte[] { 1, 2, 3 }));
+				Assert.Same(first.MemberRef.CustomDebugInfos, second.MemberRef.CustomDebugInfos);
+				written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata);
+			}
+
+			using (var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(written.Pdb!))) {
+				var reader = provider.GetMetadataReader();
+				var rows = reader.CustomDebugInformation.Select(a => reader.GetCustomDebugInformation(a)).Where(a => reader.GetGuid(a.Kind) == kind).ToList();
+				var row = Assert.Single(rows);
+				Assert.Equal(System.Reflection.Metadata.HandleKind.MemberReference, row.Parent.Kind);
+				Assert.Equal(new byte[] { 1, 2, 3 }, reader.GetBlobBytes(row.Value));
+			}
 		}
 	}
 }
