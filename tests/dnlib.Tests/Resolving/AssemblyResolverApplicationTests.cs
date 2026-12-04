@@ -801,6 +801,15 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(AssemblyResolver.GetCodeBasePath("bin\\a.dll", null, mustBeInBaseDirectory: false));
 			Assert.Null(AssemblyResolver.GetCodeBasePath(file, null, mustBeInBaseDirectory: true));
 			Assert.Null(AssemblyResolver.GetCodeBasePath("bad\0path", baseDirectory, mustBeInBaseDirectory: false));
+			// An empty application directory has no files
+			Assert.Null(AssemblyResolver.GetCodeBasePath(file, string.Empty, mustBeInBaseDirectory: true));
+		}
+
+		// Windows: a relative path in an application directory on a network share isn't used (it would connect to the server)
+		[Fact]
+		public void GetCodeBasePath_is_null_in_a_network_application_directory() {
+			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows), "Windows network paths");
+			Assert.Null(AssemblyResolver.GetCodeBasePath("a.dll", @"\\server\share\app", mustBeInBaseDirectory: false));
 		}
 
 		// Windows file names have no case

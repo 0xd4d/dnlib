@@ -357,6 +357,25 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0)), null));
 		}
 
+		// The SDK's empty-folder placeholder "_._" isn't an asset, an asset with the name of another asset but another
+		// extension is ignored (the host fails), and a file that isn't a .dll or .exe isn't in the runtime's name map
+		[Fact]
+		public void PlaceholdersAndAssetsWithAnotherExtensionAreIgnored() {
+			AddNetCoreApp("8.0.1");
+			WriteAppDeps(@"""A/1.0.0"": { ""runtime"": { ""lib/net8.0/_._"": {}, ""lib/net8.0/A.dll"": {} }, ""resources"": { ""lib/net8.0/de/_._"": { ""locale"": ""de"" } } },
+				""B/1.0.0"": { ""runtime"": { ""lib/net8.0/A.exe"": {}, ""lib/net8.0/B.winmd"": {} } }",
+				@"""A/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }, ""B/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			WriteAssembly(Path.Combine(AppDir, "A.dll"), "A", "1.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "A.exe"), "A", "2.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "B.winmd"), "B", "1.0.0.0");
+			File.WriteAllText(Path.Combine(AppDir, "_._"), "");
+			var r = Create(WriteFrameworkDependentApp());
+			Assert.Equal(new[] { "app/A.dll", "app/App.dll", "app/B.winmd" }, RelTpa(r).Where(a => a.StartsWith("app/", StringComparison.Ordinal)));
+			Assert.Empty(r.ResourceDirectories);
+			Assert.Equal(new Version(1, 0, 0, 0), r.Resolve(new AssemblyRefUser("A"), null)?.Version);
+			Assert.Null(r.Resolve(new AssemblyRefUser("B"), null));
+		}
+
 		// A satellite assembly is only looked up in the resource roots that have its culture directory (each root is
 		// listed once): a hostile deps.json can have many roots (each localPath can be one) and a module many
 		// satellite references. The roots' order is kept.
@@ -909,6 +928,9 @@ namespace dnlib.Tests.Resolving {
 			tpa = RelTpa(Create(lib, options)).ToList();
 			Assert.Contains("dotnet/packs/Microsoft.NETCore.App.Ref/8.0.11/ref/net8.0/System.Runtime.dll", tpa);
 			Assert.Contains("app/System.Text.Json.dll", tpa);
+			// An invalid FrameworkList.xml is like a missing one
+			WriteText(Path.Combine(Root, "packs", NetCoreApp + ".Ref", "8.0.11", "data", "FrameworkList.xml"), "<FileList><File");
+			Assert.Equal(tpa, RelTpa(Create(lib, options)).ToList());
 		}
 
 		// DOTNET_DISABLE_RUNTIME_VERSIONS only disables runtime versions

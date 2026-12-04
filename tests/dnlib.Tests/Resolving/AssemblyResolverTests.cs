@@ -338,6 +338,22 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// The closest version is also looked for in the cache: a reference to a version that isn't found gets the
+		// cached assembly
+		[Fact]
+		public void AReferenceToAnotherVersionGetsTheCachedAssembly() {
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "2.0.0.0");
+			var resolver = CreateResolver(Path.GetDirectoryName(file)!);
+			try {
+				var assembly = resolver.Resolve(CreateReferenceWithToken(LibraryName, "2.0.0.0"), sourceModule: null);
+				Assert.NotNull(assembly);
+				Assert.Same(assembly, resolver.Resolve(CreateReferenceWithToken(LibraryName, "3.0.0.0"), sourceModule: null));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
 		// Changed in this commit: a requested version number that is 65535 (or that the System.Version doesn't
 		// have) has no value. The CLR takes an assembly with any number there and with any numbers after it, so
 		// such an assembly is an exact match.
