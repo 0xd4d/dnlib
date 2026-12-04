@@ -60,7 +60,22 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Nested", FullNameFactory.Name(nestedExported, isReflection: true, sb: null));
 			Assert.Equal("Ns", FullNameFactory.Namespace(nestedExported, isReflection: true, sb: null));
 			Assert.Equal("Ns.Outer`1+Nested, " + LibraryName, FullNameFactory.AssemblyQualifiedName(nestedExported));
+			Assert.Equal("Ns.Outer`1+Nested, " + LibraryName, FullNameFactory.AssemblyQualifiedName((IType)nestedExported));
 		}
+
+		// A reflection name escapes the characters that have a meaning in a type name with a backslash (but not
+		// a period), like System.Reflection. The normal name doesn't escape them.
+		[Fact]
+		public void SpecialCharactersAreEscapedInAReflectionName() {
+			var type = new TypeRefUser(module, "N,s", @"A,B+C&D*E[F]G\H.I");
+
+			Assert.Equal(@"N\,s.A\,B\+C\&D\*E\[F\]G\\H.I", type.ReflectionFullName);
+			Assert.Equal(@"N,s.A,B+C&D*E[F]G\H.I", type.FullName);
+		}
+
+		// The struct has no name if it wasn't created by one of its methods
+		[Fact]
+		public void DefaultInstanceHasNoName() => Assert.Null(default(FullNameFactory).ToString());
 
 		// Ns.Outer<int>.Nested[] as a signature and as a TypeSpec
 		[Fact]
