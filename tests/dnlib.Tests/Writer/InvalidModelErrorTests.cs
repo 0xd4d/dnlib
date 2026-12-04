@@ -60,6 +60,9 @@ namespace dnlib.Tests.Writer {
 			case "instruction with a token of a row that isn't a type or a member":
 				created.AddMethod("Method", new Instruction(OpCodes.Ldtoken, new InterfaceImplUser(Types.Object.TypeDefOrRef)), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
 				break;
+			case "type spec without a signature":
+				created.AddMethod("Method", new Instruction(OpCodes.Ldtoken, new TypeSpecUser(null)), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+				break;
 			case "constant without a value":
 				created.AddField("Field", Types.Int32).Constant = new ConstantUser(null, ElementType.I4);
 				break;
@@ -150,6 +153,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]
 		[InlineData("instruction with a token of a row that isn't a type or a member", "Invalid IMDTokenProvider")]
 		[InlineData("constant without a value", "Constant is null")]
+		[InlineData("type spec without a signature", "TypeSig is invalid")]
 		[InlineData("method body of an unknown kind", "Unsupported method body")]
 		[InlineData("method without a signature", "CallingConventionSig is invalid")]
 		[InlineData("method with 65536 locals", "Too many locals")]
