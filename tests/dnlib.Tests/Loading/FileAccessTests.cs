@@ -354,5 +354,14 @@ namespace dnlib.Tests.Loading {
 			using (var module = ModuleDefMD.Load(image))
 				Assert.False(((dnlib.PE.IInternalPEImage)module.Metadata.PEImage).IsMemoryMappedIO);
 		}
+
+		// The real path of a file is its full path (Unix: without symbolic links). A path that isn't valid has none.
+		[Fact]
+		public void RealPathOfAnInvalidPathIsNull() {
+			var file = WriteFile(image);
+			Assert.EndsWith("File.dll", RegularFile.GetRealPath(file));
+			Assert.Null(RegularFile.GetRealPath(""));
+			Assert.Null(RegularFile.GetRealPath("a\0b"));
+		}
 	}
 }
