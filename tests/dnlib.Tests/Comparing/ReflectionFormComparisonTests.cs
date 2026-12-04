@@ -389,5 +389,32 @@ namespace dnlib.Tests.Comparing {
 			Assert.Equal(comparer.GetHashCode(types.Int32), comparer.GetHashCode(modifiedType));
 		}
 #endif
+
+		public class Node<T> {
+			public Link<T>? Next;
+		}
+
+		public class Link<X> {
+			public Node<X>? Back;
+		}
+
+		// Link<T>.Back, where T is Node's own generic parameter: its type is Node<T>, which reflection returns as
+		// the generic type definition Node<>. It's still a generic instance in the signature, Node`1<!0> (in
+		// Link's context), also when the declaring type of the field is compared and the field isn't the
+		// definition.
+		[Fact]
+		public void FieldWhoseTypeIsAGenericInstanceWithTheParametersOfItsOwnTypeDefinition() {
+			var field = typeof(Node<>).GetField(nameof(Node<int>.Next))!.FieldType.GetField(nameof(Link<int>.Back))!;
+			Assert.True(field.FieldType.IsGenericTypeDefinition);
+			var node = new TypeRefUser(module, "", "Node`1", new TypeRefUser(module, typeof(ReflectionFormComparisonTests).Namespace, nameof(ReflectionFormComparisonTests), AssemblyOf(typeof(ReflectionFormComparisonTests))));
+			var link = new TypeRefUser(module, "", "Link`1", node.ResolutionScope);
+			// Link`1<!0>, the !0 is Node's T
+			var declaringType = new TypeSpecUser(new GenericInstSig(new ClassSig(link), new GenericVar(0)));
+			var genericInstance = new MemberRefUser(module, nameof(Link<int>.Back), new FieldSig(new GenericInstSig(new ClassSig(node), new GenericVar(0))), declaringType);
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+
+			Assert.True(comparer.Equals(genericInstance, field));
+			Assert.True(comparer.Equals(field, genericInstance));
+		}
 	}
 }
