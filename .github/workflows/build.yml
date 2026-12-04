@@ -118,10 +118,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The minimum is a bit below what's measured (89.2% and 95.0%). Raise it when the coverage grows.
+          # The minimum is a bit below what's measured (90.4% and 95.5%). Raise it when the coverage grows.
           - name: Ubuntu
             os: ubuntu-latest
-            minimum: 87
+            minimum: 88
           - name: Windows
             os: windows-latest
             minimum: 93
