@@ -239,5 +239,53 @@ namespace dnlib.Tests.Comparing {
 			Assert.Contains("<<<INFRECURSION>>>", tooDeepDef.FullName);
 			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName);
 		}
+
+		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module));
+
+		// The kinds of types at the bottom of the nested signatures and the reflection types that they are
+		public static TheoryData<string> ReflectionLeaves => new TheoryData<string> {
+			"TypeDef", "TypeRef", "TypeSpec", "generic instance", "corlib type",
+		};
+
+
+		static (TypeSig, Type) CreateReflectionLeaves(string leaf) {
+			var types = module.CorLibTypes;
+			var uriRef = new TypeRefUser(module, "System", "Uri", new AssemblyRefUser(typeof(Uri).Assembly.GetName()));
+			switch (leaf) {
+			case "TypeDef": return (new ClassSig(testModule.Value.Find(typeof(SigComparerDepthTests).FullName!, isReflectionName: true)!), typeof(SigComparerDepthTests));
+			case "TypeRef": return (new ClassSig(uriRef), typeof(Uri));
+			case "TypeSpec": return (new ClassSig(new TypeSpecUser(new SZArraySig(new ClassSig(uriRef)))), typeof(Uri[]));
+			case "generic instance":
+				var listRef = new TypeRefUser(module, "System.Collections.Generic", "List`1", new AssemblyRefUser(typeof(List<>).Assembly.GetName()));
+				return (new GenericInstSig(new ClassSig(listRef), types.Int32), typeof(List<int>));
+			case "corlib type": return (types.Int32, typeof(int));
+			default:
+				throw new ArgumentException(leaf);
+			}
+		}
+
+		// The reflection type with 'depth' levels of arrays around it, like Wrap()
+		static Type WrapReflection(Type type, int depth) {
+			for (int i = 0; i < depth; i++)
+				type = i % 2 == 0 ? type.MakeArrayType() : type.MakePointerType();
+			return type;
+		}
+
+		// Types are compared with reflection types and hashed like them up to the limit
+		[Theory, MemberData(nameof(ReflectionLeaves))]
+		public void TypesAreComparedWithReflectionTypesUpToTheLimit(string leaf) {
+			var comparer = new SigComparer();
+			var (sig, type) = CreateReflectionLeaves(leaf);
+			Assert.True(comparer.Equals(Wrap(sig, 3), WrapReflection(type, 3)), leaf);
+			Assert.Equal(comparer.GetHashCode(Wrap(sig, 3)), comparer.GetHashCode(WrapReflection(type, 3)));
+
+			foreach (int depth in DepthsNearTheLimit()) {
+				comparer.Equals(Wrap(sig, depth), WrapReflection(type, depth));
+				comparer.Equals(new TypeSpecUser(Wrap(sig, depth)), WrapReflection(type, depth));
+				comparer.GetHashCode(WrapReflection(type, depth));
+			}
+
+			Assert.False(comparer.Equals(Wrap(sig, Limit + 10), WrapReflection(type, Limit + 10)));
+		}
 	}
 }
