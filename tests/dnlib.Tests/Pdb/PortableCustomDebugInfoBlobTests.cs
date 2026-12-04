@@ -79,6 +79,7 @@ public abstract class Code {
 		// isn't in the module, or no kickoff method at all, also gives no async method info.
 		[Theory]
 		[InlineData("resume offset in a method without a body")]
+		[InlineData("resume offset isn't the offset of an instruction")]
 		[InlineData("kickoff method isn't in the module")]
 		[InlineData("no kickoff method")]
 		public void InvalidAsyncSteppingInfoIsIgnored(string kind) {
@@ -91,7 +92,7 @@ public abstract class Code {
 				else if (kind != "no kickoff method")
 					builder.AddStateMachineMethod(other, method);
 				int moveNext = MetadataTokens.GetRowNumber(kind == "resume offset in a method without a body" ? noBody : method);
-				AddInfo(builder, other, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(moveNext, 0));
+				AddInfo(builder, other, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(moveNext, kind == "resume offset isn't the offset of an instruction" ? 1000U : 0));
 				AddInfo(builder, other, new Guid("0B8A4DF2-7E05-4D31-9A38-1C2B3D4E5F60"), new BlobBuilder());
 			})) {
 				var other = GetMethod(module, "Other");
