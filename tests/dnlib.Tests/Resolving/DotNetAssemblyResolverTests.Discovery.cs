@@ -157,6 +157,27 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(FindRoot(DiscoveryOptions(rid, env, os, osArch)));
 		}
 
+		// Nothing is found if the default locations' variables are missing and no directory in PATH has dotnet
+		[Fact]
+		public void NothingIsFoundWithoutProgramFilesAndDotNetInPath() {
+			var env = new Dictionary<string, string> { ["PATH"] = Path.Combine(temp.Path, "missing") + Path.PathSeparator + temp.Path };
+			Assert.Null(FindRoot(DiscoveryOptions("win-x86", env, HostOS.Windows, "x64")));
+		}
+
+		// The default location and PATH come from this computer's environment variables
+		[Fact]
+		public void TheSystemEnvironmentVariablesAreUsed() {
+			bool isWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+			var os = isWindows ? HostOS.Windows : HostOS.FreeBSD;
+			var rid = isWindows ? "win-x64" : "freebsd-x64";
+			var expectedOptions = DiscoveryOptions(rid, os: os);
+			expectedOptions.TestHooks!.SystemEnvironmentVariables = Environment.GetEnvironmentVariable;
+			var expected = FindRoot(expectedOptions);
+			var options = DiscoveryOptions(rid, os: os);
+			options.TestHooks!.SystemEnvironmentVariables = null;
+			Assert.Equal(expected, FindRoot(options));
+		}
+
 #if NETCOREAPP
 		// /usr/bin/dotnet is often a link to the installation
 		[Fact]
