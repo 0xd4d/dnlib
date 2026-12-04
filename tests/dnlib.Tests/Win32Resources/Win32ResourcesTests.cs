@@ -417,5 +417,60 @@ namespace dnlib.Tests.Win32Resources {
 			empty.SetOffset((FileOffset)0x202, (RVA)0x2002);
 			Assert.Equal(0U, empty.GetFileLength());
 		}
+
+		// The resources can be read from readers that the caller created: one for the resource section (directories
+		// and data entries) and one for the PE image (the data). If they're owned, they're disposed with the resources.
+		[Fact]
+		public void ResourcesAreReadFromTheCallersReaders() {
+			var image = compiledExe.Value;
+			using (var peImage = new PEImage(image)) {
+				var dataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
+				uint rsrcOffset = (uint)peImage.ToFileOffset(dataDir.VirtualAddress);
+				var expected = peImage.Win32Resources!.Find(versionType)!.Directories[0];
+				var expectedData = ((ResourceDirectory)expected).Data[0];
+				var expectedBytes = expectedData.CreateReader().ToArray();
+
+				var resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, false,
+					ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, true);
+				resources.Dispose();
+				// The resource section reader starts at the section
+				using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true,
+					ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, true)) {
+					var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
+					Assert.Equal(expectedData.Name, data.Name);
+					Assert.Equal(expectedBytes, data.CreateReader().ToArray());
+					Assert.Equal(expectedBytes, resources.CreateReader(peImage.ToRVA((FileOffset)data.CreateReader().StartOffset), (uint)expectedBytes.Length).ToArray());
+				}
+				// Only the resource section reader is the caller's
+				using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true)) {
+					var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
+					Assert.Equal(expectedBytes, data.CreateReader().ToArray());
+				}
+
+				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
+				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, null!, 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
+				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, null!, 0, 0, false));
+				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!));
+			}
+		}
+
+		// A PE image without a resource section has an empty resource tree. Disposed resources have no tree.
+		[Fact]
+		public void ImageWithoutResourcesHasAnEmptyTree() {
+			using (var peImage = new PEImage(CSharpCompiler.Compile(Source).Image)) {
+				Assert.Equal(0U, (uint)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2].VirtualAddress);
+				var resources = new Win32ResourcesPE(peImage);
+				var root = resources.Root!;
+				Assert.Empty(root.Directories);
+				Assert.Empty(root.Data);
+				// Setting the same tree changes nothing
+				resources.Root = root;
+				Assert.Same(root, resources.Root);
+
+				resources.Dispose();
+				Assert.Null(resources.Root);
+				Assert.Null(resources.Find(versionType));
+			}
+		}
 	}
 }
