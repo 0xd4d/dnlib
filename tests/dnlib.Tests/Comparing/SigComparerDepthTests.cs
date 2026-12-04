@@ -177,5 +177,115 @@ namespace dnlib.Tests.Comparing {
 			Assert.NotNull(tooDeep);
 			Assert.False(new SigComparer().Equals(Wrap(a, Limit + 10), tooDeep));
 		}
+
+		// A chain of nested types: each type is nested in the next one. An invalid file can have a longer chain
+		// than the limit (or a loop).
+		static (TypeDef Def, TypeRef Ref, ExportedType Exported) CreateNestedChain(ModuleDefUser defModule, int depth) {
+			var def = new TypeDefUser("Ns", "Type0", defModule.CorLibTypes.Object.TypeDefOrRef);
+			defModule.Types.Add(def);
+			var asmRef = new AssemblyRefUser(defModule.Assembly!);
+			TypeRef typeRef = new TypeRefUser(module, "Ns", "Type0", asmRef);
+			ExportedType exported = new ExportedTypeUser(module, 0, "Ns", "Type0", TypeAttributes.Public, asmRef);
+			for (int i = 1; i < depth; i++) {
+				var nestedDef = new TypeDefUser("", "Type" + i.ToString(), defModule.CorLibTypes.Object.TypeDefOrRef);
+				def.NestedTypes.Add(nestedDef);
+				def = nestedDef;
+				typeRef = new TypeRefUser(module, "", "Type" + i.ToString(), typeRef);
+				exported = new ExportedTypeUser(module, 0, "", "Type" + i.ToString(), TypeAttributes.NestedPublic, exported);
+			}
+			return (def, typeRef, exported);
+		}
+
+		// Nested types are compared up to the limit: the most nested types of two chains that are too long are
+		// not equal, and hashing them and getting their names doesn't throw
+		[Fact]
+		public void NestedTypesAreComparedUpToTheLimit() {
+			var comparer = new SigComparer();
+			var (shallowDef, shallowRef, shallowExported) = CreateNestedChain(CreateModule("Shallow"), 3);
+			var (shallowDef2, _, _) = CreateNestedChain(CreateModule("Shallow"), 3);
+			Assert.True(comparer.Equals(shallowDef, shallowDef2));
+			Assert.True(comparer.Equals(shallowDef, shallowRef));
+			Assert.True(comparer.Equals(shallowDef, shallowExported));
+			Assert.True(comparer.Equals(shallowRef, shallowExported));
+			Assert.Equal(comparer.GetHashCode(shallowDef), comparer.GetHashCode(shallowExported));
+
+			foreach (int depth in DepthsNearTheLimit()) {
+				var (def, typeRef, exported) = CreateNestedChain(CreateModule("Deep"), depth);
+				var (def2, typeRef2, exported2) = CreateNestedChain(CreateModule("Deep"), depth);
+				comparer.Equals(def, def2);
+				comparer.Equals(def, typeRef2);
+				comparer.Equals(def, exported2);
+				comparer.Equals(typeRef, typeRef2);
+				comparer.Equals(typeRef, exported2);
+				comparer.Equals(exported, exported2);
+				comparer.GetHashCode(def);
+				comparer.GetHashCode(typeRef);
+				comparer.GetHashCode(exported);
+				Assert.NotNull(def.FullName);
+				Assert.NotNull(def.AssemblyQualifiedName);
+				Assert.NotNull(typeRef.AssemblyQualifiedName);
+				Assert.NotNull(exported.FullName);
+				Assert.NotNull(new ClassSig(typeRef).AssemblyQualifiedName);
+			}
+
+			var (tooDeepDef, tooDeepRef, tooDeepExported) = CreateNestedChain(CreateModule("Deep"), Limit + 10);
+			var (tooDeepDef2, tooDeepRef2, tooDeepExported2) = CreateNestedChain(CreateModule("Deep"), Limit + 10);
+			Assert.False(comparer.Equals(tooDeepDef, tooDeepDef2));
+			Assert.False(comparer.Equals(tooDeepDef, tooDeepRef2));
+			Assert.False(comparer.Equals(tooDeepDef, tooDeepExported2));
+			Assert.False(comparer.Equals(tooDeepRef, tooDeepRef2));
+			Assert.False(comparer.Equals(tooDeepRef, tooDeepExported2));
+			Assert.False(comparer.Equals(tooDeepExported, tooDeepExported2));
+			Assert.Contains("<<<INFRECURSION>>>", tooDeepDef.FullName);
+			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName);
+		}
+
+		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module));
+
+		// The kinds of types at the bottom of the nested signatures and the reflection types that they are
+		public static TheoryData<string> ReflectionLeaves => new TheoryData<string> {
+			"TypeDef", "TypeRef", "TypeSpec", "generic instance", "corlib type",
+		};
+
+
+		static (TypeSig, Type) CreateReflectionLeaves(string leaf) {
+			var types = module.CorLibTypes;
+			var uriRef = new TypeRefUser(module, "System", "Uri", new AssemblyRefUser(typeof(Uri).Assembly.GetName()));
+			switch (leaf) {
+			case "TypeDef": return (new ClassSig(testModule.Value.Find(typeof(SigComparerDepthTests).FullName!, isReflectionName: true)!), typeof(SigComparerDepthTests));
+			case "TypeRef": return (new ClassSig(uriRef), typeof(Uri));
+			case "TypeSpec": return (new ClassSig(new TypeSpecUser(new SZArraySig(new ClassSig(uriRef)))), typeof(Uri[]));
+			case "generic instance":
+				var listRef = new TypeRefUser(module, "System.Collections.Generic", "List`1", new AssemblyRefUser(typeof(List<>).Assembly.GetName()));
+				return (new GenericInstSig(new ClassSig(listRef), types.Int32), typeof(List<int>));
+			case "corlib type": return (types.Int32, typeof(int));
+			default:
+				throw new ArgumentException(leaf);
+			}
+		}
+
+		// The reflection type with 'depth' levels of arrays around it, like Wrap()
+		static Type WrapReflection(Type type, int depth) {
+			for (int i = 0; i < depth; i++)
+				type = i % 2 == 0 ? type.MakeArrayType() : type.MakePointerType();
+			return type;
+		}
+
+		// Types are compared with reflection types and hashed like them up to the limit
+		[Theory, MemberData(nameof(ReflectionLeaves))]
+		public void TypesAreComparedWithReflectionTypesUpToTheLimit(string leaf) {
+			var comparer = new SigComparer();
+			var (sig, type) = CreateReflectionLeaves(leaf);
+			Assert.True(comparer.Equals(Wrap(sig, 3), WrapReflection(type, 3)), leaf);
+			Assert.Equal(comparer.GetHashCode(Wrap(sig, 3)), comparer.GetHashCode(WrapReflection(type, 3)));
+
+			foreach (int depth in DepthsNearTheLimit()) {
+				comparer.Equals(Wrap(sig, depth), WrapReflection(type, depth));
+				comparer.Equals(new TypeSpecUser(Wrap(sig, depth)), WrapReflection(type, depth));
+				comparer.GetHashCode(WrapReflection(type, depth));
+			}
+
+			Assert.False(comparer.Equals(Wrap(sig, Limit + 10), WrapReflection(type, Limit + 10)));
+		}
 	}
 }

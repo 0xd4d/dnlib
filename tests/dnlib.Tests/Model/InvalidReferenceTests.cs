@@ -114,6 +114,13 @@ public class C {
 			Assert.False(CodedToken.CustomAttributeType.Encode(invalid.MDToken, out _));
 			Assert.Equal(-1, invalid.MethodDefOrRefTag);
 			Assert.Equal(-1, invalid.CustomAttributeTypeTag);
+			Assert.Equal(-1, invalid.HasCustomAttributeTag);
+			Assert.False(invalid.HasCustomAttributes);
+			// It's no other kind of member and has no module or declaring type
+			Assert.False(invalid.IsTypeSpec || invalid.IsTypeRef || invalid.IsTypeDef || invalid.IsFieldDef || invalid.IsPropertyDef || invalid.IsEventDef || invalid.IsGenericParam);
+			Assert.Throws<NullValueException>(() => invalid.ModuleOrThrow);
+			Assert.Throws<NullValueException>(() => invalid.DeclaringTypeOrThrow);
+			Assert.Equal("<<<NULL>>>", invalid.ToString());
 		}
 
 		[Fact]
@@ -143,6 +150,9 @@ public class C {
 			Assert.False(CodedToken.Implementation.Encode(implementation.MDToken, out _));
 			Assert.Equal(-1, implementation.ImplementationTag);
 			Assert.False(implementation is FileDef || implementation is AssemblyRef || implementation is ExportedType);
+			Assert.Equal(-1, implementation.HasCustomAttributeTag);
+			Assert.False(implementation.HasCustomAttributes);
+			Assert.Equal("<<<NULL>>>", implementation.ToString());
 		}
 
 		// A MethodSpec without a method has no name, its signature is the invalid signature of its method

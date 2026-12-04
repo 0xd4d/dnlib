@@ -79,6 +79,29 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("{\"a\": \"b\" /* unterminated")]
 		[InlineData("{\"a\": \"b\"")]
 		[InlineData("{'a': 1}")]
+		[InlineData("/")]
+		[InlineData("/x {}")]
+		[InlineData("{\"a\": tr")]
+		[InlineData("{/x}")]
+		[InlineData("{\"a")]
+		[InlineData("{\"a\" /x: 1}")]
+		[InlineData("{\"a\" 1}")]
+		[InlineData("{\"a\": /x 1}")]
+		[InlineData("{\"a\": 1 /x}")]
+		[InlineData("{\"a\": 1, /x}")]
+		[InlineData("{\"a\": [/x]}")]
+		[InlineData("{\"a\": [1 /x]}")]
+		[InlineData("{\"a\": [1")]
+		[InlineData("{\"a\": [1, /x]}")]
+		[InlineData("{\"a\": [1}")]
+		[InlineData("{\"a\": -")]
+		[InlineData("{\"a\": 1e}")]
+		[InlineData("{\"a\": 1.8e308}")]
+		[InlineData("{\"a\": \"\\n\u0001\"}")]
+		[InlineData("{\"a\": \"\\")]
+		[InlineData("{\"a\": \"\\u12\"}")]
+		[InlineData("{\"a\": \"\\u12")]
+		[InlineData("{\"a\": \"\\n abc")]
 		public void InvalidJsonIsNull(string text) => Assert.Null(Parse(text));
 
 		// Like the host: a number must fit in a double. A NUL byte isn't valid outside a comment. (Two BOMs are valid,
@@ -273,6 +296,65 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// A small limit of the cached names: the directories aren't listed, File.Exists() answers. A root that's added
+		// again is used once.
+		[Fact]
+		public void TheFileExistenceCacheUsesFileExistsAfterItsSizeLimit() {
+			using (var temp = new TempDirectory()) {
+				Directory.CreateDirectory(Path.Combine(temp.Path, "a", "b"));
+				File.WriteAllText(Path.Combine(temp.Path, "a", "b", "x.dll"), "");
+				File.WriteAllText(Path.Combine(temp.Path, "y.dll"), "");
+				var cache = new FileExistenceCache { MaxCachedChars = 1 };
+				cache.AddRoot(temp.Path);
+				cache.AddRoot(temp.Path + Path.DirectorySeparatorChar);
+				cache.AddRoot(Path.Combine(temp.Path, "a"));
+				Assert.True(cache.FileExists(Path.Combine(temp.Path, "y.dll")));
+				Assert.False(cache.FileExists(Path.Combine(temp.Path, "z.dll")));
+				Assert.True(cache.FileExists(Path.Combine(temp.Path, "a", "b", "x.dll")));
+				Assert.False(cache.FileExists(Path.Combine(temp.Path, "a", "b", "z.dll")));
+				// Only the first directory was listed (and not kept): its path and its names "a" and "y.dll"
+				Assert.Equal(Path.GetFullPath(temp.Path).TrimEnd(Path.DirectorySeparatorChar).Length + 1 + 16 + 5 + 16, cache.CachedChars);
+			}
+		}
+
+		// A file is answered by File.Exists() if a directory of its path is a file (it can't be listed)
+		[Fact]
+		public void TheFileExistenceCacheDoesNotListAFile() {
+			using (var temp = new TempDirectory()) {
+				File.WriteAllText(Path.Combine(temp.Path, "file.dll"), "");
+				var cache = new FileExistenceCache();
+				cache.AddRoot(temp.Path);
+				Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "x.dll")));
+				Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "d", "x.dll")));
+				Assert.True(cache.FileExists(Path.Combine(temp.Path, "file.dll")));
+			}
+		}
+
+		// A drive root and an empty path aren't files
+		[Fact]
+		public void TheFileExistenceCacheSaysADriveRootIsNotAFile() {
+			using (var temp = new TempDirectory()) {
+				var cache = new FileExistenceCache();
+				Assert.False(cache.FileExists(Path.GetPathRoot(temp.Path)!));
+				Assert.False(cache.FileExists(""));
+			}
+		}
+
+		// Only Linux and macOS have automount directories (/net/<host>/): a path in one that isn't in a root's is
+		// another computer's path
+		[Fact]
+		public void TheFileExistenceCacheKnowsAutomountPaths() {
+			using (var temp = new TempDirectory()) {
+				var cache = new FileExistenceCache();
+				cache.AddRoot(temp.Path);
+				bool isWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+				Assert.Equal(!isWindows, cache.IsOtherAutomountPath("/net/host/x.dll"));
+				// It's not looked up (it would mount the share)
+				Assert.False(cache.FileExists("/net/host/x.dll"));
+				Assert.False(cache.IsOtherAutomountPath(Path.Combine(temp.Path, "x.dll")));
+			}
+		}
+
 		// A root can be "/" or "C:\" ("C:" is the current directory of drive C)
 		[Fact]
 		public void TheFileExistenceCacheCanHaveADriveRootAsARoot() {
@@ -294,6 +376,13 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void JsonEscapesAreDecoded() =>
 			Assert.Equal("\"\\/\b\f\n\r\t\u00e9\U0001F600", Parse("{\"a\": \"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\\uD83D\\uDE00\"}")?.GetString("a"));
+
+		// A long string with escapes is decoded (the buffer for its UTF-8 bytes grows)
+		[Fact]
+		public void ALongJsonStringWithEscapesIsDecoded() {
+			string x = new string('x', 100), y = new string('y', 200);
+			Assert.Equal(x + "\n\u00e9" + y, Parse("{\"a\": \"" + x + "\\n\u00e9" + y + "\"}")?.GetString("a"));
+		}
 
 		[Fact]
 		public void Utf8InJsonStringsIsDecoded() => Assert.Equal("Ünïcødé", Parse("{\"a\": \"Ünïcødé\"}")?.GetString("a"));
@@ -347,6 +436,8 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("1.2.3-a..b", false)]
 		[InlineData("1.2.3-a_b", false)]
 		[InlineData("v1.2.3", false)]
+		[InlineData("1.2.3-a!b", false)]
+		[InlineData("1.2.3+", false)]
 		public void FrameworkVersionsAreSemanticVersions(string version, bool valid) {
 			Assert.Equal(valid, FxVersion.TryParse(version, out var v));
 			if (valid)
@@ -376,6 +467,30 @@ namespace dnlib.Tests.Resolving {
 			Assert.True(l < h);
 		}
 
+		// Of two pre-release identifiers where one starts with the other, the longer one is higher
+		[Fact]
+		public void ALongerPreReleaseIdentifierIsHigher() {
+			Assert.True(FxVersion.TryParse("1.0.0-alpha", out var a));
+			Assert.True(FxVersion.TryParse("1.0.0-alphab", out var b));
+			Assert.True(a < b);
+			Assert.True(b > a);
+		}
+
+		// Deps.json versions are compared number by number
+		[Theory]
+		[InlineData("1.2.3.4", "2.0.0.0")]
+		[InlineData("1.2.3.4", "1.3.0.0")]
+		[InlineData("1.2.3.4", "1.2.4.0")]
+		[InlineData("1.2.3.4", "1.2.3.5")]
+		[InlineData("1.2", "1.2.0")]
+		public void DepsJsonVersionsAreComparedNumberByNumber(string lower, string higher) {
+			var l = DepsVersion.Parse(lower);
+			var h = DepsVersion.Parse(higher);
+			Assert.Equal(-1, l.CompareTo(h));
+			Assert.Equal(1, h.CompareTo(l));
+			Assert.Equal(0, h.CompareTo(DepsVersion.Parse(higher)));
+		}
+
 		// https://semver.org/#spec-item-11
 		[Fact]
 		public void FrameworkVersionsAreOrderedLikeSemVer() {
@@ -394,6 +509,7 @@ namespace dnlib.Tests.Resolving {
 		[Theory]
 		[InlineData("1.2", "1.2")]
 		[InlineData("1.2.3.4", "1.2.3.4")]
+		[InlineData("1.2.3", "1.2.3")]
 		[InlineData("2147483647.0", "2147483647.0")]
 		[InlineData("2147483648.0", "")]
 		[InlineData("4294967295.0", "")]
@@ -472,7 +588,20 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(new[] { "linux-bionic-arm64", "linux-bionic", "linux-arm64", "linux", "unix-arm64", "unix", "any" }, RuntimeIdentifier.Parse("linux-bionic-arm64").GetHostRids());
 			Assert.Equal(new[] { "freebsd-x64", "freebsd", "unix-x64", "unix", "any" }, RuntimeIdentifier.Parse("freebsd-x64").GetHostRids());
 			Assert.Equal(new[] { "win", "any" }, RuntimeIdentifier.Parse("win").GetHostRids());
+			// An OS that has no host RID list (eg. illumos) is a Unix
+			var illumos = RuntimeIdentifier.Parse("illumos-x64");
+			Assert.Equal("illumos-x64", illumos.ToString());
+			Assert.Equal(new[] { "illumos-x64", "illumos", "unix-x64", "unix", "any" }, illumos.GetHostRids());
 		}
+
+		// Only Linux has a distro RID (/etc/os-release), the other OSes use their portable OS name
+		[Theory]
+		[InlineData(nameof(HostOS.Windows), "win")]
+		[InlineData(nameof(HostOS.MacOS), "osx")]
+		[InlineData(nameof(HostOS.FreeBSD), "freebsd")]
+		[InlineData(nameof(HostOS.Other), "unix")]
+		public void TheOSRidOfOtherOSesIsThePortableOS(string os, string expected) =>
+			Assert.Equal(expected, HostEnvironment.GetOSRid(new HostSettings { TestHooks = new HostTestHooks { OS = (HostOS)Enum.Parse(typeof(HostOS), os) } }));
 
 		[Theory]
 		[InlineData("Disable", DotNetRollForward.Disable)]
@@ -604,6 +733,7 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("\"rollForward\": \"Major\", \"applyPatches\": false", "", null)]
 		[InlineData("\"rollForward\": \"Major\"", "\"rollForwardOnNoCandidateFx\": 2", null)]
 		[InlineData("\"applyPatches\": false", "\"rollForward\": \"LatestPatch\"", null)]
+		[InlineData("\"rollForward\": \"Major\"", "\"applyPatches\": false", null)]
 		public void TheLegacyRollForwardSettingsAreRead(string runtimeOptions, string fxOptions, string? expected) {
 			var config = ReadConfig(Fx(runtimeOptions, fxOptions));
 			Assert.Equal(expected is not null, config.IsValid);
@@ -698,5 +828,139 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("1.0.65535.65535", "1.0.65535.65535", true)]
 		public void TheFoundVersionMustBeTheRequestedVersionOrHigher(string? requested, string found, bool expected) =>
 			Assert.Equal(expected, DotNetAssemblyResolver.IsCompatibleVersion(requested is null ? null : new System.Version(requested), new System.Version(found)));
+
+		// A found assembly without a version isn't compatible with a requested version
+		[Fact]
+		public void AFoundAssemblyWithoutAVersionIsNotCompatible() {
+			Assert.False(DotNetAssemblyResolver.IsCompatibleVersion(new System.Version(1, 0, 0, 0), null));
+			Assert.True(DotNetAssemblyResolver.IsCompatibleVersion(null, null));
+		}
+
+		// The JSON text of a config property that isn't a string escapes the control chars like JSON
+		[Fact]
+		public void AConfigPropertysJsonTextEscapesControlChars() {
+			var config = ReadConfig("{\"runtimeOptions\": {\"configProperties\": {\"o\": [\"\\b\\f\\r\\t\"]}}}");
+			Assert.True(config.IsValid);
+			Assert.Equal("[\"\\b\\f\\r\\t\"]", config.Properties["o"]);
+		}
+
+		// runtimeOptions can be null (nothing is set), any other value that isn't an object is invalid
+		[Theory]
+		[InlineData("null", true)]
+		[InlineData("{}", true)]
+		[InlineData("1", false)]
+		[InlineData("[]", false)]
+		public void RuntimeOptionsMustBeAnObjectOrNull(string runtimeOptions, bool valid) {
+			var config = ReadConfig("{\"runtimeOptions\": " + runtimeOptions + "}");
+			Assert.Equal(valid, config.IsValid);
+			Assert.Empty(config.Frameworks);
+		}
+
+		// additionalProbingPaths is a string or an array of strings, the dev config's paths are after the config's paths
+		[Fact]
+		public void AdditionalProbingPathsIsAStringOrAnArrayOfStrings() {
+			var config = ReadConfig("{\"runtimeOptions\": {\"additionalProbingPaths\": \"p1\"}}", devJson: "{\"runtimeOptions\": {\"additionalProbingPaths\": [\"d1\", \"d2\"]}}");
+			Assert.True(config.IsValid);
+			Assert.Equal(new[] { "p1", "d1", "d2" }, config.ProbePaths);
+
+			Assert.False(ReadConfig("{\"runtimeOptions\": {\"additionalProbingPaths\": [\"p1\", 1]}}").IsValid);
+			Assert.False(ReadConfig("{\"runtimeOptions\": {\"additionalProbingPaths\": 1}}").IsValid);
+		}
+
+		// applyPatches in the dev config and rollForward in the config's runtimeOptions is invalid
+		[Fact]
+		public void RollForwardAfterTheDevConfigsApplyPatchesIsInvalid() =>
+			Assert.False(ReadConfig(Fx("\"rollForward\": \"Major\""), devJson: "{\"runtimeOptions\": {\"applyPatches\": false}}").IsValid);
+
+		// A rollForward value that isn't a string is invalid
+		[Fact]
+		public void ARollForwardValueThatIsNotAStringIsInvalid() {
+			Assert.False(ReadConfig(Fx("\"rollForward\": 1")).IsValid);
+			Assert.False(RuntimeConfig.TryParseRollForward(null, out _));
+		}
+
+		// Invalid framework references: an unknown rollForward name, an entry of "frameworks" without a name, a
+		// repeated name, and includedFrameworks (of a self-contained app) that isn't an array or that is used with
+		// framework references
+		[Theory]
+		[InlineData("\"framework\": {\"name\": \"A\", \"version\": \"8.0.0\", \"rollForward\": \"Patch\"}")]
+		[InlineData("\"frameworks\": [{\"version\": \"8.0.0\"}]")]
+		[InlineData("\"frameworks\": [{\"name\": \"A\", \"version\": \"8.0.0\"}, {\"name\": \"A\", \"version\": \"9.0.0\"}]")]
+		[InlineData("\"includedFrameworks\": 1")]
+		[InlineData("\"framework\": {\"name\": \"A\", \"version\": \"8.0.0\"}, \"includedFrameworks\": [{\"name\": \"B\", \"version\": \"8.0.0\"}]")]
+		public void InvalidFrameworkReferencesAreInvalid(string runtimeOptions) =>
+			Assert.False(ReadConfig("{\"runtimeOptions\": {" + runtimeOptions + "}}").IsValid);
+
+		// The host's append_path() only joins the strings: an empty string is the other one
+		[Fact]
+		public void DepsJsonPathsAreJoinedLikeTheHost() {
+			var sep = Path.DirectorySeparatorChar.ToString();
+			Assert.Equal("a", DepsJson.Join("a", ""));
+			Assert.Equal("b", DepsJson.Join("", "b"));
+			Assert.Equal("a" + sep + "b", DepsJson.Join("a", "b"));
+			Assert.Equal("a" + sep + "b", DepsJson.Join("a" + sep, "b"));
+			Assert.Null(DepsJson.Combine("", "b"));
+		}
+
+		// The host's get_directory(): repeated separators at the end and before the file name are removed
+		[Fact]
+		public void TheHostDirectoryOfAPathHasOneSeparatorAtTheEnd() {
+			var sep = Path.DirectorySeparatorChar.ToString();
+			Assert.Equal("a" + sep, DepsJson.GetHostDirectory("a" + sep + sep + "b" + sep + sep));
+			Assert.Equal("x.dll" + sep, DepsJson.GetHostDirectory("x.dll"));
+		}
+
+		// A deps.json file that exists is read
+		[Fact]
+		public void ADepsJsonFileIsRead() {
+			using (var temp = new TempDirectory()) {
+				var path = temp.GetPath("app.deps.json");
+				File.WriteAllText(path, @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""lib/a.dll"": {}, ""lib/noext"": {}, """": {}}}}},
+					""libraries"": {""L/1"": {""type"": ""Package"", ""path"": ""l/1""}}}");
+				var deps = DepsJson.Read(path, true, new[] { "any" }, null, null);
+				Assert.True(deps.Exists);
+				Assert.True(deps.IsValid);
+				var entries = deps.GetEntries(DepsAssetType.Runtime);
+				Assert.Equal(new[] { "a", "noext", "" }, entries.Select(a => a.Asset.Name));
+				Assert.All(entries, a => Assert.Equal("package", a.LibraryType));
+				Assert.Null(entries[0].ToLibraryPackagePath(""));
+				Assert.Equal(Path.Combine("base", "l", "1", "lib", "a.dll"), entries[0].ToLibraryPackagePath("base"));
+			}
+		}
+
+		// The host lowercases a library type: on Windows U+0130 is 'i' (a UTF-16 char), elsewhere it's not ASCII
+		[Fact]
+		public void ALibraryTypeIsLowercasedLikeTheHost() {
+			var json = JsonReader.TryParse(Encoding.UTF8.GetBytes("{\"runtimeTarget\": \"t\", \"targets\": {\"t\": {\"L/1\": {\"runtime\": {\"a.dll\": {}}}}}, \"libraries\": {\"L/1\": {\"type\": \"PROJECT\\u0130\"}}}"));
+			var deps = DepsJson.Read("unused.deps.json", json, true, new[] { "any" }, null, null);
+			var expected = Path.DirectorySeparatorChar == '\\' ? "projecti" : "project\u0130";
+			Assert.Equal(expected, Assert.Single(deps.GetEntries(DepsAssetType.Runtime)).LibraryType);
+		}
+
+		// Without "runtimes", the RID fallback graph is empty
+		[Fact]
+		public void ADepsJsonFileWithoutRuntimesHasAnEmptyRidGraph() =>
+			Assert.Empty(DepsJson.ReadRidFallbackGraph(JsonReader.TryParse(Encoding.UTF8.GetBytes("{\"runtimes\": 1}"))!));
+
+		// A library value in "libraries" and a runtimeTargets value that isn't an object is invalid, and so is a
+		// runtimeTargets asset without assetType or rid
+		[Theory]
+		[InlineData("{\"runtimeTargets\": {\"a.dll\": 1}}", "{\"type\": \"package\"}")]
+		[InlineData("{\"runtimeTargets\": {\"a.dll\": {\"rid\": \"any\"}}}", "{\"type\": \"package\"}")]
+		[InlineData("{\"runtimeTargets\": {\"a.dll\": {\"assetType\": \"runtime\"}}}", "{\"type\": \"package\"}")]
+		[InlineData("{\"runtime\": {\"a.dll\": {}}}", "1")]
+		public void InvalidDepsJsonLibrariesAreInvalid(string target, string library) {
+			var text = "{\"runtimeTarget\": \"t\", \"targets\": {\"t\": {\"L/1\": " + target + "}}, \"libraries\": {\"L/1\": " + library + "}}";
+			var deps = DepsJson.Read("unused.deps.json", JsonReader.TryParse(Encoding.UTF8.GetBytes(text)), true, new[] { "any" }, null, null);
+			Assert.False(deps.IsValid);
+			Assert.Empty(deps.GetEntries(DepsAssetType.Runtime));
+		}
+
+		// A target package that isn't an object is invalid also if RID-specific assets aren't used
+		[Fact]
+		public void ATargetPackageThatIsNotAnObjectIsInvalid() {
+			var text = "{\"runtimeTarget\": \"t\", \"targets\": {\"t\": {\"L/1\": 1}}}";
+			Assert.False(DepsJson.Read("unused.deps.json", JsonReader.TryParse(Encoding.UTF8.GetBytes(text)), false, null, null, null).IsValid);
+		}
 	}
 }

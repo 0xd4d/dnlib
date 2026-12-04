@@ -112,6 +112,8 @@ namespace dnlib.Tests.Loading {
 			bool isDevice = Path.GetFullPath(path).StartsWith(@"\\.\", StringComparison.Ordinal);
 			Assert.SkipWhen(!isDevice, "Not a device on this Windows version");
 			Assert.True(RegularFile.IsEmpty(path));
+			// A file that dnlib finds itself (eg. a PDB file next to a module) is never a device
+			Assert.False(RegularFile.HasData(path));
 			Assert.True(Fifo.RunWithTimeout(() => Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(path)), out _));
 			Assert.Empty(RegularFile.ReadAllBytes(path));
 		}
@@ -328,6 +330,38 @@ namespace dnlib.Tests.Loading {
 
 			using (var module = ModuleDefMD.Load(file))
 				Assert.NotNull(module.Find("C", isReflectionName: true));
+		}
+
+		// Memory mapped I/O can be disabled: the file is copied to memory, the module can still be read and the
+		// file can be overwritten. A module that's read from memory doesn't use memory mapped I/O.
+		[Fact]
+		public void MemoryMappedIOCanBeDisabled() {
+			var file = WriteFile(image);
+			using (var module = ModuleDefMD.Load(file)) {
+				var peImage = (dnlib.PE.IInternalPEImage)module.Metadata.PEImage;
+				Assert.True(peImage.IsMemoryMappedIO);
+
+				peImage.UnsafeDisableMemoryMappedIO();
+				Assert.False(peImage.IsMemoryMappedIO);
+				// Nothing changes the second time
+				peImage.UnsafeDisableMemoryMappedIO();
+				Assert.False(peImage.IsMemoryMappedIO);
+
+				File.WriteAllBytes(file, new byte[] { 1, 2, 3 });
+				Assert.NotNull(module.Find("C", isReflectionName: true));
+				Assert.Equal(image.Length, (int)peImage.CreateReader().Length);
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Assert.False(((dnlib.PE.IInternalPEImage)module.Metadata.PEImage).IsMemoryMappedIO);
+		}
+
+		// The real path of a file is its full path (Unix: without symbolic links). A path that isn't valid has none.
+		[Fact]
+		public void RealPathOfAnInvalidPathIsNull() {
+			var file = WriteFile(image);
+			Assert.EndsWith("File.dll", RegularFile.GetRealPath(file));
+			Assert.Null(RegularFile.GetRealPath(""));
+			Assert.Null(RegularFile.GetRealPath("a\0b"));
 		}
 	}
 }

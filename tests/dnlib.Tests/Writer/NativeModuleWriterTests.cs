@@ -209,6 +209,77 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// AddSection() adds a section after the original sections and the sections that the native writer adds
+		[Fact]
+		public void AddSectionAddsASectionAfterTheNewSections() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var section = new PESection(".added", 0x40000040);
+				section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.PESectionsCreated)
+						e.Writer.AddSection(section);
+				};
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var names = peReader.PEHeaders.SectionHeaders.Select(a => a.Name).ToList();
+					// The new .text section is empty (everything fits in the original sections), so it's not written
+					Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Select(a => a.DisplayName).Concat(new[] { ".added" }), names);
+					Assert.Equal(".added", names[names.Count - 1]);
+					var header = peReader.PEHeaders.SectionHeaders[names.Count - 1];
+					Assert.Equal(new byte[] { 1, 2, 3 }, peReader.GetSectionData(header.VirtualAddress).GetContent(0, 3));
+				}
+			}
+		}
+
+		// The body of Overlapping starts inside the body of Number: its tiny header is the operand of ldc.i4.s (6 = a
+		// tiny header with 1 byte of code) and its code is the ret of Number
+		const string OverlappingBodiesSource = @"
+.assembly extern mscorlib { }
+.assembly Overlapping { }
+.class public abstract sealed auto ansi Functions extends [mscorlib]System.Object {
+	.method public static int32 Number() cil managed {
+		ldc.i4.s 6
+		ret
+	}
+	.method public static void Overlapping() cil managed {
+		ret
+	}
+}";
+
+		// If the original bodies overlap, only the first one is kept at its place. The other one is written somewhere
+		// else, so that writing one doesn't change the other one.
+		[Fact]
+		public void OverlappingBodyIsMoved() {
+			var image = IlAssembler.Assemble(OverlappingBodiesSource).Image;
+			var patcher = new MetadataPatcher(image);
+			uint number = patcher.FindRow(dnlib.DotNet.MD.Table.Method, "Name", "Number");
+			uint overlapping = patcher.FindRow(dnlib.DotNet.MD.Table.Method, "Name", "Overlapping");
+			uint numberRva = patcher.GetCell(dnlib.DotNet.MD.Table.Method, number, "RVA");
+			patcher.SetCell(dnlib.DotNet.MD.Table.Method, overlapping, "RVA", numberRva + 2);
+			image = patcher.ToArray();
+
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				var functions = module.Find("Functions", isReflectionName: true)!;
+				Assert.Equal(new[] { "ldc.i4.s 6", "ret" }, functions.FindMethod("Number")!.Body!.Instructions.Select(a => $"{a.OpCode.Name} {a.Operand}".Trim()));
+				Assert.Equal(new[] { "ret" }, functions.FindMethod("Overlapping")!.Body!.Instructions.Select(a => a.OpCode.Name));
+				written = NativeWrite(module, optimizeImageSize: true);
+			}
+
+			using (var module = ModuleDefMD.Load(written)) {
+				var functions = module.Find("Functions", isReflectionName: true)!;
+				var numberMethod = functions.FindMethod("Number")!;
+				var overlappingMethod = functions.FindMethod("Overlapping")!;
+				Assert.Equal(numberRva, (uint)numberMethod.RVA);
+				Assert.NotEqual(numberRva + 2, (uint)overlappingMethod.RVA);
+				Assert.Equal(new[] { "ldc.i4.s 6", "ret" }, numberMethod.Body!.Instructions.Select(a => $"{a.OpCode.Name} {a.Operand}".Trim()));
+				Assert.Equal(new[] { "ret" }, overlappingMethod.Body!.Instructions.Select(a => a.OpCode.Name));
+			}
+		}
+
 		// NativeWrite() to a file and to a stream with the default options
 		[Fact]
 		public void NativeWriteToAFileOrAStream() {

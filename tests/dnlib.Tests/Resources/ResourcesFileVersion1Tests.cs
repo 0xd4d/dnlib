@@ -270,16 +270,25 @@ namespace dnlib.Tests.Resources {
 			Assert.Null(read["Nothing"]);
 		}
 
-		// Version 1 has no Boolean and Char values (a reader would need a serializer for them)
-		[Fact]
-		public void TypeThatVersion1DoesNotHaveCanNotBeWritten() {
+		// Version 1 has no Boolean and Char values (a reader would need a serializer for them), and no byte arrays
+		// and streams
+		[Theory]
+		[InlineData("Boolean")]
+		[InlineData("ByteArray")]
+		[InlineData("Stream")]
+		public void TypeThatVersion1DoesNotHaveCanNotBeWritten(string type) {
 			var module = new ModuleDefUser("Test.dll");
 			var set = ResourceElementSet.CreateForResourceReader(new Version(1, 0, 5000, 0), formatVersion: 1);
-			set.Add(new ResourceElement("Flag", new ResourceDataFactory(module).Create(true)));
+			var factory = new ResourceDataFactory(module);
+			set.Add(new ResourceElement("Value", type switch {
+				"Boolean" => factory.Create(true),
+				"ByteArray" => factory.Create(new byte[] { 1, 2 }),
+				_ => factory.CreateStream(new byte[] { 1, 2 }),
+			}));
 
 			var exception = Assert.Throws<NotSupportedException>(() => ResourceWriter.Write(module, new MemoryStream(), set));
 
-			Assert.Contains("Boolean", exception.Message);
+			Assert.Contains(type, exception.Message);
 		}
 
 		[Theory, InlineData(0), InlineData(3)]

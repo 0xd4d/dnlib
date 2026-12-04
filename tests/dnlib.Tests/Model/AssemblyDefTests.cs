@@ -353,6 +353,27 @@ public class MarkerAttribute<T> : Attribute { }
 			Assert.Null(assembly.Find("Ns.InMissingFile", isReflectionName: false));
 		}
 
+		// A nested type of another module is found through its exported type, whose implementation is the
+		// exported type of its declaring type, which names the file
+		[Fact]
+		public void NestedTypeOfAnotherModuleIsFoundThroughTheExportedTypeOfItsDeclaringType() {
+			var assembly = CreateAssembly("Multi");
+			var manifestModule = assembly.ManifestModule!;
+			var other = new ModuleDefUser("Other.netmodule");
+			assembly.Modules.Add(other);
+			var outer = new TypeDefUser("Ns", "Outer", other.CorLibTypes.Object.TypeDefOrRef);
+			other.Types.Add(outer);
+			var nested = new TypeDefUser("", "Nested", other.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			outer.NestedTypes.Add(nested);
+			var file = new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, new byte[0]);
+			var exportedOuter = new ExportedTypeUser(manifestModule, 0, "Ns", "Outer", TypeAttributes.Public, file);
+			manifestModule.ExportedTypes.Add(exportedOuter);
+			manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0, "", "Nested", TypeAttributes.NestedPublic, exportedOuter));
+
+			Assert.Same(nested, assembly.Find("Ns.Outer/Nested", isReflectionName: false));
+			Assert.Same(nested, assembly.Find("Ns.Outer+Nested", isReflectionName: true));
+		}
+
 		// A module can only be in one assembly. Clear() removes the assembly of every module.
 		[Fact]
 		public void TheModulesOfAnAssemblyKnowTheirAssembly() {

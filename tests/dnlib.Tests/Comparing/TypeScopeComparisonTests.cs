@@ -234,5 +234,82 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(scopeIgnored.Equals(nestedWithoutAnImplementation, nestedExported));
 			Assert.False(scopeIgnored.Equals(nestedWithoutAnImplementation, nestedRef));
 		}
+
+		// A TypeRef without a scope that isn't in a module has no place, and an ExportedType whose implementation
+		// is invalid (null) has none either: they're only equal to a type with their name if the scope isn't
+		// compared
+		[Fact]
+		public void ReferencesWithoutAPlaceOnlyEqualTypesWithTheirNameIfTheScopeIsIgnored() {
+			var type = AddTheType();
+			var withoutAModule = new TypeRefUser(null, "Ns", "Type");
+			var withoutAnImplementation = new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, null);
+			var scopeIgnored = new SigComparer(SigComparerOptions.DontCompareTypeScope);
+
+			Assert.False(new SigComparer().Equals(type, withoutAModule));
+			Assert.False(new SigComparer().Equals(withoutAModule, FromAnotherAssembly));
+			Assert.False(new SigComparer().Equals(FromAnotherAssembly, withoutAModule));
+			Assert.False(new SigComparer().Equals(withoutAModule, ExportedByTheMainModule));
+			Assert.False(new SigComparer().Equals(FromTheMainModule, withoutAnImplementation));
+			Assert.False(new SigComparer().Equals(FromAnotherAssembly, withoutAnImplementation));
+			Assert.True(scopeIgnored.Equals(withoutAModule, FromAnotherAssembly));
+			Assert.True(scopeIgnored.Equals(withoutAModule, ExportedByTheMainModule));
+			Assert.True(scopeIgnored.Equals(FromTheMainModule, withoutAnImplementation));
+			// A nested reference has its enclosing type as scope, so it's never equal to one without a place
+			var nestedRef = new TypeRefUser(app, "", "Type", FromAnotherAssembly);
+			var nestedExported = new ExportedTypeUser(libMain, 0, "", "Type", TypeAttributes.NestedPublic, ExportedByTheMainModule);
+			Assert.False(scopeIgnored.Equals(withoutAModule, nestedRef));
+			Assert.False(scopeIgnored.Equals(nestedRef, withoutAModule));
+			Assert.False(scopeIgnored.Equals(withoutAModule, nestedExported));
+		}
+
+		// Two references that use the same scope / implementation object are in the same place
+		[Fact]
+		public void ReferencesWithTheSameScopeObjectAreEqual() {
+			var lib = AssemblyReference("Lib");
+			var file = new FileDefUser("Lib2.netmodule", FileAttributes.ContainsMetadata, null);
+
+			AssertEqual(true, new ExportedTypeUser(facade, 0, "Ns", "Type", TypeAttributes.Public, lib), new ExportedTypeUser(app, 0, "Ns", "Type", TypeAttributes.Public, lib));
+			AssertEqual(true, new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, file), new ExportedTypeUser(libMain, 0, "Ns", "Type", TypeAttributes.Public, file));
+			AssertEqual(true, new TypeRefUser(app, "Ns", "Type", lib), new ExportedTypeUser(app, 0, "Ns", "Type", TypeAttributes.Public, lib));
+		}
+
+		// A type that isn't in a module, or whose module isn't in an assembly, isn't in the place of a reference
+		// to another module of an assembly
+		[Fact]
+		public void TypeWithoutAModuleOrAssemblyIsNotInAnotherModule() {
+			var withoutAModule = new TypeDefUser("Ns", "Type");
+			var moduleWithoutAnAssembly = new ModuleDefUser("Lib2.netmodule");
+			var withoutAnAssembly = new TypeDefUser("Ns", "Type");
+			moduleWithoutAnAssembly.Types.Add(withoutAnAssembly);
+
+			Assert.False(new SigComparer().Equals(withoutAModule, FromTheMainModule));
+			Assert.False(new SigComparer().Equals(withoutAnAssembly, FromTheMainModule));
+			Assert.False(new SigComparer().Equals(withoutAModule, ExportedByTheMainModule));
+			Assert.False(new SigComparer().Equals(withoutAnAssembly, ExportedByTheMainModule));
+			Assert.True(new SigComparer().Equals(AddTheType(), FromTheMainModule));
+		}
+
+		// All corlib modules are the same module (unless MscorlibIsNotSpecial is set): a type of one corlib is
+		// the type with its name in another corlib
+		[Fact]
+		public void TypesOfTwoCorLibsAreEqual() {
+			ModuleDefUser CorLib(string name) {
+				var module = new ModuleDefUser(name + ".dll");
+				new AssemblyDefUser(name, new Version(4, 0, 0, 0)).Modules.Add(module);
+				return module;
+			}
+			var mscorlib = CorLib("mscorlib");
+			var coreLib = CorLib("System.Private.CoreLib");
+			var type = new TypeDefUser("System", "Tuple");
+			mscorlib.Types.Add(type);
+			var typeInCoreLib = new TypeDefUser("System", "Tuple");
+			coreLib.Types.Add(typeInCoreLib);
+			var refInCoreLib = new TypeRefUser(coreLib, "System", "Tuple", coreLib);
+
+			Assert.True(new SigComparer().Equals(type, typeInCoreLib));
+			Assert.True(new SigComparer().Equals(type, refInCoreLib));
+			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, typeInCoreLib));
+			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, refInCoreLib));
+		}
 	}
 }

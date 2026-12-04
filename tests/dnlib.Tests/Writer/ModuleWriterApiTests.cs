@@ -294,6 +294,32 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The debug directory is a chunk of the writer: it's at the place of the PE file's debug directory
+		[Fact]
+		public void DebugDirectoryIsAChunkOfTheWriter() {
+			var fixture = Fixtures.Fixtures.Features;
+			byte[] image;
+			IChunk? debugDirectory = null;
+			using (var module = RoundTrip.LoadWithPdb(fixture.Image, fixture.Pdb!)) {
+				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.End)
+						debugDirectory = e.Writer.DebugDirectory;
+				};
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				image = stream.ToArray();
+			}
+
+			Assert.NotNull(debugDirectory);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var directory = peReader.PEHeaders.PEHeader!.DebugTableDirectory;
+				Assert.Equal(directory.RelativeVirtualAddress, (int)debugDirectory!.RVA);
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(directory, out int offset));
+				Assert.Equal(offset, (int)debugDirectory.FileOffset);
+			}
+		}
+
 		[Fact]
 		public void TheProgressIsBetweenZeroAndOne() {
 			var created = CreateModule();

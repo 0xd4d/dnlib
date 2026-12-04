@@ -179,6 +179,29 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Like the CLR, only a file in the directory of the main module is loaded: a name with a character that a path
+		// can't have (on Windows) or a name that's another directory isn't loaded, even if the file exists
+		[Theory]
+		[InlineData("Other|.netmodule")]
+		[InlineData("..")]
+		[InlineData(".")]
+		public void FileNameThatIsNotAFileInTheDirectoryIsNotLoaded(string name) {
+			var mainFile = WriteAssembly();
+			using (var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile))) {
+				main.ResolveFile(1)!.Name = name;
+				main.Write(mainFile);
+			}
+
+			var assembly = AssemblyDef.Load(mainFile);
+			try {
+				Assert.Equal(new[] { "Main.dll" }, assembly.Modules.Select(a => a.Name.String));
+				Assert.Equal(name, ((ModuleDefMD)assembly.ManifestModule!).ResolveFile(1)!.Name);
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
 		// An assembly that's loaded from memory has no directory, so no other module is loaded
 		[Fact]
 		public void AssemblyThatIsLoadedFromMemoryOnlyHasItsMainModule() {

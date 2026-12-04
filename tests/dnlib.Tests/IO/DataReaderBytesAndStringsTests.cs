@@ -306,6 +306,19 @@ namespace dnlib.Tests.IO {
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
+		public void Utf8StringWithAnEncodedSurrogatePairIsDecodedByTheNormalDecoder(DataStreamKind kind) {
+			// ED A0 80 ED B0 80 is U+D800 U+DC00 encoded as 2 x 3 bytes (CESU-8). A pair must be encoded as 4 bytes,
+			// so it's invalid UTF-8 and isn't kept like an unpaired surrogate. The unpaired one after it is kept.
+			var bytes = new byte[] { (byte)'a', 0xED, 0xA0, 0x80, 0xED, 0xB0, 0x80, (byte)'b', 0xED, 0xA0, 0x80 };
+			using (var source = TestDataReader.Create(kind, bytes)) {
+				var reader = source.Reader;
+				var expected = Encoding.UTF8.GetString(bytes, 0, 8) + "\uD800";
+				Assert.Equal(expected, reader.ReadUtf8StringKeepUnpairedSurrogates(bytes.Length));
+				Assert.DoesNotContain('\uDC00', expected);
+			}
+		}
+
+		[Theory, MemberData(nameof(Kinds))]
 		public void CopyToStreamCopiesFromThePositionToTheEnd(DataStreamKind kind) {
 			var bytes = new byte[0x5000];
 			for (int i = 0; i < bytes.Length; i++)

@@ -477,6 +477,58 @@ namespace dnlib.Tests.Writer {
 			}, writePdb: false);
 		}
 
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// A type or a member that is null or that isn't in the module has no rid: that's an error, also when
+		// the tokens are kept. With a logger that doesn't throw, the rid is 0.
+		[Theory, InlineData(false), InlineData(true)]
+		public void NullOrRemovedTypesAndMembersHaveNoRidAndAreAnError(bool preserveTokens) {
+			var errors = new ErrorCollector();
+			var rids = new List<uint>();
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var options = new ModuleWriterOptions(module);
+				if (preserveTokens)
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.End)
+						return;
+					var metadata = e.Writer.Metadata;
+					Assert.Equal(preserveTokens ? "PreserveTokensMetadata" : "NormalMetadata", metadata.GetType().Name);
+					metadata.Logger = errors;
+					rids.Add(metadata.GetRid((TypeDef)null!));
+					rids.Add(metadata.GetRid((FieldDef)null!));
+					rids.Add(metadata.GetRid((MethodDef)null!));
+					rids.Add(metadata.GetRid((ParamDef)null!));
+					rids.Add(metadata.GetRid((EventDef)null!));
+					rids.Add(metadata.GetRid((PropertyDef)null!));
+					var types = module.CorLibTypes;
+					rids.Add(metadata.GetRid(new TypeDefUser("Ns", "Removed")));
+					rids.Add(metadata.GetRid(new FieldDefUser("Removed", new FieldSig(types.Int32))));
+					rids.Add(metadata.GetRid(new MethodDefUser("Removed", MethodSig.CreateStatic(types.Void))));
+					rids.Add(metadata.GetRid(new ParamDefUser("removed", 1)));
+					rids.Add(metadata.GetRid(new EventDefUser("Removed", types.Object.TypeDefOrRef)));
+					rids.Add(metadata.GetRid(new PropertyDefUser("Removed", PropertySig.CreateStatic(types.Int32))));
+				};
+				module.Write(new MemoryStream(), options);
+			}
+
+			Assert.Equal(12, rids.Count);
+			Assert.All(rids, a => Assert.Equal(0U, a));
+			var nullErrors = new[] { "TypeDef is null.", "Field is null.", "Method is null.", "Param is null.", "Event is null.", "Property is null." };
+			for (int i = 0; i < nullErrors.Length; i++)
+				Assert.StartsWith(nullErrors[i], errors.Errors[i]);
+			Assert.Equal(12, errors.Errors.Count);
+			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("emoved", a));
+			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("is not defined in this module", a));
+		}
+
 		// The metadata's chunks are the ones of the writer, its logger is the writer (it uses the writer's logger)
 		// unless the options have a metadata logger
 		[Fact]

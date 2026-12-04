@@ -2431,7 +2431,13 @@ exit:;
 			case ElementType.Class:
 				// When comparing an ExportedType/TypeDef/TypeRef to a TypeDefOrRefSig/Class/ValueType,
 				// the ET is ignored, so we must ignore it when calculating the hash.
-				hash = GetHashCode((IType?)((TypeDefOrRefSig)a).TypeDefOrRef);
+				var tdr = ((TypeDefOrRefSig)a).TypeDefOrRef;
+				// A TypeSpec's TypeSig is hashed in the same context: the generic vars of a generic arg aren't
+				// replaced again (Equals(TypeSig, Type) doesn't replace them either)
+				if (!substituteGenericParameters && tdr is TypeSpec tdrSpec)
+					hash = GetHashCode(tdrSpec.TypeSig, false);
+				else
+					hash = GetHashCode((IType?)tdr);
 				break;
 
 			case ElementType.Sentinel:

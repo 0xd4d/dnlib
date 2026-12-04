@@ -136,6 +136,19 @@ namespace dnlib.Tests.Comparing {
 			Assert.Null(WinMDHelpers.ToCLR(winmd, close));
 		}
 
+		// A generic instance of IClosable (invalid metadata: it isn't generic) is projected too: Close is Dispose
+		// of the same generic instance of IDisposable
+		[Fact]
+		public void CloseMethodOfAGenericInstanceOfIClosableIsDispose() {
+			var signature = MethodSig.CreateInstance(module.CorLibTypes.Void);
+			var instance = new TypeSpecUser(new GenericInstSig(new ClassSig(WindowsRuntimeType("Windows.Foundation", "IClosable")), module.CorLibTypes.Int32));
+
+			var projected = WinMDHelpers.ToCLR(module, new MemberRefUser(module, "Close", signature, instance));
+
+			Assert.Equal("System.Void System.IDisposable<System.Int32>::Dispose()", projected!.FullName);
+			Assert.IsType<ClassSig>(((GenericInstSig)((TypeSpec)projected.Class).TypeSig).GenericType);
+		}
+
 		// The comparer sees the projected type: Windows.Foundation.Uri is System.Uri of System.Runtime
 		[Fact]
 		public void SigComparerComparesTheProjectedTypes() {

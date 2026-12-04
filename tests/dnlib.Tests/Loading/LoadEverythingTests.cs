@@ -132,5 +132,42 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal(3, module.Resources.Count);
 			Assert.True(type.FindMethod("NoSignature")!.MethodSig.IsInvalid);
 		}
+
+		// The other modules of a multi-module assembly and things of other modules that an instruction references
+		// aren't loaded, and an instruction list or exception handler list with a null entry is skipped
+		[Fact]
+		public void OtherModulesAndNullListEntriesAreSkipped() {
+			var module = new ModuleDefUser("Test.dll");
+			var assembly = new AssemblyDefUser("Test");
+			assembly.Modules.Add(module);
+			var netModule = new ModuleDefUser("Other.netmodule");
+			assembly.Modules.Add(netModule);
+			var otherModule = new ModuleDefUser("Other.dll");
+			var otherAssembly = new AssemblyDefUser("Other");
+			otherAssembly.Modules.Add(otherModule);
+			var otherType = new TypeDefUser("Ns", "OtherType");
+			otherModule.Types.Add(otherType);
+
+			var type = new TypeDefUser("Ns", "Type");
+			module.Types.Add(type);
+			var method = new MethodDefUser("M", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			type.Methods.Add(method);
+			var body = method.Body = new dnlib.DotNet.Emit.CilBody();
+			var instantiation = new GenericInstMethodSig(module.CorLibTypes.Int32);
+			body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ldtoken.ToInstruction(otherType));
+			body.Instructions.Add(new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldtoken, otherAssembly));
+			body.Instructions.Add(new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Calli, instantiation));
+			body.Instructions.Add(null!);
+			body.ExceptionHandlers.Add(null!);
+
+			module.LoadEverything();
+
+			Assert.Equal(4, body.Instructions.Count);
+			Assert.Null(body.Instructions[3]);
+			Assert.Null(Assert.Single(body.ExceptionHandlers));
+			Assert.Same(instantiation, body.Instructions[2].Operand);
+			Assert.Equal(new ModuleDef[] { module, netModule }, assembly.Modules);
+			Assert.Same(otherModule, otherType.Module);
+		}
 	}
 }

@@ -579,5 +579,21 @@ namespace dnlib.Tests.Signatures {
 			// An address that the helper doesn't know
 			AssertInvalid(SignatureReader.ReadTypeSig(helper, corLib, new byte[] { Internal }.Concat(Address(0x4321)).ToArray()));
 		}
+
+		sealed class ThrowingHelper : ISignatureReaderHelper {
+			public ITypeDefOrRef? ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) => throw new InvalidOperationException("Can't resolve");
+			public TypeSig? ConvertRTInternalAddress(IntPtr address) => throw new InvalidOperationException("Can't convert");
+		}
+
+		// An exception that the helper throws while a type is read makes the whole type the invalid type
+		[Fact]
+		public void TypeIsInvalidIfTheHelperThrows() {
+			var reader = ByteArrayDataReaderFactory.CreateReader(new byte[] { SZArray, Class, classToken });
+
+			var type = SignatureReader.ReadTypeSig(new ThrowingHelper(), module.CorLibTypes, reader, new GenericParamContext(), out var extraData);
+
+			AssertInvalid(type);
+			Assert.Null(extraData);
+		}
 	}
 }

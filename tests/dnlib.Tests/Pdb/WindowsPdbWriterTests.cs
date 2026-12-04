@@ -702,6 +702,25 @@ namespace dnlib.Tests.Pdb {
 			Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
 		}
 
+		// Without both COM writers, a PDB file isn't created and an old PDB file isn't deleted
+		[Fact]
+		public void NoPdbWriterDoesNotDeleteAnOldPdbFile() {
+			SkipUnlessWindows();
+			using (var directory = new TempDirectory()) {
+				var pdbFile = directory.GetPath("Old.pdb");
+				File.WriteAllBytes(pdbFile, new byte[] { 1, 2, 3 });
+				var logger = new ErrorCollector();
+				using (var module = Load()) {
+					var options = CreateOptions(module, logger, PdbWriterOptions.NoDiaSymReader | PdbWriterOptions.NoOldDiaSymReader);
+					options.PdbFileName = pdbFile;
+					module.Write(new MemoryStream(), options);
+				}
+
+				Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
+				Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(pdbFile));
+			}
+		}
+
 		// The COM IStream that the native writer writes to copies at most 2 GB at once, and never more than the
 		// rest of the stream. Plain .NET code, so it's tested on every OS.
 		[Fact]

@@ -89,6 +89,18 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(0, clone.Count);
 		}
 
+		// A factory that creates values of its own: it knows the module it creates them for
+		sealed class ModuleNameFactory : ResourceDataFactory {
+			public ModuleNameFactory(ModuleDef module) : base(module) { }
+			public BuiltInResourceData CreateModuleName() => Create(Module.Name.String);
+		}
+
+		[Fact]
+		public void DerivedFactoryKnowsItsModule() {
+			var data = new ModuleNameFactory(CreateModule()).CreateModuleName();
+			Assert.Equal("Test.dll", data.Data);
+		}
+
 		// The text of a resource shows its type and its value
 		[Fact]
 		public void ResourcesAreShownWithTheirValues() {

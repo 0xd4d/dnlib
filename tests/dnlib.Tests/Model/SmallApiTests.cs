@@ -81,6 +81,40 @@ namespace dnlib.Tests.Model {
 			Assert.False(TypeHelper.ContainsGenericParameter(new FnPtrSig(null)));
 		}
 
+		// null contains no generic parameter
+		[Fact]
+		public void NullContainsNoGenericParameter() {
+			Assert.False(TypeHelper.ContainsGenericParameter((CallingConventionSig?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((FieldSig?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((MethodBaseSig?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((LocalSig?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((GenericInstMethodSig?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((IType?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((TypeSpec?)null));
+			Assert.False(TypeHelper.ContainsGenericParameter((TypeSig?)null));
+		}
+
+		// A generic parameter that's deeper in a signature than the recursion limit isn't found (an invalid file
+		// can have a signature that contains itself)
+		[Fact]
+		public void GenericParameterIsOnlyFoundUpToTheRecursionLimit() {
+			var int32 = new ModuleDefUser("Test.dll").CorLibTypes.Int32;
+			var genericType = new ClassSig(new TypeRefUser(null, "Ns", "Generic`1"));
+			TypeSig Wrap(TypeSig sig, int depth) {
+				for (int i = 0; i < depth; i++)
+					sig = new SZArraySig(sig);
+				return sig;
+			}
+
+			foreach (var leaf in new TypeSig[] { new FnPtrSig(MethodSig.CreateStatic(int32, new GenericMVar(0))), new GenericInstSig(genericType, new GenericMVar(0)) }) {
+				Assert.True(TypeHelper.ContainsGenericParameter(Wrap(leaf, 10)));
+				// The limit is reached in each method that checks a part of the signature
+				for (int depth = RecursionCounter.MAX_RECURSION_COUNT - 5; depth <= RecursionCounter.MAX_RECURSION_COUNT; depth++)
+					TypeHelper.ContainsGenericParameter(Wrap(leaf, depth));
+				Assert.False(TypeHelper.ContainsGenericParameter(Wrap(leaf, RecursionCounter.MAX_RECURSION_COUNT + 5)));
+			}
+		}
+
 		// A module can get vtables (the methods that native code calls) created with the API
 		[Fact]
 		public void VTablesAreCreatedWithTheirFlags() {
