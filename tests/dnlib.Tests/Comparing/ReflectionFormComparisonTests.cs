@@ -388,6 +388,23 @@ namespace dnlib.Tests.Comparing {
 			// Hash codes don't include modifiers
 			Assert.Equal(comparer.GetHashCode(types.Int32), comparer.GetHashCode(modifiedType));
 		}
+
+		public unsafe class FunctionPointerFields {
+			public delegate*<int, void> TakesInt;
+		}
+
+		// A function pointer type is compared by its signature: an invalid signature (a function pointer
+		// without a signature) or other parameter types aren't the reflection type
+		[Fact]
+		public void FunctionPointerWithAnInvalidSignatureOrOtherParametersIsNotTheReflectionType() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var takesInt = typeof(FunctionPointerFields).GetField(nameof(FunctionPointerFields.TakesInt))!.FieldType;
+
+			Assert.True(comparer.Equals(new FnPtrSig(MethodSig.CreateStatic(types.Void, types.Int32)), takesInt));
+			Assert.False(comparer.Equals(new FnPtrSig(MethodSig.CreateStatic(types.Void, types.String)), takesInt));
+			Assert.False(comparer.Equals(new FnPtrSig(null), takesInt));
+		}
 #endif
 
 		public class Node<T> {
@@ -415,6 +432,124 @@ namespace dnlib.Tests.Comparing {
 
 			Assert.True(comparer.Equals(genericInstance, field));
 			Assert.True(comparer.Equals(field, genericInstance));
+		}
+
+		internal static void OtherGenericMethod<U>() { }
+
+		// A MethodSpec whose generic argument is a method generic parameter, also with a modifier or in a
+		// TypeSpec, equals the reflection method instantiated with that generic parameter and has its hash code.
+		// Fixed in this commit: the generic parameter in the TypeSpec was replaced again when it was hashed, so
+		// the hash code was another one.
+		[Fact]
+		public void MethodSpecInstantiatedWithAGenericParameterHasTheHashCodeOfTheReflectionMethod() {
+			var comparer = new SigComparer();
+			var generic = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Generic))!;
+			var parameter = typeof(ReflectionFormComparisonTests).GetMethod(nameof(OtherGenericMethod), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetGenericArguments();
+			var instantiation = generic.MakeGenericMethod(parameter);
+			var ownerRef = new TypeRefUser(module, "", nameof(CallingConventions), CreateTypeRef(typeof(ReflectionFormComparisonTests)));
+			var memberRef = new MemberRefUser(module, nameof(CallingConventions.Generic), MethodSig.CreateStaticGeneric(1, new GenericMVar(0), new GenericMVar(0)), ownerRef);
+			var arguments = new TypeSig[] {
+				new GenericMVar(0),
+				new CModReqdSig(ownerRef, new GenericMVar(0)),
+				new ClassSig(new TypeSpecUser(new GenericMVar(0))),
+			};
+
+			foreach (var argument in arguments) {
+				var spec = new MethodSpecUser(memberRef, new GenericInstMethodSig(argument));
+				Assert.True(comparer.Equals(spec, instantiation));
+				Assert.Equal(comparer.GetHashCode(instantiation), comparer.GetHashCode(spec));
+			}
+		}
+
+		public class CallingConventions {
+			public void Instance() { }
+			public static void Static() { }
+			public static void VarArgs(__arglist) { }
+			public static T Generic<T>(T value) => value;
+		}
+
+		// The calling convention of a method signature must be the reflection method's: generic or not, an
+		// explicit 'this' parameter or not, vararg or not
+		[Fact]
+		public void MethodSignatureWithAnotherCallingConventionIsNotTheReflectionMethod() {
+			var types = module.CorLibTypes;
+			var comparer = new SigComparer();
+			var instance = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Instance))!;
+			var @static = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Static))!;
+			var varArgs = typeof(CallingConventions).GetMethod(nameof(CallingConventions.VarArgs))!;
+			var explicitThis = MethodSig.CreateInstance(types.Void);
+			explicitThis.ExplicitThis = true;
+			var varArgSig = MethodSig.CreateStatic(types.Void);
+			varArgSig.CallingConvention |= CallingConvention.VarArg;
+
+			Assert.True(comparer.Equals(MethodSig.CreateInstance(types.Void), instance));
+			Assert.True(comparer.Equals(MethodSig.CreateStatic(types.Void), @static));
+			Assert.True(comparer.Equals(varArgSig, varArgs));
+			Assert.False(comparer.Equals(MethodSig.CreateStaticGeneric(1, types.Void), @static));
+			Assert.False(comparer.Equals(explicitThis, instance));
+			Assert.False(comparer.Equals(varArgSig, @static));
+			Assert.False(comparer.Equals(MethodSig.CreateStatic(types.Void), varArgs));
+		}
+
+		// A MethodSpec is the reflection instantiation of its generic method, whether its method is a definition
+		// or a reference. Without CompareMethodFieldDeclaringType, the declaring type isn't compared.
+		[Fact]
+		public void MethodSpecOfADefinitionOrAReferenceIsTheReflectionInstantiation() {
+			var types = module.CorLibTypes;
+			var generic = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Generic))!;
+			var ownerRef = new TypeRefUser(module, "", nameof(CallingConventions), CreateTypeRef(typeof(ReflectionFormComparisonTests)));
+			var memberRef = new MemberRefUser(module, nameof(CallingConventions.Generic), MethodSig.CreateStaticGeneric(1, new GenericMVar(0), new GenericMVar(0)), ownerRef);
+			var otherType = new TypeDefUser("Ns", "Other", types.Object.TypeDefOrRef);
+			module.Types.Add(otherType);
+			var methodDef = new MethodDefUser(nameof(CallingConventions.Generic), MethodSig.CreateStaticGeneric(1, new GenericMVar(0), new GenericMVar(0)), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			methodDef.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			otherType.Methods.Add(methodDef);
+
+			foreach (var method in new IMethodDefOrRef[] { memberRef, methodDef }) {
+				var spec = new MethodSpecUser(method, new GenericInstMethodSig(types.Int32));
+				Assert.True(new SigComparer().Equals(spec, generic.MakeGenericMethod(typeof(int))));
+				Assert.False(new SigComparer().Equals(spec, generic.MakeGenericMethod(typeof(long))));
+				Assert.Equal(new SigComparer().GetHashCode(spec), new SigComparer().GetHashCode(generic.MakeGenericMethod(typeof(int))));
+			}
+			// The definition is in another type
+			Assert.False(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(new MethodSpecUser(methodDef, new GenericInstMethodSig(types.Int32)), generic.MakeGenericMethod(typeof(int))));
+			Assert.True(new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType).Equals(new MethodSpecUser(memberRef, new GenericInstMethodSig(types.Int32)), generic.MakeGenericMethod(typeof(int))));
+		}
+
+		// The invalid method (a MethodSpec without a method) isn't a reflection method, and a property with an
+		// invalid signature isn't a reflection property
+		[Fact]
+		public void InvalidMethodAndPropertySignatureAreNotTheReflectionMembers() {
+			var comparer = new SigComparer();
+			var invalidMethod = new MethodSpecUser().Method;
+			var property = new PropertyDefUser(nameof(Uri.Host), null);
+
+			Assert.False(comparer.Equals((IMethod)invalidMethod, typeof(Uri).GetMethod(nameof(Uri.IsBaseOf))));
+			Assert.True(property.PropertySig!.IsInvalid);
+			Assert.False(comparer.Equals(property, typeof(Uri).GetProperty(nameof(Uri.Host))));
+		}
+
+		// A type reference without a place (no scope and no module), a type that isn't in a module and a type of
+		// a corlib module compared with reflection types
+		[Fact]
+		public void ScopeOfAReferenceOrDefinitionIsComparedWithTheReflectionTypesModule() {
+			var withoutAPlace = new TypeRefUser(null, "System", "Uri");
+			var withoutAModule = new TypeDefUser("System", "Uri");
+			var corLib = new ModuleDefUser("mscorlib.dll");
+			new AssemblyDefUser("mscorlib", new Version(4, 0, 0, 0)).Modules.Add(corLib);
+			var inACorLibModule = new TypeRefUser(corLib, "System", "Object", corLib);
+			var corLibType = new TypeDefUser("System", "Object");
+			corLib.Types.Add(corLibType);
+
+			Assert.False(new SigComparer().Equals(withoutAPlace, typeof(Uri)));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(withoutAPlace, typeof(Uri)));
+			Assert.False(new SigComparer().Equals(withoutAModule, typeof(Uri)));
+			// A reference to another assembly that doesn't resolve
+			Assert.False(new SigComparer().Equals(new ExportedTypeUser(module, 0, "System", "Uri", TypeAttributes.Public, new AssemblyRefUser("Other")), typeof(Uri)));
+			// All corlibs are the same
+			Assert.True(new SigComparer().Equals(inACorLibModule, typeof(object)));
+			Assert.True(new SigComparer().Equals(corLibType, typeof(object)));
+			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(inACorLibModule, typeof(object)));
 		}
 	}
 }
