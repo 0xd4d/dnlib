@@ -353,5 +353,37 @@ namespace dnlib.Tests.Model {
 			Assert.Equal(0, method.Parameters.MethodSigIndexBase);
 			Assert.Same(method.MethodSig.RetType, method.Parameters.ReturnParameter.Type);
 		}
+
+		// Fixed in this commit: it threw an ArgumentOutOfRangeException
+		[Fact]
+		public void SettingTheTypeOfAParameterThatWasRemovedFromTheListDoesNotThrow() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32, module.CorLibTypes.String));
+			var removed = method.Parameters[1];
+			method.MethodSig.Params.RemoveAt(1);
+			method.Parameters.UpdateParameterTypes();
+
+			removed.Type = module.CorLibTypes.Boolean;
+
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.MethodSig.Params));
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.Parameters).Type);
+		}
+
+		// Fixed in this commit: it changed the signature, which then had another type than the list's parameter
+		[Fact]
+		public void SettingTheTypeOfAParameterThatWasReplacedInTheListDoesNotChangeTheSignature() {
+			var module = CreateModule(out var type);
+			var method = AddMethod(type, MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.Int32));
+			var replaced = method.Parameters[0];
+			// The list gets new parameters when the method gets a hidden 'this' parameter
+			method.MethodSig.HasThis = true;
+			method.Parameters.UpdateParameterTypes();
+			Assert.NotSame(replaced, method.Parameters[1]);
+
+			replaced.Type = module.CorLibTypes.Boolean;
+
+			Assert.Same(module.CorLibTypes.Int32, Assert.Single(method.MethodSig.Params));
+			Assert.Same(module.CorLibTypes.Int32, method.Parameters[1].Type);
+		}
 	}
 }

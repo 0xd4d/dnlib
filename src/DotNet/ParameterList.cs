@@ -275,7 +275,13 @@ namespace dnlib.DotNet {
 				}
 			}
 			else if (index >= 0) {
-				if (sig.IsInvalid)
+				// A parameter that is no longer in the list (the signature got fewer parameters, or the list got new
+				// parameters) isn't a parameter of the signature
+				int listIndex = param.Index;
+				if ((uint)listIndex >= (uint)parameters.Count || parameters[listIndex] != param)
+					return;
+				// Not in the signature if UpdateParameterTypes() wasn't called after the signature was changed
+				if (sig.IsInvalid || index >= sig.Params.Count)
 					return;
 				sig.Params[index] = param.Type;
 			}
