@@ -254,6 +254,29 @@ public class Marked { }
 			Assert.Contains(method, found.MethodDefs.Keys);
 		}
 
+		// The types in any kind of signature operand are found, also in a generic method instantiation; an
+		// operand that's missing or of another kind is skipped
+		[Fact]
+		public void TypesInSignatureOperandsOfEveryKindAreFound() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var testModule = created.Module;
+			var library = new AssemblyRefUser("Library", new System.Version(1, 0, 0, 0));
+			var inGenericArgument = new TypeRefUser(testModule, "Library", "InGenericArgument", library);
+			var inFieldSig = new TypeRefUser(testModule, "Library", "InFieldSig", library);
+			var method = created.AddMethod("Method",
+				new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Calli, new GenericInstMethodSig(new ClassSig(inGenericArgument))),
+				new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Calli, new FieldSig(new ClassSig(inFieldSig))),
+				new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Calli, null),
+				new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldloc, null),
+				dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+
+			var found = new MemberFinder().FindAll(testModule);
+
+			Assert.Contains(inGenericArgument, found.TypeRefs.Keys);
+			Assert.Contains(inFieldSig, found.TypeRefs.Keys);
+			Assert.Contains(method, found.MethodDefs.Keys);
+		}
+
 		// Operands that are members of another module aren't collected: the finder only collects what belongs
 		// to the module that it searches
 		[Fact]
