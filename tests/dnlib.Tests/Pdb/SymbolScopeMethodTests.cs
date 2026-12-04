@@ -43,6 +43,10 @@ namespace dnlib.Tests.Pdb {
 					var symbolMethod = reader.GetMethod(method, 1);
 					if (symbolMethod?.RootScope is not SymbolScope root)
 						continue;
+					Assert.Equal(method.MDToken.ToInt32(), symbolMethod.Token);
+					// The managed readers only know version 1 of a method (Edit and Continue creates more versions)
+					if ((options & PdbReaderOptions.MicrosoftComReader) == 0)
+						Assert.Null(reader.GetMethod(method, 2));
 					methods++;
 					Assert.Null(root.Parent);
 					foreach (var scope in GetScopes(root)) {
@@ -57,6 +61,9 @@ namespace dnlib.Tests.Pdb {
 					}
 				}
 				Assert.True(methods > 5, $"Only {methods} methods have scopes");
+				// A method that isn't in the module has no debug info
+				if ((options & PdbReaderOptions.MicrosoftComReader) == 0)
+					Assert.Null(reader.GetMethod(new MethodDefUser("NotInTheModule"), 1));
 				// Code.Sum() has a scope in a scope (the for loop and its body), the loop that finds the root runs
 				Assert.True(maxDepth >= 2, $"The deepest scope is at depth {maxDepth}");
 			}
