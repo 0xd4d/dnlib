@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 using dnlib.PE;
 using dnlib.TestUtils;
@@ -128,6 +129,28 @@ namespace dnlib.Tests.Writer {
 			var vtables = ChangeAndWrite(module => module.VTableFixups!.VTables[1].Methods[0] = GetMethod(module, "NotInAVTable"));
 
 			Assert.Equal("Method1,Method2 | NotInAVTable | Method4,Method5", vtables);
+		}
+
+		// A slot can have a reference to a method (a MemberRef or a MethodSpec), it gets the reference's new token
+		[Fact]
+		public void SlotCanHaveAMethodReference() {
+			var vtables = ChangeAndWrite(module => {
+				var types = module.CorLibTypes;
+				var memberRef = new MemberRefUser(module, "Referenced", MethodSig.CreateStatic(types.Int32), types.Object.TypeDefOrRef);
+				var genericMethod = new MemberRefUser(module, "Generic", MethodSig.CreateStaticGeneric(1, types.Int32), types.Object.TypeDefOrRef);
+				var methodSpec = new MethodSpecUser(genericMethod, new GenericInstMethodSig(types.Int32));
+				// The references are used by a method, so they're written
+				var body = GetMethod(module, "NotInAVTable").Body!;
+				body.Instructions.Insert(0, OpCodes.Pop.ToInstruction());
+				body.Instructions.Insert(0, OpCodes.Call.ToInstruction(memberRef));
+				body.Instructions.Insert(0, OpCodes.Pop.ToInstruction());
+				body.Instructions.Insert(0, OpCodes.Call.ToInstruction(methodSpec));
+				var methods = module.VTableFixups!.VTables[2].Methods;
+				methods[0] = memberRef;
+				methods[1] = methodSpec;
+			});
+
+			Assert.Equal("Method1,Method2 | Method3 | Referenced,Generic", vtables);
 		}
 
 		[Fact]
