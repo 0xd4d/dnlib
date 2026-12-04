@@ -339,15 +339,23 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		// The value of another struct, or of a class (it's null in C#), can be its bytes
+		// The value of another struct, or of a class (it's null in C#), can be its bytes. A struct of the module
+		// (it's resolved, and it's not an enum) is the same.
 		[Fact]
 		public void BytesAreTheValueOfAStructOrAClass() {
-			var constants = WriteAndRead(module => new[] {
-				new Constant("Struct", CoreLibraryType(module, "Guid", isValueType: true), new byte[16]),
-				new Constant("Class", CoreLibraryType(module, "Version", isValueType: false), new byte[] { 1, 2 }),
+			var constants = WriteAndRead(module => {
+				var moduleStruct = new TypeDefUser("Ns", "ModuleStruct", module.CorLibTypes.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+				module.Types.Add(moduleStruct);
+				return new[] {
+					new Constant("Struct", CoreLibraryType(module, "Guid", isValueType: true), new byte[16]),
+					new Constant("Class", CoreLibraryType(module, "Version", isValueType: false), new byte[] { 1, 2 }),
+					new Constant("ModuleStruct", new ValueTypeSig(moduleStruct), new byte[] { 3, 4, 5 }),
+				};
 			}, out var writtenModule);
 
 			using (writtenModule) {
+				Assert.Equal(new byte[] { 3, 4, 5 }, constants["ModuleStruct"].Value);
+				Assert.Equal("Ns.ModuleStruct", constants["ModuleStruct"].Type!.FullName);
 				Assert.Equal(new byte[16], constants["Struct"].Value);
 				Assert.Equal("System.Guid", constants["Struct"].Type!.FullName);
 				Assert.Equal(new byte[] { 1, 2 }, constants["Class"].Value);
