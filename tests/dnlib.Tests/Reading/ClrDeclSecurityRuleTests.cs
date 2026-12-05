@@ -175,6 +175,9 @@ public class Second { }
 		static string Describe(IHasDeclSecurity owner) =>
 			string.Join(", ", owner.DeclSecurities.SelectMany(declSecurity => {
 				int action = (int)declSecurity.Action;
+				// A blob that couldn't be read is written as it is
+				if (declSecurity.IsRawBlob)
+					return new[] { action + " raw blob" };
 				if (declSecurity.SecurityAttributes.Count == 0)
 					return new[] { action + " without attributes" };
 				return declSecurity.SecurityAttributes.Select(attribute => {
@@ -287,32 +290,33 @@ public class Second { }
 		[InlineData("2E 01 TYPE [ 00 ]", "Method: 2 SecurityPermissionAttribute()", "Method: 2 SecurityPermissionAttribute()")]
 		// The number of attributes
 		[InlineData("", "Method: 2 without attributes", "nothing")]
-		[InlineData("2E", "Method: 2 without attributes", "throws OverflowException")]
+		[InlineData("2E", "Method: 2 raw blob", "throws OverflowException")]
 		[InlineData("2E 00", "Method: 2 without attributes", "nothing")]
 		[InlineData("2E 00 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 without attributes", "nothing")]
-		[InlineData("2E 02 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 without attributes", "throws OverflowException")]
+		[InlineData("2E 02 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 raw blob", "throws OverflowException")]
 		[InlineData("2E 02 TYPE [ 01 54 02 S:UnmanagedCode 01 ] TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true), 2 SecurityPermissionAttribute(Execution=true)", "Method: 2 SecurityPermissionAttribute(Execution=true Flags=Execution), 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 02 TYPE [ 01 54 02 S:UnmanagedCode 01 ] TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true), 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true), 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 80 01 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E C0 00 00 01 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
-		[InlineData("2E FF FF FF FF", "Method: 2 without attributes", "throws OverflowException")]
+		[InlineData("2E FF FF FF FF", "Method: 2 raw blob", "throws OverflowException")]
 		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode 01 ] 00 00 00", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
-		// The length of an attribute isn't the real length. The next attribute starts where the length says.
-		// Fixed in this commit: dnlib read it after the last field or property.
-		[InlineData("2E 01 TYPE 00 01 54 02 S:UnmanagedCode 01", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "throws OverflowException")]
-		[InlineData("2E 01 TYPE 01 01 54 02 S:UnmanagedCode 01", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: throws COMException")]
-		[InlineData("2E 01 TYPE 7F 01 54 02 S:UnmanagedCode 01", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "throws OverflowException")]
-		[InlineData("2E 02 TYPE 00 01 54 02 S:UnmanagedCode 01 TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true), 2 SecurityPermissionAttribute(Execution=true)", "throws OverflowException")]
+		// The length of an attribute isn't the real length. The next attribute starts where the length says. The fields
+		// and properties must be inside the attribute: if the length is too small, dnlib can't read the blob (neither
+		// can the CLR) and the writer writes it as it is.
+		[InlineData("2E 01 TYPE 00 01 54 02 S:UnmanagedCode 01", "Method: 2 raw blob", "throws OverflowException")]
+		[InlineData("2E 01 TYPE 01 01 54 02 S:UnmanagedCode 01", "Method: 2 raw blob", "Method: throws COMException")]
+		[InlineData("2E 01 TYPE 7F 01 54 02 S:UnmanagedCode 01", "Method: 2 raw blob", "throws OverflowException")]
+		[InlineData("2E 02 TYPE 00 01 54 02 S:UnmanagedCode 01 TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 raw blob", "throws OverflowException")]
 		[InlineData("2E 02 TYPE [ 01 54 02 S:UnmanagedCode 01 00 00 00 00 ] TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true), 2 SecurityPermissionAttribute(Execution=true)", "Method: 2 SecurityPermissionAttribute(Execution=true Flags=Execution), 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
-		[InlineData("2E 02 TYPE 02 01 54 02 S:UnmanagedCode 01 TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true), 2 SecurityPermissionAttribute(Execution=true)", "Method: throws COMException")]
+		[InlineData("2E 02 TYPE 02 01 54 02 S:UnmanagedCode 01 TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 raw blob", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode 01 FF FF ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 02 TYPE [ 00 54 02 S:UnmanagedCode 01 ] TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 SecurityPermissionAttribute(), 2 SecurityPermissionAttribute(Execution=true)", "Method: 2 SecurityPermissionAttribute(), 2 SecurityPermissionAttribute(Execution=true Flags=Execution)")]
-		[InlineData("2E 01 TYPE", "Method: 2 without attributes", "throws OverflowException")]
-		[InlineData("2E 01 TYPE 00", "Method: 2 without attributes", "throws OverflowException")]
-		[InlineData("2E 01 TYPE [ ]", "Method: 2 without attributes", "throws OverflowException")]
+		[InlineData("2E 01 TYPE", "Method: 2 raw blob", "throws OverflowException")]
+		[InlineData("2E 01 TYPE 00", "Method: 2 raw blob", "throws OverflowException")]
+		[InlineData("2E 01 TYPE [ ]", "Method: 2 raw blob", "throws OverflowException")]
 		// The number of fields and properties
 		[InlineData("2E 01 TYPE [ 00 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute()", "Method: 2 SecurityPermissionAttribute()")]
-		[InlineData("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: throws COMException")]
+		[InlineData("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]", "Method: 2 raw blob", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE [ 80 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		// Fields and properties
 		[InlineData("2E 01 TYPE [ 01 53 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(field UnmanagedCode=true)", "Method: throws COMException")]
@@ -320,12 +324,17 @@ public class Second { }
 		[InlineData("2E 01 TYPE [ 01 54 02 S:unmanagedcode 01 ]", "Method: 2 SecurityPermissionAttribute(unmanagedcode=true)", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE [ 01 54 08 S:UnmanagedCode 01 00 00 00 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=1)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode 02 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
-		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode ]", "Method: 2 without attributes", "Method: throws COMException")]
+		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode ]", "Method: 2 raw blob", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE [ 01 54 08 S:Flags 08 00 00 00 ]", "Method: 2 SecurityPermissionAttribute(Flags=8)", "Method: 2 SecurityPermissionAttribute(Execution=true Flags=Execution)")]
-		[InlineData("2E 01 TYPE [ 01 54 55 FLAGS S:Flags 08 00 ]", "Method: 2 without attributes", "Method: throws COMException")]
+		[InlineData("2E 01 TYPE [ 01 54 55 FLAGS S:Flags 08 00 ]", "Method: 2 raw blob", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE [ 01 54 55 S:NoSuchEnum S:Flags 08 00 00 00 ]", "Method: 2 SecurityPermissionAttribute(Flags=8)", "Method: throws TypeLoadException")]
-		[InlineData("2E 01 TYPE [ 01 55 02 S:UnmanagedCode 01 ]", "Method: 2 without attributes", "Method: throws COMException")]
-		[InlineData("2E 01 TYPE [ 01 54 FF S:UnmanagedCode 01 ]", "Method: 2 without attributes", "Method: throws COMException")]
+		// The underlying type of an enum that can't be resolved is guessed (Int32): it's only right if the attribute ends
+		// after the value
+		[InlineData("2E 01 TYPE [ 01 54 55 S:NoSuchEnum S:Flags 08 ]", "Method: 2 raw blob", "Method: throws TypeLoadException")]
+		[InlineData("2E 02 TYPE [ 01 54 55 S:NoSuchEnum S:Flags 08 ] TYPE [ 01 54 02 S:Execution 01 ]", "Method: 2 raw blob", "Method: throws TypeLoadException")]
+		[InlineData("2E 01 TYPE [ 01 54 55 S:NoSuchEnum S:Flags 08 00 00 00 00 00 00 00 ]", "Method: 2 raw blob", "Method: throws TypeLoadException")]
+		[InlineData("2E 01 TYPE [ 01 55 02 S:UnmanagedCode 01 ]", "Method: 2 raw blob", "Method: throws COMException")]
+		[InlineData("2E 01 TYPE [ 01 54 FF S:UnmanagedCode 01 ]", "Method: 2 raw blob", "Method: throws COMException")]
 		// The type of the attribute
 		[InlineData("2E 01 S:System.Security.Permissions.SecurityPermissionAttribute [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 01 S:SecurityPermissionAttribute [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: throws TypeLoadException")]
@@ -333,8 +342,8 @@ public class Second { }
 		[InlineData("2E 01 S:System.Security.Permissions.SecurityPermissionAttribute,mscorlib [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: 2 SecurityPermissionAttribute(Flags=UnmanagedCode UnmanagedCode=true)")]
 		[InlineData("2E 01 S:System.Security.Permissions.SecurityPermissionAttribute,NoSuchAssembly [ 01 54 02 S:UnmanagedCode 01 ]", "Method: 2 SecurityPermissionAttribute(UnmanagedCode=true)", "Method: throws FileNotFoundException")]
 		[InlineData("2E 01 S:NoSuchAttribute [ 00 ]", "Method: 2 NoSuchAttribute()", "Method: throws TypeLoadException")]
-		[InlineData("2E 01 00 [ 00 ]", "Method: 2 null()", "Method: throws ArgumentException")]
-		[InlineData("2E 01 FF [ 00 ]", "Method: 2 without attributes", "throws OverflowException")]
+		[InlineData("2E 01 00 [ 00 ]", "Method: 2 raw blob", "Method: throws ArgumentException")]
+		[InlineData("2E 01 FF [ 00 ]", "Method: 2 raw blob", "throws OverflowException")]
 		[InlineData("2E 01 TYPE:ReflectionPermissionAttribute [ 00 ]", "Method: 2 ReflectionPermissionAttribute()", "Method: 2 ReflectionPermissionAttribute()")]
 		[InlineData("2E 01 TYPE:SecurityPermissionFlag [ 00 ]", "Method: 2 SecurityPermissionFlag()", "Method: throws COMException")]
 		[InlineData("2E 01 TYPE:SecurityAttribute [ 00 ]", "Method: 2 SecurityAttribute()", "Method: throws COMException")]
@@ -359,6 +368,47 @@ public class Second { }
 			var image = CreateImageWithBlob(blob);
 
 			ClrReaderComparison.AssertReadOnNetFramework(expectedDnlib, ReadMethodWithDnlib(image), expectedNetFramework, () => ReadMethodWithTheRuntime(image));
+		}
+
+		// The writer writes a raw blob as it is: attributes that were added to the list can't be written too
+		[Fact]
+		public void RawBlobWithAddedAttributesIsAnError() {
+			using (var module = ModuleDefMD.Load(CreateImageWithBlob("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]"))) {
+				var declSecurity = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single();
+				Assert.True(declSecurity.IsRawBlob);
+				declSecurity.SecurityAttributes.Add(new SecurityAttribute(module.CorLibTypes.Object.TypeDefOrRef));
+
+				var exception = Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new MemoryStream()));
+				Assert.Contains("Raw DeclSecurity blob contains security attributes", exception.Message);
+			}
+		}
+
+		// A blob that couldn't be read is written as it is, and a blob that was read is written again
+		[Theory]
+		[InlineData("2E", true)]
+		[InlineData("2E 01 TYPE 00 01 54 02 S:UnmanagedCode 01", true)]
+		[InlineData("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]", true)]
+		[InlineData("2E 01 TYPE [ 01 54 55 S:NoSuchEnum S:Flags 08 ]", true)]
+		[InlineData("2E 01 00 [ 00 ]", true)]
+		[InlineData("2E 01 TYPE [ 01 54 02 S:UnmanagedCode 01 ]", false)]
+		public void BlobThatCouldNotBeReadIsWrittenAsItIs(string blob, bool isRawBlob) {
+			var bytes = ParseBlob(blob);
+			byte[] written;
+			using (var module = ModuleDefMD.Load(CreateImageWithBlob(blob))) {
+				var declSecurity = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single();
+				Assert.Equal(isRawBlob, declSecurity.IsRawBlob);
+				Assert.Equal(isRawBlob ? bytes : null, declSecurity.RawData);
+				if (isRawBlob)
+					Assert.Empty(declSecurity.SecurityAttributes);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				written = stream.ToArray();
+			}
+			using (var module = ModuleDefMD.Load(written)) {
+				var declSecurity = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single();
+				Assert.Equal(bytes, declSecurity.GetBlob());
+				Assert.Equal(isRawBlob, declSecurity.IsRawBlob);
+			}
 		}
 	}
 }

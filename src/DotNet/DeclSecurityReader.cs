@@ -62,7 +62,13 @@ namespace dnlib.DotNet {
 		/// <param name="signature"><c>DeclSecurity</c> stream that will be owned by us</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="SecurityAttribute"/>s</returns>
-		public static IList<SecurityAttribute> Read(ModuleDef module, DataReader signature, GenericParamContext gpContext) {
+		public static IList<SecurityAttribute> Read(ModuleDef module, DataReader signature, GenericParamContext gpContext) =>
+			TryRead(module, signature, gpContext) ?? new List<SecurityAttribute>();
+
+		/// <summary>
+		/// Reads a <c>DeclSecurity</c> blob, returns <c>null</c> if it's invalid
+		/// </summary>
+		internal static IList<SecurityAttribute>? TryRead(ModuleDef module, DataReader signature, GenericParamContext gpContext) {
 			var reader = new DeclSecurityReader(module, signature, gpContext);
 			return reader.Read();
 		}
@@ -73,7 +79,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 		}
 
-		IList<SecurityAttribute> Read() {
+		IList<SecurityAttribute>? Read() {
 			try {
 				if (reader.Position >= reader.Length)
 					return new List<SecurityAttribute>();
@@ -84,7 +90,7 @@ namespace dnlib.DotNet {
 				return ReadXmlFormat();
 			}
 			catch {
-				return new List<SecurityAttribute>();
+				return null;
 			}
 		}
 
@@ -103,17 +109,19 @@ namespace dnlib.DotNet {
 				var name = ReadUTF8String();
 				// Use CA search rules. Some tools don't write the fully qualified name.
 				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext);
+				if (attrRef is null)
+					throw new ApplicationException("Invalid attribute type name");
 				uint blobLength = reader.ReadCompressedUInt32();
-				ulong blobEnd = (ulong)reader.Position + blobLength;
-				int numNamedArgs = (int)reader.ReadCompressedUInt32();
-				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref reader, numNamedArgs, gpContext);
+				if (blobLength > reader.BytesLeft)
+					throw new ApplicationException("Invalid attribute blob length");
+				// The named arguments must be inside the attribute's blob. The CLR reads the next attribute at the end
+				// of this one, and the length says where that is: there can be more bytes after the named arguments.
+				var attrReader = reader.Slice(reader.Position, blobLength);
+				reader.Position += blobLength;
+				int numNamedArgs = (int)attrReader.ReadCompressedUInt32();
+				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext);
 				if (namedArgs is null)
 					throw new ApplicationException("Could not read named arguments");
-				// The CLR reads the next attribute at the end of this one, and the length says where that is: there
-				// can be more bytes after the named arguments. A length that's too small is ignored (the CLR then
-				// fails to read the attributes).
-				if (blobEnd > reader.Position && blobEnd <= reader.Length)
-					reader.Position = (uint)blobEnd;
 				list.Add(new SecurityAttribute(attrRef, namedArgs));
 			}
 

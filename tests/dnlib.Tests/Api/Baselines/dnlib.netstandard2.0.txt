@@ -612,6 +612,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.SecurityAction action;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
+        protected byte[]? rawData;
         protected uint rid;
         protected System.Collections.Generic.IList<dnlib.DotNet.SecurityAttribute>? securityAttributes;
         protected DeclSecurity() { }
@@ -623,7 +624,9 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasSecurityAttributes { get; }
+        public bool IsRawBlob { get; }
         public dnlib.DotNet.MDToken MDToken { get; }
+        public byte[]? RawData { get; }
         public uint Rid { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.SecurityAttribute> SecurityAttributes { get; }
         public abstract byte[]? GetBlob();

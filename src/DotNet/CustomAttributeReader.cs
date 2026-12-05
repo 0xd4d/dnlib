@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 		/// Reads custom attribute named arguments
 		/// </summary>
 		/// <param name="module">Owner module</param>
-		/// <param name="reader">A reader positioned at the the first byte of the CA blob</param>
+		/// <param name="reader">A reader positioned at the first named argument. It must end where the named arguments end.</param>
 		/// <param name="numNamedArgs">Number of named arguments to read from <paramref name="reader"/></param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="CANamedArgument"/>s or <c>null</c> if some error
@@ -219,6 +219,10 @@ namespace dnlib.DotNet {
 			try {
 				var caReader = new CustomAttributeReader(module, ref reader, gpContext);
 				var namedArgs = caReader.ReadNamedArguments(numNamedArgs);
+				// The underlying type of an enum was guessed: it's only right if the named arguments end where the
+				// reader ends (the caller's reader ends at the end of the named arguments)
+				if (caReader.verifyReadAllBytes && caReader.reader.Position != caReader.reader.Length)
+					return null;
 				reader.CurrentOffset = caReader.reader.CurrentOffset;
 				return namedArgs;
 			}

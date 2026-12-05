@@ -3105,9 +3105,15 @@ namespace dnlib.DotNet.Writer {
 				var decl = declSecurities[i];
 				if (decl is null)
 					continue;
-				var row = new RawDeclSecurityRow((short)decl.Action,
-							encodedParent,
-							blobHeap.Add(DeclSecurityWriter.Write(module, decl.SecurityAttributes, this, OptimizeCustomAttributeSerializedTypeNames, bwctx)));
+				// A blob that couldn't be read is written as it is
+				var blob = decl.RawData;
+				if (blob is not null) {
+					if (decl.SecurityAttributes.Count > 0)
+						Error("Raw DeclSecurity blob contains security attributes");
+				}
+				else
+					blob = DeclSecurityWriter.Write(module, decl.SecurityAttributes, this, OptimizeCustomAttributeSerializedTypeNames, bwctx);
+				var row = new RawDeclSecurityRow((short)decl.Action, encodedParent, blobHeap.Add(blob));
 				declSecurityInfos.Add(decl, row);
 			}
 			Free(ref bwctx);
