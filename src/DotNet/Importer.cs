@@ -388,6 +388,9 @@ namespace dnlib.DotNet {
 				return mdr;
 			if (!mr.IsMethodRef)
 				return mr;
+			// A vararg call site's reference has the types of the extra arguments, the method doesn't
+			if (mr.MethodSig?.ParamsAfterSentinel is not null)
+				return mr;
 
 			var declType = GetDeclaringType(mr);
 			if (declType is null)

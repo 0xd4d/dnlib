@@ -129,6 +129,29 @@ namespace dnlib.Tests.Importing {
 			Assert.Same(type, signature.TypeDefOrRef);
 		}
 
+		// A call of a vararg method with extra arguments references the method with a MemberRef whose signature has the
+		// types of the extra arguments after the sentinel. The definition doesn't have them, so it's not used.
+		[Fact]
+		public void VarargCallSiteReferenceDoesNotBecomeTheDef() {
+			var module = CreateSourceModuleThatResolvesItself(out var type, out _, out _);
+			var corLib = module.CorLibTypes;
+			var varargMethod = new MethodDefUser("Vararg", new MethodSig(CallingConvention.VarArg, 0, corLib.Void, corLib.Int32));
+			type.Methods.Add(varargMethod);
+			var user = CreateModule("User");
+			var typeRef = new TypeRefUser(user, "Ns", "Source", new AssemblyRefUser("Source", new Version(1, 2, 3, 4)));
+			var callSiteSig = new MethodSig(CallingConvention.VarArg, 0, user.CorLibTypes.Void, user.CorLibTypes.Int32) {
+				ParamsAfterSentinel = new List<TypeSig> { user.CorLibTypes.String, user.CorLibTypes.Int64 },
+			};
+			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
+
+			foreach (var parent in new IMemberRefParent[] { typeRef, type }) {
+				var imported = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)new MemberRefUser(user, "Vararg", callSiteSig, parent)));
+				Assert.Equal(new[] { "System.String", "System.Int64" }, imported.MethodSig!.ParamsAfterSentinel!.Select(a => a.FullName));
+			}
+			// A call without extra arguments can use the definition
+			Assert.Same(varargMethod, importer.ImportOrNull((IMethod)new MemberRefUser(user, "Vararg", new MethodSig(CallingConvention.VarArg, 0, user.CorLibTypes.Void, user.CorLibTypes.Int32), typeRef)));
+		}
+
 		// The overload that takes a MemberRef returns a MemberRef, so it can't return the definition
 		[Fact]
 		public void MemberRefOverloadReturnsAMemberRefOfTheTypeDef() {
