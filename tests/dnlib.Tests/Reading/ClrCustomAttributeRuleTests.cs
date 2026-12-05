@@ -172,6 +172,8 @@ public class Marker { }
 		[InlineData("01 00 1C 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 01 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 17 00 00", "not read", "throws CustomAttributeFormatException")]
+		// A boxed value whose type is System.Object: the CLR reads the next boxed value (older CLRs create an empty
+		// System.Object), and dnlib keeps both boxes
 		[InlineData("01 00 51 08 05 00 00 00 00 00", "Int32:5", "throws InvalidCastException")]
 		// Strings: the length and UTF-8 bytes
 		[InlineData("01 00 0E S:abc 00 00", "'abc'", "'abc'")]
@@ -224,8 +226,9 @@ public class Marker { }
 		[InlineData("01 00 08 05 00 00 00 01 00 55 0E S:Named S:abc", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 08 05 00 00 00 01 00 54 0E FF S:abc", "Int32:5", "throws CustomAttributeFormatException")]
 		// More or fewer named arguments than the number says
-		[InlineData("01 00 08 05 00 00 00 02 00 54 0E S:Named S:abc", "Int32:5 Named='abc'", "throws CustomAttributeFormatException")]
+		[InlineData("01 00 08 05 00 00 00 02 00 54 0E S:Named S:abc", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 08 05 00 00 00 00 00 54 0E S:Named S:abc", "Int32:5", "throws CustomAttributeFormatException")]
+		// Reflection reads the number of named arguments as an Int16: 0xFFFF is -1, no named arguments
 		[InlineData("01 00 08 05 00 00 00 FF FF 54 0E S:Named S:abc", "Int32:5", "throws CustomAttributeFormatException")]
 		public void AttributeValues(string attributeBytes, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImage(attributeBytes);
@@ -411,8 +414,9 @@ public class Marker { }
 		[InlineData("constructor of B", "B(Int32:1)", "B")]
 		[InlineData("constructor of a class that isn't an attribute", "NotAnAttribute(Int32:1)", "NotAnAttribute")]
 		[InlineData("method that isn't a constructor", "A(Int32:1)", "A")]
-		// System.Attribute is abstract: the runtime doesn't create it and returns no attribute
-		[InlineData("reference to the constructor of System.Attribute", "Attribute()", "")]
+		// System.Attribute is abstract: the runtime doesn't create it and returns no attribute. The blob is A(1)'s, so
+		// dnlib reads its first bytes after the prolog as the number of named arguments, which is too big.
+		[InlineData("reference to the constructor of System.Attribute", "Attribute", "")]
 		[InlineData("method row 0", "no type", "throws ArgumentOutOfRangeException")]
 		[InlineData("method row that doesn't exist", "no type", "throws BadImageFormatException")]
 		[InlineData("reference row that doesn't exist", "no type", "throws BadImageFormatException")]

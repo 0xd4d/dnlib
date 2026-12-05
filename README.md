@@ -51,6 +51,8 @@ To get the assembly, use its Assembly property:
 
 If it's an obfuscated Unity/Mono assembly, you need to create a `ModuleCreationOptions` instance and write `CLRRuntimeReaderKind.Mono` to `ModuleCreationOptions.Runtime` and pass in this `ModuleCreationOptions` instance to one of the `ModuleDefMD.Load(...)` methods.
 
+A module loaded from a file is memory mapped. `module.Dispose()` unmaps it, so don't use the module or anything that came from it after that, eg. a type or resource that you moved to another module, or a `DataReader`. Reading unmapped memory crashes the process, and some reads silently return no data (eg. a resource is written with 0 bytes). The mapped memory is also unmapped when the module is garbage collected, so keep the module alive while you use a `DataReader` that you got from it. A module loaded from a `byte[]` isn't memory mapped: using it after `Dispose()` still gives wrong results, but it can't crash the process.
+
 Saving a .NET assembly/module
 -----------------------------
 

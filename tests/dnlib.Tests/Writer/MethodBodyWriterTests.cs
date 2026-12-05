@@ -448,6 +448,18 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains(expectedError, exception.Message);
 		}
 
+		// A filter must start somewhere: a null FilterStart would be written as the end of the method
+		[Fact]
+		public void FilterWithoutAStartIsAnError() {
+			var created = new CreatedModule();
+			AddMethodWithHandler(created, out var handler);
+			handler.HandlerType = ExceptionHandlerType.Filter;
+			handler.FilterStart = null;
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("Exception handler: FilterStart is null", exception.Message);
+		}
+
 		// The operand of an instruction can be a signature: it's written as a row of the StandAloneSig table.
 		// A method signature is the one of a calli instruction, a field signature is only used by obfuscated code:
 		// dnlib reads no operand for it.

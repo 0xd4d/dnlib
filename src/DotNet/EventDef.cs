@@ -19,9 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Event, rid);
@@ -168,18 +166,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> OtherMethods {
 			get {
-				if (!eventMethods_isInitialized)
-					InitializeEventMethods();
-				return otherMethods!;
+				// ResetMethods() could write null to it after the flag was read
+				if (eventMethods_isInitialized && otherMethods is IList<MethodDef> list)
+					return list;
+				return InitializeEventMethods();
 			}
 		}
 
-		void InitializeEventMethods() {
-#if THREAD_SAFE
+		IList<MethodDef> InitializeEventMethods() {
 			theLock.EnterWriteLock(); try {
-#endif
 				if (eventMethods_isInitialized)
-					return;
+					return otherMethods!;
 				if (otherMethods is null)
 					InitializeEventMethods_NoLock();
 				// A derived class could forget it
@@ -188,10 +185,9 @@ namespace dnlib.DotNet {
 				// an acquire) also sees the methods. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not addMethod etc.
 				eventMethods_isInitialized = true;
-#if THREAD_SAFE
+				return otherMethods;
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -216,8 +212,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>Reset <see cref="AddMethod"/>, <see cref="InvokeMethod"/>, <see cref="RemoveMethod"/>, <see cref="OtherMethods"/></summary>
 		protected void ResetMethods() {
-			eventMethods_isInitialized = false;
-			otherMethods = null;
+			// Both are written under the lock: a thread that initializes the methods at the same time must
+			// not see only one of the writes, or the methods would never be read again
+			theLock.EnterWriteLock(); try {
+				eventMethods_isInitialized = false;
+				otherMethods = null;
+			}
+			finally { theLock.ExitWriteLock(); }
 		}
 
 		/// <summary>

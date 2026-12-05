@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 		/// Reads custom attribute named arguments
 		/// </summary>
 		/// <param name="module">Owner module</param>
-		/// <param name="reader">A reader positioned at the the first byte of the CA blob</param>
+		/// <param name="reader">A reader positioned at the first named argument. It must end where the named arguments end.</param>
 		/// <param name="numNamedArgs">Number of named arguments to read from <paramref name="reader"/></param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="CANamedArgument"/>s or <c>null</c> if some error
@@ -219,6 +219,10 @@ namespace dnlib.DotNet {
 			try {
 				var caReader = new CustomAttributeReader(module, ref reader, gpContext);
 				var namedArgs = caReader.ReadNamedArguments(numNamedArgs);
+				// The underlying type of an enum was guessed: it's only right if the named arguments end where the
+				// reader ends (the caller's reader ends at the end of the named arguments)
+				if (caReader.verifyReadAllBytes && caReader.reader.Position != caReader.reader.Length)
+					return null;
 				reader.CurrentOffset = caReader.reader.CurrentOffset;
 				return namedArgs;
 			}
@@ -278,7 +282,23 @@ namespace dnlib.DotNet {
 			if (verifyReadAllBytes && reader.Position == reader.Length)
 				throw new CABlobParserException("The enum type is unknown and there's no named argument count");
 			int numNamedArgs = reader.Position == reader.Length ? 0 : reader.ReadUInt16();
-			var namedArgs = ReadNamedArguments(numNamedArgs);
+			List<CANamedArgument> namedArgs;
+			if (numNamedArgs < 0x8000)
+				namedArgs = ReadNamedArguments(numNamedArgs);
+			else {
+				// The CLR reads the number as a UInt16, but reflection reads it as an Int16, and a negative number is no
+				// named arguments. Use reflection's way if the CLR's way can't be read.
+				uint namedArgsPosition = reader.Position;
+				bool oldVerifyReadAllBytes = verifyReadAllBytes;
+				try {
+					namedArgs = ReadNamedArguments(numNamedArgs);
+				}
+				catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+					reader.Position = namedArgsPosition;
+					verifyReadAllBytes = oldVerifyReadAllBytes;
+					namedArgs = new List<CANamedArgument>();
+				}
+			}
 
 			// verifyReadAllBytes will be set when we guess the underlying type of an enum.
 			// To make sure we guessed right, verify that we read all bytes.
@@ -288,13 +308,14 @@ namespace dnlib.DotNet {
 			return new CustomAttribute(ctor, ctorArgs, namedArgs, caBlobOffset);
 		}
 
-		List<CANamedArgument>? ReadNamedArguments(int numNamedArgs) {
+		List<CANamedArgument> ReadNamedArguments(int numNamedArgs) {
+			// The CLR and reflection don't read a blob with fewer named arguments than its count says
 			if ((uint)numNamedArgs >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
-				return null;
+				throw new CABlobParserException("Invalid number of named arguments");
 			var namedArgs = new List<CANamedArgument>(numNamedArgs);
 			for (int i = 0; i < numNamedArgs; i++) {
 				if (reader.Position == reader.Length)
-					break;
+					throw new CABlobParserException("Missing named arguments");
 				namedArgs.Add(ReadNamedArgument());
 			}
 			return namedArgs;
@@ -426,6 +447,14 @@ namespace dnlib.DotNet {
 				var arraySig = realArgType as SZArraySig;
 				if (arraySig is not null)
 					result = ReadArrayArgument(arraySig);
+				else if (realArgType.ElementType == ElementType.Object) {
+					// A boxed value whose type is System.Object: the CLR reads the next boxed value (old CLRs create an
+					// empty System.Object). The extra box is kept so the writer writes the same bytes again.
+					var boxedValue = ReadValue(SerializationType.TaggedObject, realArgType, out var boxedType);
+					if (boxedType is null)
+						throw new CABlobParserException("Invalid arg type");
+					result = new CAArgument(realArgType, boxedValue is CAArgument boxedArg ? boxedArg : new CAArgument(boxedType, boxedValue));
+				}
 				else
 					result = ReadValue((SerializationType)realArgType.ElementType, realArgType, out var tmpType);
 				break;
@@ -639,11 +668,20 @@ namespace dnlib.DotNet {
 				SerializationType.SZArray => new SZArraySig(ReadFieldOrPropType()),
 				SerializationType.Type => new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type")),
 				SerializationType.TaggedObject => module.CorLibTypes.Object,
-				SerializationType.Enum => ReadType(false)!,	// only returns null if the arg is true
+				SerializationType.Enum => ReadEnumType(),
 				_ => throw new CABlobParserException("Invalid type"),
 			};
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		TypeSig ReadEnumType() {
+			// The CLR and reflection don't read an enum value whose type is a class or a struct that isn't an enum. An
+			// enum that can't be resolved is read with a guessed underlying type.
+			var type = ReadType(false)!;    // only returns null if the arg is true
+			if (GetTypeDef(type) is TypeDef td && !td.IsEnum)
+				throw new CABlobParserException("Not an enum");
+			return type;
 		}
 
 		UTF8String? ReadUTF8String() {

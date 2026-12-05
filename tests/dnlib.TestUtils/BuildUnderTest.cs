@@ -5,8 +5,7 @@ using System.Reflection;
 
 namespace dnlib.TestUtils {
 	/// <summary>
-	/// The same tests are run against every build of dnlib (net10.0, netstandard2.0, net45, net35, each with
-	/// and without <c>THREAD_SAFE</c>). This class knows which build the test run was told to use, so a test
+	/// The same tests are run against every build of dnlib (net10.0, netstandard2.0, net45, net35). This class knows which build the test run was told to use, so a test
 	/// can check that it's really the one that got loaded.
 	/// </summary>
 	public static class BuildUnderTest {
@@ -14,11 +13,6 @@ namespace dnlib.TestUtils {
 		/// Target framework of the dnlib build that should be tested, eg. <c>net35</c>
 		/// </summary>
 		public static string ExpectedTargetFramework => GetMetadata("DnlibExpectedTfm");
-
-		/// <summary>
-		/// <c>true</c> if the dnlib build that should be tested is thread safe
-		/// </summary>
-		public static bool ExpectedThreadSafe => GetMetadata("DnlibExpectedThreadSafe") == "true";
 
 		/// <summary>
 		/// Target framework of the dnlib assembly that is loaded, eg. <c>net35</c>

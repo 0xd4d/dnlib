@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.IO;
@@ -25,6 +26,12 @@ namespace dnlib.Tests.CustomAttributes {
 		static byte[] SerString(string value) => new[] { (byte)value.Length }.Concat(System.Text.Encoding.UTF8.GetBytes(value)).ToArray();
 
 		CustomAttribute Read(byte[] blob, ICustomAttributeType ctor) => CustomAttributeReader.Read(module, blob, ctor);
+
+		sealed class WriterHelper : dnlib.DotNet.Writer.ICustomAttributeWriterHelper {
+			public List<string> Errors { get; } = new List<string>();
+			public void Error(string message) => Errors.Add(message);
+			public bool MustUseAssemblyName(IType? type) => false;
+		}
 
 		// System.String and System.Object of the core library as a class (not as the element types STRING and
 		// OBJECT) are read like those element types
@@ -170,6 +177,101 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Equal(blob, ca.RawData);
 			}
 			Assert.Equal(1, Read(Blob(1, 0, 0, 0, 0, 0), Ctor(new ValueTypeSig(new TypeSpecUser(Types.Int32)))).ConstructorArguments[0].Value);
+		}
+
+		// The CLR and reflection don't read a blob with fewer named arguments than its count says: it's kept as it is
+		[Fact]
+		public void FewerNamedArgumentsThanTheCountSaysCanNotBeRead() {
+			// Two named arguments, but only one: a field (0x53) of type int (0x08) named 'F' with value 7
+			var blob = Blob(new byte[] { 2, 0, 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+
+			var ca = Read(blob, Ctor());
+
+			Assert.True(ca.IsRawBlob);
+			Assert.Equal(blob, ca.RawData);
+			// The same named argument with the right count
+			blob[2] = 1;
+			Assert.Equal(7, Assert.Single(Read(blob, Ctor()).NamedArguments).Argument.Value);
+		}
+
+		// Reflection reads the number of named arguments as an Int16: if it's negative, there are no named arguments
+		[Theory]
+		[InlineData(0x8000)]
+		[InlineData(0xFFFF)]
+		public void NegativeNumberOfNamedArgumentsIsNoNamedArguments(int count) {
+			var blob = Blob(new byte[] { 5, 0, 0, 0, (byte)count, (byte)(count >> 8), 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+
+			var ca = Read(blob, Ctor(Types.Int32));
+
+			Assert.False(ca.IsRawBlob);
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			Assert.Empty(ca.NamedArguments);
+		}
+
+		// A boxed value whose type is System.Object (0x51): the CLR reads the next boxed value (older CLRs create an empty
+		// System.Object, reflection throws). dnlib keeps the extra box so the same bytes are written again. That's also
+		// true for an element of an object[] and a named argument.
+		[Fact]
+		public void ABoxedValueThatIsBoxedAgainIsWrittenAgain() {
+			var cases = new[] {
+				(Blob(0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(Types.Object), 1),
+				(Blob(0x51, 0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(Types.Object), 2),
+				// object[] with 1 element
+				(Blob(1, 0, 0, 0, 0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(new SZArraySig(Types.Object)), 1),
+				// A named argument: a field of type object (0x51) named 'F'
+				(Blob(new byte[] { 1, 0, 0x53, 0x51 }.Concat(SerString("F")).Concat(new byte[] { 0x51, 0x08, 5, 0, 0, 0 }).ToArray()), Ctor(), 1),
+			};
+
+			foreach (var (blob, ctor, boxes) in cases) {
+				var ca = Read(blob, ctor);
+				Assert.False(ca.IsRawBlob, BitConverter.ToString(blob));
+				var value = ca.ConstructorArguments.Count != 0 ? ca.ConstructorArguments[0] : ca.NamedArguments[0].Argument;
+				if (value.Value is IList<CAArgument> elements)
+					value = Assert.Single(elements);
+				for (int i = 0; i < boxes; i++) {
+					Assert.Equal(ElementType.Object, value.Type.ElementType);
+					value = Assert.IsType<CAArgument>(value.Value);
+				}
+				Assert.Equal(ElementType.I4, value.Type.ElementType);
+				Assert.Equal(5, value.Value);
+				var helper = new WriterHelper();
+				Assert.Equal(blob, dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+				Assert.Empty(helper.Errors);
+			}
+		}
+
+		// The type after ENUM (0x55) must be an enum: the CLR and reflection don't read a class or a struct that isn't an
+		// enum (the CLR even crashes for a struct). An enum that can't be resolved is read with a guessed underlying type.
+		[Fact]
+		public void AnEnumTypeThatIsNotAnEnumCanNotBeRead() {
+			// The types are found by resolving their names
+			new AssemblyDefUser("Test").Modules.Add(module);
+			var resolver = new AssemblyResolver();
+			module.Context = new ModuleContext(resolver, new Resolver(resolver));
+			resolver.AddToCache(module);
+			var myClass = new TypeDefUser("Ns", "MyClass", Types.Object.TypeDefOrRef);
+			var myStruct = new TypeDefUser("Ns", "MyStruct", new TypeRefUser(module, "System", "ValueType", Types.AssemblyRef)) { Attributes = TypeAttributes.Sealed };
+			var myEnum = new TypeDefUser("Ns", "MyEnum", new TypeRefUser(module, "System", "Enum", Types.AssemblyRef)) { Attributes = TypeAttributes.Sealed };
+			myEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(Types.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(myClass);
+			module.Types.Add(myStruct);
+			module.Types.Add(myEnum);
+
+			foreach (var name in new[] { "Ns.MyClass", "Ns.MyStruct" }) {
+				// A boxed enum value (0x55), and the same value boxed again (0x08) like dnlib read it for a class
+				foreach (var value in new[] { new byte[] { 5, 0, 0, 0 }, new byte[] { 0x08, 5, 0, 0, 0 } }) {
+					var boxed = Blob(new byte[] { 0x55 }.Concat(SerString(name)).Concat(value).Concat(new byte[] { 0, 0 }).ToArray());
+					Assert.True(Read(boxed, Ctor(Types.Object)).IsRawBlob, name);
+					// A named argument: a field of type enum named 'F'
+					var named = Blob(new byte[] { 1, 0, 0x53, 0x55 }.Concat(SerString(name)).Concat(SerString("F")).Concat(value).ToArray());
+					Assert.True(Read(named, Ctor()).IsRawBlob, name);
+				}
+			}
+
+			var ca = Read(Blob(new byte[] { 0x55 }.Concat(SerString("Ns.MyEnum")).Concat(new byte[] { 5, 0, 0, 0, 0, 0 }).ToArray()), Ctor(Types.Object));
+			Assert.False(ca.IsRawBlob);
+			Assert.Same(myEnum, ca.ConstructorArguments[0].Type.ToTypeDefOrRef().ResolveTypeDef());
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
 		}
 	}
 }

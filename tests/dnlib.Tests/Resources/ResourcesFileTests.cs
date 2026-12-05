@@ -376,5 +376,86 @@ namespace dnlib.Tests.Resources {
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
 			Assert.Contains("Invalid serialization format", exception.Message);
 		}
+
+		static byte[] WriteStrings(params (string name, string value)[] resources) {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var (name, value) in resources)
+				set.Add(new ResourceElement(name, factory.Create(value)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			return stream.ToArray();
+		}
+
+		// The padding and the offset of the data are relative to the start of the resources, not to the start of the
+		// stream: the caller could have written something to the stream first
+		[Fact]
+		public void ResourcesWrittenAfterOtherDataAreTheSame() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var pair in values)
+				set.Add(new ResourceElement(pair.Key, CreateData(factory, pair.Value)));
+			var expected = new MemoryStream();
+			ResourceWriter.Write(module, expected, set);
+
+			for (int prefixLength = 1; prefixLength < 8; prefixLength++) {
+				var stream = new MemoryStream();
+				stream.Write(new byte[prefixLength], 0, prefixLength);
+				ResourceWriter.Write(module, stream, set);
+
+				var file = stream.ToArray().Skip(prefixLength).ToArray();
+				Assert.Equal(expected.ToArray(), file);
+				Assert.Equal(values.Count, ReadWithSystemReader(file).Count);
+			}
+		}
+
+		static uint Hash(string key) {
+			uint value = 0x1505;
+			foreach (var c in key)
+				value = ((value << 5) + value) ^ c;
+			return value;
+		}
+
+		// A name can be used twice (the writers don't do it). The CLR's ResourceManager finds the first one in the table
+		// (sorted by the hashes of the names), so dnlib keeps that one.
+		[Fact]
+		public void NameThatIsUsedTwiceIsTheFirstOneInTheTable() {
+			var file = WriteStrings(("aa", "first"), ("ab", "second"));
+			// Rename "ab" to "aa" and give it the hash of "aa"
+			Array.Copy(System.Text.Encoding.Unicode.GetBytes("aa"), 0, file, FindDataOffsetField(file, "ab") - 4, 4);
+			var hashAb = LittleEndian.GetBytes(Hash("ab"));
+			int hashOffset = Enumerable.Range(0, file.Length - 4).Single(i => file.Skip(i).Take(4).SequenceEqual(hashAb));
+			Array.Copy(LittleEndian.GetBytes(Hash("aa")), 0, file, hashOffset, 4);
+
+			string expected;
+			using (var reader = new SystemResourceReader(new MemoryStream(file))) {
+				reader.GetResourceData("aa", out _, out var data);
+				expected = System.Text.Encoding.UTF8.GetString(data).Contains("first") ? "first" : "second";
+			}
+			var resources = ReadWithDnlib(file);
+
+			var resource = Assert.IsType<BuiltInResourceData>(Assert.Single(resources).Value);
+			Assert.Equal(expected, resource.Data);
+		}
+
+		// The CLR skips a header whose version is greater than 1 (it has no reader type) and uses its own reader
+		[Fact]
+		public void NewerHeaderIsSkipped() {
+			var file = WriteStrings(("name", "value"));
+			Assert.Equal(1, LittleEndian.ToInt32(file, 4));
+			file[4] = 2;
+			Assert.Equal("value", ReadWithSystemReader(file)["name"]);
+
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+
+			Assert.Equal(ResourceReaderType.ResourceReader, set.ReaderType);
+			Assert.StartsWith("System.Resources.ResourceReader, mscorlib", set.ResourceReaderTypeName);
+			Assert.Equal("value", Assert.IsType<BuiltInResourceData>(Assert.Single(set.ResourceElements).ResourceData).Data);
+			// A size past the end of the file
+			Array.Copy(LittleEndian.GetBytes(file.Length), 0, file, 8, 4);
+			Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+		}
 	}
 }

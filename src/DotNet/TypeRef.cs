@@ -25,9 +25,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected ModuleDef? module;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.TypeRef, rid);
@@ -107,15 +105,11 @@ namespace dnlib.DotNet {
 				return resolutionScope;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					resolutionScope = value;
 					resolutionScope_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 
@@ -129,17 +123,13 @@ namespace dnlib.DotNet {
 		protected volatile bool resolutionScope_isInitialized;
 
 		void InitializeResolutionScope() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (resolutionScope_isInitialized)
 					return;
 				resolutionScope = GetResolutionScope_NoLock();
 				resolutionScope_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="resolutionScope"/></summary>

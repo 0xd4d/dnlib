@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -697,34 +698,39 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Adds or updates an existing <c>System.Reflection.AssemblySignatureKeyAttribute</c>
-		/// attribute. This attribute is used in enhanced strong naming with key migration.
+		/// Obsolete, use <see cref="CreateAssemblySignatureKeyAttribute(StrongNamePublicKey, StrongNameKey, StrongNamePublicKey)"/>:
+		/// an existing attribute is never updated.
+		/// </summary>
+		/// <param name="identityPubKey">Identity public key</param>
+		/// <param name="identityKey">Identity strong name key pair</param>
+		/// <param name="signaturePubKey">Signature public key</param>
+		[Obsolete("Use " + nameof(CreateAssemblySignatureKeyAttribute) + "() instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public void UpdateOrCreateAssemblySignatureKeyAttribute(StrongNamePublicKey identityPubKey, StrongNameKey identityKey, StrongNamePublicKey signaturePubKey) =>
+			CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
+
+		/// <summary>
+		/// Replaces all <c>System.Reflection.AssemblySignatureKeyAttribute</c> attributes with a new one. This
+		/// attribute is used in enhanced strong naming with key migration.
 		/// See http://msdn.microsoft.com/en-us/library/hh415055.aspx
 		/// </summary>
 		/// <param name="identityPubKey">Identity public key</param>
 		/// <param name="identityKey">Identity strong name key pair</param>
 		/// <param name="signaturePubKey">Signature public key</param>
-		public void UpdateOrCreateAssemblySignatureKeyAttribute(StrongNamePublicKey identityPubKey, StrongNameKey identityKey, StrongNamePublicKey signaturePubKey) {
+		public void CreateAssemblySignatureKeyAttribute(StrongNamePublicKey identityPubKey, StrongNameKey identityKey, StrongNamePublicKey signaturePubKey) {
 			var manifestModule = ManifestModule;
 			if (manifestModule is null)
 				return;
 
-			// Remove all existing attributes
-			CustomAttribute? ca = null;
+			// Remove all existing attributes, then add a new one
 			for (int i = 0; i < CustomAttributes.Count; i++) {
-				var caTmp = CustomAttributes[i];
-				if (caTmp.TypeFullName != "System.Reflection.AssemblySignatureKeyAttribute")
+				if (CustomAttributes[i].TypeFullName != "System.Reflection.AssemblySignatureKeyAttribute")
 					continue;
 				CustomAttributes.RemoveAt(i);
 				i--;
-				if (ca is null)
-					ca = caTmp;
 			}
 
-			if (IsValidAssemblySignatureKeyAttribute(ca))
-				ca.NamedArguments.Clear();
-			else
-				ca = CreateAssemblySignatureKeyAttribute(manifestModule);
+			var ca = NewAssemblySignatureKeyAttribute(manifestModule);
 
 			var counterSig = StrongNameKey.CreateCounterSignatureAsString(identityPubKey, identityKey, signaturePubKey);
 			ca.ConstructorArguments[0] = new CAArgument(manifestModule.CorLibTypes.String, new UTF8String(signaturePubKey.ToString()));
@@ -732,30 +738,10 @@ namespace dnlib.DotNet {
 			CustomAttributes.Add(ca);
 		}
 
-		bool IsValidAssemblySignatureKeyAttribute([NotNullWhen(true)] CustomAttribute? ca) {
-			if (dnlib.Settings.IsThreadSafe)
-				return false;
-			if (ca is null)
-				return false;
-			var ctor = ca.Constructor;
-			if (ctor is null)
-				return false;
-			var sig = ctor.MethodSig;
-			if (sig is null || sig.Params.Count != 2)
-				return false;
-			if (sig.Params[0].GetElementType() != ElementType.String)
-				return false;
-			if (sig.Params[1].GetElementType() != ElementType.String)
-				return false;
-			if (ca.ConstructorArguments.Count != 2)
-				return false;
-			return true;
-		}
-
 		ModuleDef GetManifestModuleForWrite() =>
 			ManifestModule ?? throw new InvalidOperationException("Can't write the assembly: it has no modules");
 
-		CustomAttribute CreateAssemblySignatureKeyAttribute(ModuleDef manifestModule) {
+		static CustomAttribute NewAssemblySignatureKeyAttribute(ModuleDef manifestModule) {
 			var owner = manifestModule.UpdateRowId(new TypeRefUser(manifestModule, "System.Reflection", "AssemblySignatureKeyAttribute", manifestModule.CorLibTypes.AssemblyRef));
 			var methodSig = MethodSig.CreateInstance(manifestModule.CorLibTypes.Void, manifestModule.CorLibTypes.String, manifestModule.CorLibTypes.String);
 			var ctor = manifestModule.UpdateRowId(new MemberRefUser(manifestModule, MethodDef.InstanceConstructorName, methodSig, owner));

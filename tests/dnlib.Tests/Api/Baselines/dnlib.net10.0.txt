@@ -122,6 +122,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.PublicKeyToken? PublicKeyToken { get; }
         public uint Rid { get; set; }
         public System.Version Version { get; set; }
+        public void CreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
         public dnlib.DotNet.TypeDef? Find(dnlib.DotNet.TypeRef? typeRef) { }
         public dnlib.DotNet.TypeDef? Find(string fullName, bool isReflectionName) { }
         public dnlib.DotNet.ModuleDef? FindModule(dnlib.DotNet.UTF8String? name) { }
@@ -138,6 +139,7 @@ namespace dnlib.DotNet
         public bool IsFriendAssemblyOf([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? targetAsm) { }
         public override string ToString() { }
         public virtual bool TryGetOriginalTargetFrameworkAttribute([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? framework, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out System.Version? version, out string? profile) { }
+        [System.Obsolete("Use CreateAssemblySignatureKeyAttribute() instead")]
         public void UpdateOrCreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
         public void Write(System.IO.Stream dest, dnlib.DotNet.Writer.ModuleWriterOptions? options = null) { }
         public void Write(string filename, dnlib.DotNet.Writer.ModuleWriterOptions? options = null) { }
@@ -624,6 +626,7 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.SecurityAction action;
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
+        protected byte[]? rawData;
         protected uint rid;
         protected System.Collections.Generic.IList<dnlib.DotNet.SecurityAttribute>? securityAttributes;
         protected DeclSecurity() { }
@@ -635,7 +638,11 @@ namespace dnlib.DotNet
         public int HasCustomDebugInformationTag { get; }
         public bool HasCustomDebugInfos { get; }
         public bool HasSecurityAttributes { get; }
+        [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, "RawData")]
+        [get: System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, "RawData")]
+        public bool IsRawBlob { get; }
         public dnlib.DotNet.MDToken MDToken { get; }
+        public byte[]? RawData { get; }
         public uint Rid { get; set; }
         public System.Collections.Generic.IList<dnlib.DotNet.SecurityAttribute> SecurityAttributes { get; }
         public abstract byte[]? GetBlob();
@@ -1150,8 +1157,6 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.TypeDef? declaringType2;
-        protected uint? fieldOffset;
-        protected volatile bool fieldOffset_isInitialized;
         protected dnlib.DotNet.ImplMap? implMap;
         protected volatile bool implMap_isInitialized;
         protected byte[]? initialValue;
@@ -2396,8 +2401,6 @@ namespace dnlib.DotNet
         protected int implAttributes;
         protected dnlib.DotNet.ImplMap? implMap;
         protected volatile bool implMap_isInitialized;
-        protected dnlib.DotNet.Emit.MethodBody? methodBody;
-        protected volatile bool methodBody_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected System.Collections.Generic.IList<dnlib.DotNet.MethodOverride>? overrides;
         protected dnlib.Utils.LazyList<dnlib.DotNet.ParamDef>? paramDefs;
@@ -9232,6 +9235,7 @@ namespace dnlib
 {
     public static class Settings
     {
+        [System.Obsolete("dnlib is always thread safe")]
         public static bool IsThreadSafe { get; }
     }
 }

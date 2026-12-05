@@ -145,6 +145,9 @@ namespace dnlib.DotNet.Resources {
 			// to the size of the file. A small file could otherwise use many GBs since all entries could
 			// use the same data.
 			ulong totalBytes = 0;
+			// A name can be used more than once. The CLR's ResourceManager uses the first one in the table (sorted by the
+			// hashes of the names), so that's the one that is kept.
+			var names = new HashSet<string>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
 				reader.Position = (uint)(nameBaseOffset + offsets[i]);
 				int nameLength = reader.Read7BitEncodedInt32();
@@ -155,7 +158,7 @@ namespace dnlib.DotNet.Resources {
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
 				var name = reader.ReadString(nameLength, Encoding.Unicode);
 				long offset = dataBaseOffset + reader.ReadInt32();
-				infos.Add(new ResourceInfo(name, offset));
+				infos.Add(new ResourceInfo(name, offset, isDuplicate: !names.Add(name)));
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
@@ -171,6 +174,9 @@ namespace dnlib.DotNet.Resources {
 			}
 			for (int i = 0; i < infos.Count; i++) {
 				var info = infos[i];
+				// It's still in the list since its offset is where the previous data ends
+				if (info.isDuplicate)
+					continue;
 				var element = new ResourceElement();
 				element.Name = info.name;
 				reader.Position = (uint)info.offset;
@@ -193,9 +199,11 @@ namespace dnlib.DotNet.Resources {
 		sealed class ResourceInfo {
 			public readonly string name;
 			public readonly long offset;
-			public ResourceInfo(string name, long offset) {
+			public readonly bool isDuplicate;
+			public ResourceInfo(string name, long offset, bool isDuplicate) {
 				this.name = name;
 				this.offset = offset;
+				this.isDuplicate = isDuplicate;
 			}
 			public override string ToString() => $"{offset:X8} - {name}";
 		}
@@ -306,11 +314,20 @@ namespace dnlib.DotNet.Resources {
 
 		ResourceElementSet? ReadHeader() {
 			int headerVersion = reader.ReadInt32();
-			if (headerVersion != 1)
-				throw new ResourceReaderException($"Invalid or unsupported header version: {headerVersion}");
+			if (headerVersion < 0)
+				throw new ResourceReaderException($"Invalid header version: {headerVersion}");
 			int headerSize = reader.ReadInt32();
 			if (headerSize < 0)
 				throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
+			// The CLR skips a newer header (it has no reader type) and reads the resources with its own reader. The writer
+			// writes a version 1 header with the names of the CLR's reader and resource set.
+			if (headerVersion > 1) {
+				if ((uint)headerSize > reader.BytesLeft)
+					throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
+				reader.Position += (uint)headerSize;
+				var defaultResources = ResourceElementSet.CreateForResourceReader(new Version(4, 0, 0, 0));
+				return new ResourceElementSet(defaultResources.ResourceReaderTypeName, defaultResources.ResourceSetTypeName, ResourceReaderType.ResourceReader);
+			}
 
 			string resourceReaderTypeName = reader.ReadSerializedString();
 			string resourceSetTypeName = reader.ReadSerializedString();

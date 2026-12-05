@@ -205,7 +205,7 @@ public class Third { public void Another() { } }
 		// Fixed in 04040886: if the lists aren't in order, a method is in the list of two types. Reading the
 		// list of the second type moves the method to it. That also read which methods it overrides (the
 		// MethodImpl rows of its type) while the list was locked and the method still had its old type. It
-		// could read the same list again (an exception, or a stack overflow without THREAD_SAFE); in this
+		// could read the same list again (an exception); in this
 		// file it only returned the overrides of the old type.
 		[Fact]
 		public void MethodWithAnOverrideThatIsInTheMethodListOfTwoTypesIsRead() {

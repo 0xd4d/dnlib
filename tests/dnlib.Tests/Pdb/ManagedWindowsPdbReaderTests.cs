@@ -707,6 +707,74 @@ public static class Program {
 			}
 		}
 
+		static List<string> GetDocuments(ModuleDef module) =>
+			module.PdbState!.Documents.Select(a => $"{Path.GetFileName(a.Url)} {a.Language} {a.LanguageVendor} {a.DocumentType} {a.CheckSumAlgorithmId} {BitConverter.ToString(a.CheckSum)} {a.CustomDebugInfos.Count}").ToList();
+
+		static CompiledAssembly WriteWithUnusedDocument(byte[] checkSum, byte[] sourceCode) {
+			using (var module = Load(Compiled.Pdb!)) {
+				var unused = new PdbDocument(@"C:\dir\Unused.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft,
+					PdbDocumentConstants.DocumentTypeText, PdbDocumentConstants.HashSHA256, checkSum);
+				unused.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
+				module.PdbState!.Add(unused);
+				return Write(module);
+			}
+		}
+
+		// A document that no sequence point uses (eg. a file with only enums or interfaces) is written, and it's
+		// read like the native reader reads it: the documents are in the source header stream. They're returned
+		// in the order in which they were defined.
+		[Fact]
+		public void DocumentWithoutSequencePointsIsWrittenAndRead() {
+			SkipUnlessWindows();
+			var checkSum = Enumerable.Range(1, 32).Select(a => (byte)a).ToArray();
+			var sourceCode = new byte[] { 0, 0, 0, 0 }.Concat(Encoding.UTF8.GetBytes("enum E { }")).ToArray();
+			var written = WriteWithUnusedDocument(checkSum, sourceCode);
+
+			List<string> managed;
+			using (var module = Load(written.Image, written.Pdb!)) {
+				var documents = module.PdbState!.Documents.ToList();
+				Assert.Equal(new[] { "first.cs", "second.cs", "Unused.cs" }, documents.Select(a => Path.GetFileName(a.Url)));
+				var unused = documents[2];
+				Assert.Equal(@"C:\dir\Unused.cs", unused.Url);
+				Assert.Equal(PdbDocumentConstants.LanguageCSharp, unused.Language);
+				Assert.Equal(PdbDocumentConstants.HashSHA256, unused.CheckSumAlgorithmId);
+				Assert.Equal(checkSum, unused.CheckSum);
+				Assert.Equal(sourceCode, Assert.Single(unused.CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
+				managed = GetDocuments(module);
+			}
+			using (var module = Load(written.Image, written.Pdb!, PdbReaderOptions.MicrosoftComReader))
+				Assert.Equal(GetDocuments(module), managed);
+		}
+
+		// The source header stream is optional and it isn't needed to read the documents of the sequence points:
+		// if it's deleted or if it's too short, the other documents aren't returned
+		[Theory]
+		[InlineData(-1)]
+		[InlineData(0)]
+		[InlineData(63)]
+		[InlineData(64)]
+		[InlineData(75)]
+		[InlineData(76)]
+		[InlineData(100)]
+		public void DeletedOrTruncatedSourceHeaderStreamIsNotAnError(int size) {
+			SkipUnlessWindows();
+			var written = WriteWithUnusedDocument(new byte[32], new byte[] { 0, 0, 0, 0, (byte)'x' });
+			List<string> original;
+			using (var module = Load(written.Image, written.Pdb!))
+				original = GetSequencePoints(module);
+			var pdb = Change(written.Pdb!, file => {
+				int index = file.GetNamedStream("/src/headerblock");
+				file.Streams[index] = size < 0 ? null : file.Streams[index]!.Take(size).ToArray();
+			});
+			using (var module = Load(written.Image, pdb)) {
+				Assert.Equal(original, GetSequencePoints(module));
+				var urls = module.PdbState!.Documents.Select(a => Path.GetFileName(a.Url)).ToList();
+				Assert.Contains("first.cs", urls);
+				Assert.Contains("second.cs", urls);
+				Assert.True(urls.Count == 2 || urls.Count == 3, $"{urls.Count} documents");
+			}
+		}
+
 		// An empty DBI stream has no modules, so the PDB has no debug info of any method
 		[Fact]
 		public void EmptyDbiStreamHasNoModules() {
@@ -715,7 +783,8 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				Assert.NotNull(module.PdbState);
 				Assert.Empty(GetSequencePoints(module));
-				Assert.Empty(module.PdbState.Documents);
+				// The documents aren't in the DBI stream
+				Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)));
 			}
 		}
 

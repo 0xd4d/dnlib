@@ -50,8 +50,9 @@ namespace dnlib.DotNet {
 		}
 
 		CallingConventionSig InitializeInvalidSignature() {
-			Interlocked.CompareExchange(ref signature, dnlib.DotNet.LocalSig.CreateInvalid(), null);
-			return signature;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = dnlib.DotNet.LocalSig.CreateInvalid();
+			return Interlocked.CompareExchange(ref signature, tmp, null) ?? tmp;
 		}
 
 		/// <summary>

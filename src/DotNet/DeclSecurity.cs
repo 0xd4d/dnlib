@@ -59,6 +59,29 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref securityAttributes, new List<SecurityAttribute>(), null);
 
 		/// <summary>
+		/// <c>true</c> if the blob couldn't be read (invalid metadata). <see cref="SecurityAttributes"/> is empty and the
+		/// writer writes <see cref="RawData"/>.
+		/// </summary>
+		[MemberNotNullWhen(true, nameof(RawData))]
+		public bool IsRawBlob => RawData is not null;
+
+		/// <summary>
+		/// Gets the original blob if it couldn't be read (invalid metadata), else <c>null</c>. The writer writes it
+		/// instead of <see cref="SecurityAttributes"/>.
+		/// </summary>
+		public byte[]? RawData {
+			get {
+				// A full fence, so rawData isn't read before securityAttributes: rawData is set before
+				// securityAttributes is set.
+				if (Interlocked.CompareExchange(ref securityAttributes, null, null) is null)
+					InitializeSecurityAttributes();
+				return rawData;
+			}
+		}
+		/// <summary>Set by <see cref="InitializeSecurityAttributes"/> before it sets <see cref="securityAttributes"/></summary>
+		protected byte[]? rawData;
+
+		/// <summary>
 		/// Gets all custom attributes
 		/// </summary>
 		public CustomAttributeCollection CustomAttributes {
@@ -183,7 +206,12 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override void InitializeSecurityAttributes() {
 			var gpContext = new GenericParamContext();
-			var tmp = DeclSecurityReader.Read(readerModule, permissionSet, gpContext);
+			var tmp = DeclSecurityReader.TryRead(readerModule, readerModule.BlobStream.CreateReader(permissionSet), gpContext);
+			if (tmp is null) {
+				// Keep the blob so it can be written again
+				rawData = GetBlob();
+				tmp = new List<SecurityAttribute>();
+			}
 			Interlocked.CompareExchange(ref securityAttributes, tmp, null);
 		}
 

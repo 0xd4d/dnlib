@@ -20,9 +20,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Param, rid);
@@ -91,15 +89,11 @@ namespace dnlib.DotNet {
 				return marshalType;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					marshalType = value;
 					marshalType_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -108,17 +102,13 @@ namespace dnlib.DotNet {
 		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (marshalType_isInitialized)
 					return;
 				marshalType = GetMarshalType_NoLock();
 				marshalType_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="marshalType"/></summary>
@@ -135,15 +125,11 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					constant = value;
 					constant_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -152,17 +138,13 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>

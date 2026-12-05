@@ -15,14 +15,11 @@ namespace dnlib.Tests.Threading {
 	/// Several threads use the same modules at the same time for more than reading: they resolve references
 	/// (which fills the caches of the assembly resolver and of the modules), import and compare, and each
 	/// thread changes its own type of a shared module. No thread may throw or block forever, and the result
-	/// must be what one thread gets. These tests don't run with the dnlib build that isn't thread safe.
+	/// must be what one thread gets.
 	/// </summary>
 	public class ConcurrentUseTests {
 		const int Threads = 8;
 		static readonly TimeSpan timeout = TimeSpan.FromMinutes(2);
-
-		static void SkipUnlessThreadSafe() =>
-			Assert.SkipUnless(Settings.IsThreadSafe, "This dnlib build isn't thread safe");
 
 		// Runs the action on several threads that start at the same moment. The action gets the thread's index.
 		static void RunOnManyThreads(Action<int> action) {
@@ -99,7 +96,6 @@ public static class User {
 
 		[Fact]
 		public void ThreadsResolveImportAndCompareTheSameReferences() {
-			SkipUnlessThreadSafe();
 			var libraryImage = CSharpCompiler.Compile(LibrarySource, new CSharpCompilerOptions { AssemblyName = "ThreadLibrary" }).Image;
 			var userOptions = new CSharpCompilerOptions { AssemblyName = "ThreadUser" };
 			userOptions.References.Add(libraryImage);
@@ -134,7 +130,6 @@ public static class User {
 		// Every thread changes another type of the same module
 		[Fact]
 		public void ThreadsEditDifferentTypesOfAModule() {
-			SkipUnlessThreadSafe();
 			const int membersPerType = 50;
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
 				var types = new TypeDef[Threads];
@@ -177,7 +172,6 @@ public static class User {
 		// Threads read a module for the first time while another thread writes it
 		[Fact]
 		public void ModuleIsWrittenWhileOtherThreadsReadIt() {
-			SkipUnlessThreadSafe();
 			var image = Fixtures.Fixtures.Features.Image;
 			byte[] expected;
 			using (var module = ModuleDefMD.Load(image)) {

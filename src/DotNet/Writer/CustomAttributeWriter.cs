@@ -544,7 +544,11 @@ namespace dnlib.DotNet.Writer {
 
 			case ElementType.Object:
 				WriteFieldOrPropType(value.Type);
-				WriteElem(value.Type, value);
+				// A boxed value whose type is System.Object is followed by another boxed value
+				if (value.Type.RemoveModifiers().GetElementType() == ElementType.Object && value.Value is CAArgument boxed)
+					WriteElem(argType, boxed);
+				else
+					WriteElem(value.Type, value);
 				break;
 
 			// The CLR loads a class for these types of its own signatures and reads the argument like a System.Object

@@ -127,6 +127,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 					module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
 			}
 
+			documentsResult = CreateDocumentList();
+
 			if (tokenMapStream is ushort tokenMapStreamIndex && IsValidStreamIndex(tokenMapStreamIndex))
 				ApplyRidMap(ref GetStreamContent(tokenMapStreamIndex));
 
@@ -306,9 +308,77 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return null;
 		}
 
-		internal DbiDocument GetDocument(uint nameId) {
-			var name = strings[nameId];
+		// The native reader returns every document that was defined, also those that no sequence point uses (eg. a
+		// file with only enums or interfaces). They're in the source header stream and it returns them in the order
+		// of their names in the string table (the order in which they were defined). The documents of the
+		// sequence points are already in 'documents'. Those that aren't in the header (it's optional) are last.
+		SymbolDocument[] CreateDocumentList() {
+			var list = new List<SymbolDocument>(documents.Count);
+			var added = new HashSet<DbiDocument>();
+			foreach (uint nameId in ReadSourceHeaderFileNameIds()) {
+				if (!strings.TryGetValue(nameId, out var name))
+					continue;
+				var doc = GetDocument(name, throwIfStreamIsShared: false);
+				if (doc is not null && added.Add(doc))
+					list.Add(doc);
+			}
+			foreach (var kv in documents) {
+				if (added.Add(kv.Value))
+					list.Add(kv.Value);
+			}
+			return list.ToArray();
+		}
 
+		// Reads the name ids (SrcHeaderOut.niFile) of all files in the "/src/headerblock" stream: a SrcHeaderBlock
+		// (64 bytes) and a map (count, capacity, 'present' bits, 'deleted' bits, then a key and a SrcHeaderOut for
+		// every present entry). Nothing is returned if there's no such stream, and an invalid stream is read up to
+		// the invalid data: the documents of the sequence points can still be used.
+		// See microsoft-pdb: langapi/include/pdb.h / SrcHeaderBlock, SrcHeaderOut
+		List<uint> ReadSourceHeaderFileNameIds() {
+			var list = new List<uint>();
+			if (!names.TryGetValue("/src/headerblock", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId))
+				return list;
+			var reader = GetStreamContent(streamId);
+			const uint SrcHeaderBlockSize = 64;
+			// Up to and including SrcHeaderOut.niVirt
+			const uint MinSrcHeaderOutSize = 28;
+			if (reader.Length < SrcHeaderBlockSize + 12)
+				return list;
+			reader.Position = SrcHeaderBlockSize;
+			reader.ReadUInt32(); // count
+			uint capacity = reader.ReadUInt32();
+			uint presentWords = reader.ReadUInt32();
+			if (presentWords > reader.BytesLeft / 4)
+				return list;
+			var present = new BitArray(reader.ReadBytes((int)presentWords * 4));
+			if (!reader.CanRead(4U))
+				return list;
+			uint deletedWords = reader.ReadUInt32();
+			if (deletedWords > reader.BytesLeft / 4)
+				return list;
+			reader.Position += deletedWords * 4;
+			capacity = Math.Min(capacity, (uint)present.Count);
+			for (int i = 0; i < capacity; i++) {
+				if (!present[i])
+					continue;
+				if (!reader.CanRead(4 + MinSrcHeaderOutSize))
+					break;
+				reader.Position += 4; // key (niVirt)
+				uint pos = reader.Position;
+				uint size = reader.ReadUInt32();
+				if (size < MinSrcHeaderOutSize || size > reader.Length - pos)
+					break;
+				reader.Position = pos + 16;
+				list.Add(reader.ReadUInt32());
+				reader.Position = pos + size;
+			}
+			list.Sort();
+			return list;
+		}
+
+		internal DbiDocument GetDocument(uint nameId) => GetDocument(strings[nameId], throwIfStreamIsShared: true)!;
+
+		DbiDocument? GetDocument(string name, bool throwIfStreamIsShared) {
 			if (!documents.TryGetValue(name, out var doc)) {
 				doc = new DbiDocument(name);
 
@@ -320,8 +390,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 					// Writers don't make documents share streams so every stream can be read by only one
 					// document. A small file could otherwise use many GBs since every document makes its
 					// own copy of the embedded source code and all of them could use the same big stream.
-					if (!documentStreams.Add(streamId))
+					if (!documentStreams.Add(streamId)) {
+						if (!throwIfStreamIsShared)
+							return null;
 						throw new PdbException("Documents share a stream");
+					}
 					doc.Read(ref GetStreamContent(streamId));
 				}
 				documents.Add(name, doc);
@@ -401,18 +474,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		public override IList<SymbolDocument> Documents {
-			get {
-				if (documentsResult is null) {
-					var docs = new SymbolDocument[documents.Count];
-					int i = 0;
-					foreach (var kv in documents)
-						docs[i++] = kv.Value;
-					documentsResult = docs;
-				}
-				return documentsResult;
-			}
+			get => documentsResult;
 		}
-		volatile SymbolDocument[]? documentsResult;
+		SymbolDocument[] documentsResult = Array2.Empty<SymbolDocument>();
 
 		public override int UserEntryPoint => (int)entryPt;
 

@@ -35,9 +35,7 @@ namespace dnlib.PE {
 		IPEType peType;
 		PEInfo peInfo;
 		UserValue<Win32Resources?> win32Resources;
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		sealed class FilePEType : IPEType {
 			public RVA ToRVA(PEInfo peInfo, FileOffset offset) => peInfo.ToRVA(offset);
@@ -130,9 +128,7 @@ namespace dnlib.PE {
 					return null;
 				return new Win32ResourcesPE(this);
 			};
-#if THREAD_SAFE
 			win32Resources.Lock = theLock;
-#endif
 		}
 
 		static IPEType ConvertImageLayout(ImageLayout imageLayout) =>

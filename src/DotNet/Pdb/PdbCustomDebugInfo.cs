@@ -1120,9 +1120,9 @@ namespace dnlib.DotNet.Pdb {
 
 		protected override void InitializeDocuments() {
 			var list = new List<PdbDocument>(documentTokens.Count);
-			if (readerModule.PdbState is not null) {
+			if (readerModule.PdbState is PdbState pdbState) {
 				for (var i = 0; i < documentTokens.Count; i++) {
-					if (readerModule.PdbState.tokenToDocument.TryGetValue(documentTokens[i], out var document))
+					if (pdbState.TryGetDocument(documentTokens[i], out var document))
 						list.Add(document);
 				}
 			}

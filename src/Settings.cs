@@ -1,21 +1,16 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
+
 namespace dnlib {
 	/// <summary>
 	/// dnlib settings
 	/// </summary>
 	public static class Settings {
 		/// <summary>
-		/// <c>true</c> if dnlib is thread safe. (<c>THREAD_SAFE</c> was defined during compilation)
+		/// Always <c>true</c>: dnlib is always thread safe
 		/// </summary>
-		public static bool IsThreadSafe {
-			get {
-#if THREAD_SAFE
-				return true;
-#else
-				return false;
-#endif
-			}
-		}
+		[Obsolete("dnlib is always thread safe")]
+		public static bool IsThreadSafe => true;
 	}
 }

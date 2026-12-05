@@ -19,9 +19,7 @@ namespace dnlib.DotNet.MD {
 		readonly CLRRuntimeReaderKind runtime;
 		readonly Dictionary<Table, SortedTable> sortedTables = new Dictionary<Table, SortedTable>();
 		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = new Dictionary<Table, Dictionary<uint, uint>>();
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public override bool IsCompressed => false;
@@ -542,15 +540,11 @@ namespace dnlib.DotNet.MD {
 			if (tablesStream.IsSorted(tableSource))
 				return FindAllRows(tableSource, keyColIndex, key);
 			SortedTable? sortedTable;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (!sortedTables.TryGetValue(tableSource.Table, out sortedTable))
 					sortedTables[tableSource.Table] = sortedTable = new SortedTable(tableSource, keyColIndex);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 			return sortedTable.FindAllRows(key);
 		}
 
@@ -587,15 +581,11 @@ namespace dnlib.DotNet.MD {
 		uint GenericFindWithHash(MDTable tableSource, int keyColIndex, uint key) {
 			var column = tableSource.TableInfo.Columns[keyColIndex];
 			Dictionary<uint, uint>? tokenToRid;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (!clrTokenToRidTables.TryGetValue(tableSource.Table, out tokenToRid))
 					clrTokenToRidTables[tableSource.Table] = tokenToRid = CreateClrTokenToRidTable(tableSource, column);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 			return tokenToRid.TryGetValue(GetClrToken(column.ColumnSize, key), out uint rid) ? rid : 0;
 		}
 

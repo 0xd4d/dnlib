@@ -44,9 +44,7 @@ namespace dnlib.DotNet {
 		// Replaced (never changed) when the application is changed: it's read without the lock
 		volatile Application? application;
 		bool? is64BitProcess;
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		sealed class GacInfo {
 			public readonly int Version;
@@ -522,16 +520,12 @@ namespace dnlib.DotNet {
 		void SetApplicationCore(string? baseDirectory, string? configurationFile, string? runtimeVersion) {
 			baseDirectory = GetFullPathOrNull(baseDirectory);
 			configurationFile = GetFullPathOrNull(configurationFile);
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				application = baseDirectory is null && configurationFile is null ? null : new Application(baseDirectory, configurationFile, runtimeVersion);
 				// They can have the paths of the old application
 				moduleSearchPaths.Clear();
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		// sourceModule isn't a .NET module (Resolve() checked it)
@@ -580,9 +574,7 @@ namespace dnlib.DotNet {
 				TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)
 				ApplyFrameworkRedirect(ref assembly, sourceModule);
 
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				var resolvedAssembly = Resolve2(assembly, sourceModule, architecture);
 				if (resolvedAssembly is null) {
 					string asmName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
@@ -641,10 +633,8 @@ namespace dnlib.DotNet {
 				if (dupeModule is not null)
 					dupeModule.Dispose();
 				return asm1 ?? asm2;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -667,17 +657,13 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			var asmKey = GetAssemblyNameKey(asm);
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (cachedAssemblies.TryGetValue(asmKey, out var cachedAsm) && cachedAsm is not null)
 					return asm == cachedAsm;
 				cachedAssemblies[asmKey] = asm;
 				return true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -699,9 +685,7 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			var asmKey = GetAssemblyNameKey(asm);
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (asm.ManifestModule is { } module)
 					moduleSearchPaths.Remove(module);
 				// It can also be the assembly of references with other versions (a version number without a value, or a
@@ -710,10 +694,8 @@ namespace dnlib.DotNet {
 				foreach (string key in keys)
 					cachedAssemblies.Remove(key);
 				return keys.Length > 0;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -724,16 +706,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public void Clear() {
 			List<AssemblyDef?> asms;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				asms = new List<AssemblyDef?>(cachedAssemblies.Values);
 				cachedAssemblies.Clear();
 				moduleSearchPaths.Clear();
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 			foreach (var asm in asms) {
 				if (asm is null)
 					continue;
@@ -748,15 +726,11 @@ namespace dnlib.DotNet {
 		/// <returns>The cached assemblies.</returns>
 		public IEnumerable<AssemblyDef> GetCachedAssemblies() {
 			AssemblyDef[] assemblies;
-#if THREAD_SAFE
 			theLock.EnterReadLock(); try {
-#endif
 				// A failed resolve is cached as a null value
 				assemblies = cachedAssemblies.Values.Where(a => a is not null).ToArray()!;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitReadLock(); }
-#endif
 			return assemblies;
 		}
 

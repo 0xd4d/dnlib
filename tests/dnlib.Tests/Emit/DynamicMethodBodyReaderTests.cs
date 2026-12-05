@@ -432,6 +432,28 @@ namespace dnlib.Tests.Emit {
 			Assert.True(method.Body.MaxStack >= 1);
 		}
 
+		// The parameter operands are the parameters of the method the body is restored into, not of the reader's method
+		[Fact]
+		public void RestoredParameterOperandsAreTheParametersOfTheMethod() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Second", typeof(int), new[] { typeof(int), typeof(int) });
+			var il = dynamicMethod.GetILGenerator();
+			// ldarg.s has a Parameter operand (ldarg.1 has none)
+			il.Emit(ReflectionOpCodes.Ldarg_S, (byte)1);
+			il.Emit(ReflectionOpCodes.Ret);
+			var second = (Func<int, int, int>)dynamicMethod.CreateDelegate(typeof(Func<int, int, int>));
+			var module = CreateModule();
+			var method = new MethodDefUser("Second", MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.Int32, module.CorLibTypes.Int32)) { Body = new CilBody() };
+
+			var reader = new DynamicMethodBodyReader(module, second, new Importer(module));
+			Assert.True(reader.Read());
+			reader.RestoreMethod(method);
+
+			var parameter = Assert.IsType<Parameter>(method.Body.Instructions[0].Operand);
+			Assert.Same(method.Parameters[1], parameter);
+			Assert.Same(method, parameter.Method);
+		}
+
 		// The reader only reads a dynamic method or a delegate of one
 		[Fact]
 		public void OnlyADynamicMethodIsRead() {

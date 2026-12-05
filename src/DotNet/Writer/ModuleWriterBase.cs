@@ -373,20 +373,22 @@ namespace dnlib.DotNet.Writer {
 		protected ModuleWriterOptionsBase(ModuleDef module) {
 			ShareMethodBodies = true;
 			MetadataOptions.MetadataHeaderOptions.VersionString = module.RuntimeVersion;
-			ModuleKind = module.Kind;
+			var moduleKind = module.Kind;
+			ModuleKind = moduleKind;
 			PEHeadersOptions.Machine = module.Machine;
 			PEHeadersOptions.Characteristics = module.Characteristics;
 			PEHeadersOptions.DllCharacteristics = module.DllCharacteristics;
-			if (module.Kind == ModuleKind.Windows)
+			if (moduleKind == ModuleKind.Windows)
 				PEHeadersOptions.Subsystem = Subsystem.WindowsGui;
 			else
 				PEHeadersOptions.Subsystem = Subsystem.WindowsCui;
 			PEHeadersOptions.NumberOfRvaAndSizes = 0x10;
 			Cor20HeaderOptions.Flags = module.Cor20HeaderFlags;
 
-			if (module.Cor20HeaderRuntimeVersion is not null) {
-				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(module.Cor20HeaderRuntimeVersion.Value >> 16);
-				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)module.Cor20HeaderRuntimeVersion.Value;
+			// These properties are read once: another thread could write to them
+			if (module.Cor20HeaderRuntimeVersion is uint cor20HeaderRuntimeVersion) {
+				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(cor20HeaderRuntimeVersion >> 16);
+				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)cor20HeaderRuntimeVersion;
 			}
 			else if (module.IsClr1x) {
 				Cor20HeaderOptions.MajorRuntimeVersion = 2;
@@ -397,9 +399,9 @@ namespace dnlib.DotNet.Writer {
 				Cor20HeaderOptions.MinorRuntimeVersion = 5;
 			}
 
-			if (module.TablesHeaderVersion is not null) {
-				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(module.TablesHeaderVersion.Value >> 8);
-				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)module.TablesHeaderVersion.Value;
+			if (module.TablesHeaderVersion is ushort tablesHeaderVersion) {
+				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(tablesHeaderVersion >> 8);
+				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)tablesHeaderVersion;
 			}
 			else if (module.IsClr1x) {
 				// Generics aren't supported
@@ -541,7 +543,7 @@ namespace dnlib.DotNet.Writer {
 			StrongNameKey = signatureKey.WithHashAlgorithm(signaturePubKey.HashAlgorithm);
 			StrongNamePublicKey = identityPubKey;
 			if (module.Assembly is not null)
-				module.Assembly.UpdateOrCreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
+				module.Assembly.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
 		}
 	}
 
@@ -701,32 +703,43 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
-		/// Throws if the module was memory mapped from <paramref name="fileName"/>. The file is truncated
-		/// before it's written, and reading the mapped memory after that (this thread or any other thread
-		/// reading the module) crashes the process (Unix: SIGBUS), or the truncation fails (Windows).
+		/// Throws if <paramref name="fileName"/> is memory mapped, eg. the module was loaded from it, or a type or resource
+		/// that was moved to the module is from a module that was loaded from it. The file is truncated before it's
+		/// written, and reading the mapped memory after that (this thread or any other thread reading any module) crashes
+		/// the process (Unix: SIGBUS), or the truncation fails (Windows).
 		/// </summary>
-		void ThrowIfModuleIsMemoryMappedFrom(string fileName) {
-			if (Module is not ModuleDefMD mod || mod.Metadata?.PEImage is not IInternalPEImage peImage)
+		static void ThrowIfModuleIsMemoryMappedFrom(string fileName) {
+			var mappedFileNames = MemoryMappedDataReaderFactory.GetMappedFilenames();
+			if (mappedFileNames.Count == 0)
 				return;
-			if (!peImage.IsMemoryMappedIO)
+			var fullName = TryGetFullPathOfExistingFile(fileName);
+			// If it doesn't exist, it's not truncated (eg. the mapped file was deleted or renamed)
+			if (fullName is null)
 				return;
-			if (!IsSameFile(peImage.Filename, fileName))
-				return;
-			throw new IOException($"Can't overwrite {fileName} since the module is memory mapped from that file. Load the module from a byte[] or write it to another file.");
+			foreach (var mappedFileName in mappedFileNames) {
+				if (IsSameFile(mappedFileName, fullName))
+					throw new IOException($"Can't overwrite {fileName} since it's memory mapped: a module that was loaded from that file is still used. Load the module from a byte[] or write it to another file.");
+			}
 		}
 
-		static bool IsSameFile(string? mappedFileName, string fileName) {
-			if (String2.IsNullOrEmpty(mappedFileName) || String2.IsNullOrEmpty(fileName))
-				return false;
+		static string? TryGetFullPathOfExistingFile(string fileName) {
+			if (String2.IsNullOrEmpty(fileName))
+				return null;
 			try {
 				fileName = GetFullPathOfFile(fileName);
-				// If it doesn't exist, it's not truncated (eg. the mapped file was deleted or renamed)
-				if (!File2.Exists(fileName))
-					return false;
+				return File2.Exists(fileName) ? fileName : null;
+			}
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				return null;
+			}
+		}
+
+		static bool IsSameFile(string mappedFileName, string fullName) {
+			try {
 				// If the names only differ in case, it's the same file if the file system is case insensitive,
 				// or it's another file in a case sensitive file system. Assume it's the same file since the
 				// other case requires two files whose names only differ in case.
-				return StringComparer.OrdinalIgnoreCase.Equals(GetFullPathOfFile(mappedFileName), fileName);
+				return StringComparer.OrdinalIgnoreCase.Equals(GetFullPathOfFile(mappedFileName), fullName);
 			}
 			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 				return false;

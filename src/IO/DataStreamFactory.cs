@@ -9,13 +9,15 @@ namespace dnlib.IO {
 	/// Creates <see cref="DataStream"/>s
 	/// </summary>
 	public static unsafe class DataStreamFactory {
-		//TODO: There are other places that use pointers that also need to be updated
 		static bool supportsUnalignedAccesses = CalculateSupportsUnalignedAccesses();
 
 		static bool CalculateSupportsUnalignedAccesses() {
 			// The unaligned streams read a value with the byte order of the CPU, but the files are little endian.
 			// The aligned streams read byte by byte and work with any byte order (eg. s390x is big endian).
 			if (!BitConverter.IsLittleEndian)
+				return false;
+			// It could be an ARM CPU (eg. an old Mono without RuntimeInformation). The aligned streams work on any CPU.
+			if (ProcessorArchUtils.IsProcessCpuArchitectureGuessed)
 				return false;
 			var machine = ProcessorArchUtils.GetProcessCpuArchitecture();
 			switch (machine) {
@@ -31,7 +33,7 @@ namespace dnlib.IO {
 				return false;
 			default:
 				Debug.Fail($"Unknown CPU arch: {machine}");
-				return true;
+				return false;
 			}
 		}
 

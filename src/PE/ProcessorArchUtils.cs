@@ -7,16 +7,21 @@ using System.Runtime.InteropServices;
 
 namespace dnlib.PE {
 	static class ProcessorArchUtils {
-		static Machine cachedMachine;
-		static bool hasCachedMachine;
+		// Initialized by the type initializer: all threads see both values or none of them
+		static readonly Machine cachedMachine;
+		static readonly bool cachedMachineIsGuess;
 
-		public static Machine GetProcessCpuArchitecture() {
-			if (!hasCachedMachine) {
-				cachedMachine = GetProcessCpuArchitectureCore();
-				hasCachedMachine = true;
-			}
-			return cachedMachine;
-		}
+		static ProcessorArchUtils() => cachedMachine = GetProcessCpuArchitectureCore(out cachedMachineIsGuess);
+
+		/// <summary>
+		/// Gets the CPU arch of the process. If it can't be detected, it's x86 or x64, see <see cref="IsProcessCpuArchitectureGuessed"/>
+		/// </summary>
+		public static Machine GetProcessCpuArchitecture() => cachedMachine;
+
+		/// <summary>
+		/// <c>true</c> if the CPU arch couldn't be detected and <see cref="GetProcessCpuArchitecture"/> returns x86 or x64
+		/// </summary>
+		public static bool IsProcessCpuArchitectureGuessed => cachedMachineIsGuess;
 
 		static class RuntimeInformationUtils {
 #if NETSTANDARD || NETCOREAPP
@@ -94,7 +99,8 @@ namespace dnlib.PE {
 			}
 		}
 
-		static Machine GetProcessCpuArchitectureCore() {
+		static Machine GetProcessCpuArchitectureCore(out bool isGuess) {
+			isGuess = false;
 			if (WindowsUtils.TryGetProcessCpuArchitecture(out var machine))
 				return machine;
 			try {
@@ -105,6 +111,7 @@ namespace dnlib.PE {
 			}
 
 			Debug.WriteLine("Couldn't detect CPU arch, assuming x86 or x64");
+			isGuess = true;
 			return IntPtr.Size == 4 ? Machine.I386 : Machine.AMD64;
 		}
 

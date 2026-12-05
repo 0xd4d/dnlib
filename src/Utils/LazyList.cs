@@ -71,7 +71,6 @@ namespace dnlib.Utils {
 		int id = 0;
 		private protected readonly IListListener<TValue>? listener;
 
-#if THREAD_SAFE
 		// The lock is the private 'list' instance (it's never exposed) and not a Lock instance since
 		// that would use two more objects per list, and most lists in a module are empty. The rules
 		// are the same as Lock's: no recursive locks, and a read lock is the same as a write lock.
@@ -108,7 +107,6 @@ namespace dnlib.Utils {
 			recurseCount++;
 			Monitor.Exit(list);
 		}
-#endif
 
 		/// <summary>
 		/// Stores a simple value
@@ -154,14 +152,10 @@ namespace dnlib.Utils {
 		/// <inheritdoc/>
 		public int Count {
 			get {
-#if THREAD_SAFE
 				EnterReadLock(); try {
-#endif
 					return Count_NoLock;
-#if THREAD_SAFE
 				}
 				finally { ExitReadLock(); }
-#endif
 			}
 		}
 
@@ -174,26 +168,18 @@ namespace dnlib.Utils {
 		/// <inheritdoc/>
 		public TValue this[int index] {
 			get {
-#if THREAD_SAFE
 				EnterWriteLock(); try {
-#endif
 					return Get_NoLock(index);
-#if THREAD_SAFE
 				}
 				finally { ExitWriteLock(); }
-#endif
 			}
 			set {
 				if (value is null)
 					throw new ArgumentNullException(nameof(value));
-#if THREAD_SAFE
 				EnterWriteLock(); try {
-#endif
 					Set_NoLock(index, value);
-#if THREAD_SAFE
 				}
 				finally { ExitWriteLock(); }
-#endif
 			}
 		}
 
@@ -206,18 +192,14 @@ namespace dnlib.Utils {
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
 		internal void EnterLock() {
-#if THREAD_SAFE
 			EnterWriteLock();
-#endif
 		}
 
 		/// <summary>
 		/// Releases the lock taken by <see cref="EnterLock"/>
 		/// </summary>
 		internal void ExitLock() {
-#if THREAD_SAFE
 			ExitWriteLock();
-#endif
 		}
 
 		void Set_NoLock(int index, TValue value) {
@@ -261,14 +243,10 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public int IndexOf(TValue item) {
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				return IndexOf_NoLock(item);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		int IndexOf_NoLock(TValue item) {
@@ -283,14 +261,10 @@ namespace dnlib.Utils {
 		public void Insert(int index, TValue item) {
 			if (item is null)
 				throw new ArgumentNullException(nameof(item));
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				Insert_NoLock(index, item);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		void Insert_NoLock(int index, TValue item) {
@@ -307,14 +281,10 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void RemoveAt(int index) {
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				RemoveAt_NoLock(index);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		void RemoveAt_NoLock(int index) {
@@ -330,14 +300,10 @@ namespace dnlib.Utils {
 		public void Add(TValue item) {
 			if (item is null)
 				throw new ArgumentNullException(nameof(item));
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				Add_NoLock(item);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		void Add_NoLock(TValue item) {
@@ -352,14 +318,10 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void Clear() {
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				Clear_NoLock();
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		void Clear_NoLock() {
@@ -376,14 +338,10 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void CopyTo(TValue[] array, int arrayIndex) {
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				CopyTo_NoLock(array, arrayIndex);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		void CopyTo_NoLock(TValue[] array, int arrayIndex) {
@@ -393,14 +351,10 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public bool Remove(TValue item) {
-#if THREAD_SAFE
 			EnterWriteLock(); try {
-#endif
 				return Remove_NoLock(item);
-#if THREAD_SAFE
 			}
 			finally { ExitWriteLock(); }
-#endif
 		}
 
 		bool Remove_NoLock(TValue item) {
@@ -412,14 +366,10 @@ namespace dnlib.Utils {
 		}
 
 		internal bool IsInitialized(int index) {
-#if THREAD_SAFE
 			EnterReadLock(); try {
-#endif
 				return IsInitialized_NoLock(index);
-#if THREAD_SAFE
 			}
 			finally { ExitReadLock(); }
-#endif
 		}
 
 		bool IsInitialized_NoLock(int index) {
@@ -441,14 +391,10 @@ namespace dnlib.Utils {
 				this.list = list;
 				index = 0;
 				current = default;
-#if THREAD_SAFE
 				list.EnterReadLock(); try {
-#endif
 					id = list.id;
-#if THREAD_SAFE
 				}
 				finally { list.ExitReadLock(); }
-#endif
 			}
 
 			/// <summary>
@@ -462,9 +408,7 @@ namespace dnlib.Utils {
 			/// </summary>
 			/// <returns></returns>
 			public bool MoveNext() {
-#if THREAD_SAFE
 				list.EnterWriteLock(); try {
-#endif
 					if (list.id == id && index < list.Count_NoLock) {
 						current = list.list[index].GetValue_NoLock(index);
 						index++;
@@ -472,10 +416,8 @@ namespace dnlib.Utils {
 					}
 					else
 						return MoveNextDoneOrThrow_NoLock();
-#if THREAD_SAFE
 				}
 				finally { list.ExitWriteLock(); }
-#endif
 			}
 
 			bool MoveNextDoneOrThrow_NoLock() {

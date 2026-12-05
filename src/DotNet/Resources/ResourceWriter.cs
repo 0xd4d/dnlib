@@ -46,6 +46,9 @@ namespace dnlib.DotNet.Resources {
 
 			InitializeUserTypes(resources.FormatVersion);
 
+			// The padding and the data section offset are relative to the start of the resources, which isn't the start
+			// of the stream if the caller has already written something to it
+			long startPosition = writer.BaseStream.Position;
 			writer.Write(0xBEEFCACE);
 			writer.Write(1);
 			WriteReaderType();
@@ -54,7 +57,7 @@ namespace dnlib.DotNet.Resources {
 			writer.Write(typeCreator.Count);
 			foreach (var userType in typeCreator.GetSortedTypes())
 				writer.Write(userType.Name);
-			int extraBytes = 8 - ((int)writer.BaseStream.Position & 7);
+			int extraBytes = 8 - ((int)(writer.BaseStream.Position - startPosition) & 7);
 			if (extraBytes != 8) {
 				for (int i = 0; i < extraBytes; i++)
 					writer.Write((byte)'X');
@@ -84,7 +87,7 @@ namespace dnlib.DotNet.Resources {
 				writer.Write(hash);
 			foreach (var offset in offsets)
 				writer.Write(offset);
-			writer.Write((int)writer.BaseStream.Position + (int)nameOffsetStream.Length + 4);
+			writer.Write((int)(writer.BaseStream.Position - startPosition) + (int)nameOffsetStream.Length + 4);
 			writer.Write(nameOffsetStream.ToArray());
 			writer.Write(dataStream.ToArray());
 		}

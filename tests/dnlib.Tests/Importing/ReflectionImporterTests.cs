@@ -163,6 +163,29 @@ namespace dnlib.Tests.Importing {
 			Assert.Null(importer.ImportAsOperandOrNull((Type?)null));
 		}
 
+		// It's the same for a generic method definition: inside M<T>(), a call of M<T>() is M<!!0>(). Reflection
+		// returns the definition for it.
+		[Fact]
+		public void GenericMethodDefinitionAsAnOperandIsAnInstanceWithItsOwnParameters() {
+			var importer = CreateImporter();
+			var empty = typeof(Array).GetMethod(nameof(Array.Empty))!;
+			var convert = typeof(Generic<>).GetMethod(nameof(Generic<int>.Convert))!;
+
+			var methodSpec = Assert.IsAssignableFrom<MethodSpec>(importer.ImportAsOperand(empty));
+			Assert.Equal("System.Array::Empty", methodSpec.Method!.DeclaringType!.FullName + "::" + methodSpec.Method.Name);
+			Assert.Equal(0U, Assert.IsType<GenericMVar>(Assert.Single(methodSpec.GenericInstMethodSig!.GenericArguments)).Number);
+			Assert.True(methodSpec.Method.MethodSig!.Generic);
+
+			// Generic<T>.Convert<TResult>() inside Generic<T>: Generic<!0>::Convert<!!0>()
+			methodSpec = Assert.IsAssignableFrom<MethodSpec>(importer.ImportAsOperand(convert));
+			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<!0>", Assert.IsAssignableFrom<MemberRef>(methodSpec.Method).Class.FullName);
+			Assert.IsType<GenericMVar>(Assert.Single(methodSpec.GenericInstMethodSig!.GenericArguments));
+
+			// Import() returns the definition, and an instantiated method is the same as an operand
+			Assert.IsAssignableFrom<MemberRef>(importer.Import(empty));
+			Assert.Equal("System.Int32[] System.Array::Empty<System.Int32>()", importer.ImportAsOperand(empty.MakeGenericMethod(typeof(int)))!.FullName);
+		}
+
 		[Fact]
 		public void MemberOfAGenericTypeDefinitionAsAnOperandIsAMemberOfTheInstance() {
 			var importer = CreateImporter();

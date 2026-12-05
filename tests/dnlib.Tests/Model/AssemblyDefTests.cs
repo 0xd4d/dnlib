@@ -400,68 +400,32 @@ public class MarkerAttribute<T> : Attribute { }
 		}
 
 		// The attribute of the enhanced strong naming (key migration) has the signature key and a counter signature.
-		// Only one is kept, and an existing valid one is reused.
+		// Only one is kept: all existing ones are replaced with a new one.
 		[Fact]
-		public void TheSignatureKeyAttributeIsCreatedOrUpdated() {
+		public void TheSignatureKeyAttributeIsCreated() {
 			var assembly = CreateAssembly("Signed");
 			var identityKey = new StrongNameKey(CreateKeyPair());
 			var signatureKey = new StrongNameKey(CreateKeyPair());
 			var identityPublicKey = new StrongNamePublicKey(identityKey.PublicKey);
 			var signaturePublicKey = new StrongNamePublicKey(signatureKey.PublicKey);
 
-			assembly.UpdateOrCreateAssemblySignatureKeyAttribute(identityPublicKey, identityKey, signaturePublicKey);
+			assembly.CreateAssemblySignatureKeyAttribute(identityPublicKey, identityKey, signaturePublicKey);
 			var attribute = Assert.Single(assembly.CustomAttributes);
 			Assert.Equal("System.Reflection.AssemblySignatureKeyAttribute", attribute.TypeFullName);
 			Assert.Equal(signaturePublicKey.ToString(), ((UTF8String)attribute.ConstructorArguments[0].Value!).String);
 			var counterSignature = ((UTF8String)attribute.ConstructorArguments[1].Value!).String;
 			Assert.False(string.IsNullOrEmpty(counterSignature));
 
-			// Again, with a second attribute that isn't valid (no arguments): the first one is updated, the second is removed
+			// Again, with a second attribute that isn't valid (no arguments): both are replaced with a new one
 			attribute.NamedArguments.Add(new CANamedArgument(false, assembly.ManifestModule!.CorLibTypes.String, "Extra", new CAArgument(assembly.ManifestModule.CorLibTypes.String, "x")));
 			assembly.CustomAttributes.Add(new CustomAttribute(new MemberRefUser(assembly.ManifestModule, ".ctor", MethodSig.CreateInstance(assembly.ManifestModule.CorLibTypes.Void),
 				new TypeRefUser(assembly.ManifestModule, "System.Reflection", "AssemblySignatureKeyAttribute"))));
-			assembly.UpdateOrCreateAssemblySignatureKeyAttribute(identityPublicKey, identityKey, signaturePublicKey);
+			assembly.CreateAssemblySignatureKeyAttribute(identityPublicKey, identityKey, signaturePublicKey);
 
-			// The thread safe build of dnlib never reuses an attribute
 			var updated = Assert.Single(assembly.CustomAttributes);
-			if (dnlib.Settings.IsThreadSafe)
-				Assert.NotSame(attribute, updated);
-			else
-				Assert.Same(attribute, updated);
+			Assert.NotSame(attribute, updated);
 			Assert.Empty(updated.NamedArguments);
 			Assert.Equal(counterSignature, ((UTF8String)updated.ConstructorArguments[1].Value!).String);
-		}
-
-		// The attribute is only reused if its constructor has two string parameters and it has two arguments
-		[Theory]
-		[InlineData("no signature")]
-		[InlineData("one parameter")]
-		[InlineData("first parameter is no string")]
-		[InlineData("second parameter is no string")]
-		[InlineData("no arguments")]
-		public void AnInvalidSignatureKeyAttributeIsReplaced(string what) {
-			var assembly = CreateAssembly("Signed");
-			var module = assembly.ManifestModule!;
-			var types = module.CorLibTypes;
-			var attributeType = new TypeRefUser(module, "System.Reflection", "AssemblySignatureKeyAttribute");
-			MemberRefUser Ctor(MethodSig? sig) => new MemberRefUser(module, ".ctor", sig, attributeType);
-			var invalid = what switch {
-				"no signature" => new CustomAttribute(Ctor(null)),
-				"one parameter" => new CustomAttribute(Ctor(MethodSig.CreateInstance(types.Void, types.String))),
-				"first parameter is no string" => new CustomAttribute(Ctor(MethodSig.CreateInstance(types.Void, types.Int32, types.String))),
-				"second parameter is no string" => new CustomAttribute(Ctor(MethodSig.CreateInstance(types.Void, types.String, types.Int32))),
-				"no arguments" => new CustomAttribute(Ctor(MethodSig.CreateInstance(types.Void, types.String, types.String))),
-				_ => throw new ArgumentException(what),
-			};
-			assembly.CustomAttributes.Add(invalid);
-			var key = new StrongNameKey(CreateKeyPair());
-			var publicKey = new StrongNamePublicKey(key.PublicKey);
-
-			assembly.UpdateOrCreateAssemblySignatureKeyAttribute(publicKey, key, publicKey);
-
-			var attribute = Assert.Single(assembly.CustomAttributes);
-			Assert.NotSame(invalid, attribute);
-			Assert.Equal(2, attribute.ConstructorArguments.Count);
 		}
 
 		// Without a module, there's nothing to add the attribute to
@@ -471,7 +435,7 @@ public class MarkerAttribute<T> : Attribute { }
 			var key = new StrongNameKey(CreateKeyPair());
 			var publicKey = new StrongNamePublicKey(key.PublicKey);
 
-			assembly.UpdateOrCreateAssemblySignatureKeyAttribute(publicKey, key, publicKey);
+			assembly.CreateAssemblySignatureKeyAttribute(publicKey, key, publicKey);
 
 			Assert.Empty(assembly.CustomAttributes);
 		}

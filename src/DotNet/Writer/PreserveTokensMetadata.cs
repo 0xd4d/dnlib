@@ -1196,7 +1196,9 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		protected override uint AddStandAloneSig(StandAloneSig? sas) => AddStandAloneSig(sas, false);
 
-		uint AddStandAloneSig(StandAloneSig? sas, bool forceIsOld) {
+		// signatureOffset: the #Blob offset of the signature to write instead of sas.Signature. The module's
+		// StandAloneSig is never changed, not even temporarily: other threads could be reading it.
+		uint AddStandAloneSig(StandAloneSig? sas, bool forceIsOld, uint? signatureOffset = null) {
 			if (sas is null) {
 				Error("StandAloneSig is null");
 				return 0;
@@ -1205,7 +1207,7 @@ namespace dnlib.DotNet.Writer {
 				return rid;
 
 			bool isOld = forceIsOld || (PreserveStandAloneSigRids && IsOriginalStandAloneSig(sas));
-			var row = new RawStandAloneSigRow(GetSignature(sas.Signature));
+			var row = new RawStandAloneSigRow(signatureOffset ?? GetSignature(sas.Signature));
 			if (isOld && !forceIsOld) {
 				// The original row could already have been written by another instance of the same row (eg. from
 				// a different generic param context) or by a method's locals/calli sig. Only share it if it's identical.
@@ -1297,14 +1299,7 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			// Make sure it uses the updated sig
-			var oldSig = sas.Signature;
-			try {
-				sas.Signature = callConvSig;
-				AddStandAloneSig(sas, true);
-			}
-			finally {
-				sas.Signature = oldSig;
-			}
+			AddStandAloneSig(sas, true, sig);
 
 			callConvTokenToSignature.Add(origToken, sig);
 			return MDToken.ToRID(origToken);

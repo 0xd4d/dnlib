@@ -20,9 +20,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Property, rid);
@@ -84,15 +82,11 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					constant = value;
 					constant_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -101,17 +95,13 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>
@@ -231,18 +221,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> OtherMethods {
 			get {
-				if (!propertyMethods_isInitialized)
-					InitializePropertyMethods();
-				return otherMethods!;
+				// ResetMethods() could write null to it after the flag was read
+				if (propertyMethods_isInitialized && otherMethods is IList<MethodDef> list)
+					return list;
+				return InitializePropertyMethods();
 			}
 		}
 
-		void InitializePropertyMethods() {
-#if THREAD_SAFE
+		IList<MethodDef> InitializePropertyMethods() {
 			theLock.EnterWriteLock(); try {
-#endif
 				if (propertyMethods_isInitialized)
-					return;
+					return otherMethods!;
 				if (otherMethods is null)
 					InitializePropertyMethods_NoLock();
 				// A derived class could forget one of them
@@ -253,10 +242,9 @@ namespace dnlib.DotNet {
 				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
 				propertyMethods_isInitialized = true;
-#if THREAD_SAFE
+				return otherMethods;
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -282,8 +270,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>Reset <see cref="GetMethods"/>, <see cref="SetMethods"/>, <see cref="OtherMethods"/></summary>
 		protected void ResetMethods() {
-			propertyMethods_isInitialized = false;
-			otherMethods = null;
+			// Both are written under the lock: a thread that initializes the methods at the same time must
+			// not see only one of the writes, or the methods would never be read again
+			theLock.EnterWriteLock(); try {
+				propertyMethods_isInitialized = false;
+				otherMethods = null;
+			}
+			finally { theLock.ExitWriteLock(); }
 		}
 
 		/// <summary>
@@ -331,8 +324,9 @@ namespace dnlib.DotNet {
 		}
 
 		PropertySig InitializeInvalidPropertySig() {
-			Interlocked.CompareExchange(ref type, PropertySig.CreateInvalid(), null);
-			return type;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = PropertySig.CreateInvalid();
+			return Interlocked.CompareExchange(ref type, tmp, null) ?? tmp;
 		}
 
 		/// <summary>

@@ -21,9 +21,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Field, rid);
@@ -125,42 +123,48 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public uint? FieldOffset {
 			get {
-				if (!fieldOffset_isInitialized)
-					InitializeFieldOffset();
-				return fieldOffset;
+				int state = fieldOffsetState;
+				if (state == FieldOffsetState_NotInitialized)
+					state = InitializeFieldOffset();
+				// The state is read first (it's volatile). If another thread writes a new offset now, this
+				// returns the old or the new offset, never a mix of both.
+				return state == FieldOffsetState_HasValue ? fieldOffsetValue : null;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
-					fieldOffset = value;
-					fieldOffset_isInitialized = true;
-#if THREAD_SAFE
+					SetFieldOffset_NoLock(value);
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
-		/// <summary/>
-		protected uint? fieldOffset;
-		/// <summary/>
-		protected volatile bool fieldOffset_isInitialized;
+		// The offset isn't stored in a uint? field: it's read without the lock and a uint? isn't read or written
+		// atomically, so the getter could see the HasValue of one write and the value of another one. The value
+		// is written before the state says there's a value.
+		uint fieldOffsetValue;
+		volatile int fieldOffsetState;
+		const int FieldOffsetState_NotInitialized = 0;
+		const int FieldOffsetState_Null = 1;
+		const int FieldOffsetState_HasValue = 2;
 
-		void InitializeFieldOffset() {
-#if THREAD_SAFE
+		int InitializeFieldOffset() {
 			theLock.EnterWriteLock(); try {
-#endif
-				if (fieldOffset_isInitialized)
-					return;
-				fieldOffset = GetFieldOffset_NoLock();
-				fieldOffset_isInitialized = true;
-#if THREAD_SAFE
+				if (fieldOffsetState == FieldOffsetState_NotInitialized)
+					SetFieldOffset_NoLock(GetFieldOffset_NoLock());
+				return fieldOffsetState;
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
-		/// <summary>Called to initialize <see cref="fieldOffset"/></summary>
+		void SetFieldOffset_NoLock(uint? value) {
+			if (value is uint offset) {
+				fieldOffsetValue = offset;
+				fieldOffsetState = FieldOffsetState_HasValue;
+			}
+			else
+				fieldOffsetState = FieldOffsetState_Null;
+		}
+
+		/// <summary>Called to initialize <see cref="FieldOffset"/></summary>
 		protected virtual uint? GetFieldOffset_NoLock() => null;
 
 		/// <inheritdoc/>
@@ -171,15 +175,11 @@ namespace dnlib.DotNet {
 				return marshalType;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					marshalType = value;
 					marshalType_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -188,17 +188,13 @@ namespace dnlib.DotNet {
 		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (marshalType_isInitialized)
 					return;
 				marshalType = GetMarshalType_NoLock();
 				marshalType_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="marshalType"/></summary>
@@ -218,15 +214,11 @@ namespace dnlib.DotNet {
 				return rva;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					rva = value;
 					rva_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -235,17 +227,13 @@ namespace dnlib.DotNet {
 		protected volatile bool rva_isInitialized;
 
 		void InitializeRVA() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (rva_isInitialized)
 					return;
 				rva = GetRVA_NoLock();
 				rva_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="rva"/></summary>
@@ -265,15 +253,11 @@ namespace dnlib.DotNet {
 				return initialValue;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					initialValue = value;
 					initialValue_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -282,17 +266,13 @@ namespace dnlib.DotNet {
 		protected volatile bool initialValue_isInitialized;
 
 		void InitializeInitialValue() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (initialValue_isInitialized)
 					return;
 				initialValue = GetInitialValue_NoLock();
 				initialValue_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="initialValue"/></summary>
@@ -309,15 +289,11 @@ namespace dnlib.DotNet {
 				return implMap;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					implMap = value;
 					implMap_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -326,17 +302,13 @@ namespace dnlib.DotNet {
 		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (implMap_isInitialized)
 					return;
 				implMap = GetImplMap_NoLock();
 				implMap_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="implMap"/></summary>
@@ -350,15 +322,11 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					constant = value;
 					constant_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -367,17 +335,13 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>
@@ -445,8 +409,9 @@ namespace dnlib.DotNet {
 		}
 
 		FieldSig InitializeInvalidFieldSig() {
-			Interlocked.CompareExchange(ref signature, FieldSig.CreateInvalid(), null);
-			return signature;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = FieldSig.CreateInvalid();
+			return Interlocked.CompareExchange(ref signature, tmp, null) ?? tmp;
 		}
 
 #pragma warning disable RS0030 // Implements the OrThrow interface member
