@@ -439,5 +439,23 @@ namespace dnlib.Tests.Resources {
 			var resource = Assert.IsType<BuiltInResourceData>(Assert.Single(resources).Value);
 			Assert.Equal(expected, resource.Data);
 		}
+
+		// The CLR skips a header whose version is greater than 1 (it has no reader type) and uses its own reader
+		[Fact]
+		public void NewerHeaderIsSkipped() {
+			var file = WriteStrings(("name", "value"));
+			Assert.Equal(1, LittleEndian.ToInt32(file, 4));
+			file[4] = 2;
+			Assert.Equal("value", ReadWithSystemReader(file)["name"]);
+
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+
+			Assert.Equal(ResourceReaderType.ResourceReader, set.ReaderType);
+			Assert.StartsWith("System.Resources.ResourceReader, mscorlib", set.ResourceReaderTypeName);
+			Assert.Equal("value", Assert.IsType<BuiltInResourceData>(Assert.Single(set.ResourceElements).ResourceData).Data);
+			// A size past the end of the file
+			Array.Copy(LittleEndian.GetBytes(file.Length), 0, file, 8, 4);
+			Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+		}
 	}
 }

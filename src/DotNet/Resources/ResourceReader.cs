@@ -314,11 +314,20 @@ namespace dnlib.DotNet.Resources {
 
 		ResourceElementSet? ReadHeader() {
 			int headerVersion = reader.ReadInt32();
-			if (headerVersion != 1)
-				throw new ResourceReaderException($"Invalid or unsupported header version: {headerVersion}");
+			if (headerVersion < 0)
+				throw new ResourceReaderException($"Invalid header version: {headerVersion}");
 			int headerSize = reader.ReadInt32();
 			if (headerSize < 0)
 				throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
+			// The CLR skips a newer header (it has no reader type) and reads the resources with its own reader. The writer
+			// writes a version 1 header with the names of the CLR's reader and resource set.
+			if (headerVersion > 1) {
+				if ((uint)headerSize > reader.BytesLeft)
+					throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
+				reader.Position += (uint)headerSize;
+				var defaultResources = ResourceElementSet.CreateForResourceReader(new Version(4, 0, 0, 0));
+				return new ResourceElementSet(defaultResources.ResourceReaderTypeName, defaultResources.ResourceSetTypeName, ResourceReaderType.ResourceReader);
+			}
 
 			string resourceReaderTypeName = reader.ReadSerializedString();
 			string resourceSetTypeName = reader.ReadSerializedString();
