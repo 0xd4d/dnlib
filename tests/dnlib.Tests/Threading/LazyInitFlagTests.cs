@@ -8,7 +8,7 @@ using Xunit;
 
 namespace dnlib.Tests.Threading {
 	/// <summary>
-	/// A lazily read value (eg. <see cref="MethodDef.Body"/>) is stored and then its <c>*_isInitialized</c> flag is set.
+	/// A lazily read value (eg. <see cref="MethodDef.ImplMap"/>) is stored and then its <c>*_isInitialized</c> flag is set.
 	/// The getters read the flag without taking the lock, so the flag must be volatile: its write is a release and
 	/// its read an acquire. If it isn't, a thread on ARM64 (or another CPU with a weak memory model) can see the flag
 	/// but not the value, eg. a null method body. x86-64 doesn't reorder these, so a test with threads can't show it
@@ -24,7 +24,7 @@ namespace dnlib.Tests.Threading {
 				.SelectMany(a => a.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
 				.Where(IsLazyInitFlag)
 				.ToArray();
-			// MethodDef.methodBody_isInitialized, FieldDef.rva_isInitialized etc.
+			// MethodDef.implMap_isInitialized, FieldDef.rva_isInitialized etc.
 			Assert.True(flags.Length >= 20, $"Only {flags.Length} flags found");
 			var notVolatile = flags
 				.Where(a => !a.GetRequiredCustomModifiers().Contains(typeof(IsVolatile)))

@@ -214,36 +214,40 @@ namespace dnlib.DotNet {
 		/// Gets/sets the method body. See also <see cref="Body"/>
 		/// </summary>
 		public MethodBody? MethodBody {
-			get {
-				if (!methodBody_isInitialized)
-					InitializeMethodBody();
-				return methodBody;
-			}
+			get => GetMethodBody();
 			set {
 #if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 #endif
 					methodBody = value;
-					methodBody_isInitialized = true;
 #if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
 #endif
 			}
 		}
-		/// <summary/>
-		protected MethodBody? methodBody;
-		/// <summary/>
-		protected volatile bool methodBody_isInitialized;
+		// The body, or notLoadedMethodBody if it hasn't been read. One field so it's read once: FreeMethodBody() can free
+		// the body at any time, and a second field that says if it's loaded wouldn't be read at the same time.
+		volatile MethodBody? methodBody = notLoadedMethodBody;
+		static readonly MethodBody notLoadedMethodBody = new NotLoadedMethodBody();
+		sealed class NotLoadedMethodBody : MethodBody {
+		}
 
-		void InitializeMethodBody() {
+		MethodBody? GetMethodBody() {
+			var body = methodBody;
+			if (body != notLoadedMethodBody)
+				return body;
+			return InitializeMethodBody();
+		}
+
+		MethodBody? InitializeMethodBody() {
 #if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
 #endif
-				if (methodBody_isInitialized)
-					return;
-				methodBody = GetMethodBody_NoLock();
-				methodBody_isInitialized = true;
+				var body = methodBody;
+				if (body == notLoadedMethodBody)
+					methodBody = body = GetMethodBody_NoLock();
+				return body;
 #if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
@@ -257,20 +261,19 @@ namespace dnlib.DotNet {
 		public void FreeMethodBody() {
 			if (!CanFreeMethodBody)
 				return;
-			if (!methodBody_isInitialized)
+			if (methodBody == notLoadedMethodBody)
 				return;
 #if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
 #endif
-				methodBody = null;
-				methodBody_isInitialized = false;
+				methodBody = notLoadedMethodBody;
 #if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
 #endif
 		}
 
-		/// <summary>Called to initialize <see cref="methodBody"/></summary>
+		/// <summary>Called to read the method body when <see cref="MethodBody"/> is used the first time, or after <see cref="FreeMethodBody"/></summary>
 		protected virtual MethodBody? GetMethodBody_NoLock() => null;
 
 		/// <summary>
@@ -422,11 +425,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the CIL method body. See also <see cref="FreeMethodBody()"/>
 		/// </summary>
 		public CilBody? Body {
-			get {
-				if (!methodBody_isInitialized)
-					InitializeMethodBody();
-				return methodBody as CilBody;
-			}
+			get => GetMethodBody() as CilBody;
 			set => MethodBody = value;
 		}
 
@@ -439,11 +438,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the native method body
 		/// </summary>
 		public NativeMethodBody? NativeBody {
-			get {
-				if (!methodBody_isInitialized)
-					InitializeMethodBody();
-				return methodBody as NativeMethodBody;
-			}
+			get => GetMethodBody() as NativeMethodBody;
 			set => MethodBody = value;
 		}
 

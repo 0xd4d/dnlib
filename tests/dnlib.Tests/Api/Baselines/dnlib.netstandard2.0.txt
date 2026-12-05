@@ -2346,8 +2346,6 @@ namespace dnlib.DotNet
         protected int implAttributes;
         protected dnlib.DotNet.ImplMap? implMap;
         protected volatile bool implMap_isInitialized;
-        protected dnlib.DotNet.Emit.MethodBody? methodBody;
-        protected volatile bool methodBody_isInitialized;
         protected dnlib.DotNet.UTF8String name;
         protected System.Collections.Generic.IList<dnlib.DotNet.MethodOverride>? overrides;
         protected dnlib.Utils.LazyList<dnlib.DotNet.ParamDef>? paramDefs;
