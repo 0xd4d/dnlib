@@ -1640,7 +1640,6 @@ namespace dnlib.DotNet {
 	/// Thrown by the <see cref="Importer"/>'s <c>Import()</c> methods if something couldn't be imported.
 	/// The <c>ImportOrNull()</c> methods return <c>null</c> instead of throwing.
 	/// </summary>
-	[Serializable]
 	public class ImportException : Exception {
 		/// <summary>
 		/// Default constructor
@@ -1663,15 +1662,6 @@ namespace dnlib.DotNet {
 		/// <param name="innerException">Inner exception or <c>null</c> if none</param>
 		public ImportException(string message, Exception? innerException)
 			: base(message, innerException) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		protected ImportException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context)
-			: base(info, context) {
 		}
 	}
 }

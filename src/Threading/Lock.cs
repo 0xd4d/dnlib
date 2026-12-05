@@ -1,22 +1,16 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
-using System.Runtime.Serialization;
 using System.Threading;
 
 namespace dnlib.Threading {
 #if THREAD_SAFE
-	[Serializable]
 	class LockException : Exception {
 		public LockException() {
 		}
 
 		public LockException(string msg)
 			: base(msg) {
-		}
-
-		protected LockException(SerializationInfo info, StreamingContext context)
-			: base(info, context) {
 		}
 	}
 

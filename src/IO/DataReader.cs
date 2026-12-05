@@ -4,7 +4,6 @@ using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Runtime.Serialization;
 using System.Text;
 using dnlib.DotNet.Writer;
 
@@ -12,10 +11,8 @@ namespace dnlib.IO {
 	/// <summary>
 	/// Thrown by a <see cref="DataReader"/> when it can't read data or if the caller tries to set an invalid offset
 	/// </summary>
-	[Serializable]
 	public sealed class DataReaderException : IOException {
 		internal DataReaderException(string message) : base(message) { }
-		internal DataReaderException(SerializationInfo info, StreamingContext context) : base(info, context) { }
 	}
 
 	/// <summary>

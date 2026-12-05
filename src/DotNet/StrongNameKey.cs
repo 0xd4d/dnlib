@@ -11,7 +11,6 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// Thrown if the strong name key or public key is invalid
 	/// </summary>
-	[Serializable]
 	public class InvalidKeyException : Exception {
 		/// <summary>
 		/// Default constructor
@@ -34,15 +33,6 @@ namespace dnlib.DotNet {
 		/// <param name="innerException">Other exception</param>
 		public InvalidKeyException(string message, Exception? innerException)
 			: base(message, innerException) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		protected InvalidKeyException(SerializationInfo info, StreamingContext context)
-			: base(info, context) {
 		}
 	}
 

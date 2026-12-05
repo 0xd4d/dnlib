@@ -2,7 +2,6 @@
 
 using System;
 using System.IO;
-using System.Runtime.Serialization;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Resources {
@@ -38,7 +37,7 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		/// <inheritdoc/>
-		public void WriteData(ResourceBinaryWriter writer, IFormatter formatter) {
+		public void WriteData(ResourceBinaryWriter writer) {
 			switch (code) {
 			case ResourceTypeCode.Null:
 				break;

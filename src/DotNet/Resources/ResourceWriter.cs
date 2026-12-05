@@ -3,8 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Text;
 
 namespace dnlib.DotNet.Resources {
@@ -71,7 +69,6 @@ namespace dnlib.DotNet.Resources {
 			};
 			var hashes = new int[resources.Count];
 			var offsets = new int[resources.Count];
-			var formatter = new BinaryFormatter(null, new StreamingContext(StreamingContextStates.File | StreamingContextStates.Persistence));
 			int index = 0;
 			foreach (var info in resources.ResourceElements) {
 				offsets[index] = (int)nameOffsetWriter.BaseStream.Position;
@@ -79,7 +76,7 @@ namespace dnlib.DotNet.Resources {
 				index++;
 				nameOffsetWriter.Write(info.Name);
 				nameOffsetWriter.Write((int)dataWriter.BaseStream.Position);
-				WriteData(dataWriter, info, formatter);
+				WriteData(dataWriter, info);
 			}
 
 			Array.Sort(hashes, offsets);
@@ -92,10 +89,10 @@ namespace dnlib.DotNet.Resources {
 			writer.Write(dataStream.ToArray());
 		}
 
-		void WriteData(ResourceBinaryWriter writer, ResourceElement info, IFormatter formatter) {
+		void WriteData(ResourceBinaryWriter writer, ResourceElement info) {
 			var code = GetResourceType(info.ResourceData, writer.FormatVersion);
 			writer.Write7BitEncodedInt((int)code);
-			info.ResourceData.WriteData(writer, formatter);
+			info.ResourceData.WriteData(writer);
 		}
 
 		ResourceTypeCode GetResourceType(IResourceData data, int formatVersion) {

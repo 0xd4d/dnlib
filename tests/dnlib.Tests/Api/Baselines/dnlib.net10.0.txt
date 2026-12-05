@@ -313,12 +313,10 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.AssemblyRefUser CreateMscorlibReferenceCLR20() { }
         public static dnlib.DotNet.AssemblyRefUser CreateMscorlibReferenceCLR40() { }
     }
-    [System.Serializable]
     public class AssemblyResolveException : dnlib.DotNet.ResolveException
     {
         public AssemblyResolveException() { }
         public AssemblyResolveException(string message) { }
-        protected AssemblyResolveException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public AssemblyResolveException(string message, System.Exception? innerException) { }
     }
     public class AssemblyResolver : dnlib.DotNet.IAssemblyResolver, dnlib.DotNet.ICachingAssemblyResolver
@@ -382,12 +380,10 @@ namespace dnlib.DotNet
         public dnlib.DotNet.CAArgument Clone() { }
         public override string ToString() { }
     }
-    [System.Serializable]
     public class CABlobParserException : System.Exception
     {
         public CABlobParserException() { }
         public CABlobParserException(string message) { }
-        protected CABlobParserException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public CABlobParserException(string message, System.Exception? innerException) { }
     }
     public sealed class CANamedArgument : System.ICloneable
@@ -1965,12 +1961,10 @@ namespace dnlib.DotNet
         public ImplMapUser() { }
         public ImplMapUser(dnlib.DotNet.ModuleRef? scope, dnlib.DotNet.UTF8String? name, dnlib.DotNet.PInvokeAttributes flags) { }
     }
-    [System.Serializable]
     public class ImportException : System.Exception
     {
         public ImportException() { }
         public ImportException(string message) { }
-        protected ImportException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public ImportException(string message, System.Exception? innerException) { }
     }
     public abstract class ImportMapper
@@ -2118,20 +2112,16 @@ namespace dnlib.DotNet
         public bool IsIidParamIndexValid { get; }
         public override string ToString() { }
     }
-    [System.Serializable]
     public class InvalidKeyException : System.Exception
     {
         public InvalidKeyException() { }
         public InvalidKeyException(string message) { }
-        protected InvalidKeyException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public InvalidKeyException(string message, System.Exception? innerException) { }
     }
-    [System.Serializable]
     public class InvalidMetadataException : System.InvalidOperationException
     {
         public InvalidMetadataException() { }
         public InvalidMetadataException(string message) { }
-        protected InvalidMetadataException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public InvalidMetadataException(string message, System.Exception? innerException) { }
     }
     public abstract class LeafSig : dnlib.DotNet.TypeSig
@@ -2341,12 +2331,10 @@ namespace dnlib.DotNet
         public override string ToString() { }
         protected static dnlib.DotNet.GenericParamContext GetSignatureGenericParamContext(dnlib.DotNet.GenericParamContext gpContext, dnlib.DotNet.IMemberRefParent? @class) { }
     }
-    [System.Serializable]
     public class MemberRefResolveException : dnlib.DotNet.ResolveException
     {
         public MemberRefResolveException() { }
         public MemberRefResolveException(string message) { }
-        protected MemberRefResolveException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public MemberRefResolveException(string message, System.Exception? innerException) { }
     }
     public class MemberRefUser : dnlib.DotNet.MemberRef
@@ -3202,12 +3190,10 @@ namespace dnlib.DotNet
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
         public dnlib.DotNet.TypeDef? Resolve(dnlib.DotNet.TypeRef? typeRef, dnlib.DotNet.ModuleDef? sourceModule) { }
     }
-    [System.Serializable]
     public class NullValueException : System.InvalidOperationException
     {
         public NullValueException() { }
         public NullValueException(string message) { }
-        protected NullValueException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public NullValueException(string message, System.Exception? innerException) { }
     }
     [System.Flags]
@@ -3523,12 +3509,10 @@ namespace dnlib.DotNet
         public RawMarshalType(byte[] data) { }
         public byte[] Data { get; set; }
     }
-    [System.Serializable]
     public class ResolveException : System.Exception
     {
         public ResolveException() { }
         public ResolveException(string message) { }
-        protected ResolveException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public ResolveException(string message, System.Exception? innerException) { }
     }
     public sealed class Resolver : dnlib.DotNet.IMemberRefResolver, dnlib.DotNet.IResolver, dnlib.DotNet.ITypeResolver
@@ -4260,12 +4244,10 @@ namespace dnlib.DotNet
         [System.Obsolete("Use ParseReflectionOrThrow() instead")]
         public static dnlib.DotNet.ITypeDefOrRef ParseReflectionThrow(dnlib.DotNet.ModuleDef ownerModule, string typeFullName, dnlib.DotNet.IAssemblyRefFinder? typeNameParserHelper, dnlib.DotNet.GenericParamContext gpContext) { }
     }
-    [System.Serializable]
     public class TypeNameParserException : System.Exception
     {
         public TypeNameParserException() { }
         public TypeNameParserException(string message) { }
-        protected TypeNameParserException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public TypeNameParserException(string message, System.Exception? innerException) { }
     }
     public abstract class TypeRef : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMemberRef, dnlib.DotNet.IMemberRefParent, dnlib.DotNet.IOwnerModule, dnlib.DotNet.IResolutionScope, dnlib.DotNet.ITokenOperand, dnlib.DotNet.IType, dnlib.DotNet.ITypeDefOrRef
@@ -4333,12 +4315,10 @@ namespace dnlib.DotNet
         public TypeRefUser(dnlib.DotNet.ModuleDef? module, dnlib.DotNet.UTF8String? @namespace, dnlib.DotNet.UTF8String? name) { }
         public TypeRefUser(dnlib.DotNet.ModuleDef? module, dnlib.DotNet.UTF8String? @namespace, dnlib.DotNet.UTF8String? name, dnlib.DotNet.IResolutionScope? resolutionScope) { }
     }
-    [System.Serializable]
     public class TypeResolveException : dnlib.DotNet.ResolveException
     {
         public TypeResolveException() { }
         public TypeResolveException(string message) { }
-        protected TypeResolveException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public TypeResolveException(string message, System.Exception? innerException) { }
     }
     public abstract class TypeSig : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IOwnerModule, dnlib.DotNet.IType
@@ -5056,12 +5036,10 @@ namespace dnlib.DotNet.Emit
         public static string GetOperandString(dnlib.DotNet.Emit.Instruction instr) { }
         public static string ToString(dnlib.DotNet.Emit.Instruction? instr) { }
     }
-    [System.Serializable]
     public class InvalidMethodException : System.Exception
     {
         public InvalidMethodException() { }
         public InvalidMethodException(string msg) { }
-        protected InvalidMethodException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public InvalidMethodException(string msg, System.Exception? innerException) { }
     }
     public sealed class Local : dnlib.DotNet.IVariable
@@ -7304,7 +7282,7 @@ namespace dnlib.DotNet.Resources
         public byte[] Data { get; }
         public dnlib.DotNet.Resources.SerializationFormat Format { get; }
         public override string ToString() { }
-        public override void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer, System.Runtime.Serialization.IFormatter formatter) { }
+        public override void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer) { }
     }
     public sealed class BuiltInResourceData : dnlib.DotNet.Resources.IResourceData, dnlib.IO.IFileSection
     {
@@ -7314,7 +7292,7 @@ namespace dnlib.DotNet.Resources
         public dnlib.IO.FileOffset EndOffset { get; set; }
         public dnlib.IO.FileOffset StartOffset { get; set; }
         public override string ToString() { }
-        public void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer, System.Runtime.Serialization.IFormatter formatter) { }
+        public void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer) { }
     }
     public delegate dnlib.DotNet.Resources.IResourceData? CreateResourceDataDelegate(dnlib.DotNet.Resources.ResourceDataFactory resourceDataFactory, dnlib.DotNet.Resources.UserResourceType type, byte[] serializedData, dnlib.DotNet.Resources.SerializationFormat format);
     public interface IResourceData : dnlib.IO.IFileSection
@@ -7322,7 +7300,7 @@ namespace dnlib.DotNet.Resources
         dnlib.DotNet.Resources.ResourceTypeCode Code { get; }
         new dnlib.IO.FileOffset EndOffset { get; set; }
         new dnlib.IO.FileOffset StartOffset { get; set; }
-        void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer, System.Runtime.Serialization.IFormatter formatter);
+        void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer);
     }
     public sealed class ResourceBinaryWriter : System.IO.BinaryWriter
     {
@@ -7390,12 +7368,10 @@ namespace dnlib.DotNet.Resources
         public static dnlib.DotNet.Resources.ResourceElementSet Read(dnlib.DotNet.ModuleDef module, dnlib.IO.DataReader reader, dnlib.DotNet.Resources.CreateResourceDataDelegate? createResourceDataDelegate) { }
         public static dnlib.DotNet.Resources.ResourceElementSet Read(dnlib.DotNet.Resources.ResourceDataFactory resourceDataFactory, dnlib.IO.DataReader reader, dnlib.DotNet.Resources.CreateResourceDataDelegate? createResourceDataDelegate) { }
     }
-    [System.Serializable]
     public sealed class ResourceReaderException : System.Exception
     {
         public ResourceReaderException() { }
         public ResourceReaderException(string msg) { }
-        public ResourceReaderException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
     }
     public enum ResourceReaderType
     {
@@ -7444,7 +7420,7 @@ namespace dnlib.DotNet.Resources
         public dnlib.IO.FileOffset EndOffset { get; set; }
         public dnlib.IO.FileOffset StartOffset { get; set; }
         public string TypeName { get; }
-        public abstract void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer, System.Runtime.Serialization.IFormatter formatter);
+        public abstract void WriteData(dnlib.DotNet.Resources.ResourceBinaryWriter writer);
     }
     public sealed class UserResourceType
     {
@@ -8319,12 +8295,10 @@ namespace dnlib.DotNet.Writer
         public dnlib.DotNet.Writer.ModuleWriterEvent Event { get; }
         public dnlib.DotNet.Writer.ModuleWriterBase Writer { get; }
     }
-    [System.Serializable]
     public class ModuleWriterException : System.Exception
     {
         public ModuleWriterException() { }
         public ModuleWriterException(string message) { }
-        protected ModuleWriterException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context) { }
         public ModuleWriterException(string message, System.Exception? innerException) { }
     }
     public sealed class ModuleWriterOptions : dnlib.DotNet.Writer.ModuleWriterOptionsBase
@@ -8761,7 +8735,6 @@ namespace dnlib.IO
         public string? TryReadZeroTerminatedString(System.Text.Encoding encoding) { }
         public string? TryReadZeroTerminatedUtf8String() { }
     }
-    [System.Serializable]
     public sealed class DataReaderException : System.IO.IOException { }
     public abstract class DataReaderFactory : System.IDisposable
     {
