@@ -62,6 +62,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public void Write() {
 			writer.SetUserEntryPoint(GetUserEntryPointToken());
 
+			// Define all documents first, like the compilers do: also those that no sequence point uses (eg. a file
+			// with only enums or interfaces). They have a checksum and can have embedded source code. This is also
+			// the order in which the readers return them.
+			foreach (var doc in pdbState.Documents)
+				Add(doc);
+
 			var cdiBuilder = new List<PdbCustomDebugInfo>();
 			foreach (var type in module.GetTypes()) {
 				if (type is null)
