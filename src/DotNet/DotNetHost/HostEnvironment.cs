@@ -255,12 +255,15 @@ namespace dnlib.DotNet.DotNetHost {
 
 		// The libc of this process: a glibc distro can have the musl package (ld-musl-*.so.1) too
 		static bool IsMusl() {
-			var value = isMusl;
-			if (value is null)
-				isMusl = value = IsMuslCore("/proc/self/maps");
-			return value.Value;
+			int value = isMusl;
+			if ((value & IsMuslKnown) == 0)
+				isMusl = value = IsMuslKnown | (IsMuslCore("/proc/self/maps") ? IsMuslValue : 0);
+			return (value & IsMuslValue) != 0;
 		}
-		static bool? isMusl;
+		// One int so it's read and written atomically (a bool? isn't): bit 0 is the value, bit 1 is set if it's known
+		static int isMusl;
+		const int IsMuslValue = 1;
+		const int IsMuslKnown = 2;
 
 		internal static bool IsMuslCore(string mapsFile) {
 			try {
