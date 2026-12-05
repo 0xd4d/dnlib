@@ -376,5 +376,28 @@ namespace dnlib.Tests.Resources {
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
 			Assert.Contains("Invalid serialization format", exception.Message);
 		}
+
+		// The padding and the offset of the data are relative to the start of the resources, not to the start of the
+		// stream: the caller could have written something to the stream first
+		[Fact]
+		public void ResourcesWrittenAfterOtherDataAreTheSame() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var pair in values)
+				set.Add(new ResourceElement(pair.Key, CreateData(factory, pair.Value)));
+			var expected = new MemoryStream();
+			ResourceWriter.Write(module, expected, set);
+
+			for (int prefixLength = 1; prefixLength < 8; prefixLength++) {
+				var stream = new MemoryStream();
+				stream.Write(new byte[prefixLength], 0, prefixLength);
+				ResourceWriter.Write(module, stream, set);
+
+				var file = stream.ToArray().Skip(prefixLength).ToArray();
+				Assert.Equal(expected.ToArray(), file);
+				Assert.Equal(values.Count, ReadWithSystemReader(file).Count);
+			}
+		}
 	}
 }
