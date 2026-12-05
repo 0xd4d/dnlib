@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.IO;
@@ -25,6 +26,12 @@ namespace dnlib.Tests.CustomAttributes {
 		static byte[] SerString(string value) => new[] { (byte)value.Length }.Concat(System.Text.Encoding.UTF8.GetBytes(value)).ToArray();
 
 		CustomAttribute Read(byte[] blob, ICustomAttributeType ctor) => CustomAttributeReader.Read(module, blob, ctor);
+
+		sealed class WriterHelper : dnlib.DotNet.Writer.ICustomAttributeWriterHelper {
+			public List<string> Errors { get; } = new List<string>();
+			public void Error(string message) => Errors.Add(message);
+			public bool MustUseAssemblyName(IType? type) => false;
+		}
 
 		// System.String and System.Object of the core library as a class (not as the element types STRING and
 		// OBJECT) are read like those element types
@@ -199,6 +206,38 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.False(ca.IsRawBlob);
 			Assert.Equal(5, ca.ConstructorArguments[0].Value);
 			Assert.Empty(ca.NamedArguments);
+		}
+
+		// A boxed value whose type is System.Object (0x51): the CLR reads the next boxed value (older CLRs create an empty
+		// System.Object, reflection throws). dnlib keeps the extra box so the same bytes are written again. That's also
+		// true for an element of an object[] and a named argument.
+		[Fact]
+		public void ABoxedValueThatIsBoxedAgainIsWrittenAgain() {
+			var cases = new[] {
+				(Blob(0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(Types.Object), 1),
+				(Blob(0x51, 0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(Types.Object), 2),
+				// object[] with 1 element
+				(Blob(1, 0, 0, 0, 0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(new SZArraySig(Types.Object)), 1),
+				// A named argument: a field of type object (0x51) named 'F'
+				(Blob(new byte[] { 1, 0, 0x53, 0x51 }.Concat(SerString("F")).Concat(new byte[] { 0x51, 0x08, 5, 0, 0, 0 }).ToArray()), Ctor(), 1),
+			};
+
+			foreach (var (blob, ctor, boxes) in cases) {
+				var ca = Read(blob, ctor);
+				Assert.False(ca.IsRawBlob, BitConverter.ToString(blob));
+				var value = ca.ConstructorArguments.Count != 0 ? ca.ConstructorArguments[0] : ca.NamedArguments[0].Argument;
+				if (value.Value is IList<CAArgument> elements)
+					value = Assert.Single(elements);
+				for (int i = 0; i < boxes; i++) {
+					Assert.Equal(ElementType.Object, value.Type.ElementType);
+					value = Assert.IsType<CAArgument>(value.Value);
+				}
+				Assert.Equal(ElementType.I4, value.Type.ElementType);
+				Assert.Equal(5, value.Value);
+				var helper = new WriterHelper();
+				Assert.Equal(blob, dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+				Assert.Empty(helper.Errors);
+			}
 		}
 	}
 }

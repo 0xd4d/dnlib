@@ -172,6 +172,8 @@ public class Marker { }
 		[InlineData("01 00 1C 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 01 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 17 00 00", "not read", "throws CustomAttributeFormatException")]
+		// A boxed value whose type is System.Object: the CLR reads the next boxed value (older CLRs create an empty
+		// System.Object), and dnlib keeps both boxes
 		[InlineData("01 00 51 08 05 00 00 00 00 00", "Int32:5", "throws InvalidCastException")]
 		// Strings: the length and UTF-8 bytes
 		[InlineData("01 00 0E S:abc 00 00", "'abc'", "'abc'")]

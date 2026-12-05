@@ -447,6 +447,14 @@ namespace dnlib.DotNet {
 				var arraySig = realArgType as SZArraySig;
 				if (arraySig is not null)
 					result = ReadArrayArgument(arraySig);
+				else if (realArgType.ElementType == ElementType.Object) {
+					// A boxed value whose type is System.Object: the CLR reads the next boxed value (old CLRs create an
+					// empty System.Object). The extra box is kept so the writer writes the same bytes again.
+					var boxedValue = ReadValue(SerializationType.TaggedObject, realArgType, out var boxedType);
+					if (boxedType is null)
+						throw new CABlobParserException("Invalid arg type");
+					result = new CAArgument(realArgType, boxedValue is CAArgument boxedArg ? boxedArg : new CAArgument(boxedType, boxedValue));
+				}
 				else
 					result = ReadValue((SerializationType)realArgType.ElementType, realArgType, out var tmpType);
 				break;
