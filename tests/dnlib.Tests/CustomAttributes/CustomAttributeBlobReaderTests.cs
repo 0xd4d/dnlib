@@ -239,5 +239,39 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Empty(helper.Errors);
 			}
 		}
+
+		// The type after ENUM (0x55) must be an enum: the CLR and reflection don't read a class or a struct that isn't an
+		// enum (the CLR even crashes for a struct). An enum that can't be resolved is read with a guessed underlying type.
+		[Fact]
+		public void AnEnumTypeThatIsNotAnEnumCanNotBeRead() {
+			// The types are found by resolving their names
+			new AssemblyDefUser("Test").Modules.Add(module);
+			var resolver = new AssemblyResolver();
+			module.Context = new ModuleContext(resolver, new Resolver(resolver));
+			resolver.AddToCache(module);
+			var myClass = new TypeDefUser("Ns", "MyClass", Types.Object.TypeDefOrRef);
+			var myStruct = new TypeDefUser("Ns", "MyStruct", new TypeRefUser(module, "System", "ValueType", Types.AssemblyRef)) { Attributes = TypeAttributes.Sealed };
+			var myEnum = new TypeDefUser("Ns", "MyEnum", new TypeRefUser(module, "System", "Enum", Types.AssemblyRef)) { Attributes = TypeAttributes.Sealed };
+			myEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(Types.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(myClass);
+			module.Types.Add(myStruct);
+			module.Types.Add(myEnum);
+
+			foreach (var name in new[] { "Ns.MyClass", "Ns.MyStruct" }) {
+				// A boxed enum value (0x55), and the same value boxed again (0x08) like dnlib read it for a class
+				foreach (var value in new[] { new byte[] { 5, 0, 0, 0 }, new byte[] { 0x08, 5, 0, 0, 0 } }) {
+					var boxed = Blob(new byte[] { 0x55 }.Concat(SerString(name)).Concat(value).Concat(new byte[] { 0, 0 }).ToArray());
+					Assert.True(Read(boxed, Ctor(Types.Object)).IsRawBlob, name);
+					// A named argument: a field of type enum named 'F'
+					var named = Blob(new byte[] { 1, 0, 0x53, 0x55 }.Concat(SerString(name)).Concat(SerString("F")).Concat(value).ToArray());
+					Assert.True(Read(named, Ctor()).IsRawBlob, name);
+				}
+			}
+
+			var ca = Read(Blob(new byte[] { 0x55 }.Concat(SerString("Ns.MyEnum")).Concat(new byte[] { 5, 0, 0, 0, 0, 0 }).ToArray()), Ctor(Types.Object));
+			Assert.False(ca.IsRawBlob);
+			Assert.Same(myEnum, ca.ConstructorArguments[0].Type.ToTypeDefOrRef().ResolveTypeDef());
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+		}
 	}
 }

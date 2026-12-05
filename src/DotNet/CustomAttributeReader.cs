@@ -668,11 +668,20 @@ namespace dnlib.DotNet {
 				SerializationType.SZArray => new SZArraySig(ReadFieldOrPropType()),
 				SerializationType.Type => new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type")),
 				SerializationType.TaggedObject => module.CorLibTypes.Object,
-				SerializationType.Enum => ReadType(false)!,	// only returns null if the arg is true
+				SerializationType.Enum => ReadEnumType(),
 				_ => throw new CABlobParserException("Invalid type"),
 			};
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		TypeSig ReadEnumType() {
+			// The CLR and reflection don't read an enum value whose type is a class or a struct that isn't an enum. An
+			// enum that can't be resolved is read with a guessed underlying type.
+			var type = ReadType(false)!;    // only returns null if the arg is true
+			if (GetTypeDef(type) is TypeDef td && !td.IsEnum)
+				throw new CABlobParserException("Not an enum");
+			return type;
 		}
 
 		UTF8String? ReadUTF8String() {
