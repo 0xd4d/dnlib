@@ -446,14 +446,33 @@ namespace dnlib.DotNet.Pdb {
 			int instrIndex = 0;
 			var sequencePoints = method.SequencePoints;
 			int count = sequencePoints.Count;
+			// The sequence points of a method usually have the same document, so it's only looked up when it changes
+			SymbolDocument? lastSymDoc = null;
+			PdbDocument? lastDoc = null;
 			for (int i = 0; i < count; i++) {
 				var sp = sequencePoints[i];
 				var instr = GetInstruction(body.Instructions, sorted, sp.Offset, ref instrIndex);
 				if (instr is null)
 					continue;
-				var seqPoint = new SequencePoint(Add_NoLock(sp.Document), sp.Line, sp.Column, sp.EndLine, sp.EndColumn);
-				instr.SequencePoint = seqPoint;
+				var symDoc = sp.Document;
+				if (lastDoc is null || symDoc != lastSymDoc) {
+					lastDoc = AddDocument(symDoc);
+					lastSymDoc = symDoc;
+				}
+				instr.SequencePoint = new SequencePoint(lastDoc, sp.Line, sp.Column, sp.EndLine, sp.EndColumn);
 			}
+		}
+
+		// Bodies of different methods can be read at the same time, and the user can add or remove documents
+		PdbDocument AddDocument(SymbolDocument symDoc) {
+#if THREAD_SAFE
+			theLock.EnterWriteLock(); try {
+#endif
+				return Add_NoLock(symDoc);
+#if THREAD_SAFE
+			}
+			finally { theLock.ExitWriteLock(); }
+#endif
 		}
 
 		struct CreateScopeState {
