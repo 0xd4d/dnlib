@@ -7,7 +7,6 @@
 #
 # Legs (default: all of them):
 #   net10.0          dnlib's net10.0 build
-#   net10.0-nts      dnlib's net10.0 build without THREAD_SAFE
 #   netstandard2.0   dnlib's netstandard2.0 build, tests run on .NET 10
 #   net45            dnlib's net45 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
 #   net35            dnlib's net35 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
@@ -40,7 +39,7 @@ if ! $slow; then
 	test_args=(-trait- "Category=Slow" "${test_args[@]}")
 fi
 if [ ${#legs[@]} -eq 0 ]; then
-	legs=(net10.0 net10.0-nts netstandard2.0 net45 net35)
+	legs=(net10.0 netstandard2.0 net45 net35)
 fi
 
 is_windows=false
@@ -87,7 +86,6 @@ for leg in "${legs[@]}"; do
 	result=0
 	case "$leg" in
 		net10.0)        run_leg "$leg" net10.0 net10.0 || result=$? ;;
-		net10.0-nts)    run_leg "$leg" net10.0 dnlib-nts/net10.0 -p:DnlibThreadSafe=false || result=$? ;;
 		netstandard2.0) run_leg "$leg" net10.0 dnlib-netstandard2.0/net10.0 -p:DnlibTfm=netstandard2.0 || result=$? ;;
 		net45)          run_leg "$leg" net48 net48 || result=$? ;;
 		net35)          run_leg "$leg" net48 dnlib-net35/net48 -p:DnlibTfm=net35 || result=$? ;;

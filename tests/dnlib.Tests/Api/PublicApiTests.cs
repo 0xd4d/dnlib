@@ -24,7 +24,6 @@ namespace dnlib.Tests.Api {
 	public class PublicApiTests {
 		const string UpdateVariable = "DNLIB_UPDATE_API_BASELINE";
 
-		// THREAD_SAFE doesn't change the public API, so both builds of a target framework use the same file
 		static string BaselineFileName => $"dnlib.{BuildUnderTest.ExpectedTargetFramework}.txt";
 
 		static string GeneratePublicApi() {

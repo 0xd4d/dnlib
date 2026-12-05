@@ -4,7 +4,6 @@ using System;
 using System.Threading;
 
 namespace dnlib.Threading {
-#if THREAD_SAFE
 	class LockException : Exception {
 		public LockException() {
 		}
@@ -80,5 +79,4 @@ namespace dnlib.Threading {
 			Monitor.Exit(this);
 		}
 	}
-#endif
 }

@@ -20,9 +20,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Property, rid);
@@ -84,15 +82,11 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					constant = value;
 					constant_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -101,17 +95,13 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>
@@ -238,9 +228,7 @@ namespace dnlib.DotNet {
 		}
 
 		void InitializePropertyMethods() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (propertyMethods_isInitialized)
 					return;
 				if (otherMethods is null)
@@ -253,10 +241,8 @@ namespace dnlib.DotNet {
 				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
 				propertyMethods_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>

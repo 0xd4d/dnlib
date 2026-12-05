@@ -56,7 +56,7 @@ jobs:
       # The .NET Framework builds (net45, net35) are tested on Windows
       - name: Test
         shell: bash
-        run: tests/test.sh net10.0 net10.0-nts netstandard2.0
+        run: tests/test.sh net10.0 netstandard2.0
 
       # dnlib can read a file like the Mono runtime does. The tests that compare that with the mono command
       # need a test run on Mono (the net45 leg, if it's not Windows).

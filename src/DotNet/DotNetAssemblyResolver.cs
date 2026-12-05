@@ -65,9 +65,7 @@ namespace dnlib.DotNet {
 		// if the app needs .NET 10) and satellite assemblies found by the runtime's fallback (it doesn't check them)
 		readonly HashSet<AssemblyDef> anyVersionAssemblies = [];
 		readonly string[] olderFrameworkDirs;
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// Creates a resolver for an app or a library
@@ -249,14 +247,10 @@ namespace dnlib.DotNet {
 			if (culture.Length != 0 && !IsFileName(culture))
 				return null;
 
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		const string CoreLibName = "System.Private.CoreLib";
@@ -674,18 +668,14 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			var key = GetKey(asm);
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (cachedAssemblies.TryGetValue(key, out var cached))
 					return cached == asm;
 				cachedAssemblies[key] = asm;
 				notFound.Remove(key);
 				return true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -704,9 +694,7 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			string? key = GetKey(asm);
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (!cachedAssemblies.TryGetValue(key, out var cached) || cached != asm) {
 					// It can be cached under the requested name (eg. a satellite assembly found by the runtime's
 					// fallback, or a neutral request found in the AppPaths, has another name or culture)
@@ -722,10 +710,8 @@ namespace dnlib.DotNet {
 				}
 				anyVersionAssemblies.Remove(asm);
 				return cachedAssemblies.Remove(key);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -735,9 +721,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public void Clear() {
 			List<AssemblyDef> asms;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				asms = new List<AssemblyDef>(cachedAssemblies.Values);
 				cachedAssemblies.Clear();
 				failedPaths.Clear();
@@ -746,10 +730,8 @@ namespace dnlib.DotNet {
 				anyVersionAssemblies.Clear();
 				resourceRootsByEntry = null;
 				unlistedResourceRoots = null;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 			foreach (var asm in asms) {
 				foreach (var mod in asm.Modules)
 					mod?.Dispose();
@@ -761,14 +743,10 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <returns>The cached assemblies</returns>
 		public IEnumerable<AssemblyDef> GetCachedAssemblies() {
-#if THREAD_SAFE
 			theLock.EnterReadLock(); try {
-#endif
 				return cachedAssemblies.Values.ToArray();
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitReadLock(); }
-#endif
 		}
 	}
 }

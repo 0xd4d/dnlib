@@ -12,9 +12,5 @@ namespace dnlib.Tests.Infrastructure {
 		[Fact]
 		public void LoadedDnlibHasTheExpectedTargetFramework() =>
 			Assert.Equal(BuildUnderTest.ExpectedTargetFramework, BuildUnderTest.ActualTargetFramework);
-
-		[Fact]
-		public void LoadedDnlibHasTheExpectedThreadSafety() =>
-			Assert.Equal(BuildUnderTest.ExpectedThreadSafe, Settings.IsThreadSafe);
 	}
 }

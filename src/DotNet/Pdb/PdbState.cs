@@ -106,9 +106,7 @@ namespace dnlib.DotNet.Pdb {
 			public override int GetHashCode() => hashCode;
 		}
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// Gets/sets the PDB file kind. You can change it from portable PDB to embedded portable PDB
@@ -129,14 +127,10 @@ namespace dnlib.DotNet.Pdb {
 		/// </summary>
 		public IEnumerable<PdbDocument> Documents {
 			get {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
 					return new List<PdbDocument>(docs.Keys);
 				}
 				finally { theLock.ExitWriteLock(); }
-#else
-				return docs.Keys;
-#endif
 			}
 		}
 
@@ -145,14 +139,10 @@ namespace dnlib.DotNet.Pdb {
 		/// </summary>
 		public bool HasDocuments {
 			get {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					return docs.Count > 0;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 
 			}
 		}
@@ -202,14 +192,10 @@ namespace dnlib.DotNet.Pdb {
 		/// after it was inserted isn't always found. <paramref name="doc"/> is then inserted too, and
 		/// equal documents are written as one document when the PDB file is saved.</remarks>
 		public PdbDocument Add(PdbDocument doc) {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				return Add_NoLock(doc);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		PdbDocument Add_NoLock(PdbDocument doc) {
@@ -310,9 +296,7 @@ namespace dnlib.DotNet.Pdb {
 		/// a method body is read after this call. To remove a document from the PDB file, also remove the
 		/// sequence points that use it.</remarks>
 		public bool Remove(PdbDocument doc) {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				// doc may be an equal copy of the stored document
 				var stored = GetExisting_NoLock(doc);
 				if (stored is null)
@@ -325,10 +309,8 @@ namespace dnlib.DotNet.Pdb {
 				if (stored.MDToken.HasValue && tokenToDocument.TryGetValue(stored.MDToken.Value, out var tokenDoc) && tokenDoc == (object)stored)
 					tokenToDocument.Remove(stored.MDToken.Value);
 				return true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -341,14 +323,10 @@ namespace dnlib.DotNet.Pdb {
 		/// <see cref="PdbDocument.Equals(object)"/>) that was changed after it was inserted isn't
 		/// always found.</remarks>
 		public PdbDocument? GetExisting(PdbDocument doc) {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				return GetExisting_NoLock(doc);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		PdbDocument? GetExisting_NoLock(PdbDocument doc) {
@@ -381,19 +359,15 @@ namespace dnlib.DotNet.Pdb {
 		/// a method body is read after this call. To remove a document from the PDB file, also remove the
 		/// sequence points that use it.</remarks>
 		public List<PdbDocument>? RemoveAllDocuments(bool returnDocs) {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				var result = returnDocs ? new List<PdbDocument>(docs.Keys) : null;
 				tokenToDocument.Clear();
 				valueIndex.Clear();
 				readerIndex.Clear();
 				docs.Clear();
 				return result;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -465,14 +439,10 @@ namespace dnlib.DotNet.Pdb {
 
 		// Bodies of different methods can be read at the same time, and the user can add or remove documents
 		PdbDocument AddDocument(SymbolDocument symDoc) {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				return Add_NoLock(symDoc);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		struct CreateScopeState {

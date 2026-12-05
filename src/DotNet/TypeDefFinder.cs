@@ -19,9 +19,7 @@ namespace dnlib.DotNet {
 		readonly StringBuilder sb = new StringBuilder();
 		IEnumerator<TypeDef>? typeEnumerator;
 		readonly IEnumerable<TypeDef> rootTypes;
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// <c>true</c> if the <see cref="TypeDef"/> cache is enabled. <c>false</c> if the cache
@@ -29,24 +27,16 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public bool IsCacheEnabled {
 			get {
-#if THREAD_SAFE
 				theLock.EnterReadLock(); try {
-#endif
 					return IsCacheEnabled_NoLock;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitReadLock(); }
-#endif
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					IsCacheEnabled_NoLock = value;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 
@@ -106,46 +96,34 @@ namespace dnlib.DotNet {
 		/// enabled but some of the types have been modified (eg. removed, added, renamed).
 		/// </summary>
 		public void ResetCache() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				bool old = IsCacheEnabled_NoLock;
 				IsCacheEnabled_NoLock = false;
 				IsCacheEnabled_NoLock = old;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <inheritdoc/>
 		public TypeDef? Find(string fullName, bool isReflectionName) {
 			if (fullName is null)
 				return null;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (isCacheEnabled)
 					return isReflectionName ? FindCacheReflection(fullName) : FindCacheNormal(fullName);
 				return isReflectionName ? FindSlowReflection(fullName) : FindSlowNormal(fullName);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <inheritdoc/>
 		public TypeDef? Find(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				return isCacheEnabled ? FindCache(typeRef) : FindSlow(typeRef);
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		TypeDef? FindCache(TypeRef typeRef) {
@@ -267,19 +245,15 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (typeEnumerator is not null)
 					typeEnumerator.Dispose();
 				typeEnumerator = null;
 				typeRefCache = null!;
 				normalNameCache = null!;
 				reflectionNameCache = null!;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 	}
 }

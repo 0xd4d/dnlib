@@ -122,6 +122,7 @@ namespace dnlib.DotNet
         public dnlib.DotNet.PublicKeyToken? PublicKeyToken { get; }
         public uint Rid { get; set; }
         public System.Version Version { get; set; }
+        public void CreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
         public dnlib.DotNet.TypeDef? Find(dnlib.DotNet.TypeRef? typeRef) { }
         public dnlib.DotNet.TypeDef? Find(string fullName, bool isReflectionName) { }
         public dnlib.DotNet.ModuleDef? FindModule(dnlib.DotNet.UTF8String? name) { }
@@ -134,6 +135,7 @@ namespace dnlib.DotNet
         public bool IsFriendAssemblyOf([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] dnlib.DotNet.AssemblyDef? targetAsm) { }
         public override string ToString() { }
         public virtual bool TryGetOriginalTargetFrameworkAttribute([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? framework, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out System.Version? version, out string? profile) { }
+        [System.Obsolete("Use CreateAssemblySignatureKeyAttribute() instead")]
         public void UpdateOrCreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
         public void Write(System.IO.Stream dest, dnlib.DotNet.Writer.ModuleWriterOptions? options = null) { }
         public void Write(string filename, dnlib.DotNet.Writer.ModuleWriterOptions? options = null) { }
@@ -9064,6 +9066,7 @@ namespace dnlib
 {
     public static class Settings
     {
+        [System.Obsolete("dnlib is always thread safe")]
         public static bool IsThreadSafe { get; }
     }
 }

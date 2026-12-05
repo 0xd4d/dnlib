@@ -541,7 +541,7 @@ namespace dnlib.DotNet.Writer {
 			StrongNameKey = signatureKey.WithHashAlgorithm(signaturePubKey.HashAlgorithm);
 			StrongNamePublicKey = identityPubKey;
 			if (module.Assembly is not null)
-				module.Assembly.UpdateOrCreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
+				module.Assembly.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
 		}
 	}
 

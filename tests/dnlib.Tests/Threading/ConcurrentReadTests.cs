@@ -11,20 +11,16 @@ using Xunit;
 
 namespace dnlib.Tests.Threading {
 	/// <summary>
-	/// The dnlib build on NuGet is thread safe (<c>THREAD_SAFE</c>): several threads can use the same module.
+	/// dnlib is thread safe: several threads can use the same module.
 	/// dnlib reads most things when they're first used, so the interesting moment is the first use: many
 	/// threads then try to initialize the same lists and properties at the same time.
 	///
 	/// These tests let several threads read everything of a module that was just opened. No thread may throw or
 	/// block forever, and every thread must see the same module as a single thread does.
-	/// They don't run with the build that isn't thread safe.
 	/// </summary>
 	public class ConcurrentReadTests {
 		const int Threads = 8;
 		static readonly ModuleDumpOptions dumpOptions = new ModuleDumpOptions { MaxStack = true, Pdb = true };
-
-		static void SkipUnlessThreadSafe() =>
-			Assert.SkipUnless(Settings.IsThreadSafe, "This dnlib build isn't thread safe");
 
 		// Dumps the module on several threads at once and returns each thread's dump
 		static List<string> DumpOnManyThreads(ModuleDef module, TimeSpan timeout) {
@@ -63,7 +59,6 @@ namespace dnlib.Tests.Threading {
 
 		[Fact]
 		public void AllThreadsReadTheSameFixtureModule() {
-			SkipUnlessThreadSafe();
 			var features = Fixtures.Fixtures.Features;
 			string expected;
 			using (var module = RoundTrip.LoadWithPdb(features.Image, features.Pdb!))
@@ -80,7 +75,6 @@ namespace dnlib.Tests.Threading {
 
 		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
 		public void AllThreadsReadTheSameCoreLibrary() {
-			SkipUnlessThreadSafe();
 			var image = File.ReadAllBytes(typeof(object).Assembly.Location);
 			string expected;
 			using (var module = ModuleDefMD.Load(image))

@@ -19,9 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.Event, rid);
@@ -175,9 +173,7 @@ namespace dnlib.DotNet {
 		}
 
 		void InitializeEventMethods() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (eventMethods_isInitialized)
 					return;
 				if (otherMethods is null)
@@ -188,10 +184,8 @@ namespace dnlib.DotNet {
 				// an acquire) also sees the methods. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not addMethod etc.
 				eventMethods_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>

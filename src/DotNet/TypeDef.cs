@@ -22,9 +22,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.TypeDef, rid);
@@ -107,15 +105,11 @@ namespace dnlib.DotNet {
 				return module2;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					module2 = value;
 					module2_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -124,17 +118,13 @@ namespace dnlib.DotNet {
 		protected volatile bool module2_isInitialized;
 
 		void InitializeModule2() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (module2_isInitialized)
 					return;
 				module2 = GetModule2_NoLock();
 				module2_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="module2"/></summary>
@@ -196,15 +186,11 @@ namespace dnlib.DotNet {
 				return baseType;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					baseType = value;
 					baseType_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -213,17 +199,13 @@ namespace dnlib.DotNet {
 		protected volatile bool baseType_isInitialized;
 
 		void InitializeBaseType() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (baseType_isInitialized)
 					return;
 				baseType = GetBaseType_NoLock();
 				baseType_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="baseType"/></summary>
@@ -323,15 +305,11 @@ namespace dnlib.DotNet {
 				return classLayout;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					classLayout = value;
 					classLayout_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -340,17 +318,13 @@ namespace dnlib.DotNet {
 		protected volatile bool classLayout_isInitialized;
 
 		void InitializeClassLayout() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (classLayout_isInitialized)
 					return;
 				classLayout = GetClassLayout_NoLock();
 				classLayout_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 		ClassLayout GetOrCreateClassLayout() {
 			var cl = ClassLayout;
@@ -413,15 +387,11 @@ namespace dnlib.DotNet {
 				return declaringType2;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					declaringType2 = value;
 					declaringType2_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -430,17 +400,13 @@ namespace dnlib.DotNet {
 		protected volatile bool declaringType2_isInitialized;
 
 		void InitializeDeclaringType2() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (declaringType2_isInitialized)
 					return;
 				declaringType2 = GetDeclaringType2_NoLock();
 				declaringType2_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="declaringType2"/></summary>

@@ -31,9 +31,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// Initialize this in the ctor
@@ -237,17 +235,13 @@ namespace dnlib.DotNet {
 				return nativeEntryPoint;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					nativeEntryPoint = value;
 					managedEntryPoint = null;
 					Cor20HeaderFlags |= ComImageFlags.NativeEntryPoint;
 					nativeAndManagedEntryPoint_initialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary>
@@ -261,17 +255,13 @@ namespace dnlib.DotNet {
 				return managedEntryPoint;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					nativeEntryPoint = 0;
 					managedEntryPoint = value;
 					Cor20HeaderFlags &= ~ComImageFlags.NativeEntryPoint;
 					nativeAndManagedEntryPoint_initialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -282,18 +272,14 @@ namespace dnlib.DotNet {
 		protected volatile bool nativeAndManagedEntryPoint_initialized;
 
 		void InitializeNativeAndManagedEntryPoint() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (nativeAndManagedEntryPoint_initialized)
 					return;
 				nativeEntryPoint = GetNativeEntryPoint_NoLock();
 				managedEntryPoint = GetManagedEntryPoint_NoLock();
 				nativeAndManagedEntryPoint_initialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 		/// <summary>Called to initialize <see cref="nativeEntryPoint"/></summary>
 		protected virtual RVA GetNativeEntryPoint_NoLock() => 0;
@@ -356,15 +342,11 @@ namespace dnlib.DotNet {
 				return vtableFixups;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					vtableFixups = value;
 					vtableFixups_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -373,17 +355,13 @@ namespace dnlib.DotNet {
 		protected volatile bool vtableFixups_isInitialized;
 
 		void InitializeVTableFixups() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (vtableFixups_isInitialized)
 					return;
 				vtableFixups = GetVTableFixups_NoLock();
 				vtableFixups_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="vtableFixups"/></summary>
@@ -502,15 +480,11 @@ namespace dnlib.DotNet {
 				return win32Resources;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					win32Resources = value;
 					win32Resources_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -519,17 +493,13 @@ namespace dnlib.DotNet {
 		protected volatile bool win32Resources_isInitialized;
 
 		void InitializeWin32Resources() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (win32Resources_isInitialized)
 					return;
 				win32Resources = GetWin32Resources_NoLock();
 				win32Resources_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="win32Resources"/></summary>
@@ -841,7 +811,6 @@ namespace dnlib.DotNet {
 		/// be cleared</param>
 		/// <param name="flags">Flags to set or clear</param>
 		void ModifyComImageFlags(bool set, ComImageFlags flags) {
-#if THREAD_SAFE
 			int origVal, newVal;
 			do {
 				origVal = cor20HeaderFlags;
@@ -850,12 +819,6 @@ namespace dnlib.DotNet {
 				else
 					newVal = origVal & ~(int)flags;
 			} while (Interlocked.CompareExchange(ref cor20HeaderFlags, newVal, origVal) != origVal);
-#else
-			if (set)
-				cor20HeaderFlags |= (int)flags;
-			else
-				cor20HeaderFlags &= ~(int)flags;
-#endif
 		}
 
 		/// <summary>

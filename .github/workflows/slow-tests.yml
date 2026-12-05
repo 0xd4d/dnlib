@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            legs: net10.0 net10.0-nts netstandard2.0
+            legs: net10.0 netstandard2.0
           # The .NET Framework builds (net45, net35) are tested on Windows
           - os: windows-latest
             legs: net10.0 net45 net35

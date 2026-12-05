@@ -117,12 +117,10 @@ namespace dnlib.W32Resources {
 
 		UserValue<ResourceDirectory?> root;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
 		// Protects usedBudget and names. It's a different lock because the directories are
 		// read while theLock or a list's lock is held and the locks aren't recursive.
 		readonly Lock budgetLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// Size of all read directories and names. Entries can point to the same directory or
@@ -145,14 +143,10 @@ namespace dnlib.W32Resources {
 		/// <param name="size">Size in bytes of the directory or name</param>
 		/// <returns><c>true</c> if it can be read, <c>false</c> if too much has already been read</returns>
 		internal bool TryUseBudget(uint size) {
-#if THREAD_SAFE
 			budgetLock.EnterWriteLock(); try {
-#endif
 				return TryUseBudget_NoLock(size);
-#if THREAD_SAFE
 			}
 			finally { budgetLock.ExitWriteLock(); }
-#endif
 		}
 
 		bool TryUseBudget_NoLock(uint size) {
@@ -169,18 +163,14 @@ namespace dnlib.W32Resources {
 		/// <param name="offset">Offset of name</param>
 		/// <returns>The name or <c>null</c> if we could not read it</returns>
 		internal string? ReadName(ref DataReader reader, uint offset) {
-#if THREAD_SAFE
 			budgetLock.EnterWriteLock(); try {
-#endif
 				if (names.TryGetValue(offset, out var name))
 					return name;
 				name = ReadName_NoLock(ref reader, offset);
 				names[offset] = name;
 				return name;
-#if THREAD_SAFE
 			}
 			finally { budgetLock.ExitWriteLock(); }
-#endif
 		}
 
 		string? ReadName_NoLock(ref DataReader reader, uint offset) {
@@ -305,9 +295,7 @@ namespace dnlib.W32Resources {
 				var reader = rsrcReader_factory.CreateReader(rsrcReader_offset, rsrcReader_length);
 				return new ResourceDirectoryPE(0, new ResourceName("root"), this, ref reader);
 			};
-#if THREAD_SAFE
 			root.Lock = theLock;
-#endif
 		}
 
 		/// <summary>

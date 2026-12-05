@@ -19,9 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new MDToken(Table.TypeSpec, rid);
@@ -166,17 +164,13 @@ namespace dnlib.DotNet {
 				return typeSig ?? InvalidTypeSig.Instance;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					typeSig = value;
 					if (!typeSigAndExtraData_isInitialized)
 						GetTypeSigAndExtraData_NoLock(out extraData);
 					typeSigAndExtraData_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 
@@ -203,17 +197,13 @@ namespace dnlib.DotNet {
 		protected volatile bool typeSigAndExtraData_isInitialized;
 
 		void InitializeTypeSigAndExtraData() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (typeSigAndExtraData_isInitialized)
 					return;
 				typeSig = GetTypeSigAndExtraData_NoLock(out extraData);
 				typeSigAndExtraData_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="typeSig"/>. If it returns <c>null</c>, the invalid type is used.</summary>

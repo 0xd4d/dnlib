@@ -19,9 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// The owner module
@@ -212,15 +210,11 @@ namespace dnlib.DotNet {
 				return implementation ?? InvalidImplementation.Instance;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					implementation = value;
 					implementation_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary>The implementation or <c>null</c> if there's none: the property then returns the invalid implementation. A subclass can write <c>null</c>.</summary>
@@ -229,17 +223,13 @@ namespace dnlib.DotNet {
 		protected volatile bool implementation_isInitialized;
 
 		void InitializeImplementation() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (implementation_isInitialized)
 					return;
 				implementation = GetImplementation_NoLock();
 				implementation_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="implementation"/></summary>

@@ -88,7 +88,7 @@ File.WriteAllBytes(outputFile, JsonSerializer.SerializeToUtf8Bytes(result));
 Console.Error.WriteLine($"Classified {files.Count} files ({targetFramework})");
 return 0;
 
-// The symbols of #if: dnlib.csproj's own ones (eg. THREAD_SAFE) and the ones the SDK adds (eg. NETCOREAPP)
+// The symbols of #if: dnlib.csproj's own ones (eg. from MoreDefineConstants) and the ones the SDK adds (eg. NETCOREAPP)
 static string[] GetPreprocessorSymbols(string projectFile, string targetFramework) {
 	var startInfo = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
 	foreach (var arg in new[] { "msbuild", projectFile, "-nologo", $"-p:TargetFramework={targetFramework}", "-t:AddImplicitDefineConstants", "-getProperty:DefineConstants" })

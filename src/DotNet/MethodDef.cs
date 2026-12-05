@@ -26,9 +26,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-#if THREAD_SAFE
 		readonly Lock theLock = Lock.Create();
-#endif
 
 		/// <summary>
 		/// All parameters
@@ -174,15 +172,11 @@ namespace dnlib.DotNet {
 				return implMap;
 			}
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					implMap = value;
 					implMap_isInitialized = true;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		/// <summary/>
@@ -191,17 +185,13 @@ namespace dnlib.DotNet {
 		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				if (implMap_isInitialized)
 					return;
 				implMap = GetImplMap_NoLock();
 				implMap_isInitialized = true;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to initialize <see cref="implMap"/></summary>
@@ -216,14 +206,10 @@ namespace dnlib.DotNet {
 		public MethodBody? MethodBody {
 			get => GetMethodBody();
 			set {
-#if THREAD_SAFE
 				theLock.EnterWriteLock(); try {
-#endif
 					methodBody = value;
-#if THREAD_SAFE
 				}
 				finally { theLock.ExitWriteLock(); }
-#endif
 			}
 		}
 		// The body, or notLoadedMethodBody if it hasn't been read. One field so it's read once: FreeMethodBody() can free
@@ -241,17 +227,13 @@ namespace dnlib.DotNet {
 		}
 
 		MethodBody? InitializeMethodBody() {
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				var body = methodBody;
 				if (body == notLoadedMethodBody)
 					methodBody = body = GetMethodBody_NoLock();
 				return body;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>
@@ -263,14 +245,10 @@ namespace dnlib.DotNet {
 				return;
 			if (methodBody == notLoadedMethodBody)
 				return;
-#if THREAD_SAFE
 			theLock.EnterWriteLock(); try {
-#endif
 				methodBody = notLoadedMethodBody;
-#if THREAD_SAFE
 			}
 			finally { theLock.ExitWriteLock(); }
-#endif
 		}
 
 		/// <summary>Called to read the method body when <see cref="MethodBody"/> is used the first time, or after <see cref="FreeMethodBody"/></summary>
@@ -1243,7 +1221,7 @@ namespace dnlib.DotNet {
 			// than one owner, and reading a CA can read other lists, eg. an enum's fields (recursive lock).
 			// Overrides isn't initialized: this is called by a type's Methods list (holding its lock) when
 			// the method has more than one owner, and initializing it calls TypeDef.FindMethod(), which
-			// could read the same list again (recursive lock, or infinite recursion if !THREAD_SAFE).
+			// could read the same list again (recursive lock).
 			// It's initialized when it's first used, after the declaring type has been updated.
 			MemberMDInitializer.Initialize(ParamDefs);
 			MemberMDInitializer.Initialize(GenericParameters);
