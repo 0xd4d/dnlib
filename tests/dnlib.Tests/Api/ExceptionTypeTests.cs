@@ -11,8 +11,7 @@ using Xunit;
 namespace dnlib.Tests.Api {
 	/// <summary>
 	/// dnlib's public exception types have the usual constructors: no arguments, a message, a message and an inner
-	/// exception, and the serialization constructor that gets the values that <see cref="Exception.GetObjectData"/>
-	/// stored.
+	/// exception. They don't have a serialization constructor.
 	/// </summary>
 	public class ExceptionTypeTests {
 		public static TheoryData<string> ExceptionTypes {
@@ -76,26 +75,18 @@ namespace dnlib.Tests.Api {
 			Assert.Same(inner, exception.InnerException);
 		}
 
-		// The serialization constructor is called by a formatter (eg. BinaryFormatter, which .NET no longer has).
-		// It's called here with the values that GetObjectData() stores.
+		// Formatter-based serialization is obsolete (.NET no longer has BinaryFormatter), dnlib's exceptions don't
+		// support it.
 		[Theory, MemberData(nameof(ExceptionTypes))]
-		public void TheSerializationConstructorReadsWhatGetObjectDataStored(string fullName) {
+		public void ThereIsNoSerializationConstructor(string fullName) {
 			var type = GetType(fullName);
 			var serializationCtor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
 				new[] { typeof(SerializationInfo), typeof(StreamingContext) }, null);
-			var messageCtor = type.GetConstructor(new[] { typeof(string) });
-			if (serializationCtor is null || messageCtor is null)
-				return;
-			var original = (Exception)messageCtor.Invoke(new object[] { "the message" });
-#pragma warning disable SYSLIB0050, SYSLIB0051 // Obsolete serialization APIs
-			var info = new SerializationInfo(type, new FormatterConverter());
-			var context = new StreamingContext(StreamingContextStates.All);
-			original.GetObjectData(info, context);
-#pragma warning restore SYSLIB0050, SYSLIB0051
 
-			var copy = (Exception)serializationCtor.Invoke(new object[] { info, context });
-
-			Assert.Equal("the message", copy.Message);
+			Assert.Null(serializationCtor);
+#pragma warning disable SYSLIB0050 // TypeAttributes.Serializable is obsolete
+			Assert.Equal(0, (int)(type.Attributes & System.Reflection.TypeAttributes.Serializable));
+#pragma warning restore SYSLIB0050
 		}
 	}
 }

@@ -162,17 +162,6 @@ namespace dnlib.DotNet {
 		/// <returns>The imported type or <c>null</c> if <paramref name="type"/> is invalid</returns>
 		public ITypeDefOrRef? ImportOrNull(Type? type) => module.UpdateRowId(ImportAsTypeSigOrNull(type).ToTypeDefOrRef());
 
-#pragma warning disable RS0030 // Obsolete alias of the throwing Import(Type)
-		/// <summary>
-		/// Imports a <see cref="Type"/> as a <see cref="ITypeDefOrRef"/>. See also <see cref="Import(Type)"/>
-		/// </summary>
-		/// <param name="type">The type</param>
-		/// <returns></returns>
-		[Obsolete("Use '" + nameof(Import) + "(Type)' instead.")]
-		[return: NotNullIfNotNull(nameof(type))]
-		public ITypeDefOrRef? ImportDeclaringType(Type? type) => Import(type);
-#pragma warning restore RS0030
-
 		/// <summary>
 		/// Imports a <see cref="Type"/> used as an instruction operand (eg. <c>newarr</c>, <c>castclass</c>, catch type),
 		/// see <see cref="ImportAsOperandOrNull(MethodBase)"/>.
@@ -1640,7 +1629,6 @@ namespace dnlib.DotNet {
 	/// Thrown by the <see cref="Importer"/>'s <c>Import()</c> methods if something couldn't be imported.
 	/// The <c>ImportOrNull()</c> methods return <c>null</c> instead of throwing.
 	/// </summary>
-	[Serializable]
 	public class ImportException : Exception {
 		/// <summary>
 		/// Default constructor
@@ -1663,15 +1651,6 @@ namespace dnlib.DotNet {
 		/// <param name="innerException">Inner exception or <c>null</c> if none</param>
 		public ImportException(string message, Exception? innerException)
 			: base(message, innerException) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		protected ImportException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context)
-			: base(info, context) {
 		}
 	}
 }

@@ -1,7 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.IO;
-using System.Runtime.Serialization;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Resources {
@@ -29,7 +28,6 @@ namespace dnlib.DotNet.Resources {
 		/// Writes the data
 		/// </summary>
 		/// <param name="writer">Writer</param>
-		/// <param name="formatter">Formatter if needed by implementer</param>
-		void WriteData(ResourceBinaryWriter writer, IFormatter formatter);
+		void WriteData(ResourceBinaryWriter writer);
 	}
 }

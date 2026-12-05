@@ -35,7 +35,7 @@ namespace dnlib.DotNet.Resources {
 		public UserResourceData(UserResourceType type) => this.type = type;
 
 		/// <inheritdoc/>
-		public abstract void WriteData(ResourceBinaryWriter writer, IFormatter formatter);
+		public abstract void WriteData(ResourceBinaryWriter writer);
 	}
 
 	/// <summary>
@@ -68,7 +68,7 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		/// <inheritdoc/>
-		public override void WriteData(ResourceBinaryWriter writer, IFormatter formatter) {
+		public override void WriteData(ResourceBinaryWriter writer) {
 			if (writer.ReaderType == ResourceReaderType.ResourceReader && format != SerializationFormat.BinaryFormatter)
 				throw new NotSupportedException($"Unsupported serialization format: {format} for {writer.ReaderType}");
 

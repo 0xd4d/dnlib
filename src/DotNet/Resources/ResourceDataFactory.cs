@@ -212,9 +212,9 @@ namespace dnlib.DotNet.Resources {
 		[UnconditionalSuppressMessage("AOT", "IL3050", Justification = BinaryFormatterJustification)]
 		bool GetSerializedTypeAndAssemblyName(byte[] value, [NotNullWhen(true)] out string? assemblyName, [NotNullWhen(true)] out string? typeName) {
 			try {
+#pragma warning disable SYSLIB0011 // Type or member is obsolete
 				var formatter = new BinaryFormatter();
 				formatter.Binder = new MyBinder();
-#pragma warning disable SYSLIB0011 // Type or member is obsolete
 				formatter.Deserialize(new MemoryStream(value));
 #pragma warning restore SYSLIB0011 // Type or member is obsolete
 			}

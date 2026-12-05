@@ -8,7 +8,6 @@ using System.IO.MemoryMappedFiles;
 #endif
 using System.Runtime.InteropServices;
 #if NET35
-using System.Runtime.Serialization;
 #endif
 using System.Threading;
 #if NET35
@@ -82,10 +81,8 @@ namespace dnlib.IO {
 			Unix,
 		}
 
-		[Serializable]
 		sealed class MemoryMappedIONotSupportedException : IOException {
 			public MemoryMappedIONotSupportedException(string s) : base(s) { }
-			public MemoryMappedIONotSupportedException(SerializationInfo info, StreamingContext context) : base(info, context) { }
 		}
 
 		static class Windows {

@@ -2,7 +2,6 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.Serialization;
 
 namespace dnlib.DotNet {
 #pragma warning disable RS0030 // Docs only
@@ -18,7 +17,6 @@ namespace dnlib.DotNet {
 	/// <see cref="Extensions.IsInvalid(ICodedToken?)"/>.
 	/// </summary>
 #pragma warning restore RS0030
-	[Serializable]
 	public class InvalidMetadataException : InvalidOperationException {
 		/// <summary>
 		/// Default constructor
@@ -42,15 +40,6 @@ namespace dnlib.DotNet {
 		public InvalidMetadataException(string message, Exception? innerException)
 			: base(message, innerException) {
 		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		protected InvalidMetadataException(SerializationInfo info, StreamingContext context)
-			: base(info, context) {
-		}
 	}
 
 #pragma warning disable RS0030 // Docs only
@@ -64,7 +53,6 @@ namespace dnlib.DotNet {
 	/// The properties without the <c>OrThrow</c> suffix return <c>null</c> instead of throwing.
 	/// </summary>
 #pragma warning restore RS0030
-	[Serializable]
 	public class NullValueException : InvalidOperationException {
 		/// <summary>
 		/// Default constructor
@@ -87,15 +75,6 @@ namespace dnlib.DotNet {
 		/// <param name="innerException">Inner exception or <c>null</c> if none</param>
 		public NullValueException(string message, Exception? innerException)
 			: base(message, innerException) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		protected NullValueException(SerializationInfo info, StreamingContext context)
-			: base(info, context) {
 		}
 	}
 

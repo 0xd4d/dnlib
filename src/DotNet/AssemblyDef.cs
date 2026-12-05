@@ -891,7 +891,9 @@ namespace dnlib.DotNet {
 		/// <exception cref="ArgumentNullException">If <paramref name="asmName"/> is <c>null</c></exception>
 		public AssemblyDefUser(AssemblyName asmName)
 			: this(new AssemblyNameInfo(asmName)) {
+#pragma warning disable SYSLIB0037 // Obsolete, but CoreCLR still returns the assembly's hash algorithm
 			hashAlgorithm = (AssemblyHashAlgorithm)asmName.HashAlgorithm;
+#pragma warning restore SYSLIB0037
 			attributes = (int)AssemblyNameInfo.GetAttributes(asmName);
 		}
 

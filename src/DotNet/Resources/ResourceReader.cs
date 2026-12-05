@@ -12,7 +12,6 @@ namespace dnlib.DotNet.Resources {
 	/// <summary>
 	/// Thrown by <see cref="ResourceReader"/>
 	/// </summary>
-	[Serializable]
 	public sealed class ResourceReaderException : Exception {
 		/// <summary>
 		/// Constructor
@@ -26,15 +25,6 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="msg">Message</param>
 		public ResourceReaderException(string msg)
 			: base(msg) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="info"></param>
-		/// <param name="context"></param>
-		public ResourceReaderException(SerializationInfo info, StreamingContext context)
-			: base(info, context) {
 		}
 	}
 

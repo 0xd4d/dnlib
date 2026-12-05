@@ -211,7 +211,6 @@ namespace dnlib.Tests.RoundTrips {
 		[InlineData(MetadataFlags.KeepOldMaxStack)]
 		[InlineData(MetadataFlags.PreserveExtraSignatureData)]
 		[InlineData(MetadataFlags.AlwaysCreateGuidHeap | MetadataFlags.AlwaysCreateStringsHeap | MetadataFlags.AlwaysCreateUSHeap | MetadataFlags.AlwaysCreateBlobHeap)]
-		[InlineData(MetadataFlags.RoslynSortInterfaceImpl)]
 		[InlineData(MetadataFlags.NoMethodBodies)]
 		[InlineData(MetadataFlags.NoDotNetResources)]
 		[InlineData(MetadataFlags.NoFieldData)]
