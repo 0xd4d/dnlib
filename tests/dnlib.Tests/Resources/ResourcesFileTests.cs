@@ -377,6 +377,17 @@ namespace dnlib.Tests.Resources {
 			Assert.Contains("Invalid serialization format", exception.Message);
 		}
 
+		static byte[] WriteStrings(params (string name, string value)[] resources) {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var (name, value) in resources)
+				set.Add(new ResourceElement(name, factory.Create(value)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			return stream.ToArray();
+		}
+
 		// The padding and the offset of the data are relative to the start of the resources, not to the start of the
 		// stream: the caller could have written something to the stream first
 		[Fact]
@@ -398,6 +409,35 @@ namespace dnlib.Tests.Resources {
 				Assert.Equal(expected.ToArray(), file);
 				Assert.Equal(values.Count, ReadWithSystemReader(file).Count);
 			}
+		}
+
+		static uint Hash(string key) {
+			uint value = 0x1505;
+			foreach (var c in key)
+				value = ((value << 5) + value) ^ c;
+			return value;
+		}
+
+		// A name can be used twice (the writers don't do it). The CLR's ResourceManager finds the first one in the table
+		// (sorted by the hashes of the names), so dnlib keeps that one.
+		[Fact]
+		public void NameThatIsUsedTwiceIsTheFirstOneInTheTable() {
+			var file = WriteStrings(("aa", "first"), ("ab", "second"));
+			// Rename "ab" to "aa" and give it the hash of "aa"
+			Array.Copy(System.Text.Encoding.Unicode.GetBytes("aa"), 0, file, FindDataOffsetField(file, "ab") - 4, 4);
+			var hashAb = LittleEndian.GetBytes(Hash("ab"));
+			int hashOffset = Enumerable.Range(0, file.Length - 4).Single(i => file.Skip(i).Take(4).SequenceEqual(hashAb));
+			Array.Copy(LittleEndian.GetBytes(Hash("aa")), 0, file, hashOffset, 4);
+
+			string expected;
+			using (var reader = new SystemResourceReader(new MemoryStream(file))) {
+				reader.GetResourceData("aa", out _, out var data);
+				expected = System.Text.Encoding.UTF8.GetString(data).Contains("first") ? "first" : "second";
+			}
+			var resources = ReadWithDnlib(file);
+
+			var resource = Assert.IsType<BuiltInResourceData>(Assert.Single(resources).Value);
+			Assert.Equal(expected, resource.Data);
 		}
 	}
 }
