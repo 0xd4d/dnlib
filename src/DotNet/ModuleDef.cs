@@ -898,7 +898,11 @@ namespace dnlib.DotNet {
 			set => ModifyComImageFlags(value, ComImageFlags.Bit32Preferred);
 		}
 
-		/// <inheritdoc/>
+		/// <summary>
+		/// Disposes the module. A module loaded from a file is memory mapped and this unmaps it: don't use the module or
+		/// anything that came from it after that, eg. a type or resource that was moved to another module, or a
+		/// <see cref="dnlib.IO.DataReader"/>. Reading unmapped memory crashes the process, and some reads silently return no data.
+		/// </summary>
 		public void Dispose() {
 			Dispose(true);
 			GC.SuppressFinalize(this);
