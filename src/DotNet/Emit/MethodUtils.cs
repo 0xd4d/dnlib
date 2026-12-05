@@ -152,8 +152,8 @@ namespace dnlib.DotNet.Emit {
 					break;
 
 				case Code.Ldc_I4_S:
+					instr.Operand = instr.GetLdcI4Value();
 					instr.OpCode = OpCodes.Ldc_I4;
-					instr.Operand = (int)(sbyte)instr.Operand!;
 					break;
 
 				case Code.Ldloc_0:
@@ -281,6 +281,8 @@ namespace dnlib.DotNet.Emit {
 						i4 = (int)instr.Operand;
 					else if (instr.Operand is sbyte)
 						i4 = (sbyte)instr.Operand;
+					else if (instr.Operand is byte && instr.OpCode.Code == Code.Ldc_I4_S)
+						i4 = instr.GetLdcI4Value();
 					else
 						break;
 					switch (i4) {

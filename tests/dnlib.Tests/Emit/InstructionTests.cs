@@ -200,6 +200,30 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(value, instruction.GetLdcI4Value());
 		}
 
+		// The writer writes a Byte operand of ldc.i4.s as it is: its value is that byte as an SByte
+		[Theory]
+		[InlineData((byte)5, 5)]
+		[InlineData((byte)0xFE, -2)]
+		public void LdcI4SWithAByteOperandIsTheSameByte(byte operand, int expectedValue) {
+			var instruction = new Instruction(OpCodes.Ldc_I4_S, operand);
+
+			Assert.Equal(expectedValue, instruction.GetLdcI4Value());
+
+			var body = new CilBody();
+			body.Instructions.Add(instruction);
+			body.SimplifyMacros(new List<Parameter>());
+			Assert.Equal(Code.Ldc_I4, instruction.OpCode.Code);
+			Assert.Equal(expectedValue, instruction.Operand);
+
+			// OptimizeMacros() uses the shortest form for it
+			var optimized = new Instruction(OpCodes.Ldc_I4_S, operand);
+			body.Instructions.Clear();
+			body.Instructions.Add(optimized);
+			body.OptimizeMacros();
+			Assert.Equal(expectedValue, optimized.GetLdcI4Value());
+			Assert.Equal(expectedValue == 5 ? Code.Ldc_I4_5 : Code.Ldc_I4_S, optimized.OpCode.Code);
+		}
+
 		// The number of values an instruction removes from the stack and puts on it
 		static (int pushes, int pops) GetStackUsage(Instruction instruction, bool methodHasReturnValue = false) {
 			instruction.CalculateStackUsage(methodHasReturnValue, out int pushes, out int pops);

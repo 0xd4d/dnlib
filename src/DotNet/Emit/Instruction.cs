@@ -590,7 +590,8 @@ namespace dnlib.DotNet.Emit {
 				Code.Ldc_I4_6 => 6,
 				Code.Ldc_I4_7 => 7,
 				Code.Ldc_I4_8 => 8,
-				Code.Ldc_I4_S => (sbyte)Operand!,
+				// The writer also writes a Byte operand: it's the same byte
+				Code.Ldc_I4_S => Operand is byte b ? unchecked((sbyte)b) : (sbyte)Operand!,
 				Code.Ldc_I4 => (int)Operand!,
 				_ => throw new InvalidOperationException($"Not a ldc.i4 instruction: {this}"),
 			};
