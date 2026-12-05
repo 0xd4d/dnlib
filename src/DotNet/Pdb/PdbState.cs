@@ -27,7 +27,7 @@ namespace dnlib.DotNet.Pdb {
 		readonly Dictionary<PdbDocument, DocumentInfo> docs = new Dictionary<PdbDocument, DocumentInfo>(ReferenceComparer.Instance);
 		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = new Dictionary<DocumentKey, PdbDocument>();
 		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = new Dictionary<DocumentKey, PdbDocument>();
-		internal readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new Dictionary<MDToken, PdbDocument>();
+		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new Dictionary<MDToken, PdbDocument>();
 		MethodDef? userEntryPoint;
 		readonly Compiler compiler;
 		readonly PdbFileKind originalPdbFileKind;
@@ -209,6 +209,19 @@ namespace dnlib.DotNet.Pdb {
 				return existing;
 			Insert_NoLock(doc, key);
 			return doc;
+		}
+
+		/// <summary>
+		/// Gets the document that was read from the PDB file's <c>Document</c> row
+		/// </summary>
+		/// <param name="token">Token of the <c>Document</c> row</param>
+		/// <param name="document">Updated with the document</param>
+		/// <returns><c>false</c> if there's no such document, eg. if it was removed</returns>
+		internal bool TryGetDocument(MDToken token, [NotNullWhen(true)] out PdbDocument? document) {
+			theLock.EnterWriteLock(); try {
+				return tokenToDocument.TryGetValue(token, out document);
+			}
+			finally { theLock.ExitWriteLock(); }
 		}
 
 		PdbDocument Add_NoLock(SymbolDocument symDoc) {
