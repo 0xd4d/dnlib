@@ -264,6 +264,13 @@ namespace dnlib.DotNet.Writer {
 			return GetOffset(instr);
 		}
 
+		uint GetFilterOffset(ExceptionHandler eh) {
+			// A null FilterStart would be the end of the method (like a null TryEnd), but a filter can't start there
+			if (eh.FilterStart is null)
+				Error("Exception handler: FilterStart is null");
+			return GetOffset2(eh.FilterStart);
+		}
+
 		byte[] WriteFatExceptionClauses() {
 			const int maxExceptionHandlers = (0x00FFFFFF - 4) / 24;
 			var exceptionHandlers = this.exceptionHandlers;
@@ -299,7 +306,7 @@ namespace dnlib.DotNet.Writer {
 				if (eh.IsCatch)
 					writer.WriteUInt32(helper.GetToken(eh.CatchType).Raw);
 				else if (eh.IsFilter)
-					writer.WriteUInt32(GetOffset2(eh.FilterStart));
+					writer.WriteUInt32(GetFilterOffset(eh));
 				else
 					writer.WriteInt32(0);
 			}
@@ -344,7 +351,7 @@ namespace dnlib.DotNet.Writer {
 				if (eh.IsCatch)
 					writer.WriteUInt32(helper.GetToken(eh.CatchType).Raw);
 				else if (eh.IsFilter)
-					writer.WriteUInt32(GetOffset2(eh.FilterStart));
+					writer.WriteUInt32(GetFilterOffset(eh));
 				else
 					writer.WriteInt32(0);
 			}
