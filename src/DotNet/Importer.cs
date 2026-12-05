@@ -193,6 +193,10 @@ namespace dnlib.DotNet {
 		/// <c>typeof(My&lt;T&gt;)</c>). This method returns the generic instance type which is the most common one. Use
 		/// <see cref="ImportOrNull(MethodBase)"/> if it's the generic type definition.
 		/// </para>
+		/// <para>
+		/// It's the same for a generic method definition (eg. <c>M&lt;T&gt;()</c> calling itself): it's imported as a
+		/// <see cref="MethodSpec"/> that instantiates the method with its own generic parameters, eg. <c>M&lt;!!0&gt;()</c>.
+		/// </para>
 		/// </summary>
 		/// <param name="methodBase">The method</param>
 		/// <returns>The imported method or <c>null</c> if <paramref name="methodBase"/> is invalid
@@ -591,7 +595,7 @@ namespace dnlib.DotNet {
 				if (methodBase.DeclaringType is not null && methodBase.DeclaringType.GetElementType2() == ElementType.GenericInst)
 					method = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, CreateMethodSig(origMethod), ImportOrNull(methodBase.DeclaringType)));
 				else
-					method = ImportOrNull(origMethod) as IMethodDefOrRef;
+					method = ImportMethodDefOrRef(origMethod);
 
 				method = TryResolveMethod(method);
 				if (method is null)
@@ -599,37 +603,50 @@ namespace dnlib.DotNet {
 				var gim = CreateGenericInstMethodSig(methodBase);
 				return module.UpdateRowId(new MethodSpecUser(method, gim));
 			}
-			else {
-				IMemberRefParent? parent;
-				if (methodBase.DeclaringType is null) {
-					// It's the global type. We can reference it with a ModuleRef token.
-					parent = GetModuleParent(methodBase.Module);
-				}
-				else
-					parent = ImportOrNull(methodBase.DeclaringType);
-				if (parent is null)
+			else if (treatGenericTypeDefsAsGenericInsts && methodBase.IsGenericMethodDefinition) {
+				// An operand can't be an uninstantiated generic method: it's the method instantiated with its own generic
+				// parameters, see ImportAsOperandOrNull(MethodBase)
+				var method = ImportMethodDefOrRef(methodBase);
+				if (method is null)
 					return null;
-
-				MethodBase? origMethod;
-				// Methods created by the runtime (eg. multi-dimensional array methods) have token 0x06000000.
-				// Check it first since ResolveMethod() would throw, and exceptions are slow.
-				if (methodBase.TryGetMetadataToken(out int token) && HasNilRid(token))
-					origMethod = methodBase;
-				else {
-					try {
-						// Get the original method def in case the declaring type is a generic
-						// type instance and the method uses at least one generic type parameter.
-						origMethod = methodBase.ResolveMethodDefinition();
-					}
-					catch (ArgumentException) {
-						origMethod = methodBase;
-					}
-				}
-
-				var methodSig = CreateMethodSig(origMethod);
-				IMethodDefOrRef? methodRef = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, methodSig, parent));
-				return TryResolveMethod(methodRef);
+				var gim = CreateGenericInstMethodSig(methodBase);
+				return module.UpdateRowId(new MethodSpecUser(method, gim));
 			}
+			else
+				return ImportMethodDefOrRef(methodBase);
+		}
+
+		// Imports a method that isn't a generic method instance as a MemberRef, or as a MethodDef if it's in this module
+		IMethodDefOrRef? ImportMethodDefOrRef(MethodBase methodBase) {
+			IMemberRefParent? parent;
+			if (methodBase.DeclaringType is null) {
+				// It's the global type. We can reference it with a ModuleRef token.
+				parent = GetModuleParent(methodBase.Module);
+			}
+			else
+				parent = ImportOrNull(methodBase.DeclaringType);
+			if (parent is null)
+				return null;
+
+			MethodBase? origMethod;
+			// Methods created by the runtime (eg. multi-dimensional array methods) have token 0x06000000.
+			// Check it first since ResolveMethod() would throw, and exceptions are slow.
+			if (methodBase.TryGetMetadataToken(out int token) && HasNilRid(token))
+				origMethod = methodBase;
+			else {
+				try {
+					// Get the original method def in case the declaring type is a generic
+					// type instance and the method uses at least one generic type parameter.
+					origMethod = methodBase.ResolveMethodDefinition();
+				}
+				catch (ArgumentException) {
+					origMethod = methodBase;
+				}
+			}
+
+			var methodSig = CreateMethodSig(origMethod);
+			IMethodDefOrRef? methodRef = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, methodSig, parent));
+			return TryResolveMethod(methodRef);
 		}
 
 		static bool HasNilRid(int token) => (token & 0x00FFFFFF) == 0;
