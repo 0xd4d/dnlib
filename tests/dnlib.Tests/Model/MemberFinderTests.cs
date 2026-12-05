@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using Xunit;
 
 namespace dnlib.Tests.Model {
@@ -148,6 +149,21 @@ namespace dnlib.Tests.Model {
 				Assert.Contains("InModifier", names);
 				Assert.Contains("InModifierOfGenericParameter", names);
 			}
+		}
+
+		// The writer reports a null exception handler and skips it: the other handlers are still searched
+		[Fact]
+		public void NullExceptionHandlerIsSkipped() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var testModule = created.Module;
+			var catchType = new TypeRefUser(testModule, "Library", "CaughtException", new AssemblyRefUser("Library", new System.Version(1, 0, 0, 0)));
+			var method = created.AddMethod("M", OpCodes.Ret.ToInstruction());
+			method.Body!.ExceptionHandlers.Add(null!);
+			method.Body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Catch) { CatchType = catchType });
+
+			var found = new MemberFinder().FindAll(testModule);
+
+			Assert.Contains(catchType, found.TypeRefs.Keys);
 		}
 
 		// The methods in the table of exported methods (vtable fixups) are found

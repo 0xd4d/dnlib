@@ -504,8 +504,11 @@ namespace dnlib.DotNet {
 		void Add(IEnumerable<ExceptionHandler>? ehs) {
 			if (ehs is null)
 				return;
-			foreach (var eh in ehs)
-				Push(eh.CatchType);
+			foreach (var eh in ehs) {
+				// The writer reports a null handler and skips it
+				if (eh is not null)
+					Push(eh.CatchType);
+			}
 		}
 
 		void Add(IEnumerable<Local>? locals) {
