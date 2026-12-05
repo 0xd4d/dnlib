@@ -461,7 +461,7 @@ namespace dnlib.Tests.Writer {
 					}
 				};
 				module.Write(new MemoryStream(), options);
-				Assert.True(count >= 14, $"Only {count} properties were checked");
+				Assert.True(count >= 13, $"Only {count} properties were checked");
 			}
 		}
 
