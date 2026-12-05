@@ -1133,8 +1133,6 @@ namespace dnlib.DotNet
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
         protected dnlib.DotNet.TypeDef? declaringType2;
-        protected uint? fieldOffset;
-        protected volatile bool fieldOffset_isInitialized;
         protected dnlib.DotNet.ImplMap? implMap;
         protected volatile bool implMap_isInitialized;
         protected byte[]? initialValue;

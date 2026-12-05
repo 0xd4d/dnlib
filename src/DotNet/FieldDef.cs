@@ -123,34 +123,48 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public uint? FieldOffset {
 			get {
-				if (!fieldOffset_isInitialized)
-					InitializeFieldOffset();
-				return fieldOffset;
+				int state = fieldOffsetState;
+				if (state == FieldOffsetState_NotInitialized)
+					state = InitializeFieldOffset();
+				// The state is read first (it's volatile). If another thread writes a new offset now, this
+				// returns the old or the new offset, never a mix of both.
+				return state == FieldOffsetState_HasValue ? fieldOffsetValue : null;
 			}
 			set {
 				theLock.EnterWriteLock(); try {
-					fieldOffset = value;
-					fieldOffset_isInitialized = true;
+					SetFieldOffset_NoLock(value);
 				}
 				finally { theLock.ExitWriteLock(); }
 			}
 		}
-		/// <summary/>
-		protected uint? fieldOffset;
-		/// <summary/>
-		protected volatile bool fieldOffset_isInitialized;
+		// The offset isn't stored in a uint? field: it's read without the lock and a uint? isn't read or written
+		// atomically, so the getter could see the HasValue of one write and the value of another one. The value
+		// is written before the state says there's a value.
+		uint fieldOffsetValue;
+		volatile int fieldOffsetState;
+		const int FieldOffsetState_NotInitialized = 0;
+		const int FieldOffsetState_Null = 1;
+		const int FieldOffsetState_HasValue = 2;
 
-		void InitializeFieldOffset() {
+		int InitializeFieldOffset() {
 			theLock.EnterWriteLock(); try {
-				if (fieldOffset_isInitialized)
-					return;
-				fieldOffset = GetFieldOffset_NoLock();
-				fieldOffset_isInitialized = true;
+				if (fieldOffsetState == FieldOffsetState_NotInitialized)
+					SetFieldOffset_NoLock(GetFieldOffset_NoLock());
+				return fieldOffsetState;
 			}
 			finally { theLock.ExitWriteLock(); }
 		}
 
-		/// <summary>Called to initialize <see cref="fieldOffset"/></summary>
+		void SetFieldOffset_NoLock(uint? value) {
+			if (value is uint offset) {
+				fieldOffsetValue = offset;
+				fieldOffsetState = FieldOffsetState_HasValue;
+			}
+			else
+				fieldOffsetState = FieldOffsetState_Null;
+		}
+
+		/// <summary>Called to initialize <see cref="FieldOffset"/></summary>
 		protected virtual uint? GetFieldOffset_NoLock() => null;
 
 		/// <inheritdoc/>
