@@ -221,16 +221,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<MethodDef> OtherMethods {
 			get {
-				if (!propertyMethods_isInitialized)
-					InitializePropertyMethods();
-				return otherMethods!;
+				// ResetMethods() could write null to it after the flag was read
+				if (propertyMethods_isInitialized && otherMethods is IList<MethodDef> list)
+					return list;
+				return InitializePropertyMethods();
 			}
 		}
 
-		void InitializePropertyMethods() {
+		IList<MethodDef> InitializePropertyMethods() {
 			theLock.EnterWriteLock(); try {
 				if (propertyMethods_isInitialized)
-					return;
+					return otherMethods!;
 				if (otherMethods is null)
 					InitializePropertyMethods_NoLock();
 				// A derived class could forget one of them
@@ -241,6 +242,7 @@ namespace dnlib.DotNet {
 				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
 				propertyMethods_isInitialized = true;
+				return otherMethods;
 			}
 			finally { theLock.ExitWriteLock(); }
 		}
@@ -268,8 +270,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>Reset <see cref="GetMethods"/>, <see cref="SetMethods"/>, <see cref="OtherMethods"/></summary>
 		protected void ResetMethods() {
-			propertyMethods_isInitialized = false;
-			otherMethods = null;
+			// Both are written under the lock: a thread that initializes the methods at the same time must
+			// not see only one of the writes, or the methods would never be read again
+			theLock.EnterWriteLock(); try {
+				propertyMethods_isInitialized = false;
+				otherMethods = null;
+			}
+			finally { theLock.ExitWriteLock(); }
 		}
 
 		/// <summary>
