@@ -610,6 +610,17 @@ namespace dnlib.DotNet.Emit {
 			var body = method.Body!;
 			body.InitLocals = initLocals;
 			body.MaxStack = (ushort)Math.Min(maxStack, ushort.MaxValue);
+
+			// The operands are the parameters of the method this reader created: use the same parameters of the method
+			if (method != this.method) {
+				var parameters = method.Parameters;
+				var instructions = body.Instructions;
+				int count = instructions.Count;
+				for (int i = 0; i < count; i++) {
+					if (instructions[i].Operand is Parameter p && p.Method == this.method && (uint)p.Index < (uint)parameters.Count)
+						instructions[i].Operand = parameters[p.Index];
+				}
+			}
 		}
 
 		ITypeDefOrRef? ISignatureReaderHelper.ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) {
