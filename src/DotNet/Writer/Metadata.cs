@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -158,10 +159,12 @@ namespace dnlib.DotNet.Writer {
 		AlwaysCreateBlobHeap = 0x80000,
 
 		/// <summary>
-		/// DEPRECATED:
-		/// Sort the InterfaceImpl table the same way Roslyn sorts it. Roslyn doesn't sort it
-		/// according to the ECMA spec, see https://github.com/dotnet/roslyn/issues/3905
+		/// Obsolete, it does nothing. The InterfaceImpl table is always sorted the same way Roslyn sorts it (only by
+		/// the Class column, the interfaces of a type are in declaration order), see
+		/// https://github.com/dotnet/runtime/blob/main/docs/design/specs/Ecma-335-Augments.md#metadata-logical-format
 		/// </summary>
+		[Obsolete("It does nothing, the InterfaceImpl table is always sorted the same way Roslyn sorts it")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		RoslynSortInterfaceImpl = 0x100000,
 
 		/// <summary>
@@ -884,19 +887,6 @@ namespace dnlib.DotNet.Writer {
 					options.Flags |= MetadataFlags.AlwaysCreateBlobHeap;
 				else
 					options.Flags &= ~MetadataFlags.AlwaysCreateBlobHeap;
-			}
-		}
-
-		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.RoslynSortInterfaceImpl"/> bit
-		/// </summary>
-		public bool RoslynSortInterfaceImpl {
-			get => (options.Flags & MetadataFlags.RoslynSortInterfaceImpl) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.RoslynSortInterfaceImpl;
-				else
-					options.Flags &= ~MetadataFlags.RoslynSortInterfaceImpl;
 			}
 		}
 

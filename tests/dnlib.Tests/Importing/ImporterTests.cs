@@ -510,9 +510,6 @@ namespace dnlib.Tests.Importing {
 
 			Assert.Equal("System.Uri", importer.ImportOrNull(typeof(Uri))!.FullName);
 			Assert.Null(importer.ImportOrNull((Type?)null));
-#pragma warning disable CS0618 // Obsolete
-			Assert.Equal("System.Uri", importer.ImportDeclaringType(typeof(Uri)).FullName);
-#pragma warning restore CS0618
 			var withModifier = importer.ImportOrNull(typeof(int), new[] { typeof(System.Runtime.CompilerServices.IsVolatile) }, null)!;
 			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", withModifier.FullName);
 			Assert.Null(importer.ImportAsTypeSigOrNull((Type?)null));

@@ -2042,9 +2042,6 @@ namespace dnlib.DotNet
         public dnlib.DotNet.TypeSig? ImportAsTypeSig(System.Type? type, System.Collections.Generic.IList<System.Type>? requiredModifiers, System.Collections.Generic.IList<System.Type>? optionalModifiers) { }
         public dnlib.DotNet.TypeSig? ImportAsTypeSigOrNull(System.Type? type) { }
         public dnlib.DotNet.TypeSig? ImportAsTypeSigOrNull(System.Type? type, System.Collections.Generic.IList<System.Type>? requiredModifiers, System.Collections.Generic.IList<System.Type>? optionalModifiers) { }
-        [System.Obsolete("Use \'Import(Type)\' instead.")]
-        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull("type")]
-        public dnlib.DotNet.ITypeDefOrRef? ImportDeclaringType(System.Type? type) { }
         public dnlib.DotNet.IField? ImportOrNull(System.Reflection.FieldInfo? fieldInfo) { }
         public dnlib.DotNet.IMethod? ImportOrNull(System.Reflection.MethodBase? methodBase) { }
         public dnlib.DotNet.ITypeDefOrRef? ImportOrNull(System.Type? type) { }
@@ -7870,7 +7867,6 @@ namespace dnlib.DotNet.Writer
         public bool PreserveTypeSpecRids { get; }
         public bool PreserveUSOffsets { get; set; }
         public dnlib.PE.RVA RVA { get; }
-        public bool RoslynSortInterfaceImpl { get; set; }
         public dnlib.DotNet.Writer.StringsHeap StringsHeap { get; }
         public dnlib.DotNet.Writer.TablesHeap TablesHeap { get; }
         public dnlib.DotNet.Writer.USHeap USHeap { get; }
@@ -8025,6 +8021,8 @@ namespace dnlib.DotNet.Writer
         AlwaysCreateStringsHeap = 131072u,
         AlwaysCreateUSHeap = 262144u,
         AlwaysCreateBlobHeap = 524288u,
+        [System.Obsolete("It does nothing, the InterfaceImpl table is always sorted the same way Roslyn sor" +
+            "ts it")]
         RoslynSortInterfaceImpl = 1048576u,
         NoMethodBodies = 2097152u,
         NoDotNetResources = 4194304u,
