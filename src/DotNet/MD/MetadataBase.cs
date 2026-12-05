@@ -746,11 +746,14 @@ namespace dnlib.DotNet.MD {
 		}
 
 		public override RidList GetNonNestedClassRidList() {
-			// Check typeDefRidToNestedClasses and not nonNestedTypes since
-			// InitializeNestedClassesDictionary() writes to typeDefRidToNestedClasses last.
-			if (typeDefRidToNestedClasses is null)
+			// Read the field that's returned: if another field were checked first, the CPU could read this one
+			// before that one (eg. on ARM64) and get null
+			var list = nonNestedTypes;
+			if (list is null) {
 				InitializeNestedClassesDictionary();
-			return nonNestedTypes!.Value;
+				list = nonNestedTypes!;
+			}
+			return list.Value;
 		}
 
 		public override RidList GetLocalScopeRidList(uint methodRid) => FindAllRows(tablesStream.LocalScopeTable, 0, methodRid);
