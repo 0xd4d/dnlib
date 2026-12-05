@@ -278,7 +278,23 @@ namespace dnlib.DotNet {
 			if (verifyReadAllBytes && reader.Position == reader.Length)
 				throw new CABlobParserException("The enum type is unknown and there's no named argument count");
 			int numNamedArgs = reader.Position == reader.Length ? 0 : reader.ReadUInt16();
-			var namedArgs = ReadNamedArguments(numNamedArgs);
+			List<CANamedArgument> namedArgs;
+			if (numNamedArgs < 0x8000)
+				namedArgs = ReadNamedArguments(numNamedArgs);
+			else {
+				// The CLR reads the number as a UInt16, but reflection reads it as an Int16, and a negative number is no
+				// named arguments. Use reflection's way if the CLR's way can't be read.
+				uint namedArgsPosition = reader.Position;
+				bool oldVerifyReadAllBytes = verifyReadAllBytes;
+				try {
+					namedArgs = ReadNamedArguments(numNamedArgs);
+				}
+				catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+					reader.Position = namedArgsPosition;
+					verifyReadAllBytes = oldVerifyReadAllBytes;
+					namedArgs = new List<CANamedArgument>();
+				}
+			}
 
 			// verifyReadAllBytes will be set when we guess the underlying type of an enum.
 			// To make sure we guessed right, verify that we read all bytes.
@@ -288,13 +304,14 @@ namespace dnlib.DotNet {
 			return new CustomAttribute(ctor, ctorArgs, namedArgs, caBlobOffset);
 		}
 
-		List<CANamedArgument>? ReadNamedArguments(int numNamedArgs) {
+		List<CANamedArgument> ReadNamedArguments(int numNamedArgs) {
+			// The CLR and reflection don't read a blob with fewer named arguments than its count says
 			if ((uint)numNamedArgs >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
-				return null;
+				throw new CABlobParserException("Invalid number of named arguments");
 			var namedArgs = new List<CANamedArgument>(numNamedArgs);
 			for (int i = 0; i < numNamedArgs; i++) {
 				if (reader.Position == reader.Length)
-					break;
+					throw new CABlobParserException("Missing named arguments");
 				namedArgs.Add(ReadNamedArgument());
 			}
 			return namedArgs;

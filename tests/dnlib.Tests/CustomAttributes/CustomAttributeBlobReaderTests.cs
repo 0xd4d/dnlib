@@ -171,5 +171,34 @@ namespace dnlib.Tests.CustomAttributes {
 			}
 			Assert.Equal(1, Read(Blob(1, 0, 0, 0, 0, 0), Ctor(new ValueTypeSig(new TypeSpecUser(Types.Int32)))).ConstructorArguments[0].Value);
 		}
+
+		// The CLR and reflection don't read a blob with fewer named arguments than its count says: it's kept as it is
+		[Fact]
+		public void FewerNamedArgumentsThanTheCountSaysCanNotBeRead() {
+			// Two named arguments, but only one: a field (0x53) of type int (0x08) named 'F' with value 7
+			var blob = Blob(new byte[] { 2, 0, 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+
+			var ca = Read(blob, Ctor());
+
+			Assert.True(ca.IsRawBlob);
+			Assert.Equal(blob, ca.RawData);
+			// The same named argument with the right count
+			blob[2] = 1;
+			Assert.Equal(7, Assert.Single(Read(blob, Ctor()).NamedArguments).Argument.Value);
+		}
+
+		// Reflection reads the number of named arguments as an Int16: if it's negative, there are no named arguments
+		[Theory]
+		[InlineData(0x8000)]
+		[InlineData(0xFFFF)]
+		public void NegativeNumberOfNamedArgumentsIsNoNamedArguments(int count) {
+			var blob = Blob(new byte[] { 5, 0, 0, 0, (byte)count, (byte)(count >> 8), 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+
+			var ca = Read(blob, Ctor(Types.Int32));
+
+			Assert.False(ca.IsRawBlob);
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			Assert.Empty(ca.NamedArguments);
+		}
 	}
 }
