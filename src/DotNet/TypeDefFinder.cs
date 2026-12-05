@@ -12,13 +12,12 @@ namespace dnlib.DotNet {
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
 		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.TypeRefCanReferenceGlobalType;
 		bool isCacheEnabled;
-		readonly bool includeNestedTypes;
 		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new Dictionary<ITypeDefOrRef, TypeDef>(new TypeEqualityComparer(TypeComparerOptions));
 		Dictionary<string, TypeDef> normalNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
 		Dictionary<string, TypeDef> reflectionNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
 		readonly StringBuilder sb = new StringBuilder();
 		IEnumerator<TypeDef>? typeEnumerator;
-		readonly IEnumerable<TypeDef> rootTypes;
+		readonly IList<TypeDef> rootTypes;
 		readonly Lock theLock = Lock.Create();
 
 		/// <summary>
@@ -67,20 +66,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rootTypes">All root types. All their nested types are also included.</param>
 		/// <exception cref="ArgumentNullException">If <paramref name="rootTypes"/> is <c>null</c></exception>
-		public TypeDefFinder(IEnumerable<TypeDef> rootTypes)
-			: this(rootTypes, true) {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="rootTypes">All root types</param>
-		/// <param name="includeNestedTypes"><c>true</c> if all nested types that are reachable
-		/// from <paramref name="rootTypes"/> should also be included.</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="rootTypes"/> is <c>null</c></exception>
-		public TypeDefFinder(IEnumerable<TypeDef> rootTypes, bool includeNestedTypes) {
+		public TypeDefFinder(IList<TypeDef> rootTypes) {
 			this.rootTypes = rootTypes ?? throw new ArgumentNullException(nameof(rootTypes));
-			this.includeNestedTypes = includeNestedTypes;
 		}
 
 		void InitializeTypeEnumerator() {
@@ -88,7 +75,8 @@ namespace dnlib.DotNet {
 				typeEnumerator.Dispose();
 				typeEnumerator = null;
 			}
-			typeEnumerator = (includeNestedTypes ? AllTypesHelper.Types(rootTypes) : rootTypes).GetEnumerator();
+			// The CLR uses the last type if several have the same name, so search from the end
+			typeEnumerator = AllTypesHelper.TypesReverse(rootTypes).GetEnumerator();
 		}
 
 		/// <summary>
@@ -227,8 +215,9 @@ namespace dnlib.DotNet {
 			if (type is null)
 				return null;
 
-			// Only insert it if another type with the exact same sig/name isn't already
-			// in the cache. This should only happen with some obfuscated assemblies.
+			// Only insert it if another type with the exact same sig/name isn't already in the cache: the
+			// types are read from the end, so the type that's already there is the last one, which the CLR
+			// uses. This should only happen with some obfuscated assemblies.
 
 			if (!typeRefCache.ContainsKey(type))
 				typeRefCache[type] = type;

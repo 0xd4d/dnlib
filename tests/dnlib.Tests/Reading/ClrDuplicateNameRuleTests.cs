@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -53,21 +54,60 @@ namespace dnlib.Tests.Reading {
 		}
 
 		// Classes T1 .. T5 with a constant that is their number. Row 'row' of the TypeDef table gets the name
-		// of row 'nameOfRow' (row 1 is <Module>, T1 is row 2).
-		//
-		// NOT the same: the CLR finds the LAST type with the name (it adds every type to a hash table and a
-		// lookup finds the newest entry), dnlib's TypeDefFinder finds the FIRST one. The test has what both
-		// do now.
+		// of row 'nameOfRow' (row 1 is <Module>, T1 is row 2). The CLR finds the LAST type with the name (it
+		// adds every type to a hash table and a lookup finds the newest entry), and so does dnlib.
 		[Theory]
-		[InlineData(3, 2, "1", "2")]
-		[InlineData(2, 3, "1", "2")]
-		[InlineData(6, 2, "1", "5")]
-		[InlineData(2, 6, "1", "5")]
-		[InlineData(4, 5, "3", "4")]
-		[InlineData(5, 4, "3", "4")]
-		public void TypeWithANameThatTwoTypesHave(uint row, uint nameOfRow, string expectedDnlib, string expectedRuntime) {
+		[InlineData(3, 2, "2")]
+		[InlineData(2, 3, "2")]
+		[InlineData(6, 2, "5")]
+		[InlineData(2, 6, "5")]
+		[InlineData(4, 5, "4")]
+		[InlineData(5, 4, "4")]
+		public void TypeWithANameThatTwoTypesHave(uint row, uint nameOfRow, string expected) {
 			var source = string.Join("\n", Enumerable.Range(1, 5).Select(a => $"namespace Ns {{ public static class T{a} {{ public const int Number = {a}; }} }}"));
-			byte[] original;
+			var original = CompileOnlyNamespaceNs(source);
+			string name;
+			using (var module = ModuleDefMD.Load(original))
+				name = module.ResolveTypeDef(nameOfRow)!.ReflectionFullName;
+			var image = SetSameName(original, Table.TypeDef, row, nameOfRow);
+
+			string dnlib = FindWithEveryWay(image, name);
+
+			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
+				using (var loaded = new LoadedAssembly(image))
+					return loaded.Assembly.GetType(name, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+			});
+		}
+
+		// Nested classes Outer.N1 .. Outer.N5 with a constant that is their number. N'renamed' gets the name of
+		// N'name'. The CLR finds the last nested type with the name too.
+		[Theory]
+		[InlineData(2, 1, "2")]
+		[InlineData(1, 2, "2")]
+		[InlineData(5, 1, "5")]
+		[InlineData(1, 5, "5")]
+		[InlineData(3, 4, "4")]
+		[InlineData(4, 3, "4")]
+		public void NestedTypeWithANameThatTwoNestedTypesHave(int renamed, int name, string expected) {
+			var source = "namespace Ns { public static class Outer { " + string.Join(" ", Enumerable.Range(1, 5).Select(a => $"public static class N{a} {{ public const int Number = {a}; }}")) + " } }";
+			var original = CompileOnlyNamespaceNs(source);
+			var patcher = new MetadataPatcher(original);
+			uint renamedRow = patcher.FindRow(Table.TypeDef, "Name", "N" + renamed);
+			uint nameRow = patcher.FindRow(Table.TypeDef, "Name", "N" + name);
+			// The rows are in the order of the numbers, so the last one is the one with the bigger number
+			Assert.Equal(renamed < name, renamedRow < nameRow);
+			var image = SetSameName(original, Table.TypeDef, renamedRow, nameRow);
+			string reflectionName = "Ns.Outer+N" + name;
+
+			string dnlib = FindWithEveryWay(image, reflectionName);
+
+			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
+				using (var loaded = new LoadedAssembly(image))
+					return loaded.Assembly.GetType(reflectionName, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+			});
+		}
+
+		static byte[] CompileOnlyNamespaceNs(string source) {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
 				// Only these classes: the compiler can add other types
 				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Namespace != "Ns").ToArray())
@@ -75,22 +115,38 @@ namespace dnlib.Tests.Reading {
 				module.CustomAttributes.Clear();
 				var stream = new MemoryStream();
 				module.Write(stream);
-				original = stream.ToArray();
+				return stream.ToArray();
 			}
-			string name;
-			using (var module = ModuleDefMD.Load(original))
-				name = module.ResolveTypeDef(nameOfRow)!.ReflectionFullName;
-			var image = SetSameName(original, Table.TypeDef, row, nameOfRow);
-
-			string dnlib;
-			using (var module = ModuleDefMD.Load(image))
-				dnlib = module.Find(name, isReflectionName: true)!.FindField("Number")!.Constant!.Value!.ToString()!;
-
-			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType(name, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
-			});
 		}
+
+		// Finds the type in every way dnlib has: Find() with both kinds of names and with a TypeRef, with and
+		// without the type cache, a type name with the assembly (custom attributes' typeof()), and the fast
+		// search that a type name uses without the cache. All must find the same type. Returns its number.
+		static string FindWithEveryWay(byte[] image, string reflectionName) {
+			var numbers = new List<(string way, string number)>();
+			using (var module = ModuleDefMD.Load(image)) {
+				var names = reflectionName.Split('+');
+				int dot = names[0].LastIndexOf('.');
+				TypeRef typeRef = new TypeRefUser(module, names[0].Substring(0, dot), names[0].Substring(dot + 1), module);
+				for (int i = 1; i < names.Length; i++)
+					typeRef = new TypeRefUser(module, string.Empty, names[i], typeRef);
+				string withAssembly = reflectionName + ", " + module.Assembly!.FullName;
+				foreach (bool useCache in new[] { false, true }) {
+					module.EnableTypeDefFindCache = useCache;
+					numbers.Add(($"reflection name, cache {useCache}", Number(module.Find(reflectionName, isReflectionName: true))));
+					numbers.Add(($"name, cache {useCache}", Number(module.Find(reflectionName.Replace('+', '/'), isReflectionName: false))));
+					numbers.Add(($"TypeRef, cache {useCache}", Number(module.Find(typeRef))));
+					numbers.Add(($"type name with assembly, cache {useCache}", Number(TypeNameParser.ParseReflection(module, withAssembly, null) as TypeDef)));
+				}
+				module.EnableTypeDefFindCache = false;
+				numbers.Add(("FindTypeDefFast", Number(module.FindTypeDefFast(typeRef, module.Assembly))));
+			}
+			var first = numbers[0].number;
+			Assert.True(numbers.All(a => a.number == first), string.Join(", ", numbers.Select(a => $"{a.way}: {a.number}")));
+			return first;
+		}
+
+		static string Number(TypeDef? type) => type?.FindField("Number")?.Constant?.Value?.ToString() ?? "not found";
 
 		// Methods Get1 .. Get5 that return their number, and fields F1 .. F5 with their number. CallMethod()
 		// and ReadField() use Get1 and F1 with a reference that has the name and the signature of the member

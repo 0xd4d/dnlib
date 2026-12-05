@@ -673,7 +673,9 @@ namespace dnlib.DotNet {
 				return null;
 			// Finding a type is slow if the module's type cache isn't enabled (all types are checked),
 			// and this method is called once per type, so try to find it without checking all types.
-			if (ownerModule is ModuleDefMD readerModule && !readerModule.EnableTypeDefFindCache) {
+			// Not if code added top-level types: the normal search returns the last type with the name,
+			// which could be one of them, and the fast search only knows the original types.
+			if (ownerModule is ModuleDefMD readerModule && !readerModule.EnableTypeDefFindCache && readerModule.HasOriginalTopLevelTypeCount) {
 				var fastTd = readerModule.FindTypeDefFast(typeRef, asm);
 				if (fastTd is not null && fastTd.Module == ownerModule)
 					return fastTd;

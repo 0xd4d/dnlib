@@ -1242,7 +1242,8 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Finds a <see cref="TypeDef"/>. For speed, enable <see cref="EnableTypeDefFindCache"/>
-		/// if possible (read the documentation first).
+		/// if possible (read the documentation first). If several types have the name, the last one
+		/// in <see cref="GetTypes()"/> order is returned, which is usually the one the CLR uses.
 		/// </summary>
 		/// <param name="fullName">Full name of the type (no assembly information)</param>
 		/// <param name="isReflectionName"><c>true</c> if it's a reflection name, and nested
@@ -1254,7 +1255,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Finds a <see cref="TypeDef"/>. Its scope (i.e., module or assembly) is ignored when
 		/// looking up the type. For speed, enable <see cref="EnableTypeDefFindCache"/> if possible
-		/// (read the documentation first).
+		/// (read the documentation first). If several types have the name, the last one in
+		/// <see cref="GetTypes()"/> order is returned, which is usually the one the CLR uses. (If two
+		/// enclosing types have the name and both have a nested type with the name, the nested type in the
+		/// last enclosing type is returned, but the CLR resolves a <see cref="TypeRef"/> to the nested type
+		/// with the bigger row id, which is another one if the nested types' rows aren't in the same order
+		/// as their enclosing types' rows. Compilers and dnlib's writer don't write that.)
 		/// </summary>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
