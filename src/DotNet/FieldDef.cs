@@ -395,8 +395,9 @@ namespace dnlib.DotNet {
 		}
 
 		FieldSig InitializeInvalidFieldSig() {
-			Interlocked.CompareExchange(ref signature, FieldSig.CreateInvalid(), null);
-			return signature;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = FieldSig.CreateInvalid();
+			return Interlocked.CompareExchange(ref signature, tmp, null) ?? tmp;
 		}
 
 #pragma warning disable RS0030 // Implements the OrThrow interface member

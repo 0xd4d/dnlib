@@ -330,8 +330,9 @@ namespace dnlib.DotNet {
 			var cl = ClassLayout;
 			if (cl is not null)
 				return cl;
-			Interlocked.CompareExchange(ref classLayout, new ClassLayoutUser(0, 0), null);
-			return classLayout;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = new ClassLayoutUser(0, 0);
+			return Interlocked.CompareExchange(ref classLayout, tmp, null) ?? tmp;
 		}
 
 		/// <summary>Called to initialize <see cref="classLayout"/></summary>

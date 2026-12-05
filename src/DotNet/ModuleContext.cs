@@ -19,11 +19,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public IAssemblyResolver AssemblyResolver {
-			get {
-				if (assemblyResolver is null)
-					Interlocked.CompareExchange(ref assemblyResolver, NullResolver.Instance, null);
-				return assemblyResolver;
-			}
+			// The field is read once: another thread could write null to it
+			get => assemblyResolver ?? Interlocked.CompareExchange(ref assemblyResolver, NullResolver.Instance, null) ?? NullResolver.Instance;
 			set => assemblyResolver = value;
 		}
 
@@ -32,11 +29,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[AllowNull]
 		public IResolver Resolver {
-			get {
-				if (resolver is null)
-					Interlocked.CompareExchange(ref resolver, NullResolver.Instance, null);
-				return resolver;
-			}
+			// The field is read once: another thread could write null to it
+			get => resolver ?? Interlocked.CompareExchange(ref resolver, NullResolver.Instance, null) ?? NullResolver.Instance;
 			set => resolver = value;
 		}
 
@@ -84,7 +78,9 @@ namespace dnlib.DotNet {
 			byte low = (byte)opCode.Value;
 			if (!IsExperimental(high))
 				throw new ArgumentOutOfRangeException(nameof(opCode), "The first byte of an experimental opcode must be 0xF0..0xFB");
-			OpCode?[] array = experimentalOpCodes[high - 0xF0] ??= new OpCode?[256];
+			ref var slot = ref experimentalOpCodes[high - 0xF0];
+			// Two threads could register opcodes with the same first byte: they must use the same array
+			var array = slot ?? Interlocked.CompareExchange(ref slot, new OpCode?[256], null) ?? slot!;
 
 			array[low] = opCode;
 		}

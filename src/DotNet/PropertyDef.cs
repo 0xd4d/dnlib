@@ -317,8 +317,9 @@ namespace dnlib.DotNet {
 		}
 
 		PropertySig InitializeInvalidPropertySig() {
-			Interlocked.CompareExchange(ref type, PropertySig.CreateInvalid(), null);
-			return type;
+			// Don't read the field again: another thread could've written null to it
+			var tmp = PropertySig.CreateInvalid();
+			return Interlocked.CompareExchange(ref type, tmp, null) ?? tmp;
 		}
 
 		/// <summary>
