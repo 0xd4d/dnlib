@@ -807,6 +807,15 @@ namespace dnlib.DotNet {
 		public TypeDef? ResolveTypeDef(uint rid) => listTypeDefMD[rid - 1];
 
 		/// <summary>
+		/// <c>true</c> if <see cref="ModuleDef.Types"/> has as many types as the module's metadata has non-nested
+		/// types. <see cref="FindTypeDefFast(TypeRef, AssemblyDef)"/> only knows the types in the metadata, and if
+		/// code added a type with the name of one of them, the normal search returns the added type (the last
+		/// one). Not detected: a type that was added as a nested type, a renamed type, and a top-level type that
+		/// was added after another one was removed (the count doesn't change).
+		/// </summary>
+		internal bool HasOriginalTopLevelTypeCount => Types.Count == Metadata.GetNonNestedClassRidList().Count;
+
+		/// <summary>
 		/// Finds a type without checking all types in the module. Only types that can be reached from one of
 		/// this module's original non-nested types are found, so <c>null</c> doesn't mean that the type doesn't
 		/// exist: the caller must then do a normal (slow) search. If there are no types with duplicate names, the
@@ -840,6 +849,7 @@ namespace dnlib.DotNet {
 			var comparer = new SigComparer(TypeDefFinder.TypeComparerOptions);
 			var nonNestedTypeRef = typeRefs[0];
 			uint rid = 0;
+			TypeDef? last = null;
 			while ((rid = index.GetNext(nonNestedTypeRef.Namespace, nonNestedTypeRef.Name, rid)) != 0) {
 				// The index uses the names in the metadata and only their hash, and the type could've been
 				// renamed, moved or removed since the module was loaded
@@ -855,16 +865,16 @@ namespace dnlib.DotNet {
 					continue;
 				var result = levels == 1 ? td : FindNestedTypeDef(ref comparer, td, typeRefs, 1);
 				if (result is not null)
-					return result;
+					last = result;
 			}
-			return null;
+			return last;
 		}
 
-		// Finds the nested types in the same order a search of all types would find them
+		// Finds the same nested type as a search of all types: the last one (searching from the end)
 		static TypeDef? FindNestedTypeDef(ref SigComparer comparer, TypeDef enclosingType, TypeRef[] typeRefs, int level) {
 			var nestedTypes = enclosingType.NestedTypes;
 			int count = nestedTypes.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = count - 1; i >= 0; i--) {
 				var nestedType = nestedTypes[i];
 				if (nestedType is null || !comparer.Equals(nestedType, typeRefs[level]))
 					continue;
