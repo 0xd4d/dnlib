@@ -1166,7 +1166,8 @@ namespace dnlib.DotNet {
 		protected override void InitializeSemanticsAttributes() {
 			if (DeclaringType is TypeDefMD dt)
 				dt.InitializeMethodSemanticsAttributes();
-			semAttrs |= SEMATTRS_INITD;
+			// Only if it's still not initialized: another thread could've written the attributes
+			Interlocked.CompareExchange(ref semAttrs, SEMATTRS_INITD, 0);
 		}
 
 		/// <summary>

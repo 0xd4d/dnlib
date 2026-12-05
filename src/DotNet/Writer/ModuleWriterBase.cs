@@ -373,20 +373,22 @@ namespace dnlib.DotNet.Writer {
 		protected ModuleWriterOptionsBase(ModuleDef module) {
 			ShareMethodBodies = true;
 			MetadataOptions.MetadataHeaderOptions.VersionString = module.RuntimeVersion;
-			ModuleKind = module.Kind;
+			var moduleKind = module.Kind;
+			ModuleKind = moduleKind;
 			PEHeadersOptions.Machine = module.Machine;
 			PEHeadersOptions.Characteristics = module.Characteristics;
 			PEHeadersOptions.DllCharacteristics = module.DllCharacteristics;
-			if (module.Kind == ModuleKind.Windows)
+			if (moduleKind == ModuleKind.Windows)
 				PEHeadersOptions.Subsystem = Subsystem.WindowsGui;
 			else
 				PEHeadersOptions.Subsystem = Subsystem.WindowsCui;
 			PEHeadersOptions.NumberOfRvaAndSizes = 0x10;
 			Cor20HeaderOptions.Flags = module.Cor20HeaderFlags;
 
-			if (module.Cor20HeaderRuntimeVersion is not null) {
-				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(module.Cor20HeaderRuntimeVersion.Value >> 16);
-				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)module.Cor20HeaderRuntimeVersion.Value;
+			// These properties are read once: another thread could write to them
+			if (module.Cor20HeaderRuntimeVersion is uint cor20HeaderRuntimeVersion) {
+				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(cor20HeaderRuntimeVersion >> 16);
+				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)cor20HeaderRuntimeVersion;
 			}
 			else if (module.IsClr1x) {
 				Cor20HeaderOptions.MajorRuntimeVersion = 2;
@@ -397,9 +399,9 @@ namespace dnlib.DotNet.Writer {
 				Cor20HeaderOptions.MinorRuntimeVersion = 5;
 			}
 
-			if (module.TablesHeaderVersion is not null) {
-				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(module.TablesHeaderVersion.Value >> 8);
-				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)module.TablesHeaderVersion.Value;
+			if (module.TablesHeaderVersion is ushort tablesHeaderVersion) {
+				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(tablesHeaderVersion >> 8);
+				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)tablesHeaderVersion;
 			}
 			else if (module.IsClr1x) {
 				// Generics aren't supported

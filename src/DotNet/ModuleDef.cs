@@ -238,7 +238,7 @@ namespace dnlib.DotNet {
 				theLock.EnterWriteLock(); try {
 					nativeEntryPoint = value;
 					managedEntryPoint = null;
-					Cor20HeaderFlags |= ComImageFlags.NativeEntryPoint;
+					ModifyComImageFlags(true, ComImageFlags.NativeEntryPoint);
 					nativeAndManagedEntryPoint_initialized = true;
 				}
 				finally { theLock.ExitWriteLock(); }
@@ -258,7 +258,7 @@ namespace dnlib.DotNet {
 				theLock.EnterWriteLock(); try {
 					nativeEntryPoint = 0;
 					managedEntryPoint = value;
-					Cor20HeaderFlags &= ~ComImageFlags.NativeEntryPoint;
+					ModifyComImageFlags(false, ComImageFlags.NativeEntryPoint);
 					nativeAndManagedEntryPoint_initialized = true;
 				}
 				finally { theLock.ExitWriteLock(); }
