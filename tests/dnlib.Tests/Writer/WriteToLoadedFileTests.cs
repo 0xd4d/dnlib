@@ -41,6 +41,28 @@ namespace dnlib.Tests.Writer {
 			AssertFileIsUnchanged();
 		}
 
+		// Another module that's written can read the loaded module's mapped memory too, eg. a type that was moved
+		// to it. Any file that's memory mapped can't be overwritten.
+		[Fact]
+		public void WritingAnotherModuleToTheLoadedFileThrows() {
+			using (var module = ModuleDefMD.Load(fileName)) {
+				var other = new ModuleDefUser("Other.dll");
+				var type = module.Types[module.Types.Count - 1];
+				module.Types.Remove(type);
+				other.Types.Add(type);
+
+				var exception = Assert.Throws<IOException>(() => other.Write(fileName));
+				Assert.Contains("memory mapped", exception.Message);
+				// Also a module that uses nothing of the loaded module
+				Assert.Throws<IOException>(() => new ModuleDefUser("Unrelated.dll").Write(fileName));
+			}
+			AssertFileIsUnchanged();
+
+			// The file isn't mapped after the module was disposed
+			new ModuleDefUser("Unrelated.dll").Write(fileName);
+			Assert.NotEqual(Fixtures.Fixtures.Features.Image, File.ReadAllBytes(fileName));
+		}
+
 		[Fact]
 		public void NativeWriteToTheLoadedFileThrows() {
 			using (var module = ModuleDefMD.Load(fileName))

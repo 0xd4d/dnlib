@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 #if !NET35
@@ -57,6 +58,39 @@ namespace dnlib.IO {
 		~MemoryMappedDataReaderFactory() {
 			Dispose(false);
 		}
+
+		// All factories that have mapped a file. A mapped file can't be truncated: reading the mapped memory after that
+		// crashes the process (Unix: SIGBUS), and any loaded module can read it, eg. the module of a type or a resource
+		// that was moved to the module that's being written.
+		static readonly List<WeakReference> mappedFactories = new List<WeakReference>();
+		static int pruneMappedFactoriesCount = 16;
+
+		static MemoryMappedDataReaderFactory Register(MemoryMappedDataReaderFactory factory) {
+			lock (mappedFactories) {
+				if (mappedFactories.Count >= pruneMappedFactoriesCount) {
+					mappedFactories.RemoveAll(a => a.Target is not MemoryMappedDataReaderFactory f || !f.IsMapped);
+					pruneMappedFactoriesCount = Math.Max(16, mappedFactories.Count * 2);
+				}
+				mappedFactories.Add(new WeakReference(factory));
+			}
+			return factory;
+		}
+
+		/// <summary>
+		/// Gets the full names of all files that are memory mapped now
+		/// </summary>
+		internal static List<string> GetMappedFilenames() {
+			var list = new List<string>();
+			lock (mappedFactories) {
+				foreach (var weakRef in mappedFactories) {
+					if (weakRef.Target is MemoryMappedDataReaderFactory f && f.IsMapped && f.filename is string filename)
+						list.Add(filename);
+				}
+			}
+			return list;
+		}
+
+		bool IsMapped => dataAry is null && data != IntPtr.Zero;
 
 		/// <summary>
 		/// Creates a data reader
@@ -230,7 +264,7 @@ namespace dnlib.IO {
 			var creator = new MemoryMappedDataReaderFactory(GetFullPath(filename));
 			try {
 				Windows.Mmap(creator);
-				return creator;
+				return Register(creator);
 			}
 			catch (MemoryMappedIONotSupportedException ex) {
 				// Only this file can't be mapped (eg. it's empty), so don't disable it for other files
@@ -252,7 +286,7 @@ namespace dnlib.IO {
 			var creator = new MemoryMappedDataReaderFactory(GetFullPath(filename));
 			try {
 				Unix.Mmap(creator);
-				return creator;
+				return Register(creator);
 			}
 			catch (MemoryMappedIONotSupportedException ex) {
 				// Only this file can't be mapped (eg. it's empty), so don't disable it for other files
@@ -310,7 +344,7 @@ namespace dnlib.IO {
 					length = (uint)Math.Min(size, uint.MaxValue),
 				};
 				creator.stream = DataStreamFactory.Create(p);
-				return creator;
+				return Register(creator);
 			}
 			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException) {
 				// Only this file can't be mapped, the caller reads it into memory instead
