@@ -44,7 +44,7 @@ namespace dnlib.DotNet {
 				UTF8String.Equals(Namespace, other.Namespace) && UTF8String.Equals(Name, other.Name);
 
 			public override bool Equals(object? obj) {
-				if (!(obj is ClassName))
+				if (obj is not ClassName)
 					return false;
 				return Equals((ClassName)obj);
 			}
@@ -393,7 +393,7 @@ namespace dnlib.DotNet {
 				newCl = newTr;
 			}
 			else if ((ts = cl as TypeSpec) is not null) {
-				if (ts.TypeSig is not GenericInstSig gis || !(gis.GenericType is ClassSig))
+				if (ts.TypeSig is not GenericInstSig gis || gis.GenericType is not ClassSig)
 					return null;
 				if (gis.GenericType.TypeRef is not TypeRef genericTypeRef)
 					return null;

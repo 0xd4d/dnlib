@@ -126,7 +126,7 @@ namespace dnlib.DotNet {
 			}
 
 			if (type is TypeRef tr &&
-				!(tr.ResolutionScope is TypeRef) &&
+				tr.ResolutionScope is not TypeRef &&
 				(corLibType = self.GetCorLibTypeSig(tr.Namespace, tr.Name, tr.DefinitionAssembly)) is not null) {
 				return corLibType;
 			}

@@ -153,7 +153,7 @@ namespace dnlib.DotNet {
 				// A VarZapSig is a generic parameter too, the CLR loads the same type for it
 				if (type is GenericSig || type is VarZapSig)
 					return true;
-				if (!(type is NonLeafSig))
+				if (type is not NonLeafSig)
 					return false;
 				type = type.Next;
 			}
@@ -614,7 +614,7 @@ namespace dnlib.DotNet {
 		/// <param name="elementType">The type's element type</param>
 		public CorLibTypeSig(ITypeDefOrRef corType, ElementType elementType)
 			: base(corType) {
-			if (!(corType is TypeRef) && !(corType is TypeDef))
+			if (corType is not DotNet.TypeRef && corType is not DotNet.TypeDef)
 				throw new ArgumentException("corType must be a TypeDef or a TypeRef. null and TypeSpec are invalid inputs.");
 			this.elementType = elementType;
 		}

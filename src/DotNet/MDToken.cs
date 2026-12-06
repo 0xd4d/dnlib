@@ -143,7 +143,7 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) {
-			if (!(obj is MDToken))
+			if (obj is not MDToken)
 				return false;
 			return Equals((MDToken)obj);
 		}

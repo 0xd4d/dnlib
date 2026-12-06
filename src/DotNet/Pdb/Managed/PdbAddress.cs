@@ -114,7 +114,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		/// <param name="obj">The other one</param>
 		/// <returns><c>true</c> if they're equal</returns>
 		public override bool Equals(object? obj) {
-			if (!(obj is PdbAddress))
+			if (obj is not PdbAddress)
 				return false;
 			return Equals((PdbAddress)obj);
 		}

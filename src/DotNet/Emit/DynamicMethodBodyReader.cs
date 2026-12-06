@@ -500,7 +500,7 @@ namespace dnlib.DotNet.Emit {
 
 			if (obj.GetType().ToString() == "System.Reflection.Emit.VarArgMethod") {
 				var method = GetVarArgMethod(obj);
-				if (!(method is DynamicMethod))
+				if (method is not DynamicMethod)
 					return CreateVarArgCallReference(importer.ImportAsOperandOrNull(method), obj);
 				obj = method;
 			}

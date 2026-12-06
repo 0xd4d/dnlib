@@ -92,7 +92,7 @@ namespace dnlib.W32Resources {
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) {
-			if (!(obj is ResourceName))
+			if (obj is not ResourceName)
 				return false;
 			return Equals((ResourceName)obj);
 		}

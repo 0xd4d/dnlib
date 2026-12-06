@@ -5104,7 +5104,7 @@ exit:;
 				return true;
 			}
 			aAfterModifiers = a;
-			if (!(a is ModifierSig))
+			if (a is not ModifierSig)
 				return reqMods2.Count == 0 && optMods2.Count == 0;
 			if (!recursionCounter.Increment())
 				return false;
