@@ -6,10 +6,10 @@ usage: coverage-html.py [--output <directory>] <dnlib's src directory> <cobertur
 One page per source file (every class in the file is shown) and an index with the numbers per file and per
 directory. The pages need no other files and no network.
 
-The input files are Cobertura XML files written by dotnet-coverage (see coverage.sh). If there are several
-(one per test leg or OS), a line counts as covered if any of them covers it. To merge the CI runs, download
-the coverage-Ubuntu and coverage-Windows artifacts and pass both net10.0.cobertura.xml files, with the same
-commit checked out.
+The input files are Cobertura XML files written by dotnet-coverage or coverage-mono.py (see coverage.sh).
+If there are several (one per test leg or OS), a line counts as covered if any of them covers it. To merge
+the CI runs, download the coverage-Ubuntu and coverage-Windows artifacts and pass their *.cobertura.xml
+files (Ubuntu also has mono.cobertura.xml), with the same commit checked out.
 
 The source code is read from the src directory: it must be the code the tests ran with, or the colors are on
 the wrong lines.
