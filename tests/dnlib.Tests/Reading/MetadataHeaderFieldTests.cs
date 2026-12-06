@@ -118,7 +118,7 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(LittleEndian.ToUInt64(image, offset + 16), tables.SortedMask);
 
 			// A small file: every index into a heap has 2 bytes, and there's nothing else in the header
-			Assert.Equal((MDStreamFlags)0, tables.Flags);
+			Assert.Equal(MDStreamFlags.None, tables.Flags);
 			Assert.False(tables.HasBigStrings);
 			Assert.False(tables.HasBigGUID);
 			Assert.False(tables.HasBigBlob);

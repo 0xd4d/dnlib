@@ -18,7 +18,6 @@ namespace dnlib.Tests.Model {
 		[InlineData("System.Private.CoreLib")]
 		[InlineData("System.Runtime")]
 		[InlineData("netstandard")]
-		[InlineData("corefx")]
 		// Assembly names aren't case sensitive
 		[InlineData("MSCORLIB")]
 		[InlineData("system.runtime")]
@@ -29,6 +28,8 @@ namespace dnlib.Tests.Model {
 		[InlineData("System")]
 		[InlineData("System.Core")]
 		[InlineData("mscorlib2")]
+		// An old name that no known assembly uses
+		[InlineData("corefx")]
 		[InlineData("")]
 		public void OtherNames(string name) =>
 			Assert.False(CreateReference(name).IsCorLib());
@@ -44,7 +45,6 @@ namespace dnlib.Tests.Model {
 		[Theory]
 		[InlineData("System.Runtime")]
 		[InlineData("netstandard")]
-		[InlineData("corefx")]
 		public void FacadeWithACultureIsNotTheCoreLibrary(string name) =>
 			Assert.False(CreateReference(name, "fr").IsCorLib());
 

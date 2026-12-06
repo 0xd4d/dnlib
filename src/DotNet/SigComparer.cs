@@ -359,6 +359,11 @@ namespace dnlib.DotNet {
 	[Flags]
 	public enum SigComparerOptions : uint {
 		/// <summary>
+		/// No option is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Don't compare a type's (assembly/module) scope
 		/// </summary>
 		DontCompareTypeScope = 1,
@@ -484,7 +489,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Ignore required and optional modifiers when comparing <see cref="TypeSig"/>s.
 		/// They're already ignored when comparing eg. a <see cref="TypeSig"/> with a
-		/// <see cref="TypeRef"/>.
+		/// <see cref="TypeRef"/>. Function pointer calling conventions
+		/// <see cref="CallingConvention.C"/>, <see cref="CallingConvention.StdCall"/>,
+		/// <see cref="CallingConvention.ThisCall"/>, <see cref="CallingConvention.FastCall"/> and
+		/// <see cref="CallingConvention.Unmanaged"/> are also equal, since an unmanaged calling convention
+		/// can be encoded as <c>modopt(CallConvXXX)</c> modifiers on the return type, in any order.
+		/// <para>
+		/// This is the CLR's type identity: two types are the same runtime type if they only differ in
+		/// modifiers or unmanaged calling conventions. Without this flag, modifiers and calling conventions
+		/// must match exactly (in the same order), like the CLR's signature matching when it binds a
+		/// member reference to a member or matches overrides.
+		/// </para>
 		/// </summary>
 		IgnoreModifiers = 0x80000,
 

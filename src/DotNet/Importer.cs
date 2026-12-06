@@ -12,6 +12,11 @@ namespace dnlib.DotNet {
 	[Flags]
 	public enum ImporterOptions {
 		/// <summary>
+		/// No option is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Use <see cref="TypeDef"/>s whenever possible if the <see cref="TypeDef"/> is located
 		/// in this module.
 		/// </summary>

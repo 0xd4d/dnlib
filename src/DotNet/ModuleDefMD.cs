@@ -695,10 +695,6 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <returns></returns>
 		AssemblyRef CreateDefaultCorLibAssemblyRef() {
-			var asmRef = GetAlternativeCorLibReference();
-			if (asmRef is not null)
-				return UpdateRowId(asmRef);
-
 			if (IsClr40)
 				return UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR40());
 			if (IsClr20)
@@ -709,30 +705,6 @@ namespace dnlib.DotNet {
 				return UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR10());
 			return UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR40());
 		}
-
-		AssemblyRef? GetAlternativeCorLibReference() {
-			foreach (var asmRef in GetAssemblyRefs()) {
-				if (IsAssemblyRef(asmRef, systemRuntimeName, contractsPublicKeyToken))
-					return asmRef;
-			}
-			foreach (var asmRef in GetAssemblyRefs()) {
-				if (IsAssemblyRef(asmRef, corefxName, contractsPublicKeyToken))
-					return asmRef;
-			}
-			return null;
-		}
-
-		static bool IsAssemblyRef(AssemblyRef asmRef, UTF8String name, PublicKeyToken token) {
-			if (asmRef.Name != name)
-				return false;
-			var pkot = asmRef.PublicKeyOrToken;
-			if (pkot is null)
-				return false;
-			return token.Equals(pkot.Token);
-		}
-		static readonly UTF8String systemRuntimeName = new UTF8String("System.Runtime");
-		static readonly UTF8String corefxName = new UTF8String("corefx");
-		static readonly PublicKeyToken contractsPublicKeyToken = new PublicKeyToken("b03f5f7f11d50a3a");
 
 		/// <inheritdoc/>
 		protected override void Dispose(bool disposing) {

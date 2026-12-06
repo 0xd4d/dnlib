@@ -657,7 +657,17 @@ namespace dnlib.DotNet {
 			GetManifestModuleForWrite().Write(dest, options);
 
 		/// <summary>
-		/// Checks whether this assembly is a friend assembly of <paramref name="targetAsm"/>
+		/// Checks whether this assembly is a friend assembly of <paramref name="targetAsm"/>, like CoreCLR does it:
+		/// <paramref name="targetAsm"/> has an <c>InternalsVisibleToAttribute</c> with this assembly's name. Names
+		/// are compared case-insensitively. A name without a public key matches a signed or unsigned assembly,
+		/// even if <paramref name="targetAsm"/> is signed (C# doesn't compile that, but the CLR allows it). A name
+		/// with a public key only matches an assembly with that key. If any of the attributes has an invalid name
+		/// (eg. it can't be parsed, or it has a version, a culture or a public key token), the CLR throws and no
+		/// assembly is a friend.
+		/// <para>
+		/// .NET Framework differs: if <paramref name="targetAsm"/> is signed, names without a public key are
+		/// ignored, and a processor architecture or <c>Retargetable=Yes</c> in a name is an error.
+		/// </para>
 		/// </summary>
 		/// <param name="targetAsm">Target assembly</param>
 		public bool IsFriendAssemblyOf([NotNullWhen(true)] AssemblyDef? targetAsm) {
@@ -666,35 +676,23 @@ namespace dnlib.DotNet {
 			if (this == targetAsm)
 				return true;
 
-			// Both must be unsigned or both must be signed according to the
-			// InternalsVisibleToAttribute documentation.
-			if (PublicKeyBase.IsNullOrEmpty2(publicKey) != PublicKeyBase.IsNullOrEmpty2(targetAsm.PublicKey))
-				return false;
-
+			bool isFriend = false;
 			foreach (var ca in targetAsm.CustomAttributes.FindAll("System.Runtime.CompilerServices.InternalsVisibleToAttribute")) {
-				if (ca.ConstructorArguments.Count != 1)
+				if (ca.ConstructorArguments.Count == 0)
 					continue;
-				var arg = ca.ConstructorArguments.Count == 0 ? default : ca.ConstructorArguments[0];
+				var arg = ca.ConstructorArguments[0];
 				if (arg.Type.GetElementType() != ElementType.String)
 					continue;
+				// The CLR throws if a name is null or invalid, and then no assembly is a friend
 				var asmName = arg.Value as UTF8String;
-				if (UTF8String.IsNull(asmName))
-					continue;
-
-				var asmInfo = new AssemblyNameInfo(asmName);
-				if (asmInfo.Name != name)
-					continue;
-				if (!PublicKeyBase.IsNullOrEmpty2(publicKey)) {
-					if (!PublicKey.Equals(asmInfo.PublicKeyOrToken as PublicKey))
-						continue;
-				}
-				else if (!PublicKeyBase.IsNullOrEmpty2(asmInfo.PublicKeyOrToken))
-					continue;
-
-				return true;
+				if (UTF8String.IsNull(asmName) || !FriendAssemblyName.TryParse(asmName.String, out var friendName))
+					return false;
+				// Keep going after a match: a later invalid name still makes the CLR throw
+				if (!isFriend && friendName.Matches(this))
+					isFriend = true;
 			}
 
-			return false;
+			return isFriend;
 		}
 
 		/// <summary>

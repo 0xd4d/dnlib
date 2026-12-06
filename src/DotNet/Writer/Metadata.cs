@@ -21,6 +21,11 @@ namespace dnlib.DotNet.Writer {
 	[Flags]
 	public enum MetadataFlags : uint {
 		/// <summary>
+		/// No flag is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Preserves all rids in the <c>TypeRef</c> table
 		/// </summary>
 		PreserveTypeRefRids = 1,
@@ -774,173 +779,69 @@ namespace dnlib.DotNet.Writer {
 		public bool PreserveMethodSpecRids => (options.Flags & MetadataFlags.PreserveMethodSpecRids) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.PreserveStringsOffsets"/> bit
+		/// Gets the <see cref="MetadataFlags.PreserveStringsOffsets"/> bit
 		/// </summary>
-		public bool PreserveStringsOffsets {
-			get => (options.Flags & MetadataFlags.PreserveStringsOffsets) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.PreserveStringsOffsets;
-				else
-					options.Flags &= ~MetadataFlags.PreserveStringsOffsets;
-			}
-		}
+		public bool PreserveStringsOffsets => (options.Flags & MetadataFlags.PreserveStringsOffsets) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.PreserveUSOffsets"/> bit
+		/// Gets the <see cref="MetadataFlags.PreserveUSOffsets"/> bit
 		/// </summary>
-		public bool PreserveUSOffsets {
-			get => (options.Flags & MetadataFlags.PreserveUSOffsets) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.PreserveUSOffsets;
-				else
-					options.Flags &= ~MetadataFlags.PreserveUSOffsets;
-			}
-		}
+		public bool PreserveUSOffsets => (options.Flags & MetadataFlags.PreserveUSOffsets) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.PreserveBlobOffsets"/> bit
+		/// Gets the <see cref="MetadataFlags.PreserveBlobOffsets"/> bit
 		/// </summary>
-		public bool PreserveBlobOffsets {
-			get => (options.Flags & MetadataFlags.PreserveBlobOffsets) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.PreserveBlobOffsets;
-				else
-					options.Flags &= ~MetadataFlags.PreserveBlobOffsets;
-			}
-		}
+		public bool PreserveBlobOffsets => (options.Flags & MetadataFlags.PreserveBlobOffsets) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.PreserveExtraSignatureData"/> bit
+		/// Gets the <see cref="MetadataFlags.PreserveExtraSignatureData"/> bit
 		/// </summary>
-		public bool PreserveExtraSignatureData {
-			get => (options.Flags & MetadataFlags.PreserveExtraSignatureData) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.PreserveExtraSignatureData;
-				else
-					options.Flags &= ~MetadataFlags.PreserveExtraSignatureData;
-			}
-		}
+		public bool PreserveExtraSignatureData => (options.Flags & MetadataFlags.PreserveExtraSignatureData) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.KeepOldMaxStack"/> bit
+		/// Gets the <see cref="MetadataFlags.KeepOldMaxStack"/> bit
 		/// </summary>
-		public bool KeepOldMaxStack {
-			get => (options.Flags & MetadataFlags.KeepOldMaxStack) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.KeepOldMaxStack;
-				else
-					options.Flags &= ~MetadataFlags.KeepOldMaxStack;
-			}
-		}
+		public bool KeepOldMaxStack => (options.Flags & MetadataFlags.KeepOldMaxStack) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.AlwaysCreateGuidHeap"/> bit
+		/// Gets the <see cref="MetadataFlags.AlwaysCreateGuidHeap"/> bit
 		/// </summary>
-		public bool AlwaysCreateGuidHeap {
-			get => (options.Flags & MetadataFlags.AlwaysCreateGuidHeap) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.AlwaysCreateGuidHeap;
-				else
-					options.Flags &= ~MetadataFlags.AlwaysCreateGuidHeap;
-			}
-		}
+		public bool AlwaysCreateGuidHeap => (options.Flags & MetadataFlags.AlwaysCreateGuidHeap) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.AlwaysCreateStringsHeap"/> bit
+		/// Gets the <see cref="MetadataFlags.AlwaysCreateStringsHeap"/> bit
 		/// </summary>
-		public bool AlwaysCreateStringsHeap {
-			get => (options.Flags & MetadataFlags.AlwaysCreateStringsHeap) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.AlwaysCreateStringsHeap;
-				else
-					options.Flags &= ~MetadataFlags.AlwaysCreateStringsHeap;
-			}
-		}
+		public bool AlwaysCreateStringsHeap => (options.Flags & MetadataFlags.AlwaysCreateStringsHeap) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.AlwaysCreateUSHeap"/> bit
+		/// Gets the <see cref="MetadataFlags.AlwaysCreateUSHeap"/> bit
 		/// </summary>
-		public bool AlwaysCreateUSHeap {
-			get => (options.Flags & MetadataFlags.AlwaysCreateUSHeap) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.AlwaysCreateUSHeap;
-				else
-					options.Flags &= ~MetadataFlags.AlwaysCreateUSHeap;
-			}
-		}
+		public bool AlwaysCreateUSHeap => (options.Flags & MetadataFlags.AlwaysCreateUSHeap) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.AlwaysCreateBlobHeap"/> bit
+		/// Gets the <see cref="MetadataFlags.AlwaysCreateBlobHeap"/> bit
 		/// </summary>
-		public bool AlwaysCreateBlobHeap {
-			get => (options.Flags & MetadataFlags.AlwaysCreateBlobHeap) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.AlwaysCreateBlobHeap;
-				else
-					options.Flags &= ~MetadataFlags.AlwaysCreateBlobHeap;
-			}
-		}
+		public bool AlwaysCreateBlobHeap => (options.Flags & MetadataFlags.AlwaysCreateBlobHeap) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.NoMethodBodies"/> bit
+		/// Gets the <see cref="MetadataFlags.NoMethodBodies"/> bit
 		/// </summary>
-		public bool NoMethodBodies {
-			get => (options.Flags & MetadataFlags.NoMethodBodies) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.NoMethodBodies;
-				else
-					options.Flags &= ~MetadataFlags.NoMethodBodies;
-			}
-		}
+		public bool NoMethodBodies => (options.Flags & MetadataFlags.NoMethodBodies) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.NoDotNetResources"/> bit
+		/// Gets the <see cref="MetadataFlags.NoDotNetResources"/> bit
 		/// </summary>
-		public bool NoDotNetResources {
-			get => (options.Flags & MetadataFlags.NoDotNetResources) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.NoDotNetResources;
-				else
-					options.Flags &= ~MetadataFlags.NoDotNetResources;
-			}
-		}
+		public bool NoDotNetResources => (options.Flags & MetadataFlags.NoDotNetResources) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.NoFieldData"/> bit
+		/// Gets the <see cref="MetadataFlags.NoFieldData"/> bit
 		/// </summary>
-		public bool NoFieldData {
-			get => (options.Flags & MetadataFlags.NoFieldData) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.NoFieldData;
-				else
-					options.Flags &= ~MetadataFlags.NoFieldData;
-			}
-		}
+		public bool NoFieldData => (options.Flags & MetadataFlags.NoFieldData) != 0;
 
 		/// <summary>
-		/// Gets/sets the <see cref="MetadataFlags.OptimizeCustomAttributeSerializedTypeNames"/> bit
+		/// Gets the <see cref="MetadataFlags.OptimizeCustomAttributeSerializedTypeNames"/> bit
 		/// </summary>
-		public bool OptimizeCustomAttributeSerializedTypeNames {
-			get => (options.Flags & MetadataFlags.OptimizeCustomAttributeSerializedTypeNames) != 0;
-			set {
-				if (value)
-					options.Flags |= MetadataFlags.OptimizeCustomAttributeSerializedTypeNames;
-				else
-					options.Flags &= ~MetadataFlags.OptimizeCustomAttributeSerializedTypeNames;
-			}
-		}
+		public bool OptimizeCustomAttributeSerializedTypeNames => (options.Flags & MetadataFlags.OptimizeCustomAttributeSerializedTypeNames) != 0;
 
 		/// <summary>
 		/// If <c>true</c>, use the original Field RVAs. If it has no RVA, assume it's a new

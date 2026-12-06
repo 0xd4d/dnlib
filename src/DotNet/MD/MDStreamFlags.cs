@@ -8,6 +8,8 @@ namespace dnlib.DotNet.MD {
 	/// </summary>
 	[Flags]
 	public enum MDStreamFlags : byte {
+		/// <summary>No flag is set</summary>
+		None = 0,
 		/// <summary>#Strings stream is big and requires 4 byte offsets</summary>
 		BigStrings = 1,
 		/// <summary>#GUID stream is big and requires 4 byte offsets</summary>

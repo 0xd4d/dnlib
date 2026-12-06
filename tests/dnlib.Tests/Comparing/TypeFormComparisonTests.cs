@@ -60,7 +60,7 @@ namespace Ns {
 		}
 
 		// Calls every Equals() method that takes two of the forms
-		static void AssertAllPairs(bool expected, TypeForms a, TypeForms b, SigComparerOptions options = 0) {
+		static void AssertAllPairs(bool expected, TypeForms a, TypeForms b, SigComparerOptions options = SigComparerOptions.None) {
 			var comparer = new SigComparer(options);
 			// The same form
 			Assert.Equal(expected, comparer.Equals(a.Def, b.Def));

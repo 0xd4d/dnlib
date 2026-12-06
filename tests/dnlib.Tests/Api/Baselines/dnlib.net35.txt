@@ -200,6 +200,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum AssemblyNameComparerFlags
     {
+        None = 0,
         Name = 1,
         Version = 2,
         PublicKeyToken = 4,
@@ -772,6 +773,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum EventAttributes : ushort
     {
+        None = 0,
         SpecialName = 512,
         RTSpecialName = 1024,
     }
@@ -2028,6 +2030,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum ImporterOptions
     {
+        None = 0,
         TryToUseTypeDefs = 1,
         TryToUseMethodDefs = 2,
         TryToUseFieldDefs = 4,
@@ -3135,6 +3138,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum ParamAttributes : ushort
     {
+        None = 0,
         In = 1,
         Out = 2,
         Lcid = 4,
@@ -3249,6 +3253,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum PropertyAttributes : ushort
     {
+        None = 0,
         SpecialName = 512,
         RTSpecialName = 1024,
         HasDefault = 4096,
@@ -3642,6 +3647,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum SigComparerOptions : uint
     {
+        None = 0u,
         DontCompareTypeScope = 1u,
         CompareMethodFieldDeclaringType = 2u,
         ComparePropertyDeclaringType = 4u,
@@ -5488,6 +5494,7 @@ namespace dnlib.DotNet.MD
     [System.Flags]
     public enum ComImageFlags : uint
     {
+        None = 0u,
         ILOnly = 1u,
         Bit32Required = 2u,
         ILLibrary = 4u,
@@ -5594,6 +5601,7 @@ namespace dnlib.DotNet.MD
     [System.Flags]
     public enum MDStreamFlags : byte
     {
+        None = 0,
         BigStrings = 1,
         BigGUID = 2,
         BigBlob = 4,
@@ -7664,30 +7672,30 @@ namespace dnlib.DotNet.Writer
     }
     public abstract class Metadata : dnlib.DotNet.IFullNameFactoryHelper, dnlib.DotNet.Writer.IChunk, dnlib.DotNet.Writer.ICustomAttributeWriterHelper, dnlib.DotNet.Writer.ISignatureWriterHelper, dnlib.DotNet.Writer.ITokenProvider, dnlib.DotNet.Writer.IWriterError, dnlib.DotNet.Writer.IWriterError2
     {
-        public bool AlwaysCreateBlobHeap { get; set; }
-        public bool AlwaysCreateGuidHeap { get; set; }
-        public bool AlwaysCreateStringsHeap { get; set; }
-        public bool AlwaysCreateUSHeap { get; set; }
+        public bool AlwaysCreateBlobHeap { get; }
+        public bool AlwaysCreateGuidHeap { get; }
+        public bool AlwaysCreateStringsHeap { get; }
+        public bool AlwaysCreateUSHeap { get; }
         public dnlib.DotNet.Writer.BlobHeap BlobHeap { get; }
         public dnlib.DotNet.Writer.UniqueChunkList<dnlib.DotNet.Writer.ByteArrayChunk> Constants { get; }
         public System.Collections.Generic.List<dnlib.DotNet.MethodDef> ExportedMethods { get; }
         public dnlib.IO.FileOffset FileOffset { get; }
         public dnlib.DotNet.Writer.GuidHeap GuidHeap { get; }
-        public bool KeepOldMaxStack { get; set; }
+        public bool KeepOldMaxStack { get; }
         public dnlib.DotNet.ILogger? Logger { get; set; }
         public dnlib.DotNet.Writer.MetadataHeader MetadataHeader { get; }
         public dnlib.DotNet.Writer.MethodBodyChunks MethodBodyChunks { get; }
         public dnlib.DotNet.ModuleDef Module { get; }
         public dnlib.DotNet.Writer.NetResources NetResources { get; }
-        public bool NoDotNetResources { get; set; }
-        public bool NoFieldData { get; set; }
-        public bool NoMethodBodies { get; set; }
+        public bool NoDotNetResources { get; }
+        public bool NoFieldData { get; }
+        public bool NoMethodBodies { get; }
         protected abstract int NumberOfMethods { get; }
-        public bool OptimizeCustomAttributeSerializedTypeNames { get; set; }
+        public bool OptimizeCustomAttributeSerializedTypeNames { get; }
         public dnlib.DotNet.Writer.PdbHeap PdbHeap { get; }
-        public bool PreserveBlobOffsets { get; set; }
+        public bool PreserveBlobOffsets { get; }
         public bool PreserveEventRids { get; }
-        public bool PreserveExtraSignatureData { get; set; }
+        public bool PreserveExtraSignatureData { get; }
         public bool PreserveFieldRids { get; }
         public bool PreserveMemberRefRids { get; }
         public bool PreserveMethodRids { get; }
@@ -7695,11 +7703,11 @@ namespace dnlib.DotNet.Writer
         public bool PreserveParamRids { get; }
         public bool PreservePropertyRids { get; }
         public bool PreserveStandAloneSigRids { get; }
-        public bool PreserveStringsOffsets { get; set; }
+        public bool PreserveStringsOffsets { get; }
         public bool PreserveTypeDefRids { get; }
         public bool PreserveTypeRefRids { get; }
         public bool PreserveTypeSpecRids { get; }
-        public bool PreserveUSOffsets { get; set; }
+        public bool PreserveUSOffsets { get; }
         public dnlib.PE.RVA RVA { get; }
         public dnlib.DotNet.Writer.StringsHeap StringsHeap { get; }
         public dnlib.DotNet.Writer.TablesHeap TablesHeap { get; }
@@ -7832,6 +7840,7 @@ namespace dnlib.DotNet.Writer
     [System.Flags]
     public enum MetadataFlags : uint
     {
+        None = 0u,
         PreserveTypeRefRids = 1u,
         PreserveTypeDefRids = 2u,
         PreserveFieldRids = 4u,

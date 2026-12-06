@@ -152,7 +152,7 @@ namespace dnlib.DotNet {
 	public static partial class Extensions {
 		/// <summary>
 		/// Checks whether <paramref name="asm"/> appears to be the core library (eg.
-		/// mscorlib, System.Runtime or corefx).
+		/// mscorlib, System.Runtime or netstandard).
 		/// 
 		/// If <paramref name="asm"/> is a reference to a private corlib (eg. System.Private.CoreLib),
 		/// this method returns false unless <paramref name="asm"/> is an <see cref="AssemblyDef"/>
@@ -184,8 +184,7 @@ namespace dnlib.DotNet {
 				return true;
 			return UTF8String.IsNullOrEmpty(asm.Culture) &&
 				(asmName.Equals("System.Runtime", StringComparison.OrdinalIgnoreCase) ||
-				asmName.Equals("netstandard", StringComparison.OrdinalIgnoreCase) ||
-				asmName.Equals("corefx", StringComparison.OrdinalIgnoreCase));
+				asmName.Equals("netstandard", StringComparison.OrdinalIgnoreCase));
 		}
 
 		/// <summary>

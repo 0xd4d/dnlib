@@ -434,9 +434,9 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// Metadata has a bool property for most flags of MetadataFlags
+		// Metadata has a read-only bool property for most flags of MetadataFlags, with the name of the flag
 		[Fact]
-		public void FlagPropertiesChangeTheFlagsOfTheOptions() {
+		public void FlagPropertiesReturnTheFlagsOfTheOptions() {
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
 				var options = new ModuleWriterOptions(module);
 				int count = 0;
@@ -444,24 +444,23 @@ namespace dnlib.Tests.Writer {
 					if (e.Event != ModuleWriterEvent.End)
 						return;
 					var metadata = e.Writer.Metadata;
-					foreach (var property in typeof(Metadata).GetProperties().Where(a => a.PropertyType == typeof(bool) && a.CanWrite)) {
-						// The flag has the name of the property
+					var flagNames = Enum.GetNames(typeof(MetadataFlags));
+					foreach (var property in typeof(Metadata).GetProperties().Where(a => a.PropertyType == typeof(bool) && flagNames.Contains(a.Name))) {
+						Assert.False(property.CanWrite, property.Name);
 						var flag = (MetadataFlags)Enum.Parse(typeof(MetadataFlags), property.Name);
 						var before = options.MetadataOptions.Flags;
 
-						property.SetValue(metadata, true);
+						options.MetadataOptions.Flags = before | flag;
 						Assert.True((bool)property.GetValue(metadata)!, property.Name);
-						Assert.Equal(before | flag, options.MetadataOptions.Flags);
-						property.SetValue(metadata, false);
+						options.MetadataOptions.Flags = before & ~flag;
 						Assert.False((bool)property.GetValue(metadata)!, property.Name);
-						Assert.Equal(before & ~flag, options.MetadataOptions.Flags);
 
 						options.MetadataOptions.Flags = before;
 						count++;
 					}
 				};
 				module.Write(new MemoryStream(), options);
-				Assert.True(count >= 13, $"Only {count} properties were checked");
+				Assert.Equal(24, count);
 			}
 		}
 

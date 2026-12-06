@@ -157,7 +157,7 @@ public static class Marker {
 		};
 
 		[Theory]
-		[InlineData((SigComparerOptions)0)]
+		[InlineData(SigComparerOptions.None)]
 		[InlineData(SigComparerOptions.CompareMethodFieldDeclaringType)]
 		[InlineData(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.PrivateScopeIsComparable)]
 		public void EveryOperandEqualsItsReflectionObject(SigComparerOptions options) {
