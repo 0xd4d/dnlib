@@ -320,11 +320,7 @@ namespace dnlib.PE {
 				creator.UnsafeDisableMemoryMappedIO();
 		}
 
-		bool IInternalPEImage.IsMemoryMappedIO {
-			get {
-				return dataReaderFactory is not MemoryMappedDataReaderFactory creator ? false : creator.IsMemoryMappedIO;
-			}
-		}
+		bool IInternalPEImage.IsMemoryMappedIO => dataReaderFactory is not MemoryMappedDataReaderFactory creator ? false : creator.IsMemoryMappedIO;
 
 		ImageDebugDirectory[] ReadImageDebugDirectories() {
 			try {

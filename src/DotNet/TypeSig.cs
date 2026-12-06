@@ -93,11 +93,8 @@ namespace dnlib.DotNet {
 		bool IIsTypeOrMethod.IsType => true;
 
 		/// <inheritdoc/>
-		int IGenericParameterProvider.NumberOfGenericParameters {
-			get {
-				return this.RemovePinnedAndModifiers() is not GenericInstSig type ? 0 : type.GenericArguments.Count;
-			}
-		}
+		int IGenericParameterProvider.NumberOfGenericParameters =>
+			this.RemovePinnedAndModifiers() is not GenericInstSig type ? 0 : type.GenericArguments.Count;
 
 		/// <inheritdoc/>
 		public bool IsValueType {

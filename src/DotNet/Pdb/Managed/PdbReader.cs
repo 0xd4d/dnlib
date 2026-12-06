@@ -473,9 +473,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return null;
 		}
 
-		public override IList<SymbolDocument> Documents {
-			get => documentsResult;
-		}
+		public override IList<SymbolDocument> Documents => documentsResult;
 		SymbolDocument[] documentsResult = Array2.Empty<SymbolDocument>();
 
 		public override int UserEntryPoint => (int)entryPt;
