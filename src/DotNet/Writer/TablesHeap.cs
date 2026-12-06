@@ -299,7 +299,7 @@ namespace dnlib.DotNet.Writer {
 			];
 		}
 
-		struct RawDummyRow {
+		readonly struct RawDummyRow {
 			public static readonly IEqualityComparer<RawDummyRow> Comparer = new RawDummyRowEqualityComparer();
 			sealed class RawDummyRowEqualityComparer : IEqualityComparer<RawDummyRow> {
 				public bool Equals(RawDummyRow x, RawDummyRow y) => throw new NotSupportedException();

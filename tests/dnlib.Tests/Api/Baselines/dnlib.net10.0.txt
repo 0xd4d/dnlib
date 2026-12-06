@@ -7197,7 +7197,7 @@ namespace dnlib.DotNet.Pdb
         InitialIteratorState = 0,
         FirstResumableIteratorState = 1,
     }
-    public struct StateMachineStateInfo
+    public readonly struct StateMachineStateInfo
     {
         public readonly dnlib.DotNet.Pdb.StateMachineState State;
         public readonly int SyntaxOffset;

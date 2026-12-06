@@ -1163,7 +1163,7 @@ namespace dnlib.DotNet.Pdb {
 	/// <summary>
 	/// State machine state information used by debuggers
 	/// </summary>
-	public struct StateMachineStateInfo {
+	public readonly struct StateMachineStateInfo {
 		/// <summary>
 		/// Syntax offset
 		/// </summary>

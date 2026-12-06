@@ -253,7 +253,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 		}
 
-		struct CurrentMethod {
+		readonly struct CurrentMethod {
 			readonly WindowsPdbWriter pdbWriter;
 			public readonly MethodDef Method;
 			readonly Dictionary<Instruction, uint> toOffset;
