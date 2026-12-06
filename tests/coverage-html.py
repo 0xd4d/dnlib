@@ -4,7 +4,7 @@
 usage: coverage-html.py [--output <directory>] <dnlib's src directory> <cobertura file>...
 
 One page per source file (every class in the file is shown) and an index with the numbers per file and per
-directory. The pages need no other files and no network.
+directory. The pages need no network, only style.css and the scripts written next to index.html.
 
 The input files are Cobertura XML files written by dotnet-coverage or coverage-mono.py (see coverage.sh).
 If there are several (one per test leg or OS), a line counts as covered if any of them covers it. To merge
@@ -456,7 +456,9 @@ FILE_SCRIPT = """
     }
     else {
       var position = window.scrollY + topOffset();
-      if (direction > 0) { for (i = 0; i < blocks.length; i++) if (blocks[i][0].offsetTop > position + 2) { index = i; break; } }
+      // At the top of the page, the blocks above the position can't be scrolled to it: next starts with the first one
+      var after = window.scrollY < 1 ? -1 : position + 2;
+      if (direction > 0) { for (i = 0; i < blocks.length; i++) if (blocks[i][0].offsetTop > after) { index = i; break; } }
       else { for (i = blocks.length - 1; i >= 0; i--) if (blocks[i][0].offsetTop < position - 2) { index = i; break; } }
     }
     if (index < 0 || index >= blocks.length) return;
@@ -511,14 +513,20 @@ INDEX_SCRIPT = """
 """
 
 
-def page(title, header, body, script, style_path):
+# The scripts are files and not in the pages: a page's Content-Security-Policy may block inline scripts (eg. uBlock
+# Origin's "no inline scripts" switch) but allow the scripts of its own site
+SCRIPT_FILES = {"theme.js": THEME_HEAD_SCRIPT + "\n", "file.js": THEME_SCRIPT + FILE_SCRIPT, "index.js": THEME_SCRIPT + INDEX_SCRIPT}
+
+
+def page(title, header, body, script, root):
+    """root is the relative path of the report's directory ("" or "../" etc.), script is a name in SCRIPT_FILES"""
     # darkreader-lock: the Dark Reader browser extension leaves the page alone, it has its own dark colors
     # (Dark Reader changes the colors of the code, eg. the blue of members becomes gray)
     return (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
             f'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="darkreader-lock">'
-            f'<link rel="stylesheet" href="{style_path}"><script>{THEME_HEAD_SCRIPT}</script></head>\n'
+            f'<link rel="stylesheet" href="{root}style.css"><script src="{root}theme.js"></script></head>\n'
             f'<body><header>{header}{THEME_SELECT}</header>\n{body}\n'
-            f'<script>{THEME_SCRIPT}{script}</script></body></html>\n')
+            f'<script src="{root}{script}"></script></body></html>\n')
 
 
 def totals_text(totals):
@@ -564,7 +572,7 @@ def write_file_page(output_directory, source_directory, source_file, lines, tota
     path = os.path.join(output_directory, "files", source_file + ".html")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.write(page(source_file, header, body, FILE_SCRIPT, "../" * depth + "style.css"))
+        file.write(page(source_file, header, body, "file.js", "../" * depth))
 
 
 def table_row(name, link, totals, css_class=""):
@@ -599,7 +607,7 @@ def write_index(output_directory, file_totals, cobertura_files):
             f'<span class="dim">Click a column to sort</span></p>'
             f'<table id="files">{TABLE_HEAD.format("file")}<tbody>{file_rows}</tbody></table></main>')
     with open(os.path.join(output_directory, "index.html"), "w", encoding="utf-8", newline="\n") as file:
-        file.write(page("dnlib test coverage", header, body, INDEX_SCRIPT, "style.css"))
+        file.write(page("dnlib test coverage", header, body, "index.js", ""))
     return total
 
 
@@ -636,6 +644,9 @@ def main():
     os.makedirs(args.output, exist_ok=True)
     with open(os.path.join(args.output, "style.css"), "w", encoding="utf-8", newline="\n") as file:
         file.write(STYLE)
+    for name, script in SCRIPT_FILES.items():
+        with open(os.path.join(args.output, name), "w", encoding="utf-8", newline="\n") as file:
+            file.write(script)
     roslyn = None
     if args.roslyn:
         roslyn = classify_with_roslyn(args.source_directory, args.output)
