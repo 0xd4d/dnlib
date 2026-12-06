@@ -59,8 +59,8 @@ namespace dnlib.DotNet {
 	/// Replaces generic type/method var with its generic argument
 	/// </summary>
 	sealed class GenericArguments {
-		GenericArgumentsStack typeArgsStack = new(true);
-		GenericArgumentsStack methodArgsStack = new(false);
+		readonly GenericArgumentsStack typeArgsStack = new(true);
+		readonly GenericArgumentsStack methodArgsStack = new(false);
 
 		/// <summary>
 		/// Pushes generic arguments

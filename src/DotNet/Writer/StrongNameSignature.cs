@@ -10,7 +10,7 @@ namespace dnlib.DotNet.Writer {
 	public sealed class StrongNameSignature : IReuseChunk {
 		FileOffset offset;
 		RVA rva;
-		int size;
+		readonly int size;
 
 		/// <inheritdoc/>
 		public FileOffset FileOffset => offset;

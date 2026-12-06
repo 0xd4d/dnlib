@@ -70,7 +70,7 @@ namespace dnlib.DotNet.Writer {
 	public sealed class ImageCor20Header : IChunk {
 		FileOffset offset;
 		RVA rva;
-		Cor20HeaderOptions options;
+		readonly Cor20HeaderOptions options;
 
 		/// <summary>
 		/// Gets/sets the <see cref="Metadata"/>

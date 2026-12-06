@@ -12,9 +12,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 		readonly BlobStream blobStream;
 		readonly StringBuilder sb;
 
-		char[] prevSepChars;
+		readonly char[] prevSepChars;
 		int prevSepCharsLength;
-		byte[] prevSepCharBytes;
+		readonly byte[] prevSepCharBytes;
 		int prevSepCharBytesCount;
 
 		public DocumentNameReader(BlobStream blobStream) {

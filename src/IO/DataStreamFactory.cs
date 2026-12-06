@@ -9,7 +9,7 @@ namespace dnlib.IO {
 	/// Creates <see cref="DataStream"/>s
 	/// </summary>
 	public static unsafe class DataStreamFactory {
-		static bool supportsUnalignedAccesses = CalculateSupportsUnalignedAccesses();
+		static readonly bool supportsUnalignedAccesses = CalculateSupportsUnalignedAccesses();
 
 		static bool CalculateSupportsUnalignedAccesses() {
 			// The unaligned streams read a value with the byte order of the CPU, but the files are little endian.

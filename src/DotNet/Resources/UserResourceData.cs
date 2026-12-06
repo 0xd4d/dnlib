@@ -42,8 +42,8 @@ namespace dnlib.DotNet.Resources {
 	/// Binary data
 	/// </summary>
 	public sealed class BinaryResourceData : UserResourceData {
-		byte[] data;
-		SerializationFormat format;
+		readonly byte[] data;
+		readonly SerializationFormat format;
 
 		/// <summary>
 		/// Gets the raw data

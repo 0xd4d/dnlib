@@ -46,7 +46,7 @@ namespace dnlib.DotNet.Writer {
 		/// Equality comparer for <see cref="Elem"/>
 		/// </summary>
 		protected sealed class ElemEqualityComparer : IEqualityComparer<Elem> {
-			IEqualityComparer<T> chunkComparer;
+			readonly IEqualityComparer<T> chunkComparer;
 
 			/// <summary>
 			/// Constructor

@@ -51,7 +51,7 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets all custom debug infos
 		/// </summary>
 		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		IList<PdbCustomDebugInfo> customDebugInfos;
+		readonly IList<PdbCustomDebugInfo> customDebugInfos;
 
 		/// <summary>
 		/// Gets the Metadata token of the document if available.

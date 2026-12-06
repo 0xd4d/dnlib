@@ -10,10 +10,10 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class CustomAttribute : ICustomAttribute {
 		ICustomAttributeType ctor;
-		byte[]? rawData;
+		readonly byte[]? rawData;
 		readonly IList<CAArgument> arguments;
 		readonly IList<CANamedArgument> namedArguments;
-		uint caBlobOffset;
+		readonly uint caBlobOffset;
 
 		/// <summary>
 		/// Gets/sets the custom attribute constructor. It's never <c>null</c>, it's the invalid method reference

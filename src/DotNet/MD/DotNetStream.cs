@@ -23,7 +23,7 @@ namespace dnlib.DotNet.MD {
 		StreamHeader? streamHeader;
 
 		DataReaderFactory? mdReaderFactory;
-		uint metadataBaseOffset;
+		readonly uint metadataBaseOffset;
 
 		/// <inheritdoc/>
 		public FileOffset StartOffset => (FileOffset)dataReader.StartOffset;

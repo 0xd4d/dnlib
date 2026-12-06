@@ -26,7 +26,7 @@ namespace dnlib.DotNet.Emit {
 		static readonly Dictionary<IntPtr, Type?> addrToType = [];
 		static ModuleBuilder? moduleBuilder;
 		static int numNewTypes;
-		static object lockObj = new();
+		static readonly object lockObj = new();
 
 		static MethodTableToTypeConverter() {
 			if (ptrFieldInfo is null) {

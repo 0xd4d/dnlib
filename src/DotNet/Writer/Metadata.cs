@@ -631,7 +631,7 @@ namespace dnlib.DotNet.Writer {
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
 			public List<Info> infos = [];
-			Dictionary<T, uint> toRid = [];
+			readonly Dictionary<T, uint> toRid = [];
 			bool isSorted;
 
 			public struct Info {
@@ -681,7 +681,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		internal sealed class Rows<T> where T : class {
-			Dictionary<T, uint> dict = [];
+			readonly Dictionary<T, uint> dict = [];
 
 			public int Count => dict.Count;
 

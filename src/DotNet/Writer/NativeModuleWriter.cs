@@ -87,7 +87,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		List<ReusedChunkInfo> reusedChunks;
+		readonly List<ReusedChunkInfo> reusedChunks;
 
 		/// <summary>Original PE image</summary>
 		readonly IPEImage peImage;

@@ -31,31 +31,31 @@ namespace dnlib.DotNet {
 
 		StrongBox<RidList>? moduleRidList;
 
-		SimpleLazyList<ModuleDefMD2> listModuleDefMD;
-		SimpleLazyList<TypeRefMD> listTypeRefMD;
-		SimpleLazyList<TypeDefMD> listTypeDefMD;
-		SimpleLazyList<FieldDefMD> listFieldDefMD;
-		SimpleLazyList<MethodDefMD> listMethodDefMD;
-		SimpleLazyList<ParamDefMD> listParamDefMD;
-		SimpleLazyList2<InterfaceImplMD> listInterfaceImplMD;
-		SimpleLazyList2<MemberRefMD> listMemberRefMD;
-		SimpleLazyList<ConstantMD> listConstantMD;
-		SimpleLazyList<DeclSecurityMD> listDeclSecurityMD;
-		SimpleLazyList<ClassLayoutMD> listClassLayoutMD;
-		SimpleLazyList2<StandAloneSigMD> listStandAloneSigMD;
-		SimpleLazyList<EventDefMD> listEventDefMD;
-		SimpleLazyList<PropertyDefMD> listPropertyDefMD;
-		SimpleLazyList<ModuleRefMD> listModuleRefMD;
-		SimpleLazyList2<TypeSpecMD> listTypeSpecMD;
-		SimpleLazyList<ImplMapMD> listImplMapMD;
-		SimpleLazyList<AssemblyDefMD> listAssemblyDefMD;
-		SimpleLazyList<AssemblyRefMD> listAssemblyRefMD;
-		SimpleLazyList<FileDefMD> listFileDefMD;
-		SimpleLazyList<ExportedTypeMD> listExportedTypeMD;
-		SimpleLazyList<ManifestResourceMD> listManifestResourceMD;
-		SimpleLazyList<GenericParamMD> listGenericParamMD;
-		SimpleLazyList2<MethodSpecMD> listMethodSpecMD;
-		SimpleLazyList2<GenericParamConstraintMD> listGenericParamConstraintMD;
+		readonly SimpleLazyList<ModuleDefMD2> listModuleDefMD;
+		readonly SimpleLazyList<TypeRefMD> listTypeRefMD;
+		readonly SimpleLazyList<TypeDefMD> listTypeDefMD;
+		readonly SimpleLazyList<FieldDefMD> listFieldDefMD;
+		readonly SimpleLazyList<MethodDefMD> listMethodDefMD;
+		readonly SimpleLazyList<ParamDefMD> listParamDefMD;
+		readonly SimpleLazyList2<InterfaceImplMD> listInterfaceImplMD;
+		readonly SimpleLazyList2<MemberRefMD> listMemberRefMD;
+		readonly SimpleLazyList<ConstantMD> listConstantMD;
+		readonly SimpleLazyList<DeclSecurityMD> listDeclSecurityMD;
+		readonly SimpleLazyList<ClassLayoutMD> listClassLayoutMD;
+		readonly SimpleLazyList2<StandAloneSigMD> listStandAloneSigMD;
+		readonly SimpleLazyList<EventDefMD> listEventDefMD;
+		readonly SimpleLazyList<PropertyDefMD> listPropertyDefMD;
+		readonly SimpleLazyList<ModuleRefMD> listModuleRefMD;
+		readonly SimpleLazyList2<TypeSpecMD> listTypeSpecMD;
+		readonly SimpleLazyList<ImplMapMD> listImplMapMD;
+		readonly SimpleLazyList<AssemblyDefMD> listAssemblyDefMD;
+		readonly SimpleLazyList<AssemblyRefMD> listAssemblyRefMD;
+		readonly SimpleLazyList<FileDefMD> listFileDefMD;
+		readonly SimpleLazyList<ExportedTypeMD> listExportedTypeMD;
+		readonly SimpleLazyList<ManifestResourceMD> listManifestResourceMD;
+		readonly SimpleLazyList<GenericParamMD> listGenericParamMD;
+		readonly SimpleLazyList2<MethodSpecMD> listMethodSpecMD;
+		readonly SimpleLazyList2<GenericParamConstraintMD> listGenericParamConstraintMD;
 
 		/// <summary>
 		/// Gets/sets the method decrypter

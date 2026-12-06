@@ -130,7 +130,7 @@ namespace dnlib.W32Resources {
 		readonly Win32ResourcesPE resources;
 		/// <summary>Directory depth. When creating more <see cref="ResourceDirectoryPE"/>'s,
 		/// the instances get this value + 1</summary>
-		uint depth;
+		readonly uint depth;
 
 		/// <summary>
 		/// Info about all <see cref="ResourceData"/>'s we haven't created yet
