@@ -4,8 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Text;
+using dnlib.IO;
 
 namespace dnlib.DotNet.Resources {
 	/// <summary>
@@ -180,10 +180,17 @@ namespace dnlib.DotNet.Resources {
 		public BinaryResourceData CreateSerialized(byte[] value, SerializationFormat format, UserResourceType type) => new BinaryResourceData(CreateUserResourceType(type.Name, true), value, format);
 
 		/// <summary>
-		/// Creates serialized data
+		/// Creates serialized data. The type is the type of the root object in the BinaryFormatter data. Some objects
+		/// are serialized as another type that creates them when they're deserialized, eg. <see cref="Type"/>,
+		/// <c>DBNull</c>, <c>Missing</c>, delegates and <c>MemberInfo</c>s (<c>System.UnitySerializationHolder</c>,
+		/// <c>System.DelegateSerializationHolder</c>, <c>System.Reflection.MemberInfoSerializationHolder</c>).
+		/// Then the type is the serialized type, and <c>System.Resources.ResourceReader</c> can't read the resource since
+		/// it requires the type of the deserialized object. Use
+		/// <see cref="CreateSerialized(byte[], SerializationFormat, UserResourceType)"/> with that type.
 		/// </summary>
 		/// <param name="value">Serialized data</param>
 		/// <returns></returns>
+		/// <exception cref="ApplicationException">The root type isn't found, eg. the data isn't valid BinaryFormatter data</exception>
 		public BinaryResourceData CreateBinaryFormatterSerialized(byte[] value) {
 			if (!GetSerializedTypeAndAssemblyName(value, out var assemblyName, out var typeName))
 				throw new ApplicationException("Could not get serialized type name");
@@ -191,44 +198,264 @@ namespace dnlib.DotNet.Resources {
 			return new BinaryResourceData(CreateUserResourceType(fullName), value, SerializationFormat.BinaryFormatter);
 		}
 
-		sealed class MyBinder : SerializationBinder {
-			public class OkException : Exception {
-				public readonly string AssemblyName;
-				public readonly string TypeName;
+		// The assembly name that BinaryFormatter uses for the types it knows (SystemClass*, primitive types, string, object)
+		const string SystemAssemblyName = "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
+		// BinaryFormatter throws if a string isn't valid UTF-8
+		static readonly UTF8Encoding strictUTF8 = new UTF8Encoding(false, true);
+		// Index = PrimitiveTypeEnumeration. 4 (Currency) has no type, 17 (Null) and 18 (String) are only used by remoting messages.
+		static readonly string?[] primitiveTypeNames = new string?[] {
+			null, "System.Boolean", "System.Byte", "System.Char", null, "System.Decimal", "System.Double", "System.Int16",
+			"System.Int32", "System.Int64", "System.SByte", "System.Single", "System.TimeSpan", "System.DateTime",
+			"System.UInt16", "System.UInt32", "System.UInt64",
+		};
 
-				public OkException(string assemblyName, string typeName) {
-					AssemblyName = assemblyName;
-					TypeName = typeName;
+		static string? GetPrimitiveTypeName(byte primitiveType) =>
+			primitiveType < primitiveTypeNames.Length ? primitiveTypeNames[primitiveType] : null;
+
+		// Reads the type and assembly name of the root object in the BinaryFormatter data ([MS-NRBF]). BinaryFormatter
+		// writes it first, with the header's root id. BinaryFormatter finds it by id, so data with another object first
+		// isn't supported. Nothing is deserialized. The other rules are the ones of .NET Framework's BinaryFormatter.
+		static bool GetSerializedTypeAndAssemblyName(byte[] value, [NotNullWhen(true)] out string? assemblyName, [NotNullWhen(true)] out string? typeName) {
+			assemblyName = null;
+			typeName = null;
+			try {
+				var reader = ByteArrayDataReaderFactory.CreateReader(value);
+				var decoder = strictUTF8.GetDecoder();
+				// SerializedStreamHeader: RecordType, RootId, HeaderId, MajorVersion, MinorVersion.
+				// Like BinaryFormatter, only a major version > 1 is rejected.
+				reader.Position = 1;
+				int rootId = reader.ReadInt32();
+				reader.Position = 9;
+				if (reader.ReadInt32() > 1)
+					return false;
+				reader.ReadInt32();
+
+				Dictionary<int, string>? libraries = null;
+				while (true) {
+					byte recordType = reader.ReadByte();
+					switch (recordType) {
+					case 12: // BinaryLibrary: LibraryId, LibraryName
+						int libraryId = reader.ReadInt32();
+						(libraries ??= new Dictionary<int, string>())[libraryId] = ReadString(ref reader, decoder);
+						break;
+
+					case 2: // SystemClassWithMembers: ClassInfo
+					case 3: // ClassWithMembers: ClassInfo, LibraryId
+					case 4: // SystemClassWithMembersAndTypes: ClassInfo, MemberTypeInfo
+					case 5: // ClassWithMembersAndTypes: ClassInfo, MemberTypeInfo, LibraryId
+						if (!IsRootId(reader.ReadInt32(), rootId)) // ClassInfo: ObjectId, Name, MemberCount, MemberNames
+							return false;
+						string name = ReadString(ref reader, decoder);
+						int memberCount = reader.ReadInt32();
+						if (memberCount < 0)
+							return false;
+						for (int i = 0; i < memberCount; i++)
+							ReadString(ref reader, decoder);
+						if (recordType >= 4 && !SkipMemberTypeInfo(ref reader, decoder, memberCount))
+							return false;
+						if (recordType == 2 || recordType == 4) {
+							assemblyName = SystemAssemblyName;
+							typeName = name;
+							return true;
+						}
+						if (!TryGetLibrary(libraries, reader.ReadInt32(), out assemblyName))
+							return false;
+						typeName = name;
+						return true;
+
+					case 6: // BinaryObjectString: ObjectId, Value
+						if (!IsRootId(reader.ReadInt32(), rootId))
+							return false;
+						ReadString(ref reader, decoder);
+						assemblyName = SystemAssemblyName;
+						typeName = "System.String";
+						return true;
+
+					case 15: // ArraySinglePrimitive: ObjectId, Length, PrimitiveTypeEnum
+					case 16: // ArraySingleObject: ObjectId, Length
+					case 17: // ArraySingleString: ObjectId, Length
+						if (!IsRootId(reader.ReadInt32(), rootId) || reader.ReadInt32() < 0)
+							return false;
+						string? elementTypeName = recordType switch {
+							15 => GetPrimitiveTypeName(reader.ReadByte()),
+							16 => "System.Object",
+							_ => "System.String",
+						};
+						if (elementTypeName is null)
+							return false;
+						assemblyName = SystemAssemblyName;
+						typeName = elementTypeName + "[]";
+						return true;
+
+					case 7: // BinaryArray
+						return ReadBinaryArrayType(ref reader, decoder, libraries, rootId, out assemblyName, out typeName);
+
+					// All other records can't be the first object record: 0 (header), 1 (ClassWithId, needs an earlier
+					// class record), 8 (MemberPrimitiveTyped, .NET Framework's BinaryFormatter can't read it as the root),
+					// 9 (MemberReference), 10/13/14 (null), 11 (MessageEnd), 18/19/20 (cross-AppDomain only),
+					// 21/22 (remoting MethodCall/MethodReturn, BinaryFormatter doesn't read them in a stream)
+					default:
+						return false;
+					}
 				}
 			}
-
-			public override Type BindToType(string assemblyName, string typeName) =>
-				throw new OkException(assemblyName, typeName);
-		}
-
-		const string BinaryFormatterJustification = "Nothing is deserialized: the binder throws the first time it's asked for a type, " +
-			"which is how the type name is found. If BinaryFormatter isn't supported, it throws and false is returned.";
-		[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = BinaryFormatterJustification)]
-		[UnconditionalSuppressMessage("AOT", "IL3050", Justification = BinaryFormatterJustification)]
-		bool GetSerializedTypeAndAssemblyName(byte[] value, [NotNullWhen(true)] out string? assemblyName, [NotNullWhen(true)] out string? typeName) {
-			try {
-#pragma warning disable SYSLIB0011 // Type or member is obsolete
-				var formatter = new BinaryFormatter();
-				formatter.Binder = new MyBinder();
-				formatter.Deserialize(new MemoryStream(value));
-#pragma warning restore SYSLIB0011 // Type or member is obsolete
+			catch (DataReaderException) {
 			}
-			catch (MyBinder.OkException ex) {
-				assemblyName = ex.AssemblyName;
-				typeName = ex.TypeName;
-				return true;
+			catch (DecoderFallbackException) {
 			}
-			catch {
-			}
-
 			assemblyName = null;
 			typeName = null;
 			return false;
+		}
+
+		// Reads a string like BinaryFormatter's BinaryReader.ReadString(): it uses one decoder for all strings, and
+		// it doesn't flush it, so an incomplete UTF-8 sequence at the end of a string is continued by the next string.
+		static string ReadString(ref DataReader reader, Decoder decoder) {
+			int length = reader.Read7BitEncodedInt32();
+			if (length < 0 || !reader.CanRead(length))
+				throw new DataReaderException("Invalid string length");
+			if (length == 0)
+				return string.Empty;
+			var bytes = reader.ReadBytes(length);
+			var chars = new char[decoder.GetCharCount(bytes, 0, bytes.Length, false)];
+			int charCount = decoder.GetChars(bytes, 0, bytes.Length, chars, 0, false);
+			return new string(chars, 0, charCount);
+		}
+
+		// BinaryFormatter maps the id of an object record: a positive id stays, -1 is int.MaxValue - 1 (its first id in
+		// the "old format"), other ids are negated. The header's root id isn't mapped, so a negative root id is never found.
+		static bool IsRootId(int objectId, int rootId) {
+			long mappedId = objectId > 0 ? objectId : objectId == -1 ? int.MaxValue - 1 : -(long)objectId;
+			return mappedId == rootId;
+		}
+
+		// Checks the arguments of Array.CreateInstance(Type, int[] lengths[, int[] lowerBounds])
+		static bool IsValidArray(int[] lengths, int[]? lowerBounds) {
+			// At most 32 dimensions
+			if (lengths.Length > 32)
+				return false;
+			for (int i = 0; i < lengths.Length; i++) {
+				if (lengths[i] < 0)
+					return false;
+				// CLR 4 (.NET Framework 4.x): lower bound + length must be <= int.MaxValue (CLR 2 and .NET Core allow one more)
+				if (lowerBounds is not null && (long)lowerBounds[i] + lengths[i] > int.MaxValue)
+					return false;
+			}
+			return true;
+		}
+
+		// A library id of a class or array record must be > 0, a library record can have any id
+		static bool TryGetLibrary(Dictionary<int, string>? libraries, int libraryId, [NotNullWhen(true)] out string? assemblyName) {
+			assemblyName = null;
+			return libraryId > 0 && libraries is not null && libraries.TryGetValue(libraryId, out assemblyName);
+		}
+
+		// BinaryArray: ObjectId, BinaryArrayTypeEnum, Rank, Lengths, LowerBounds (only *Offset), TypeEnum, AdditionalTypeInfo
+		static bool ReadBinaryArrayType(ref DataReader reader, Decoder decoder, Dictionary<int, string>? libraries, int rootId, [NotNullWhen(true)] out string? assemblyName, [NotNullWhen(true)] out string? typeName) {
+			assemblyName = null;
+			typeName = null;
+			if (!IsRootId(reader.ReadInt32(), rootId))
+				return false;
+			byte arrayType = reader.ReadByte();
+			// Single, Jagged, Rectangular, SingleOffset, JaggedOffset, RectangularOffset
+			if (arrayType > 5)
+				return false;
+			int rank = reader.ReadInt32();
+			bool hasLowerBounds = arrayType >= 3;
+			if (rank < 1 || (ulong)rank * (hasLowerBounds ? 8U : 4U) > reader.BytesLeft)
+				return false;
+			var lengths = new int[rank];
+			for (int i = 0; i < rank; i++)
+				lengths[i] = reader.ReadInt32();
+			var lowerBounds = new int[rank];
+			if (hasLowerBounds) {
+				for (int i = 0; i < rank; i++)
+					lowerBounds[i] = reader.ReadInt32();
+			}
+
+			string? elementTypeName;
+			string? elementAssemblyName = SystemAssemblyName;
+			switch (reader.ReadByte()) {
+			case 0: // Primitive: PrimitiveTypeEnumeration
+				elementTypeName = GetPrimitiveTypeName(reader.ReadByte());
+				break;
+			case 1: elementTypeName = "System.String"; break;
+			case 2: elementTypeName = "System.Object"; break;
+			case 3: // SystemClass: class name
+				elementTypeName = ReadString(ref reader, decoder);
+				break;
+			case 4: // Class: ClassTypeInfo (TypeName, LibraryId)
+				elementTypeName = ReadString(ref reader, decoder);
+				if (!TryGetLibrary(libraries, reader.ReadInt32(), out elementAssemblyName))
+					return false;
+				break;
+			case 5: elementTypeName = "System.Object[]"; break;
+			case 6: elementTypeName = "System.String[]"; break;
+			case 7: // PrimitiveArray: PrimitiveTypeEnumeration
+				elementTypeName = GetPrimitiveTypeName(reader.ReadByte());
+				if (elementTypeName is not null)
+					elementTypeName += "[]";
+				break;
+			default:
+				return false;
+			}
+			if (elementTypeName is null)
+				return false;
+
+			// BinaryFormatter creates a single or jagged array with lower bound 0 as an SZ array: it only uses the first
+			// length. Else it calls Array.CreateInstance() with all lengths, and with the lower bounds if one of them
+			// isn't 0. Rank 1 with a lower bound that isn't 0 is "[*]".
+			bool isSingleOrJagged = arrayType != 2 && arrayType != 5;
+			string arraySuffix;
+			if (isSingleOrJagged && lowerBounds[0] == 0) {
+				if (lengths[0] < 0)
+					return false;
+				arraySuffix = "[]";
+			}
+			else {
+				bool useLowerBounds = false;
+				foreach (var lowerBound in lowerBounds)
+					useLowerBounds |= lowerBound != 0;
+				if (!IsValidArray(lengths, useLowerBounds ? lowerBounds : null))
+					return false;
+				if (rank == 1)
+					arraySuffix = useLowerBounds ? "[*]" : "[]";
+				else
+					arraySuffix = "[" + new string(',', rank - 1) + "]"; // rank <= 32 (IsValidArray)
+			}
+			assemblyName = elementAssemblyName;
+			typeName = elementTypeName + arraySuffix;
+			return true;
+		}
+
+		// MemberTypeInfo: a BinaryTypeEnumeration byte per member, then each member's additional info
+		static bool SkipMemberTypeInfo(ref DataReader reader, Decoder decoder, int memberCount) {
+			if (!reader.CanRead(memberCount))
+				return false;
+			var binaryTypes = reader.ReadBytes(memberCount);
+			foreach (var binaryType in binaryTypes) {
+				switch (binaryType) {
+				case 0: // Primitive: PrimitiveTypeEnumeration
+				case 7: // PrimitiveArray: PrimitiveTypeEnumeration
+					reader.ReadByte();
+					break;
+				case 1: // String
+				case 2: // Object
+				case 5: // ObjectArray
+				case 6: // StringArray
+					break;
+				case 3: // SystemClass: class name
+					ReadString(ref reader, decoder);
+					break;
+				case 4: // Class: ClassTypeInfo (TypeName, LibraryId)
+					ReadString(ref reader, decoder);
+					reader.ReadInt32();
+					break;
+				default:
+					return false;
+				}
+			}
+			return true;
 		}
 
 		/// <summary>
