@@ -190,8 +190,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			for (int i = 0; i < res.Length; i++) {
 				var info = constants[i];
 				TypeSig? signature;
-				var saSig = module.ResolveToken(info.SignatureToken, gpContext) as StandAloneSig;
-				var fieldSig = saSig is null ? null : saSig.Signature as FieldSig;
+				var fieldSig = module.ResolveToken(info.SignatureToken, gpContext) is not StandAloneSig saSig ? null : saSig.Signature as FieldSig;
 				// The signature token can be 0 (eg. Pdb2Pdb if the module has no StandAloneSig with the constant's type)
 				// A constant has no type either if the type can't be read
 				signature = InvalidTypeSig.ToNull(fieldSig?.Type);

@@ -252,8 +252,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="TypeDefOrRefSig"/> or <c>null</c> if it's not a
 		/// <see cref="TypeDefOrRefSig"/></returns>
 		public static TypeDefOrRefSig? TryGetTypeDefOrRefSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as TypeDefOrRefSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as TypeDefOrRefSig;
 		}
 
 		/// <summary>
@@ -263,8 +262,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="ClassOrValueTypeSig"/> or <c>null</c> if it's not a
 		/// <see cref="ClassOrValueTypeSig"/></returns>
 		public static ClassOrValueTypeSig? TryGetClassOrValueTypeSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as ClassOrValueTypeSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as ClassOrValueTypeSig;
 		}
 
 		/// <summary>
@@ -274,8 +272,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="ValueTypeSig"/> or <c>null</c> if it's not a
 		/// <see cref="ValueTypeSig"/></returns>
 		public static ValueTypeSig? TryGetValueTypeSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as ValueTypeSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as ValueTypeSig;
 		}
 
 		/// <summary>
@@ -285,8 +282,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="ClassSig"/> or <c>null</c> if it's not a
 		/// <see cref="ClassSig"/></returns>
 		public static ClassSig? TryGetClassSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as ClassSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as ClassSig;
 		}
 
 		/// <summary>
@@ -296,8 +292,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="GenericSig"/> or <c>null</c> if it's not a
 		/// <see cref="GenericSig"/></returns>
 		public static GenericSig? TryGetGenericSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericSig;
 		}
 
 		/// <summary>
@@ -307,8 +302,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="GenericVar"/> or <c>null</c> if it's not a
 		/// <see cref="GenericVar"/></returns>
 		public static GenericVar? TryGetGenericVar(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericVar;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericVar;
 		}
 
 		/// <summary>
@@ -318,8 +312,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="GenericMVar"/> or <c>null</c> if it's not a
 		/// <see cref="GenericMVar"/></returns>
 		public static GenericMVar? TryGetGenericMVar(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericMVar;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericMVar;
 		}
 
 		/// <summary>
@@ -329,8 +322,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="GenericInstSig"/> or <c>null</c> if it's not a
 		/// <see cref="GenericInstSig"/></returns>
 		public static GenericInstSig? TryGetGenericInstSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericInstSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as GenericInstSig;
 		}
 
 		/// <summary>
@@ -340,8 +332,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="PtrSig"/> or <c>null</c> if it's not a
 		/// <see cref="PtrSig"/></returns>
 		public static PtrSig? TryGetPtrSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as PtrSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as PtrSig;
 		}
 
 		/// <summary>
@@ -351,8 +342,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="ByRefSig"/> or <c>null</c> if it's not a
 		/// <see cref="ByRefSig"/></returns>
 		public static ByRefSig? TryGetByRefSig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as ByRefSig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as ByRefSig;
 		}
 
 		/// <summary>
@@ -362,8 +352,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="ArraySig"/> or <c>null</c> if it's not a
 		/// <see cref="ArraySig"/></returns>
 		public static ArraySig? TryGetArraySig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as ArraySig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as ArraySig;
 		}
 
 		/// <summary>
@@ -373,8 +362,7 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="SZArraySig"/> or <c>null</c> if it's not a
 		/// <see cref="SZArraySig"/></returns>
 		public static SZArraySig? TryGetSZArraySig(this ITypeDefOrRef? type) {
-			var ts = type as TypeSpec;
-			return ts is null ? null : ts.TypeSig.RemovePinnedAndModifiers() as SZArraySig;
+			return type is not TypeSpec ts ? null : ts.TypeSig.RemovePinnedAndModifiers() as SZArraySig;
 		}
 
 		/// <summary>
@@ -412,8 +400,7 @@ namespace dnlib.DotNet {
 			if (tdr is TypeRef tr)
 				return (throwOnResolveFailure ? tr.ResolveOrThrow() : tr.Resolve())?.BaseType;
 
-			var ts = tdr as TypeSpec;
-			if (ts is null)
+			if (tdr is not TypeSpec ts)
 				return null;
 
 			var git = ts.TypeSig.ToGenericInstSig();

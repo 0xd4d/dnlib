@@ -392,8 +392,7 @@ namespace dnlib.DotNet {
 			if (!TryToUseMethodDefs || mdr is null)
 				return mdr;
 
-			var mr = mdr as MemberRef;
-			if (mr is null)
+			if (mdr is not MemberRef mr)
 				return mdr;
 			if (!mr.IsMethodRef)
 				return mr;
@@ -446,8 +445,7 @@ namespace dnlib.DotNet {
 		bool IsThisModule(TypeRef? tr) {
 			if (tr is null)
 				return false;
-			var scopeType = tr.GetNonNestedTypeRefScope() as TypeRef;
-			if (scopeType is null)
+			if (tr.GetNonNestedTypeRefScope() is not TypeRef scopeType)
 				return false;
 
 			if (module == scopeType.ResolutionScope)

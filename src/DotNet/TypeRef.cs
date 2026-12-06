@@ -319,8 +319,7 @@ namespace dnlib.DotNet {
 			if (typeRef is null)
 				return null;
 			for (int i = 0; i < 1000; i++) {
-				var next = typeRef.ResolutionScope as TypeRef;
-				if (next is null)
+				if (typeRef.ResolutionScope is not TypeRef next)
 					return typeRef;
 				typeRef = next;
 			}

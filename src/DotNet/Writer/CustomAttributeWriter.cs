@@ -818,8 +818,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		static bool CheckCorLibType(TypeSig? ts, string name) {
-			var tdrs = ts as TypeDefOrRefSig;
-			if (tdrs is null)
+			if (ts is not TypeDefOrRefSig tdrs)
 				return false;
 			return CheckCorLibType(tdrs.TypeDefOrRef, name);
 		}

@@ -454,8 +454,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override void InitializeEventMethods_NoLock() {
 			IList<MethodDef> newOtherMethods;
-			var dt = declaringType2 as TypeDefMD;
-			if (dt is null)
+			if (declaringType2 is not TypeDefMD dt)
 				newOtherMethods = [];
 			else
 				dt.InitializeEvent(this, out addMethod, out invokeMethod, out removeMethod, out newOtherMethods);

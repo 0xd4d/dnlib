@@ -307,8 +307,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineSwitch(ref ArrayWriter writer, Instruction instr) {
-			var targets = instr.Operand as IList<Instruction?>;
-			if (targets is null) {
+			if (instr.Operand is not IList<Instruction?> targets) {
 				Error("switch operand is not a list of instructions");
 				writer.WriteInt32(0);
 			}
@@ -342,8 +341,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineVar(ref ArrayWriter writer, Instruction instr) {
-			var variable = instr.Operand as IVariable;
-			if (variable is null) {
+			if (instr.Operand is not IVariable variable) {
 				Error("Operand is not a local/arg");
 				writer.WriteUInt16(0);
 			}
@@ -409,8 +407,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineVar(ref ArrayWriter writer, Instruction instr) {
-			var variable = instr.Operand as IVariable;
-			if (variable is null) {
+			if (instr.Operand is not IVariable variable) {
 				Error("Operand is not a local/arg");
 				writer.WriteByte(0);
 			}

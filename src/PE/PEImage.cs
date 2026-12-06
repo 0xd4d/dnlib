@@ -323,8 +323,7 @@ namespace dnlib.PE {
 
 		bool IInternalPEImage.IsMemoryMappedIO {
 			get {
-				var creator = dataReaderFactory as MemoryMappedDataReaderFactory;
-				return creator is null ? false : creator.IsMemoryMappedIO;
+				return dataReaderFactory is not MemoryMappedDataReaderFactory creator ? false : creator.IsMemoryMappedIO;
 			}
 		}
 

@@ -565,8 +565,7 @@ namespace dnlib.DotNet {
 				return;
 			IList<MethodDef> newOtherMethods;
 			IList<MethodDef> newGetMethods, newSetMethods;
-			var dt = declaringType2 as TypeDefMD;
-			if (dt is null) {
+			if (declaringType2 is not TypeDefMD dt) {
 				newGetMethods = [];
 				newSetMethods = [];
 				newOtherMethods = [];

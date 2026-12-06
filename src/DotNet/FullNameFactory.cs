@@ -61,8 +61,7 @@ namespace dnlib.DotNet {
 			if (type is TypeDef td)
 				return td.Module != module;
 
-			var tr = type as TypeRef;
-			if (tr is null)
+			if (type is not TypeRef tr)
 				return true;
 			if (tr.ResolutionScope == AssemblyRef.CurrentAssembly)
 				return false;

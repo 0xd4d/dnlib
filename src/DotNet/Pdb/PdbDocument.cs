@@ -131,8 +131,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <see cref="CheckSum"/>. Equal documents are written as one document to the PDB file.
 		/// </summary>
 		public override bool Equals(object? obj) {
-			var other = obj as PdbDocument;
-			if (other is null)
+			if (obj is not PdbDocument other)
 				return false;
 			return StringComparer.Ordinal.Equals(Url ?? string.Empty, other.Url ?? string.Empty)
 				&& CheckSumAlgorithmId == other.CheckSumAlgorithmId

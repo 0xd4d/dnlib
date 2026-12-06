@@ -729,8 +729,7 @@ namespace dnlib.DotNet {
 				return true;
 			}
 
-			var tdrs = ts as TypeDefOrRefSig;
-			if (tdrs is null)
+			if (ts is not TypeDefOrRefSig tdrs)
 				return false;
 
 			var td = tdrs.TypeDef;

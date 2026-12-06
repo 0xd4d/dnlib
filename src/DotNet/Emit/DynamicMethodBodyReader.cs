@@ -216,12 +216,10 @@ namespace dnlib.DotNet.Emit {
 			if (objTypeName != "System.Reflection.Emit.DynamicResolver" && !isILInfo)
 				throw new Exception("Couldn't find DynamicResolver or DynamicILInfo");
 
-			var code = rslvCodeFieldInfo.Read(obj) as byte[];
-			if (code is null)
+			if (rslvCodeFieldInfo.Read(obj) is not byte[] code)
 				throw new Exception("No code");
 			codeSize = code.Length;
-			var delMethod = rslvMethodFieldInfo.Read(obj) as DynamicMethod;
-			if (delMethod is null)
+			if (rslvMethodFieldInfo.Read(obj) is not DynamicMethod delMethod)
 				throw new Exception("No method");
 			initLocals = delMethod.InitLocals;
 			maxStack = isILInfo ? (int)dynILInfoMaxStackFieldInfo.Read(obj)! : (int)rslvMaxStackFieldInfo.Read(obj)!;
@@ -229,8 +227,7 @@ namespace dnlib.DotNet.Emit {
 			var scope = rslvDynamicScopeFieldInfo.Read(obj);
 			if (scope is null)
 				throw new Exception("No scope");
-			var tokensList = scopeTokensFieldInfo.Read(scope) as System.Collections.IList;
-			if (tokensList is null)
+			if (scopeTokensFieldInfo.Read(scope) is not System.Collections.IList tokensList)
 				throw new Exception("No tokens");
 			tokens = new List<object?>(tokensList.Count);
 			for (int i = 0; i < tokensList.Count; i++)
@@ -291,8 +288,7 @@ namespace dnlib.DotNet.Emit {
 			if (localsSig is null || localsSig.Length == 0)
 				return;
 
-			var sig = SignatureReader.ReadSig(this, module.CorLibTypes, localsSig, gpContext) as LocalSig;
-			if (sig is null)
+			if (SignatureReader.ReadSig(this, module.CorLibTypes, localsSig, gpContext) is not LocalSig sig)
 				return;
 
 			var sigLocals = sig.Locals;
@@ -589,8 +585,7 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		CallingConventionSig? ImportSignature(uint rid) {
-			var sig = Resolve(rid) as byte[];
-			if (sig is null)
+			if (Resolve(rid) is not byte[] sig)
 				return null;
 
 			return SignatureReader.ReadSig(this, module.CorLibTypes, sig, gpContext);

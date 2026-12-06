@@ -95,8 +95,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		int IGenericParameterProvider.NumberOfGenericParameters {
 			get {
-				var type = this.RemovePinnedAndModifiers() as GenericInstSig;
-				return type is null ? 0 : type.GenericArguments.Count;
+				return this.RemovePinnedAndModifiers() is not GenericInstSig type ? 0 : type.GenericArguments.Count;
 			}
 		}
 
@@ -325,8 +324,7 @@ namespace dnlib.DotNet {
 			if (a is null)
 				return null;
 			while (true) {
-				var modifier = a as ModifierSig;
-				if (modifier is null)
+				if (a is not ModifierSig modifier)
 					return a;
 				a = modifier.Next;
 			}
@@ -338,8 +336,7 @@ namespace dnlib.DotNet {
 		/// <param name="a">The type</param>
 		/// <returns>Input after pinned signature</returns>
 		public static TypeSig? RemovePinned(this TypeSig? a) {
-			var pinned = a as PinnedSig;
-			if (pinned is null)
+			if (a is not PinnedSig pinned)
 				return a;
 			return pinned.Next;
 		}

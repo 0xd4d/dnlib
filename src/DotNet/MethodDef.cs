@@ -1172,8 +1172,7 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeOverrides() {
-			var dt = declaringType2 as TypeDefMD;
-			var tmp = dt is null ? [] : dt.GetMethodOverrides(this, new GenericParamContext(declaringType2, this));
+			var tmp = declaringType2 is not TypeDefMD dt ? [] : dt.GetMethodOverrides(this, new GenericParamContext(declaringType2, this));
 			Interlocked.CompareExchange(ref overrides, tmp, null);
 		}
 
