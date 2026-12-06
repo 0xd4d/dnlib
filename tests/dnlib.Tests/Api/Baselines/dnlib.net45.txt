@@ -7672,30 +7672,30 @@ namespace dnlib.DotNet.Writer
     }
     public abstract class Metadata : dnlib.DotNet.IFullNameFactoryHelper, dnlib.DotNet.Writer.IChunk, dnlib.DotNet.Writer.ICustomAttributeWriterHelper, dnlib.DotNet.Writer.ISignatureWriterHelper, dnlib.DotNet.Writer.ITokenProvider, dnlib.DotNet.Writer.IWriterError, dnlib.DotNet.Writer.IWriterError2
     {
-        public bool AlwaysCreateBlobHeap { get; set; }
-        public bool AlwaysCreateGuidHeap { get; set; }
-        public bool AlwaysCreateStringsHeap { get; set; }
-        public bool AlwaysCreateUSHeap { get; set; }
+        public bool AlwaysCreateBlobHeap { get; }
+        public bool AlwaysCreateGuidHeap { get; }
+        public bool AlwaysCreateStringsHeap { get; }
+        public bool AlwaysCreateUSHeap { get; }
         public dnlib.DotNet.Writer.BlobHeap BlobHeap { get; }
         public dnlib.DotNet.Writer.UniqueChunkList<dnlib.DotNet.Writer.ByteArrayChunk> Constants { get; }
         public System.Collections.Generic.List<dnlib.DotNet.MethodDef> ExportedMethods { get; }
         public dnlib.IO.FileOffset FileOffset { get; }
         public dnlib.DotNet.Writer.GuidHeap GuidHeap { get; }
-        public bool KeepOldMaxStack { get; set; }
+        public bool KeepOldMaxStack { get; }
         public dnlib.DotNet.ILogger? Logger { get; set; }
         public dnlib.DotNet.Writer.MetadataHeader MetadataHeader { get; }
         public dnlib.DotNet.Writer.MethodBodyChunks MethodBodyChunks { get; }
         public dnlib.DotNet.ModuleDef Module { get; }
         public dnlib.DotNet.Writer.NetResources NetResources { get; }
-        public bool NoDotNetResources { get; set; }
-        public bool NoFieldData { get; set; }
-        public bool NoMethodBodies { get; set; }
+        public bool NoDotNetResources { get; }
+        public bool NoFieldData { get; }
+        public bool NoMethodBodies { get; }
         protected abstract int NumberOfMethods { get; }
-        public bool OptimizeCustomAttributeSerializedTypeNames { get; set; }
+        public bool OptimizeCustomAttributeSerializedTypeNames { get; }
         public dnlib.DotNet.Writer.PdbHeap PdbHeap { get; }
-        public bool PreserveBlobOffsets { get; set; }
+        public bool PreserveBlobOffsets { get; }
         public bool PreserveEventRids { get; }
-        public bool PreserveExtraSignatureData { get; set; }
+        public bool PreserveExtraSignatureData { get; }
         public bool PreserveFieldRids { get; }
         public bool PreserveMemberRefRids { get; }
         public bool PreserveMethodRids { get; }
@@ -7703,11 +7703,11 @@ namespace dnlib.DotNet.Writer
         public bool PreserveParamRids { get; }
         public bool PreservePropertyRids { get; }
         public bool PreserveStandAloneSigRids { get; }
-        public bool PreserveStringsOffsets { get; set; }
+        public bool PreserveStringsOffsets { get; }
         public bool PreserveTypeDefRids { get; }
         public bool PreserveTypeRefRids { get; }
         public bool PreserveTypeSpecRids { get; }
-        public bool PreserveUSOffsets { get; set; }
+        public bool PreserveUSOffsets { get; }
         public dnlib.PE.RVA RVA { get; }
         public dnlib.DotNet.Writer.StringsHeap StringsHeap { get; }
         public dnlib.DotNet.Writer.TablesHeap TablesHeap { get; }
