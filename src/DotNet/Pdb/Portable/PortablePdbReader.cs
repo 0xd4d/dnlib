@@ -141,7 +141,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var token = mdToken.ToInt32();
 				custInfos.Clear();
 				GetCustomDebugInfos(token, gpContext, custInfos);
-				var custInfosArray = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+				var custInfosArray = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 
 				docs[i] = new SymbolDocumentImpl(url, language, languageVendor, documentType, checkSumAlgorithmId, checkSum, custInfosArray, mdToken);
 			}
@@ -341,7 +341,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					Debug2.Assert(parent is not null || rootScopeOrNull is null);
 					custInfos.Clear();
 					GetCustomDebugInfos(token, gpContext, custInfos);
-					var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+					var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 					var scope = new SymbolScopeImpl(this, parent, (int)startOffset, (int)endOffset, customDebugInfos);
 					if (rootScopeOrNull is null)
 						rootScopeOrNull = scope;
@@ -524,7 +524,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				int token = new MDToken(Table.LocalVariable, rid).ToInt32();
 				custInfos.Clear();
 				GetCustomDebugInfos(token, gpContext, custInfos);
-				var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+				var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 				bool b = pdbMetadata.TablesStream.TryReadLocalVariableRow(rid, out var row);
 				Debug2.Assert(b);
 				var name = pdbMetadata.StringsStream.Read(row.Name);

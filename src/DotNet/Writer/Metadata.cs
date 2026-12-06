@@ -4153,7 +4153,7 @@ namespace dnlib.DotNet.Writer {
 		protected static List<ParamDef> Sort(IEnumerable<ParamDef> pds) {
 			// A stable sort (List<T>.Sort() isn't): params with the same sequence (invalid metadata) must keep
 			// their order or they'd be written in another order every time the module is written.
-			return pds.OrderBy(a => a is null ? -1 : a.Sequence).ToList();
+			return [.. pds.OrderBy(a => a is null ? -1 : a.Sequence)];
 		}
 
 		DataWriterContext AllocBinaryWriterContext() {

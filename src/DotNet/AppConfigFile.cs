@@ -146,7 +146,7 @@ namespace dnlib.DotNet {
 						active.Remove(first);
 					}
 				}
-				rangeStarts = starts.ToArray();
+				rangeStarts = [.. starts];
 				this.rangeRedirects = rangeRedirects;
 			}
 

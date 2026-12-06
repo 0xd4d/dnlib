@@ -31,7 +31,7 @@ namespace dnlib.DotNet.Writer {
 		protected override TypeDef[] GetAllTypeDefs() {
 			// All nested types must be after their enclosing type. This is exactly
 			// what module.GetTypes() does.
-			return module.GetTypes().ToArray();
+			return [.. module.GetTypes()];
 		}
 
 		/// <inheritdoc/>

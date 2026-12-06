@@ -110,7 +110,7 @@ namespace dnlib.DotNet {
 						seen.Add(baseDir);
 						AddPrivatePaths(paths, seen, baseDir, baseDir, Config);
 					}
-					return searchPaths = new SearchPathList(paths.ToArray(), seen);
+					return searchPaths = new SearchPathList([.. paths], seen);
 				}
 			}
 		}
@@ -144,7 +144,7 @@ namespace dnlib.DotNet {
 				if (!result.Contains(subDir))
 					result.Add(subDir);
 			}
-			return result.ToArray();
+			return [.. result];
 		}
 
 		/// <summary>
@@ -196,7 +196,7 @@ namespace dnlib.DotNet {
 							extraMonoPathsList.Add(path);
 					}
 				}
-				extraMonoPaths = extraMonoPathsList.ToArray();
+				extraMonoPaths = [.. extraMonoPathsList];
 			}
 			else {
 				var windir = Environment.GetEnvironmentVariable("WINDIR");

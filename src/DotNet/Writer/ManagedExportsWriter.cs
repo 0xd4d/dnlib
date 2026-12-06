@@ -313,7 +313,7 @@ namespace dnlib.DotNet.Writer {
 					writer.WriteBytes(name);
 			}
 
-			public readonly uint[] GetMethodNameOffsets() => methodNameOffsets.ToArray();
+			public readonly uint[] GetMethodNameOffsets() => [.. methodNameOffsets];
 		}
 
 		struct SdataBytesInfo {

@@ -304,9 +304,9 @@ namespace dnlib.DotNet.Emit {
 			var retType = GetReturnType(delMethod);
 			var pms = GetParameters(delMethod);
 			if (isStatic)
-				method.MethodSig = MethodSig.CreateStatic(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateStatic(retType, [.. pms]);
 			else
-				method.MethodSig = MethodSig.CreateInstance(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateInstance(retType, [.. pms]);
 
 			method.Parameters.UpdateParameterTypes();
 			method.ImplAttributes = MethodImplAttributes.IL;

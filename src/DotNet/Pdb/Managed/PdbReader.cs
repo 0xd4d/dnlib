@@ -326,7 +326,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (added.Add(kv.Value))
 					list.Add(kv.Value);
 			}
-			return list.ToArray();
+			return [.. list];
 		}
 
 		// Reads the name ids (SrcHeaderOut.niFile) of all files in the "/src/headerblock" stream: a SrcHeaderBlock

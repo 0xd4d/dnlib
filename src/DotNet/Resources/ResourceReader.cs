@@ -162,7 +162,7 @@ namespace dnlib.DotNet.Resources {
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
-			infos = infos.OrderBy(a => a.offset).ToList();
+			infos = [.. infos.OrderBy(a => a.offset)];
 			// The data ends where the next data starts. Resources that use the same data have the same
 			// offset, so it's the next offset that is different.
 			var nextDataOffsets = new long[infos.Count];

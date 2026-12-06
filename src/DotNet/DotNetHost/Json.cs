@@ -45,8 +45,8 @@ namespace dnlib.DotNet.DotNetHost {
 
 		public static JsonValue CreateString(string value) => new(JsonKind.String, value, null, null);
 		public static JsonValue CreateNumber(string text) => new(JsonKind.Number, text, null, null);
-		public static JsonValue CreateArray(List<JsonValue> elements) => new(JsonKind.Array, null, elements.ToArray(), null);
-		public static JsonValue CreateObject(List<KeyValuePair<string, JsonValue>> members) => new(JsonKind.Object, null, null, members.ToArray());
+		public static JsonValue CreateArray(List<JsonValue> elements) => new(JsonKind.Array, null, [.. elements], null);
+		public static JsonValue CreateObject(List<KeyValuePair<string, JsonValue>> members) => new(JsonKind.Object, null, null, [.. members]);
 
 		public bool IsObject => Kind == JsonKind.Object;
 		public bool IsArray => Kind == JsonKind.Array;

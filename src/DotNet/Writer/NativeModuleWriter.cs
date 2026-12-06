@@ -1016,8 +1016,8 @@ namespace dnlib.DotNet.Writer {
 						ends.Add(end);
 					}
 				}
-				this.starts = starts.ToArray();
-				this.ends = ends.ToArray();
+				this.starts = [.. starts];
+				this.ends = [.. ends];
 			}
 
 			// Returns the index of the last range that starts at or before rva, or -1

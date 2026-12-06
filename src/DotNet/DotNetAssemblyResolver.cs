@@ -105,8 +105,8 @@ namespace dnlib.DotNet {
 			resourceDirectories = appContext.ResourceRoots.AsReadOnly();
 			tpa = appContext.Tpa;
 			appPaths = appContext.AppPaths;
-			olderFrameworkDirs = appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => GetFullPath(a.Directory)).
-				OfType<string>().Select(a => a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar).ToArray();
+			olderFrameworkDirs = [.. appContext.Frameworks.Where(a => !a.IsRollForwardMatch).Select(a => GetFullPath(a.Directory)).
+				OfType<string>().Select(a => a.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar)];
 			// The resolved modules resolve their references with this resolver (a source module's default context
 			// would use the .NET Framework AssemblyResolver: the GAC and framework redirects)
 			DefaultModuleContext = new ModuleContext(this, new Resolver(this));
@@ -400,7 +400,7 @@ namespace dnlib.DotNet {
 		}
 
 		static bool IsFileName(string name) => name.IndexOfAny(invalidNameChars) < 0 && name != "." && name != "..";
-		static readonly char[] invalidNameChars = Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).Distinct().ToArray();
+		static readonly char[] invalidNameChars = [.. Path.GetInvalidFileNameChars().Concat(new[] { '/', '\\', ':' }).Distinct()];
 
 		enum ProbeKind : byte {
 			Normal,
