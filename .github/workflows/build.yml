@@ -119,12 +119,16 @@ jobs:
       matrix:
         include:
           # The minimum is a bit below what's measured (90.4% and 95.5%). Raise it when the coverage grows.
+          # The mono leg runs the tests of AssemblyResolver's Mono code (tests/test-mono-resolver.sh) with Mono's
+          # coverage profiler. Its report is merged with the one of net10.0.
           - name: Ubuntu
             os: ubuntu-latest
             minimum: 88
+            legs: net10.0 mono
           - name: Windows
             os: windows-latest
             minimum: 93
+            legs: net10.0
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,9 +144,18 @@ jobs:
         shell: bash
         run: dotnet tool restore
 
+      # The coverage profiler of Ubuntu's Mono crashes, the mono leg uses Arch Linux's Mono in a container
+      # (see tests/mono-docker)
+      - name: Build the Mono container
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker build -t dnlib-mono tests/mono-docker
+          echo "DNLIB_TEST_MONO=$PWD/tests/mono-docker/mono.sh" >> "$GITHUB_ENV"
+
       - name: Test with coverage
         shell: bash
-        run: tests/coverage.sh --html --minimum ${{ matrix.minimum }} net10.0
+        run: tests/coverage.sh --html --minimum ${{ matrix.minimum }} ${{ matrix.legs }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -181,7 +194,7 @@ jobs:
           use_oidc: true
           # Upload errors show as an annotation on the run; continue-on-error keeps the step and job green
           fail_ci_if_error: true
-          files: coverage/coverage-Ubuntu/net10.0.cobertura.xml
+          files: coverage/coverage-Ubuntu/net10.0.cobertura.xml,coverage/coverage-Ubuntu/mono.cobertura.xml
           disable_search: true
           flags: ubuntu
 

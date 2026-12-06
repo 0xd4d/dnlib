@@ -2,3 +2,4 @@
 .vscode/
 bin/
 obj/
+__pycache__/

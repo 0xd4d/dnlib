@@ -12,6 +12,8 @@
 #   net35            dnlib's net35 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
 #
 # Options after "--" are passed to the test program, eg. tests/test.sh net10.0 -- -class dnlib.Tests.IO.DataReaderTests
+#
+# If DNLIB_TEST_MONO is set, it's the program that is used instead of the mono command (eg. mono-docker/mono.sh).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -42,6 +44,8 @@ if [ ${#legs[@]} -eq 0 ]; then
 	legs=(net10.0 netstandard2.0 net45 net35)
 fi
 
+mono=${DNLIB_TEST_MONO:-mono}
+
 is_windows=false
 case "$(uname -s)" in
 	MINGW*|MSYS*|CYGWIN*) is_windows=true ;;
@@ -59,14 +63,14 @@ run_leg() {
 		dotnet "$out/dnlib.Tests.dll" "${test_args[@]}"
 	elif $is_windows; then
 		"$out/dnlib.Tests.exe" "${test_args[@]}"
-	elif command -v mono >/dev/null; then
+	elif command -v "$mono" >/dev/null; then
 		# Mono 6.12 can crash when the process exits, after all tests have run and the summary was printed.
 		# The exit code is then wrong, so the summary line decides.
 		# It also writes mono_crash.*.json files to the current directory, so run it in the output directory
 		# (ignored by git) and delete them.
 		# Mono's crash report is long, so it's only shown if the tests didn't pass.
 		local log=$out/test-output.log
-		(cd "$out" && mono dnlib.Tests.exe "${test_args[@]}" >test-output.log 2>&1 || true)
+		(cd "$out" && "$mono" dnlib.Tests.exe "${test_args[@]}" >test-output.log 2>&1 || true)
 		rm -f "$out"/mono_crash.*
 		if grep -q "Errors: 0, Failed: 0" "$log"; then
 			sed '/Errors: 0, Failed: 0/q' "$log"

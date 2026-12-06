@@ -3,9 +3,9 @@
 
 usage: coverage-summary.py [--files N] <dnlib's src directory> <cobertura file>...
 
-The input files are Cobertura XML files written by dotnet-coverage (see coverage.sh). If there are several
-(one per test leg), a line counts as covered if any of them covers it: code in #if blocks only exists in
-some builds of dnlib.
+The input files are Cobertura XML files written by dotnet-coverage or coverage-mono.py (see coverage.sh).
+If there are several (one per test leg), a line counts as covered if any of them covers it: code in #if
+blocks only exists in some builds of dnlib.
 """
 import argparse
 import os
