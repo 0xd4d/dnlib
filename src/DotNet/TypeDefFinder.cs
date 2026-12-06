@@ -69,9 +69,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rootTypes">All root types. All their nested types are also included.</param>
 		/// <exception cref="ArgumentNullException">If <paramref name="rootTypes"/> is <c>null</c></exception>
-		public TypeDefFinder(IList<TypeDef> rootTypes) {
-			this.rootTypes = rootTypes ?? throw new ArgumentNullException(nameof(rootTypes));
-		}
+		public TypeDefFinder(IList<TypeDef> rootTypes) => this.rootTypes = rootTypes ?? throw new ArgumentNullException(nameof(rootTypes));
 
 		void InitializeTypeEnumerator() {
 			typeEnumerator?.Dispose();

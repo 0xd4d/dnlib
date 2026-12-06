@@ -192,9 +192,8 @@ namespace dnlib.DotNet.Writer {
 		protected override int NumberOfMethods => methodDefInfos.Count;
 
 		public PreserveTokensMetadata(ModuleDef module, UniqueChunkList<ByteArrayChunk> constants, MethodBodyChunks methodBodies, NetResources netResources, MetadataOptions? options, DebugMetadataKind debugKind, bool isStandaloneDebugMetadata)
-			: base(module, constants, methodBodies, netResources, options, debugKind, isStandaloneDebugMetadata) {
-			mod = module as ModuleDefMD ?? throw new ModuleWriterException("Not a ModuleDefMD");
-		}
+			: base(module, constants, methodBodies, netResources, options, debugKind, isStandaloneDebugMetadata) =>
+				mod = module as ModuleDefMD ?? throw new ModuleWriterException("Not a ModuleDefMD");
 
 		/// <inheritdoc/>
 		public override uint GetRid(TypeRef tr) {

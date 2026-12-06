@@ -197,9 +197,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="streamHeader">Stream header</param>
 		/// <param name="runtime">Runtime kind</param>
 		public TablesStream(DataReaderFactory mdReaderFactory, uint metadataBaseOffset, StreamHeader streamHeader, CLRRuntimeReaderKind runtime)
-			: base(mdReaderFactory, metadataBaseOffset, streamHeader) {
-			this.runtime = runtime;
-		}
+			: base(mdReaderFactory, metadataBaseOffset, streamHeader) => this.runtime = runtime;
 
 		/// <summary>
 		/// Initializes MD tables. Must be called once before the tables are used.

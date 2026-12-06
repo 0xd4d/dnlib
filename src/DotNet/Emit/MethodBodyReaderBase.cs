@@ -57,9 +57,7 @@ namespace dnlib.DotNet.Emit {
 		/// Constructor
 		/// </summary>
 		/// <param name="context">The module context</param>
-		protected MethodBodyReaderBase(ModuleContext? context) {
-			this.context = context;
-		}
+		protected MethodBodyReaderBase(ModuleContext? context) => this.context = context;
 
 		/// <summary>
 		/// Constructor

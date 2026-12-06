@@ -92,9 +92,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportNamespace() {
-			TargetNamespace = string.Empty;
-		}
+		public PdbImportNamespace() => TargetNamespace = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -130,9 +128,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportAssemblyNamespace() {
-			TargetNamespace = string.Empty;
-		}
+		public PdbImportAssemblyNamespace() => TargetNamespace = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -249,9 +245,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportAssemblyReferenceAlias() {
-			Alias = string.Empty;
-		}
+		public PdbImportAssemblyReferenceAlias() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -287,9 +281,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAliasAssemblyReference() {
-			Alias = string.Empty;
-		}
+		public PdbAliasAssemblyReference() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -429,9 +421,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAliasType() {
-			Alias = string.Empty;
-		}
+		public PdbAliasType() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor

@@ -26,15 +26,11 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public ENCMetadata(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime)
-			: base(peImage, cor20Header, mdHeader) {
-			this.runtime = runtime;
-		}
+			: base(peImage, cor20Header, mdHeader) => this.runtime = runtime;
 
 		/// <inheritdoc/>
 		internal ENCMetadata(MetadataHeader mdHeader, bool isStandalonePortablePdb, CLRRuntimeReaderKind runtime)
-			: base(mdHeader, isStandalonePortablePdb) {
-			this.runtime = runtime;
-		}
+			: base(mdHeader, isStandalonePortablePdb) => this.runtime = runtime;
 
 		/// <inheritdoc/>
 		protected override void InitializeInternal(DataReaderFactory mdReaderFactory, uint metadataBaseOffset) {
