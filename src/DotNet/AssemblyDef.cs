@@ -424,7 +424,7 @@ namespace dnlib.DotNet {
 				module = ModuleDefMD.Load(data, options);
 				var asm = module.Assembly;
 				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+					throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
@@ -460,7 +460,7 @@ namespace dnlib.DotNet {
 				module = ModuleDefMD.Load(addr, options);
 				var asm = module.Assembly;
 				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+					throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
@@ -500,7 +500,7 @@ namespace dnlib.DotNet {
 				module = ModuleDefMD.Load(stream, options);
 				var asm = module.Assembly;
 				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+					throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {

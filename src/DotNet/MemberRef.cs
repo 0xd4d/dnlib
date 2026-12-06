@@ -348,7 +348,7 @@ namespace dnlib.DotNet {
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).FullName;
 			if (parent is ModuleRef)
-				return $"[module:{((ModuleRef)parent).ToString()}]<Module>";
+				return $"[module:{(ModuleRef)parent}]<Module>";
 			if (parent is MethodDef) {
 				var declaringType = ((MethodDef)parent).DeclaringType;
 				return declaringType?.FullName;
