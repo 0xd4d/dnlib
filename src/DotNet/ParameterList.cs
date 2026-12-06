@@ -562,9 +562,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="dnlib.DotNet.ParamDef"/> if it doesn't already exist
 		/// </summary>
-		public void CreateParamDef() {
-			parameterList?.CreateParamDef(this);
-		}
+		public void CreateParamDef() => parameterList?.CreateParamDef(this);
 
 		/// <inheritdoc/>
 		public override string ToString() {

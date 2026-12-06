@@ -633,11 +633,9 @@ namespace dnlib.DotNet.MD {
 		// The CLR uses CMiniMdRW::GenericFindWithHash() to find a row in these tables if the table
 		// isn't sorted. The NestedClass table isn't included since the CLR uses a virtual sort
 		// table (which returns the matching row with the lowest rid) to find its rows.
-		static bool UsesHashLookupIfUnsorted(Table table) {
-			return table switch {
-				Table.Constant or Table.FieldMarshal or Table.ClassLayout or Table.FieldLayout or Table.ImplMap or Table.FieldRVA => true,
-				_ => false,
-			};
-		}
+		static bool UsesHashLookupIfUnsorted(Table table) => table switch {
+			Table.Constant or Table.FieldMarshal or Table.ClassLayout or Table.FieldLayout or Table.ImplMap or Table.FieldRVA => true,
+			_ => false,
+		};
 	}
 }

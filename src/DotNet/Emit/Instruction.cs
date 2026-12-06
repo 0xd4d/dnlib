@@ -476,25 +476,21 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// Checks whether it's one of the conditional branch instructions (bcc, brtrue, brfalse)
 		/// </summary>
-		public bool IsConditionalBranch() {
-			return OpCode.Code switch {
-				Code.Bge or Code.Bge_S or Code.Bge_Un or Code.Bge_Un_S or Code.Blt or Code.Blt_S or Code.Blt_Un or Code.Blt_Un_S or Code.Bgt or
-					Code.Bgt_S or Code.Bgt_Un or Code.Bgt_Un_S or Code.Ble or Code.Ble_S or Code.Ble_Un or Code.Ble_Un_S or Code.Brfalse or
-					Code.Brfalse_S or Code.Brtrue or Code.Brtrue_S or Code.Beq or Code.Beq_S or Code.Bne_Un or Code.Bne_Un_S => true,
-				_ => false,
-			};
-		}
+		public bool IsConditionalBranch() => OpCode.Code switch {
+			Code.Bge or Code.Bge_S or Code.Bge_Un or Code.Bge_Un_S or Code.Blt or Code.Blt_S or Code.Blt_Un or Code.Blt_Un_S or Code.Bgt or
+				Code.Bgt_S or Code.Bgt_Un or Code.Bgt_Un_S or Code.Ble or Code.Ble_S or Code.Ble_Un or Code.Ble_Un_S or Code.Brfalse or
+				Code.Brfalse_S or Code.Brtrue or Code.Brtrue_S or Code.Beq or Code.Beq_S or Code.Bne_Un or Code.Bne_Un_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether this is one of the <c>ldc.i4</c> instructions
 		/// </summary>
-		public bool IsLdcI4() {
-			return OpCode.Code switch {
-				Code.Ldc_I4_M1 or Code.Ldc_I4_0 or Code.Ldc_I4_1 or Code.Ldc_I4_2 or Code.Ldc_I4_3 or Code.Ldc_I4_4 or Code.Ldc_I4_5 or
-					Code.Ldc_I4_6 or Code.Ldc_I4_7 or Code.Ldc_I4_8 or Code.Ldc_I4_S or Code.Ldc_I4 => true,
-				_ => false,
-			};
-		}
+		public bool IsLdcI4() => OpCode.Code switch {
+			Code.Ldc_I4_M1 or Code.Ldc_I4_0 or Code.Ldc_I4_1 or Code.Ldc_I4_2 or Code.Ldc_I4_3 or Code.Ldc_I4_4 or Code.Ldc_I4_5 or Code.Ldc_I4_6 or
+				Code.Ldc_I4_7 or Code.Ldc_I4_8 or Code.Ldc_I4_S or Code.Ldc_I4 => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns a <c>ldc.i4</c> instruction's operand
@@ -524,43 +520,35 @@ namespace dnlib.DotNet.Emit {
 		/// Checks whether it's one of the <c>ldarg</c> instructions, but does <c>not</c> check
 		/// whether it's one of the <c>ldarga</c> instructions.
 		/// </summary>
-		public bool IsLdarg() {
-			return OpCode.Code switch {
-				Code.Ldarg or Code.Ldarg_S or Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 => true,
-				_ => false,
-			};
-		}
+		public bool IsLdarg() => OpCode.Code switch {
+			Code.Ldarg or Code.Ldarg_S or Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>ldloc</c> instructions, but does <c>not</c> check
 		/// whether it's one of the <c>ldloca</c> instructions.
 		/// </summary>
-		public bool IsLdloc() {
-			return OpCode.Code switch {
-				Code.Ldloc or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3 or Code.Ldloc_S => true,
-				_ => false,
-			};
-		}
+		public bool IsLdloc() => OpCode.Code switch {
+			Code.Ldloc or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3 or Code.Ldloc_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>starg</c> instructions
 		/// </summary>
-		public bool IsStarg() {
-			return OpCode.Code switch {
-				Code.Starg or Code.Starg_S => true,
-				_ => false,
-			};
-		}
+		public bool IsStarg() => OpCode.Code switch {
+			Code.Starg or Code.Starg_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>stloc</c> instructions
 		/// </summary>
-		public bool IsStloc() {
-			return OpCode.Code switch {
-				Code.Stloc or Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3 or Code.Stloc_S => true,
-				_ => false,
-			};
-		}
+		public bool IsStloc() => OpCode.Code switch {
+			Code.Stloc or Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3 or Code.Stloc_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns the local if it's a <c>ldloc</c>, <c>stloc</c> or <c>ldloca</c> instruction

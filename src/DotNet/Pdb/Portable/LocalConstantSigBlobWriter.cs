@@ -285,13 +285,11 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return value;
 		}
 
-		static bool IsPrimitive(ElementType et) {
-			return et switch {
-				ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
-					ElementType.U4 or ElementType.I8 or ElementType.U8 => true,
-				_ => false,
-			};
-		}
+		static bool IsPrimitive(ElementType et) => et switch {
+			ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
+				ElementType.U4 or ElementType.I8 or ElementType.U8 => true,
+			_ => false,
+		};
 
 		static ElementType GetPrimitiveElementType(object? value) =>
 			value switch {

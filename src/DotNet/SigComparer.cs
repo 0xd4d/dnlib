@@ -2195,13 +2195,11 @@ exit:;
 			return NormalizeFnPtrCallingConvention(a) == NormalizeFnPtrCallingConvention(b);
 		}
 
-		static CallingConvention NormalizeFnPtrCallingConvention(CallingConvention cc) {
-			return (cc & CallingConvention.Mask) switch {
-				CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall
-					=> (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged,
-				_ => cc,
-			};
-		}
+		static CallingConvention NormalizeFnPtrCallingConvention(CallingConvention cc) => (cc & CallingConvention.Mask) switch {
+			CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall
+				=> (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged,
+			_ => cc,
+		};
 
 		bool EqualsCore(TypeSig? a, TypeSig? b) {
 			if (IgnoreModifiers) {
@@ -4098,13 +4096,11 @@ exit:;
 				Equals(a2, b, declaringType, null, modifiedB);
 		}
 
-		static bool IsUnmanagedCallingConvention(CallingConvention cc) {
-			return (cc & CallingConvention.Mask) switch {
-				CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall or
-					CallingConvention.Unmanaged => true,
-				_ => false,
-			};
-		}
+		static bool IsUnmanagedCallingConvention(CallingConvention cc) => (cc & CallingConvention.Mask) switch {
+			CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall or
+				CallingConvention.Unmanaged => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Compares types

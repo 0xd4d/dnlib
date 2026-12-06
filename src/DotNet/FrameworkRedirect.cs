@@ -480,18 +480,16 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		static Dictionary<string, FrameworkRedirectInfo> GetTable(FrameworkRedirectVersion version) {
-			return version switch {
-				FrameworkRedirectVersion.Net20 or FrameworkRedirectVersion.Net30 or FrameworkRedirectVersion.Net35 => frmRedir2,
-				FrameworkRedirectVersion.Net40 or FrameworkRedirectVersion.Net45 => frmRedir4,
-				FrameworkRedirectVersion.Net451 or FrameworkRedirectVersion.Net452 => V451.Table,
-				FrameworkRedirectVersion.Net46 or FrameworkRedirectVersion.Net461 or FrameworkRedirectVersion.Net462 or FrameworkRedirectVersion.Net47
-					=> V46.Table,
-				FrameworkRedirectVersion.Net471 => V471.Table,
-				FrameworkRedirectVersion.Net472 or FrameworkRedirectVersion.Net48 or FrameworkRedirectVersion.Net481 => V472.Table,
-				_ => throw new ArgumentOutOfRangeException(nameof(version)),
-			};
-		}
+		static Dictionary<string, FrameworkRedirectInfo> GetTable(FrameworkRedirectVersion version) => version switch {
+			FrameworkRedirectVersion.Net20 or FrameworkRedirectVersion.Net30 or FrameworkRedirectVersion.Net35 => frmRedir2,
+			FrameworkRedirectVersion.Net40 or FrameworkRedirectVersion.Net45 => frmRedir4,
+			FrameworkRedirectVersion.Net451 or FrameworkRedirectVersion.Net452 => V451.Table,
+			FrameworkRedirectVersion.Net46 or FrameworkRedirectVersion.Net461 or FrameworkRedirectVersion.Net462 or FrameworkRedirectVersion.Net47
+				=> V46.Table,
+			FrameworkRedirectVersion.Net471 => V471.Table,
+			FrameworkRedirectVersion.Net472 or FrameworkRedirectVersion.Net48 or FrameworkRedirectVersion.Net481 => V472.Table,
+			_ => throw new ArgumentOutOfRangeException(nameof(version)),
+		};
 
 		/// <summary>
 		/// Redirects a .NET Framework assembly from an older version to the version in .NET Framework <paramref name="version"/>

@@ -200,16 +200,12 @@ namespace dnlib.Utils {
 		/// <see cref="ExitLock"/> must be called (in a finally block), and until then, only
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
-		internal void EnterLock() {
-			EnterWriteLock();
-		}
+		internal void EnterLock() => EnterWriteLock();
 
 		/// <summary>
 		/// Releases the lock taken by <see cref="EnterLock"/>
 		/// </summary>
-		internal void ExitLock() {
-			ExitWriteLock();
-		}
+		internal void ExitLock() => ExitWriteLock();
 
 		void Set_NoLock(int index, TValue value) {
 			if (listener is not null) {

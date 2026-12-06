@@ -128,11 +128,12 @@ namespace dnlib.DotNet.Resources {
 		/// </summary>
 		/// <param name="mscorlibVersion">mscorlib assembly version</param>
 		/// <param name="formatVersion">Resource format version, the default is 2</param>
-		public static ResourceElementSet CreateForResourceReader(Version mscorlibVersion, int formatVersion = 2) {
-			return new ResourceElementSet($"System.Resources.ResourceReader, mscorlib, Version={mscorlibVersion.ToString(4)}, Culture=neutral, PublicKeyToken=b77a5c561934e089", "System.Resources.RuntimeResourceSet", ResourceReaderType.ResourceReader) {
+		public static ResourceElementSet CreateForResourceReader(Version mscorlibVersion, int formatVersion = 2) =>
+			new ResourceElementSet(
+				$"System.Resources.ResourceReader, mscorlib, Version={mscorlibVersion.ToString(4)}, Culture=neutral, PublicKeyToken=b77a5c561934e089",
+				"System.Resources.RuntimeResourceSet", ResourceReaderType.ResourceReader) {
 				FormatVersion = formatVersion
 			};
-		}
 
 		/// <summary>
 		/// Creates a new <see cref="ResourceElementSet"/> instance based on this instance

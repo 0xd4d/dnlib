@@ -473,12 +473,10 @@ namespace dnlib.DotNet.Emit {
 		/// Returns <c>true</c> if it's one of the ldarg/starg instructions that have an operand
 		/// </summary>
 		/// <param name="instr">The instruction to check</param>
-		protected static bool IsArgOperandInstruction(Instruction instr) {
-			return instr.OpCode.Code switch {
-				Code.Ldarg or Code.Ldarg_S or Code.Ldarga or Code.Ldarga_S or Code.Starg or Code.Starg_S => true,
-				_ => false,
-			};
-		}
+		protected static bool IsArgOperandInstruction(Instruction instr) => instr.OpCode.Code switch {
+			Code.Ldarg or Code.Ldarg_S or Code.Ldarga or Code.Ldarga_S or Code.Starg or Code.Starg_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns a parameter

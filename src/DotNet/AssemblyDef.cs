@@ -781,9 +781,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		void IListListener<ModuleDef>.OnRemove(int index, ModuleDef module) {
-			module?.Assembly = null;
-		}
+		void IListListener<ModuleDef>.OnRemove(int index, ModuleDef module) => module?.Assembly = null;
 
 		/// <inheritdoc/>
 		void IListListener<ModuleDef>.OnResize(int index) {

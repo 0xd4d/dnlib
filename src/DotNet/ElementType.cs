@@ -98,14 +98,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="etype">Element type</param>
 		/// <returns></returns>
-		public static bool IsPrimitive(this ElementType etype) {
-			return etype switch {
-				ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
-					ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.I or ElementType.U or
-					ElementType.R => true,
-				_ => false,
-			};
-		}
+		public static bool IsPrimitive(this ElementType etype) => etype switch {
+			ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
+				ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.I or ElementType.U or
+				ElementType.R => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns the size of the element type in bytes or <c>-1</c> if it's unknown
@@ -113,16 +111,14 @@ namespace dnlib.DotNet {
 		/// <param name="etype">Element type</param>
 		/// <param name="ptrSize">Size of a pointer</param>
 		/// <returns></returns>
-		public static int GetPrimitiveSize(this ElementType etype, int ptrSize = -1) {
-			return etype switch {
-				ElementType.Boolean or ElementType.I1 or ElementType.U1 => 1,
-				ElementType.Char or ElementType.I2 or ElementType.U2 => 2,
-				ElementType.I4 or ElementType.U4 or ElementType.R4 => 4,
-				ElementType.I8 or ElementType.U8 or ElementType.R8 => 8,
-				ElementType.Ptr or ElementType.FnPtr or ElementType.I or ElementType.U => ptrSize,
-				_ => -1,
-			};
-		}
+		public static int GetPrimitiveSize(this ElementType etype, int ptrSize = -1) => etype switch {
+			ElementType.Boolean or ElementType.I1 or ElementType.U1 => 1,
+			ElementType.Char or ElementType.I2 or ElementType.U2 => 2,
+			ElementType.I4 or ElementType.U4 or ElementType.R4 => 4,
+			ElementType.I8 or ElementType.U8 or ElementType.R8 => 8,
+			ElementType.Ptr or ElementType.FnPtr or ElementType.I or ElementType.U => ptrSize,
+			_ => -1,
+		};
 
 		/// <summary>
 		/// Checks whether it's a value type
@@ -131,15 +127,12 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if it's a value type, <c>false</c> if it's not a value type or
 		/// if we couldn't determine whether it's a value type. Eg., it could be a generic
 		/// instance type.</returns>
-		public static bool IsValueType(this ElementType etype) {
-			return etype switch {
-				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
-					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or
-					ElementType.ValueType or ElementType.TypedByRef or ElementType.ValueArray or ElementType.I or ElementType.U or ElementType.R
-					=> true,
-				ElementType.GenericInst => false,// We don't have enough info to determine whether this is a value type
-				_ => false,
-			};
-		}
+		public static bool IsValueType(this ElementType etype) => etype switch {
+			ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+				ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.ValueType or
+				ElementType.TypedByRef or ElementType.ValueArray or ElementType.I or ElementType.U or ElementType.R => true,
+			ElementType.GenericInst => false,// We don't have enough info to determine whether this is a value type
+			_ => false,
+		};
 	}
 }
