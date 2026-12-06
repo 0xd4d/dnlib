@@ -172,11 +172,14 @@ namespace dnlib.DotNet {
 				return implMap;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					implMap = value;
 					implMap_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -185,13 +188,16 @@ namespace dnlib.DotNet {
 		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (implMap_isInitialized)
 					return;
 				implMap = GetImplMap_NoLock();
 				implMap_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="implMap"/></summary>
@@ -206,10 +212,13 @@ namespace dnlib.DotNet {
 		public MethodBody? MethodBody {
 			get => GetMethodBody();
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					methodBody = value;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		// The body, or notLoadedMethodBody if it hasn't been read. One field so it's read once: FreeMethodBody() can free
@@ -227,13 +236,16 @@ namespace dnlib.DotNet {
 		}
 
 		MethodBody? InitializeMethodBody() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				var body = methodBody;
 				if (body == notLoadedMethodBody)
 					methodBody = body = GetMethodBody_NoLock();
 				return body;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
@@ -245,10 +257,13 @@ namespace dnlib.DotNet {
 				return;
 			if (methodBody == notLoadedMethodBody)
 				return;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				methodBody = notLoadedMethodBody;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to read the method body when <see cref="MethodBody"/> is used the first time, or after <see cref="FreeMethodBody"/></summary>

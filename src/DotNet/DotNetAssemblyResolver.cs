@@ -247,10 +247,13 @@ namespace dnlib.DotNet {
 			if (culture.Length != 0 && !IsFileName(culture))
 				return null;
 
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		const string CoreLibName = "System.Private.CoreLib";
@@ -668,14 +671,17 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			var key = GetKey(asm);
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (cachedAssemblies.TryGetValue(key, out var cached))
 					return cached == asm;
 				cachedAssemblies[key] = asm;
 				notFound.Remove(key);
 				return true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
@@ -694,7 +700,8 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return false;
 			string? key = GetKey(asm);
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (!cachedAssemblies.TryGetValue(key, out var cached) || cached != asm) {
 					// It can be cached under the requested name (eg. a satellite assembly found by the runtime's
 					// fallback, or a neutral request found in the AppPaths, has another name or culture)
@@ -711,7 +718,9 @@ namespace dnlib.DotNet {
 				anyVersionAssemblies.Remove(asm);
 				return cachedAssemblies.Remove(key);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
@@ -721,7 +730,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public void Clear() {
 			List<AssemblyDef> asms;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				asms = new List<AssemblyDef>(cachedAssemblies.Values);
 				cachedAssemblies.Clear();
 				failedPaths.Clear();
@@ -731,7 +741,9 @@ namespace dnlib.DotNet {
 				resourceRootsByEntry = null;
 				unlistedResourceRoots = null;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 			foreach (var asm in asms) {
 				foreach (var mod in asm.Modules)
 					mod?.Dispose();
@@ -743,10 +755,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <returns>The cached assemblies</returns>
 		public IEnumerable<AssemblyDef> GetCachedAssemblies() {
-			theLock.EnterReadLock(); try {
+			theLock.EnterReadLock();
+			try {
 				return cachedAssemblies.Values.ToArray();
 			}
-			finally { theLock.ExitReadLock(); }
+			finally {
+				theLock.ExitReadLock();
+			}
 		}
 	}
 }

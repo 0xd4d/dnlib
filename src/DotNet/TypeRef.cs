@@ -105,11 +105,14 @@ namespace dnlib.DotNet {
 				return resolutionScope;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					resolutionScope = value;
 					resolutionScope_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 
@@ -123,13 +126,16 @@ namespace dnlib.DotNet {
 		protected volatile bool resolutionScope_isInitialized;
 
 		void InitializeResolutionScope() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (resolutionScope_isInitialized)
 					return;
 				resolutionScope = GetResolutionScope_NoLock();
 				resolutionScope_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="resolutionScope"/></summary>

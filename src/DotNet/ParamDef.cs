@@ -89,11 +89,14 @@ namespace dnlib.DotNet {
 				return marshalType;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					marshalType = value;
 					marshalType_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -102,13 +105,16 @@ namespace dnlib.DotNet {
 		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (marshalType_isInitialized)
 					return;
 				marshalType = GetMarshalType_NoLock();
 				marshalType_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="marshalType"/></summary>
@@ -125,11 +131,14 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					constant = value;
 					constant_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -138,13 +147,16 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>

@@ -174,7 +174,8 @@ namespace dnlib.DotNet {
 		}
 
 		IList<MethodDef> InitializeEventMethods() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (eventMethods_isInitialized)
 					return otherMethods!;
 				if (otherMethods is null)
@@ -187,7 +188,9 @@ namespace dnlib.DotNet {
 				eventMethods_isInitialized = true;
 				return otherMethods;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
@@ -214,11 +217,14 @@ namespace dnlib.DotNet {
 		protected void ResetMethods() {
 			// Both are written under the lock: a thread that initializes the methods at the same time must
 			// not see only one of the writes, or the methods would never be read again
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				eventMethods_isInitialized = false;
 				otherMethods = null;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
