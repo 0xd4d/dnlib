@@ -155,7 +155,7 @@ namespace dnlib.DotNet {
 			new("Windows.Foundation.Numerics", "Quaternion", "System.Numerics", "Quaternion", ClrAssembly.SystemNumericsVectors, ClrAssembly.SystemNumericsVectors, true, true),
 		};
 
-		static readonly Dictionary<ClassName, ProjectedClass> winMDToCLR = new();
+		static readonly Dictionary<ClassName, ProjectedClass> winMDToCLR = [];
 
 		static WinMDHelpers() {
 			foreach (var projClass in ProjectedClasses)

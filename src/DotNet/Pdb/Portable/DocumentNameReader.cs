@@ -18,7 +18,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		int prevSepCharBytesCount;
 
 		public DocumentNameReader(BlobStream blobStream) {
-			docNamePartDict = new Dictionary<uint, string>();
+			docNamePartDict = [];
 			this.blobStream = blobStream;
 			sb = new StringBuilder();
 

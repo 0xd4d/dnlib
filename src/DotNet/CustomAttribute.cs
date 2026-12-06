@@ -202,8 +202,8 @@ namespace dnlib.DotNet {
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		public CustomAttribute(ICustomAttributeType? ctor, IEnumerable<CAArgument>? arguments, IEnumerable<CANamedArgument>? namedArguments, uint caBlobOffset) {
 			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
-			this.arguments = arguments is null ? new List<CAArgument>() : new List<CAArgument>(arguments);
-			this.namedArguments = namedArguments is null ? new List<CANamedArgument>() : new List<CANamedArgument>(namedArguments);
+			this.arguments = arguments is null ? [] : new List<CAArgument>(arguments);
+			this.namedArguments = namedArguments is null ? [] : new List<CANamedArgument>(namedArguments);
 			this.caBlobOffset = caBlobOffset;
 		}
 
@@ -216,8 +216,8 @@ namespace dnlib.DotNet {
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		internal CustomAttribute(ICustomAttributeType? ctor, List<CAArgument>? arguments, List<CANamedArgument>? namedArguments, uint caBlobOffset) {
 			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
-			this.arguments = arguments ?? new List<CAArgument>();
-			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
+			this.arguments = arguments ?? [];
+			this.namedArguments = namedArguments ?? [];
 			this.caBlobOffset = caBlobOffset;
 		}
 

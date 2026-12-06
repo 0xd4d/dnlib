@@ -9,8 +9,8 @@ using dnlib.IO;
 namespace dnlib.DotNet.Pdb.Managed {
 	sealed class DbiModule {
 		public DbiModule() {
-			Functions = new List<DbiFunction>();
-			Documents = new List<DbiDocument>();
+			Functions = [];
+			Documents = [];
 		}
 
 		public ushort StreamId { get; private set; }
@@ -165,7 +165,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			// Only addresses that several functions have are remembered
 			bool nextHasSameAddress = found + 1 < funcs.Length && funcs[found + 1].Address == address;
 			if (nextHasSameAddress || (nextFuncs is not null && nextFuncs.ContainsKey(address)))
-				(nextFuncs ??= new Dictionary<PdbAddress, int>())[address] = found + 1;
+				(nextFuncs ??= [])[address] = found + 1;
 
 			var flags = reader.ReadUInt16();
 			reader.Position += 4;
@@ -173,7 +173,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var func = funcs[found];
 			if (func.Lines is not null)
 				return;
-			func.Lines = new List<SymbolSequencePoint>();
+			func.Lines = [];
 
 			while (reader.Position < end) {
 				var document = documents[reader.ReadUInt32()];

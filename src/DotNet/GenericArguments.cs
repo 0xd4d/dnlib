@@ -13,7 +13,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="isTypeVar"><c>true</c> if it's for generic types, <c>false</c> if generic methods</param>
 		public GenericArgumentsStack(bool isTypeVar) {
-			argsStack = new List<IList<TypeSig>>();
+			argsStack = [];
 			this.isTypeVar = isTypeVar;
 		}
 

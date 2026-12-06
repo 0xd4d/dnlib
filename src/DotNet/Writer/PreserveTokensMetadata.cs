@@ -13,7 +13,7 @@ namespace dnlib.DotNet.Writer {
 	sealed class PreserveTokensMetadata : Metadata {
 		readonly ModuleDefMD mod;
 		readonly Rows<TypeRef> typeRefInfos = new();
-		readonly Dictionary<TypeDef, uint> typeToRid = new();
+		readonly Dictionary<TypeDef, uint> typeToRid = [];
 		MemberDefDict<FieldDef> fieldDefInfos = null!;
 		MemberDefDict<MethodDef> methodDefInfos = null!;
 		MemberDefDict<ParamDef> paramDefInfos = null!;
@@ -23,7 +23,7 @@ namespace dnlib.DotNet.Writer {
 		MemberDefDict<PropertyDef> propertyDefInfos = null!;
 		readonly Rows<TypeSpec> typeSpecInfos = new();
 		readonly Rows<MethodSpec> methodSpecInfos = new();
-		readonly Dictionary<uint, uint> callConvTokenToSignature = new();
+		readonly Dictionary<uint, uint> callConvTokenToSignature = [];
 
 		[DebuggerDisplay("{Rid} -> {NewRid} {Def}")]
 		sealed class MemberDefInfo<T> where T : IMDTokenProvider {
@@ -58,11 +58,11 @@ namespace dnlib.DotNet.Writer {
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
-			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = new();
+			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = [];
 			Dictionary<uint, MemberDefInfo<T>>? ridToInfo;
-			readonly List<MemberDefInfo<T>> defs = new();
+			readonly List<MemberDefInfo<T>> defs = [];
 			List<MemberDefInfo<T>> sortedDefs = null!;
-			readonly Dictionary<T, int> collectionPositions = new();
+			readonly Dictionary<T, int> collectionPositions = [];
 
 			/// <summary>
 			/// Gets total number of defs in the list. It does <c>not</c> necessarily return
@@ -1103,7 +1103,7 @@ namespace dnlib.DotNet.Writer {
 					return rid;
 				// Its signature is being written. It's not a loop if we got here through a custom attribute
 				// of a type in its signature: try to add it now, its caller will use the same rid.
-				reenteredTypeSpecs ??= new HashSet<TypeSpec>();
+				reenteredTypeSpecs ??= [];
 				if (!reenteredTypeSpecs.Add(ts)) {
 					Error("TypeSpec 0x{0:X8} has an infinite TypeSig loop.", ts.MDToken.Raw);
 					return 0;

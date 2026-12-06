@@ -41,7 +41,7 @@ namespace dnlib.DotNet.Pdb {
 	/// </summary>
 	sealed class InstructionOffsetCache {
 		// The value is null if the method has only been scanned once
-		readonly Dictionary<MethodDef, Dictionary<Instruction, uint>?> cache = new();
+		readonly Dictionary<MethodDef, Dictionary<Instruction, uint>?> cache = [];
 
 		/// <summary>
 		/// Gets the offset of <paramref name="instr"/> in <paramref name="body"/>. If the instruction is in the

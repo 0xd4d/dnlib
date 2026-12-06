@@ -1540,7 +1540,7 @@ namespace dnlib.DotNet {
 		internal CustomAttributeCollection CreateCustomAttributeCollection(Table table, uint rid) {
 			var list = Metadata.GetCustomAttributeRidList(table, rid);
 			if (list.Count == 0)
-				return new CustomAttributeCollection();
+				return [];
 			return new CustomAttributeCollection(list.Count, list, readCustomAttributeListElem ??= (list2, index) => ReadCustomAttribute(((RidList)list2!)[index])!);
 		}
 

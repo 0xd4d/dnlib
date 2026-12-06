@@ -34,9 +34,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 			startOffset = (int)offset;
 			endOffset = (int)(offset + length);
 
-			childrenList = new List<SymbolScope>();
-			localsList = new List<SymbolVariable>();
-			namespacesList = new List<SymbolNamespace>();
+			childrenList = [];
+			localsList = [];
+			namespacesList = [];
 		}
 
 		public string Name { get; private set; }
@@ -134,7 +134,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 						break;
 					name = PdbReader.ReadCString(ref reader, end);
 					if (constants is null)
-						constants = new List<ConstantInfo>();
+						constants = [];
 					constants.Add(new ConstantInfo(name, signatureToken, value));
 					break;
 				case SymbolType.S_END:

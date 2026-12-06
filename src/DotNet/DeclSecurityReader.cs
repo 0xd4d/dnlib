@@ -63,7 +63,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="SecurityAttribute"/>s</returns>
 		public static IList<SecurityAttribute> Read(ModuleDef module, DataReader signature, GenericParamContext gpContext) =>
-			TryRead(module, signature, gpContext) ?? new List<SecurityAttribute>();
+			TryRead(module, signature, gpContext) ?? [];
 
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob, returns <c>null</c> if it's invalid
@@ -82,7 +82,7 @@ namespace dnlib.DotNet {
 		IList<SecurityAttribute>? Read() {
 			try {
 				if (reader.Position >= reader.Length)
-					return new List<SecurityAttribute>();
+					return [];
 
 				if (reader.ReadByte() == '.')
 					return ReadBinaryFormat();
@@ -135,7 +135,7 @@ namespace dnlib.DotNet {
 		IList<SecurityAttribute> ReadXmlFormat() {
 			var xml = reader.ReadUtf16String((int)(reader.BytesLeft / 2));
 			var sa = SecurityAttribute.CreateFromXml(module, xml);
-			return new List<SecurityAttribute> { sa };
+			return [sa];
 		}
 
 		UTF8String ReadUTF8String() {

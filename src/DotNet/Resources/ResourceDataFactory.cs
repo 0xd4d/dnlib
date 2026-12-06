@@ -16,7 +16,7 @@ namespace dnlib.DotNet.Resources {
 		readonly ModuleDefMD? moduleMD;
 		// Each type is added with its original name and its real name (see GetRealTypeFullName())
 		readonly Dictionary<string, UserResourceType> dict = new(StringComparer.Ordinal);
-		readonly List<UserResourceType> types = new();
+		readonly List<UserResourceType> types = [];
 		readonly Dictionary<string, string?> asmNameToAsmFullName = new(StringComparer.Ordinal);
 
 		/// <summary>
@@ -236,7 +236,7 @@ namespace dnlib.DotNet.Resources {
 					switch (recordType) {
 					case 12: // BinaryLibrary: LibraryId, LibraryName
 						int libraryId = reader.ReadInt32();
-						(libraries ??= new Dictionary<int, string>())[libraryId] = ReadString(ref reader, decoder);
+						(libraries ??= [])[libraryId] = ReadString(ref reader, decoder);
 						break;
 
 					case 2: // SystemClassWithMembers: ClassInfo

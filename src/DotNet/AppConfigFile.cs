@@ -38,14 +38,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public static readonly AppConfigFile Empty = new();
 
-		readonly List<string> privatePaths = new();
+		readonly List<string> privatePaths = [];
 		// Key is the simple name of the assembly, then its culture and public key token (GetIdentityKey())
 		readonly Dictionary<string, Dictionary<string, DependentAssembly>> dependentAssemblies = new(StringComparer.OrdinalIgnoreCase);
 
 		// All <dependentAssembly> elements of one assembly (same name, culture and public key token)
 		sealed class DependentAssembly {
 			// The elements in file order, null after Freeze()
-			List<DependentAssemblyElement>? elements = new();
+			List<DependentAssemblyElement>? elements = [];
 			// The elements that a 64-bit and a 32-bit process use
 			DependentAssemblyView view64 = DependentAssemblyView.Empty;
 			DependentAssemblyView view32 = DependentAssemblyView.Empty;
@@ -69,17 +69,17 @@ namespace dnlib.DotNet {
 		sealed class DependentAssemblyElement {
 			// The processorArchitecture of its <assemblyIdentity> (Msil, Amd64, X86) or null if it has none
 			public string? Architecture;
-			public readonly List<BindingRedirect> Redirects = new();
-			public readonly List<CodeBase> CodeBases = new();
+			public readonly List<BindingRedirect> Redirects = [];
+			public readonly List<CodeBase> CodeBases = [];
 		}
 
 		// The <dependentAssembly> elements of an assembly that a process uses: the ones without a processorArchitecture,
 		// the ones for any CPU, and the ones for the CPU of the process. Like in the CLR, the first element in the
 		// file with a redirect of a version (or with a <codeBase> of it) is used.
 		sealed class DependentAssemblyView {
-			public static readonly DependentAssemblyView Empty = new(new List<DependentAssemblyElement>(), Amd64);
+			public static readonly DependentAssemblyView Empty = new([], Amd64);
 
-			public readonly List<CodeBase> CodeBases = new();
+			public readonly List<CodeBase> CodeBases = [];
 
 			// The redirects as version ranges that don't overlap: range i starts at rangeStarts[i] and ends before
 			// rangeStarts[i + 1], its versions are redirected by rangeRedirects[i] (null if they aren't redirected).
@@ -514,13 +514,13 @@ namespace dnlib.DotNet {
 			foreach (var codeBase in view.CodeBases) {
 				// The first one of an assembly without a strong name is used, its version is ignored
 				if (hrefs is null && (!isStrongNamed || (codeBase.Version is not null && Utils.CompareTo(version, codeBase.Version) == 0))) {
-					hrefs = new List<string> { codeBase.Href };
+					hrefs = [codeBase.Href];
 					architecture = codeBase.Architecture;
 					if (matchVersion)
 						return hrefs;
 				}
 				else if (!matchVersion)
-					(others ??= new List<string>()).Add(codeBase.Href);
+					(others ??= []).Add(codeBase.Href);
 			}
 			if (hrefs is null)
 				return others;

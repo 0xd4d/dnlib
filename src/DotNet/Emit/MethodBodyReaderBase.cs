@@ -15,11 +15,11 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>All parameters. Empty if they're not known yet.</summary>
 		protected IList<Parameter> parameters = Array2.Empty<Parameter>();
 		/// <summary>All locals</summary>
-		protected IList<Local> locals = new List<Local>();
+		protected IList<Local> locals = [];
 		/// <summary>All instructions</summary>
 		protected IList<Instruction> instructions = Array2.Empty<Instruction>();
 		/// <summary>All exception handlers</summary>
-		protected IList<ExceptionHandler> exceptionHandlers = new List<ExceptionHandler>();
+		protected IList<ExceptionHandler> exceptionHandlers = [];
 		uint currentOffset;
 		/// <summary>First byte after the end of the code</summary>
 		protected uint codeEndOffs;

@@ -242,7 +242,7 @@ namespace dnlib.Utils {
 		/// <param name="listener">List listener</param>
 		public LazyList(IListListener<TValue>? listener) {
 			this.listener = listener;
-			list = new List<Element>();
+			list = [];
 		}
 
 		private protected LazyList(int length, IListListener<TValue>? listener) {

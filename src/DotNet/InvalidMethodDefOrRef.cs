@@ -61,7 +61,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Always a new empty list: what's added to it is ignored
 		/// </summary>
-		public CustomAttributeCollection CustomAttributes => new();
+		public CustomAttributeCollection CustomAttributes => [];
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => false;
@@ -199,7 +199,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Always a new empty list: what's added to it is ignored
 		/// </summary>
-		public CustomAttributeCollection CustomAttributes => new();
+		public CustomAttributeCollection CustomAttributes => [];
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => false;

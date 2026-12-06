@@ -175,7 +175,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreateSections() {
-			sections = new List<PESection>();
+			sections = [];
 			if (TheOptions.AddMvidSection)
 				sections.Add(mvidSection = new PESection(".mvid", 0x42000040));
 			sections.Add(textSection = new PESection(".text", 0x60000020));
@@ -248,8 +248,9 @@ namespace dnlib.DotNet.Writer {
 
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
-			var chunks = new List<IChunk>();
-			chunks.Add(peHeaders);
+			var chunks = new List<IChunk> {
+				peHeaders
+			};
 			if (!managedExportsWriter.HasExports)
 				sections.Remove(sdataSection);
 			// The relocs of the exports' stubs have already been added, the startup stub adds its relocs later.

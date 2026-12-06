@@ -20,7 +20,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public PdbCustomDebugInfoWriterContext() {
 			MemoryStream = new MemoryStream();
 			Writer = new DataWriter(MemoryStream);
-			InstructionToOffsetDict = new Dictionary<Instruction, uint>();
+			InstructionToOffsetDict = [];
 		}
 	}
 

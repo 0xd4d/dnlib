@@ -864,8 +864,9 @@ namespace dnlib.DotNet {
 		/// It accepts the same data as <see cref="ReadType(bool)"/>.
 		/// </summary>
 		void SkipType() {
-			var stack = new List<SkipItem>();
-			stack.Add(new SkipItem(SkipKind.Types, 1));
+			var stack = new List<SkipItem> {
+				new SkipItem(SkipKind.Types, 1)
+			};
 			SkipItems(stack);
 		}
 

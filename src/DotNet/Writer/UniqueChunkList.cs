@@ -26,7 +26,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="chunkComparer">Compares the chunk type</param>
 		public UniqueChunkList(IEqualityComparer<T> chunkComparer) {
-			chunks = new List<Elem>();
+			chunks = [];
 			dict = new Dictionary<Elem, Elem>(new ElemEqualityComparer(chunkComparer));
 		}
 

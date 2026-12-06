@@ -109,7 +109,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments that will be owned by this instance</param>
 		public SecurityAttribute(ITypeDefOrRef? attrType, IList<CANamedArgument>? namedArguments) {
 			this.attrType = InvalidTypeDefOrRef.IfNull(attrType);
-			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
+			this.namedArguments = namedArguments ?? [];
 		}
 
 		/// <inheritdoc/>

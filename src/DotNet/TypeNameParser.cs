@@ -309,8 +309,8 @@ namespace dnlib.DotNet {
 
 		internal sealed class ArraySpec : TSpec {
 			public uint rank;
-			public readonly IList<uint> sizes = new List<uint>();
-			public readonly IList<int> lowerBounds = new List<int>();
+			public readonly IList<uint> sizes = [];
+			public readonly IList<int> lowerBounds = [];
 
 			public ArraySpec()
 				: base(ElementType.Array) {
@@ -318,7 +318,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class GenericInstSpec : TSpec {
-			public readonly List<TypeSig> args = new();
+			public readonly List<TypeSig> args = [];
 
 			public GenericInstSpec()
 				: base(ElementType.GenericInst) {

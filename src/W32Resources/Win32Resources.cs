@@ -133,7 +133,7 @@ namespace dnlib.W32Resources {
 		/// <summary>
 		/// All names that have been read, the key is the offset of the name
 		/// </summary>
-		readonly Dictionary<uint, string?> names = new();
+		readonly Dictionary<uint, string?> names = [];
 
 		ulong MaxBudget => (ulong)rsrcReader_length * 2;
 

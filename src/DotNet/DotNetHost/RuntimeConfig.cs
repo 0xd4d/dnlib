@@ -136,9 +136,9 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool Exists;
 		public bool IsValid;
 		public bool IsFrameworkDependent;
-		public readonly List<FxReference> Frameworks = new();
-		public readonly List<FxReference> IncludedFrameworks = new();
-		public readonly List<string> ProbePaths = new();
+		public readonly List<FxReference> Frameworks = [];
+		public readonly List<FxReference> IncludedFrameworks = [];
+		public readonly List<string> ProbePaths = [];
 		public readonly Dictionary<string, string> Properties = new(StringComparer.Ordinal);
 		public string? Tfm;
 

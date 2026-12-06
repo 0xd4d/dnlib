@@ -48,7 +48,7 @@ namespace dnlib.DotNet {
 			static void Add(Dictionary<string, List<Entry>> d, string name, string publicKeyToken, string lowest, string? highest, string? newName, string newPublicKeyToken, string newVersion, bool isPortable) {
 				var key = GetKey(name, publicKeyToken);
 				if (!d.TryGetValue(key, out var list))
-					d.Add(key, list = new List<Entry>());
+					d.Add(key, list = []);
 				list.Add(new Entry(lowest, highest, newName, newPublicKeyToken, newVersion, isPortable));
 			}
 

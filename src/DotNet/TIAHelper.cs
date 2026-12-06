@@ -214,7 +214,7 @@ namespace dnlib.DotNet {
 		/// cache is discarded.
 		/// </summary>
 		internal sealed class TypeDefPairSet {
-			readonly HashSet<TypeDefPair> set = new();
+			readonly HashSet<TypeDefPair> set = [];
 
 			public bool Contains(TypeDef td1, TypeDef td2) =>
 				set.Contains(new TypeDefPair(td1, td2)) || set.Contains(new TypeDefPair(td2, td1));

@@ -12,7 +12,7 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class StringsHeap : HeapBase, IOffsetHeap<UTF8String> {
 		readonly Dictionary<UTF8String, uint> cachedDict = new(UTF8StringEqualityComparer.Instance);
-		readonly List<UTF8String> cached = new();
+		readonly List<UTF8String> cached = [];
 		uint nextOffset = 1;
 		// The offset of the empty string: 0, or the offset of a zero byte if the first byte of the original heap
 		// isn't zero (the string at offset 0 isn't empty then)
@@ -20,8 +20,8 @@ namespace dnlib.DotNet.Writer {
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
 		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new(UTF8StringEqualityComparer.Instance);
-		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = new();
-		readonly List<StringsOffsetInfo> stringsOffsetInfos = new();
+		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = [];
+		readonly List<StringsOffsetInfo> stringsOffsetInfos = [];
 		const uint STRINGS_ID_FLAG = 0x80000000;
 		uint stringsId = STRINGS_ID_FLAG | 0;
 
@@ -282,7 +282,7 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetRawData(uint offset, byte[] rawData) {
 			if (userRawData is null)
-				userRawData = new Dictionary<uint, byte[]>();
+				userRawData = [];
 			userRawData[offset] = rawData ?? throw new ArgumentNullException(nameof(rawData));
 		}
 

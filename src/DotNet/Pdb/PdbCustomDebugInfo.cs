@@ -216,7 +216,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbUsingGroupsCustomDebugInfo() => usingCounts = new List<ushort>();
+		public PdbUsingGroupsCustomDebugInfo() => usingCounts = [];
 
 		/// <summary>
 		/// Constructor
@@ -342,7 +342,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbStateMachineHoistedLocalScopesCustomDebugInfo() => scopes = new List<StateMachineHoistedLocalScope>();
+		public PdbStateMachineHoistedLocalScopesCustomDebugInfo() => scopes = [];
 
 		/// <summary>
 		/// Constructor
@@ -401,7 +401,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbDynamicLocalsCustomDebugInfo() => locals = new List<PdbDynamicLocal>();
+		public PdbDynamicLocalsCustomDebugInfo() => locals = [];
 
 		/// <summary>
 		/// Constructor
@@ -462,7 +462,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbDynamicLocal() => flags = new List<byte>();
+		public PdbDynamicLocal() => flags = [];
 
 		/// <summary>
 		/// Constructor
@@ -551,7 +551,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbTupleElementNamesCustomDebugInfo() => names = new List<PdbTupleElementNames>();
+		public PdbTupleElementNamesCustomDebugInfo() => names = [];
 
 		/// <summary>
 		/// Constructor
@@ -628,7 +628,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbTupleElementNames() => tupleElementNames = new List<string>();
+		public PdbTupleElementNames() => tupleElementNames = [];
 
 		/// <summary>
 		/// Constructor
@@ -662,7 +662,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PortablePdbTupleElementNamesCustomDebugInfo() => names = new List<string>();
+		public PortablePdbTupleElementNamesCustomDebugInfo() => names = [];
 
 		/// <summary>
 		/// Constructor
@@ -702,7 +702,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAsyncMethodSteppingInformationCustomDebugInfo() => asyncStepInfos = new List<PdbAsyncStepInfo>();
+		public PdbAsyncMethodSteppingInformationCustomDebugInfo() => asyncStepInfos = [];
 	}
 
 	/// <summary>
@@ -877,7 +877,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="kickoffMethod">Kickoff method</param>
 		public PdbAsyncMethodCustomDebugInfo(MethodDef kickoffMethod) {
 			KickoffMethod = kickoffMethod;
-			asyncStepInfos = new List<PdbAsyncStepInfo>();
+			asyncStepInfos = [];
 		}
 
 		/// <summary>
@@ -971,7 +971,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbCompilationMetadataReferencesCustomDebugInfo() => References = new List<PdbCompilationMetadataReference>();
+		public PdbCompilationMetadataReferencesCustomDebugInfo() => References = [];
 	}
 
 	/// <summary>
@@ -1079,7 +1079,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbCompilationOptionsCustomDebugInfo() => Options = new List<KeyValuePair<string, string>>();
+		public PdbCompilationOptionsCustomDebugInfo() => Options = [];
 	}
 
 	/// <summary>
@@ -1111,7 +1111,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>Initializes <see cref="documents"/></summary>
 		[MemberNotNull(nameof(documents))]
 		protected virtual void InitializeDocuments() =>
-			Interlocked.CompareExchange(ref documents, new List<PdbDocument>(), null);
+			Interlocked.CompareExchange(ref documents, [], null);
 	}
 
 	sealed class PdbTypeDefinitionDocumentsDebugInfoMD : PdbTypeDefinitionDocumentsDebugInfo {
@@ -1157,7 +1157,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbEditAndContinueStateMachineStateMapDebugInfo() => StateMachineStates = new List<StateMachineStateInfo>();
+		public PdbEditAndContinueStateMachineStateMapDebugInfo() => StateMachineStates = [];
 	}
 
 	/// <summary>

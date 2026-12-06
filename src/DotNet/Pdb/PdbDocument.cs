@@ -71,7 +71,7 @@ namespace dnlib.DotNet.Pdb {
 		public PdbDocument() {
 			Url = string.Empty;
 			CheckSum = Array2.Empty<byte>();
-			customDebugInfos = new List<PdbCustomDebugInfo>();
+			customDebugInfos = [];
 		}
 
 		/// <summary>
@@ -87,9 +87,7 @@ namespace dnlib.DotNet.Pdb {
 			CheckSum = symDoc.CheckSum;
 			LanguageVendor = symDoc.LanguageVendor;
 			DocumentType = symDoc.DocumentType;
-			customDebugInfos = new List<PdbCustomDebugInfo>();
-			foreach (var cdi in symDoc.CustomDebugInfos)
-				customDebugInfos.Add(cdi);
+			customDebugInfos = [.. symDoc.CustomDebugInfos];
 			MDToken = symDoc.MDToken;
 		}
 
@@ -109,7 +107,7 @@ namespace dnlib.DotNet.Pdb {
 			DocumentType = documentType;
 			CheckSumAlgorithmId = checkSumAlgorithmId;
 			CheckSum = checkSum;
-			customDebugInfos = new List<PdbCustomDebugInfo>();
+			customDebugInfos = [];
 		}
 
 		/// <summary>

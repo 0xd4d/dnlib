@@ -290,7 +290,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="interfaces"/></summary>
 		[MemberNotNull(nameof(interfaces))]
 		protected virtual void InitializeInterfaces() =>
-			Interlocked.CompareExchange(ref interfaces, new List<InterfaceImpl>(), null);
+			Interlocked.CompareExchange(ref interfaces, [], null);
 
 		/// <inheritdoc/>
 		public IList<DeclSecurity> DeclSecurities {
@@ -305,7 +305,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="declSecurities"/></summary>
 		[MemberNotNull(nameof(declSecurities))]
 		protected virtual void InitializeDeclSecurities() =>
-			Interlocked.CompareExchange(ref declSecurities, new List<DeclSecurity>(), null);
+			Interlocked.CompareExchange(ref declSecurities, [], null);
 
 		/// <summary>
 		/// Gets/sets the class layout
@@ -503,7 +503,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -529,7 +529,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if there's at least one <see cref="FieldDef"/> in <see cref="Fields"/>
@@ -2592,7 +2592,7 @@ namespace dnlib.DotNet {
 		/// <returns>A list (possibly empty) of all methods <paramref name="method"/> overrides</returns>
 		internal IList<MethodOverride> GetMethodOverrides(MethodDefMD method, GenericParamContext gpContext) {
 			if (method is null)
-				return new List<MethodOverride>();
+				return [];
 
 			if (methodRidToOverrides is null)
 				InitializeMethodOverrides();
@@ -2608,7 +2608,7 @@ namespace dnlib.DotNet {
 				}
 				return newList;
 			}
-			return new List<MethodOverride>();
+			return [];
 		}
 
 		readonly struct MethodOverrideTokens {
@@ -2644,7 +2644,7 @@ namespace dnlib.DotNet {
 
 				uint rid = method.Rid;
 				if (!newMethodRidToOverrides.TryGetValue(rid, out var overrides))
-					newMethodRidToOverrides[rid] = overrides = new List<MethodOverrideTokens>();
+					newMethodRidToOverrides[rid] = overrides = [];
 				overrides.Add(new MethodOverrideTokens(methodBody.MDToken.Raw, methodDecl.MDToken.Raw));
 			}
 			Interlocked.CompareExchange(ref methodRidToOverrides, newMethodRidToOverrides, null);
@@ -2694,9 +2694,9 @@ namespace dnlib.DotNet {
 		/// <param name="setMethods">Updated with a list of all set methods</param>
 		/// <param name="otherMethods">Updated with a list of all other methods</param>
 		internal void InitializeProperty(PropertyDefMD prop, out IList<MethodDef> getMethods, out IList<MethodDef> setMethods, out IList<MethodDef> otherMethods) {
-			getMethods = new List<MethodDef>();
-			setMethods = new List<MethodDef>();
-			otherMethods = new List<MethodDef>();
+			getMethods = [];
+			setMethods = [];
+			otherMethods = [];
 			if (prop is null)
 				return;
 
@@ -2747,7 +2747,7 @@ namespace dnlib.DotNet {
 			addMethod = null;
 			invokeMethod = null;
 			removeMethod = null;
-			otherMethods = new List<MethodDef>();
+			otherMethods = [];
 			if (evt is null)
 				return;
 

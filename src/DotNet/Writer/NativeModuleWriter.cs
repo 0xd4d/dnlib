@@ -195,7 +195,7 @@ namespace dnlib.DotNet.Writer {
 			this.module = module;
 			this.options = options;
 			peImage = module.Metadata.PEImage;
-			reusedChunks = new List<ReusedChunkInfo>();
+			reusedChunks = [];
 		}
 
 		/// <inheritdoc/>
@@ -277,8 +277,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreatePESections() {
-			sections = new List<PESection>();
-			sections.Add(textSection = new PESection(".text", 0x60000020));
+			sections = [textSection = new PESection(".text", 0x60000020)];
 			if (GetWin32Resources() is not null)
 				sections.Add(rsrcSection = new PESection(".rsrc", 0x40000040));
 		}
@@ -658,7 +657,7 @@ namespace dnlib.DotNet.Writer {
 			// After the event since listeners can still change the file. Only the PE header's timestamp is
 			// updated. The original sections (eg. an export directory) are input data.
 			if (IsDeterministic)
-				WriteDeterministicTimeDateStamp(writer, imageLength, new List<long> { timeDateStampOffset });
+				WriteDeterministicTimeDateStamp(writer, imageLength, [timeDateStampOffset]);
 			if (Options.StrongNameKey is not null)
 				StrongNameSign((long)strongNameSignature!.FileOffset);
 			OnWriterEvent(ModuleWriterEvent.EndStrongNameSign);

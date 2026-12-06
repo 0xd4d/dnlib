@@ -56,7 +56,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="securityAttributes"/></summary>
 		[MemberNotNull(nameof(securityAttributes))]
 		protected virtual void InitializeSecurityAttributes() =>
-			Interlocked.CompareExchange(ref securityAttributes, new List<SecurityAttribute>(), null);
+			Interlocked.CompareExchange(ref securityAttributes, [], null);
 
 		/// <summary>
 		/// <c>true</c> if the blob couldn't be read (invalid metadata). <see cref="SecurityAttributes"/> is empty and the
@@ -96,7 +96,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -122,7 +122,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if <see cref="SecurityAttributes"/> is not empty
@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 			if (tmp is null) {
 				// Keep the blob so it can be written again
 				rawData = GetBlob();
-				tmp = new List<SecurityAttribute>();
+				tmp = [];
 			}
 			Interlocked.CompareExchange(ref securityAttributes, tmp, null);
 		}

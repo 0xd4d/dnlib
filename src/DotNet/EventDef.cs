@@ -88,7 +88,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 10;
@@ -111,7 +111,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets/sets the adder method
@@ -181,7 +181,7 @@ namespace dnlib.DotNet {
 				if (otherMethods is null)
 					InitializeEventMethods_NoLock();
 				// A derived class could forget it
-				otherMethods ??= new List<MethodDef>();
+				otherMethods ??= [];
 				// Must be last: it's a volatile write (a release), so a thread that reads true (a volatile read,
 				// an acquire) also sees the methods. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not addMethod etc.
@@ -199,7 +199,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[MemberNotNull(nameof(otherMethods))]
 		protected virtual void InitializeEventMethods_NoLock() =>
-			otherMethods = new List<MethodDef>();
+			otherMethods = [];
 
 		/// <summary/>
 		protected MethodDef? addMethod;
@@ -456,7 +456,7 @@ namespace dnlib.DotNet {
 			IList<MethodDef> newOtherMethods;
 			var dt = declaringType2 as TypeDefMD;
 			if (dt is null)
-				newOtherMethods = new List<MethodDef>();
+				newOtherMethods = [];
 			else
 				dt.InitializeEvent(this, out addMethod, out invokeMethod, out removeMethod, out newOtherMethods);
 			otherMethods = newOtherMethods;

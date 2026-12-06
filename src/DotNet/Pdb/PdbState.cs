@@ -25,9 +25,9 @@ namespace dnlib.DotNet.Pdb {
 		//	- readerIndex: finds the document that was created from a SymbolDocument. The keys are
 		//	  the original values in the PDB file and don't change when the document is edited.
 		readonly Dictionary<PdbDocument, DocumentInfo> docs = new(ReferenceComparer.Instance);
-		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = new();
-		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = new();
-		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new();
+		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = [];
+		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
+		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
 		MethodDef? userEntryPoint;
 		readonly Compiler compiler;
 		readonly PdbFileKind originalPdbFileKind;

@@ -165,9 +165,9 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		public CilBody() {
 			initLocals = true;
-			instructions = new List<Instruction>();
-			exceptionHandlers = new List<ExceptionHandler>();
-			localList = new LocalList();
+			instructions = [];
+			exceptionHandlers = [];
+			localList = [];
 		}
 
 		/// <summary>

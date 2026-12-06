@@ -292,7 +292,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Extra heaps to add to the metadata. Also see <see cref="MetadataHeapsAdded"/> and <see cref="PreserveHeapOrder(ModuleDef, bool)"/>
 		/// </summary>
-		public List<IHeap> CustomHeaps => customHeaps ??= new List<IHeap>();
+		public List<IHeap> CustomHeaps => customHeaps ??= [];
 
 		/// <summary>
 		/// Raised after all heaps have been added. The caller can sort the list if needed
@@ -523,13 +523,13 @@ namespace dnlib.DotNet.Writer {
 		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new();
 		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new();
 		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new();
-		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = new();
-		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = new();
-		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = new();
+		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = [];
+		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = [];
+		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = [];
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
 		// the new owner rids they've been added to. See IsSharedRowInstance().
-		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = new();
-		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = new();
+		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = [];
+		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = [];
 		readonly Rows<PdbDocument> pdbDocumentInfos = new();
 		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
 		readonly Rows<PdbLocal> localVariableInfos = new();
@@ -537,9 +537,9 @@ namespace dnlib.DotNet.Writer {
 		readonly Rows<PdbImportScope> importScopeInfos = new();
 		readonly SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow> stateMachineMethodInfos = new();
 		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new();
-		readonly List<DataWriterContext> binaryWriterContexts = new();
-		readonly List<SerializerMethodContext> serializerMethodContexts = new();
-		readonly List<MethodDef> exportedMethods = new();
+		readonly List<DataWriterContext> binaryWriterContexts = [];
+		readonly List<SerializerMethodContext> serializerMethodContexts = [];
+		readonly List<MethodDef> exportedMethods = [];
 
 		/// <summary>
 		/// Raised at various times when writing the metadata
@@ -630,8 +630,8 @@ namespace dnlib.DotNet.Writer {
 		internal byte[]? AssemblyPublicKey { get; set; }
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
-			public List<Info> infos = new();
-			Dictionary<T, uint> toRid = new();
+			public List<Info> infos = [];
+			Dictionary<T, uint> toRid = [];
 			bool isSorted;
 
 			public struct Info {
@@ -681,7 +681,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		internal sealed class Rows<T> where T : class {
-			Dictionary<T, uint> dict = new();
+			Dictionary<T, uint> dict = [];
 
 			public int Count => dict.Count;
 
@@ -1753,7 +1753,7 @@ namespace dnlib.DotNet.Writer {
 				if (exportedType.Implementation is not ExportedType decl)
 					continue;
 				if (!nestedTypeDict.TryGetValue(decl, out var nestedTypes))
-					nestedTypes = nestedTypeDict[decl] = new List<ExportedType>();
+					nestedTypes = nestedTypeDict[decl] = [];
 				nestedTypes.Add(exportedType);
 			}
 
@@ -1981,9 +1981,9 @@ namespace dnlib.DotNet.Writer {
 				serializerMethodContext = null;
 			}
 			else {
-				methodScopeDebugInfos = new List<MethodScopeDebugInfo>();
-				scopeStack = new List<PdbScope>();
-				visitedScopes = new HashSet<PdbScope>();
+				methodScopeDebugInfos = [];
+				scopeStack = [];
+				visitedScopes = [];
 				serializerMethodContext = AllocSerializerMethodContext();
 			}
 
@@ -2436,7 +2436,7 @@ namespace dnlib.DotNet.Writer {
 					isLoop = true;
 					break;
 				}
-				scopes ??= new List<TypeRef>();
+				scopes ??= [];
 				const int maxListSearch = 8;
 				if (scopes.Count < maxListSearch) {
 					if (scopes.Contains(scope)) {
@@ -3250,7 +3250,7 @@ namespace dnlib.DotNet.Writer {
 			var decl = et.Implementation as ExportedType;
 			while (decl is not null && !exportedTypeInfos.Exists(decl)) {
 				exportedTypeInfos.Add(decl, 0); // Prevent inf recursion
-				decls ??= new List<ExportedType>();
+				decls ??= [];
 				decls.Add(decl);
 				decl = decl.Implementation as ExportedType;
 			}
@@ -3364,7 +3364,7 @@ namespace dnlib.DotNet.Writer {
 		/// <returns><c>true</c> if it should be added, <c>false</c> if it's already been added to this row</returns>
 		bool AddSharedRowDataOwner(object data, uint rid) {
 			if (!sharedRowDataOwners.TryGetValue(data, out var owners))
-				sharedRowDataOwners.Add(data, owners = new HashSet<uint>());
+				sharedRowDataOwners.Add(data, owners = []);
 			return owners.Add(rid);
 		}
 

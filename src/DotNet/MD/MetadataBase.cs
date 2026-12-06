@@ -210,7 +210,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="mdHeader">The MD header</param>
 		protected MetadataBase(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader) {
 			try {
-				allStreams = new List<DotNetStream>();
+				allStreams = [];
 				this.peImage = peImage;
 				this.cor20Header = cor20Header;
 				this.mdHeader = mdHeader;
@@ -224,7 +224,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal MetadataBase(MetadataHeader mdHeader, bool isStandalonePortablePdb) {
-			allStreams = new List<DotNetStream>();
+			allStreams = [];
 			peImage = null;
 			cor20Header = null;
 			this.mdHeader = mdHeader;
@@ -726,7 +726,7 @@ namespace dnlib.DotNet.MD {
 				if (!tablesStream.TryReadNestedClassRow(GetNestedClassRid(nestedRid), out var row))
 					continue;
 				if (!newTypeDefRidToNestedClasses.TryGetValue(row.EnclosingClass, out var ridList))
-					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = new List<uint>();
+					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = [];
 				ridList.Add(nestedRid);
 			}
 

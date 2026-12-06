@@ -11,8 +11,8 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class RelocDirectory : IChunk {
 		readonly Machine machine;
-		readonly List<RelocInfo> allRelocRvas = new();
-		readonly List<List<uint>> relocSections = new();
+		readonly List<RelocInfo> allRelocRvas = [];
+		readonly List<List<uint>> relocSections = [];
 		bool isReadOnly;
 		FileOffset offset;
 		RVA rva;
@@ -66,7 +66,7 @@ namespace dnlib.DotNet.Writer {
 					prevPage = page;
 					if (pageList is not null)
 						totalSize += (uint)(8 + ((pageList.Count + 1) & ~1) * 2);
-					pageList = new List<uint>();
+					pageList = [];
 					relocSections.Add(pageList);
 				}
 				pageList!.Add(relocRva);

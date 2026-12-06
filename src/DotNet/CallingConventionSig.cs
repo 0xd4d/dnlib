@@ -511,7 +511,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public MethodSig() => parameters = new List<TypeSig>();
+		public MethodSig() => parameters = [];
 
 		/// <summary>
 		/// Creates a new invalid signature, see <see cref="CallingConventionSig.IsInvalid"/>
@@ -524,7 +524,7 @@ namespace dnlib.DotNet {
 		/// <param name="callingConvention">Calling convention</param>
 		public MethodSig(CallingConvention callingConvention) {
 			this.callingConvention = callingConvention;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -535,7 +535,7 @@ namespace dnlib.DotNet {
 		public MethodSig(CallingConvention callingConvention, uint genParamCount) {
 			this.callingConvention = callingConvention;
 			this.genParamCount = genParamCount;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -548,7 +548,7 @@ namespace dnlib.DotNet {
 			this.callingConvention = callingConvention;
 			this.genParamCount = genParamCount;
 			this.retType = retType;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -562,7 +562,7 @@ namespace dnlib.DotNet {
 			this.callingConvention = callingConvention;
 			this.genParamCount = genParamCount;
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1) };
+			parameters = [InvalidTypeSig.IfNull(argType1)];
 		}
 
 		/// <summary>
@@ -577,7 +577,7 @@ namespace dnlib.DotNet {
 			this.callingConvention = callingConvention;
 			this.genParamCount = genParamCount;
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2) };
+			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2)];
 		}
 
 		/// <summary>
@@ -593,7 +593,7 @@ namespace dnlib.DotNet {
 			this.callingConvention = callingConvention;
 			this.genParamCount = genParamCount;
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2), InvalidTypeSig.IfNull(argType3) };
+			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2), InvalidTypeSig.IfNull(argType3)];
 		}
 
 		/// <summary>
@@ -732,7 +732,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public PropertySig() {
 			callingConvention = CallingConvention.Property;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -746,7 +746,7 @@ namespace dnlib.DotNet {
 		/// <param name="callingConvention">Calling convention (must have Property set)</param>
 		internal PropertySig(CallingConvention callingConvention) {
 			this.callingConvention = callingConvention;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -755,7 +755,7 @@ namespace dnlib.DotNet {
 		/// <param name="hasThis"><c>true</c> if instance, <c>false</c> if static</param>
 		public PropertySig(bool hasThis) {
 			callingConvention = CallingConvention.Property | (hasThis ? CallingConvention.HasThis : 0);
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -766,7 +766,7 @@ namespace dnlib.DotNet {
 		public PropertySig(bool hasThis, TypeSig? retType) {
 			callingConvention = CallingConvention.Property | (hasThis ? CallingConvention.HasThis : 0);
 			this.retType = retType;
-			parameters = new List<TypeSig>();
+			parameters = [];
 		}
 
 		/// <summary>
@@ -778,7 +778,7 @@ namespace dnlib.DotNet {
 		public PropertySig(bool hasThis, TypeSig? retType, TypeSig? argType1) {
 			callingConvention = CallingConvention.Property | (hasThis ? CallingConvention.HasThis : 0);
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1) };
+			parameters = [InvalidTypeSig.IfNull(argType1)];
 		}
 
 		/// <summary>
@@ -791,7 +791,7 @@ namespace dnlib.DotNet {
 		public PropertySig(bool hasThis, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) {
 			callingConvention = CallingConvention.Property | (hasThis ? CallingConvention.HasThis : 0);
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2) };
+			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2)];
 		}
 
 		/// <summary>
@@ -805,7 +805,7 @@ namespace dnlib.DotNet {
 		public PropertySig(bool hasThis, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) {
 			callingConvention = CallingConvention.Property | (hasThis ? CallingConvention.HasThis : 0);
 			this.retType = retType;
-			parameters = new List<TypeSig> { InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2), InvalidTypeSig.IfNull(argType3) };
+			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2), InvalidTypeSig.IfNull(argType3)];
 		}
 
 		/// <summary>
@@ -861,7 +861,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public LocalSig() {
 			callingConvention = CallingConvention.LocalSig;
-			locals = new List<TypeSig>();
+			locals = [];
 		}
 
 		/// <summary>
@@ -885,7 +885,7 @@ namespace dnlib.DotNet {
 		/// <param name="local1">Local type #1</param>
 		public LocalSig(TypeSig? local1) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = new List<TypeSig> { InvalidTypeSig.IfNull(local1) };
+			locals = [InvalidTypeSig.IfNull(local1)];
 		}
 
 		/// <summary>
@@ -895,7 +895,7 @@ namespace dnlib.DotNet {
 		/// <param name="local2">Local type #2</param>
 		public LocalSig(TypeSig? local1, TypeSig? local2) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = new List<TypeSig> { InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2) };
+			locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2)];
 		}
 
 		/// <summary>
@@ -906,7 +906,7 @@ namespace dnlib.DotNet {
 		/// <param name="local3">Local type #3</param>
 		public LocalSig(TypeSig? local1, TypeSig? local2, TypeSig? local3) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = new List<TypeSig> { InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2), InvalidTypeSig.IfNull(local3) };
+			locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2), InvalidTypeSig.IfNull(local3)];
 		}
 
 		/// <summary>
@@ -959,7 +959,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public GenericInstMethodSig() {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = new List<TypeSig>();
+			genericArgs = [];
 		}
 
 		/// <summary>
@@ -983,7 +983,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg1">Generic arg #1</param>
 		public GenericInstMethodSig(TypeSig? arg1) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(arg1) };
+			genericArgs = [InvalidTypeSig.IfNull(arg1)];
 		}
 
 		/// <summary>
@@ -993,7 +993,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg2">Generic arg #2</param>
 		public GenericInstMethodSig(TypeSig? arg1, TypeSig? arg2) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2) };
+			genericArgs = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2)];
 		}
 
 		/// <summary>
@@ -1004,7 +1004,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg3">Generic arg #3</param>
 		public GenericInstMethodSig(TypeSig? arg1, TypeSig? arg2, TypeSig? arg3) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2), InvalidTypeSig.IfNull(arg3) };
+			genericArgs = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2), InvalidTypeSig.IfNull(arg3)];
 		}
 
 		/// <summary>
@@ -1051,7 +1051,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="sig">this</param>
 		/// <returns>The parameters</returns>
-		public static IList<TypeSig> GetParams(this MethodBaseSig? sig) => sig?.Params ?? new List<TypeSig>();
+		public static IList<TypeSig> GetParams(this MethodBaseSig? sig) => sig?.Params ?? [];
 
 		/// <summary>
 		/// Gets the parameter count
@@ -1079,14 +1079,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="sig">this</param>
 		/// <returns>All locals</returns>
-		public static IList<TypeSig> GetLocals(this LocalSig? sig) => sig?.Locals ?? new List<TypeSig>();
+		public static IList<TypeSig> GetLocals(this LocalSig? sig) => sig?.Locals ?? [];
 
 		/// <summary>
 		/// Gets the generic arguments
 		/// </summary>
 		/// <param name="sig">this</param>
 		/// <returns>All generic arguments</returns>
-		public static IList<TypeSig> GetGenericArguments(this GenericInstMethodSig? sig) => sig?.GenericArguments ?? new List<TypeSig>();
+		public static IList<TypeSig> GetGenericArguments(this GenericInstMethodSig? sig) => sig?.GenericArguments ?? [];
 
 		/// <summary>
 		/// Gets the <see cref="CallingConventionSig.IsDefault"/> property

@@ -12,7 +12,7 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class BlobHeap : HeapBase, IOffsetHeap<byte[]> {
 		readonly Dictionary<byte[], uint> cachedDict = new(ByteArrayEqualityComparer.Instance);
-		readonly List<byte[]> cached = new();
+		readonly List<byte[]> cached = [];
 		uint nextOffset = 1;
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
@@ -126,7 +126,7 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetRawData(uint offset, byte[] rawData) {
 			if (userRawData is null)
-				userRawData = new Dictionary<uint, byte[]>();
+				userRawData = [];
 			userRawData[offset] = rawData ?? throw new ArgumentNullException(nameof(rawData));
 		}
 

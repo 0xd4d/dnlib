@@ -286,7 +286,7 @@ namespace dnlib.DotNet.Writer {
 					return rid;
 				// Its signature is being written. It's not a loop if we got here through a custom attribute
 				// of a type in its signature: try to add it now, its caller will use the same rid.
-				reenteredTypeSpecs ??= new HashSet<TypeSpec>();
+				reenteredTypeSpecs ??= [];
 				if (!reenteredTypeSpecs.Add(ts)) {
 					Error("TypeSpec 0x{0:X8} has an infinite TypeSig loop.", ts.MDToken.Raw);
 					return 0;

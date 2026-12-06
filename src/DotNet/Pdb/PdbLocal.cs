@@ -70,6 +70,6 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets all custom debug infos
 		/// </summary>
 		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = new List<PdbCustomDebugInfo>();
+		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
 	}
 }

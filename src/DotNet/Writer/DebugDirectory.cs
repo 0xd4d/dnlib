@@ -53,7 +53,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public DebugDirectory() => entries = new List<DebugDirectoryEntry>();
+		public DebugDirectory() => entries = [];
 
 		/// <summary>
 		/// Adds data

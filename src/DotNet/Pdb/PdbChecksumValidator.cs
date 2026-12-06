@@ -124,7 +124,7 @@ namespace dnlib.DotNet.Pdb {
 					continue;
 				var reader = pdbContext.CreateReader(entry.AddressOfRawData, entry.SizeOfData);
 				if (TryReadChecksum(ref reader, out var checksum))
-					(checksums ??= new List<PdbChecksum>()).Add(checksum);
+					(checksums ??= []).Add(checksum);
 			}
 			return checksums is not null;
 		}

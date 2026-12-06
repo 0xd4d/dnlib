@@ -32,7 +32,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public VTableFixups() => vtables = new List<VTable>();
+		public VTableFixups() => vtables = [];
 
 		/// <summary>
 		/// Constructor
@@ -44,7 +44,7 @@ namespace dnlib.DotNet {
 		void Initialize(ModuleDefMD module) {
 			var info = module.Metadata.ImageCor20Header.VTableFixups;
 			if (info.VirtualAddress == 0 || info.Size == 0) {
-				vtables = new List<VTable>();
+				vtables = [];
 				return;
 			}
 			rva = info.VirtualAddress;
@@ -54,7 +54,7 @@ namespace dnlib.DotNet {
 			// ToFileOffset() returns 0 if the RVA is invalid (it's not 0)
 			var offset = peImage.ToFileOffset(info.VirtualAddress);
 			if (offset == 0) {
-				vtables = new List<VTable>();
+				vtables = [];
 				return;
 			}
 			reader.Position = ToPosition(offset, reader.Length);
@@ -182,7 +182,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public VTable() => methods = new List<IMethod?>();
+		public VTable() => methods = [];
 
 		/// <summary>
 		/// Constructor
@@ -190,7 +190,7 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags</param>
 		public VTable(VTableFlags flags) {
 			this.flags = flags;
-			methods = new List<IMethod?>();
+			methods = [];
 		}
 
 		/// <summary>

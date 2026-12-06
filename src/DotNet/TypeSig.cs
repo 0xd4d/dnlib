@@ -870,7 +870,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="types">Types</param>
 		public static List<TypeSig> ToList(IEnumerable<TypeSig?> types) {
-			var list = types is ICollection<TypeSig?> coll ? new List<TypeSig>(coll.Count) : new List<TypeSig>();
+			var list = types is ICollection<TypeSig?> coll ? new List<TypeSig>(coll.Count) : [];
 			foreach (var type in types)
 				list.Add(type ?? Instance);
 			return list;
@@ -1035,7 +1035,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public GenericInstSig() => genericArgs = new List<TypeSig>();
+		public GenericInstSig() => genericArgs = [];
 
 		/// <summary>
 		/// Constructor
@@ -1043,7 +1043,7 @@ namespace dnlib.DotNet {
 		/// <param name="genericType">The generic type</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig>();
+			genericArgs = [];
 		}
 
 		/// <summary>
@@ -1072,7 +1072,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg1">Generic argument #1</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1) };
+			genericArgs = [InvalidTypeSig.IfNull(genArg1)];
 		}
 
 		/// <summary>
@@ -1083,7 +1083,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg2">Generic argument #2</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2) };
+			genericArgs = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2)];
 		}
 
 		/// <summary>
@@ -1095,7 +1095,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg3">Generic argument #3</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2, TypeSig? genArg3) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig> { InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2), InvalidTypeSig.IfNull(genArg3) };
+			genericArgs = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2), InvalidTypeSig.IfNull(genArg3)];
 		}
 
 		/// <summary>
@@ -1253,8 +1253,8 @@ namespace dnlib.DotNet {
 		/// <param name="arrayType">Array type</param>
 		public ArraySig(TypeSig? arrayType)
 			: base(arrayType) {
-			sizes = new List<uint>();
-			lowerBounds = new List<int>();
+			sizes = [];
+			lowerBounds = [];
 		}
 
 		/// <summary>
@@ -1265,8 +1265,8 @@ namespace dnlib.DotNet {
 		public ArraySig(TypeSig? arrayType, uint rank)
 			: base(arrayType) {
 			this.rank = rank;
-			sizes = new List<uint>();
-			lowerBounds = new List<int>();
+			sizes = [];
+			lowerBounds = [];
 		}
 
 		/// <summary>

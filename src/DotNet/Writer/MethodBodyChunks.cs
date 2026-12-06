@@ -67,13 +67,13 @@ namespace dnlib.DotNet.Writer {
 			this.shareBodies = shareBodies;
 			alignFatBodies = true;
 			if (shareBodies) {
-				tinyMethodsDict = new Dictionary<MethodBody, MethodBody>();
-				fatMethodsDict = new Dictionary<MethodBody, MethodBody>();
+				tinyMethodsDict = [];
+				fatMethodsDict = [];
 			}
-			tinyMethods = new List<MethodBody>();
-			fatMethods = new List<MethodBody>();
-			reusedMethods = new List<ReusedMethodInfo>();
-			rvaToReusedMethod = new Dictionary<uint, MethodBody>();
+			tinyMethods = [];
+			fatMethods = [];
+			reusedMethods = [];
+			rvaToReusedMethod = [];
 		}
 
 		/// <summary>

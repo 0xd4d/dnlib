@@ -122,7 +122,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="declSecurities"/></summary>
 		[MemberNotNull(nameof(declSecurities))]
 		protected virtual void InitializeDeclSecurities() =>
-			Interlocked.CompareExchange(ref declSecurities, new List<DeclSecurity>(), null);
+			Interlocked.CompareExchange(ref declSecurities, [], null);
 
 		/// <inheritdoc/>
 		public PublicKeyBase PublicKeyOrToken => publicKey;
@@ -165,7 +165,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 		/// <inheritdoc/>
 		public bool HasDeclSecurities => DeclSecurities.Count > 0;
 

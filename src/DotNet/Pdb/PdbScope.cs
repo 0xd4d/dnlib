@@ -10,10 +10,10 @@ namespace dnlib.DotNet.Pdb {
 	/// </summary>
 	[DebuggerDisplay("{Start} - {End}")]
 	public sealed class PdbScope : IHasCustomDebugInformation {
-		readonly IList<PdbScope> scopes = new List<PdbScope>();
-		readonly IList<PdbLocal> locals = new List<PdbLocal>();
-		readonly IList<string> namespaces = new List<string>();
-		readonly IList<PdbConstant> constants = new List<PdbConstant>();
+		readonly IList<PdbScope> scopes = [];
+		readonly IList<PdbLocal> locals = [];
+		readonly IList<string> namespaces = [];
+		readonly IList<PdbConstant> constants = [];
 
 		/// <summary>
 		/// Constructor
@@ -91,6 +91,6 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets all custom debug infos
 		/// </summary>
 		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = new List<PdbCustomDebugInfo>();
+		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
 	}
 }

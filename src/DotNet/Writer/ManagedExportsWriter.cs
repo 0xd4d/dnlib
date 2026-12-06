@@ -116,11 +116,11 @@ namespace dnlib.DotNet.Writer {
 			stubsChunk = new StubsChunk(this);
 			sdataChunk = new SdataChunk(this);
 			exportDir = new ExportDir(this);
-			vtables = new List<VTableInfo>();
-			allMethodInfos = new List<MethodInfo>();
-			sortedOrdinalMethodInfos = new List<MethodInfo>();
-			sortedFuncMethodInfos = new List<MethodInfo>();
-			sortedNameMethodInfos = new List<MethodInfo>();
+			vtables = [];
+			allMethodInfos = [];
+			sortedOrdinalMethodInfos = [];
+			sortedFuncMethodInfos = [];
+			sortedNameMethodInfos = [];
 			// The error is reported later when we know that there's at least one exported method
 			CpuArch.TryGetCpuArch(machine, out cpuArch);
 		}
@@ -178,7 +178,7 @@ namespace dnlib.DotNet.Writer {
 			public readonly List<MethodInfo> Methods;
 			public VTableInfo(VTableFlags flags) {
 				Flags = flags;
-				Methods = new List<MethodInfo>();
+				Methods = [];
 			}
 		}
 
@@ -204,7 +204,7 @@ namespace dnlib.DotNet.Writer {
 					flags |= VTableFlags.CallMostDerived;
 
 				if (!dict.TryGetValue((int)flags, out var list))
-					dict.Add((int)flags, list = new List<VTableInfo>());
+					dict.Add((int)flags, list = []);
 				if (list.Count == 0 || list[list.Count - 1].Methods.Count >= ushort.MaxValue)
 					list.Add(new VTableInfo(flags));
 				var info = new MethodInfo(method, stubOffset + stubCodeOffset);
@@ -263,8 +263,8 @@ namespace dnlib.DotNet.Writer {
 
 			public NamesBlob(bool dummy) {
 				nameOffsets = new Dictionary<string, NameInfo>(StringComparer.Ordinal);
-				names = new List<byte[]>();
-				methodNameOffsets = new List<uint>();
+				names = [];
+				methodNameOffsets = [];
 				currentOffset = 0;
 				methodNamesCount = 0;
 				methodNamesIsFrozen = false;

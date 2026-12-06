@@ -98,7 +98,7 @@ namespace dnlib.DotNet {
 		/// <param name="declaringType"><paramref name="method"/>'s declaring type</param>
 		public ParameterList(MethodDef method, TypeDef? declaringType) {
 			this.method = method;
-			parameters = new List<Parameter>();
+			parameters = [];
 			methodSigIndexBase = -1;
 			hiddenThisParameter = new Parameter(this, 0, Parameter.HIDDEN_THIS_METHOD_SIG_INDEX);
 			returnParameter = new Parameter(this, -1, Parameter.RETURN_TYPE_METHOD_SIG_INDEX);

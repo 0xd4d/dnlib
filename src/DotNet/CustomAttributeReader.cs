@@ -296,7 +296,7 @@ namespace dnlib.DotNet {
 				catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
 					reader.Position = namedArgsPosition;
 					verifyReadAllBytes = oldVerifyReadAllBytes;
-					namedArgs = new List<CANamedArgument>();
+					namedArgs = [];
 				}
 			}
 

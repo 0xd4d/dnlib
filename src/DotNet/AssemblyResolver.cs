@@ -31,10 +31,10 @@ namespace dnlib.DotNet {
 		};
 
 		ModuleContext? defaultModuleContext;
-		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = new();
+		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = [];
 		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
-		readonly List<string> preSearchPaths = new();
-		readonly List<string> postSearchPaths = new();
+		readonly List<string> preSearchPaths = [];
+		readonly List<string> postSearchPaths = [];
 		bool findExactMatch;
 		bool enableFrameworkRedirect;
 		FrameworkRedirectVersion? frameworkRedirectVersion;
@@ -161,7 +161,7 @@ namespace dnlib.DotNet {
 		}
 
 		static AssemblyResolver() {
-			gacInfos = new List<GacInfo>();
+			gacInfos = [];
 
 			if (Type.GetType("Mono.Runtime") is not null) {
 				var dirs = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);

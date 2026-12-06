@@ -9,7 +9,7 @@ namespace dnlib.DotNet.Pdb {
 	/// Import scope
 	/// </summary>
 	public sealed class PdbImportScope : IHasCustomDebugInformation {
-		readonly IList<PdbImport> imports = new List<PdbImport>();
+		readonly IList<PdbImport> imports = [];
 
 		/// <summary>
 		/// Constructor
@@ -42,7 +42,7 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets all custom debug infos
 		/// </summary>
 		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = new List<PdbCustomDebugInfo>();
+		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
 	}
 
 	/// <summary>

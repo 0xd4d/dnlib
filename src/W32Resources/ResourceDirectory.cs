@@ -111,8 +111,8 @@ namespace dnlib.W32Resources {
 		/// <param name="name">Name</param>
 		public ResourceDirectoryUser(ResourceName name)
 			: base(name) {
-			directories = new LazyList<ResourceDirectory>();
-			data = new LazyList<ResourceData>();
+			directories = [];
+			data = [];
 		}
 	}
 
@@ -194,8 +194,8 @@ namespace dnlib.W32Resources {
 				return;
 			}
 
-			dataInfos = new List<EntryInfo>();
-			dirInfos = new List<EntryInfo>();
+			dataInfos = [];
+			dirInfos = [];
 			uint offset = reader.Position;
 			for (int i = 0; i < total; i++, offset += 8) {
 				reader.Position = offset;
@@ -245,8 +245,8 @@ namespace dnlib.W32Resources {
 		}
 
 		void InitializeDefault() {
-			directories = new LazyList<ResourceDirectory>();
-			data = new LazyList<ResourceData>();
+			directories = [];
+			data = [];
 		}
 	}
 }

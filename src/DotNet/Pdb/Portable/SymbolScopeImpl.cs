@@ -48,8 +48,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 			this.parent = parent;
 			this.startOffset = startOffset;
 			this.endOffset = endOffset;
-			childrenList = new List<SymbolScope>();
-			localsList = new List<SymbolVariable>();
+			childrenList = [];
+			localsList = [];
 			this.customDebugInfos = customDebugInfos;
 		}
 

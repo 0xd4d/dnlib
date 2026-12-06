@@ -131,7 +131,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 9;
@@ -154,7 +154,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets/sets the getter method. If there is more than one (see <see cref="GetMethods"/>), it is the last one:
@@ -242,9 +242,9 @@ namespace dnlib.DotNet {
 				if (otherMethods is null)
 					InitializePropertyMethods_NoLock();
 				// A derived class could forget one of them
-				getMethods ??= new List<MethodDef>();
-				setMethods ??= new List<MethodDef>();
-				otherMethods ??= new List<MethodDef>();
+				getMethods ??= [];
+				setMethods ??= [];
+				otherMethods ??= [];
 				// Must be last: it's a volatile write (a release), so a thread that reads true (a volatile read,
 				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
@@ -262,9 +262,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[MemberNotNull(nameof(otherMethods))]
 		protected virtual void InitializePropertyMethods_NoLock() {
-			getMethods = new List<MethodDef>();
-			setMethods = new List<MethodDef>();
-			otherMethods = new List<MethodDef>();
+			getMethods = [];
+			setMethods = [];
+			otherMethods = [];
 		}
 
 		/// <summary/>
@@ -567,9 +567,9 @@ namespace dnlib.DotNet {
 			IList<MethodDef> newGetMethods, newSetMethods;
 			var dt = declaringType2 as TypeDefMD;
 			if (dt is null) {
-				newGetMethods = new List<MethodDef>();
-				newSetMethods = new List<MethodDef>();
-				newOtherMethods = new List<MethodDef>();
+				newGetMethods = [];
+				newSetMethods = [];
+				newOtherMethods = [];
 			}
 			else
 				dt.InitializeProperty(this, out newGetMethods, out newSetMethods, out newOtherMethods);

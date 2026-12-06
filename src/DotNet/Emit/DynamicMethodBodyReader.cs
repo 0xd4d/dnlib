@@ -263,7 +263,7 @@ namespace dnlib.DotNet.Emit {
 
 		static List<ExceptionInfo> CreateExceptionInfos(IList<object>? ehInfos) {
 			if (ehInfos is null)
-				return new List<ExceptionInfo>();
+				return [];
 
 			var infos = new List<ExceptionInfo>(ehInfos.Count);
 

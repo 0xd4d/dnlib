@@ -149,7 +149,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 7;
@@ -172,7 +172,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets the module's assembly. To set this value, add this <see cref="ModuleDef"/>
@@ -222,7 +222,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="exportedTypes"/></summary>
 		[MemberNotNull(nameof(exportedTypes))]
 		protected virtual void InitializeExportedTypes() =>
-			Interlocked.CompareExchange(ref exportedTypes, new List<ExportedType>(), null);
+			Interlocked.CompareExchange(ref exportedTypes, [], null);
 
 		/// <summary>
 		/// Gets/sets the native entry point. Only one of <see cref="NativeEntryPoint"/> and
@@ -338,7 +338,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="resources"/></summary>
 		[MemberNotNull(nameof(resources))]
 		protected virtual void InitializeResources() =>
-			Interlocked.CompareExchange(ref resources, new ResourceCollection(), null);
+			Interlocked.CompareExchange(ref resources, [], null);
 
 		/// <summary>
 		/// Gets/sets the <see cref="VTableFixups"/>. This is <c>null</c> if there are no
@@ -1537,7 +1537,7 @@ namespace dnlib.DotNet {
 			TablesHeaderVersion = 0x0200;           // .NET Framework 2.0 or later should use 2.0
 			types = new LazyList<TypeDef>(this);
 			exportedTypes = new LazyList<ExportedType>();
-			resources = new ResourceCollection();
+			resources = [];
 			corLibTypes = new CorLibTypes(this, corLibAssemblyRef);
 			types = new LazyList<TypeDef>(this);
 			this.name = UTF8String.EmptyIfNull(name);

@@ -12,7 +12,7 @@ namespace dnlib.DotNet.Writer {
 		protected IList<Instruction> instructions = null!;
 		/// <summary/>
 		protected IList<ExceptionHandler> exceptionHandlers = null!;
-		readonly Dictionary<Instruction, uint> offsets = new();
+		readonly Dictionary<Instruction, uint> offsets = [];
 		uint firstInstructionOffset;
 		int errors;
 		MaxStackCalculator maxStackCalculator = MaxStackCalculator.Create();

@@ -20,14 +20,14 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool IsSelfContained;
 		// No runtimeconfig.json: the frameworks were guessed from the target framework
 		public bool IsGuessed;
-		public readonly List<FxDefinition> Frameworks = new();
+		public readonly List<FxDefinition> Frameworks = [];
 		// Simple name -> path, in host order
 		public readonly Dictionary<string, string> Tpa = new(BinderNameComparer.Instance);
-		public readonly List<string> TpaPaths = new();
-		public readonly List<string> ResourceRoots = new();
+		public readonly List<string> TpaPaths = [];
+		public readonly List<string> ResourceRoots = [];
 		// Microsoft.NETCore.DotNetHostPolicy.SetAppPaths = true: the app directory, the runtime looks for <name>.dll and
 		// <name>.exe (satellite assemblies: <culture>/<name>.dll) that aren't in the TPA list there
-		public readonly List<string> AppPaths = new();
+		public readonly List<string> AppPaths = [];
 	}
 
 	/// <summary>
@@ -326,7 +326,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (properties.TryGetValue("System.Runtime.Loader.UseRidGraph", out var useRidGraph) &&
 				StringComparer.OrdinalIgnoreCase.Equals(useRidGraph, "true")) {
 				var rootDepsJson = ctx.Frameworks.Count != 0 ? rootFxDepsJson : appDepsJson;
-				ridGraph = rootDepsJson is null ? new Dictionary<string, List<string>>() : DepsJson.ReadRidFallbackGraph(rootDepsJson);
+				ridGraph = rootDepsJson is null ? [] : DepsJson.ReadRidFallbackGraph(rootDepsJson);
 				// The host's get_current_machine_rid(): DOTNET_RUNTIME_ID, else this OS's RID (eg. a Linux distro's),
 				// else (not in the graph) the host's own RID (eg. linux-x64, or a distro's .NET's arch-x64). dnlib: the RID
 				// option is this computer's RID. On other OSes the host uses a versioned RID (eg. win10, osx.13, freebsd.14),
@@ -625,7 +625,7 @@ namespace dnlib.DotNet.DotNetHost {
 		readonly DotNetAppContext ctx;
 		readonly string? appDir;
 		readonly List<DepsJson> allDeps;
-		readonly List<ProbeConfig> probes = new();
+		readonly List<ProbeConfig> probes = [];
 		readonly bool needsFileExistenceChecks;
 		// .NET 10 and older: X.ni.dll is X and it's used instead of X.dll
 		readonly bool useNativeImageNames;

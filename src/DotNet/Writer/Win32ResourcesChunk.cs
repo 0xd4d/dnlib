@@ -17,15 +17,15 @@ namespace dnlib.DotNet.Writer {
 		FileOffset offset;
 		RVA rva;
 		uint length;
-		readonly Dictionary<ResourceDirectory, uint> dirDict = new();
-		readonly List<ResourceDirectory> dirList = new();
-		readonly Dictionary<ResourceData, uint> dataHeaderDict = new();
-		readonly List<ResourceData> dataHeaderList = new();
+		readonly Dictionary<ResourceDirectory, uint> dirDict = [];
+		readonly List<ResourceDirectory> dirList = [];
+		readonly Dictionary<ResourceData, uint> dataHeaderDict = [];
+		readonly List<ResourceData> dataHeaderList = [];
 		readonly Dictionary<string, uint> stringsDict = new(StringComparer.Ordinal);
-		readonly List<string> stringsList = new();
-		readonly Dictionary<ResourceData, uint> dataDict = new();
-		readonly List<ResourceData> dataList = new();
-		readonly List<DataBlock> dataBlocks = new();
+		readonly List<string> stringsList = [];
+		readonly Dictionary<ResourceData, uint> dataDict = [];
+		readonly List<ResourceData> dataList = [];
+		readonly List<DataBlock> dataBlocks = [];
 
 		// A range of bytes that is written once. All resource data whose bytes overlap in the
 		// same source are written as one block, so data shared by many entries (eg. many
@@ -586,8 +586,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		static void GetNamedAndIds(ResourceDirectory dir, out List<ResourceDirectoryEntry> named, out List<ResourceDirectoryEntry> ids) {
-			named = new List<ResourceDirectoryEntry>();
-			ids = new List<ResourceDirectoryEntry>();
+			named = [];
+			ids = [];
 			var dirs = dir.Directories;
 			int count = dirs.Count;
 			for (int i = 0; i < count; i++) {
