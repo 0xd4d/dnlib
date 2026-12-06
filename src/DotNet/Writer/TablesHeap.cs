@@ -239,7 +239,7 @@ namespace dnlib.DotNet.Writer {
 			this.metadata = metadata;
 			this.options = options ?? new TablesHeapOptions();
 			hasDeletedRows = this.options.HasDeletedRows ?? false;
-			Tables = new IMDTable[] {
+			Tables = [
 				ModuleTable,
 				TypeRefTable,
 				TypeDefTable,
@@ -296,7 +296,7 @@ namespace dnlib.DotNet.Writer {
 				ImportScopeTable,
 				StateMachineMethodTable,
 				CustomDebugInformationTable,
-			};
+			];
 		}
 
 		struct RawDummyRow {

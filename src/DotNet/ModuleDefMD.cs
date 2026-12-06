@@ -276,7 +276,7 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles]
 		static IntPtr GetModuleHandle(System.Reflection.Module mod) {
 #if NETSTANDARD
-			var GetHINSTANCE = typeof(Marshal).GetMethod("GetHINSTANCE", new[] { typeof(System.Reflection.Module) });
+			var GetHINSTANCE = typeof(Marshal).GetMethod("GetHINSTANCE", [typeof(System.Reflection.Module)]);
 			if (GetHINSTANCE is null)
 				return IntPtr.Zero;
 
@@ -640,12 +640,12 @@ namespace dnlib.DotNet {
 			{ "mscorlib, Version=3.5.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac", 60 },
 			{ "mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac", 50 },
 		};
-		static readonly string[] corlibs = new string[] {
+		static readonly string[] corlibs = [
 			"System.Private.CoreLib",
 			"System.Runtime",
 			"netstandard",
 			"mscorlib",
-		};
+		];
 
 		/// <summary>
 		/// Finds a mscorlib <see cref="AssemblyRef"/>
@@ -1786,7 +1786,7 @@ namespace dnlib.DotNet {
 			return pathName;
 		}
 
-		static readonly char[] dotsAndSpaces = { '.', ' ' };
+		static readonly char[] dotsAndSpaces = ['.', ' '];
 
 		static bool IsWindows() =>
 #if NETSTANDARD || NETCOREAPP

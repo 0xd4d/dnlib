@@ -66,7 +66,7 @@ namespace dnlib.DotNet.Writer {
 				return;
 
 			if (cpuArch is null) {
-				logError("The module needs an unmanaged entry point but the CPU architecture isn't supported: {0} (0x{1:X4})", new object[] { machine, (ushort)machine });
+				logError("The module needs an unmanaged entry point but the CPU architecture isn't supported: {0} (0x{1:X4})", [machine, (ushort)machine]);
 				return;
 			}
 

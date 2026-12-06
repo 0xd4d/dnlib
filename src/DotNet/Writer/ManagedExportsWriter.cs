@@ -146,11 +146,11 @@ namespace dnlib.DotNet.Writer {
 
 			// Only check for an unsupported machine when we know there's at least one exported method
 			if (cpuArch is null) {
-				logError("The module has exported methods but the CPU architecture isn't supported: {0} (0x{1:X4})", new object[] { machine, (ushort)machine });
+				logError("The module has exported methods but the CPU architecture isn't supported: {0} (0x{1:X4})", [machine, (ushort)machine]);
 				return;
 			}
 			if (methods.Count > 0x10000) {
-				logError("Too many methods have been exported. No more than 2^16 methods can be exported. Number of exported methods: {0}", new object[] { methods.Count });
+				logError("Too many methods have been exported. No more than 2^16 methods can be exported. Number of exported methods: {0}", [methods.Count]);
 				return;
 			}
 
@@ -367,20 +367,20 @@ namespace dnlib.DotNet.Writer {
 					name = info.Method.Name;
 				if (name is null ? ordinal is null : name.Length == 0) {
 					error = true;
-					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", new object[] { info.Method, info.Method.MDToken.Raw });
+					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
 					continue;
 				}
 				if (name is not null && usedNames.TryGetValue(name, out var otherNamed)) {
 					error = true;
 					logError("Exported method name {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
-						new object[] { name, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method) });
+						[name, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
 					continue;
 				}
 				if (ordinal is ushort ord) {
 					if (usedOrdinals.TryGetValue(ord, out var other)) {
 						error = true;
 						logError("Exported method ordinal {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
-							new object[] { ord, other.Method, 0x06000000 + metadata.GetRid(other.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method) });
+							[ord, other.Method, 0x06000000 + metadata.GetRid(other.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
 						continue;
 					}
 					usedOrdinals.Add(ord, info);

@@ -2927,7 +2927,7 @@ namespace dnlib.DotNet.Writer {
 			switch (typeCode) {
 			case TypeCode.Boolean:
 				VerifyConstantType(etype, ElementType.Boolean);
-				return new byte[1] { (bool)o ? (byte)1 : (byte)0 };
+				return [(bool)o ? (byte)1 : (byte)0];
 
 			case TypeCode.Char:
 				VerifyConstantType(etype, ElementType.Char);
@@ -2935,11 +2935,11 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.SByte:
 				VerifyConstantType(etype, ElementType.I1);
-				return new byte[1] { (byte)(sbyte)o };
+				return [(byte)(sbyte)o];
 
 			case TypeCode.Byte:
 				VerifyConstantType(etype, ElementType.U1);
-				return new byte[1] { (byte)o };
+				return [(byte)o];
 
 			case TypeCode.Int16:
 				VerifyConstantType(etype, ElementType.I2);

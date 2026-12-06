@@ -40,8 +40,8 @@ namespace dnlib.DotNet.Pdb {
 			}
 			return Create(options, metadata, fileToCheck, isFoundFile: true);
 		}
-		static readonly char[] windowsPathSepChars = new char[] { '\\', '/' };
-		static readonly char[] windowsNameSepChars = new char[] { '\\', '/', ':' };
+		static readonly char[] windowsPathSepChars = ['\\', '/'];
+		static readonly char[] windowsNameSepChars = ['\\', '/', ':'];
 
 		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName) =>
 			Create(options, metadata, pdbFileName, isFoundFile: false);

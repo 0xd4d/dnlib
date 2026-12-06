@@ -203,11 +203,11 @@ namespace dnlib.DotNet.Resources {
 		// BinaryFormatter throws if a string isn't valid UTF-8
 		static readonly UTF8Encoding strictUTF8 = new(false, true);
 		// Index = PrimitiveTypeEnumeration. 4 (Currency) has no type, 17 (Null) and 18 (String) are only used by remoting messages.
-		static readonly string?[] primitiveTypeNames = new string?[] {
+		static readonly string?[] primitiveTypeNames = [
 			null, "System.Boolean", "System.Byte", "System.Char", null, "System.Decimal", "System.Double", "System.Int16",
 			"System.Int32", "System.Int64", "System.SByte", "System.Single", "System.TimeSpan", "System.DateTime",
 			"System.UInt16", "System.UInt32", "System.UInt64",
-		};
+		];
 
 		static string? GetPrimitiveTypeName(byte primitiveType) =>
 			primitiveType < primitiveTypeNames.Length ? primitiveTypeNames[primitiveType] : null;

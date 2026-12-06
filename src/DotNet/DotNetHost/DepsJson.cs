@@ -83,12 +83,12 @@ namespace dnlib.DotNet.DotNetHost {
 	/// A deps.json file
 	/// </summary>
 	sealed class DepsJson {
-		static readonly string[] knownAssetTypes = new string[] { "runtime", "resources", "native" };
+		static readonly string[] knownAssetTypes = ["runtime", "resources", "native"];
 
 		public readonly string Path;
 		public bool Exists;
 		public bool IsValid;
-		readonly List<DepsEntry>[] entries = new List<DepsEntry>[] { [], [], [] };
+		readonly List<DepsEntry>[] entries = [[], [], []];
 		// Libraries ("name/version") with assets
 		readonly HashSet<string> packages = new(StringComparer.Ordinal);
 
@@ -161,10 +161,10 @@ namespace dnlib.DotNet.DotNetHost {
 			int i = path.LastIndexOfAny(dirSeparators);
 			return i < 0 ? path : path.Substring(i + 1);
 		}
-		static readonly char[] separators = new char[] { '/', '\\' };
+		static readonly char[] separators = ['/', '\\'];
 		// The host's get_filename() only splits at DIR_SEPARATOR: a '\' is a name char on Linux/macOS (eg. a file
 		// named 0\Foo.dll isn't Foo.dll)
-		static readonly char[] dirSeparators = HostEnvironment.GetOS(null) == HostOS.Windows ? separators : new char[] { '/' };
+		static readonly char[] dirSeparators = HostEnvironment.GetOS(null) == HostOS.Windows ? separators : ['/'];
 
 		// The host's get_filename_without_ext()
 		static string GetFileNameWithoutExtension(string path) {

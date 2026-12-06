@@ -56,7 +56,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var path = GetString(data, i + dllSuffix.Length);
 				if (path is null)
 					continue;
-				var fileName = path.Substring(path.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+				var fileName = path.Substring(path.LastIndexOfAny(['/', '\\']) + 1);
 				(StringComparer.OrdinalIgnoreCase.Equals(fileName, ownName) ? candidates : others).Add(path);
 			}
 			candidates.AddRange(others);

@@ -301,7 +301,7 @@ namespace dnlib.DotNet.Writer {
 			logError ??= (format, args) => throw new ModuleWriterException(string.Format(format, args));
 			if (!IsPowerOfTwo(sectionAlignment) || !IsPowerOfTwo(fileAlignment) || fileAlignment > sectionAlignment) {
 				logError("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two and FileAlignment <= SectionAlignment.",
-					new object[] { sectionAlignment, fileAlignment });
+					[sectionAlignment, fileAlignment]);
 				// The logger didn't throw, use the defaults
 				sectionAlignment = DEFAULT_SECTION_ALIGNMENT;
 				fileAlignment = DEFAULT_FILE_ALIGNMENT;

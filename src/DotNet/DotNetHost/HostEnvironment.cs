@@ -20,9 +20,9 @@ namespace dnlib.DotNet.DotNetHost {
 	/// A runtime identifier split into OS and architecture, and the RIDs the host uses to select RID-specific assets
 	/// </summary>
 	sealed class RuntimeIdentifier {
-		static readonly string[] knownArchitectures = new string[] {
+		static readonly string[] knownArchitectures = [
 			"x64", "x86", "arm64", "arm", "armel", "armv6", "s390x", "ppc64le", "loongarch64", "riscv64", "mips64", "wasm",
-		};
+		];
 
 		public readonly string Rid;
 		// eg. "win", "linux", "linux-musl", "osx", "ubuntu.22.04"
@@ -380,7 +380,7 @@ namespace dnlib.DotNet.DotNetHost {
 
 		// Linux autofs and macOS automount directories: a lookup of /net/<host> mounts the host's NFS exports (a DNS
 		// lookup and a network connection, it can stall)
-		static readonly string[] automountDirectories = new string[] { "/net/", "/Network/" };
+		static readonly string[] automountDirectories = ["/net/", "/Network/"];
 
 		/// <summary>
 		/// Linux and macOS: the <c>/net/&lt;host&gt;/</c> (or <c>/Network/&lt;name&gt;/</c>) part of a full path, or

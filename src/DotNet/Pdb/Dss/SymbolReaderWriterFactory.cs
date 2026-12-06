@@ -156,7 +156,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				if (hr < 0)
 					return null;
 
-				symReader = new SymbolReaderImpl(unmanagedReader, new object[] { pdbStream, mdImporter, comPdbStream });
+				symReader = new SymbolReaderImpl(unmanagedReader, [pdbStream, mdImporter, comPdbStream]);
 				if (!symReader.MatchesModule(pdbGuid, debugDir.TimeDateStamp, age, pdbStream.CreateReader()))
 					return null;
 				if (!PdbChecksumValidator.IsValidWindowsPdb(pdbContext, pdbStream.CreateReader()))

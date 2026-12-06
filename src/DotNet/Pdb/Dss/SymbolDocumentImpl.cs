@@ -81,7 +81,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				if (customDebugInfos is null) {
 					var sourceCode = SourceCode;
 					if (sourceCode is not null)
-						customDebugInfos = new PdbCustomDebugInfo[1] { new PdbEmbeddedSourceCustomDebugInfo(sourceCode) };
+						customDebugInfos = [new PdbEmbeddedSourceCustomDebugInfo(sourceCode)];
 					else
 						customDebugInfos = Array2.Empty<PdbCustomDebugInfo>();
 				}

@@ -82,7 +82,7 @@ namespace dnlib.DotNet.Emit {
 			var code = new byte[1] { 0x2A };
 			int maxStack = 8;
 			var locals = GetLocalSignature(address);
-			setMethodBodyMethodInfo!.Invoke(mb, new object?[5] { code, maxStack, locals, null, null });
+			setMethodBodyMethodInfo!.Invoke(mb, [code, maxStack, locals, null, null]);
 #if NETSTANDARD
 			var type = tb.CreateTypeInfo();
 #else
@@ -129,7 +129,7 @@ namespace dnlib.DotNet.Emit {
 		static byte[] GetLocalSignature(IntPtr mtAddr) {
 			ulong mtValue = (ulong)mtAddr.ToInt64();
 			if (IntPtr.Size == 4) {
-				return new byte[] {
+				return [
 					0x07,
 					0x01,
 					(byte)ElementType.Internal,
@@ -137,10 +137,10 @@ namespace dnlib.DotNet.Emit {
 					(byte)(mtValue >> 8),
 					(byte)(mtValue >> 16),
 					(byte)(mtValue >> 24),
-				};
+				];
 			}
 			else {
-				return new byte[] {
+				return [
 					0x07,
 					0x01,
 					(byte)ElementType.Internal,
@@ -152,7 +152,7 @@ namespace dnlib.DotNet.Emit {
 					(byte)(mtValue >> 40),
 					(byte)(mtValue >> 48),
 					(byte)(mtValue >> 56),
-				};
+				];
 			}
 		}
 	}

@@ -128,152 +128,152 @@ namespace dnlib.DotNet.MD {
 
 			var tableInfos = new TableInfo[normalMaxTables];
 
-			tableInfos[(int)Table.Module] = new TableInfo(Table.Module, "Module", new ColumnInfo[] {
+			tableInfos[(int)Table.Module] = new TableInfo(Table.Module, "Module", [
 				new(0, "Generation", ColumnSize.UInt16),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Mvid", ColumnSize.GUID),
 				new(3, "EncId", ColumnSize.GUID),
 				new(4, "EncBaseId", ColumnSize.GUID),
-			});
-			tableInfos[(int)Table.TypeRef] = new TableInfo(Table.TypeRef, "TypeRef", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.TypeRef] = new TableInfo(Table.TypeRef, "TypeRef", [
 				new(0, "ResolutionScope", ColumnSize.ResolutionScope),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Namespace", ColumnSize.Strings),
-			});
-			tableInfos[(int)Table.TypeDef] = new TableInfo(Table.TypeDef, "TypeDef", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.TypeDef] = new TableInfo(Table.TypeDef, "TypeDef", [
 				new(0, "Flags", ColumnSize.UInt32),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Namespace", ColumnSize.Strings),
 				new(3, "Extends", ColumnSize.TypeDefOrRef),
 				new(4, "FieldList", ColumnSize.Field),
 				new(5, "MethodList", ColumnSize.Method),
-			});
-			tableInfos[(int)Table.FieldPtr] = new TableInfo(Table.FieldPtr, "FieldPtr", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.FieldPtr] = new TableInfo(Table.FieldPtr, "FieldPtr", [
 				new(0, "Field", ColumnSize.Field),
-			});
-			tableInfos[(int)Table.Field] = new TableInfo(Table.Field, "Field", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Field] = new TableInfo(Table.Field, "Field", [
 				new(0, "Flags", ColumnSize.UInt16),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Signature", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.MethodPtr] = new TableInfo(Table.MethodPtr, "MethodPtr", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.MethodPtr] = new TableInfo(Table.MethodPtr, "MethodPtr", [
 				new(0, "Method", ColumnSize.Method),
-			});
-			tableInfos[(int)Table.Method] = new TableInfo(Table.Method, "Method", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Method] = new TableInfo(Table.Method, "Method", [
 				new(0, "RVA", ColumnSize.UInt32),
 				new(1, "ImplFlags", ColumnSize.UInt16),
 				new(2, "Flags", ColumnSize.UInt16),
 				new(3, "Name", ColumnSize.Strings),
 				new(4, "Signature", ColumnSize.Blob),
 				new(5, "ParamList", ColumnSize.Param),
-			});
-			tableInfos[(int)Table.ParamPtr] = new TableInfo(Table.ParamPtr, "ParamPtr", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ParamPtr] = new TableInfo(Table.ParamPtr, "ParamPtr", [
 				new(0, "Param", ColumnSize.Param),
-			});
-			tableInfos[(int)Table.Param] = new TableInfo(Table.Param, "Param", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Param] = new TableInfo(Table.Param, "Param", [
 				new(0, "Flags", ColumnSize.UInt16),
 				new(1, "Sequence", ColumnSize.UInt16),
 				new(2, "Name", ColumnSize.Strings),
-			});
-			tableInfos[(int)Table.InterfaceImpl] = new TableInfo(Table.InterfaceImpl, "InterfaceImpl", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.InterfaceImpl] = new TableInfo(Table.InterfaceImpl, "InterfaceImpl", [
 				new(0, "Class", ColumnSize.TypeDef),
 				new(1, "Interface", ColumnSize.TypeDefOrRef),
-			});
-			tableInfos[(int)Table.MemberRef] = new TableInfo(Table.MemberRef, "MemberRef", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.MemberRef] = new TableInfo(Table.MemberRef, "MemberRef", [
 				new(0, "Class", ColumnSize.MemberRefParent),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Signature", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.Constant] = new TableInfo(Table.Constant, "Constant", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Constant] = new TableInfo(Table.Constant, "Constant", [
 				new(0, "Type", ColumnSize.Byte),
 				new(1, "Padding", ColumnSize.Byte),
 				new(2, "Parent", ColumnSize.HasConstant),
 				new(3, "Value", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.CustomAttribute] = new TableInfo(Table.CustomAttribute, "CustomAttribute", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.CustomAttribute] = new TableInfo(Table.CustomAttribute, "CustomAttribute", [
 				new(0, "Parent", ColumnSize.HasCustomAttribute),
 				new(1, "Type", ColumnSize.CustomAttributeType),
 				new(2, "Value", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.FieldMarshal] = new TableInfo(Table.FieldMarshal, "FieldMarshal", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.FieldMarshal] = new TableInfo(Table.FieldMarshal, "FieldMarshal", [
 				new(0, "Parent", ColumnSize.HasFieldMarshal),
 				new(1, "NativeType", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.DeclSecurity] = new TableInfo(Table.DeclSecurity, "DeclSecurity", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.DeclSecurity] = new TableInfo(Table.DeclSecurity, "DeclSecurity", [
 				new(0, "Action", ColumnSize.Int16),
 				new(1, "Parent", ColumnSize.HasDeclSecurity),
 				new(2, "PermissionSet", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.ClassLayout] = new TableInfo(Table.ClassLayout, "ClassLayout", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ClassLayout] = new TableInfo(Table.ClassLayout, "ClassLayout", [
 				new(0, "PackingSize", ColumnSize.UInt16),
 				new(1, "ClassSize", ColumnSize.UInt32),
 				new(2, "Parent", ColumnSize.TypeDef),
-			});
-			tableInfos[(int)Table.FieldLayout] = new TableInfo(Table.FieldLayout, "FieldLayout", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.FieldLayout] = new TableInfo(Table.FieldLayout, "FieldLayout", [
 				new(0, "OffSet", ColumnSize.UInt32),
 				new(1, "Field", ColumnSize.Field),
-			});
-			tableInfos[(int)Table.StandAloneSig] = new TableInfo(Table.StandAloneSig, "StandAloneSig", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.StandAloneSig] = new TableInfo(Table.StandAloneSig, "StandAloneSig", [
 				new(0, "Signature", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.EventMap] = new TableInfo(Table.EventMap, "EventMap", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.EventMap] = new TableInfo(Table.EventMap, "EventMap", [
 				new(0, "Parent", ColumnSize.TypeDef),
 				new(1, "EventList", ColumnSize.Event),
-			});
-			tableInfos[(int)Table.EventPtr] = new TableInfo(Table.EventPtr, "EventPtr", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.EventPtr] = new TableInfo(Table.EventPtr, "EventPtr", [
 				new(0, "Event", ColumnSize.Event),
-			});
-			tableInfos[(int)Table.Event] = new TableInfo(Table.Event, "Event", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Event] = new TableInfo(Table.Event, "Event", [
 				new(0, "EventFlags", ColumnSize.UInt16),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "EventType", ColumnSize.TypeDefOrRef),
-			});
-			tableInfos[(int)Table.PropertyMap] = new TableInfo(Table.PropertyMap, "PropertyMap", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.PropertyMap] = new TableInfo(Table.PropertyMap, "PropertyMap", [
 				new(0, "Parent", ColumnSize.TypeDef),
 				new(1, "PropertyList", ColumnSize.Property),
-			});
-			tableInfos[(int)Table.PropertyPtr] = new TableInfo(Table.PropertyPtr, "PropertyPtr", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.PropertyPtr] = new TableInfo(Table.PropertyPtr, "PropertyPtr", [
 				new(0, "Property", ColumnSize.Property),
-			});
-			tableInfos[(int)Table.Property] = new TableInfo(Table.Property, "Property", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Property] = new TableInfo(Table.Property, "Property", [
 				new(0, "PropFlags", ColumnSize.UInt16),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "Type", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.MethodSemantics] = new TableInfo(Table.MethodSemantics, "MethodSemantics", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.MethodSemantics] = new TableInfo(Table.MethodSemantics, "MethodSemantics", [
 				new(0, "Semantic", ColumnSize.UInt16),
 				new(1, "Method", ColumnSize.Method),
 				new(2, "Association", ColumnSize.HasSemantic),
-			});
-			tableInfos[(int)Table.MethodImpl] = new TableInfo(Table.MethodImpl, "MethodImpl", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.MethodImpl] = new TableInfo(Table.MethodImpl, "MethodImpl", [
 				new(0, "Class", ColumnSize.TypeDef),
 				new(1, "MethodBody", ColumnSize.MethodDefOrRef),
 				new(2, "MethodDeclaration", ColumnSize.MethodDefOrRef),
-			});
-			tableInfos[(int)Table.ModuleRef] = new TableInfo(Table.ModuleRef, "ModuleRef", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ModuleRef] = new TableInfo(Table.ModuleRef, "ModuleRef", [
 				new(0, "Name", ColumnSize.Strings),
-			});
-			tableInfos[(int)Table.TypeSpec] = new TableInfo(Table.TypeSpec, "TypeSpec", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.TypeSpec] = new TableInfo(Table.TypeSpec, "TypeSpec", [
 				new(0, "Signature", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.ImplMap] = new TableInfo(Table.ImplMap, "ImplMap", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ImplMap] = new TableInfo(Table.ImplMap, "ImplMap", [
 				new(0, "MappingFlags", ColumnSize.UInt16),
 				new(1, "MemberForwarded", ColumnSize.MemberForwarded),
 				new(2, "ImportName", ColumnSize.Strings),
 				new(3, "ImportScope", ColumnSize.ModuleRef),
-			});
-			tableInfos[(int)Table.FieldRVA] = new TableInfo(Table.FieldRVA, "FieldRVA", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.FieldRVA] = new TableInfo(Table.FieldRVA, "FieldRVA", [
 				new(0, "RVA", ColumnSize.UInt32),
 				new(1, "Field", ColumnSize.Field),
-			});
-			tableInfos[(int)Table.ENCLog] = new TableInfo(Table.ENCLog, "ENCLog", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ENCLog] = new TableInfo(Table.ENCLog, "ENCLog", [
 				new(0, "Token", ColumnSize.UInt32),
 				new(1, "FuncCode", ColumnSize.UInt32),
-			});
-			tableInfos[(int)Table.ENCMap] = new TableInfo(Table.ENCMap, "ENCMap", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ENCMap] = new TableInfo(Table.ENCMap, "ENCMap", [
 				new(0, "Token", ColumnSize.UInt32),
-			});
-			tableInfos[(int)Table.Assembly] = new TableInfo(Table.Assembly, "Assembly", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.Assembly] = new TableInfo(Table.Assembly, "Assembly", [
 				new(0, "HashAlgId", ColumnSize.UInt32),
 				new(1, "MajorVersion", ColumnSize.UInt16),
 				new(2, "MinorVersion", ColumnSize.UInt16),
@@ -283,16 +283,16 @@ namespace dnlib.DotNet.MD {
 				new(6, "PublicKey", ColumnSize.Blob),
 				new(7, "Name", ColumnSize.Strings),
 				new(8, "Locale", ColumnSize.Strings),
-			});
-			tableInfos[(int)Table.AssemblyProcessor] = new TableInfo(Table.AssemblyProcessor, "AssemblyProcessor", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.AssemblyProcessor] = new TableInfo(Table.AssemblyProcessor, "AssemblyProcessor", [
 				new(0, "Processor", ColumnSize.UInt32),
-			});
-			tableInfos[(int)Table.AssemblyOS] = new TableInfo(Table.AssemblyOS, "AssemblyOS", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.AssemblyOS] = new TableInfo(Table.AssemblyOS, "AssemblyOS", [
 				new(0, "OSPlatformId", ColumnSize.UInt32),
 				new(1, "OSMajorVersion", ColumnSize.UInt32),
 				new(2, "OSMinorVersion", ColumnSize.UInt32),
-			});
-			tableInfos[(int)Table.AssemblyRef] = new TableInfo(Table.AssemblyRef, "AssemblyRef", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.AssemblyRef] = new TableInfo(Table.AssemblyRef, "AssemblyRef", [
 				new(0, "MajorVersion", ColumnSize.UInt16),
 				new(1, "MinorVersion", ColumnSize.UInt16),
 				new(2, "BuildNumber", ColumnSize.UInt16),
@@ -302,107 +302,107 @@ namespace dnlib.DotNet.MD {
 				new(6, "Name", ColumnSize.Strings),
 				new(7, "Locale", ColumnSize.Strings),
 				new(8, "HashValue", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.AssemblyRefProcessor] = new TableInfo(Table.AssemblyRefProcessor, "AssemblyRefProcessor", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.AssemblyRefProcessor] = new TableInfo(Table.AssemblyRefProcessor, "AssemblyRefProcessor", [
 				new(0, "Processor", ColumnSize.UInt32),
 				new(1, "AssemblyRef", ColumnSize.AssemblyRef),
-			});
-			tableInfos[(int)Table.AssemblyRefOS] = new TableInfo(Table.AssemblyRefOS, "AssemblyRefOS", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.AssemblyRefOS] = new TableInfo(Table.AssemblyRefOS, "AssemblyRefOS", [
 				new(0, "OSPlatformId", ColumnSize.UInt32),
 				new(1, "OSMajorVersion", ColumnSize.UInt32),
 				new(2, "OSMinorVersion", ColumnSize.UInt32),
 				new(3, "AssemblyRef", ColumnSize.AssemblyRef),
-			});
-			tableInfos[(int)Table.File] = new TableInfo(Table.File, "File", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.File] = new TableInfo(Table.File, "File", [
 				new(0, "Flags", ColumnSize.UInt32),
 				new(1, "Name", ColumnSize.Strings),
 				new(2, "HashValue", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.ExportedType] = new TableInfo(Table.ExportedType, "ExportedType", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ExportedType] = new TableInfo(Table.ExportedType, "ExportedType", [
 				new(0, "Flags", ColumnSize.UInt32),
 				new(1, "TypeDefId", ColumnSize.UInt32),
 				new(2, "TypeName", ColumnSize.Strings),
 				new(3, "TypeNamespace", ColumnSize.Strings),
 				new(4, "Implementation", ColumnSize.Implementation),
-			});
-			tableInfos[(int)Table.ManifestResource] = new TableInfo(Table.ManifestResource, "ManifestResource", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ManifestResource] = new TableInfo(Table.ManifestResource, "ManifestResource", [
 				new(0, "Offset", ColumnSize.UInt32),
 				new(1, "Flags", ColumnSize.UInt32),
 				new(2, "Name", ColumnSize.Strings),
 				new(3, "Implementation", ColumnSize.Implementation),
-			});
-			tableInfos[(int)Table.NestedClass] = new TableInfo(Table.NestedClass, "NestedClass", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.NestedClass] = new TableInfo(Table.NestedClass, "NestedClass", [
 				new(0, "NestedClass", ColumnSize.TypeDef),
 				new(1, "EnclosingClass", ColumnSize.TypeDef),
-			});
+			]);
 			if (majorVersion == 1 && minorVersion == 1) {
-				tableInfos[(int)Table.GenericParam] = new TableInfo(Table.GenericParam, "GenericParam", new ColumnInfo[] {
+				tableInfos[(int)Table.GenericParam] = new TableInfo(Table.GenericParam, "GenericParam", [
 					new(0, "Number", ColumnSize.UInt16),
 					new(1, "Flags", ColumnSize.UInt16),
 					new(2, "Owner", ColumnSize.TypeOrMethodDef),
 					new(3, "Name", ColumnSize.Strings),
 					new(4, "Kind", ColumnSize.TypeDefOrRef),
-				});
+				]);
 			}
 			else {
-				tableInfos[(int)Table.GenericParam] = new TableInfo(Table.GenericParam, "GenericParam", new ColumnInfo[] {
+				tableInfos[(int)Table.GenericParam] = new TableInfo(Table.GenericParam, "GenericParam", [
 					new(0, "Number", ColumnSize.UInt16),
 					new(1, "Flags", ColumnSize.UInt16),
 					new(2, "Owner", ColumnSize.TypeOrMethodDef),
 					new(3, "Name", ColumnSize.Strings),
-				});
+				]);
 			}
-			tableInfos[(int)Table.MethodSpec] = new TableInfo(Table.MethodSpec, "MethodSpec", new ColumnInfo[] {
+			tableInfos[(int)Table.MethodSpec] = new TableInfo(Table.MethodSpec, "MethodSpec", [
 				new(0, "Method", ColumnSize.MethodDefOrRef),
 				new(1, "Instantiation", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.GenericParamConstraint] = new TableInfo(Table.GenericParamConstraint, "GenericParamConstraint", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.GenericParamConstraint] = new TableInfo(Table.GenericParamConstraint, "GenericParamConstraint", [
 				new(0, "Owner", ColumnSize.GenericParam),
 				new(1, "Constraint", ColumnSize.TypeDefOrRef),
-			});
-			tableInfos[0x2D] = new TableInfo((Table)0x2D, string.Empty, new ColumnInfo[] { });
-			tableInfos[0x2E] = new TableInfo((Table)0x2E, string.Empty, new ColumnInfo[] { });
-			tableInfos[0x2F] = new TableInfo((Table)0x2F, string.Empty, new ColumnInfo[] { });
-			tableInfos[(int)Table.Document] = new TableInfo(Table.Document, "Document", new ColumnInfo[] {
+			]);
+			tableInfos[0x2D] = new TableInfo((Table)0x2D, string.Empty, []);
+			tableInfos[0x2E] = new TableInfo((Table)0x2E, string.Empty, []);
+			tableInfos[0x2F] = new TableInfo((Table)0x2F, string.Empty, []);
+			tableInfos[(int)Table.Document] = new TableInfo(Table.Document, "Document", [
 				new(0, "Name", ColumnSize.Blob),
 				new(1, "HashAlgorithm", ColumnSize.GUID),
 				new(2, "Hash", ColumnSize.Blob),
 				new(3, "Language", ColumnSize.GUID),
-			});
-			tableInfos[(int)Table.MethodDebugInformation] = new TableInfo(Table.MethodDebugInformation, "MethodDebugInformation", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.MethodDebugInformation] = new TableInfo(Table.MethodDebugInformation, "MethodDebugInformation", [
 				new(0, "Document", ColumnSize.Document),
 				new(1, "SequencePoints", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.LocalScope] = new TableInfo(Table.LocalScope, "LocalScope", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.LocalScope] = new TableInfo(Table.LocalScope, "LocalScope", [
 				new(0, "Method", ColumnSize.Method),
 				new(1, "ImportScope", ColumnSize.ImportScope),
 				new(2, "VariableList", ColumnSize.LocalVariable),
 				new(3, "ConstantList", ColumnSize.LocalConstant),
 				new(4, "StartOffset", ColumnSize.UInt32),
 				new(5, "Length", ColumnSize.UInt32),
-			});
-			tableInfos[(int)Table.LocalVariable] = new TableInfo(Table.LocalVariable, "LocalVariable", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.LocalVariable] = new TableInfo(Table.LocalVariable, "LocalVariable", [
 				new(0, "Attributes", ColumnSize.UInt16),
 				new(1, "Index", ColumnSize.UInt16),
 				new(2, "Name", ColumnSize.Strings),
-			});
-			tableInfos[(int)Table.LocalConstant] = new TableInfo(Table.LocalConstant, "LocalConstant", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.LocalConstant] = new TableInfo(Table.LocalConstant, "LocalConstant", [
 				new(0, "Name", ColumnSize.Strings),
 				new(1, "Signature", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.ImportScope] = new TableInfo(Table.ImportScope, "ImportScope", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.ImportScope] = new TableInfo(Table.ImportScope, "ImportScope", [
 				new(0, "Parent", ColumnSize.ImportScope),
 				new(1, "Imports", ColumnSize.Blob),
-			});
-			tableInfos[(int)Table.StateMachineMethod] = new TableInfo(Table.StateMachineMethod, "StateMachineMethod", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.StateMachineMethod] = new TableInfo(Table.StateMachineMethod, "StateMachineMethod", [
 				new(0, "MoveNextMethod", ColumnSize.Method),
 				new(1, "KickoffMethod", ColumnSize.Method),
-			});
-			tableInfos[(int)Table.CustomDebugInformation] = new TableInfo(Table.CustomDebugInformation, "CustomDebugInformation", new ColumnInfo[] {
+			]);
+			tableInfos[(int)Table.CustomDebugInformation] = new TableInfo(Table.CustomDebugInformation, "CustomDebugInformation", [
 				new(0, "Parent", ColumnSize.HasCustomDebugInformation),
 				new(1, "Kind", ColumnSize.GUID),
 				new(2, "Value", ColumnSize.Blob),
-			});
+			]);
 			return this.tableInfos = tableInfos;
 		}
 	}

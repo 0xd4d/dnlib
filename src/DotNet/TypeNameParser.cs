@@ -915,7 +915,7 @@ namespace dnlib.DotNet {
 		// Its value can be in quotes, like the name of the assembly. Returns false if it has no '='.
 		// White space in an assembly name is only these chars, like in System.Reflection.AssemblyName. Any other
 		// white space char (eg. a form feed) is a part of the name or value.
-		static readonly char[] asmNameWhiteSpace = new char[] { ' ', '\t', '\r', '\n' };
+		static readonly char[] asmNameWhiteSpace = [' ', '\t', '\r', '\n'];
 
 		void SkipAsmNameWhite() {
 			while (true) {

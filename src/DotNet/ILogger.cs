@@ -414,7 +414,7 @@ namespace dnlib.DotNet {
 			if (exceptionToThrow is not null) {
 				if (!exceptionToThrow.IsSubclassOf(typeof(Exception)))
 					throw new ArgumentException($"Not a System.Exception sub class: {exceptionToThrow}");
-				ctor = exceptionToThrow.GetConstructor(new Type[] { typeof(string) });
+				ctor = exceptionToThrow.GetConstructor([typeof(string)]);
 				if (ctor is null)
 					throw new ArgumentException($"Exception type {exceptionToThrow} doesn't have a public constructor that takes a string as the only argument");
 			}
@@ -423,7 +423,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 			if (loggerEvent == LoggerEvent.Error && ctor is not null)
-				throw (Exception)ctor.Invoke(new object[] { string.Format(format, args) });
+				throw (Exception)ctor.Invoke([string.Format(format, args)]);
 		}
 
 		/// <inheritdoc/>

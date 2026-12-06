@@ -65,9 +65,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 			public override string ToString() => $"{Name} = ({Data.Length} bytes)";
 		}
 
-		static readonly byte[] dotNetOemGuid = new byte[] {
+		static readonly byte[] dotNetOemGuid = [
 			0xC9, 0x3F, 0xEA, 0xC6, 0xB3, 0x59, 0xD6, 0x49, 0xBC, 0x25, 0x09, 0x02, 0xBB, 0xAB, 0xB4, 0x60
-		};
+		];
 
 		/// <summary>
 		/// The max number of nested scopes in a function (the function's scope isn't counted), like the writer's

@@ -146,9 +146,9 @@ namespace dnlib.DotNet {
 
 		static string GetKey(string name, string publicKeyToken) => name + ", " + publicKeyToken;
 
-		static readonly byte[] ecmaTokenData = new byte[] { 0xB7, 0x7A, 0x5C, 0x56, 0x19, 0x34, 0xE0, 0x89 };
-		static readonly byte[] silverlightPlatformTokenData = new byte[] { 0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E };
-		static readonly byte[] silverlightTokenData = new byte[] { 0x31, 0xBF, 0x38, 0x56, 0xAD, 0x36, 0x4E, 0x35 };
+		static readonly byte[] ecmaTokenData = [0xB7, 0x7A, 0x5C, 0x56, 0x19, 0x34, 0xE0, 0x89];
+		static readonly byte[] silverlightPlatformTokenData = [0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E];
+		static readonly byte[] silverlightTokenData = [0x31, 0xBF, 0x38, 0x56, 0xAD, 0x36, 0x4E, 0x35];
 
 		/// <summary>
 		/// <c>true</c> if the reference could be redirected: it has the Retargetable flag, or it has a name that's
@@ -229,7 +229,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		static readonly string[] portabilityNames = new[] { "System", "System.Core", "Microsoft.VisualBasic", "System.ComponentModel.Composition" };
+		static readonly string[] portabilityNames = ["System", "System.Core", "Microsoft.VisualBasic", "System.ComponentModel.Composition"];
 
 		static int GetPortabilityIndex(string name) {
 			for (int i = 0; i < portabilityNames.Length; i++) {

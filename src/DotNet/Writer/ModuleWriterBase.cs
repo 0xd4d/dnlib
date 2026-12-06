@@ -1228,7 +1228,7 @@ namespace dnlib.DotNet.Writer {
 
 		static string? GetStreamName(Stream? stream) => (stream as FileStream)?.Name;
 
-		static readonly char[] moduleNameSeparators = new char[] { '/', '\\', ':' };
+		static readonly char[] moduleNameSeparators = ['/', '\\', ':'];
 
 		static string? GetModuleName(ModuleDef module) {
 			var name = module.Name?.String ?? string.Empty;

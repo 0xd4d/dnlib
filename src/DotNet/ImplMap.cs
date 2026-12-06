@@ -247,7 +247,7 @@ namespace dnlib.DotNet {
 			Path.DirectorySeparatorChar == '\\' || Path.AltDirectorySeparatorChar == '\\';
 #endif
 
-		static readonly char[] trimChars = { ' ' };
+		static readonly char[] trimChars = [' '];
 	}
 
 	/// <summary>

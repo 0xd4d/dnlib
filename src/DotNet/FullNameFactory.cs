@@ -1729,7 +1729,7 @@ namespace dnlib.DotNet {
 			if (needsQuoting)
 				sb.Append('"');
 		}
-		static readonly char[] assemblyNameQuotes = new char[] { '"', '\'' };
+		static readonly char[] assemblyNameQuotes = ['"', '\''];
 
 		static bool IsAssemblyNameWhiteSpace(char c) => c == ' ' || c == '\t' || c == '\r' || c == '\n';
 
