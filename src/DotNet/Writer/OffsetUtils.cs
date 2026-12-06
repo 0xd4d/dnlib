@@ -10,7 +10,7 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	static class OffsetUtils {
 		static ModuleWriterException CreateTooBigException() =>
-			new ModuleWriterException("The image is too big: all file offsets, RVAs and lengths must be less than 4GB");
+			new("The image is too big: all file offsets, RVAs and lengths must be less than 4GB");
 
 		static uint CheckedResult(ulong value) {
 			if (value > uint.MaxValue)

@@ -39,27 +39,27 @@ namespace dnlib.DotNet.DotNetHost {
 		readonly string? dotnetRoot;
 		readonly HostSettings settings;
 		readonly bool useReferencePacks;
-		readonly Dictionary<string, FxReference> effectiveFxReferences = new Dictionary<string, FxReference>(StringComparer.Ordinal);
-		readonly Dictionary<string, FxReference> oldestFxReferences = new Dictionary<string, FxReference>(StringComparer.Ordinal);
+		readonly Dictionary<string, FxReference> effectiveFxReferences = new(StringComparer.Ordinal);
+		readonly Dictionary<string, FxReference> oldestFxReferences = new(StringComparer.Ordinal);
 		// Frameworks that were missing (no version at all), they're not searched again in a retry
-		readonly HashSet<string> missingFrameworks = new HashSet<string>(StringComparer.Ordinal);
+		readonly HashSet<string> missingFrameworks = new(StringComparer.Ordinal);
 		// Missing frameworks that are replaced by Microsoft.NETCore.App (also in a retry)
-		readonly HashSet<string> notInstalledFrameworks = new HashSet<string>(StringComparer.Ordinal);
+		readonly HashSet<string> notInstalledFrameworks = new(StringComparer.Ordinal);
 		// Frameworks with incompatible references (eg. 8.0.0 and 9.0.0 with roll forward Minor), the host fails
-		readonly HashSet<string> incompatibleFrameworks = new HashSet<string>(StringComparer.Ordinal);
+		readonly HashSet<string> incompatibleFrameworks = new(StringComparer.Ordinal);
 		// The versions of a framework directory that have a .deps.json file, a framework is resolved again for
 		// each reference and retry (the lists aren't modified)
-		readonly Dictionary<string, List<FxVersion>> versionsWithDepsJson = new Dictionary<string, List<FxVersion>>(StringComparer.Ordinal);
+		readonly Dictionary<string, List<FxVersion>> versionsWithDepsJson = new(StringComparer.Ordinal);
 		// The versions of a reference pack directory that have a ref/<tfm>/ directory (the lists aren't modified)
-		readonly Dictionary<string, List<FxVersion>> refPackVersions = new Dictionary<string, List<FxVersion>>(StringComparer.Ordinal);
+		readonly Dictionary<string, List<FxVersion>> refPackVersions = new(StringComparer.Ordinal);
 		// The frameworks' runtimeconfig.json files (they aren't modified)
-		readonly Dictionary<string, RuntimeConfig> fxConfigs = new Dictionary<string, RuntimeConfig>(StringComparer.Ordinal);
+		readonly Dictionary<string, RuntimeConfig> fxConfigs = new(StringComparer.Ordinal);
 		const string BaseFrameworkName = "Microsoft.NETCore.App";
 
 		// The frameworks' runtimeconfig.json files (and deps.json files later)
 		readonly JsonReadBudget? budget;
 		// The frameworks' directories, another name of a resolved framework is ignored
-		readonly HashSet<string> fxDirectories = new HashSet<string>(HostEnvironment.GetOS(null) == HostOS.Windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+		readonly HashSet<string> fxDirectories = new(HostEnvironment.GetOS(null) == HostOS.Windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 		// A real app has at most 3 frameworks (eg. the app, Microsoft.AspNetCore.App, Microsoft.NETCore.App). A
 		// hostile .NET directory can have frameworks that reference each other in a wide tree.
 		internal const int MaxFrameworks = 16;

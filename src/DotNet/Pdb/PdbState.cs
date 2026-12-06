@@ -24,17 +24,17 @@ namespace dnlib.DotNet.Pdb {
 		//	  edited after it was indexed, so a hit is always checked against the current values.
 		//	- readerIndex: finds the document that was created from a SymbolDocument. The keys are
 		//	  the original values in the PDB file and don't change when the document is edited.
-		readonly Dictionary<PdbDocument, DocumentInfo> docs = new Dictionary<PdbDocument, DocumentInfo>(ReferenceComparer.Instance);
-		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = new Dictionary<DocumentKey, PdbDocument>();
-		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = new Dictionary<DocumentKey, PdbDocument>();
-		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new Dictionary<MDToken, PdbDocument>();
+		readonly Dictionary<PdbDocument, DocumentInfo> docs = new(ReferenceComparer.Instance);
+		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = new();
+		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = new();
+		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new();
 		MethodDef? userEntryPoint;
 		readonly Compiler compiler;
 		readonly PdbFileKind originalPdbFileKind;
-		readonly object readerOriginOwner = new object();
+		readonly object readerOriginOwner = new();
 
 		sealed class ReferenceComparer : IEqualityComparer<PdbDocument> {
-			public static readonly ReferenceComparer Instance = new ReferenceComparer();
+			public static readonly ReferenceComparer Instance = new();
 			public bool Equals(PdbDocument? x, PdbDocument? y) => (object?)x == y;
 			public int GetHashCode(PdbDocument obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
 		}

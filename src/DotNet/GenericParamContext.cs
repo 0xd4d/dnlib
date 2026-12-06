@@ -40,7 +40,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="type">Type</param>
 		/// <returns>A new <see cref="GenericParamContext"/> instance</returns>
-		public static GenericParamContext Create(TypeDef? type) => new GenericParamContext(type);
+		public static GenericParamContext Create(TypeDef? type) => new(type);
 
 		/// <summary>
 		/// Constructor

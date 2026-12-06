@@ -230,7 +230,7 @@ namespace dnlib.DotNet.DotNetHost {
 			var s = utf8.GetString(data, start, end - start);
 			return s.IndexOf('\uFFFD') >= 0 ? null : s;
 		}
-		static readonly UTF8Encoding utf8 = new UTF8Encoding(false, false);
+		static readonly UTF8Encoding utf8 = new(false, false);
 
 		// A relative path in the app host's directory (no "..", not rooted: a hostile app host can't make dnlib read a
 		// network path or another directory) to an app with a runtimeconfig.json file

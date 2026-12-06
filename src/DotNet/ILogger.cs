@@ -394,12 +394,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// It ignores everything and doesn't throw anything.
 		/// </summary>
-		public static readonly DummyLogger NoThrowInstance = new DummyLogger();
+		public static readonly DummyLogger NoThrowInstance = new();
 
 		/// <summary>
 		/// Throws a <see cref="ModuleWriterException"/> on errors, but ignores anything else.
 		/// </summary>
-		public static readonly DummyLogger ThrowModuleWriterExceptionOnErrorInstance = new DummyLogger(typeof(ModuleWriterException));
+		public static readonly DummyLogger ThrowModuleWriterExceptionOnErrorInstance = new(typeof(ModuleWriterException));
 
 		DummyLogger() {
 		}

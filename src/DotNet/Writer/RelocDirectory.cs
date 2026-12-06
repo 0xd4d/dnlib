@@ -11,8 +11,8 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class RelocDirectory : IChunk {
 		readonly Machine machine;
-		readonly List<RelocInfo> allRelocRvas = new List<RelocInfo>();
-		readonly List<List<uint>> relocSections = new List<List<uint>>();
+		readonly List<RelocInfo> allRelocRvas = new();
+		readonly List<List<uint>> relocSections = new();
 		bool isReadOnly;
 		FileOffset offset;
 		RVA rva;

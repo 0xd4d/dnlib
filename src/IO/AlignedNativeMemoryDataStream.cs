@@ -77,7 +77,7 @@ namespace dnlib.IO {
 #pragma warning restore RS0030
 			return ReadUtf16StringByteByByte(data + offset, chars);
 		}
-		public override string ReadString(uint offset, int length, Encoding encoding) => new string((sbyte*)(data + offset), 0, length, encoding);
+		public override string ReadString(uint offset, int length, Encoding encoding) => new((sbyte*)(data + offset), 0, length, encoding);
 
 		public override bool TryGetOffsetOf(uint offset, uint endOffset, byte value, out uint valueOffset) {
 			var pd = data;

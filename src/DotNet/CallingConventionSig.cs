@@ -354,14 +354,14 @@ namespace dnlib.DotNet {
 		/// Creates a static MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
-		public static MethodSig CreateStatic(TypeSig? retType) => new MethodSig(CallingConvention.Default, 0, retType);
+		public static MethodSig CreateStatic(TypeSig? retType) => new(CallingConvention.Default, 0, retType);
 
 		/// <summary>
 		/// Creates a static MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1) => new MethodSig(CallingConvention.Default, 0, retType, argType1);
+		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1) => new(CallingConvention.Default, 0, retType, argType1);
 
 		/// <summary>
 		/// Creates a static MethodSig
@@ -369,7 +369,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new MethodSig(CallingConvention.Default, 0, retType, argType1, argType2);
+		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(CallingConvention.Default, 0, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates a static MethodSig
@@ -378,27 +378,27 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new MethodSig(CallingConvention.Default, 0, retType, argType1, argType2, argType3);
+		public static MethodSig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(CallingConvention.Default, 0, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates a static MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static MethodSig CreateStatic(TypeSig? retType, params TypeSig?[] argTypes) => new MethodSig(CallingConvention.Default, 0, retType, argTypes);
+		public static MethodSig CreateStatic(TypeSig? retType, params TypeSig?[] argTypes) => new(CallingConvention.Default, 0, retType, argTypes);
 
 		/// <summary>
 		/// Creates an instance MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
-		public static MethodSig CreateInstance(TypeSig? retType) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis, 0, retType);
+		public static MethodSig CreateInstance(TypeSig? retType) => new(CallingConvention.Default | CallingConvention.HasThis, 0, retType);
 
 		/// <summary>
 		/// Creates an instance MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1);
+		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1) => new(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1);
 
 		/// <summary>
 		/// Creates an instance MethodSig
@@ -406,7 +406,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1, argType2);
+		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates an instance MethodSig
@@ -415,21 +415,21 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1, argType2, argType3);
+		public static MethodSig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates an instance MethodSig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static MethodSig CreateInstance(TypeSig? retType, params TypeSig?[] argTypes) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argTypes);
+		public static MethodSig CreateInstance(TypeSig? retType, params TypeSig?[] argTypes) => new(CallingConvention.Default | CallingConvention.HasThis, 0, retType, argTypes);
 
 		/// <summary>
 		/// Creates a static generic MethodSig
 		/// </summary>
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
-		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType) => new MethodSig(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType);
+		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType) => new(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType);
 
 		/// <summary>
 		/// Creates a static generic MethodSig
@@ -437,7 +437,7 @@ namespace dnlib.DotNet {
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1) => new MethodSig(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1);
+		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1) => new(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1);
 
 		/// <summary>
 		/// Creates a static generic MethodSig
@@ -446,7 +446,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new MethodSig(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1, argType2);
+		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates a static generic MethodSig
@@ -456,7 +456,7 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new MethodSig(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1, argType2, argType3);
+		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates a static generic MethodSig
@@ -464,14 +464,14 @@ namespace dnlib.DotNet {
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, params TypeSig?[] argTypes) => new MethodSig(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argTypes);
+		public static MethodSig CreateStaticGeneric(uint genParamCount, TypeSig? retType, params TypeSig?[] argTypes) => new(CallingConvention.Default | CallingConvention.Generic, genParamCount, retType, argTypes);
 
 		/// <summary>
 		/// Creates an instance generic MethodSig
 		/// </summary>
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
-		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType);
+		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType) => new(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType);
 
 		/// <summary>
 		/// Creates an instance generic MethodSig
@@ -479,7 +479,7 @@ namespace dnlib.DotNet {
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1);
+		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1) => new(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1);
 
 		/// <summary>
 		/// Creates an instance generic MethodSig
@@ -488,7 +488,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1, argType2);
+		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates an instance generic MethodSig
@@ -498,7 +498,7 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1, argType2, argType3);
+		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates an instance generic MethodSig
@@ -506,7 +506,7 @@ namespace dnlib.DotNet {
 		/// <param name="genParamCount">Number of generic parameters</param>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, params TypeSig?[] argTypes) => new MethodSig(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argTypes);
+		public static MethodSig CreateInstanceGeneric(uint genParamCount, TypeSig? retType, params TypeSig?[] argTypes) => new(CallingConvention.Default | CallingConvention.HasThis | CallingConvention.Generic, genParamCount, retType, argTypes);
 
 		/// <summary>
 		/// Default constructor
@@ -657,14 +657,14 @@ namespace dnlib.DotNet {
 		/// Creates a static PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
-		public static PropertySig CreateStatic(TypeSig? retType) => new PropertySig(false, retType);
+		public static PropertySig CreateStatic(TypeSig? retType) => new(false, retType);
 
 		/// <summary>
 		/// Creates a static PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1) => new PropertySig(false, retType, argType1);
+		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1) => new(false, retType, argType1);
 
 		/// <summary>
 		/// Creates a static PropertySig
@@ -672,7 +672,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new PropertySig(false, retType, argType1, argType2);
+		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(false, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates a static PropertySig
@@ -681,27 +681,27 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new PropertySig(false, retType, argType1, argType2, argType3);
+		public static PropertySig CreateStatic(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(false, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates a static PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static PropertySig CreateStatic(TypeSig? retType, params TypeSig?[] argTypes) => new PropertySig(false, retType, argTypes);
+		public static PropertySig CreateStatic(TypeSig? retType, params TypeSig?[] argTypes) => new(false, retType, argTypes);
 
 		/// <summary>
 		/// Creates an instance PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
-		public static PropertySig CreateInstance(TypeSig? retType) => new PropertySig(true, retType);
+		public static PropertySig CreateInstance(TypeSig? retType) => new(true, retType);
 
 		/// <summary>
 		/// Creates an instance PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
-		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1) => new PropertySig(true, retType, argType1);
+		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1) => new(true, retType, argType1);
 
 		/// <summary>
 		/// Creates an instance PropertySig
@@ -709,7 +709,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
-		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new PropertySig(true, retType, argType1, argType2);
+		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2) => new(true, retType, argType1, argType2);
 
 		/// <summary>
 		/// Creates an instance PropertySig
@@ -718,14 +718,14 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		/// <param name="argType2">Arg type #2</param>
 		/// <param name="argType3">Arg type #3</param>
-		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new PropertySig(true, retType, argType1, argType2, argType3);
+		public static PropertySig CreateInstance(TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) => new(true, retType, argType1, argType2, argType3);
 
 		/// <summary>
 		/// Creates an instance PropertySig
 		/// </summary>
 		/// <param name="retType">Return type</param>
 		/// <param name="argTypes">Argument types</param>
-		public static PropertySig CreateInstance(TypeSig? retType, params TypeSig?[] argTypes) => new PropertySig(true, retType, argTypes);
+		public static PropertySig CreateInstance(TypeSig? retType, params TypeSig?[] argTypes) => new(true, retType, argTypes);
 
 		/// <summary>
 		/// Default constructor

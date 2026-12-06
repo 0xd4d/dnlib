@@ -62,7 +62,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <returns></returns>
 		public static MetadataHeaderOptions CreatePortablePdbV1_0() =>
-			new MetadataHeaderOptions() {
+			new() {
 				Signature = DEFAULT_SIGNATURE,
 				MajorVersion = 1,
 				MinorVersion = 1,

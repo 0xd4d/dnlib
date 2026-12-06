@@ -12,7 +12,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly ByteArrayEqualityComparer Instance = new ByteArrayEqualityComparer();
+		public static readonly ByteArrayEqualityComparer Instance = new();
 
 		/// <inheritdoc/>
 		public bool Equals(byte[]? x, byte[]? y) => Utils.Equals(x, y);
@@ -274,14 +274,14 @@ namespace dnlib.DotNet {
 			lowest = new Version(low[0], low[1], low[2], low[3]);
 			highest = new Version(high[0], high[1], high[2], high[3]);
 		}
-		static readonly Version zeroVersion = new Version(0, 0, 0, 0);
+		static readonly Version zeroVersion = new(0, 0, 0, 0);
 
 		/// <summary>
 		/// The version of a reference to an assembly that has no version: every number is 65535, "no value".
 		/// The CLR does the same with a <c>System.Reflection.AssemblyName</c> without a version, and such a
 		/// reference is then a reference to any version of the assembly.
 		/// </summary>
-		internal static readonly Version NoAssemblyVersion = new Version(ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue);
+		internal static readonly Version NoAssemblyVersion = new(ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue);
 
 		/// <summary>
 		/// Checks whether a number of a version has no value: it's 65535, or the <see cref="Version"/>

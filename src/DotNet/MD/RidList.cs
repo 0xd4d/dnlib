@@ -26,14 +26,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="startRid"></param>
 		/// <param name="length"></param>
 		/// <returns></returns>
-		public static RidList Create(uint startRid, uint length) => new RidList(startRid, length);
+		public static RidList Create(uint startRid, uint length) => new(startRid, length);
 
 		/// <summary>
 		/// Creates a new instance
 		/// </summary>
 		/// <param name="rids">List of valid rids</param>
 		/// <returns></returns>
-		public static RidList Create(IList<uint> rids) => new RidList(rids);
+		public static RidList Create(IList<uint> rids) => new(rids);
 
 		RidList(uint startRid, uint length) {
 			this.startRid = startRid;
@@ -134,7 +134,7 @@ namespace dnlib.DotNet.MD {
 		/// Gets the enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 		IEnumerator<uint> IEnumerable<uint>.GetEnumerator() => GetEnumerator();
 		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 	}

@@ -22,7 +22,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Event, rid);
+		public MDToken MDToken => new(Table.Event, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {

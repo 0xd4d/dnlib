@@ -12,10 +12,10 @@ namespace dnlib.DotNet {
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
 		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.TypeRefCanReferenceGlobalType;
 		bool isCacheEnabled;
-		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new Dictionary<ITypeDefOrRef, TypeDef>(new TypeEqualityComparer(TypeComparerOptions));
-		Dictionary<string, TypeDef> normalNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
-		Dictionary<string, TypeDef> reflectionNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
-		readonly StringBuilder sb = new StringBuilder();
+		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new(new TypeEqualityComparer(TypeComparerOptions));
+		Dictionary<string, TypeDef> normalNameCache = new(StringComparer.Ordinal);
+		Dictionary<string, TypeDef> reflectionNameCache = new(StringComparer.Ordinal);
+		readonly StringBuilder sb = new();
 		IEnumerator<TypeDef>? typeEnumerator;
 		readonly IList<TypeDef> rootTypes;
 		readonly Lock theLock = Lock.Create();

@@ -584,7 +584,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
 		/// <returns>A new <see cref="FieldSig"/> instance</returns>
-		FieldSig ReadField(CallingConvention callingConvention) => new FieldSig(callingConvention, ReadType());
+		FieldSig ReadField(CallingConvention callingConvention) => new(callingConvention, ReadType());
 
 		/// <summary>
 		/// Reads a <see cref="MethodSig"/>

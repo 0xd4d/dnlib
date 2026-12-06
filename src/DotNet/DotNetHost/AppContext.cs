@@ -20,14 +20,14 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool IsSelfContained;
 		// No runtimeconfig.json: the frameworks were guessed from the target framework
 		public bool IsGuessed;
-		public readonly List<FxDefinition> Frameworks = new List<FxDefinition>();
+		public readonly List<FxDefinition> Frameworks = new();
 		// Simple name -> path, in host order
-		public readonly Dictionary<string, string> Tpa = new Dictionary<string, string>(BinderNameComparer.Instance);
-		public readonly List<string> TpaPaths = new List<string>();
-		public readonly List<string> ResourceRoots = new List<string>();
+		public readonly Dictionary<string, string> Tpa = new(BinderNameComparer.Instance);
+		public readonly List<string> TpaPaths = new();
+		public readonly List<string> ResourceRoots = new();
 		// Microsoft.NETCore.DotNetHostPolicy.SetAppPaths = true: the app directory, the runtime looks for <name>.dll and
 		// <name>.exe (satellite assemblies: <culture>/<name>.dll) that aren't in the TPA list there
-		public readonly List<string> AppPaths = new List<string>();
+		public readonly List<string> AppPaths = new();
 	}
 
 	/// <summary>
@@ -625,12 +625,12 @@ namespace dnlib.DotNet.DotNetHost {
 		readonly DotNetAppContext ctx;
 		readonly string? appDir;
 		readonly List<DepsJson> allDeps;
-		readonly List<ProbeConfig> probes = new List<ProbeConfig>();
+		readonly List<ProbeConfig> probes = new();
 		readonly bool needsFileExistenceChecks;
 		// .NET 10 and older: X.ni.dll is X and it's used instead of X.dll
 		readonly bool useNativeImageNames;
 		// The simple names of the native images in the TPA map
-		readonly HashSet<string> nativeImageNames = new HashSet<string>(BinderNameComparer.Instance);
+		readonly HashSet<string> nativeImageNames = new(BinderNameComparer.Instance);
 
 		public DepsResolver(DotNetAppContext ctx, string? appDir, List<DepsJson> allDeps, List<string> additionalProbePaths, bool useNativeImageNames = false) {
 			this.ctx = ctx;
@@ -658,7 +658,7 @@ namespace dnlib.DotNet.DotNetHost {
 				fileCache.AddRoot(fx.Directory);
 		}
 
-		readonly FileExistenceCache fileCache = new FileExistenceCache();
+		readonly FileExistenceCache fileCache = new();
 
 		// Without probe paths, the host doesn't check if a file exists. dnlib: a path in another host's /net/<host>/
 		// (eg. "../../../net/host/x.dll" in a deps.json file) isn't used, it would mount a network share when it's loaded.
@@ -982,7 +982,7 @@ namespace dnlib.DotNet.DotNetHost {
 	/// (long s) is S.
 	/// </summary>
 	sealed class BinderNameComparer : IEqualityComparer<string> {
-		public static readonly BinderNameComparer Instance = new BinderNameComparer();
+		public static readonly BinderNameComparer Instance = new();
 
 		static char ToUpper(char c) {
 			if (c < 0x80)

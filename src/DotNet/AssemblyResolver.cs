@@ -31,10 +31,10 @@ namespace dnlib.DotNet {
 		};
 
 		ModuleContext? defaultModuleContext;
-		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = new Dictionary<ModuleDef, List<string>>();
-		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new Dictionary<string, AssemblyDef?>(StringComparer.OrdinalIgnoreCase);
-		readonly List<string> preSearchPaths = new List<string>();
-		readonly List<string> postSearchPaths = new List<string>();
+		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = new();
+		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+		readonly List<string> preSearchPaths = new();
+		readonly List<string> postSearchPaths = new();
 		bool findExactMatch;
 		bool enableFrameworkRedirect;
 		FrameworkRedirectVersion? frameworkRedirectVersion;
@@ -868,9 +868,9 @@ namespace dnlib.DotNet {
 			Utils.GetRequestedVersionRange(requested.Version, out var lowest, out var highest);
 			return Utils.CompareTo(assembly.Version, lowest) >= 0 && Utils.CompareTo(assembly.Version, highest) <= 0;
 		}
-		static readonly Version corLibVersion40 = new Version(4, 0, 0, 0);
-		static readonly Version corLibVersion20 = new Version(2, 0, 0, 0);
-		static readonly AssemblyNameComparer allExceptVersionComparer = new AssemblyNameComparer(AssemblyNameComparerFlags.All & ~AssemblyNameComparerFlags.Version);
+		static readonly Version corLibVersion40 = new(4, 0, 0, 0);
+		static readonly Version corLibVersion20 = new(2, 0, 0, 0);
+		static readonly AssemblyNameComparer allExceptVersionComparer = new(AssemblyNameComparerFlags.All & ~AssemblyNameComparerFlags.Version);
 
 		/// <summary>
 		/// Finds the closest assembly from the already cached assemblies

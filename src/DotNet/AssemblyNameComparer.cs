@@ -52,17 +52,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the name, version, public key token, culture and content type
 		/// </summary>
-		public static readonly AssemblyNameComparer CompareAll = new AssemblyNameComparer(AssemblyNameComparerFlags.All);
+		public static readonly AssemblyNameComparer CompareAll = new(AssemblyNameComparerFlags.All);
 
 		/// <summary>
 		/// Compares only the name and the public key token
 		/// </summary>
-		public static readonly AssemblyNameComparer NameAndPublicKeyTokenOnly = new AssemblyNameComparer(AssemblyNameComparerFlags.Name | AssemblyNameComparerFlags.PublicKeyToken);
+		public static readonly AssemblyNameComparer NameAndPublicKeyTokenOnly = new(AssemblyNameComparerFlags.Name | AssemblyNameComparerFlags.PublicKeyToken);
 
 		/// <summary>
 		/// Compares only the name
 		/// </summary>
-		public static readonly AssemblyNameComparer NameOnly = new AssemblyNameComparer(AssemblyNameComparerFlags.Name);
+		public static readonly AssemblyNameComparer NameOnly = new(AssemblyNameComparerFlags.Name);
 
 		readonly AssemblyNameComparerFlags flags;
 

@@ -136,7 +136,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new CustomAttribute(ctor, GetRawBlob());
+		CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new(ctor, GetRawBlob());
 
 		/// <summary>
 		/// Reads a custom attribute

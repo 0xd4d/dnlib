@@ -24,7 +24,7 @@ namespace dnlib.DotNet {
 		protected ModuleDef? module;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.ModuleRef, rid);
+		public MDToken MDToken => new(Table.ModuleRef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {

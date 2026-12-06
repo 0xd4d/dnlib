@@ -24,7 +24,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Field, rid);
+		public MDToken MDToken => new(Table.Field, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {

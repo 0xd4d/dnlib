@@ -301,7 +301,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class SZArraySpec : TSpec {
-			public static readonly SZArraySpec Instance = new SZArraySpec();
+			public static readonly SZArraySpec Instance = new();
 			SZArraySpec()
 				: base(ElementType.SZArray) {
 			}
@@ -318,7 +318,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class GenericInstSpec : TSpec {
-			public readonly List<TypeSig> args = new List<TypeSig>();
+			public readonly List<TypeSig> args = new();
 
 			public GenericInstSpec()
 				: base(ElementType.GenericInst) {
@@ -326,14 +326,14 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class ByRefSpec : TSpec {
-			public static readonly ByRefSpec Instance = new ByRefSpec();
+			public static readonly ByRefSpec Instance = new();
 			ByRefSpec()
 				: base(ElementType.ByRef) {
 			}
 		}
 
 		internal sealed class PtrSpec : TSpec {
-			public static readonly PtrSpec Instance = new PtrSpec();
+			public static readonly PtrSpec Instance = new();
 			PtrSpec()
 				: base(ElementType.Ptr) {
 			}

@@ -13,7 +13,7 @@ namespace dnlib.DotNet.Resources {
 		BinaryWriter writer;
 		ResourceElementSet resources;
 		ResourceDataFactory typeCreator;
-		Dictionary<IResourceData, UserResourceType> dataToNewType = new Dictionary<IResourceData, UserResourceType>();
+		Dictionary<IResourceData, UserResourceType> dataToNewType = new();
 
 		ResourceWriter(ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) {
 			this.typeCreator = typeCreator;

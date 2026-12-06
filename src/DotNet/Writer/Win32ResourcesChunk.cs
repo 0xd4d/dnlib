@@ -17,15 +17,15 @@ namespace dnlib.DotNet.Writer {
 		FileOffset offset;
 		RVA rva;
 		uint length;
-		readonly Dictionary<ResourceDirectory, uint> dirDict = new Dictionary<ResourceDirectory, uint>();
-		readonly List<ResourceDirectory> dirList = new List<ResourceDirectory>();
-		readonly Dictionary<ResourceData, uint> dataHeaderDict = new Dictionary<ResourceData, uint>();
-		readonly List<ResourceData> dataHeaderList = new List<ResourceData>();
-		readonly Dictionary<string, uint> stringsDict = new Dictionary<string, uint>(StringComparer.Ordinal);
-		readonly List<string> stringsList = new List<string>();
-		readonly Dictionary<ResourceData, uint> dataDict = new Dictionary<ResourceData, uint>();
-		readonly List<ResourceData> dataList = new List<ResourceData>();
-		readonly List<DataBlock> dataBlocks = new List<DataBlock>();
+		readonly Dictionary<ResourceDirectory, uint> dirDict = new();
+		readonly List<ResourceDirectory> dirList = new();
+		readonly Dictionary<ResourceData, uint> dataHeaderDict = new();
+		readonly List<ResourceData> dataHeaderList = new();
+		readonly Dictionary<string, uint> stringsDict = new(StringComparer.Ordinal);
+		readonly List<string> stringsList = new();
+		readonly Dictionary<ResourceData, uint> dataDict = new();
+		readonly List<ResourceData> dataList = new();
+		readonly List<DataBlock> dataBlocks = new();
 
 		// A range of bytes that is written once. All resource data whose bytes overlap in the
 		// same source are written as one block, so data shared by many entries (eg. many
@@ -46,7 +46,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		sealed class ReferenceComparer : IEqualityComparer<DataReaderFactory> {
-			public static readonly ReferenceComparer Instance = new ReferenceComparer();
+			public static readonly ReferenceComparer Instance = new();
 			public bool Equals(DataReaderFactory? x, DataReaderFactory? y) => (object?)x == y;
 			public int GetHashCode(DataReaderFactory obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
 		}

@@ -74,7 +74,7 @@ namespace dnlib.DotNet {
 		public bool IsInvalid => this is InvalidTypeSig;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeSpec, rid);
+		public MDToken MDToken => new(Table.TypeSpec, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -125,7 +125,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		[AllowNull]
 		UTF8String IFullName.Name {
-			get => new UTF8String(FullNameFactory.Name(this, false, null));
+			get => new(FullNameFactory.Name(this, false, null));
 			set => throw new NotSupportedException();
 		}
 
@@ -842,7 +842,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The only instance
 		/// </summary>
-		public static readonly InvalidTypeSig Instance = new InvalidTypeSig();
+		public static readonly InvalidTypeSig Instance = new();
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.End;

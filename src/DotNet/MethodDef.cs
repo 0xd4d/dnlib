@@ -34,7 +34,7 @@ namespace dnlib.DotNet {
 		protected ParameterList parameterList = null!;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Method, rid);
+		public MDToken MDToken => new(Table.Method, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {

@@ -42,7 +42,7 @@ namespace dnlib.DotNet.Resources {
 			return StringComparer.OrdinalIgnoreCase.Equals(simpleName, assemblySimpleName);
 		}
 
-		readonly Dictionary<string, ResourceElement> dict = new Dictionary<string, ResourceElement>(StringComparer.Ordinal);
+		readonly Dictionary<string, ResourceElement> dict = new(StringComparer.Ordinal);
 
 		/// <summary>
 		/// The ResourceReader type name used by this set
@@ -138,7 +138,7 @@ namespace dnlib.DotNet.Resources {
 		/// Creates a new <see cref="ResourceElementSet"/> instance based on this instance
 		/// </summary>
 		/// <returns></returns>
-		public ResourceElementSet Clone() => new ResourceElementSet(ResourceReaderTypeName, ResourceSetTypeName, ReaderType) {
+		public ResourceElementSet Clone() => new(ResourceReaderTypeName, ResourceSetTypeName, ReaderType) {
 			FormatVersion = FormatVersion
 		};
 	}

@@ -117,7 +117,7 @@ namespace dnlib.IO {
 		/// <param name="offset">Offset of data</param>
 		/// <returns></returns>
 		public virtual Guid ReadGuid(uint offset) =>
-			new Guid(ReadUInt32(offset), ReadUInt16(offset + 4), ReadUInt16(offset + 6),
+			new(ReadUInt32(offset), ReadUInt16(offset + 4), ReadUInt16(offset + 6),
 				ReadByte(offset + 8), ReadByte(offset + 9), ReadByte(offset + 10), ReadByte(offset + 11),
 				ReadByte(offset + 12), ReadByte(offset + 13), ReadByte(offset + 14), ReadByte(offset + 15));
 

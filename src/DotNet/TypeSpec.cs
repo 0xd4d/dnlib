@@ -22,7 +22,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeSpec, rid);
+		public MDToken MDToken => new(Table.TypeSpec, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -314,7 +314,7 @@ namespace dnlib.DotNet {
 			/// The TypeSpecs whose signatures are currently being read. A signature that references a
 			/// TypeSpec that is still being read is part of a cycle.
 			/// </summary>
-			public readonly List<TypeSpecMD> BeingRead = new List<TypeSpecMD>();
+			public readonly List<TypeSpecMD> BeingRead = new();
 
 			/// <summary>
 			/// Recursion depth of the signature reader that is resolving a TypeSpec token, see

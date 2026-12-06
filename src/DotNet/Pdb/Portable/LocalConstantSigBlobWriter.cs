@@ -318,9 +318,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 				_ => ElementType.End,
 			};
 
-		static readonly UTF8String stringSystem = new UTF8String("System");
-		static readonly UTF8String stringDecimal = new UTF8String("Decimal");
-		static readonly UTF8String stringDateTime = new UTF8String("DateTime");
+		static readonly UTF8String stringSystem = new("System");
+		static readonly UTF8String stringDecimal = new("Decimal");
+		static readonly UTF8String stringDateTime = new("DateTime");
 
 		static bool GetName([NotNullWhen(true)] ITypeDefOrRef? tdr, [NotNullWhen(true)] out UTF8String? @namespace, [NotNullWhen(true)] out UTF8String? name) {
 			if (tdr is TypeRef tr) {

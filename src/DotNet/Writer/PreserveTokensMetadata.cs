@@ -12,18 +12,18 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	sealed class PreserveTokensMetadata : Metadata {
 		readonly ModuleDefMD mod;
-		readonly Rows<TypeRef> typeRefInfos = new Rows<TypeRef>();
-		readonly Dictionary<TypeDef, uint> typeToRid = new Dictionary<TypeDef, uint>();
+		readonly Rows<TypeRef> typeRefInfos = new();
+		readonly Dictionary<TypeDef, uint> typeToRid = new();
 		MemberDefDict<FieldDef> fieldDefInfos = null!;
 		MemberDefDict<MethodDef> methodDefInfos = null!;
 		MemberDefDict<ParamDef> paramDefInfos = null!;
-		readonly Rows<MemberRef> memberRefInfos = new Rows<MemberRef>();
-		readonly Rows<StandAloneSig> standAloneSigInfos = new Rows<StandAloneSig>();
+		readonly Rows<MemberRef> memberRefInfos = new();
+		readonly Rows<StandAloneSig> standAloneSigInfos = new();
 		MemberDefDict<EventDef> eventDefInfos = null!;
 		MemberDefDict<PropertyDef> propertyDefInfos = null!;
-		readonly Rows<TypeSpec> typeSpecInfos = new Rows<TypeSpec>();
-		readonly Rows<MethodSpec> methodSpecInfos = new Rows<MethodSpec>();
-		readonly Dictionary<uint, uint> callConvTokenToSignature = new Dictionary<uint, uint>();
+		readonly Rows<TypeSpec> typeSpecInfos = new();
+		readonly Rows<MethodSpec> methodSpecInfos = new();
+		readonly Dictionary<uint, uint> callConvTokenToSignature = new();
 
 		[DebuggerDisplay("{Rid} -> {NewRid} {Def}")]
 		sealed class MemberDefInfo<T> where T : IMDTokenProvider {
@@ -58,11 +58,11 @@ namespace dnlib.DotNet.Writer {
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
-			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = new Dictionary<T, MemberDefInfo<T>>();
+			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = new();
 			Dictionary<uint, MemberDefInfo<T>>? ridToInfo;
-			readonly List<MemberDefInfo<T>> defs = new List<MemberDefInfo<T>>();
+			readonly List<MemberDefInfo<T>> defs = new();
 			List<MemberDefInfo<T>> sortedDefs = null!;
-			readonly Dictionary<T, int> collectionPositions = new Dictionary<T, int>();
+			readonly Dictionary<T, int> collectionPositions = new();
 
 			/// <summary>
 			/// Gets total number of defs in the list. It does <c>not</c> necessarily return

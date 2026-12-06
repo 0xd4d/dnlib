@@ -52,10 +52,10 @@ namespace dnlib.W32Resources {
 		}
 
 		/// <summary>Converts input to a <see cref="ResourceName"/></summary>
-		public static implicit operator ResourceName(int id) => new ResourceName(id);
+		public static implicit operator ResourceName(int id) => new(id);
 
 		/// <summary>Converts input to a <see cref="ResourceName"/></summary>
-		public static implicit operator ResourceName(string name) => new ResourceName(name);
+		public static implicit operator ResourceName(string name) => new(name);
 
 		/// <summary>Overloaded operator</summary>
 		public static bool operator <(ResourceName left, ResourceName right) => left.CompareTo(right) < 0;

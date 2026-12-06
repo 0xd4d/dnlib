@@ -8,7 +8,7 @@ namespace dnlib.DotNet.Writer {
 	/// #GUID heap
 	/// </summary>
 	public sealed class GuidHeap : HeapBase, IOffsetHeap<Guid> {
-		readonly Dictionary<Guid, uint> guids = new Dictionary<Guid, uint>();
+		readonly Dictionary<Guid, uint> guids = new();
 		Dictionary<uint, byte[]>? userRawData;
 
 		/// <inheritdoc/>

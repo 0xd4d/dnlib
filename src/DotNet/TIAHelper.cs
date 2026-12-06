@@ -214,7 +214,7 @@ namespace dnlib.DotNet {
 		/// cache is discarded.
 		/// </summary>
 		internal sealed class TypeDefPairSet {
-			readonly HashSet<TypeDefPair> set = new HashSet<TypeDefPair>();
+			readonly HashSet<TypeDefPair> set = new();
 
 			public bool Contains(TypeDef td1, TypeDef td2) =>
 				set.Contains(new TypeDefPair(td1, td2)) || set.Contains(new TypeDefPair(td2, td1));
@@ -311,7 +311,7 @@ namespace dnlib.DotNet {
 				return false;
 			return comparer.EqualsForTypeEquivalence(sig1, sig2);
 		}
-		static readonly UTF8String InvokeString = new UTF8String("Invoke");
+		static readonly UTF8String InvokeString = new("Invoke");
 
 		// See coreclr's CompareStructuresForEquivalence()
 		static bool CompareStructures(ref SigComparer comparer, TypeDef td1, TypeDef td2, bool enumMode) {
@@ -442,7 +442,7 @@ namespace dnlib.DotNet {
 		}
 
 		sealed class IgnoreWriterErrors : Writer.IWriterError2 {
-			public static readonly IgnoreWriterErrors Instance = new IgnoreWriterErrors();
+			public static readonly IgnoreWriterErrors Instance = new();
 			public void Error(string message) { }
 			public void Error(string message, params object?[] args) { }
 		}

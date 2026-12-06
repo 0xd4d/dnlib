@@ -9,7 +9,7 @@ namespace dnlib.DotNet {
 	/// <see cref="ModuleDefMD"/> creation options
 	/// </summary>
 	public sealed class ModuleCreationOptions {
-		internal static readonly ModuleCreationOptions Default = new ModuleCreationOptions();
+		internal static readonly ModuleCreationOptions Default = new();
 
 		/// <summary>
 		/// Module context

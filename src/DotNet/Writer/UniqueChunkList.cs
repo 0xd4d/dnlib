@@ -71,7 +71,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		sealed class DescendingStableComparer : IComparer<KeyValuePair<int, Elem>> {
-			internal static readonly DescendingStableComparer Instance = new DescendingStableComparer();
+			internal static readonly DescendingStableComparer Instance = new();
 
 			public int Compare(KeyValuePair<int, Elem> x, KeyValuePair<int, Elem> y) {
 				var result = -x.Value.alignment.CompareTo(y.Value.alignment);

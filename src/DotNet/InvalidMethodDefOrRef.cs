@@ -17,7 +17,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The only instance
 		/// </summary>
-		public static readonly InvalidMethodDefOrRef Instance = new InvalidMethodDefOrRef();
+		public static readonly InvalidMethodDefOrRef Instance = new();
 
 		InvalidMethodDefOrRef() {
 		}
@@ -39,7 +39,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// A token without a row (<see cref="MDToken.IsNull"/> is <c>true</c>) in a table that doesn't exist
 		/// </summary>
-		public MDToken MDToken => new MDToken(InvalidTypeDefOrRef.InvalidTable, 0);
+		public MDToken MDToken => new(InvalidTypeDefOrRef.InvalidTable, 0);
 
 		/// <summary>
 		/// Always 0, it can't be changed
@@ -61,7 +61,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Always a new empty list: what's added to it is ignored
 		/// </summary>
-		public CustomAttributeCollection CustomAttributes => new CustomAttributeCollection();
+		public CustomAttributeCollection CustomAttributes => new();
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => false;
@@ -91,7 +91,7 @@ namespace dnlib.DotNet {
 			get => invalidName;
 			set { }
 		}
-		static readonly UTF8String invalidName = new UTF8String(FullNameFactory.NULLVALUE);
+		static readonly UTF8String invalidName = new(FullNameFactory.NULLVALUE);
 
 		/// <inheritdoc/>
 		public ModuleDef? Module => null;
@@ -164,7 +164,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The only instance
 		/// </summary>
-		public static readonly InvalidImplementation Instance = new InvalidImplementation();
+		public static readonly InvalidImplementation Instance = new();
 
 		InvalidImplementation() {
 		}
@@ -180,7 +180,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// A token without a row (<see cref="MDToken.IsNull"/> is <c>true</c>) in a table that doesn't exist
 		/// </summary>
-		public MDToken MDToken => new MDToken(InvalidTypeDefOrRef.InvalidTable, 0);
+		public MDToken MDToken => new(InvalidTypeDefOrRef.InvalidTable, 0);
 
 		/// <summary>
 		/// Always 0, it can't be changed
@@ -199,7 +199,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Always a new empty list: what's added to it is ignored
 		/// </summary>
-		public CustomAttributeCollection CustomAttributes => new CustomAttributeCollection();
+		public CustomAttributeCollection CustomAttributes => new();
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => false;
@@ -217,7 +217,7 @@ namespace dnlib.DotNet {
 			get => invalidName;
 			set { }
 		}
-		static readonly UTF8String invalidName = new UTF8String(FullNameFactory.NULLVALUE);
+		static readonly UTF8String invalidName = new(FullNameFactory.NULLVALUE);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullName;

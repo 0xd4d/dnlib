@@ -36,16 +36,16 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// A file without any settings
 		/// </summary>
-		public static readonly AppConfigFile Empty = new AppConfigFile();
+		public static readonly AppConfigFile Empty = new();
 
-		readonly List<string> privatePaths = new List<string>();
+		readonly List<string> privatePaths = new();
 		// Key is the simple name of the assembly, then its culture and public key token (GetIdentityKey())
-		readonly Dictionary<string, Dictionary<string, DependentAssembly>> dependentAssemblies = new Dictionary<string, Dictionary<string, DependentAssembly>>(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, Dictionary<string, DependentAssembly>> dependentAssemblies = new(StringComparer.OrdinalIgnoreCase);
 
 		// All <dependentAssembly> elements of one assembly (same name, culture and public key token)
 		sealed class DependentAssembly {
 			// The elements in file order, null after Freeze()
-			List<DependentAssemblyElement>? elements = new List<DependentAssemblyElement>();
+			List<DependentAssemblyElement>? elements = new();
 			// The elements that a 64-bit and a 32-bit process use
 			DependentAssemblyView view64 = DependentAssemblyView.Empty;
 			DependentAssemblyView view32 = DependentAssemblyView.Empty;
@@ -69,17 +69,17 @@ namespace dnlib.DotNet {
 		sealed class DependentAssemblyElement {
 			// The processorArchitecture of its <assemblyIdentity> (Msil, Amd64, X86) or null if it has none
 			public string? Architecture;
-			public readonly List<BindingRedirect> Redirects = new List<BindingRedirect>();
-			public readonly List<CodeBase> CodeBases = new List<CodeBase>();
+			public readonly List<BindingRedirect> Redirects = new();
+			public readonly List<CodeBase> CodeBases = new();
 		}
 
 		// The <dependentAssembly> elements of an assembly that a process uses: the ones without a processorArchitecture,
 		// the ones for any CPU, and the ones for the CPU of the process. Like in the CLR, the first element in the
 		// file with a redirect of a version (or with a <codeBase> of it) is used.
 		sealed class DependentAssemblyView {
-			public static readonly DependentAssemblyView Empty = new DependentAssemblyView(new List<DependentAssemblyElement>(), Amd64);
+			public static readonly DependentAssemblyView Empty = new(new List<DependentAssemblyElement>(), Amd64);
 
-			public readonly List<CodeBase> CodeBases = new List<CodeBase>();
+			public readonly List<CodeBase> CodeBases = new();
 
 			// The redirects as version ranges that don't overlap: range i starts at rangeStarts[i] and ends before
 			// rangeStarts[i + 1], its versions are redirected by rangeRedirects[i] (null if they aren't redirected).
@@ -321,7 +321,7 @@ namespace dnlib.DotNet {
 
 		// The elements of a <dependentAssembly>. It needs one <assemblyIdentity>, before or after the other elements.
 		sealed class PendingDependentAssembly {
-			public readonly DependentAssemblyElement Element = new DependentAssemblyElement();
+			public readonly DependentAssemblyElement Element = new();
 			public int IdentityCount;
 			public string? Name;
 			public string? IdentityKey;

@@ -478,7 +478,7 @@ namespace dnlib.Utils {
 		/// Gets the list enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 
 		IEnumerator<TValue> IEnumerable<TValue>.GetEnumerator() => GetEnumerator();
 

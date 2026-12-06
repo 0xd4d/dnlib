@@ -66,10 +66,10 @@ namespace dnlib.DotNet.DotNetHost {
 			return new RuntimeIdentifier(rid, rid, string.Empty);
 		}
 
-		public static RuntimeIdentifier Create(string os, string arch) => new RuntimeIdentifier(os + "-" + arch, os, arch);
+		public static RuntimeIdentifier Create(string os, string arch) => new(os + "-" + arch, os, arch);
 
 		// The same RID (eg. "linux") with an architecture for the RID list
-		public RuntimeIdentifier WithArchitecture(string arch) => new RuntimeIdentifier(Rid, OS, arch);
+		public RuntimeIdentifier WithArchitecture(string arch) => new(Rid, OS, arch);
 
 		/// <summary>
 		/// The RIDs the host (.NET 8+ without the RID graph) uses, best first. The host's list is built into the

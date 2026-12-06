@@ -23,7 +23,7 @@ namespace dnlib.DotNet.DotNetHost {
 		readonly Dictionary<string, HashSet<string>> listings;
 		readonly StringComparer nameComparer;
 		readonly StringComparison nameComparison;
-		readonly List<string> roots = new List<string>();
+		readonly List<string> roots = new();
 
 		// Tests: the number of directories that the walks have looked at
 		internal int WalkSteps;
@@ -36,7 +36,7 @@ namespace dnlib.DotNet.DotNetHost {
 		internal long CachedChars => cachedChars;
 
 		// A directory that exists but can't be listed (eg. no read permission, but a file in it can still exist)
-		static readonly HashSet<string> unlistable = new HashSet<string>();
+		static readonly HashSet<string> unlistable = new();
 
 		public FileExistenceCache() {
 			// Windows and macOS (by default) don't compare names case sensitively

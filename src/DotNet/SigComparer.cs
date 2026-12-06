@@ -15,17 +15,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly TypeEqualityComparer Instance = new TypeEqualityComparer(0);
+		public static readonly TypeEqualityComparer Instance = new(0);
 
 		/// <summary>
 		/// Case insensitive names
 		/// </summary>
-		public static readonly TypeEqualityComparer CaseInsensitive = new TypeEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly TypeEqualityComparer CaseInsensitive = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly TypeEqualityComparer CompareReferenceInSameModule = new TypeEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly TypeEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -85,27 +85,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly FieldEqualityComparer CompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+		public static readonly FieldEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly FieldEqualityComparer DontCompareDeclaringTypes = new FieldEqualityComparer(0);
+		public static readonly FieldEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly FieldEqualityComparer CaseInsensitiveCompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly FieldEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly FieldEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly FieldEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly FieldEqualityComparer CompareReferenceInSameModule = new FieldEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly FieldEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -141,27 +141,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly MethodEqualityComparer CompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+		public static readonly MethodEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly MethodEqualityComparer DontCompareDeclaringTypes = new MethodEqualityComparer(0);
+		public static readonly MethodEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly MethodEqualityComparer CaseInsensitiveCompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly MethodEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly MethodEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly MethodEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly MethodEqualityComparer CompareReferenceInSameModule = new MethodEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly MethodEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -209,27 +209,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly PropertyEqualityComparer CompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.ComparePropertyDeclaringType);
+		public static readonly PropertyEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.ComparePropertyDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly PropertyEqualityComparer DontCompareDeclaringTypes = new PropertyEqualityComparer(0);
+		public static readonly PropertyEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly PropertyEqualityComparer CaseInsensitiveCompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.ComparePropertyDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly PropertyEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.ComparePropertyDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly PropertyEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly PropertyEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly PropertyEqualityComparer CompareReferenceInSameModule = new PropertyEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly PropertyEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -253,27 +253,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly EventEqualityComparer CompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CompareEventDeclaringType);
+		public static readonly EventEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareEventDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly EventEqualityComparer DontCompareDeclaringTypes = new EventEqualityComparer(0);
+		public static readonly EventEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly EventEqualityComparer CaseInsensitiveCompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CompareEventDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly EventEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareEventDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly EventEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly EventEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly EventEqualityComparer CompareReferenceInSameModule = new EventEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly EventEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -297,12 +297,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly SignatureEqualityComparer Instance = new SignatureEqualityComparer(0);
+		public static readonly SignatureEqualityComparer Instance = new(0);
 
 		/// <summary>
 		/// Case insensitive names
 		/// </summary>
-		public static readonly SignatureEqualityComparer CaseInsensitive = new SignatureEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly SignatureEqualityComparer CaseInsensitive = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Constructor

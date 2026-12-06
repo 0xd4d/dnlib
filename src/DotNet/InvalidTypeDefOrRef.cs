@@ -17,7 +17,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The only instance
 		/// </summary>
-		public static readonly InvalidTypeDefOrRef Instance = new InvalidTypeDefOrRef();
+		public static readonly InvalidTypeDefOrRef Instance = new();
 
 		// A table that doesn't exist: code that checks the table of a token finds no table it knows (like
 		// it finds no object if it gets null), and the token can't be encoded as a coded token
@@ -44,7 +44,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// A token without a row (<see cref="MDToken.IsNull"/> is <c>true</c>) in a table that doesn't exist
 		/// </summary>
-		public MDToken MDToken => new MDToken(InvalidTable, 0);
+		public MDToken MDToken => new(InvalidTable, 0);
 
 		/// <summary>
 		/// Always 0, it can't be changed
@@ -66,7 +66,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Always a new empty list: what's added to it is ignored
 		/// </summary>
-		public CustomAttributeCollection CustomAttributes => new CustomAttributeCollection();
+		public CustomAttributeCollection CustomAttributes => new();
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => false;
@@ -82,7 +82,7 @@ namespace dnlib.DotNet {
 			get => invalidName;
 			set { }
 		}
-		static readonly UTF8String invalidName = new UTF8String(FullNameFactory.NULLVALUE);
+		static readonly UTF8String invalidName = new(FullNameFactory.NULLVALUE);
 
 		/// <inheritdoc/>
 		public string TypeName => FullNameFactory.Name(this, false, null);

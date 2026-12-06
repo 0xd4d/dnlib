@@ -17,11 +17,11 @@ namespace dnlib.DotNet {
 		// coreclr/src/dlls/mscorpe/stubs.h, eg. ExportStubAMD64Template, ExportStubX86Template,
 		// ExportStubARMTemplate, ExportStubIA64Template, or use ilasm to generate a file with
 		// exports and check the stub. ilasm has no ARM64 stub, see Arm64CpuArch.
-		static readonly X86CpuArch x86CpuArch = new X86CpuArch();
-		static readonly X64CpuArch x64CpuArch = new X64CpuArch();
-		static readonly ItaniumCpuArch itaniumCpuArch = new ItaniumCpuArch();
-		static readonly ArmCpuArch armCpuArch = new ArmCpuArch();
-		static readonly Arm64CpuArch arm64CpuArch = new Arm64CpuArch();
+		static readonly X86CpuArch x86CpuArch = new();
+		static readonly X64CpuArch x64CpuArch = new();
+		static readonly ItaniumCpuArch itaniumCpuArch = new();
+		static readonly ArmCpuArch armCpuArch = new();
+		static readonly Arm64CpuArch arm64CpuArch = new();
 
 		/// <summary>
 		/// Gets the required alignment for the stubs, must be a power of 2

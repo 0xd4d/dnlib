@@ -498,48 +498,48 @@ namespace dnlib.DotNet.Writer {
 		internal readonly GuidHeap guidHeap;
 		internal readonly BlobHeap blobHeap;
 		internal TypeDef[] allTypeDefs = null!;
-		internal readonly Rows<ModuleDef> moduleDefInfos = new Rows<ModuleDef>();
-		internal readonly SortedRows<InterfaceImpl, RawInterfaceImplRow> interfaceImplInfos = new SortedRows<InterfaceImpl, RawInterfaceImplRow>();
-		internal readonly SortedRows<IHasConstant, RawConstantRow> hasConstantInfos = new SortedRows<IHasConstant, RawConstantRow>();
-		internal readonly SortedRows<CustomAttribute, RawCustomAttributeRow> customAttributeInfos = new SortedRows<CustomAttribute, RawCustomAttributeRow>();
-		internal readonly SortedRows<IHasFieldMarshal, RawFieldMarshalRow> fieldMarshalInfos = new SortedRows<IHasFieldMarshal, RawFieldMarshalRow>();
-		internal readonly SortedRows<DeclSecurity, RawDeclSecurityRow> declSecurityInfos = new SortedRows<DeclSecurity, RawDeclSecurityRow>();
-		internal readonly SortedRows<TypeDef, RawClassLayoutRow> classLayoutInfos = new SortedRows<TypeDef, RawClassLayoutRow>();
-		internal readonly SortedRows<FieldDef, RawFieldLayoutRow> fieldLayoutInfos = new SortedRows<FieldDef, RawFieldLayoutRow>();
-		internal readonly Rows<TypeDef> eventMapInfos = new Rows<TypeDef>();
-		internal readonly Rows<TypeDef> propertyMapInfos = new Rows<TypeDef>();
-		internal readonly SortedRows<MethodDef, RawMethodSemanticsRow> methodSemanticsInfos = new SortedRows<MethodDef, RawMethodSemanticsRow>();
-		internal readonly SortedRows<MethodDef, RawMethodImplRow> methodImplInfos = new SortedRows<MethodDef, RawMethodImplRow>();
-		internal readonly Rows<ModuleRef> moduleRefInfos = new Rows<ModuleRef>();
+		internal readonly Rows<ModuleDef> moduleDefInfos = new();
+		internal readonly SortedRows<InterfaceImpl, RawInterfaceImplRow> interfaceImplInfos = new();
+		internal readonly SortedRows<IHasConstant, RawConstantRow> hasConstantInfos = new();
+		internal readonly SortedRows<CustomAttribute, RawCustomAttributeRow> customAttributeInfos = new();
+		internal readonly SortedRows<IHasFieldMarshal, RawFieldMarshalRow> fieldMarshalInfos = new();
+		internal readonly SortedRows<DeclSecurity, RawDeclSecurityRow> declSecurityInfos = new();
+		internal readonly SortedRows<TypeDef, RawClassLayoutRow> classLayoutInfos = new();
+		internal readonly SortedRows<FieldDef, RawFieldLayoutRow> fieldLayoutInfos = new();
+		internal readonly Rows<TypeDef> eventMapInfos = new();
+		internal readonly Rows<TypeDef> propertyMapInfos = new();
+		internal readonly SortedRows<MethodDef, RawMethodSemanticsRow> methodSemanticsInfos = new();
+		internal readonly SortedRows<MethodDef, RawMethodImplRow> methodImplInfos = new();
+		internal readonly Rows<ModuleRef> moduleRefInfos = new();
 		// The names of the written ModuleRefs, see AddModuleRefFiles()
-		readonly HashSet<string> moduleRefNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new SortedRows<IMemberForwarded, RawImplMapRow>();
-		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new SortedRows<FieldDef, RawFieldRVARow>();
-		internal readonly Rows<AssemblyDef> assemblyInfos = new Rows<AssemblyDef>();
-		internal readonly Rows<AssemblyRef> assemblyRefInfos = new Rows<AssemblyRef>();
-		internal readonly Rows<FileDef> fileDefInfos = new Rows<FileDef>();
-		internal readonly Rows<ExportedType> exportedTypeInfos = new Rows<ExportedType>();
-		internal readonly Rows<Resource> manifestResourceInfos = new Rows<Resource>();
-		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new SortedRows<TypeDef, RawNestedClassRow>();
-		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new SortedRows<GenericParam, RawGenericParamRow>();
-		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new SortedRows<GenericParamConstraint, RawGenericParamConstraintRow>();
-		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = new Dictionary<MethodDef, MethodBody>();
-		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = new Dictionary<MethodDef, NativeMethodBody>();
-		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = new Dictionary<EmbeddedResource, DataReaderChunk>();
+		readonly HashSet<string> moduleRefNames = new(StringComparer.OrdinalIgnoreCase);
+		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new();
+		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new();
+		internal readonly Rows<AssemblyDef> assemblyInfos = new();
+		internal readonly Rows<AssemblyRef> assemblyRefInfos = new();
+		internal readonly Rows<FileDef> fileDefInfos = new();
+		internal readonly Rows<ExportedType> exportedTypeInfos = new();
+		internal readonly Rows<Resource> manifestResourceInfos = new();
+		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new();
+		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new();
+		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new();
+		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = new();
+		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = new();
+		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = new();
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
 		// the new owner rids they've been added to. See IsSharedRowInstance().
-		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = new Dictionary<object, HashSet<uint>>();
-		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = new Dictionary<FieldDef, ByteArrayChunk>();
-		readonly Rows<PdbDocument> pdbDocumentInfos = new Rows<PdbDocument>();
-		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new SortedRows<PdbScope, RawLocalScopeRow>();
-		readonly Rows<PdbLocal> localVariableInfos = new Rows<PdbLocal>();
-		readonly Rows<PdbConstant> localConstantInfos = new Rows<PdbConstant>();
-		readonly Rows<PdbImportScope> importScopeInfos = new Rows<PdbImportScope>();
-		readonly SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow> stateMachineMethodInfos = new SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow>();
-		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow>();
-		readonly List<DataWriterContext> binaryWriterContexts = new List<DataWriterContext>();
-		readonly List<SerializerMethodContext> serializerMethodContexts = new List<SerializerMethodContext>();
-		readonly List<MethodDef> exportedMethods = new List<MethodDef>();
+		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = new();
+		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = new();
+		readonly Rows<PdbDocument> pdbDocumentInfos = new();
+		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
+		readonly Rows<PdbLocal> localVariableInfos = new();
+		readonly Rows<PdbConstant> localConstantInfos = new();
+		readonly Rows<PdbImportScope> importScopeInfos = new();
+		readonly SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow> stateMachineMethodInfos = new();
+		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new();
+		readonly List<DataWriterContext> binaryWriterContexts = new();
+		readonly List<SerializerMethodContext> serializerMethodContexts = new();
+		readonly List<MethodDef> exportedMethods = new();
 
 		/// <summary>
 		/// Raised at various times when writing the metadata
@@ -630,8 +630,8 @@ namespace dnlib.DotNet.Writer {
 		internal byte[]? AssemblyPublicKey { get; set; }
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
-			public List<Info> infos = new List<Info>();
-			Dictionary<T, uint> toRid = new Dictionary<T, uint>();
+			public List<Info> infos = new();
+			Dictionary<T, uint> toRid = new();
 			bool isSorted;
 
 			public struct Info {
@@ -681,7 +681,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		internal sealed class Rows<T> where T : class {
-			Dictionary<T, uint> dict = new Dictionary<T, uint>();
+			Dictionary<T, uint> dict = new();
 
 			public int Count => dict.Count;
 

@@ -400,7 +400,7 @@ namespace dnlib.DotNet {
 		/// Gets the list enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 		IEnumerator<Parameter> IEnumerable<Parameter>.GetEnumerator() => GetEnumerator();
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 	}

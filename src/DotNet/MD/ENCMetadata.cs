@@ -17,8 +17,8 @@ namespace dnlib.DotNet.MD {
 		bool hasDeletedFields;
 		bool hasDeletedNonFields;
 		readonly CLRRuntimeReaderKind runtime;
-		readonly Dictionary<Table, SortedTable> sortedTables = new Dictionary<Table, SortedTable>();
-		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = new Dictionary<Table, Dictionary<uint, uint>>();
+		readonly Dictionary<Table, SortedTable> sortedTables = new();
+		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = new();
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>

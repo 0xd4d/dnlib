@@ -482,7 +482,7 @@ namespace dnlib.DotNet {
 		/// Clones this instance and any <see cref="CAArgument"/>s referenced from this instance.
 		/// </summary>
 		/// <returns></returns>
-		public CANamedArgument Clone() => new CANamedArgument(isField, type, name, argument.Clone());
+		public CANamedArgument Clone() => new(isField, type, name, argument.Clone());
 
 		/// <inheritdoc/>
 		public override string ToString() =>

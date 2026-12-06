@@ -795,7 +795,7 @@ namespace dnlib.DotNet.Emit {
 		/// are shared by this instance and the created instance.
 		/// </summary>
 		public Instruction Clone() =>
-			new Instruction {
+			new() {
 				Offset = Offset,
 				OpCode = OpCode,
 				Operand = Operand,

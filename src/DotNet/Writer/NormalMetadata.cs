@@ -9,17 +9,17 @@ namespace dnlib.DotNet.Writer {
 	/// Does not preserve metadata tokens
 	/// </summary>
 	sealed class NormalMetadata : Metadata {
-		readonly Rows<TypeRef> typeRefInfos = new Rows<TypeRef>();
-		readonly Rows<TypeDef> typeDefInfos = new Rows<TypeDef>();
-		readonly Rows<FieldDef> fieldDefInfos = new Rows<FieldDef>();
-		readonly Rows<MethodDef> methodDefInfos = new Rows<MethodDef>();
-		readonly Rows<ParamDef> paramDefInfos = new Rows<ParamDef>();
-		readonly Rows<MemberRef> memberRefInfos = new Rows<MemberRef>();
-		readonly Rows<StandAloneSig> standAloneSigInfos = new Rows<StandAloneSig>();
-		readonly Rows<EventDef> eventDefInfos = new Rows<EventDef>();
-		readonly Rows<PropertyDef> propertyDefInfos = new Rows<PropertyDef>();
-		readonly Rows<TypeSpec> typeSpecInfos = new Rows<TypeSpec>();
-		readonly Rows<MethodSpec> methodSpecInfos = new Rows<MethodSpec>();
+		readonly Rows<TypeRef> typeRefInfos = new();
+		readonly Rows<TypeDef> typeDefInfos = new();
+		readonly Rows<FieldDef> fieldDefInfos = new();
+		readonly Rows<MethodDef> methodDefInfos = new();
+		readonly Rows<ParamDef> paramDefInfos = new();
+		readonly Rows<MemberRef> memberRefInfos = new();
+		readonly Rows<StandAloneSig> standAloneSigInfos = new();
+		readonly Rows<EventDef> eventDefInfos = new();
+		readonly Rows<PropertyDef> propertyDefInfos = new();
+		readonly Rows<TypeSpec> typeSpecInfos = new();
+		readonly Rows<MethodSpec> methodSpecInfos = new();
 
 		protected override int NumberOfMethods => methodDefInfos.Count;
 

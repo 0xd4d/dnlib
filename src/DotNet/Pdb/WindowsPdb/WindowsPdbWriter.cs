@@ -13,8 +13,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly PdbState pdbState;
 		readonly ModuleDef module;
 		readonly Metadata metadata;
-		readonly Dictionary<PdbDocument, ISymbolDocumentWriter> pdbDocs = new Dictionary<PdbDocument, ISymbolDocumentWriter>();
-		readonly SequencePointHelper seqPointsHelper = new SequencePointHelper();
+		readonly Dictionary<PdbDocument, ISymbolDocumentWriter> pdbDocs = new();
+		readonly SequencePointHelper seqPointsHelper = new();
 		readonly Dictionary<Instruction, uint> instrToOffset;
 		readonly HashSet<PdbScope> visitedScopes;
 		InstructionOffsetCache? externalInstructionOffsets;
@@ -122,8 +122,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		sealed class SequencePointHelper {
 			// Documents in the order they're first used. Equal PdbDocument instances (Equals()) share an index
 			// and are written with the first instance.
-			readonly List<PdbDocument> docs = new List<PdbDocument>();
-			readonly Dictionary<PdbDocument, int> docToIndex = new Dictionary<PdbDocument, int>();
+			readonly List<PdbDocument> docs = new();
+			readonly Dictionary<PdbDocument, int> docToIndex = new();
 			int[] docStarts = Array2.Empty<int>();
 			// Document index of each sequence point
 			int[] seqPointDocs = Array2.Empty<int>();

@@ -62,7 +62,7 @@ namespace dnlib.IO {
 		// All factories that have mapped a file. A mapped file can't be truncated: reading the mapped memory after that
 		// crashes the process (Unix: SIGBUS), and any loaded module can read it, eg. the module of a type or a resource
 		// that was moved to the module that's being written.
-		static readonly List<WeakReference> mappedFactories = new List<WeakReference>();
+		static readonly List<WeakReference> mappedFactories = new();
 		static int pruneMappedFactoriesCount = 16;
 
 		static MemoryMappedDataReaderFactory Register(MemoryMappedDataReaderFactory factory) {

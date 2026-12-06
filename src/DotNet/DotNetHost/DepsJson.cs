@@ -28,7 +28,7 @@ namespace dnlib.DotNet.DotNetHost {
 			LocalPath = localPath.Length == 0 ? string.Empty : DepsJson.NormalizeSeparators(localPath);
 		}
 
-		public DepsAsset WithName(string name) => new DepsAsset(name, RelativePath, AssemblyVersion, FileVersion, LocalPath);
+		public DepsAsset WithName(string name) => new(name, RelativePath, AssemblyVersion, FileVersion, LocalPath);
 	}
 
 	/// <summary>
@@ -88,9 +88,9 @@ namespace dnlib.DotNet.DotNetHost {
 		public readonly string Path;
 		public bool Exists;
 		public bool IsValid;
-		readonly List<DepsEntry>[] entries = new List<DepsEntry>[] { new List<DepsEntry>(), new List<DepsEntry>(), new List<DepsEntry>() };
+		readonly List<DepsEntry>[] entries = new List<DepsEntry>[] { new(), new(), new() };
 		// Libraries ("name/version") with assets
-		readonly HashSet<string> packages = new HashSet<string>(StringComparer.Ordinal);
+		readonly HashSet<string> packages = new(StringComparer.Ordinal);
 
 		DepsJson(string path) => Path = path;
 

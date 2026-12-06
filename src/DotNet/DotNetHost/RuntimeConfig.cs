@@ -136,10 +136,10 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool Exists;
 		public bool IsValid;
 		public bool IsFrameworkDependent;
-		public readonly List<FxReference> Frameworks = new List<FxReference>();
-		public readonly List<FxReference> IncludedFrameworks = new List<FxReference>();
-		public readonly List<string> ProbePaths = new List<string>();
-		public readonly Dictionary<string, string> Properties = new Dictionary<string, string>(StringComparer.Ordinal);
+		public readonly List<FxReference> Frameworks = new();
+		public readonly List<FxReference> IncludedFrameworks = new();
+		public readonly List<string> ProbePaths = new();
+		public readonly Dictionary<string, string> Properties = new(StringComparer.Ordinal);
 		public string? Tfm;
 
 		// The .NET 10 host's order (.NET 12 removed rollForwardOnNoCandidateFx and applyPatches), the last one wins:

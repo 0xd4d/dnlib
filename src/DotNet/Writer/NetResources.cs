@@ -10,7 +10,7 @@ namespace dnlib.DotNet.Writer {
 	/// .NET resources
 	/// </summary>
 	public sealed class NetResources : IReuseChunk {
-		readonly List<DataReaderChunk> resources = new List<DataReaderChunk>();
+		readonly List<DataReaderChunk> resources = new();
 		readonly uint alignment;
 		uint length;
 		bool setOffsetCalled;

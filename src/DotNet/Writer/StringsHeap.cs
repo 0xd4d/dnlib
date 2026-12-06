@@ -11,17 +11,17 @@ namespace dnlib.DotNet.Writer {
 	/// #Strings heap
 	/// </summary>
 	public sealed class StringsHeap : HeapBase, IOffsetHeap<UTF8String> {
-		readonly Dictionary<UTF8String, uint> cachedDict = new Dictionary<UTF8String, uint>(UTF8StringEqualityComparer.Instance);
-		readonly List<UTF8String> cached = new List<UTF8String>();
+		readonly Dictionary<UTF8String, uint> cachedDict = new(UTF8StringEqualityComparer.Instance);
+		readonly List<UTF8String> cached = new();
 		uint nextOffset = 1;
 		// The offset of the empty string: 0, or the offset of a zero byte if the first byte of the original heap
 		// isn't zero (the string at offset 0 isn't empty then)
 		uint emptyStringOffset;
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
-		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new Dictionary<UTF8String, StringsOffsetInfo>(UTF8StringEqualityComparer.Instance);
-		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = new Dictionary<uint, StringsOffsetInfo>();
-		readonly List<StringsOffsetInfo> stringsOffsetInfos = new List<StringsOffsetInfo>();
+		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new(UTF8StringEqualityComparer.Instance);
+		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = new();
+		readonly List<StringsOffsetInfo> stringsOffsetInfos = new();
 		const uint STRINGS_ID_FLAG = 0x80000000;
 		uint stringsId = STRINGS_ID_FLAG | 0;
 

@@ -27,7 +27,7 @@ namespace dnlib.Threading {
 		/// Creates a new instance of this class
 		/// </summary>
 		/// <returns></returns>
-		public static Lock Create() => new Lock();
+		public static Lock Create() => new();
 
 		/// <summary>
 		/// Constructor

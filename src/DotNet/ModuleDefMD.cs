@@ -414,7 +414,7 @@ namespace dnlib.DotNet {
 		/// <param name="metadata">The metadata</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance that now owns <paramref name="metadata"/></returns>
-		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new ModuleDefMD(metadata, options);
+		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new(metadata, options);
 
 		/// <summary>
 		/// <c>true</c> if the module was read with <see cref="CLRRuntimeReaderKind.Mono"/>: where Mono and the CLR
@@ -622,7 +622,7 @@ namespace dnlib.DotNet {
 			};
 		}
 
-		static readonly Dictionary<string, int> preferredCorLibs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) {
+		static readonly Dictionary<string, int> preferredCorLibs = new(StringComparer.OrdinalIgnoreCase) {
 			// .NET Framework
 			{ "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", 100 },
 			{ "mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", 90 },
@@ -1990,49 +1990,49 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="FieldDefMD"/> instance</returns>
-		internal FieldDefMD ReadField(uint rid) => new FieldDefMD(this, rid);
+		internal FieldDefMD ReadField(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="MethodDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="MethodDefMD"/> instance</returns>
-		internal MethodDefMD ReadMethod(uint rid) => new MethodDefMD(this, rid);
+		internal MethodDefMD ReadMethod(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="EventDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="EventDefMD"/> instance</returns>
-		internal EventDefMD ReadEvent(uint rid) => new EventDefMD(this, rid);
+		internal EventDefMD ReadEvent(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="PropertyDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="PropertyDefMD"/> instance</returns>
-		internal PropertyDefMD ReadProperty(uint rid) => new PropertyDefMD(this, rid);
+		internal PropertyDefMD ReadProperty(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="ParamDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="ParamDefMD"/> instance</returns>
-		internal ParamDefMD ReadParam(uint rid) => new ParamDefMD(this, rid);
+		internal ParamDefMD ReadParam(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="GenericParamMD"/> instance</returns>
-		internal GenericParamMD ReadGenericParam(uint rid) => new GenericParamMD(this, rid);
+		internal GenericParamMD ReadGenericParam(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new GenericParamConstraintMD(this, rid, new GenericParamContext());
+		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new(this, rid, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
@@ -2040,7 +2040,7 @@ namespace dnlib.DotNet {
 		/// <param name="rid">Row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid, GenericParamContext gpContext) => new GenericParamConstraintMD(this, rid, gpContext);
+		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid, GenericParamContext gpContext) => new(this, rid, gpContext);
 
 		/// <summary>
 		/// Reads a method body

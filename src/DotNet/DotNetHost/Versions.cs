@@ -15,7 +15,7 @@ namespace dnlib.DotNet.DotNetHost {
 		// Empty or "+" + the build metadata, it's ignored when versions are compared
 		public readonly string Build;
 
-		public static readonly FxVersion Empty = new FxVersion(-1, -1, -1, string.Empty, string.Empty);
+		public static readonly FxVersion Empty = new(-1, -1, -1, string.Empty, string.Empty);
 
 		public FxVersion(int major, int minor, int patch) : this(major, minor, patch, string.Empty, string.Empty) { }
 
@@ -212,7 +212,7 @@ namespace dnlib.DotNet.DotNetHost {
 	readonly struct DepsVersion : IComparable<DepsVersion> {
 		public readonly int Major, Minor, Build, Revision;
 
-		public static readonly DepsVersion Empty = new DepsVersion(-1, -1, -1, -1);
+		public static readonly DepsVersion Empty = new(-1, -1, -1, -1);
 
 		public DepsVersion(int major, int minor, int build, int revision) {
 			Major = major;

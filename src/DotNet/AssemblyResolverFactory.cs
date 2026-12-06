@@ -135,7 +135,7 @@ namespace dnlib.DotNet {
 
 		// A module that's only loaded to read its target framework, machine and references doesn't need its PDB (a
 		// hostile file's embedded PDB can be hundreds of MiB). A new instance each time, the options are mutable.
-		internal static ModuleCreationOptions NoPdbOptions => new ModuleCreationOptions { TryToLoadPdbFromDisk = false };
+		internal static ModuleCreationOptions NoPdbOptions => new() { TryToLoadPdbFromDisk = false };
 
 		// The deps.json bytes that one app search reads (the files of up to MaxApps apps): a hostile directory's apps can
 		// have 16 MiB deps.json files (eg. links to one file)

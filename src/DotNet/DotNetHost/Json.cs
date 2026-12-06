@@ -23,11 +23,11 @@ namespace dnlib.DotNet.DotNetHost {
 	/// <see cref="this[string]"/> returns the first member with the name.
 	/// </summary>
 	sealed class JsonValue {
-		public static readonly JsonValue Null = new JsonValue(JsonKind.Null, null, null, null);
-		public static readonly JsonValue False = new JsonValue(JsonKind.False, null, null, null);
-		public static readonly JsonValue True = new JsonValue(JsonKind.True, null, null, null);
-		public static readonly JsonValue EmptyObject = new JsonValue(JsonKind.Object, null, null, Array2.Empty<KeyValuePair<string, JsonValue>>());
-		public static readonly JsonValue EmptyArray = new JsonValue(JsonKind.Array, null, Array2.Empty<JsonValue>(), null);
+		public static readonly JsonValue Null = new(JsonKind.Null, null, null, null);
+		public static readonly JsonValue False = new(JsonKind.False, null, null, null);
+		public static readonly JsonValue True = new(JsonKind.True, null, null, null);
+		public static readonly JsonValue EmptyObject = new(JsonKind.Object, null, null, Array2.Empty<KeyValuePair<string, JsonValue>>());
+		public static readonly JsonValue EmptyArray = new(JsonKind.Array, null, Array2.Empty<JsonValue>(), null);
 
 		public readonly JsonKind Kind;
 		// The string or the number's text
@@ -43,10 +43,10 @@ namespace dnlib.DotNet.DotNetHost {
 			this.members = members;
 		}
 
-		public static JsonValue CreateString(string value) => new JsonValue(JsonKind.String, value, null, null);
-		public static JsonValue CreateNumber(string text) => new JsonValue(JsonKind.Number, text, null, null);
-		public static JsonValue CreateArray(List<JsonValue> elements) => new JsonValue(JsonKind.Array, null, elements.ToArray(), null);
-		public static JsonValue CreateObject(List<KeyValuePair<string, JsonValue>> members) => new JsonValue(JsonKind.Object, null, null, members.ToArray());
+		public static JsonValue CreateString(string value) => new(JsonKind.String, value, null, null);
+		public static JsonValue CreateNumber(string text) => new(JsonKind.Number, text, null, null);
+		public static JsonValue CreateArray(List<JsonValue> elements) => new(JsonKind.Array, null, elements.ToArray(), null);
+		public static JsonValue CreateObject(List<KeyValuePair<string, JsonValue>> members) => new(JsonKind.Object, null, null, members.ToArray());
 
 		public bool IsObject => Kind == JsonKind.Object;
 		public bool IsArray => Kind == JsonKind.Array;

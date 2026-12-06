@@ -293,12 +293,12 @@ namespace dnlib.DotNet {
 			}
 			return assembly;
 		}
-		static readonly Version portabilityLowest = new Version(2, 0, 0, 0);
-		static readonly Version portabilityHighest = new Version(5, 9, 0, 0);
-		static readonly Version version4 = new Version(4, 0, 0, 0);
-		static readonly Version version10 = new Version(10, 0, 0, 0);
-		static readonly PublicKeyToken ecmaToken = new PublicKeyToken(EcmaToken);
-		static readonly PublicKeyToken microsoftToken = new PublicKeyToken(MicrosoftToken);
+		static readonly Version portabilityLowest = new(2, 0, 0, 0);
+		static readonly Version portabilityHighest = new(5, 9, 0, 0);
+		static readonly Version version4 = new(4, 0, 0, 0);
+		static readonly Version version10 = new(10, 0, 0, 0);
+		static readonly PublicKeyToken ecmaToken = new(EcmaToken);
+		static readonly PublicKeyToken microsoftToken = new(MicrosoftToken);
 
 		static AssemblyNameInfo Create(IAssembly assembly, string? newName, PublicKeyToken newPublicKeyToken, Version newVersion) {
 			var result = new AssemblyNameInfo(assembly) { PublicKeyOrToken = newPublicKeyToken, Version = newVersion };

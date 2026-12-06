@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeDef, rid);
+		public MDToken MDToken => new(Table.TypeDef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -641,10 +641,10 @@ namespace dnlib.DotNet {
 				return !(Name == enumString && Namespace == systemString);
 			}
 		}
-		static readonly UTF8String systemString = new UTF8String("System");
-		static readonly UTF8String enumString = new UTF8String("Enum");
-		static readonly UTF8String valueTypeString = new UTF8String("ValueType");
-		static readonly UTF8String multicastDelegateString = new UTF8String("MulticastDelegate");
+		static readonly UTF8String systemString = new("System");
+		static readonly UTF8String enumString = new("Enum");
+		static readonly UTF8String valueTypeString = new("ValueType");
+		static readonly UTF8String multicastDelegateString = new("MulticastDelegate");
 
 		/// <summary>
 		/// <c>true</c> if it's an enum

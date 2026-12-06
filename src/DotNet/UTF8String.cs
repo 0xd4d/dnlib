@@ -15,7 +15,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The default instance
 		/// </summary>
-		public static readonly UTF8StringEqualityComparer Instance = new UTF8StringEqualityComparer();
+		public static readonly UTF8StringEqualityComparer Instance = new();
 
 		/// <inheritdoc/>
 		public bool Equals(UTF8String? x, UTF8String? y) => UTF8String.Equals(x, y);
@@ -35,7 +35,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// An empty <see cref="UTF8String"/>
 		/// </summary>
-		public static readonly UTF8String Empty = new UTF8String(string.Empty);
+		public static readonly UTF8String Empty = new(string.Empty);
 
 		readonly byte[] data;
 		string? asString;
@@ -478,14 +478,14 @@ namespace dnlib.DotNet {
 		/// <param name="value">Value to insert</param>
 		/// <returns>A new instance with the <paramref name="value"/> inserted at position
 		/// <paramref name="startIndex"/></returns>
-		public UTF8String Insert(int startIndex, string value) => new UTF8String(String.Insert(startIndex, value));
+		public UTF8String Insert(int startIndex, string value) => new(String.Insert(startIndex, value));
 
 		/// <summary>
 		/// Removes all characters starting from position <paramref name="startIndex"/>
 		/// </summary>
 		/// <param name="startIndex">Start index</param>
 		/// <returns>A new instance</returns>
-		public UTF8String Remove(int startIndex) => new UTF8String(String.Remove(startIndex));
+		public UTF8String Remove(int startIndex) => new(String.Remove(startIndex));
 
 		/// <summary>
 		/// Removes <paramref name="count"/> characters starting from position
@@ -494,7 +494,7 @@ namespace dnlib.DotNet {
 		/// <param name="startIndex">Start index</param>
 		/// <param name="count">Number of characters to remove</param>
 		/// <returns>A new instance</returns>
-		public UTF8String Remove(int startIndex, int count) => new UTF8String(String.Remove(startIndex, count));
+		public UTF8String Remove(int startIndex, int count) => new(String.Remove(startIndex, count));
 
 		/// <summary>
 		/// Replaces all characters <paramref name="oldChar"/> with <paramref name="newChar"/>
@@ -502,7 +502,7 @@ namespace dnlib.DotNet {
 		/// <param name="oldChar">Character to find</param>
 		/// <param name="newChar">Character to replace all <paramref name="oldChar"/></param>
 		/// <returns>A new instance</returns>
-		public UTF8String Replace(char oldChar, char newChar) => new UTF8String(String.Replace(oldChar, newChar));
+		public UTF8String Replace(char oldChar, char newChar) => new(String.Replace(oldChar, newChar));
 
 		/// <summary>
 		/// Replaces all sub strings <paramref name="oldValue"/> with <paramref name="newValue"/>
@@ -510,14 +510,14 @@ namespace dnlib.DotNet {
 		/// <param name="oldValue">Sub string to find</param>
 		/// <param name="newValue">Sub string to replace all <paramref name="oldValue"/></param>
 		/// <returns>A new instance</returns>
-		public UTF8String Replace(string oldValue, string newValue) => new UTF8String(String.Replace(oldValue, newValue));
+		public UTF8String Replace(string oldValue, string newValue) => new(String.Replace(oldValue, newValue));
 
 		/// <summary>
 		/// Returns a sub string of this string starting at offset <paramref name="startIndex"/>
 		/// </summary>
 		/// <param name="startIndex">Start index</param>
 		/// <returns>A new instance</returns>
-		public UTF8String Substring(int startIndex) => new UTF8String(String.Substring(startIndex));
+		public UTF8String Substring(int startIndex) => new(String.Substring(startIndex));
 
 		/// <summary>
 		/// Returns a sub string of this string starting at offset <paramref name="startIndex"/>.
@@ -526,51 +526,51 @@ namespace dnlib.DotNet {
 		/// <param name="startIndex">Start index</param>
 		/// <param name="length">Length of sub string</param>
 		/// <returns>A new instance</returns>
-		public UTF8String Substring(int startIndex, int length) => new UTF8String(String.Substring(startIndex, length));
+		public UTF8String Substring(int startIndex, int length) => new(String.Substring(startIndex, length));
 
 		/// <summary>
 		/// Returns the lower case version of this string
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToLower() => new UTF8String(String.ToLower());
+		public UTF8String ToLower() => new(String.ToLower());
 
 		/// <summary>
 		/// Returns the lower case version of this string
 		/// </summary>
 		/// <param name="culture">Culture info</param>
 		/// <returns>A new instance</returns>
-		public UTF8String ToLower(CultureInfo culture) => new UTF8String(String.ToLower(culture));
+		public UTF8String ToLower(CultureInfo culture) => new(String.ToLower(culture));
 
 		/// <summary>
 		/// Returns the lower case version of this string using the invariant culture
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToLowerInvariant() => new UTF8String(String.ToLowerInvariant());
+		public UTF8String ToLowerInvariant() => new(String.ToLowerInvariant());
 
 		/// <summary>
 		/// Returns the upper case version of this string
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToUpper() => new UTF8String(String.ToUpper());
+		public UTF8String ToUpper() => new(String.ToUpper());
 
 		/// <summary>
 		/// Returns the upper case version of this string
 		/// </summary>
 		/// <param name="culture">Culture info</param>
 		/// <returns>A new instance</returns>
-		public UTF8String ToUpper(CultureInfo culture) => new UTF8String(String.ToUpper(culture));
+		public UTF8String ToUpper(CultureInfo culture) => new(String.ToUpper(culture));
 
 		/// <summary>
 		/// Returns the upper case version of this string using the invariant culture
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToUpperInvariant() => new UTF8String(String.ToUpperInvariant());
+		public UTF8String ToUpperInvariant() => new(String.ToUpperInvariant());
 
 		/// <summary>
 		/// Removes all leading and trailing whitespace characters
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String Trim() => new UTF8String(String.Trim());
+		public UTF8String Trim() => new(String.Trim());
 
 		/// <inheritdoc/>
 		public override int GetHashCode() => UTF8String.GetHashCode(this);

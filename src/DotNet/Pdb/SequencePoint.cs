@@ -59,6 +59,6 @@ namespace dnlib.DotNet.Pdb {
 		/// Clones this instance
 		/// </summary>
 		/// <returns>A new cloned instance</returns>
-		public SequencePoint Clone() => new SequencePoint(Document, StartLine, StartColumn, EndLine, EndColumn);
+		public SequencePoint Clone() => new(Document, StartLine, StartColumn, EndLine, EndColumn);
 	}
 }

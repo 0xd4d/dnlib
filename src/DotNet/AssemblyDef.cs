@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Assembly, rid);
+		public MDToken MDToken => new(Table.Assembly, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -1054,8 +1054,8 @@ namespace dnlib.DotNet {
 			return b;
 		}
 
-		static readonly UTF8String nameSystemRuntimeVersioning = new UTF8String("System.Runtime.Versioning");
-		static readonly UTF8String nameTargetFrameworkAttribute = new UTF8String("TargetFrameworkAttribute");
+		static readonly UTF8String nameSystemRuntimeVersioning = new("System.Runtime.Versioning");
+		static readonly UTF8String nameTargetFrameworkAttribute = new("TargetFrameworkAttribute");
 
 		static bool TryGetName(ICustomAttributeType? caType, [NotNullWhen(true)] out UTF8String? ns, [NotNullWhen(true)] out UTF8String? name) {
 			ITypeDefOrRef? type;

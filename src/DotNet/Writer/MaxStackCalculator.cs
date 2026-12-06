@@ -36,7 +36,7 @@ namespace dnlib.DotNet.Writer {
 		public static bool GetMaxStack(IList<Instruction> instructions, IList<ExceptionHandler> exceptionHandlers, out uint maxStack) =>
 			new MaxStackCalculator(instructions, exceptionHandlers).Calculate(out maxStack);
 
-		internal static MaxStackCalculator Create() => new MaxStackCalculator(true);
+		internal static MaxStackCalculator Create() => new(true);
 
 		MaxStackCalculator(bool dummy) {
 			instructions = null!;

@@ -29,67 +29,67 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// All found <see cref="CustomAttribute"/>s
 		/// </summary>
-		public readonly Dictionary<CustomAttribute, bool> CustomAttributes = new Dictionary<CustomAttribute, bool>();
+		public readonly Dictionary<CustomAttribute, bool> CustomAttributes = new();
 
 		/// <summary>
 		/// All found <see cref="EventDef"/>s
 		/// </summary>
-		public readonly Dictionary<EventDef, bool> EventDefs = new Dictionary<EventDef, bool>();
+		public readonly Dictionary<EventDef, bool> EventDefs = new();
 
 		/// <summary>
 		/// All found <see cref="FieldDef"/>s
 		/// </summary>
-		public readonly Dictionary<FieldDef, bool> FieldDefs = new Dictionary<FieldDef, bool>();
+		public readonly Dictionary<FieldDef, bool> FieldDefs = new();
 
 		/// <summary>
 		/// All found <see cref="GenericParam"/>s
 		/// </summary>
-		public readonly Dictionary<GenericParam, bool> GenericParams = new Dictionary<GenericParam, bool>();
+		public readonly Dictionary<GenericParam, bool> GenericParams = new();
 
 		/// <summary>
 		/// All found <see cref="MemberRef"/>s
 		/// </summary>
-		public readonly Dictionary<MemberRef, bool> MemberRefs = new Dictionary<MemberRef, bool>();
+		public readonly Dictionary<MemberRef, bool> MemberRefs = new();
 
 		/// <summary>
 		/// All found <see cref="MethodDef"/>s
 		/// </summary>
-		public readonly Dictionary<MethodDef, bool> MethodDefs = new Dictionary<MethodDef, bool>();
+		public readonly Dictionary<MethodDef, bool> MethodDefs = new();
 
 		/// <summary>
 		/// All found <see cref="MethodSpec"/>s
 		/// </summary>
-		public readonly Dictionary<MethodSpec, bool> MethodSpecs = new Dictionary<MethodSpec, bool>();
+		public readonly Dictionary<MethodSpec, bool> MethodSpecs = new();
 
 		/// <summary>
 		/// All found <see cref="PropertyDef"/>s
 		/// </summary>
-		public readonly Dictionary<PropertyDef, bool> PropertyDefs = new Dictionary<PropertyDef, bool>();
+		public readonly Dictionary<PropertyDef, bool> PropertyDefs = new();
 
 		/// <summary>
 		/// All found <see cref="TypeDef"/>s
 		/// </summary>
-		public readonly Dictionary<TypeDef, bool> TypeDefs = new Dictionary<TypeDef, bool>();
+		public readonly Dictionary<TypeDef, bool> TypeDefs = new();
 
 		/// <summary>
 		/// All found <see cref="TypeRef"/>s
 		/// </summary>
-		public readonly Dictionary<TypeRef, bool> TypeRefs = new Dictionary<TypeRef, bool>();
+		public readonly Dictionary<TypeRef, bool> TypeRefs = new();
 
 		/// <summary>
 		/// All found <see cref="TypeSig"/>s
 		/// </summary>
-		public readonly Dictionary<TypeSig, bool> TypeSigs = new Dictionary<TypeSig, bool>();
+		public readonly Dictionary<TypeSig, bool> TypeSigs = new();
 
 		/// <summary>
 		/// All found <see cref="TypeSpec"/>s
 		/// </summary>
-		public readonly Dictionary<TypeSpec, bool> TypeSpecs = new Dictionary<TypeSpec, bool>();
+		public readonly Dictionary<TypeSpec, bool> TypeSpecs = new();
 
 		/// <summary>
 		/// All found <see cref="ExportedType"/>s
 		/// </summary>
-		public readonly Dictionary<ExportedType, bool> ExportedTypes = new Dictionary<ExportedType, bool>();
+		public readonly Dictionary<ExportedType, bool> ExportedTypes = new();
 
 		Stack<object> objectStack = null!;
 		ModuleDef? validModule;
@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		readonly Dictionary<Type, ObjectType> toObjectType = new Dictionary<Type, ObjectType>();
+		readonly Dictionary<Type, ObjectType> toObjectType = new();
 		ObjectType GetObjectType(object? o) {
 			if (o is null)
 				return ObjectType.Unknown;

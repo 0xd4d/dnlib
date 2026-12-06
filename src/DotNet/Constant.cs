@@ -16,7 +16,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Constant, rid);
+		public MDToken MDToken => new(Table.Constant, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
