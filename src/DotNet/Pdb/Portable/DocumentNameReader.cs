@@ -54,7 +54,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return sb.ToString();
 		}
 
-		string ReadDocumentNamePart(uint offset) {
+		readonly string ReadDocumentNamePart(uint offset) {
 			if (docNamePartDict.TryGetValue(offset, out var name))
 				return name;
 			if (!blobStream.TryCreateReader(offset, out var reader))

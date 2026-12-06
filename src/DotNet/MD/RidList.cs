@@ -93,13 +93,13 @@ namespace dnlib.DotNet.MD {
 			/// <summary>
 			/// Gets the current rid
 			/// </summary>
-			public uint Current => current;
-			object IEnumerator.Current => current;
+			public readonly uint Current => current;
+			readonly object IEnumerator.Current => current;
 
 			/// <summary>
 			/// Disposes this instance
 			/// </summary>
-			public void Dispose() { }
+			public readonly void Dispose() { }
 
 			/// <summary>
 			/// Moves to the next rid

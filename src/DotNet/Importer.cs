@@ -104,10 +104,10 @@ namespace dnlib.DotNet {
 		// with its own generic parameters as generic arguments, see ImportAsOperand()
 		bool treatGenericTypeDefsAsGenericInsts;
 
-		bool TryToUseTypeDefs => (options & ImporterOptions.TryToUseTypeDefs) != 0;
-		bool TryToUseMethodDefs => (options & ImporterOptions.TryToUseMethodDefs) != 0;
-		bool TryToUseFieldDefs => (options & ImporterOptions.TryToUseFieldDefs) != 0;
-		bool TryToUseExistingAssemblyRefs => (options & ImporterOptions.TryToUseExistingAssemblyRefs) != 0;
+		readonly bool TryToUseTypeDefs => (options & ImporterOptions.TryToUseTypeDefs) != 0;
+		readonly bool TryToUseMethodDefs => (options & ImporterOptions.TryToUseMethodDefs) != 0;
+		readonly bool TryToUseFieldDefs => (options & ImporterOptions.TryToUseFieldDefs) != 0;
+		readonly bool TryToUseExistingAssemblyRefs => (options & ImporterOptions.TryToUseExistingAssemblyRefs) != 0;
 
 		/// <summary>
 		/// Constructor
@@ -469,7 +469,7 @@ namespace dnlib.DotNet {
 		// Like CreateScopeReference(): an assembly with the name of this module's assembly (compared case
 		// insensitively, like the runtime and SigComparer do) is this module's assembly, whatever its version,
 		// public key token or culture: a module can't reference another version of its own assembly
-		bool IsThisAssembly(IAssembly? asm) {
+		readonly bool IsThisAssembly(IAssembly? asm) {
 			var modAsm = module.Assembly;
 			if (modAsm == asm)
 				return true;
@@ -681,7 +681,7 @@ namespace dnlib.DotNet {
 			return ImportAsTypeSigOrNull(type, p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers(), declaringType, modifiedType);
 		}
 
-		CallingConvention GetCallingConvention(MethodBase mb) {
+		readonly CallingConvention GetCallingConvention(MethodBase mb) {
 			CallingConvention cc = 0;
 
 			var mbcc = mb.CallingConvention;
@@ -726,7 +726,7 @@ namespace dnlib.DotNet {
 			return module.UpdateRowId(new ModuleRefUser(module, module2.ScopeName));
 		}
 
-		bool IsThisAssembly(Module module2) {
+		readonly bool IsThisAssembly(Module module2) {
 			// If we have no assembly, assume this is a netmodule in the same assembly as module
 			var modAsm = module.Assembly;
 			return modAsm is null || UTF8String.ToSystemStringOrEmpty(modAsm.Name).Equals(module2.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase);

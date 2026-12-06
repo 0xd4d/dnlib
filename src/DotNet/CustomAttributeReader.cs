@@ -254,7 +254,7 @@ namespace dnlib.DotNet {
 			this.gpContext = gpContext;
 		}
 
-		byte[] GetRawBlob() => reader.ToArray();
+		readonly byte[] GetRawBlob() => reader.ToArray();
 
 		CustomAttribute Read(ICustomAttributeType? ctor) {
 			var methodSig = ctor?.MethodSig;
@@ -323,7 +323,7 @@ namespace dnlib.DotNet {
 
 		TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
 
-		TypeSig? SubstituteGenericParameter(TypeSig? type) {
+		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
 				return type;
 			return genericArguments.Resolve(type);

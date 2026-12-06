@@ -12,7 +12,7 @@ namespace dnlib.DotNet.Writer {
 		/// Gets the current position
 		/// </summary>
 		public int Position {
-			get => position;
+			readonly get => position;
 			set => position = value;
 		}
 

@@ -590,7 +590,7 @@ namespace dnlib.DotNet {
 			NeedStrictTypeEquivalence       = 0x20,
 		}
 
-		bool GetFlag(StateFlags flag) => (stateFlags & flag) != 0;
+		readonly bool GetFlag(StateFlags flag) => (stateFlags & flag) != 0;
 		void SetFlag(StateFlags flag, bool value) {
 			if (value)
 				stateFlags |= flag;
@@ -623,39 +623,40 @@ namespace dnlib.DotNet {
 			set => SetFlag(StateFlags.NeedStrictTypeEquivalence, value);
 		}
 
-		bool DontCompareTypeScope => (options & SigComparerOptions.DontCompareTypeScope) != 0;
-		bool CompareMethodFieldDeclaringType => (options & SigComparerOptions.CompareMethodFieldDeclaringType) != 0;
+		readonly bool DontCompareTypeScope => (options & SigComparerOptions.DontCompareTypeScope) != 0;
+		readonly bool CompareMethodFieldDeclaringType => (options & SigComparerOptions.CompareMethodFieldDeclaringType) != 0;
 		// A method/field's declaring type isn't hashed if TypeRefCanReferenceGlobalType is set: a global method/field is
 		// then equal to a MemberRef whose parent is a TypeRef (hashed by name), a ModuleRef (no name) or the global TypeDef,
 		// and to a reflection method/field (null declaring type), and the global type can have any name.
 		bool HashMethodFieldDeclaringType => CompareMethodFieldDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool ComparePropertyDeclaringType => (options & SigComparerOptions.ComparePropertyDeclaringType) != 0;
-		bool CompareEventDeclaringType => (options & SigComparerOptions.CompareEventDeclaringType) != 0;
+		readonly bool ComparePropertyDeclaringType => (options & SigComparerOptions.ComparePropertyDeclaringType) != 0;
+		readonly bool CompareEventDeclaringType => (options & SigComparerOptions.CompareEventDeclaringType) != 0;
 		// Same as HashMethodFieldDeclaringType: the global type is then equal to any type with its name (hashed by name)
 		// and a global property/event has a null reflection declaring type.
 		bool HashPropertyDeclaringType => ComparePropertyDeclaringType && !TypeRefCanReferenceGlobalType;
 		bool HashEventDeclaringType => CompareEventDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool CompareSentinelParams => (options & SigComparerOptions.CompareSentinelParams) != 0;
-		bool CompareAssemblyPublicKeyToken => (options & SigComparerOptions.CompareAssemblyPublicKeyToken) != 0;
-		bool CompareAssemblyVersion => (options & SigComparerOptions.CompareAssemblyVersion) != 0;
-		bool CompareAssemblyLocale => (options & SigComparerOptions.CompareAssemblyLocale) != 0;
-		bool TypeRefCanReferenceGlobalType => (options & SigComparerOptions.TypeRefCanReferenceGlobalType) != 0;
-		bool DontCompareReturnType => (options & SigComparerOptions.DontCompareReturnType) != 0;
-		bool DontSubstituteGenericParameters => (options & SigComparerOptions_DontSubstituteGenericParameters) != 0;
-		bool CaseInsensitiveTypeNamespaces => (options & SigComparerOptions.CaseInsensitiveTypeNamespaces) != 0;
-		bool CaseInsensitiveTypeNames => (options & SigComparerOptions.CaseInsensitiveTypeNames) != 0;
-		bool CaseInsensitiveMethodFieldNames => (options & SigComparerOptions.CaseInsensitiveMethodFieldNames) != 0;
-		bool CaseInsensitivePropertyNames => (options & SigComparerOptions.CaseInsensitivePropertyNames) != 0;
-		bool CaseInsensitiveEventNames => (options & SigComparerOptions.CaseInsensitiveEventNames) != 0;
-		bool PrivateScopeFieldIsComparable => (options & SigComparerOptions.PrivateScopeFieldIsComparable) != 0;
-		bool PrivateScopeMethodIsComparable => (options & SigComparerOptions.PrivateScopeMethodIsComparable) != 0;
-		bool RawSignatureCompare => (options & SigComparerOptions.RawSignatureCompare) != 0;
-		bool IgnoreModifiers => (options & SigComparerOptions.IgnoreModifiers) != 0;
-		bool MscorlibIsNotSpecial => (options & SigComparerOptions.MscorlibIsNotSpecial) != 0;
-		bool DontProjectWinMDRefs => (options & SigComparerOptions.DontProjectWinMDRefs) != 0;
-		bool DontCheckTypeEquivalence => (options & SigComparerOptions.DontCheckTypeEquivalence) != 0;
-		bool IgnoreMultiDimensionalArrayLowerBoundsAndSizes => (options & SigComparerOptions.IgnoreMultiDimensionalArrayLowerBoundsAndSizes) != 0;
-		bool ReferenceCompareForMemberDefsInSameModule => (options & SigComparerOptions.ReferenceCompareForMemberDefsInSameModule) != 0;
+		readonly bool CompareSentinelParams => (options & SigComparerOptions.CompareSentinelParams) != 0;
+		readonly bool CompareAssemblyPublicKeyToken => (options & SigComparerOptions.CompareAssemblyPublicKeyToken) != 0;
+		readonly bool CompareAssemblyVersion => (options & SigComparerOptions.CompareAssemblyVersion) != 0;
+		readonly bool CompareAssemblyLocale => (options & SigComparerOptions.CompareAssemblyLocale) != 0;
+		readonly bool TypeRefCanReferenceGlobalType => (options & SigComparerOptions.TypeRefCanReferenceGlobalType) != 0;
+		readonly bool DontCompareReturnType => (options & SigComparerOptions.DontCompareReturnType) != 0;
+		readonly bool DontSubstituteGenericParameters => (options & SigComparerOptions_DontSubstituteGenericParameters) != 0;
+		readonly bool CaseInsensitiveTypeNamespaces => (options & SigComparerOptions.CaseInsensitiveTypeNamespaces) != 0;
+		readonly bool CaseInsensitiveTypeNames => (options & SigComparerOptions.CaseInsensitiveTypeNames) != 0;
+		readonly bool CaseInsensitiveMethodFieldNames => (options & SigComparerOptions.CaseInsensitiveMethodFieldNames) != 0;
+		readonly bool CaseInsensitivePropertyNames => (options & SigComparerOptions.CaseInsensitivePropertyNames) != 0;
+		readonly bool CaseInsensitiveEventNames => (options & SigComparerOptions.CaseInsensitiveEventNames) != 0;
+		readonly bool PrivateScopeFieldIsComparable => (options & SigComparerOptions.PrivateScopeFieldIsComparable) != 0;
+		readonly bool PrivateScopeMethodIsComparable => (options & SigComparerOptions.PrivateScopeMethodIsComparable) != 0;
+		readonly bool RawSignatureCompare => (options & SigComparerOptions.RawSignatureCompare) != 0;
+		readonly bool IgnoreModifiers => (options & SigComparerOptions.IgnoreModifiers) != 0;
+		readonly bool MscorlibIsNotSpecial => (options & SigComparerOptions.MscorlibIsNotSpecial) != 0;
+		readonly bool DontProjectWinMDRefs => (options & SigComparerOptions.DontProjectWinMDRefs) != 0;
+		readonly bool DontCheckTypeEquivalence => (options & SigComparerOptions.DontCheckTypeEquivalence) != 0;
+		readonly bool IgnoreMultiDimensionalArrayLowerBoundsAndSizes =>
+			(options & SigComparerOptions.IgnoreMultiDimensionalArrayLowerBoundsAndSizes) != 0;
+		readonly bool ReferenceCompareForMemberDefsInSameModule => (options & SigComparerOptions.ReferenceCompareForMemberDefsInSameModule) != 0;
 
 		/// <summary>
 		/// Constructor
@@ -701,13 +702,13 @@ namespace dnlib.DotNet {
 			return UTF8String.Equals(UTF8String.IsNull(a) ? UTF8String.Empty : a, UTF8String.IsNull(b) ? UTF8String.Empty : b);
 		}
 
-		bool Equals_Names(bool caseInsensitive, string? a, string? b) {
+		readonly bool Equals_Names(bool caseInsensitive, string? a, string? b) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).Equals(b ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 			return (a ?? string.Empty) == (b ?? string.Empty);
 		}
 
-		int GetHashCode_Name(bool caseInsensitive, string? a) {
+		readonly int GetHashCode_Name(bool caseInsensitive, string? a) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).ToUpperInvariant().GetHashCode();
 			return (a ?? string.Empty).GetHashCode();
@@ -898,7 +899,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		TypeDef? Resolve(ITypeDefOrRef? tdr) => tdr is TypeRef tr ? tr.Resolve(sourceModule) : tdr.ResolveTypeDef();
+		readonly TypeDef? Resolve(ITypeDefOrRef? tdr) => tdr is TypeRef tr ? tr.Resolve(sourceModule) : tdr.ResolveTypeDef();
 
 		/// <summary>
 		/// Compares the delegate Invoke method sigs or field sigs of two types that are being compared for
@@ -1636,7 +1637,7 @@ exit:;
 			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
 		}
 
-		int GetHashCodeGlobalType() {
+		readonly int GetHashCodeGlobalType() {
 			// We don't always know the name+namespace of the global type, eg. when it's
 			// referenced by a ModuleRef. Use the same hash for all global types.
 			return HASHCODE_MAGIC_GLOBAL_TYPE;
@@ -2049,7 +2050,7 @@ exit:;
 		/// <param name="a">File #1</param>
 		/// <param name="b">File #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(FileDef? a, FileDef? b) {
+		readonly bool Equals(FileDef? a, FileDef? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2064,7 +2065,7 @@ exit:;
 		/// <param name="a">Module</param>
 		/// <param name="b">File</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IModule? a, FileDef? b) {
+		readonly bool Equals(IModule? a, FileDef? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -2599,7 +2600,7 @@ exit:;
 			return (int)hash;
 		}
 
-		bool Equals(IList<uint>? a, IList<uint>? b) {
+		readonly bool Equals(IList<uint>? a, IList<uint>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2613,7 +2614,7 @@ exit:;
 			return true;
 		}
 
-		bool Equals(IList<int>? a, IList<int>? b) {
+		readonly bool Equals(IList<int>? a, IList<int>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2815,7 +2816,7 @@ exit:;
 
 		int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
 
-		int GetHashCode(CallingConvention a) {
+		readonly int GetHashCode(CallingConvention a) {
 			//*******************************************************************
 			// IMPORTANT: This hash must match the Reflection call conv hash code
 			//*******************************************************************
@@ -3278,7 +3279,7 @@ exit:;
 			return true;
 		}
 
-		bool IsMethodGenericParameter(TypeSig? a) {
+		readonly bool IsMethodGenericParameter(TypeSig? a) {
 			bool resolve = genericArguments is not null;
 			// The limit stops TypeSpec loops
 			for (int i = 0; i < 100 && a is not null; i++) {
@@ -4484,7 +4485,7 @@ exit:;
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "A FileDef is a non-manifest module of a multi-module assembly. " +
 			"Single-file apps run on .NET Core which doesn't support multi-module assemblies, so returning false (b.Name is \"<Unknown>\") is correct.")]
-		bool Equals(FileDef? a, Module? b) {
+		readonly bool Equals(FileDef? a, Module? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5514,7 +5515,7 @@ exit:;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{recursionCounter} - {options}";
+		public override readonly string ToString() => $"{recursionCounter} - {options}";
 
 		static bool InSameModule(IOwnerModule a, IOwnerModule b) => a.Module is { } module && module == b.Module;
 	}

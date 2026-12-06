@@ -86,7 +86,7 @@ namespace dnlib.DotNet.Writer {
 			outStream.Position = 0;
 		}
 
-		byte[] GetResult() => outStream.ToArray();
+		readonly byte[] GetResult() => outStream.ToArray();
 
 		void Write(CustomAttribute? ca) {
 			if (ca is null) {
@@ -151,7 +151,7 @@ namespace dnlib.DotNet.Writer {
 
 		TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
 
-		TypeSig? SubstituteGenericParameter(TypeSig? type) {
+		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
 				return type;
 			return genericArguments.Resolve(type);
@@ -200,7 +200,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		bool VerifyTypeAndValue(CAArgument value, ElementType etype) {
+		readonly bool VerifyTypeAndValue(CAArgument value, ElementType etype) {
 			if (!VerifyType(value.Type, etype)) {
 				helper.Error("Custom attribute arg type != value.Type");
 				return false;
@@ -212,7 +212,7 @@ namespace dnlib.DotNet.Writer {
 			return true;
 		}
 
-		bool VerifyTypeAndValue(CAArgument value, ElementType etype, Type valueType) {
+		readonly bool VerifyTypeAndValue(CAArgument value, ElementType etype, Type valueType) {
 			if (!VerifyType(value.Type, etype)) {
 				helper.Error("Custom attribute arg type != value.Type");
 				return false;
@@ -633,7 +633,7 @@ namespace dnlib.DotNet.Writer {
 			return type.ElementType != ElementType.Class || CheckCorLibType(type, "Type");
 		}
 
-		bool TryWriteEnumUnderlyingTypeValue(object? o) {
+		readonly bool TryWriteEnumUnderlyingTypeValue(object? o) {
 			if (o is null)
 				return false;
 			switch (Type.GetTypeCode(o.GetType())) {
@@ -839,7 +839,7 @@ namespace dnlib.DotNet.Writer {
 		// Like Roslyn, an unpaired surrogate is written like any other char, it's not replaced with U+FFFD
 		void WriteString(string s) => WriteUTF8String(WriterUtils.ToUTF8StringKeepUnpairedSurrogates(s));
 
-		void WriteUTF8String(UTF8String? s) {
+		readonly void WriteUTF8String(UTF8String? s) {
 			if (s is null || s.Data is null)
 				writer.WriteByte((byte)0xFF);
 			else {
@@ -849,7 +849,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public void Dispose() {
+		public readonly void Dispose() {
 			if (!disposeStream)
 				return;
 			if (outStream is not null)

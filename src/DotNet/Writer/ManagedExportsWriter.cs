@@ -250,7 +250,7 @@ namespace dnlib.DotNet.Writer {
 			int methodNamesCount;
 			bool methodNamesIsFrozen;
 
-			public int MethodNamesCount => methodNamesCount;
+			public readonly int MethodNamesCount => methodNamesCount;
 
 			readonly struct NameInfo {
 				public readonly uint Offset;
@@ -308,12 +308,12 @@ namespace dnlib.DotNet.Writer {
 				return bytes;
 			}
 
-			public void Write(DataWriter writer) {
+			public readonly void Write(DataWriter writer) {
 				foreach (var name in names)
 					writer.WriteBytes(name);
 			}
 
-			public uint[] GetMethodNameOffsets() => methodNameOffsets.ToArray();
+			public readonly uint[] GetMethodNameOffsets() => methodNameOffsets.ToArray();
 		}
 
 		struct SdataBytesInfo {

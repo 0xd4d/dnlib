@@ -131,7 +131,7 @@ namespace dnlib.DotNet {
 			return returnValue;
 		}
 
-		bool CanRead() => reader.Position < reader.Length;
+		readonly bool CanRead() => reader.Position < reader.Length;
 
 		UTF8String ReadUTF8String() {
 			uint len = reader.ReadCompressedUInt32();

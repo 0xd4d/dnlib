@@ -16,7 +16,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the recursion counter
 		/// </summary>
-		public int Counter => counter;
+		public readonly int Counter => counter;
 
 		/// <summary>
 		/// Constructor
@@ -51,6 +51,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => counter.ToString();
+		public override readonly string ToString() => counter.ToString();
 	}
 }

@@ -368,9 +368,9 @@ namespace dnlib.DotNet {
 			/// <summary>
 			/// Gets the current value
 			/// </summary>
-			public Parameter Current => current!;
-			Parameter IEnumerator<Parameter>.Current => current!;
-			object System.Collections.IEnumerator.Current => current!;
+			public readonly Parameter Current => current!;
+			readonly Parameter IEnumerator<Parameter>.Current => current!;
+			readonly object System.Collections.IEnumerator.Current => current!;
 
 			/// <summary>
 			/// Moves to the next element in the collection

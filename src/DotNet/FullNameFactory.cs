@@ -1055,7 +1055,7 @@ namespace dnlib.DotNet {
 			return fnc.sb ?? new StringBuilder();
 		}
 
-		string? Result => sb?.ToString();
+		readonly string? Result => sb?.ToString();
 
 		FullNameFactory(bool isReflection, IFullNameFactoryHelper? helper, StringBuilder? sb) {
 			this.sb = sb ?? new StringBuilder();
@@ -1697,7 +1697,7 @@ namespace dnlib.DotNet {
 		// bracketed generic argument's assembly name: the CLR doesn't support escaping it in a top-level assembly name.
 		// Same as System.Reflection.AssemblyName.FullName: a name that starts or ends with white space or that
 		// has a quote is put in double quotes
-		void AddAssemblyNamePart(string s, bool escapeClosingBracket) {
+		readonly void AddAssemblyNamePart(string s, bool escapeClosingBracket) {
 			bool needsQuoting = s.Length != 0 && (IsAssemblyNameWhiteSpace(s[0]) || IsAssemblyNameWhiteSpace(s[s.Length - 1]) || s.IndexOfAny(assemblyNameQuotes) >= 0);
 			if (needsQuoting)
 				sb.Append('"');
@@ -1735,7 +1735,7 @@ namespace dnlib.DotNet {
 
 		// Same as System.Reflection.AssemblyName.FullName: 65535 and -1 (a System.Version without that part)
 		// are "no value", and the version ends before the first part that has no value
-		void AddAssemblyVersion(System.Version version) {
+		readonly void AddAssemblyVersion(System.Version version) {
 			var parts = new int[] { version.Major, version.Minor, version.Build, version.Revision };
 			for (int i = 0; i < parts.Length; i++) {
 				if ((ushort)parts[i] == ushort.MaxValue)
@@ -1745,7 +1745,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		void AddNestedTypeSeparator() {
+		readonly void AddNestedTypeSeparator() {
 			if (isReflection)
 				sb.Append('+');
 			else
@@ -1807,7 +1807,7 @@ namespace dnlib.DotNet {
 				sb.Append(", ContentType=WindowsRuntime");
 		}
 
-		void AddIdentifier(string id) {
+		readonly void AddIdentifier(string id) {
 			if (isReflection) {
 				// Periods are not escaped by Reflection, even if they're part of a type name.
 				foreach (var c in id) {
@@ -1937,7 +1937,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ModuleDef? GetOwnerModule(TypeRef? typeRef) {
+		readonly ModuleDef? GetOwnerModule(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
 			return typeRef.Module;
@@ -2312,7 +2312,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
+		readonly ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
 
 		IScope? GetScope(ExportedType? exportedType) {
 			if (exportedType is null)
@@ -2343,7 +2343,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ModuleDef? GetOwnerModule(ExportedType? exportedType) {
+		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {
 			if (exportedType is null)
 				return null;
 			return exportedType.Module;

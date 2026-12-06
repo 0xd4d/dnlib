@@ -96,7 +96,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return uint.MaxValue;
 		}
 
-		void Error(string message, params object?[] args) => logger.Log(this, LoggerEvent.Error, message, args);
+		readonly void Error(string message, params object?[] args) => logger.Log(this, LoggerEvent.Error, message, args);
 
 		byte[]? Write(IList<PdbCustomDebugInfo> customDebugInfos) {
 			if (customDebugInfos.Count == 0)
@@ -343,7 +343,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		[return: NotNullIfNotNull(nameof(name))]
-		string? MetadataNameToRoslynName(string? name) {
+		readonly string? MetadataNameToRoslynName(string? name) {
 			if (name is null)
 				return name;
 			int index = name.LastIndexOf('`');

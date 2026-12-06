@@ -436,8 +436,8 @@ namespace dnlib.Utils {
 			/// <summary>
 			/// Gets the current value
 			/// </summary>
-			public TValue Current => current!;
-			object IEnumerator.Current => current!;
+			public readonly TValue Current => current!;
+			readonly object IEnumerator.Current => current!;
 
 			/// <summary>
 			/// Moves to the next element in the collection
@@ -469,7 +469,7 @@ namespace dnlib.Utils {
 			/// <summary>
 			/// Disposes the enumerator
 			/// </summary>
-			public void Dispose() { }
+			public readonly void Dispose() { }
 
 			void IEnumerator.Reset() => throw new NotSupportedException();
 		}

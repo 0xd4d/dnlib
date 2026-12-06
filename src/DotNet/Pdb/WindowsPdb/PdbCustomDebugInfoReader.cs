@@ -271,7 +271,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 		}
 
-		TypeDef? GetNestedType(string name) {
+		readonly TypeDef? GetNestedType(string name) {
 			if (typeOpt is null)
 				return null;
 			var nestedTypes = typeOpt.NestedTypes;
@@ -323,7 +323,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 		}
 
-		Instruction? GetInstruction(uint offset) {
+		readonly Instruction? GetInstruction(uint offset) {
 			var instructions = bodyOpt!.Instructions;
 			int lo = 0, hi = instructions.Count - 1;
 			while (lo <= hi && hi != -1) {

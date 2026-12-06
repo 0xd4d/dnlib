@@ -277,7 +277,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		PdbCustomDebugInfo ReadPrimaryConstructorInformationBlob() =>
 			new PrimaryConstructorInformationBlobDebugInfo(reader.ReadRemainingBytes());
 
-		Instruction? GetInstruction(uint offset) {
+		readonly Instruction? GetInstruction(uint offset) {
 			var instructions = bodyOpt!.Instructions;
 			int lo = 0, hi = instructions.Count - 1;
 			while (lo <= hi && hi != -1) {
