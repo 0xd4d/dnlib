@@ -144,11 +144,14 @@ jobs:
         shell: bash
         run: dotnet tool restore
 
-      # libmono-profiler has Mono's coverage profiler, mono-devel doesn't need it
-      - name: Install Mono
+      # The coverage profiler of Ubuntu's Mono crashes, the mono leg uses Arch Linux's Mono in a container
+      # (see tests/mono-docker)
+      - name: Build the Mono container
         if: runner.os == 'Linux'
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mono-devel libmono-profiler
+        run: |
+          docker build -t dnlib-mono tests/mono-docker
+          echo "DNLIB_TEST_MONO=$PWD/tests/mono-docker/mono.sh" >> "$GITHUB_ENV"
 
       - name: Test with coverage
         shell: bash

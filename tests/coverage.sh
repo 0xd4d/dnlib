@@ -74,13 +74,20 @@ mkdir coverage
 for leg in "${legs[@]}"; do
 	if [ "$leg" = mono ]; then
 		# Mono writes the coverage when the process exits, but Mono 6 often crashes when it exits (after the
-		# tests have run, see test.sh), and then there's no coverage: it's run again. -O=-aot: Mono can't
-		# measure the code of its precompiled (AOT) files.
+		# tests have run, see test.sh), or even before. Then there's no coverage: it's run again. If there's
+		# coverage, the tests ran to the end and the result of the tests counts. -O=-aot: Mono can't measure
+		# the code of its precompiled (AOT) files. In CI, Mono runs in a container (DNLIB_TEST_MONO, see
+		# mono-docker/mono.sh): the coverage profiler of Ubuntu's Mono crashes.
 		mono_file=$PWD/coverage/mono.xml
 		for attempt in 1 2 3 4 5 6 7 8 9 10; do
 			rm -f "$mono_file"
-			MONO_ENV_OPTIONS="-O=-aot --profile=coverage:output=$mono_file" ./test-mono-resolver.sh
+			result=0
+			MONO_ENV_OPTIONS="-O=-aot --profile=coverage:output=$mono_file" ./test-mono-resolver.sh || result=$?
 			if tail -c 100 "$mono_file" 2>/dev/null | grep -q "</coverage>"; then
+				if [ $result -ne 0 ]; then
+					echo "The Mono tests failed" >&2
+					exit 1
+				fi
 				break
 			fi
 			echo "Mono crashed before it wrote the coverage, run $attempt"

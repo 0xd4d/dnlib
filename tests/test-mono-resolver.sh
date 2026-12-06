@@ -13,8 +13,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-if ! command -v mono >/dev/null; then
-	echo "The mono command wasn't found" >&2
+if ! command -v "${DNLIB_TEST_MONO:-mono}" >/dev/null; then
+	echo "The mono command (or DNLIB_TEST_MONO) wasn't found" >&2
 	exit 1
 fi
 

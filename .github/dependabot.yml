@@ -14,6 +14,16 @@ updates:
         patterns:
           - '*'
 
+  # The base image of the Mono container of the coverage job
+  - package-ecosystem: docker
+    directory: /tests/mono-docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(docker)"
+
   - package-ecosystem: nuget
     # Every directory with a project, and / for .config/dotnet-tools.json. tests/coverage-highlighter isn't in
     # dnlib.sln. Add new projects here.
