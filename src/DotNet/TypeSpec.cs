@@ -56,8 +56,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var mr = ScopeType;
-				if (mr is not null)
-					mr.Name = value;
+				mr?.Name = value;
 			}
 		}
 
@@ -389,8 +388,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		protected override TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
 			var sig = SignatureReader.ReadTypeSig(readerModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
-			if (sig is not null)
-				sig.Rid = origRid;
+			sig?.Rid = origRid;
 			return sig;
 		}
 

@@ -68,8 +68,7 @@ namespace dnlib.DotNet {
 				if (reader.reader.Length == 0)
 					return null;
 				var csig = reader.ReadSig();
-				if (csig is not null)
-					csig.ExtraData = reader.GetExtraData();
+				csig?.ExtraData = reader.GetExtraData();
 				return csig;
 			}
 			catch {
@@ -99,8 +98,7 @@ namespace dnlib.DotNet {
 				}
 				else
 					csig = reader.ReadProperty(callingConvention);
-				if (csig is not null)
-					csig.ExtraData = reader.GetExtraData();
+				csig?.ExtraData = reader.GetExtraData();
 				return csig;
 			}
 			catch {
@@ -511,8 +509,7 @@ namespace dnlib.DotNet {
 				break;
 			}
 			var sig = ReadSig(new MethodSig(callingConvention));
-			if (sig is not null)
-				sig.ExtraData = GetExtraData();
+			sig?.ExtraData = GetExtraData();
 			return sig;
 		}
 

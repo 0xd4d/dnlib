@@ -407,8 +407,7 @@ namespace dnlib.DotNet.MD {
 				var mt = mdTables;
 				if (mt is not null) {
 					foreach (var mdTable in mt) {
-						if (mdTable is not null)
-							mdTable.Dispose();
+						mdTable?.Dispose();
 					}
 					mdTables = null!;
 				}

@@ -2331,8 +2331,7 @@ namespace dnlib.DotNet {
 				var ownerModule = GetOwnerModule(exportedType);
 				//TODO: Not all modules' names are equal to the name in FileDef.Name
 				var modRef = new ModuleRefUser(ownerModule, file.Name);
-				if (ownerModule is not null)
-					ownerModule.UpdateRowId(modRef);
+				ownerModule?.UpdateRowId(modRef);
 				result = modRef;
 			}
 			else

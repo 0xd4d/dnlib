@@ -194,8 +194,7 @@ namespace dnlib.DotNet {
 
 		TypeRefUser CreateDefaultGlobalTypeRef(ModuleRef mr) {
 			var tr = new TypeRefUser(module, string.Empty, "<Module>", mr);
-			if (module is not null)
-				module.UpdateRowId(tr);
+			module?.UpdateRowId(tr);
 			return tr;
 		}
 
@@ -306,8 +305,7 @@ namespace dnlib.DotNet {
 			get => MethodSig?.RetType;
 			set {
 				var ms = MethodSig;
-				if (ms is not null)
-					ms.RetType = value;
+				ms?.RetType = value;
 			}
 		}
 

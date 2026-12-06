@@ -65,8 +65,7 @@ namespace dnlib.DotNet {
 
 		void Process() {
 			while (stack.Count != 0) {
-				if (cancellationToken is not null)
-					cancellationToken.ThrowIfCancellationRequested();
+				cancellationToken?.ThrowIfCancellationRequested();
 				var o = stack.Pop();
 				LoadObj(o);
 			}

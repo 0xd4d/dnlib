@@ -434,8 +434,7 @@ namespace dnlib.DotNet.Pdb {
 				return;
 
 			var method = reader.GetMethod(ownerMethod, 1);
-			if (method is not null)
-				method.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
+			method?.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
 		}
 
 		// The language of the documents says which compiler it was: Roslyn writes Visual Basic's PDB files in another

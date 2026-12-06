@@ -462,8 +462,7 @@ namespace dnlib.DotNet {
 			get => typeSig;
 			set {
 				typeSig = InvalidTypeSig.IfNull(value);
-				if (parameterList is not null)
-					parameterList.TypeUpdated(this);
+				parameterList?.TypeUpdated(this);
 			}
 		}
 
@@ -508,8 +507,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var paramDef = ParamDef;
-				if (paramDef is not null)
-					paramDef.Name = value; // null is converted to an empty string
+				paramDef?.Name = value; // null is converted to an empty string
 			}
 		}
 
@@ -565,8 +563,7 @@ namespace dnlib.DotNet {
 		/// Creates a <see cref="dnlib.DotNet.ParamDef"/> if it doesn't already exist
 		/// </summary>
 		public void CreateParamDef() {
-			if (parameterList is not null)
-				parameterList.CreateParamDef(this);
+			parameterList?.CreateParamDef(this);
 		}
 
 		/// <inheritdoc/>

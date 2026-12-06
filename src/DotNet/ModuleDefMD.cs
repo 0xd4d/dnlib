@@ -713,8 +713,7 @@ namespace dnlib.DotNet {
 			base.Dispose(disposing);
 			if (disposing) {
 				var md = metadata;
-				if (md is not null)
-					md.Dispose();
+				md?.Dispose();
 				metadata = null!;
 			}
 		}
@@ -2076,8 +2075,7 @@ namespace dnlib.DotNet {
 		/// <returns>Returns originak <paramref name="body"/> value</returns>
 		CilBody InitializeBodyFromPdb(MethodDefMD method, CilBody body) {
 			var ps = pdbState;
-			if (ps is not null)
-				ps.InitializeMethodBody(this, method, body);
+			ps?.InitializeMethodBody(this, method, body);
 			return body;
 		}
 
@@ -2086,8 +2084,7 @@ namespace dnlib.DotNet {
 				return;
 
 			var ps = pdbState;
-			if (ps is not null)
-				ps.InitializeCustomDebugInfos(method, body, customDebugInfos);
+			ps?.InitializeCustomDebugInfos(method, body, customDebugInfos);
 		}
 
 		/// <summary>

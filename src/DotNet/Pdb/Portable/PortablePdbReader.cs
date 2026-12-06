@@ -346,8 +346,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					if (rootScopeOrNull is null)
 						rootScopeOrNull = scope;
 					stack.Add(scope);
-					if (parent is not null)
-						parent.childrenList.Add(scope);
+					parent?.childrenList.Add(scope);
 
 					scope.importScope = GetPdbImportScope(row.ImportScope);
 					ReadVariables(scope, gpContext, pdbMetadata.GetLocalVariableRidList(rid));

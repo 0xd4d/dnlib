@@ -22,8 +22,7 @@ namespace dnlib.DotNet.MD {
 				return Load(peImage = new PEImage(fileName), runtime);
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}
@@ -34,8 +33,7 @@ namespace dnlib.DotNet.MD {
 				return Load(peImage = new PEImage(data), runtime);
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}
@@ -48,8 +46,7 @@ namespace dnlib.DotNet.MD {
 				return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime);
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				peImage = null;
 			}
 
@@ -57,8 +54,7 @@ namespace dnlib.DotNet.MD {
 				return Load(peImage = new PEImage(addr, ImageLayout.File, true), runtime);
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}
@@ -69,8 +65,7 @@ namespace dnlib.DotNet.MD {
 				return Load(peImage = new PEImage(addr, imageLayout, true), runtime);
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}
@@ -159,8 +154,7 @@ namespace dnlib.DotNet.MD {
 				throw new BadImageFormatException($"Invalid .NET metadata: {ex.Message}", ex);
 			}
 			catch {
-				if (md is not null)
-					md.Dispose();
+				md?.Dispose();
 				throw;
 			}
 		}

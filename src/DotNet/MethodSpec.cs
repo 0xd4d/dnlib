@@ -105,8 +105,7 @@ namespace dnlib.DotNet {
 			get => Method.MethodSig;
 			set {
 				var m = Method;
-				if (m is not null)
-					m.MethodSig = value;
+				m?.MethodSig = value;
 			}
 		}
 
@@ -122,8 +121,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var m = Method;
-				if (m is not null)
-					m.Name = value;
+				m?.Name = value;
 			}
 		}
 

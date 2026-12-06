@@ -217,8 +217,7 @@ namespace dnlib.DotNet.MD {
 				isStandalonePortablePdb = false;
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}

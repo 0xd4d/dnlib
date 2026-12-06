@@ -216,8 +216,7 @@ namespace dnlib.DotNet.Writer {
 			bool is64bit = machine.Is64Bit();
 			uint pointerAlignment = is64bit ? 8U : 4;
 
-			if (mvidSection is not null)
-				mvidSection.Add(new ByteArrayChunk((module.Mvid ?? Guid.Empty).ToByteArray()), MVID_ALIGNMENT);
+			mvidSection?.Add(new ByteArrayChunk((module.Mvid ?? Guid.Empty).ToByteArray()), MVID_ALIGNMENT);
 			textSection.Add(importAddressTable, pointerAlignment);
 			textSection.Add(imageCor20Header, DEFAULT_COR20HEADER_ALIGNMENT);
 			textSection.Add(strongNameSignature, DEFAULT_STRONGNAMESIG_ALIGNMENT);

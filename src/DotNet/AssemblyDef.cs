@@ -392,8 +392,7 @@ namespace dnlib.DotNet {
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -429,8 +428,7 @@ namespace dnlib.DotNet {
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -466,8 +464,7 @@ namespace dnlib.DotNet {
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -507,8 +504,7 @@ namespace dnlib.DotNet {
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -786,8 +782,7 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		void IListListener<ModuleDef>.OnRemove(int index, ModuleDef module) {
-			if (module is not null)
-				module.Assembly = null;
+			module?.Assembly = null;
 		}
 
 		/// <inheritdoc/>
@@ -797,8 +792,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		void IListListener<ModuleDef>.OnClear() {
 			foreach (var module in modules!.GetEnumerable_NoLock()) {
-				if (module is not null)
-					module.Assembly = null;
+				module?.Assembly = null;
 			}
 		}
 

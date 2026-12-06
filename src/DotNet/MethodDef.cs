@@ -361,10 +361,8 @@ namespace dnlib.DotNet {
 				var currentDeclaringType = DeclaringType2;
 				if (currentDeclaringType == value)
 					return;
-				if (currentDeclaringType is not null)
-					currentDeclaringType.Methods.Remove(this);  // Will set DeclaringType2 = null
-				if (value is not null)
-					value.Methods.Add(this);    // Will set DeclaringType2 = value
+				currentDeclaringType?.Methods.Remove(this);  // Will set DeclaringType2 = null
+				value?.Methods.Add(this);    // Will set DeclaringType2 = value
 			}
 		}
 

@@ -388,8 +388,7 @@ namespace dnlib.DotNet.Writer {
 		public readonly void Dispose() {
 			if (!disposeStream)
 				return;
-			if (outStream is not null)
-				outStream.Dispose();
+			outStream?.Dispose();
 		}
 	}
 }

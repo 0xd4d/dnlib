@@ -597,8 +597,7 @@ namespace dnlib.DotNet {
 						newTr = mod.UpdateRowId(newTr);
 					if (result is null)
 						result = newTr;
-					if (prev is not null)
-						prev.ResolutionScope = newTr;
+					prev?.ResolutionScope = newTr;
 
 					prev = newTr;
 					impl = et.Implementation;

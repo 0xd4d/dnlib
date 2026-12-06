@@ -90,8 +90,7 @@ namespace dnlib.PE {
 				}
 				win32Resources.Value = value;
 
-				if (origValue is not null)
-					origValue.Dispose();
+				origValue?.Dispose();
 			}
 		}
 

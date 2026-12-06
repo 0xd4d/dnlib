@@ -614,8 +614,7 @@ namespace dnlib.DotNet {
 						int count = modules.Count;
 						for (int i = 0; i < count; i++) {
 							var module = modules[i];
-							if (module is not null)
-								module.EnableTypeDefFindCache = true;
+							module?.EnableTypeDefFindCache = true;
 						}
 					}
 				}
@@ -634,8 +633,7 @@ namespace dnlib.DotNet {
 
 				// Dupe assembly. Don't insert it.
 				var dupeModule = resolvedAssembly.ManifestModule;
-				if (dupeModule is not null)
-					dupeModule.Dispose();
+				dupeModule?.Dispose();
 				return asm1 ?? asm2;
 			}
 			finally {
@@ -828,8 +826,7 @@ namespace dnlib.DotNet {
 				catch {
 				}
 				finally {
-					if (mod is not null)
-						mod.Dispose();
+					mod?.Dispose();
 				}
 			}
 			return null;
@@ -905,8 +902,7 @@ namespace dnlib.DotNet {
 					if (asm is not null && asmComparer.CompareClosest(assembly, closest, asm) == 1) {
 						if (!IsCached(closest) && closest is not null) {
 							var closeMod = closest.ManifestModule;
-							if (closeMod is not null)
-								closeMod.Dispose();
+							closeMod?.Dispose();
 						}
 						closest = asm;
 						mod = null;
@@ -915,8 +911,7 @@ namespace dnlib.DotNet {
 				catch {
 				}
 				finally {
-					if (mod is not null)
-						mod.Dispose();
+					mod?.Dispose();
 				}
 			}
 

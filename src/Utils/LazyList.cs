@@ -286,11 +286,9 @@ namespace dnlib.Utils {
 			// Check it before the listener is called, or the item gets an owner without being in the list
 			if ((uint)index > (uint)list.Count)
 				throw new ArgumentOutOfRangeException(nameof(index));
-			if (listener is not null)
-				listener.OnAdd(index, item);
+			listener?.OnAdd(index, item);
 			list.Insert(index, new Element(item));
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -306,11 +304,9 @@ namespace dnlib.Utils {
 		}
 
 		void RemoveAt_NoLock(int index) {
-			if (listener is not null)
-				listener.OnRemove(index, list[index].GetValue_NoLock(index));
+			listener?.OnRemove(index, list[index].GetValue_NoLock(index));
 			list.RemoveAt(index);
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -329,11 +325,9 @@ namespace dnlib.Utils {
 
 		void Add_NoLock(TValue item) {
 			int index = list.Count;
-			if (listener is not null)
-				listener.OnAdd(index, item);
+			listener?.OnAdd(index, item);
 			list.Add(new Element(item));
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -349,11 +343,9 @@ namespace dnlib.Utils {
 		}
 
 		void Clear_NoLock() {
-			if (listener is not null)
-				listener.OnClear();
+			listener?.OnClear();
 			list.Clear();
-			if (listener is not null)
-				listener.OnResize(0);
+			listener?.OnResize(0);
 			id++;
 		}
 

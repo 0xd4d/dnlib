@@ -289,8 +289,7 @@ namespace dnlib.DotNet {
 		protected virtual void Dispose(bool disposing) {
 			if (!disposing)
 				return;
-			if (reader is not null)
-				reader.Dispose();
+			reader?.Dispose();
 			reader = null!;
 		}
 
@@ -821,8 +820,7 @@ namespace dnlib.DotNet {
 			lastHasVersionOrCulture = false;
 			// A name without "Version=" has no version: it's a reference to any version, like in the CLR
 			asmRef.Version = Utils.NoAssemblyVersion;
-			if (ownerModule is not null)
-				ownerModule.UpdateRowId(asmRef);
+			ownerModule?.UpdateRowId(asmRef);
 
 			asmRef.Name = ReadAssemblyNameId();
 			SkipWhite();

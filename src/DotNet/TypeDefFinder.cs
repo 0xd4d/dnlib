@@ -50,11 +50,8 @@ namespace dnlib.DotNet {
 			set {
 				if (isCacheEnabled == value)
 					return;
-
-				if (typeEnumerator is not null) {
-					typeEnumerator.Dispose();
-					typeEnumerator = null;
-				}
+				typeEnumerator?.Dispose();
+				typeEnumerator = null;
 
 				typeRefCache.Clear();
 				normalNameCache.Clear();
@@ -77,10 +74,8 @@ namespace dnlib.DotNet {
 		}
 
 		void InitializeTypeEnumerator() {
-			if (typeEnumerator is not null) {
-				typeEnumerator.Dispose();
-				typeEnumerator = null;
-			}
+			typeEnumerator?.Dispose();
+			typeEnumerator = null;
 			// The CLR uses the last type if several have the same name, so search from the end
 			typeEnumerator = AllTypesHelper.TypesReverse(rootTypes).GetEnumerator();
 		}
@@ -251,8 +246,7 @@ namespace dnlib.DotNet {
 		public void Dispose() {
 			theLock.EnterWriteLock();
 			try {
-				if (typeEnumerator is not null)
-					typeEnumerator.Dispose();
+				typeEnumerator?.Dispose();
 				typeEnumerator = null;
 				typeRefCache = null!;
 				normalNameCache = null!;

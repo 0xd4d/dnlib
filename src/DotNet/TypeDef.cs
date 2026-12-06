@@ -372,10 +372,8 @@ namespace dnlib.DotNet {
 				var currentDeclaringType = DeclaringType2;
 				if (currentDeclaringType == value)
 					return;
-				if (currentDeclaringType is not null)
-					currentDeclaringType.NestedTypes.Remove(this);  // Will set DeclaringType2 = null
-				if (value is not null)
-					value.NestedTypes.Add(this);        // Will set DeclaringType2 = value
+				currentDeclaringType?.NestedTypes.Remove(this);  // Will set DeclaringType2 = null
+				value?.NestedTypes.Add(this);        // Will set DeclaringType2 = value
 
 				// Make sure this is clear. Will be set whenever it's inserted into ModulDef.Types
 				Module2 = null;

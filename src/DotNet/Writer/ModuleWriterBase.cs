@@ -512,8 +512,7 @@ namespace dnlib.DotNet.Writer {
 		public void InitializeStrongNameSigning(ModuleDef module, StrongNameKey? signatureKey) {
 			StrongNameKey = signatureKey;
 			StrongNamePublicKey = null;
-			if (module.Assembly is not null)
-				module.Assembly.CustomAttributes.RemoveAll("System.Reflection.AssemblySignatureKeyAttribute");
+			module.Assembly?.CustomAttributes.RemoveAll("System.Reflection.AssemblySignatureKeyAttribute");
 		}
 
 		/// <summary>
@@ -542,8 +541,7 @@ namespace dnlib.DotNet.Writer {
 		public void InitializeEnhancedStrongNameSigning(ModuleDef module, StrongNameKey signatureKey, StrongNamePublicKey signaturePubKey, StrongNameKey identityKey, StrongNamePublicKey identityPubKey) {
 			StrongNameKey = signatureKey.WithHashAlgorithm(signaturePubKey.HashAlgorithm);
 			StrongNamePublicKey = identityPubKey;
-			if (module.Assembly is not null)
-				module.Assembly.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
+			module.Assembly?.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
 		}
 	}
 

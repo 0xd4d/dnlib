@@ -93,8 +93,7 @@ namespace dnlib.DotNet {
 				return;
 			OpCode?[]? array = experimentalOpCodes[high - 0xF0];
 
-			if (array != null)
-				array[low] = null;
+			array?[low] = null;
 		}
 
 		/// <summary>
