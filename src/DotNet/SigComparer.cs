@@ -359,6 +359,11 @@ namespace dnlib.DotNet {
 	[Flags]
 	public enum SigComparerOptions : uint {
 		/// <summary>
+		/// No option is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Don't compare a type's (assembly/module) scope
 		/// </summary>
 		DontCompareTypeScope = 1,

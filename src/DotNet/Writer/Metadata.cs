@@ -21,6 +21,11 @@ namespace dnlib.DotNet.Writer {
 	[Flags]
 	public enum MetadataFlags : uint {
 		/// <summary>
+		/// No flag is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Preserves all rids in the <c>TypeRef</c> table
 		/// </summary>
 		PreserveTypeRefRids = 1,

@@ -9,6 +9,11 @@ namespace dnlib.DotNet.MD {
 	[Flags]
 	public enum ComImageFlags : uint {
 		/// <summary>
+		/// No flag is set
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// See COMIMAGE_FLAGS_ILONLY in the Windows SDK
 		/// </summary>
 		ILOnly = 1,

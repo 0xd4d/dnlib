@@ -10,6 +10,11 @@ namespace dnlib.DotNet {
 	[Flags]
 	public enum AssemblyNameComparerFlags {
 		/// <summary>
+		/// Compare nothing
+		/// </summary>
+		None = 0,
+
+		/// <summary>
 		/// Compare assembly simple name
 		/// </summary>
 		Name = 1,

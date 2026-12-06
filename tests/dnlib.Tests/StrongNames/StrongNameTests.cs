@@ -154,7 +154,7 @@ namespace dnlib.Tests.StrongNames {
 
 				using (var written = ModuleDefMD.Load(stream.ToArray())) {
 					Assert.False(PublicKeyBase.IsNullOrEmpty2(written.Assembly!.PublicKey));
-					Assert.Equal((ComImageFlags)0, written.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
+					Assert.Equal(ComImageFlags.None, written.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 				}
 				Assert.False(StrongNameVerifier.IsValid(stream.ToArray()));
 			}
@@ -216,7 +216,7 @@ namespace dnlib.Tests.StrongNames {
 			using (var module = ModuleDefMD.Load(written)) {
 				Assert.Equal(new StrongNameKey(keyPair).PublicKey, module.Assembly!.PublicKey.Data);
 				Assert.True(module.Assembly.HasPublicKey);
-				Assert.Equal((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
+				Assert.Equal(ComImageFlags.None, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 				// A 2048-bit key has a signature of 256 bytes
 				Assert.Equal(256U, module.Metadata.ImageCor20Header.StrongNameSignature.Size);
 			}

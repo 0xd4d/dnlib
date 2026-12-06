@@ -8,6 +8,8 @@ namespace dnlib.DotNet {
 	/// </summary>
 	[Flags]
 	public enum ParamAttributes : ushort {
+		/// <summary>No flag is set</summary>
+		None                = 0x0000,
 		/// <summary>Param is [In]</summary>
 		In                  = 0x0001,
 		/// <summary>Param is [out]</summary>

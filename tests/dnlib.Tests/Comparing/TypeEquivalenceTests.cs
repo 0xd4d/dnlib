@@ -68,7 +68,7 @@ namespace Interop {{
 
 		static TypeDef Find(ModuleDef module, string name) => module.Find("Interop." + name, isReflectionName: true)!;
 
-		static bool AreEqual(TypeDef a, TypeDef b, SigComparerOptions options = 0) => new SigComparer(options).Equals(a, b);
+		static bool AreEqual(TypeDef a, TypeDef b, SigComparerOptions options = SigComparerOptions.None) => new SigComparer(options).Equals(a, b);
 
 		[Theory]
 		[InlineData("IThing")]
