@@ -108,39 +108,94 @@ namespace Ns {
 			Assert.False(library.IsFriendAssemblyOf(null));
 		}
 
-		// A signed assembly is only a friend if the attribute has its public key
-		[Fact]
-		public void SignedAssemblyIsNotAFriendOfAnUnsignedAssembly() {
-			var signedFriend = CreateAssembly("Friend");
-			signedFriend.PublicKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
+		static readonly PublicKey friendKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
+		static readonly PublicKey otherKey = new PublicKey(new byte[] { 9, 9, 9, 9 });
 
-			Assert.False(signedFriend.IsFriendAssemblyOf(LoadLibrary()));
-		}
-
-		// A signed library whose InternalsVisibleTo attribute names a friend with its public key
-		static AssemblyDefUser CreateSignedLibrary(PublicKey friendKey) {
+		// A library with InternalsVisibleTo attributes. {key} is friendKey, {other} is otherKey.
+		static AssemblyDefUser CreateLibrary(bool signed, params string[] friendNames) {
 			var library = CreateAssembly("Library");
-			library.PublicKey = new PublicKey(new byte[] { 5, 6, 7, 8 });
+			if (signed)
+				library.PublicKey = new PublicKey(new byte[] { 5, 6, 7, 8 });
 			var module = library.ManifestModule!;
 			var attributeType = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "InternalsVisibleToAttribute");
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), attributeType);
-			var attribute = new CustomAttribute(constructor);
-			attribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, new UTF8String("Friend, PublicKey=" + friendKey)));
-			library.CustomAttributes.Add(attribute);
+			foreach (var friendName in friendNames) {
+				var attribute = new CustomAttribute(constructor);
+				var value = friendName.Replace("{key}", friendKey.ToString()).Replace("{other}", otherKey.ToString());
+				attribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, new UTF8String(value)));
+				library.CustomAttributes.Add(attribute);
+			}
 			return library;
 		}
 
-		// A signed assembly is a friend only if its public key is the one in the attribute
-		[Fact]
-		public void SignedAssemblyIsAFriendIfTheAttributeHasItsPublicKey() {
-			var library = CreateSignedLibrary(new PublicKey(new byte[] { 1, 2, 3, 4 }));
+		// Same results as CoreCLR (checked on .NET 10, Linux and Windows): a name without a public key matches
+		// signed and unsigned assemblies, a name with a key only the assembly with that key, names are compared
+		// case-insensitively. .NET Framework ignores names without a key if the library is signed.
+		[Theory]
+		[InlineData(false, "Friend", false, true)]
+		[InlineData(false, "Friend", true, true)]
+		[InlineData(true, "Friend", false, true)]
+		[InlineData(true, "Friend", true, true)]
+		[InlineData(false, "Friend, PublicKey={key}", true, true)]
+		[InlineData(true, "Friend, PublicKey={key}", true, true)]
+		[InlineData(false, "Friend, PublicKey={key}", false, false)]
+		[InlineData(true, "Friend, PublicKey={key}", false, false)]
+		[InlineData(true, "Friend, PublicKey={other}", true, false)]
+		[InlineData(false, "friend", false, true)]
+		[InlineData(true, "FRIEND", true, true)]
+		[InlineData(false, " Friend", false, true)]
+		[InlineData(false, "\"Friend\"", false, true)]
+		[InlineData(false, "Friend, PublicKeyToken=null", false, true)]
+		[InlineData(false, "Friend, PublicKey=null", true, true)]
+		[InlineData(false, "Friend, ProcessorArchitecture=MSIL", false, true)]
+		[InlineData(false, "Friend, ContentType=WindowsRuntime", false, true)]
+		[InlineData(false, "Friend, Retargetable=Yes", false, true)]
+		[InlineData(true, "Friend, PublicKey={key}, Retargetable=Yes", true, false)]
+		[InlineData(false, "Friend, Foo=Bar", false, true)]
+		[InlineData(false, "Friend\0, Version=1.0", false, true)]
+		[InlineData(false, "Stranger", false, false)]
+		public void FriendAssemblyNameIsMatchedLikeTheClr(bool librarySigned, string friendName, bool friendSigned, bool expected) {
 			var friend = CreateAssembly("Friend");
-			friend.PublicKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
-			var friendWithAnotherKey = CreateAssembly("Friend");
-			friendWithAnotherKey.PublicKey = new PublicKey(new byte[] { 9, 9, 9, 9 });
+			if (friendSigned)
+				friend.PublicKey = friendKey;
 
-			Assert.True(friend.IsFriendAssemblyOf(library));
-			Assert.False(friendWithAnotherKey.IsFriendAssemblyOf(library));
+			Assert.Equal(expected, friend.IsFriendAssemblyOf(CreateLibrary(librarySigned, friendName)));
+		}
+
+		// The CLR throws if one of the names is invalid, and then no assembly is a friend
+		[Theory]
+		[InlineData("Friend, Version=1.0.0.0")]
+		[InlineData("Friend, Culture=neutral")]
+		[InlineData("Friend, Culture=en")]
+		[InlineData("Friend, PublicKeyToken=0123456789abcdef")]
+		[InlineData("Friend, PublicKey=012")]
+		[InlineData("Friend, PublicKey=null, PublicKeyToken=null")]
+		[InlineData("Friend, ProcessorArchitecture=ARM64")]
+		[InlineData("Friend, ContentType=Default")]
+		[InlineData("Friend, Retargetable=Maybe")]
+		[InlineData("Friend,")]
+		[InlineData("Friend, =Bar")]
+		[InlineData("Friend\\x")]
+		[InlineData("Fri'end")]
+		[InlineData("\"Friend")]
+		[InlineData("")]
+		[InlineData("\0Friend")]
+		public void InvalidFriendNameMeansNoFriends(string invalidName) {
+			var friend = CreateAssembly("Friend");
+
+			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, invalidName)));
+			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, "Friend", invalidName)));
+			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, invalidName, "Friend")));
+		}
+
+		[Fact]
+		public void NullFriendNameMeansNoFriends() {
+			var library = CreateLibrary(false, "Friend");
+			var attribute = new CustomAttribute(library.CustomAttributes[0].Constructor);
+			attribute.ConstructorArguments.Add(new CAArgument(library.ManifestModule!.CorLibTypes.String, null));
+			library.CustomAttributes.Add(attribute);
+
+			Assert.False(CreateAssembly("Friend").IsFriendAssemblyOf(library));
 		}
 
 		[Fact]
