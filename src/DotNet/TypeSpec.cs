@@ -164,13 +164,16 @@ namespace dnlib.DotNet {
 				return typeSig ?? InvalidTypeSig.Instance;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					typeSig = value;
 					if (!typeSigAndExtraData_isInitialized)
 						GetTypeSigAndExtraData_NoLock(out extraData);
 					typeSigAndExtraData_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 
@@ -197,13 +200,16 @@ namespace dnlib.DotNet {
 		protected volatile bool typeSigAndExtraData_isInitialized;
 
 		void InitializeTypeSigAndExtraData() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (typeSigAndExtraData_isInitialized)
 					return;
 				typeSig = GetTypeSigAndExtraData_NoLock(out extraData);
 				typeSigAndExtraData_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="typeSig"/>. If it returns <c>null</c>, the invalid type is used.</summary>

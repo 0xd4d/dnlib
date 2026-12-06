@@ -143,10 +143,13 @@ namespace dnlib.W32Resources {
 		/// <param name="size">Size in bytes of the directory or name</param>
 		/// <returns><c>true</c> if it can be read, <c>false</c> if too much has already been read</returns>
 		internal bool TryUseBudget(uint size) {
-			budgetLock.EnterWriteLock(); try {
+			budgetLock.EnterWriteLock();
+			try {
 				return TryUseBudget_NoLock(size);
 			}
-			finally { budgetLock.ExitWriteLock(); }
+			finally {
+				budgetLock.ExitWriteLock();
+			}
 		}
 
 		bool TryUseBudget_NoLock(uint size) {
@@ -163,14 +166,17 @@ namespace dnlib.W32Resources {
 		/// <param name="offset">Offset of name</param>
 		/// <returns>The name or <c>null</c> if we could not read it</returns>
 		internal string? ReadName(ref DataReader reader, uint offset) {
-			budgetLock.EnterWriteLock(); try {
+			budgetLock.EnterWriteLock();
+			try {
 				if (names.TryGetValue(offset, out var name))
 					return name;
 				name = ReadName_NoLock(ref reader, offset);
 				names[offset] = name;
 				return name;
 			}
-			finally { budgetLock.ExitWriteLock(); }
+			finally {
+				budgetLock.ExitWriteLock();
+			}
 		}
 
 		string? ReadName_NoLock(ref DataReader reader, uint offset) {

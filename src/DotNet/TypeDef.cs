@@ -105,11 +105,14 @@ namespace dnlib.DotNet {
 				return module2;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					module2 = value;
 					module2_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -118,13 +121,16 @@ namespace dnlib.DotNet {
 		protected volatile bool module2_isInitialized;
 
 		void InitializeModule2() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (module2_isInitialized)
 					return;
 				module2 = GetModule2_NoLock();
 				module2_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="module2"/></summary>
@@ -186,11 +192,14 @@ namespace dnlib.DotNet {
 				return baseType;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					baseType = value;
 					baseType_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -199,13 +208,16 @@ namespace dnlib.DotNet {
 		protected volatile bool baseType_isInitialized;
 
 		void InitializeBaseType() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (baseType_isInitialized)
 					return;
 				baseType = GetBaseType_NoLock();
 				baseType_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="baseType"/></summary>
@@ -305,11 +317,14 @@ namespace dnlib.DotNet {
 				return classLayout;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					classLayout = value;
 					classLayout_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -318,13 +333,16 @@ namespace dnlib.DotNet {
 		protected volatile bool classLayout_isInitialized;
 
 		void InitializeClassLayout() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (classLayout_isInitialized)
 					return;
 				classLayout = GetClassLayout_NoLock();
 				classLayout_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 		ClassLayout GetOrCreateClassLayout() {
 			var cl = ClassLayout;
@@ -388,11 +406,14 @@ namespace dnlib.DotNet {
 				return declaringType2;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					declaringType2 = value;
 					declaringType2_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -401,13 +422,16 @@ namespace dnlib.DotNet {
 		protected volatile bool declaringType2_isInitialized;
 
 		void InitializeDeclaringType2() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (declaringType2_isInitialized)
 					return;
 				declaringType2 = GetDeclaringType2_NoLock();
 				declaringType2_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="declaringType2"/></summary>

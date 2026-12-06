@@ -82,11 +82,14 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					constant = value;
 					constant_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary/>
@@ -95,13 +98,16 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (constant_isInitialized)
 					return;
 				constant = GetConstant_NoLock();
 				constant_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="constant"/></summary>
@@ -229,7 +235,8 @@ namespace dnlib.DotNet {
 		}
 
 		IList<MethodDef> InitializePropertyMethods() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (propertyMethods_isInitialized)
 					return otherMethods!;
 				if (otherMethods is null)
@@ -244,7 +251,9 @@ namespace dnlib.DotNet {
 				propertyMethods_isInitialized = true;
 				return otherMethods;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>
@@ -272,11 +281,14 @@ namespace dnlib.DotNet {
 		protected void ResetMethods() {
 			// Both are written under the lock: a thread that initializes the methods at the same time must
 			// not see only one of the writes, or the methods would never be read again
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				propertyMethods_isInitialized = false;
 				otherMethods = null;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>

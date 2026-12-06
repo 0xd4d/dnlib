@@ -37,7 +37,8 @@ namespace dnlib.Utils {
 		/// <remarks>The getter returns the original value if the value hasn't been initialized.</remarks>
 		public TValue Value {
 			get {
-				theLock?.EnterWriteLock(); try {
+				theLock?.EnterWriteLock();
+				try {
 					if (!isValueInitialized) {
 						value = readOriginalValue!();
 						readOriginalValue = null;
@@ -45,16 +46,21 @@ namespace dnlib.Utils {
 					}
 					return value;
 				}
-				finally { theLock?.ExitWriteLock(); }
+				finally {
+					theLock?.ExitWriteLock();
+				}
 			}
 			set {
-				theLock?.EnterWriteLock(); try {
+				theLock?.EnterWriteLock();
+				try {
 					this.value = value;
 					readOriginalValue = null;
 					isUserValue = true;
 					isValueInitialized = true;
 				}
-				finally { theLock?.ExitWriteLock(); }
+				finally {
+					theLock?.ExitWriteLock();
+				}
 			}
 		}
 
@@ -67,7 +73,9 @@ namespace dnlib.Utils {
 				try {
 					return isValueInitialized;
 				}
-				finally { theLock?.ExitReadLock(); }
+				finally {
+					theLock?.ExitReadLock();
+				}
 			}
 		}
 
@@ -80,7 +88,9 @@ namespace dnlib.Utils {
 				try {
 					return isUserValue;
 				}
-				finally { theLock?.ExitReadLock(); }
+				finally {
+					theLock?.ExitReadLock();
+				}
 			}
 		}
 	}

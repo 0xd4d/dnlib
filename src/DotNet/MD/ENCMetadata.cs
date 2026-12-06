@@ -540,11 +540,14 @@ namespace dnlib.DotNet.MD {
 			if (tablesStream.IsSorted(tableSource))
 				return FindAllRows(tableSource, keyColIndex, key);
 			SortedTable? sortedTable;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (!sortedTables.TryGetValue(tableSource.Table, out sortedTable))
 					sortedTables[tableSource.Table] = sortedTable = new SortedTable(tableSource, keyColIndex);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 			return sortedTable.FindAllRows(key);
 		}
 
@@ -581,11 +584,14 @@ namespace dnlib.DotNet.MD {
 		uint GenericFindWithHash(MDTable tableSource, int keyColIndex, uint key) {
 			var column = tableSource.TableInfo.Columns[keyColIndex];
 			Dictionary<uint, uint>? tokenToRid;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (!clrTokenToRidTables.TryGetValue(tableSource.Table, out tokenToRid))
 					clrTokenToRidTables[tableSource.Table] = tokenToRid = CreateClrTokenToRidTable(tableSource, column);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 			return tokenToRid.TryGetValue(GetClrToken(column.ColumnSize, key), out uint rid) ? rid : 0;
 		}
 

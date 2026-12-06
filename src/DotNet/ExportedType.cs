@@ -210,11 +210,14 @@ namespace dnlib.DotNet {
 				return implementation ?? InvalidImplementation.Instance;
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					implementation = value;
 					implementation_isInitialized = true;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 		/// <summary>The implementation or <c>null</c> if there's none: the property then returns the invalid implementation. A subclass can write <c>null</c>.</summary>
@@ -223,13 +226,16 @@ namespace dnlib.DotNet {
 		protected volatile bool implementation_isInitialized;
 
 		void InitializeImplementation() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (implementation_isInitialized)
 					return;
 				implementation = GetImplementation_NoLock();
 				implementation_isInitialized = true;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <summary>Called to initialize <see cref="implementation"/></summary>

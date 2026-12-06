@@ -32,10 +32,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public int Count {
 			get {
-				theLock.EnterReadLock(); try {
+				theLock.EnterReadLock();
+				try {
 					return parameters.Count;
 				}
-				finally { theLock.ExitReadLock(); }
+				finally {
+					theLock.ExitReadLock();
+				}
 			}
 		}
 
@@ -46,10 +49,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public int MethodSigIndexBase {
 			get {
-				theLock.EnterReadLock(); try {
+				theLock.EnterReadLock();
+				try {
 					return methodSigIndexBase == 1 ? 1 : 0;
 				}
-				finally { theLock.ExitReadLock(); }
+				finally {
+					theLock.ExitReadLock();
+				}
 			}
 		}
 
@@ -59,10 +65,13 @@ namespace dnlib.DotNet {
 		/// <param name="index">The parameter index</param>
 		public Parameter this[int index] {
 			get {
-				theLock.EnterReadLock(); try {
+				theLock.EnterReadLock();
+				try {
 					return parameters[index];
 				}
-				finally { theLock.ExitReadLock(); }
+				finally {
+					theLock.ExitReadLock();
+				}
 			}
 			set => throw new NotSupportedException();
 		}
@@ -72,10 +81,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public Parameter ReturnParameter {
 			get {
-				theLock.EnterReadLock(); try {
+				theLock.EnterReadLock();
+				try {
 					return returnParameter;
 				}
-				finally { theLock.ExitReadLock(); }
+				finally {
+					theLock.ExitReadLock();
+				}
 			}
 		}
 
@@ -99,10 +111,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="methodDeclaringType">Method declaring type</param>
 		internal void UpdateThisParameterType(TypeDef? methodDeclaringType) {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				UpdateThisParameterType_NoLock(methodDeclaringType);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		void UpdateThisParameterType_NoLock(TypeDef? methodDeclaringType) {
@@ -135,11 +150,14 @@ namespace dnlib.DotNet {
 		/// declaring type has changed from a class to a value type or vice versa.
 		/// </summary>
 		public void UpdateParameterTypes() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				UpdateThisParameterType_NoLock(method.DeclaringType);
 				UpdateParameterTypes_NoLock();
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		void UpdateParameterTypes_NoLock() {
@@ -184,10 +202,13 @@ namespace dnlib.DotNet {
 		}
 
 		internal ParamDef? FindParamDef(Parameter param) {
-			theLock.EnterReadLock(); try {
+			theLock.EnterReadLock();
+			try {
 				return FindParamDef_NoLock(param);
 			}
-			finally { theLock.ExitReadLock(); }
+			finally {
+				theLock.ExitReadLock();
+			}
 		}
 
 		ParamDef? FindParamDef_NoLock(Parameter param) {
@@ -220,10 +241,13 @@ namespace dnlib.DotNet {
 		}
 
 		internal void TypeUpdated(Parameter param) {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				TypeUpdated_NoLock(param);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		internal void TypeUpdated_NoLock(Parameter param) {
@@ -254,7 +278,8 @@ namespace dnlib.DotNet {
 		}
 
 		internal void CreateParamDef(Parameter param) {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				var paramDef = FindParamDef_NoLock(param);
 				if (paramDef is not null)
 					return;
@@ -266,7 +291,9 @@ namespace dnlib.DotNet {
 				paramDef = UpdateRowId_NoLock(new ParamDefUser(UTF8String.Empty, (ushort)seq, 0));
 				method.ParamDefs.Add(paramDef);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		ParamDef UpdateRowId_NoLock(ParamDef pd) {
@@ -281,10 +308,13 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public int IndexOf(Parameter item) {
-			theLock.EnterReadLock(); try {
+			theLock.EnterReadLock();
+			try {
 				return parameters.IndexOf(item);
 			}
-			finally { theLock.ExitReadLock(); }
+			finally {
+				theLock.ExitReadLock();
+			}
 		}
 
 		void IList<Parameter>.Insert(int index, Parameter item) => throw new NotSupportedException();
@@ -293,17 +323,23 @@ namespace dnlib.DotNet {
 		void ICollection<Parameter>.Clear() => throw new NotSupportedException();
 
 		bool ICollection<Parameter>.Contains(Parameter item) {
-			theLock.EnterReadLock(); try {
+			theLock.EnterReadLock();
+			try {
 				return parameters.Contains(item);
 			}
-			finally { theLock.ExitReadLock(); }
+			finally {
+				theLock.ExitReadLock();
+			}
 		}
 
 		void ICollection<Parameter>.CopyTo(Parameter[] array, int arrayIndex) {
-			theLock.EnterReadLock(); try {
+			theLock.EnterReadLock();
+			try {
 				parameters.CopyTo(array, arrayIndex);
 			}
-			finally { theLock.ExitReadLock(); }
+			finally {
+				theLock.ExitReadLock();
+			}
 		}
 
 		bool ICollection<Parameter>.IsReadOnly => true;
@@ -320,10 +356,13 @@ namespace dnlib.DotNet {
 			internal Enumerator(ParameterList list) {
 				this.list = list;
 				current = default;
-				list.theLock.EnterReadLock(); try {
+				list.theLock.EnterReadLock();
+				try {
 					listEnumerator = list.parameters.GetEnumerator();
 				}
-				finally { list.theLock.ExitReadLock(); }
+				finally {
+					list.theLock.ExitReadLock();
+				}
 			}
 
 			/// <summary>
@@ -338,12 +377,15 @@ namespace dnlib.DotNet {
 			/// </summary>
 			/// <returns></returns>
 			public bool MoveNext() {
-				list.theLock.EnterWriteLock(); try {
+				list.theLock.EnterWriteLock();
+				try {
 					var res = listEnumerator.MoveNext();
 					current = listEnumerator.Current;
 					return res;
 				}
-				finally { list.theLock.ExitWriteLock(); }
+				finally {
+					list.theLock.ExitWriteLock();
+				}
 			}
 
 			/// <summary>

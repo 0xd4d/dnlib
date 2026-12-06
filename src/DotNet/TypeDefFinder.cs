@@ -26,16 +26,22 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public bool IsCacheEnabled {
 			get {
-				theLock.EnterReadLock(); try {
+				theLock.EnterReadLock();
+				try {
 					return IsCacheEnabled_NoLock;
 				}
-				finally { theLock.ExitReadLock(); }
+				finally {
+					theLock.ExitReadLock();
+				}
 			}
 			set {
-				theLock.EnterWriteLock(); try {
+				theLock.EnterWriteLock();
+				try {
 					IsCacheEnabled_NoLock = value;
 				}
-				finally { theLock.ExitWriteLock(); }
+				finally {
+					theLock.ExitWriteLock();
+				}
 			}
 		}
 
@@ -84,34 +90,43 @@ namespace dnlib.DotNet {
 		/// enabled but some of the types have been modified (eg. removed, added, renamed).
 		/// </summary>
 		public void ResetCache() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				bool old = IsCacheEnabled_NoLock;
 				IsCacheEnabled_NoLock = false;
 				IsCacheEnabled_NoLock = old;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <inheritdoc/>
 		public TypeDef? Find(string fullName, bool isReflectionName) {
 			if (fullName is null)
 				return null;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (isCacheEnabled)
 					return isReflectionName ? FindCacheReflection(fullName) : FindCacheNormal(fullName);
 				return isReflectionName ? FindSlowReflection(fullName) : FindSlowNormal(fullName);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		/// <inheritdoc/>
 		public TypeDef? Find(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				return isCacheEnabled ? FindCache(typeRef) : FindSlow(typeRef);
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 
 		TypeDef? FindCache(TypeRef typeRef) {
@@ -234,7 +249,8 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			theLock.EnterWriteLock(); try {
+			theLock.EnterWriteLock();
+			try {
 				if (typeEnumerator is not null)
 					typeEnumerator.Dispose();
 				typeEnumerator = null;
@@ -242,7 +258,9 @@ namespace dnlib.DotNet {
 				normalNameCache = null!;
 				reflectionNameCache = null!;
 			}
-			finally { theLock.ExitWriteLock(); }
+			finally {
+				theLock.ExitWriteLock();
+			}
 		}
 	}
 }
