@@ -342,7 +342,7 @@ namespace dnlib.DotNet.DotNetHost {
 			rollForward = DotNetRollForward.Minor;
 			if (value is null)
 				return false;
-			foreach (DotNetRollForward v in new[] { DotNetRollForward.Disable, DotNetRollForward.LatestPatch, DotNetRollForward.Minor,
+			foreach (var v in new[] { DotNetRollForward.Disable, DotNetRollForward.LatestPatch, DotNetRollForward.Minor,
 					DotNetRollForward.LatestMinor, DotNetRollForward.Major, DotNetRollForward.LatestMajor }) {
 				if (StringComparer.OrdinalIgnoreCase.Equals(v.ToString(), value)) {
 					rollForward = v;

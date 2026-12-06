@@ -609,7 +609,7 @@ namespace dnlib.DotNet {
 
 		// Where the type is, or the type that it's nested in: a file or an assembly
 		static IImplementation? GetImplementation(ExportedType exportedType) {
-			IImplementation? implementation = exportedType.Implementation;
+			var implementation = exportedType.Implementation;
 			for (int i = 0; i < 100 && implementation is ExportedType declaringType; i++)
 				implementation = declaringType.Implementation;
 			return implementation;

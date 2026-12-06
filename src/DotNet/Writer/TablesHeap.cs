@@ -483,7 +483,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		MDStreamFlags GetMDStreamFlags() {
-			MDStreamFlags flags = MDStreamFlags.None;
+			var flags = MDStreamFlags.None;
 			if (bigStrings)
 				flags |= MDStreamFlags.BigStrings;
 			if (bigGuid)

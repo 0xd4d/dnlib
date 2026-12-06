@@ -91,7 +91,7 @@ namespace dnlib.DotNet {
 		public void ClearExperimentalOpCode(byte high, byte low) {
 			if (!IsExperimental(high))
 				return;
-			OpCode?[]? array = experimentalOpCodes[high - 0xF0];
+			var array = experimentalOpCodes[high - 0xF0];
 
 			array?[low] = null;
 		}
