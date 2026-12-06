@@ -2445,7 +2445,7 @@ namespace dnlib.DotNet.Writer {
 					}
 				}
 				else {
-					seen ??= new HashSet<TypeRef>(scopes);
+					seen ??= [.. scopes];
 					if (!seen.Add(scope)) {
 						isLoop = true;
 						break;

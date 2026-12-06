@@ -114,7 +114,7 @@ namespace dnlib.DotNet.Writer {
 					return;
 				}
 
-				sortedDefs = new List<MemberDefInfo<T>>(defs);
+				sortedDefs = [.. defs];
 				sortedDefs.Sort(comparer);
 				wasSorted = true;
 				for (int i = 0; i < sortedDefs.Count; i++) {

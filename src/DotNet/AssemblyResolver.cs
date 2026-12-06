@@ -718,7 +718,7 @@ namespace dnlib.DotNet {
 			List<AssemblyDef?> asms;
 			theLock.EnterWriteLock();
 			try {
-				asms = new List<AssemblyDef?>(cachedAssemblies.Values);
+				asms = [.. cachedAssemblies.Values];
 				cachedAssemblies.Clear();
 				moduleSearchPaths.Clear();
 			}
@@ -1322,7 +1322,7 @@ namespace dnlib.DotNet {
 				keyModule = nullModule;
 			if (moduleSearchPaths.TryGetValue(keyModule, out var searchPaths))
 				return searchPaths;
-			moduleSearchPaths[keyModule] = searchPaths = new List<string>(GetModuleSearchPaths(module));
+			moduleSearchPaths[keyModule] = searchPaths = [.. GetModuleSearchPaths(module)];
 			return searchPaths;
 		}
 

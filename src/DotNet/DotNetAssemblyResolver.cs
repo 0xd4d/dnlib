@@ -732,7 +732,7 @@ namespace dnlib.DotNet {
 			List<AssemblyDef> asms;
 			theLock.EnterWriteLock();
 			try {
-				asms = new List<AssemblyDef>(cachedAssemblies.Values);
+				asms = [.. cachedAssemblies.Values];
 				cachedAssemblies.Clear();
 				failedPaths.Clear();
 				mismatchedPaths.Clear();

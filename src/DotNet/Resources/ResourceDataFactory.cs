@@ -572,7 +572,7 @@ namespace dnlib.DotNet.Resources {
 		/// <returns></returns>
 		public List<UserResourceType> GetSortedTypes() {
 			// It's already sorted by Code
-			return new List<UserResourceType>(types);
+			return [.. types];
 		}
 	}
 }
