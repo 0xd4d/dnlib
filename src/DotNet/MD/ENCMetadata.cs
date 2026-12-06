@@ -634,17 +634,10 @@ namespace dnlib.DotNet.MD {
 		// isn't sorted. The NestedClass table isn't included since the CLR uses a virtual sort
 		// table (which returns the matching row with the lowest rid) to find its rows.
 		static bool UsesHashLookupIfUnsorted(Table table) {
-			switch (table) {
-			case Table.Constant:
-			case Table.FieldMarshal:
-			case Table.ClassLayout:
-			case Table.FieldLayout:
-			case Table.ImplMap:
-			case Table.FieldRVA:
-				return true;
-			default:
-				return false;
-			}
+			return table switch {
+				Table.Constant or Table.FieldMarshal or Table.ClassLayout or Table.FieldLayout or Table.ImplMap or Table.FieldRVA => true,
+				_ => false,
+			};
 		}
 	}
 }

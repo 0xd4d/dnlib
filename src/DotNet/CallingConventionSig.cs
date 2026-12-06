@@ -44,13 +44,13 @@ namespace dnlib.DotNet {
 			get {
 				if (!createdAsInvalid)
 					return false;
-				switch (this) {
-				case FieldSig fieldSig: return fieldSig.Type.IsInvalid;
-				case MethodBaseSig methodBaseSig: return methodBaseSig.RetType.IsInvalid;
-				case LocalSig localSig: return localSig.Locals.Count == 0;
-				case GenericInstMethodSig genericInstMethodSig: return genericInstMethodSig.GenericArguments.Count == 0;
-				default: return false;
-				}
+				return this switch {
+					FieldSig fieldSig => fieldSig.Type.IsInvalid,
+					MethodBaseSig methodBaseSig => methodBaseSig.RetType.IsInvalid,
+					LocalSig localSig => localSig.Locals.Count == 0,
+					GenericInstMethodSig genericInstMethodSig => genericInstMethodSig.GenericArguments.Count == 0,
+					_ => false,
+				};
 			}
 		}
 

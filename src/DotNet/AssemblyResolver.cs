@@ -839,12 +839,12 @@ namespace dnlib.DotNet {
 		internal static bool HasProcessorArchitecture(ModuleDef module, string architecture) {
 			var machine = module.Machine;
 			bool isAnyCpu = machine.IsI386() && module.IsILOnly && (!module.Is32BitRequired || module.Is32BitPreferred);
-			switch (architecture) {
-			case AppConfigFile.Msil: return isAnyCpu;
-			case AppConfigFile.Amd64: return machine.IsAMD64();
-			case AppConfigFile.X86: return machine.IsI386() && !isAnyCpu;
-			default: return false;
-			}
+			return architecture switch {
+				AppConfigFile.Msil => isAnyCpu,
+				AppConfigFile.Amd64 => machine.IsAMD64(),
+				AppConfigFile.X86 => machine.IsI386() && !isAnyCpu,
+				_ => false,
+			};
 		}
 
 		// A requested version number that has no value (65535) matches any number, and so do the numbers

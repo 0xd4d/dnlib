@@ -286,21 +286,11 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		static bool IsPrimitive(ElementType et) {
-			switch (et) {
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-				return true;
-			default:
-				return false;
-			}
+			return et switch {
+				ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
+					ElementType.U4 or ElementType.I8 or ElementType.U8 => true,
+				_ => false,
+			};
 		}
 
 		static ElementType GetPrimitiveElementType(object? value) =>

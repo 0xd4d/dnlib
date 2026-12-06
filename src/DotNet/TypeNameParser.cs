@@ -996,12 +996,12 @@ namespace dnlib.DotNet {
 		// char is itself
 		int ReadEscapedAsmNameChar() {
 			int c = ReadChar();
-			switch (c) {
-			case 't': return '\t';
-			case 'r': return '\r';
-			case 'n': return '\n';
-			default: return c;
-			}
+			return c switch {
+				't' => '\t',
+				'r' => '\r',
+				'n' => '\n',
+				_ => c,
+			};
 		}
 
 		int GetAsmNameChar() => GetAsmNameChar(out _);

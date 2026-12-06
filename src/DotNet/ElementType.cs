@@ -99,27 +99,12 @@ namespace dnlib.DotNet {
 		/// <param name="etype">Element type</param>
 		/// <returns></returns>
 		public static bool IsPrimitive(this ElementType etype) {
-			switch (etype) {
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.R:
-				return true;
-
-			default:
-				return false;
-			}
+			return etype switch {
+				ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
+					ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.I or ElementType.U or
+					ElementType.R => true,
+				_ => false,
+			};
 		}
 
 		/// <summary>
@@ -129,36 +114,14 @@ namespace dnlib.DotNet {
 		/// <param name="ptrSize">Size of a pointer</param>
 		/// <returns></returns>
 		public static int GetPrimitiveSize(this ElementType etype, int ptrSize = -1) {
-			switch (etype) {
-			case ElementType.Boolean:
-			case ElementType.I1:
-			case ElementType.U1:
-				return 1;
-
-			case ElementType.Char:
-			case ElementType.I2:
-			case ElementType.U2:
-				return 2;
-
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.R4:
-				return 4;
-
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R8:
-				return 8;
-
-			case ElementType.Ptr:
-			case ElementType.FnPtr:
-			case ElementType.I:
-			case ElementType.U:
-				return ptrSize;
-
-			default:
-				return -1;
-			}
+			return etype switch {
+				ElementType.Boolean or ElementType.I1 or ElementType.U1 => 1,
+				ElementType.Char or ElementType.I2 or ElementType.U2 => 2,
+				ElementType.I4 or ElementType.U4 or ElementType.R4 => 4,
+				ElementType.I8 or ElementType.U8 or ElementType.R8 => 8,
+				ElementType.Ptr or ElementType.FnPtr or ElementType.I or ElementType.U => ptrSize,
+				_ => -1,
+			};
 		}
 
 		/// <summary>
@@ -169,56 +132,14 @@ namespace dnlib.DotNet {
 		/// if we couldn't determine whether it's a value type. Eg., it could be a generic
 		/// instance type.</returns>
 		public static bool IsValueType(this ElementType etype) {
-			switch (etype) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.ValueType:
-			case ElementType.TypedByRef:
-			case ElementType.ValueArray:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.R:
-				return true;
-
-			case ElementType.GenericInst:
-				// We don't have enough info to determine whether this is a value type
-				return false;
-
-			case ElementType.End:
-			case ElementType.String:
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Class:
-			case ElementType.Var:
-			case ElementType.Array:
-			case ElementType.FnPtr:
-			case ElementType.Object:
-			case ElementType.SZArray:
-			case ElementType.MVar:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			case ElementType.VarZapSig:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.CanonZapSig:
-			case ElementType.Module:
-			case ElementType.Sentinel:
-			case ElementType.Pinned:
-			default:
-				return false;
-			}
+			return etype switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or
+					ElementType.ValueType or ElementType.TypedByRef or ElementType.ValueArray or ElementType.I or ElementType.U or ElementType.R
+					=> true,
+				ElementType.GenericInst => false,// We don't have enough info to determine whether this is a value type
+				_ => false,
+			};
 		}
 	}
 }

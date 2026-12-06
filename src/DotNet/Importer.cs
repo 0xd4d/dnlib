@@ -690,21 +690,11 @@ namespace dnlib.DotNet {
 			if ((mbcc & CallingConventions.ExplicitThis) != 0)
 				cc |= CallingConvention.ExplicitThis;
 
-			switch (mbcc & CallingConventions.Any) {
-			case CallingConventions.Standard:
-				cc |= CallingConvention.Default;
-				break;
-
-			case CallingConventions.VarArgs:
-				cc |= CallingConvention.VarArg;
-				break;
-
-			case CallingConventions.Any:
-			default:
-				cc |= CallingConvention.Default;
-				break;
-			}
-
+			cc |= (mbcc & CallingConventions.Any) switch {
+				CallingConventions.Standard => CallingConvention.Default,
+				CallingConventions.VarArgs => CallingConvention.VarArg,
+				_ => CallingConvention.Default,
+			};
 			return cc;
 		}
 

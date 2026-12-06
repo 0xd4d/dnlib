@@ -481,31 +481,16 @@ namespace dnlib.DotNet {
 		}
 
 		static Dictionary<string, FrameworkRedirectInfo> GetTable(FrameworkRedirectVersion version) {
-			switch (version) {
-			case FrameworkRedirectVersion.Net20:
-			case FrameworkRedirectVersion.Net30:
-			case FrameworkRedirectVersion.Net35:
-				return frmRedir2;
-			case FrameworkRedirectVersion.Net40:
-			case FrameworkRedirectVersion.Net45:
-				return frmRedir4;
-			case FrameworkRedirectVersion.Net451:
-			case FrameworkRedirectVersion.Net452:
-				return V451.Table;
-			case FrameworkRedirectVersion.Net46:
-			case FrameworkRedirectVersion.Net461:
-			case FrameworkRedirectVersion.Net462:
-			case FrameworkRedirectVersion.Net47:
-				return V46.Table;
-			case FrameworkRedirectVersion.Net471:
-				return V471.Table;
-			case FrameworkRedirectVersion.Net472:
-			case FrameworkRedirectVersion.Net48:
-			case FrameworkRedirectVersion.Net481:
-				return V472.Table;
-			default:
-				throw new ArgumentOutOfRangeException(nameof(version));
-			}
+			return version switch {
+				FrameworkRedirectVersion.Net20 or FrameworkRedirectVersion.Net30 or FrameworkRedirectVersion.Net35 => frmRedir2,
+				FrameworkRedirectVersion.Net40 or FrameworkRedirectVersion.Net45 => frmRedir4,
+				FrameworkRedirectVersion.Net451 or FrameworkRedirectVersion.Net452 => V451.Table,
+				FrameworkRedirectVersion.Net46 or FrameworkRedirectVersion.Net461 or FrameworkRedirectVersion.Net462 or FrameworkRedirectVersion.Net47
+					=> V46.Table,
+				FrameworkRedirectVersion.Net471 => V471.Table,
+				FrameworkRedirectVersion.Net472 or FrameworkRedirectVersion.Net48 or FrameworkRedirectVersion.Net481 => V472.Table,
+				_ => throw new ArgumentOutOfRangeException(nameof(version)),
+			};
 		}
 
 		/// <summary>

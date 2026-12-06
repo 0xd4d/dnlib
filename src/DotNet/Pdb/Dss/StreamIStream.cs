@@ -121,24 +121,12 @@ namespace dnlib.DotNet.Pdb.Dss {
 
 		/// <inheritdoc/>
 		public void Seek(long dlibMove, int dwOrigin, IntPtr plibNewPosition) {
-			long newPos;
-			switch ((STREAM_SEEK)dwOrigin) {
-			case STREAM_SEEK.SET:
-				newPos = dlibMove;
-				break;
-
-			case STREAM_SEEK.CUR:
-				newPos = stream.Position - baseOffset + dlibMove;
-				break;
-
-			case STREAM_SEEK.END:
-				newPos = Length + dlibMove;
-				break;
-
-			default:
-				newPos = stream.Position - baseOffset;
-				break;
-			}
+			var newPos = (STREAM_SEEK)dwOrigin switch {
+				STREAM_SEEK.SET => dlibMove,
+				STREAM_SEEK.CUR => stream.Position - baseOffset + dlibMove,
+				STREAM_SEEK.END => Length + dlibMove,
+				_ => stream.Position - baseOffset,
+			};
 			// Don't allow access to data before the start
 			if (newPos < 0)
 				Marshal.ThrowExceptionForHR(STG_E_INVALIDFUNCTION);

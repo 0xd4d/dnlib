@@ -467,26 +467,14 @@ namespace dnlib.DotNet.Emit {
 
 		object? ReadToken(uint token) {
 			uint rid = token & 0x00FFFFFF;
-			switch (token >> 24) {
-			case 0x02:
-				return ImportType(rid);
-
-			case 0x04:
-				return ImportField(rid);
-
-			case 0x06:
-			case 0x0A:
-				return ImportMethod(rid);
-
-			case 0x11:
-				return ImportSignature(rid);
-
-			case 0x70:
-				return Resolve(rid) as string;
-
-			default:
-				return null;
-			}
+			return (token >> 24) switch {
+				0x02 => ImportType(rid),
+				0x04 => ImportField(rid),
+				0x06 or 0x0A => ImportMethod(rid),
+				0x11 => ImportSignature(rid),
+				0x70 => Resolve(rid) as string,
+				_ => null,
+			};
 		}
 
 		IMethod? ImportMethod(uint rid) {
@@ -621,13 +609,10 @@ namespace dnlib.DotNet.Emit {
 		ITypeDefOrRef? ISignatureReaderHelper.ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) {
 			if (!CodedToken.TypeDefOrRef.Decode(codedToken, out uint token))
 				return null;
-			switch (MDToken.ToTable(token)) {
-			case Table.TypeDef:
-			case Table.TypeRef:
-			case Table.TypeSpec:
-				return module.ResolveToken(token) as ITypeDefOrRef;
-			}
-			return null;
+			return MDToken.ToTable(token) switch {
+				Table.TypeDef or Table.TypeRef or Table.TypeSpec => module.ResolveToken(token) as ITypeDefOrRef,
+				_ => null,
+			};
 		}
 
 		TypeSig? ISignatureReaderHelper.ConvertRTInternalAddress(IntPtr address) => importer.ImportAsTypeSigOrNull(MethodTableToTypeConverter.Convert(address));

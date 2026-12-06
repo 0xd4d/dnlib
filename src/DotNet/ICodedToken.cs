@@ -1130,25 +1130,12 @@ namespace dnlib.DotNet {
 			if (!tdr.DefinitionAssembly.IsCorLib())
 				return false;
 
-			switch (tdr.FullName) {
-			case "System.Boolean":
-			case "System.Char":
-			case "System.SByte":
-			case "System.Byte":
-			case "System.Int16":
-			case "System.UInt16":
-			case "System.Int32":
-			case "System.UInt32":
-			case "System.Int64":
-			case "System.UInt64":
-			case "System.Single":
-			case "System.Double":
-			case "System.IntPtr":
-			case "System.UIntPtr":
-				return true;
-			default:
-				return false;
-			}
+			return tdr.FullName switch {
+				"System.Boolean" or "System.Char" or "System.SByte" or "System.Byte" or "System.Int16" or "System.UInt16" or "System.Int32" or
+					"System.UInt32" or "System.Int64" or "System.UInt64" or "System.Single" or "System.Double" or "System.IntPtr" or "System.UIntPtr"
+					=> true,
+				_ => false,
+			};
 		}
 	}
 }

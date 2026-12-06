@@ -474,17 +474,10 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <param name="instr">The instruction to check</param>
 		protected static bool IsArgOperandInstruction(Instruction instr) {
-			switch (instr.OpCode.Code) {
-			case Code.Ldarg:
-			case Code.Ldarg_S:
-			case Code.Ldarga:
-			case Code.Ldarga_S:
-			case Code.Starg:
-			case Code.Starg_S:
-				return true;
-			default:
-				return false;
-			}
+			return instr.OpCode.Code switch {
+				Code.Ldarg or Code.Ldarg_S or Code.Ldarga or Code.Ldarga_S or Code.Starg or Code.Starg_S => true,
+				_ => false,
+			};
 		}
 
 		/// <summary>

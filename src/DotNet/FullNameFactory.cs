@@ -2067,71 +2067,21 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			ITypeDefOrRef? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetScopeType(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetScopeType(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetScopeType(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetScopeType(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetScopeType(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetScopeType(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module
+					=> GetScopeType(typeSig.Next),
+				ElementType.GenericInst => GetScopeType(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
@@ -2142,71 +2092,20 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			IScope? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetScope(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetScope(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetScope(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetScope(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetScope(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetScope(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module => GetScope(typeSig.Next),
+				ElementType.GenericInst => GetScope(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
@@ -2217,71 +2116,21 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			ModuleDef? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetOwnerModule(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetOwnerModule(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetOwnerModule(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetOwnerModule(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetOwnerModule(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetOwnerModule(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module
+					=> GetOwnerModule(typeSig.Next),
+				ElementType.GenericInst => GetOwnerModule(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;

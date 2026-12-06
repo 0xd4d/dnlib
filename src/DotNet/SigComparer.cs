@@ -2196,15 +2196,11 @@ exit:;
 		}
 
 		static CallingConvention NormalizeFnPtrCallingConvention(CallingConvention cc) {
-			switch (cc & CallingConvention.Mask) {
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-				return (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged;
-			default:
-				return cc;
-			}
+			return (cc & CallingConvention.Mask) switch {
+				CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall
+					=> (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged,
+				_ => cc,
+			};
 		}
 
 		bool EqualsCore(TypeSig? a, TypeSig? b) {
@@ -2699,39 +2695,15 @@ exit:;
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
-			int hash;
-
-			switch (a.GetCallingConvention() & CallingConvention.Mask) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Property:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.Async:
-				hash = a is not MethodBaseSig ma ? 0 : GetHashCode(ma);
-				break;
-
-			case CallingConvention.Field:
-				hash = a is not FieldSig fa ? 0 : GetHashCode(fa);
-				break;
-
-			case CallingConvention.LocalSig:
-				hash = a is not LocalSig la ? 0 : GetHashCode(la);
-				break;
-
-			case CallingConvention.GenericInst:
-				hash = a is not GenericInstMethodSig ga ? 0 : GetHashCode(ga);
-				break;
-
-			default:
-				hash = GetHashCode_CallingConvention(a);
-				break;
-			}
-
+			var hash = (a.GetCallingConvention() & CallingConvention.Mask) switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.NativeVarArg or
+					CallingConvention.Unmanaged or CallingConvention.Async => a is not MethodBaseSig ma ? 0 : GetHashCode(ma),
+				CallingConvention.Field => a is not FieldSig fa ? 0 : GetHashCode(fa),
+				CallingConvention.LocalSig => a is not LocalSig la ? 0 : GetHashCode(la),
+				CallingConvention.GenericInst => a is not GenericInstMethodSig ga ? 0 : GetHashCode(ga),
+				_ => GetHashCode_CallingConvention(a),
+			};
 			recursionCounter.Decrement();
 			return hash;
 		}
@@ -2816,25 +2788,13 @@ exit:;
 			// IMPORTANT: This hash must match the Reflection call conv hash code
 			//*******************************************************************
 
-			switch (a & CallingConvention.Mask) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Property:
-			case CallingConvention.GenericInst:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Async:
-			case CallingConvention.Field:
-				return (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis));
-
-			case CallingConvention.LocalSig:
-			default:
-				return (int)a;
-			}
+			return (a & CallingConvention.Mask) switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.GenericInst or
+					CallingConvention.Unmanaged or CallingConvention.NativeVarArg or CallingConvention.Async or CallingConvention.Field
+					=> (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis)),
+				_ => (int)a,
+			};
 		}
 
 		/// <summary>
@@ -4139,16 +4099,11 @@ exit:;
 		}
 
 		static bool IsUnmanagedCallingConvention(CallingConvention cc) {
-			switch (cc & CallingConvention.Mask) {
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.Unmanaged:
-				return true;
-			default:
-				return false;
-			}
+			return (cc & CallingConvention.Mask) switch {
+				CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall or
+					CallingConvention.Unmanaged => true,
+				_ => false,
+			};
 		}
 
 		/// <summary>

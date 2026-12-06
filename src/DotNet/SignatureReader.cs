@@ -531,47 +531,22 @@ namespace dnlib.DotNet {
 				return null;
 			}
 
-			CallingConventionSig? result;
 			var callingConvention = (CallingConvention)reader.ReadByte();
 			var kind = callingConvention & CallingConvention.Mask;
 			// The signature of a function pointer is a method signature: the CLR also reads it if its calling
 			// convention is the one of a property or of a generic method instantiation
 			if (isFnPtr && (kind == CallingConvention.Property || kind == CallingConvention.GenericInst))
 				kind = CallingConvention.Default;
-			switch (kind) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Async:
-				result = ReadMethod(callingConvention);
-				break;
-
-			case CallingConvention.Field:
-				result = ReadField(callingConvention);
-				break;
-
-			case CallingConvention.LocalSig:
-				result = ReadLocalSig(callingConvention);
-				break;
-
-			case CallingConvention.Property:
-				result = ReadProperty(callingConvention);
-				break;
-
-			case CallingConvention.GenericInst:
-				result = ReadGenericInstMethod(callingConvention);
-				break;
-
-			default:
-				result = null;
-				break;
-			}
-
+			CallingConventionSig? result = kind switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Unmanaged or CallingConvention.NativeVarArg or
+					CallingConvention.Async => ReadMethod(callingConvention),
+				CallingConvention.Field => ReadField(callingConvention),
+				CallingConvention.LocalSig => ReadLocalSig(callingConvention),
+				CallingConvention.Property => ReadProperty(callingConvention),
+				CallingConvention.GenericInst => ReadGenericInstMethod(callingConvention),
+				_ => null,
+			};
 			recursionCounter.Decrement();
 			return result;
 		}
