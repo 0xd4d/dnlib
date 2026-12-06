@@ -204,6 +204,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum AssemblyNameComparerFlags
     {
+        None = 0,
         Name = 1,
         Version = 2,
         PublicKeyToken = 4,
@@ -789,6 +790,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum EventAttributes : ushort
     {
+        None = 0,
         SpecialName = 512,
         RTSpecialName = 1024,
     }
@@ -2073,6 +2075,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum ImporterOptions
     {
+        None = 0,
         TryToUseTypeDefs = 1,
         TryToUseMethodDefs = 2,
         TryToUseFieldDefs = 4,
@@ -3225,6 +3228,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum ParamAttributes : ushort
     {
+        None = 0,
         In = 1,
         Out = 2,
         Lcid = 4,
@@ -3347,6 +3351,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum PropertyAttributes : ushort
     {
+        None = 0,
         SpecialName = 512,
         RTSpecialName = 1024,
         HasDefault = 4096,
@@ -3757,6 +3762,7 @@ namespace dnlib.DotNet
     [System.Flags]
     public enum SigComparerOptions : uint
     {
+        None = 0u,
         DontCompareTypeScope = 1u,
         CompareMethodFieldDeclaringType = 2u,
         ComparePropertyDeclaringType = 4u,
@@ -5648,6 +5654,7 @@ namespace dnlib.DotNet.MD
     [System.Flags]
     public enum ComImageFlags : uint
     {
+        None = 0u,
         ILOnly = 1u,
         Bit32Required = 2u,
         ILLibrary = 4u,
@@ -5754,6 +5761,7 @@ namespace dnlib.DotNet.MD
     [System.Flags]
     public enum MDStreamFlags : byte
     {
+        None = 0,
         BigStrings = 1,
         BigGUID = 2,
         BigBlob = 4,
@@ -8001,6 +8009,7 @@ namespace dnlib.DotNet.Writer
     [System.Flags]
     public enum MetadataFlags : uint
     {
+        None = 0u,
         PreserveTypeRefRids = 1u,
         PreserveTypeDefRids = 2u,
         PreserveFieldRids = 4u,
