@@ -410,7 +410,13 @@ namespace dnlib.DotNet {
 		/// <param name="asmName">Assembly name info</param>
 		/// <exception cref="ArgumentNullException">If <paramref name="asmName"/> is <c>null</c></exception>
 		public AssemblyRefUser(AssemblyName asmName)
-			: this(new AssemblyNameInfo(asmName)) => attributes = (int)AssemblyNameInfo.GetAttributes(asmName);
+			: this(new AssemblyNameInfo(asmName)) {
+			attributes = (int)AssemblyNameInfo.GetAttributes(asmName);
+			// The name of an assembly without a strong name (Assembly.GetName()) has the PublicKey flag and an empty
+			// public key, which is an empty public key token (see NoEmptyPublicKey()): no PublicKey flag
+			if (publicKeyOrToken is not PublicKey)
+				attributes &= ~(int)AssemblyAttributes.PublicKey;
+		}
 
 		/// <summary>
 		/// Constructor

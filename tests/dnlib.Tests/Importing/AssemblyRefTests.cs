@@ -115,6 +115,35 @@ namespace dnlib.Tests.Importing {
 			}
 		}
 
+		// The name of an assembly without a strong name (Assembly.GetName()) has the PublicKey flag and an empty public
+		// key: the reference has an empty public key token, so it doesn't get the flag. The other flags are kept.
+		[Fact]
+		public void ReferenceFromAnAssemblyNameWithAnEmptyPublicKeyHasNoPublicKeyFlag() {
+			var name = new AssemblyName("Name") { Version = new Version(1, 2, 3, 4) };
+			name.SetPublicKey(Array.Empty<byte>());
+			name.Flags = AssemblyNameFlags.PublicKey | AssemblyNameFlags.Retargetable;
+
+			var reference = new AssemblyRefUser(name);
+
+			Assert.False(reference.HasPublicKey);
+			Assert.True(reference.IsRetargetable);
+			Assert.True(PublicKeyBase.IsNullOrEmpty2(Assert.IsType<PublicKeyToken>(reference.PublicKeyOrToken)));
+		}
+
+		// The name of an assembly with a strong name: the reference has the public key and the PublicKey flag
+		[Fact]
+		public void ReferenceFromAnAssemblyNameWithAPublicKeyHasThePublicKeyFlag() {
+			var publicKey = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+			var name = new AssemblyName("Name") { Version = new Version(1, 2, 3, 4) };
+			name.SetPublicKey(publicKey);
+			name.Flags = AssemblyNameFlags.PublicKey;
+
+			var reference = new AssemblyRefUser(name);
+
+			Assert.True(reference.HasPublicKey);
+			Assert.Equal(publicKey, Assert.IsType<PublicKey>(reference.PublicKeyOrToken).Data);
+		}
+
 		// A reference with a public key still has the PublicKey flag
 		[Fact]
 		public void ReferenceWithAPublicKeyHasThePublicKeyFlag() {
