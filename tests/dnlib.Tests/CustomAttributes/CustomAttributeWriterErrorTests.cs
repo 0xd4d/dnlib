@@ -359,6 +359,19 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal(valueType.ElementType, argument.Type.ElementType);
 		}
 
+		// Fixed in this commit: an argument of type System.Object whose value isn't a CAArgument (eg. null) was written
+		// as a System.Object value again and again, and the error was "Infinite recursion". The error now says what's
+		// wrong, and a null string is written if the error is ignored.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ArgumentOfTypeObjectWithoutABoxedValueIsAnError(bool isNull) {
+			var attribute = new CustomAttribute(CreateConstructor(Types.Object));
+			attribute.ConstructorArguments.Add(new CAArgument(Types.Object, isNull ? null : 1));
+
+			AssertIsAWriterError(attribute, "an argument of type System.Object has a value of type " + (isNull ? "null" : "System.Int32"));
+		}
+
 		// object { object[] { object[] { ... } } } nested too deeply
 		[Fact]
 		public void ArgumentsNestedTooDeeplyAreAnError() {
