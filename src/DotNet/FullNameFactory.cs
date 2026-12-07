@@ -1751,7 +1751,7 @@ namespace dnlib.DotNet {
 				sb.Append('/');
 		}
 
-		bool AddNamespace(UTF8String? @namespace, bool onlyNamespace) {
+		readonly bool AddNamespace(UTF8String? @namespace, bool onlyNamespace) {
 			if (UTF8String.IsNullOrEmpty(@namespace))
 				return false;
 			// If it's reflection and only namespace (instead of full name), it's not escaped
@@ -1762,7 +1762,7 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
-		bool AddName(UTF8String? name) {
+		readonly bool AddName(UTF8String? name) {
 			if (UTF8String.IsNullOrEmpty(name))
 				return false;
 			AddIdentifier(name.String);
@@ -1942,9 +1942,9 @@ namespace dnlib.DotNet {
 			return typeRef.Module;
 		}
 
-		IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
+		readonly IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
 
-		ModuleDef? GetOwnerModule(TypeDef? typeDef) {
+		readonly ModuleDef? GetOwnerModule(TypeDef? typeDef) {
 			if (typeDef is null)
 				return null;
 
@@ -2279,6 +2279,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string? ToString() => Result;
+		public override readonly string? ToString() => Result;
 	}
 }

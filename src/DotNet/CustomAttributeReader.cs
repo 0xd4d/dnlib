@@ -136,7 +136,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new(ctor, GetRawBlob());
+		readonly CustomAttribute CreateRaw(ICustomAttributeType? ctor) => new(ctor, GetRawBlob());
 
 		/// <summary>
 		/// Reads a custom attribute
@@ -321,7 +321,7 @@ namespace dnlib.DotNet {
 			return namedArgs;
 		}
 
-		TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
+		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
 
 		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)

@@ -374,21 +374,21 @@ namespace dnlib.DotNet {
 			return ts;
 		}
 
-		ITypeDefOrRef? TryResolve(TypeRef? tr) {
+		readonly ITypeDefOrRef? TryResolve(TypeRef? tr) {
 			if (!TryToUseTypeDefs || tr is null)
 				return tr;
 			return (ITypeDefOrRef?)ResolveTypeDefInThisModule(tr) ?? tr;
 		}
 
 		// Returns the type if tr is a reference to a type in this module
-		TypeDef? ResolveTypeDefInThisModule(TypeRef? tr) {
+		readonly TypeDef? ResolveTypeDefInThisModule(TypeRef? tr) {
 			if (tr is null || !IsThisModule(tr))
 				return null;
 			var td = tr.Resolve();
 			return td is not null && td.Module == module ? td : null;
 		}
 
-		IMethodDefOrRef? TryResolveMethod(IMethodDefOrRef? mdr) {
+		readonly IMethodDefOrRef? TryResolveMethod(IMethodDefOrRef? mdr) {
 			if (!TryToUseMethodDefs || mdr is null)
 				return mdr;
 
@@ -409,7 +409,7 @@ namespace dnlib.DotNet {
 			return declType.ResolveMethod(mr) is MethodDef md && md.DeclaringType == declType ? md : mr;
 		}
 
-		IField? TryResolveField(MemberRef? mr) {
+		readonly IField? TryResolveField(MemberRef? mr) {
 			if (!TryToUseFieldDefs || mr is null)
 				return mr;
 
@@ -424,7 +424,7 @@ namespace dnlib.DotNet {
 			return declType.ResolveField(mr) is FieldDef fd && fd.DeclaringType == declType ? fd : mr;
 		}
 
-		TypeDef? GetDeclaringType(MemberRef? mr) {
+		readonly TypeDef? GetDeclaringType(MemberRef? mr) {
 			if (mr is null)
 				return null;
 
@@ -442,7 +442,7 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		bool IsThisModule(TypeRef? tr) {
+		readonly bool IsThisModule(TypeRef? tr) {
 			if (tr is null)
 				return false;
 			if (tr.GetNonNestedTypeRefScope() is not TypeRef scopeType)
@@ -459,7 +459,7 @@ namespace dnlib.DotNet {
 		}
 
 		// Module names are compared case insensitively, like the runtime and SigComparer do
-		bool IsThisModule(ModuleRef? modRef) =>
+		readonly bool IsThisModule(ModuleRef? modRef) =>
 			modRef is not null &&
 			UTF8String.CaseInsensitiveEquals(module.Name, modRef.Name) &&
 			IsThisAssembly(modRef.DefinitionAssembly);
@@ -500,7 +500,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		IResolutionScope? CreateScopeReference(Type? type) {
+		readonly IResolutionScope? CreateScopeReference(Type? type) {
 			if (type is null)
 				return null;
 			var asmName = type.Assembly.GetName();
@@ -654,7 +654,7 @@ namespace dnlib.DotNet {
 
 		static bool HasNilRid(int token) => (token & 0x00FFFFFF) == 0;
 
-		bool IsThisModule(Module module2) => UTF8String.ToSystemStringOrEmpty(module.Name).Equals(module2.ScopeName, StringComparison.OrdinalIgnoreCase) && IsThisAssembly(module2);
+		readonly bool IsThisModule(Module module2) => UTF8String.ToSystemStringOrEmpty(module.Name).Equals(module2.ScopeName, StringComparison.OrdinalIgnoreCase) && IsThisAssembly(module2);
 
 		MethodSig? CreateMethodSig(MethodBase mb) {
 			var sig = new MethodSig(GetCallingConvention(mb));
@@ -708,7 +708,7 @@ namespace dnlib.DotNet {
 			return gim;
 		}
 
-		IMemberRefParent? GetModuleParent(Module module2) {
+		readonly IMemberRefParent? GetModuleParent(Module module2) {
 			if (!IsThisAssembly(module2))
 				return null;
 			return module.UpdateRowId(new ModuleRefUser(module, module2.ScopeName));
@@ -843,7 +843,7 @@ namespace dnlib.DotNet {
 		/// <param name="defAsm">The assembly that has the type</param>
 		/// <param name="defModName">Name of the module that has the type or <c>null</c> if it's the manifest module
 		/// (the type is referenced by an <see cref="AssemblyRef"/>)</param>
-		IResolutionScope? CreateScopeReference(IAssembly? defAsm, UTF8String? defModName) {
+		readonly IResolutionScope? CreateScopeReference(IAssembly? defAsm, UTF8String? defModName) {
 			if (defAsm is null)
 				return null;
 			var modAsm = module.Assembly;
@@ -896,7 +896,7 @@ namespace dnlib.DotNet {
 		}
 
 		// type is a non-nested TypeRef. Its Module is the module that has the TypeRef, not the type.
-		IResolutionScope? CreateScopeReference(TypeRef type) =>
+		readonly IResolutionScope? CreateScopeReference(TypeRef type) =>
 			type.ResolutionScope switch {
 				// The type is in another module of the TypeRef's assembly
 				ModuleRef modRef => CreateScopeReference(type.DefinitionAssembly, modRef.Name),

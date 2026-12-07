@@ -222,7 +222,7 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void Write(ITypeDefOrRef? tdr) {
+		readonly void Write(ITypeDefOrRef? tdr) {
 			if (tdr is null) {
 				helper.Error("TypeDefOrRef is null");
 				WriteCompressedUInt32(0);

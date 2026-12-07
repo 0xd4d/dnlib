@@ -341,7 +341,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return name.Substring(0, index);
 		}
 
-		void WriteUnicodeZ(string? s) {
+		readonly void WriteUnicodeZ(string? s) {
 			if (s is null) {
 				Error("String is null");
 				return;
@@ -357,7 +357,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.WriteUInt16(0);
 		}
 
-		void WriteUTF8Z(string? s) {
+		readonly void WriteUTF8Z(string? s) {
 			if (s is null) {
 				Error("String is null");
 				return;
@@ -372,7 +372,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.WriteByte(0);
 		}
 
-		uint GetMethodToken(IMethodDefOrRef? method) {
+		readonly uint GetMethodToken(IMethodDefOrRef? method) {
 			if (method is null) {
 				Error("Method is null");
 				return 0;

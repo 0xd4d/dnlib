@@ -149,7 +149,7 @@ namespace dnlib.DotNet.Writer {
 				Write(namedArgs[i]);
 		}
 
-		TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
+		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
 
 		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
@@ -803,7 +803,7 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void WriteType(IType? type) {
+		readonly void WriteType(IType? type) {
 			if (type is null) {
 				helper.Error("Custom attribute: Type is null");
 				WriteUTF8String(UTF8String.Empty);
@@ -836,7 +836,7 @@ namespace dnlib.DotNet.Writer {
 		static MethodSig? GetMethodSig(ICustomAttributeType? ctor) => ctor?.MethodSig;
 
 		// Like Roslyn, an unpaired surrogate is written like any other char, it's not replaced with U+FFFD
-		void WriteString(string s) => WriteUTF8String(WriterUtils.ToUTF8StringKeepUnpairedSurrogates(s));
+		readonly void WriteString(string s) => WriteUTF8String(WriterUtils.ToUTF8StringKeepUnpairedSurrogates(s));
 
 		readonly void WriteUTF8String(UTF8String? s) {
 			if (s is null || s.Data is null)

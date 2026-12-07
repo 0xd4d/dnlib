@@ -599,27 +599,27 @@ namespace dnlib.DotNet {
 		}
 
 		bool usedTypeEquivalence {
-			get => GetFlag(StateFlags.UsedTypeEquivalence);
+			readonly get => GetFlag(StateFlags.UsedTypeEquivalence);
 			set => SetFlag(StateFlags.UsedTypeEquivalence, value);
 		}
 		bool inTypeSigElement {
-			get => GetFlag(StateFlags.InTypeSigElement);
+			readonly get => GetFlag(StateFlags.InTypeSigElement);
 			set => SetFlag(StateFlags.InTypeSigElement, value);
 		}
 		bool typeEquivalenceStrict {
-			get => GetFlag(StateFlags.TypeEquivalenceStrict);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceStrict);
 			set => SetFlag(StateFlags.TypeEquivalenceStrict, value);
 		}
 		bool typeEquivalenceForbidden {
-			get => GetFlag(StateFlags.TypeEquivalenceForbidden);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceForbidden);
 			set => SetFlag(StateFlags.TypeEquivalenceForbidden, value);
 		}
 		bool typeEquivalenceMaybeForbidden {
-			get => GetFlag(StateFlags.TypeEquivalenceMaybeForbidden);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceMaybeForbidden);
 			set => SetFlag(StateFlags.TypeEquivalenceMaybeForbidden, value);
 		}
 		bool needStrictTypeEquivalence {
-			get => GetFlag(StateFlags.NeedStrictTypeEquivalence);
+			readonly get => GetFlag(StateFlags.NeedStrictTypeEquivalence);
 			set => SetFlag(StateFlags.NeedStrictTypeEquivalence, value);
 		}
 
@@ -628,13 +628,13 @@ namespace dnlib.DotNet {
 		// A method/field's declaring type isn't hashed if TypeRefCanReferenceGlobalType is set: a global method/field is
 		// then equal to a MemberRef whose parent is a TypeRef (hashed by name), a ModuleRef (no name) or the global TypeDef,
 		// and to a reflection method/field (null declaring type), and the global type can have any name.
-		bool HashMethodFieldDeclaringType => CompareMethodFieldDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool HashMethodFieldDeclaringType => CompareMethodFieldDeclaringType && !TypeRefCanReferenceGlobalType;
 		readonly bool ComparePropertyDeclaringType => (options & SigComparerOptions.ComparePropertyDeclaringType) != 0;
 		readonly bool CompareEventDeclaringType => (options & SigComparerOptions.CompareEventDeclaringType) != 0;
 		// Same as HashMethodFieldDeclaringType: the global type is then equal to any type with its name (hashed by name)
 		// and a global property/event has a null reflection declaring type.
-		bool HashPropertyDeclaringType => ComparePropertyDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool HashEventDeclaringType => CompareEventDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool HashPropertyDeclaringType => ComparePropertyDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool HashEventDeclaringType => CompareEventDeclaringType && !TypeRefCanReferenceGlobalType;
 		readonly bool CompareSentinelParams => (options & SigComparerOptions.CompareSentinelParams) != 0;
 		readonly bool CompareAssemblyPublicKeyToken => (options & SigComparerOptions.CompareAssemblyPublicKeyToken) != 0;
 		readonly bool CompareAssemblyVersion => (options & SigComparerOptions.CompareAssemblyVersion) != 0;
@@ -685,7 +685,7 @@ namespace dnlib.DotNet {
 		/// <see cref="ElementType.FnPtr"/> is mapped to <see cref="System.IntPtr"/>, so use
 		/// the same hash code for both
 		/// </summary>
-		int GetHashCode_FnPtr_SystemIntPtr() {
+		readonly int GetHashCode_FnPtr_SystemIntPtr() {
 			// ********************************************
 			// IMPORTANT: This must match GetHashCode(TYPE)
 			// ********************************************
@@ -714,26 +714,26 @@ namespace dnlib.DotNet {
 			return (a ?? string.Empty).GetHashCode();
 		}
 
-		bool Equals_TypeNamespaces(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNamespaces, a, b);
-		bool Equals_TypeNamespaces(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_TypeNamespace(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_TypeNamespace(string? a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, a);
-		bool Equals_TypeNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNames, a, b);
-		bool Equals_TypeNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_TypeName(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_TypeName(string? a) => GetHashCode_Name(CaseInsensitiveTypeNames, a);
-		bool Equals_MethodFieldNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveMethodFieldNames, a, b);
-		bool Equals_MethodFieldNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_MethodFieldName(UTF8String a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_MethodFieldName(string? a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, a);
-		bool Equals_PropertyNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitivePropertyNames, a, b);
-		bool Equals_PropertyNames(UTF8String a, string? b) => Equals_Names(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_PropertyName(UTF8String a) => GetHashCode_Name(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_PropertyName(string? a) => GetHashCode_Name(CaseInsensitivePropertyNames, a);
-		bool Equals_EventNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveEventNames, a, b);
-		bool Equals_EventNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_EventName(UTF8String a) => GetHashCode_Name(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_EventName(string? a) => GetHashCode_Name(CaseInsensitiveEventNames, a);
+		readonly bool Equals_TypeNamespaces(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNamespaces, a, b);
+		readonly bool Equals_TypeNamespaces(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_TypeNamespace(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_TypeNamespace(string? a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, a);
+		readonly bool Equals_TypeNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNames, a, b);
+		readonly bool Equals_TypeNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_TypeName(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_TypeName(string? a) => GetHashCode_Name(CaseInsensitiveTypeNames, a);
+		readonly bool Equals_MethodFieldNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveMethodFieldNames, a, b);
+		readonly bool Equals_MethodFieldNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_MethodFieldName(UTF8String a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_MethodFieldName(string? a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, a);
+		readonly bool Equals_PropertyNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitivePropertyNames, a, b);
+		readonly bool Equals_PropertyNames(UTF8String a, string? b) => Equals_Names(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_PropertyName(UTF8String a) => GetHashCode_Name(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_PropertyName(string? a) => GetHashCode_Name(CaseInsensitivePropertyNames, a);
+		readonly bool Equals_EventNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveEventNames, a, b);
+		readonly bool Equals_EventNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_EventName(UTF8String a) => GetHashCode_Name(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_EventName(string? a) => GetHashCode_Name(CaseInsensitiveEventNames, a);
 
 		SigComparerOptions ClearOptions(SigComparerOptions flags) {
 			var old = options;
@@ -925,7 +925,7 @@ namespace dnlib.DotNet {
 		}
 
 		// See coreclr's TokenPairList::AdjustForTypeSpec(): only generic arguments of interfaces can be equivalent
-		bool IsInterface(ClassOrValueTypeSig? sig) {
+		readonly bool IsInterface(ClassOrValueTypeSig? sig) {
 			if (sig is not ClassSig)
 				return false;
 			var tdr = sig.TypeDefOrRef;
@@ -2079,7 +2079,7 @@ exit:;
 		/// <param name="a">Module #1</param>
 		/// <param name="b">Module #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		internal bool Equals(IModule? a, IModule? b) {
+		internal readonly bool Equals(IModule? a, IModule? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2186,7 +2186,7 @@ exit:;
 		/// unmanaged calling convention can also be encoded as <c>modopt(CallConvXXX)</c> modifiers on the
 		/// return type, which are ignored (same as the CLR's NormalizeFnPtrCallingConvention()).
 		/// </summary>
-		bool FnPtrCallingConventionEquals(CallingConvention a, CallingConvention b) {
+		readonly bool FnPtrCallingConventionEquals(CallingConvention a, CallingConvention b) {
 			if (a == b)
 				return true;
 			if (!IgnoreModifiers)
@@ -2778,7 +2778,7 @@ exit:;
 		static bool EqualsIgnoreReservedByCLR(CallingConvention a, CallingConvention b) =>
 			(a & ~CallingConvention.ReservedByCLR) == (b & ~CallingConvention.ReservedByCLR);
 
-		int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
+		readonly int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
 
 		readonly int GetHashCode(CallingConvention a) {
 			//*******************************************************************
@@ -3221,7 +3221,7 @@ exit:;
 		// so the generic arguments are only hashed if at least one of them isn't a method generic parameter.
 		// This must match AreAllMethodGenericParameters(IList<Type>): a TypeSig is a method generic parameter
 		// here if Equals(TypeSig, Type) can be true for a Type that's a method generic parameter.
-		bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
+		readonly bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
 			if (a is null)
 				return true;
 			for (int i = 0; i < a.Count; i++) {
@@ -3765,7 +3765,7 @@ exit:;
 			return result;
 		}
 
-		bool Equals_TypeNamespaces(UTF8String a, Type b) {
+		readonly bool Equals_TypeNamespaces(UTF8String a, Type b) {
 			if (b.IsNested)
 				return true;
 			return Equals_TypeNamespaces(a, b.Namespace);
@@ -4446,7 +4446,7 @@ exit:;
 		/// <param name="a">Module #1</param>
 		/// <param name="b">Module #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IModule? a, Module? b) {
+		readonly bool Equals(IModule? a, Module? b) {
 			if ((object?)a == b)
 				return true;
 			if (a is null || b is null)
