@@ -226,7 +226,7 @@ namespace dnlib.DotNet {
 			if (type is TypeRef tr) {
 				if (resolveToCheckValueType)
 					td = tr.Resolve();
-				return CreateClassOrValueType(type, td is null ? false : td.IsValueType);
+				return CreateClassOrValueType(type, td is not null && td.IsValueType);
 			}
 
 			if (type is TypeSpec ts)
