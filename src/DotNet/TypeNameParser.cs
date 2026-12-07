@@ -51,6 +51,11 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// Parses a type name and creates an <see cref="IType"/>
 	/// </summary>
+	/// <remarks>
+	/// White space after the <c>+</c> of a nested type is part of the nested type's name, like in .NET 9 and later:
+	/// <c>Ns.Outer+ Inner</c> is the nested type <c>" Inner"</c>. .NET Framework and .NET 8 and earlier skip that
+	/// white space (it's the nested type <c>Inner</c>).
+	/// </remarks>
 	public abstract class TypeNameParser : IDisposable {
 		/// <summary>Owner module</summary>
 		protected ModuleDef ownerModule;
@@ -436,7 +441,8 @@ namespace dnlib.DotNet {
 				if (PeekChar() != nestedChar)
 					break;
 				ReadChar();
-				// Like the CLR, white space after the '+' is part of the nested type's name
+				// White space after the '+' is part of the nested type's name, like in .NET 9 and later. .NET Framework
+				// and .NET 8 and earlier skip it ("Ns.Outer+ Inner" is the nested type "Inner", here it's " Inner").
 				var newTypeRef = ReadTypeRefNoAssembly(skipWhite: false);
 				newTypeRef.ResolutionScope = typeRef;
 				typeRef = newTypeRef;
