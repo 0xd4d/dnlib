@@ -595,8 +595,7 @@ namespace dnlib.DotNet {
 					TypeRef newTr = new TypeRefUser(mod, et.TypeNamespace, et.TypeName);
 					if (mod is not null)
 						newTr = mod.UpdateRowId(newTr);
-					if (result is null)
-						result = newTr;
+					result ??= newTr;
 					prev?.ResolutionScope = newTr;
 
 					prev = newTr;

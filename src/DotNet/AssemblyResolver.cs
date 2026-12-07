@@ -1286,8 +1286,7 @@ namespace dnlib.DotNet {
 		/// <returns>A list of all search paths to use for this module</returns>
 		IEnumerable<string> GetSearchPaths(ModuleDef? module) {
 			var keyModule = module;
-			if (keyModule is null)
-				keyModule = nullModule;
+			keyModule ??= nullModule;
 			if (moduleSearchPaths.TryGetValue(keyModule, out var searchPaths))
 				return searchPaths;
 			moduleSearchPaths[keyModule] = searchPaths = [.. GetModuleSearchPaths(module)];

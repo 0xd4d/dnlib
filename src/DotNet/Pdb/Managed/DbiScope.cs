@@ -123,8 +123,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if (name is null)
 						break;
 					var data = reader.ReadBytes((int)(end - reader.Position));
-					if (oemInfos is null)
-						oemInfos = new List<OemInfo>(1);
+					oemInfos ??= new List<OemInfo>(1);
 					oemInfos.Add(new OemInfo(name, data));
 					break;
 				case SymbolType.S_MANCONSTANT:
@@ -133,8 +132,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if (!NumericReader.TryReadNumeric(ref reader, end, out value))
 						break;
 					name = PdbReader.ReadCString(ref reader, end);
-					if (constants is null)
-						constants = [];
+					constants ??= [];
 					constants.Add(new ConstantInfo(name, signatureToken, value));
 					break;
 				case SymbolType.S_END:

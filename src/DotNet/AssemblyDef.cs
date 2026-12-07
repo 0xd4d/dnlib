@@ -931,8 +931,7 @@ namespace dnlib.DotNet {
 					module = readerModule;
 				else
 					module = readerModule.ReadModule(list2[index - 1], this);
-				if (module is null)
-					module = new ModuleDefUser("INVALID", Guid.NewGuid());
+				module ??= new ModuleDefUser("INVALID", Guid.NewGuid());
 				module.Assembly = this;
 				return module;
 			});

@@ -259,14 +259,10 @@ namespace dnlib.DotNet.MD {
 		/// Creates empty heap objects if they're not present in the metadata
 		/// </summary>
 		protected void InitializeNonExistentHeaps() {
-			if (stringsStream is null)
-				stringsStream = new StringsStream();
-			if (usStream is null)
-				usStream = new USStream();
-			if (blobStream is null)
-				blobStream = new BlobStream();
-			if (guidStream is null)
-				guidStream = new GuidStream();
+			stringsStream ??= new StringsStream();
+			usStream ??= new USStream();
+			blobStream ??= new BlobStream();
+			guidStream ??= new GuidStream();
 		}
 
 		/// <summary>

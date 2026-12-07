@@ -66,8 +66,7 @@ namespace dnlib.PE {
 		/// <inheritdoc/>
 		public IList<ImageDebugDirectory> ImageDebugDirectories {
 			get {
-				if (imageDebugDirectories is null)
-					imageDebugDirectories = ReadImageDebugDirectories();
+				imageDebugDirectories ??= ReadImageDebugDirectories();
 				return imageDebugDirectories;
 			}
 		}

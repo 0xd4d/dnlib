@@ -78,8 +78,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public IList<SymbolAsyncStepInfo> AsyncStepInfos {
 			get {
-				if (asyncStepInfos is null)
-					asyncStepInfos = CreateSymbolAsyncStepInfos();
+				asyncStepInfos ??= CreateSymbolAsyncStepInfos();
 				return asyncStepInfos;
 			}
 		}

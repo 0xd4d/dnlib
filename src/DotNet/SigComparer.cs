@@ -751,8 +751,7 @@ namespace dnlib.DotNet {
 
 		[MemberNotNull(nameof(genericArguments))]
 		void InitializeGenericArguments() {
-			if (genericArguments is null)
-				genericArguments = new GenericArguments();
+			genericArguments ??= new GenericArguments();
 		}
 
 		static GenericInstSig? GetGenericInstanceType(IMemberRefParent? parent) {

@@ -426,8 +426,7 @@ namespace dnlib.DotNet {
 			if (metadata is null)
 				throw new ArgumentNullException(nameof(metadata));
 #endif
-			if (options is null)
-				options = ModuleCreationOptions.Default;
+			options ??= ModuleCreationOptions.Default;
 			this.metadata = metadata;
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;

@@ -684,8 +684,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="debugKind">Debug metadata kind</param>
 		/// <returns>A new <see cref="Metadata"/> instance</returns>
 		public static Metadata Create(ModuleDef module, UniqueChunkList<ByteArrayChunk> constants, MethodBodyChunks methodBodies, NetResources netResources, MetadataOptions? options = null, DebugMetadataKind debugKind = DebugMetadataKind.None) {
-			if (options is null)
-				options = new MetadataOptions();
+			options ??= new MetadataOptions();
 			if ((options.Flags & MetadataFlags.PreserveRids) != 0 && module is ModuleDefMD)
 				return new PreserveTokensMetadata(module, constants, methodBodies, netResources, options, debugKind, false);
 			return new NormalMetadata(module, constants, methodBodies, netResources, options, debugKind, false);
@@ -3541,8 +3540,7 @@ namespace dnlib.DotNet.Writer {
 				var doc = seqPt.Document;
 				if (doc is null)
 					continue;
-				if (firstDoc is null)
-					firstDoc = doc;
+				firstDoc ??= doc;
 				if (singleDoc != doc) {
 					singleDoc = doc;
 					docCount++;

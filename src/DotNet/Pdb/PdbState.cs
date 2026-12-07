@@ -588,8 +588,8 @@ recursive_call:
 							// "" is stored as null, and null is stored as (int)0
 							if (constant.Value is int && (int)constant.Value == 0)
 								constant.Value = null;
-							else if (constant.Value is null)
-								constant.Value = string.Empty;
+							else
+								constant.Value ??= string.Empty;
 						}
 						else
 							Debug2.Assert(originalPdbFileKind == PdbFileKind.PortablePDB || originalPdbFileKind == PdbFileKind.EmbeddedPortablePDB);

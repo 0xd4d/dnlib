@@ -210,10 +210,8 @@ namespace dnlib.DotNet {
 		/// <param name="b">Version #2 or <c>null</c> to be treated as no version (65535.65535.65535.65535)</param>
 		/// <returns>&lt; 0 if a &lt; b, 0 if a == b, &gt; 0 if a &gt; b</returns>
 		internal static int CompareTo(Version? a, Version? b) {
-			if (a is null)
-				a = NoAssemblyVersion;
-			if (b is null)
-				b = NoAssemblyVersion;
+			a ??= NoAssemblyVersion;
+			b ??= NoAssemblyVersion;
 			if (a.Major != b.Major)
 				return a.Major.CompareTo(b.Major);
 			if (a.Minor != b.Minor)

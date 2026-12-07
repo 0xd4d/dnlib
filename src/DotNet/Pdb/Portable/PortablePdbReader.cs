@@ -343,8 +343,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					GetCustomDebugInfos(token, gpContext, custInfos);
 					var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 					var scope = new SymbolScopeImpl(this, parent, (int)startOffset, (int)endOffset, customDebugInfos);
-					if (rootScopeOrNull is null)
-						rootScopeOrNull = scope;
+					rootScopeOrNull ??= scope;
 					stack.Add(scope);
 					parent?.childrenList.Add(scope);
 

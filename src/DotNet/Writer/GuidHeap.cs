@@ -54,8 +54,7 @@ namespace dnlib.DotNet.Writer {
 		public void SetRawData(uint offset, byte[] rawData) {
 			if (rawData is null || rawData.Length != 16)
 				throw new ArgumentException("Invalid size of GUID raw data");
-			if (userRawData is null)
-				userRawData = [];
+			userRawData ??= [];
 			userRawData[offset] = rawData;
 		}
 

@@ -69,8 +69,7 @@ namespace dnlib.DotNet.Writer {
 		public uint Add(string? s) {
 			if (isReadOnly)
 				throw new ModuleWriterException("Trying to modify #US when it's read-only");
-			if (s is null)
-				s = string.Empty;
+			s ??= string.Empty;
 
 			if (cachedDict.TryGetValue(s, out uint offset))
 				return offset;
@@ -139,8 +138,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetRawData(uint offset, byte[] rawData) {
-			if (userRawData is null)
-				userRawData = [];
+			userRawData ??= [];
 			userRawData[offset] = rawData ?? throw new ArgumentNullException(nameof(rawData));
 		}
 
