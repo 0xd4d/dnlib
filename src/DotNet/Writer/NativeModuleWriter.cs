@@ -839,6 +839,7 @@ namespace dnlib.DotNet.Writer {
 				// malformed file that was deobfuscated).
 				uint sizeOfRawData = Math.Min(section.PESection.SizeOfRawData, section.Chunk.GetFileLength());
 				writer.WriteUInt32(sizeOfRawData);   // SizeOfRawData
+
 				// Keep 0 if the section has no file data
 				bool hasNoFileData = section.PESection.PointerToRawData == 0 && section.PESection.SizeOfRawData == 0;
 				writer.WriteUInt32(hasNoFileData ? 0 : (uint)section.Chunk.FileOffset);   // PointerToRawData
