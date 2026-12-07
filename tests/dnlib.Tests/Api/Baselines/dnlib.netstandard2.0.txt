@@ -8750,7 +8750,7 @@ namespace dnlib.PE
         dnlib.IO.FileOffset ToFileOffset(dnlib.PE.RVA rva);
         dnlib.PE.RVA ToRVA(dnlib.IO.FileOffset offset);
     }
-    [System.Diagnostics.DebuggerDisplay("{virtualAddress} {dataSize}")]
+    [System.Diagnostics.DebuggerDisplay("{VirtualAddress} {Size}")]
     public sealed class ImageDataDirectory : dnlib.IO.FileSection
     {
         public ImageDataDirectory() { }

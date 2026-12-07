@@ -46,8 +46,6 @@ namespace dnlib.DotNet {
 	/// Type sig base class
 	/// </summary>
 	public abstract class TypeSig : IType {
-		uint rid;
-
 		/// <summary>
 		/// Returns the wrapped element type or <c>null</c> if it's a <see cref="LeafSig"/>
 		/// </summary>
@@ -74,15 +72,15 @@ namespace dnlib.DotNet {
 		public bool IsInvalid => this is InvalidTypeSig;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new(Table.TypeSpec, rid);
+		public MDToken MDToken => new(Table.TypeSpec, Rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
-			get => rid;
+			get;
 			set {
 				// There's only one invalid type and every module uses it
 				if (!IsInvalid)
-					rid = value;
+					field = value;
 			}
 		}
 
@@ -541,14 +539,12 @@ namespace dnlib.DotNet {
 	/// Wraps a <see cref="ITypeDefOrRef"/>
 	/// </summary>
 	public abstract class TypeDefOrRefSig : LeafSig {
-		readonly ITypeDefOrRef typeDefOrRef;
-
 		/// <summary>
 		/// Gets the the <c>TypeDefOrRef</c>. It's never <c>null</c>, it's the invalid type reference
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if the
 		/// constructor got <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef TypeDefOrRef => typeDefOrRef;
+		public ITypeDefOrRef TypeDefOrRef { get; }
 
 		/// <summary>
 		/// Returns <c>true</c> if <see cref="TypeRef"/> != <c>null</c>
@@ -571,17 +567,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the <see cref="TypeRef"/> or <c>null</c> if it's not a <see cref="TypeRef"/>
 		/// </summary>
-		public TypeRef? TypeRef => typeDefOrRef as TypeRef;
+		public TypeRef? TypeRef => TypeDefOrRef as TypeRef;
 
 		/// <summary>
 		/// Gets the <see cref="TypeDef"/> or <c>null</c> if it's not a <see cref="TypeDef"/>
 		/// </summary>
-		public TypeDef? TypeDef => typeDefOrRef as TypeDef;
+		public TypeDef? TypeDef => TypeDefOrRef as TypeDef;
 
 		/// <summary>
 		/// Gets the <see cref="TypeSpec"/> or <c>null</c> if it's not a <see cref="TypeSpec"/>
 		/// </summary>
-		public TypeSpec? TypeSpec => typeDefOrRef as TypeSpec;
+		public TypeSpec? TypeSpec => TypeDefOrRef as TypeSpec;
 
 		/// <summary>
 		/// Constructor
@@ -589,7 +585,7 @@ namespace dnlib.DotNet {
 		/// <param name="typeDefOrRef">A <see cref="TypeRef"/>, <see cref="TypeDef"/> or
 		/// a <see cref="TypeSpec"/>. <c>null</c> is the invalid type reference
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>).</param>
-		protected TypeDefOrRefSig(ITypeDefOrRef? typeDefOrRef) => this.typeDefOrRef = InvalidTypeDefOrRef.IfNull(typeDefOrRef);
+		protected TypeDefOrRefSig(ITypeDefOrRef? typeDefOrRef) => TypeDefOrRef = InvalidTypeDefOrRef.IfNull(typeDefOrRef);
 	}
 
 	/// <summary>
@@ -666,8 +662,6 @@ namespace dnlib.DotNet {
 	/// Generic method/type var base class
 	/// </summary>
 	public abstract class GenericSig : LeafSig {
-		readonly bool isTypeVar;
-		readonly uint number;
 		readonly ITypeOrMethodDef? genericParamProvider;
 
 		/// <summary>
@@ -704,7 +698,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the generic param number
 		/// </summary>
-		public uint Number => number;
+		public uint Number { get; }
 
 		/// <summary>
 		/// Gets the corresponding <see cref="dnlib.DotNet.GenericParam"/> or <c>null</c> if none exists.
@@ -718,7 +712,7 @@ namespace dnlib.DotNet {
 				int count = gps.Count;
 				for (int i = 0; i < count; i++) {
 					var gp = gps[i];
-					if (gp.Number == number)
+					if (gp.Number == Number)
 						return gp;
 				}
 				return null;
@@ -741,20 +735,20 @@ namespace dnlib.DotNet {
 		/// <param name="number">Generic param number</param>
 		/// <param name="genericParamProvider">Owner method/type or <c>null</c></param>
 		protected GenericSig(bool isTypeVar, uint number, ITypeOrMethodDef? genericParamProvider) {
-			this.isTypeVar = isTypeVar;
-			this.number = number;
+			IsTypeVar = isTypeVar;
+			Number = number;
 			this.genericParamProvider = genericParamProvider;
 		}
 
 		/// <summary>
 		/// Returns <c>true</c> if it's a <c>MVar</c> element type
 		/// </summary>
-		public bool IsMethodVar => !isTypeVar;
+		public bool IsMethodVar => !IsTypeVar;
 
 		/// <summary>
 		/// Returns <c>true</c> if it's a <c>Var</c> element type
 		/// </summary>
-		public bool IsTypeVar => isTypeVar;
+		public bool IsTypeVar { get; }
 	}
 
 	/// <summary>
@@ -888,9 +882,6 @@ namespace dnlib.DotNet {
 	/// equal to the <see cref="System.Type"/> of the generic parameter.
 	/// </summary>
 	public sealed class VarZapSig : LeafSig {
-		uint genericParamRid;
-		readonly ModuleDef ownerModule;
-
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.VarZapSig;
 
@@ -898,22 +889,19 @@ namespace dnlib.DotNet {
 		/// Gets/sets the rid of the <c>GenericParam</c> row. It's written as it is: it's not updated if
 		/// the row gets another rid when the module is written.
 		/// </summary>
-		public uint GenericParamRid {
-			get => genericParamRid;
-			set => genericParamRid = value;
-		}
+		public uint GenericParamRid { get; set; }
 
 		/// <summary>
 		/// Gets the module that has the <c>GenericParam</c> row: the module that the signature was read from.
 		/// Two instances are only equal if it's the same module.
 		/// </summary>
-		public ModuleDef OwnerModule => ownerModule;
+		public ModuleDef OwnerModule { get; }
 
 		/// <summary>
 		/// Gets the generic parameter with rid <see cref="GenericParamRid"/> in <see cref="OwnerModule"/>,
 		/// or <c>null</c> if the module wasn't read from a file or if it has no such row
 		/// </summary>
-		public GenericParam? GenericParam => ownerModule is ModuleDefMD readerModule ? readerModule.ResolveGenericParam(genericParamRid) : null;
+		public GenericParam? GenericParam => OwnerModule is ModuleDefMD readerModule ? readerModule.ResolveGenericParam(GenericParamRid) : null;
 
 		/// <summary>
 		/// Constructor
@@ -921,8 +909,8 @@ namespace dnlib.DotNet {
 		/// <param name="genericParamRid">Rid of the <c>GenericParam</c> row</param>
 		/// <param name="ownerModule">The module that has the row</param>
 		public VarZapSig(uint genericParamRid, ModuleDef ownerModule) {
-			this.genericParamRid = genericParamRid;
-			this.ownerModule = ownerModule;
+			GenericParamRid = genericParamRid;
+			OwnerModule = ownerModule;
 		}
 	}
 
@@ -933,35 +921,31 @@ namespace dnlib.DotNet {
 	/// <see cref="System.Type"/> <c>System.__Canon</c>.
 	/// </summary>
 	public sealed class CanonZapSig : LeafSig {
-		readonly ModuleDef ownerModule;
-
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.CanonZapSig;
 
 		/// <summary>
 		/// Gets the module that owns this signature. <c>System.__Canon</c> is a class of its core library.
 		/// </summary>
-		public ModuleDef OwnerModule => ownerModule;
+		public ModuleDef OwnerModule { get; }
 
 		/// <summary>
 		/// Gets a reference to <c>System.__Canon</c> in the core library of <see cref="OwnerModule"/>. The
 		/// assembly and the scope of this signature are the ones of this reference.
 		/// </summary>
-		public TypeRef TypeRef => ownerModule.CorLibTypes.GetTypeRef("System", "__Canon");
+		public TypeRef TypeRef => OwnerModule.CorLibTypes.GetTypeRef("System", "__Canon");
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="ownerModule">The module that owns this signature</param>
-		public CanonZapSig(ModuleDef ownerModule) => this.ownerModule = ownerModule;
+		public CanonZapSig(ModuleDef ownerModule) => OwnerModule = ownerModule;
 	}
 
 	/// <summary>
 	/// Represents a <see cref="dnlib.DotNet.ElementType.FnPtr"/>
 	/// </summary>
 	public sealed class FnPtrSig : LeafSig {
-		readonly MethodSig signature;
-
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.FnPtr;
 
@@ -970,14 +954,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[Obsolete("Use " + nameof(MethodSig) + " instead")]
 		[EditorBrowsable(EditorBrowsableState.Never)]
-		public MethodSig Signature => signature;
+		public MethodSig Signature => MethodSig;
 
 		/// <summary>
 		/// Gets the <see cref="MethodSig"/>. It's never <c>null</c>: it's an invalid signature
 		/// (see <see cref="CallingConventionSig.IsInvalid"/>) if it couldn't be read or if the constructor got
 		/// <c>null</c>.
 		/// </summary>
-		public MethodSig MethodSig => signature;
+		public MethodSig MethodSig { get; }
 
 		/// <summary>
 		/// Constructor
@@ -988,7 +972,7 @@ namespace dnlib.DotNet {
 		public FnPtrSig(CallingConventionSig? signature) {
 			if (signature is not null && signature is not dnlib.DotNet.MethodSig)
 				throw new ArgumentException("The signature of a function pointer must be a MethodSig", nameof(signature));
-			this.signature = (MethodSig?)signature ?? MethodSig.CreateInvalid();
+			MethodSig = (MethodSig?)signature ?? MethodSig.CreateInvalid();
 		}
 	}
 
@@ -998,7 +982,6 @@ namespace dnlib.DotNet {
 	public sealed class GenericInstSig : LeafSig {
 		// null if there's no generic type: the property then creates a class whose type is the invalid type reference
 		ClassOrValueTypeSig? genericType;
-		readonly IList<TypeSig> genericArgs;
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.GenericInst;
@@ -1024,12 +1007,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the generic arguments (it's never <c>null</c>)
 		/// </summary>
-		public IList<TypeSig> GenericArguments => genericArgs;
+		public IList<TypeSig> GenericArguments { get; }
 
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public GenericInstSig() => genericArgs = [];
+		public GenericInstSig() => GenericArguments = [];
 
 		/// <summary>
 		/// Constructor
@@ -1037,7 +1020,7 @@ namespace dnlib.DotNet {
 		/// <param name="genericType">The generic type</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType) {
 			this.genericType = genericType;
-			genericArgs = [];
+			GenericArguments = [];
 		}
 
 		/// <summary>
@@ -1047,7 +1030,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgCount">Number of generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, uint genArgCount) {
 			this.genericType = genericType;
-			genericArgs = new List<TypeSig>((int)genArgCount);
+			GenericArguments = new List<TypeSig>((int)genArgCount);
 		}
 
 		/// <summary>
@@ -1066,7 +1049,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg1">Generic argument #1</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1) {
 			this.genericType = genericType;
-			genericArgs = [InvalidTypeSig.IfNull(genArg1)];
+			GenericArguments = [InvalidTypeSig.IfNull(genArg1)];
 		}
 
 		/// <summary>
@@ -1077,7 +1060,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg2">Generic argument #2</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2) {
 			this.genericType = genericType;
-			genericArgs = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2)];
+			GenericArguments = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2)];
 		}
 
 		/// <summary>
@@ -1089,7 +1072,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArg3">Generic argument #3</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, TypeSig? genArg1, TypeSig? genArg2, TypeSig? genArg3) {
 			this.genericType = genericType;
-			genericArgs = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2), InvalidTypeSig.IfNull(genArg3)];
+			GenericArguments = [InvalidTypeSig.IfNull(genArg1), InvalidTypeSig.IfNull(genArg2), InvalidTypeSig.IfNull(genArg3)];
 		}
 
 		/// <summary>
@@ -1099,7 +1082,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgs">Generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, params TypeSig?[] genArgs) {
 			this.genericType = genericType;
-			genericArgs = InvalidTypeSig.ToList(genArgs);
+			GenericArguments = InvalidTypeSig.ToList(genArgs);
 		}
 
 		/// <summary>
@@ -1109,7 +1092,7 @@ namespace dnlib.DotNet {
 		/// <param name="genArgs">Generic arguments</param>
 		public GenericInstSig(ClassOrValueTypeSig? genericType, IEnumerable<TypeSig?> genArgs) {
 			this.genericType = genericType;
-			genericArgs = InvalidTypeSig.ToList(genArgs);
+			GenericArguments = InvalidTypeSig.ToList(genArgs);
 		}
 	}
 
@@ -1217,8 +1200,6 @@ namespace dnlib.DotNet {
 	/// <seealso cref="SZArraySig"/>
 	public sealed class ArraySig : ArraySigBase {
 		uint rank;
-		readonly IList<uint> sizes;
-		readonly IList<int> lowerBounds;
 
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.Array;
@@ -1234,12 +1215,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets all sizes (max elements is <c>0x1FFFFFFF</c>)
 		/// </summary>
-		public IList<uint> Sizes => sizes;
+		public IList<uint> Sizes { get; }
 
 		/// <summary>
 		/// Gets all lower bounds (max elements is <c>0x1FFFFFFF</c>)
 		/// </summary>
-		public IList<int> LowerBounds => lowerBounds;
+		public IList<int> LowerBounds { get; }
 
 		/// <summary>
 		/// Constructor
@@ -1247,8 +1228,8 @@ namespace dnlib.DotNet {
 		/// <param name="arrayType">Array type</param>
 		public ArraySig(TypeSig? arrayType)
 			: base(arrayType) {
-			sizes = [];
-			lowerBounds = [];
+			Sizes = [];
+			LowerBounds = [];
 		}
 
 		/// <summary>
@@ -1259,8 +1240,8 @@ namespace dnlib.DotNet {
 		public ArraySig(TypeSig? arrayType, uint rank)
 			: base(arrayType) {
 			this.rank = rank;
-			sizes = [];
-			lowerBounds = [];
+			Sizes = [];
+			LowerBounds = [];
 		}
 
 		/// <summary>
@@ -1282,8 +1263,8 @@ namespace dnlib.DotNet {
 		public ArraySig(TypeSig? arrayType, uint rank, IEnumerable<uint> sizes, IEnumerable<int> lowerBounds)
 			: base(arrayType) {
 			this.rank = rank;
-			this.sizes = new List<uint>(sizes);
-			this.lowerBounds = new List<int>(lowerBounds);
+			Sizes = new List<uint>(sizes);
+			LowerBounds = new List<int>(lowerBounds);
 		}
 
 		/// <summary>
@@ -1307,15 +1288,15 @@ namespace dnlib.DotNet {
 		internal ArraySig(TypeSig? arrayType, uint rank, IList<uint> sizes, IList<int> lowerBounds)
 			: base(arrayType) {
 			this.rank = rank;
-			this.sizes = sizes;
-			this.lowerBounds = lowerBounds;
+			Sizes = sizes;
+			LowerBounds = lowerBounds;
 		}
 
 		/// <inheritdoc/>
-		public override IList<uint> GetSizes() => sizes;
+		public override IList<uint> GetSizes() => Sizes;
 
 		/// <inheritdoc/>
-		public override IList<int> GetLowerBounds() => lowerBounds;
+		public override IList<int> GetLowerBounds() => LowerBounds;
 	}
 
 	/// <summary>
@@ -1351,14 +1332,12 @@ namespace dnlib.DotNet {
 	/// Base class for modifier type sigs
 	/// </summary>
 	public abstract class ModifierSig : NonLeafSig {
-		readonly ITypeDefOrRef modifier;
-
 		/// <summary>
 		/// Returns the modifier type. It's never <c>null</c>, it's the invalid type reference
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if the
 		/// constructor got <c>null</c>.
 		/// </summary>
-		public ITypeDefOrRef Modifier => modifier;
+		public ITypeDefOrRef Modifier { get; }
 
 		/// <summary>
 		/// Constructor
@@ -1366,7 +1345,7 @@ namespace dnlib.DotNet {
 		/// <param name="modifier">Modifier type</param>
 		/// <param name="nextSig">The next element type</param>
 		protected ModifierSig(ITypeDefOrRef? modifier, TypeSig? nextSig)
-			: base(nextSig) => this.modifier = InvalidTypeDefOrRef.IfNull(modifier);
+			: base(nextSig) => Modifier = InvalidTypeDefOrRef.IfNull(modifier);
 	}
 
 	/// <summary>
@@ -1415,18 +1394,13 @@ namespace dnlib.DotNet {
 	/// Represents a <see cref="dnlib.DotNet.ElementType.ValueArray"/>
 	/// </summary>
 	public sealed class ValueArraySig : NonLeafSig {
-		uint size;
-
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.ValueArray;
 
 		/// <summary>
 		/// Gets/sets the size
 		/// </summary>
-		public uint Size {
-			get => size;
-			set => size = value;
-		}
+		public uint Size { get; set; }
 
 		/// <summary>
 		/// Constructor
@@ -1434,25 +1408,20 @@ namespace dnlib.DotNet {
 		/// <param name="nextSig">The next element type</param>
 		/// <param name="size">Size of the array</param>
 		public ValueArraySig(TypeSig? nextSig, uint size)
-			: base(nextSig) => this.size = size;
+			: base(nextSig) => Size = size;
 	}
 
 	/// <summary>
 	/// Represents a <see cref="dnlib.DotNet.ElementType.Module"/>
 	/// </summary>
 	public sealed class ModuleSig : NonLeafSig {
-		uint index;
-
 		/// <inheritdoc/>
 		public override ElementType ElementType => ElementType.Module;
 
 		/// <summary>
 		/// Gets/sets the index
 		/// </summary>
-		public uint Index {
-			get => index;
-			set => index = value;
-		}
+		public uint Index { get; set; }
 
 		/// <summary>
 		/// Constructor
@@ -1460,7 +1429,7 @@ namespace dnlib.DotNet {
 		/// <param name="index">Index</param>
 		/// <param name="nextSig">The next element type</param>
 		public ModuleSig(uint index, TypeSig? nextSig)
-			: base(nextSig) => this.index = index;
+			: base(nextSig) => Index = index;
 	}
 
 	/// <summary>

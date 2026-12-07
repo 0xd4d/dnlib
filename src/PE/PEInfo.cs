@@ -8,24 +8,20 @@ namespace dnlib.PE {
 	/// Reads all PE sections from a PE stream, for more information see https://docs.microsoft.com/en-us/windows/win32/debug/pe-format
 	/// </summary>
 	sealed class PEInfo {
-		readonly ImageDosHeader imageDosHeader;
-		readonly ImageNTHeaders imageNTHeaders;
-		readonly ImageSectionHeader[] imageSectionHeaders;
-
 		/// <summary>
 		/// Returns the DOS header
 		/// </summary>
-		public ImageDosHeader ImageDosHeader => imageDosHeader;
+		public ImageDosHeader ImageDosHeader { get; }
 
 		/// <summary>
 		/// Returns the NT headers
 		/// </summary>
-		public ImageNTHeaders ImageNTHeaders => imageNTHeaders;
+		public ImageNTHeaders ImageNTHeaders { get; }
 
 		/// <summary>
 		/// Returns the section headers
 		/// </summary>
-		public ImageSectionHeader[] ImageSectionHeaders => imageSectionHeaders;
+		public ImageSectionHeader[] ImageSectionHeaders { get; }
 
 		/// <summary>
 		/// Constructor
@@ -35,15 +31,15 @@ namespace dnlib.PE {
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
 		public PEInfo(ref DataReader reader, bool verify) {
 			reader.Position = 0;
-			imageDosHeader = new ImageDosHeader(ref reader, verify);
+			ImageDosHeader = new ImageDosHeader(ref reader, verify);
 
-			if (verify && imageDosHeader.NTHeadersOffset == 0)
+			if (verify && ImageDosHeader.NTHeadersOffset == 0)
 				throw new BadImageFormatException("Invalid NT headers offset");
-			reader.Position = imageDosHeader.NTHeadersOffset;
-			imageNTHeaders = new ImageNTHeaders(ref reader, verify);
+			reader.Position = ImageDosHeader.NTHeadersOffset;
+			ImageNTHeaders = new ImageNTHeaders(ref reader, verify);
 
-			reader.CurrentOffset = (uint)imageNTHeaders.OptionalHeader.StartOffset + imageNTHeaders.FileHeader.SizeOfOptionalHeader;
-			int numSections = imageNTHeaders.FileHeader.NumberOfSections;
+			reader.CurrentOffset = (uint)ImageNTHeaders.OptionalHeader.StartOffset + ImageNTHeaders.FileHeader.SizeOfOptionalHeader;
+			int numSections = ImageNTHeaders.FileHeader.NumberOfSections;
 			if (numSections > 0) {
 				// Mono doesn't verify the section count
 				var tempReader = reader;
@@ -51,9 +47,9 @@ namespace dnlib.PE {
 				uint firstSectionOffset = tempReader.ReadUInt32();
 				numSections = Math.Min(numSections, (int)((firstSectionOffset - reader.Position) / 0x28));
 			}
-			imageSectionHeaders = new ImageSectionHeader[numSections];
-			for (int i = 0; i < imageSectionHeaders.Length; i++)
-				imageSectionHeaders[i] = new ImageSectionHeader(ref reader, verify);
+			ImageSectionHeaders = new ImageSectionHeader[numSections];
+			for (int i = 0; i < ImageSectionHeaders.Length; i++)
+				ImageSectionHeaders[i] = new ImageSectionHeader(ref reader, verify);
 		}
 
 		/// <summary>
@@ -63,7 +59,7 @@ namespace dnlib.PE {
 		/// <param name="offset">The file offset</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(FileOffset offset) {
-			foreach (var section in imageSectionHeaders) {
+			foreach (var section in ImageSectionHeaders) {
 				if ((uint)offset >= section.PointerToRawData && (uint)offset < section.PointerToRawData + section.SizeOfRawData)
 					return section;
 			}
@@ -77,8 +73,8 @@ namespace dnlib.PE {
 		/// <param name="rva">The RVA</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(RVA rva) {
-			uint alignment = imageNTHeaders.OptionalHeader.SectionAlignment;
-			foreach (var section in imageSectionHeaders) {
+			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
+			foreach (var section in ImageSectionHeaders) {
 				if (rva >= section.VirtualAddress && rva < section.VirtualAddress + DotNet.Utils.AlignUp(section.LoadedVirtualSize, alignment))
 					return section;
 			}
@@ -92,7 +88,7 @@ namespace dnlib.PE {
 		/// <returns>The RVA</returns>
 		public RVA ToRVA(FileOffset offset) {
 			// In pe headers
-			if (imageSectionHeaders.Length == 0)
+			if (ImageSectionHeaders.Length == 0)
 				return (RVA)offset;
 
 			// In a section
@@ -102,8 +98,8 @@ namespace dnlib.PE {
 
 			// In pe additional data, like digital signature, won't be loaded into memory
 			// The last section header isn't necessarily the one with the last file data (eg. it could be .bss)
-			ulong endOfData = imageNTHeaders.OptionalHeader.SizeOfHeaders;
-			foreach (var s in imageSectionHeaders) {
+			ulong endOfData = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
+			foreach (var s in ImageSectionHeaders) {
 				uint size = s.SizeOfRawData;
 				if (size != 0)
 					endOfData = Math.Max(endOfData, (ulong)s.PointerToRawData + size);
@@ -122,7 +118,7 @@ namespace dnlib.PE {
 		/// <returns>The file offset</returns>
 		public FileOffset ToFileOffset(RVA rva) {
 			// Check if rva is larger than memory layout size
-			if ((uint)rva >= imageNTHeaders.OptionalHeader.SizeOfImage)
+			if ((uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
 				return 0;
 
 			var section = ToImageSectionHeader(rva);
@@ -148,11 +144,11 @@ namespace dnlib.PE {
 		public uint GetImageSize() {
 			var optHdr = ImageNTHeaders.OptionalHeader;
 			uint alignment = optHdr.SectionAlignment;
-			if (imageSectionHeaders.Length == 0)
+			if (ImageSectionHeaders.Length == 0)
 				return (uint)AlignUp(optHdr.SizeOfHeaders, alignment);
 
 			// Section headers must be in ascending order and adjacent
-			var section = imageSectionHeaders[imageSectionHeaders.Length - 1];
+			var section = ImageSectionHeaders[ImageSectionHeaders.Length - 1];
 			return (uint)Math.Min(AlignUp((ulong)section.VirtualAddress + section.LoadedVirtualSize, alignment), uint.MaxValue);
 		}
 	}

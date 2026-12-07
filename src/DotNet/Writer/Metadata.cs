@@ -233,47 +233,29 @@ namespace dnlib.DotNet.Writer {
 	/// <see cref="Metadata"/> options
 	/// </summary>
 	public sealed class MetadataOptions {
-		MetadataHeaderOptions? metadataHeaderOptions;
-		MetadataHeaderOptions? debugMetadataHeaderOptions;
-		TablesHeapOptions? tablesHeapOptions;
-		TablesHeapOptions? debugTablesHeapOptions;
-		List<IHeap>? customHeaps;
-
 		/// <summary>
 		/// Gets/sets the <see cref="MetadataHeader"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public MetadataHeaderOptions MetadataHeaderOptions {
-			get => metadataHeaderOptions ??= new MetadataHeaderOptions();
-			set => metadataHeaderOptions = value;
-		}
+		public MetadataHeaderOptions MetadataHeaderOptions { get => field ??= new MetadataHeaderOptions(); set; }
 
 		/// <summary>
 		/// Gets/sets the debug (portable PDB) <see cref="MetadataHeader"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public MetadataHeaderOptions DebugMetadataHeaderOptions {
-			get => debugMetadataHeaderOptions ??= MetadataHeaderOptions.CreatePortablePdbV1_0();
-			set => debugMetadataHeaderOptions = value;
-		}
+		public MetadataHeaderOptions DebugMetadataHeaderOptions { get => field ??= MetadataHeaderOptions.CreatePortablePdbV1_0(); set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="TablesHeap"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public TablesHeapOptions TablesHeapOptions {
-			get => tablesHeapOptions ??= new TablesHeapOptions();
-			set => tablesHeapOptions = value;
-		}
+		public TablesHeapOptions TablesHeapOptions { get => field ??= new TablesHeapOptions(); set; }
 
 		/// <summary>
 		/// Gets/sets the debug (portable PDB) <see cref="TablesHeap"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public TablesHeapOptions DebugTablesHeapOptions {
-			get => debugTablesHeapOptions ??= TablesHeapOptions.CreatePortablePdbV1_0();
-			set => debugTablesHeapOptions = value;
-		}
+		public TablesHeapOptions DebugTablesHeapOptions { get => field ??= TablesHeapOptions.CreatePortablePdbV1_0(); set; }
 
 		/// <summary>
 		/// Various options
@@ -292,7 +274,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Extra heaps to add to the metadata. Also see <see cref="MetadataHeapsAdded"/> and <see cref="PreserveHeapOrder(ModuleDef, bool)"/>
 		/// </summary>
-		public List<IHeap> CustomHeaps => customHeaps ??= [];
+		public List<IHeap> CustomHeaps => field ??= [];
 
 		/// <summary>
 		/// Raised after all heaps have been added. The caller can sort the list if needed
@@ -374,7 +356,7 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="mdhOptions">Meta data header options</param>
-		public MetadataOptions(MetadataHeaderOptions? mdhOptions) => metadataHeaderOptions = mdhOptions;
+		public MetadataOptions(MetadataHeaderOptions? mdhOptions) => MetadataHeaderOptions = mdhOptions;
 
 		/// <summary>
 		/// Constructor
@@ -383,7 +365,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="flags">Flags</param>
 		public MetadataOptions(MetadataHeaderOptions? mdhOptions, MetadataFlags flags) {
 			Flags = flags;
-			metadataHeaderOptions = mdhOptions;
+			MetadataHeaderOptions = mdhOptions;
 		}
 	}
 
@@ -473,18 +455,14 @@ namespace dnlib.DotNet.Writer {
 		internal const int MaxByteArrayLength = 0x7FFFFFC7;
 
 		uint length;
-		FileOffset offset;
-		RVA rva;
 		readonly MetadataOptions options;
-		ILogger? logger;
 		readonly MetadataErrorContext errorContext;
 		readonly NormalMetadata? debugMetadata;
 
 		/// <summary>
 		/// Instruction offsets of methods that are referenced by the debug info of other methods
 		/// </summary>
-		internal InstructionOffsetCache ExternalInstructionOffsets => externalInstructionOffsets ??= new InstructionOffsetCache();
-		InstructionOffsetCache? externalInstructionOffsets;
+		internal InstructionOffsetCache ExternalInstructionOffsets => field ??= new InstructionOffsetCache();
 		readonly bool isStandaloneDebugMetadata;
 		internal readonly ModuleDef module;
 		internal readonly UniqueChunkList<ByteArrayChunk> constants;
@@ -539,7 +517,6 @@ namespace dnlib.DotNet.Writer {
 		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new();
 		readonly List<DataWriterContext> binaryWriterContexts = [];
 		readonly List<SerializerMethodContext> serializerMethodContexts = [];
-		readonly List<MethodDef> exportedMethods = [];
 
 		/// <summary>
 		/// Raised at various times when writing the metadata
@@ -554,10 +531,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets/sets the logger
 		/// </summary>
-		public ILogger? Logger {
-			get => logger;
-			set => logger = value;
-		}
+		public ILogger? Logger { get; set; }
 
 		/// <summary>
 		/// Gets the module
@@ -622,7 +596,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets all exported methods
 		/// </summary>
-		public List<MethodDef> ExportedMethods => exportedMethods;
+		public List<MethodDef> ExportedMethods { get; } = [];
 
 		/// <summary>
 		/// The public key that should be used instead of the one in <see cref="AssemblyDef"/>.
@@ -718,10 +692,10 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the <see cref="MetadataFlags.PreserveTypeRefRids"/> bit
@@ -1327,7 +1301,7 @@ namespace dnlib.DotNet.Writer {
 			return chunk;
 		}
 
-		ILogger GetLogger() => logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
+		ILogger GetLogger() => Logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
 
 		/// <summary>
 		/// Called when an error is detected
@@ -4045,9 +4019,9 @@ namespace dnlib.DotNet.Writer {
 			// of the final metadata. If it fits in the old location, the new MD will be written
 			// there (smaller file size). If the new MD doesn't fit in the old location, this
 			// method gets called a second time with the updated offset + rva.
-			bool initAll = this.offset == 0;
-			this.offset = offset;
-			this.rva = rva;
+			bool initAll = FileOffset == 0;
+			FileOffset = offset;
+			RVA = rva;
 
 			if (initAll) {
 				// #Strings heap is initialized in OnBeforeSetOffset()
@@ -4074,10 +4048,10 @@ namespace dnlib.DotNet.Writer {
 				offset = OffsetUtils.Add(offset, len);
 				rva = OffsetUtils.Add(rva, len);
 			}
-			Debug2.Assert(initAll || length == rva - this.rva);
-			if (!(initAll || length == rva - this.rva))
+			Debug2.Assert(initAll || length == rva - RVA);
+			if (!(initAll || length == rva - RVA))
 				throw new InvalidOperationException();
-			length = rva - this.rva;
+			length = rva - RVA;
 
 			if (!isStandaloneDebugMetadata && initAll)
 				UpdateMethodAndFieldRvas();
@@ -4133,7 +4107,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var rva2 = rva;
+			var rva2 = RVA;
 			metadataHeader.VerifyWriteTo(writer);
 			rva2 += metadataHeader.GetFileLength();
 

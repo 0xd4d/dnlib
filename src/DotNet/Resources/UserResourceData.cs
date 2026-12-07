@@ -42,18 +42,15 @@ namespace dnlib.DotNet.Resources {
 	/// Binary data
 	/// </summary>
 	public sealed class BinaryResourceData : UserResourceData {
-		readonly byte[] data;
-		readonly SerializationFormat format;
-
 		/// <summary>
 		/// Gets the raw data
 		/// </summary>
-		public byte[] Data => data;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Gets the serialization format of <see cref="Data"/>
 		/// </summary>
-		public SerializationFormat Format => format;
+		public SerializationFormat Format { get; }
 
 		/// <summary>
 		/// Constructor
@@ -63,24 +60,24 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="format"></param>
 		public BinaryResourceData(UserResourceType type, byte[] data, SerializationFormat format)
 			: base(type) {
-			this.data = data;
-			this.format = format;
+			Data = data;
+			Format = format;
 		}
 
 		/// <inheritdoc/>
 		public override void WriteData(ResourceBinaryWriter writer) {
-			if (writer.ReaderType == ResourceReaderType.ResourceReader && format != SerializationFormat.BinaryFormatter)
-				throw new NotSupportedException($"Unsupported serialization format: {format} for {writer.ReaderType}");
+			if (writer.ReaderType == ResourceReaderType.ResourceReader && Format != SerializationFormat.BinaryFormatter)
+				throw new NotSupportedException($"Unsupported serialization format: {Format} for {writer.ReaderType}");
 
 			if (writer.ReaderType == ResourceReaderType.DeserializingResourceReader) {
-				writer.Write7BitEncodedInt((int)format);
-				writer.Write7BitEncodedInt(data.Length);
+				writer.Write7BitEncodedInt((int)Format);
+				writer.Write7BitEncodedInt(Data.Length);
 			}
-			writer.Write(data);
+			writer.Write(Data);
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"Binary: Length: {data.Length} Format: {format}";
+		public override string ToString() => $"Binary: Length: {Data.Length} Format: {Format}";
 	}
 
 	/// <summary>

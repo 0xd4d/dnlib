@@ -5,18 +5,15 @@ namespace dnlib.DotNet.Resources {
 	/// User resource type
 	/// </summary>
 	public sealed class UserResourceType {
-		readonly string name;
-		readonly ResourceTypeCode code;
-
 		/// <summary>
 		/// Full name including assembly of type
 		/// </summary>
-		public string Name => name;
+		public string Name { get; }
 
 		/// <summary>
 		/// User type code
 		/// </summary>
-		public ResourceTypeCode Code => code;
+		public ResourceTypeCode Code { get; }
 
 		/// <summary>
 		/// Constructor
@@ -24,11 +21,11 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="name">Full name including assembly of type</param>
 		/// <param name="code">User type code</param>
 		public UserResourceType(string name, ResourceTypeCode code) {
-			this.name = name;
-			this.code = code;
+			Name = name;
+			Code = code;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{(int)code:X2} {name}";
+		public override string ToString() => $"{(int)Code:X2} {Name}";
 	}
 }

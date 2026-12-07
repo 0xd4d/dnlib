@@ -9,8 +9,6 @@ namespace dnlib.DotNet.Pdb {
 	/// Import scope
 	/// </summary>
 	public sealed class PdbImportScope : IHasCustomDebugInformation {
-		readonly IList<PdbImport> imports = [];
-
 		/// <summary>
 		/// Constructor
 		/// </summary>
@@ -25,12 +23,12 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all imports
 		/// </summary>
-		public IList<PdbImport> Imports => imports;
+		public IList<PdbImport> Imports { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Imports"/> is not empty
 		/// </summary>
-		public bool HasImports => imports.Count > 0;
+		public bool HasImports => Imports.Count > 0;
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 26;
@@ -41,8 +39,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; } = [];
 	}
 
 	/// <summary>
@@ -162,10 +159,9 @@ namespace dnlib.DotNet.Pdb {
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
 		[AllowNull]
 		public ITypeDefOrRef TargetType {
-			get => targetType;
-			set => targetType = InvalidTypeDefOrRef.IfNull(value);
-		}
-		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
+			get;
+			set => field = InvalidTypeDefOrRef.IfNull(value);
+		} = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor
@@ -413,10 +409,9 @@ namespace dnlib.DotNet.Pdb {
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
 		[AllowNull]
 		public ITypeDefOrRef TargetType {
-			get => targetType;
-			set => targetType = InvalidTypeDefOrRef.IfNull(value);
-		}
-		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
+			get;
+			set => field = InvalidTypeDefOrRef.IfNull(value);
+		} = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor

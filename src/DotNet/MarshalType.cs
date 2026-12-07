@@ -32,42 +32,32 @@ namespace dnlib.DotNet {
 	/// Contains the raw marshal blob data
 	/// </summary>
 	public sealed class RawMarshalType : MarshalType {
-		byte[] data;
-
 		/// <summary>
 		/// Gets/sets the raw data
 		/// </summary>
-		public byte[] Data {
-			get => data;
-			set => data = value;
-		}
+		public byte[] Data { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="data">Raw data</param>
 		public RawMarshalType(byte[] data)
-			: base(NativeType.RawBlob) => this.data = data;
+			: base(NativeType.RawBlob) => Data = data;
 	}
 
 	/// <summary>
 	/// A <see cref="NativeType.FixedSysString"/> marshal type
 	/// </summary>
 	public sealed class FixedSysStringMarshalType : MarshalType {
-		int size;
-
 		/// <summary>
 		/// Gets/sets the size
 		/// </summary>
-		public int Size {
-			get => size;
-			set => size = value;
-		}
+		public int Size { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Size"/> is valid
 		/// </summary>
-		public bool IsSizeValid => size >= 0;
+		public bool IsSizeValid => Size >= 0;
 
 		/// <summary>
 		/// Default constructor
@@ -81,12 +71,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="size">Size</param>
 		public FixedSysStringMarshalType(int size)
-			: base(NativeType.FixedSysString) => this.size = size;
+			: base(NativeType.FixedSysString) => Size = size;
 
 		/// <inheritdoc/>
 		public override string ToString() {
 			if (IsSizeValid)
-				return $"{nativeType} ({size})";
+				return $"{nativeType} ({Size})";
 			return $"{nativeType} (<no size>)";
 		}
 	}
@@ -95,16 +85,12 @@ namespace dnlib.DotNet {
 	/// A <see cref="NativeType.SafeArray"/> marshal type
 	/// </summary>
 	public sealed class SafeArrayMarshalType : MarshalType {
-		VariantType vt;
 		ITypeDefOrRef? userDefinedSubType;
 
 		/// <summary>
 		/// Gets/sets the variant type
 		/// </summary>
-		public VariantType VariantType {
-			get => vt;
-			set => vt = value;
-		}
+		public VariantType VariantType { get; set; }
 
 		/// <summary>
 		/// Gets/sets the user-defined sub type (it's usually <c>null</c>)
@@ -117,7 +103,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// <c>true</c> if <see cref="VariantType"/> is valid
 		/// </summary>
-		public bool IsVariantTypeValid => vt != VariantType.NotInitialized;
+		public bool IsVariantTypeValid => VariantType != VariantType.NotInitialized;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="UserDefinedSubType"/> is valid
@@ -155,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <param name="userDefinedSubType">User-defined sub type</param>
 		public SafeArrayMarshalType(VariantType vt, ITypeDefOrRef? userDefinedSubType)
 			: base(NativeType.SafeArray) {
-			this.vt = vt;
+			VariantType = vt;
 			this.userDefinedSubType = userDefinedSubType;
 		}
 
@@ -163,8 +149,8 @@ namespace dnlib.DotNet {
 		public override string ToString() {
 			var udt = userDefinedSubType;
 			if (udt is not null)
-				return $"{nativeType} ({vt}, {udt})";
-			return $"{nativeType} ({vt})";
+				return $"{nativeType} ({VariantType}, {udt})";
+			return $"{nativeType} ({VariantType})";
 		}
 	}
 
@@ -172,34 +158,25 @@ namespace dnlib.DotNet {
 	/// A <see cref="NativeType.FixedArray"/> marshal type
 	/// </summary>
 	public sealed class FixedArrayMarshalType : MarshalType {
-		int size;
-		NativeType elementType;
-
 		/// <summary>
 		/// Gets/sets the element type
 		/// </summary>
-		public NativeType ElementType {
-			get => elementType;
-			set => elementType = value;
-		}
+		public NativeType ElementType { get; set; }
 
 		/// <summary>
 		/// Gets/sets the size
 		/// </summary>
-		public int Size {
-			get => size;
-			set => size = value;
-		}
+		public int Size { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ElementType"/> is valid
 		/// </summary>
-		public bool IsElementTypeValid => elementType != NativeType.NotInitialized;
+		public bool IsElementTypeValid => ElementType != NativeType.NotInitialized;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Size"/> is valid
 		/// </summary>
-		public bool IsSizeValid => size >= 0;
+		public bool IsSizeValid => Size >= 0;
 
 		/// <summary>
 		/// Default constructor
@@ -223,74 +200,57 @@ namespace dnlib.DotNet {
 		/// <param name="elementType">Element type</param>
 		public FixedArrayMarshalType(int size, NativeType elementType)
 			: base(NativeType.FixedArray) {
-			this.size = size;
-			this.elementType = elementType;
+			Size = size;
+			ElementType = elementType;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({size}, {elementType})";
+		public override string ToString() => $"{nativeType} ({Size}, {ElementType})";
 	}
 
 	/// <summary>
 	/// A <see cref="NativeType.Array"/> marshal type
 	/// </summary>
 	public sealed class ArrayMarshalType : MarshalType {
-		NativeType elementType;
-		int paramNum;
-		int numElems;
-		int flags;
-
 		/// <summary>
 		/// Gets/sets the element type
 		/// </summary>
-		public NativeType ElementType {
-			get => elementType;
-			set => elementType = value;
-		}
+		public NativeType ElementType { get; set; }
 
 		/// <summary>
 		/// Gets/sets the parameter number
 		/// </summary>
-		public int ParamNumber {
-			get => paramNum;
-			set => paramNum = value;
-		}
+		public int ParamNumber { get; set; }
 
 		/// <summary>
 		/// Gets/sets the size of the array
 		/// </summary>
-		public int Size {
-			get => numElems;
-			set => numElems = value;
-		}
+		public int Size { get; set; }
 
 		/// <summary>
 		/// Gets/sets the flags
 		/// </summary>
-		public int Flags {
-			get => flags;
-			set => flags = value;
-		}
+		public int Flags { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ElementType"/> is valid
 		/// </summary>
-		public bool IsElementTypeValid => elementType != NativeType.NotInitialized;
+		public bool IsElementTypeValid => ElementType != NativeType.NotInitialized;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ParamNumber"/> is valid
 		/// </summary>
-		public bool IsParamNumberValid => paramNum >= 0;
+		public bool IsParamNumberValid => ParamNumber >= 0;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Size"/> is valid
 		/// </summary>
-		public bool IsSizeValid => numElems >= 0;
+		public bool IsSizeValid => Size >= 0;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Flags"/> is valid
 		/// </summary>
-		public bool IsFlagsValid => flags >= 0;
+		public bool IsFlagsValid => Flags >= 0;
 
 		const int ntaSizeParamIndexSpecified = 1;
 
@@ -298,13 +258,13 @@ namespace dnlib.DotNet {
 		/// <c>true</c> if <c>ntaSizeParamIndexSpecified</c> bit is set, <c>false</c> if it's not
 		/// set or if <see cref="Flags"/> is invalid.
 		/// </summary>
-		public bool IsSizeParamIndexSpecified => IsFlagsValid && (flags & ntaSizeParamIndexSpecified) != 0;
+		public bool IsSizeParamIndexSpecified => IsFlagsValid && (Flags & ntaSizeParamIndexSpecified) != 0;
 
 		/// <summary>
 		/// <c>true</c> if <c>ntaSizeParamIndexSpecified</c> bit is not set, <c>false</c> if it's
 		/// set or if <see cref="Flags"/> is invalid.
 		/// </summary>
-		public bool IsSizeParamIndexNotSpecified => IsFlagsValid && (flags & ntaSizeParamIndexSpecified) == 0;
+		public bool IsSizeParamIndexNotSpecified => IsFlagsValid && (Flags & ntaSizeParamIndexSpecified) == 0;
 
 		/// <summary>
 		/// Default constructor
@@ -349,67 +309,46 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags</param>
 		public ArrayMarshalType(NativeType elementType, int paramNum, int numElems, int flags)
 			: base(NativeType.Array) {
-			this.elementType = elementType;
-			this.paramNum = paramNum;
-			this.numElems = numElems;
-			this.flags = flags;
+			ElementType = elementType;
+			ParamNumber = paramNum;
+			Size = numElems;
+			Flags = flags;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({elementType}, {paramNum}, {numElems}, {flags})";
+		public override string ToString() => $"{nativeType} ({ElementType}, {ParamNumber}, {Size}, {Flags})";
 	}
 
 	/// <summary>
 	/// A <see cref="NativeType.CustomMarshaler"/> marshal type
 	/// </summary>
 	public sealed class CustomMarshalType : MarshalType {
-		UTF8String? guid;
-		UTF8String? nativeTypeName;
-		UTF8String? custMarshalerTypeName;
-		ITypeDefOrRef? custMarshaler;
-		UTF8String? cookie;
-
 		/// <summary>
 		/// Gets/sets the <c>GUID</c> string
 		/// </summary>
-		public UTF8String? Guid {
-			get => guid;
-			set => guid = value;
-		}
+		public UTF8String? Guid { get; set; }
 
 		/// <summary>
 		/// Gets/sets the native type name string
 		/// </summary>
-		public UTF8String? NativeTypeName {
-			get => nativeTypeName;
-			set => nativeTypeName = value;
-		}
+		public UTF8String? NativeTypeName { get; set; }
 
 		/// <summary>
 		/// Gets/sets the custom marshaller type name string
 		/// <remarks>This property is used when writing only when <see cref="CustomMarshaler"/> is null.</remarks>
 		/// </summary>
-		public UTF8String? CustomMarshalerTypeName {
-			get => custMarshalerTypeName;
-			set => custMarshalerTypeName = value;
-		}
+		public UTF8String? CustomMarshalerTypeName { get; set; }
 
 		/// <summary>
 		/// Gets/sets the custom marshaler
 		/// <remarks>This property takes priority over <see cref="CustomMarshalerTypeName"/> when writing.</remarks>
 		/// </summary>
-		public ITypeDefOrRef? CustomMarshaler {
-			get => custMarshaler;
-			set => custMarshaler = value;
-		}
+		public ITypeDefOrRef? CustomMarshaler { get; set; }
 
 		/// <summary>
 		/// Gets/sets the cookie string
 		/// </summary>
-		public UTF8String? Cookie {
-			get => cookie;
-			set => cookie = value;
-		}
+		public UTF8String? Cookie { get; set; }
 
 		/// <summary>
 		/// Default constructor
@@ -466,18 +405,18 @@ namespace dnlib.DotNet {
 		/// <param name="cookie">Cookie string</param>
 		public CustomMarshalType(UTF8String? guid, UTF8String? nativeTypeName, UTF8String? custMarshalerTypeName, ITypeDefOrRef? custMarshaler, UTF8String? cookie)
 			: base(NativeType.CustomMarshaler) {
-			this.guid = guid;
-			this.nativeTypeName = nativeTypeName;
-			this.custMarshalerTypeName = custMarshalerTypeName;
-			this.custMarshaler = custMarshaler;
-			this.cookie = cookie;
+			Guid = guid;
+			NativeTypeName = nativeTypeName;
+			CustomMarshalerTypeName = custMarshalerTypeName;
+			CustomMarshaler = custMarshaler;
+			Cookie = cookie;
 		}
 
 		/// <inheritdoc/>
 		public override string ToString() {
-			if (custMarshaler is not null)
-				return $"{nativeType} ({guid}, {nativeTypeName}, {custMarshaler}, {cookie})";
-			return $"{nativeType} ({guid}, {nativeTypeName}, {custMarshalerTypeName}, {cookie})";
+			if (CustomMarshaler is not null)
+				return $"{nativeType} ({Guid}, {NativeTypeName}, {CustomMarshaler}, {Cookie})";
+			return $"{nativeType} ({Guid}, {NativeTypeName}, {CustomMarshalerTypeName}, {Cookie})";
 		}
 	}
 
@@ -486,20 +425,15 @@ namespace dnlib.DotNet {
 	/// <see cref="NativeType.IntF"/> marshal type
 	/// </summary>
 	public sealed class InterfaceMarshalType : MarshalType {
-		int iidParamIndex;
-
 		/// <summary>
 		/// Gets/sets the IID parameter index
 		/// </summary>
-		public int IidParamIndex {
-			get => iidParamIndex;
-			set => iidParamIndex = value;
-		}
+		public int IidParamIndex { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="IidParamIndex"/> is valid
 		/// </summary>
-		public bool IsIidParamIndexValid => iidParamIndex >= 0;
+		public bool IsIidParamIndexValid => IidParamIndex >= 0;
 
 		/// <summary>
 		/// Constructor
@@ -520,10 +454,10 @@ namespace dnlib.DotNet {
 				nativeType != NativeType.IDispatch &&
 				nativeType != NativeType.IntF)
 				throw new ArgumentException("Invalid nativeType");
-			this.iidParamIndex = iidParamIndex;
+			IidParamIndex = iidParamIndex;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({iidParamIndex})";
+		public override string ToString() => $"{nativeType} ({IidParamIndex})";
 	}
 }

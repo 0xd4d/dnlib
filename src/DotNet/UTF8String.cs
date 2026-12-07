@@ -37,20 +37,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public static readonly UTF8String Empty = new(string.Empty);
 
-		readonly byte[] data;
-		string? asString;
-
 		/// <summary>
 		/// Gets the value as a UTF8 decoded string. Only use it for display purposes,
 		/// not for serialization. It's never <c>null</c>: it's an empty string if there's no data
 		/// (use <see cref="ToSystemString(UTF8String?)"/> or <see cref="IsNull(UTF8String?)"/> to check that).
 		/// </summary>
-		public string String => asString ??= ConvertFromUTF8(data);
+		public string String => field ??= ConvertFromUTF8(Data);
 
 		/// <summary>
 		/// Gets the original encoded data. Don't modify this data.
 		/// </summary>
-		public byte[] Data => data;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Gets the length of the this as a <see cref="string"/>. I.e., it's the same as
@@ -63,14 +60,14 @@ namespace dnlib.DotNet {
 		/// Gets the length of the raw data. It's the same as <c>Data.Length</c>
 		/// </summary>
 		/// <seealso cref="Length"/>
-		public int DataLength => data is null ? 0 : data.Length;
+		public int DataLength => Data is null ? 0 : Data.Length;
 
 		/// <summary>
 		/// Checks whether <paramref name="utf8"/> is <c>null</c> or if its data is <c>null</c>.
 		/// </summary>
 		/// <param name="utf8">The instance to check</param>
 		/// <returns><c>true</c> if <c>null</c> or empty, <c>false</c> otherwise</returns>
-		public static bool IsNull([NotNullWhen(false)] UTF8String? utf8) => utf8 is null || utf8.data is null;
+		public static bool IsNull([NotNullWhen(false)] UTF8String? utf8) => utf8 is null || utf8.Data is null;
 
 		/// <summary>
 		/// Returns <see cref="Empty"/> if <paramref name="utf8"/> is <c>null</c> or if its data is
@@ -78,7 +75,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="utf8">The instance to check</param>
 		/// <returns><paramref name="utf8"/> or <see cref="Empty"/>, never <c>null</c></returns>
-		internal static UTF8String EmptyIfNull(UTF8String? utf8) => utf8 is null || utf8.data is null ? Empty : utf8;
+		internal static UTF8String EmptyIfNull(UTF8String? utf8) => utf8 is null || utf8.Data is null ? Empty : utf8;
 
 		/// <summary>
 		/// Checks whether <paramref name="utf8"/> is <c>null</c> or if its data is <c>null</c> or the
@@ -86,7 +83,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="utf8">The instance to check</param>
 		/// <returns><c>true</c> if <c>null</c> or empty, <c>false</c> otherwise</returns>
-		public static bool IsNullOrEmpty([NotNullWhen(false)] UTF8String? utf8) => utf8 is null || utf8.data is null || utf8.data.Length == 0;
+		public static bool IsNullOrEmpty([NotNullWhen(false)] UTF8String? utf8) => utf8 is null || utf8.Data is null || utf8.Data.Length == 0;
 
 		/// <summary>Implicit conversion from <see cref="UTF8String"/> to <see cref="string"/></summary>
 		[return: NotNullIfNotNull(nameof(s))]
@@ -103,9 +100,9 @@ namespace dnlib.DotNet {
 		/// <returns>A <see cref="string"/> or <c>null</c> if <paramref name="utf8"/> is <c>null</c></returns>
 		[return: NotNullIfNotNull(nameof(utf8))]
 		public static string? ToSystemString(UTF8String? utf8) {
-			if (utf8 is null || utf8.data is null)
+			if (utf8 is null || utf8.Data is null)
 				return null;
-			if (utf8.data.Length == 0)
+			if (utf8.Data.Length == 0)
 				return string.Empty;
 			return utf8.String;
 		}
@@ -124,7 +121,7 @@ namespace dnlib.DotNet {
 		public static int GetHashCode(UTF8String? utf8) {
 			if (IsNullOrEmpty(utf8))
 				return 0;
-			return Utils.GetHashCode(utf8.data);
+			return Utils.GetHashCode(utf8.Data);
 		}
 
 		/// <inheritdoc/>
@@ -136,7 +133,7 @@ namespace dnlib.DotNet {
 		/// <param name="a">Instance #1 or <c>null</c></param>
 		/// <param name="b">Instance #2 or <c>null</c></param>
 		/// <returns>&lt; 0 if a &lt; b, 0 if a == b, &gt; 0 if a &gt; b</returns>
-		public static int CompareTo(UTF8String? a, UTF8String? b) => Utils.CompareTo(a?.data, b?.data);
+		public static int CompareTo(UTF8String? a, UTF8String? b) => Utils.CompareTo(a?.Data, b?.Data);
 
 		/// <summary>
 		/// Compares two <see cref="UTF8String"/> instances (case insensitive)
@@ -200,7 +197,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="data">UTF-8 data that this instance now owns</param>
-		public UTF8String(byte[] data) => this.data = data;
+		public UTF8String(byte[] data) => Data = data;
 
 		/// <summary>
 		/// Constructor
