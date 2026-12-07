@@ -397,7 +397,8 @@ namespace dnlib.DotNet {
 				if (PeekChar() != nestedChar)
 					break;
 				ReadChar();
-				var newTypeRef = ReadTypeRefNoAssembly();
+				// Like the CLR, white space after the '+' is part of the nested type's name
+				var newTypeRef = ReadTypeRefNoAssembly(skipWhite: false);
 				newTypeRef.ResolutionScope = typeRef;
 				typeRef = newTypeRef;
 			}
@@ -408,10 +409,12 @@ namespace dnlib.DotNet {
 		/// Reads a namespace and name and creates a TypeRef. Does not read any nested types.
 		/// </summary>
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
-		protected TypeRef ReadTypeRefNoAssembly() {
+		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(skipWhite: true);
+
+		TypeRef ReadTypeRefNoAssembly(bool skipWhite) {
 			// White space is important here. Any white space before the comma/EOF must be
 			// parsed as part of the name.
-			GetNamespaceAndName(ReadId(false, false), out var ns, out var name);
+			GetNamespaceAndName(ReadId(false, false, skipWhite), out var ns, out var name);
 			return ownerModule.UpdateRowId(new TypeRefUser(ownerModule, ns, name));
 		}
 
@@ -511,8 +514,11 @@ namespace dnlib.DotNet {
 
 		internal string ReadId() => ReadId(true, true);
 
-		internal string ReadId(bool ignoreWhiteSpace, bool ignoreEqualSign) {
-			SkipWhite();
+		internal string ReadId(bool ignoreWhiteSpace, bool ignoreEqualSign) => ReadId(ignoreWhiteSpace, ignoreEqualSign, skipWhite: true);
+
+		string ReadId(bool ignoreWhiteSpace, bool ignoreEqualSign, bool skipWhite) {
+			if (skipWhite)
+				SkipWhite();
 			var sb = new StringBuilder();
 			int c;
 			while ((c = GetIdChar(ignoreWhiteSpace, ignoreEqualSign)) != -1)

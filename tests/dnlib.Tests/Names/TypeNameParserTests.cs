@@ -94,6 +94,17 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(assembly.Attributes, assembly2.Attributes);
 		}
 
+		// Fixed in this commit: white space after the '+' was skipped, so "Ns.Outer+ Inner" was the nested type
+		// "Inner", not " Inner" like in the CLR (only white space at the start of a type name is skipped)
+		[Fact]
+		public void WhiteSpaceAfterThePlusIsPartOfTheNestedTypesName() {
+			var inner = ParseTypeRef("Ns.Outer+ Inner+  Innermost , MyAssembly");
+
+			Assert.Equal("  Innermost ", inner.Name);
+			Assert.Equal(" Inner", Assert.IsAssignableFrom<TypeRef>(inner.ResolutionScope).Name);
+			Assert.Equal("MyAssembly", GetAssembly(TypeRef.GetNonNestedTypeRef(inner)!).Name);
+		}
+
 		[Fact]
 		public void NestedTypes() {
 			var innermost = ParseTypeRef("Ns.Outer+Inner+Innermost, MyAssembly");
