@@ -138,9 +138,7 @@ namespace dnlib.DotNet.Pdb {
 				checksum = new PdbChecksum(algorithm, reader.ReadRemainingBytes());
 				return true;
 			}
-			catch (IOException) {
-			}
-			catch (ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
 			}
 			return false;
 		}
@@ -264,9 +262,7 @@ namespace dnlib.DotNet.Pdb {
 				timestamp = reader.ReadUInt32();
 				return true;
 			}
-			catch (IOException) {
-			}
-			catch (ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
 			}
 			return false;
 		}

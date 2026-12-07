@@ -18,13 +18,7 @@ namespace dnlib.DotNet.Pdb {
 				// Don't use memory mapped I/O
 				return ByteArrayDataReaderFactory.Create(ReadAllBytes(filename), filename);
 			}
-			catch (IOException) {
-			}
-			catch (NotSupportedException) {
-			}
-			catch (UnauthorizedAccessException) {
-			}
-			catch (SecurityException) {
+			catch (Exception ex) when (ex is IOException || ex is NotSupportedException || ex is UnauthorizedAccessException || ex is SecurityException) {
 			}
 			return null;
 		}

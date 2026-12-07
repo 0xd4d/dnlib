@@ -402,10 +402,7 @@ namespace dnlib.DotNet.Emit {
 				ReadExceptionHandlers(out totalBodySize);
 				return true;
 			}
-			catch (InvalidMethodException) {
-				return false;
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is InvalidMethodException || ex is IOException) {
 				return false;
 			}
 		}

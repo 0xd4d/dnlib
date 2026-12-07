@@ -1353,9 +1353,7 @@ namespace dnlib.DotNet {
 				var config = AppConfigFile.Load(configFileName, MDHeaderRuntimeVersion.MS_CLR_40);
 				AddPrivatePaths(searchPaths, new HashSet<string>(StringComparer.Ordinal) { dirName }, dirName, baseDir, config);
 			}
-			catch (ArgumentException) {
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is ArgumentException || ex is IOException) {
 			}
 
 			return searchPaths;
@@ -1372,11 +1370,7 @@ namespace dnlib.DotNet {
 						searchPaths.Add(newPath);
 					}
 				}
-				catch (ArgumentException) {
-				}
-				catch (IOException) {
-				}
-				catch (NotSupportedException) {
+				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException) {
 				}
 			}
 		}

@@ -19,11 +19,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				Debug2.Assert(cdiReader.reader.Position == cdiReader.reader.Length);
 				return cdi;
 			}
-			catch (ArgumentException) {
-			}
-			catch (OutOfMemoryException) {
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is ArgumentException || ex is OutOfMemoryException || ex is IOException) {
 			}
 			return null;
 		}

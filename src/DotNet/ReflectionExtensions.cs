@@ -259,10 +259,7 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedParameterType?.Invoke(self);
 #endif
 			}
-			catch (NotSupportedException) {
-				return null;
-			}
-			catch (NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException || ex is NotImplementedException) {
 				return null;
 			}
 		}
@@ -279,10 +276,7 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedFieldType?.Invoke(self);
 #endif
 			}
-			catch (NotSupportedException) {
-				return null;
-			}
-			catch (NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException || ex is NotImplementedException) {
 				return null;
 			}
 		}
@@ -380,10 +374,7 @@ namespace dnlib.DotNet {
 				return FnPtrReflection.getModifiedPropertyType?.Invoke(self);
 #endif
 			}
-			catch (NotSupportedException) {
-				return null;
-			}
-			catch (NotImplementedException) {
+			catch (Exception ex) when (ex is NotSupportedException || ex is NotImplementedException) {
 				return null;
 			}
 		}

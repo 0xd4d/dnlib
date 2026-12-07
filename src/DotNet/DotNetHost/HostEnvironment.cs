@@ -439,15 +439,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (Directory.Exists(Path.Combine(full, "shared")))
 						return full;
 				}
-				catch (ArgumentException) {
-				}
-				catch (IOException) {
-				}
-				catch (NotSupportedException) {
-				}
-				catch (System.Security.SecurityException) {
-				}
-				catch (UnauthorizedAccessException) {
+				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException || ex is UnauthorizedAccessException) {
 				}
 			}
 			return null;
@@ -510,13 +502,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return line.Length == 0 ? null : line;
 				}
 			}
-			catch (IOException) {
-			}
-			catch (UnauthorizedAccessException) {
-			}
-			catch (System.Security.SecurityException) {
-			}
-			catch (ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is ArgumentException) {
 			}
 			return null;
 		}
@@ -666,15 +652,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (!String2.IsNullOrEmpty(root) && Directory.Exists(Path.Combine(root, "shared")))
 						return root;
 				}
-				catch (ArgumentException) {
-				}
-				catch (IOException) {
-				}
-				catch (UnauthorizedAccessException) {
-				}
-				catch (System.Security.SecurityException) {
-				}
-				catch (NotSupportedException) {
+				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is NotSupportedException) {
 				}
 			}
 			return null;

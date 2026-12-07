@@ -1795,9 +1795,7 @@ namespace dnlib.DotNet {
 			try {
 				return Path.GetDirectoryName(imageFileName);
 			}
-			catch (IOException) {
-			}
-			catch (ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
 			}
 			return null;
 		}

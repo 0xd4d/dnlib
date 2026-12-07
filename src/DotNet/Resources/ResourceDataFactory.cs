@@ -298,9 +298,7 @@ namespace dnlib.DotNet.Resources {
 					}
 				}
 			}
-			catch (DataReaderException) {
-			}
-			catch (DecoderFallbackException) {
+			catch (Exception ex) when (ex is DataReaderException || ex is DecoderFallbackException) {
 			}
 			assemblyName = null;
 			typeName = null;

@@ -299,21 +299,8 @@ namespace dnlib.DotNet.DotNetHost {
 					}
 				}
 			}
-			catch (IOException) {
-				return null;
-			}
-			catch (UnauthorizedAccessException) {
-				return null;
-			}
-			catch (ArgumentException) {
-				// Invalid path chars
-				return null;
-			}
-			catch (NotSupportedException) {
-				// Eg. a ':' in the path on .NET Framework
-				return null;
-			}
-			catch (System.Security.SecurityException) {
+			// ArgumentException: invalid path chars, NotSupportedException: eg. a ':' in the path on .NET Framework
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 				return null;
 			}
 			return TryParse(data);

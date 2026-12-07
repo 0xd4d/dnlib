@@ -467,9 +467,7 @@ namespace dnlib.DotNet.Writer {
 				if (Hasher.TryGetChecksumAlgorithm(checksumName, out pdbChecksumAlgorithm, out int checksumSize) && (uint)checksumSize == reader.BytesLeft)
 					return true;
 			}
-			catch (IOException) {
-			}
-			catch (ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
 			}
 
 			pdbChecksumAlgorithm = DefaultPdbChecksumAlgorithm;
@@ -723,9 +721,7 @@ namespace dnlib.DotNet.Writer {
 				if (File.ResolveLinkTarget(fileName, returnFinalTarget: true) is FileSystemInfo target)
 					fileName = Path.GetFullPath(target.FullName);
 			}
-			catch (IOException) {
-			}
-			catch (UnauthorizedAccessException) {
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
 			}
 #else
 			// There's no .NET method that does it. On Windows, truncating the mapped file fails, but on Unix
@@ -754,9 +750,7 @@ namespace dnlib.DotNet.Writer {
 				try {
 					return Get(fileName);
 				}
-				catch (DllNotFoundException) {
-				}
-				catch (EntryPointNotFoundException) {
+				catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException) {
 				}
 				return null;
 			}

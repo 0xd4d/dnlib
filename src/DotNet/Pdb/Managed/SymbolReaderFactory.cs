@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.IO;
 using dnlib.DotNet.Pdb.Symbols;
 using dnlib.IO;
@@ -31,9 +32,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					return pdbReader;
 				return null;
 			}
-			catch (PdbException) {
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is PdbException || ex is IOException) {
 			}
 			finally {
 				pdbStream?.Dispose();

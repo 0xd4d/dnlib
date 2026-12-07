@@ -352,13 +352,7 @@ namespace dnlib.DotNet.DotNetHost {
 				foreach (var d in new DirectoryInfo(dir).GetDirectories())
 					list.Add(d.Name);
 			}
-			catch (IOException) {
-			}
-			catch (UnauthorizedAccessException) {
-			}
-			catch (ArgumentException) {
-			}
-			catch (System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
 			}
 			return list;
 		}

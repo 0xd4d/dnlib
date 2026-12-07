@@ -128,10 +128,7 @@ namespace dnlib.DotNet {
 					return caReader.CreateRaw(ctor);
 				return caReader.Read(ctor);
 			}
-			catch (CABlobParserException) {
-				return caReader.CreateRaw(ctor);
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
 				return caReader.CreateRaw(ctor);
 			}
 		}
@@ -197,10 +194,7 @@ namespace dnlib.DotNet {
 				else
 					ca = caReader.Read(ctor);
 			}
-			catch (CABlobParserException) {
-				ca = caReader.CreateRaw(ctor);
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
 				ca = caReader.CreateRaw(ctor);
 			}
 			return ca;
@@ -226,10 +220,7 @@ namespace dnlib.DotNet {
 				reader.CurrentOffset = caReader.reader.CurrentOffset;
 				return namedArgs;
 			}
-			catch (CABlobParserException) {
-				return null;
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
 				return null;
 			}
 		}

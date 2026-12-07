@@ -40,9 +40,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				disposePdbStream = false;
 				return reader;
 			}
-			catch (IOException) {
-			}
-			catch (BadImageFormatException) {
+			catch (Exception ex) when (ex is IOException || ex is BadImageFormatException) {
 			}
 			finally {
 				if (disposePdbStream)
@@ -100,11 +98,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return TryCreate(pdbContext, stream, isEmbeddedPortablePdb: true);
 				}
 			}
-			catch (IOException) {
-			}
-			catch (InvalidDataException) {
-			}
-			catch (OutOfMemoryException) {
+			catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is OutOfMemoryException) {
 			}
 			return null;
 		}

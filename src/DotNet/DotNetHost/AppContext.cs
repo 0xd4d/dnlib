@@ -145,13 +145,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				return Path.GetFullPath(path);
 			}
-			catch (ArgumentException) {
-			}
-			catch (IOException) {
-			}
-			catch (NotSupportedException) {
-			}
-			catch (System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 			}
 			return null;
 		}

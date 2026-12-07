@@ -31,11 +31,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader);
 				cdiReader.Read(result);
 			}
-			catch (ArgumentException) {
-			}
-			catch (OutOfMemoryException) {
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is ArgumentException || ex is OutOfMemoryException || ex is IOException) {
 			}
 		}
 

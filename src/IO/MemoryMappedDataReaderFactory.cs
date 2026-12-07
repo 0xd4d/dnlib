@@ -271,9 +271,7 @@ namespace dnlib.IO {
 				Debug.WriteLine($"Memory mapped I/O didn't work: {ex.Message}");
 				return null;
 			}
-			catch (EntryPointNotFoundException) {
-			}
-			catch (DllNotFoundException) {
+			catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
 			}
 			canTryWindows = false;
 			return null;
@@ -293,9 +291,7 @@ namespace dnlib.IO {
 				Debug.WriteLine($"mmap'd IO didn't work: {ex.Message}");
 				return null;
 			}
-			catch (EntryPointNotFoundException) {
-			}
-			catch (DllNotFoundException) {
+			catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
 			}
 			canTryUnix = false;
 			return null;

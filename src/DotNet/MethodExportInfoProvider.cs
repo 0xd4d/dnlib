@@ -16,9 +16,7 @@ namespace dnlib.DotNet {
 			try {
 				Initialize(module);
 			}
-			catch (OutOfMemoryException) {
-			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is OutOfMemoryException || ex is IOException) {
 			}
 		}
 
