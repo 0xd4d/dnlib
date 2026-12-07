@@ -447,21 +447,10 @@ namespace dnlib.DotNet {
 			if (asmRef is not null)
 				return asmRef;
 			var ownerAsm = ownerModule.Assembly;
+			// Only the flags of a reference are copied (ToAssemblyRef() copies all of them), like CAAssemblyRefFinder
 			if (ownerAsm is not null)
-				return ownerModule.UpdateRowId(CreateOwnerAssemblyRef(ownerAsm));
+				return ownerModule.UpdateRowId(new AssemblyRefUser(ownerAsm));
 			return AssemblyRef.CurrentAssembly;
-		}
-
-		// A reference to the module's own assembly, for a type name without an assembly name. If the assembly has no
-		// public key, it's the same as a name without a public key (see ReadAssemblyRef()): an empty public key token
-		// without the PublicKey flag. The full name has "PublicKeyToken=null", which is read like that.
-		internal static AssemblyRef CreateOwnerAssemblyRef(AssemblyDef asm) {
-			var asmRef = new AssemblyRefUser(asm);
-			if (PublicKeyBase.IsNullOrEmpty2(asmRef.PublicKeyOrToken)) {
-				asmRef.PublicKeyOrToken = new PublicKeyToken();
-				asmRef.Attributes &= ~AssemblyAttributes.PublicKey;
-			}
-			return asmRef;
 		}
 
 		internal bool IsValueType(TypeRef typeRef) => typeRef is not null && typeRef.IsValueType;
@@ -832,11 +821,6 @@ namespace dnlib.DotNet {
 			lastHasVersionOrCulture = false;
 			// A name without "Version=" has no version: it's a reference to any version, like in the CLR
 			asmRef.Version = Utils.NoAssemblyVersion;
-			// A name without "PublicKey=" has no public key: like "PublicKeyToken=null" and the CLR's AssemblyName, it's an
-			// empty public key token without the PublicKey flag. The full name of the assembly ref has
-			// "PublicKeyToken=null", so this is what that name is read as too.
-			asmRef.PublicKeyOrToken = new PublicKeyToken();
-			asmRef.Attributes &= ~AssemblyAttributes.PublicKey;
 			ownerModule?.UpdateRowId(asmRef);
 
 			asmRef.Name = ReadAssemblyNameId();

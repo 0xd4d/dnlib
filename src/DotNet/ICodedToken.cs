@@ -197,7 +197,11 @@ namespace dnlib.DotNet {
 			if (asm is null)
 				return null;
 			// Always create a new one, even if it happens to be an AssemblyRef
-			return new AssemblyRefUser(asm.Name, asm.Version, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
+			var asmRef = new AssemblyRefUser(asm.Name, asm.Version, asm.PublicKeyOrToken, asm.Culture) { Attributes = asm.Attributes };
+			// An empty public key is an empty public key token (see the constructor): no PublicKey flag
+			if (asmRef.PublicKeyOrToken is not PublicKey)
+				asmRef.Attributes &= ~AssemblyAttributes.PublicKey;
+			return asmRef;
 		}
 
 		/// <summary>

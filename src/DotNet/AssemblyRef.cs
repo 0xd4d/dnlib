@@ -362,7 +362,7 @@ namespace dnlib.DotNet {
 		/// <param name="version">Version</param>
 		/// <exception cref="ArgumentNullException">If any of the args is invalid</exception>
 		public AssemblyRefUser(UTF8String name, Version version)
-			: this(name, version, new PublicKey()) {
+			: this(name, version, new PublicKeyToken()) {
 		}
 
 		/// <summary>
@@ -381,7 +381,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="name">Simple name</param>
 		/// <param name="version">Version</param>
-		/// <param name="publicKey">Public key or public key token</param>
+		/// <param name="publicKey">Public key or public key token. An empty public key is an empty public key token:
+		/// the <see cref="AssemblyAttributes.PublicKey"/> flag is set only if there's a public key.</param>
 		/// <param name="locale">Locale</param>
 		/// <exception cref="ArgumentNullException">If any of the args is invalid</exception>
 		public AssemblyRefUser(UTF8String name, Version version, PublicKeyBase? publicKey, UTF8String locale) {
@@ -391,10 +392,17 @@ namespace dnlib.DotNet {
 				throw new ArgumentNullException(nameof(locale));
 			this.name = UTF8String.EmptyIfNull(name);
 			this.version = version ?? throw new ArgumentNullException(nameof(version));
-			publicKeyOrToken = publicKey;
+			publicKeyOrToken = NoEmptyPublicKey(publicKey);
 			culture = UTF8String.EmptyIfNull(locale);
-			attributes = (int)(publicKey is PublicKey ? AssemblyAttributes.PublicKey : AssemblyAttributes.None);
+			attributes = (int)(publicKeyOrToken is PublicKey ? AssemblyAttributes.PublicKey : AssemblyAttributes.None);
 		}
+
+		// A reference with an empty public key is a reference without a public key, like a compiler's reference to an
+		// assembly without a strong name and the CLR's AssemblyName: an empty public key token without the PublicKey
+		// flag. Its full name has "PublicKeyToken=null", which is read like that, so the reference doesn't change when
+		// it's written as a type name (eg. in a custom attribute) and read again.
+		internal static PublicKeyBase? NoEmptyPublicKey(PublicKeyBase? publicKey) =>
+			publicKey is PublicKey && PublicKeyBase.IsNullOrEmpty2(publicKey) ? new PublicKeyToken() : publicKey;
 
 		/// <summary>
 		/// Constructor
@@ -413,7 +421,7 @@ namespace dnlib.DotNet {
 				throw new ArgumentNullException("asmName");
 
 			version = assembly.Version;
-			publicKeyOrToken = assembly.PublicKeyOrToken;
+			publicKeyOrToken = NoEmptyPublicKey(assembly.PublicKeyOrToken);
 			name = UTF8String.IsNullOrEmpty(assembly.Name) ? UTF8String.Empty : assembly.Name;
 			culture = UTF8String.EmptyIfNull(assembly.Culture);
 			// Like compilers, only these flags are copied: the others describe the assembly, not a reference to it

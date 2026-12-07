@@ -90,5 +90,42 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal(name.Version, reference.Version);
 			Assert.Equal(name.GetPublicKeyToken(), reference.PublicKeyOrToken?.Token?.Data);
 		}
+
+		// Fixed in this commit: a reference without a public key had an empty public key with the PublicKey flag. Its
+		// full name has "PublicKeyToken=null", which is read without the flag, and compilers and the CLR's
+		// AssemblyName don't set the flag for an assembly without a strong name.
+		[Fact]
+		public void ReferenceWithoutAPublicKeyHasNoPublicKeyFlag() {
+			var assembly = new AssemblyDefUser("Name", new Version(1, 2, 3, 4));
+			var references = new AssemblyRef[] {
+				new AssemblyRefUser(),
+				new AssemblyRefUser("Name"),
+				new AssemblyRefUser("Name", new Version(1, 2, 3, 4)),
+				new AssemblyRefUser("Name", new Version(1, 2, 3, 4), new PublicKey()),
+				new AssemblyRefUser("Name", new Version(1, 2, 3, 4), new PublicKey(Array.Empty<byte>()), "fr"),
+				new AssemblyRefUser(assembly),
+				assembly.ToAssemblyRef(),
+				new AssemblyRefUser(new AssemblyRefUser("Name", new Version(1, 2, 3, 4)) { PublicKeyOrToken = new PublicKey(), Attributes = AssemblyAttributes.PublicKey }),
+				new AssemblyRefUser("Name", new Version(1, 2, 3, 4)) { PublicKeyOrToken = new PublicKey(), Attributes = AssemblyAttributes.PublicKey }.ToAssemblyRef(),
+			};
+
+			foreach (var reference in references) {
+				Assert.False(reference.HasPublicKey);
+				Assert.True(PublicKeyBase.IsNullOrEmpty2(Assert.IsType<PublicKeyToken>(reference.PublicKeyOrToken)));
+			}
+		}
+
+		// A reference with a public key still has the PublicKey flag
+		[Fact]
+		public void ReferenceWithAPublicKeyHasThePublicKeyFlag() {
+			var publicKey = new PublicKey(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+
+			var reference = new AssemblyRefUser("Name", new Version(1, 2, 3, 4), publicKey);
+
+			Assert.True(reference.HasPublicKey);
+			Assert.Same(publicKey, reference.PublicKeyOrToken);
+			Assert.True(new AssemblyRefUser(reference).HasPublicKey);
+			Assert.True(reference.ToAssemblyRef().HasPublicKey);
+		}
 	}
 }
