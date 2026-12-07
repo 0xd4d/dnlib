@@ -106,9 +106,7 @@ namespace dnlib.DotNet.Resources {
 			uint sig = reader.ReadUInt32();
 			if (sig != 0xBEEFCACE)
 				throw new ResourceReaderException($"Invalid resource sig: {sig:X8}");
-			var resources = ReadHeader();
-			if (resources is null)
-				throw new ResourceReaderException("Invalid resource reader");
+			var resources = ReadHeader() ?? throw new ResourceReaderException("Invalid resource reader");
 			resources.FormatVersion = reader.ReadInt32();
 			if (resources.FormatVersion != 2 && resources.FormatVersion != 1)
 				throw new ResourceReaderException($"Invalid resource version: {resources.FormatVersion}");

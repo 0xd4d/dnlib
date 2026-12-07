@@ -234,9 +234,7 @@ namespace dnlib.DotNet.Writer {
 		internal Action<UTF8String>? InvalidStringError { get; set; }
 
 		UTF8String RemoveNul(UTF8String s, int nulIndex) {
-			var error = InvalidStringError;
-			if (error is null)
-				throw new ArgumentException("Strings in the #Strings heap can't contain NUL bytes");
+			var error = InvalidStringError ?? throw new ArgumentException("Strings in the #Strings heap can't contain NUL bytes");
 			error(s);
 			var data = new byte[nulIndex];
 			Array.Copy(s.Data, data, data.Length);

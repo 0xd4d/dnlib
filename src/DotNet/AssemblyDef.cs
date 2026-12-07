@@ -386,9 +386,8 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(fileName, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{fileName} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{fileName} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
@@ -422,9 +421,8 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(data, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
@@ -458,9 +456,8 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(addr, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
@@ -498,9 +495,8 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(stream, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {

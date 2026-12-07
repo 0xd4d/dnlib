@@ -501,10 +501,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		FileOffset GetNewFileOffset(RVA rva) {
-			var sect = GetOrigSectionWithFileData(rva);
 			// All reused locations have been checked by IsInOneSectionsFileData()
-			if (sect is null)
-				throw new ModuleWriterException("Invalid reused RVA");
+			var sect = GetOrigSectionWithFileData(rva) ?? throw new ModuleWriterException("Invalid reused RVA");
 			return sect.Chunk.FileOffset + (rva - sect.PESection.VirtualAddress);
 		}
 

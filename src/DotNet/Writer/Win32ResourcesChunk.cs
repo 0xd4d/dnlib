@@ -437,9 +437,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void FindDirectoryEntries() {
-			var root = win32Resources.Root;
-			if (root is null)
-				throw new ModuleWriterException("Win32 resources root directory is null");
+			var root = win32Resources.Root ?? throw new ModuleWriterException("Win32 resources root directory is null");
 			FindDirectoryEntries(root);
 		}
 
@@ -457,9 +455,7 @@ namespace dnlib.DotNet.Writer {
 			var dirData = dir.Data;
 			count = dirData.Count;
 			for (int i = 0; i < count; i++) {
-				var data = dirData[i];
-				if (data is null)
-					throw new ModuleWriterException("A Win32 resource data entry is null");
+				var data = dirData[i] ?? throw new ModuleWriterException("A Win32 resource data entry is null");
 				if (dataHeaderDict.ContainsKey(data))
 					continue;
 				dataHeaderList.Add(data);

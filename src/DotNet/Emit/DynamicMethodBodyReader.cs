@@ -117,10 +117,7 @@ namespace dnlib.DotNet.Emit {
 			}
 
 			public object? Read(object instance) {
-				var fieldInfo = GetField(instance.GetType());
-				if (fieldInfo is null)
-					throw new Exception($"Couldn't find field '{fieldName1}' or '{fieldName2}'");
-
+				var fieldInfo = GetField(instance.GetType()) ?? throw new Exception($"Couldn't find field '{fieldName1}' or '{fieldName2}'");
 				return fieldInfo.GetValue(instance);
 			}
 
@@ -224,9 +221,7 @@ namespace dnlib.DotNet.Emit {
 			initLocals = delMethod.InitLocals;
 			maxStack = isILInfo ? (int)dynILInfoMaxStackFieldInfo.Read(obj)! : (int)rslvMaxStackFieldInfo.Read(obj)!;
 
-			var scope = rslvDynamicScopeFieldInfo.Read(obj);
-			if (scope is null)
-				throw new Exception("No scope");
+			var scope = rslvDynamicScopeFieldInfo.Read(obj) ?? throw new Exception("No scope");
 			if (scopeTokensFieldInfo.Read(scope) is not System.Collections.IList tokensList)
 				throw new Exception("No tokens");
 			tokens = new List<object?>(tokensList.Count);

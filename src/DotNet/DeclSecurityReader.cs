@@ -108,9 +108,8 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < numAttrs; i++) {
 				var name = ReadUTF8String();
 				// Use CA search rules. Some tools don't write the fully qualified name.
-				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext);
-				if (attrRef is null)
-					throw new ApplicationException("Invalid attribute type name");
+				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext)
+					?? throw new ApplicationException("Invalid attribute type name");
 				uint blobLength = reader.ReadCompressedUInt32();
 				if (blobLength > reader.BytesLeft)
 					throw new ApplicationException("Invalid attribute blob length");
@@ -119,9 +118,8 @@ namespace dnlib.DotNet {
 				var attrReader = reader.Slice(reader.Position, blobLength);
 				reader.Position += blobLength;
 				int numNamedArgs = (int)attrReader.ReadCompressedUInt32();
-				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext);
-				if (namedArgs is null)
-					throw new ApplicationException("Could not read named arguments");
+				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext)
+					?? throw new ApplicationException("Could not read named arguments");
 				list.Add(new SecurityAttribute(attrRef, namedArgs));
 			}
 
