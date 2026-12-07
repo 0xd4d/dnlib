@@ -86,7 +86,7 @@ namespace dnlib.DotNet {
 				case NativeType.SafeArray:
 					var vt = CanRead() ? (VariantType)reader.ReadCompressedUInt32() : VariantType.NotInitialized;
 					var udtName = CanRead() ? ReadUTF8String() : null;
-					var udtRef = udtName is null ? null : TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(udtName), null, gpContext);
+					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), null, gpContext);
 					returnValue = new SafeArrayMarshalType(vt, udtRef);
 					break;
 
@@ -108,7 +108,7 @@ namespace dnlib.DotNet {
 					var guid = ReadUTF8String();
 					var nativeTypeName = ReadUTF8String();
 					var custMarshalerName = ReadUTF8String();
-					var cmRef = custMarshalerName.DataLength == 0 ? null : TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(custMarshalerName), new CAAssemblyRefFinder(module), gpContext);
+					var cmRef = custMarshalerName.DataLength == 0 ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(custMarshalerName), new CAAssemblyRefFinder(module), gpContext);
 					var cookie = ReadUTF8String();
 					returnValue = new CustomMarshalType(guid, nativeTypeName, custMarshalerName, cmRef, cookie);
 					break;

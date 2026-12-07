@@ -108,7 +108,7 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < numAttrs; i++) {
 				var name = ReadUTF8String();
 				// Use CA search rules. Some tools don't write the fully qualified name.
-				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext)
+				var attrRef = TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext)
 					?? throw new ApplicationException("Invalid attribute type name");
 				uint blobLength = reader.ReadCompressedUInt32();
 				if (blobLength > reader.BytesLeft)

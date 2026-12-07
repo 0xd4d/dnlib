@@ -548,7 +548,7 @@ namespace dnlib.DotNet {
 			if (canReturnNull && name is null)
 				return null;
 			var asmRefFinder = new CAAssemblyRefFinder(module);
-			var type = TypeNameParser.ParseAsTypeSigReflection(module, UTF8String.ToSystemStringOrEmpty(name), asmRefFinder, gpContext)
+			var type = TypeNameParser.ParseClrTypeNameAsTypeSig(module, UTF8String.ToSystemStringOrEmpty(name), asmRefFinder, gpContext)
 				?? throw new CABlobParserException("Could not parse type");
 			return type;
 		}

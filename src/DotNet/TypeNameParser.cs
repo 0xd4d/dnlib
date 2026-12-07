@@ -58,6 +58,9 @@ namespace dnlib.DotNet {
 		StringReader reader;
 		readonly IAssemblyRefFinder? typeNameParserHelper;
 		RecursionCounter recursionCounter;
+		// dnlib's own syntax: a type name that starts with '!' is a generic param ("!0", "!!0"), see
+		// FullNameFactory. It's not used for type names that the CLR parses (see ParseClrTypeName()).
+		internal bool allowGenericSigs = true;
 
 		/// <summary>
 		/// Parses a Reflection type name and creates a <see cref="ITypeDefOrRef"/>
@@ -207,6 +210,42 @@ namespace dnlib.DotNet {
 		public static TypeSig? ParseAsTypeSigReflection(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
 			try {
 				return ParseAsTypeSigReflectionOrThrow(ownerModule, typeFullName, typeNameParserHelper, gpContext);
+			}
+			catch (TypeNameParserException) {
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Parses a type name that the CLR parses too: a type name in a custom attribute, marshal or DeclSecurity blob
+		/// or in a .resources file. Like the CLR, a name that starts with '!' is a type name, not dnlib's generic param
+		/// syntax ("!0", "!!0"): a generic param can't be in such a name.
+		/// </summary>
+		internal static TypeSig ParseClrTypeNameAsTypeSigOrThrow(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
+			using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false })
+				return parser.ParseAsTypeSig();
+		}
+
+		/// <summary>
+		/// <see cref="ParseClrTypeNameAsTypeSigOrThrow"/> but returns <c>null</c> if parsing failed
+		/// </summary>
+		internal static TypeSig? ParseClrTypeNameAsTypeSig(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
+			try {
+				return ParseClrTypeNameAsTypeSigOrThrow(ownerModule, typeFullName, typeNameParserHelper, gpContext);
+			}
+			catch (TypeNameParserException) {
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// <see cref="ParseClrTypeNameAsTypeSigOrThrow"/> but returns an <see cref="ITypeDefOrRef"/> or <c>null</c> if
+		/// parsing failed
+		/// </summary>
+		internal static ITypeDefOrRef? ParseClrTypeName(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
+			try {
+				using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false })
+					return parser.Parse();
 			}
 			catch (TypeNameParserException) {
 				return null;
@@ -617,7 +656,7 @@ namespace dnlib.DotNet {
 			TypeSig? result;
 
 			SkipWhite();
-			if (PeekChar() == '!') {
+			if (allowGenericSigs && PeekChar() == '!') {
 				var currentSig = ReadGenericSig();
 				var tspecs = ReadTSpecs();
 				ReadOptionalAssemblyRef();
