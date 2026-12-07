@@ -5360,8 +5360,7 @@ exit:;
 			if (!ComparePropertyDeclaringType)
 				b = b.ResolvePropertyDefinition();
 			var bType = b.PropertyType;
-			TypeSig? a2 = null;
-			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out a2) &&
+			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
 					Equals(a2, bType, b.DeclaringType, null, bType.ContainsFunctionPointer() ? b.GetModifiedPropertyType2() : null))) &&
 					// Indexers can be overloaded
 					Equals(a.Params, b.GetIndexParameters(), b.DeclaringType);
