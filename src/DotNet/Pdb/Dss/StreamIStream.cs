@@ -15,8 +15,6 @@ namespace dnlib.DotNet.Pdb.Dss {
 	sealed class StreamIStream : IStream {
 		readonly Stream stream;
 		readonly string name;
-		// Offset in stream of position 0 of this IStream
-		readonly long baseOffset;
 
 		const int STG_E_INVALIDFUNCTION = unchecked((int)0x80030001);
 
@@ -40,7 +38,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		StreamIStream(Stream stream, string name, long baseOffset) {
 			this.stream = stream ?? throw new ArgumentNullException(nameof(stream));
 			this.name = name ?? string.Empty;
-			this.baseOffset = baseOffset;
+			BaseOffset = baseOffset;
 		}
 
 		/// <summary>
@@ -58,12 +56,12 @@ namespace dnlib.DotNet.Pdb.Dss {
 		/// <summary>
 		/// Gets the length of this <see cref="IStream"/>
 		/// </summary>
-		public long Length => stream.Length - baseOffset;
+		public long Length => stream.Length - BaseOffset;
 
 		/// <summary>
 		/// Offset in the stream of position 0 of this <see cref="IStream"/>
 		/// </summary>
-		public long BaseOffset => baseOffset;
+		public long BaseOffset { get; }
 
 		/// <inheritdoc/>
 		public void Clone(out IStream ppstm) {
@@ -123,14 +121,14 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public void Seek(long dlibMove, int dwOrigin, IntPtr plibNewPosition) {
 			var newPos = (STREAM_SEEK)dwOrigin switch {
 				STREAM_SEEK.SET => dlibMove,
-				STREAM_SEEK.CUR => stream.Position - baseOffset + dlibMove,
+				STREAM_SEEK.CUR => stream.Position - BaseOffset + dlibMove,
 				STREAM_SEEK.END => Length + dlibMove,
-				_ => stream.Position - baseOffset,
+				_ => stream.Position - BaseOffset,
 			};
 			// Don't allow access to data before the start
 			if (newPos < 0)
 				Marshal.ThrowExceptionForHR(STG_E_INVALIDFUNCTION);
-			stream.Position = baseOffset + newPos;
+			stream.Position = BaseOffset + newPos;
 
 			if (plibNewPosition != IntPtr.Zero)
 				Marshal.WriteInt64(plibNewPosition, newPos);
@@ -140,7 +138,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public void SetSize(long libNewSize) {
 			if (libNewSize < 0)
 				Marshal.ThrowExceptionForHR(STG_E_INVALIDFUNCTION);
-			stream.SetLength(baseOffset + libNewSize);
+			stream.SetLength(BaseOffset + libNewSize);
 		}
 
 		enum STATFLAG {

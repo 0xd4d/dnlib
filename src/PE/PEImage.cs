@@ -30,8 +30,6 @@ namespace dnlib.PE {
 	public sealed class PEImage : IInternalPEImage {
 		static readonly IPEType MemoryLayout = new MemoryPEType();
 		static readonly IPEType FileLayout = new FilePEType();
-
-		DataReaderFactory dataReaderFactory;
 		IPEType peType;
 		PEInfo peInfo;
 		UserValue<Win32Resources?> win32Resources;
@@ -54,7 +52,7 @@ namespace dnlib.PE {
 		public bool MayHaveInvalidAddresses => !IsFileImageLayout;
 
 		/// <inheritdoc/>
-		public string? Filename => dataReaderFactory.Filename;
+		public string? Filename => DataReaderFactory.Filename;
 
 		/// <inheritdoc/>
 		public ImageDosHeader ImageDosHeader => peInfo.ImageDosHeader;
@@ -76,7 +74,7 @@ namespace dnlib.PE {
 		ImageDebugDirectory[]? imageDebugDirectories;
 
 		/// <inheritdoc/>
-		public DataReaderFactory DataReaderFactory => dataReaderFactory;
+		public DataReaderFactory DataReaderFactory { get; private set; }
 
 		/// <inheritdoc/>
 		public Win32Resources? Win32Resources {
@@ -102,7 +100,7 @@ namespace dnlib.PE {
 		/// <param name="verify">Verify PE file data</param>
 		public PEImage(DataReaderFactory dataReaderFactory, ImageLayout imageLayout, bool verify) {
 			try {
-				this.dataReaderFactory = dataReaderFactory;
+				DataReaderFactory = dataReaderFactory;
 				peType = ConvertImageLayout(imageLayout);
 				var reader = dataReaderFactory.CreateReader();
 				try {
@@ -250,7 +248,7 @@ namespace dnlib.PE {
 		public unsafe PEImage(IntPtr baseAddr, ImageLayout imageLayout, bool verify)
 			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, 0x10000, filename: null), imageLayout, verify) {
 			try {
-				((NativeMemoryDataReaderFactory)dataReaderFactory).SetLength(peInfo.GetImageSize());
+				((NativeMemoryDataReaderFactory)DataReaderFactory).SetLength(peInfo.GetImageSize());
 			}
 			catch {
 				Dispose();
@@ -291,9 +289,9 @@ namespace dnlib.PE {
 			IDisposable? id;
 			if (win32Resources.IsValueInitialized && (id = win32Resources.Value) is not null)
 				id.Dispose();
-			dataReaderFactory?.Dispose();
+			DataReaderFactory?.Dispose();
 			win32Resources.Value = null;
-			dataReaderFactory = null!;
+			DataReaderFactory = null!;
 			peType = null!;
 			peInfo = null!;
 		}
@@ -316,11 +314,11 @@ namespace dnlib.PE {
 		public DataReader CreateReader() => DataReaderFactory.CreateReader();
 
 		void IInternalPEImage.UnsafeDisableMemoryMappedIO() {
-			if (dataReaderFactory is MemoryMappedDataReaderFactory creator)
+			if (DataReaderFactory is MemoryMappedDataReaderFactory creator)
 				creator.UnsafeDisableMemoryMappedIO();
 		}
 
-		bool IInternalPEImage.IsMemoryMappedIO => dataReaderFactory is not MemoryMappedDataReaderFactory creator ? false : creator.IsMemoryMappedIO;
+		bool IInternalPEImage.IsMemoryMappedIO => DataReaderFactory is not MemoryMappedDataReaderFactory creator ? false : creator.IsMemoryMappedIO;
 
 		ImageDebugDirectory[] ReadImageDebugDirectories() {
 			try {

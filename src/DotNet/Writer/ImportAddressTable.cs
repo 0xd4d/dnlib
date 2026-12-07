@@ -9,8 +9,6 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class ImportAddressTable : IChunk {
 		readonly bool is64bit;
-		FileOffset offset;
-		RVA rva;
 
 		/// <summary>
 		/// Gets/sets the <see cref="ImportDirectory"/>
@@ -18,10 +16,10 @@ namespace dnlib.DotNet.Writer {
 		public ImportDirectory ImportDirectory { get; set; } = null!;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		internal bool Enable { get; set; }
 
@@ -33,8 +31,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 		}
 
 		/// <inheritdoc/>

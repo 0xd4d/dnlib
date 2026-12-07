@@ -491,29 +491,24 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Property table
 	/// </summary>
 	sealed class PropertyDefMD : PropertyDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
-		protected override Constant? GetConstant_NoLock() => readerModule.ResolveConstant(readerModule.Metadata.GetConstantRid(Table.Property, origRid));
+		protected override Constant? GetConstant_NoLock() => ReaderModule.ResolveConstant(ReaderModule.Metadata.GetConstantRid(Table.Property, OrigRid));
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Property, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Property, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(declaringType2), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(declaringType2), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -531,10 +526,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.PropertyTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Property rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadPropertyRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadPropertyRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = row.PropFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.Name);

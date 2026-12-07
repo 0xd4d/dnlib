@@ -5,23 +5,18 @@ namespace dnlib.W32Resources {
 	/// Base class of <see cref="ResourceDirectory"/> and <see cref="ResourceData"/>
 	/// </summary>
 	public abstract class ResourceDirectoryEntry {
-		ResourceName name;
-
 		/// <summary>
 		/// Gets/sets the name
 		/// </summary>
-		public ResourceName Name {
-			get => name;
-			set => name = value;
-		}
+		public ResourceName Name { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="name">Name</param>
-		protected ResourceDirectoryEntry(ResourceName name) => this.name = name;
+		protected ResourceDirectoryEntry(ResourceName name) => Name = name;
 
 		/// <inheritdoc/>
-		public override string ToString() => name.ToString();
+		public override string ToString() => Name.ToString();
 	}
 }

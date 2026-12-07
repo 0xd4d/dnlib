@@ -71,11 +71,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets a user value. This is never used by dnlib. This property isn't thread safe.
 		/// </summary>
-		public object? Tag {
-			get => tag;
-			set => tag = value;
-		}
-		object? tag;
+		public object? Tag { get; set; }
 
 		/// <inheritdoc/>
 		public ScopeType ScopeType => ScopeType.ModuleDef;
@@ -555,18 +551,16 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		[AllowNull]
 		public string RuntimeVersion {
-			get => runtimeVersion;
-			set {
+			get; set {
 				var newValue = value ?? MDHeaderRuntimeVersion.MS_CLR_20;
-				if (runtimeVersion != newValue) {
-					runtimeVersion = newValue;
+				if (field != newValue) {
+					field = newValue;
 					cachedWinMDStatus = null;
-					runtimeVersionWinMD = null;
-					winMDVersion = null;
+					RuntimeVersionWinMD = null;
+					WinMDVersion = null;
 				}
 			}
-		}
-		string runtimeVersion = MDHeaderRuntimeVersion.MS_CLR_20;
+		} = MDHeaderRuntimeVersion.MS_CLR_20;
 
 		/// <summary>
 		/// Gets the WinMD status
@@ -605,14 +599,15 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		public string? RuntimeVersionWinMD {
 			get {
-				var rtver = runtimeVersionWinMD;
+				var rtver = field;
 				if (rtver is not null)
 					return rtver;
-				runtimeVersionWinMD = rtver = CalculateRuntimeVersionWinMD(RuntimeVersion);
+				field = rtver = CalculateRuntimeVersionWinMD(RuntimeVersion);
 				return rtver;
 			}
+
+			private set;
 		}
-		string? runtimeVersionWinMD;
 
 		/// <summary>
 		/// Gets the WinMD version or <c>null</c> if none
@@ -620,14 +615,15 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		public string? WinMDVersion {
 			get {
-				var ver = winMDVersion;
+				var ver = field;
 				if (ver is not null)
 					return ver;
-				winMDVersion = ver = CalculateWinMDVersion(RuntimeVersion);
+				field = ver = CalculateWinMDVersion(RuntimeVersion);
 				return ver;
 			}
+
+			private set;
 		}
-		string? winMDVersion;
 
 		static WinMDStatus CalculateWinMDStatus(string? version) {
 			if (version is null)
@@ -1554,21 +1550,19 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Module, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.Module, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -1594,7 +1588,7 @@ namespace dnlib.DotNet {
 			if (rid != 1 && readerModule.TablesStream.ModuleTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Module rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule!;
 			if (rid != 1) {
@@ -1616,15 +1610,15 @@ namespace dnlib.DotNet {
 		/// Initialize fields from the raw <c>Module</c> row
 		/// </summary>
 		protected void InitializeFromRawRow() {
-			bool b = readerModule.TablesStream.TryReadModuleRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadModuleRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			generation = row.Generation;
 			mvid = readerModule.GuidStream.Read(row.Mvid);
 			encId = readerModule.GuidStream.Read(row.EncId);
 			encBaseId = readerModule.GuidStream.Read(row.EncBaseId);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
-			if (origRid == 1)
-				assembly = readerModule.ResolveAssembly(origRid);
+			if (OrigRid == 1)
+				assembly = readerModule.ResolveAssembly(OrigRid);
 		}
 	}
 }

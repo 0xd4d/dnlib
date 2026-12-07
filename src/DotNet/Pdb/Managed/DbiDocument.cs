@@ -14,7 +14,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Guid documentType;
 		Guid checkSumAlgorithmId;
 		byte[] checkSum = Array2.Empty<byte>();
-		byte[]? sourceCode;
 
 		public override string URL => url;
 		public override Guid Language => language;
@@ -22,7 +21,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public override Guid DocumentType => documentType;
 		public override Guid CheckSumAlgorithmId => checkSumAlgorithmId;
 		public override byte[] CheckSum => checkSum;
-		byte[]? SourceCode => sourceCode;
+		byte[]? SourceCode { get; set; }
 
 		public override PdbCustomDebugInfo[] CustomDebugInfos {
 			get {
@@ -54,7 +53,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			int checkSumLen = reader.ReadInt32();
 			int sourceLen = reader.ReadInt32();
 			checkSum = reader.ReadBytes(checkSumLen);
-			sourceCode = sourceLen == 0 ? null : reader.ReadBytes(sourceLen);
+			SourceCode = sourceLen == 0 ? null : reader.ReadBytes(sourceLen);
 			Debug2.Assert(reader.BytesLeft == 0);
 		}
 	}

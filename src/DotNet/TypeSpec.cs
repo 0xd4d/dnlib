@@ -289,21 +289,17 @@ namespace dnlib.DotNet {
 	/// Created from a row in the TypeSpec table
 	/// </summary>
 	sealed class TypeSpecMD : TypeSpec, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 		readonly uint signatureOffset;
 		readonly int signatureRecursionDepth;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <summary>
 		/// State of the TypeSpec signatures that are currently being read by a thread
@@ -362,7 +358,7 @@ namespace dnlib.DotNet {
 				return null;
 			for (int i = 0; i < count; i++) {
 				var ts = list[i];
-				if (ts.origRid == rid && ts.readerModule == readerModule)
+				if (ts.OrigRid == rid && ts.ReaderModule == readerModule)
 					return null;
 			}
 
@@ -387,22 +383,22 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
-			var sig = SignatureReader.ReadTypeSig(readerModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
-			sig?.Rid = origRid;
+			var sig = SignatureReader.ReadTypeSig(ReaderModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
+			sig?.Rid = OrigRid;
 			return sig;
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.TypeSpec, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.TypeSpec, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.TypeSpec, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.TypeSpec, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -424,12 +420,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.TypeSpecTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"TypeSpec rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
 			this.signatureRecursionDepth = signatureRecursionDepth;
-			bool b = readerModule.TablesStream.TryReadTypeSpecRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadTypeSpecRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			signatureOffset = row.Signature;
 		}

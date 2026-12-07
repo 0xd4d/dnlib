@@ -14,17 +14,12 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the PDB ID. This is always 20 bytes in size.
 		/// </summary>
-		public byte[] PdbId => pdbId;
-		readonly byte[] pdbId;
+		public byte[] PdbId { get; }
 
 		/// <summary>
 		/// Gets/sets the entry point token
 		/// </summary>
-		public uint EntryPoint {
-			get => entryPoint;
-			set => entryPoint = value;
-		}
-		uint entryPoint;
+		public uint EntryPoint { get; set; }
 
 		/// <summary>
 		/// Gets the offset of the 20-byte PDB ID
@@ -62,35 +57,34 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the type system table rows. This table has 64 elements.
 		/// </summary>
-		public uint[] TypeSystemTableRows => typeSystemTableRows;
-		readonly uint[] typeSystemTableRows;
+		public uint[] TypeSystemTableRows { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		public PdbHeap() {
-			pdbId = new byte[20];
-			typeSystemTableRows = new uint[64];
+			PdbId = new byte[20];
+			TypeSystemTableRows = new uint[64];
 		}
 
 		/// <inheritdoc/>
 		public override uint GetRawLength() {
 			if (!referencedTypeSystemTablesInitd)
 				throw new InvalidOperationException("ReferencedTypeSystemTables hasn't been initialized yet");
-			return (uint)(pdbId.Length + 4 + 8 + 4 * typeSystemTablesCount);
+			return (uint)(PdbId.Length + 4 + 8 + 4 * typeSystemTablesCount);
 		}
 
 		/// <inheritdoc/>
 		protected override void WriteToImpl(DataWriter writer) {
 			if (!referencedTypeSystemTablesInitd)
 				throw new InvalidOperationException("ReferencedTypeSystemTables hasn't been initialized yet");
-			writer.WriteBytes(pdbId);
-			writer.WriteUInt32(entryPoint);
+			writer.WriteBytes(PdbId);
+			writer.WriteUInt32(EntryPoint);
 			writer.WriteUInt64(referencedTypeSystemTables);
 			ulong t = referencedTypeSystemTables;
-			for (int i = 0; i < typeSystemTableRows.Length; i++, t >>= 1) {
+			for (int i = 0; i < TypeSystemTableRows.Length; i++, t >>= 1) {
 				if (((int)t & 1) != 0)
-					writer.WriteUInt32(typeSystemTableRows[i]);
+					writer.WriteUInt32(TypeSystemTableRows[i]);
 			}
 		}
 	}

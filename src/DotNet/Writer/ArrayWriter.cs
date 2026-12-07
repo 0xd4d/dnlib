@@ -11,13 +11,9 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the current position
 		/// </summary>
-		public int Position {
-			readonly get => position;
-			set => position = value;
-		}
+		public int Position { readonly get; set; }
 
 		readonly byte[] data;
-		int position;
 
 		/// <summary>
 		/// Constructor
@@ -25,28 +21,28 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="data">Destination array</param>
 		public ArrayWriter(byte[] data) {
 			this.data = data;
-			position = 0;
+			Position = 0;
 		}
 
 		/// <summary>
 		/// Writes a <see cref="sbyte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteSByte(sbyte value) => data[position++] = (byte)value;
+		public void WriteSByte(sbyte value) => data[Position++] = (byte)value;
 
 		/// <summary>
 		/// Writes a <see cref="byte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteByte(byte value) => data[position++] = value;
+		public void WriteByte(byte value) => data[Position++] = value;
 
 		/// <summary>
 		/// Writes a <see cref="short"/>
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteInt16(short value) {
-			data[position++] = (byte)value;
-			data[position++] = (byte)(value >> 8);
+			data[Position++] = (byte)value;
+			data[Position++] = (byte)(value >> 8);
 		}
 
 		/// <summary>
@@ -54,8 +50,8 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteUInt16(ushort value) {
-			data[position++] = (byte)value;
-			data[position++] = (byte)(value >> 8);
+			data[Position++] = (byte)value;
+			data[Position++] = (byte)(value >> 8);
 		}
 
 		/// <summary>
@@ -63,14 +59,14 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteInt32(int value) {
-			Debug2.Assert(this.position + 4 <= this.data.Length);
+			Debug2.Assert(Position + 4 <= this.data.Length);
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)value;
 			data[position + 1] = (byte)(value >> 8);
 			data[position + 2] = (byte)(value >> 16);
 			data[position + 3] = (byte)(value >> 24);
-			this.position = position + 4;
+			Position = position + 4;
 		}
 
 		/// <summary>
@@ -78,14 +74,14 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteUInt32(uint value) {
-			Debug2.Assert(this.position + 4 <= this.data.Length);
+			Debug2.Assert(Position + 4 <= this.data.Length);
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)value;
 			data[position + 1] = (byte)(value >> 8);
 			data[position + 2] = (byte)(value >> 16);
 			data[position + 3] = (byte)(value >> 24);
-			this.position = position + 4;
+			Position = position + 4;
 		}
 
 		/// <summary>
@@ -93,9 +89,9 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteInt64(long value) {
-			Debug2.Assert(this.position + 8 <= this.data.Length);
+			Debug2.Assert(Position + 8 <= this.data.Length);
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)value;
 			data[position + 1] = (byte)(value >> 8);
 			data[position + 2] = (byte)(value >> 16);
@@ -104,7 +100,7 @@ namespace dnlib.DotNet.Writer {
 			data[position + 5] = (byte)(value >> 40);
 			data[position + 6] = (byte)(value >> 48);
 			data[position + 7] = (byte)(value >> 56);
-			this.position = position + 8;
+			Position = position + 8;
 		}
 
 		/// <summary>
@@ -112,9 +108,9 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteUInt64(ulong value) {
-			Debug2.Assert(this.position + 8 <= this.data.Length);
+			Debug2.Assert(Position + 8 <= this.data.Length);
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)value;
 			data[position + 1] = (byte)(value >> 8);
 			data[position + 2] = (byte)(value >> 16);
@@ -123,7 +119,7 @@ namespace dnlib.DotNet.Writer {
 			data[position + 5] = (byte)(value >> 40);
 			data[position + 6] = (byte)(value >> 48);
 			data[position + 7] = (byte)(value >> 56);
-			this.position = position + 8;
+			Position = position + 8;
 		}
 
 		/// <summary>
@@ -131,15 +127,15 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteSingle(float value) {
-			Debug2.Assert(this.position + 4 <= this.data.Length);
+			Debug2.Assert(Position + 4 <= this.data.Length);
 			uint tmp = *(uint*)&value;
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)tmp;
 			data[position + 1] = (byte)(tmp >> 8);
 			data[position + 2] = (byte)(tmp >> 16);
 			data[position + 3] = (byte)(tmp >> 24);
-			this.position = position + 4;
+			Position = position + 4;
 		}
 
 		/// <summary>
@@ -147,10 +143,10 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteDouble(double value) {
-			Debug2.Assert(this.position + 8 <= this.data.Length);
+			Debug2.Assert(Position + 8 <= this.data.Length);
 			ulong tmp = *(ulong*)&value;
 			var data = this.data;
-			int position = this.position;
+			int position = Position;
 			data[position] = (byte)tmp;
 			data[position + 1] = (byte)(tmp >> 8);
 			data[position + 2] = (byte)(tmp >> 16);
@@ -159,7 +155,7 @@ namespace dnlib.DotNet.Writer {
 			data[position + 5] = (byte)(tmp >> 40);
 			data[position + 6] = (byte)(tmp >> 48);
 			data[position + 7] = (byte)(tmp >> 56);
-			this.position = position + 8;
+			Position = position + 8;
 		}
 
 		/// <summary>
@@ -175,8 +171,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="index">Source index</param>
 		/// <param name="length">Number of bytes to write</param>
 		public void WriteBytes(byte[] source, int index, int length) {
-			Array.Copy(source, index, data, position, length);
-			position += length;
+			Array.Copy(source, index, data, Position, length);
+			Position += length;
 		}
 	}
 }

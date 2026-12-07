@@ -9,46 +9,30 @@ namespace dnlib.DotNet {
 	/// Stores assembly name information
 	/// </summary>
 	public sealed class AssemblyNameInfo : IAssembly {
-		AssemblyHashAlgorithm hashAlgId;
-		Version? version;
-		AssemblyAttributes flags;
-		PublicKeyBase? publicKeyOrToken;
 		UTF8String name = UTF8String.Empty;
 		UTF8String culture = UTF8String.Empty;
 
 		/// <summary>
 		/// Gets/sets the <see cref="AssemblyHashAlgorithm"/>
 		/// </summary>
-		public AssemblyHashAlgorithm HashAlgId {
-			get => hashAlgId;
-			set => hashAlgId = value;
-		}
+		public AssemblyHashAlgorithm HashAlgId { get; set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="Version"/>. It's never <c>null</c>: if there's no version (none was set or it was
 		/// set to <c>null</c>), it's 65535.65535.65535.65535, which is how "no version" is stored in the metadata.
 		/// </summary>
 		[AllowNull]
-		public Version Version {
-			get => version ?? Utils.NoAssemblyVersion;
-			set => version = value;
-		}
+		public Version Version { get => field ?? Utils.NoAssemblyVersion; set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="AssemblyAttributes"/>
 		/// </summary>
-		public AssemblyAttributes Attributes {
-			get => flags;
-			set => flags = value;
-		}
+		public AssemblyAttributes Attributes { get; set; }
 
 		/// <summary>
 		/// Gets/sets the public key or token
 		/// </summary>
-		public PublicKeyBase? PublicKeyOrToken {
-			get => publicKeyOrToken;
-			set => publicKeyOrToken = value;
-		}
+		public PublicKeyBase? PublicKeyOrToken { get; set; }
 
 		/// <summary>
 		/// Gets/sets the name
@@ -229,10 +213,10 @@ namespace dnlib.DotNet {
 		public AssemblyNameInfo(IAssembly? asm) {
 			if (asm is null)
 				return;
-			hashAlgId = asm is not AssemblyDef asmDef ? 0 : asmDef.HashAlgorithm;
-			version = asm.Version;
-			flags = asm.Attributes;
-			publicKeyOrToken = asm.PublicKeyOrToken;
+			HashAlgId = asm is not AssemblyDef asmDef ? 0 : asmDef.HashAlgorithm;
+			Version = asm.Version;
+			Attributes = asm.Attributes;
+			PublicKeyOrToken = asm.PublicKeyOrToken;
 			name = UTF8String.IsNullOrEmpty(asm.Name) ? UTF8String.Empty : asm.Name;
 			culture = UTF8String.IsNullOrEmpty(asm.Culture) ? UTF8String.Empty : asm.Culture;
 		}
@@ -245,11 +229,11 @@ namespace dnlib.DotNet {
 			if (asmName is null)
 				return;
 #pragma warning disable SYSLIB0037 // Obsolete, but CoreCLR still returns the assembly's hash algorithm
-			hashAlgId = (AssemblyHashAlgorithm)asmName.HashAlgorithm;
+			HashAlgId = (AssemblyHashAlgorithm)asmName.HashAlgorithm;
 #pragma warning restore SYSLIB0037
-			version = asmName.Version ?? Utils.NoAssemblyVersion;
-			flags = GetAttributes(asmName);
-			publicKeyOrToken = (PublicKeyBase?)PublicKeyBase.CreatePublicKey(asmName.GetPublicKey()) ??
+			Version = asmName.Version ?? Utils.NoAssemblyVersion;
+			Attributes = GetAttributes(asmName);
+			PublicKeyOrToken = (PublicKeyBase?)PublicKeyBase.CreatePublicKey(asmName.GetPublicKey()) ??
 							PublicKeyBase.CreatePublicKeyToken(asmName.GetPublicKeyToken());
 			name = asmName.Name ?? string.Empty;
 			culture = asmName.CultureInfo is not null && asmName.CultureInfo.Name is not null ? asmName.CultureInfo.Name : string.Empty;

@@ -8,15 +8,13 @@ namespace dnlib.DotNet.Writer {
 	/// Strong name signature chunk
 	/// </summary>
 	public sealed class StrongNameSignature : IReuseChunk {
-		FileOffset offset;
-		RVA rva;
 		readonly int size;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -28,8 +26,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 		}
 
 		/// <inheritdoc/>

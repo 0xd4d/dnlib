@@ -557,33 +557,29 @@ namespace dnlib.DotNet {
 	/// Created from a row in the MemberRef table
 	/// </summary>
 	sealed class MemberRefMD : MemberRef, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		bool IContainsGenericParameter2.ContainsGenericParameter => TypeHelper.ContainsGenericParameter(this);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.MemberRef, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.MemberRef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.MemberRef, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.MemberRef, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -602,12 +598,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.MemberRefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"MemberRef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadMemberRefRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadMemberRefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext);

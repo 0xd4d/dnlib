@@ -899,14 +899,12 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeDeclSecurities() {
-			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.Assembly, origRid);
+			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.Assembly, OrigRid);
 			var tmp = readerModule.CreateDeclSecurityList(list, null);
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
@@ -943,14 +941,14 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Assembly, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.Assembly, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -973,7 +971,7 @@ namespace dnlib.DotNet {
 			if (hasInitdTFA)
 				return;
 
-			var list = readerModule.Metadata.GetCustomAttributeRidList(Table.Assembly, origRid);
+			var list = readerModule.Metadata.GetCustomAttributeRidList(Table.Assembly, OrigRid);
 			var gpContext = new GenericParamContext();
 			for (int i = 0; i < list.Count; i++) {
 				var caRid = list[i];
@@ -1155,12 +1153,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.AssemblyTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Assembly rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			if (rid != 1)
 				modules = new LazyList<ModuleDef>(this);
-			bool b = readerModule.TablesStream.TryReadAssemblyRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadAssemblyRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			hashAlgorithm = (AssemblyHashAlgorithm)row.HashAlgId;
 			version = new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber);

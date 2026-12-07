@@ -8,12 +8,10 @@ namespace dnlib.PE {
 	/// Represents the IMAGE_DOS_HEADER PE section
 	/// </summary>
 	public sealed class ImageDosHeader : FileSection {
-		readonly uint ntHeadersOffset;
-
 		/// <summary>
 		/// File offset of the NT headers
 		/// </summary>
-		public uint NTHeadersOffset => ntHeadersOffset;
+		public uint NTHeadersOffset { get; }
 
 		/// <summary>
 		/// Constructor
@@ -27,7 +25,7 @@ namespace dnlib.PE {
 			if (verify && sig != 0x5A4D)
 				throw new BadImageFormatException("Invalid DOS signature");
 			reader.CurrentOffset = (uint)startOffset + 0x3C;
-			ntHeadersOffset = reader.ReadUInt32();
+			NTHeadersOffset = reader.ReadUInt32();
 			SetEndoffset(ref reader);
 		}
 	}

@@ -19,13 +19,10 @@ namespace dnlib.DotNet.Writer {
 		readonly List<ReusedMethodInfo> reusedMethods;
 		readonly Dictionary<uint, MethodBody> rvaToReusedMethod;
 		readonly bool shareBodies;
-		FileOffset offset;
-		RVA rva;
 		uint length;
 		bool setOffsetCalled;
 		bool overlapsChecked;
 		readonly bool alignFatBodies;
-		uint savedBytes;
 
 		readonly struct ReusedMethodInfo {
 			public readonly MethodBody MethodBody;
@@ -40,15 +37,15 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the number of bytes saved by re-using method bodies
 		/// </summary>
-		public uint SavedBytes => savedBytes;
+		public uint SavedBytes { get; private set; }
 
 		internal bool CanReuseOldBodyLocation { get; set; }
 		/// <summary>
@@ -103,7 +100,7 @@ namespace dnlib.DotNet.Writer {
 			if (shareBodies) {
 				var dict = methodBody.IsFat ? fatMethodsDict : tinyMethodsDict;
 				if (dict!.TryGetValue(methodBody, out var cached)) {
-					savedBytes += (uint)methodBody.GetApproximateSizeOfMethodBody();
+					SavedBytes += (uint)methodBody.GetApproximateSizeOfMethodBody();
 					return cached;
 				}
 				dict[methodBody] = methodBody;
@@ -203,8 +200,8 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			setOffsetCalled = true;
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			tinyMethodsDict = null;
 			fatMethodsDict = null;
@@ -243,7 +240,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var rva2 = rva;
+			var rva2 = RVA;
 			foreach (var mb in tinyMethods) {
 				mb.VerifyWriteTo(writer);
 				rva2 += mb.GetFileLength();

@@ -15,8 +15,6 @@ namespace dnlib.DotNet.Writer {
 		readonly Machine machine;
 		readonly CpuArch? cpuArch;
 		readonly Action<string, object[]> logError;
-		FileOffset offset;
-		RVA rva;
 
 		/// <summary>
 		/// Gets/sets the <see cref="ImportDirectory"/>
@@ -29,15 +27,15 @@ namespace dnlib.DotNet.Writer {
 		public PEHeaders PEHeaders { get; set; } = null!;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the address of the JMP instruction
 		/// </summary>
-		public RVA EntryPointRVA => rva + (cpuArch is null ? 0 : cpuArch.GetStubCodeOffset(stubType));
+		public RVA EntryPointRVA => RVA + (cpuArch is null ? 0 : cpuArch.GetStubCodeOffset(stubType));
 
 		internal bool Enable { get; set; }
 		[MemberNotNullWhen(true, nameof(cpuArch))]
@@ -59,8 +57,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			if (!Enable)
 				return;
@@ -94,7 +92,7 @@ namespace dnlib.DotNet.Writer {
 				return;
 			if (cpuArch is null)
 				return;
-			cpuArch.WriteStub(stubType, writer, PEHeaders.ImageBase, (uint)rva, (uint)ImportDirectory.IatCorXxxMainRVA);
+			cpuArch.WriteStub(stubType, writer, PEHeaders.ImageBase, (uint)RVA, (uint)ImportDirectory.IatCorXxxMainRVA);
 		}
 	}
 }

@@ -25,8 +25,6 @@ namespace dnlib.DotNet {
 	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver {
 		/// <summary>The file that contains all .NET metadata</summary>
 		MetadataBase metadata;
-		IMethodDecrypter? methodDecrypter;
-		IStringDecrypter? stringDecrypter;
 		readonly MethodBodyReaderOptions methodBodyReaderOptions;
 
 		StrongBox<RidList>? moduleRidList;
@@ -60,18 +58,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the method decrypter
 		/// </summary>
-		public IMethodDecrypter? MethodDecrypter {
-			get => methodDecrypter;
-			set => methodDecrypter = value;
-		}
+		public IMethodDecrypter? MethodDecrypter { get; set; }
 
 		/// <summary>
 		/// Gets/sets the string decrypter
 		/// </summary>
-		public IStringDecrypter? StringDecrypter {
-			get => stringDecrypter;
-			set => stringDecrypter = value;
-		}
+		public IStringDecrypter? StringDecrypter { get; set; }
 
 		/// <summary>
 		/// Returns the .NET metadata interface
@@ -420,8 +412,7 @@ namespace dnlib.DotNet {
 		/// <c>true</c> if the module was read with <see cref="CLRRuntimeReaderKind.Mono"/>: where Mono and the CLR
 		/// use metadata in another way, Mono's way is used
 		/// </summary>
-		internal bool IsReadLikeMono => isReadLikeMono;
-		readonly bool isReadLikeMono;
+		internal bool IsReadLikeMono { get; }
 
 		/// <summary>
 		/// Constructor
@@ -440,7 +431,7 @@ namespace dnlib.DotNet {
 			this.metadata = metadata;
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
-			isReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
+			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
 
 			var ts = metadata.TablesStream;
 
@@ -2050,7 +2041,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="MethodBody"/> or <c>null</c> if none</returns>
 		internal MethodBody? ReadMethodBody(MethodDefMD method, RVA rva, MethodImplAttributes implAttrs, GenericParamContext gpContext) {
-			var mDec = methodDecrypter;
+			var mDec = MethodDecrypter;
 			if (mDec is not null && mDec.GetMethodBody(method.OrigRid, rva, method.Parameters, gpContext, out var mb)) {
 				if (mb is CilBody cilBody)
 					return InitializeBodyFromPdb(method, cilBody);
@@ -2093,7 +2084,7 @@ namespace dnlib.DotNet {
 		/// <param name="token">String token</param>
 		/// <returns>A non-null string</returns>
 		public string ReadUserString(uint token) {
-			var sDec = stringDecrypter;
+			var sDec = StringDecrypter;
 			if (sDec is not null) {
 				var s = sDec.ReadUserString(token);
 				if (s is not null)

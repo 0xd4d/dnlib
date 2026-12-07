@@ -69,10 +69,8 @@ namespace dnlib.DotNet {
 	/// Created from a row in the ClassLayout table
 	/// </summary>
 	sealed class ClassLayoutMD : ClassLayout, IMDTokenProviderMD {
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Constructor
@@ -88,9 +86,9 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ClassLayoutTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"ClassLayout rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			bool b = readerModule.TablesStream.TryReadClassLayoutRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadClassLayoutRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			classSize = row.ClassSize;
 			packingSize = row.PackingSize;

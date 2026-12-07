@@ -35,27 +35,24 @@ namespace dnlib.DotNet.Writer {
 		bool keepMaxStack;
 		uint codeSize;
 		uint maxStack;
-		byte[] code = null!;
-		byte[]? extraSections;
-		uint localVarSigTok;
 
 		/// <summary>
 		/// Gets the code as a byte array. This is valid only after calling <see cref="Write()"/>.
 		/// The size of this array is not necessarily a multiple of 4, even if there are exception
 		/// handlers present. See also <see cref="GetFullMethodBody()"/>
 		/// </summary>
-		public byte[] Code => code;
+		public byte[] Code { get; private set; } = null!;
 
 		/// <summary>
 		/// Gets the extra sections (exception handlers) as a byte array or <c>null</c> if there
 		/// are no exception handlers. This is valid only after calling <see cref="Write()"/>
 		/// </summary>
-		public byte[]? ExtraSections => extraSections;
+		public byte[]? ExtraSections { get; private set; }
 
 		/// <summary>
 		/// Gets the token of the locals
 		/// </summary>
-		public uint LocalVarSigTok => localVarSigTok;
+		public uint LocalVarSigTok { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -112,9 +109,9 @@ namespace dnlib.DotNet.Writer {
 			this.keepMaxStack = keepMaxStack;
 			codeSize = 0;
 			maxStack = 0;
-			code = null!;
-			extraSections = null;
-			localVarSigTok = 0;
+			Code = null!;
+			ExtraSections = null;
+			LocalVarSigTok = 0;
 		}
 
 		/// <summary>
@@ -138,11 +135,11 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <returns>The code and any exception handlers</returns>
 		public byte[] GetFullMethodBody() {
-			int padding = Utils.AlignUp(code.Length, 4) - code.Length;
-			var bytes = new byte[code.Length + (extraSections is null ? 0 : padding + extraSections.Length)];
-			Array.Copy(code, 0, bytes, 0, code.Length);
-			if (extraSections is not null)
-				Array.Copy(extraSections, 0, bytes, code.Length + padding, extraSections.Length);
+			int padding = Utils.AlignUp(Code.Length, 4) - Code.Length;
+			var bytes = new byte[Code.Length + (ExtraSections is null ? 0 : padding + ExtraSections.Length)];
+			Array.Copy(Code, 0, bytes, 0, Code.Length);
+			if (ExtraSections is not null)
+				Array.Copy(ExtraSections, 0, bytes, Code.Length + padding, ExtraSections.Length);
 			return bytes;
 		}
 
@@ -177,12 +174,12 @@ namespace dnlib.DotNet.Writer {
 			if (cilBody.InitLocals)
 				flags |= 0x10;
 
-			code = new byte[12 + codeSize];
-			var writer = new ArrayWriter(code);
+			Code = new byte[12 + codeSize];
+			var writer = new ArrayWriter(Code);
 			writer.WriteUInt16(flags);
 			writer.WriteUInt16((ushort)maxStack);
 			writer.WriteUInt32(codeSize);
-			writer.WriteUInt32(localVarSigTok = helper.GetToken(GetLocals(), cilBody.LocalVarSigTok).Raw);
+			writer.WriteUInt32(LocalVarSigTok = helper.GetToken(GetLocals(), cilBody.LocalVarSigTok).Raw);
 			if (WriteInstructions(ref writer) != codeSize)
 				Error("Didn't write all code bytes");
 		}
@@ -195,9 +192,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void WriteTinyHeader() {
-			localVarSigTok = 0;
-			code = new byte[1 + codeSize];
-			var writer = new ArrayWriter(code);
+			LocalVarSigTok = 0;
+			Code = new byte[1 + codeSize];
+			var writer = new ArrayWriter(Code);
 			writer.WriteByte((byte)((codeSize << 2) | 2));
 			if (WriteInstructions(ref writer) != codeSize)
 				Error("Didn't write all code bytes");
@@ -205,9 +202,9 @@ namespace dnlib.DotNet.Writer {
 
 		void WriteExceptionHandlers() {
 			if (NeedFatExceptionClauses())
-				extraSections = WriteFatExceptionClauses();
+				ExtraSections = WriteFatExceptionClauses();
 			else
-				extraSections = WriteSmallExceptionClauses();
+				ExtraSections = WriteSmallExceptionClauses();
 		}
 
 		// null in the list of exception handlers is an error. The other handlers are written.

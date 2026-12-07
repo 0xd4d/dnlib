@@ -37,24 +37,25 @@ namespace dnlib.DotNet.DotNetHost {
 		readonly string? path;
 		// The app's <name>.dll if path is its app host (a native file)
 		readonly string? fallbackPath;
-		ModuleDef? module;
 		ModuleDefMD? loaded;
 		bool triedToLoad;
 
 		public LazyModule(string? path, ModuleDef? module, string? fallbackPath = null) {
 			this.path = path;
-			this.module = module;
+			Module = module;
 			this.fallbackPath = fallbackPath;
 		}
 
 		public ModuleDef? Module {
 			get {
-				if (module is null && !triedToLoad) {
+				if (field is null && !triedToLoad) {
 					triedToLoad = true;
-					module = loaded = TryLoad(path) ?? TryLoad(fallbackPath);
+					field = loaded = TryLoad(path) ?? TryLoad(fallbackPath);
 				}
-				return module;
+				return field;
 			}
+
+			private set;
 		}
 
 		static ModuleDefMD? TryLoad(string? path) {

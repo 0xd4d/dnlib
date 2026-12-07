@@ -354,34 +354,29 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Param table
 	/// </summary>
 	sealed class ParamDefMD : ParamDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override MarshalType? GetMarshalType_NoLock() =>
-			readerModule.ReadMarshalType(Table.Param, origRid, GenericParamContext.Create(declaringMethod));
+			ReaderModule.ReadMarshalType(Table.Param, OrigRid, GenericParamContext.Create(declaringMethod));
 
 		/// <inheritdoc/>
 		protected override Constant? GetConstant_NoLock() =>
-			readerModule.ResolveConstant(readerModule.Metadata.GetConstantRid(Table.Param, origRid));
+			ReaderModule.ResolveConstant(ReaderModule.Metadata.GetConstantRid(Table.Param, OrigRid));
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Param, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Param, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), GenericParamContext.Create(declaringMethod), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), GenericParamContext.Create(declaringMethod), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -399,10 +394,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ParamTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Param rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadParamRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadParamRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = row.Flags;
 			sequence = row.Sequence;

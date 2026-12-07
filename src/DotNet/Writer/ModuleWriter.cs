@@ -27,8 +27,6 @@ namespace dnlib.DotNet.Writer {
 		const uint MVID_ALIGNMENT = 1;
 
 		readonly ModuleDef module;
-		ModuleWriterOptions? options;
-
 		List<PESection> sections = null!;
 		PESection? mvidSection;
 		PESection textSection = null!;
@@ -56,8 +54,8 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		[AllowNull]
 		public ModuleWriterOptions Options {
-			get => options ??= new ModuleWriterOptions(module);
-			set => options = value;
+			get => field ??= new ModuleWriterOptions(module);
+			set;
 		}
 
 		/// <summary>
@@ -146,7 +144,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="options">Options or <c>null</c></param>
 		public ModuleWriter(ModuleDef module, ModuleWriterOptions? options) {
 			this.module = module;
-			this.options = options;
+			Options = options;
 		}
 
 		/// <inheritdoc/>

@@ -14,8 +14,6 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class Win32ResourcesChunk : IReuseChunk {
 		readonly Win32Resources win32Resources;
-		FileOffset offset;
-		RVA rva;
 		uint length;
 		readonly Dictionary<ResourceDirectory, uint> dirDict = [];
 		readonly List<ResourceDirectory> dirList = [];
@@ -52,10 +50,10 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -124,8 +122,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -168,8 +166,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -213,8 +211,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -246,8 +244,8 @@ namespace dnlib.DotNet.Writer {
 		const uint RESOURCE_DATA_ALIGNMENT = 4;
 
 		bool IReuseChunk.CanReuse(RVA origRva, uint origSize) {
-			Debug2.Assert(rva != 0);
-			if (rva == 0)
+			Debug2.Assert(RVA != 0);
+			if (RVA == 0)
 				throw new InvalidOperationException();
 			return length <= origSize;
 		}
@@ -274,9 +272,9 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
-			bool initAll = this.offset == 0;
-			this.offset = offset;
-			this.rva = rva;
+			bool initAll = FileOffset == 0;
+			FileOffset = offset;
+			RVA = rva;
 			if (win32Resources is null)
 				return;
 
@@ -609,7 +607,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint WriteTo(DataWriter writer, ResourceData dataHeader) {
-			writer.WriteUInt32((uint)rva + dataDict[dataHeader]);
+			writer.WriteUInt32((uint)RVA + dataDict[dataHeader]);
 			writer.WriteUInt32((uint)dataHeader.CreateReader().Length);
 			writer.WriteUInt32(dataHeader.CodePage);
 			writer.WriteUInt32(dataHeader.Reserved);

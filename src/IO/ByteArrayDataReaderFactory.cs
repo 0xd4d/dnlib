@@ -17,19 +17,18 @@ namespace dnlib.IO {
 		/// </summary>
 		public override uint Length => length;
 
-		internal byte[] DataArray => data;
+		internal byte[] DataArray { get; private set; }
 		internal uint DataOffset => 0;
 
 		DataStream stream;
 		string? filename;
 		uint length;
-		byte[] data;
 
 		ByteArrayDataReaderFactory(byte[] data, string? filename) {
 			this.filename = filename;
 			length = (uint)data.Length;
 			stream = DataStreamFactory.Create(data);
-			this.data = data;
+			DataArray = data;
 		}
 
 		/// <summary>
@@ -66,7 +65,7 @@ namespace dnlib.IO {
 			stream = EmptyDataStream.Instance;
 			length = 0;
 			filename = null;
-			data = null!;
+			DataArray = null!;
 		}
 	}
 }

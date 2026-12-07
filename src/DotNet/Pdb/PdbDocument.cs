@@ -50,8 +50,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos;
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; }
 
 		/// <summary>
 		/// Gets the Metadata token of the document if available.
@@ -71,7 +70,7 @@ namespace dnlib.DotNet.Pdb {
 		public PdbDocument() {
 			Url = string.Empty;
 			CheckSum = Array2.Empty<byte>();
-			customDebugInfos = [];
+			CustomDebugInfos = [];
 		}
 
 		/// <summary>
@@ -87,7 +86,7 @@ namespace dnlib.DotNet.Pdb {
 			CheckSum = symDoc.CheckSum;
 			LanguageVendor = symDoc.LanguageVendor;
 			DocumentType = symDoc.DocumentType;
-			customDebugInfos = [.. symDoc.CustomDebugInfos];
+			CustomDebugInfos = [.. symDoc.CustomDebugInfos];
 			MDToken = symDoc.MDToken;
 		}
 
@@ -107,7 +106,7 @@ namespace dnlib.DotNet.Pdb {
 			DocumentType = documentType;
 			CheckSumAlgorithmId = checkSumAlgorithmId;
 			CheckSum = checkSum;
-			customDebugInfos = [];
+			CustomDebugInfos = [];
 		}
 
 		/// <summary>

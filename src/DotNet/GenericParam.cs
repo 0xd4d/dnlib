@@ -376,27 +376,25 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.GenericParam, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.GenericParam, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), GetGenericParamContext(owner), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), GetGenericParamContext(owner), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeGenericParamConstraints() {
-			var list = readerModule.Metadata.GetGenericParamConstraintRidList(origRid);
+			var list = readerModule.Metadata.GetGenericParamConstraintRidList(OrigRid);
 			var tmp = list.Count == 0 ? new LazyList<GenericParamConstraint>(this) :
 				new LazyList<GenericParamConstraint, RidList>(list.Count, this, list, (list2, index) => readerModule.ResolveGenericParamConstraint(list2[index], GetGenericParamContext(owner))!);
 			Interlocked.CompareExchange(ref genericParamConstraints, tmp, null);
@@ -422,10 +420,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.GenericParamTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"GenericParam rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadGenericParamRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadGenericParamRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			number = row.Number;
 			attributes = row.Flags;
@@ -443,7 +441,7 @@ namespace dnlib.DotNet {
 				return;
 			var list = readerModule.Metadata.GetGenericParamRidList(owner is TypeDef ? Table.TypeDef : Table.Method, ownerMD.OrigRid);
 			for (int i = 0; i < list.Count; i++) {
-				if (list[i] == origRid) {
+				if (list[i] == OrigRid) {
 					number = (ushort)i;
 					return;
 				}

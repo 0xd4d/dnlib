@@ -5,13 +5,12 @@ using System.Diagnostics.SymbolStore;
 
 namespace dnlib.DotNet.Pdb.Dss {
 	sealed class SymbolDocumentWriter : ISymbolDocumentWriter {
-		readonly ISymUnmanagedDocumentWriter writer;
-		public ISymUnmanagedDocumentWriter SymUnmanagedDocumentWriter => writer;
-		public SymbolDocumentWriter(ISymUnmanagedDocumentWriter writer) => this.writer = writer;
+		public ISymUnmanagedDocumentWriter SymUnmanagedDocumentWriter { get; }
+		public SymbolDocumentWriter(ISymUnmanagedDocumentWriter writer) => SymUnmanagedDocumentWriter = writer;
 		public void SetCheckSum(Guid algorithmId, byte[]? checkSum) {
 			if (checkSum is not null && checkSum.Length != 0 && algorithmId != Guid.Empty)
-				writer.SetCheckSum(algorithmId, (uint)checkSum.Length, checkSum);
+				SymUnmanagedDocumentWriter.SetCheckSum(algorithmId, (uint)checkSum.Length, checkSum);
 		}
-		public void SetSource(byte[] source) => writer.SetSource((uint)source.Length, source);
+		public void SetSource(byte[] source) => SymUnmanagedDocumentWriter.SetSource((uint)source.Length, source);
 	}
 }

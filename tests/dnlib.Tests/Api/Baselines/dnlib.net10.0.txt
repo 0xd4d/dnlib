@@ -8930,7 +8930,7 @@ namespace dnlib.PE
         public uint Size { get; }
         public dnlib.PE.RVA VirtualAddress { get; }
     }
-    [System.Diagnostics.DebuggerDisplay("{type}: TS:{timeDateStamp,h} V:{majorVersion,d}.{minorVersion,d} SZ:{sizeOfData} " +
+    [System.Diagnostics.DebuggerDisplay("{Type}: TS:{TimeDateStamp,h} V:{MajorVersion,d}.{MinorVersion,d} SZ:{SizeOfData} " +
         "RVA:{addressOfRawData,h} FO:{pointerToRawData,h}")]
     public sealed class ImageDebugDirectory : dnlib.IO.FileSection
     {
@@ -9065,7 +9065,7 @@ namespace dnlib.PE
         public dnlib.PE.Subsystem Subsystem { get; }
         public uint Win32VersionValue { get; }
     }
-    [System.Diagnostics.DebuggerDisplay("RVA:{virtualAddress} VS:{virtualSize} FO:{pointerToRawData} FS:{sizeOfRawData} {d" +
+    [System.Diagnostics.DebuggerDisplay("RVA:{VirtualAddress} VS:{VirtualSize} FO:{PointerToRawData} FS:{SizeOfRawData} {D" +
         "isplayName}")]
     public sealed class ImageSectionHeader : dnlib.IO.FileSection
     {

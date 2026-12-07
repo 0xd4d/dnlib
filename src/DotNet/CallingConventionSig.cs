@@ -25,7 +25,6 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected CallingConvention callingConvention;
 
-		byte[]? extraData;
 		// true if dnlib created it because there was no valid signature, see IsInvalid
 		bool createdAsInvalid;
 
@@ -74,10 +73,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the extra data found after the signature
 		/// </summary>
-		public byte[]? ExtraData {
-			get => extraData;
-			set => extraData = value;
-		}
+		public byte[]? ExtraData { get; set; }
 
 		/// <summary>
 		/// Returns <c>true</c> if <see cref="CallingConvention.Default"/> is set
@@ -339,16 +335,11 @@ namespace dnlib.DotNet {
 	/// A method signature
 	/// </summary>
 	public sealed class MethodSig : MethodBaseSig {
-		uint origToken;
-
 		/// <summary>
 		/// Gets/sets the original token. It's set when reading calli instruction operands
 		/// and it's a hint to the module writer if it tries to re-use the same token.
 		/// </summary>
-		public uint OriginalToken {
-			get => origToken;
-			set => origToken = value;
-		}
+		public uint OriginalToken { get; set; }
 
 		/// <summary>
 		/// Creates a static MethodSig
@@ -849,19 +840,17 @@ namespace dnlib.DotNet {
 	/// A local variables signature
 	/// </summary>
 	public sealed class LocalSig : CallingConventionSig {
-		readonly IList<TypeSig> locals;
-
 		/// <summary>
 		/// All local types. This is never <c>null</c>.
 		/// </summary>
-		public IList<TypeSig> Locals => locals;
+		public IList<TypeSig> Locals { get; }
 
 		/// <summary>
 		/// Default constructor
 		/// </summary>
 		public LocalSig() {
 			callingConvention = CallingConvention.LocalSig;
-			locals = [];
+			Locals = [];
 		}
 
 		/// <summary>
@@ -876,7 +865,7 @@ namespace dnlib.DotNet {
 		/// <param name="count">Number of locals</param>
 		internal LocalSig(CallingConvention callingConvention, uint count) {
 			this.callingConvention = callingConvention;
-			locals = new List<TypeSig>((int)count);
+			Locals = new List<TypeSig>((int)count);
 		}
 
 		/// <summary>
@@ -885,7 +874,7 @@ namespace dnlib.DotNet {
 		/// <param name="local1">Local type #1</param>
 		public LocalSig(TypeSig? local1) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = [InvalidTypeSig.IfNull(local1)];
+			Locals = [InvalidTypeSig.IfNull(local1)];
 		}
 
 		/// <summary>
@@ -895,7 +884,7 @@ namespace dnlib.DotNet {
 		/// <param name="local2">Local type #2</param>
 		public LocalSig(TypeSig? local1, TypeSig? local2) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2)];
+			Locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2)];
 		}
 
 		/// <summary>
@@ -906,7 +895,7 @@ namespace dnlib.DotNet {
 		/// <param name="local3">Local type #3</param>
 		public LocalSig(TypeSig? local1, TypeSig? local2, TypeSig? local3) {
 			callingConvention = CallingConvention.LocalSig;
-			locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2), InvalidTypeSig.IfNull(local3)];
+			Locals = [InvalidTypeSig.IfNull(local1), InvalidTypeSig.IfNull(local2), InvalidTypeSig.IfNull(local3)];
 		}
 
 		/// <summary>
@@ -915,7 +904,7 @@ namespace dnlib.DotNet {
 		/// <param name="locals">All locals</param>
 		public LocalSig(params TypeSig?[] locals) {
 			callingConvention = CallingConvention.LocalSig;
-			this.locals = InvalidTypeSig.ToList(locals);
+			Locals = InvalidTypeSig.ToList(locals);
 		}
 
 		/// <summary>
@@ -924,7 +913,7 @@ namespace dnlib.DotNet {
 		/// <param name="locals">All locals</param>
 		public LocalSig(IEnumerable<TypeSig?> locals) {
 			callingConvention = CallingConvention.LocalSig;
-			this.locals = InvalidTypeSig.ToList(locals);
+			Locals = InvalidTypeSig.ToList(locals);
 		}
 
 		/// <summary>
@@ -934,32 +923,30 @@ namespace dnlib.DotNet {
 		/// <param name="dummy">Dummy</param>
 		internal LocalSig(IList<TypeSig> locals, bool dummy) {
 			callingConvention = CallingConvention.LocalSig;
-			this.locals = locals;
+			Locals = locals;
 		}
 
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public LocalSig Clone() => CopyInvalid(new LocalSig(locals), this);
+		public LocalSig Clone() => CopyInvalid(new LocalSig(Locals), this);
 	}
 
 	/// <summary>
 	/// An instantiated generic method signature
 	/// </summary>
 	public sealed class GenericInstMethodSig : CallingConventionSig {
-		readonly IList<TypeSig> genericArgs;
-
 		/// <summary>
 		/// Gets the generic arguments (must be instantiated types, i.e., closed types)
 		/// </summary>
-		public IList<TypeSig> GenericArguments => genericArgs;
+		public IList<TypeSig> GenericArguments { get; }
 
 		/// <summary>
 		/// Default constructor
 		/// </summary>
 		public GenericInstMethodSig() {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = [];
+			GenericArguments = [];
 		}
 
 		/// <summary>
@@ -974,7 +961,7 @@ namespace dnlib.DotNet {
 		/// <param name="size">Number of generic args</param>
 		internal GenericInstMethodSig(CallingConvention callingConvention, uint size) {
 			this.callingConvention = callingConvention;
-			genericArgs = new List<TypeSig>((int)size);
+			GenericArguments = new List<TypeSig>((int)size);
 		}
 
 		/// <summary>
@@ -983,7 +970,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg1">Generic arg #1</param>
 		public GenericInstMethodSig(TypeSig? arg1) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = [InvalidTypeSig.IfNull(arg1)];
+			GenericArguments = [InvalidTypeSig.IfNull(arg1)];
 		}
 
 		/// <summary>
@@ -993,7 +980,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg2">Generic arg #2</param>
 		public GenericInstMethodSig(TypeSig? arg1, TypeSig? arg2) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2)];
+			GenericArguments = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2)];
 		}
 
 		/// <summary>
@@ -1004,7 +991,7 @@ namespace dnlib.DotNet {
 		/// <param name="arg3">Generic arg #3</param>
 		public GenericInstMethodSig(TypeSig? arg1, TypeSig? arg2, TypeSig? arg3) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2), InvalidTypeSig.IfNull(arg3)];
+			GenericArguments = [InvalidTypeSig.IfNull(arg1), InvalidTypeSig.IfNull(arg2), InvalidTypeSig.IfNull(arg3)];
 		}
 
 		/// <summary>
@@ -1013,7 +1000,7 @@ namespace dnlib.DotNet {
 		/// <param name="args">Generic args</param>
 		public GenericInstMethodSig(params TypeSig?[] args) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = InvalidTypeSig.ToList(args);
+			GenericArguments = InvalidTypeSig.ToList(args);
 		}
 
 		/// <summary>
@@ -1022,13 +1009,13 @@ namespace dnlib.DotNet {
 		/// <param name="args">Generic args</param>
 		public GenericInstMethodSig(IEnumerable<TypeSig?> args) {
 			callingConvention = CallingConvention.GenericInst;
-			genericArgs = InvalidTypeSig.ToList(args);
+			GenericArguments = InvalidTypeSig.ToList(args);
 		}
 
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public GenericInstMethodSig Clone() => CopyInvalid(new GenericInstMethodSig(genericArgs), this);
+		public GenericInstMethodSig Clone() => CopyInvalid(new GenericInstMethodSig(GenericArguments), this);
 	}
 
 	public static partial class Extensions {

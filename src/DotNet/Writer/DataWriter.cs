@@ -9,18 +9,17 @@ namespace dnlib.DotNet.Writer {
 	/// Writes data
 	/// </summary>
 	public sealed class DataWriter {
-		readonly Stream stream;
 		readonly byte[] buffer;
 		const int BUFFER_LEN = 8;
 
-		internal Stream InternalStream => stream;
+		internal Stream InternalStream { get; }
 
 		/// <summary>
 		/// Gets/sets the position
 		/// </summary>
 		public long Position {
-			get => stream.Position;
-			set => stream.Position = value;
+			get => InternalStream.Position;
+			set => InternalStream.Position = value;
 		}
 
 		/// <summary>
@@ -30,7 +29,7 @@ namespace dnlib.DotNet.Writer {
 		public DataWriter(Stream stream) {
 			if (stream is null)
 				ThrowArgumentNullException(nameof(stream));
-			this.stream = stream;
+			InternalStream = stream;
 			buffer = new byte[BUFFER_LEN];
 		}
 
@@ -42,19 +41,19 @@ namespace dnlib.DotNet.Writer {
 		/// Writes a <see cref="bool"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteBoolean(bool value) => stream.WriteByte(value ? (byte)1 : (byte)0);
+		public void WriteBoolean(bool value) => InternalStream.WriteByte(value ? (byte)1 : (byte)0);
 
 		/// <summary>
 		/// Writes a <see cref="sbyte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteSByte(sbyte value) => stream.WriteByte((byte)value);
+		public void WriteSByte(sbyte value) => InternalStream.WriteByte((byte)value);
 
 		/// <summary>
 		/// Writes a <see cref="byte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteByte(byte value) => stream.WriteByte(value);
+		public void WriteByte(byte value) => InternalStream.WriteByte(value);
 
 		/// <summary>
 		/// Writes a <see cref="short"/>
@@ -64,7 +63,7 @@ namespace dnlib.DotNet.Writer {
 			var buffer = this.buffer;
 			buffer[0] = (byte)value;
 			buffer[1] = (byte)(value >> 8);
-			stream.Write(buffer, 0, 2);
+			InternalStream.Write(buffer, 0, 2);
 		}
 
 		/// <summary>
@@ -75,7 +74,7 @@ namespace dnlib.DotNet.Writer {
 			var buffer = this.buffer;
 			buffer[0] = (byte)value;
 			buffer[1] = (byte)(value >> 8);
-			stream.Write(buffer, 0, 2);
+			InternalStream.Write(buffer, 0, 2);
 		}
 
 		/// <summary>
@@ -88,7 +87,7 @@ namespace dnlib.DotNet.Writer {
 			buffer[1] = (byte)(value >> 8);
 			buffer[2] = (byte)(value >> 16);
 			buffer[3] = (byte)(value >> 24);
-			stream.Write(buffer, 0, 4);
+			InternalStream.Write(buffer, 0, 4);
 		}
 
 		/// <summary>
@@ -101,7 +100,7 @@ namespace dnlib.DotNet.Writer {
 			buffer[1] = (byte)(value >> 8);
 			buffer[2] = (byte)(value >> 16);
 			buffer[3] = (byte)(value >> 24);
-			stream.Write(buffer, 0, 4);
+			InternalStream.Write(buffer, 0, 4);
 		}
 
 		/// <summary>
@@ -118,7 +117,7 @@ namespace dnlib.DotNet.Writer {
 			buffer[5] = (byte)(value >> 40);
 			buffer[6] = (byte)(value >> 48);
 			buffer[7] = (byte)(value >> 56);
-			stream.Write(buffer, 0, 8);
+			InternalStream.Write(buffer, 0, 8);
 		}
 
 		/// <summary>
@@ -135,7 +134,7 @@ namespace dnlib.DotNet.Writer {
 			buffer[5] = (byte)(value >> 40);
 			buffer[6] = (byte)(value >> 48);
 			buffer[7] = (byte)(value >> 56);
-			stream.Write(buffer, 0, 8);
+			InternalStream.Write(buffer, 0, 8);
 		}
 
 		/// <summary>
@@ -149,7 +148,7 @@ namespace dnlib.DotNet.Writer {
 			buffer[1] = (byte)(tmp >> 8);
 			buffer[2] = (byte)(tmp >> 16);
 			buffer[3] = (byte)(tmp >> 24);
-			stream.Write(buffer, 0, 4);
+			InternalStream.Write(buffer, 0, 4);
 		}
 
 		/// <summary>
@@ -167,14 +166,14 @@ namespace dnlib.DotNet.Writer {
 			buffer[5] = (byte)(tmp >> 40);
 			buffer[6] = (byte)(tmp >> 48);
 			buffer[7] = (byte)(tmp >> 56);
-			stream.Write(buffer, 0, 8);
+			InternalStream.Write(buffer, 0, 8);
 		}
 
 		/// <summary>
 		/// Writes bytes
 		/// </summary>
 		/// <param name="source">Bytes to write</param>
-		public void WriteBytes(byte[] source) => stream.Write(source, 0, source.Length);
+		public void WriteBytes(byte[] source) => InternalStream.Write(source, 0, source.Length);
 
 		/// <summary>
 		/// Writes bytes
@@ -182,14 +181,14 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="source">Bytes to write</param>
 		/// <param name="index">Index to start copying from</param>
 		/// <param name="length">Number of bytes to copy</param>
-		public void WriteBytes(byte[] source, int index, int length) => stream.Write(source, index, length);
+		public void WriteBytes(byte[] source, int index, int length) => InternalStream.Write(source, index, length);
 
 		/// <summary>
 		/// Writes a compressed <see cref="uint"/>
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteCompressedUInt32(uint value) {
-			var stream = this.stream;
+			var stream = InternalStream;
 			if (value <= 0x7F)
 				stream.WriteByte((byte)value);
 			else if (value <= 0x3FFF) {
@@ -213,7 +212,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value"></param>
 		public void WriteCompressedInt32(int value) {
-			var stream = this.stream;
+			var stream = InternalStream;
 			// This is almost identical to compressing a UInt32, except that we first
 			// recode value so the sign bit is in bit 0. Then we compress it the same
 			// way a UInt32 is compressed.

@@ -54,7 +54,6 @@ namespace dnlib.DotNet.Writer {
 			uint newRid = 1;
 			int numDefMDs;
 			int numDefUsers;
-			int tableSize;
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
@@ -73,7 +72,7 @@ namespace dnlib.DotNet.Writer {
 			/// <summary>
 			/// Gets the number of rows that need to be created in the table
 			/// </summary>
-			public int TableSize => tableSize;
+			public int TableSize { get; private set; }
 
 			/// <summary>
 			/// Returns <c>true</c> if the ptr table (eg. <c>MethodPtr</c>) is needed
@@ -171,10 +170,10 @@ namespace dnlib.DotNet.Writer {
 						defs[i].Rid = newRid++;
 
 					// Now we know total table size
-					tableSize = (int)newRid - 1;
+					TableSize = (int)newRid - 1;
 				}
 				else
-					tableSize = defs.Count;
+					TableSize = defs.Count;
 
 				if (enableRidToInfo) {
 					ridToInfo = new Dictionary<uint, MemberDefInfo<T>>(defs.Count);
@@ -182,7 +181,7 @@ namespace dnlib.DotNet.Writer {
 						ridToInfo.Add(info.Rid, info);
 				}
 
-				if ((uint)tableSize > 0x00FFFFFF)
+				if ((uint)TableSize > 0x00FFFFFF)
 					throw new ModuleWriterException("Table is too big");
 			}
 

@@ -83,20 +83,14 @@ namespace dnlib.DotNet.Writer {
 		uint length;
 		byte majorVersion;
 		byte minorVersion;
-		bool bigStrings;
-		bool bigGuid;
-		bool bigBlob;
-		bool hasDeletedRows;
 		readonly Metadata metadata;
 		readonly TablesHeapOptions options;
-		FileOffset offset;
-		RVA rva;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 #pragma warning disable 1591  // XML doc comment                      
 		public readonly MDTable<RawModuleRow> ModuleTable = new(Table.Module, RawRowEqualityComparer.Instance);
@@ -172,7 +166,7 @@ namespace dnlib.DotNet.Writer {
 			get {
 				if (options.UseENC.HasValue)
 					return options.UseENC.Value;
-				return hasDeletedRows ||
+				return HasDeletedRows ||
 						!FieldPtrTable.IsEmpty ||
 						!MethodPtrTable.IsEmpty ||
 						!ParamPtrTable.IsEmpty ||
@@ -201,34 +195,22 @@ namespace dnlib.DotNet.Writer {
 		/// <c>true</c> if any rows have been deleted (eg. a deleted TypeDef, Method, Field, etc.
 		/// Its name has been renamed to _Deleted).
 		/// </summary>
-		public bool HasDeletedRows {
-			get => hasDeletedRows;
-			set => hasDeletedRows = value;
-		}
+		public bool HasDeletedRows { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #Strings heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigStrings {
-			get => bigStrings;
-			set => bigStrings = value;
-		}
+		public bool BigStrings { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #GUID heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigGuid {
-			get => bigGuid;
-			set => bigGuid = value;
-		}
+		public bool BigGuid { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #Blob heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigBlob {
-			get => bigBlob;
-			set => bigBlob = value;
-		}
+		public bool BigBlob { get; set; }
 
 		/// <summary>
 		/// Constructor
@@ -238,7 +220,7 @@ namespace dnlib.DotNet.Writer {
 		public TablesHeap(Metadata metadata, TablesHeapOptions? options) {
 			this.metadata = metadata;
 			this.options = options ?? new TablesHeapOptions();
-			hasDeletedRows = this.options.HasDeletedRows ?? false;
+			HasDeletedRows = this.options.HasDeletedRows ?? false;
 			Tables = [
 				ModuleTable,
 				TypeRefTable,
@@ -315,8 +297,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
 		}
@@ -365,7 +347,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 
-			dnTableSizes.InitializeSizes(bigStrings, bigGuid, bigBlob, rowCounts, debugSizes, options.ForceBigColumns ?? false);
+			dnTableSizes.InitializeSizes(BigStrings, BigGuid, BigBlob, rowCounts, debugSizes, options.ForceBigColumns ?? false);
 			for (int i = 0; i < Tables.Length; i++)
 				Tables[i].TableInfo = tableInfos[i];
 
@@ -484,15 +466,15 @@ namespace dnlib.DotNet.Writer {
 
 		MDStreamFlags GetMDStreamFlags() {
 			var flags = MDStreamFlags.None;
-			if (bigStrings)
+			if (BigStrings)
 				flags |= MDStreamFlags.BigStrings;
-			if (bigGuid)
+			if (BigGuid)
 				flags |= MDStreamFlags.BigGUID;
-			if (bigBlob)
+			if (BigBlob)
 				flags |= MDStreamFlags.BigBlob;
 			if (options.ExtraData.HasValue)
 				flags |= MDStreamFlags.ExtraData;
-			if (hasDeletedRows)
+			if (HasDeletedRows)
 				flags |= MDStreamFlags.HasDelete;
 			return flags;
 		}

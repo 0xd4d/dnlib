@@ -38,17 +38,15 @@ namespace dnlib.DotNet.Writer {
 
 		internal int Count => entries.Count;
 
-		FileOffset offset;
-		RVA rva;
 		uint length;
 		readonly List<DebugDirectoryEntry> entries;
 		bool isReadonly;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -117,8 +115,8 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			isReadonly = true;
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			length = GetLength(entries, offset, rva);
 		}

@@ -32,8 +32,8 @@ namespace dnlib.DotNet.DotNetHost {
 		// "." or /proc/<pid>/root/...), each one is listed again. The cached chars (the paths and the names) have a
 		// limit, then a directory isn't cached and a file is checked with File.Exists().
 		internal long MaxCachedChars = 16 * 1024 * 1024;
-		long cachedChars;
-		internal long CachedChars => cachedChars;
+
+		internal long CachedChars { get; private set; }
 
 		// A directory that exists but can't be listed (eg. no read permission, but a file in it can still exist)
 		static readonly HashSet<string> unlistable = [];
@@ -201,7 +201,7 @@ namespace dnlib.DotNet.DotNetHost {
 		HashSet<string> GetListing(string dir) {
 			if (listings.TryGetValue(dir, out var names))
 				return names;
-			if (cachedChars >= MaxCachedChars)
+			if (CachedChars >= MaxCachedChars)
 				return unlistable;
 			try {
 				var list = new HashSet<string>(nameComparer);
@@ -212,8 +212,8 @@ namespace dnlib.DotNet.DotNetHost {
 					// A string and a set entry
 					chars += name.Length + 16;
 				}
-				cachedChars += chars;
-				if (cachedChars > MaxCachedChars)
+				CachedChars += chars;
+				if (CachedChars > MaxCachedChars)
 					return unlistable;
 				names = list;
 			}
@@ -221,7 +221,7 @@ namespace dnlib.DotNet.DotNetHost {
 				// No permission, or it's a file (or it was removed): it's cached (only a name in a listing or a root
 				// gets here, a lookup would throw again), and File.Exists() answers
 				names = unlistable;
-				cachedChars += dir.Length;
+				CachedChars += dir.Length;
 			}
 			listings.Add(dir, names);
 			return names;

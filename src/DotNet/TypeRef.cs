@@ -376,26 +376,24 @@ namespace dnlib.DotNet {
 	sealed class TypeRefMD : TypeRef, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly uint resolutionScopeCodedToken;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override IResolutionScope? GetResolutionScope_NoLock() => readerModule.ResolveResolutionScope(resolutionScopeCodedToken);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.TypeRef, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.TypeRef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -413,11 +411,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.TypeRefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"TypeRef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadTypeRefRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadTypeRefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@namespace = readerModule.StringsStream.ReadNoNull(row.Namespace);

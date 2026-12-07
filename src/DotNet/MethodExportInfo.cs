@@ -9,50 +9,37 @@ namespace dnlib.DotNet {
 	/// </summary>
 	[DebuggerDisplay("{Ordinal} {Name} {Options}")]
 	public sealed class MethodExportInfo {
-		MethodExportInfoOptions options;
-		ushort? ordinal;
-		string? name;
-
 		const MethodExportInfoOptions DefaultOptions = MethodExportInfoOptions.FromUnmanaged;
 
 		/// <summary>
 		/// Gets the ordinal or null. If it's null, the export gets an unused ordinal. If both
 		/// <see cref="Name"/> and <see cref="Ordinal"/> are set, the method is exported by name and by ordinal.
 		/// </summary>
-		public ushort? Ordinal {
-			get => ordinal;
-			set => ordinal = value;
-		}
+		public ushort? Ordinal { get; set; }
 
 		/// <summary>
 		/// Gets the name. If it's null, and <see cref="Ordinal"/> is also null, the name of the method
 		/// (<see cref="MethodDef.Name"/>) is used as the exported name.
 		/// </summary>
-		public string? Name {
-			get => name;
-			set => name = value;
-		}
+		public string? Name { get; set; }
 
 		/// <summary>
 		/// Gets the options
 		/// </summary>
-		public MethodExportInfoOptions Options {
-			get => options;
-			set => options = value;
-		}
+		public MethodExportInfoOptions Options { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public MethodExportInfo() => options = DefaultOptions;
+		public MethodExportInfo() => Options = DefaultOptions;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="name">Name or null to export by ordinal</param>
 		public MethodExportInfo(string? name) {
-			options = DefaultOptions;
-			this.name = name;
+			Options = DefaultOptions;
+			Name = name;
 		}
 
 		/// <summary>
@@ -60,8 +47,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="ordinal">Ordinal</param>
 		public MethodExportInfo(ushort ordinal) {
-			options = DefaultOptions;
-			this.ordinal = ordinal;
+			Options = DefaultOptions;
+			Ordinal = ordinal;
 		}
 
 		/// <summary>
@@ -70,9 +57,9 @@ namespace dnlib.DotNet {
 		/// <param name="name">Name or null to export by ordinal only</param>
 		/// <param name="ordinal">Ordinal or null to use an unused ordinal</param>
 		public MethodExportInfo(string? name, ushort? ordinal) {
-			options = DefaultOptions;
-			this.name = name;
-			this.ordinal = ordinal;
+			Options = DefaultOptions;
+			Name = name;
+			Ordinal = ordinal;
 		}
 
 		/// <summary>
@@ -82,9 +69,9 @@ namespace dnlib.DotNet {
 		/// <param name="ordinal">Ordinal or null to use an unused ordinal</param>
 		/// <param name="options">Options</param>
 		public MethodExportInfo(string? name, ushort? ordinal, MethodExportInfoOptions options) {
-			this.options = options;
-			this.name = name;
-			this.ordinal = ordinal;
+			Options = options;
+			Name = name;
+			Ordinal = ordinal;
 		}
 	}
 

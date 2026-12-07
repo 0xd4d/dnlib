@@ -62,11 +62,6 @@ namespace dnlib.DotNet.Writer {
 	/// The original image will be re-used. See also <see cref="ModuleWriter"/>
 	/// </summary>
 	public sealed class NativeModuleWriter : ModuleWriterBase {
-		/// <summary>The original .NET module</summary>
-		readonly ModuleDefMD module;
-
-		/// <summary>All options</summary>
-		NativeModuleWriterOptions? options;
 
 		/// <summary>
 		/// Any extra data found at the end of the original file. This is <c>null</c> if there's
@@ -146,10 +141,10 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the module
 		/// </summary>
-		public ModuleDefMD ModuleDefMD => module;
+		public ModuleDefMD ModuleDefMD { get; }
 
 		/// <inheritdoc/>
-		public override ModuleDef Module => module;
+		public override ModuleDef Module => ModuleDefMD;
 
 		/// <inheritdoc/>
 		public override ModuleWriterOptionsBase TheOptions => Options;
@@ -158,10 +153,7 @@ namespace dnlib.DotNet.Writer {
 		/// Gets/sets the writer options. This is never <c>null</c>
 		/// </summary>
 		[AllowNull]
-		public NativeModuleWriterOptions Options {
-			get => options ??= new NativeModuleWriterOptions(module, optimizeImageSize: true);
-			set => options = value;
-		}
+		public NativeModuleWriterOptions Options { get => field ??= new NativeModuleWriterOptions(ModuleDefMD, optimizeImageSize: true); set; }
 
 		/// <summary>
 		/// Gets all <see cref="PESection"/>s
@@ -192,8 +184,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="module">The module</param>
 		/// <param name="options">Options or <c>null</c></param>
 		public NativeModuleWriter(ModuleDefMD module, NativeModuleWriterOptions? options) {
-			this.module = module;
-			this.options = options;
+			ModuleDefMD = module;
+			Options = options;
 			peImage = module.Metadata.PEImage;
 			reusedChunks = [];
 		}
@@ -245,7 +237,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreateChunks() {
-			CreateMetadataChunks(module);
+			CreateMetadataChunks(ModuleDefMD);
 			methodBodies.CanReuseOldBodyLocation = Options.OptimizeImageSize;
 			methodBodies.IsReusableLocation = IsInOneSectionsFileData;
 
@@ -272,7 +264,7 @@ namespace dnlib.DotNet.Writer {
 				return null;
 			if (Options.NoWin32Resources)
 				return null;
-			return Options.Win32Resources ?? module.Win32Resources;
+			return Options.Win32Resources ?? ModuleDefMD.Win32Resources;
 		}
 
 		void CreatePESections() {
@@ -543,7 +535,7 @@ namespace dnlib.DotNet.Writer {
 				//	- The original location wasn't aligned properly
 				//	- The new MD is bigger because the other MD writer was slightly better at optimizing the MD.
 				//	  This should be considered a bug.
-				var mdDataDir = module.Metadata.ImageCor20Header.Metadata;
+				var mdDataDir = ModuleDefMD.Metadata.ImageCor20Header.Metadata;
 				// The heaps are aligned relative to the RVA so the length depends on the RVA's alignment.
 				// An unaligned location is never reused and the length must be the same in the final
 				// SetOffset() call, so only try the old location if it's aligned.
@@ -561,10 +553,10 @@ namespace dnlib.DotNet.Writer {
 					}
 				}
 
-				ReuseIfPossible(textSection, imageCor20Header, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].Size, DEFAULT_COR20HEADER_ALIGNMENT);
-				if ((module.Metadata.ImageCor20Header.Flags & ComImageFlags.StrongNameSigned) != 0)
-					ReuseIfPossible(textSection, strongNameSignature, module.Metadata.ImageCor20Header.StrongNameSignature.VirtualAddress, module.Metadata.ImageCor20Header.StrongNameSignature.Size, DEFAULT_STRONGNAMESIG_ALIGNMENT);
-				ReuseIfPossible(textSection, netResources, module.Metadata.ImageCor20Header.Resources.VirtualAddress, module.Metadata.ImageCor20Header.Resources.Size, DEFAULT_NETRESOURCES_ALIGNMENT);
+				ReuseIfPossible(textSection, imageCor20Header, ModuleDefMD.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress, ModuleDefMD.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].Size, DEFAULT_COR20HEADER_ALIGNMENT);
+				if ((ModuleDefMD.Metadata.ImageCor20Header.Flags & ComImageFlags.StrongNameSigned) != 0)
+					ReuseIfPossible(textSection, strongNameSignature, ModuleDefMD.Metadata.ImageCor20Header.StrongNameSignature.VirtualAddress, ModuleDefMD.Metadata.ImageCor20Header.StrongNameSignature.Size, DEFAULT_STRONGNAMESIG_ALIGNMENT);
+				ReuseIfPossible(textSection, netResources, ModuleDefMD.Metadata.ImageCor20Header.Resources.VirtualAddress, ModuleDefMD.Metadata.ImageCor20Header.Resources.Size, DEFAULT_NETRESOURCES_ALIGNMENT);
 				if (methodBodies.ReusedAllMethodBodyLocations)
 					textSection.Remove(methodBodies);
 
@@ -701,7 +693,7 @@ namespace dnlib.DotNet.Writer {
 		bool Is64Bit() => peImage.ImageNTHeaders.OptionalHeader is ImageOptionalHeader64;
 
 		Characteristics GetCharacteristics() {
-			var ch = module.Characteristics;
+			var ch = ModuleDefMD.Characteristics;
 			if (Is64Bit())
 				ch &= ~Characteristics.Bit32Machine;
 			else
@@ -742,7 +734,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 			writer.Position = fileHeaderOffset;
-			writer.WriteUInt16((ushort)(peOptions.Machine ?? module.Machine));
+			writer.WriteUInt16((ushort)(peOptions.Machine ?? ModuleDefMD.Machine));
 			writer.WriteUInt16((ushort)(origSections.Count + sections.Count));
 			timeDateStampOffset = writer.Position;
 			WriteUInt32(writer, peOptions.TimeDateStamp);
@@ -808,7 +800,7 @@ namespace dnlib.DotNet.Writer {
 				checkSumOffset = writer.Position;
 				writer.WriteInt32(0);   // CheckSum
 				WriteUInt16(writer, peOptions.Subsystem);
-				WriteUInt16(writer, peOptions.DllCharacteristics ?? module.DllCharacteristics);
+				WriteUInt16(writer, peOptions.DllCharacteristics ?? ModuleDefMD.DllCharacteristics);
 				WriteUInt64(writer, peOptions.SizeOfStackReserve);
 				WriteUInt64(writer, peOptions.SizeOfStackCommit);
 				WriteUInt64(writer, peOptions.SizeOfHeapReserve);
@@ -862,11 +854,11 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt32(entryPointToken);
 			writer.WriteDataDirectory(netResources);
 			writer.WriteDataDirectory(strongNameSignature);
-			WriteDataDirectory(writer, module.Metadata.ImageCor20Header.CodeManagerTable);
+			WriteDataDirectory(writer, ModuleDefMD.Metadata.ImageCor20Header.CodeManagerTable);
 			long vtableFixupsDirOffset = writer.Position;
-			WriteDataDirectory(writer, module.Metadata.ImageCor20Header.VTableFixups);
-			WriteDataDirectory(writer, module.Metadata.ImageCor20Header.ExportAddressTableJumps);
-			WriteDataDirectory(writer, module.Metadata.ImageCor20Header.ManagedNativeHeader);
+			WriteDataDirectory(writer, ModuleDefMD.Metadata.ImageCor20Header.VTableFixups);
+			WriteDataDirectory(writer, ModuleDefMD.Metadata.ImageCor20Header.ExportAddressTableJumps);
+			WriteDataDirectory(writer, ModuleDefMD.Metadata.ImageCor20Header.ManagedNativeHeader);
 
 			UpdateVTableFixups(writer, vtableFixupsDirOffset);
 		}
@@ -926,7 +918,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		ComImageFlags GetComImageFlags(bool isManagedEntryPoint) {
-			var flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? module.Cor20HeaderFlags);
+			var flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? ModuleDefMD.Cor20HeaderFlags);
 			if (Options.Cor20HeaderOptions.EntryPoint is not null)
 				return flags;
 			if (isManagedEntryPoint)
@@ -1061,7 +1053,7 @@ namespace dnlib.DotNet.Writer {
 		RvaRanges? inPlaceUpdatedRanges;
 
 		RvaRanges GetInPlaceUpdatedRanges() {
-			var origDir = module.Metadata.ImageCor20Header.VTableFixups;
+			var origDir = ModuleDefMD.Metadata.ImageCor20Header.VTableFixups;
 			var list = ReadOriginalVTables(origDir);
 			if (origDir.VirtualAddress != 0 && origDir.Size != 0)
 				list.Add(new OrigVTableInfo(origDir.VirtualAddress, origDir.Size));
@@ -1103,8 +1095,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void UpdateVTableFixups(DataWriter writer, long vtableFixupsDirOffset) {
-			var vtableFixups = module.VTableFixups;
-			var origDir = module.Metadata.ImageCor20Header.VTableFixups;
+			var vtableFixups = ModuleDefMD.VTableFixups;
+			var origDir = ModuleDefMD.Metadata.ImageCor20Header.VTableFixups;
 			if (vtableFixups is null || vtableFixups.VTables.Count == 0) {
 				// All vtables were removed. Clear the data directory so the loader doesn't use the old vtable fixups.
 				if (origDir.VirtualAddress != 0 || origDir.Size != 0) {
@@ -1179,15 +1171,15 @@ namespace dnlib.DotNet.Writer {
 				return ep == 0 || ((Options.Cor20HeaderOptions.Flags ?? 0) & ComImageFlags.NativeEntryPoint) == 0;
 			}
 
-			if (module.ManagedEntryPoint is MethodDef epMethod) {
+			if (ModuleDefMD.ManagedEntryPoint is MethodDef epMethod) {
 				ep = new MDToken(Table.Method, metadata.GetRid(epMethod)).Raw;
 				return true;
 			}
-			if (module.ManagedEntryPoint is FileDef file) {
+			if (ModuleDefMD.ManagedEntryPoint is FileDef file) {
 				ep = new MDToken(Table.File, metadata.GetRid(file)).Raw;
 				return true;
 			}
-			ep = (uint)module.NativeEntryPoint;
+			ep = (uint)ModuleDefMD.NativeEntryPoint;
 			return ep == 0;
 		}
 	}

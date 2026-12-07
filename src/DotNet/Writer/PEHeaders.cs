@@ -172,18 +172,10 @@ namespace dnlib.DotNet.Writer {
 	/// DOS and PE headers
 	/// </summary>
 	public sealed class PEHeaders : IChunk {
-		IList<PESection> sections = null!;
 		readonly PEHeadersOptions options;
-		FileOffset offset;
-		RVA rva;
 		uint length;
-		readonly uint sectionAlignment;
-		readonly uint fileAlignment;
-		ulong imageBase;
 		long startOffset;
 		long checkSumOffset;
-		long timeDateStampOffset;
-		bool isExeFile;
 
 		// Copied from Partition II.25.2.1
 		static readonly byte[] dosHeader = new byte[0x80] {
@@ -245,39 +237,33 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the image base
 		/// </summary>
-		public ulong ImageBase => imageBase;
+		public ulong ImageBase { get; private set; }
 
 		/// <summary>
 		/// Gets/sets a value indicating whether this is a EXE or a DLL file
 		/// </summary>
-		public bool IsExeFile {
-			get => isExeFile;
-			set => isExeFile = value;
-		}
+		public bool IsExeFile { get; set; }
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the section alignment
 		/// </summary>
-		public uint SectionAlignment => sectionAlignment;
+		public uint SectionAlignment { get; }
 
 		/// <summary>
 		/// Gets the file alignment
 		/// </summary>
-		public uint FileAlignment => fileAlignment;
+		public uint FileAlignment { get; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="PESection"/>s
 		/// </summary>
-		public IList<PESection> PESections {
-			get => sections;
-			set => sections = value;
-		}
+		public IList<PESection> PESections { get; set; } = null!;
 
 		/// <summary>
 		/// Default constructor
@@ -296,15 +282,15 @@ namespace dnlib.DotNet.Writer {
 
 		internal PEHeaders(PEHeadersOptions? options, Action<string, object[]>? logError) {
 			this.options = options ?? new PEHeadersOptions();
-			sectionAlignment = this.options.SectionAlignment ?? DEFAULT_SECTION_ALIGNMENT;
-			fileAlignment = this.options.FileAlignment ?? DEFAULT_FILE_ALIGNMENT;
+			SectionAlignment = this.options.SectionAlignment ?? DEFAULT_SECTION_ALIGNMENT;
+			FileAlignment = this.options.FileAlignment ?? DEFAULT_FILE_ALIGNMENT;
 			logError ??= (format, args) => throw new ModuleWriterException(string.Format(format, args));
-			if (!IsPowerOfTwo(sectionAlignment) || !IsPowerOfTwo(fileAlignment) || fileAlignment > sectionAlignment) {
+			if (!IsPowerOfTwo(SectionAlignment) || !IsPowerOfTwo(FileAlignment) || FileAlignment > SectionAlignment) {
 				logError("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two and FileAlignment <= SectionAlignment.",
-					[sectionAlignment, fileAlignment]);
+					[SectionAlignment, FileAlignment]);
 				// The logger didn't throw, use the defaults
-				sectionAlignment = DEFAULT_SECTION_ALIGNMENT;
-				fileAlignment = DEFAULT_FILE_ALIGNMENT;
+				SectionAlignment = DEFAULT_SECTION_ALIGNMENT;
+				FileAlignment = DEFAULT_FILE_ALIGNMENT;
 			}
 		}
 		const uint DEFAULT_SECTION_ALIGNMENT = 0x2000;
@@ -314,24 +300,24 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			length = (uint)dosHeader.Length;
 			length += 4 + 0x14;
 			length += Use32BitOptionalHeader() ? 0xE0U : 0xF0;
-			length += (uint)sections.Count * 0x28;
+			length += (uint)PESections.Count * 0x28;
 
 			if (Use32BitOptionalHeader())
-				imageBase = options.ImageBase ?? (IsExeFile ? 0x00400000UL : 0x10000000);
+				ImageBase = options.ImageBase ?? (IsExeFile ? 0x00400000UL : 0x10000000);
 			else
-				imageBase = options.ImageBase ?? (IsExeFile ? 0x0000000140000000UL : 0x0000000180000000);
+				ImageBase = options.ImageBase ?? (IsExeFile ? 0x0000000140000000UL : 0x0000000180000000);
 		}
 
 		int SectionsCount {
 			get {
 				int count = 0;
-				foreach (var section in sections) {
+				foreach (var section in PESections) {
 					if (section.GetVirtualSize() != 0)
 						count++;
 				}
@@ -349,7 +335,7 @@ namespace dnlib.DotNet.Writer {
 		public uint CalculateAlignment() => 0;
 
 		IEnumerable<SectionSizeInfo> GetSectionSizeInfos() {
-			foreach (var section in sections) {
+			foreach (var section in PESections) {
 				uint virtSize = section.GetVirtualSize();
 				if (virtSize != 0)
 					yield return new SectionSizeInfo(virtSize, section.Characteristics);
@@ -369,15 +355,15 @@ namespace dnlib.DotNet.Writer {
 			// Image file header
 			writer.WriteUInt16((ushort)GetMachine());
 			writer.WriteUInt16((ushort)SectionsCount);
-			Debug2.Assert(SectionsCount == sections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
-			timeDateStampOffset = writer.Position;
+			Debug2.Assert(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
+			TimeDateStampOffset = writer.Position;
 			writer.WriteUInt32(options.TimeDateStamp ?? PEHeadersOptions.CreateNewTimeDateStamp());
 			writer.WriteUInt32(options.PointerToSymbolTable ?? 0);
 			writer.WriteUInt32(options.NumberOfSymbols ?? 0);
 			writer.WriteUInt16((ushort)(Use32BitOptionalHeader() ? 0xE0U : 0xF0));
 			writer.WriteUInt16((ushort)GetCharacteristics());
 
-			var sectionSizes = new SectionSizes(fileAlignment, sectionAlignment, length, () => GetSectionSizeInfos());
+			var sectionSizes = new SectionSizes(FileAlignment, SectionAlignment, length, () => GetSectionSizeInfos());
 
 			// Image optional header
 			uint ep = StartupStub is null || !StartupStub.Enable ? 0 : (uint)StartupStub.EntryPointRVA;
@@ -391,9 +377,9 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(ep);
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
 				writer.WriteUInt32(sectionSizes.BaseOfData);
-				writer.WriteUInt32((uint)imageBase);
-				writer.WriteUInt32(sectionAlignment);
-				writer.WriteUInt32(fileAlignment);
+				writer.WriteUInt32((uint)ImageBase);
+				writer.WriteUInt32(SectionAlignment);
+				writer.WriteUInt32(FileAlignment);
 				writer.WriteUInt16(options.MajorOperatingSystemVersion ?? 4);
 				writer.WriteUInt16(options.MinorOperatingSystemVersion ?? 0);
 				writer.WriteUInt16(options.MajorImageVersion ?? 0);
@@ -423,9 +409,9 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(sectionSizes.SizeOfUninitdData);
 				writer.WriteUInt32(ep);
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
-				writer.WriteUInt64(imageBase);
-				writer.WriteUInt32(sectionAlignment);
-				writer.WriteUInt32(fileAlignment);
+				writer.WriteUInt64(ImageBase);
+				writer.WriteUInt32(SectionAlignment);
+				writer.WriteUInt32(FileAlignment);
 				writer.WriteUInt16(options.MajorOperatingSystemVersion ?? 4);
 				writer.WriteUInt16(options.MinorOperatingSystemVersion ?? 0);
 				writer.WriteUInt16(options.MajorImageVersion ?? 0);
@@ -465,11 +451,11 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteDataDirectory(null);    // Reserved
 
 			// Sections
-			uint rva = Utils.AlignUp(sectionSizes.SizeOfHeaders, sectionAlignment);
+			uint rva = Utils.AlignUp(sectionSizes.SizeOfHeaders, SectionAlignment);
 			int emptySections = 0;
-			foreach (var section in sections) {
+			foreach (var section in PESections) {
 				if (section.GetVirtualSize() != 0)
-					rva += section.WriteHeaderTo(writer, fileAlignment, sectionAlignment, rva);
+					rva += section.WriteHeaderTo(writer, FileAlignment, SectionAlignment, rva);
 				else
 					emptySections++;
 			}
@@ -481,7 +467,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Stream offset of IMAGE_FILE_HEADER.TimeDateStamp. It's valid after the headers have been written.
 		/// </summary>
-		internal long TimeDateStampOffset => timeDateStampOffset;
+		internal long TimeDateStampOffset { get; private set; }
 
 		/// <summary>
 		/// Calculates the PE checksum and writes it to the checksum field

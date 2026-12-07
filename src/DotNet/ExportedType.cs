@@ -673,23 +673,21 @@ namespace dnlib.DotNet {
 	sealed class ExportedTypeMD : ExportedType, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly uint implementationRid;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.ExportedType, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.ExportedType, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -711,11 +709,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ExportedTypeTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"ExportedType rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadExportedTypeRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadExportedTypeRow(OrigRid, out var row);
 			implementationRid = row.Implementation;
 			attributes = (int)row.Flags;
 			typeDefId = row.TypeDefId;

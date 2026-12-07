@@ -14,8 +14,6 @@ namespace dnlib.DotNet.Writer {
 		readonly List<RelocInfo> allRelocRvas = [];
 		readonly List<List<uint>> relocSections = [];
 		bool isReadOnly;
-		FileOffset offset;
-		RVA rva;
 		uint totalSize;
 
 		readonly struct RelocInfo {
@@ -28,10 +26,10 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		internal bool NeedsRelocSection => allRelocRvas.Count != 0;
 
@@ -44,8 +42,8 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			isReadOnly = true;
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			var allRvas = new List<uint>(allRelocRvas.Count);
 			foreach (var info in allRelocRvas) {

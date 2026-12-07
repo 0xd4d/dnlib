@@ -12,7 +12,6 @@ namespace dnlib.DotNet.Resources {
 	/// Creates resource data
 	/// </summary>
 	public class ResourceDataFactory {
-		readonly ModuleDef module;
 		readonly ModuleDefMD? moduleMD;
 		// Each type is added with its original name and its real name (see GetRealTypeFullName())
 		readonly Dictionary<string, UserResourceType> dict = new(StringComparer.Ordinal);
@@ -22,14 +21,14 @@ namespace dnlib.DotNet.Resources {
 		/// <summary>
 		/// Gets the owner module
 		/// </summary>
-		protected ModuleDef Module => module;
+		protected ModuleDef Module { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="module">Owner module</param>
 		public ResourceDataFactory(ModuleDef module) {
-			this.module = module;
+			Module = module;
 			moduleMD = module as ModuleDefMD;
 		}
 
@@ -487,7 +486,7 @@ namespace dnlib.DotNet.Resources {
 			if (typeName is null)
 				return null;
 
-			return CreateUserResourceType($"{typeName}, {module.CorLibTypes.AssemblyRef.FullName}", true);
+			return CreateUserResourceType($"{typeName}, {Module.CorLibTypes.AssemblyRef.FullName}", true);
 		}
 
 		/// <summary>
@@ -520,7 +519,7 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		string GetRealTypeFullName(string fullName) {
-			var tr = TypeNameParser.ParseReflection(module, fullName, null);
+			var tr = TypeNameParser.ParseReflection(Module, fullName, null);
 			if (tr is null)
 				return fullName;
 			var asmRef = tr.DefinitionAssembly;
@@ -545,8 +544,8 @@ namespace dnlib.DotNet.Resources {
 
 		string? TryGetRealAssemblyName(IAssembly asm) {
 			var simpleName = asm.Name;
-			if (simpleName == module.CorLibTypes.AssemblyRef.Name)
-				return module.CorLibTypes.AssemblyRef.FullName;
+			if (simpleName == Module.CorLibTypes.AssemblyRef.Name)
+				return Module.CorLibTypes.AssemblyRef.FullName;
 
 			if (moduleMD is not null) {
 				var asmRef = moduleMD.GetAssemblyRef(simpleName);

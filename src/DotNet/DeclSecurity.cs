@@ -196,12 +196,10 @@ namespace dnlib.DotNet {
 	sealed class DeclSecurityMD : DeclSecurity, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly uint permissionSet;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeSecurityAttributes() {
@@ -217,7 +215,7 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.DeclSecurity, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.DeclSecurity, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
@@ -225,7 +223,7 @@ namespace dnlib.DotNet {
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
 			var gpContext = new GenericParamContext();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), gpContext, list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), gpContext, list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -243,10 +241,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.DeclSecurityTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"DeclSecurity rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadDeclSecurityRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadDeclSecurityRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			permissionSet = row.PermissionSet;
 			action = (SecurityAction)row.Action;

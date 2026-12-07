@@ -9,8 +9,6 @@ namespace dnlib.DotNet.Pdb {
 	/// </summary>
 	public sealed class PdbConstant : IHasCustomDebugInformation {
 		string name = string.Empty;
-		TypeSig? type;
-		object? value;
 
 		/// <summary>
 		/// Gets/sets the name
@@ -24,18 +22,12 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the type of the constant
 		/// </summary>
-		public TypeSig? Type {
-			get => type;
-			set => type = value;
-		}
+		public TypeSig? Type { get; set; }
 
 		/// <summary>
 		/// Gets/sets the value of the constant
 		/// </summary>
-		public object? Value {
-			get => value;
-			set => this.value = value;
-		}
+		public object? Value { get; set; }
 
 		/// <summary>
 		/// Constructor
@@ -51,8 +43,8 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="value">Constant value</param>
 		public PdbConstant(string? name, TypeSig? type, object? value) {
 			this.name = name ?? string.Empty;
-			this.type = type;
-			this.value = value;
+			Type = type;
+			Value = value;
 		}
 
 		/// <inheritdoc/>
@@ -64,8 +56,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; } = [];
 
 		/// <summary>
 		/// ToString()

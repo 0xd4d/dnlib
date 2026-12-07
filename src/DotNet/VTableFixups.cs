@@ -13,16 +13,12 @@ namespace dnlib.DotNet {
 	/// </summary>
 	[DebuggerDisplay("RVA = {RVA}, Count = {VTables.Count}")]
 	public sealed class VTableFixups : IEnumerable<VTable> {
-		RVA rva;
 		IList<VTable> vtables;
 
 		/// <summary>
 		/// Gets/sets the RVA of the vtable fixups
 		/// </summary>
-		public RVA RVA {
-			get => rva;
-			set => rva = value;
-		}
+		public RVA RVA { get; set; }
 
 		/// <summary>
 		/// Gets all <see cref="VTable"/>s
@@ -47,7 +43,7 @@ namespace dnlib.DotNet {
 				vtables = [];
 				return;
 			}
-			rva = info.VirtualAddress;
+			RVA = info.VirtualAddress;
 
 			var peImage = module.Metadata.PEImage;
 			var reader = peImage.CreateReader();
@@ -144,53 +140,44 @@ namespace dnlib.DotNet {
 	/// One VTable accessed by native code
 	/// </summary>
 	public sealed class VTable : IEnumerable<IMethod?> {
-		RVA rva;
-		VTableFlags flags;
-		readonly IList<IMethod?> methods;
 
 		/// <summary>
 		/// Gets/sets the <see cref="RVA"/> of this vtable
 		/// </summary>
-		public RVA RVA {
-			get => rva;
-			set => rva = value;
-		}
+		public RVA RVA { get; set; }
 
 		/// <summary>
 		/// Gets/sets the flags
 		/// </summary>
-		public VTableFlags Flags {
-			get => flags;
-			set => flags = value;
-		}
+		public VTableFlags Flags { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if each vtable slot is 32 bits in size
 		/// </summary>
-		public bool Is32Bit => (flags & VTableFlags.Bit32) != 0;
+		public bool Is32Bit => (Flags & VTableFlags.Bit32) != 0;
 
 		/// <summary>
 		/// <c>true</c> if each vtable slot is 64 bits in size
 		/// </summary>
-		public bool Is64Bit => (flags & VTableFlags.Bit64) != 0;
+		public bool Is64Bit => (Flags & VTableFlags.Bit64) != 0;
 
 		/// <summary>
 		/// Gets the vtable methods. A slot is <c>null</c> if it has no method (invalid token or the slot couldn't be read)
 		/// </summary>
-		public IList<IMethod?> Methods => methods;
+		public IList<IMethod?> Methods { get; }
 
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public VTable() => methods = [];
+		public VTable() => Methods = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="flags">Flags</param>
 		public VTable(VTableFlags flags) {
-			this.flags = flags;
-			methods = [];
+			Flags = flags;
+			Methods = [];
 		}
 
 		/// <summary>
@@ -200,9 +187,9 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flgas</param>
 		/// <param name="numSlots">Number of methods in vtable</param>
 		public VTable(RVA rva, VTableFlags flags, int numSlots) {
-			this.rva = rva;
-			this.flags = flags;
-			methods = new List<IMethod?>(numSlots);
+			RVA = rva;
+			Flags = flags;
+			Methods = new List<IMethod?>(numSlots);
 		}
 
 		/// <summary>
@@ -212,22 +199,22 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flgas</param>
 		/// <param name="methods">Vtable methods</param>
 		public VTable(RVA rva, VTableFlags flags, IEnumerable<IMethod?> methods) {
-			this.rva = rva;
-			this.flags = flags;
-			this.methods = new List<IMethod?>(methods);
+			RVA = rva;
+			Flags = flags;
+			Methods = new List<IMethod?>(methods);
 		}
 
 		/// <inheritdoc/>
-		public IEnumerator<IMethod?> GetEnumerator() => methods.GetEnumerator();
+		public IEnumerator<IMethod?> GetEnumerator() => Methods.GetEnumerator();
 
 		/// <inheritdoc/>
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
 		/// <inheritdoc/>
 		public override string ToString() {
-			if (methods.Count == 0)
-				return $"{methods.Count} {(uint)rva:X8}";
-			return $"{methods.Count} {(uint)rva:X8} {methods[0]}";
+			if (Methods.Count == 0)
+				return $"{Methods.Count} {(uint)RVA:X8}";
+			return $"{Methods.Count} {(uint)RVA:X8} {Methods[0]}";
 		}
 	}
 }

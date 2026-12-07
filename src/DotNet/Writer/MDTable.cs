@@ -49,15 +49,11 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	/// <typeparam name="TRow">The raw row type</typeparam>
 	public sealed class MDTable<TRow> : IMDTable where TRow : struct {
-		readonly Table table;
 		readonly Dictionary<TRow, uint> cachedDict;
 		readonly List<TRow> cached;
-		TableInfo tableInfo = null!;
-		bool isSorted;
-		bool isReadOnly;
 
 		/// <inheritdoc/>
-		public Table Table => table;
+		public Table Table { get; }
 
 		/// <inheritdoc/>
 		public bool IsEmpty => cached.Count == 0;
@@ -66,19 +62,13 @@ namespace dnlib.DotNet.Writer {
 		public int Rows => cached.Count;
 
 		/// <inheritdoc/>
-		public bool IsSorted {
-			get => isSorted;
-			set => isSorted = value;
-		}
+		public bool IsSorted { get; set; }
 
 		/// <inheritdoc/>
-		public bool IsReadOnly => isReadOnly;
+		public bool IsReadOnly { get; private set; }
 
 		/// <inheritdoc/>
-		public TableInfo TableInfo {
-			get => tableInfo;
-			set => tableInfo = value;
-		}
+		public TableInfo TableInfo { get; set; } = null!;
 
 		/// <summary>
 		/// Gets the value with rid <paramref name="rid"/>
@@ -95,13 +85,13 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="table">The table type</param>
 		/// <param name="equalityComparer">Equality comparer</param>
 		public MDTable(Table table, IEqualityComparer<TRow> equalityComparer) {
-			this.table = table;
+			Table = table;
 			cachedDict = new Dictionary<TRow, uint>(equalityComparer);
 			cached = [];
 		}
 
 		/// <inheritdoc/>
-		public void SetReadOnly() => isReadOnly = true;
+		public void SetReadOnly() => IsReadOnly = true;
 
 		/// <summary>
 		/// Adds a row. If the row already exists, returns a rid to the existing one, else
@@ -110,8 +100,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="row">The row. It's now owned by us and must NOT be modified by the caller.</param>
 		/// <returns>The RID (row ID) of the row</returns>
 		public uint Add(TRow row) {
-			if (isReadOnly)
-				throw new ModuleWriterException($"Trying to modify table {table} after it's been set to read-only");
+			if (IsReadOnly)
+				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
 			if (cachedDict.TryGetValue(row, out uint rid))
 				return rid;
 			return Create(row);
@@ -123,8 +113,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="row">The row. It's now owned by us and must NOT be modified by the caller.</param>
 		/// <returns>The RID (row ID) of the row</returns>
 		public uint Create(TRow row) {
-			if (isReadOnly)
-				throw new ModuleWriterException($"Trying to modify table {table} after it's been set to read-only");
+			if (IsReadOnly)
+				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
 			uint rid = (uint)cached.Count + 1;
 			if (!cachedDict.ContainsKey(row))
 				cachedDict[row] = rid;
@@ -137,8 +127,8 @@ namespace dnlib.DotNet.Writer {
 		/// inserted.
 		/// </summary>
 		public void ReAddRows() {
-			if (isReadOnly)
-				throw new ModuleWriterException($"Trying to modify table {table} after it's been set to read-only");
+			if (IsReadOnly)
+				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
 			cachedDict.Clear();
 			for (int i = 0; i < cached.Count; i++) {
 				uint rid = (uint)i + 1;
@@ -152,8 +142,8 @@ namespace dnlib.DotNet.Writer {
 		/// Reset the table.
 		/// </summary>
 		public void Reset() {
-			if (isReadOnly)
-				throw new ModuleWriterException($"Trying to modify table {table} after it's been set to read-only");
+			if (IsReadOnly)
+				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
 			cachedDict.Clear();
 			cached.Clear();
 		}

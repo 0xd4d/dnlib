@@ -10,10 +10,6 @@ namespace dnlib.DotNet.Pdb {
 	/// </summary>
 	[DebuggerDisplay("{Start} - {End}")]
 	public sealed class PdbScope : IHasCustomDebugInformation {
-		readonly IList<PdbScope> scopes = [];
-		readonly IList<PdbLocal> locals = [];
-		readonly IList<string> namespaces = [];
-		readonly IList<PdbConstant> constants = [];
 
 		/// <summary>
 		/// Constructor
@@ -39,32 +35,32 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all child scopes
 		/// </summary>
-		public IList<PdbScope> Scopes => scopes;
+		public IList<PdbScope> Scopes { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Scopes"/> is not empty
 		/// </summary>
-		public bool HasScopes => scopes.Count > 0;
+		public bool HasScopes => Scopes.Count > 0;
 
 		/// <summary>
 		/// Gets all locals in this scope
 		/// </summary>
-		public IList<PdbLocal> Variables => locals;
+		public IList<PdbLocal> Variables { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Variables"/> is not empty
 		/// </summary>
-		public bool HasVariables => locals.Count > 0;
+		public bool HasVariables => Variables.Count > 0;
 
 		/// <summary>
 		/// Gets all namespaces (Windows PDBs). Portable PDBs use <see cref="ImportScope"/>
 		/// </summary>
-		public IList<string> Namespaces => namespaces;
+		public IList<string> Namespaces { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Namespaces"/> is not empty
 		/// </summary>
-		public bool HasNamespaces => namespaces.Count > 0;
+		public bool HasNamespaces => Namespaces.Count > 0;
 
 		/// <summary>
 		/// Gets/sets the import scope (Portable PDBs). Windows PDBs use <see cref="Namespaces"/>
@@ -74,12 +70,12 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all constants
 		/// </summary>
-		public IList<PdbConstant> Constants => constants;
+		public IList<PdbConstant> Constants { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Constants"/> is not empty
 		/// </summary>
-		public bool HasConstants => constants.Count > 0;
+		public bool HasConstants => Constants.Count > 0;
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 23;
@@ -90,7 +86,6 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = [];
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; } = [];
 	}
 }

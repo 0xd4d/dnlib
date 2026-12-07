@@ -11,7 +11,6 @@ namespace dnlib.DotNet {
 	/// </summary>
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
 		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.TypeRefCanReferenceGlobalType;
-		bool isCacheEnabled;
 		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new(new TypeEqualityComparer(TypeComparerOptions));
 		Dictionary<string, TypeDef> normalNameCache = new(StringComparer.Ordinal);
 		Dictionary<string, TypeDef> reflectionNameCache = new(StringComparer.Ordinal);
@@ -46,9 +45,9 @@ namespace dnlib.DotNet {
 		}
 
 		bool IsCacheEnabled_NoLock {
-			get => isCacheEnabled;
+			get;
 			set {
-				if (isCacheEnabled == value)
+				if (field == value)
 					return;
 				typeEnumerator?.Dispose();
 				typeEnumerator = null;
@@ -60,7 +59,7 @@ namespace dnlib.DotNet {
 				if (value)
 					InitializeTypeEnumerator();
 
-				isCacheEnabled = value;
+				field = value;
 			}
 		}
 
@@ -100,7 +99,7 @@ namespace dnlib.DotNet {
 				return null;
 			theLock.EnterWriteLock();
 			try {
-				if (isCacheEnabled)
+				if (IsCacheEnabled_NoLock)
 					return isReflectionName ? FindCacheReflection(fullName) : FindCacheNormal(fullName);
 				return isReflectionName ? FindSlowReflection(fullName) : FindSlowNormal(fullName);
 			}
@@ -115,7 +114,7 @@ namespace dnlib.DotNet {
 				return null;
 			theLock.EnterWriteLock();
 			try {
-				return isCacheEnabled ? FindCache(typeRef) : FindSlow(typeRef);
+				return IsCacheEnabled_NoLock ? FindCache(typeRef) : FindSlow(typeRef);
 			}
 			finally {
 				theLock.ExitWriteLock();

@@ -14,16 +14,14 @@ namespace dnlib.DotNet.Writer {
 		readonly uint alignment;
 		uint length;
 		bool setOffsetCalled;
-		FileOffset offset;
-		RVA rva;
 
 		internal bool IsEmpty => resources.Count == 0;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets offset of next resource. This offset is relative to the start of
@@ -56,8 +54,8 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			setOffsetCalled = true;
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 			foreach (var resource in resources) {
 				offset = OffsetUtils.AlignUp(offset, alignment);
 				rva = OffsetUtils.AlignUp(rva, alignment);
@@ -79,7 +77,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var rva2 = rva;
+			var rva2 = RVA;
 			foreach (var resourceData in resources) {
 				int padding = (int)rva2.AlignUp(alignment) - (int)rva2;
 				writer.WriteZeros(padding);

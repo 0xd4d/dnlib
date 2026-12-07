@@ -1114,48 +1114,44 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Method table
 	/// </summary>
 	sealed class MethodDefMD : MethodDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
 		readonly RVA origRva;
 		readonly MethodImplAttributes origImplAttributes;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeParamDefs() {
-			var list = readerModule.Metadata.GetParamRidList(origRid);
-			var tmp = readerModule.CreateParamList(list, this);
+			var list = ReaderModule.Metadata.GetParamRidList(OrigRid);
+			var tmp = ReaderModule.CreateParamList(list, this);
 			Interlocked.CompareExchange(ref paramDefs, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeGenericParameters() {
-			var list = readerModule.Metadata.GetGenericParamRidList(Table.Method, origRid);
-			var tmp = readerModule.CreateGenericParamList(list, this);
+			var list = ReaderModule.Metadata.GetGenericParamRidList(Table.Method, OrigRid);
+			var tmp = ReaderModule.CreateGenericParamList(list, this);
 			Interlocked.CompareExchange(ref genericParameters, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeDeclSecurities() {
-			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.Method, origRid);
-			var tmp = readerModule.CreateDeclSecurityList(list, null);
+			var list = ReaderModule.Metadata.GetDeclSecurityRidList(Table.Method, OrigRid);
+			var tmp = ReaderModule.CreateDeclSecurityList(list, null);
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
 
 		/// <inheritdoc/>
-		protected override ImplMap? GetImplMap_NoLock() => readerModule.ResolveImplMap(readerModule.Metadata.GetImplMapRid(Table.Method, origRid));
+		protected override ImplMap? GetImplMap_NoLock() => ReaderModule.ResolveImplMap(ReaderModule.Metadata.GetImplMapRid(Table.Method, OrigRid));
 
 		/// <inheritdoc/>
-		protected override MethodBody? GetMethodBody_NoLock() => readerModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(declaringType2, this));
+		protected override MethodBody? GetMethodBody_NoLock() => ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(declaringType2, this));
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Method, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Method, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
@@ -1164,7 +1160,7 @@ namespace dnlib.DotNet {
 			// The list must be complete before other threads can see it
 			var list = new List<PdbCustomDebugInfo>();
 			var body = Body;
-			readerModule.InitializeCustomDebugInfos(this, body, list);
+			ReaderModule.InitializeCustomDebugInfos(this, body, list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -1196,10 +1192,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.MethodTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Method rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadMethodRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadMethodRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			rva = (RVA)row.RVA;
 			implAttributes = row.ImplFlags;
@@ -1247,7 +1243,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref GenericParam value) {
 			if (value.Owner != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadGenericParam(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadGenericParam(value.Rid).InitializeAll());
 				value.Owner = this;
 			}
 		}
@@ -1256,7 +1252,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref ParamDef value) {
 			if (value.DeclaringMethod != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadParam(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadParam(value.Rid).InitializeAll());
 				value.DeclaringMethod = this;
 			}
 		}

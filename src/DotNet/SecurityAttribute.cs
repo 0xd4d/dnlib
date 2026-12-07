@@ -9,7 +9,6 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class SecurityAttribute : ICustomAttribute {
 		ITypeDefOrRef attrType;
-		readonly IList<CANamedArgument> namedArguments;
 
 		/// <summary>
 		/// Gets/sets the attribute type. It's never <c>null</c>, it's the invalid type reference
@@ -36,19 +35,19 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets all named arguments (field and property values)
 		/// </summary>
-		public IList<CANamedArgument> NamedArguments => namedArguments;
+		public IList<CANamedArgument> NamedArguments { get; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="NamedArguments"/> is not empty
 		/// </summary>
-		public bool HasNamedArguments => namedArguments.Count > 0;
+		public bool HasNamedArguments => NamedArguments.Count > 0;
 
 		/// <summary>
 		/// Gets all <see cref="CANamedArgument"/>s that are field arguments
 		/// </summary>
 		public IEnumerable<CANamedArgument> Fields {
 			get {
-				var namedArguments = this.namedArguments;
+				var namedArguments = NamedArguments;
 				int count = namedArguments.Count;
 				for (int i = 0; i < count; i++) {
 					var namedArg = namedArguments[i];
@@ -63,7 +62,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IEnumerable<CANamedArgument> Properties {
 			get {
-				var namedArguments = this.namedArguments;
+				var namedArguments = NamedArguments;
 				int count = namedArguments.Count;
 				for (int i = 0; i < count; i++) {
 					var namedArg = namedArguments[i];
@@ -109,7 +108,7 @@ namespace dnlib.DotNet {
 		/// <param name="namedArguments">Named arguments that will be owned by this instance</param>
 		public SecurityAttribute(ITypeDefOrRef? attrType, IList<CANamedArgument>? namedArguments) {
 			this.attrType = InvalidTypeDefOrRef.IfNull(attrType);
-			this.namedArguments = namedArguments ?? [];
+			NamedArguments = namedArguments ?? [];
 		}
 
 		/// <inheritdoc/>

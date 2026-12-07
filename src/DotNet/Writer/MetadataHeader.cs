@@ -77,25 +77,19 @@ namespace dnlib.DotNet.Writer {
 	/// Meta data header. IMAGE_COR20_HEADER.Metadata points to this header.
 	/// </summary>
 	public sealed class MetadataHeader : IChunk {
-		IList<IHeap> heaps = null!;
 		readonly MetadataHeaderOptions options;
 		uint length;
-		FileOffset offset;
-		RVA rva;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets/sets the heaps
 		/// </summary>
-		public IList<IHeap> Heaps {
-			get => heaps;
-			set => heaps = value;
-		}
+		public IList<IHeap> Heaps { get; set; } = null!;
 
 		/// <summary>
 		/// Default constructor
@@ -112,14 +106,14 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			length = 16;
 			length += (uint)GetVersionString().Length;
 			length = Utils.AlignUp(length, 4);
 			length += 4;
-			var heaps = this.heaps;
+			var heaps = Heaps;
 			int count = heaps.Count;
 			for (int i = 0; i < count; i++) {
 				var heap = heaps[i];
@@ -150,12 +144,12 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteZeros(Utils.AlignUp(s.Length, 4) - s.Length);
 			writer.WriteByte((byte)(options.StorageFlags ?? 0));
 			writer.WriteByte(options.Reserved2 ?? 0);
-			var heaps = this.heaps;
+			var heaps = Heaps;
 			writer.WriteUInt16((ushort)heaps.Count);
 			int count = heaps.Count;
 			for (int i = 0; i < count; i++) {
 				var heap = heaps[i];
-				writer.WriteUInt32((uint)(heap.FileOffset - offset));
+				writer.WriteUInt32((uint)(heap.FileOffset - FileOffset));
 				writer.WriteUInt32(heap.GetFileLength());
 				writer.WriteBytes(s = GetAsciizName(heap.Name));
 				if (s.Length > 32)

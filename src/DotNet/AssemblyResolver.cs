@@ -29,21 +29,13 @@ namespace dnlib.DotNet {
 			"3.5", "3.5-api", "3.0", "3.0-api", "2.0", "2.0-api",
 			"1.1", "1.0",
 		];
-
-		ModuleContext? defaultModuleContext;
 		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = [];
 		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
 		readonly List<string> preSearchPaths = [];
 		readonly List<string> postSearchPaths = [];
-		bool findExactMatch;
-		bool enableFrameworkRedirect;
-		FrameworkRedirectVersion? frameworkRedirectVersion;
-		bool useTargetFrameworkForFrameworkRedirect;
-		bool enableTypeDefCache = true;
-		bool useGac = true;
+
 		// Replaced (never changed) when the application is changed: it's read without the lock
 		volatile Application? application;
-		bool? is64BitProcess;
 		readonly Lock theLock = Lock.Create();
 
 		sealed class GacInfo {
@@ -262,10 +254,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the default <see cref="ModuleContext"/>
 		/// </summary>
-		public ModuleContext? DefaultModuleContext {
-			get => defaultModuleContext;
-			set => defaultModuleContext = value;
-		}
+		public ModuleContext? DefaultModuleContext { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Resolve"/> should find an assembly that matches exactly.
@@ -281,10 +270,7 @@ namespace dnlib.DotNet {
 		/// A reference without a public key (token) is a reference to an assembly without a strong name. Like in the
 		/// CLR, its version isn't checked: every version of that assembly matches exactly, and the first one that's
 		/// found is used.</remarks>
-		public bool FindExactMatch {
-			get => findExactMatch;
-			set => findExactMatch = value;
-		}
+		public bool FindExactMatch { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if resolved .NET framework assemblies can be redirected to the source
@@ -293,10 +279,7 @@ namespace dnlib.DotNet {
 		/// ignored if <see cref="FindExactMatch"/> is <c>true</c>. An assembly reference in a .NET (Core) module
 		/// (see <see cref="TargetRuntimeDetector"/>) is never redirected, .NET has no framework redirects.
 		/// </summary>
-		public bool EnableFrameworkRedirect {
-			get => enableFrameworkRedirect;
-			set => enableFrameworkRedirect = value;
-		}
+		public bool EnableFrameworkRedirect { get; set; }
 
 		/// <summary>
 		/// The .NET Framework version whose assembly versions are used when an assembly reference in a CLR 4.0
@@ -306,10 +289,7 @@ namespace dnlib.DotNet {
 		/// <see cref="UseTargetFrameworkForFrameworkRedirect"/> is <c>true</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
 		/// </summary>
-		public FrameworkRedirectVersion? FrameworkRedirectVersion {
-			get => frameworkRedirectVersion;
-			set => frameworkRedirectVersion = value;
-		}
+		public FrameworkRedirectVersion? FrameworkRedirectVersion { get; set; }
 
 		/// <summary>
 		/// <c>true</c> to use the .NET Framework version in the source module's
@@ -318,28 +298,19 @@ namespace dnlib.DotNet {
 		/// It's ignored if <see cref="FrameworkRedirectVersion"/> isn't <c>null</c>. Default value is <c>false</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
 		/// </summary>
-		public bool UseTargetFrameworkForFrameworkRedirect {
-			get => useTargetFrameworkForFrameworkRedirect;
-			set => useTargetFrameworkForFrameworkRedirect = value;
-		}
+		public bool UseTargetFrameworkForFrameworkRedirect { get; set; }
 
 		/// <summary>
 		/// If <c>true</c>, all modules in newly resolved assemblies will have their
 		/// <see cref="ModuleDef.EnableTypeDefFindCache"/> property set to <c>true</c>. This is
 		/// enabled by default since these modules shouldn't be modified by the user.
 		/// </summary>
-		public bool EnableTypeDefCache {
-			get => enableTypeDefCache;
-			set => enableTypeDefCache = value;
-		}
+		public bool EnableTypeDefCache { get; set; } = true;
 
 		/// <summary>
 		/// true to search the Global Assembly Cache. Default value is true.
 		/// </summary>
-		public bool UseGAC {
-			get => useGac;
-			set => useGac = value;
-		}
+		public bool UseGAC { get; set; } = true;
 
 		/// <summary>
 		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's
@@ -419,10 +390,7 @@ namespace dnlib.DotNet {
 		/// It also decides which <c>&lt;dependentAssembly&gt;</c> elements of <see cref="ConfigurationFile"/> with a
 		/// <c>processorArchitecture</c> (<c>amd64</c> or <c>x86</c>) are used.
 		/// </summary>
-		public bool? Is64BitProcess {
-			get => is64BitProcess;
-			set => is64BitProcess = value;
-		}
+		public bool? Is64BitProcess { get; set; }
 
 		/// <summary>
 		/// Gets paths searched before trying the standard locations
@@ -446,8 +414,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="defaultModuleContext">Module context for all resolved assemblies</param>
 		public AssemblyResolver(ModuleContext? defaultModuleContext) {
-			this.defaultModuleContext = defaultModuleContext;
-			enableFrameworkRedirect = true;
+			DefaultModuleContext = defaultModuleContext;
+			EnableFrameworkRedirect = true;
 		}
 
 		/// <summary>
@@ -502,7 +470,7 @@ namespace dnlib.DotNet {
 				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 				}
 			}
-			is64BitProcess = is64Bit;
+			Is64BitProcess = is64Bit;
 		}
 
 		// A relative path is relative to the current directory now, not when the path is first used
@@ -534,13 +502,13 @@ namespace dnlib.DotNet {
 		// sourceModule isn't a .NET module (Resolve() checked it)
 		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef sourceModule) {
 			if (sourceModule.IsClr40) {
-				if (frameworkRedirectVersion is { } version) {
+				if (FrameworkRedirectVersion is { } version) {
 					if (version >= DotNet.FrameworkRedirectVersion.Net40) {
 						FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
 						return;
 					}
 				}
-				else if (useTargetFrameworkForFrameworkRedirect &&
+				else if (UseTargetFrameworkForFrameworkRedirect &&
 					FrameworkRedirect.TryGetFrameworkRedirectVersion(sourceModule, out version) &&
 					version >= DotNet.FrameworkRedirectVersion.Net40) {
 					FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
@@ -609,7 +577,7 @@ namespace dnlib.DotNet {
 
 				if (asm1 != resolvedAssembly && asm2 != resolvedAssembly) {
 					// This assembly was just resolved
-					if (enableTypeDefCache) {
+					if (EnableTypeDefCache) {
 						var modules = resolvedAssembly.Modules;
 						int count = modules.Count;
 						for (int i = 0; i < count; i++) {
@@ -761,7 +729,7 @@ namespace dnlib.DotNet {
 			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly))
 				return resolvedAssembly;
 
-			var moduleContext = defaultModuleContext;
+			var moduleContext = DefaultModuleContext;
 			if (moduleContext is null && sourceModule is not null)
 				moduleContext = sourceModule.Context;
 
@@ -787,7 +755,7 @@ namespace dnlib.DotNet {
 			if (resolvedAssembly is not null)
 				return resolvedAssembly;
 
-			if (!findExactMatch) {
+			if (!FindExactMatch) {
 				resolvedAssembly = FindClosestAssembly(assembly);
 				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PreFindAssemblies(assembly, sourceModule, false), moduleContext);
 				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, FindAssemblies(assembly, sourceModule, false), moduleContext);
@@ -1151,7 +1119,7 @@ namespace dnlib.DotNet {
 		// true if the references of the module are resolved for a 64-bit process (its GAC directories, and the
 		// <dependentAssembly> elements of its CPU)
 		bool IsGac64Bit(ModuleDef? sourceModule) {
-			if (is64BitProcess is bool is64Bit)
+			if (Is64BitProcess is bool is64Bit)
 				return is64Bit;
 			if (sourceModule is null)
 				return true;

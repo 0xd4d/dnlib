@@ -53,15 +53,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class VtableFixupsChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public VtableFixupsChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -71,15 +69,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class StubsChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public StubsChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -89,15 +85,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class SdataChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public SdataChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -247,10 +241,9 @@ namespace dnlib.DotNet.Writer {
 			readonly List<byte[]> names;
 			readonly List<uint> methodNameOffsets;
 			uint currentOffset;
-			int methodNamesCount;
 			bool methodNamesIsFrozen;
 
-			public readonly int MethodNamesCount => methodNamesCount;
+			public int MethodNamesCount { get; private set; }
 
 			readonly struct NameInfo {
 				public readonly uint Offset;
@@ -266,14 +259,14 @@ namespace dnlib.DotNet.Writer {
 				names = [];
 				methodNameOffsets = [];
 				currentOffset = 0;
-				methodNamesCount = 0;
+				MethodNamesCount = 0;
 				methodNamesIsFrozen = false;
 			}
 
 			public uint GetMethodNameOffset(string name, out byte[] bytes) {
 				if (methodNamesIsFrozen)
 					throw new InvalidOperationException();
-				methodNamesCount++;
+				MethodNamesCount++;
 				uint offset = GetOffset(name, out bytes);
 				methodNameOffsets.Add(offset);
 				return offset;

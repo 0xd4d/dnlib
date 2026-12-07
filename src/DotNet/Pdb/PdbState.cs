@@ -28,8 +28,6 @@ namespace dnlib.DotNet.Pdb {
 		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = [];
 		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
 		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
-		MethodDef? userEntryPoint;
-		readonly Compiler compiler;
 		readonly PdbFileKind originalPdbFileKind;
 		readonly object readerOriginOwner = new();
 
@@ -117,10 +115,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the user entry point method.
 		/// </summary>
-		public MethodDef? UserEntryPoint {
-			get => userEntryPoint;
-			set => userEntryPoint = value;
-		}
+		public MethodDef? UserEntryPoint { get; set; }
 
 		/// <summary>
 		/// Gets all PDB documents
@@ -161,7 +156,7 @@ namespace dnlib.DotNet.Pdb {
 		public PdbState(ModuleDef module, PdbFileKind pdbFileKind) {
 			if (module is null)
 				throw new ArgumentNullException(nameof(module));
-			compiler = Compiler.Other;
+			Compiler = Compiler.Other;
 			PdbFileKind = pdbFileKind;
 			originalPdbFileKind = pdbFileKind;
 		}
@@ -179,13 +174,13 @@ namespace dnlib.DotNet.Pdb {
 			PdbFileKind = reader.PdbFileKind;
 			originalPdbFileKind = reader.PdbFileKind;
 
-			userEntryPoint = module.ResolveToken(reader.UserEntryPoint) as MethodDef;
+			UserEntryPoint = module.ResolveToken(reader.UserEntryPoint) as MethodDef;
 
 			var documents = reader.Documents;
 			int count = documents.Count;
 			for (int i = 0; i < count; i++)
 				Add_NoLock(documents[i]);
-			compiler = CalculateCompiler(docs.Keys);
+			Compiler = CalculateCompiler(docs.Keys);
 		}
 
 		/// <summary>
@@ -407,7 +402,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// The compiler that created the PDB file that was read
 		/// </summary>
-		internal Compiler Compiler => compiler;
+		internal Compiler Compiler { get; }
 
 		/// <summary>
 		/// The compiler according to the documents that this instance has now. A PDB writer uses it: a reader of

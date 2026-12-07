@@ -9,8 +9,6 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public abstract class HeapBase : IHeap {
 		internal const uint ALIGNMENT = 4;
-		FileOffset offset;
-		RVA rva;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="SetReadOnly"/> has been called
@@ -18,10 +16,10 @@ namespace dnlib.DotNet.Writer {
 		protected bool isReadOnly;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <inheritdoc/>
 		public abstract string Name { get; }
@@ -39,8 +37,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public virtual void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
 		}
