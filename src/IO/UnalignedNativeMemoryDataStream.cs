@@ -15,7 +15,7 @@ namespace dnlib.IO {
 			var ps = data + offset;
 			var pd = (byte*)destination;
 			int count = length / 4;
-			length = length % 4;
+			length %= 4;
 			for (int i = 0; i < count; i++) {
 				//TODO: Align one of the pointers. destination is more likely to be aligned
 				*(uint*)pd = *(uint*)ps;

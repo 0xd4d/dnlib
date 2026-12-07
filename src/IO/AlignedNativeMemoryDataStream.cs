@@ -14,7 +14,7 @@ namespace dnlib.IO {
 			var ps = data + offset;
 			var pd = (byte*)destination;
 			int count = length / 4;
-			length = length % 4;
+			length %= 4;
 			for (int i = 0; i < count; i++) {
 				*pd = *ps;
 				pd++;
