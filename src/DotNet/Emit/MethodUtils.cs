@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 
 namespace dnlib.DotNet.Emit {
@@ -16,6 +17,8 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="parameters">All method parameters, including the hidden 'this' parameter
 		/// if it's an instance method. Use <see cref="MethodDef.Parameters"/>.</param>
 		/// <returns><paramref name="instructions"/></returns>
+		/// <exception cref="ArgumentException">If an instruction (eg. <c>Ldloc_2</c>) uses a local or a parameter
+		/// that doesn't exist. The instructions before it have been converted.</exception>
 		public static IList<Instruction> SimplifyMacros(this IList<Instruction> instructions, IList<Local> locals, IList<Parameter> parameters) {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
@@ -74,23 +77,23 @@ namespace dnlib.DotNet.Emit {
 					break;
 
 				case Code.Ldarg_0:
+					instr.Operand = ReadList(parameters, 0, instr);
 					instr.OpCode = OpCodes.Ldarg;
-					instr.Operand = ReadList(parameters, 0);
 					break;
 
 				case Code.Ldarg_1:
+					instr.Operand = ReadList(parameters, 1, instr);
 					instr.OpCode = OpCodes.Ldarg;
-					instr.Operand = ReadList(parameters, 1);
 					break;
 
 				case Code.Ldarg_2:
+					instr.Operand = ReadList(parameters, 2, instr);
 					instr.OpCode = OpCodes.Ldarg;
-					instr.Operand = ReadList(parameters, 2);
 					break;
 
 				case Code.Ldarg_3:
+					instr.Operand = ReadList(parameters, 3, instr);
 					instr.OpCode = OpCodes.Ldarg;
-					instr.Operand = ReadList(parameters, 3);
 					break;
 
 				case Code.Ldarg_S:
@@ -157,23 +160,23 @@ namespace dnlib.DotNet.Emit {
 					break;
 
 				case Code.Ldloc_0:
+					instr.Operand = ReadList(locals, 0, instr);
 					instr.OpCode = OpCodes.Ldloc;
-					instr.Operand = ReadList(locals, 0);
 					break;
 
 				case Code.Ldloc_1:
+					instr.Operand = ReadList(locals, 1, instr);
 					instr.OpCode = OpCodes.Ldloc;
-					instr.Operand = ReadList(locals, 1);
 					break;
 
 				case Code.Ldloc_2:
+					instr.Operand = ReadList(locals, 2, instr);
 					instr.OpCode = OpCodes.Ldloc;
-					instr.Operand = ReadList(locals, 2);
 					break;
 
 				case Code.Ldloc_3:
+					instr.Operand = ReadList(locals, 3, instr);
 					instr.OpCode = OpCodes.Ldloc;
-					instr.Operand = ReadList(locals, 3);
 					break;
 
 				case Code.Ldloc_S:
@@ -193,23 +196,23 @@ namespace dnlib.DotNet.Emit {
 					break;
 
 				case Code.Stloc_0:
+					instr.Operand = ReadList(locals, 0, instr);
 					instr.OpCode = OpCodes.Stloc;
-					instr.Operand = ReadList(locals, 0);
 					break;
 
 				case Code.Stloc_1:
+					instr.Operand = ReadList(locals, 1, instr);
 					instr.OpCode = OpCodes.Stloc;
-					instr.Operand = ReadList(locals, 1);
 					break;
 
 				case Code.Stloc_2:
+					instr.Operand = ReadList(locals, 2, instr);
 					instr.OpCode = OpCodes.Stloc;
-					instr.Operand = ReadList(locals, 2);
 					break;
 
 				case Code.Stloc_3:
+					instr.Operand = ReadList(locals, 3, instr);
 					instr.OpCode = OpCodes.Stloc;
-					instr.Operand = ReadList(locals, 3);
 					break;
 
 				case Code.Stloc_S:
@@ -220,12 +223,12 @@ namespace dnlib.DotNet.Emit {
 			return instructions;
 		}
 
-		static T? ReadList<T>(IList<T>? list, int index) {
-			if (list is null)
-				return default;
-			if ((uint)index < (uint)list.Count)
+		// The instruction isn't changed if it throws (the caller changes the opcode after this)
+		static T ReadList<T>(IList<T>? list, int index, Instruction instr) where T : class {
+			if (list is not null && (uint)index < (uint)list.Count)
 				return list[index];
-			return default;
+			var kind = typeof(T) == typeof(Local) ? "local" : "parameter";
+			throw new ArgumentException($"{instr.OpCode} uses {kind} {index} but there are only {list?.Count ?? 0} {kind}s");
 		}
 
 		/// <summary>

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -63,16 +64,22 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(Code.Ldc_I4, instructions[5].OpCode.Code);
 		}
 
-		// A short form that uses a local or a parameter that doesn't exist gets no operand
-		[Fact]
-		public void SimplifyMacrosOfAMissingLocalOrParameterHasNoOperand() {
-			var instructions = new List<Instruction> { OpCodes.Ldarg_3.ToInstruction(), OpCodes.Ldloc_2.ToInstruction() };
+		// Changed in this commit: a short form that uses a local or a parameter that doesn't exist got a null operand
+		// (an invalid instruction). It's now an error, and the instruction isn't changed.
+		[Theory]
+		[InlineData(Code.Ldarg_3)]
+		[InlineData(Code.Ldloc_2)]
+		[InlineData(Code.Stloc_0)]
+		public void SimplifyMacrosOfAMissingLocalOrParameterThrows(Code code) {
+			var opCode = code.ToOpCodeOrThrow();
+			var instructions = new List<Instruction> { OpCodes.Ldc_I4_1.ToInstruction(), opCode.ToInstruction() };
 
-			instructions.SimplifyMacros(new List<Local>(), null!);
+			Assert.Throws<ArgumentException>(() => instructions.SimplifyMacros(new List<Local>(), new List<Parameter>()));
+			Assert.Throws<ArgumentException>(() => instructions.SimplifyMacros(null!, null!));
 
-			Assert.Equal(Code.Ldarg, instructions[0].OpCode.Code);
-			Assert.Null(instructions[0].Operand);
-			Assert.Equal(Code.Ldloc, instructions[1].OpCode.Code);
+			// The instructions before it were converted
+			Assert.Equal(Code.Ldc_I4, instructions[0].OpCode.Code);
+			Assert.Same(opCode, instructions[1].OpCode);
 			Assert.Null(instructions[1].Operand);
 		}
 
