@@ -833,7 +833,12 @@ namespace dnlib.DotNet.Writer {
 			// Update old sections, and add new sections
 			writer.Position = sectionsOffset;
 			foreach (var section in origSections) {
-				writer.Position += 0x14;
+				writer.Position += 0x10;
+				// The raw data past the end of the input file isn't written: SizeOfRawData is the size of the data that
+				// is written, or it would overlap the next section's raw data. The file can still be written (eg. a
+				// malformed file that was deobfuscated).
+				uint sizeOfRawData = Math.Min(section.PESection.SizeOfRawData, section.Chunk.GetFileLength());
+				writer.WriteUInt32(sizeOfRawData);   // SizeOfRawData
 				// Keep 0 if the section has no file data
 				bool hasNoFileData = section.PESection.PointerToRawData == 0 && section.PESection.SizeOfRawData == 0;
 				writer.WriteUInt32(hasNoFileData ? 0 : (uint)section.Chunk.FileOffset);   // PointerToRawData
