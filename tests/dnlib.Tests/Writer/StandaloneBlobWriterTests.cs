@@ -124,6 +124,48 @@ namespace dnlib.Tests.Writer {
 			Assert.Empty(helper.Errors);
 		}
 
+		// A function pointer's signature ends after its last param, like in the CLR (SigParser::SkipSignature()): a
+		// sentinel after it is the sentinel of the signature that has the function pointer, not a sentinel without
+		// params of the function pointer's signature.
+		[Theory]
+		// vararg void(method void *(), ..., int32)
+		[InlineData(new byte[] { 0x05, 2, 0x01, 0x1B, 0x00, 0, 0x01, 0x41, 0x08 }, 1, 1)]
+		// vararg void(int32, method void *(int32), ..., int32)
+		[InlineData(new byte[] { 0x05, 3, 0x01, 0x08, 0x1B, 0x00, 1, 0x01, 0x08, 0x41, 0x08 }, 2, 1)]
+		// vararg void(method vararg void *(int32), ...): the sentinel after the last param
+		[InlineData(new byte[] { 0x05, 1, 0x01, 0x1B, 0x05, 1, 0x01, 0x08, 0x41 }, 1, 0)]
+		public void SentinelAfterAFunctionPointerIsTheSentinelOfTheOuterSignature(byte[] blob, int paramCount, int paramsAfterSentinelCount) {
+			var helper = new Helper();
+
+			var signature = Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, blob));
+
+			Assert.Equal(paramCount, signature.Params.Count);
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Equal(paramsAfterSentinelCount, signature.ParamsAfterSentinel.Count);
+			var fnPtr = Assert.IsType<FnPtrSig>(signature.Params[paramCount - 1]);
+			Assert.Null(fnPtr.MethodSig!.ParamsAfterSentinel);
+			Assert.Null(signature.ExtraData);
+			Assert.Equal(blob, SignatureWriter.Write(helper, signature));
+			Assert.Empty(helper.Errors);
+		}
+
+		// A sentinel in a function pointer's signature is still read: it's before one of its params
+		[Fact]
+		public void SentinelInAFunctionPointersSignatureIsItsSentinel() {
+			// void(method vararg void *(int32, ..., int64))
+			var blob = new byte[] { 0x00, 1, 0x01, 0x1B, 0x05, 2, 0x01, 0x08, 0x41, 0x0A };
+			var helper = new Helper();
+
+			var signature = Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, blob));
+
+			Assert.Null(signature.ParamsAfterSentinel);
+			var fnPtrSig = Assert.IsType<FnPtrSig>(Assert.Single(signature.Params)).MethodSig!;
+			Assert.Single(fnPtrSig.Params);
+			Assert.Equal(ElementType.I8, Assert.Single(fnPtrSig.ParamsAfterSentinel!).ElementType);
+			Assert.Equal(blob, SignatureWriter.Write(helper, signature));
+			Assert.Empty(helper.Errors);
+		}
+
 		// The types of the runtime's own signatures: a fixed size array (ValueArray, type, size) and a type of another
 		// module (Module, module number, type). They're read again.
 		[Fact]

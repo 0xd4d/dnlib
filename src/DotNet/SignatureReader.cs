@@ -508,7 +508,7 @@ namespace dnlib.DotNet {
 				callingConvention &= ~CallingConvention.Mask;
 				break;
 			}
-			var sig = ReadSig(new MethodSig(callingConvention));
+			var sig = ReadSig(new MethodSig(callingConvention), isFnPtr: false);
 			sig?.ExtraData = GetExtraData();
 			return sig;
 		}
@@ -540,7 +540,7 @@ namespace dnlib.DotNet {
 			CallingConventionSig? result = kind switch {
 				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Unmanaged or CallingConvention.NativeVarArg or
-					CallingConvention.Async => ReadMethod(callingConvention),
+					CallingConvention.Async => ReadMethod(callingConvention, isFnPtr),
 				CallingConvention.Field => ReadField(callingConvention),
 				CallingConvention.LocalSig => ReadLocalSig(callingConvention),
 				CallingConvention.Property => ReadProperty(callingConvention),
@@ -562,17 +562,18 @@ namespace dnlib.DotNet {
 		/// Reads a <see cref="MethodSig"/>
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
+		/// <param name="isFnPtr"><c>true</c> if it's the signature of a function pointer</param>
 		/// <returns>A new <see cref="MethodSig"/> instance</returns>
-		MethodSig? ReadMethod(CallingConvention callingConvention) => ReadSig(new MethodSig(callingConvention));
+		MethodSig? ReadMethod(CallingConvention callingConvention, bool isFnPtr) => ReadSig(new MethodSig(callingConvention), isFnPtr);
 
 		/// <summary>
 		/// Reads a <see cref="PropertySig"/>
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
 		/// <returns>A new <see cref="PropertySig"/> instance</returns>
-		PropertySig? ReadProperty(CallingConvention callingConvention) => ReadSig(new PropertySig(callingConvention));
+		PropertySig? ReadProperty(CallingConvention callingConvention) => ReadSig(new PropertySig(callingConvention), isFnPtr: false);
 
-		T? ReadSig<T>(T methodSig) where T : MethodBaseSig {
+		T? ReadSig<T>(T methodSig, bool isFnPtr) where T : MethodBaseSig {
 			if (methodSig.Generic) {
 				// The CLR only allows up to 0xFFFF generic parameters
 				if (!reader.TryReadCompressedUInt32(out uint count) || count > 0xFFFF)
@@ -594,8 +595,10 @@ namespace dnlib.DotNet {
 				parameters.Add(ReadType());
 			}
 			// A sentinel after the last param: no params after the sentinel (an empty list, not null, so it's written
-			// again)
-			if (methodSig.ParamsAfterSentinel is null && PeekIsSentinel()) {
+			// again). Not in the signature of a function pointer: like the CLR (SigParser::SkipSignature()), it ends
+			// after its last param, so a sentinel after it is the sentinel of the signature that has the function
+			// pointer, eg. vararg void(method void *(), ..., int32).
+			if (!isFnPtr && methodSig.ParamsAfterSentinel is null && PeekIsSentinel()) {
 				reader.ReadByte();
 				methodSig.ParamsAfterSentinel = new List<TypeSig>();
 			}
