@@ -593,6 +593,12 @@ namespace dnlib.DotNet {
 					methodSig.ParamsAfterSentinel = parameters = new List<TypeSig>((int)(numParams - i));
 				parameters.Add(ReadType());
 			}
+			// A sentinel after the last param: no params after the sentinel (an empty list, not null, so it's written
+			// again)
+			if (methodSig.ParamsAfterSentinel is null && PeekIsSentinel()) {
+				reader.ReadByte();
+				methodSig.ParamsAfterSentinel = new List<TypeSig>();
+			}
 
 			return methodSig;
 		}

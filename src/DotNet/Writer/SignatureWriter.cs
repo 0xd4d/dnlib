@@ -304,7 +304,8 @@ namespace dnlib.DotNet.Writer {
 			for (uint i = 0; i < count && i < (uint)sig.Params.Count; i++)
 				Write(sig.Params[(int)i]);
 
-			if (sig.ParamsAfterSentinel is not null && sig.ParamsAfterSentinel.Count > 0) {
+			// Like the reader: a sentinel if the list isn't null, even if it's empty
+			if (sig.ParamsAfterSentinel is not null) {
 				writer.WriteByte((byte)ElementType.Sentinel);
 				for (uint i = 0, j = (uint)sig.Params.Count; i < (uint)sig.ParamsAfterSentinel.Count && j < count; i++, j++)
 					Write(sig.ParamsAfterSentinel[(int)i]);

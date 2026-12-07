@@ -103,6 +103,27 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(2, helper.Errors.Count);
 		}
 
+		// Fixed in this commit: a sentinel after the last param (a vararg call site without extra arguments) was read as
+		// extra data, not as an empty ParamsAfterSentinel, and an empty ParamsAfterSentinel was written like null (no
+		// sentinel). The reader and the writer now agree: a sentinel <=> ParamsAfterSentinel isn't null.
+		[Fact]
+		public void SentinelWithoutParamsAfterItIsAnEmptyListAndIsWrittenAgain() {
+			// vararg void(int32, ...)
+			var blob = new byte[] { (byte)CallingConvention.VarArg, 1, (byte)ElementType.Void, (byte)ElementType.I4, (byte)ElementType.Sentinel };
+			var helper = new Helper();
+
+			var signature = Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, blob));
+
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Empty(signature.ParamsAfterSentinel);
+			Assert.Null(signature.ExtraData);
+			Assert.Equal(blob, SignatureWriter.Write(helper, signature));
+
+			var created = new MethodSig(CallingConvention.VarArg, 0, module.CorLibTypes.Void, new TypeSig[] { module.CorLibTypes.Int32 }, Array.Empty<TypeSig>());
+			Assert.Equal(blob, SignatureWriter.Write(helper, created));
+			Assert.Empty(helper.Errors);
+		}
+
 		// The types of the runtime's own signatures: a fixed size array (ValueArray, type, size) and a type of another
 		// module (Module, module number, type). They're read again.
 		[Fact]
