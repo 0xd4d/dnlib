@@ -395,62 +395,11 @@ namespace dnlib.DotNet.Emit {
 				pops++;
 		}
 
-		void CalculateStackUsageNonCall(OpCode opCode, bool hasReturnValue, out int pushes, out int pops) {
-			pushes = opCode.StackBehaviourPush switch {
-				StackBehaviour.Push0 => 0,
-				StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8 or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or
-					StackBehaviour.Pushref => 1,
-				StackBehaviour.Push1_push1 => 2,
-				// only call, calli, callvirt which are handled elsewhere
-				_ => 0,
-			};
-			switch (opCode.StackBehaviourPop) {
-			case StackBehaviour.Pop0:
-				pops = 0;
-				break;
-
-			case StackBehaviour.Pop1:
-			case StackBehaviour.Popi:
-			case StackBehaviour.Popref:
-				pops = 1;
-				break;
-
-			case StackBehaviour.Pop1_pop1:
-			case StackBehaviour.Popi_pop1:
-			case StackBehaviour.Popi_popi:
-			case StackBehaviour.Popi_popi8:
-			case StackBehaviour.Popi_popr4:
-			case StackBehaviour.Popi_popr8:
-			case StackBehaviour.Popref_pop1:
-			case StackBehaviour.Popref_popi:
-				pops = 2;
-				break;
-
-			case StackBehaviour.Popi_popi_popi:
-			case StackBehaviour.Popref_popi_popi:
-			case StackBehaviour.Popref_popi_popi8:
-			case StackBehaviour.Popref_popi_popr4:
-			case StackBehaviour.Popref_popi_popr8:
-			case StackBehaviour.Popref_popi_popref:
-			case StackBehaviour.Popref_popi_pop1:
-				pops = 3;
-				break;
-
-			case StackBehaviour.PopAll:
-				pops = -1;
-				break;
-
-			case StackBehaviour.Varpop: // call, calli, callvirt, newobj (all handled elsewhere), and ret
-				if (hasReturnValue)
-					pops = 1;
-				else
-					pops = 0;
-				break;
-
-			default:
-				pops = 0;
-				break;
-			}
+		static void CalculateStackUsageNonCall(OpCode opCode, bool hasReturnValue, out int pushes, out int pops) {
+			pushes = opCode.StackPushCount;
+			pops = opCode.StackPopCount;
+			if (pops == OpCode.VarPopCount)
+				pops = hasReturnValue ? 1 : 0;
 		}
 
 		/// <summary>
