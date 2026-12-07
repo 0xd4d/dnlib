@@ -62,6 +62,38 @@ namespace dnlib.Tests.Names {
 			Assert.True(PublicKeyBase.IsNullOrEmpty2(assembly.PublicKeyOrToken));
 		}
 
+		// Fixed in this commit: an assembly name without a public key (token) was read as an empty public key with the
+		// PublicKey flag. Its full name has "PublicKeyToken=null", which is read without the flag, so a type name in a
+		// custom attribute changed when the module was written again.
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly")]
+		[InlineData("Ns.MyType, MyAssembly, Version=1.2.3.4")]
+		[InlineData("Ns.MyType, MyAssembly, Culture=neutral")]
+		public void AssemblyNameWithoutPublicKeyHasNoPublicKeyFlag(string name) {
+			var assembly = GetAssembly(ParseTypeRef(name));
+
+			Assert.False(assembly.HasPublicKey);
+			Assert.True(PublicKeyBase.IsNullOrEmpty2(Assert.IsType<PublicKeyToken>(assembly.PublicKeyOrToken)));
+
+			var assembly2 = GetAssembly(ParseTypeRef("Ns.MyType, " + assembly.FullName));
+			Assert.Equal(assembly.Attributes, assembly2.Attributes);
+			Assert.Equal(assembly.FullName, assembly2.FullName);
+		}
+
+		// Fixed in this commit: a type name without an assembly name in a module whose assembly has no public key was
+		// a reference to that assembly with an empty public key and the PublicKey flag
+		[Fact]
+		public void TypeNameWithoutAssemblyNameInUnsignedAssemblyHasNoPublicKeyFlag() {
+			var assembly = GetAssembly(ParseTypeRef("Ns.MyType"));
+
+			Assert.Equal("Test", assembly.Name);
+			Assert.False(assembly.HasPublicKey);
+			Assert.True(PublicKeyBase.IsNullOrEmpty2(Assert.IsType<PublicKeyToken>(assembly.PublicKeyOrToken)));
+
+			var assembly2 = GetAssembly(ParseTypeRef("Ns.MyType, " + assembly.FullName));
+			Assert.Equal(assembly.Attributes, assembly2.Attributes);
+		}
+
 		[Fact]
 		public void NestedTypes() {
 			var innermost = ParseTypeRef("Ns.Outer+Inner+Innermost, MyAssembly");

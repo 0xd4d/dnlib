@@ -44,7 +44,10 @@ namespace dnlib.Tests.CustomAttributes {
 
 		// Reads an attribute whose only argument is typeof(a type with this name), and returns the name of the
 		// assembly that the type is in
-		string ReadScopeOfTypeArgument(string typeName) {
+		string ReadScopeOfTypeArgument(string typeName) => ReadTypeArgument(typeName).DefinitionAssembly!.Name;
+
+		// Reads an attribute whose only argument is typeof(a type with this name), and returns the type
+		TypeSig ReadTypeArgument(string typeName) {
 			var systemType = new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type"));
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, systemType),
 				new TypeRefUser(module, "Ns", "SomeAttribute", module));
@@ -59,7 +62,7 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.False(attribute.IsRawBlob);
 			var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments.Single().Value);
 			Assert.Equal(typeName, type.FullName);
-			return type.DefinitionAssembly!.Name;
+			return type;
 		}
 
 		[Fact]
@@ -74,6 +77,18 @@ namespace dnlib.Tests.CustomAttributes {
 		[Fact]
 		public void TypeThatIsNotFoundIsInTheAttributesAssembly() =>
 			Assert.Equal("Test", ReadScopeOfTypeArgument("No.Such"));
+
+		// Fixed in this commit: the reference to the attribute's assembly, which has no public key, had an empty public
+		// key and the PublicKey flag. Its full name has "PublicKeyToken=null", which is read without the flag, so the
+		// type name changed when the module was written again.
+		[Fact]
+		public void ReferenceToTheAttributesUnsignedAssemblyHasNoPublicKeyFlag() {
+			var assembly = Assert.IsAssignableFrom<AssemblyRef>(ReadTypeArgument("No.Such").DefinitionAssembly);
+
+			Assert.Equal("Test", assembly.Name);
+			Assert.False(assembly.HasPublicKey);
+			Assert.True(PublicKeyBase.IsNullOrEmpty2(Assert.IsType<PublicKeyToken>(assembly.PublicKeyOrToken)));
+		}
 
 		[Fact]
 		public void NameWithAnAssemblyIsInThatAssembly() {

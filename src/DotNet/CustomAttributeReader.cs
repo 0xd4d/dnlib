@@ -50,7 +50,7 @@ namespace dnlib.DotNet {
 
 		AssemblyRef GetCurrentAssemblyRef(AssemblyDef? modAsm) {
 			if (modAsm is not null)
-				return module.UpdateRowId(new AssemblyRefUser(modAsm));
+				return module.UpdateRowId(TypeNameParser.CreateOwnerAssemblyRef(modAsm));
 			return AssemblyRef.CurrentAssembly;
 		}
 
