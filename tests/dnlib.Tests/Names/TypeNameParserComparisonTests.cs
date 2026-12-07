@@ -79,7 +79,9 @@ namespace dnlib.Tests.Names {
 		// Nested types
 		[InlineData("System.Environment+SpecialFolder", "System.Environment+SpecialFolder", "System.Environment+SpecialFolder")]
 		[InlineData("System.Environment+SpecialFolder[]", "System.Environment+SpecialFolder[]", "System.Environment+SpecialFolder[]")]
-		[InlineData("System.Environment + SpecialFolder", "System.Environment +SpecialFolder", "invalid")]
+		// White space after the '+' is part of the nested type's name, like in .NET 9 and later (.NET Framework and
+		// .NET 8 and earlier skip it). No such type exists, so it's "invalid" for reflection.
+		[InlineData("System.Environment + SpecialFolder", "System.Environment + SpecialFolder", "invalid")]
 		[InlineData("System.Environment+", "invalid", "invalid")]
 		[InlineData("+SpecialFolder", "invalid", "invalid")]
 		[InlineData("System.Environment++SpecialFolder", "invalid", "invalid")]

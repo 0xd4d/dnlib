@@ -179,6 +179,34 @@ public class WithoutSecurity {
 			RoundTrip.CheckWithNewMetadata(written);
 		}
 
+		// Fixed in this commit: XML text that the reader wouldn't read as XML was written as XML. An empty text was an
+		// empty blob (read as no attributes), and a text whose first UTF-16 char has the low byte '.' was read as the
+		// binary format. Such a text is written in the binary format.
+		[Theory]
+		[InlineData("")]
+		[InlineData(".x")]
+		[InlineData("\u012Ex")]
+		public void PermissionSetXmlThatCantBeReadAsXmlIsWrittenInTheBinaryFormat(string xml) {
+			xml = System.Text.RegularExpressions.Regex.Unescape(xml);
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { SecurityAttribute.CreateFromXml(module, xml) });
+				module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities.Add(declSecurity);
+				Assert.Equal(xml, declSecurity.GetNet1xXmlString());
+				var stream = new MemoryStream();
+				module.Write(stream);
+				written = stream.ToArray();
+			}
+
+			using (var module = ModuleDefMD.Load(written)) {
+				var declSecurity = Assert.Single(module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities);
+				Assert.Equal((byte)'.', declSecurity.GetBlob()![0]);
+				Assert.Equal(xml, declSecurity.GetNet1xXmlString());
+				var attribute = Assert.Single(declSecurity.SecurityAttributes);
+				Assert.Equal("System.Security.Permissions.PermissionSetAttribute", attribute.TypeFullName);
+			}
+		}
+
 		// The security attribute [PrincipalPermission(SecurityAction.Demand, Name = userName)]: the method can only be
 		// called if the thread's user has that name. A null name is every user.
 		static SecurityAttribute CreatePrincipalPermission(ModuleDef module, string? userName, bool asXml) {

@@ -358,5 +358,51 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(image))
 				Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
 		}
+
+		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
+		// so its file data overlapped the new sections that were written after it. Its SizeOfRawData is now the size
+		// of the data that the file has, which is all that is written.
+		[Fact]
+		public void SectionWithRawDataPastTheEndOfTheFileDoesNotOverlapTheNewSections() {
+			var image = (byte[])Fixtures.Fixtures.Features.Image.Clone();
+			int lfanew = BitConverter.ToInt32(image, 0x3C);
+			int numSections = BitConverter.ToUInt16(image, lfanew + 4 + 2);
+			int sizeOfOptionalHeader = BitConverter.ToUInt16(image, lfanew + 4 + 16);
+			int lastSectionHeader = lfanew + 4 + 20 + sizeOfOptionalHeader + (numSections - 1) * 0x28;
+			uint pointerToRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x14);
+			uint sizeOfRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x10);
+			Assert.Equal((uint)image.Length, pointerToRawData + sizeOfRawData);
+			// The last section's raw data is 0x1000 bytes longer than the file
+			BitConverter.GetBytes(sizeOfRawData + 0x1000).CopyTo(image, lastSectionHeader + 0x10);
+
+			// A new section after the original sections (everything else fits in them)
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var section = new PESection(".added", 0x40000040);
+				section.Add(new ByteArrayChunk(new byte[0x300]), 4);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.PESectionsCreated)
+						e.Writer.AddSection(section);
+				};
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+				written = stream.ToArray();
+			}
+
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var sections = peReader.PEHeaders.SectionHeaders.Where(a => a.SizeOfRawData != 0).OrderBy(a => a.PointerToRawData).ToArray();
+				Assert.True(sections.Length > numSections);
+				for (int i = 0; i < sections.Length; i++) {
+					Assert.True((long)sections[i].PointerToRawData + sections[i].SizeOfRawData <= written.Length, sections[i].Name);
+					if (i + 1 < sections.Length)
+						Assert.True(sections[i].PointerToRawData + sections[i].SizeOfRawData <= sections[i + 1].PointerToRawData, sections[i].Name);
+				}
+				Assert.Equal(sizeOfRawData, (uint)peReader.PEHeaders.SectionHeaders[numSections - 1].SizeOfRawData);
+			}
+			using (var written2 = ModuleDefMD.Load(written))
+				Assert.NotNull(written2.EntryPoint);
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
 	}
 }

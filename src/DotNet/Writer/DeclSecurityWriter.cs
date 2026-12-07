@@ -51,7 +51,10 @@ namespace dnlib.DotNet.Writer {
 			secAttrs ??= Array2.Empty<SecurityAttribute>();
 
 			var xml = DeclSecurity.GetNet1xXmlStringInternal(secAttrs);
-			if (xml is not null)
+			// The XML format can't be used if the blob wouldn't be read as XML: an empty blob has no attributes, and a
+			// blob that starts with a '.' byte is the binary format (eg. the UTF-16 char '.' or U+012E). The binary
+			// format has the same attribute (PermissionSetAttribute with an XML property).
+			if (xml is not null && xml.Length != 0 && (byte)xml[0] != (byte)'.')
 				return WriteFormat1(xml);
 			return WriteFormat2(secAttrs);
 		}

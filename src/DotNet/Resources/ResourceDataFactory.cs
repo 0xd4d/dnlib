@@ -517,7 +517,7 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		string GetRealTypeFullName(string fullName) {
-			var tr = TypeNameParser.ParseReflection(Module, fullName, null);
+			var tr = TypeNameParser.ParseClrTypeName(Module, fullName, null, new GenericParamContext());
 			if (tr is null)
 				return fullName;
 			var asmRef = tr.DefinitionAssembly;

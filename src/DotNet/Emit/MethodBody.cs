@@ -158,6 +158,8 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <param name="parameters">All method parameters, including the hidden 'this' parameter
 		/// if it's an instance method. Use <see cref="MethodDef.Parameters"/>.</param>
+		/// <exception cref="System.ArgumentException">If an instruction (eg. <c>Ldloc_2</c>) uses a local or a parameter
+		/// that doesn't exist</exception>
 		public void SimplifyMacros(IList<Parameter> parameters) => Instructions.SimplifyMacros(Variables, parameters);
 
 		/// <summary>

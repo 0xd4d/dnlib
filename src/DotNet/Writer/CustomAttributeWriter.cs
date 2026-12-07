@@ -543,12 +543,23 @@ namespace dnlib.DotNet.Writer {
 				break;
 
 			case ElementType.Object:
-				WriteFieldOrPropType(value.Type);
-				// A boxed value whose type is System.Object is followed by another boxed value
-				if (value.Type.RemoveModifiers().GetElementType() == ElementType.Object && value.Value is CAArgument boxed)
-					WriteElem(argType, boxed);
-				else
+				if (value.Type.RemoveModifiers().GetElementType() == ElementType.Object) {
+					// A boxed value whose type is System.Object is followed by another boxed value
+					if (value.Value is CAArgument boxed) {
+						WriteFieldOrPropType(value.Type);
+						WriteElem(argType, boxed);
+					}
+					else {
+						// Writing it as a System.Object value again would never end
+						helper.Error($"Custom attribute: an argument of type System.Object has a value of type {(value.Value is null ? "null" : value.Value.GetType().FullName)}: use the type of the boxed value, eg. CAArgument(Int32, 1), or CAArgument(String, null) for null");
+						writer.WriteByte((byte)SerializationType.String);
+						WriteUTF8String(null);
+					}
+				}
+				else {
+					WriteFieldOrPropType(value.Type);
 					WriteElem(value.Type, value);
+				}
 				break;
 
 			// The CLR loads a class for these types of its own signatures and reads the argument like a System.Object
