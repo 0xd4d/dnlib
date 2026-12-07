@@ -10,10 +10,10 @@ namespace dnlib.DotNet.Resources {
 	/// Writes .NET resources
 	/// </summary>
 	public sealed class ResourceWriter {
-		BinaryWriter writer;
-		ResourceElementSet resources;
-		ResourceDataFactory typeCreator;
-		Dictionary<IResourceData, UserResourceType> dataToNewType = new Dictionary<IResourceData, UserResourceType>();
+		readonly BinaryWriter writer;
+		readonly ResourceElementSet resources;
+		readonly ResourceDataFactory typeCreator;
+		readonly Dictionary<IResourceData, UserResourceType> dataToNewType = [];
 
 		ResourceWriter(ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) {
 			this.typeCreator = typeCreator;

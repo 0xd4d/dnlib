@@ -63,7 +63,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A list of <see cref="SecurityAttribute"/>s</returns>
 		public static IList<SecurityAttribute> Read(ModuleDef module, DataReader signature, GenericParamContext gpContext) =>
-			TryRead(module, signature, gpContext) ?? new List<SecurityAttribute>();
+			TryRead(module, signature, gpContext) ?? [];
 
 		/// <summary>
 		/// Reads a <c>DeclSecurity</c> blob, returns <c>null</c> if it's invalid
@@ -82,7 +82,7 @@ namespace dnlib.DotNet {
 		IList<SecurityAttribute>? Read() {
 			try {
 				if (reader.Position >= reader.Length)
-					return new List<SecurityAttribute>();
+					return [];
 
 				if (reader.ReadByte() == '.')
 					return ReadBinaryFormat();
@@ -108,9 +108,8 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < numAttrs; i++) {
 				var name = ReadUTF8String();
 				// Use CA search rules. Some tools don't write the fully qualified name.
-				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext);
-				if (attrRef is null)
-					throw new ApplicationException("Invalid attribute type name");
+				var attrRef = TypeNameParser.ParseReflection(module, UTF8String.ToSystemStringOrEmpty(name), new CAAssemblyRefFinder(module), gpContext)
+					?? throw new ApplicationException("Invalid attribute type name");
 				uint blobLength = reader.ReadCompressedUInt32();
 				if (blobLength > reader.BytesLeft)
 					throw new ApplicationException("Invalid attribute blob length");
@@ -119,9 +118,8 @@ namespace dnlib.DotNet {
 				var attrReader = reader.Slice(reader.Position, blobLength);
 				reader.Position += blobLength;
 				int numNamedArgs = (int)attrReader.ReadCompressedUInt32();
-				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext);
-				if (namedArgs is null)
-					throw new ApplicationException("Could not read named arguments");
+				var namedArgs = CustomAttributeReader.ReadNamedArguments(module, ref attrReader, numNamedArgs, gpContext)
+					?? throw new ApplicationException("Could not read named arguments");
 				list.Add(new SecurityAttribute(attrRef, namedArgs));
 			}
 
@@ -135,7 +133,7 @@ namespace dnlib.DotNet {
 		IList<SecurityAttribute> ReadXmlFormat() {
 			var xml = reader.ReadUtf16String((int)(reader.BytesLeft / 2));
 			var sa = SecurityAttribute.CreateFromXml(module, xml);
-			return new List<SecurityAttribute> { sa };
+			return [sa];
 		}
 
 		UTF8String ReadUTF8String() {

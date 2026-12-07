@@ -68,8 +68,7 @@ namespace dnlib.DotNet {
 				if (reader.reader.Length == 0)
 					return null;
 				var csig = reader.ReadSig();
-				if (csig is not null)
-					csig.ExtraData = reader.GetExtraData();
+				csig?.ExtraData = reader.GetExtraData();
 				return csig;
 			}
 			catch {
@@ -99,8 +98,7 @@ namespace dnlib.DotNet {
 				}
 				else
 					csig = reader.ReadProperty(callingConvention);
-				if (csig is not null)
-					csig.ExtraData = reader.GetExtraData();
+				csig?.ExtraData = reader.GetExtraData();
 				return csig;
 			}
 			catch {
@@ -378,7 +376,7 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
 		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext) =>
-			ReadTypeSig(helper, corLibTypes, signature, gpContext, out var extraData);
+			ReadTypeSig(helper, corLibTypes, signature, gpContext, out _);
 
 		/// <summary>
 		/// Reads a <see cref="TypeSig"/> signature
@@ -511,8 +509,7 @@ namespace dnlib.DotNet {
 				break;
 			}
 			var sig = ReadSig(new MethodSig(callingConvention));
-			if (sig is not null)
-				sig.ExtraData = GetExtraData();
+			sig?.ExtraData = GetExtraData();
 			return sig;
 		}
 
@@ -534,47 +531,22 @@ namespace dnlib.DotNet {
 				return null;
 			}
 
-			CallingConventionSig? result;
 			var callingConvention = (CallingConvention)reader.ReadByte();
 			var kind = callingConvention & CallingConvention.Mask;
 			// The signature of a function pointer is a method signature: the CLR also reads it if its calling
 			// convention is the one of a property or of a generic method instantiation
 			if (isFnPtr && (kind == CallingConvention.Property || kind == CallingConvention.GenericInst))
 				kind = CallingConvention.Default;
-			switch (kind) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Async:
-				result = ReadMethod(callingConvention);
-				break;
-
-			case CallingConvention.Field:
-				result = ReadField(callingConvention);
-				break;
-
-			case CallingConvention.LocalSig:
-				result = ReadLocalSig(callingConvention);
-				break;
-
-			case CallingConvention.Property:
-				result = ReadProperty(callingConvention);
-				break;
-
-			case CallingConvention.GenericInst:
-				result = ReadGenericInstMethod(callingConvention);
-				break;
-
-			default:
-				result = null;
-				break;
-			}
-
+			CallingConventionSig? result = kind switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Unmanaged or CallingConvention.NativeVarArg or
+					CallingConvention.Async => ReadMethod(callingConvention),
+				CallingConvention.Field => ReadField(callingConvention),
+				CallingConvention.LocalSig => ReadLocalSig(callingConvention),
+				CallingConvention.Property => ReadProperty(callingConvention),
+				CallingConvention.GenericInst => ReadGenericInstMethod(callingConvention),
+				_ => null,
+			};
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -584,7 +556,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
 		/// <returns>A new <see cref="FieldSig"/> instance</returns>
-		FieldSig ReadField(CallingConvention callingConvention) => new FieldSig(callingConvention, ReadType());
+		FieldSig ReadField(CallingConvention callingConvention) => new(callingConvention, ReadType());
 
 		/// <summary>
 		/// Reads a <see cref="MethodSig"/>
@@ -864,8 +836,9 @@ namespace dnlib.DotNet {
 		/// It accepts the same data as <see cref="ReadType(bool)"/>.
 		/// </summary>
 		void SkipType() {
-			var stack = new List<SkipItem>();
-			stack.Add(new SkipItem(SkipKind.Types, 1));
+			var stack = new List<SkipItem> {
+				new SkipItem(SkipKind.Types, 1)
+			};
 			SkipItems(stack);
 		}
 

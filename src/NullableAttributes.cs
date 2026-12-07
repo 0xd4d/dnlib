@@ -51,7 +51,7 @@ namespace System.Diagnostics.CodeAnalysis {
 
 	[AttributeUsage(AttributeTargets.Method | AttributeTargets.Property, Inherited = false, AllowMultiple = true)]
 	sealed class MemberNotNullAttribute : Attribute {
-		public MemberNotNullAttribute(string member) => Members = new[] { member };
+		public MemberNotNullAttribute(string member) => Members = [member];
 		public MemberNotNullAttribute(params string[] members) => Members = members;
 		public string[] Members { get; }
 	}
@@ -60,7 +60,7 @@ namespace System.Diagnostics.CodeAnalysis {
 	sealed class MemberNotNullWhenAttribute : Attribute {
 		public MemberNotNullWhenAttribute(bool returnValue, string member) {
 			ReturnValue = returnValue;
-			Members = new[] { member };
+			Members = [member];
 		}
 		public MemberNotNullWhenAttribute(bool returnValue, params string[] members) {
 			ReturnValue = returnValue;

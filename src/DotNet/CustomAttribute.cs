@@ -10,10 +10,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class CustomAttribute : ICustomAttribute {
 		ICustomAttributeType ctor;
-		byte[]? rawData;
-		readonly IList<CAArgument> arguments;
-		readonly IList<CANamedArgument> namedArguments;
-		uint caBlobOffset;
+		readonly byte[]? rawData;
 
 		/// <summary>
 		/// Gets/sets the custom attribute constructor. It's never <c>null</c>, it's the invalid method reference
@@ -97,29 +94,29 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets all constructor arguments
 		/// </summary>
-		public IList<CAArgument> ConstructorArguments => arguments;
+		public IList<CAArgument> ConstructorArguments { get; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ConstructorArguments"/> is not empty
 		/// </summary>
-		public bool HasConstructorArguments => arguments.Count > 0;
+		public bool HasConstructorArguments => ConstructorArguments.Count > 0;
 
 		/// <summary>
 		/// Gets all named arguments (field and property values)
 		/// </summary>
-		public IList<CANamedArgument> NamedArguments => namedArguments;
+		public IList<CANamedArgument> NamedArguments { get; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="NamedArguments"/> is not empty
 		/// </summary>
-		public bool HasNamedArguments => namedArguments.Count > 0;
+		public bool HasNamedArguments => NamedArguments.Count > 0;
 
 		/// <summary>
 		/// Gets all <see cref="CANamedArgument"/>s that are field arguments
 		/// </summary>
 		public IEnumerable<CANamedArgument> Fields {
 			get {
-				var namedArguments = this.namedArguments;
+				var namedArguments = NamedArguments;
 				int count = namedArguments.Count;
 				for (int i = 0; i < count; i++) {
 					var namedArg = namedArguments[i];
@@ -134,7 +131,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IEnumerable<CANamedArgument> Properties {
 			get {
-				var namedArguments = this.namedArguments;
+				var namedArguments = NamedArguments;
 				int count = namedArguments.Count;
 				for (int i = 0; i < count; i++) {
 					var namedArg = namedArguments[i];
@@ -147,7 +144,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the #Blob offset or 0 if unknown
 		/// </summary>
-		public uint BlobOffset => caBlobOffset;
+		public uint BlobOffset { get; }
 
 		/// <summary>
 		/// Constructor
@@ -202,9 +199,9 @@ namespace dnlib.DotNet {
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		public CustomAttribute(ICustomAttributeType? ctor, IEnumerable<CAArgument>? arguments, IEnumerable<CANamedArgument>? namedArguments, uint caBlobOffset) {
 			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
-			this.arguments = arguments is null ? new List<CAArgument>() : new List<CAArgument>(arguments);
-			this.namedArguments = namedArguments is null ? new List<CANamedArgument>() : new List<CANamedArgument>(namedArguments);
-			this.caBlobOffset = caBlobOffset;
+			ConstructorArguments = arguments is null ? [] : new List<CAArgument>(arguments);
+			NamedArguments = namedArguments is null ? [] : new List<CANamedArgument>(namedArguments);
+			BlobOffset = caBlobOffset;
 		}
 
 		/// <summary>
@@ -216,9 +213,9 @@ namespace dnlib.DotNet {
 		/// <param name="caBlobOffset">Original custom attribute #Blob offset or 0</param>
 		internal CustomAttribute(ICustomAttributeType? ctor, List<CAArgument>? arguments, List<CANamedArgument>? namedArguments, uint caBlobOffset) {
 			this.ctor = InvalidMethodDefOrRef.IfNull(ctor);
-			this.arguments = arguments ?? new List<CAArgument>();
-			this.namedArguments = namedArguments ?? new List<CANamedArgument>();
-			this.caBlobOffset = caBlobOffset;
+			ConstructorArguments = arguments ?? [];
+			NamedArguments = namedArguments ?? [];
+			BlobOffset = caBlobOffset;
 		}
 
 		/// <summary>
@@ -256,7 +253,7 @@ namespace dnlib.DotNet {
 		/// <param name="isField"><c>true</c> if it's a field, <c>false</c> if it's a property</param>
 		/// <returns>A <see cref="CANamedArgument"/> instance or <c>null</c> if not found</returns>
 		public CANamedArgument? GetNamedArgument(string name, bool isField) {
-			var namedArguments = this.namedArguments;
+			var namedArguments = NamedArguments;
 			int count = namedArguments.Count;
 			for (int i = 0; i < count; i++) {
 				var namedArg = namedArguments[i];
@@ -273,7 +270,7 @@ namespace dnlib.DotNet {
 		/// <param name="isField"><c>true</c> if it's a field, <c>false</c> if it's a property</param>
 		/// <returns>A <see cref="CANamedArgument"/> instance or <c>null</c> if not found</returns>
 		public CANamedArgument? GetNamedArgument(UTF8String name, bool isField) {
-			var namedArguments = this.namedArguments;
+			var namedArguments = NamedArguments;
 			int count = namedArguments.Count;
 			for (int i = 0; i < count; i++) {
 				var namedArg = namedArguments[i];
@@ -363,25 +360,20 @@ namespace dnlib.DotNet {
 	/// A custom attribute field/property argument
 	/// </summary>
 	public sealed class CANamedArgument : ICloneable {
-		bool isField;
 		TypeSig type = InvalidTypeSig.Instance;
-		UTF8String? name;
 		CAArgument argument;
 
 		/// <summary>
 		/// <c>true</c> if it's a field
 		/// </summary>
-		public bool IsField {
-			get => isField;
-			set => isField = value;
-		}
+		public bool IsField { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if it's a property
 		/// </summary>
 		public bool IsProperty {
-			get => !isField;
-			set => isField = !value;
+			get => !IsField;
+			set => IsField = !value;
 		}
 
 		/// <summary>
@@ -397,10 +389,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the property/field name
 		/// </summary>
-		public UTF8String? Name {
-			get => name;
-			set => name = value;
-		}
+		public UTF8String? Name { get; set; }
 
 		/// <summary>
 		/// Gets/sets the argument
@@ -438,7 +427,7 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		/// <param name="isField"><c>true</c> if field, <c>false</c> if property</param>
-		public CANamedArgument(bool isField) => this.isField = isField;
+		public CANamedArgument(bool isField) => IsField = isField;
 
 		/// <summary>
 		/// Constructor
@@ -446,7 +435,7 @@ namespace dnlib.DotNet {
 		/// <param name="isField"><c>true</c> if field, <c>false</c> if property</param>
 		/// <param name="type">Field/property type</param>
 		public CANamedArgument(bool isField, TypeSig? type) {
-			this.isField = isField;
+			IsField = isField;
 			this.type = InvalidTypeSig.IfNull(type);
 		}
 
@@ -457,9 +446,9 @@ namespace dnlib.DotNet {
 		/// <param name="type">Field/property type</param>
 		/// <param name="name">Name of field/property</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name) {
-			this.isField = isField;
+			IsField = isField;
 			this.type = InvalidTypeSig.IfNull(type);
-			this.name = name;
+			Name = name;
 		}
 
 		/// <summary>
@@ -470,9 +459,9 @@ namespace dnlib.DotNet {
 		/// <param name="name">Name of field/property</param>
 		/// <param name="argument">Field/property argument</param>
 		public CANamedArgument(bool isField, TypeSig? type, UTF8String? name, CAArgument argument) {
-			this.isField = isField;
+			IsField = isField;
 			this.type = InvalidTypeSig.IfNull(type);
-			this.name = name;
+			Name = name;
 			this.argument = argument;
 		}
 
@@ -482,11 +471,11 @@ namespace dnlib.DotNet {
 		/// Clones this instance and any <see cref="CAArgument"/>s referenced from this instance.
 		/// </summary>
 		/// <returns></returns>
-		public CANamedArgument Clone() => new CANamedArgument(isField, type, name, argument.Clone());
+		public CANamedArgument Clone() => new(IsField, type, Name, argument.Clone());
 
 		/// <inheritdoc/>
 		public override string ToString() =>
 			// No text for a type that isn't known
-			$"({(isField ? "field" : "property")}) {InvalidTypeSig.ToNull(type)} {name} = {Value ?? "null"} ({InvalidTypeSig.ToNull(ArgumentType)})";
+			$"({(IsField ? "field" : "property")}) {InvalidTypeSig.ToNull(type)} {Name} = {Value ?? "null"} ({InvalidTypeSig.ToNull(ArgumentType)})";
 	}
 }

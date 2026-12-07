@@ -23,7 +23,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Param, rid);
+		public MDToken MDToken => new(Table.Param, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -180,7 +180,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -206,7 +206,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Constant"/> is not <c>null</c>
@@ -354,34 +354,29 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Param table
 	/// </summary>
 	sealed class ParamDefMD : ParamDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override MarshalType? GetMarshalType_NoLock() =>
-			readerModule.ReadMarshalType(Table.Param, origRid, GenericParamContext.Create(declaringMethod));
+			ReaderModule.ReadMarshalType(Table.Param, OrigRid, GenericParamContext.Create(declaringMethod));
 
 		/// <inheritdoc/>
 		protected override Constant? GetConstant_NoLock() =>
-			readerModule.ResolveConstant(readerModule.Metadata.GetConstantRid(Table.Param, origRid));
+			ReaderModule.ResolveConstant(ReaderModule.Metadata.GetConstantRid(Table.Param, OrigRid));
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Param, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Param, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), GenericParamContext.Create(declaringMethod), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), GenericParamContext.Create(declaringMethod), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -399,10 +394,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ParamTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Param rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadParamRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadParamRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = row.Flags;
 			sequence = row.Sequence;

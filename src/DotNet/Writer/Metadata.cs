@@ -233,47 +233,29 @@ namespace dnlib.DotNet.Writer {
 	/// <see cref="Metadata"/> options
 	/// </summary>
 	public sealed class MetadataOptions {
-		MetadataHeaderOptions? metadataHeaderOptions;
-		MetadataHeaderOptions? debugMetadataHeaderOptions;
-		TablesHeapOptions? tablesHeapOptions;
-		TablesHeapOptions? debugTablesHeapOptions;
-		List<IHeap>? customHeaps;
-
 		/// <summary>
 		/// Gets/sets the <see cref="MetadataHeader"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public MetadataHeaderOptions MetadataHeaderOptions {
-			get => metadataHeaderOptions ??= new MetadataHeaderOptions();
-			set => metadataHeaderOptions = value;
-		}
+		public MetadataHeaderOptions MetadataHeaderOptions { get => field ??= new MetadataHeaderOptions(); set; }
 
 		/// <summary>
 		/// Gets/sets the debug (portable PDB) <see cref="MetadataHeader"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public MetadataHeaderOptions DebugMetadataHeaderOptions {
-			get => debugMetadataHeaderOptions ??= MetadataHeaderOptions.CreatePortablePdbV1_0();
-			set => debugMetadataHeaderOptions = value;
-		}
+		public MetadataHeaderOptions DebugMetadataHeaderOptions { get => field ??= MetadataHeaderOptions.CreatePortablePdbV1_0(); set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="TablesHeap"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public TablesHeapOptions TablesHeapOptions {
-			get => tablesHeapOptions ??= new TablesHeapOptions();
-			set => tablesHeapOptions = value;
-		}
+		public TablesHeapOptions TablesHeapOptions { get => field ??= new TablesHeapOptions(); set; }
 
 		/// <summary>
 		/// Gets/sets the debug (portable PDB) <see cref="TablesHeap"/> options. This is never <c>null</c>.
 		/// </summary>
 		[AllowNull]
-		public TablesHeapOptions DebugTablesHeapOptions {
-			get => debugTablesHeapOptions ??= TablesHeapOptions.CreatePortablePdbV1_0();
-			set => debugTablesHeapOptions = value;
-		}
+		public TablesHeapOptions DebugTablesHeapOptions { get => field ??= TablesHeapOptions.CreatePortablePdbV1_0(); set; }
 
 		/// <summary>
 		/// Various options
@@ -292,7 +274,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Extra heaps to add to the metadata. Also see <see cref="MetadataHeapsAdded"/> and <see cref="PreserveHeapOrder(ModuleDef, bool)"/>
 		/// </summary>
-		public List<IHeap> CustomHeaps => customHeaps ??= new List<IHeap>();
+		public List<IHeap> CustomHeaps => field ??= [];
 
 		/// <summary>
 		/// Raised after all heaps have been added. The caller can sort the list if needed
@@ -374,7 +356,7 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="mdhOptions">Meta data header options</param>
-		public MetadataOptions(MetadataHeaderOptions? mdhOptions) => metadataHeaderOptions = mdhOptions;
+		public MetadataOptions(MetadataHeaderOptions? mdhOptions) => MetadataHeaderOptions = mdhOptions;
 
 		/// <summary>
 		/// Constructor
@@ -383,7 +365,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="flags">Flags</param>
 		public MetadataOptions(MetadataHeaderOptions? mdhOptions, MetadataFlags flags) {
 			Flags = flags;
-			metadataHeaderOptions = mdhOptions;
+			MetadataHeaderOptions = mdhOptions;
 		}
 	}
 
@@ -473,18 +455,14 @@ namespace dnlib.DotNet.Writer {
 		internal const int MaxByteArrayLength = 0x7FFFFFC7;
 
 		uint length;
-		FileOffset offset;
-		RVA rva;
 		readonly MetadataOptions options;
-		ILogger? logger;
 		readonly MetadataErrorContext errorContext;
 		readonly NormalMetadata? debugMetadata;
 
 		/// <summary>
 		/// Instruction offsets of methods that are referenced by the debug info of other methods
 		/// </summary>
-		internal InstructionOffsetCache ExternalInstructionOffsets => externalInstructionOffsets ??= new InstructionOffsetCache();
-		InstructionOffsetCache? externalInstructionOffsets;
+		internal InstructionOffsetCache ExternalInstructionOffsets => field ??= new InstructionOffsetCache();
 		readonly bool isStandaloneDebugMetadata;
 		internal readonly ModuleDef module;
 		internal readonly UniqueChunkList<ByteArrayChunk> constants;
@@ -498,48 +476,47 @@ namespace dnlib.DotNet.Writer {
 		internal readonly GuidHeap guidHeap;
 		internal readonly BlobHeap blobHeap;
 		internal TypeDef[] allTypeDefs = null!;
-		internal readonly Rows<ModuleDef> moduleDefInfos = new Rows<ModuleDef>();
-		internal readonly SortedRows<InterfaceImpl, RawInterfaceImplRow> interfaceImplInfos = new SortedRows<InterfaceImpl, RawInterfaceImplRow>();
-		internal readonly SortedRows<IHasConstant, RawConstantRow> hasConstantInfos = new SortedRows<IHasConstant, RawConstantRow>();
-		internal readonly SortedRows<CustomAttribute, RawCustomAttributeRow> customAttributeInfos = new SortedRows<CustomAttribute, RawCustomAttributeRow>();
-		internal readonly SortedRows<IHasFieldMarshal, RawFieldMarshalRow> fieldMarshalInfos = new SortedRows<IHasFieldMarshal, RawFieldMarshalRow>();
-		internal readonly SortedRows<DeclSecurity, RawDeclSecurityRow> declSecurityInfos = new SortedRows<DeclSecurity, RawDeclSecurityRow>();
-		internal readonly SortedRows<TypeDef, RawClassLayoutRow> classLayoutInfos = new SortedRows<TypeDef, RawClassLayoutRow>();
-		internal readonly SortedRows<FieldDef, RawFieldLayoutRow> fieldLayoutInfos = new SortedRows<FieldDef, RawFieldLayoutRow>();
-		internal readonly Rows<TypeDef> eventMapInfos = new Rows<TypeDef>();
-		internal readonly Rows<TypeDef> propertyMapInfos = new Rows<TypeDef>();
-		internal readonly SortedRows<MethodDef, RawMethodSemanticsRow> methodSemanticsInfos = new SortedRows<MethodDef, RawMethodSemanticsRow>();
-		internal readonly SortedRows<MethodDef, RawMethodImplRow> methodImplInfos = new SortedRows<MethodDef, RawMethodImplRow>();
-		internal readonly Rows<ModuleRef> moduleRefInfos = new Rows<ModuleRef>();
+		internal readonly Rows<ModuleDef> moduleDefInfos = new();
+		internal readonly SortedRows<InterfaceImpl, RawInterfaceImplRow> interfaceImplInfos = new();
+		internal readonly SortedRows<IHasConstant, RawConstantRow> hasConstantInfos = new();
+		internal readonly SortedRows<CustomAttribute, RawCustomAttributeRow> customAttributeInfos = new();
+		internal readonly SortedRows<IHasFieldMarshal, RawFieldMarshalRow> fieldMarshalInfos = new();
+		internal readonly SortedRows<DeclSecurity, RawDeclSecurityRow> declSecurityInfos = new();
+		internal readonly SortedRows<TypeDef, RawClassLayoutRow> classLayoutInfos = new();
+		internal readonly SortedRows<FieldDef, RawFieldLayoutRow> fieldLayoutInfos = new();
+		internal readonly Rows<TypeDef> eventMapInfos = new();
+		internal readonly Rows<TypeDef> propertyMapInfos = new();
+		internal readonly SortedRows<MethodDef, RawMethodSemanticsRow> methodSemanticsInfos = new();
+		internal readonly SortedRows<MethodDef, RawMethodImplRow> methodImplInfos = new();
+		internal readonly Rows<ModuleRef> moduleRefInfos = new();
 		// The names of the written ModuleRefs, see AddModuleRefFiles()
-		readonly HashSet<string> moduleRefNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new SortedRows<IMemberForwarded, RawImplMapRow>();
-		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new SortedRows<FieldDef, RawFieldRVARow>();
-		internal readonly Rows<AssemblyDef> assemblyInfos = new Rows<AssemblyDef>();
-		internal readonly Rows<AssemblyRef> assemblyRefInfos = new Rows<AssemblyRef>();
-		internal readonly Rows<FileDef> fileDefInfos = new Rows<FileDef>();
-		internal readonly Rows<ExportedType> exportedTypeInfos = new Rows<ExportedType>();
-		internal readonly Rows<Resource> manifestResourceInfos = new Rows<Resource>();
-		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new SortedRows<TypeDef, RawNestedClassRow>();
-		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new SortedRows<GenericParam, RawGenericParamRow>();
-		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new SortedRows<GenericParamConstraint, RawGenericParamConstraintRow>();
-		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = new Dictionary<MethodDef, MethodBody>();
-		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = new Dictionary<MethodDef, NativeMethodBody>();
-		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = new Dictionary<EmbeddedResource, DataReaderChunk>();
+		readonly HashSet<string> moduleRefNames = new(StringComparer.OrdinalIgnoreCase);
+		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new();
+		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new();
+		internal readonly Rows<AssemblyDef> assemblyInfos = new();
+		internal readonly Rows<AssemblyRef> assemblyRefInfos = new();
+		internal readonly Rows<FileDef> fileDefInfos = new();
+		internal readonly Rows<ExportedType> exportedTypeInfos = new();
+		internal readonly Rows<Resource> manifestResourceInfos = new();
+		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new();
+		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new();
+		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new();
+		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = [];
+		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = [];
+		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = [];
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
 		// the new owner rids they've been added to. See IsSharedRowInstance().
-		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = new Dictionary<object, HashSet<uint>>();
-		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = new Dictionary<FieldDef, ByteArrayChunk>();
-		readonly Rows<PdbDocument> pdbDocumentInfos = new Rows<PdbDocument>();
-		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new SortedRows<PdbScope, RawLocalScopeRow>();
-		readonly Rows<PdbLocal> localVariableInfos = new Rows<PdbLocal>();
-		readonly Rows<PdbConstant> localConstantInfos = new Rows<PdbConstant>();
-		readonly Rows<PdbImportScope> importScopeInfos = new Rows<PdbImportScope>();
-		readonly SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow> stateMachineMethodInfos = new SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow>();
-		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow>();
-		readonly List<DataWriterContext> binaryWriterContexts = new List<DataWriterContext>();
-		readonly List<SerializerMethodContext> serializerMethodContexts = new List<SerializerMethodContext>();
-		readonly List<MethodDef> exportedMethods = new List<MethodDef>();
+		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = [];
+		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = [];
+		readonly Rows<PdbDocument> pdbDocumentInfos = new();
+		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
+		readonly Rows<PdbLocal> localVariableInfos = new();
+		readonly Rows<PdbConstant> localConstantInfos = new();
+		readonly Rows<PdbImportScope> importScopeInfos = new();
+		readonly SortedRows<PdbCustomDebugInfo, RawStateMachineMethodRow> stateMachineMethodInfos = new();
+		readonly SortedRows<PdbCustomDebugInfo, RawCustomDebugInformationRow> customDebugInfos = new();
+		readonly List<DataWriterContext> binaryWriterContexts = [];
+		readonly List<SerializerMethodContext> serializerMethodContexts = [];
 
 		/// <summary>
 		/// Raised at various times when writing the metadata
@@ -554,10 +531,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets/sets the logger
 		/// </summary>
-		public ILogger? Logger {
-			get => logger;
-			set => logger = value;
-		}
+		public ILogger? Logger { get; set; }
 
 		/// <summary>
 		/// Gets the module
@@ -622,7 +596,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets all exported methods
 		/// </summary>
-		public List<MethodDef> ExportedMethods => exportedMethods;
+		public List<MethodDef> ExportedMethods { get; } = [];
 
 		/// <summary>
 		/// The public key that should be used instead of the one in <see cref="AssemblyDef"/>.
@@ -630,8 +604,8 @@ namespace dnlib.DotNet.Writer {
 		internal byte[]? AssemblyPublicKey { get; set; }
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
-			public List<Info> infos = new List<Info>();
-			Dictionary<T, uint> toRid = new Dictionary<T, uint>();
+			public List<Info> infos = [];
+			readonly Dictionary<T, uint> toRid = [];
 			bool isSorted;
 
 			public struct Info {
@@ -681,7 +655,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		internal sealed class Rows<T> where T : class {
-			Dictionary<T, uint> dict = new Dictionary<T, uint>();
+			readonly Dictionary<T, uint> dict = [];
 
 			public int Count => dict.Count;
 
@@ -710,18 +684,17 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="debugKind">Debug metadata kind</param>
 		/// <returns>A new <see cref="Metadata"/> instance</returns>
 		public static Metadata Create(ModuleDef module, UniqueChunkList<ByteArrayChunk> constants, MethodBodyChunks methodBodies, NetResources netResources, MetadataOptions? options = null, DebugMetadataKind debugKind = DebugMetadataKind.None) {
-			if (options is null)
-				options = new MetadataOptions();
+			options ??= new MetadataOptions();
 			if ((options.Flags & MetadataFlags.PreserveRids) != 0 && module is ModuleDefMD)
 				return new PreserveTokensMetadata(module, constants, methodBodies, netResources, options, debugKind, false);
 			return new NormalMetadata(module, constants, methodBodies, netResources, options, debugKind, false);
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the <see cref="MetadataFlags.PreserveTypeRefRids"/> bit
@@ -1327,7 +1300,7 @@ namespace dnlib.DotNet.Writer {
 			return chunk;
 		}
 
-		ILogger GetLogger() => logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
+		ILogger GetLogger() => Logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
 
 		/// <summary>
 		/// Called when an error is detected
@@ -1753,7 +1726,7 @@ namespace dnlib.DotNet.Writer {
 				if (exportedType.Implementation is not ExportedType decl)
 					continue;
 				if (!nestedTypeDict.TryGetValue(decl, out var nestedTypes))
-					nestedTypes = nestedTypeDict[decl] = new List<ExportedType>();
+					nestedTypes = nestedTypeDict[decl] = [];
 				nestedTypes.Add(exportedType);
 			}
 
@@ -1981,9 +1954,9 @@ namespace dnlib.DotNet.Writer {
 				serializerMethodContext = null;
 			}
 			else {
-				methodScopeDebugInfos = new List<MethodScopeDebugInfo>();
-				scopeStack = new List<PdbScope>();
-				visitedScopes = new HashSet<PdbScope>();
+				methodScopeDebugInfos = [];
+				scopeStack = [];
+				visitedScopes = [];
 				serializerMethodContext = AllocSerializerMethodContext();
 			}
 
@@ -2436,7 +2409,7 @@ namespace dnlib.DotNet.Writer {
 					isLoop = true;
 					break;
 				}
-				scopes ??= new List<TypeRef>();
+				scopes ??= [];
 				const int maxListSearch = 8;
 				if (scopes.Count < maxListSearch) {
 					if (scopes.Contains(scope)) {
@@ -2445,7 +2418,7 @@ namespace dnlib.DotNet.Writer {
 					}
 				}
 				else {
-					seen ??= new HashSet<TypeRef>(scopes);
+					seen ??= [.. scopes];
 					if (!seen.Add(scope)) {
 						isLoop = true;
 						break;
@@ -2927,7 +2900,7 @@ namespace dnlib.DotNet.Writer {
 			switch (typeCode) {
 			case TypeCode.Boolean:
 				VerifyConstantType(etype, ElementType.Boolean);
-				return new byte[1] { (bool)o ? (byte)1 : (byte)0 };
+				return [(bool)o ? (byte)1 : (byte)0];
 
 			case TypeCode.Char:
 				VerifyConstantType(etype, ElementType.Char);
@@ -2935,11 +2908,11 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.SByte:
 				VerifyConstantType(etype, ElementType.I1);
-				return new byte[1] { (byte)(sbyte)o };
+				return [(byte)(sbyte)o];
 
 			case TypeCode.Byte:
 				VerifyConstantType(etype, ElementType.U1);
-				return new byte[1] { (byte)o };
+				return [(byte)o];
 
 			case TypeCode.Int16:
 				VerifyConstantType(etype, ElementType.I2);
@@ -3250,7 +3223,7 @@ namespace dnlib.DotNet.Writer {
 			var decl = et.Implementation as ExportedType;
 			while (decl is not null && !exportedTypeInfos.Exists(decl)) {
 				exportedTypeInfos.Add(decl, 0); // Prevent inf recursion
-				decls ??= new List<ExportedType>();
+				decls ??= [];
 				decls.Add(decl);
 				decl = decl.Implementation as ExportedType;
 			}
@@ -3364,7 +3337,7 @@ namespace dnlib.DotNet.Writer {
 		/// <returns><c>true</c> if it should be added, <c>false</c> if it's already been added to this row</returns>
 		bool AddSharedRowDataOwner(object data, uint rid) {
 			if (!sharedRowDataOwners.TryGetValue(data, out var owners))
-				sharedRowDataOwners.Add(data, owners = new HashSet<uint>());
+				sharedRowDataOwners.Add(data, owners = []);
 			return owners.Add(rid);
 		}
 
@@ -3430,7 +3403,7 @@ namespace dnlib.DotNet.Writer {
 			uint ilOffset = uint.MaxValue;
 			int line = -1, column = 0;
 			uint instrOffset = 0;
-			Instruction? instr = null;
+			Instruction instr;
 			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)instr.GetSize()) {
 				instr = instrs[i];
 				var seqPoint = instr.SequencePoint;
@@ -3567,8 +3540,7 @@ namespace dnlib.DotNet.Writer {
 				var doc = seqPt.Document;
 				if (doc is null)
 					continue;
-				if (firstDoc is null)
-					firstDoc = doc;
+				firstDoc ??= doc;
 				if (singleDoc != doc) {
 					singleDoc = doc;
 					docCount++;
@@ -4045,9 +4017,9 @@ namespace dnlib.DotNet.Writer {
 			// of the final metadata. If it fits in the old location, the new MD will be written
 			// there (smaller file size). If the new MD doesn't fit in the old location, this
 			// method gets called a second time with the updated offset + rva.
-			bool initAll = this.offset == 0;
-			this.offset = offset;
-			this.rva = rva;
+			bool initAll = FileOffset == 0;
+			FileOffset = offset;
+			RVA = rva;
 
 			if (initAll) {
 				// #Strings heap is initialized in OnBeforeSetOffset()
@@ -4074,10 +4046,10 @@ namespace dnlib.DotNet.Writer {
 				offset = OffsetUtils.Add(offset, len);
 				rva = OffsetUtils.Add(rva, len);
 			}
-			Debug2.Assert(initAll || length == rva - this.rva);
-			if (!(initAll || length == rva - this.rva))
+			Debug2.Assert(initAll || length == rva - RVA);
+			if (!(initAll || length == rva - RVA))
 				throw new InvalidOperationException();
-			length = rva - this.rva;
+			length = rva - RVA;
 
 			if (!isStandaloneDebugMetadata && initAll)
 				UpdateMethodAndFieldRvas();
@@ -4133,7 +4105,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var rva2 = rva;
+			var rva2 = RVA;
 			metadataHeader.VerifyWriteTo(writer);
 			rva2 += metadataHeader.GetFileLength();
 
@@ -4153,7 +4125,7 @@ namespace dnlib.DotNet.Writer {
 		protected static List<ParamDef> Sort(IEnumerable<ParamDef> pds) {
 			// A stable sort (List<T>.Sort() isn't): params with the same sequence (invalid metadata) must keep
 			// their order or they'd be written in another order every time the module is written.
-			return pds.OrderBy(a => a is null ? -1 : a.Sequence).ToList();
+			return [.. pds.OrderBy(a => a is null ? -1 : a.Sequence)];
 		}
 
 		DataWriterContext AllocBinaryWriterContext() {

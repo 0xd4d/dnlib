@@ -20,7 +20,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public PdbCustomDebugInfoWriterContext() {
 			MemoryStream = new MemoryStream();
 			Writer = new DataWriter(MemoryStream);
-			InstructionToOffsetDict = new Dictionary<Instruction, uint>();
+			InstructionToOffsetDict = [];
 		}
 	}
 
@@ -96,7 +96,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return uint.MaxValue;
 		}
 
-		void Error(string message, params object?[] args) => logger.Log(this, LoggerEvent.Error, message, args);
+		readonly void Error(string message, params object?[] args) => logger.Log(this, LoggerEvent.Error, message, args);
 
 		byte[]? Write(IList<PdbCustomDebugInfo> customDebugInfos) {
 			if (customDebugInfos.Count == 0)
@@ -131,8 +131,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				uint token;
 				switch (info.Kind) {
 				case PdbCustomDebugInfoKind.UsingGroups:
-					var usingRec = info as PdbUsingGroupsCustomDebugInfo;
-					if (usingRec is null) {
+					if (info is not PdbUsingGroupsCustomDebugInfo usingRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -147,8 +146,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.ForwardMethodInfo:
-					var fwdMethodRec = info as PdbForwardMethodInfoCustomDebugInfo;
-					if (fwdMethodRec is null) {
+					if (info is not PdbForwardMethodInfoCustomDebugInfo fwdMethodRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -159,8 +157,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.ForwardModuleInfo:
-					var fwdModRec = info as PdbForwardModuleInfoCustomDebugInfo;
-					if (fwdModRec is null) {
+					if (info is not PdbForwardModuleInfoCustomDebugInfo fwdModRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -171,8 +168,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes:
-					var smLocalScopesRec = info as PdbStateMachineHoistedLocalScopesCustomDebugInfo;
-					if (smLocalScopesRec is null) {
+					if (info is not PdbStateMachineHoistedLocalScopesCustomDebugInfo smLocalScopesRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -192,8 +188,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.StateMachineTypeName:
-					var smTypeRec = info as PdbStateMachineTypeNameCustomDebugInfo;
-					if (smTypeRec is null) {
+					if (info is not PdbStateMachineTypeNameCustomDebugInfo smTypeRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -206,8 +201,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.DynamicLocals:
-					var dynLocListRec = info as PdbDynamicLocalsCustomDebugInfo;
-					if (dynLocListRec is null) {
+					if (info is not PdbDynamicLocalsCustomDebugInfo dynLocListRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -252,8 +246,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap:
-					var encLocalMapRec = info as PdbEditAndContinueLocalSlotMapCustomDebugInfo;
-					if (encLocalMapRec is null) {
+					if (info is not PdbEditAndContinueLocalSlotMapCustomDebugInfo encLocalMapRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -261,8 +254,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.EditAndContinueLambdaMap:
-					var encLambdaRec = info as PdbEditAndContinueLambdaMapCustomDebugInfo;
-					if (encLambdaRec is null) {
+					if (info is not PdbEditAndContinueLambdaMapCustomDebugInfo encLambdaRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -270,8 +262,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.TupleElementNames:
-					var tupleListRec = info as PdbTupleElementNamesCustomDebugInfo;
-					if (tupleListRec is null) {
+					if (info is not PdbTupleElementNamesCustomDebugInfo tupleListRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -301,8 +292,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				case PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap:
-					var encStateMachineStateMapRec = info as PdbEditAndContinueStateMachineStateMapDebugInfo;
-					if (encStateMachineStateMapRec is null) {
+					if (info is not PdbEditAndContinueStateMachineStateMapDebugInfo encStateMachineStateMapRec) {
 						Error("Unsupported custom debug info type {0}", info.GetType());
 						return null;
 					}
@@ -311,8 +301,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				default:
-					var unkRec = info as PdbUnknownCustomDebugInfo;
-					if (unkRec is null) {
+					if (info is not PdbUnknownCustomDebugInfo unkRec) {
 						Error("Unsupported custom debug info class {0}", info.GetType());
 						return null;
 					}
@@ -343,7 +332,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		[return: NotNullIfNotNull(nameof(name))]
-		string? MetadataNameToRoslynName(string? name) {
+		readonly string? MetadataNameToRoslynName(string? name) {
 			if (name is null)
 				return name;
 			int index = name.LastIndexOf('`');
@@ -352,7 +341,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return name.Substring(0, index);
 		}
 
-		void WriteUnicodeZ(string? s) {
+		readonly void WriteUnicodeZ(string? s) {
 			if (s is null) {
 				Error("String is null");
 				return;
@@ -368,7 +357,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.WriteUInt16(0);
 		}
 
-		void WriteUTF8Z(string? s) {
+		readonly void WriteUTF8Z(string? s) {
 			if (s is null) {
 				Error("String is null");
 				return;
@@ -383,7 +372,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.WriteByte(0);
 		}
 
-		uint GetMethodToken(IMethodDefOrRef? method) {
+		readonly uint GetMethodToken(IMethodDefOrRef? method) {
 			if (method is null) {
 				Error("Method is null");
 				return 0;

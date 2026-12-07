@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		protected ModuleDef? module;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.MemberRef, rid);
+		public MDToken MDToken => new(Table.MemberRef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -115,7 +115,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <inheritdoc/>
 		public ITypeDefOrRef? DeclaringType {
@@ -194,8 +194,7 @@ namespace dnlib.DotNet {
 
 		TypeRefUser CreateDefaultGlobalTypeRef(ModuleRef mr) {
 			var tr = new TypeRefUser(module, string.Empty, "<Module>", mr);
-			if (module is not null)
-				module.UpdateRowId(tr);
+			module?.UpdateRowId(tr);
 			return tr;
 		}
 
@@ -275,7 +274,7 @@ namespace dnlib.DotNet {
 		public bool HasThis {
 			get {
 				var ms = MethodSig;
-				return ms is null ? false : ms.HasThis;
+				return ms is not null && ms.HasThis;
 			}
 		}
 
@@ -285,7 +284,7 @@ namespace dnlib.DotNet {
 		public bool ExplicitThis {
 			get {
 				var ms = MethodSig;
-				return ms is null ? false : ms.ExplicitThis;
+				return ms is not null && ms.ExplicitThis;
 			}
 		}
 
@@ -306,8 +305,7 @@ namespace dnlib.DotNet {
 			get => MethodSig?.RetType;
 			set {
 				var ms = MethodSig;
-				if (ms is not null)
-					ms.RetType = value;
+				ms?.RetType = value;
 			}
 		}
 
@@ -350,7 +348,7 @@ namespace dnlib.DotNet {
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).FullName;
 			if (parent is ModuleRef)
-				return $"[module:{((ModuleRef)parent).ToString()}]<Module>";
+				return $"[module:{(ModuleRef)parent}]<Module>";
 			if (parent is MethodDef) {
 				var declaringType = ((MethodDef)parent).DeclaringType;
 				return declaringType?.FullName;
@@ -559,33 +557,29 @@ namespace dnlib.DotNet {
 	/// Created from a row in the MemberRef table
 	/// </summary>
 	sealed class MemberRefMD : MemberRef, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		bool IContainsGenericParameter2.ContainsGenericParameter => TypeHelper.ContainsGenericParameter(this);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.MemberRef, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.MemberRef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.MemberRef, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.MemberRef, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -604,12 +598,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.MemberRefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"MemberRef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadMemberRefRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadMemberRefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@class = readerModule.ResolveMemberRefParent(row.Class, gpContext);

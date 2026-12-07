@@ -11,25 +11,19 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class MethodBody : IChunk {
 		const uint EXTRA_SECTIONS_ALIGNMENT = 4;
-
-		readonly bool isTiny;
-		readonly byte[] code;
 		readonly byte[]? extraSections;
 		uint length;
-		FileOffset offset;
-		RVA rva;
-		readonly uint localVarSigTok;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the code
 		/// </summary>
-		public byte[] Code => code;
+		public byte[] Code { get; }
 
 		/// <summary>
 		/// Gets the extra sections (exception handlers) or <c>null</c>
@@ -39,17 +33,17 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the token of the locals
 		/// </summary>
-		public uint LocalVarSigTok => localVarSigTok;
+		public uint LocalVarSigTok { get; }
 
 		/// <summary>
 		/// <c>true</c> if it's a fat body
 		/// </summary>
-		public bool IsFat => !isTiny;
+		public bool IsFat => !IsTiny;
 
 		/// <summary>
 		/// <c>true</c> if it's a tiny body
 		/// </summary>
-		public bool IsTiny => isTiny;
+		public bool IsTiny { get; }
 
 		/// <summary>
 		/// <c>true</c> if there's an extra section
@@ -81,17 +75,17 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="extraSections">Extra sections or <c>null</c></param>
 		/// <param name="localVarSigTok">Token of locals</param>
 		public MethodBody(byte[] code, byte[]? extraSections, uint localVarSigTok) {
-			isTiny = (code[0] & 3) == 2;
-			this.code = code;
+			IsTiny = (code[0] & 3) == 2;
+			Code = code;
 			this.extraSections = extraSections;
-			this.localVarSigTok = localVarSigTok;
+			LocalVarSigTok = localVarSigTok;
 		}
 
 		/// <summary>
 		/// Gets the approximate size of the method body (code + exception handlers)
 		/// </summary>
 		public int GetApproximateSizeOfMethodBody() {
-			int len = code.Length;
+			int len = Code.Length;
 			if (extraSections is not null) {
 				len = Utils.AlignUp(len, EXTRA_SECTIONS_ALIGNMENT);
 				len += extraSections.Length;
@@ -108,27 +102,27 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="rva">RVA</param>
 		internal uint GetLengthAt(RVA rva) {
 			if (HasExtraSections) {
-				var rva2 = rva + (uint)code.Length;
+				var rva2 = rva + (uint)Code.Length;
 				rva2 = rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT);
 				rva2 += (uint)extraSections.Length;
 				return (uint)rva2 - (uint)rva;
 			}
-			return (uint)code.Length;
+			return (uint)Code.Length;
 		}
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			Debug2.Assert(this.rva == 0);
-			this.offset = offset;
-			this.rva = rva;
+			Debug2.Assert(RVA == 0);
+			FileOffset = offset;
+			RVA = rva;
 			if (HasExtraSections) {
-				var rva2 = rva + (uint)code.Length;
+				var rva2 = rva + (uint)Code.Length;
 				rva2 = rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT);
 				rva2 += (uint)extraSections.Length;
 				length = (uint)rva2 - (uint)rva;
 			}
 			else
-				length = (uint)code.Length;
+				length = (uint)Code.Length;
 		}
 
 		/// <inheritdoc/>
@@ -142,23 +136,22 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			writer.WriteBytes(code);
+			writer.WriteBytes(Code);
 			if (HasExtraSections) {
-				var rva2 = rva + (uint)code.Length;
+				var rva2 = RVA + (uint)Code.Length;
 				writer.WriteZeros((int)rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT) - (int)rva2);
 				writer.WriteBytes(extraSections);
 			}
 		}
 
 		/// <inheritdoc/>
-		public override int GetHashCode() => Utils.GetHashCode(code) + Utils.GetHashCode(extraSections);
+		public override int GetHashCode() => Utils.GetHashCode(Code) + Utils.GetHashCode(extraSections);
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) {
-			var other = obj as MethodBody;
-			if (other is null)
+			if (obj is not MethodBody other)
 				return false;
-			return Utils.Equals(code, other.code) &&
+			return Utils.Equals(Code, other.Code) &&
 				Utils.Equals(extraSections, other.extraSections);
 		}
 	}

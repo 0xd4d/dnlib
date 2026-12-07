@@ -34,9 +34,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 			startOffset = (int)offset;
 			endOffset = (int)(offset + length);
 
-			childrenList = new List<SymbolScope>();
-			localsList = new List<SymbolVariable>();
-			namespacesList = new List<SymbolNamespace>();
+			childrenList = [];
+			localsList = [];
+			namespacesList = [];
 		}
 
 		public string Name { get; private set; }
@@ -65,9 +65,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 			public override string ToString() => $"{Name} = ({Data.Length} bytes)";
 		}
 
-		static readonly byte[] dotNetOemGuid = new byte[] {
+		static readonly byte[] dotNetOemGuid = [
 			0xC9, 0x3F, 0xEA, 0xC6, 0xB3, 0x59, 0xD6, 0x49, 0xBC, 0x25, 0x09, 0x02, 0xBB, 0xAB, 0xB4, 0x60
-		};
+		];
 
 		/// <summary>
 		/// The max number of nested scopes in a function (the function's scope isn't counted), like the writer's
@@ -123,8 +123,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if (name is null)
 						break;
 					var data = reader.ReadBytes((int)(end - reader.Position));
-					if (oemInfos is null)
-						oemInfos = new List<OemInfo>(1);
+					oemInfos ??= new List<OemInfo>(1);
 					oemInfos.Add(new OemInfo(name, data));
 					break;
 				case SymbolType.S_MANCONSTANT:
@@ -133,8 +132,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if (!NumericReader.TryReadNumeric(ref reader, end, out value))
 						break;
 					name = PdbReader.ReadCString(ref reader, end);
-					if (constants is null)
-						constants = new List<ConstantInfo>();
+					constants ??= [];
 					constants.Add(new ConstantInfo(name, signatureToken, value));
 					break;
 				case SymbolType.S_END:
@@ -153,7 +151,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 						// Too deep: skip the scope and all scopes in it
 						reader.Position = Math.Min(childEnd.Value, reader.Length);
 					}
-					child = null;
 				}
 			}
 			if (reader.Position != scopeEnd)
@@ -190,8 +187,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			for (int i = 0; i < res.Length; i++) {
 				var info = constants[i];
 				TypeSig? signature;
-				var saSig = module.ResolveToken(info.SignatureToken, gpContext) as StandAloneSig;
-				var fieldSig = saSig is null ? null : saSig.Signature as FieldSig;
+				var fieldSig = module.ResolveToken(info.SignatureToken, gpContext) is not StandAloneSig saSig ? null : saSig.Signature as FieldSig;
 				// The signature token can be 0 (eg. Pdb2Pdb if the module has no StandAloneSig with the constant's type)
 				// A constant has no type either if the type can't be read
 				signature = InvalidTypeSig.ToNull(fieldSig?.Type);

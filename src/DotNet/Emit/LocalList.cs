@@ -119,9 +119,6 @@ namespace dnlib.DotNet.Emit {
 	/// </summary>
 	public sealed class Local : IVariable {
 		TypeSig typeSig;
-		int index;
-		string? name;
-		PdbLocalAttributes attributes;
 
 		/// <summary>
 		/// Gets/sets the type of the local. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
@@ -136,29 +133,20 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// Local index
 		/// </summary>
-		public int Index {
-			get => index;
-			internal set => index = value;
-		}
+		public int Index { get; internal set; }
 
 		/// <summary>
 		/// Gets the name. This property is obsolete, use <see cref="PdbLocal"/> to get/set the name stored in the PDB file.
 		/// </summary>
-		public string? Name {
-			get => name;
-			set => name = value;
-		}
+		public string? Name { get; set; }
 
 		/// <summary>
 		/// Gets the attributes. This property is obsolete, use <see cref="PdbLocal"/> to get/set the attributes stored in the PDB file.
 		/// </summary>
-		public PdbLocalAttributes Attributes {
-			get => attributes;
-			set => attributes = value;
-		}
+		public PdbLocalAttributes Attributes { get; set; }
 
-		internal void SetName(string? name) => this.name = name;
-		internal void SetAttributes(PdbLocalAttributes attributes) => this.attributes = attributes;
+		internal void SetName(string? name) => Name = name;
+		internal void SetAttributes(PdbLocalAttributes attributes) => Attributes = attributes;
 
 		/// <summary>
 		/// Constructor
@@ -173,7 +161,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="name">Name of local</param>
 		public Local(TypeSig? typeSig, string? name) {
 			this.typeSig = InvalidTypeSig.IfNull(typeSig);
-			this.name = name;
+			Name = name;
 		}
 
 		/// <summary>
@@ -184,13 +172,13 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="index">Index, should only be used if you don't add it to the locals list</param>
 		public Local(TypeSig? typeSig, string? name, int index) {
 			this.typeSig = InvalidTypeSig.IfNull(typeSig);
-			this.name = name;
-			this.index = index;
+			Name = name;
+			Index = index;
 		}
 
 		/// <inheritdoc/>
 		public override string ToString() {
-			var n = name;
+			var n = Name;
 			if (String2.IsNullOrEmpty(n))
 				return $"V_{Index}";
 			return n;

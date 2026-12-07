@@ -624,18 +624,10 @@ namespace dnlib.DotNet {
 		}
 
 		static bool IsReservedTypeNameChar(char c) {
-			switch (c) {
-			case ',':
-			case '+':
-			case '&':
-			case '*':
-			case '[':
-			case ']':
-			case '\\':
-				return true;
-			default:
-				return false;
-			}
+			return c switch {
+				',' or '+' or '&' or '*' or '[' or ']' or '\\' => true,
+				_ => false,
+			};
 		}
 	}
 }

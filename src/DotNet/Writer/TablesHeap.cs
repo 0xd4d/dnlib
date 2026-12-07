@@ -65,7 +65,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <returns></returns>
 		public static TablesHeapOptions CreatePortablePdbV1_0() =>
-			new TablesHeapOptions {
+			new() {
 				Reserved1 = 0,
 				MajorVersion = 2,
 				MinorVersion = 0,
@@ -83,75 +83,69 @@ namespace dnlib.DotNet.Writer {
 		uint length;
 		byte majorVersion;
 		byte minorVersion;
-		bool bigStrings;
-		bool bigGuid;
-		bool bigBlob;
-		bool hasDeletedRows;
 		readonly Metadata metadata;
 		readonly TablesHeapOptions options;
-		FileOffset offset;
-		RVA rva;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 #pragma warning disable 1591  // XML doc comment                      
-		public readonly MDTable<RawModuleRow> ModuleTable = new MDTable<RawModuleRow>(Table.Module, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawTypeRefRow> TypeRefTable = new MDTable<RawTypeRefRow>(Table.TypeRef, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawTypeDefRow> TypeDefTable = new MDTable<RawTypeDefRow>(Table.TypeDef, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFieldPtrRow> FieldPtrTable = new MDTable<RawFieldPtrRow>(Table.FieldPtr, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFieldRow> FieldTable = new MDTable<RawFieldRow>(Table.Field, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodPtrRow> MethodPtrTable = new MDTable<RawMethodPtrRow>(Table.MethodPtr, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodRow> MethodTable = new MDTable<RawMethodRow>(Table.Method, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawParamPtrRow> ParamPtrTable = new MDTable<RawParamPtrRow>(Table.ParamPtr, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawParamRow> ParamTable = new MDTable<RawParamRow>(Table.Param, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawInterfaceImplRow> InterfaceImplTable = new MDTable<RawInterfaceImplRow>(Table.InterfaceImpl, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMemberRefRow> MemberRefTable = new MDTable<RawMemberRefRow>(Table.MemberRef, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawConstantRow> ConstantTable = new MDTable<RawConstantRow>(Table.Constant, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawCustomAttributeRow> CustomAttributeTable = new MDTable<RawCustomAttributeRow>(Table.CustomAttribute, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFieldMarshalRow> FieldMarshalTable = new MDTable<RawFieldMarshalRow>(Table.FieldMarshal, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawDeclSecurityRow> DeclSecurityTable = new MDTable<RawDeclSecurityRow>(Table.DeclSecurity, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawClassLayoutRow> ClassLayoutTable = new MDTable<RawClassLayoutRow>(Table.ClassLayout, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFieldLayoutRow> FieldLayoutTable = new MDTable<RawFieldLayoutRow>(Table.FieldLayout, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawStandAloneSigRow> StandAloneSigTable = new MDTable<RawStandAloneSigRow>(Table.StandAloneSig, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawEventMapRow> EventMapTable = new MDTable<RawEventMapRow>(Table.EventMap, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawEventPtrRow> EventPtrTable = new MDTable<RawEventPtrRow>(Table.EventPtr, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawEventRow> EventTable = new MDTable<RawEventRow>(Table.Event, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawPropertyMapRow> PropertyMapTable = new MDTable<RawPropertyMapRow>(Table.PropertyMap, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawPropertyPtrRow> PropertyPtrTable = new MDTable<RawPropertyPtrRow>(Table.PropertyPtr, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawPropertyRow> PropertyTable = new MDTable<RawPropertyRow>(Table.Property, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodSemanticsRow> MethodSemanticsTable = new MDTable<RawMethodSemanticsRow>(Table.MethodSemantics, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodImplRow> MethodImplTable = new MDTable<RawMethodImplRow>(Table.MethodImpl, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawModuleRefRow> ModuleRefTable = new MDTable<RawModuleRefRow>(Table.ModuleRef, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawTypeSpecRow> TypeSpecTable = new MDTable<RawTypeSpecRow>(Table.TypeSpec, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawImplMapRow> ImplMapTable = new MDTable<RawImplMapRow>(Table.ImplMap, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFieldRVARow> FieldRVATable = new MDTable<RawFieldRVARow>(Table.FieldRVA, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawENCLogRow> ENCLogTable = new MDTable<RawENCLogRow>(Table.ENCLog, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawENCMapRow> ENCMapTable = new MDTable<RawENCMapRow>(Table.ENCMap, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyRow> AssemblyTable = new MDTable<RawAssemblyRow>(Table.Assembly, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyProcessorRow> AssemblyProcessorTable = new MDTable<RawAssemblyProcessorRow>(Table.AssemblyProcessor, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyOSRow> AssemblyOSTable = new MDTable<RawAssemblyOSRow>(Table.AssemblyOS, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyRefRow> AssemblyRefTable = new MDTable<RawAssemblyRefRow>(Table.AssemblyRef, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyRefProcessorRow> AssemblyRefProcessorTable = new MDTable<RawAssemblyRefProcessorRow>(Table.AssemblyRefProcessor, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawAssemblyRefOSRow> AssemblyRefOSTable = new MDTable<RawAssemblyRefOSRow>(Table.AssemblyRefOS, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawFileRow> FileTable = new MDTable<RawFileRow>(Table.File, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawExportedTypeRow> ExportedTypeTable = new MDTable<RawExportedTypeRow>(Table.ExportedType, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawManifestResourceRow> ManifestResourceTable = new MDTable<RawManifestResourceRow>(Table.ManifestResource, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawNestedClassRow> NestedClassTable = new MDTable<RawNestedClassRow>(Table.NestedClass, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawGenericParamRow> GenericParamTable = new MDTable<RawGenericParamRow>(Table.GenericParam, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodSpecRow> MethodSpecTable = new MDTable<RawMethodSpecRow>(Table.MethodSpec, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawGenericParamConstraintRow> GenericParamConstraintTable = new MDTable<RawGenericParamConstraintRow>(Table.GenericParamConstraint, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawDocumentRow> DocumentTable = new MDTable<RawDocumentRow>(Table.Document, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawMethodDebugInformationRow> MethodDebugInformationTable = new MDTable<RawMethodDebugInformationRow>(Table.MethodDebugInformation, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawLocalScopeRow> LocalScopeTable = new MDTable<RawLocalScopeRow>(Table.LocalScope, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawLocalVariableRow> LocalVariableTable = new MDTable<RawLocalVariableRow>(Table.LocalVariable, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawLocalConstantRow> LocalConstantTable = new MDTable<RawLocalConstantRow>(Table.LocalConstant, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawImportScopeRow> ImportScopeTable = new MDTable<RawImportScopeRow>(Table.ImportScope, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawStateMachineMethodRow> StateMachineMethodTable = new MDTable<RawStateMachineMethodRow>(Table.StateMachineMethod, RawRowEqualityComparer.Instance);
-		public readonly MDTable<RawCustomDebugInformationRow> CustomDebugInformationTable = new MDTable<RawCustomDebugInformationRow>(Table.CustomDebugInformation, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawModuleRow> ModuleTable = new(Table.Module, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawTypeRefRow> TypeRefTable = new(Table.TypeRef, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawTypeDefRow> TypeDefTable = new(Table.TypeDef, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFieldPtrRow> FieldPtrTable = new(Table.FieldPtr, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFieldRow> FieldTable = new(Table.Field, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodPtrRow> MethodPtrTable = new(Table.MethodPtr, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodRow> MethodTable = new(Table.Method, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawParamPtrRow> ParamPtrTable = new(Table.ParamPtr, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawParamRow> ParamTable = new(Table.Param, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawInterfaceImplRow> InterfaceImplTable = new(Table.InterfaceImpl, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMemberRefRow> MemberRefTable = new(Table.MemberRef, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawConstantRow> ConstantTable = new(Table.Constant, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawCustomAttributeRow> CustomAttributeTable = new(Table.CustomAttribute, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFieldMarshalRow> FieldMarshalTable = new(Table.FieldMarshal, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawDeclSecurityRow> DeclSecurityTable = new(Table.DeclSecurity, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawClassLayoutRow> ClassLayoutTable = new(Table.ClassLayout, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFieldLayoutRow> FieldLayoutTable = new(Table.FieldLayout, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawStandAloneSigRow> StandAloneSigTable = new(Table.StandAloneSig, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawEventMapRow> EventMapTable = new(Table.EventMap, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawEventPtrRow> EventPtrTable = new(Table.EventPtr, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawEventRow> EventTable = new(Table.Event, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawPropertyMapRow> PropertyMapTable = new(Table.PropertyMap, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawPropertyPtrRow> PropertyPtrTable = new(Table.PropertyPtr, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawPropertyRow> PropertyTable = new(Table.Property, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodSemanticsRow> MethodSemanticsTable = new(Table.MethodSemantics, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodImplRow> MethodImplTable = new(Table.MethodImpl, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawModuleRefRow> ModuleRefTable = new(Table.ModuleRef, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawTypeSpecRow> TypeSpecTable = new(Table.TypeSpec, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawImplMapRow> ImplMapTable = new(Table.ImplMap, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFieldRVARow> FieldRVATable = new(Table.FieldRVA, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawENCLogRow> ENCLogTable = new(Table.ENCLog, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawENCMapRow> ENCMapTable = new(Table.ENCMap, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyRow> AssemblyTable = new(Table.Assembly, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyProcessorRow> AssemblyProcessorTable = new(Table.AssemblyProcessor, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyOSRow> AssemblyOSTable = new(Table.AssemblyOS, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyRefRow> AssemblyRefTable = new(Table.AssemblyRef, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyRefProcessorRow> AssemblyRefProcessorTable = new(Table.AssemblyRefProcessor, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawAssemblyRefOSRow> AssemblyRefOSTable = new(Table.AssemblyRefOS, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawFileRow> FileTable = new(Table.File, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawExportedTypeRow> ExportedTypeTable = new(Table.ExportedType, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawManifestResourceRow> ManifestResourceTable = new(Table.ManifestResource, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawNestedClassRow> NestedClassTable = new(Table.NestedClass, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawGenericParamRow> GenericParamTable = new(Table.GenericParam, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodSpecRow> MethodSpecTable = new(Table.MethodSpec, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawGenericParamConstraintRow> GenericParamConstraintTable = new(Table.GenericParamConstraint, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawDocumentRow> DocumentTable = new(Table.Document, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawMethodDebugInformationRow> MethodDebugInformationTable = new(Table.MethodDebugInformation, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawLocalScopeRow> LocalScopeTable = new(Table.LocalScope, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawLocalVariableRow> LocalVariableTable = new(Table.LocalVariable, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawLocalConstantRow> LocalConstantTable = new(Table.LocalConstant, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawImportScopeRow> ImportScopeTable = new(Table.ImportScope, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawStateMachineMethodRow> StateMachineMethodTable = new(Table.StateMachineMethod, RawRowEqualityComparer.Instance);
+		public readonly MDTable<RawCustomDebugInformationRow> CustomDebugInformationTable = new(Table.CustomDebugInformation, RawRowEqualityComparer.Instance);
 #pragma warning restore
 
 		/// <summary>
@@ -172,7 +166,7 @@ namespace dnlib.DotNet.Writer {
 			get {
 				if (options.UseENC.HasValue)
 					return options.UseENC.Value;
-				return hasDeletedRows ||
+				return HasDeletedRows ||
 						!FieldPtrTable.IsEmpty ||
 						!MethodPtrTable.IsEmpty ||
 						!ParamPtrTable.IsEmpty ||
@@ -201,34 +195,22 @@ namespace dnlib.DotNet.Writer {
 		/// <c>true</c> if any rows have been deleted (eg. a deleted TypeDef, Method, Field, etc.
 		/// Its name has been renamed to _Deleted).
 		/// </summary>
-		public bool HasDeletedRows {
-			get => hasDeletedRows;
-			set => hasDeletedRows = value;
-		}
+		public bool HasDeletedRows { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #Strings heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigStrings {
-			get => bigStrings;
-			set => bigStrings = value;
-		}
+		public bool BigStrings { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #GUID heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigGuid {
-			get => bigGuid;
-			set => bigGuid = value;
-		}
+		public bool BigGuid { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if #Blob heap size > <c>0xFFFF</c>
 		/// </summary>
-		public bool BigBlob {
-			get => bigBlob;
-			set => bigBlob = value;
-		}
+		public bool BigBlob { get; set; }
 
 		/// <summary>
 		/// Constructor
@@ -238,8 +220,8 @@ namespace dnlib.DotNet.Writer {
 		public TablesHeap(Metadata metadata, TablesHeapOptions? options) {
 			this.metadata = metadata;
 			this.options = options ?? new TablesHeapOptions();
-			hasDeletedRows = this.options.HasDeletedRows ?? false;
-			Tables = new IMDTable[] {
+			HasDeletedRows = this.options.HasDeletedRows ?? false;
+			Tables = [
 				ModuleTable,
 				TypeRefTable,
 				TypeDefTable,
@@ -296,10 +278,10 @@ namespace dnlib.DotNet.Writer {
 				ImportScopeTable,
 				StateMachineMethodTable,
 				CustomDebugInformationTable,
-			};
+			];
 		}
 
-		struct RawDummyRow {
+		readonly struct RawDummyRow {
 			public static readonly IEqualityComparer<RawDummyRow> Comparer = new RawDummyRowEqualityComparer();
 			sealed class RawDummyRowEqualityComparer : IEqualityComparer<RawDummyRow> {
 				public bool Equals(RawDummyRow x, RawDummyRow y) => throw new NotSupportedException();
@@ -315,8 +297,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
 		}
@@ -365,7 +347,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 
-			dnTableSizes.InitializeSizes(bigStrings, bigGuid, bigBlob, rowCounts, debugSizes, options.ForceBigColumns ?? false);
+			dnTableSizes.InitializeSizes(BigStrings, BigGuid, BigBlob, rowCounts, debugSizes, options.ForceBigColumns ?? false);
 			for (int i = 0; i < Tables.Length; i++)
 				Tables[i].TableInfo = tableInfos[i];
 
@@ -483,16 +465,16 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		MDStreamFlags GetMDStreamFlags() {
-			MDStreamFlags flags = MDStreamFlags.None;
-			if (bigStrings)
+			var flags = MDStreamFlags.None;
+			if (BigStrings)
 				flags |= MDStreamFlags.BigStrings;
-			if (bigGuid)
+			if (BigGuid)
 				flags |= MDStreamFlags.BigGUID;
-			if (bigBlob)
+			if (BigBlob)
 				flags |= MDStreamFlags.BigBlob;
 			if (options.ExtraData.HasValue)
 				flags |= MDStreamFlags.ExtraData;
-			if (hasDeletedRows)
+			if (HasDeletedRows)
 				flags |= MDStreamFlags.HasDelete;
 			return flags;
 		}

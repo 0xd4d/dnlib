@@ -152,16 +152,6 @@ namespace dnlib.DotNet.Writer {
 	/// Common module writer options base class
 	/// </summary>
 	public class ModuleWriterOptionsBase {
-		PEHeadersOptions? peHeadersOptions;
-		Cor20HeaderOptions? cor20HeaderOptions;
-		MetadataOptions? metadataOptions;
-		ILogger? logger;
-		ILogger? metadataLogger;
-		bool noWin32Resources;
-		Win32Resources? win32Resources;
-		StrongNameKey? strongNameKey;
-		StrongNamePublicKey? strongNamePublicKey;
-		bool delaySign;
 
 		/// <summary>
 		/// Raised at various times when writing the file. The listener has a chance to modify
@@ -181,19 +171,17 @@ namespace dnlib.DotNet.Writer {
 		/// <see cref="ModuleWriterException"/> being thrown. To disable this behavior, either
 		/// create your own logger or use <see cref="DummyLogger.NoThrowInstance"/>.
 		/// </summary>
-		public ILogger? Logger {
-			get => logger;
-			set => logger = value;
-		}
+		public ILogger? Logger { get; set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="Metadata"/> writer logger. If this is <c>null</c>, use
 		/// <see cref="Logger"/>.
 		/// </summary>
-		public ILogger? MetadataLogger {
-			get => metadataLogger;
-			set => metadataLogger = value;
-		}
+		public ILogger? MetadataLogger { get; set; }
+
+		PEHeadersOptions? peHeadersOptions;
+		Cor20HeaderOptions? cor20HeaderOptions;
+		MetadataOptions? metadataOptions;
 
 		/// <summary>
 		/// Gets/sets the <see cref="PEHeaders"/> options. This is never <c>null</c>.
@@ -225,29 +213,20 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// If <c>true</c>, Win32 resources aren't written to the output
 		/// </summary>
-		public bool NoWin32Resources {
-			get => noWin32Resources;
-			set => noWin32Resources = value;
-		}
+		public bool NoWin32Resources { get; set; }
 
 		/// <summary>
 		/// Gets/sets the Win32 resources. If this is <c>null</c>, use the module's
 		/// Win32 resources if any.
 		/// </summary>
-		public Win32Resources? Win32Resources {
-			get => win32Resources;
-			set => win32Resources = value;
-		}
+		public Win32Resources? Win32Resources { get; set; }
 
 		/// <summary>
 		/// true to delay sign the assembly. Initialize <see cref="StrongNamePublicKey"/> to the
 		/// public key to use, and don't initialize <see cref="StrongNameKey"/>. To generate the
 		/// public key from your strong name key file, execute <c>sn -p mykey.snk mypublickey.snk</c>
 		/// </summary>
-		public bool DelaySign {
-			get => delaySign;
-			set => delaySign = value;
-		}
+		public bool DelaySign { get; set; }
 
 		/// <summary>
 		/// Gets/sets the strong name key. When you enhance strong name sign an assembly,
@@ -258,10 +237,7 @@ namespace dnlib.DotNet.Writer {
 		/// or <see cref="InitializeEnhancedStrongNameSigning(ModuleDef,StrongNameKey,StrongNamePublicKey,StrongNameKey,StrongNamePublicKey)"/>
 		/// to initialize this property if you use enhanced strong name signing.
 		/// </summary>
-		public StrongNameKey? StrongNameKey {
-			get => strongNameKey;
-			set => strongNameKey = value;
-		}
+		public StrongNameKey? StrongNameKey { get; set; }
 
 		/// <summary>
 		/// Gets/sets the new public key that should be used. If this is <c>null</c>, use
@@ -271,10 +247,7 @@ namespace dnlib.DotNet.Writer {
 		/// or <see cref="InitializeEnhancedStrongNameSigning(ModuleDef,StrongNameKey,StrongNamePublicKey,StrongNameKey,StrongNamePublicKey)"/>
 		/// to initialize this property if you use enhanced strong name signing.
 		/// </summary>
-		public StrongNamePublicKey? StrongNamePublicKey {
-			get => strongNamePublicKey;
-			set => strongNamePublicKey = value;
-		}
+		public StrongNamePublicKey? StrongNamePublicKey { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if method bodies can be shared (two or more method bodies can share the
@@ -512,8 +485,7 @@ namespace dnlib.DotNet.Writer {
 		public void InitializeStrongNameSigning(ModuleDef module, StrongNameKey? signatureKey) {
 			StrongNameKey = signatureKey;
 			StrongNamePublicKey = null;
-			if (module.Assembly is not null)
-				module.Assembly.CustomAttributes.RemoveAll("System.Reflection.AssemblySignatureKeyAttribute");
+			module.Assembly?.CustomAttributes.RemoveAll("System.Reflection.AssemblySignatureKeyAttribute");
 		}
 
 		/// <summary>
@@ -542,8 +514,7 @@ namespace dnlib.DotNet.Writer {
 		public void InitializeEnhancedStrongNameSigning(ModuleDef module, StrongNameKey signatureKey, StrongNamePublicKey signaturePubKey, StrongNameKey identityKey, StrongNamePublicKey identityPubKey) {
 			StrongNameKey = signatureKey.WithHashAlgorithm(signaturePubKey.HashAlgorithm);
 			StrongNamePublicKey = identityPubKey;
-			if (module.Assembly is not null)
-				module.Assembly.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
+			module.Assembly?.CreateAssemblySignatureKeyAttribute(identityPubKey, identityKey, signaturePubKey);
 		}
 	}
 
@@ -586,8 +557,6 @@ namespace dnlib.DotNet.Writer {
 		protected DebugDirectory? debugDirectory;
 
 		string? createdPdbFileName;
-		// true if the Reproducible debug directory entry was added so the PE timestamp must be calculated from the file's hash
-		bool isDeterministic;
 
 		/// <summary>
 		/// Strong name signature
@@ -1053,7 +1022,7 @@ namespace dnlib.DotNet.Writer {
 		protected void WritePdbFile() {
 			// This writer may have been used before. Don't delete a file created by an earlier write.
 			createdPdbFileName = null;
-			isDeterministic = false;
+			IsDeterministic = false;
 			if (!CanWritePdb()) {
 				if ((TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0 && debugDirectory is not null)
 					AddReproduciblePdbDebugDirectoryEntry();
@@ -1094,13 +1063,13 @@ namespace dnlib.DotNet.Writer {
 
 		void AddReproduciblePdbDebugDirectoryEntry() {
 			debugDirectory!.Add(Array2.Empty<byte>(), type: ImageDebugType.Reproducible, majorVersion: 0, minorVersion: 0, timeDateStamp: 0);
-			isDeterministic = true;
+			IsDeterministic = true;
 		}
 
 		/// <summary>
 		/// <c>true</c> if the PE file is deterministic. It's only valid after the PDB file has been written.
 		/// </summary>
-		internal bool IsDeterministic => isDeterministic;
+		internal bool IsDeterministic { get; private set; }
 
 		/// <summary>
 		/// Calculates the deterministic PE timestamp from a hash of the PE file and writes it to all
@@ -1111,7 +1080,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="imageLength">Length of the PE file</param>
 		/// <param name="timeDateStampOffsets">Stream offsets (not relative to the start of the PE file) of all PE timestamps</param>
 		internal void WriteDeterministicTimeDateStamp(DataWriter writer, long imageLength, List<long> timeDateStampOffsets) {
-			Debug2.Assert(isDeterministic);
+			Debug2.Assert(IsDeterministic);
 			var pos = writer.Position;
 			foreach (var offset in timeDateStampOffsets) {
 				writer.Position = offset;
@@ -1228,7 +1197,7 @@ namespace dnlib.DotNet.Writer {
 
 		static string? GetStreamName(Stream? stream) => (stream as FileStream)?.Name;
 
-		static readonly char[] moduleNameSeparators = new char[] { '/', '\\', ':' };
+		static readonly char[] moduleNameSeparators = ['/', '\\', ':'];
 
 		static string? GetModuleName(ModuleDef module) {
 			var name = module.Name?.String ?? string.Empty;

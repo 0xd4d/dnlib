@@ -53,15 +53,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class VtableFixupsChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public VtableFixupsChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -71,15 +69,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class StubsChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public StubsChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -89,15 +85,13 @@ namespace dnlib.DotNet.Writer {
 
 		sealed class SdataChunk : IChunk {
 			readonly ManagedExportsWriter owner;
-			FileOffset offset;
-			RVA rva;
 			internal uint length;
-			public FileOffset FileOffset => offset;
-			public RVA RVA => rva;
+			public FileOffset FileOffset { get; private set; }
+			public RVA RVA { get; private set; }
 			public SdataChunk(ManagedExportsWriter owner) => this.owner = owner;
 			public void SetOffset(FileOffset offset, RVA rva) {
-				this.offset = offset;
-				this.rva = rva;
+				FileOffset = offset;
+				RVA = rva;
 			}
 			public uint GetFileLength() => length;
 			public uint GetVirtualSize() => GetFileLength();
@@ -116,11 +110,11 @@ namespace dnlib.DotNet.Writer {
 			stubsChunk = new StubsChunk(this);
 			sdataChunk = new SdataChunk(this);
 			exportDir = new ExportDir(this);
-			vtables = new List<VTableInfo>();
-			allMethodInfos = new List<MethodInfo>();
-			sortedOrdinalMethodInfos = new List<MethodInfo>();
-			sortedFuncMethodInfos = new List<MethodInfo>();
-			sortedNameMethodInfos = new List<MethodInfo>();
+			vtables = [];
+			allMethodInfos = [];
+			sortedOrdinalMethodInfos = [];
+			sortedFuncMethodInfos = [];
+			sortedNameMethodInfos = [];
 			// The error is reported later when we know that there's at least one exported method
 			CpuArch.TryGetCpuArch(machine, out cpuArch);
 		}
@@ -146,11 +140,11 @@ namespace dnlib.DotNet.Writer {
 
 			// Only check for an unsupported machine when we know there's at least one exported method
 			if (cpuArch is null) {
-				logError("The module has exported methods but the CPU architecture isn't supported: {0} (0x{1:X4})", new object[] { machine, (ushort)machine });
+				logError("The module has exported methods but the CPU architecture isn't supported: {0} (0x{1:X4})", [machine, (ushort)machine]);
 				return;
 			}
 			if (methods.Count > 0x10000) {
-				logError("Too many methods have been exported. No more than 2^16 methods can be exported. Number of exported methods: {0}", new object[] { methods.Count });
+				logError("Too many methods have been exported. No more than 2^16 methods can be exported. Number of exported methods: {0}", [methods.Count]);
 				return;
 			}
 
@@ -178,7 +172,7 @@ namespace dnlib.DotNet.Writer {
 			public readonly List<MethodInfo> Methods;
 			public VTableInfo(VTableFlags flags) {
 				Flags = flags;
-				Methods = new List<MethodInfo>();
+				Methods = [];
 			}
 		}
 
@@ -204,7 +198,7 @@ namespace dnlib.DotNet.Writer {
 					flags |= VTableFlags.CallMostDerived;
 
 				if (!dict.TryGetValue((int)flags, out var list))
-					dict.Add((int)flags, list = new List<VTableInfo>());
+					dict.Add((int)flags, list = []);
 				if (list.Count == 0 || list[list.Count - 1].Methods.Count >= ushort.MaxValue)
 					list.Add(new VTableInfo(flags));
 				var info = new MethodInfo(method, stubOffset + stubCodeOffset);
@@ -247,10 +241,9 @@ namespace dnlib.DotNet.Writer {
 			readonly List<byte[]> names;
 			readonly List<uint> methodNameOffsets;
 			uint currentOffset;
-			int methodNamesCount;
 			bool methodNamesIsFrozen;
 
-			public int MethodNamesCount => methodNamesCount;
+			public int MethodNamesCount { get; private set; }
 
 			readonly struct NameInfo {
 				public readonly uint Offset;
@@ -263,17 +256,17 @@ namespace dnlib.DotNet.Writer {
 
 			public NamesBlob(bool dummy) {
 				nameOffsets = new Dictionary<string, NameInfo>(StringComparer.Ordinal);
-				names = new List<byte[]>();
-				methodNameOffsets = new List<uint>();
+				names = [];
+				methodNameOffsets = [];
 				currentOffset = 0;
-				methodNamesCount = 0;
+				MethodNamesCount = 0;
 				methodNamesIsFrozen = false;
 			}
 
 			public uint GetMethodNameOffset(string name, out byte[] bytes) {
 				if (methodNamesIsFrozen)
 					throw new InvalidOperationException();
-				methodNamesCount++;
+				MethodNamesCount++;
 				uint offset = GetOffset(name, out bytes);
 				methodNameOffsets.Add(offset);
 				return offset;
@@ -281,7 +274,7 @@ namespace dnlib.DotNet.Writer {
 
 			public uint GetOtherNameOffset(string name) {
 				methodNamesIsFrozen = true;
-				return GetOffset(name, out var bytes);
+				return GetOffset(name, out _);
 			}
 
 			uint GetOffset(string name, out byte[] bytes) {
@@ -308,12 +301,12 @@ namespace dnlib.DotNet.Writer {
 				return bytes;
 			}
 
-			public void Write(DataWriter writer) {
+			public readonly void Write(DataWriter writer) {
 				foreach (var name in names)
 					writer.WriteBytes(name);
 			}
 
-			public uint[] GetMethodNameOffsets() => methodNameOffsets.ToArray();
+			public readonly uint[] GetMethodNameOffsets() => [.. methodNameOffsets];
 		}
 
 		struct SdataBytesInfo {
@@ -367,20 +360,20 @@ namespace dnlib.DotNet.Writer {
 					name = info.Method.Name;
 				if (name is null ? ordinal is null : name.Length == 0) {
 					error = true;
-					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", new object[] { info.Method, info.Method.MDToken.Raw });
+					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
 					continue;
 				}
 				if (name is not null && usedNames.TryGetValue(name, out var otherNamed)) {
 					error = true;
 					logError("Exported method name {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
-						new object[] { name, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method) });
+						[name, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
 					continue;
 				}
 				if (ordinal is ushort ord) {
 					if (usedOrdinals.TryGetValue(ord, out var other)) {
 						error = true;
 						logError("Exported method ordinal {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
-							new object[] { ord, other.Method, 0x06000000 + metadata.GetRid(other.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method) });
+							[ord, other.Method, 0x06000000 + metadata.GetRid(other.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
 						continue;
 					}
 					usedOrdinals.Add(ord, info);

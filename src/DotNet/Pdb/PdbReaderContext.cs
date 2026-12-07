@@ -9,16 +9,15 @@ using dnlib.PE;
 namespace dnlib.DotNet.Pdb {
 	readonly struct PdbReaderContext {
 		readonly IPEImage peImage;
-		readonly ImageDebugDirectory? codeViewDebugDir;
 
-		public bool HasDebugInfo => codeViewDebugDir is not null;
-		public ImageDebugDirectory? CodeViewDebugDirectory => codeViewDebugDir;
+		public bool HasDebugInfo => CodeViewDebugDirectory is not null;
+		public ImageDebugDirectory? CodeViewDebugDirectory { get; }
 		public PdbReaderOptions Options { get; }
 
 		public PdbReaderContext(IPEImage peImage, PdbReaderOptions options) {
 			this.peImage = peImage;
 			Options = options;
-			codeViewDebugDir = TryGetDebugDirectoryEntry(peImage, ImageDebugType.CodeView);
+			CodeViewDebugDirectory = TryGetDebugDirectoryEntry(peImage, ImageDebugType.CodeView);
 		}
 
 		public ImageDebugDirectory? TryGetDebugDirectoryEntry(ImageDebugType imageDebugType) =>
@@ -69,9 +68,9 @@ namespace dnlib.DotNet.Pdb {
 		}
 
 		DataReader GetCodeViewDataReader() {
-			if (codeViewDebugDir is null)
+			if (CodeViewDebugDirectory is null)
 				return default;
-			return CreateReader(codeViewDebugDir.AddressOfRawData, codeViewDebugDir.SizeOfData);
+			return CreateReader(CodeViewDebugDirectory.AddressOfRawData, CodeViewDebugDirectory.SizeOfData);
 		}
 
 		public DataReader CreateReader(RVA rva, uint size) {

@@ -26,7 +26,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="chunkComparer">Compares the chunk type</param>
 		public UniqueChunkList(IEqualityComparer<T> chunkComparer) {
-			chunks = new List<Elem>();
+			chunks = [];
 			dict = new Dictionary<Elem, Elem>(new ElemEqualityComparer(chunkComparer));
 		}
 
@@ -71,7 +71,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		sealed class DescendingStableComparer : IComparer<KeyValuePair<int, Elem>> {
-			internal static readonly DescendingStableComparer Instance = new DescendingStableComparer();
+			internal static readonly DescendingStableComparer Instance = new();
 
 			public int Compare(KeyValuePair<int, Elem> x, KeyValuePair<int, Elem> y) {
 				var result = -x.Value.alignment.CompareTo(y.Value.alignment);

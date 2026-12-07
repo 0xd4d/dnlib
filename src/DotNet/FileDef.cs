@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.File, rid);
+		public MDToken MDToken => new(Table.File, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -81,7 +81,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -107,7 +107,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Set or clear flags in <see cref="attributes"/>
@@ -175,21 +175,19 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.File, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.File, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -207,10 +205,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.FileTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"File rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadFileRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadFileRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = (int)row.Flags;
 			name = readerModule.StringsStream.ReadNoNull(row.Name);

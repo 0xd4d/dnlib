@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.ImplMap, rid);
+		public MDToken MDToken => new(Table.ImplMap, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -247,7 +247,7 @@ namespace dnlib.DotNet {
 			Path.DirectorySeparatorChar == '\\' || Path.AltDirectorySeparatorChar == '\\';
 #endif
 
-		static readonly char[] trimChars = { ' ' };
+		static readonly char[] trimChars = [' '];
 	}
 
 	/// <summary>
@@ -277,10 +277,8 @@ namespace dnlib.DotNet {
 	/// Created from a row in the ImplMap table
 	/// </summary>
 	sealed class ImplMapMD : ImplMap, IMDTokenProviderMD {
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Constructor
@@ -296,9 +294,9 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ImplMapTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"ImplMap rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			bool b = readerModule.TablesStream.TryReadImplMapRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadImplMapRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = row.MappingFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.ImportName);

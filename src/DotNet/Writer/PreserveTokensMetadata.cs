@@ -12,18 +12,18 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	sealed class PreserveTokensMetadata : Metadata {
 		readonly ModuleDefMD mod;
-		readonly Rows<TypeRef> typeRefInfos = new Rows<TypeRef>();
-		readonly Dictionary<TypeDef, uint> typeToRid = new Dictionary<TypeDef, uint>();
+		readonly Rows<TypeRef> typeRefInfos = new();
+		readonly Dictionary<TypeDef, uint> typeToRid = [];
 		MemberDefDict<FieldDef> fieldDefInfos = null!;
 		MemberDefDict<MethodDef> methodDefInfos = null!;
 		MemberDefDict<ParamDef> paramDefInfos = null!;
-		readonly Rows<MemberRef> memberRefInfos = new Rows<MemberRef>();
-		readonly Rows<StandAloneSig> standAloneSigInfos = new Rows<StandAloneSig>();
+		readonly Rows<MemberRef> memberRefInfos = new();
+		readonly Rows<StandAloneSig> standAloneSigInfos = new();
 		MemberDefDict<EventDef> eventDefInfos = null!;
 		MemberDefDict<PropertyDef> propertyDefInfos = null!;
-		readonly Rows<TypeSpec> typeSpecInfos = new Rows<TypeSpec>();
-		readonly Rows<MethodSpec> methodSpecInfos = new Rows<MethodSpec>();
-		readonly Dictionary<uint, uint> callConvTokenToSignature = new Dictionary<uint, uint>();
+		readonly Rows<TypeSpec> typeSpecInfos = new();
+		readonly Rows<MethodSpec> methodSpecInfos = new();
+		readonly Dictionary<uint, uint> callConvTokenToSignature = [];
 
 		[DebuggerDisplay("{Rid} -> {NewRid} {Def}")]
 		sealed class MemberDefInfo<T> where T : IMDTokenProvider {
@@ -54,15 +54,14 @@ namespace dnlib.DotNet.Writer {
 			uint newRid = 1;
 			int numDefMDs;
 			int numDefUsers;
-			int tableSize;
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
-			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = new Dictionary<T, MemberDefInfo<T>>();
+			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = [];
 			Dictionary<uint, MemberDefInfo<T>>? ridToInfo;
-			readonly List<MemberDefInfo<T>> defs = new List<MemberDefInfo<T>>();
+			readonly List<MemberDefInfo<T>> defs = [];
 			List<MemberDefInfo<T>> sortedDefs = null!;
-			readonly Dictionary<T, int> collectionPositions = new Dictionary<T, int>();
+			readonly Dictionary<T, int> collectionPositions = [];
 
 			/// <summary>
 			/// Gets total number of defs in the list. It does <c>not</c> necessarily return
@@ -73,7 +72,7 @@ namespace dnlib.DotNet.Writer {
 			/// <summary>
 			/// Gets the number of rows that need to be created in the table
 			/// </summary>
-			public int TableSize => tableSize;
+			public int TableSize { get; private set; }
 
 			/// <summary>
 			/// Returns <c>true</c> if the ptr table (eg. <c>MethodPtr</c>) is needed
@@ -114,7 +113,7 @@ namespace dnlib.DotNet.Writer {
 					return;
 				}
 
-				sortedDefs = new List<MemberDefInfo<T>>(defs);
+				sortedDefs = [.. defs];
 				sortedDefs.Sort(comparer);
 				wasSorted = true;
 				for (int i = 0; i < sortedDefs.Count; i++) {
@@ -171,10 +170,10 @@ namespace dnlib.DotNet.Writer {
 						defs[i].Rid = newRid++;
 
 					// Now we know total table size
-					tableSize = (int)newRid - 1;
+					TableSize = (int)newRid - 1;
 				}
 				else
-					tableSize = defs.Count;
+					TableSize = defs.Count;
 
 				if (enableRidToInfo) {
 					ridToInfo = new Dictionary<uint, MemberDefInfo<T>>(defs.Count);
@@ -182,7 +181,7 @@ namespace dnlib.DotNet.Writer {
 						ridToInfo.Add(info.Rid, info);
 				}
 
-				if ((uint)tableSize > 0x00FFFFFF)
+				if ((uint)TableSize > 0x00FFFFFF)
 					throw new ModuleWriterException("Table is too big");
 			}
 
@@ -192,9 +191,8 @@ namespace dnlib.DotNet.Writer {
 		protected override int NumberOfMethods => methodDefInfos.Count;
 
 		public PreserveTokensMetadata(ModuleDef module, UniqueChunkList<ByteArrayChunk> constants, MethodBodyChunks methodBodies, NetResources netResources, MetadataOptions? options, DebugMetadataKind debugKind, bool isStandaloneDebugMetadata)
-			: base(module, constants, methodBodies, netResources, options, debugKind, isStandaloneDebugMetadata) {
-			mod = module as ModuleDefMD ?? throw new ModuleWriterException("Not a ModuleDefMD");
-		}
+			: base(module, constants, methodBodies, netResources, options, debugKind, isStandaloneDebugMetadata) =>
+				mod = module as ModuleDefMD ?? throw new ModuleWriterException("Not a ModuleDefMD");
 
 		/// <inheritdoc/>
 		public override uint GetRid(TypeRef tr) {
@@ -1103,7 +1101,7 @@ namespace dnlib.DotNet.Writer {
 					return rid;
 				// Its signature is being written. It's not a loop if we got here through a custom attribute
 				// of a type in its signature: try to add it now, its caller will use the same rid.
-				reenteredTypeSpecs ??= new HashSet<TypeSpec>();
+				reenteredTypeSpecs ??= [];
 				if (!reenteredTypeSpecs.Add(ts)) {
 					Error("TypeSpec 0x{0:X8} has an infinite TypeSig loop.", ts.MDToken.Raw);
 					return 0;

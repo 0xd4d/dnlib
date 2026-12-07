@@ -15,11 +15,7 @@ namespace dnlib.DotNet {
 		/// gets converted to <c>System.Type</c> before trying to resolve the type. This is enabled
 		/// by default.
 		/// </summary>
-		public bool ProjectWinMDRefs {
-			get => projectWinMDRefs;
-			set => projectWinMDRefs = value;
-		}
-		bool projectWinMDRefs = true;
+		public bool ProjectWinMDRefs { get; set; } = true;
 
 		/// <summary>
 		/// Constructor

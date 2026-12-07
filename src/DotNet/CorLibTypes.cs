@@ -6,82 +6,63 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class CorLibTypes : ICorLibTypes {
 		readonly ModuleDef module;
-		readonly CorLibTypeSig typeVoid;
-		readonly CorLibTypeSig typeBoolean;
-		readonly CorLibTypeSig typeChar;
-		readonly CorLibTypeSig typeSByte;
-		readonly CorLibTypeSig typeByte;
-		readonly CorLibTypeSig typeInt16;
-		readonly CorLibTypeSig typeUInt16;
-		readonly CorLibTypeSig typeInt32;
-		readonly CorLibTypeSig typeUInt32;
-		readonly CorLibTypeSig typeInt64;
-		readonly CorLibTypeSig typeUInt64;
-		readonly CorLibTypeSig typeSingle;
-		readonly CorLibTypeSig typeDouble;
-		readonly CorLibTypeSig typeString;
-		readonly CorLibTypeSig typeTypedReference;
-		readonly CorLibTypeSig typeIntPtr;
-		readonly CorLibTypeSig typeUIntPtr;
-		readonly CorLibTypeSig typeObject;
-		readonly AssemblyRef corLibAssemblyRef;
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Void => typeVoid;
+		public CorLibTypeSig Void { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Boolean => typeBoolean;
+		public CorLibTypeSig Boolean { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Char => typeChar;
+		public CorLibTypeSig Char { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig SByte => typeSByte;
+		public CorLibTypeSig SByte { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Byte => typeByte;
+		public CorLibTypeSig Byte { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Int16 => typeInt16;
+		public CorLibTypeSig Int16 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig UInt16 => typeUInt16;
+		public CorLibTypeSig UInt16 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Int32 => typeInt32;
+		public CorLibTypeSig Int32 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig UInt32 => typeUInt32;
+		public CorLibTypeSig UInt32 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Int64 => typeInt64;
+		public CorLibTypeSig Int64 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig UInt64 => typeUInt64;
+		public CorLibTypeSig UInt64 { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Single => typeSingle;
+		public CorLibTypeSig Single { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Double => typeDouble;
+		public CorLibTypeSig Double { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig String => typeString;
+		public CorLibTypeSig String { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig TypedReference => typeTypedReference;
+		public CorLibTypeSig TypedReference { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig IntPtr => typeIntPtr;
+		public CorLibTypeSig IntPtr { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig UIntPtr => typeUIntPtr;
+		public CorLibTypeSig UIntPtr { get; }
 
 		/// <inheritdoc/>
-		public CorLibTypeSig Object => typeObject;
+		public CorLibTypeSig Object { get; }
 
 		/// <inheritdoc/>
-		public AssemblyRef AssemblyRef => corLibAssemblyRef;
+		public AssemblyRef AssemblyRef { get; }
 
 		/// <summary>
 		/// Constructor
@@ -99,32 +80,32 @@ namespace dnlib.DotNet {
 		/// assembly reference should be created</param>
 		public CorLibTypes(ModuleDef module, AssemblyRef? corLibAssemblyRef) {
 			this.module = module;
-			this.corLibAssemblyRef = corLibAssemblyRef ?? CreateCorLibAssemblyRef();
+			AssemblyRef = corLibAssemblyRef ?? CreateCorLibAssemblyRef();
 			bool isCorLib = module.Assembly.IsCorLib();
-			typeVoid = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Void"), ElementType.Void);
-			typeBoolean = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Boolean"), ElementType.Boolean);
-			typeChar = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Char"), ElementType.Char);
-			typeSByte = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "SByte"), ElementType.I1);
-			typeByte = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Byte"), ElementType.U1);
-			typeInt16 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int16"), ElementType.I2);
-			typeUInt16 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt16"), ElementType.U2);
-			typeInt32 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int32"), ElementType.I4);
-			typeUInt32 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt32"), ElementType.U4);
-			typeInt64 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int64"), ElementType.I8);
-			typeUInt64 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt64"), ElementType.U8);
-			typeSingle = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Single"), ElementType.R4);
-			typeDouble = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Double"), ElementType.R8);
-			typeString = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "String"), ElementType.String);
-			typeTypedReference = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "TypedReference"), ElementType.TypedByRef);
-			typeIntPtr = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "IntPtr"), ElementType.I);
-			typeUIntPtr = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UIntPtr"), ElementType.U);
-			typeObject = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Object"), ElementType.Object);
+			Void = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Void"), ElementType.Void);
+			Boolean = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Boolean"), ElementType.Boolean);
+			Char = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Char"), ElementType.Char);
+			SByte = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "SByte"), ElementType.I1);
+			Byte = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Byte"), ElementType.U1);
+			Int16 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int16"), ElementType.I2);
+			UInt16 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt16"), ElementType.U2);
+			Int32 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int32"), ElementType.I4);
+			UInt32 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt32"), ElementType.U4);
+			Int64 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Int64"), ElementType.I8);
+			UInt64 = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UInt64"), ElementType.U8);
+			Single = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Single"), ElementType.R4);
+			Double = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Double"), ElementType.R8);
+			String = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "String"), ElementType.String);
+			TypedReference = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "TypedReference"), ElementType.TypedByRef);
+			IntPtr = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "IntPtr"), ElementType.I);
+			UIntPtr = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "UIntPtr"), ElementType.U);
+			Object = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Object"), ElementType.Object);
 		}
 
 		AssemblyRef CreateCorLibAssemblyRef() => module.UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR20());
 
 		ITypeDefOrRef CreateCorLibTypeRef(bool isCorLib, string name) {
-			var tr = new TypeRefUser(module, "System", name, corLibAssemblyRef);
+			var tr = new TypeRefUser(module, "System", name, AssemblyRef);
 			if (isCorLib) {
 				var td = module.Find(tr);
 				if (td is not null)
@@ -134,6 +115,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public TypeRef GetTypeRef(string @namespace, string name) => module.UpdateRowId(new TypeRefUser(module, @namespace, name, corLibAssemblyRef));
+		public TypeRef GetTypeRef(string @namespace, string name) => module.UpdateRowId(new TypeRefUser(module, @namespace, name, AssemblyRef));
 	}
 }

@@ -8,7 +8,7 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// .NET metadata stream
 	/// </summary>
-	[DebuggerDisplay("{dataReader.Length} {streamHeader.Name}")]
+	[DebuggerDisplay("{dataReader.Length} {StreamHeader.Name}")]
 	public abstract class DotNetStream : IFileSection, IDisposable {
 		/// <summary>
 		/// Reader that can access the whole stream.
@@ -16,14 +16,8 @@ namespace dnlib.DotNet.MD {
 		/// NOTE: Always copy this field to a local variable before using it since it must be thread safe.
 		/// </summary>
 		protected DataReader dataReader;
-
-		/// <summary>
-		/// <c>null</c> if it wasn't present in the file
-		/// </summary>
-		StreamHeader? streamHeader;
-
 		DataReaderFactory? mdReaderFactory;
-		uint metadataBaseOffset;
+		readonly uint metadataBaseOffset;
 
 		/// <inheritdoc/>
 		public FileOffset StartOffset => (FileOffset)dataReader.StartOffset;
@@ -37,14 +31,14 @@ namespace dnlib.DotNet.MD {
 		public uint StreamLength => dataReader.Length;
 
 		/// <summary>
-		/// Gets the stream header
+		/// Gets the stream header or <c>null</c> if it wasn't present in the file
 		/// </summary>
-		public StreamHeader? StreamHeader => streamHeader;
+		public StreamHeader? StreamHeader { get; private set; }
 
 		/// <summary>
 		/// Gets the name of the stream
 		/// </summary>
-		public string Name => streamHeader is null ? string.Empty : streamHeader.Name;
+		public string Name => StreamHeader is null ? string.Empty : StreamHeader.Name;
 
 		/// <summary>
 		/// Gets a data reader that can read the full stream
@@ -56,7 +50,7 @@ namespace dnlib.DotNet.MD {
 		/// Default constructor
 		/// </summary>
 		protected DotNetStream() {
-			streamHeader = null;
+			StreamHeader = null;
 			dataReader = default;
 		}
 
@@ -71,11 +65,11 @@ namespace dnlib.DotNet.MD {
 			mdReaderFactory.DataReaderInvalidated += DataReaderFactory_DataReaderInvalidated;
 			this.mdReaderFactory = mdReaderFactory;
 			this.metadataBaseOffset = metadataBaseOffset;
-			this.streamHeader = streamHeader;
+			StreamHeader = streamHeader;
 			RecreateReader(mdReaderFactory, metadataBaseOffset, streamHeader, notifyThisClass: false);
 		}
 
-		void DataReaderFactory_DataReaderInvalidated(object? sender, EventArgs e) => RecreateReader(mdReaderFactory, metadataBaseOffset, streamHeader, notifyThisClass: true);
+		void DataReaderFactory_DataReaderInvalidated(object? sender, EventArgs e) => RecreateReader(mdReaderFactory, metadataBaseOffset, StreamHeader, notifyThisClass: true);
 
 		void RecreateReader(DataReaderFactory? mdReaderFactory, uint metadataBaseOffset, StreamHeader? streamHeader, bool notifyThisClass) {
 			if (mdReaderFactory is null || streamHeader is null)
@@ -106,7 +100,7 @@ namespace dnlib.DotNet.MD {
 				var mdReaderFactory = this.mdReaderFactory;
 				if (mdReaderFactory is not null)
 					mdReaderFactory.DataReaderInvalidated -= DataReaderFactory_DataReaderInvalidated;
-				streamHeader = null;
+				StreamHeader = null;
 				this.mdReaderFactory = null;
 			}
 		}

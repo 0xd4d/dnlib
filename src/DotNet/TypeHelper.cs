@@ -164,9 +164,9 @@ namespace dnlib.DotNet {
 		/// <see cref="GenericMVar"/>.</returns>
 		public static bool ContainsGenericParameter([NotNullWhen(true)] ExportedType? type) => new TypeHelper().ContainsGenericParameterInternal(type);
 
-		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeDef? type) => false;
+		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeDef? type) => false;
 
-		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeRef? type) => false;
+		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeRef? type) => false;
 
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeSpec? type) {
 			if (type is null)
@@ -266,7 +266,7 @@ namespace dnlib.DotNet {
 			return res;
 		}
 
-		bool ContainsGenericParameterInternal([NotNullWhen(true)] ExportedType? type) => false;
+		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] ExportedType? type) => false;
 
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] CallingConventionSig? callConv) {
 			if (callConv is FieldSig fs)

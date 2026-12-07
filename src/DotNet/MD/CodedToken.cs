@@ -8,17 +8,17 @@ namespace dnlib.DotNet.MD {
 	/// </summary>
 	public sealed class CodedToken {
 		/// <summary>TypeDefOrRef coded token</summary>
-		public static readonly CodedToken TypeDefOrRef = new CodedToken(2, new Table[3] {
+		public static readonly CodedToken TypeDefOrRef = new(2, new Table[3] {
 			Table.TypeDef, Table.TypeRef, Table.TypeSpec,
 		});
 
 		/// <summary>HasConstant coded token</summary>
-		public static readonly CodedToken HasConstant = new CodedToken(2, new Table[3] {
+		public static readonly CodedToken HasConstant = new(2, new Table[3] {
 			Table.Field, Table.Param, Table.Property,
 		});
 
 		/// <summary>HasCustomAttribute coded token</summary>
-		public static readonly CodedToken HasCustomAttribute = new CodedToken(5, new Table[24] {
+		public static readonly CodedToken HasCustomAttribute = new(5, new Table[24] {
 			Table.Method, Table.Field, Table.TypeRef, Table.TypeDef,
 			Table.Param, Table.InterfaceImpl, Table.MemberRef, Table.Module,
 			Table.DeclSecurity, Table.Property, Table.Event, Table.StandAloneSig,
@@ -28,58 +28,58 @@ namespace dnlib.DotNet.MD {
 		});
 
 		/// <summary>HasFieldMarshal coded token</summary>
-		public static readonly CodedToken HasFieldMarshal = new CodedToken(1, new Table[2] {
+		public static readonly CodedToken HasFieldMarshal = new(1, new Table[2] {
 			Table.Field, Table.Param,
 		});
 
 		/// <summary>HasDeclSecurity coded token</summary>
-		public static readonly CodedToken HasDeclSecurity = new CodedToken(2, new Table[3] {
+		public static readonly CodedToken HasDeclSecurity = new(2, new Table[3] {
 			Table.TypeDef, Table.Method, Table.Assembly,
 		});
 
 		/// <summary>MemberRefParent coded token</summary>
-		public static readonly CodedToken MemberRefParent = new CodedToken(3, new Table[5] {
+		public static readonly CodedToken MemberRefParent = new(3, new Table[5] {
 			Table.TypeDef, Table.TypeRef, Table.ModuleRef, Table.Method,
 			Table.TypeSpec,
 		});
 
 		/// <summary>HasSemantic coded token</summary>
-		public static readonly CodedToken HasSemantic = new CodedToken(1, new Table[2] {
+		public static readonly CodedToken HasSemantic = new(1, new Table[2] {
 			Table.Event, Table.Property,
 		});
 
 		/// <summary>MethodDefOrRef coded token</summary>
-		public static readonly CodedToken MethodDefOrRef = new CodedToken(1, new Table[2] {
+		public static readonly CodedToken MethodDefOrRef = new(1, new Table[2] {
 			Table.Method, Table.MemberRef,
 		});
 
 		/// <summary>MemberForwarded coded token</summary>
-		public static readonly CodedToken MemberForwarded = new CodedToken(1, new Table[2] {
+		public static readonly CodedToken MemberForwarded = new(1, new Table[2] {
 			Table.Field, Table.Method,
 		});
 
 		/// <summary>Implementation coded token</summary>
-		public static readonly CodedToken Implementation = new CodedToken(2, new Table[3] {
+		public static readonly CodedToken Implementation = new(2, new Table[3] {
 			Table.File, Table.AssemblyRef, Table.ExportedType,
 		});
 
 		/// <summary>CustomAttributeType coded token</summary>
-		public static readonly CodedToken CustomAttributeType = new CodedToken(3, new Table[5] {
+		public static readonly CodedToken CustomAttributeType = new(3, new Table[5] {
 			0, 0, Table.Method, Table.MemberRef, 0,
 		});
 
 		/// <summary>ResolutionScope coded token</summary>
-		public static readonly CodedToken ResolutionScope = new CodedToken(2, new Table[4] {
+		public static readonly CodedToken ResolutionScope = new(2, new Table[4] {
 			Table.Module, Table.ModuleRef, Table.AssemblyRef, Table.TypeRef,
 		});
 
 		/// <summary>TypeOrMethodDef coded token</summary>
-		public static readonly CodedToken TypeOrMethodDef = new CodedToken(1, new Table[2] {
+		public static readonly CodedToken TypeOrMethodDef = new(1, new Table[2] {
 			Table.TypeDef, Table.Method,
 		});
 
 		/// <summary>HasCustomDebugInformation coded token</summary>
-		public static readonly CodedToken HasCustomDebugInformation = new CodedToken(5, new Table[27] {
+		public static readonly CodedToken HasCustomDebugInformation = new(5, new Table[27] {
 			Table.Method, Table.Field, Table.TypeRef, Table.TypeDef,
 			Table.Param, Table.InterfaceImpl, Table.MemberRef, Table.Module,
 			Table.DeclSecurity, Table.Property, Table.Event, Table.StandAloneSig,
@@ -88,20 +88,17 @@ namespace dnlib.DotNet.MD {
 			Table.GenericParamConstraint, Table.MethodSpec, Table.Document, Table.LocalScope,
 			Table.LocalVariable, Table.LocalConstant, Table.ImportScope,
 		});
-
-		readonly Table[] tableTypes;
-		readonly int bits;
 		readonly int mask;
 
 		/// <summary>
 		/// Returns all types of tables
 		/// </summary>
-		public Table[] TableTypes => tableTypes;
+		public Table[] TableTypes { get; }
 
 		/// <summary>
 		/// Returns the number of bits that is used to encode table type
 		/// </summary>
-		public int Bits => bits;
+		public int Bits { get; }
 
 		/// <summary>
 		/// Constructor
@@ -109,9 +106,9 @@ namespace dnlib.DotNet.MD {
 		/// <param name="bits">Number of bits used to encode token type</param>
 		/// <param name="tableTypes">All table types</param>
 		internal CodedToken(int bits, Table[] tableTypes) {
-			this.bits = bits;
+			Bits = bits;
 			mask = (1 << bits) - 1;
-			this.tableTypes = tableTypes;
+			TableTypes = tableTypes;
 		}
 
 		/// <summary>
@@ -148,14 +145,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="codedToken">Coded token</param>
 		/// <returns><c>true</c> if successful</returns>
 		public bool Encode(uint token, out uint codedToken) {
-			int index = Array.IndexOf(tableTypes, MDToken.ToTable(token));
+			int index = Array.IndexOf(TableTypes, MDToken.ToTable(token));
 			if (index < 0) {
 				codedToken = uint.MaxValue;
 				return false;
 			}
 			// This shift can never overflow a uint since bits < 8 (it's at most 5), and
 			// ToRid() returns an integer <= 0x00FFFFFF.
-			codedToken = (MDToken.ToRID(token) << bits) | (uint)index;
+			codedToken = (MDToken.ToRID(token) << Bits) | (uint)index;
 			return true;
 		}
 
@@ -200,14 +197,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="token">Decoded token</param>
 		/// <returns><c>true</c> if successful</returns>
 		public bool Decode(uint codedToken, out uint token) {
-			uint rid = codedToken >> bits;
+			uint rid = codedToken >> Bits;
 			int index = (int)(codedToken & mask);
-			if (rid > MDToken.RID_MAX || index >= tableTypes.Length) {
+			if (rid > MDToken.RID_MAX || index >= TableTypes.Length) {
 				token = 0;
 				return false;
 			}
 
-			token = ((uint)tableTypes[index] << MDToken.TABLE_SHIFT) | rid;
+			token = ((uint)TableTypes[index] << MDToken.TABLE_SHIFT) | rid;
 			return true;
 		}
 	}

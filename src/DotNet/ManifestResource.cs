@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.ManifestResource, rid);
+		public MDToken MDToken => new(Table.ManifestResource, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -87,7 +87,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -113,7 +113,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Modify <see cref="attributes"/> property: <see cref="attributes"/> =
@@ -194,21 +194,19 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -226,10 +224,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ManifestResourceTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"ManifestResource rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadManifestResourceRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadManifestResourceRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			offset = row.Offset;
 			attributes = (int)row.Flags;

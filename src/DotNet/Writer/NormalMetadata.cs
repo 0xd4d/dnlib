@@ -9,17 +9,17 @@ namespace dnlib.DotNet.Writer {
 	/// Does not preserve metadata tokens
 	/// </summary>
 	sealed class NormalMetadata : Metadata {
-		readonly Rows<TypeRef> typeRefInfos = new Rows<TypeRef>();
-		readonly Rows<TypeDef> typeDefInfos = new Rows<TypeDef>();
-		readonly Rows<FieldDef> fieldDefInfos = new Rows<FieldDef>();
-		readonly Rows<MethodDef> methodDefInfos = new Rows<MethodDef>();
-		readonly Rows<ParamDef> paramDefInfos = new Rows<ParamDef>();
-		readonly Rows<MemberRef> memberRefInfos = new Rows<MemberRef>();
-		readonly Rows<StandAloneSig> standAloneSigInfos = new Rows<StandAloneSig>();
-		readonly Rows<EventDef> eventDefInfos = new Rows<EventDef>();
-		readonly Rows<PropertyDef> propertyDefInfos = new Rows<PropertyDef>();
-		readonly Rows<TypeSpec> typeSpecInfos = new Rows<TypeSpec>();
-		readonly Rows<MethodSpec> methodSpecInfos = new Rows<MethodSpec>();
+		readonly Rows<TypeRef> typeRefInfos = new();
+		readonly Rows<TypeDef> typeDefInfos = new();
+		readonly Rows<FieldDef> fieldDefInfos = new();
+		readonly Rows<MethodDef> methodDefInfos = new();
+		readonly Rows<ParamDef> paramDefInfos = new();
+		readonly Rows<MemberRef> memberRefInfos = new();
+		readonly Rows<StandAloneSig> standAloneSigInfos = new();
+		readonly Rows<EventDef> eventDefInfos = new();
+		readonly Rows<PropertyDef> propertyDefInfos = new();
+		readonly Rows<TypeSpec> typeSpecInfos = new();
+		readonly Rows<MethodSpec> methodSpecInfos = new();
 
 		protected override int NumberOfMethods => methodDefInfos.Count;
 
@@ -31,7 +31,7 @@ namespace dnlib.DotNet.Writer {
 		protected override TypeDef[] GetAllTypeDefs() {
 			// All nested types must be after their enclosing type. This is exactly
 			// what module.GetTypes() does.
-			return module.GetTypes().ToArray();
+			return [.. module.GetTypes()];
 		}
 
 		/// <inheritdoc/>
@@ -286,7 +286,7 @@ namespace dnlib.DotNet.Writer {
 					return rid;
 				// Its signature is being written. It's not a loop if we got here through a custom attribute
 				// of a type in its signature: try to add it now, its caller will use the same rid.
-				reenteredTypeSpecs ??= new HashSet<TypeSpec>();
+				reenteredTypeSpecs ??= [];
 				if (!reenteredTypeSpecs.Add(ts)) {
 					Error("TypeSpec 0x{0:X8} has an infinite TypeSig loop.", ts.MDToken.Raw);
 					return 0;

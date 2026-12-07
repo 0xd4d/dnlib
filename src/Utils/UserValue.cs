@@ -67,7 +67,7 @@ namespace dnlib.Utils {
 		/// <summary>
 		/// Returns <c>true</c> if the value has been initialized
 		/// </summary>
-		public bool IsValueInitialized {
+		public readonly bool IsValueInitialized {
 			get {
 				theLock?.EnterReadLock();
 				try {
@@ -82,7 +82,7 @@ namespace dnlib.Utils {
 		/// <summary>
 		/// Returns <c>true</c> if the value was set by the user
 		/// </summary>
-		public bool IsUserValue {
+		public readonly bool IsUserValue {
 			get {
 				theLock?.EnterReadLock();
 				try {

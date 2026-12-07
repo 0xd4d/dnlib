@@ -121,7 +121,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var tokenMapStream = ReadModules();
 
 			documents = new Dictionary<string, DbiDocument>(StringComparer.OrdinalIgnoreCase);
-			documentStreams = new HashSet<uint>();
+			documentStreams = [];
 			foreach (var module in modules) {
 				if (IsValidStreamIndex(module.StreamId))
 					module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
@@ -132,7 +132,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (tokenMapStream is ushort tokenMapStreamIndex && IsValidStreamIndex(tokenMapStreamIndex))
 				ApplyRidMap(ref GetStreamContent(tokenMapStreamIndex));
 
-			functions = new Dictionary<int, DbiFunction>();
+			functions = [];
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
 					func.reader = this;
@@ -272,7 +272,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		ushort? ReadModules() {
 			ref var stream = ref GetStreamContent(STREAM_DBI);
-			modules = new List<DbiModule>();
+			modules = [];
 			if (stream.Length == 0)
 				return null;
 			stream.Position = 20;
@@ -326,7 +326,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (added.Add(kv.Value))
 					list.Add(kv.Value);
 			}
-			return list.ToArray();
+			return [.. list];
 		}
 
 		// Reads the name ids (SrcHeaderOut.niFile) of all files in the "/src/headerblock" stream: a SrcHeaderBlock
@@ -473,9 +473,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return null;
 		}
 
-		public override IList<SymbolDocument> Documents {
-			get => documentsResult;
-		}
+		public override IList<SymbolDocument> Documents => documentsResult;
 		SymbolDocument[] documentsResult = Array2.Empty<SymbolDocument>();
 
 		public override int UserEntryPoint => (int)entryPt;

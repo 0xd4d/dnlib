@@ -32,10 +32,9 @@ namespace dnlib.DotNet.Pdb {
 		/// </summary>
 		[AllowNull]
 		public string Name {
-			get => name;
-			set => name = value ?? string.Empty;
-		}
-		string name = string.Empty;
+			get;
+			set => field = value ?? string.Empty;
+		} = string.Empty;
 
 		/// <summary>
 		/// Gets/sets the attributes
@@ -69,7 +68,6 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = new List<PdbCustomDebugInfo>();
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; } = [];
 	}
 }

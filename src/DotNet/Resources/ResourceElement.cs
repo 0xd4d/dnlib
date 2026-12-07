@@ -5,7 +5,6 @@ namespace dnlib.DotNet.Resources {
 	/// Resource element
 	/// </summary>
 	public sealed class ResourceElement {
-		IResourceData? resourceData;
 
 		/// <summary>
 		/// Name of resource. It's <c>""</c> until it's set.
@@ -17,8 +16,8 @@ namespace dnlib.DotNet.Resources {
 		/// <see cref="BuiltInResourceData"/> with <see cref="ResourceTypeCode.Null"/>.
 		/// </summary>
 		public IResourceData ResourceData {
-			get => resourceData ??= new BuiltInResourceData(ResourceTypeCode.Null, null);
-			set => resourceData = value;
+			get => field ??= new BuiltInResourceData(ResourceTypeCode.Null, null);
+			set;
 		}
 
 		/// <summary>
@@ -34,7 +33,7 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="resourceData">Data of resource</param>
 		public ResourceElement(string name, IResourceData resourceData) {
 			Name = name;
-			this.resourceData = resourceData;
+			ResourceData = resourceData;
 		}
 
 		/// <inheritdoc/>

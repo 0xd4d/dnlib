@@ -11,8 +11,8 @@ namespace dnlib.DotNet.Writer {
 	/// #US heap
 	/// </summary>
 	public sealed class USHeap : HeapBase, IOffsetHeap<string> {
-		readonly Dictionary<string, uint> cachedDict = new Dictionary<string, uint>(StringComparer.Ordinal);
-		readonly List<string> cached = new List<string>();
+		readonly Dictionary<string, uint> cachedDict = new(StringComparer.Ordinal);
+		readonly List<string> cached = [];
 		uint nextOffset = 1;
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
@@ -69,8 +69,7 @@ namespace dnlib.DotNet.Writer {
 		public uint Add(string? s) {
 			if (isReadOnly)
 				throw new ModuleWriterException("Trying to modify #US when it's read-only");
-			if (s is null)
-				s = string.Empty;
+			s ??= string.Empty;
 
 			if (cachedDict.TryGetValue(s, out uint offset))
 				return offset;
@@ -139,8 +138,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetRawData(uint offset, byte[] rawData) {
-			if (userRawData is null)
-				userRawData = new Dictionary<uint, byte[]>();
+			userRawData ??= [];
 			userRawData[offset] = rawData ?? throw new ArgumentNullException(nameof(rawData));
 		}
 

@@ -24,7 +24,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Field, rid);
+		public MDToken MDToken => new(Table.Field, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -59,7 +59,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 1;
@@ -82,7 +82,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// From column Field.Flags
@@ -402,10 +402,8 @@ namespace dnlib.DotNet {
 				var currentDeclaringType = DeclaringType2;
 				if (currentDeclaringType == value)
 					return;
-				if (currentDeclaringType is not null)
-					currentDeclaringType.Fields.Remove(this);   // Will set DeclaringType2 = null
-				if (value is not null)
-					value.Fields.Add(this);     // Will set DeclaringType2 = value
+				currentDeclaringType?.Fields.Remove(this);   // Will set DeclaringType2 = null
+				value?.Fields.Add(this);     // Will set DeclaringType2 = value
 			}
 		}
 
@@ -729,8 +727,7 @@ namespace dnlib.DotNet {
 				return true;
 			}
 
-			var tdrs = ts as TypeDefOrRefSig;
-			if (tdrs is null)
+			if (ts is not TypeDefOrRefSig tdrs)
 				return false;
 
 			var td = tdrs.TypeDef;
@@ -801,40 +798,36 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Field table
 	/// </summary>
 	sealed class FieldDefMD : FieldDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
 		readonly FieldAttributes origAttributes;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Field, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Field, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(declaringType2), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(declaringType2), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
 		/// <inheritdoc/>
 		protected override uint? GetFieldOffset_NoLock() {
-			if (readerModule.TablesStream.TryReadFieldLayoutRow(readerModule.Metadata.GetFieldLayoutRid(origRid), out var row))
+			if (ReaderModule.TablesStream.TryReadFieldLayoutRow(ReaderModule.Metadata.GetFieldLayoutRid(OrigRid), out var row))
 				return row.OffSet;
 			return null;
 		}
 
 		/// <inheritdoc/>
 		protected override MarshalType? GetMarshalType_NoLock() =>
-			readerModule.ReadMarshalType(Table.Field, origRid, new GenericParamContext(declaringType2));
+			ReaderModule.ReadMarshalType(Table.Field, OrigRid, new GenericParamContext(declaringType2));
 
 		/// <inheritdoc/>
 		protected override RVA GetRVA_NoLock() {
@@ -868,15 +861,15 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal bool IsFieldRVARowMissing =>
 			(origAttributes & FieldAttributes.HasFieldRVA) != 0 &&
-			!readerModule.TablesStream.TryReadFieldRVARow(readerModule.Metadata.GetFieldRVARid(origRid), out _);
+			!ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out _);
 
 		/// <inheritdoc/>
 		protected override ImplMap? GetImplMap_NoLock() =>
-			readerModule.ResolveImplMap(readerModule.Metadata.GetImplMapRid(Table.Field, origRid));
+			ReaderModule.ResolveImplMap(ReaderModule.Metadata.GetImplMapRid(Table.Field, OrigRid));
 
 		/// <inheritdoc/>
 		protected override Constant? GetConstant_NoLock() =>
-			readerModule.ResolveConstant(readerModule.Metadata.GetConstantRid(Table.Field, origRid));
+			ReaderModule.ResolveConstant(ReaderModule.Metadata.GetConstantRid(Table.Field, OrigRid));
 
 		/// <summary>
 		/// Constructor
@@ -892,10 +885,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.FieldTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Field rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadFieldRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadFieldRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			attributes = row.Flags;
@@ -926,7 +919,7 @@ namespace dnlib.DotNet {
 				rva = 0;
 				return false;
 			}
-			if (!readerModule.TablesStream.TryReadFieldRVARow(readerModule.Metadata.GetFieldRVARid(origRid), out var row)) {
+			if (!ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row)) {
 				rva = 0;
 				return false;
 			}
@@ -939,7 +932,7 @@ namespace dnlib.DotNet {
 				return null;
 			if (size >= int.MaxValue)
 				return null;
-			return readerModule.ReadDataAt(rva, (int)size);
+			return ReaderModule.ReadDataAt(rva, (int)size);
 		}
 	}
 }

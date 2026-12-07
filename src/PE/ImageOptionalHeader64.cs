@@ -8,76 +8,45 @@ namespace dnlib.PE {
 	/// Represents the IMAGE_OPTIONAL_HEADER64 PE section
 	/// </summary>
 	public sealed class ImageOptionalHeader64 : FileSection, IImageOptionalHeader {
-		readonly ushort magic;
-		readonly byte majorLinkerVersion;
-		readonly byte minorLinkerVersion;
-		readonly uint sizeOfCode;
-		readonly uint sizeOfInitializedData;
-		readonly uint sizeOfUninitializedData;
-		readonly RVA addressOfEntryPoint;
-		readonly RVA baseOfCode;
-		readonly ulong imageBase;
-		readonly uint sectionAlignment;
-		readonly uint fileAlignment;
-		readonly ushort majorOperatingSystemVersion;
-		readonly ushort minorOperatingSystemVersion;
-		readonly ushort majorImageVersion;
-		readonly ushort minorImageVersion;
-		readonly ushort majorSubsystemVersion;
-		readonly ushort minorSubsystemVersion;
-		readonly uint win32VersionValue;
-		readonly uint sizeOfImage;
-		readonly uint sizeOfHeaders;
-		readonly uint checkSum;
-		readonly Subsystem subsystem;
-		readonly DllCharacteristics dllCharacteristics;
-		readonly ulong sizeOfStackReserve;
-		readonly ulong sizeOfStackCommit;
-		readonly ulong sizeOfHeapReserve;
-		readonly ulong sizeOfHeapCommit;
-		readonly uint loaderFlags;
-		readonly uint numberOfRvaAndSizes;
-		readonly ImageDataDirectory[] dataDirectories = new ImageDataDirectory[16];
-
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.Magic field
 		/// </summary>
-		public ushort Magic => magic;
+		public ushort Magic { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MajorLinkerVersion field
 		/// </summary>
-		public byte MajorLinkerVersion => majorLinkerVersion;
+		public byte MajorLinkerVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MinorLinkerVersion field
 		/// </summary>
-		public byte MinorLinkerVersion => minorLinkerVersion;
+		public byte MinorLinkerVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfCode field
 		/// </summary>
-		public uint SizeOfCode => sizeOfCode;
+		public uint SizeOfCode { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfInitializedData field
 		/// </summary>
-		public uint SizeOfInitializedData => sizeOfInitializedData;
+		public uint SizeOfInitializedData { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfUninitializedData field
 		/// </summary>
-		public uint SizeOfUninitializedData => sizeOfUninitializedData;
+		public uint SizeOfUninitializedData { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.AddressOfEntryPoint field
 		/// </summary>
-		public RVA AddressOfEntryPoint => addressOfEntryPoint;
+		public RVA AddressOfEntryPoint { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.BaseOfCode field
 		/// </summary>
-		public RVA BaseOfCode => baseOfCode;
+		public RVA BaseOfCode { get; }
 
 		/// <summary>
 		/// Returns 0 since BaseOfData is not present in IMAGE_OPTIONAL_HEADER64
@@ -87,112 +56,112 @@ namespace dnlib.PE {
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.ImageBase field
 		/// </summary>
-		public ulong ImageBase => imageBase;
+		public ulong ImageBase { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SectionAlignment field
 		/// </summary>
-		public uint SectionAlignment => sectionAlignment;
+		public uint SectionAlignment { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.FileAlignment field
 		/// </summary>
-		public uint FileAlignment => fileAlignment;
+		public uint FileAlignment { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MajorOperatingSystemVersion field
 		/// </summary>
-		public ushort MajorOperatingSystemVersion => majorOperatingSystemVersion;
+		public ushort MajorOperatingSystemVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MinorOperatingSystemVersion field
 		/// </summary>
-		public ushort MinorOperatingSystemVersion => minorOperatingSystemVersion;
+		public ushort MinorOperatingSystemVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MajorImageVersion field
 		/// </summary>
-		public ushort MajorImageVersion => majorImageVersion;
+		public ushort MajorImageVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MinorImageVersion field
 		/// </summary>
-		public ushort MinorImageVersion => minorImageVersion;
+		public ushort MinorImageVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MajorSubsystemVersion field
 		/// </summary>
-		public ushort MajorSubsystemVersion => majorSubsystemVersion;
+		public ushort MajorSubsystemVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.MinorSubsystemVersion field
 		/// </summary>
-		public ushort MinorSubsystemVersion => minorSubsystemVersion;
+		public ushort MinorSubsystemVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.Win32VersionValue field
 		/// </summary>
-		public uint Win32VersionValue => win32VersionValue;
+		public uint Win32VersionValue { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfImage field
 		/// </summary>
-		public uint SizeOfImage => sizeOfImage;
+		public uint SizeOfImage { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfHeaders field
 		/// </summary>
-		public uint SizeOfHeaders => sizeOfHeaders;
+		public uint SizeOfHeaders { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.CheckSum field
 		/// </summary>
-		public uint CheckSum => checkSum;
+		public uint CheckSum { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.Subsystem field
 		/// </summary>
-		public Subsystem Subsystem => subsystem;
+		public Subsystem Subsystem { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.DllCharacteristics field
 		/// </summary>
-		public DllCharacteristics DllCharacteristics => dllCharacteristics;
+		public DllCharacteristics DllCharacteristics { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfStackReserve field
 		/// </summary>
-		public ulong SizeOfStackReserve => sizeOfStackReserve;
+		public ulong SizeOfStackReserve { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfStackCommit field
 		/// </summary>
-		public ulong SizeOfStackCommit => sizeOfStackCommit;
+		public ulong SizeOfStackCommit { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfHeapReserve field
 		/// </summary>
-		public ulong SizeOfHeapReserve => sizeOfHeapReserve;
+		public ulong SizeOfHeapReserve { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.SizeOfHeapCommit field
 		/// </summary>
-		public ulong SizeOfHeapCommit => sizeOfHeapCommit;
+		public ulong SizeOfHeapCommit { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.LoaderFlags field
 		/// </summary>
-		public uint LoaderFlags => loaderFlags;
+		public uint LoaderFlags { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.NumberOfRvaAndSizes field
 		/// </summary>
-		public uint NumberOfRvaAndSizes => numberOfRvaAndSizes;
+		public uint NumberOfRvaAndSizes { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_OPTIONAL_HEADER64.DataDirectories field
 		/// </summary>
-		public ImageDataDirectory[] DataDirectories => dataDirectories;
+		public ImageDataDirectory[] DataDirectories { get; } = new ImageDataDirectory[16];
 
 		/// <summary>
 		/// Constructor
@@ -207,41 +176,41 @@ namespace dnlib.PE {
 			if (verify && (ulong)reader.Position + totalSize > reader.Length)
 				throw new BadImageFormatException("Invalid optional header size");
 			SetStartOffset(ref reader);
-			magic = reader.ReadUInt16();
-			majorLinkerVersion = reader.ReadByte();
-			minorLinkerVersion = reader.ReadByte();
-			sizeOfCode = reader.ReadUInt32();
-			sizeOfInitializedData = reader.ReadUInt32();
-			sizeOfUninitializedData = reader.ReadUInt32();
-			addressOfEntryPoint = (RVA)reader.ReadUInt32();
-			baseOfCode = (RVA)reader.ReadUInt32();
-			imageBase = reader.ReadUInt64();
-			sectionAlignment = reader.ReadUInt32();
-			fileAlignment = reader.ReadUInt32();
-			majorOperatingSystemVersion = reader.ReadUInt16();
-			minorOperatingSystemVersion = reader.ReadUInt16();
-			majorImageVersion = reader.ReadUInt16();
-			minorImageVersion = reader.ReadUInt16();
-			majorSubsystemVersion = reader.ReadUInt16();
-			minorSubsystemVersion = reader.ReadUInt16();
-			win32VersionValue = reader.ReadUInt32();
-			sizeOfImage = reader.ReadUInt32();
-			sizeOfHeaders = reader.ReadUInt32();
-			checkSum = reader.ReadUInt32();
-			subsystem = (Subsystem)reader.ReadUInt16();
-			dllCharacteristics = (DllCharacteristics)reader.ReadUInt16();
-			sizeOfStackReserve = reader.ReadUInt64();
-			sizeOfStackCommit = reader.ReadUInt64();
-			sizeOfHeapReserve = reader.ReadUInt64();
-			sizeOfHeapCommit = reader.ReadUInt64();
-			loaderFlags = reader.ReadUInt32();
-			numberOfRvaAndSizes = reader.ReadUInt32();
-			for (int i = 0; i < dataDirectories.Length; i++) {
+			Magic = reader.ReadUInt16();
+			MajorLinkerVersion = reader.ReadByte();
+			MinorLinkerVersion = reader.ReadByte();
+			SizeOfCode = reader.ReadUInt32();
+			SizeOfInitializedData = reader.ReadUInt32();
+			SizeOfUninitializedData = reader.ReadUInt32();
+			AddressOfEntryPoint = (RVA)reader.ReadUInt32();
+			BaseOfCode = (RVA)reader.ReadUInt32();
+			ImageBase = reader.ReadUInt64();
+			SectionAlignment = reader.ReadUInt32();
+			FileAlignment = reader.ReadUInt32();
+			MajorOperatingSystemVersion = reader.ReadUInt16();
+			MinorOperatingSystemVersion = reader.ReadUInt16();
+			MajorImageVersion = reader.ReadUInt16();
+			MinorImageVersion = reader.ReadUInt16();
+			MajorSubsystemVersion = reader.ReadUInt16();
+			MinorSubsystemVersion = reader.ReadUInt16();
+			Win32VersionValue = reader.ReadUInt32();
+			SizeOfImage = reader.ReadUInt32();
+			SizeOfHeaders = reader.ReadUInt32();
+			CheckSum = reader.ReadUInt32();
+			Subsystem = (Subsystem)reader.ReadUInt16();
+			DllCharacteristics = (DllCharacteristics)reader.ReadUInt16();
+			SizeOfStackReserve = reader.ReadUInt64();
+			SizeOfStackCommit = reader.ReadUInt64();
+			SizeOfHeapReserve = reader.ReadUInt64();
+			SizeOfHeapCommit = reader.ReadUInt64();
+			LoaderFlags = reader.ReadUInt32();
+			NumberOfRvaAndSizes = reader.ReadUInt32();
+			for (int i = 0; i < DataDirectories.Length; i++) {
 				uint len = reader.CurrentOffset - (uint)startOffset;
 				if (len + 8 <= totalSize)
-					dataDirectories[i] = new ImageDataDirectory(ref reader, verify);
+					DataDirectories[i] = new ImageDataDirectory(ref reader, verify);
 				else
-					dataDirectories[i] = new ImageDataDirectory();
+					DataDirectories[i] = new ImageDataDirectory();
 			}
 			reader.CurrentOffset = (uint)startOffset + totalSize;
 			SetEndoffset(ref reader);

@@ -148,225 +148,113 @@ namespace dnlib.PE {
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool Is64Bit(this Machine machine) {
-			switch (machine) {
-			case Machine.IA64:
-
-			case Machine.AMD64:
-			case Machine.AMD64_Native_Apple:
-			case Machine.AMD64_Native_FreeBSD:
-			case Machine.AMD64_Native_Linux:
-			case Machine.AMD64_Native_NetBSD:
-			case Machine.AMD64_Native_OpenBSD:
-			case Machine.AMD64_Native_Sun:
-
-			case Machine.ARM64:
-			case Machine.ARM64_Native_Apple:
-			case Machine.ARM64_Native_FreeBSD:
-			case Machine.ARM64_Native_Linux:
-			case Machine.ARM64_Native_NetBSD:
-			case Machine.ARM64_Native_OpenBSD:
-			case Machine.ARM64_Native_Sun:
-
-			case Machine.LOONGARCH64:
-			case Machine.LOONGARCH64_Native_Apple:
-			case Machine.LOONGARCH64_Native_FreeBSD:
-			case Machine.LOONGARCH64_Native_Linux:
-			case Machine.LOONGARCH64_Native_NetBSD:
-			case Machine.LOONGARCH64_Native_OpenBSD:
-			case Machine.LOONGARCH64_Native_Sun:
-
-			case Machine.RISCV64:
-			case Machine.RISCV64_Native_Apple:
-			case Machine.RISCV64_Native_FreeBSD:
-			case Machine.RISCV64_Native_Linux:
-			case Machine.RISCV64_Native_NetBSD:
-			case Machine.RISCV64_Native_OpenBSD:
-			case Machine.RISCV64_Native_Sun:
-
-			case Machine.POWERPC64_Native_Apple:
-			case Machine.POWERPC64_Native_FreeBSD:
-			case Machine.POWERPC64_Native_Linux:
-			case Machine.POWERPC64_Native_NetBSD:
-			case Machine.POWERPC64_Native_OpenBSD:
-			case Machine.POWERPC64_Native_Sun:
-				return true;
-
+		public static bool Is64Bit(this Machine machine) => machine switch {
+			Machine.IA64 or Machine.AMD64 or Machine.AMD64_Native_Apple or Machine.AMD64_Native_FreeBSD or Machine.AMD64_Native_Linux or
+				Machine.AMD64_Native_NetBSD or Machine.AMD64_Native_OpenBSD or Machine.AMD64_Native_Sun or Machine.ARM64 or
+				Machine.ARM64_Native_Apple or Machine.ARM64_Native_FreeBSD or Machine.ARM64_Native_Linux or Machine.ARM64_Native_NetBSD or
+				Machine.ARM64_Native_OpenBSD or Machine.ARM64_Native_Sun or Machine.LOONGARCH64 or Machine.LOONGARCH64_Native_Apple or
+				Machine.LOONGARCH64_Native_FreeBSD or Machine.LOONGARCH64_Native_Linux or Machine.LOONGARCH64_Native_NetBSD or
+				Machine.LOONGARCH64_Native_OpenBSD or Machine.LOONGARCH64_Native_Sun or Machine.RISCV64 or Machine.RISCV64_Native_Apple or
+				Machine.RISCV64_Native_FreeBSD or Machine.RISCV64_Native_Linux or Machine.RISCV64_Native_NetBSD or Machine.RISCV64_Native_OpenBSD or
+				Machine.RISCV64_Native_Sun or Machine.POWERPC64_Native_Apple or Machine.POWERPC64_Native_FreeBSD or Machine.POWERPC64_Native_Linux or
+				Machine.POWERPC64_Native_NetBSD or Machine.POWERPC64_Native_OpenBSD or Machine.POWERPC64_Native_Sun => true,
 			// It uses value 0==Unknown but we can't assume it's always s390x
 			//case Machine.Unknown:
-			case Machine.S390X_Native_Apple:
-			case Machine.S390X_Native_FreeBSD:
-			case Machine.S390X_Native_Linux:
-			case Machine.S390X_Native_NetBSD:
-			case Machine.S390X_Native_OpenBSD:
-			case Machine.S390X_Native_Sun:
-				return true;
-
-			default:
-				return false;
-			}
-		}
+			Machine.S390X_Native_Apple or Machine.S390X_Native_FreeBSD or Machine.S390X_Native_Linux or Machine.S390X_Native_NetBSD or
+				Machine.S390X_Native_OpenBSD or Machine.S390X_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.I386"/>, <see cref="Machine.I386_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsI386(this Machine machine) {
-			switch (machine) {
-			case Machine.I386:
-			case Machine.I386_Native_Apple:
-			case Machine.I386_Native_FreeBSD:
-			case Machine.I386_Native_Linux:
-			case Machine.I386_Native_NetBSD:
-			case Machine.I386_Native_OpenBSD:
-			case Machine.I386_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsI386(this Machine machine) => machine switch {
+			Machine.I386 or Machine.I386_Native_Apple or Machine.I386_Native_FreeBSD or Machine.I386_Native_Linux or Machine.I386_Native_NetBSD or
+				Machine.I386_Native_OpenBSD or Machine.I386_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.AMD64"/>, <see cref="Machine.AMD64_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsAMD64(this Machine machine) {
-			switch (machine) {
-			case Machine.AMD64:
-			case Machine.AMD64_Native_Apple:
-			case Machine.AMD64_Native_FreeBSD:
-			case Machine.AMD64_Native_Linux:
-			case Machine.AMD64_Native_NetBSD:
-			case Machine.AMD64_Native_OpenBSD:
-			case Machine.AMD64_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsAMD64(this Machine machine) => machine switch {
+			Machine.AMD64 or Machine.AMD64_Native_Apple or Machine.AMD64_Native_FreeBSD or Machine.AMD64_Native_Linux or
+				Machine.AMD64_Native_NetBSD or Machine.AMD64_Native_OpenBSD or Machine.AMD64_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.ARMNT"/>, <see cref="Machine.ARMNT_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsARMNT(this Machine machine) {
-			switch (machine) {
-			case Machine.ARMNT:
-			case Machine.ARMNT_Native_Apple:
-			case Machine.ARMNT_Native_FreeBSD:
-			case Machine.ARMNT_Native_Linux:
-			case Machine.ARMNT_Native_NetBSD:
-			case Machine.ARMNT_Native_OpenBSD:
-			case Machine.ARMNT_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsARMNT(this Machine machine) => machine switch {
+			Machine.ARMNT or Machine.ARMNT_Native_Apple or Machine.ARMNT_Native_FreeBSD or Machine.ARMNT_Native_Linux or
+				Machine.ARMNT_Native_NetBSD or Machine.ARMNT_Native_OpenBSD or Machine.ARMNT_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.ARM64"/>, <see cref="Machine.ARM64_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsARM64(this Machine machine) {
-			switch (machine) {
-			case Machine.ARM64:
-			case Machine.ARM64_Native_Apple:
-			case Machine.ARM64_Native_FreeBSD:
-			case Machine.ARM64_Native_Linux:
-			case Machine.ARM64_Native_NetBSD:
-			case Machine.ARM64_Native_OpenBSD:
-			case Machine.ARM64_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsARM64(this Machine machine) => machine switch {
+			Machine.ARM64 or Machine.ARM64_Native_Apple or Machine.ARM64_Native_FreeBSD or Machine.ARM64_Native_Linux or
+				Machine.ARM64_Native_NetBSD or Machine.ARM64_Native_OpenBSD or Machine.ARM64_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is s390x, <see cref="Machine.S390X_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsS390x(this Machine machine) {
-			switch (machine) {
+		public static bool IsS390x(this Machine machine) => machine switch {
 			// It uses value 0==Unknown but we can't assume it's always s390x
 			//case Machine.Unknown:
-			case Machine.S390X_Native_Apple:
-			case Machine.S390X_Native_FreeBSD:
-			case Machine.S390X_Native_Linux:
-			case Machine.S390X_Native_NetBSD:
-			case Machine.S390X_Native_OpenBSD:
-			case Machine.S390X_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+			Machine.S390X_Native_Apple or Machine.S390X_Native_FreeBSD or Machine.S390X_Native_Linux or Machine.S390X_Native_NetBSD or
+				Machine.S390X_Native_OpenBSD or Machine.S390X_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.LOONGARCH64"/>, <see cref="Machine.LOONGARCH64_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsLoongArch64(this Machine machine) {
-			switch (machine) {
-			case Machine.LOONGARCH64:
-			case Machine.LOONGARCH64_Native_Apple:
-			case Machine.LOONGARCH64_Native_FreeBSD:
-			case Machine.LOONGARCH64_Native_Linux:
-			case Machine.LOONGARCH64_Native_NetBSD:
-			case Machine.LOONGARCH64_Native_OpenBSD:
-			case Machine.LOONGARCH64_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsLoongArch64(this Machine machine) => machine switch {
+			Machine.LOONGARCH64 or Machine.LOONGARCH64_Native_Apple or Machine.LOONGARCH64_Native_FreeBSD or Machine.LOONGARCH64_Native_Linux or
+				Machine.LOONGARCH64_Native_NetBSD or Machine.LOONGARCH64_Native_OpenBSD or Machine.LOONGARCH64_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is <see cref="Machine.RISCV64"/>, <see cref="Machine.RISCV64_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsRISCV64(this Machine machine) {
-			switch (machine) {
-			case Machine.RISCV64:
-			case Machine.RISCV64_Native_Apple:
-			case Machine.RISCV64_Native_FreeBSD:
-			case Machine.RISCV64_Native_Linux:
-			case Machine.RISCV64_Native_NetBSD:
-			case Machine.RISCV64_Native_OpenBSD:
-			case Machine.RISCV64_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public static bool IsRISCV64(this Machine machine) => machine switch {
+			Machine.RISCV64 or Machine.RISCV64_Native_Apple or Machine.RISCV64_Native_FreeBSD or Machine.RISCV64_Native_Linux or
+				Machine.RISCV64_Native_NetBSD or Machine.RISCV64_Native_OpenBSD or Machine.RISCV64_Native_Sun => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks if <paramref name="machine"/> is ppc64, <see cref="Machine.POWERPC64_Native_Apple"/>, etc...
 		/// </summary>
 		/// <param name="machine">Machine</param>
 		/// <returns></returns>
-		public static bool IsPowerPC64(this Machine machine) {
-			switch (machine) {
+		public static bool IsPowerPC64(this Machine machine) => machine switch {
 			// It uses value POWERPC but we can't assume it's always ppc64
 			//case Machine.POWERPC:
-			case Machine.POWERPC64_Native_Apple:
-			case Machine.POWERPC64_Native_FreeBSD:
-			case Machine.POWERPC64_Native_Linux:
-			case Machine.POWERPC64_Native_NetBSD:
-			case Machine.POWERPC64_Native_OpenBSD:
-			case Machine.POWERPC64_Native_Sun:
-				return true;
-			default:
-				return false;
-			}
-		}
+			Machine.POWERPC64_Native_Apple or Machine.POWERPC64_Native_FreeBSD or Machine.POWERPC64_Native_Linux or Machine.POWERPC64_Native_NetBSD or
+				Machine.POWERPC64_Native_OpenBSD or Machine.POWERPC64_Native_Sun => true,
+			_ => false,
+		};
 	}
 }

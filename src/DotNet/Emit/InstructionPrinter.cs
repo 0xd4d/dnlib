@@ -92,8 +92,7 @@ namespace dnlib.DotNet.Emit {
 				break;
 
 			case OperandType.InlineSwitch:
-				var targets = op as IList<Instruction?>;
-				if (targets is null)
+				if (op is not IList<Instruction?> targets)
 					sb.Append("null");
 				else {
 					sb.Append('(');

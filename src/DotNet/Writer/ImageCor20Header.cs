@@ -68,9 +68,7 @@ namespace dnlib.DotNet.Writer {
 	/// .NET header
 	/// </summary>
 	public sealed class ImageCor20Header : IChunk {
-		FileOffset offset;
-		RVA rva;
-		Cor20HeaderOptions options;
+		readonly Cor20HeaderOptions options;
 
 		/// <summary>
 		/// Gets/sets the <see cref="Metadata"/>
@@ -102,10 +100,10 @@ namespace dnlib.DotNet.Writer {
 		internal ComImageFlags? Flags { get; set; }
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -115,8 +113,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 		}
 
 		/// <inheritdoc/>

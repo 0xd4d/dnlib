@@ -5400,7 +5400,7 @@ namespace dnlib.DotNet.MD
         public bool Encode(dnlib.DotNet.MDToken token, out uint codedToken) { }
         public bool Encode(uint token, out uint codedToken) { }
     }
-    [System.Diagnostics.DebuggerDisplay("{offset} {size} {name}")]
+    [System.Diagnostics.DebuggerDisplay("{offset} {size} {Name}")]
     public sealed class ColumnInfo
     {
         public ColumnInfo(byte index, string name, dnlib.DotNet.MD.ColumnSize columnSize) { }
@@ -5508,7 +5508,7 @@ namespace dnlib.DotNet.MD
         public CustomDotNetStream() { }
         public CustomDotNetStream(dnlib.IO.DataReaderFactory mdReaderFactory, uint metadataBaseOffset, dnlib.DotNet.MD.StreamHeader streamHeader) { }
     }
-    [System.Diagnostics.DebuggerDisplay("{dataReader.Length} {streamHeader.Name}")]
+    [System.Diagnostics.DebuggerDisplay("{dataReader.Length} {StreamHeader.Name}")]
     public abstract class DotNetStream : System.IDisposable, dnlib.IO.IFileSection
     {
         protected dnlib.IO.DataReader dataReader;
@@ -5610,8 +5610,7 @@ namespace dnlib.DotNet.MD
         ExtraData = 64,
         HasDelete = 128,
     }
-    [System.Diagnostics.DebuggerDisplay("DL:{dataReader.Length} R:{numRows} RS:{tableInfo.RowSize} C:{Count} {tableInfo.Na" +
-        "me}")]
+    [System.Diagnostics.DebuggerDisplay("DL:{dataReader.Length} R:{Rows} RS:{TableInfo.RowSize} C:{Count} {TableInfo.Name}")]
     public sealed class MDTable : System.IDisposable, dnlib.IO.IFileSection
     {
         public System.Collections.Generic.IList<dnlib.DotNet.MD.ColumnInfo> Columns { get; }
@@ -6269,7 +6268,7 @@ namespace dnlib.DotNet.MD
         Normal = 0,
         ExtraData = 1,
     }
-    [System.Diagnostics.DebuggerDisplay("O:{offset} L:{streamSize} {name}")]
+    [System.Diagnostics.DebuggerDisplay("O:{Offset} L:{StreamSize} {Name}")]
     public sealed class StreamHeader : dnlib.IO.FileSection
     {
         public StreamHeader(ref dnlib.IO.DataReader reader, bool verify) { }
@@ -6340,7 +6339,7 @@ namespace dnlib.DotNet.MD
         StateMachineMethod = 54,
         CustomDebugInformation = 55,
     }
-    [System.Diagnostics.DebuggerDisplay("{rowSize} {name}")]
+    [System.Diagnostics.DebuggerDisplay("{RowSize} {Name}")]
     public sealed class TableInfo
     {
         public TableInfo(dnlib.DotNet.MD.Table table, string name, dnlib.DotNet.MD.ColumnInfo[] columns) { }
@@ -7028,7 +7027,7 @@ namespace dnlib.DotNet.Pdb
         InitialIteratorState = 0,
         FirstResumableIteratorState = 1,
     }
-    public struct StateMachineStateInfo
+    public readonly struct StateMachineStateInfo
     {
         public readonly dnlib.DotNet.Pdb.StateMachineState State;
         public readonly int SyntaxOffset;
@@ -8751,7 +8750,7 @@ namespace dnlib.PE
         dnlib.IO.FileOffset ToFileOffset(dnlib.PE.RVA rva);
         dnlib.PE.RVA ToRVA(dnlib.IO.FileOffset offset);
     }
-    [System.Diagnostics.DebuggerDisplay("{virtualAddress} {dataSize}")]
+    [System.Diagnostics.DebuggerDisplay("{VirtualAddress} {Size}")]
     public sealed class ImageDataDirectory : dnlib.IO.FileSection
     {
         public ImageDataDirectory() { }
@@ -8759,7 +8758,7 @@ namespace dnlib.PE
         public uint Size { get; }
         public dnlib.PE.RVA VirtualAddress { get; }
     }
-    [System.Diagnostics.DebuggerDisplay("{type}: TS:{timeDateStamp,h} V:{majorVersion,d}.{minorVersion,d} SZ:{sizeOfData} " +
+    [System.Diagnostics.DebuggerDisplay("{Type}: TS:{TimeDateStamp,h} V:{MajorVersion,d}.{MinorVersion,d} SZ:{SizeOfData} " +
         "RVA:{addressOfRawData,h} FO:{pointerToRawData,h}")]
     public sealed class ImageDebugDirectory : dnlib.IO.FileSection
     {
@@ -8894,7 +8893,7 @@ namespace dnlib.PE
         public dnlib.PE.Subsystem Subsystem { get; }
         public uint Win32VersionValue { get; }
     }
-    [System.Diagnostics.DebuggerDisplay("RVA:{virtualAddress} VS:{virtualSize} FO:{pointerToRawData} FS:{sizeOfRawData} {d" +
+    [System.Diagnostics.DebuggerDisplay("RVA:{VirtualAddress} VS:{VirtualSize} FO:{PointerToRawData} FS:{SizeOfRawData} {D" +
         "isplayName}")]
     public sealed class ImageSectionHeader : dnlib.IO.FileSection
     {

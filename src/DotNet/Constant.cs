@@ -16,7 +16,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Constant, rid);
+		public MDToken MDToken => new(Table.Constant, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -100,10 +100,8 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Constant table
 	/// </summary>
 	sealed class ConstantMD : Constant, IMDTokenProviderMD {
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Constructor
@@ -119,9 +117,9 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.ConstantTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Constant rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			bool b = readerModule.TablesStream.TryReadConstantRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadConstantRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			type = (ElementType)row.Type;
 			var reader = readerModule.BlobStream.CreateReader(row.Value);

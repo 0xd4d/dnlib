@@ -28,7 +28,7 @@ namespace dnlib.DotNet.DotNetHost {
 			LocalPath = localPath.Length == 0 ? string.Empty : DepsJson.NormalizeSeparators(localPath);
 		}
 
-		public DepsAsset WithName(string name) => new DepsAsset(name, RelativePath, AssemblyVersion, FileVersion, LocalPath);
+		public DepsAsset WithName(string name) => new(name, RelativePath, AssemblyVersion, FileVersion, LocalPath);
 	}
 
 	/// <summary>
@@ -83,14 +83,14 @@ namespace dnlib.DotNet.DotNetHost {
 	/// A deps.json file
 	/// </summary>
 	sealed class DepsJson {
-		static readonly string[] knownAssetTypes = new string[] { "runtime", "resources", "native" };
+		static readonly string[] knownAssetTypes = ["runtime", "resources", "native"];
 
 		public readonly string Path;
 		public bool Exists;
 		public bool IsValid;
-		readonly List<DepsEntry>[] entries = new List<DepsEntry>[] { new List<DepsEntry>(), new List<DepsEntry>(), new List<DepsEntry>() };
+		readonly List<DepsEntry>[] entries = [[], [], []];
 		// Libraries ("name/version") with assets
-		readonly HashSet<string> packages = new HashSet<string>(StringComparer.Ordinal);
+		readonly HashSet<string> packages = new(StringComparer.Ordinal);
 
 		DepsJson(string path) => Path = path;
 
@@ -161,10 +161,10 @@ namespace dnlib.DotNet.DotNetHost {
 			int i = path.LastIndexOfAny(dirSeparators);
 			return i < 0 ? path : path.Substring(i + 1);
 		}
-		static readonly char[] separators = new char[] { '/', '\\' };
+		static readonly char[] separators = ['/', '\\'];
 		// The host's get_filename() only splits at DIR_SEPARATOR: a '\' is a name char on Linux/macOS (eg. a file
 		// named 0\Foo.dll isn't Foo.dll)
-		static readonly char[] dirSeparators = HostEnvironment.GetOS(null) == HostOS.Windows ? separators : new char[] { '/' };
+		static readonly char[] dirSeparators = HostEnvironment.GetOS(null) == HostOS.Windows ? separators : ['/'];
 
 		// The host's get_filename_without_ext()
 		static string GetFileNameWithoutExtension(string path) {
@@ -225,7 +225,7 @@ namespace dnlib.DotNet.DotNetHost {
 			foreach (var kv in runtimes.Members) {
 				var rid = JsonValue.CString(kv.Key);
 				if (!graph.TryGetValue(rid, out var list))
-					graph[rid] = list = new List<string>();
+					graph[rid] = list = [];
 				foreach (var e in kv.Value.Elements) {
 					if (e.String is string s)
 						list.Add(s);
@@ -381,10 +381,10 @@ namespace dnlib.DotNet.DotNetHost {
 							ridNames.Add(rid, names = new HashSet<string>(StringComparer.Ordinal));
 						if (!names.Add(JsonValue.CString(file.Key)))
 							continue;
-						var ridAssets = lib.RidAssets[i] ??= new List<KeyValuePair<string, List<DepsAsset>>>();
+						var ridAssets = lib.RidAssets[i] ??= [];
 						var ridIndex = lib.RidIndex[i] ??= new Dictionary<string, List<DepsAsset>>(StringComparer.Ordinal);
 						if (!ridIndex.TryGetValue(rid, out var list)) {
-							ridIndex.Add(rid, list = new List<DepsAsset>());
+							ridIndex.Add(rid, list = []);
 							ridAssets.Add(new KeyValuePair<string, List<DepsAsset>>(rid, list));
 						}
 						list.Add(asset);
@@ -448,7 +448,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (!files.IsObject)
 						return false;
 					var lib = GetLibAssets(libs, JsonValue.CString(package.Key));
-					var assets = lib.Assets[i] ??= new List<DepsAsset>();
+					var assets = lib.Assets[i] ??= [];
 					var names = lib.Names[i] ??= new HashSet<string>(StringComparer.Ordinal);
 					foreach (var file in files.Members) {
 						if (!TryCreateAsset(file, out var asset))

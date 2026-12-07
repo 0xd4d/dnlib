@@ -289,8 +289,7 @@ namespace dnlib.DotNet {
 		protected virtual void Dispose(bool disposing) {
 			if (!disposing)
 				return;
-			if (reader is not null)
-				reader.Dispose();
+			reader?.Dispose();
 			reader = null!;
 		}
 
@@ -301,7 +300,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class SZArraySpec : TSpec {
-			public static readonly SZArraySpec Instance = new SZArraySpec();
+			public static readonly SZArraySpec Instance = new();
 			SZArraySpec()
 				: base(ElementType.SZArray) {
 			}
@@ -309,8 +308,8 @@ namespace dnlib.DotNet {
 
 		internal sealed class ArraySpec : TSpec {
 			public uint rank;
-			public readonly IList<uint> sizes = new List<uint>();
-			public readonly IList<int> lowerBounds = new List<int>();
+			public readonly IList<uint> sizes = [];
+			public readonly IList<int> lowerBounds = [];
 
 			public ArraySpec()
 				: base(ElementType.Array) {
@@ -318,7 +317,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class GenericInstSpec : TSpec {
-			public readonly List<TypeSig> args = new List<TypeSig>();
+			public readonly List<TypeSig> args = [];
 
 			public GenericInstSpec()
 				: base(ElementType.GenericInst) {
@@ -326,14 +325,14 @@ namespace dnlib.DotNet {
 		}
 
 		internal sealed class ByRefSpec : TSpec {
-			public static readonly ByRefSpec Instance = new ByRefSpec();
+			public static readonly ByRefSpec Instance = new();
 			ByRefSpec()
 				: base(ElementType.ByRef) {
 			}
 		}
 
 		internal sealed class PtrSpec : TSpec {
-			public static readonly PtrSpec Instance = new PtrSpec();
+			public static readonly PtrSpec Instance = new();
 			PtrSpec()
 				: base(ElementType.Ptr) {
 			}
@@ -821,8 +820,7 @@ namespace dnlib.DotNet {
 			lastHasVersionOrCulture = false;
 			// A name without "Version=" has no version: it's a reference to any version, like in the CLR
 			asmRef.Version = Utils.NoAssemblyVersion;
-			if (ownerModule is not null)
-				ownerModule.UpdateRowId(asmRef);
+			ownerModule?.UpdateRowId(asmRef);
 
 			asmRef.Name = ReadAssemblyNameId();
 			SkipWhite();
@@ -915,7 +913,7 @@ namespace dnlib.DotNet {
 		// Its value can be in quotes, like the name of the assembly. Returns false if it has no '='.
 		// White space in an assembly name is only these chars, like in System.Reflection.AssemblyName. Any other
 		// white space char (eg. a form feed) is a part of the name or value.
-		static readonly char[] asmNameWhiteSpace = new char[] { ' ', '\t', '\r', '\n' };
+		static readonly char[] asmNameWhiteSpace = [' ', '\t', '\r', '\n'];
 
 		void SkipAsmNameWhite() {
 			while (true) {
@@ -998,12 +996,12 @@ namespace dnlib.DotNet {
 		// char is itself
 		int ReadEscapedAsmNameChar() {
 			int c = ReadChar();
-			switch (c) {
-			case 't': return '\t';
-			case 'r': return '\r';
-			case 'n': return '\n';
-			default: return c;
-			}
+			return c switch {
+				't' => '\t',
+				'r' => '\r',
+				'n' => '\n',
+				_ => c,
+			};
 		}
 
 		int GetAsmNameChar() => GetAsmNameChar(out _);

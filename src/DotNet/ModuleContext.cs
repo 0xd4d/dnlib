@@ -10,8 +10,6 @@ namespace dnlib.DotNet {
 	/// <see cref="ModuleDef"/> context
 	/// </summary>
 	public class ModuleContext {
-		IAssemblyResolver? assemblyResolver;
-		IResolver? resolver;
 		readonly OpCode?[]?[] experimentalOpCodes = new OpCode?[12][];
 
 		/// <summary>
@@ -20,8 +18,8 @@ namespace dnlib.DotNet {
 		[AllowNull]
 		public IAssemblyResolver AssemblyResolver {
 			// The field is read once: another thread could write null to it
-			get => assemblyResolver ?? Interlocked.CompareExchange(ref assemblyResolver, NullResolver.Instance, null) ?? NullResolver.Instance;
-			set => assemblyResolver = value;
+			get => field ?? Interlocked.CompareExchange(ref field, NullResolver.Instance, null) ?? NullResolver.Instance;
+			set;
 		}
 
 		/// <summary>
@@ -30,8 +28,8 @@ namespace dnlib.DotNet {
 		[AllowNull]
 		public IResolver Resolver {
 			// The field is read once: another thread could write null to it
-			get => resolver ?? Interlocked.CompareExchange(ref resolver, NullResolver.Instance, null) ?? NullResolver.Instance;
-			set => resolver = value;
+			get => field ?? Interlocked.CompareExchange(ref field, NullResolver.Instance, null) ?? NullResolver.Instance;
+			set;
 		}
 
 		/// <summary>
@@ -63,10 +61,10 @@ namespace dnlib.DotNet {
 		/// <param name="assemblyResolver">Assembly resolver or <c>null</c></param>
 		/// <param name="resolver">Type/method/field resolver or <c>null</c></param>
 		public ModuleContext(IAssemblyResolver? assemblyResolver, IResolver? resolver) {
-			this.assemblyResolver = assemblyResolver;
-			this.resolver = resolver;
+			AssemblyResolver = assemblyResolver;
+			Resolver = resolver;
 			if (resolver is null && assemblyResolver is not null)
-				this.resolver = new Resolver(assemblyResolver);
+				Resolver = new Resolver(assemblyResolver);
 		}
 
 		/// <summary>
@@ -91,10 +89,9 @@ namespace dnlib.DotNet {
 		public void ClearExperimentalOpCode(byte high, byte low) {
 			if (!IsExperimental(high))
 				return;
-			OpCode?[]? array = experimentalOpCodes[high - 0xF0];
+			var array = experimentalOpCodes[high - 0xF0];
 
-			if (array != null)
-				array[low] = null;
+			array?[low] = null;
 		}
 
 		/// <summary>

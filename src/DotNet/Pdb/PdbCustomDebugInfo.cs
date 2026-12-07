@@ -152,7 +152,6 @@ namespace dnlib.DotNet.Pdb {
 	public sealed class PdbUnknownCustomDebugInfo : PdbCustomDebugInfo {
 		readonly PdbCustomDebugInfoKind kind;
 		readonly Guid guid;
-		readonly byte[] data;
 
 		/// <summary>
 		/// Gets the custom debug info kind
@@ -167,7 +166,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the data
 		/// </summary>
-		public byte[] Data => data;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Constructor
@@ -176,7 +175,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="data">Raw custom debug info data</param>
 		public PdbUnknownCustomDebugInfo(PdbCustomDebugInfoKind kind, byte[] data) {
 			this.kind = kind;
-			this.data = data ?? throw new ArgumentNullException(nameof(data));
+			Data = data ?? throw new ArgumentNullException(nameof(data));
 			guid = Guid.Empty;
 		}
 
@@ -187,7 +186,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="data">Raw custom debug info data</param>
 		public PdbUnknownCustomDebugInfo(Guid guid, byte[] data) {
 			kind = PdbCustomDebugInfoKind.Unknown;
-			this.data = data ?? throw new ArgumentNullException(nameof(data));
+			Data = data ?? throw new ArgumentNullException(nameof(data));
 			this.guid = guid;
 		}
 	}
@@ -196,7 +195,6 @@ namespace dnlib.DotNet.Pdb {
 	/// Contains sizes of using groups
 	/// </summary>
 	public sealed class PdbUsingGroupsCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<ushort> usingCounts;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.UsingGroups"/>
@@ -211,25 +209,24 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the using counts
 		/// </summary>
-		public IList<ushort> UsingCounts => usingCounts;
+		public IList<ushort> UsingCounts { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbUsingGroupsCustomDebugInfo() => usingCounts = new List<ushort>();
+		public PdbUsingGroupsCustomDebugInfo() => UsingCounts = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="UsingCounts"/></param>
-		public PdbUsingGroupsCustomDebugInfo(int capacity) => usingCounts = new List<ushort>(capacity);
+		public PdbUsingGroupsCustomDebugInfo(int capacity) => UsingCounts = new List<ushort>(capacity);
 	}
 
 	/// <summary>
 	/// Contains a reference to another method that contains the import strings
 	/// </summary>
 	public sealed class PdbForwardMethodInfoCustomDebugInfo : PdbCustomDebugInfo {
-		IMethodDefOrRef method;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.ForwardMethodInfo"/>
@@ -244,23 +241,19 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the referenced method
 		/// </summary>
-		public IMethodDefOrRef Method {
-			get => method;
-			set => method = value;
-		}
+		public IMethodDefOrRef Method { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="method">The referenced method</param>
-		public PdbForwardMethodInfoCustomDebugInfo(IMethodDefOrRef method) => this.method = method;
+		public PdbForwardMethodInfoCustomDebugInfo(IMethodDefOrRef method) => Method = method;
 	}
 
 	/// <summary>
 	/// Contains a reference to another method that contains the per-module debug info (assembly reference aliases)
 	/// </summary>
 	public sealed class PdbForwardModuleInfoCustomDebugInfo : PdbCustomDebugInfo {
-		IMethodDefOrRef method;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.ForwardModuleInfo"/>
@@ -275,16 +268,13 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the referenced method
 		/// </summary>
-		public IMethodDefOrRef Method {
-			get => method;
-			set => method = value;
-		}
+		public IMethodDefOrRef Method { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="method">The referenced method</param>
-		public PdbForwardModuleInfoCustomDebugInfo(IMethodDefOrRef method) => this.method = method;
+		public PdbForwardModuleInfoCustomDebugInfo(IMethodDefOrRef method) => Method = method;
 	}
 
 	/// <summary>
@@ -322,7 +312,6 @@ namespace dnlib.DotNet.Pdb {
 	/// Contains local scopes for state machine hoisted local variables.
 	/// </summary>
 	public sealed class PdbStateMachineHoistedLocalScopesCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<StateMachineHoistedLocalScope> scopes;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes"/>
@@ -337,18 +326,18 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the scopes
 		/// </summary>
-		public IList<StateMachineHoistedLocalScope> Scopes => scopes;
+		public IList<StateMachineHoistedLocalScope> Scopes { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbStateMachineHoistedLocalScopesCustomDebugInfo() => scopes = new List<StateMachineHoistedLocalScope>();
+		public PdbStateMachineHoistedLocalScopesCustomDebugInfo() => Scopes = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Scopes"/></param>
-		public PdbStateMachineHoistedLocalScopesCustomDebugInfo(int capacity) => scopes = new List<StateMachineHoistedLocalScope>(capacity);
+		public PdbStateMachineHoistedLocalScopesCustomDebugInfo(int capacity) => Scopes = new List<StateMachineHoistedLocalScope>(capacity);
 	}
 
 	/// <summary>
@@ -381,7 +370,6 @@ namespace dnlib.DotNet.Pdb {
 	/// Contains dynamic flags for local variables and constants
 	/// </summary>
 	public sealed class PdbDynamicLocalsCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<PdbDynamicLocal> locals;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.DynamicLocals"/>
@@ -396,32 +384,28 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the dynamic locals
 		/// </summary>
-		public IList<PdbDynamicLocal> Locals => locals;
+		public IList<PdbDynamicLocal> Locals { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbDynamicLocalsCustomDebugInfo() => locals = new List<PdbDynamicLocal>();
+		public PdbDynamicLocalsCustomDebugInfo() => Locals = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Locals"/></param>
-		public PdbDynamicLocalsCustomDebugInfo(int capacity) => locals = new List<PdbDynamicLocal>(capacity);
+		public PdbDynamicLocalsCustomDebugInfo(int capacity) => Locals = new List<PdbDynamicLocal>(capacity);
 	}
 
 	/// <summary>
 	/// Dynamic local info
 	/// </summary>
 	public sealed class PdbDynamicLocal {
-		readonly IList<byte> flags;
-		string? name;
-		Local? local;
-
 		/// <summary>
 		/// Gets the dynamic flags
 		/// </summary>
-		public IList<byte> Flags => flags;
+		public IList<byte> Flags { get; }
 
 		/// <summary>
 		/// Gets/sets the name of the local. The name must have at most 64 characters and no char can be NUL (0x0000).
@@ -431,12 +415,12 @@ namespace dnlib.DotNet.Pdb {
 		[AllowNull]
 		public string Name {
 			get {
-				var n = name;
+				var n = field;
 				if (n is not null)
 					return n;
-				return local?.Name ?? string.Empty;
+				return Local?.Name ?? string.Empty;
 			}
-			set => name = value;
+			set;
 		}
 
 		/// <summary>
@@ -454,28 +438,24 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the local. Could be null if there's no local (it's a 'const' local).
 		/// </summary>
-		public Local? Local {
-			get => local;
-			set => local = value;
-		}
+		public Local? Local { get; set; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbDynamicLocal() => flags = new List<byte>();
+		public PdbDynamicLocal() => Flags = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Flags"/></param>
-		public PdbDynamicLocal(int capacity) => flags = new List<byte>(capacity);
+		public PdbDynamicLocal(int capacity) => Flags = new List<byte>(capacity);
 	}
 
 	/// <summary>
 	/// Contains the EnC local variable slot map
 	/// </summary>
 	public sealed class PdbEditAndContinueLocalSlotMapCustomDebugInfo : PdbCustomDebugInfo {
-		readonly byte[] data;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap"/>
@@ -490,20 +470,19 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the data. Spec: https://github.com/dotnet/runtime/blob/main/docs/design/specs/PortablePdb-Metadata.md#edit-and-continue-local-slot-map-c-and-vb-compilers
 		/// </summary>
-		public byte[] Data => data;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="data">Raw custom debug info data</param>
-		public PdbEditAndContinueLocalSlotMapCustomDebugInfo(byte[] data) => this.data = data ?? throw new ArgumentNullException(nameof(data));
+		public PdbEditAndContinueLocalSlotMapCustomDebugInfo(byte[] data) => Data = data ?? throw new ArgumentNullException(nameof(data));
 	}
 
 	/// <summary>
 	/// Contains the EnC lambda map
 	/// </summary>
 	public sealed class PdbEditAndContinueLambdaMapCustomDebugInfo : PdbCustomDebugInfo {
-		readonly byte[] data;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.EditAndContinueLambdaMap"/>
@@ -518,20 +497,19 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the data. Spec: https://github.com/dotnet/runtime/blob/main/docs/design/specs/PortablePdb-Metadata.md#edit-and-continue-lambda-and-closure-map-c-and-vb-compilers
 		/// </summary>
-		public byte[] Data => data;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="data">Raw custom debug info data</param>
-		public PdbEditAndContinueLambdaMapCustomDebugInfo(byte[] data) => this.data = data ?? throw new ArgumentNullException(nameof(data));
+		public PdbEditAndContinueLambdaMapCustomDebugInfo(byte[] data) => Data = data ?? throw new ArgumentNullException(nameof(data));
 	}
 
 	/// <summary>
 	/// Contains tuple element names for local variables and constants
 	/// </summary>
 	public sealed class PdbTupleElementNamesCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<PdbTupleElementNames> names;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.TupleElementNames"/>
@@ -546,28 +524,24 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets the tuple element names
 		/// </summary>
-		public IList<PdbTupleElementNames> Names => names;
+		public IList<PdbTupleElementNames> Names { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbTupleElementNamesCustomDebugInfo() => names = new List<PdbTupleElementNames>();
+		public PdbTupleElementNamesCustomDebugInfo() => Names = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Names"/></param>
-		public PdbTupleElementNamesCustomDebugInfo(int capacity) => names = new List<PdbTupleElementNames>(capacity);
+		public PdbTupleElementNamesCustomDebugInfo(int capacity) => Names = new List<PdbTupleElementNames>(capacity);
 	}
 
 	/// <summary>
 	/// Tuple element name info
 	/// </summary>
 	public sealed class PdbTupleElementNames {
-		readonly IList<string> tupleElementNames;
-		string? name;
-		Local? local;
-		Instruction? scopeStart, scopeEnd;
 
 		/// <summary>
 		/// Gets/sets the name of the local. If null is written, <see cref="dnlib.DotNet.Emit.Local.Name"/> is returned instead.
@@ -576,72 +550,62 @@ namespace dnlib.DotNet.Pdb {
 		[AllowNull]
 		public string Name {
 			get {
-				var n = name;
+				var n = field;
 				if (n is not null)
 					return n;
-				return local?.Name ?? string.Empty;
+				return Local?.Name ?? string.Empty;
 			}
-			set => name = value;
+			set;
 		}
 
 		/// <summary>
 		/// Gets/sets the local. It's null if it's a constant, and non-null if it's a variable
 		/// </summary>
-		public Local? Local {
-			get => local;
-			set => local = value;
-		}
+		public Local? Local { get; set; }
 
 		/// <summary>
 		/// true if it's a constant. Constants have a scope (<see cref="ScopeStart"/> and <see cref="ScopeEnd"/>)
 		/// </summary>
 		[MemberNotNullWhen(false, nameof(Local))]
-		public bool IsConstant => local is null;
+		public bool IsConstant => Local is null;
 
 		/// <summary>
 		/// true if it's a variable. Variables don't have a scope (<see cref="ScopeStart"/> and <see cref="ScopeEnd"/>)
 		/// </summary>
 		[MemberNotNullWhen(true, nameof(Local))]
-		public bool IsVariable => local is not null;
+		public bool IsVariable => Local is not null;
 
 		/// <summary>
 		/// Gets/sets the start of the scope or null. Only constants have a scope.
 		/// </summary>
-		public Instruction? ScopeStart {
-			get => scopeStart;
-			set => scopeStart = value;
-		}
+		public Instruction? ScopeStart { get; set; }
 
 		/// <summary>
 		/// Gets/sets the end of the scope or null if it has no scope or if the scope ends at the end of the body. Only constants have a scope.
 		/// </summary>
-		public Instruction? ScopeEnd {
-			get => scopeEnd;
-			set => scopeEnd = value;
-		}
+		public Instruction? ScopeEnd { get; set; }
 
 		/// <summary>
 		/// Gets the tuple element names
 		/// </summary>
-		public IList<string> TupleElementNames => tupleElementNames;
+		public IList<string> TupleElementNames { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbTupleElementNames() => tupleElementNames = new List<string>();
+		public PdbTupleElementNames() => TupleElementNames = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="TupleElementNames"/></param>
-		public PdbTupleElementNames(int capacity) => tupleElementNames = new List<string>(capacity);
+		public PdbTupleElementNames(int capacity) => TupleElementNames = new List<string>(capacity);
 	}
 
 	/// <summary>
 	/// Contains tuple element names for local variables and constants
 	/// </summary>
 	public sealed class PortablePdbTupleElementNamesCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<string> names;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.TupleElementNames_PortablePdb"/>
@@ -657,18 +621,18 @@ namespace dnlib.DotNet.Pdb {
 		/// Gets the tuple element names. An unnamed element is an empty string. A <c>null</c> name is written as
 		/// an empty string.
 		/// </summary>
-		public IList<string> Names => names;
+		public IList<string> Names { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PortablePdbTupleElementNamesCustomDebugInfo() => names = new List<string>();
+		public PortablePdbTupleElementNamesCustomDebugInfo() => Names = [];
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="capacity">Initial capacity of <see cref="Names"/></param>
-		public PortablePdbTupleElementNamesCustomDebugInfo(int capacity) => names = new List<string>(capacity);
+		public PortablePdbTupleElementNamesCustomDebugInfo(int capacity) => Names = new List<string>(capacity);
 	}
 
 	/// <summary>
@@ -677,7 +641,6 @@ namespace dnlib.DotNet.Pdb {
 	/// It's internal and translated to a <see cref="PdbAsyncMethodCustomDebugInfo"/>
 	/// </summary>
 	sealed class PdbAsyncMethodSteppingInformationCustomDebugInfo : PdbCustomDebugInfo {
-		readonly IList<PdbAsyncStepInfo> asyncStepInfos;
 
 		/// <summary>
 		/// Returns <see cref="PdbCustomDebugInfoKind.Unknown"/>
@@ -697,12 +660,12 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all async step infos
 		/// </summary>
-		public IList<PdbAsyncStepInfo> AsyncStepInfos => asyncStepInfos;
+		public IList<PdbAsyncStepInfo> AsyncStepInfos { get; }
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAsyncMethodSteppingInformationCustomDebugInfo() => asyncStepInfos = new List<PdbAsyncStepInfo>();
+		public PdbAsyncMethodSteppingInformationCustomDebugInfo() => AsyncStepInfos = [];
 	}
 
 	/// <summary>
@@ -853,8 +816,6 @@ namespace dnlib.DotNet.Pdb {
 		/// </summary>
 		public override Guid Guid => Guid.Empty;
 
-		readonly IList<PdbAsyncStepInfo> asyncStepInfos;
-
 		/// <summary>
 		/// Gets/sets the starting method that initiates the async operation
 		/// </summary>
@@ -869,7 +830,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all step infos used by the debugger
 		/// </summary>
-		public IList<PdbAsyncStepInfo> StepInfos => asyncStepInfos;
+		public IList<PdbAsyncStepInfo> StepInfos { get; }
 
 		/// <summary>
 		/// Constructor
@@ -877,7 +838,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="kickoffMethod">Kickoff method</param>
 		public PdbAsyncMethodCustomDebugInfo(MethodDef kickoffMethod) {
 			KickoffMethod = kickoffMethod;
-			asyncStepInfos = new List<PdbAsyncStepInfo>();
+			StepInfos = [];
 		}
 
 		/// <summary>
@@ -887,7 +848,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="stepInfosCapacity">Default capacity for <see cref="StepInfos"/></param>
 		public PdbAsyncMethodCustomDebugInfo(MethodDef kickoffMethod, int stepInfosCapacity) {
 			KickoffMethod = kickoffMethod;
-			asyncStepInfos = new List<PdbAsyncStepInfo>(stepInfosCapacity);
+			StepInfos = new List<PdbAsyncStepInfo>(stepInfosCapacity);
 		}
 	}
 
@@ -971,7 +932,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbCompilationMetadataReferencesCustomDebugInfo() => References = new List<PdbCompilationMetadataReference>();
+		public PdbCompilationMetadataReferencesCustomDebugInfo() => References = [];
 	}
 
 	/// <summary>
@@ -1079,7 +1040,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbCompilationOptionsCustomDebugInfo() => Options = new List<KeyValuePair<string, string>>();
+		public PdbCompilationOptionsCustomDebugInfo() => Options = [];
 	}
 
 	/// <summary>
@@ -1111,7 +1072,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>Initializes <see cref="documents"/></summary>
 		[MemberNotNull(nameof(documents))]
 		protected virtual void InitializeDocuments() =>
-			Interlocked.CompareExchange(ref documents, new List<PdbDocument>(), null);
+			Interlocked.CompareExchange(ref documents, [], null);
 	}
 
 	sealed class PdbTypeDefinitionDocumentsDebugInfoMD : PdbTypeDefinitionDocumentsDebugInfo {
@@ -1157,13 +1118,13 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbEditAndContinueStateMachineStateMapDebugInfo() => StateMachineStates = new List<StateMachineStateInfo>();
+		public PdbEditAndContinueStateMachineStateMapDebugInfo() => StateMachineStates = [];
 	}
 
 	/// <summary>
 	/// State machine state information used by debuggers
 	/// </summary>
-	public struct StateMachineStateInfo {
+	public readonly struct StateMachineStateInfo {
 		/// <summary>
 		/// Syntax offset
 		/// </summary>

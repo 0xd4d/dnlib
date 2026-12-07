@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeDef, rid);
+		public MDToken MDToken => new(Table.TypeDef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -290,7 +290,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="interfaces"/></summary>
 		[MemberNotNull(nameof(interfaces))]
 		protected virtual void InitializeInterfaces() =>
-			Interlocked.CompareExchange(ref interfaces, new List<InterfaceImpl>(), null);
+			Interlocked.CompareExchange(ref interfaces, [], null);
 
 		/// <inheritdoc/>
 		public IList<DeclSecurity> DeclSecurities {
@@ -305,7 +305,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="declSecurities"/></summary>
 		[MemberNotNull(nameof(declSecurities))]
 		protected virtual void InitializeDeclSecurities() =>
-			Interlocked.CompareExchange(ref declSecurities, new List<DeclSecurity>(), null);
+			Interlocked.CompareExchange(ref declSecurities, [], null);
 
 		/// <summary>
 		/// Gets/sets the class layout
@@ -372,10 +372,8 @@ namespace dnlib.DotNet {
 				var currentDeclaringType = DeclaringType2;
 				if (currentDeclaringType == value)
 					return;
-				if (currentDeclaringType is not null)
-					currentDeclaringType.NestedTypes.Remove(this);  // Will set DeclaringType2 = null
-				if (value is not null)
-					value.NestedTypes.Add(this);        // Will set DeclaringType2 = value
+				currentDeclaringType?.NestedTypes.Remove(this);  // Will set DeclaringType2 = null
+				value?.NestedTypes.Add(this);        // Will set DeclaringType2 = value
 
 				// Make sure this is clear. Will be set whenever it's inserted into ModulDef.Types
 				Module2 = null;
@@ -503,7 +501,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -529,7 +527,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if there's at least one <see cref="FieldDef"/> in <see cref="Fields"/>
@@ -624,8 +622,7 @@ namespace dnlib.DotNet {
 					baseNamespace = baseTr.Namespace;
 				}
 				else {
-					var baseTd = baseType as TypeDef;
-					if (baseTd is null)
+					if (baseType is not TypeDef baseTd)
 						return false;
 					baseName = baseTd.Name;
 					baseNamespace = baseTd.Namespace;
@@ -641,10 +638,10 @@ namespace dnlib.DotNet {
 				return !(Name == enumString && Namespace == systemString);
 			}
 		}
-		static readonly UTF8String systemString = new UTF8String("System");
-		static readonly UTF8String enumString = new UTF8String("Enum");
-		static readonly UTF8String valueTypeString = new UTF8String("ValueType");
-		static readonly UTF8String multicastDelegateString = new UTF8String("MulticastDelegate");
+		static readonly UTF8String systemString = new("System");
+		static readonly UTF8String enumString = new("Enum");
+		static readonly UTF8String valueTypeString = new("ValueType");
+		static readonly UTF8String multicastDelegateString = new("MulticastDelegate");
 
 		/// <summary>
 		/// <c>true</c> if it's an enum
@@ -2357,8 +2354,7 @@ namespace dnlib.DotNet {
 				return md;
 
 			// Must be a member ref
-			var mr = mdr as MemberRef;
-			if (mr is null)
+			if (mdr is not MemberRef mr)
 				return null;
 
 			// If Class is MethodDef, then it should be a vararg method
@@ -2368,12 +2364,10 @@ namespace dnlib.DotNet {
 
 			// If it's a TypeSpec, it must be a generic instance type
 			for (int i = 0; i < 10; i++) {
-				var ts = parent as TypeSpec;
-				if (ts is null)
+				if (parent is not TypeSpec ts)
 					break;
 
-				var gis = ts.TypeSig as GenericInstSig;
-				if (gis is null || gis.GenericType is null)
+				if (ts.TypeSig is not GenericInstSig gis || gis.GenericType is null)
 					return null;
 				parent = gis.GenericType.TypeDefOrRef;
 			}
@@ -2449,65 +2443,61 @@ namespace dnlib.DotNet {
 	/// Created from a row in the TypeDef table
 	/// </summary>
 	sealed class TypeDefMD : TypeDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
 		readonly uint extendsCodedToken;
 		Dictionary<uint, IList<MethodOverrideTokens>>? methodRidToOverrides;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
-		protected override ITypeDefOrRef? GetBaseType_NoLock() => readerModule.ResolveTypeDefOrRef(extendsCodedToken, new GenericParamContext(this));
+		protected override ITypeDefOrRef? GetBaseType_NoLock() => ReaderModule.ResolveTypeDefOrRef(extendsCodedToken, new GenericParamContext(this));
 
 		/// <inheritdoc/>
 		protected override void InitializeFields() {
-			var list = readerModule.Metadata.GetFieldRidList(origRid);
-			var tmp = readerModule.CreateFieldList(list, this);
+			var list = ReaderModule.Metadata.GetFieldRidList(OrigRid);
+			var tmp = ReaderModule.CreateFieldList(list, this);
 			Interlocked.CompareExchange(ref fields, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeMethods() {
-			var list = readerModule.Metadata.GetMethodRidList(origRid);
-			var tmp = readerModule.CreateMethodList(list, this);
+			var list = ReaderModule.Metadata.GetMethodRidList(OrigRid);
+			var tmp = ReaderModule.CreateMethodList(list, this);
 			Interlocked.CompareExchange(ref methods, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeGenericParameters() {
-			var list = readerModule.Metadata.GetGenericParamRidList(Table.TypeDef, origRid);
-			var tmp = readerModule.CreateGenericParamList(list, this);
+			var list = ReaderModule.Metadata.GetGenericParamRidList(Table.TypeDef, OrigRid);
+			var tmp = ReaderModule.CreateGenericParamList(list, this);
 			Interlocked.CompareExchange(ref genericParameters, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeInterfaces() {
-			var list = readerModule.Metadata.GetInterfaceImplRidList(origRid);
+			var list = ReaderModule.Metadata.GetInterfaceImplRidList(OrigRid);
 			var tmp = list.Count == 0 ? new LazyList<InterfaceImpl>() :
-				new LazyList<InterfaceImpl, RidList>(list.Count, list, (list2, index) => readerModule.ResolveInterfaceImpl(list2[index], new GenericParamContext(this))!);
+				new LazyList<InterfaceImpl, RidList>(list.Count, list, (list2, index) => ReaderModule.ResolveInterfaceImpl(list2[index], new GenericParamContext(this))!);
 			Interlocked.CompareExchange(ref interfaces, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeDeclSecurities() {
-			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.TypeDef, origRid);
-			var tmp = readerModule.CreateDeclSecurityList(list, null);
+			var list = ReaderModule.Metadata.GetDeclSecurityRidList(Table.TypeDef, OrigRid);
+			var tmp = ReaderModule.CreateDeclSecurityList(list, null);
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
 
 		/// <inheritdoc/>
-		protected override ClassLayout? GetClassLayout_NoLock() => readerModule.ResolveClassLayout(readerModule.Metadata.GetClassLayoutRid(origRid));
+		protected override ClassLayout? GetClassLayout_NoLock() => ReaderModule.ResolveClassLayout(ReaderModule.Metadata.GetClassLayoutRid(OrigRid));
 
 		/// <inheritdoc/>
 		protected override TypeDef? GetDeclaringType2_NoLock() {
-			if (!readerModule.TablesStream.TryReadNestedClassRow(readerModule.Metadata.GetNestedClassRid(origRid), out var row))
+			if (!ReaderModule.TablesStream.TryReadNestedClassRow(ReaderModule.Metadata.GetNestedClassRid(OrigRid), out var row))
 				return null;
-			return readerModule.ResolveTypeDef(row.EnclosingClass);
+			return ReaderModule.ResolveTypeDef(row.EnclosingClass);
 		}
 
 		TypeDef? DeclaringType2_NoLock {
@@ -2522,42 +2512,42 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeEvents() {
-			var mapRid = readerModule.Metadata.GetEventMapRid(origRid);
-			var list = readerModule.Metadata.GetEventRidList(mapRid);
-			var tmp = readerModule.CreateEventList(list, this);
+			var mapRid = ReaderModule.Metadata.GetEventMapRid(OrigRid);
+			var list = ReaderModule.Metadata.GetEventRidList(mapRid);
+			var tmp = ReaderModule.CreateEventList(list, this);
 			Interlocked.CompareExchange(ref events, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeProperties() {
-			var mapRid = readerModule.Metadata.GetPropertyMapRid(origRid);
-			var list = readerModule.Metadata.GetPropertyRidList(mapRid);
-			var tmp = readerModule.CreatePropertyList(list, this);
+			var mapRid = ReaderModule.Metadata.GetPropertyMapRid(OrigRid);
+			var list = ReaderModule.Metadata.GetPropertyRidList(mapRid);
+			var tmp = ReaderModule.CreatePropertyList(list, this);
 			Interlocked.CompareExchange(ref properties, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeNestedTypes() {
-			var list = readerModule.Metadata.GetNestedClassRidList(origRid);
-			var tmp = readerModule.CreateTypeDefList(list, this);
+			var list = ReaderModule.Metadata.GetNestedClassRidList(OrigRid);
+			var tmp = ReaderModule.CreateTypeDefList(list, this);
 			Interlocked.CompareExchange(ref nestedTypes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.TypeDef, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.TypeDef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(this), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(this), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
 		/// <inheritdoc/>
-		protected override ModuleDef? GetModule2_NoLock() => DeclaringType2_NoLock is not null ? null : readerModule;
+		protected override ModuleDef? GetModule2_NoLock() => DeclaringType2_NoLock is not null ? null : ReaderModule;
 
 		/// <summary>
 		/// Constructor
@@ -2573,10 +2563,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.TypeDefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"TypeDef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadTypeDefRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadTypeDefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			extendsCodedToken = row.Extends;
 			attributes = (int)row.Flags;
@@ -2592,7 +2582,7 @@ namespace dnlib.DotNet {
 		/// <returns>A list (possibly empty) of all methods <paramref name="method"/> overrides</returns>
 		internal IList<MethodOverride> GetMethodOverrides(MethodDefMD method, GenericParamContext gpContext) {
 			if (method is null)
-				return new List<MethodOverride>();
+				return [];
 
 			if (methodRidToOverrides is null)
 				InitializeMethodOverrides();
@@ -2602,13 +2592,13 @@ namespace dnlib.DotNet {
 
 				for (int i = 0; i < overrides.Count; i++) {
 					var ovr = overrides[i];
-					var newMethodBody = (IMethodDefOrRef?)readerModule.ResolveToken(ovr.MethodBodyToken, gpContext);
-					var newMethodDeclaration = (IMethodDefOrRef?)readerModule.ResolveToken(ovr.MethodDeclarationToken, gpContext);
+					var newMethodBody = (IMethodDefOrRef?)ReaderModule.ResolveToken(ovr.MethodBodyToken, gpContext);
+					var newMethodDeclaration = (IMethodDefOrRef?)ReaderModule.ResolveToken(ovr.MethodDeclarationToken, gpContext);
 					newList.Add(new MethodOverride(newMethodBody, newMethodDeclaration));
 				}
 				return newList;
 			}
-			return new List<MethodOverride>();
+			return [];
 		}
 
 		readonly struct MethodOverrideTokens {
@@ -2625,13 +2615,13 @@ namespace dnlib.DotNet {
 		void InitializeMethodOverrides() {
 			var newMethodRidToOverrides = new Dictionary<uint, IList<MethodOverrideTokens>>();
 
-			var ridList = readerModule.Metadata.GetMethodImplRidList(origRid);
+			var ridList = ReaderModule.Metadata.GetMethodImplRidList(OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
-				if (!readerModule.TablesStream.TryReadMethodImplRow(ridList[i], out var row))
+				if (!ReaderModule.TablesStream.TryReadMethodImplRow(ridList[i], out var row))
 					continue;
 
-				var methodBody = readerModule.ResolveMethodDefOrRef(row.MethodBody);
-				var methodDecl = readerModule.ResolveMethodDefOrRef(row.MethodDeclaration);
+				var methodBody = ReaderModule.ResolveMethodDefOrRef(row.MethodBody);
+				var methodDecl = ReaderModule.ResolveMethodDefOrRef(row.MethodDeclaration);
 				if (methodBody is null || methodDecl is null)
 					continue;   // Should only happen if some obfuscator added invalid metadata
 
@@ -2644,7 +2634,7 @@ namespace dnlib.DotNet {
 
 				uint rid = method.Rid;
 				if (!newMethodRidToOverrides.TryGetValue(rid, out var overrides))
-					newMethodRidToOverrides[rid] = overrides = new List<MethodOverrideTokens>();
+					newMethodRidToOverrides[rid] = overrides = [];
 				overrides.Add(new MethodOverrideTokens(methodBody.MDToken.Raw, methodDecl.MDToken.Raw));
 			}
 			Interlocked.CompareExchange(ref methodRidToOverrides, newMethodRidToOverrides, null);
@@ -2655,14 +2645,14 @@ namespace dnlib.DotNet {
 		/// that are property or event handlers get updated.
 		/// </summary>
 		internal void InitializeMethodSemanticsAttributes() {
-			var mapRid = readerModule.Metadata.GetPropertyMapRid(origRid);
-			var list = readerModule.Metadata.GetPropertyRidList(mapRid);
+			var mapRid = ReaderModule.Metadata.GetPropertyMapRid(OrigRid);
+			var list = ReaderModule.Metadata.GetPropertyRidList(mapRid);
 			for (int i = 0; i < list.Count; i++) {
-				var ridList = readerModule.Metadata.GetMethodSemanticsRidList(Table.Property, list[i]);
+				var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Property, list[i]);
 				for (int j = 0; j < ridList.Count; j++) {
-					if (!readerModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
+					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = readerModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(row.Method);
 					if (method is null)
 						continue;
 
@@ -2670,14 +2660,14 @@ namespace dnlib.DotNet {
 				}
 			}
 
-			mapRid = readerModule.Metadata.GetEventMapRid(origRid);
-			list = readerModule.Metadata.GetEventRidList(mapRid);
+			mapRid = ReaderModule.Metadata.GetEventMapRid(OrigRid);
+			list = ReaderModule.Metadata.GetEventRidList(mapRid);
 			for (int i = 0; i < list.Count; i++) {
-				var ridList = readerModule.Metadata.GetMethodSemanticsRidList(Table.Event, list[i]);
+				var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Event, list[i]);
 				for (int j = 0; j < ridList.Count; j++) {
-					if (!readerModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
+					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = readerModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(row.Method);
 					if (method is null)
 						continue;
 
@@ -2694,17 +2684,17 @@ namespace dnlib.DotNet {
 		/// <param name="setMethods">Updated with a list of all set methods</param>
 		/// <param name="otherMethods">Updated with a list of all other methods</param>
 		internal void InitializeProperty(PropertyDefMD prop, out IList<MethodDef> getMethods, out IList<MethodDef> setMethods, out IList<MethodDef> otherMethods) {
-			getMethods = new List<MethodDef>();
-			setMethods = new List<MethodDef>();
-			otherMethods = new List<MethodDef>();
+			getMethods = [];
+			setMethods = [];
+			otherMethods = [];
 			if (prop is null)
 				return;
 
-			var ridList = readerModule.Metadata.GetMethodSemanticsRidList(Table.Property, prop.OrigRid);
+			var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Property, prop.OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
-				if (!readerModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
+				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = readerModule.ResolveMethod(row.Method);
+				var method = ReaderModule.ResolveMethod(row.Method);
 				if (method is null || method.DeclaringType != prop.DeclaringType)
 					continue;
 
@@ -2747,15 +2737,15 @@ namespace dnlib.DotNet {
 			addMethod = null;
 			invokeMethod = null;
 			removeMethod = null;
-			otherMethods = new List<MethodDef>();
+			otherMethods = [];
 			if (evt is null)
 				return;
 
-			var ridList = readerModule.Metadata.GetMethodSemanticsRidList(Table.Event, evt.OrigRid);
+			var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Event, evt.OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
-				if (!readerModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
+				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = readerModule.ResolveMethod(row.Method);
+				var method = ReaderModule.ResolveMethod(row.Method);
 				if (method is null || method.DeclaringType != evt.DeclaringType)
 					continue;
 
@@ -2792,7 +2782,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref FieldDef value) {
 			if (value.DeclaringType != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadField(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadField(value.Rid).InitializeAll());
 				value.DeclaringType2 = this;
 			}
 		}
@@ -2801,7 +2791,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref MethodDef value) {
 			if (value.DeclaringType != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadMethod(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadMethod(value.Rid).InitializeAll());
 				value.DeclaringType2 = this;
 				value.Parameters.UpdateThisParameterType(this);
 			}
@@ -2811,7 +2801,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref EventDef value) {
 			if (value.DeclaringType != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadEvent(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadEvent(value.Rid).InitializeAll());
 				value.DeclaringType2 = this;
 			}
 		}
@@ -2820,7 +2810,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref PropertyDef value) {
 			if (value.DeclaringType != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadProperty(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadProperty(value.Rid).InitializeAll());
 				value.DeclaringType2 = this;
 			}
 		}
@@ -2829,7 +2819,7 @@ namespace dnlib.DotNet {
 		internal override void OnLazyAdd2(int index, ref GenericParam value) {
 			if (value.Owner != this) {
 				// More than one owner... This module has invalid metadata.
-				value = readerModule.ForceUpdateRowId(readerModule.ReadGenericParam(value.Rid).InitializeAll());
+				value = ReaderModule.ForceUpdateRowId(ReaderModule.ReadGenericParam(value.Rid).InitializeAll());
 				value.Owner = this;
 			}
 		}

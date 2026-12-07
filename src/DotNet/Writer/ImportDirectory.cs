@@ -11,16 +11,10 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class ImportDirectory : IChunk {
 		readonly bool is64bit;
-		FileOffset offset;
-		RVA rva;
-		bool isExeFile;
 		uint length;
 		RVA importLookupTableRVA;
-		RVA corXxxMainRVA;
 		RVA dllToImportRVA;
 		int stringsPadding;
-		string? dllToImport;
-		string? entryPointName;
 
 		/// <summary>
 		/// Gets/sets the <see cref="ImportAddressTable"/>
@@ -30,7 +24,7 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets the RVA of _CorDllMain/_CorExeMain in the import lookup table
 		/// </summary>
-		public RVA CorXxxMainRVA => corXxxMainRVA;
+		public RVA CorXxxMainRVA { get; private set; }
 
 		/// <summary>
 		/// Gets RVA of _CorExeMain/_CorDllMain in the IAT
@@ -40,16 +34,13 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Gets/sets a value indicating whether this is a EXE or a DLL file
 		/// </summary>
-		public bool IsExeFile {
-			get => isExeFile;
-			set => isExeFile = value;
-		}
+		public bool IsExeFile { get; set; }
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		internal bool Enable { get; set; }
 
@@ -57,19 +48,13 @@ namespace dnlib.DotNet.Writer {
 		/// Gets/sets the name of the dll which should be imported.
 		/// </summary>
 		[AllowNull]
-		public string DllToImport {
-			get => dllToImport ?? "mscoree.dll";
-			set => dllToImport = value;
-		}
+		public string DllToImport { get => field ?? "mscoree.dll"; set; }
 
 		/// <summary>
 		/// Gets/sets the name of the entry point of the imported dll.
 		/// </summary>
 		[AllowNull]
-		public string EntryPointName {
-			get => entryPointName ?? (IsExeFile ? "_CorExeMain" : "_CorDllMain");
-			set => entryPointName = value;
-		}
+		public string EntryPointName { get => field ?? (IsExeFile ? "_CorExeMain" : "_CorDllMain"); set; }
 
 		const uint STRINGS_ALIGNMENT = 16;
 
@@ -81,8 +66,8 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 
 			length = 0x28;
 			importLookupTableRVA = rva + length;
@@ -90,7 +75,7 @@ namespace dnlib.DotNet.Writer {
 
 			stringsPadding = (int)(rva.AlignUp(STRINGS_ALIGNMENT) - rva);
 			length += (uint)stringsPadding;
-			corXxxMainRVA = rva + length;
+			CorXxxMainRVA = rva + length;
 			length += 2 + (uint)EntryPointName.Length + 1;
 			dllToImportRVA = rva + length;
 			length += (uint)DllToImport.Length + 1;
@@ -125,11 +110,11 @@ namespace dnlib.DotNet.Writer {
 
 			// ImportLookupTable
 			if (is64bit) {
-				writer.WriteUInt64((ulong)(uint)corXxxMainRVA);
+				writer.WriteUInt64((ulong)(uint)CorXxxMainRVA);
 				writer.WriteUInt64(0);
 			}
 			else {
-				writer.WriteUInt32((uint)corXxxMainRVA);
+				writer.WriteUInt32((uint)CorXxxMainRVA);
 				writer.WriteInt32(0);
 			}
 

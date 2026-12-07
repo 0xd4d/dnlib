@@ -8,7 +8,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// The one and only instance of this type
 		/// </summary>
-		public static readonly NullResolver Instance = new NullResolver();
+		public static readonly NullResolver Instance = new();
 
 		NullResolver() {
 		}

@@ -27,8 +27,6 @@ namespace dnlib.DotNet.Writer {
 		const uint MVID_ALIGNMENT = 1;
 
 		readonly ModuleDef module;
-		ModuleWriterOptions? options;
-
 		List<PESection> sections = null!;
 		PESection? mvidSection;
 		PESection textSection = null!;
@@ -56,8 +54,8 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		[AllowNull]
 		public ModuleWriterOptions Options {
-			get => options ??= new ModuleWriterOptions(module);
-			set => options = value;
+			get => field ??= new ModuleWriterOptions(module);
+			set;
 		}
 
 		/// <summary>
@@ -146,7 +144,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="options">Options or <c>null</c></param>
 		public ModuleWriter(ModuleDef module, ModuleWriterOptions? options) {
 			this.module = module;
-			this.options = options;
+			Options = options;
 		}
 
 		/// <inheritdoc/>
@@ -175,7 +173,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreateSections() {
-			sections = new List<PESection>();
+			sections = [];
 			if (TheOptions.AddMvidSection)
 				sections.Add(mvidSection = new PESection(".mvid", 0x42000040));
 			sections.Add(textSection = new PESection(".text", 0x60000020));
@@ -216,8 +214,7 @@ namespace dnlib.DotNet.Writer {
 			bool is64bit = machine.Is64Bit();
 			uint pointerAlignment = is64bit ? 8U : 4;
 
-			if (mvidSection is not null)
-				mvidSection.Add(new ByteArrayChunk((module.Mvid ?? Guid.Empty).ToByteArray()), MVID_ALIGNMENT);
+			mvidSection?.Add(new ByteArrayChunk((module.Mvid ?? Guid.Empty).ToByteArray()), MVID_ALIGNMENT);
 			textSection.Add(importAddressTable, pointerAlignment);
 			textSection.Add(imageCor20Header, DEFAULT_COR20HEADER_ALIGNMENT);
 			textSection.Add(strongNameSignature, DEFAULT_STRONGNAMESIG_ALIGNMENT);
@@ -248,8 +245,9 @@ namespace dnlib.DotNet.Writer {
 
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
-			var chunks = new List<IChunk>();
-			chunks.Add(peHeaders);
+			var chunks = new List<IChunk> {
+				peHeaders
+			};
 			if (!managedExportsWriter.HasExports)
 				sections.Remove(sdataSection);
 			// The relocs of the exports' stubs have already been added, the startup stub adds its relocs later.

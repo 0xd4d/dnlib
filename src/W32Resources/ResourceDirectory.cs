@@ -111,8 +111,8 @@ namespace dnlib.W32Resources {
 		/// <param name="name">Name</param>
 		public ResourceDirectoryUser(ResourceName name)
 			: base(name) {
-			directories = new LazyList<ResourceDirectory>();
-			data = new LazyList<ResourceData>();
+			directories = [];
+			data = [];
 		}
 	}
 
@@ -130,7 +130,7 @@ namespace dnlib.W32Resources {
 		readonly Win32ResourcesPE resources;
 		/// <summary>Directory depth. When creating more <see cref="ResourceDirectoryPE"/>'s,
 		/// the instances get this value + 1</summary>
-		uint depth;
+		readonly uint depth;
 
 		/// <summary>
 		/// Info about all <see cref="ResourceData"/>'s we haven't created yet
@@ -194,8 +194,8 @@ namespace dnlib.W32Resources {
 				return;
 			}
 
-			dataInfos = new List<EntryInfo>();
-			dirInfos = new List<EntryInfo>();
+			dataInfos = [];
+			dirInfos = [];
 			uint offset = reader.Position;
 			for (int i = 0; i < total; i++, offset += 8) {
 				reader.Position = offset;
@@ -245,8 +245,8 @@ namespace dnlib.W32Resources {
 		}
 
 		void InitializeDefault() {
-			directories = new LazyList<ResourceDirectory>();
-			data = new LazyList<ResourceData>();
+			directories = [];
+			data = [];
 		}
 	}
 }

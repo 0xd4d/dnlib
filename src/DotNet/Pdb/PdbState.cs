@@ -24,17 +24,15 @@ namespace dnlib.DotNet.Pdb {
 		//	  edited after it was indexed, so a hit is always checked against the current values.
 		//	- readerIndex: finds the document that was created from a SymbolDocument. The keys are
 		//	  the original values in the PDB file and don't change when the document is edited.
-		readonly Dictionary<PdbDocument, DocumentInfo> docs = new Dictionary<PdbDocument, DocumentInfo>(ReferenceComparer.Instance);
-		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = new Dictionary<DocumentKey, PdbDocument>();
-		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = new Dictionary<DocumentKey, PdbDocument>();
-		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = new Dictionary<MDToken, PdbDocument>();
-		MethodDef? userEntryPoint;
-		readonly Compiler compiler;
+		readonly Dictionary<PdbDocument, DocumentInfo> docs = new(ReferenceComparer.Instance);
+		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = [];
+		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
+		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
 		readonly PdbFileKind originalPdbFileKind;
-		readonly object readerOriginOwner = new object();
+		readonly object readerOriginOwner = new();
 
 		sealed class ReferenceComparer : IEqualityComparer<PdbDocument> {
-			public static readonly ReferenceComparer Instance = new ReferenceComparer();
+			public static readonly ReferenceComparer Instance = new();
 			public bool Equals(PdbDocument? x, PdbDocument? y) => (object?)x == y;
 			public int GetHashCode(PdbDocument obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
 		}
@@ -117,10 +115,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets/sets the user entry point method.
 		/// </summary>
-		public MethodDef? UserEntryPoint {
-			get => userEntryPoint;
-			set => userEntryPoint = value;
-		}
+		public MethodDef? UserEntryPoint { get; set; }
 
 		/// <summary>
 		/// Gets all PDB documents
@@ -161,7 +156,7 @@ namespace dnlib.DotNet.Pdb {
 		public PdbState(ModuleDef module, PdbFileKind pdbFileKind) {
 			if (module is null)
 				throw new ArgumentNullException(nameof(module));
-			compiler = Compiler.Other;
+			Compiler = Compiler.Other;
 			PdbFileKind = pdbFileKind;
 			originalPdbFileKind = pdbFileKind;
 		}
@@ -179,13 +174,13 @@ namespace dnlib.DotNet.Pdb {
 			PdbFileKind = reader.PdbFileKind;
 			originalPdbFileKind = reader.PdbFileKind;
 
-			userEntryPoint = module.ResolveToken(reader.UserEntryPoint) as MethodDef;
+			UserEntryPoint = module.ResolveToken(reader.UserEntryPoint) as MethodDef;
 
 			var documents = reader.Documents;
 			int count = documents.Count;
 			for (int i = 0; i < count; i++)
 				Add_NoLock(documents[i]);
-			compiler = CalculateCompiler(docs.Keys);
+			Compiler = CalculateCompiler(docs.Keys);
 		}
 
 		/// <summary>
@@ -407,7 +402,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// The compiler that created the PDB file that was read
 		/// </summary>
-		internal Compiler Compiler => compiler;
+		internal Compiler Compiler { get; }
 
 		/// <summary>
 		/// The compiler according to the documents that this instance has now. A PDB writer uses it: a reader of
@@ -434,8 +429,7 @@ namespace dnlib.DotNet.Pdb {
 				return;
 
 			var method = reader.GetMethod(ownerMethod, 1);
-			if (method is not null)
-				method.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
+			method?.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
 		}
 
 		// The language of the documents says which compiler it was: Roslyn writes Visual Basic's PDB files in another
@@ -594,8 +588,8 @@ recursive_call:
 							// "" is stored as null, and null is stored as (int)0
 							if (constant.Value is int && (int)constant.Value == 0)
 								constant.Value = null;
-							else if (constant.Value is null)
-								constant.Value = string.Empty;
+							else
+								constant.Value ??= string.Empty;
 						}
 						else
 							Debug2.Assert(originalPdbFileKind == PdbFileKind.PortablePDB || originalPdbFileKind == PdbFileKind.EmbeddedPortablePDB);

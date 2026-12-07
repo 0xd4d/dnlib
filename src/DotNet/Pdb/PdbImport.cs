@@ -9,8 +9,6 @@ namespace dnlib.DotNet.Pdb {
 	/// Import scope
 	/// </summary>
 	public sealed class PdbImportScope : IHasCustomDebugInformation {
-		readonly IList<PdbImport> imports = new List<PdbImport>();
-
 		/// <summary>
 		/// Constructor
 		/// </summary>
@@ -25,12 +23,12 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all imports
 		/// </summary>
-		public IList<PdbImport> Imports => imports;
+		public IList<PdbImport> Imports { get; } = [];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Imports"/> is not empty
 		/// </summary>
-		public bool HasImports => imports.Count > 0;
+		public bool HasImports => Imports.Count > 0;
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 26;
@@ -41,8 +39,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		readonly IList<PdbCustomDebugInfo> customDebugInfos = new List<PdbCustomDebugInfo>();
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; } = [];
 	}
 
 	/// <summary>
@@ -92,9 +89,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportNamespace() {
-			TargetNamespace = string.Empty;
-		}
+		public PdbImportNamespace() => TargetNamespace = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -130,9 +125,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportAssemblyNamespace() {
-			TargetNamespace = string.Empty;
-		}
+		public PdbImportAssemblyNamespace() => TargetNamespace = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -166,10 +159,9 @@ namespace dnlib.DotNet.Pdb {
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
 		[AllowNull]
 		public ITypeDefOrRef TargetType {
-			get => targetType;
-			set => targetType = InvalidTypeDefOrRef.IfNull(value);
-		}
-		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
+			get;
+			set => field = InvalidTypeDefOrRef.IfNull(value);
+		} = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor
@@ -249,9 +241,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbImportAssemblyReferenceAlias() {
-			Alias = string.Empty;
-		}
+		public PdbImportAssemblyReferenceAlias() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -287,9 +277,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAliasAssemblyReference() {
-			Alias = string.Empty;
-		}
+		public PdbAliasAssemblyReference() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor
@@ -421,17 +409,14 @@ namespace dnlib.DotNet.Pdb {
 		/// (see <see cref="Extensions.IsInvalid(ICodedToken?)"/>) if it couldn't be read or if it was set to <c>null</c>.</remarks>
 		[AllowNull]
 		public ITypeDefOrRef TargetType {
-			get => targetType;
-			set => targetType = InvalidTypeDefOrRef.IfNull(value);
-		}
-		ITypeDefOrRef targetType = InvalidTypeDefOrRef.Instance;
+			get;
+			set => field = InvalidTypeDefOrRef.IfNull(value);
+		} = InvalidTypeDefOrRef.Instance;
 
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbAliasType() {
-			Alias = string.Empty;
-		}
+		public PdbAliasType() => Alias = string.Empty;
 
 		/// <summary>
 		/// Constructor

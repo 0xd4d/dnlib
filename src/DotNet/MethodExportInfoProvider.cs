@@ -12,7 +12,7 @@ namespace dnlib.DotNet {
 		readonly Dictionary<uint, MethodExportInfo> toInfo;
 
 		public MethodExportInfoProvider(ModuleDefMD module) {
-			toInfo = new Dictionary<uint, MethodExportInfo>();
+			toInfo = [];
 			try {
 				Initialize(module);
 			}
@@ -91,7 +91,7 @@ namespace dnlib.DotNet {
 			// ToFileOffset() returns 0 if the RVA is invalid. None of the RVAs in the export directory can be 0.
 			var exportDirOffset = peImage.ToFileOffset(exportHdr.VirtualAddress);
 			if (exportDirOffset == 0)
-				return new Dictionary<uint, MethodExportInfo>();
+				return [];
 			reader.Position = (uint)exportDirOffset;
 			// Skip Characteristics(4), TimeDateStamp(4), MajorVersion(2), MinorVersion(2), Name(4)
 			reader.Position += 16;
@@ -102,7 +102,7 @@ namespace dnlib.DotNet {
 			uint offsetOfNames = (uint)peImage.ToFileOffset((RVA)reader.ReadUInt32());
 			uint offsetOfNameIndexes = (uint)peImage.ToFileOffset((RVA)reader.ReadUInt32());
 			if (offsetOfFuncs == 0)
-				return new Dictionary<uint, MethodExportInfo>();
+				return [];
 			if (offsetOfNames == 0 || offsetOfNameIndexes == 0)
 				numNames = 0;
 

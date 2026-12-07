@@ -473,8 +473,7 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <returns>All locals or <c>null</c> if there are none</returns>
 		IList<TypeSig>? ReadLocals() {
-			var standAloneSig = opResolver.ResolveToken(localVarSigTok, gpContext) as StandAloneSig;
-			if (standAloneSig is null)
+			if (opResolver.ResolveToken(localVarSigTok, gpContext) is not StandAloneSig standAloneSig)
 				return null;
 			var localSig = standAloneSig.LocalSig;
 			if (localSig is null)
@@ -495,15 +494,13 @@ namespace dnlib.DotNet.Emit {
 
 		/// <inheritdoc/>
 		protected override MethodSig? ReadInlineSig(Instruction instr) {
-			var standAloneSig = opResolver.ResolveToken(reader.ReadUInt32(), gpContext) as StandAloneSig;
-			if (standAloneSig is null)
+			if (opResolver.ResolveToken(reader.ReadUInt32(), gpContext) is not StandAloneSig standAloneSig)
 				return null;
 			var sig = standAloneSig.MethodSig;
 			// The CLR reads it as a method sig even if it has a non-method calling convention
 			if (sig is null && standAloneSig is StandAloneSigMD standAloneSigMD)
 				sig = standAloneSigMD.ReadCalliSig(gpContext);
-			if (sig is not null)
-				sig.OriginalToken = standAloneSig.MDToken.Raw;
+			sig?.OriginalToken = standAloneSig.MDToken.Raw;
 			return sig;
 		}
 

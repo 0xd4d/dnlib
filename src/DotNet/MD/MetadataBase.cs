@@ -210,21 +210,20 @@ namespace dnlib.DotNet.MD {
 		/// <param name="mdHeader">The MD header</param>
 		protected MetadataBase(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader) {
 			try {
-				allStreams = new List<DotNetStream>();
+				allStreams = [];
 				this.peImage = peImage;
 				this.cor20Header = cor20Header;
 				this.mdHeader = mdHeader;
 				isStandalonePortablePdb = false;
 			}
 			catch {
-				if (peImage is not null)
-					peImage.Dispose();
+				peImage?.Dispose();
 				throw;
 			}
 		}
 
 		internal MetadataBase(MetadataHeader mdHeader, bool isStandalonePortablePdb) {
-			allStreams = new List<DotNetStream>();
+			allStreams = [];
 			peImage = null;
 			cor20Header = null;
 			this.mdHeader = mdHeader;
@@ -260,14 +259,10 @@ namespace dnlib.DotNet.MD {
 		/// Creates empty heap objects if they're not present in the metadata
 		/// </summary>
 		protected void InitializeNonExistentHeaps() {
-			if (stringsStream is null)
-				stringsStream = new StringsStream();
-			if (usStream is null)
-				usStream = new USStream();
-			if (blobStream is null)
-				blobStream = new BlobStream();
-			if (guidStream is null)
-				guidStream = new GuidStream();
+			stringsStream ??= new StringsStream();
+			usStream ??= new USStream();
+			blobStream ??= new BlobStream();
+			guidStream ??= new GuidStream();
 		}
 
 		/// <summary>
@@ -726,7 +721,7 @@ namespace dnlib.DotNet.MD {
 				if (!tablesStream.TryReadNestedClassRow(GetNestedClassRid(nestedRid), out var row))
 					continue;
 				if (!newTypeDefRidToNestedClasses.TryGetValue(row.EnclosingClass, out var ridList))
-					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = new List<uint>();
+					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = [];
 				ridList.Add(nestedRid);
 			}
 

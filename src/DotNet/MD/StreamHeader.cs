@@ -9,26 +9,22 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// A metadata stream header
 	/// </summary>
-	[DebuggerDisplay("O:{offset} L:{streamSize} {name}")]
+	[DebuggerDisplay("O:{Offset} L:{StreamSize} {Name}")]
 	public sealed class StreamHeader : FileSection {
-		readonly uint offset;
-		readonly uint streamSize;
-		readonly string name;
-
 		/// <summary>
 		/// The offset of the stream relative to the start of the metadata header
 		/// </summary>
-		public uint Offset => offset;
+		public uint Offset { get; }
 
 		/// <summary>
 		/// The size of the stream
 		/// </summary>
-		public uint StreamSize => streamSize;
+		public uint StreamSize { get; }
 
 		/// <summary>
 		/// The name of the stream
 		/// </summary>
-		public string Name => name;
+		public string Name { get; }
 
 		/// <summary>
 		/// Constructor
@@ -43,26 +39,26 @@ namespace dnlib.DotNet.MD {
 		internal StreamHeader(ref DataReader reader, bool throwOnError, bool verify, CLRRuntimeReaderKind runtime, out bool failedVerification) {
 			failedVerification = false;
 			SetStartOffset(ref reader);
-			offset = reader.ReadUInt32();
-			streamSize = reader.ReadUInt32();
-			name = ReadString(ref reader, 32, verify, ref failedVerification);
+			Offset = reader.ReadUInt32();
+			StreamSize = reader.ReadUInt32();
+			Name = ReadString(ref reader, 32, verify, ref failedVerification);
 			SetEndoffset(ref reader);
 			if (runtime == CLRRuntimeReaderKind.Mono) {
-				if (offset > reader.Length)
-					offset = reader.Length;
+				if (Offset > reader.Length)
+					Offset = reader.Length;
 				// Mono ignores the size (eg. it can be 0 or max value) so set it to the max possible value
-				streamSize = reader.Length - offset;
+				StreamSize = reader.Length - Offset;
 			}
-			if (verify && offset + streamSize < offset)
+			if (verify && Offset + StreamSize < Offset)
 				failedVerification = true;
 			if (throwOnError && failedVerification)
 				throw new BadImageFormatException("Invalid stream header");
 		}
 
 		internal StreamHeader(uint offset, uint streamSize, string name) {
-			this.offset = offset;
-			this.streamSize = streamSize;
-			this.name = name ?? throw new ArgumentNullException(nameof(name));
+			Offset = offset;
+			StreamSize = streamSize;
+			Name = name ?? throw new ArgumentNullException(nameof(name));
 		}
 
 		static string ReadString(ref DataReader reader, int maxLen, bool verify, ref bool failedVerification) {

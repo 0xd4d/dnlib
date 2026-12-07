@@ -23,17 +23,17 @@ namespace dnlib.IO {
 		/// <summary>
 		/// Gets the start offset of the data
 		/// </summary>
-		public readonly uint StartOffset => startOffset;
+		public readonly uint StartOffset { get; }
 
 		/// <summary>
 		/// Gets the end offset of the data, not inclusive
 		/// </summary>
-		public readonly uint EndOffset => endOffset;
+		public readonly uint EndOffset { get; }
 
 		/// <summary>
 		/// Gets the total length of the data
 		/// </summary>
-		public readonly uint Length => endOffset - startOffset;
+		public readonly uint Length => EndOffset - StartOffset;
 
 		/// <summary>
 		/// Gets the current offset. This is between <see cref="StartOffset"/> and <see cref="EndOffset"/> (inclusive)
@@ -42,7 +42,7 @@ namespace dnlib.IO {
 			readonly get => currentOffset;
 			set {
 				VerifyState();
-				if (value < startOffset || value > endOffset) {
+				if (value < StartOffset || value > EndOffset) {
 					// Invalid offsets should be an IOException and not an ArgumentException
 					ThrowDataReaderException($"Invalid new {nameof(CurrentOffset)}");
 				}
@@ -55,14 +55,14 @@ namespace dnlib.IO {
 		/// Gets/sets the position relative to <see cref="StartOffset"/>
 		/// </summary>
 		public uint Position {
-			readonly get => currentOffset - startOffset;
+			readonly get => currentOffset - StartOffset;
 			set {
 				VerifyState();
 				if (value > Length) {
 					// Invalid positions should be an IOException and not an ArgumentException
 					ThrowDataReaderException($"Invalid new {nameof(Position)}");
 				}
-				currentOffset = startOffset + value;
+				currentOffset = StartOffset + value;
 				VerifyState();
 			}
 		}
@@ -70,11 +70,9 @@ namespace dnlib.IO {
 		/// <summary>
 		/// Gets the number of bytes that can be read without throwing an exception
 		/// </summary>
-		public readonly uint BytesLeft => endOffset - currentOffset;
+		public readonly uint BytesLeft => EndOffset - currentOffset;
 
 		readonly DataStream stream;
-		readonly uint startOffset;
-		readonly uint endOffset;
 		uint currentOffset;
 
 		/// <summary>
@@ -88,16 +86,16 @@ namespace dnlib.IO {
 			Debug2.Assert(offset + length >= offset);
 			// The assert makes the compiler think it can be null: it's only null if a default instance is sliced
 			this.stream = stream!;
-			startOffset = offset;
-			endOffset = offset + length;
+			StartOffset = offset;
+			EndOffset = offset + length;
 			currentOffset = offset;
 			VerifyState();
 		}
 
 		[Conditional("DEBUG")]
 		readonly void VerifyState() {
-			Debug2.Assert(startOffset <= currentOffset);
-			Debug2.Assert(currentOffset <= endOffset);
+			Debug2.Assert(StartOffset <= currentOffset);
+			Debug2.Assert(currentOffset <= EndOffset);
 		}
 
 		[DoesNotReturn]
@@ -114,7 +112,7 @@ namespace dnlib.IO {
 		/// <summary>
 		/// Resets the reader so it points to the start of the data
 		/// </summary>
-		public void Reset() => currentOffset = startOffset;
+		public void Reset() => currentOffset = StartOffset;
 
 		/// <summary>
 		/// Creates a new reader that can access a smaller part of this reader
@@ -125,7 +123,7 @@ namespace dnlib.IO {
 		public readonly DataReader Slice(uint start, uint length) {
 			if ((ulong)start + length > Length)
 				ThrowInvalidArgument(nameof(length));
-			return new DataReader(stream, startOffset + start, length);
+			return new DataReader(stream, StartOffset + start, length);
 		}
 
 		/// <summary>
@@ -188,7 +186,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 1;
 			var currentOffset = this.currentOffset;
-			if (currentOffset == endOffset)
+			if (currentOffset == EndOffset)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadBoolean(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -204,7 +202,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 2;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadChar(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -220,7 +218,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 1;
 			var currentOffset = this.currentOffset;
-			if (currentOffset == endOffset)
+			if (currentOffset == EndOffset)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadSByte(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -236,7 +234,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 1;
 			var currentOffset = this.currentOffset;
-			if (currentOffset == endOffset)
+			if (currentOffset == EndOffset)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadByte(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -252,7 +250,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 2;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadInt16(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -268,7 +266,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 2;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadUInt16(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -284,7 +282,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 4;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadInt32(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -300,7 +298,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 4;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadUInt32(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -312,7 +310,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 1;
 			var currentOffset = this.currentOffset;
-			Debug2.Assert(currentOffset != endOffset);
+			Debug2.Assert(currentOffset != EndOffset);
 			var value = stream.ReadByte(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
 			VerifyState();
@@ -323,7 +321,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 2;
 			var currentOffset = this.currentOffset;
-			Debug2.Assert(endOffset - currentOffset >= SIZE);
+			Debug2.Assert(EndOffset - currentOffset >= SIZE);
 			var value = stream.ReadUInt16(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
 			VerifyState();
@@ -334,7 +332,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 4;
 			var currentOffset = this.currentOffset;
-			Debug2.Assert(endOffset - currentOffset >= SIZE);
+			Debug2.Assert(EndOffset - currentOffset >= SIZE);
 			var value = stream.ReadUInt32(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
 			VerifyState();
@@ -349,7 +347,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 8;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadInt64(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -365,7 +363,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 8;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadUInt64(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -381,7 +379,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 4;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadSingle(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -397,7 +395,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 8;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadDouble(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -413,7 +411,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 16;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadGuid(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -429,7 +427,7 @@ namespace dnlib.IO {
 			VerifyState();
 			const uint SIZE = 16;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < SIZE)
+			if (EndOffset - currentOffset < SIZE)
 				ThrowNoMoreBytesLeft();
 			var value = stream.ReadDecimal(currentOffset);
 			this.currentOffset = currentOffset + SIZE;
@@ -450,7 +448,7 @@ namespace dnlib.IO {
 			VerifyState();
 			uint length = (uint)chars * 2;
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < length)
+			if (EndOffset - currentOffset < length)
 				ThrowNoMoreBytesLeft();
 			var s = length == 0 ? string.Empty : stream.ReadUtf16String(currentOffset, chars);
 			this.currentOffset = currentOffset + length;
@@ -473,7 +471,7 @@ namespace dnlib.IO {
 				return;
 			VerifyState();
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < (uint)length)
+			if (EndOffset - currentOffset < (uint)length)
 				ThrowNoMoreBytesLeft();
 			stream.ReadBytes(currentOffset, destination, length);
 			this.currentOffset = currentOffset + (uint)length;
@@ -498,7 +496,7 @@ namespace dnlib.IO {
 				return;
 			VerifyState();
 			var currentOffset = this.currentOffset;
-			if (endOffset - currentOffset < (uint)length)
+			if (EndOffset - currentOffset < (uint)length)
 				ThrowNoMoreBytesLeft();
 			stream.ReadBytes(currentOffset, destination, destinationIndex, length);
 			this.currentOffset = currentOffset + (uint)length;
@@ -530,7 +528,7 @@ namespace dnlib.IO {
 		public bool TryReadCompressedUInt32(out uint value) {
 			VerifyState();
 			var currentOffset = this.currentOffset;
-			var bytesLeft = endOffset - currentOffset;
+			var bytesLeft = EndOffset - currentOffset;
 			if (bytesLeft == 0) {
 				value = 0;
 				VerifyState();
@@ -591,7 +589,7 @@ namespace dnlib.IO {
 		public bool TryReadCompressedInt32(out int value) {
 			VerifyState();
 			var currentOffset = this.currentOffset;
-			var bytesLeft = endOffset - currentOffset;
+			var bytesLeft = EndOffset - currentOffset;
 			if (bytesLeft == 0) {
 				value = 0;
 				VerifyState();
@@ -716,7 +714,7 @@ namespace dnlib.IO {
 			if (length == 0)
 				return Array2.Empty<byte>();
 			var data = new byte[length];
-			stream.ReadBytes(startOffset, data, 0, data.Length);
+			stream.ReadBytes(StartOffset, data, 0, data.Length);
 			return data;
 		}
 
@@ -739,7 +737,7 @@ namespace dnlib.IO {
 		/// <returns></returns>
 		public byte[]? TryReadBytesUntil(byte value) {
 			var currentOffset = this.currentOffset;
-			var endOffset = this.endOffset;
+			var endOffset = EndOffset;
 			// This is also true if 'this' is the 'default' instance ('stream' is null)
 			if (currentOffset == endOffset)
 				return null;
@@ -769,7 +767,7 @@ namespace dnlib.IO {
 				ThrowArgumentNullException(nameof(encoding));
 			VerifyState();
 			var currentOffset = this.currentOffset;
-			var endOffset = this.endOffset;
+			var endOffset = EndOffset;
 			// This is also true if 'this' is the 'default' instance ('stream' is null)
 			if (currentOffset == endOffset)
 				return null;

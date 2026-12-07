@@ -16,7 +16,7 @@ namespace dnlib.DotNet.Writer {
 		public bool HasBody => body is not null;
 
 		public SerializerMethodContext(IWriterError helper) {
-			toOffset = new Dictionary<Instruction, uint>();
+			toOffset = [];
 			this.helper = helper;
 		}
 

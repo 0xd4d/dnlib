@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.DeclSecurity, rid);
+		public MDToken MDToken => new(Table.DeclSecurity, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -56,7 +56,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="securityAttributes"/></summary>
 		[MemberNotNull(nameof(securityAttributes))]
 		protected virtual void InitializeSecurityAttributes() =>
-			Interlocked.CompareExchange(ref securityAttributes, new List<SecurityAttribute>(), null);
+			Interlocked.CompareExchange(ref securityAttributes, [], null);
 
 		/// <summary>
 		/// <c>true</c> if the blob couldn't be read (invalid metadata). <see cref="SecurityAttributes"/> is empty and the
@@ -96,7 +96,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -122,7 +122,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if <see cref="SecurityAttributes"/> is not empty
@@ -196,12 +196,10 @@ namespace dnlib.DotNet {
 	sealed class DeclSecurityMD : DeclSecurity, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly uint permissionSet;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeSecurityAttributes() {
@@ -210,14 +208,14 @@ namespace dnlib.DotNet {
 			if (tmp is null) {
 				// Keep the blob so it can be written again
 				rawData = GetBlob();
-				tmp = new List<SecurityAttribute>();
+				tmp = [];
 			}
 			Interlocked.CompareExchange(ref securityAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.DeclSecurity, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.DeclSecurity, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
@@ -225,7 +223,7 @@ namespace dnlib.DotNet {
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
 			var gpContext = new GenericParamContext();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), gpContext, list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), gpContext, list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -243,10 +241,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.DeclSecurityTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"DeclSecurity rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadDeclSecurityRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadDeclSecurityRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			permissionSet = row.PermissionSet;
 			action = (SecurityAction)row.Action;

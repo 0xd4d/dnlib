@@ -12,8 +12,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var kickoffToken = new MDToken(asyncKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
-			var kickoffMethod = module.ResolveToken(kickoffToken) as MethodDef;
-			if (kickoffMethod is null)
+			if (module.ResolveToken(kickoffToken) is not MethodDef kickoffMethod)
 				return null;
 
 			var asyncMethod = new PdbAsyncMethodCustomDebugInfo(kickoffMethod, asyncStepInfos.Count);

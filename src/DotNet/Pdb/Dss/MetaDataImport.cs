@@ -13,10 +13,8 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public virtual void GetTypeRefProps(uint tr, uint* ptkResolutionScope, ushort* szName, uint cchName, uint* pchName) => throw new NotImplementedException();
 
 		protected void CopyTypeName(string typeNamespace, string typeName, ushort* destBuffer, uint destBufferLen, uint* requiredLength) {
-			if (typeName is null)
-				typeName = string.Empty;
-			if (typeNamespace is null)
-				typeNamespace = string.Empty;
+			typeName ??= string.Empty;
+			typeNamespace ??= string.Empty;
 
 			if (destBuffer is not null && destBufferLen > 0) {
 				uint maxChars = destBufferLen - 1;

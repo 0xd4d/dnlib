@@ -14,7 +14,7 @@ namespace dnlib.DotNet.Pdb {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
 			if (!pdbContext.HasDebugInfo)
 				return null;
-			if (!pdbContext.TryGetCodeViewData(out var guid, out uint age, out var pdbWindowsFilename))
+			if (!pdbContext.TryGetCodeViewData(out _, out _, out var pdbWindowsFilename))
 				return null;
 
 			// Windows: a ':' isn't a name char ("C:x.pdb" is x.pdb in the current directory of drive C:)
@@ -40,8 +40,8 @@ namespace dnlib.DotNet.Pdb {
 			}
 			return Create(options, metadata, fileToCheck, isFoundFile: true);
 		}
-		static readonly char[] windowsPathSepChars = new char[] { '\\', '/' };
-		static readonly char[] windowsNameSepChars = new char[] { '\\', '/', ':' };
+		static readonly char[] windowsPathSepChars = ['\\', '/'];
+		static readonly char[] windowsNameSepChars = ['\\', '/', ':'];
 
 		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName) =>
 			Create(options, metadata, pdbFileName, isFoundFile: false);

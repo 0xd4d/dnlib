@@ -54,7 +54,7 @@ namespace dnlib.DotNet {
 		protected ModuleContext? context;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Module, rid);
+		public MDToken MDToken => new(Table.Module, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -71,11 +71,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets a user value. This is never used by dnlib. This property isn't thread safe.
 		/// </summary>
-		public object? Tag {
-			get => tag;
-			set => tag = value;
-		}
-		object? tag;
+		public object? Tag { get; set; }
 
 		/// <inheritdoc/>
 		public ScopeType ScopeType => ScopeType.ModuleDef;
@@ -149,7 +145,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 7;
@@ -172,7 +168,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets the module's assembly. To set this value, add this <see cref="ModuleDef"/>
@@ -222,7 +218,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="exportedTypes"/></summary>
 		[MemberNotNull(nameof(exportedTypes))]
 		protected virtual void InitializeExportedTypes() =>
-			Interlocked.CompareExchange(ref exportedTypes, new List<ExportedType>(), null);
+			Interlocked.CompareExchange(ref exportedTypes, [], null);
 
 		/// <summary>
 		/// Gets/sets the native entry point. Only one of <see cref="NativeEntryPoint"/> and
@@ -338,7 +334,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="resources"/></summary>
 		[MemberNotNull(nameof(resources))]
 		protected virtual void InitializeResources() =>
-			Interlocked.CompareExchange(ref resources, new ResourceCollection(), null);
+			Interlocked.CompareExchange(ref resources, [], null);
 
 		/// <summary>
 		/// Gets/sets the <see cref="VTableFixups"/>. This is <c>null</c> if there are no
@@ -555,18 +551,16 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		[AllowNull]
 		public string RuntimeVersion {
-			get => runtimeVersion;
-			set {
+			get; set {
 				var newValue = value ?? MDHeaderRuntimeVersion.MS_CLR_20;
-				if (runtimeVersion != newValue) {
-					runtimeVersion = newValue;
+				if (field != newValue) {
+					field = newValue;
 					cachedWinMDStatus = null;
-					runtimeVersionWinMD = null;
-					winMDVersion = null;
+					RuntimeVersionWinMD = null;
+					WinMDVersion = null;
 				}
 			}
-		}
-		string runtimeVersion = MDHeaderRuntimeVersion.MS_CLR_20;
+		} = MDHeaderRuntimeVersion.MS_CLR_20;
 
 		/// <summary>
 		/// Gets the WinMD status
@@ -605,14 +599,15 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		public string? RuntimeVersionWinMD {
 			get {
-				var rtver = runtimeVersionWinMD;
+				var rtver = field;
 				if (rtver is not null)
 					return rtver;
-				runtimeVersionWinMD = rtver = CalculateRuntimeVersionWinMD(RuntimeVersion);
+				field = rtver = CalculateRuntimeVersionWinMD(RuntimeVersion);
 				return rtver;
 			}
+
+			private set;
 		}
-		string? runtimeVersionWinMD;
 
 		/// <summary>
 		/// Gets the WinMD version or <c>null</c> if none
@@ -620,14 +615,15 @@ namespace dnlib.DotNet {
 		/// <remarks>Not thread safe</remarks>
 		public string? WinMDVersion {
 			get {
-				var ver = winMDVersion;
+				var ver = field;
 				if (ver is not null)
 					return ver;
-				winMDVersion = ver = CalculateWinMDVersion(RuntimeVersion);
+				field = ver = CalculateWinMDVersion(RuntimeVersion);
 				return ver;
 			}
+
+			private set;
 		}
-		string? winMDVersion;
 
 		static WinMDStatus CalculateWinMDStatus(string? version) {
 			if (version is null)
@@ -1299,11 +1295,9 @@ namespace dnlib.DotNet {
 			if (typeRef is TypeRef tr)
 				return Find(tr);
 
-			var ts = typeRef as TypeSpec;
-			if (ts is null)
+			if (typeRef is not TypeSpec ts)
 				return null;
-			var sig = ts.TypeSig as TypeDefOrRefSig;
-			if (sig is null)
+			if (ts.TypeSig is not TypeDefOrRefSig sig)
 				return null;
 
 			if (sig.TypeDef is TypeDef sigTypeDef)
@@ -1391,8 +1385,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IEnumerable<AssemblyRef> GetAssemblyRefs() {
 			for (uint rid = 1; ; rid++) {
-				var asmRef = ResolveToken(new MDToken(Table.AssemblyRef, rid).Raw) as AssemblyRef;
-				if (asmRef is null)
+				if (ResolveToken(new MDToken(Table.AssemblyRef, rid).Raw) is not AssemblyRef asmRef)
 					break;
 				yield return asmRef;
 			}
@@ -1403,8 +1396,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IEnumerable<ModuleRef> GetModuleRefs() {
 			for (uint rid = 1; ; rid++) {
-				var modRef = ResolveToken(new MDToken(Table.ModuleRef, rid).Raw) as ModuleRef;
-				if (modRef is null)
+				if (ResolveToken(new MDToken(Table.ModuleRef, rid).Raw) is not ModuleRef modRef)
 					break;
 				yield return modRef;
 			}
@@ -1423,8 +1415,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		public IEnumerable<MemberRef> GetMemberRefs(GenericParamContext gpContext) {
 			for (uint rid = 1; ; rid++) {
-				var mr = ResolveToken(new MDToken(Table.MemberRef, rid).Raw, gpContext) as MemberRef;
-				if (mr is null)
+				if (ResolveToken(new MDToken(Table.MemberRef, rid).Raw, gpContext) is not MemberRef mr)
 					break;
 				yield return mr;
 			}
@@ -1435,8 +1426,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IEnumerable<TypeRef> GetTypeRefs() {
 			for (uint rid = 1; ; rid++) {
-				var mr = ResolveToken(new MDToken(Table.TypeRef, rid).Raw) as TypeRef;
-				if (mr is null)
+				if (ResolveToken(new MDToken(Table.TypeRef, rid).Raw) is not TypeRef mr)
 					break;
 				yield return mr;
 			}
@@ -1537,7 +1527,7 @@ namespace dnlib.DotNet {
 			TablesHeaderVersion = 0x0200;           // .NET Framework 2.0 or later should use 2.0
 			types = new LazyList<TypeDef>(this);
 			exportedTypes = new LazyList<ExportedType>();
-			resources = new ResourceCollection();
+			resources = [];
 			corLibTypes = new CorLibTypes(this, corLibAssemblyRef);
 			types = new LazyList<TypeDef>(this);
 			this.name = UTF8String.EmptyIfNull(name);
@@ -1560,21 +1550,19 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Module, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.Module, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -1600,7 +1588,7 @@ namespace dnlib.DotNet {
 			if (rid != 1 && readerModule.TablesStream.ModuleTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Module rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule!;
 			if (rid != 1) {
@@ -1622,15 +1610,15 @@ namespace dnlib.DotNet {
 		/// Initialize fields from the raw <c>Module</c> row
 		/// </summary>
 		protected void InitializeFromRawRow() {
-			bool b = readerModule.TablesStream.TryReadModuleRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadModuleRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			generation = row.Generation;
 			mvid = readerModule.GuidStream.Read(row.Mvid);
 			encId = readerModule.GuidStream.Read(row.EncId);
 			encBaseId = readerModule.GuidStream.Read(row.EncBaseId);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
-			if (origRid == 1)
-				assembly = readerModule.ResolveAssembly(origRid);
+			if (OrigRid == 1)
+				assembly = readerModule.ResolveAssembly(OrigRid);
 		}
 	}
 }

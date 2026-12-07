@@ -26,14 +26,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="startRid"></param>
 		/// <param name="length"></param>
 		/// <returns></returns>
-		public static RidList Create(uint startRid, uint length) => new RidList(startRid, length);
+		public static RidList Create(uint startRid, uint length) => new(startRid, length);
 
 		/// <summary>
 		/// Creates a new instance
 		/// </summary>
 		/// <param name="rids">List of valid rids</param>
 		/// <returns></returns>
-		public static RidList Create(IList<uint> rids) => new RidList(rids);
+		public static RidList Create(IList<uint> rids) => new(rids);
 
 		RidList(uint startRid, uint length) {
 			this.startRid = startRid;
@@ -80,26 +80,25 @@ namespace dnlib.DotNet.MD {
 			readonly uint length;
 			readonly IList<uint>? rids;
 			uint index;
-			uint current;
 
 			internal Enumerator(in RidList list) {
 				startRid = list.startRid;
 				length = list.length;
 				rids = list.rids;
 				index = 0;
-				current = 0;
+				Current = 0;
 			}
 
 			/// <summary>
 			/// Gets the current rid
 			/// </summary>
-			public uint Current => current;
-			object IEnumerator.Current => current;
+			public uint Current { get; private set; }
+			readonly object IEnumerator.Current => Current;
 
 			/// <summary>
 			/// Disposes this instance
 			/// </summary>
-			public void Dispose() { }
+			public readonly void Dispose() { }
 
 			/// <summary>
 			/// Moves to the next rid
@@ -107,7 +106,7 @@ namespace dnlib.DotNet.MD {
 			/// <returns></returns>
 			public bool MoveNext() {
 				if (rids is null && index < length) {
-					current = startRid + index;
+					Current = startRid + index;
 					index++;
 					return true;
 				}
@@ -116,13 +115,13 @@ namespace dnlib.DotNet.MD {
 
 			bool MoveNextOther() {
 				if (index >= length) {
-					current = 0;
+					Current = 0;
 					return false;
 				}
 				if (rids is not null)
-					current = rids[(int)index];
+					Current = rids[(int)index];
 				else
-					current = startRid + index;
+					Current = startRid + index;
 				index++;
 				return true;
 			}
@@ -134,7 +133,7 @@ namespace dnlib.DotNet.MD {
 		/// Gets the enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 		IEnumerator<uint> IEnumerable<uint>.GetEnumerator() => GetEnumerator();
 		IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 	}

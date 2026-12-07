@@ -200,16 +200,12 @@ namespace dnlib.Utils {
 		/// <see cref="ExitLock"/> must be called (in a finally block), and until then, only
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
-		internal void EnterLock() {
-			EnterWriteLock();
-		}
+		internal void EnterLock() => EnterWriteLock();
 
 		/// <summary>
 		/// Releases the lock taken by <see cref="EnterLock"/>
 		/// </summary>
-		internal void ExitLock() {
-			ExitWriteLock();
-		}
+		internal void ExitLock() => ExitWriteLock();
 
 		void Set_NoLock(int index, TValue value) {
 			if (listener is not null) {
@@ -242,7 +238,7 @@ namespace dnlib.Utils {
 		/// <param name="listener">List listener</param>
 		public LazyList(IListListener<TValue>? listener) {
 			this.listener = listener;
-			list = new List<Element>();
+			list = [];
 		}
 
 		private protected LazyList(int length, IListListener<TValue>? listener) {
@@ -286,11 +282,9 @@ namespace dnlib.Utils {
 			// Check it before the listener is called, or the item gets an owner without being in the list
 			if ((uint)index > (uint)list.Count)
 				throw new ArgumentOutOfRangeException(nameof(index));
-			if (listener is not null)
-				listener.OnAdd(index, item);
+			listener?.OnAdd(index, item);
 			list.Insert(index, new Element(item));
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -306,11 +300,9 @@ namespace dnlib.Utils {
 		}
 
 		void RemoveAt_NoLock(int index) {
-			if (listener is not null)
-				listener.OnRemove(index, list[index].GetValue_NoLock(index));
+			listener?.OnRemove(index, list[index].GetValue_NoLock(index));
 			list.RemoveAt(index);
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -329,11 +321,9 @@ namespace dnlib.Utils {
 
 		void Add_NoLock(TValue item) {
 			int index = list.Count;
-			if (listener is not null)
-				listener.OnAdd(index, item);
+			listener?.OnAdd(index, item);
 			list.Add(new Element(item));
-			if (listener is not null)
-				listener.OnResize(index);
+			listener?.OnResize(index);
 			id++;
 		}
 
@@ -349,11 +339,9 @@ namespace dnlib.Utils {
 		}
 
 		void Clear_NoLock() {
-			if (listener is not null)
-				listener.OnClear();
+			listener?.OnClear();
 			list.Clear();
-			if (listener is not null)
-				listener.OnResize(0);
+			listener?.OnResize(0);
 			id++;
 		}
 
@@ -436,8 +424,8 @@ namespace dnlib.Utils {
 			/// <summary>
 			/// Gets the current value
 			/// </summary>
-			public TValue Current => current!;
-			object IEnumerator.Current => current!;
+			public readonly TValue Current => current!;
+			readonly object IEnumerator.Current => current!;
 
 			/// <summary>
 			/// Moves to the next element in the collection
@@ -469,7 +457,7 @@ namespace dnlib.Utils {
 			/// <summary>
 			/// Disposes the enumerator
 			/// </summary>
-			public void Dispose() { }
+			public readonly void Dispose() { }
 
 			void IEnumerator.Reset() => throw new NotSupportedException();
 		}
@@ -478,7 +466,7 @@ namespace dnlib.Utils {
 		/// Gets the list enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 
 		IEnumerator<TValue> IEnumerable<TValue>.GetEnumerator() => GetEnumerator();
 
@@ -504,8 +492,7 @@ namespace dnlib.Utils {
 	[DebuggerTypeProxy(typeof(CollectionDebugView<,>))]
 	public class LazyList<TValue, TContext> : LazyList<TValue>, ILazyList<TValue> where TValue : class {
 		// These are only null if there are no lazy elements
-		/*readonly*/
-		TContext? context;
+		readonly TContext? context;
 		readonly Func<TContext, int, TValue>? readOriginalValue;
 
 		/// <summary>

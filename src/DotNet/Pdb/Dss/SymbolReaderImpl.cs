@@ -77,7 +77,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			if (bufSize == 0)
 				return;
 			var cdiData = new byte[bufSize];
-			reader.GetSymAttribute(method.MDToken.Raw, CDI_NAME, (uint)cdiData.Length, out bufSize, cdiData);
+			reader.GetSymAttribute(method.MDToken.Raw, CDI_NAME, (uint)cdiData.Length, out _, cdiData);
 			PdbCustomDebugInfoReader.Read(method, body, result, cdiData);
 		}
 

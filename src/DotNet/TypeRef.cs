@@ -28,7 +28,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeRef, rid);
+		public MDToken MDToken => new(Table.TypeRef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -178,7 +178,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -204,7 +204,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// <c>true</c> if it's nested within another <see cref="TypeRef"/>
@@ -319,8 +319,7 @@ namespace dnlib.DotNet {
 			if (typeRef is null)
 				return null;
 			for (int i = 0; i < 1000; i++) {
-				var next = typeRef.ResolutionScope as TypeRef;
-				if (next is null)
+				if (typeRef.ResolutionScope is not TypeRef next)
 					return typeRef;
 				typeRef = next;
 			}
@@ -377,26 +376,24 @@ namespace dnlib.DotNet {
 	sealed class TypeRefMD : TypeRef, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly uint resolutionScopeCodedToken;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override IResolutionScope? GetResolutionScope_NoLock() => readerModule.ResolveResolutionScope(resolutionScopeCodedToken);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.TypeRef, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.TypeRef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -414,11 +411,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.TypeRefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"TypeRef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadTypeRefRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadTypeRefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@namespace = readerModule.StringsStream.ReadNoNull(row.Namespace);

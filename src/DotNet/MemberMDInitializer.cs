@@ -15,7 +15,7 @@ namespace dnlib.DotNet {
 		public static void Initialize<T>(IEnumerable<T>? coll) {
 			if (coll is null)
 				return;
-			foreach (var c in coll) {
+			foreach (var _ in coll) {
 			}
 		}
 

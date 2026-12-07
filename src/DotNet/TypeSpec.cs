@@ -22,7 +22,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.TypeSpec, rid);
+		public MDToken MDToken => new(Table.TypeSpec, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -56,8 +56,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var mr = ScopeType;
-				if (mr is not null)
-					mr.Name = value;
+				mr?.Name = value;
 			}
 		}
 
@@ -233,7 +232,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -260,7 +259,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 		/// <inheritdoc/>
 		public override string ToString() => FullName;
 	}
@@ -290,21 +289,17 @@ namespace dnlib.DotNet {
 	/// Created from a row in the TypeSpec table
 	/// </summary>
 	sealed class TypeSpecMD : TypeSpec, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 		readonly uint signatureOffset;
 		readonly int signatureRecursionDepth;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <summary>
 		/// State of the TypeSpec signatures that are currently being read by a thread
@@ -314,7 +309,7 @@ namespace dnlib.DotNet {
 			/// The TypeSpecs whose signatures are currently being read. A signature that references a
 			/// TypeSpec that is still being read is part of a cycle.
 			/// </summary>
-			public readonly List<TypeSpecMD> BeingRead = new List<TypeSpecMD>();
+			public readonly List<TypeSpecMD> BeingRead = [];
 
 			/// <summary>
 			/// Recursion depth of the signature reader that is resolving a TypeSpec token, see
@@ -363,7 +358,7 @@ namespace dnlib.DotNet {
 				return null;
 			for (int i = 0; i < count; i++) {
 				var ts = list[i];
-				if (ts.origRid == rid && ts.readerModule == readerModule)
+				if (ts.OrigRid == rid && ts.ReaderModule == readerModule)
 					return null;
 			}
 
@@ -388,23 +383,22 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
-			var sig = SignatureReader.ReadTypeSig(readerModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
-			if (sig is not null)
-				sig.Rid = origRid;
+			var sig = SignatureReader.ReadTypeSig(ReaderModule, signatureOffset, gpContext, signatureRecursionDepth, out extraData);
+			sig?.Rid = OrigRid;
 			return sig;
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.TypeSpec, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.TypeSpec, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.TypeSpec, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.TypeSpec, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -426,12 +420,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.TypeSpecTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"TypeSpec rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
 			this.signatureRecursionDepth = signatureRecursionDepth;
-			bool b = readerModule.TablesStream.TryReadTypeSpecRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadTypeSpecRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			signatureOffset = row.Signature;
 		}

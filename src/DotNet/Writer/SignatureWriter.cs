@@ -83,9 +83,9 @@ namespace dnlib.DotNet.Writer {
 			outStream.Position = 0;
 		}
 
-		byte[] GetResult() => outStream.ToArray();
-		uint WriteCompressedUInt32(uint value) => writer.WriteCompressedUInt32(helper, value);
-		int WriteCompressedInt32(int value) => writer.WriteCompressedInt32(helper, value);
+		readonly byte[] GetResult() => outStream.ToArray();
+		readonly uint WriteCompressedUInt32(uint value) => writer.WriteCompressedUInt32(helper, value);
+		readonly int WriteCompressedInt32(int value) => writer.WriteCompressedInt32(helper, value);
 
 		void Write(TypeSig? typeSig) {
 			const ElementType DEFAULT_ELEMENT_TYPE = ElementType.Boolean;
@@ -222,7 +222,7 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void Write(ITypeDefOrRef? tdr) {
+		readonly void Write(ITypeDefOrRef? tdr) {
 			if (tdr is null) {
 				helper.Error("TypeDefOrRef is null");
 				WriteCompressedUInt32(0);
@@ -385,11 +385,10 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public void Dispose() {
+		public readonly void Dispose() {
 			if (!disposeStream)
 				return;
-			if (outStream is not null)
-				outStream.Dispose();
+			outStream?.Dispose();
 		}
 	}
 }

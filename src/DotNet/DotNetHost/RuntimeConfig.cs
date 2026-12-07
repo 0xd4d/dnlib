@@ -136,10 +136,10 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool Exists;
 		public bool IsValid;
 		public bool IsFrameworkDependent;
-		public readonly List<FxReference> Frameworks = new List<FxReference>();
-		public readonly List<FxReference> IncludedFrameworks = new List<FxReference>();
-		public readonly List<string> ProbePaths = new List<string>();
-		public readonly Dictionary<string, string> Properties = new Dictionary<string, string>(StringComparer.Ordinal);
+		public readonly List<FxReference> Frameworks = [];
+		public readonly List<FxReference> IncludedFrameworks = [];
+		public readonly List<string> ProbePaths = [];
+		public readonly Dictionary<string, string> Properties = new(StringComparer.Ordinal);
 		public string? Tfm;
 
 		// The .NET 10 host's order (.NET 12 removed rollForwardOnNoCandidateFx and applyPatches), the last one wins:
@@ -342,7 +342,7 @@ namespace dnlib.DotNet.DotNetHost {
 			rollForward = DotNetRollForward.Minor;
 			if (value is null)
 				return false;
-			foreach (DotNetRollForward v in new[] { DotNetRollForward.Disable, DotNetRollForward.LatestPatch, DotNetRollForward.Minor,
+			foreach (var v in new[] { DotNetRollForward.Disable, DotNetRollForward.LatestPatch, DotNetRollForward.Minor,
 					DotNetRollForward.LatestMinor, DotNetRollForward.Major, DotNetRollForward.LatestMajor }) {
 				if (StringComparer.OrdinalIgnoreCase.Equals(v.ToString(), value)) {
 					rollForward = v;

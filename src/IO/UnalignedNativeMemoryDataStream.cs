@@ -15,7 +15,7 @@ namespace dnlib.IO {
 			var ps = data + offset;
 			var pd = (byte*)destination;
 			int count = length / 4;
-			length = length % 4;
+			length %= 4;
 			for (int i = 0; i < count; i++) {
 				//TODO: Align one of the pointers. destination is more likely to be aligned
 				*(uint*)pd = *(uint*)ps;
@@ -37,9 +37,9 @@ namespace dnlib.IO {
 		public override double ReadDouble(uint offset) => *(double*)(data + offset);
 		public override Guid ReadGuid(uint offset) => *(Guid*)(data + offset);
 #pragma warning disable RS0030 // This class is only used if the CPU is little endian
-		public override string ReadUtf16String(uint offset, int chars) => new string((char*)(data + offset), 0, chars);
+		public override string ReadUtf16String(uint offset, int chars) => new((char*)(data + offset), 0, chars);
 #pragma warning restore RS0030
-		public override string ReadString(uint offset, int length, Encoding encoding) => new string((sbyte*)(data + offset), 0, length, encoding);
+		public override string ReadString(uint offset, int length, Encoding encoding) => new((sbyte*)(data + offset), 0, length, encoding);
 
 		public override bool TryGetOffsetOf(uint offset, uint endOffset, byte value, out uint valueOffset) {
 			var pd = data;

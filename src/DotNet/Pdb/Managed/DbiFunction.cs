@@ -16,11 +16,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public string Name { get; private set; } = null!;
 		public PdbAddress Address { get; private set; }
 		public DbiScope Root { get; private set; } = null!;
-		public List<SymbolSequencePoint>? Lines {
-			get => lines;
-			set => lines = value;
-		}
-		List<SymbolSequencePoint>? lines;
+		public List<SymbolSequencePoint>? Lines { get; set; }
 
 		public void Read(ref DataReader reader, uint recEnd) {
 			reader.Position += 4;
@@ -53,7 +49,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public override IList<SymbolSequencePoint> SequencePoints {
 			get {
-				var l = lines;
+				var l = Lines;
 				if (l is null)
 					return Array2.Empty<SymbolSequencePoint>();
 				return l;
@@ -82,8 +78,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public IList<SymbolAsyncStepInfo> AsyncStepInfos {
 			get {
-				if (asyncStepInfos is null)
-					asyncStepInfos = CreateSymbolAsyncStepInfos();
+				asyncStepInfos ??= CreateSymbolAsyncStepInfos();
 				return asyncStepInfos;
 			}
 		}

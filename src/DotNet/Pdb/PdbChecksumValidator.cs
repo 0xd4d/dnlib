@@ -49,7 +49,7 @@ namespace dnlib.DotNet.Pdb {
 			const uint PdbIdSize = 20;
 			if ((ulong)pdbIdOffset + PdbIdSize > pdbData.Length)
 				return false;
-			return ChecksumMatches(checksums, pdbData, new[] { new ZeroedRange(pdbIdOffset, PdbIdSize) });
+			return ChecksumMatches(checksums, pdbData, [new ZeroedRange(pdbIdOffset, PdbIdSize)]);
 		}
 
 		/// <summary>
@@ -106,10 +106,10 @@ namespace dnlib.DotNet.Pdb {
 
 		// PDB info stream: uint version, uint timestamp, uint age, Guid guid. The age isn't zeroed.
 		static ZeroedRange[] GetWindowsPdbZeroedRanges(uint signatureOffset) =>
-			new[] {
+			[
 				new ZeroedRange(signatureOffset + 4, 4),
 				new ZeroedRange(signatureOffset + 12, 16),
-			};
+			];
 
 		// Returns false if it's not enabled or if there are no PDB checksum entries with a supported algorithm
 		static bool TryGetChecksums(PdbReaderContext pdbContext, [NotNullWhen(true)] out List<PdbChecksum>? checksums) {
@@ -124,7 +124,7 @@ namespace dnlib.DotNet.Pdb {
 					continue;
 				var reader = pdbContext.CreateReader(entry.AddressOfRawData, entry.SizeOfData);
 				if (TryReadChecksum(ref reader, out var checksum))
-					(checksums ??= new List<PdbChecksum>()).Add(checksum);
+					(checksums ??= []).Add(checksum);
 			}
 			return checksums is not null;
 		}

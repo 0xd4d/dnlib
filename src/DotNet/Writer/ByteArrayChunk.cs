@@ -9,21 +9,18 @@ namespace dnlib.DotNet.Writer {
 	/// Stores a byte array
 	/// </summary>
 	public sealed class ByteArrayChunk : IReuseChunk {
-		readonly byte[] array;
 		readonly uint alignment;
-		FileOffset offset;
-		RVA rva;
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Gets the data
 		/// </summary>
-		public byte[] Data => array;
+		public byte[] Data { get; }
 
 		/// <summary>
 		/// Constructor
@@ -35,20 +32,20 @@ namespace dnlib.DotNet.Writer {
 		/// but shouldn't be resized after <see cref="SetOffset"/> has been called.</param>
 		/// <param name="alignment">The alignment of the data</param>
 		public ByteArrayChunk(byte[] array, uint alignment = 0) {
-			this.array = array ?? Array2.Empty<byte>();
+			Data = array ?? Array2.Empty<byte>();
 			this.alignment = alignment;
 		}
 
-		bool IReuseChunk.CanReuse(RVA origRva, uint origSize) => (uint)array.Length <= origSize;
+		bool IReuseChunk.CanReuse(RVA origRva, uint origSize) => (uint)Data.Length <= origSize;
 
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 		}
 
 		/// <inheritdoc/>
-		public uint GetFileLength() => (uint)array.Length;
+		public uint GetFileLength() => (uint)Data.Length;
 
 		/// <inheritdoc/>
 		public uint GetVirtualSize() => GetFileLength();
@@ -57,15 +54,15 @@ namespace dnlib.DotNet.Writer {
 		public uint CalculateAlignment() => alignment;
 
 		/// <inheritdoc/>
-		public void WriteTo(DataWriter writer) => writer.WriteBytes(array);
+		public void WriteTo(DataWriter writer) => writer.WriteBytes(Data);
 
 		/// <inheritdoc/>
-		public override int GetHashCode() => Utils.GetHashCode(array);
+		public override int GetHashCode() => Utils.GetHashCode(Data);
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) {
 			var other = obj as ByteArrayChunk;
-			return other is not null && Utils.Equals(array, other.array);
+			return other is not null && Utils.Equals(Data, other.Data);
 		}
 	}
 }

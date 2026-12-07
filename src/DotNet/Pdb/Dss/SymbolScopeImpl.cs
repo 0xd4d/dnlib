@@ -91,8 +91,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override PdbImportScope? ImportScope => null;
 
 		public override IList<PdbConstant> GetConstants(ModuleDef module, GenericParamContext gpContext) {
-			var scope2 = scope as ISymUnmanagedScope2;
-			if (scope2 is null)
+			if (scope is not ISymUnmanagedScope2 scope2)
 				return Array2.Empty<PdbConstant>();
 			scope2.GetConstants(0, out uint numCs, null);
 			if (numCs == 0)
@@ -154,7 +153,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		string GetName(ISymUnmanagedConstant unc) {
 			unc.GetName(0, out uint count, null);
 			var chars = new char[count];
-			unc.GetName((uint)chars.Length, out count, chars);
+			unc.GetName((uint)chars.Length, out _, chars);
 			if (chars.Length == 0)
 				return string.Empty;
 			return new string(chars, 0, chars.Length - 1);
@@ -167,7 +166,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			if (bufSize == 0 || (hr < 0 && hr != E_FAIL && hr != E_NOTIMPL))
 				return Array2.Empty<byte>();
 			var buffer = new byte[bufSize];
-			hr = unc.GetSignature((uint)buffer.Length, out bufSize, buffer);
+			hr = unc.GetSignature((uint)buffer.Length, out _, buffer);
 			Debug2.Assert(hr == 0);
 			if (hr != 0)
 				return Array2.Empty<byte>();

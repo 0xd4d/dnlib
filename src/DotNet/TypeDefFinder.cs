@@ -11,11 +11,10 @@ namespace dnlib.DotNet {
 	/// </summary>
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
 		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.TypeRefCanReferenceGlobalType;
-		bool isCacheEnabled;
-		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new Dictionary<ITypeDefOrRef, TypeDef>(new TypeEqualityComparer(TypeComparerOptions));
-		Dictionary<string, TypeDef> normalNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
-		Dictionary<string, TypeDef> reflectionNameCache = new Dictionary<string, TypeDef>(StringComparer.Ordinal);
-		readonly StringBuilder sb = new StringBuilder();
+		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new(new TypeEqualityComparer(TypeComparerOptions));
+		Dictionary<string, TypeDef> normalNameCache = new(StringComparer.Ordinal);
+		Dictionary<string, TypeDef> reflectionNameCache = new(StringComparer.Ordinal);
+		readonly StringBuilder sb = new();
 		IEnumerator<TypeDef>? typeEnumerator;
 		readonly IList<TypeDef> rootTypes;
 		readonly Lock theLock = Lock.Create();
@@ -46,15 +45,12 @@ namespace dnlib.DotNet {
 		}
 
 		bool IsCacheEnabled_NoLock {
-			get => isCacheEnabled;
+			get;
 			set {
-				if (isCacheEnabled == value)
+				if (field == value)
 					return;
-
-				if (typeEnumerator is not null) {
-					typeEnumerator.Dispose();
-					typeEnumerator = null;
-				}
+				typeEnumerator?.Dispose();
+				typeEnumerator = null;
 
 				typeRefCache.Clear();
 				normalNameCache.Clear();
@@ -63,7 +59,7 @@ namespace dnlib.DotNet {
 				if (value)
 					InitializeTypeEnumerator();
 
-				isCacheEnabled = value;
+				field = value;
 			}
 		}
 
@@ -72,15 +68,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rootTypes">All root types. All their nested types are also included.</param>
 		/// <exception cref="ArgumentNullException">If <paramref name="rootTypes"/> is <c>null</c></exception>
-		public TypeDefFinder(IList<TypeDef> rootTypes) {
-			this.rootTypes = rootTypes ?? throw new ArgumentNullException(nameof(rootTypes));
-		}
+		public TypeDefFinder(IList<TypeDef> rootTypes) => this.rootTypes = rootTypes ?? throw new ArgumentNullException(nameof(rootTypes));
 
 		void InitializeTypeEnumerator() {
-			if (typeEnumerator is not null) {
-				typeEnumerator.Dispose();
-				typeEnumerator = null;
-			}
+			typeEnumerator?.Dispose();
+			typeEnumerator = null;
 			// The CLR uses the last type if several have the same name, so search from the end
 			typeEnumerator = AllTypesHelper.TypesReverse(rootTypes).GetEnumerator();
 		}
@@ -107,7 +99,7 @@ namespace dnlib.DotNet {
 				return null;
 			theLock.EnterWriteLock();
 			try {
-				if (isCacheEnabled)
+				if (IsCacheEnabled_NoLock)
 					return isReflectionName ? FindCacheReflection(fullName) : FindCacheNormal(fullName);
 				return isReflectionName ? FindSlowReflection(fullName) : FindSlowNormal(fullName);
 			}
@@ -122,7 +114,7 @@ namespace dnlib.DotNet {
 				return null;
 			theLock.EnterWriteLock();
 			try {
-				return isCacheEnabled ? FindCache(typeRef) : FindSlow(typeRef);
+				return IsCacheEnabled_NoLock ? FindCache(typeRef) : FindSlow(typeRef);
 			}
 			finally {
 				theLock.ExitWriteLock();
@@ -251,8 +243,7 @@ namespace dnlib.DotNet {
 		public void Dispose() {
 			theLock.EnterWriteLock();
 			try {
-				if (typeEnumerator is not null)
-					typeEnumerator.Dispose();
+				typeEnumerator?.Dispose();
 				typeEnumerator = null;
 				typeRefCache = null!;
 				normalNameCache = null!;

@@ -285,23 +285,11 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return value;
 		}
 
-		static bool IsPrimitive(ElementType et) {
-			switch (et) {
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-				return true;
-			default:
-				return false;
-			}
-		}
+		static bool IsPrimitive(ElementType et) => et switch {
+			ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or ElementType.I4 or
+				ElementType.U4 or ElementType.I8 or ElementType.U8 => true,
+			_ => false,
+		};
 
 		static ElementType GetPrimitiveElementType(object? value) =>
 			value switch {
@@ -318,9 +306,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 				_ => ElementType.End,
 			};
 
-		static readonly UTF8String stringSystem = new UTF8String("System");
-		static readonly UTF8String stringDecimal = new UTF8String("Decimal");
-		static readonly UTF8String stringDateTime = new UTF8String("DateTime");
+		static readonly UTF8String stringSystem = new("System");
+		static readonly UTF8String stringDecimal = new("Decimal");
+		static readonly UTF8String stringDateTime = new("DateTime");
 
 		static bool GetName([NotNullWhen(true)] ITypeDefOrRef? tdr, [NotNullWhen(true)] out UTF8String? @namespace, [NotNullWhen(true)] out UTF8String? name) {
 			if (tdr is TypeRef tr) {

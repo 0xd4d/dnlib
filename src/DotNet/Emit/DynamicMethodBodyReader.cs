@@ -50,34 +50,34 @@ namespace dnlib.DotNet.Emit {
 	[RequiresUnreferencedCode("Reads private fields of runtime types (eg. DynamicResolver) which can be removed by trimming")]
 	[RequiresDynamicCode("Some type handles are converted to types by emitting code in a dynamic assembly")]
 	public class DynamicMethodBodyReader : MethodBodyReaderBase, ISignatureReaderHelper {
-		static readonly ReflectionFieldInfo rtdmOwnerFieldInfo = new ReflectionFieldInfo("m_owner");
-		static readonly ReflectionFieldInfo dmResolverFieldInfo = new ReflectionFieldInfo("m_resolver", "_resolver");
-		static readonly ReflectionFieldInfo rslvCodeFieldInfo = new ReflectionFieldInfo("m_code");
-		static readonly ReflectionFieldInfo rslvDynamicScopeFieldInfo = new ReflectionFieldInfo("m_scope");
-		static readonly ReflectionFieldInfo rslvMethodFieldInfo = new ReflectionFieldInfo("m_method");
-		static readonly ReflectionFieldInfo rslvLocalsFieldInfo = new ReflectionFieldInfo("m_localSignature");
-		static readonly ReflectionFieldInfo rslvMaxStackFieldInfo = new ReflectionFieldInfo("m_stackSize");
-		static readonly ReflectionFieldInfo rslvExceptionsFieldInfo = new ReflectionFieldInfo("m_exceptions");
-		static readonly ReflectionFieldInfo rslvExceptionHeaderFieldInfo = new ReflectionFieldInfo("m_exceptionHeader");
-		static readonly ReflectionFieldInfo scopeTokensFieldInfo = new ReflectionFieldInfo("m_tokens");
-		static readonly ReflectionFieldInfo gfiFieldHandleFieldInfo = new ReflectionFieldInfo("m_field", "m_fieldHandle");
-		static readonly ReflectionFieldInfo gfiContextFieldInfo = new ReflectionFieldInfo("m_context");
-		static readonly ReflectionFieldInfo gmiMethodHandleFieldInfo = new ReflectionFieldInfo("m_method", "m_methodHandle");
-		static readonly ReflectionFieldInfo gmiContextFieldInfo = new ReflectionFieldInfo("m_context");
-		static readonly ReflectionFieldInfo ehCatchAddrFieldInfo = new ReflectionFieldInfo("m_catchAddr");
-		static readonly ReflectionFieldInfo ehCatchClassFieldInfo = new ReflectionFieldInfo("m_catchClass");
-		static readonly ReflectionFieldInfo ehCatchEndAddrFieldInfo = new ReflectionFieldInfo("m_catchEndAddr");
-		static readonly ReflectionFieldInfo ehFilterAddrFieldInfo = new ReflectionFieldInfo("m_filterAddr");
-		static readonly ReflectionFieldInfo ehCurrentCatchFieldInfo = new ReflectionFieldInfo("m_currentCatch");
-		static readonly ReflectionFieldInfo ehTypeFieldInfo = new ReflectionFieldInfo("m_type");
-		static readonly ReflectionFieldInfo ehStartAddrFieldInfo = new ReflectionFieldInfo("m_startAddr");
-		static readonly ReflectionFieldInfo ehEndAddrFieldInfo = new ReflectionFieldInfo("m_endAddr");
-		static readonly ReflectionFieldInfo ehEndFinallyFieldInfo = new ReflectionFieldInfo("m_endFinally");
-		static readonly ReflectionFieldInfo vamMethodFieldInfo = new ReflectionFieldInfo("m_method");
-		static readonly ReflectionFieldInfo vamDynamicMethodFieldInfo = new ReflectionFieldInfo("m_dynamicMethod");
-		static readonly ReflectionFieldInfo vamSignatureFieldInfo = new ReflectionFieldInfo("m_signature");
-		static readonly ReflectionFieldInfo dmDynamicILInfoFieldInfo = new ReflectionFieldInfo("m_DynamicILInfo", "_dynamicILInfo");
-		static readonly ReflectionFieldInfo dynILInfoMaxStackFieldInfo = new ReflectionFieldInfo("m_maxStackSize");
+		static readonly ReflectionFieldInfo rtdmOwnerFieldInfo = new("m_owner");
+		static readonly ReflectionFieldInfo dmResolverFieldInfo = new("m_resolver", "_resolver");
+		static readonly ReflectionFieldInfo rslvCodeFieldInfo = new("m_code");
+		static readonly ReflectionFieldInfo rslvDynamicScopeFieldInfo = new("m_scope");
+		static readonly ReflectionFieldInfo rslvMethodFieldInfo = new("m_method");
+		static readonly ReflectionFieldInfo rslvLocalsFieldInfo = new("m_localSignature");
+		static readonly ReflectionFieldInfo rslvMaxStackFieldInfo = new("m_stackSize");
+		static readonly ReflectionFieldInfo rslvExceptionsFieldInfo = new("m_exceptions");
+		static readonly ReflectionFieldInfo rslvExceptionHeaderFieldInfo = new("m_exceptionHeader");
+		static readonly ReflectionFieldInfo scopeTokensFieldInfo = new("m_tokens");
+		static readonly ReflectionFieldInfo gfiFieldHandleFieldInfo = new("m_field", "m_fieldHandle");
+		static readonly ReflectionFieldInfo gfiContextFieldInfo = new("m_context");
+		static readonly ReflectionFieldInfo gmiMethodHandleFieldInfo = new("m_method", "m_methodHandle");
+		static readonly ReflectionFieldInfo gmiContextFieldInfo = new("m_context");
+		static readonly ReflectionFieldInfo ehCatchAddrFieldInfo = new("m_catchAddr");
+		static readonly ReflectionFieldInfo ehCatchClassFieldInfo = new("m_catchClass");
+		static readonly ReflectionFieldInfo ehCatchEndAddrFieldInfo = new("m_catchEndAddr");
+		static readonly ReflectionFieldInfo ehFilterAddrFieldInfo = new("m_filterAddr");
+		static readonly ReflectionFieldInfo ehCurrentCatchFieldInfo = new("m_currentCatch");
+		static readonly ReflectionFieldInfo ehTypeFieldInfo = new("m_type");
+		static readonly ReflectionFieldInfo ehStartAddrFieldInfo = new("m_startAddr");
+		static readonly ReflectionFieldInfo ehEndAddrFieldInfo = new("m_endAddr");
+		static readonly ReflectionFieldInfo ehEndFinallyFieldInfo = new("m_endFinally");
+		static readonly ReflectionFieldInfo vamMethodFieldInfo = new("m_method");
+		static readonly ReflectionFieldInfo vamDynamicMethodFieldInfo = new("m_dynamicMethod");
+		static readonly ReflectionFieldInfo vamSignatureFieldInfo = new("m_signature");
+		static readonly ReflectionFieldInfo dmDynamicILInfoFieldInfo = new("m_DynamicILInfo", "_dynamicILInfo");
+		static readonly ReflectionFieldInfo dynILInfoMaxStackFieldInfo = new("m_maxStackSize");
 
 		readonly ModuleDef module;
 		readonly Importer importer;
@@ -117,10 +117,7 @@ namespace dnlib.DotNet.Emit {
 			}
 
 			public object? Read(object instance) {
-				var fieldInfo = GetField(instance.GetType());
-				if (fieldInfo is null)
-					throw new Exception($"Couldn't find field '{fieldName1}' or '{fieldName2}'");
-
+				var fieldInfo = GetField(instance.GetType()) ?? throw new Exception($"Couldn't find field '{fieldName1}' or '{fieldName2}'");
 				return fieldInfo.GetValue(instance);
 			}
 
@@ -216,21 +213,16 @@ namespace dnlib.DotNet.Emit {
 			if (objTypeName != "System.Reflection.Emit.DynamicResolver" && !isILInfo)
 				throw new Exception("Couldn't find DynamicResolver or DynamicILInfo");
 
-			var code = rslvCodeFieldInfo.Read(obj) as byte[];
-			if (code is null)
+			if (rslvCodeFieldInfo.Read(obj) is not byte[] code)
 				throw new Exception("No code");
 			codeSize = code.Length;
-			var delMethod = rslvMethodFieldInfo.Read(obj) as DynamicMethod;
-			if (delMethod is null)
+			if (rslvMethodFieldInfo.Read(obj) is not DynamicMethod delMethod)
 				throw new Exception("No method");
 			initLocals = delMethod.InitLocals;
 			maxStack = isILInfo ? (int)dynILInfoMaxStackFieldInfo.Read(obj)! : (int)rslvMaxStackFieldInfo.Read(obj)!;
 
-			var scope = rslvDynamicScopeFieldInfo.Read(obj);
-			if (scope is null)
-				throw new Exception("No scope");
-			var tokensList = scopeTokensFieldInfo.Read(scope) as System.Collections.IList;
-			if (tokensList is null)
+			var scope = rslvDynamicScopeFieldInfo.Read(obj) ?? throw new Exception("No scope");
+			if (scopeTokensFieldInfo.Read(scope) is not System.Collections.IList tokensList)
 				throw new Exception("No tokens");
 			tokens = new List<object?>(tokensList.Count);
 			for (int i = 0; i < tokensList.Count; i++)
@@ -263,7 +255,7 @@ namespace dnlib.DotNet.Emit {
 
 		static List<ExceptionInfo> CreateExceptionInfos(IList<object>? ehInfos) {
 			if (ehInfos is null)
-				return new List<ExceptionInfo>();
+				return [];
 
 			var infos = new List<ExceptionInfo>(ehInfos.Count);
 
@@ -291,8 +283,7 @@ namespace dnlib.DotNet.Emit {
 			if (localsSig is null || localsSig.Length == 0)
 				return;
 
-			var sig = SignatureReader.ReadSig(this, module.CorLibTypes, localsSig, gpContext) as LocalSig;
-			if (sig is null)
+			if (SignatureReader.ReadSig(this, module.CorLibTypes, localsSig, gpContext) is not LocalSig sig)
 				return;
 
 			var sigLocals = sig.Locals;
@@ -308,9 +299,9 @@ namespace dnlib.DotNet.Emit {
 			var retType = GetReturnType(delMethod);
 			var pms = GetParameters(delMethod);
 			if (isStatic)
-				method.MethodSig = MethodSig.CreateStatic(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateStatic(retType, [.. pms]);
 			else
-				method.MethodSig = MethodSig.CreateInstance(retType, pms.ToArray());
+				method.MethodSig = MethodSig.CreateInstance(retType, [.. pms]);
 
 			method.Parameters.UpdateParameterTypes();
 			method.ImplAttributes = MethodImplAttributes.IL;
@@ -471,26 +462,14 @@ namespace dnlib.DotNet.Emit {
 
 		object? ReadToken(uint token) {
 			uint rid = token & 0x00FFFFFF;
-			switch (token >> 24) {
-			case 0x02:
-				return ImportType(rid);
-
-			case 0x04:
-				return ImportField(rid);
-
-			case 0x06:
-			case 0x0A:
-				return ImportMethod(rid);
-
-			case 0x11:
-				return ImportSignature(rid);
-
-			case 0x70:
-				return Resolve(rid) as string;
-
-			default:
-				return null;
-			}
+			return (token >> 24) switch {
+				0x02 => ImportType(rid),
+				0x04 => ImportField(rid),
+				0x06 or 0x0A => ImportMethod(rid),
+				0x11 => ImportSignature(rid),
+				0x70 => Resolve(rid) as string,
+				_ => null,
+			};
 		}
 
 		IMethod? ImportMethod(uint rid) {
@@ -516,12 +495,12 @@ namespace dnlib.DotNet.Emit {
 
 			if (obj.GetType().ToString() == "System.Reflection.Emit.VarArgMethod") {
 				var method = GetVarArgMethod(obj);
-				if (!(method is DynamicMethod))
+				if (method is not DynamicMethod)
 					return CreateVarArgCallReference(importer.ImportAsOperandOrNull(method), obj);
 				obj = method;
 			}
 
-			if (obj is DynamicMethod dm)
+			if (obj is DynamicMethod)
 				throw new Exception("DynamicMethod calls another DynamicMethod");
 
 			return null;
@@ -589,8 +568,7 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		CallingConventionSig? ImportSignature(uint rid) {
-			var sig = Resolve(rid) as byte[];
-			if (sig is null)
+			if (Resolve(rid) is not byte[] sig)
 				return null;
 
 			return SignatureReader.ReadSig(this, module.CorLibTypes, sig, gpContext);
@@ -626,13 +604,10 @@ namespace dnlib.DotNet.Emit {
 		ITypeDefOrRef? ISignatureReaderHelper.ResolveTypeDefOrRef(uint codedToken, GenericParamContext gpContext) {
 			if (!CodedToken.TypeDefOrRef.Decode(codedToken, out uint token))
 				return null;
-			switch (MDToken.ToTable(token)) {
-			case Table.TypeDef:
-			case Table.TypeRef:
-			case Table.TypeSpec:
-				return module.ResolveToken(token) as ITypeDefOrRef;
-			}
-			return null;
+			return MDToken.ToTable(token) switch {
+				Table.TypeDef or Table.TypeRef or Table.TypeSpec => module.ResolveToken(token) as ITypeDefOrRef,
+				_ => null,
+			};
 		}
 
 		TypeSig? ISignatureReaderHelper.ConvertRTInternalAddress(IntPtr address) => importer.ImportAsTypeSigOrNull(MethodTableToTypeConverter.Convert(address));

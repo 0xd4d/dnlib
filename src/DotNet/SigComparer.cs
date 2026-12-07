@@ -15,17 +15,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly TypeEqualityComparer Instance = new TypeEqualityComparer(0);
+		public static readonly TypeEqualityComparer Instance = new(0);
 
 		/// <summary>
 		/// Case insensitive names
 		/// </summary>
-		public static readonly TypeEqualityComparer CaseInsensitive = new TypeEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly TypeEqualityComparer CaseInsensitive = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly TypeEqualityComparer CompareReferenceInSameModule = new TypeEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly TypeEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -85,27 +85,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly FieldEqualityComparer CompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+		public static readonly FieldEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly FieldEqualityComparer DontCompareDeclaringTypes = new FieldEqualityComparer(0);
+		public static readonly FieldEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly FieldEqualityComparer CaseInsensitiveCompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly FieldEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly FieldEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new FieldEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly FieldEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly FieldEqualityComparer CompareReferenceInSameModule = new FieldEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly FieldEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -141,27 +141,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly MethodEqualityComparer CompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+		public static readonly MethodEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly MethodEqualityComparer DontCompareDeclaringTypes = new MethodEqualityComparer(0);
+		public static readonly MethodEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly MethodEqualityComparer CaseInsensitiveCompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly MethodEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly MethodEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new MethodEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly MethodEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly MethodEqualityComparer CompareReferenceInSameModule = new MethodEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly MethodEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -209,27 +209,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly PropertyEqualityComparer CompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.ComparePropertyDeclaringType);
+		public static readonly PropertyEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.ComparePropertyDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly PropertyEqualityComparer DontCompareDeclaringTypes = new PropertyEqualityComparer(0);
+		public static readonly PropertyEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly PropertyEqualityComparer CaseInsensitiveCompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.ComparePropertyDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly PropertyEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.ComparePropertyDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly PropertyEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new PropertyEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly PropertyEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly PropertyEqualityComparer CompareReferenceInSameModule = new PropertyEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly PropertyEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -253,27 +253,27 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Compares the declaring types
 		/// </summary>
-		public static readonly EventEqualityComparer CompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CompareEventDeclaringType);
+		public static readonly EventEqualityComparer CompareDeclaringTypes = new(SigComparerOptions.CompareEventDeclaringType);
 
 		/// <summary>
 		/// Doesn't compare the declaring types
 		/// </summary>
-		public static readonly EventEqualityComparer DontCompareDeclaringTypes = new EventEqualityComparer(0);
+		public static readonly EventEqualityComparer DontCompareDeclaringTypes = new(0);
 
 		/// <summary>
 		/// Compares the declaring types, case insensitive names
 		/// </summary>
-		public static readonly EventEqualityComparer CaseInsensitiveCompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CompareEventDeclaringType | SigComparerOptions.CaseInsensitiveAll);
+		public static readonly EventEqualityComparer CaseInsensitiveCompareDeclaringTypes = new(SigComparerOptions.CompareEventDeclaringType | SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Doesn't compare the declaring types, case insensitive names
 		/// </summary>
-		public static readonly EventEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new EventEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly EventEqualityComparer CaseInsensitiveDontCompareDeclaringTypes = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Compares definitions in same module using reference comparison instead of comparing them by name, signature, etc.
 		/// </summary>
-		public static readonly EventEqualityComparer CompareReferenceInSameModule = new EventEqualityComparer(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
+		public static readonly EventEqualityComparer CompareReferenceInSameModule = new(SigComparerOptions.ReferenceCompareForMemberDefsInSameModule);
 
 		/// <summary>
 		/// Constructor
@@ -297,12 +297,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly SignatureEqualityComparer Instance = new SignatureEqualityComparer(0);
+		public static readonly SignatureEqualityComparer Instance = new(0);
 
 		/// <summary>
 		/// Case insensitive names
 		/// </summary>
-		public static readonly SignatureEqualityComparer CaseInsensitive = new SignatureEqualityComparer(SigComparerOptions.CaseInsensitiveAll);
+		public static readonly SignatureEqualityComparer CaseInsensitive = new(SigComparerOptions.CaseInsensitiveAll);
 
 		/// <summary>
 		/// Constructor
@@ -590,7 +590,7 @@ namespace dnlib.DotNet {
 			NeedStrictTypeEquivalence       = 0x20,
 		}
 
-		bool GetFlag(StateFlags flag) => (stateFlags & flag) != 0;
+		readonly bool GetFlag(StateFlags flag) => (stateFlags & flag) != 0;
 		void SetFlag(StateFlags flag, bool value) {
 			if (value)
 				stateFlags |= flag;
@@ -599,63 +599,64 @@ namespace dnlib.DotNet {
 		}
 
 		bool usedTypeEquivalence {
-			get => GetFlag(StateFlags.UsedTypeEquivalence);
+			readonly get => GetFlag(StateFlags.UsedTypeEquivalence);
 			set => SetFlag(StateFlags.UsedTypeEquivalence, value);
 		}
 		bool inTypeSigElement {
-			get => GetFlag(StateFlags.InTypeSigElement);
+			readonly get => GetFlag(StateFlags.InTypeSigElement);
 			set => SetFlag(StateFlags.InTypeSigElement, value);
 		}
 		bool typeEquivalenceStrict {
-			get => GetFlag(StateFlags.TypeEquivalenceStrict);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceStrict);
 			set => SetFlag(StateFlags.TypeEquivalenceStrict, value);
 		}
 		bool typeEquivalenceForbidden {
-			get => GetFlag(StateFlags.TypeEquivalenceForbidden);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceForbidden);
 			set => SetFlag(StateFlags.TypeEquivalenceForbidden, value);
 		}
 		bool typeEquivalenceMaybeForbidden {
-			get => GetFlag(StateFlags.TypeEquivalenceMaybeForbidden);
+			readonly get => GetFlag(StateFlags.TypeEquivalenceMaybeForbidden);
 			set => SetFlag(StateFlags.TypeEquivalenceMaybeForbidden, value);
 		}
 		bool needStrictTypeEquivalence {
-			get => GetFlag(StateFlags.NeedStrictTypeEquivalence);
+			readonly get => GetFlag(StateFlags.NeedStrictTypeEquivalence);
 			set => SetFlag(StateFlags.NeedStrictTypeEquivalence, value);
 		}
 
-		bool DontCompareTypeScope => (options & SigComparerOptions.DontCompareTypeScope) != 0;
-		bool CompareMethodFieldDeclaringType => (options & SigComparerOptions.CompareMethodFieldDeclaringType) != 0;
+		readonly bool DontCompareTypeScope => (options & SigComparerOptions.DontCompareTypeScope) != 0;
+		readonly bool CompareMethodFieldDeclaringType => (options & SigComparerOptions.CompareMethodFieldDeclaringType) != 0;
 		// A method/field's declaring type isn't hashed if TypeRefCanReferenceGlobalType is set: a global method/field is
 		// then equal to a MemberRef whose parent is a TypeRef (hashed by name), a ModuleRef (no name) or the global TypeDef,
 		// and to a reflection method/field (null declaring type), and the global type can have any name.
-		bool HashMethodFieldDeclaringType => CompareMethodFieldDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool ComparePropertyDeclaringType => (options & SigComparerOptions.ComparePropertyDeclaringType) != 0;
-		bool CompareEventDeclaringType => (options & SigComparerOptions.CompareEventDeclaringType) != 0;
+		readonly bool HashMethodFieldDeclaringType => CompareMethodFieldDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool ComparePropertyDeclaringType => (options & SigComparerOptions.ComparePropertyDeclaringType) != 0;
+		readonly bool CompareEventDeclaringType => (options & SigComparerOptions.CompareEventDeclaringType) != 0;
 		// Same as HashMethodFieldDeclaringType: the global type is then equal to any type with its name (hashed by name)
 		// and a global property/event has a null reflection declaring type.
-		bool HashPropertyDeclaringType => ComparePropertyDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool HashEventDeclaringType => CompareEventDeclaringType && !TypeRefCanReferenceGlobalType;
-		bool CompareSentinelParams => (options & SigComparerOptions.CompareSentinelParams) != 0;
-		bool CompareAssemblyPublicKeyToken => (options & SigComparerOptions.CompareAssemblyPublicKeyToken) != 0;
-		bool CompareAssemblyVersion => (options & SigComparerOptions.CompareAssemblyVersion) != 0;
-		bool CompareAssemblyLocale => (options & SigComparerOptions.CompareAssemblyLocale) != 0;
-		bool TypeRefCanReferenceGlobalType => (options & SigComparerOptions.TypeRefCanReferenceGlobalType) != 0;
-		bool DontCompareReturnType => (options & SigComparerOptions.DontCompareReturnType) != 0;
-		bool DontSubstituteGenericParameters => (options & SigComparerOptions_DontSubstituteGenericParameters) != 0;
-		bool CaseInsensitiveTypeNamespaces => (options & SigComparerOptions.CaseInsensitiveTypeNamespaces) != 0;
-		bool CaseInsensitiveTypeNames => (options & SigComparerOptions.CaseInsensitiveTypeNames) != 0;
-		bool CaseInsensitiveMethodFieldNames => (options & SigComparerOptions.CaseInsensitiveMethodFieldNames) != 0;
-		bool CaseInsensitivePropertyNames => (options & SigComparerOptions.CaseInsensitivePropertyNames) != 0;
-		bool CaseInsensitiveEventNames => (options & SigComparerOptions.CaseInsensitiveEventNames) != 0;
-		bool PrivateScopeFieldIsComparable => (options & SigComparerOptions.PrivateScopeFieldIsComparable) != 0;
-		bool PrivateScopeMethodIsComparable => (options & SigComparerOptions.PrivateScopeMethodIsComparable) != 0;
-		bool RawSignatureCompare => (options & SigComparerOptions.RawSignatureCompare) != 0;
-		bool IgnoreModifiers => (options & SigComparerOptions.IgnoreModifiers) != 0;
-		bool MscorlibIsNotSpecial => (options & SigComparerOptions.MscorlibIsNotSpecial) != 0;
-		bool DontProjectWinMDRefs => (options & SigComparerOptions.DontProjectWinMDRefs) != 0;
-		bool DontCheckTypeEquivalence => (options & SigComparerOptions.DontCheckTypeEquivalence) != 0;
-		bool IgnoreMultiDimensionalArrayLowerBoundsAndSizes => (options & SigComparerOptions.IgnoreMultiDimensionalArrayLowerBoundsAndSizes) != 0;
-		bool ReferenceCompareForMemberDefsInSameModule => (options & SigComparerOptions.ReferenceCompareForMemberDefsInSameModule) != 0;
+		readonly bool HashPropertyDeclaringType => ComparePropertyDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool HashEventDeclaringType => CompareEventDeclaringType && !TypeRefCanReferenceGlobalType;
+		readonly bool CompareSentinelParams => (options & SigComparerOptions.CompareSentinelParams) != 0;
+		readonly bool CompareAssemblyPublicKeyToken => (options & SigComparerOptions.CompareAssemblyPublicKeyToken) != 0;
+		readonly bool CompareAssemblyVersion => (options & SigComparerOptions.CompareAssemblyVersion) != 0;
+		readonly bool CompareAssemblyLocale => (options & SigComparerOptions.CompareAssemblyLocale) != 0;
+		readonly bool TypeRefCanReferenceGlobalType => (options & SigComparerOptions.TypeRefCanReferenceGlobalType) != 0;
+		readonly bool DontCompareReturnType => (options & SigComparerOptions.DontCompareReturnType) != 0;
+		readonly bool DontSubstituteGenericParameters => (options & SigComparerOptions_DontSubstituteGenericParameters) != 0;
+		readonly bool CaseInsensitiveTypeNamespaces => (options & SigComparerOptions.CaseInsensitiveTypeNamespaces) != 0;
+		readonly bool CaseInsensitiveTypeNames => (options & SigComparerOptions.CaseInsensitiveTypeNames) != 0;
+		readonly bool CaseInsensitiveMethodFieldNames => (options & SigComparerOptions.CaseInsensitiveMethodFieldNames) != 0;
+		readonly bool CaseInsensitivePropertyNames => (options & SigComparerOptions.CaseInsensitivePropertyNames) != 0;
+		readonly bool CaseInsensitiveEventNames => (options & SigComparerOptions.CaseInsensitiveEventNames) != 0;
+		readonly bool PrivateScopeFieldIsComparable => (options & SigComparerOptions.PrivateScopeFieldIsComparable) != 0;
+		readonly bool PrivateScopeMethodIsComparable => (options & SigComparerOptions.PrivateScopeMethodIsComparable) != 0;
+		readonly bool RawSignatureCompare => (options & SigComparerOptions.RawSignatureCompare) != 0;
+		readonly bool IgnoreModifiers => (options & SigComparerOptions.IgnoreModifiers) != 0;
+		readonly bool MscorlibIsNotSpecial => (options & SigComparerOptions.MscorlibIsNotSpecial) != 0;
+		readonly bool DontProjectWinMDRefs => (options & SigComparerOptions.DontProjectWinMDRefs) != 0;
+		readonly bool DontCheckTypeEquivalence => (options & SigComparerOptions.DontCheckTypeEquivalence) != 0;
+		readonly bool IgnoreMultiDimensionalArrayLowerBoundsAndSizes =>
+			(options & SigComparerOptions.IgnoreMultiDimensionalArrayLowerBoundsAndSizes) != 0;
+		readonly bool ReferenceCompareForMemberDefsInSameModule => (options & SigComparerOptions.ReferenceCompareForMemberDefsInSameModule) != 0;
 
 		/// <summary>
 		/// Constructor
@@ -684,7 +685,7 @@ namespace dnlib.DotNet {
 		/// <see cref="ElementType.FnPtr"/> is mapped to <see cref="System.IntPtr"/>, so use
 		/// the same hash code for both
 		/// </summary>
-		int GetHashCode_FnPtr_SystemIntPtr() {
+		readonly int GetHashCode_FnPtr_SystemIntPtr() {
 			// ********************************************
 			// IMPORTANT: This must match GetHashCode(TYPE)
 			// ********************************************
@@ -701,38 +702,38 @@ namespace dnlib.DotNet {
 			return UTF8String.Equals(UTF8String.IsNull(a) ? UTF8String.Empty : a, UTF8String.IsNull(b) ? UTF8String.Empty : b);
 		}
 
-		bool Equals_Names(bool caseInsensitive, string? a, string? b) {
+		readonly bool Equals_Names(bool caseInsensitive, string? a, string? b) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).Equals(b ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 			return (a ?? string.Empty) == (b ?? string.Empty);
 		}
 
-		int GetHashCode_Name(bool caseInsensitive, string? a) {
+		readonly int GetHashCode_Name(bool caseInsensitive, string? a) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).ToUpperInvariant().GetHashCode();
 			return (a ?? string.Empty).GetHashCode();
 		}
 
-		bool Equals_TypeNamespaces(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNamespaces, a, b);
-		bool Equals_TypeNamespaces(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_TypeNamespace(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_TypeNamespace(string? a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, a);
-		bool Equals_TypeNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNames, a, b);
-		bool Equals_TypeNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_TypeName(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_TypeName(string? a) => GetHashCode_Name(CaseInsensitiveTypeNames, a);
-		bool Equals_MethodFieldNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveMethodFieldNames, a, b);
-		bool Equals_MethodFieldNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_MethodFieldName(UTF8String a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_MethodFieldName(string? a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, a);
-		bool Equals_PropertyNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitivePropertyNames, a, b);
-		bool Equals_PropertyNames(UTF8String a, string? b) => Equals_Names(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_PropertyName(UTF8String a) => GetHashCode_Name(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_PropertyName(string? a) => GetHashCode_Name(CaseInsensitivePropertyNames, a);
-		bool Equals_EventNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveEventNames, a, b);
-		bool Equals_EventNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a), b);
-		int GetHashCode_EventName(UTF8String a) => GetHashCode_Name(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a));
-		int GetHashCode_EventName(string? a) => GetHashCode_Name(CaseInsensitiveEventNames, a);
+		readonly bool Equals_TypeNamespaces(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNamespaces, a, b);
+		readonly bool Equals_TypeNamespaces(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_TypeNamespace(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_TypeNamespace(string? a) => GetHashCode_Name(CaseInsensitiveTypeNamespaces, a);
+		readonly bool Equals_TypeNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveTypeNames, a, b);
+		readonly bool Equals_TypeNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_TypeName(UTF8String a) => GetHashCode_Name(CaseInsensitiveTypeNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_TypeName(string? a) => GetHashCode_Name(CaseInsensitiveTypeNames, a);
+		readonly bool Equals_MethodFieldNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveMethodFieldNames, a, b);
+		readonly bool Equals_MethodFieldNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_MethodFieldName(UTF8String a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_MethodFieldName(string? a) => GetHashCode_Name(CaseInsensitiveMethodFieldNames, a);
+		readonly bool Equals_PropertyNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitivePropertyNames, a, b);
+		readonly bool Equals_PropertyNames(UTF8String a, string? b) => Equals_Names(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_PropertyName(UTF8String a) => GetHashCode_Name(CaseInsensitivePropertyNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_PropertyName(string? a) => GetHashCode_Name(CaseInsensitivePropertyNames, a);
+		readonly bool Equals_EventNames(UTF8String a, UTF8String b) => Equals_Names(CaseInsensitiveEventNames, a, b);
+		readonly bool Equals_EventNames(UTF8String a, string? b) => Equals_Names(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a), b);
+		readonly int GetHashCode_EventName(UTF8String a) => GetHashCode_Name(CaseInsensitiveEventNames, UTF8String.ToSystemStringOrEmpty(a));
+		readonly int GetHashCode_EventName(string? a) => GetHashCode_Name(CaseInsensitiveEventNames, a);
 
 		SigComparerOptions ClearOptions(SigComparerOptions flags) {
 			var old = options;
@@ -750,13 +751,11 @@ namespace dnlib.DotNet {
 
 		[MemberNotNull(nameof(genericArguments))]
 		void InitializeGenericArguments() {
-			if (genericArguments is null)
-				genericArguments = new GenericArguments();
+			genericArguments ??= new GenericArguments();
 		}
 
 		static GenericInstSig? GetGenericInstanceType(IMemberRefParent? parent) {
-			var ts = parent as TypeSpec;
-			if (ts is null)
+			if (parent is not TypeSpec ts)
 				return null;
 			return ts.TypeSig.RemoveModifiers() as GenericInstSig;
 		}
@@ -898,7 +897,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		TypeDef? Resolve(ITypeDefOrRef? tdr) => tdr is TypeRef tr ? tr.Resolve(sourceModule) : tdr.ResolveTypeDef();
+		readonly TypeDef? Resolve(ITypeDefOrRef? tdr) => tdr is TypeRef tr ? tr.Resolve(sourceModule) : tdr.ResolveTypeDef();
 
 		/// <summary>
 		/// Compares the delegate Invoke method sigs or field sigs of two types that are being compared for
@@ -926,7 +925,7 @@ namespace dnlib.DotNet {
 		}
 
 		// See coreclr's TokenPairList::AdjustForTypeSpec(): only generic arguments of interfaces can be equivalent
-		bool IsInterface(ClassOrValueTypeSig? sig) {
+		readonly bool IsInterface(ClassOrValueTypeSig? sig) {
 			if (sig is not ClassSig)
 				return false;
 			var tdr = sig.TypeDefOrRef;
@@ -1636,7 +1635,7 @@ exit:;
 			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
 		}
 
-		int GetHashCodeGlobalType() {
+		readonly int GetHashCodeGlobalType() {
 			// We don't always know the name+namespace of the global type, eg. when it's
 			// referenced by a ModuleRef. Use the same hash for all global types.
 			return HASHCODE_MAGIC_GLOBAL_TYPE;
@@ -2049,7 +2048,7 @@ exit:;
 		/// <param name="a">File #1</param>
 		/// <param name="b">File #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(FileDef? a, FileDef? b) {
+		readonly bool Equals(FileDef? a, FileDef? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2064,7 +2063,7 @@ exit:;
 		/// <param name="a">Module</param>
 		/// <param name="b">File</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IModule? a, FileDef? b) {
+		readonly bool Equals(IModule? a, FileDef? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -2080,7 +2079,7 @@ exit:;
 		/// <param name="a">Module #1</param>
 		/// <param name="b">Module #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		internal bool Equals(IModule? a, IModule? b) {
+		internal readonly bool Equals(IModule? a, IModule? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2187,7 +2186,7 @@ exit:;
 		/// unmanaged calling convention can also be encoded as <c>modopt(CallConvXXX)</c> modifiers on the
 		/// return type, which are ignored (same as the CLR's NormalizeFnPtrCallingConvention()).
 		/// </summary>
-		bool FnPtrCallingConventionEquals(CallingConvention a, CallingConvention b) {
+		readonly bool FnPtrCallingConventionEquals(CallingConvention a, CallingConvention b) {
 			if (a == b)
 				return true;
 			if (!IgnoreModifiers)
@@ -2195,17 +2194,11 @@ exit:;
 			return NormalizeFnPtrCallingConvention(a) == NormalizeFnPtrCallingConvention(b);
 		}
 
-		static CallingConvention NormalizeFnPtrCallingConvention(CallingConvention cc) {
-			switch (cc & CallingConvention.Mask) {
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-				return (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged;
-			default:
-				return cc;
-			}
-		}
+		static CallingConvention NormalizeFnPtrCallingConvention(CallingConvention cc) => (cc & CallingConvention.Mask) switch {
+			CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall
+				=> (cc & ~CallingConvention.Mask) | CallingConvention.Unmanaged,
+			_ => cc,
+		};
 
 		bool EqualsCore(TypeSig? a, TypeSig? b) {
 			if (IgnoreModifiers) {
@@ -2599,7 +2592,7 @@ exit:;
 			return (int)hash;
 		}
 
-		bool Equals(IList<uint>? a, IList<uint>? b) {
+		readonly bool Equals(IList<uint>? a, IList<uint>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2613,7 +2606,7 @@ exit:;
 			return true;
 		}
 
-		bool Equals(IList<int>? a, IList<int>? b) {
+		readonly bool Equals(IList<int>? a, IList<int>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2699,43 +2692,15 @@ exit:;
 				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
-			int hash;
-
-			switch (a.GetCallingConvention() & CallingConvention.Mask) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Property:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.Async:
-				var ma = a as MethodBaseSig;
-				hash = ma is null ? 0 : GetHashCode(ma);
-				break;
-
-			case CallingConvention.Field:
-				var fa = a as FieldSig;
-				hash = fa is null ? 0 : GetHashCode(fa);
-				break;
-
-			case CallingConvention.LocalSig:
-				var la = a as LocalSig;
-				hash = la is null ? 0 : GetHashCode(la);
-				break;
-
-			case CallingConvention.GenericInst:
-				var ga = a as GenericInstMethodSig;
-				hash = ga is null ? 0 : GetHashCode(ga);
-				break;
-
-			default:
-				hash = GetHashCode_CallingConvention(a);
-				break;
-			}
-
+			var hash = (a.GetCallingConvention() & CallingConvention.Mask) switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.NativeVarArg or
+					CallingConvention.Unmanaged or CallingConvention.Async => a is not MethodBaseSig ma ? 0 : GetHashCode(ma),
+				CallingConvention.Field => a is not FieldSig fa ? 0 : GetHashCode(fa),
+				CallingConvention.LocalSig => a is not LocalSig la ? 0 : GetHashCode(la),
+				CallingConvention.GenericInst => a is not GenericInstMethodSig ga ? 0 : GetHashCode(ga),
+				_ => GetHashCode_CallingConvention(a),
+			};
 			recursionCounter.Decrement();
 			return hash;
 		}
@@ -2813,32 +2778,20 @@ exit:;
 		static bool EqualsIgnoreReservedByCLR(CallingConvention a, CallingConvention b) =>
 			(a & ~CallingConvention.ReservedByCLR) == (b & ~CallingConvention.ReservedByCLR);
 
-		int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
+		readonly int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
 
-		int GetHashCode(CallingConvention a) {
+		readonly int GetHashCode(CallingConvention a) {
 			//*******************************************************************
 			// IMPORTANT: This hash must match the Reflection call conv hash code
 			//*******************************************************************
 
-			switch (a & CallingConvention.Mask) {
-			case CallingConvention.Default:
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.VarArg:
-			case CallingConvention.Property:
-			case CallingConvention.GenericInst:
-			case CallingConvention.Unmanaged:
-			case CallingConvention.NativeVarArg:
-			case CallingConvention.Async:
-			case CallingConvention.Field:
-				return (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis));
-
-			case CallingConvention.LocalSig:
-			default:
-				return (int)a;
-			}
+			return (a & CallingConvention.Mask) switch {
+				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
+					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.GenericInst or
+					CallingConvention.Unmanaged or CallingConvention.NativeVarArg or CallingConvention.Async or CallingConvention.Field
+					=> (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis)),
+				_ => (int)a,
+			};
 		}
 
 		/// <summary>
@@ -3268,7 +3221,7 @@ exit:;
 		// so the generic arguments are only hashed if at least one of them isn't a method generic parameter.
 		// This must match AreAllMethodGenericParameters(IList<Type>): a TypeSig is a method generic parameter
 		// here if Equals(TypeSig, Type) can be true for a Type that's a method generic parameter.
-		bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
+		readonly bool AreAllMethodGenericParameters(IList<TypeSig>? a) {
 			if (a is null)
 				return true;
 			for (int i = 0; i < a.Count; i++) {
@@ -3278,7 +3231,7 @@ exit:;
 			return true;
 		}
 
-		bool IsMethodGenericParameter(TypeSig? a) {
+		readonly bool IsMethodGenericParameter(TypeSig? a) {
 			bool resolve = genericArguments is not null;
 			// The limit stops TypeSpec loops
 			for (int i = 0; i < 100 && a is not null; i++) {
@@ -3812,7 +3765,7 @@ exit:;
 			return result;
 		}
 
-		bool Equals_TypeNamespaces(UTF8String a, Type b) {
+		readonly bool Equals_TypeNamespaces(UTF8String a, Type b) {
 			if (b.IsNested)
 				return true;
 			return Equals_TypeNamespaces(a, b.Namespace);
@@ -4142,18 +4095,11 @@ exit:;
 				Equals(a2, b, declaringType, null, modifiedB);
 		}
 
-		static bool IsUnmanagedCallingConvention(CallingConvention cc) {
-			switch (cc & CallingConvention.Mask) {
-			case CallingConvention.C:
-			case CallingConvention.StdCall:
-			case CallingConvention.ThisCall:
-			case CallingConvention.FastCall:
-			case CallingConvention.Unmanaged:
-				return true;
-			default:
-				return false;
-			}
-		}
+		static bool IsUnmanagedCallingConvention(CallingConvention cc) => (cc & CallingConvention.Mask) switch {
+			CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or CallingConvention.FastCall or
+				CallingConvention.Unmanaged => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Compares types
@@ -4484,7 +4430,7 @@ exit:;
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "A FileDef is a non-manifest module of a multi-module assembly. " +
 			"Single-file apps run on .NET Core which doesn't support multi-module assemblies, so returning false (b.Name is \"<Unknown>\") is correct.")]
-		bool Equals(FileDef? a, Module? b) {
+		readonly bool Equals(FileDef? a, Module? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -4500,7 +4446,7 @@ exit:;
 		/// <param name="a">Module #1</param>
 		/// <param name="b">Module #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IModule? a, Module? b) {
+		readonly bool Equals(IModule? a, Module? b) {
 			if ((object?)a == b)
 				return true;
 			if (a is null || b is null)
@@ -5153,7 +5099,7 @@ exit:;
 				return true;
 			}
 			aAfterModifiers = a;
-			if (!(a is ModifierSig))
+			if (a is not ModifierSig)
 				return reqMods2.Count == 0 && optMods2.Count == 0;
 			if (!recursionCounter.Increment())
 				return false;
@@ -5162,8 +5108,7 @@ exit:;
 			var reqMods1 = new List<ITypeDefOrRef?>(reqMods2.Count);
 			var optMods1 = new List<ITypeDefOrRef?>(optMods2.Count);
 			while (true) {
-				var modifierSig = aAfterModifiers as ModifierSig;
-				if (modifierSig is null)
+				if (aAfterModifiers is not ModifierSig modifierSig)
 					break;
 				if (modifierSig is CModOptSig)
 					optMods1.Add(modifierSig.Modifier);
@@ -5414,8 +5359,7 @@ exit:;
 			if (!ComparePropertyDeclaringType)
 				b = b.ResolvePropertyDefinition();
 			var bType = b.PropertyType;
-			TypeSig? a2 = null;
-			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out a2) &&
+			bool result = (DontCompareReturnType || (ModifiersEquals(a.RetType, b.GetRequiredCustomModifiers(), b.GetOptionalCustomModifiers(), out var a2) &&
 					Equals(a2, bType, b.DeclaringType, null, bType.ContainsFunctionPointer() ? b.GetModifiedPropertyType2() : null))) &&
 					// Indexers can be overloaded
 					Equals(a.Params, b.GetIndexParameters(), b.DeclaringType);
@@ -5514,7 +5458,7 @@ exit:;
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{recursionCounter} - {options}";
+		public override readonly string ToString() => $"{recursionCounter} - {options}";
 
 		static bool InSameModule(IOwnerModule a, IOwnerModule b) => a.Module is { } module && module == b.Module;
 	}

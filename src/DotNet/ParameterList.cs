@@ -14,7 +14,6 @@ namespace dnlib.DotNet {
 	[DebuggerDisplay("Count = {Count}")]
 	[DebuggerTypeProxy(typeof(ParameterList_CollectionDebugView))]
 	public sealed class ParameterList : IList<Parameter> {
-		readonly MethodDef method;
 		readonly List<Parameter> parameters;
 		readonly Parameter hiddenThisParameter;
 		ParamDef? hiddenThisParamDef;
@@ -25,7 +24,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the owner method
 		/// </summary>
-		public MethodDef Method => method;
+		public MethodDef Method { get; }
 
 		/// <summary>
 		/// Gets the number of parameters, including a possible hidden 'this' parameter
@@ -97,8 +96,8 @@ namespace dnlib.DotNet {
 		/// <param name="method">The method with all parameters</param>
 		/// <param name="declaringType"><paramref name="method"/>'s declaring type</param>
 		public ParameterList(MethodDef method, TypeDef? declaringType) {
-			this.method = method;
-			parameters = new List<Parameter>();
+			Method = method;
+			parameters = [];
 			methodSigIndexBase = -1;
 			hiddenThisParameter = new Parameter(this, 0, Parameter.HIDDEN_THIS_METHOD_SIG_INDEX);
 			returnParameter = new Parameter(this, -1, Parameter.RETURN_TYPE_METHOD_SIG_INDEX);
@@ -152,7 +151,7 @@ namespace dnlib.DotNet {
 		public void UpdateParameterTypes() {
 			theLock.EnterWriteLock();
 			try {
-				UpdateThisParameterType_NoLock(method.DeclaringType);
+				UpdateThisParameterType_NoLock(Method.DeclaringType);
 				UpdateParameterTypes_NoLock();
 			}
 			finally {
@@ -161,7 +160,7 @@ namespace dnlib.DotNet {
 		}
 
 		void UpdateParameterTypes_NoLock() {
-			var sig = method.MethodSig;
+			var sig = Method.MethodSig;
 			// A method without a valid signature has no parameters. Its return parameter has the signature's return
 			// type, the invalid type.
 			if (sig.IsInvalid) {
@@ -220,11 +219,11 @@ namespace dnlib.DotNet {
 			else
 				return hiddenThisParamDef;
 
-			var paramDefs = method.ParamDefs;
+			var paramDefs = Method.ParamDefs;
 			int count = paramDefs.Count;
 			// If more than one row has the number, the CLR uses the first row and Mono the last one
 			// See mono: metadata/loader.c / mono_method_get_param_names(), mono_method_get_marshal_info()
-			if (method.Module is ModuleDefMD module && module.IsReadLikeMono) {
+			if (Method.Module is ModuleDefMD module && module.IsReadLikeMono) {
 				for (int i = count - 1; i >= 0; i--) {
 					var paramDef = paramDefs[i];
 					if (paramDef is not null && paramDef.Sequence == seq)
@@ -251,7 +250,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal void TypeUpdated_NoLock(Parameter param) {
-			var sig = method.MethodSig;
+			var sig = Method.MethodSig;
 			int index = param.MethodSigIndex;
 			if (index == Parameter.RETURN_TYPE_METHOD_SIG_INDEX) {
 				// An invalid signature has no parameters, but its return type can be set: it's then a valid signature
@@ -260,7 +259,7 @@ namespace dnlib.DotNet {
 				bool wasInvalid = sig.IsInvalid;
 				sig.RetType = param.Type;
 				if (wasInvalid != sig.IsInvalid) {
-					UpdateThisParameterType_NoLock(method.DeclaringType);
+					UpdateThisParameterType_NoLock(Method.DeclaringType);
 					UpdateParameterTypes_NoLock();
 				}
 			}
@@ -289,7 +288,7 @@ namespace dnlib.DotNet {
 				}
 				int seq = param.IsReturnTypeParameter ? 0 : param.MethodSigIndex + 1;
 				paramDef = UpdateRowId_NoLock(new ParamDefUser(UTF8String.Empty, (ushort)seq, 0));
-				method.ParamDefs.Add(paramDef);
+				Method.ParamDefs.Add(paramDef);
 			}
 			finally {
 				theLock.ExitWriteLock();
@@ -297,7 +296,7 @@ namespace dnlib.DotNet {
 		}
 
 		ParamDef UpdateRowId_NoLock(ParamDef pd) {
-			var dt = method.DeclaringType;
+			var dt = Method.DeclaringType;
 			if (dt is null)
 				return pd;
 			var module = dt.Module;
@@ -368,9 +367,9 @@ namespace dnlib.DotNet {
 			/// <summary>
 			/// Gets the current value
 			/// </summary>
-			public Parameter Current => current!;
-			Parameter IEnumerator<Parameter>.Current => current!;
-			object System.Collections.IEnumerator.Current => current!;
+			public readonly Parameter Current => current!;
+			readonly Parameter IEnumerator<Parameter>.Current => current!;
+			readonly object System.Collections.IEnumerator.Current => current!;
 
 			/// <summary>
 			/// Moves to the next element in the collection
@@ -400,7 +399,7 @@ namespace dnlib.DotNet {
 		/// Gets the list enumerator
 		/// </summary>
 		/// <returns></returns>
-		public Enumerator GetEnumerator() => new Enumerator(this);
+		public Enumerator GetEnumerator() => new(this);
 		IEnumerator<Parameter> IEnumerable<Parameter>.GetEnumerator() => GetEnumerator();
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 	}
@@ -411,8 +410,6 @@ namespace dnlib.DotNet {
 	public sealed class Parameter : IVariable {
 		readonly ParameterList? parameterList;
 		TypeSig typeSig = InvalidTypeSig.Instance;
-		readonly int paramIndex;
-		readonly int methodSigIndex;
 
 		/// <summary>
 		/// The hidden 'this' parameter's <see cref="MethodSigIndex"/>
@@ -429,29 +426,29 @@ namespace dnlib.DotNet {
 		/// has index 0 and the remaining parameters in the method signature start from index 1.
 		/// The method return parameter has index <c>-1</c>.
 		/// </summary>
-		public int Index => paramIndex;
+		public int Index { get; }
 
 		/// <summary>
 		/// Gets the index of the parameter in the method signature. See also
 		/// <see cref="HIDDEN_THIS_METHOD_SIG_INDEX"/> and <see cref="RETURN_TYPE_METHOD_SIG_INDEX"/>
 		/// </summary>
-		public int MethodSigIndex => methodSigIndex;
+		public int MethodSigIndex { get; }
 
 		/// <summary>
 		/// <c>true</c> if it's a normal visible method parameter, i.e., it's not the hidden
 		/// 'this' parameter and it's not the method return type parameter.
 		/// </summary>
-		public bool IsNormalMethodParameter => methodSigIndex >= 0;
+		public bool IsNormalMethodParameter => MethodSigIndex >= 0;
 
 		/// <summary>
 		/// <c>true</c> if it's the hidden 'this' parameter
 		/// </summary>
-		public bool IsHiddenThisParameter => methodSigIndex == HIDDEN_THIS_METHOD_SIG_INDEX;
+		public bool IsHiddenThisParameter => MethodSigIndex == HIDDEN_THIS_METHOD_SIG_INDEX;
 
 		/// <summary>
 		/// <c>true</c> if it's the method return type parameter
 		/// </summary>
-		public bool IsReturnTypeParameter => methodSigIndex == RETURN_TYPE_METHOD_SIG_INDEX;
+		public bool IsReturnTypeParameter => MethodSigIndex == RETURN_TYPE_METHOD_SIG_INDEX;
 
 		/// <summary>
 		/// Gets the parameter type. It's never <c>null</c>, it's the invalid type (see <see cref="TypeSig.IsInvalid"/>)
@@ -462,8 +459,7 @@ namespace dnlib.DotNet {
 			get => typeSig;
 			set {
 				typeSig = InvalidTypeSig.IfNull(value);
-				if (parameterList is not null)
-					parameterList.TypeUpdated(this);
+				parameterList?.TypeUpdated(this);
 			}
 		}
 
@@ -508,8 +504,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var paramDef = ParamDef;
-				if (paramDef is not null)
-					paramDef.Name = value; // null is converted to an empty string
+				paramDef?.Name = value; // null is converted to an empty string
 			}
 		}
 
@@ -518,8 +513,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="paramIndex">Parameter index</param>
 		public Parameter(int paramIndex) {
-			this.paramIndex = paramIndex;
-			methodSigIndex = paramIndex;
+			Index = paramIndex;
+			MethodSigIndex = paramIndex;
 		}
 
 		/// <summary>
@@ -528,8 +523,8 @@ namespace dnlib.DotNet {
 		/// <param name="paramIndex">Parameter index</param>
 		/// <param name="type">Parameter type</param>
 		public Parameter(int paramIndex, TypeSig? type) {
-			this.paramIndex = paramIndex;
-			methodSigIndex = paramIndex;
+			Index = paramIndex;
+			MethodSigIndex = paramIndex;
 			typeSig = InvalidTypeSig.IfNull(type);
 		}
 
@@ -539,8 +534,8 @@ namespace dnlib.DotNet {
 		/// <param name="paramIndex">Parameter index (0 is hidden this param if it exists)</param>
 		/// <param name="methodSigIndex">Index in method signature</param>
 		public Parameter(int paramIndex, int methodSigIndex) {
-			this.paramIndex = paramIndex;
-			this.methodSigIndex = methodSigIndex;
+			Index = paramIndex;
+			MethodSigIndex = methodSigIndex;
 		}
 
 		/// <summary>
@@ -550,24 +545,21 @@ namespace dnlib.DotNet {
 		/// <param name="methodSigIndex">Index in method signature</param>
 		/// <param name="type">Parameter type</param>
 		public Parameter(int paramIndex, int methodSigIndex, TypeSig? type) {
-			this.paramIndex = paramIndex;
-			this.methodSigIndex = methodSigIndex;
+			Index = paramIndex;
+			MethodSigIndex = methodSigIndex;
 			typeSig = InvalidTypeSig.IfNull(type);
 		}
 
 		internal Parameter(ParameterList parameterList, int paramIndex, int methodSigIndex) {
 			this.parameterList = parameterList;
-			this.paramIndex = paramIndex;
-			this.methodSigIndex = methodSigIndex;
+			Index = paramIndex;
+			MethodSigIndex = methodSigIndex;
 		}
 
 		/// <summary>
 		/// Creates a <see cref="dnlib.DotNet.ParamDef"/> if it doesn't already exist
 		/// </summary>
-		public void CreateParamDef() {
-			if (parameterList is not null)
-				parameterList.CreateParamDef(this);
-		}
+		public void CreateParamDef() => parameterList?.CreateParamDef(this);
 
 		/// <inheritdoc/>
 		public override string ToString() {
@@ -575,7 +567,7 @@ namespace dnlib.DotNet {
 			if (String2.IsNullOrEmpty(name)) {
 				if (IsReturnTypeParameter)
 					return "RET_PARAM";
-				return $"A_{paramIndex}";
+				return $"A_{Index}";
 			}
 			return name;
 		}

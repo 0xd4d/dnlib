@@ -45,7 +45,6 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 			bool res;
 			ITypeDefOrRef? tdr;
-			UTF8String? ns, name;
 			var et = (ElementType)reader.ReadByte();
 			switch (et) {
 			case ElementType.Boolean:
@@ -169,7 +168,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				// Don't use ToTypeSig() since it creates a ClassSig if it can't resolve the type
 				type = tdr is null ? null : (TypeSig?)module.CorLibTypes.GetCorLibTypeSig(tdr) ?? GetTypeSpecSig(tdr) ?? new ValueTypeSig(tdr);
 				value = null;
-				if (GetName(tdr, out ns, out name) && ns == stringSystem && tdr.DefinitionAssembly.IsCorLib()) {
+				if (GetName(tdr, out var ns, out var name) && ns == stringSystem && tdr.DefinitionAssembly.IsCorLib()) {
 					if (name == stringDecimal) {
 						if (reader.Length - reader.Position != 13)
 							goto default;
@@ -250,9 +249,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 			recursionCounter.Decrement();
 			return res;
 		}
-		static readonly UTF8String stringSystem = new UTF8String("System");
-		static readonly UTF8String stringDecimal = new UTF8String("Decimal");
-		static readonly UTF8String stringDateTime = new UTF8String("DateTime");
+		static readonly UTF8String stringSystem = new("System");
+		static readonly UTF8String stringDecimal = new("Decimal");
+		static readonly UTF8String stringDateTime = new("DateTime");
 
 		static bool GetName([NotNullWhen(true)] ITypeDefOrRef? tdr, [NotNullWhen(true)] out UTF8String? @namespace, [NotNullWhen(true)] out UTF8String? name) {
 			if (tdr is TypeRef tr) {
@@ -276,8 +275,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		// resolve the type to check if it's a value type since resolving can fail, and
 		// that would create a ClassSig.
 		TypeSig? ReadEnumTypeSig() {
-			uint codedToken;
-			if (!reader.TryReadCompressedUInt32(out codedToken))
+			if (!reader.TryReadCompressedUInt32(out uint codedToken))
 				return null;
 			ISignatureReaderHelper helper = module;
 			var tdr = helper.ResolveTypeDefOrRef(codedToken, gpContext);
@@ -296,8 +294,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		static TypeSig? GetTypeSpecSig(ITypeDefOrRef? tdr) => InvalidTypeSig.ToNull((tdr as TypeSpec)?.TypeSig);
 
 		ITypeDefOrRef? ReadTypeDefOrRef() {
-			uint codedToken;
-			if (!reader.TryReadCompressedUInt32(out codedToken))
+			if (!reader.TryReadCompressedUInt32(out uint codedToken))
 				return null;
 			ISignatureReaderHelper helper = module;
 			var tdr = helper.ResolveTypeDefOrRef(codedToken, gpContext);

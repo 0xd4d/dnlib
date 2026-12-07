@@ -8,7 +8,7 @@ namespace dnlib.DotNet.Writer {
 	/// #GUID heap
 	/// </summary>
 	public sealed class GuidHeap : HeapBase, IOffsetHeap<Guid> {
-		readonly Dictionary<Guid, uint> guids = new Dictionary<Guid, uint>();
+		readonly Dictionary<Guid, uint> guids = [];
 		Dictionary<uint, byte[]>? userRawData;
 
 		/// <inheritdoc/>
@@ -54,8 +54,7 @@ namespace dnlib.DotNet.Writer {
 		public void SetRawData(uint offset, byte[] rawData) {
 			if (rawData is null || rawData.Length != 16)
 				throw new ArgumentException("Invalid size of GUID raw data");
-			if (userRawData is null)
-				userRawData = new Dictionary<uint, byte[]>();
+			userRawData ??= [];
 			userRawData[offset] = rawData;
 		}
 

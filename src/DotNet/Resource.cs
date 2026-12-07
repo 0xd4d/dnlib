@@ -36,10 +36,9 @@ namespace dnlib.DotNet {
 		private protected uint rid;
 		private protected uint? offset;
 		UTF8String name = UTF8String.Empty;
-		ManifestResourceAttributes flags;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.ManifestResource, rid);
+		public MDToken MDToken => new(Table.ManifestResource, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -67,10 +66,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the flags
 		/// </summary>
-		public ManifestResourceAttributes Attributes {
-			get => flags;
-			set => flags = value;
-		}
+		public ManifestResourceAttributes Attributes { get; set; }
 
 		/// <summary>
 		/// Gets the type of resource
@@ -81,19 +77,19 @@ namespace dnlib.DotNet {
 		/// Gets/sets the visibility
 		/// </summary>
 		public ManifestResourceAttributes Visibility {
-			get => flags & ManifestResourceAttributes.VisibilityMask;
-			set => flags = (flags & ~ManifestResourceAttributes.VisibilityMask) | (value & ManifestResourceAttributes.VisibilityMask);
+			get => Attributes & ManifestResourceAttributes.VisibilityMask;
+			set => Attributes = (Attributes & ~ManifestResourceAttributes.VisibilityMask) | (value & ManifestResourceAttributes.VisibilityMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ManifestResourceAttributes.Public"/> is set
 		/// </summary>
-		public bool IsPublic => (flags & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Public;
+		public bool IsPublic => (Attributes & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Public;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ManifestResourceAttributes.Private"/> is set
 		/// </summary>
-		public bool IsPrivate => (flags & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Private;
+		public bool IsPrivate => (Attributes & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Private;
 
 		/// <inheritdoc/>
 		public int HasCustomAttributeTag => 18;
@@ -113,7 +109,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -136,7 +132,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomDebugInfos => CustomDebugInfos.Count > 0;
@@ -148,7 +144,7 @@ namespace dnlib.DotNet {
 		/// <param name="flags">flags</param>
 		protected Resource(UTF8String? name, ManifestResourceAttributes flags) {
 			this.name = UTF8String.EmptyIfNull(name);
-			this.flags = flags;
+			Attributes = flags;
 		}
 	}
 
@@ -158,12 +154,11 @@ namespace dnlib.DotNet {
 	public class EmbeddedResource : Resource {
 		readonly DataReaderFactory dataReaderFactory;
 		readonly uint resourceStartOffset;
-		readonly uint resourceLength;
 
 		/// <summary>
 		/// Gets the length of the data
 		/// </summary>
-		public uint Length => resourceLength;
+		public uint Length { get; }
 
 		/// <inheritdoc/>
 		public override ResourceType ResourceType => ResourceType.Embedded;
@@ -190,7 +185,7 @@ namespace dnlib.DotNet {
 			: base(name, flags) {
 			this.dataReaderFactory = dataReaderFactory ?? throw new ArgumentNullException(nameof(dataReaderFactory));
 			resourceStartOffset = offset;
-			resourceLength = length;
+			Length = length;
 		}
 
 		/// <summary>
@@ -198,31 +193,29 @@ namespace dnlib.DotNet {
 		/// garbage collected: the memory it reads can be unmapped.
 		/// </summary>
 		/// <returns></returns>
-		public DataReader CreateReader() => dataReaderFactory.CreateReader(resourceStartOffset, resourceLength);
+		public DataReader CreateReader() => dataReaderFactory.CreateReader(resourceStartOffset, Length);
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{UTF8String.ToSystemStringOrEmpty(Name)} - size: {(resourceLength)}";
+		public override string ToString() => $"{UTF8String.ToSystemStringOrEmpty(Name)} - size: {(Length)}";
 	}
 
 	sealed class EmbeddedResourceMD : EmbeddedResource, IMDTokenProviderMD {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -233,7 +226,7 @@ namespace dnlib.DotNet {
 		public EmbeddedResourceMD(ModuleDefMD readerModule, ManifestResource mr, DataReaderFactory dataReaderFactory, uint offset, uint length)
 			: base(mr.Name, dataReaderFactory, offset, length, mr.Flags) {
 			this.readerModule = readerModule;
-			origRid = rid = mr.Rid;
+			OrigRid = rid = mr.Rid;
 			this.offset = mr.Offset;
 		}
 	}
@@ -272,27 +265,25 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
 		public AssemblyLinkedResourceMD(ModuleDefMD readerModule, ManifestResource mr, AssemblyRef asmRef) : base(mr.Name, asmRef, mr.Flags) {
 			this.readerModule = readerModule;
-			origRid = rid = mr.Rid;
+			OrigRid = rid = mr.Rid;
 			offset = mr.Offset;
 		}
 	}
@@ -345,27 +336,25 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.ManifestResource, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
 		public LinkedResourceMD(ModuleDefMD readerModule, ManifestResource mr, FileDef file) : base(mr.Name, file, mr.Flags) {
 			this.readerModule = readerModule;
-			origRid = rid = mr.Rid;
+			OrigRid = rid = mr.Rid;
 			offset = mr.Offset;
 		}
 	}

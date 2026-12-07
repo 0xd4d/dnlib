@@ -36,12 +36,12 @@ namespace dnlib.DotNet.Writer {
 		public static bool GetMaxStack(IList<Instruction> instructions, IList<ExceptionHandler> exceptionHandlers, out uint maxStack) =>
 			new MaxStackCalculator(instructions, exceptionHandlers).Calculate(out maxStack);
 
-		internal static MaxStackCalculator Create() => new MaxStackCalculator(true);
+		internal static MaxStackCalculator Create() => new(true);
 
 		MaxStackCalculator(bool dummy) {
 			instructions = null!;
 			exceptionHandlers = null!;
-			stackHeights = new Dictionary<Instruction, int>();
+			stackHeights = [];
 			hasError = false;
 			currentMaxStack = 0;
 		}
@@ -49,7 +49,7 @@ namespace dnlib.DotNet.Writer {
 		MaxStackCalculator(IList<Instruction> instructions, IList<ExceptionHandler> exceptionHandlers) {
 			this.instructions = instructions;
 			this.exceptionHandlers = exceptionHandlers;
-			stackHeights = new Dictionary<Instruction, int>();
+			stackHeights = [];
 			hasError = false;
 			currentMaxStack = 0;
 		}

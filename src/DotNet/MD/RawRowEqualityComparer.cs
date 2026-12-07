@@ -39,7 +39,7 @@ namespace dnlib.DotNet.MD {
 		/// <summary>
 		/// Default instance
 		/// </summary>
-		public static readonly RawRowEqualityComparer Instance = new RawRowEqualityComparer();
+		public static readonly RawRowEqualityComparer Instance = new();
 
 		public bool Equals(RawModuleRow x, RawModuleRow y) =>
 			x.Generation == y.Generation &&

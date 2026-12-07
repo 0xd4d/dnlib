@@ -8,18 +8,13 @@ namespace dnlib.PE {
 	/// Represents the IMAGE_FILE_HEADER PE section
 	/// </summary>
 	public sealed class ImageFileHeader : FileSection {
-		readonly Machine machine;
 		readonly ushort numberOfSections;
-		readonly uint timeDateStamp;
-		readonly uint pointerToSymbolTable;
-		readonly uint numberOfSymbols;
 		readonly ushort sizeOfOptionalHeader;
-		readonly Characteristics characteristics;
 
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.Machine field
 		/// </summary>
-		public Machine Machine => machine;
+		public Machine Machine { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.NumberOfSections field
@@ -29,17 +24,17 @@ namespace dnlib.PE {
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.TimeDateStamp field
 		/// </summary>
-		public uint TimeDateStamp => timeDateStamp;
+		public uint TimeDateStamp { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.PointerToSymbolTable field
 		/// </summary>
-		public uint PointerToSymbolTable => pointerToSymbolTable;
+		public uint PointerToSymbolTable { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.NumberOfSymbols field
 		/// </summary>
-		public uint NumberOfSymbols => numberOfSymbols;
+		public uint NumberOfSymbols { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.SizeOfOptionalHeader field
@@ -49,7 +44,7 @@ namespace dnlib.PE {
 		/// <summary>
 		/// Returns the IMAGE_FILE_HEADER.Characteristics field
 		/// </summary>
-		public Characteristics Characteristics => characteristics;
+		public Characteristics Characteristics { get; }
 
 		/// <summary>
 		/// Constructor
@@ -59,13 +54,13 @@ namespace dnlib.PE {
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
 		public ImageFileHeader(ref DataReader reader, bool verify) {
 			SetStartOffset(ref reader);
-			machine = (Machine)reader.ReadUInt16();
+			Machine = (Machine)reader.ReadUInt16();
 			numberOfSections = reader.ReadUInt16();
-			timeDateStamp = reader.ReadUInt32();
-			pointerToSymbolTable = reader.ReadUInt32();
-			numberOfSymbols = reader.ReadUInt32();
+			TimeDateStamp = reader.ReadUInt32();
+			PointerToSymbolTable = reader.ReadUInt32();
+			NumberOfSymbols = reader.ReadUInt32();
 			sizeOfOptionalHeader = reader.ReadUInt16();
-			characteristics = (Characteristics)reader.ReadUInt16();
+			Characteristics = (Characteristics)reader.ReadUInt16();
 			SetEndoffset(ref reader);
 			if (verify && sizeOfOptionalHeader == 0)
 				throw new BadImageFormatException("Invalid SizeOfOptionalHeader");

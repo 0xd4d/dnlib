@@ -9,15 +9,12 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// A MD table (eg. Method table)
 	/// </summary>
-	[DebuggerDisplay("DL:{dataReader.Length} R:{numRows} RS:{tableInfo.RowSize} C:{Count} {tableInfo.Name}")]
+	[DebuggerDisplay("DL:{dataReader.Length} R:{Rows} RS:{TableInfo.RowSize} C:{Count} {TableInfo.Name}")]
 	public sealed class MDTable : IDisposable, IFileSection {
-		readonly Table table;
-		uint numRows;
-		TableInfo tableInfo;
 		DataReader dataReader;
 
 		// Fix for VS2015 expression evaluator: "The debugger is unable to evaluate this expression"
-		int Count => tableInfo.Columns.Length;
+		int Count => TableInfo.Columns.Length;
 
 		/// <inheritdoc/>
 		public FileOffset StartOffset => (FileOffset)dataReader.StartOffset;
@@ -28,40 +25,37 @@ namespace dnlib.DotNet.MD {
 		/// <summary>
 		/// Gets the table
 		/// </summary>
-		public Table Table => table;
+		public Table Table { get; }
 
 		/// <summary>
 		/// Gets the name of this table
 		/// </summary>
-		public string Name => tableInfo.Name;
+		public string Name => TableInfo.Name;
 
 		/// <summary>
 		/// Returns total number of rows
 		/// </summary>
-		public uint Rows {
-			get => numRows;
-			internal set => numRows = value;
-		}
+		public uint Rows { get; internal set; }
 
 		/// <summary>
 		/// Gets the total size in bytes of one row in this table
 		/// </summary>
-		public uint RowSize => (uint)tableInfo.RowSize;
+		public uint RowSize => (uint)TableInfo.RowSize;
 
 		/// <summary>
 		/// Returns all the columns
 		/// </summary>
-		public IList<ColumnInfo> Columns => tableInfo.Columns;
+		public IList<ColumnInfo> Columns => TableInfo.Columns;
 
 		/// <summary>
 		/// Returns <c>true</c> if there are no valid rows
 		/// </summary>
-		public bool IsEmpty => numRows == 0;
+		public bool IsEmpty => Rows == 0;
 
 		/// <summary>
 		/// Returns info about this table
 		/// </summary>
-		public TableInfo TableInfo => tableInfo;
+		public TableInfo TableInfo { get; private set; }
 
 		internal DataReader DataReader {
 			get => dataReader;
@@ -75,9 +69,9 @@ namespace dnlib.DotNet.MD {
 		/// <param name="numRows">Number of rows in this table</param>
 		/// <param name="tableInfo">Info about this table</param>
 		internal MDTable(Table table, uint numRows, TableInfo tableInfo) {
-			this.table = table;
-			this.numRows = numRows;
-			this.tableInfo = tableInfo;
+			Table = table;
+			Rows = numRows;
+			TableInfo = tableInfo;
 
 			var columns = tableInfo.Columns;
 			int length = columns.Length;
@@ -107,18 +101,18 @@ namespace dnlib.DotNet.MD {
 		/// Checks whether the row <paramref name="rid"/> exists
 		/// </summary>
 		/// <param name="rid">Row ID</param>
-		public bool IsValidRID(uint rid) => rid != 0 && rid <= numRows;
+		public bool IsValidRID(uint rid) => rid != 0 && rid <= Rows;
 
 		/// <summary>
 		/// Checks whether the row <paramref name="rid"/> does not exist
 		/// </summary>
 		/// <param name="rid">Row ID</param>
-		public bool IsInvalidRID(uint rid) => rid == 0 || rid > numRows;
+		public bool IsInvalidRID(uint rid) => rid == 0 || rid > Rows;
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			numRows = 0;
-			tableInfo = null!;
+			Rows = 0;
+			TableInfo = null!;
 			dataReader = default;
 		}
 	}

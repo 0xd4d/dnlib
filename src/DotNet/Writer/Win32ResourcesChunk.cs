@@ -14,18 +14,16 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class Win32ResourcesChunk : IReuseChunk {
 		readonly Win32Resources win32Resources;
-		FileOffset offset;
-		RVA rva;
 		uint length;
-		readonly Dictionary<ResourceDirectory, uint> dirDict = new Dictionary<ResourceDirectory, uint>();
-		readonly List<ResourceDirectory> dirList = new List<ResourceDirectory>();
-		readonly Dictionary<ResourceData, uint> dataHeaderDict = new Dictionary<ResourceData, uint>();
-		readonly List<ResourceData> dataHeaderList = new List<ResourceData>();
-		readonly Dictionary<string, uint> stringsDict = new Dictionary<string, uint>(StringComparer.Ordinal);
-		readonly List<string> stringsList = new List<string>();
-		readonly Dictionary<ResourceData, uint> dataDict = new Dictionary<ResourceData, uint>();
-		readonly List<ResourceData> dataList = new List<ResourceData>();
-		readonly List<DataBlock> dataBlocks = new List<DataBlock>();
+		readonly Dictionary<ResourceDirectory, uint> dirDict = [];
+		readonly List<ResourceDirectory> dirList = [];
+		readonly Dictionary<ResourceData, uint> dataHeaderDict = [];
+		readonly List<ResourceData> dataHeaderList = [];
+		readonly Dictionary<string, uint> stringsDict = new(StringComparer.Ordinal);
+		readonly List<string> stringsList = [];
+		readonly Dictionary<ResourceData, uint> dataDict = [];
+		readonly List<ResourceData> dataList = [];
+		readonly List<DataBlock> dataBlocks = [];
 
 		// A range of bytes that is written once. All resource data whose bytes overlap in the
 		// same source are written as one block, so data shared by many entries (eg. many
@@ -46,16 +44,16 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		sealed class ReferenceComparer : IEqualityComparer<DataReaderFactory> {
-			public static readonly ReferenceComparer Instance = new ReferenceComparer();
+			public static readonly ReferenceComparer Instance = new();
 			public bool Equals(DataReaderFactory? x, DataReaderFactory? y) => (object?)x == y;
 			public int GetHashCode(DataReaderFactory obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <summary>
 		/// Constructor
@@ -92,7 +90,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dirEntry">A <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dirEntry"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceDirectoryEntry? dirEntry) {
-			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -103,7 +101,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dirEntry">A <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dirEntry"/> is invalid</returns>
 		public RVA GetRVA(ResourceDirectoryEntry? dirEntry) {
-			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dirEntry, out _, out var rva);
 			return rva;
 		}
 
@@ -124,8 +122,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -136,7 +134,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dir">A <see cref="ResourceDirectory"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dir"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceDirectory? dir) {
-			GetFileOffsetAndRvaOf(dir, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dir, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -147,7 +145,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dir">A <see cref="ResourceDirectory"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dir"/> is invalid</returns>
 		public RVA GetRVA(ResourceDirectory? dir) {
-			GetFileOffsetAndRvaOf(dir, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dir, out _, out var rva);
 			return rva;
 		}
 
@@ -168,8 +166,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -180,7 +178,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dataHeader">A <see cref="ResourceData"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dataHeader"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceData? dataHeader) {
-			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -191,7 +189,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dataHeader">A <see cref="ResourceData"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dataHeader"/> is invalid</returns>
 		public RVA GetRVA(ResourceData? dataHeader) {
-			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dataHeader, out _, out var rva);
 			return rva;
 		}
 
@@ -213,8 +211,8 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 
-			fileOffset = offset + offs;
-			rva = this.rva + offs;
+			fileOffset = FileOffset + offs;
+			rva = RVA + offs;
 			return true;
 		}
 
@@ -225,7 +223,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="name">The name of a <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The file offset or 0 if <paramref name="name"/> is invalid</returns>
 		public FileOffset GetFileOffset(string? name) {
-			GetFileOffsetAndRvaOf(name, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(name, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -236,7 +234,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="name">The name of a <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The RVA or 0 if <paramref name="name"/> is invalid</returns>
 		public RVA GetRVA(string? name) {
-			GetFileOffsetAndRvaOf(name, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(name, out _, out var rva);
 			return rva;
 		}
 
@@ -246,8 +244,8 @@ namespace dnlib.DotNet.Writer {
 		const uint RESOURCE_DATA_ALIGNMENT = 4;
 
 		bool IReuseChunk.CanReuse(RVA origRva, uint origSize) {
-			Debug2.Assert(rva != 0);
-			if (rva == 0)
+			Debug2.Assert(RVA != 0);
+			if (RVA == 0)
 				throw new InvalidOperationException();
 			return length <= origSize;
 		}
@@ -274,9 +272,9 @@ namespace dnlib.DotNet.Writer {
 		/// <inheritdoc/>
 		public void SetOffset(FileOffset offset, RVA rva) {
 			// NOTE: This method can be called twice by NativeModuleWriter, see Metadata.SetOffset() for more info
-			bool initAll = this.offset == 0;
-			this.offset = offset;
-			this.rva = rva;
+			bool initAll = FileOffset == 0;
+			FileOffset = offset;
+			RVA = rva;
 			if (win32Resources is null)
 				return;
 
@@ -303,7 +301,7 @@ namespace dnlib.DotNet.Writer {
 
 			// A ulong can't overflow here: every list has less than 2^31 elements and every element is smaller than 2^33 bytes
 			ulong rsrcOffset = 0;
-			var maxAlignment = GetMaxAlignment(offset, out var error);
+			_ = GetMaxAlignment(offset, out var error);
 			if (error is not null)
 				throw new ModuleWriterException(error);
 
@@ -439,9 +437,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void FindDirectoryEntries() {
-			var root = win32Resources.Root;
-			if (root is null)
-				throw new ModuleWriterException("Win32 resources root directory is null");
+			var root = win32Resources.Root ?? throw new ModuleWriterException("Win32 resources root directory is null");
 			FindDirectoryEntries(root);
 		}
 
@@ -459,9 +455,7 @@ namespace dnlib.DotNet.Writer {
 			var dirData = dir.Data;
 			count = dirData.Count;
 			for (int i = 0; i < count; i++) {
-				var data = dirData[i];
-				if (data is null)
-					throw new ModuleWriterException("A Win32 resource data entry is null");
+				var data = dirData[i] ?? throw new ModuleWriterException("A Win32 resource data entry is null");
 				if (dataHeaderDict.ContainsKey(data))
 					continue;
 				dataHeaderList.Add(data);
@@ -586,8 +580,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		static void GetNamedAndIds(ResourceDirectory dir, out List<ResourceDirectoryEntry> named, out List<ResourceDirectoryEntry> ids) {
-			named = new List<ResourceDirectoryEntry>();
-			ids = new List<ResourceDirectoryEntry>();
+			named = [];
+			ids = [];
 			var dirs = dir.Directories;
 			int count = dirs.Count;
 			for (int i = 0; i < count; i++) {
@@ -609,7 +603,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint WriteTo(DataWriter writer, ResourceData dataHeader) {
-			writer.WriteUInt32((uint)rva + dataDict[dataHeader]);
+			writer.WriteUInt32((uint)RVA + dataDict[dataHeader]);
 			writer.WriteUInt32((uint)dataHeader.CreateReader().Length);
 			writer.WriteUInt32(dataHeader.CodePage);
 			writer.WriteUInt32(dataHeader.Reserved);

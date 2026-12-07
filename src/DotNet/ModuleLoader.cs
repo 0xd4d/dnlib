@@ -65,16 +65,14 @@ namespace dnlib.DotNet {
 
 		void Process() {
 			while (stack.Count != 0) {
-				if (cancellationToken is not null)
-					cancellationToken.ThrowIfCancellationRequested();
+				cancellationToken?.ThrowIfCancellationRequested();
 				var o = stack.Pop();
 				LoadObj(o);
 			}
 		}
 
 		void LoadAllTables() {
-			var resolver = module as ITokenResolver;
-			if (resolver is null)
+			if (module is not ITokenResolver resolver)
 				return;
 			for (Table tbl = 0; tbl <= Table.GenericParamConstraint; tbl++) {
 				for (uint rid = 1; ; rid++) {
@@ -414,7 +412,7 @@ namespace dnlib.DotNet {
 			if (obj is null)
 				return;
 			Add(obj.Type);
-			var o = obj.Value;
+			_ = obj.Value;
 		}
 
 		void Load(DeclSecurity? obj) {

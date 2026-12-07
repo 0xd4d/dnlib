@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.MethodSpec, rid);
+		public MDToken MDToken => new(Table.MethodSpec, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -72,7 +72,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -98,15 +98,14 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <inheritdoc/>
 		MethodSig? IMethod.MethodSig {
 			get => Method.MethodSig;
 			set {
 				var m = Method;
-				if (m is not null)
-					m.MethodSig = value;
+				m?.MethodSig = value;
 			}
 		}
 
@@ -122,8 +121,7 @@ namespace dnlib.DotNet {
 			}
 			set {
 				var m = Method;
-				if (m is not null)
-					m.Name = value;
+				m?.Name = value;
 			}
 		}
 
@@ -242,33 +240,29 @@ namespace dnlib.DotNet {
 	/// Created from a row in the MethodSpec table
 	/// </summary>
 	sealed class MethodSpecMD : MethodSpec, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		bool IContainsGenericParameter2.ContainsGenericParameter => TypeHelper.ContainsGenericParameter(this);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.MethodSpec, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.MethodSpec, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.MethodSpec, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.MethodSpec, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -287,11 +281,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.MethodSpecTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"MethodSpec rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
-			bool b = readerModule.TablesStream.TryReadMethodSpecRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadMethodSpecRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			method = readerModule.ResolveMethodDefOrRef(row.Method, gpContext);
 			// null if it can't be read or if it's not a generic method instantiation: it's then an invalid signature

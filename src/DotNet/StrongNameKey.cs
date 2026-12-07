@@ -71,37 +71,33 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class StrongNamePublicKey {
 		const uint RSA1_SIG = 0x31415352;
-		readonly SignatureAlgorithm signatureAlgorithm;
-		readonly AssemblyHashAlgorithm hashAlgorithm;
-		readonly byte[] modulus;
-		readonly byte[] publicExponent;
 
 		/// <summary>
 		/// Gets/sets the signature algorithm
 		/// </summary>
-		public SignatureAlgorithm SignatureAlgorithm => signatureAlgorithm;
+		public SignatureAlgorithm SignatureAlgorithm { get; }
 
 		/// <summary>
 		/// Gets/sets the hash algorithm
 		/// </summary>
-		public AssemblyHashAlgorithm HashAlgorithm => hashAlgorithm;
+		public AssemblyHashAlgorithm HashAlgorithm { get; }
 
 		/// <summary>
 		/// Gets/sets the modulus
 		/// </summary>
-		public byte[] Modulus => modulus;
+		public byte[] Modulus { get; }
 
 		/// <summary>
 		/// Gets/sets the public exponent
 		/// </summary>
-		public byte[] PublicExponent => publicExponent;
+		public byte[] PublicExponent { get; }
 
 		/// <summary>
 		/// Default constructor. <see cref="Modulus"/> and <see cref="PublicExponent"/> are empty arrays.
 		/// </summary>
 		public StrongNamePublicKey() {
-			modulus = Array2.Empty<byte>();
-			publicExponent = Array2.Empty<byte>();
+			Modulus = Array2.Empty<byte>();
+			PublicExponent = Array2.Empty<byte>();
 		}
 
 		/// <summary>
@@ -131,10 +127,10 @@ namespace dnlib.DotNet {
 		/// <param name="hashAlgorithm">Hash algorithm</param>
 		/// <param name="signatureAlgorithm">Signature algorithm</param>
 		public StrongNamePublicKey(byte[] modulus, byte[] publicExponent, AssemblyHashAlgorithm hashAlgorithm, SignatureAlgorithm signatureAlgorithm) {
-			this.signatureAlgorithm = signatureAlgorithm;
-			this.hashAlgorithm = hashAlgorithm;
-			this.modulus = modulus;
-			this.publicExponent = publicExponent;
+			SignatureAlgorithm = signatureAlgorithm;
+			HashAlgorithm = hashAlgorithm;
+			Modulus = modulus;
+			PublicExponent = publicExponent;
 		}
 
 		/// <summary>
@@ -176,8 +172,8 @@ namespace dnlib.DotNet {
 		public StrongNamePublicKey(BinaryReader reader) {
 			try {
 				// Read PublicKeyBlob
-				signatureAlgorithm = (SignatureAlgorithm)reader.ReadUInt32();
-				hashAlgorithm = (AssemblyHashAlgorithm)reader.ReadUInt32();
+				SignatureAlgorithm = (SignatureAlgorithm)reader.ReadUInt32();
+				HashAlgorithm = (AssemblyHashAlgorithm)reader.ReadUInt32();
 				/*int pkLen = */
 				reader.ReadInt32();
 
@@ -194,9 +190,9 @@ namespace dnlib.DotNet {
 				if (reader.ReadUInt32() != RSA1_SIG)    // magic = RSA1
 					throw new InvalidKeyException("Invalid RSA1 magic");
 				uint bitLength = reader.ReadUInt32();
-				publicExponent = reader.ReadBytesReverse(4);
+				PublicExponent = reader.ReadBytesReverse(4);
 
-				modulus = reader.ReadBytesReverse((int)(bitLength / 8));
+				Modulus = reader.ReadBytesReverse((int)(bitLength / 8));
 			}
 			catch (IOException ex) {
 				throw new InvalidKeyException("Invalid public key", ex);
@@ -206,7 +202,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a public key blob
 		/// </summary>
-		public byte[] CreatePublicKey() => CreatePublicKey(signatureAlgorithm, hashAlgorithm, modulus, publicExponent);
+		public byte[] CreatePublicKey() => CreatePublicKey(SignatureAlgorithm, HashAlgorithm, Modulus, PublicExponent);
 
 		internal static byte[] CreatePublicKey(SignatureAlgorithm sigAlg, AssemblyHashAlgorithm hashAlg, byte[] modulus, byte[] publicExponent) {
 			if (sigAlg != SignatureAlgorithm.CALG_RSA_SIGN)
@@ -236,77 +232,67 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class StrongNameKey {
 		const uint RSA2_SIG = 0x32415352;
-		byte[]? publicKey;
-		readonly AssemblyHashAlgorithm hashAlg;
-		readonly byte[] publicExponent;
-		readonly byte[] modulus;
-		readonly byte[] prime1;
-		readonly byte[] prime2;
-		readonly byte[] exponent1;
-		readonly byte[] exponent2;
-		readonly byte[] coefficient;
-		readonly byte[] privateExponent;
 
 		/// <summary>
 		/// Gets the public key
 		/// </summary>
 		public byte[] PublicKey {
 			get {
-				if (publicKey is null)
-					Interlocked.CompareExchange(ref publicKey, CreatePublicKey(), null);
-				return publicKey;
+				if (field is null)
+					Interlocked.CompareExchange(ref field, CreatePublicKey(), null);
+				return field;
 			}
 		}
 
 		/// <summary>
 		/// Gets the strong name signature size in bytes
 		/// </summary>
-		public int SignatureSize => modulus.Length;
+		public int SignatureSize => Modulus.Length;
 
 		/// <summary>
 		/// Gets the public key hash algorithm. It's usually <see cref="AssemblyHashAlgorithm.SHA1"/>
 		/// </summary>
-		public AssemblyHashAlgorithm HashAlgorithm => hashAlg;
+		public AssemblyHashAlgorithm HashAlgorithm { get; }
 
 		/// <summary>
 		/// Gets the public exponent
 		/// </summary>
-		public byte[] PublicExponent => publicExponent;
+		public byte[] PublicExponent { get; }
 
 		/// <summary>
 		/// Gets the modulus
 		/// </summary>
-		public byte[] Modulus => modulus;
+		public byte[] Modulus { get; }
 
 		/// <summary>
 		/// Gets prime1
 		/// </summary>
-		public byte[] Prime1 => prime1;
+		public byte[] Prime1 { get; }
 
 		/// <summary>
 		/// Gets prime2
 		/// </summary>
-		public byte[] Prime2 => prime2;
+		public byte[] Prime2 { get; }
 
 		/// <summary>
 		/// Gets exponent1
 		/// </summary>
-		public byte[] Exponent1 => exponent1;
+		public byte[] Exponent1 { get; }
 
 		/// <summary>
 		/// Gets exponent2
 		/// </summary>
-		public byte[] Exponent2 => exponent2;
+		public byte[] Exponent2 { get; }
 
 		/// <summary>
 		/// Gets the coefficient
 		/// </summary>
-		public byte[] Coefficient => coefficient;
+		public byte[] Coefficient { get; }
 
 		/// <summary>
 		/// Gets the private exponent
 		/// </summary>
-		public byte[] PrivateExponent => privateExponent;
+		public byte[] PrivateExponent { get; }
 
 		/// <summary>
 		/// Constructor
@@ -379,7 +365,7 @@ namespace dnlib.DotNet {
 			 */
 
 			try {
-				publicKey = null;
+				PublicKey = null;
 
 				// Read PUBLICKEYSTRUC
 				if (reader.ReadByte() != 7)
@@ -394,19 +380,19 @@ namespace dnlib.DotNet {
 				if (reader.ReadUInt32() != RSA2_SIG)    // magic = RSA2
 					throw new InvalidKeyException("Invalid RSA2 magic");
 				uint bitLength = reader.ReadUInt32();
-				publicExponent = reader.ReadBytesReverse(4);
+				PublicExponent = reader.ReadBytesReverse(4);
 
 				int len8 = (int)(bitLength / 8);
 				int len16 = (int)(bitLength / 16);
 
 				// Read the rest
-				modulus = reader.ReadBytesReverse(len8);
-				prime1 = reader.ReadBytesReverse(len16);
-				prime2 = reader.ReadBytesReverse(len16);
-				exponent1 = reader.ReadBytesReverse(len16);
-				exponent2 = reader.ReadBytesReverse(len16);
-				coefficient = reader.ReadBytesReverse(len16);
-				privateExponent = reader.ReadBytesReverse(len8);
+				Modulus = reader.ReadBytesReverse(len8);
+				Prime1 = reader.ReadBytesReverse(len16);
+				Prime2 = reader.ReadBytesReverse(len16);
+				Exponent1 = reader.ReadBytesReverse(len16);
+				Exponent2 = reader.ReadBytesReverse(len16);
+				Coefficient = reader.ReadBytesReverse(len16);
+				PrivateExponent = reader.ReadBytesReverse(len8);
 			}
 			catch (IOException ex) {
 				throw new InvalidKeyException("Couldn't read strong name key", ex);
@@ -414,15 +400,15 @@ namespace dnlib.DotNet {
 		}
 
 		StrongNameKey(AssemblyHashAlgorithm hashAlg, byte[] publicExponent, byte[] modulus, byte[] prime1, byte[] prime2, byte[] exponent1, byte[] exponent2, byte[] coefficient, byte[] privateExponent) {
-			this.hashAlg = hashAlg;
-			this.publicExponent = publicExponent;
-			this.modulus = modulus;
-			this.prime1 = prime1;
-			this.prime2 = prime2;
-			this.exponent1 = exponent1;
-			this.exponent2 = exponent2;
-			this.coefficient = coefficient;
-			this.privateExponent = privateExponent;
+			HashAlgorithm = hashAlg;
+			PublicExponent = publicExponent;
+			Modulus = modulus;
+			Prime1 = prime1;
+			Prime2 = prime2;
+			Exponent1 = exponent1;
+			Exponent2 = exponent2;
+			Coefficient = coefficient;
+			PrivateExponent = privateExponent;
 		}
 
 		/// <summary>
@@ -431,14 +417,14 @@ namespace dnlib.DotNet {
 		/// <param name="hashAlgorithm">Algorithm</param>
 		/// <returns></returns>
 		public StrongNameKey WithHashAlgorithm(AssemblyHashAlgorithm hashAlgorithm) {
-			if (hashAlg == hashAlgorithm)
+			if (HashAlgorithm == hashAlgorithm)
 				return this;
-			return new StrongNameKey(hashAlgorithm, publicExponent, modulus, prime1, prime2, exponent1, exponent2, coefficient, privateExponent);
+			return new StrongNameKey(hashAlgorithm, PublicExponent, Modulus, Prime1, Prime2, Exponent1, Exponent2, Coefficient, PrivateExponent);
 		}
 
 		byte[] CreatePublicKey() {
-			var halg = hashAlg == 0 ? AssemblyHashAlgorithm.SHA1 : hashAlg;
-			return StrongNamePublicKey.CreatePublicKey(SignatureAlgorithm.CALG_RSA_SIGN, halg, modulus, publicExponent);
+			var halg = HashAlgorithm == 0 ? AssemblyHashAlgorithm.SHA1 : HashAlgorithm;
+			return StrongNamePublicKey.CreatePublicKey(SignatureAlgorithm.CALG_RSA_SIGN, halg, Modulus, PublicExponent);
 		}
 
 		/// <summary>
@@ -447,14 +433,14 @@ namespace dnlib.DotNet {
 		public RSA CreateRSA() {
 			RSAParameters rsaParams;
 			rsaParams = new RSAParameters {
-				Exponent = publicExponent,
-				Modulus = modulus,
-				P = prime1,
-				Q = prime2,
-				DP = exponent1,
-				DQ = exponent2,
-				InverseQ = coefficient,
-				D = privateExponent,
+				Exponent = PublicExponent,
+				Modulus = Modulus,
+				P = Prime1,
+				Q = Prime2,
+				DP = Exponent1,
+				DQ = Exponent2,
+				InverseQ = Coefficient,
+				D = PrivateExponent,
 			};
 			var rsa = RSA.Create();
 			try {
@@ -478,15 +464,15 @@ namespace dnlib.DotNet {
 			writer.Write((ushort)0);        // reserved
 			writer.Write((uint)SignatureAlgorithm.CALG_RSA_SIGN);   // aiKeyAlg
 			writer.Write(RSA2_SIG);         // magic (RSA2)
-			writer.Write(modulus.Length * 8);   // bitlen
-			writer.WriteReverse(publicExponent);
-			writer.WriteReverse(modulus);
-			writer.WriteReverse(prime1);
-			writer.WriteReverse(prime2);
-			writer.WriteReverse(exponent1);
-			writer.WriteReverse(exponent2);
-			writer.WriteReverse(coefficient);
-			writer.WriteReverse(privateExponent);
+			writer.Write(Modulus.Length * 8);   // bitlen
+			writer.WriteReverse(PublicExponent);
+			writer.WriteReverse(Modulus);
+			writer.WriteReverse(Prime1);
+			writer.WriteReverse(Prime2);
+			writer.WriteReverse(Exponent1);
+			writer.WriteReverse(Exponent2);
+			writer.WriteReverse(Coefficient);
+			writer.WriteReverse(PrivateExponent);
 			return outStream.ToArray();
 		}
 

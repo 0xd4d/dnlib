@@ -50,8 +50,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all custom debug infos
 		/// </summary>
-		public IList<PdbCustomDebugInfo> CustomDebugInfos => customDebugInfos;
-		IList<PdbCustomDebugInfo> customDebugInfos;
+		public IList<PdbCustomDebugInfo> CustomDebugInfos { get; }
 
 		/// <summary>
 		/// Gets the Metadata token of the document if available.
@@ -71,7 +70,7 @@ namespace dnlib.DotNet.Pdb {
 		public PdbDocument() {
 			Url = string.Empty;
 			CheckSum = Array2.Empty<byte>();
-			customDebugInfos = new List<PdbCustomDebugInfo>();
+			CustomDebugInfos = [];
 		}
 
 		/// <summary>
@@ -87,9 +86,7 @@ namespace dnlib.DotNet.Pdb {
 			CheckSum = symDoc.CheckSum;
 			LanguageVendor = symDoc.LanguageVendor;
 			DocumentType = symDoc.DocumentType;
-			customDebugInfos = new List<PdbCustomDebugInfo>();
-			foreach (var cdi in symDoc.CustomDebugInfos)
-				customDebugInfos.Add(cdi);
+			CustomDebugInfos = [.. symDoc.CustomDebugInfos];
 			MDToken = symDoc.MDToken;
 		}
 
@@ -109,7 +106,7 @@ namespace dnlib.DotNet.Pdb {
 			DocumentType = documentType;
 			CheckSumAlgorithmId = checkSumAlgorithmId;
 			CheckSum = checkSum;
-			customDebugInfos = new List<PdbCustomDebugInfo>();
+			CustomDebugInfos = [];
 		}
 
 		/// <summary>
@@ -133,8 +130,7 @@ namespace dnlib.DotNet.Pdb {
 		/// <see cref="CheckSum"/>. Equal documents are written as one document to the PDB file.
 		/// </summary>
 		public override bool Equals(object? obj) {
-			var other = obj as PdbDocument;
-			if (other is null)
+			if (obj is not PdbDocument other)
 				return false;
 			return StringComparer.Ordinal.Equals(Url ?? string.Empty, other.Url ?? string.Empty)
 				&& CheckSumAlgorithmId == other.CheckSumAlgorithmId

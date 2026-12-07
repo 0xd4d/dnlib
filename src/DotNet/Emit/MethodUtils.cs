@@ -477,8 +477,7 @@ namespace dnlib.DotNet.Emit {
 					case Code.Leave: shortOpCode = OpCodes.Leave_S; break;
 					default: continue;
 					}
-					var targetInstr = instr.Operand as Instruction;
-					if (targetInstr is null)
+					if (instr.Operand is not Instruction targetInstr)
 						continue;
 
 					int afterShortInstr;

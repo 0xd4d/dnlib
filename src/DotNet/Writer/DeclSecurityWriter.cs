@@ -48,8 +48,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		byte[] Write(IList<SecurityAttribute>? secAttrs) {
-			if (secAttrs is null)
-				secAttrs = Array2.Empty<SecurityAttribute>();
+			secAttrs ??= Array2.Empty<SecurityAttribute>();
 
 			var xml = DeclSecurity.GetNet1xXmlStringInternal(secAttrs);
 			if (xml is not null)

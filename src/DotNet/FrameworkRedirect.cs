@@ -301,10 +301,11 @@ namespace dnlib.DotNet {
 			internal static readonly Dictionary<string, FrameworkRedirectInfo> Table = Create();
 
 			static Dictionary<string, FrameworkRedirectInfo> Create() {
-				var d = new Dictionary<string, FrameworkRedirectInfo>(frmRedir4, StringComparer.OrdinalIgnoreCase);
-				d["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
+				var d = new Dictionary<string, FrameworkRedirectInfo>(frmRedir4, StringComparer.OrdinalIgnoreCase) {
+					["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0")
+				};
 				return d;
 			}
 		}
@@ -314,38 +315,39 @@ namespace dnlib.DotNet {
 			internal static readonly Dictionary<string, FrameworkRedirectInfo> Table = Create();
 
 			static Dictionary<string, FrameworkRedirectInfo> Create() {
-				var d = new Dictionary<string, FrameworkRedirectInfo>(V451.Table, StringComparer.OrdinalIgnoreCase);
-				d["System.Collections"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Collections.Concurrent"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.ComponentModel.Annotations"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.ComponentModel.EventBasedAsync"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Diagnostics.Debug"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0");
-				d["System.Dynamic.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Globalization"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.IO"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Linq.Expressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Net.NetworkInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Net.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Net.Requests"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Net.WebHeaderCollection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.0.0");
-				d["System.ObjectModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Reflection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0");
-				d["System.Runtime.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Runtime.Handles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.0.0");
-				d["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0");
-				d["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Runtime.Serialization.Xml"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.ServiceModel.Http"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Text.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Text.Encoding.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Text.RegularExpressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Threading"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Threading.Tasks"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Xml.ReaderWriter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Xml.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
-				d["System.Xml.XmlSerializer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0");
+				var d = new Dictionary<string, FrameworkRedirectInfo>(V451.Table, StringComparer.OrdinalIgnoreCase) {
+					["System.Collections"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Collections.Concurrent"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.ComponentModel.Annotations"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.ComponentModel.EventBasedAsync"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Diagnostics.Debug"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0"),
+					["System.Dynamic.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Globalization"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.IO"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Linq.Expressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Net.NetworkInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Net.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Net.Requests"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Net.WebHeaderCollection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.0.0"),
+					["System.ObjectModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Reflection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0"),
+					["System.Runtime.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Runtime.Handles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.0.0"),
+					["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.20.0"),
+					["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Runtime.Serialization.Xml"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.ServiceModel.Http"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Text.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Text.Encoding.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Text.RegularExpressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Threading"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Threading.Tasks"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Xml.ReaderWriter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Xml.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0"),
+					["System.Xml.XmlSerializer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.10.0")
+				};
 				return d;
 			}
 		}
@@ -355,101 +357,102 @@ namespace dnlib.DotNet {
 			internal static readonly Dictionary<string, FrameworkRedirectInfo> Table = Create();
 
 			static Dictionary<string, FrameworkRedirectInfo> Create() {
-				var d = new Dictionary<string, FrameworkRedirectInfo>(V46.Table, StringComparer.OrdinalIgnoreCase);
-				d["Microsoft.Win32.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["netstandard"] = new FrameworkRedirectInfo("cc7b13ffcd2ddd51", "2.0.0.0");
-				d["System.AppContext"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Collections"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Collections.Concurrent"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Collections.NonGeneric"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Collections.Specialized"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.ComponentModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.ComponentModel.EventBasedAsync"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.ComponentModel.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.ComponentModel.TypeConverter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Console"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Data.Common"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Diagnostics.Contracts"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Diagnostics.Debug"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Diagnostics.FileVersionInfo"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Diagnostics.Process"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Diagnostics.StackTrace"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.4.0");
-				d["System.Diagnostics.TextWriterTraceListener"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Diagnostics.Tools"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Diagnostics.TraceSource"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Drawing.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Dynamic.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Globalization"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Globalization.Calendars"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Globalization.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.IO"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.IO.Compression.ZipFile"] = new FrameworkRedirectInfo("b77a5c561934e089", "4.0.3.0");
-				d["System.IO.FileSystem"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.IO.FileSystem.DriveInfo"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.IO.FileSystem.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.IO.FileSystem.Watcher"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.IO.IsolatedStorage"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.IO.MemoryMappedFiles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.IO.Pipes"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.IO.UnmanagedMemoryStream"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Linq"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Linq.Expressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Linq.Parallel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Linq.Queryable"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Net.NameResolution"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Net.NetworkInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Net.Ping"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Net.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Net.Requests"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Net.Security"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Net.Sockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Net.WebHeaderCollection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Net.WebSockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Net.WebSockets.Client"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.ObjectModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Reflection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Reflection.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Reflection.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Resources.Reader"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Resources.ResourceManager"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Resources.Writer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Runtime.CompilerServices.VisualC"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Runtime.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Runtime.Handles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Runtime.InteropServices.RuntimeInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Runtime.Numerics"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Runtime.Serialization.Formatters"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Runtime.Serialization.Json"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.3.0");
-				d["System.Runtime.Serialization.Xml"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.3.0");
-				d["System.Security.Claims"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Security.Cryptography.Algorithms"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.2.0");
-				d["System.Security.Cryptography.Csp"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Security.Cryptography.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Security.Cryptography.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Security.Cryptography.X509Certificates"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0");
-				d["System.Security.Principal"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Security.SecureString"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Text.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Text.Encoding.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Text.RegularExpressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.1.0");
-				d["System.Threading"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Threading.Overlapped"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Threading.Tasks"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Threading.Tasks.Parallel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.Threading.Thread"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0");
-				d["System.Threading.ThreadPool"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.12.0");
-				d["System.Threading.Timer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0");
-				d["System.ValueTuple"] = new FrameworkRedirectInfo("cc7b13ffcd2ddd51", "4.0.2.0");
-				d["System.Xml.ReaderWriter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.1.0");
-				d["System.Xml.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Xml.XmlDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Xml.XmlSerializer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0");
-				d["System.Xml.XPath"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
-				d["System.Xml.XPath.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0");
+				var d = new Dictionary<string, FrameworkRedirectInfo>(V46.Table, StringComparer.OrdinalIgnoreCase) {
+					["Microsoft.Win32.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["netstandard"] = new FrameworkRedirectInfo("cc7b13ffcd2ddd51", "2.0.0.0"),
+					["System.AppContext"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Collections"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Collections.Concurrent"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Collections.NonGeneric"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Collections.Specialized"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.ComponentModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.ComponentModel.EventBasedAsync"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.ComponentModel.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.ComponentModel.TypeConverter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Console"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Data.Common"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Diagnostics.Contracts"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Diagnostics.Debug"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Diagnostics.FileVersionInfo"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Diagnostics.Process"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Diagnostics.StackTrace"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.4.0"),
+					["System.Diagnostics.TextWriterTraceListener"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Diagnostics.Tools"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Diagnostics.TraceSource"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Drawing.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Dynamic.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Globalization"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Globalization.Calendars"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Globalization.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.IO"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.IO.Compression.ZipFile"] = new FrameworkRedirectInfo("b77a5c561934e089", "4.0.3.0"),
+					["System.IO.FileSystem"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.IO.FileSystem.DriveInfo"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.IO.FileSystem.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.IO.FileSystem.Watcher"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.IO.IsolatedStorage"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.IO.MemoryMappedFiles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.IO.Pipes"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.IO.UnmanagedMemoryStream"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Linq"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Linq.Expressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Linq.Parallel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Linq.Queryable"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Net.NameResolution"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Net.NetworkInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Net.Ping"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Net.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Net.Requests"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Net.Security"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Net.Sockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Net.WebHeaderCollection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Net.WebSockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Net.WebSockets.Client"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.ObjectModel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Reflection"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Reflection.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Reflection.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Resources.Reader"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Resources.ResourceManager"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Resources.Writer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Runtime"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Runtime.CompilerServices.VisualC"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Runtime.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Runtime.Handles"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Runtime.InteropServices"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Runtime.InteropServices.RuntimeInformation"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Runtime.Numerics"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Runtime.Serialization.Formatters"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Runtime.Serialization.Json"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.3.0"),
+					["System.Runtime.Serialization.Xml"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.3.0"),
+					["System.Security.Claims"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Security.Cryptography.Algorithms"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.2.0"),
+					["System.Security.Cryptography.Csp"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Security.Cryptography.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Security.Cryptography.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Security.Cryptography.X509Certificates"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.2.0"),
+					["System.Security.Principal"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Security.SecureString"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Text.Encoding"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Text.Encoding.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Text.RegularExpressions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.1.0"),
+					["System.Threading"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Threading.Overlapped"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Threading.Tasks"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Threading.Tasks.Parallel"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.Threading.Thread"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.2.0"),
+					["System.Threading.ThreadPool"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.12.0"),
+					["System.Threading.Timer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.1.0"),
+					["System.ValueTuple"] = new FrameworkRedirectInfo("cc7b13ffcd2ddd51", "4.0.2.0"),
+					["System.Xml.ReaderWriter"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.1.0"),
+					["System.Xml.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Xml.XmlDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Xml.XmlSerializer"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.11.0"),
+					["System.Xml.XPath"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0"),
+					["System.Xml.XPath.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.0.3.0")
+				};
 				return d;
 			}
 		}
@@ -459,50 +462,34 @@ namespace dnlib.DotNet {
 			internal static readonly Dictionary<string, FrameworkRedirectInfo> Table = Create();
 
 			static Dictionary<string, FrameworkRedirectInfo> Create() {
-				var d = new Dictionary<string, FrameworkRedirectInfo>(V471.Table, StringComparer.OrdinalIgnoreCase);
-				d["System.Data.Common"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0");
-				d["System.Diagnostics.StackTrace"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0");
-				d["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0");
-				d["System.Globalization.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0");
-				d["System.IO.Compression"] = new FrameworkRedirectInfo("b77a5c561934e089", "4.2.0.0");
-				d["System.Net.Http"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0");
-				d["System.Net.Sockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0");
-				d["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0");
-				d["System.Security.Cryptography.Algorithms"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.3.0.0");
-				d["System.Security.SecureString"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0");
-				d["System.Threading.Overlapped"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0");
-				d["System.Xml.XPath.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0");
+				var d = new Dictionary<string, FrameworkRedirectInfo>(V471.Table, StringComparer.OrdinalIgnoreCase) {
+					["System.Data.Common"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0"),
+					["System.Diagnostics.StackTrace"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0"),
+					["System.Diagnostics.Tracing"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0"),
+					["System.Globalization.Extensions"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0"),
+					["System.IO.Compression"] = new FrameworkRedirectInfo("b77a5c561934e089", "4.2.0.0"),
+					["System.Net.Http"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0"),
+					["System.Net.Sockets"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0"),
+					["System.Runtime.Serialization.Primitives"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.2.0.0"),
+					["System.Security.Cryptography.Algorithms"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.3.0.0"),
+					["System.Security.SecureString"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0"),
+					["System.Threading.Overlapped"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0"),
+					["System.Xml.XPath.XDocument"] = new FrameworkRedirectInfo("b03f5f7f11d50a3a", "4.1.0.0")
+				};
 				return d;
 			}
 		}
 
-		static Dictionary<string, FrameworkRedirectInfo> GetTable(FrameworkRedirectVersion version) {
-			switch (version) {
-			case FrameworkRedirectVersion.Net20:
-			case FrameworkRedirectVersion.Net30:
-			case FrameworkRedirectVersion.Net35:
-				return frmRedir2;
-			case FrameworkRedirectVersion.Net40:
-			case FrameworkRedirectVersion.Net45:
-				return frmRedir4;
-			case FrameworkRedirectVersion.Net451:
-			case FrameworkRedirectVersion.Net452:
-				return V451.Table;
-			case FrameworkRedirectVersion.Net46:
-			case FrameworkRedirectVersion.Net461:
-			case FrameworkRedirectVersion.Net462:
-			case FrameworkRedirectVersion.Net47:
-				return V46.Table;
-			case FrameworkRedirectVersion.Net471:
-				return V471.Table;
-			case FrameworkRedirectVersion.Net472:
-			case FrameworkRedirectVersion.Net48:
-			case FrameworkRedirectVersion.Net481:
-				return V472.Table;
-			default:
-				throw new ArgumentOutOfRangeException(nameof(version));
-			}
-		}
+		static Dictionary<string, FrameworkRedirectInfo> GetTable(FrameworkRedirectVersion version) => version switch {
+			FrameworkRedirectVersion.Net20 or FrameworkRedirectVersion.Net30 or FrameworkRedirectVersion.Net35 => frmRedir2,
+			FrameworkRedirectVersion.Net40 or FrameworkRedirectVersion.Net45 => frmRedir4,
+			FrameworkRedirectVersion.Net451 or FrameworkRedirectVersion.Net452 => V451.Table,
+			FrameworkRedirectVersion.Net46 or FrameworkRedirectVersion.Net461 or FrameworkRedirectVersion.Net462 or FrameworkRedirectVersion.Net47
+				=> V46.Table,
+			FrameworkRedirectVersion.Net471 => V471.Table,
+			FrameworkRedirectVersion.Net472 or FrameworkRedirectVersion.Net48 or FrameworkRedirectVersion.Net481 => V472.Table,
+			_ => throw new ArgumentOutOfRangeException(nameof(version)),
+		};
 
 		/// <summary>
 		/// Redirects a .NET Framework assembly from an older version to the version in .NET Framework <paramref name="version"/>

@@ -61,8 +61,7 @@ namespace dnlib.DotNet {
 			if (type is TypeDef td)
 				return td.Module != module;
 
-			var tr = type as TypeRef;
-			if (tr is null)
+			if (type is not TypeRef tr)
 				return true;
 			if (tr.ResolutionScope == AssemblyRef.CurrentAssembly)
 				return false;
@@ -1055,7 +1054,7 @@ namespace dnlib.DotNet {
 			return fnc.sb ?? new StringBuilder();
 		}
 
-		string? Result => sb?.ToString();
+		readonly string? Result => sb?.ToString();
 
 		FullNameFactory(bool isReflection, IFullNameFactoryHelper? helper, StringBuilder? sb) {
 			this.sb = sb ?? new StringBuilder();
@@ -1697,7 +1696,7 @@ namespace dnlib.DotNet {
 		// bracketed generic argument's assembly name: the CLR doesn't support escaping it in a top-level assembly name.
 		// Same as System.Reflection.AssemblyName.FullName: a name that starts or ends with white space or that
 		// has a quote is put in double quotes
-		void AddAssemblyNamePart(string s, bool escapeClosingBracket) {
+		readonly void AddAssemblyNamePart(string s, bool escapeClosingBracket) {
 			bool needsQuoting = s.Length != 0 && (IsAssemblyNameWhiteSpace(s[0]) || IsAssemblyNameWhiteSpace(s[s.Length - 1]) || s.IndexOfAny(assemblyNameQuotes) >= 0);
 			if (needsQuoting)
 				sb.Append('"');
@@ -1729,13 +1728,13 @@ namespace dnlib.DotNet {
 			if (needsQuoting)
 				sb.Append('"');
 		}
-		static readonly char[] assemblyNameQuotes = new char[] { '"', '\'' };
+		static readonly char[] assemblyNameQuotes = ['"', '\''];
 
 		static bool IsAssemblyNameWhiteSpace(char c) => c == ' ' || c == '\t' || c == '\r' || c == '\n';
 
 		// Same as System.Reflection.AssemblyName.FullName: 65535 and -1 (a System.Version without that part)
 		// are "no value", and the version ends before the first part that has no value
-		void AddAssemblyVersion(System.Version version) {
+		readonly void AddAssemblyVersion(System.Version version) {
 			var parts = new int[] { version.Major, version.Minor, version.Build, version.Revision };
 			for (int i = 0; i < parts.Length; i++) {
 				if ((ushort)parts[i] == ushort.MaxValue)
@@ -1745,14 +1744,14 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		void AddNestedTypeSeparator() {
+		readonly void AddNestedTypeSeparator() {
 			if (isReflection)
 				sb.Append('+');
 			else
 				sb.Append('/');
 		}
 
-		bool AddNamespace(UTF8String? @namespace, bool onlyNamespace) {
+		readonly bool AddNamespace(UTF8String? @namespace, bool onlyNamespace) {
 			if (UTF8String.IsNullOrEmpty(@namespace))
 				return false;
 			// If it's reflection and only namespace (instead of full name), it's not escaped
@@ -1763,7 +1762,7 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
-		bool AddName(UTF8String? name) {
+		readonly bool AddName(UTF8String? name) {
 			if (UTF8String.IsNullOrEmpty(name))
 				return false;
 			AddIdentifier(name.String);
@@ -1807,7 +1806,7 @@ namespace dnlib.DotNet {
 				sb.Append(", ContentType=WindowsRuntime");
 		}
 
-		void AddIdentifier(string id) {
+		readonly void AddIdentifier(string id) {
 			if (isReflection) {
 				// Periods are not escaped by Reflection, even if they're part of a type name.
 				foreach (var c in id) {
@@ -1937,15 +1936,15 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ModuleDef? GetOwnerModule(TypeRef? typeRef) {
+		readonly ModuleDef? GetOwnerModule(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
 			return typeRef.Module;
 		}
 
-		IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
+		readonly IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
 
-		ModuleDef? GetOwnerModule(TypeDef? typeDef) {
+		readonly ModuleDef? GetOwnerModule(TypeDef? typeDef) {
 			if (typeDef is null)
 				return null;
 
@@ -2068,71 +2067,21 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			ITypeDefOrRef? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetScopeType(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetScopeType(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetScopeType(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetScopeType(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetScopeType(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetScopeType(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module
+					=> GetScopeType(typeSig.Next),
+				ElementType.GenericInst => GetScopeType(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
@@ -2143,71 +2092,20 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			IScope? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetScope(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetScope(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetScope(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetScope(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetScope(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetScope(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module => GetScope(typeSig.Next),
+				ElementType.GenericInst => GetScope(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
@@ -2218,71 +2116,21 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			ModuleDef? result;
-
 			var old = genericArguments;
 			typeSig = ReplaceGenericArg(typeSig);
-
-			switch (typeSig.ElementType) {
-			case ElementType.Void:
-			case ElementType.Boolean:
-			case ElementType.Char:
-			case ElementType.I1:
-			case ElementType.U1:
-			case ElementType.I2:
-			case ElementType.U2:
-			case ElementType.I4:
-			case ElementType.U4:
-			case ElementType.I8:
-			case ElementType.U8:
-			case ElementType.R4:
-			case ElementType.R8:
-			case ElementType.String:
-			case ElementType.TypedByRef:
-			case ElementType.I:
-			case ElementType.U:
-			case ElementType.Object:
-			case ElementType.ValueType:
-			case ElementType.Class:
-				result = GetOwnerModule(((TypeDefOrRefSig)typeSig).TypeDefOrRef);
-				break;
-
-			// System.__Canon is a class of the core library
-			case ElementType.CanonZapSig:
-				result = GetOwnerModule(((CanonZapSig)typeSig).TypeRef);
-				break;
-
-			case ElementType.Ptr:
-			case ElementType.ByRef:
-			case ElementType.Array:
-			case ElementType.SZArray:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.Pinned:
-			case ElementType.ValueArray:
-			case ElementType.NativeValueTypeZapSig:
-			case ElementType.Module:
-				result = GetOwnerModule(typeSig.Next);
-				break;
-
-			case ElementType.GenericInst:
-				result = GetOwnerModule(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef);
-				break;
-
-			case ElementType.Var:
-			case ElementType.MVar:
-			case ElementType.FnPtr:
-			case ElementType.VarZapSig:
-			case ElementType.Sentinel:
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
-			}
-
+			var result = typeSig.ElementType switch {
+				ElementType.Void or ElementType.Boolean or ElementType.Char or ElementType.I1 or ElementType.U1 or ElementType.I2 or ElementType.U2 or
+					ElementType.I4 or ElementType.U4 or ElementType.I8 or ElementType.U8 or ElementType.R4 or ElementType.R8 or ElementType.String or
+					ElementType.TypedByRef or ElementType.I or ElementType.U or ElementType.Object or ElementType.ValueType or ElementType.Class
+					=> GetOwnerModule(((TypeDefOrRefSig)typeSig).TypeDefOrRef),
+				// System.__Canon is a class of the core library
+				ElementType.CanonZapSig => GetOwnerModule(((CanonZapSig)typeSig).TypeRef),
+				ElementType.Ptr or ElementType.ByRef or ElementType.Array or ElementType.SZArray or ElementType.CModReqd or ElementType.CModOpt or
+					ElementType.Pinned or ElementType.ValueArray or ElementType.NativeValueTypeZapSig or ElementType.Module
+					=> GetOwnerModule(typeSig.Next),
+				ElementType.GenericInst => GetOwnerModule(((GenericInstSig)typeSig).GenericType?.TypeDefOrRef),
+				_ => null,
+			};
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
@@ -2312,7 +2160,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
+		readonly ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
 
 		IScope? GetScope(ExportedType? exportedType) {
 			if (exportedType is null)
@@ -2332,8 +2180,7 @@ namespace dnlib.DotNet {
 				var ownerModule = GetOwnerModule(exportedType);
 				//TODO: Not all modules' names are equal to the name in FileDef.Name
 				var modRef = new ModuleRefUser(ownerModule, file.Name);
-				if (ownerModule is not null)
-					ownerModule.UpdateRowId(modRef);
+				ownerModule?.UpdateRowId(modRef);
 				result = modRef;
 			}
 			else
@@ -2343,7 +2190,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		ModuleDef? GetOwnerModule(ExportedType? exportedType) {
+		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {
 			if (exportedType is null)
 				return null;
 			return exportedType.Module;
@@ -2432,6 +2279,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string? ToString() => Result;
+		public override readonly string? ToString() => Result;
 	}
 }

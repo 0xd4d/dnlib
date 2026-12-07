@@ -49,10 +49,10 @@ namespace dnlib.DotNet.Pdb.Dss {
 		[DllImport("Microsoft.DiaSymReader.Native.arm64.dll", EntryPoint = "CreateSymWriter")]
 		static extern void CreateSymWriter_arm64(ref Guid guid, [MarshalAs(UnmanagedType.IUnknown)] out object symWriter);
 
-		static readonly Guid CLSID_CorSymReader_SxS = new Guid("0A3976C5-4529-4ef8-B0B0-42EED37082CD");
+		static readonly Guid CLSID_CorSymReader_SxS = new("0A3976C5-4529-4ef8-B0B0-42EED37082CD");
 		static Type? CorSymReader_Type;
 
-		static readonly Guid CLSID_CorSymWriter_SxS = new Guid(0x0AE2DEB0, 0xF901, 0x478B, 0xBB, 0x9F, 0x88, 0x1E, 0xE8, 0x06, 0x67, 0x88);
+		static readonly Guid CLSID_CorSymWriter_SxS = new(0x0AE2DEB0, 0xF901, 0x478B, 0xBB, 0x9F, 0x88, 0x1E, 0xE8, 0x06, 0x67, 0x88);
 		static Type? CorSymWriterType;
 
 		static volatile bool canTry_Microsoft_DiaSymReader_Native = true;
@@ -156,7 +156,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				if (hr < 0)
 					return null;
 
-				symReader = new SymbolReaderImpl(unmanagedReader, new object[] { pdbStream, mdImporter, comPdbStream });
+				symReader = new SymbolReaderImpl(unmanagedReader, [pdbStream, mdImporter, comPdbStream]);
 				if (!symReader.MatchesModule(pdbGuid, debugDir.TimeDateStamp, age, pdbStream.CreateReader()))
 					return null;
 				if (!PdbChecksumValidator.IsValidWindowsPdb(pdbContext, pdbStream.CreateReader()))

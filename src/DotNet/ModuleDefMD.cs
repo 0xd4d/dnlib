@@ -25,53 +25,45 @@ namespace dnlib.DotNet {
 	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver {
 		/// <summary>The file that contains all .NET metadata</summary>
 		MetadataBase metadata;
-		IMethodDecrypter? methodDecrypter;
-		IStringDecrypter? stringDecrypter;
 		readonly MethodBodyReaderOptions methodBodyReaderOptions;
 
 		StrongBox<RidList>? moduleRidList;
 
-		SimpleLazyList<ModuleDefMD2> listModuleDefMD;
-		SimpleLazyList<TypeRefMD> listTypeRefMD;
-		SimpleLazyList<TypeDefMD> listTypeDefMD;
-		SimpleLazyList<FieldDefMD> listFieldDefMD;
-		SimpleLazyList<MethodDefMD> listMethodDefMD;
-		SimpleLazyList<ParamDefMD> listParamDefMD;
-		SimpleLazyList2<InterfaceImplMD> listInterfaceImplMD;
-		SimpleLazyList2<MemberRefMD> listMemberRefMD;
-		SimpleLazyList<ConstantMD> listConstantMD;
-		SimpleLazyList<DeclSecurityMD> listDeclSecurityMD;
-		SimpleLazyList<ClassLayoutMD> listClassLayoutMD;
-		SimpleLazyList2<StandAloneSigMD> listStandAloneSigMD;
-		SimpleLazyList<EventDefMD> listEventDefMD;
-		SimpleLazyList<PropertyDefMD> listPropertyDefMD;
-		SimpleLazyList<ModuleRefMD> listModuleRefMD;
-		SimpleLazyList2<TypeSpecMD> listTypeSpecMD;
-		SimpleLazyList<ImplMapMD> listImplMapMD;
-		SimpleLazyList<AssemblyDefMD> listAssemblyDefMD;
-		SimpleLazyList<AssemblyRefMD> listAssemblyRefMD;
-		SimpleLazyList<FileDefMD> listFileDefMD;
-		SimpleLazyList<ExportedTypeMD> listExportedTypeMD;
-		SimpleLazyList<ManifestResourceMD> listManifestResourceMD;
-		SimpleLazyList<GenericParamMD> listGenericParamMD;
-		SimpleLazyList2<MethodSpecMD> listMethodSpecMD;
-		SimpleLazyList2<GenericParamConstraintMD> listGenericParamConstraintMD;
+		readonly SimpleLazyList<ModuleDefMD2> listModuleDefMD;
+		readonly SimpleLazyList<TypeRefMD> listTypeRefMD;
+		readonly SimpleLazyList<TypeDefMD> listTypeDefMD;
+		readonly SimpleLazyList<FieldDefMD> listFieldDefMD;
+		readonly SimpleLazyList<MethodDefMD> listMethodDefMD;
+		readonly SimpleLazyList<ParamDefMD> listParamDefMD;
+		readonly SimpleLazyList2<InterfaceImplMD> listInterfaceImplMD;
+		readonly SimpleLazyList2<MemberRefMD> listMemberRefMD;
+		readonly SimpleLazyList<ConstantMD> listConstantMD;
+		readonly SimpleLazyList<DeclSecurityMD> listDeclSecurityMD;
+		readonly SimpleLazyList<ClassLayoutMD> listClassLayoutMD;
+		readonly SimpleLazyList2<StandAloneSigMD> listStandAloneSigMD;
+		readonly SimpleLazyList<EventDefMD> listEventDefMD;
+		readonly SimpleLazyList<PropertyDefMD> listPropertyDefMD;
+		readonly SimpleLazyList<ModuleRefMD> listModuleRefMD;
+		readonly SimpleLazyList2<TypeSpecMD> listTypeSpecMD;
+		readonly SimpleLazyList<ImplMapMD> listImplMapMD;
+		readonly SimpleLazyList<AssemblyDefMD> listAssemblyDefMD;
+		readonly SimpleLazyList<AssemblyRefMD> listAssemblyRefMD;
+		readonly SimpleLazyList<FileDefMD> listFileDefMD;
+		readonly SimpleLazyList<ExportedTypeMD> listExportedTypeMD;
+		readonly SimpleLazyList<ManifestResourceMD> listManifestResourceMD;
+		readonly SimpleLazyList<GenericParamMD> listGenericParamMD;
+		readonly SimpleLazyList2<MethodSpecMD> listMethodSpecMD;
+		readonly SimpleLazyList2<GenericParamConstraintMD> listGenericParamConstraintMD;
 
 		/// <summary>
 		/// Gets/sets the method decrypter
 		/// </summary>
-		public IMethodDecrypter? MethodDecrypter {
-			get => methodDecrypter;
-			set => methodDecrypter = value;
-		}
+		public IMethodDecrypter? MethodDecrypter { get; set; }
 
 		/// <summary>
 		/// Gets/sets the string decrypter
 		/// </summary>
-		public IStringDecrypter? StringDecrypter {
-			get => stringDecrypter;
-			set => stringDecrypter = value;
-		}
+		public IStringDecrypter? StringDecrypter { get; set; }
 
 		/// <summary>
 		/// Returns the .NET metadata interface
@@ -276,7 +268,7 @@ namespace dnlib.DotNet {
 		[RequiresAssemblyFiles]
 		static IntPtr GetModuleHandle(System.Reflection.Module mod) {
 #if NETSTANDARD
-			var GetHINSTANCE = typeof(Marshal).GetMethod("GetHINSTANCE", new[] { typeof(System.Reflection.Module) });
+			var GetHINSTANCE = typeof(Marshal).GetMethod("GetHINSTANCE", [typeof(System.Reflection.Module)]);
 			if (GetHINSTANCE is null)
 				return IntPtr.Zero;
 
@@ -414,14 +406,13 @@ namespace dnlib.DotNet {
 		/// <param name="metadata">The metadata</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance that now owns <paramref name="metadata"/></returns>
-		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new ModuleDefMD(metadata, options);
+		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new(metadata, options);
 
 		/// <summary>
 		/// <c>true</c> if the module was read with <see cref="CLRRuntimeReaderKind.Mono"/>: where Mono and the CLR
 		/// use metadata in another way, Mono's way is used
 		/// </summary>
-		internal bool IsReadLikeMono => isReadLikeMono;
-		readonly bool isReadLikeMono;
+		internal bool IsReadLikeMono { get; }
 
 		/// <summary>
 		/// Constructor
@@ -435,12 +426,11 @@ namespace dnlib.DotNet {
 			if (metadata is null)
 				throw new ArgumentNullException(nameof(metadata));
 #endif
-			if (options is null)
-				options = ModuleCreationOptions.Default;
+			options ??= ModuleCreationOptions.Default;
 			this.metadata = metadata;
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
-			isReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
+			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
 
 			var ts = metadata.TablesStream;
 
@@ -622,7 +612,7 @@ namespace dnlib.DotNet {
 			};
 		}
 
-		static readonly Dictionary<string, int> preferredCorLibs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) {
+		static readonly Dictionary<string, int> preferredCorLibs = new(StringComparer.OrdinalIgnoreCase) {
 			// .NET Framework
 			{ "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", 100 },
 			{ "mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", 90 },
@@ -640,12 +630,12 @@ namespace dnlib.DotNet {
 			{ "mscorlib, Version=3.5.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac", 60 },
 			{ "mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac", 50 },
 		};
-		static readonly string[] corlibs = new string[] {
+		static readonly string[] corlibs = [
 			"System.Private.CoreLib",
 			"System.Runtime",
 			"netstandard",
 			"mscorlib",
-		};
+		];
 
 		/// <summary>
 		/// Finds a mscorlib <see cref="AssemblyRef"/>
@@ -713,8 +703,7 @@ namespace dnlib.DotNet {
 			base.Dispose(disposing);
 			if (disposing) {
 				var md = metadata;
-				if (md is not null)
-					md.Dispose();
+				md?.Dispose();
 				metadata = null!;
 			}
 		}
@@ -1540,7 +1529,7 @@ namespace dnlib.DotNet {
 		internal CustomAttributeCollection CreateCustomAttributeCollection(Table table, uint rid) {
 			var list = Metadata.GetCustomAttributeRidList(table, rid);
 			if (list.Count == 0)
-				return new CustomAttributeCollection();
+				return [];
 			return new CustomAttributeCollection(list.Count, list, readCustomAttributeListElem ??= (list2, index) => ReadCustomAttribute(((RidList)list2!)[index])!);
 		}
 
@@ -1786,7 +1775,7 @@ namespace dnlib.DotNet {
 			return pathName;
 		}
 
-		static readonly char[] dotsAndSpaces = { '.', ' ' };
+		static readonly char[] dotsAndSpaces = ['.', ' '];
 
 		static bool IsWindows() =>
 #if NETSTANDARD || NETCOREAPP
@@ -1990,49 +1979,49 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="FieldDefMD"/> instance</returns>
-		internal FieldDefMD ReadField(uint rid) => new FieldDefMD(this, rid);
+		internal FieldDefMD ReadField(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="MethodDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="MethodDefMD"/> instance</returns>
-		internal MethodDefMD ReadMethod(uint rid) => new MethodDefMD(this, rid);
+		internal MethodDefMD ReadMethod(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="EventDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="EventDefMD"/> instance</returns>
-		internal EventDefMD ReadEvent(uint rid) => new EventDefMD(this, rid);
+		internal EventDefMD ReadEvent(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="PropertyDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="PropertyDefMD"/> instance</returns>
-		internal PropertyDefMD ReadProperty(uint rid) => new PropertyDefMD(this, rid);
+		internal PropertyDefMD ReadProperty(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="ParamDefMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="ParamDefMD"/> instance</returns>
-		internal ParamDefMD ReadParam(uint rid) => new ParamDefMD(this, rid);
+		internal ParamDefMD ReadParam(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="GenericParamMD"/> instance</returns>
-		internal GenericParamMD ReadGenericParam(uint rid) => new GenericParamMD(this, rid);
+		internal GenericParamMD ReadGenericParam(uint rid) => new(this, rid);
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new GenericParamConstraintMD(this, rid, new GenericParamContext());
+		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new(this, rid, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
@@ -2040,7 +2029,7 @@ namespace dnlib.DotNet {
 		/// <param name="rid">Row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid, GenericParamContext gpContext) => new GenericParamConstraintMD(this, rid, gpContext);
+		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid, GenericParamContext gpContext) => new(this, rid, gpContext);
 
 		/// <summary>
 		/// Reads a method body
@@ -2051,7 +2040,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="MethodBody"/> or <c>null</c> if none</returns>
 		internal MethodBody? ReadMethodBody(MethodDefMD method, RVA rva, MethodImplAttributes implAttrs, GenericParamContext gpContext) {
-			var mDec = methodDecrypter;
+			var mDec = MethodDecrypter;
 			if (mDec is not null && mDec.GetMethodBody(method.OrigRid, rva, method.Parameters, gpContext, out var mb)) {
 				if (mb is CilBody cilBody)
 					return InitializeBodyFromPdb(method, cilBody);
@@ -2076,8 +2065,7 @@ namespace dnlib.DotNet {
 		/// <returns>Returns originak <paramref name="body"/> value</returns>
 		CilBody InitializeBodyFromPdb(MethodDefMD method, CilBody body) {
 			var ps = pdbState;
-			if (ps is not null)
-				ps.InitializeMethodBody(this, method, body);
+			ps?.InitializeMethodBody(this, method, body);
 			return body;
 		}
 
@@ -2086,8 +2074,7 @@ namespace dnlib.DotNet {
 				return;
 
 			var ps = pdbState;
-			if (ps is not null)
-				ps.InitializeCustomDebugInfos(method, body, customDebugInfos);
+			ps?.InitializeCustomDebugInfos(method, body, customDebugInfos);
 		}
 
 		/// <summary>
@@ -2096,7 +2083,7 @@ namespace dnlib.DotNet {
 		/// <param name="token">String token</param>
 		/// <returns>A non-null string</returns>
 		public string ReadUserString(uint token) {
-			var sDec = stringDecrypter;
+			var sDec = StringDecrypter;
 			if (sDec is not null) {
 				var s = sDec.ReadUserString(token);
 				if (s is not null)

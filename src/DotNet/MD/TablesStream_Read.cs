@@ -141,7 +141,7 @@ namespace dnlib.DotNet.MD {
 				row = default;
 				return false;
 			}
-			var mrr = methodRowReader;
+			var mrr = MethodRowReader;
 			if (mrr is not null && mrr.TryReadRow(rid, out row))
 				return true;
 			var reader = table.DataReader;
@@ -1141,7 +1141,7 @@ namespace dnlib.DotNet.MD {
 				value = 0;
 				return false;
 			}
-			var cr = columnReader;
+			var cr = ColumnReader;
 			if (cr is not null && cr.ReadColumn(table, rid, column, out value))
 				return true;
 			var reader = table.DataReader;
@@ -1159,7 +1159,7 @@ namespace dnlib.DotNet.MD {
 				value = 0;
 				return false;
 			}
-			var cr = columnReader;
+			var cr = ColumnReader;
 			if (cr is not null && cr.ReadColumn(table, rid, column, out value))
 				return true;
 			var reader = table.DataReader;

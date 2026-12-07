@@ -23,7 +23,7 @@ namespace dnlib.DotNet {
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Property, rid);
+		public MDToken MDToken => new(Table.Property, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -131,7 +131,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 9;
@@ -154,7 +154,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets/sets the getter method. If there is more than one (see <see cref="GetMethods"/>), it is the last one:
@@ -242,9 +242,9 @@ namespace dnlib.DotNet {
 				if (otherMethods is null)
 					InitializePropertyMethods_NoLock();
 				// A derived class could forget one of them
-				getMethods ??= new List<MethodDef>();
-				setMethods ??= new List<MethodDef>();
-				otherMethods ??= new List<MethodDef>();
+				getMethods ??= [];
+				setMethods ??= [];
+				otherMethods ??= [];
 				// Must be last: it's a volatile write (a release), so a thread that reads true (a volatile read,
 				// an acquire) also sees the 3 lists. Without it, on ARM64 (and other CPUs with a weak memory
 				// model), another thread could see the flag (or otherMethods) but not getMethods/setMethods.
@@ -262,9 +262,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		[MemberNotNull(nameof(otherMethods))]
 		protected virtual void InitializePropertyMethods_NoLock() {
-			getMethods = new List<MethodDef>();
-			setMethods = new List<MethodDef>();
-			otherMethods = new List<MethodDef>();
+			getMethods = [];
+			setMethods = [];
+			otherMethods = [];
 		}
 
 		/// <summary/>
@@ -350,10 +350,8 @@ namespace dnlib.DotNet {
 				var currentDeclaringType = DeclaringType2;
 				if (currentDeclaringType == value)
 					return;
-				if (currentDeclaringType is not null)
-					currentDeclaringType.Properties.Remove(this);   // Will set DeclaringType2 = null
-				if (value is not null)
-					value.Properties.Add(this); // Will set DeclaringType2 = value
+				currentDeclaringType?.Properties.Remove(this);   // Will set DeclaringType2 = null
+				value?.Properties.Add(this); // Will set DeclaringType2 = value
 			}
 		}
 
@@ -493,29 +491,24 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Property table
 	/// </summary>
 	sealed class PropertyDefMD : PropertyDef, IMDTokenProviderMD {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		internal ModuleDefMD ReaderModule => readerModule;
-
-		readonly uint origRid;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
-		protected override Constant? GetConstant_NoLock() => readerModule.ResolveConstant(readerModule.Metadata.GetConstantRid(Table.Property, origRid));
+		protected override Constant? GetConstant_NoLock() => ReaderModule.ResolveConstant(ReaderModule.Metadata.GetConstantRid(Table.Property, OrigRid));
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Property, origRid);
+			var tmp = ReaderModule.CreateCustomAttributeCollection(Table.Property, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(declaringType2), list);
+			ReaderModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(declaringType2), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -533,10 +526,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.PropertyTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Property rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadPropertyRow(origRid, out var row);
+			ReaderModule = readerModule;
+			bool b = readerModule.TablesStream.TryReadPropertyRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			attributes = row.PropFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
@@ -565,11 +558,10 @@ namespace dnlib.DotNet {
 				return;
 			IList<MethodDef> newOtherMethods;
 			IList<MethodDef> newGetMethods, newSetMethods;
-			var dt = declaringType2 as TypeDefMD;
-			if (dt is null) {
-				newGetMethods = new List<MethodDef>();
-				newSetMethods = new List<MethodDef>();
-				newOtherMethods = new List<MethodDef>();
+			if (declaringType2 is not TypeDefMD dt) {
+				newGetMethods = [];
+				newSetMethods = [];
+				newOtherMethods = [];
 			}
 			else
 				dt.InitializeProperty(this, out newGetMethods, out newSetMethods, out newOtherMethods);

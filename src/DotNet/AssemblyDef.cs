@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.Assembly, rid);
+		public MDToken MDToken => new(Table.Assembly, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -122,7 +122,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="declSecurities"/></summary>
 		[MemberNotNull(nameof(declSecurities))]
 		protected virtual void InitializeDeclSecurities() =>
-			Interlocked.CompareExchange(ref declSecurities, new List<DeclSecurity>(), null);
+			Interlocked.CompareExchange(ref declSecurities, [], null);
 
 		/// <inheritdoc/>
 		public PublicKeyBase PublicKeyOrToken => publicKey;
@@ -165,7 +165,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 		/// <inheritdoc/>
 		public bool HasDeclSecurities => DeclSecurities.Count > 0;
 
@@ -386,14 +386,12 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(fileName, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{fileName} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{fileName} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -423,14 +421,12 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(data, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -460,14 +456,12 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(addr, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -501,14 +495,12 @@ namespace dnlib.DotNet {
 			ModuleDef? module = null;
 			try {
 				module = ModuleDefMD.Load(stream, options);
-				var asm = module.Assembly;
-				if (asm is null)
-					throw new BadImageFormatException($"{module.ToString()} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
 				return asm;
 			}
 			catch {
-				if (module is not null)
-					module.Dispose();
+				module?.Dispose();
 				throw;
 			}
 		}
@@ -613,7 +605,7 @@ namespace dnlib.DotNet {
 
 		// Where the type is, or the type that it's nested in: a file or an assembly
 		static IImplementation? GetImplementation(ExportedType exportedType) {
-			IImplementation? implementation = exportedType.Implementation;
+			var implementation = exportedType.Implementation;
 			for (int i = 0; i < 100 && implementation is ExportedType declaringType; i++)
 				implementation = declaringType.Implementation;
 			return implementation;
@@ -785,10 +777,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		void IListListener<ModuleDef>.OnRemove(int index, ModuleDef module) {
-			if (module is not null)
-				module.Assembly = null;
-		}
+		void IListListener<ModuleDef>.OnRemove(int index, ModuleDef module) => module?.Assembly = null;
 
 		/// <inheritdoc/>
 		void IListListener<ModuleDef>.OnResize(int index) {
@@ -797,8 +786,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		void IListListener<ModuleDef>.OnClear() {
 			foreach (var module in modules!.GetEnumerable_NoLock()) {
-				if (module is not null)
-					module.Assembly = null;
+				module?.Assembly = null;
 			}
 		}
 
@@ -907,14 +895,12 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeDeclSecurities() {
-			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.Assembly, origRid);
+			var list = readerModule.Metadata.GetDeclSecurityRidList(Table.Assembly, OrigRid);
 			var tmp = readerModule.CreateDeclSecurityList(list, null);
 			Interlocked.CompareExchange(ref declSecurities, tmp, null);
 		}
@@ -941,8 +927,7 @@ namespace dnlib.DotNet {
 					module = readerModule;
 				else
 					module = readerModule.ReadModule(list2[index - 1], this);
-				if (module is null)
-					module = new ModuleDefUser("INVALID", Guid.NewGuid());
+				module ??= new ModuleDefUser("INVALID", Guid.NewGuid());
 				module.Assembly = this;
 				return module;
 			});
@@ -951,14 +936,14 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.Assembly, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.Assembly, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -981,7 +966,7 @@ namespace dnlib.DotNet {
 			if (hasInitdTFA)
 				return;
 
-			var list = readerModule.Metadata.GetCustomAttributeRidList(Table.Assembly, origRid);
+			var list = readerModule.Metadata.GetCustomAttributeRidList(Table.Assembly, OrigRid);
 			var gpContext = new GenericParamContext();
 			for (int i = 0; i < list.Count; i++) {
 				var caRid = list[i];
@@ -1054,8 +1039,8 @@ namespace dnlib.DotNet {
 			return b;
 		}
 
-		static readonly UTF8String nameSystemRuntimeVersioning = new UTF8String("System.Runtime.Versioning");
-		static readonly UTF8String nameTargetFrameworkAttribute = new UTF8String("TargetFrameworkAttribute");
+		static readonly UTF8String nameSystemRuntimeVersioning = new("System.Runtime.Versioning");
+		static readonly UTF8String nameTargetFrameworkAttribute = new("TargetFrameworkAttribute");
 
 		static bool TryGetName(ICustomAttributeType? caType, [NotNullWhen(true)] out UTF8String? ns, [NotNullWhen(true)] out UTF8String? name) {
 			ITypeDefOrRef? type;
@@ -1163,12 +1148,12 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.AssemblyTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"Assembly rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			if (rid != 1)
 				modules = new LazyList<ModuleDef>(this);
-			bool b = readerModule.TablesStream.TryReadAssemblyRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadAssemblyRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			hashAlgorithm = (AssemblyHashAlgorithm)row.HashAlgId;
 			version = new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber);

@@ -13,7 +13,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="isTypeVar"><c>true</c> if it's for generic types, <c>false</c> if generic methods</param>
 		public GenericArgumentsStack(bool isTypeVar) {
-			argsStack = new List<IList<TypeSig>>();
+			argsStack = [];
 			this.isTypeVar = isTypeVar;
 		}
 
@@ -46,8 +46,7 @@ namespace dnlib.DotNet {
 				if (number >= args.Count)
 					return null;
 				var typeSig = args[(int)number];
-				var gvar = typeSig as GenericSig;
-				if (gvar is null || gvar.IsTypeVar != isTypeVar)
+				if (typeSig is not GenericSig gvar || gvar.IsTypeVar != isTypeVar)
 					return typeSig;
 				result = gvar;
 				number = gvar.Number;
@@ -60,8 +59,8 @@ namespace dnlib.DotNet {
 	/// Replaces generic type/method var with its generic argument
 	/// </summary>
 	sealed class GenericArguments {
-		GenericArgumentsStack typeArgsStack = new GenericArgumentsStack(true);
-		GenericArgumentsStack methodArgsStack = new GenericArgumentsStack(false);
+		readonly GenericArgumentsStack typeArgsStack = new(true);
+		readonly GenericArgumentsStack methodArgsStack = new(false);
 
 		/// <summary>
 		/// Pushes generic arguments

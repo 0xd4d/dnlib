@@ -307,39 +307,15 @@ namespace dnlib.DotNet.Emit {
 		/// <returns></returns>
 		public int GetSize() {
 			var opCode = OpCode;
-			switch (opCode.OperandType) {
-			case OperandType.InlineBrTarget:
-			case OperandType.InlineField:
-			case OperandType.InlineI:
-			case OperandType.InlineMethod:
-			case OperandType.InlineSig:
-			case OperandType.InlineString:
-			case OperandType.InlineTok:
-			case OperandType.InlineType:
-			case OperandType.ShortInlineR:
-				return opCode.Size + 4;
-
-			case OperandType.InlineI8:
-			case OperandType.InlineR:
-				return opCode.Size + 8;
-
-			case OperandType.InlineNone:
-			case OperandType.InlinePhi:
-			default:
-				return opCode.Size;
-
-			case OperandType.InlineSwitch:
-				var targets = Operand as IList<Instruction?>;
-				return opCode.Size + 4 + (targets is null ? 0 : targets.Count * 4);
-
-			case OperandType.InlineVar:
-				return opCode.Size + 2;
-
-			case OperandType.ShortInlineBrTarget:
-			case OperandType.ShortInlineI:
-			case OperandType.ShortInlineVar:
-				return opCode.Size + 1;
-			}
+			return opCode.OperandType switch {
+				OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI or OperandType.InlineMethod or OperandType.InlineSig or
+					OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => opCode.Size + 4,
+				OperandType.InlineI8 or OperandType.InlineR => opCode.Size + 8,
+				OperandType.InlineSwitch => opCode.Size + 4 + (Operand is not IList<Instruction?> targets ? 0 : targets.Count * 4),
+				OperandType.InlineVar => opCode.Size + 2,
+				OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => opCode.Size + 1,
+				_ => opCode.Size,
+			};
 		}
 
 		static bool IsSystemVoid(TypeSig? type) => type.RemovePinnedAndModifiers().GetElementType() == ElementType.Void;
@@ -420,30 +396,14 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		void CalculateStackUsageNonCall(OpCode opCode, bool hasReturnValue, out int pushes, out int pops) {
-			switch (opCode.StackBehaviourPush) {
-			case StackBehaviour.Push0:
-				pushes = 0;
-				break;
-
-			case StackBehaviour.Push1:
-			case StackBehaviour.Pushi:
-			case StackBehaviour.Pushi8:
-			case StackBehaviour.Pushr4:
-			case StackBehaviour.Pushr8:
-			case StackBehaviour.Pushref:
-				pushes = 1;
-				break;
-
-			case StackBehaviour.Push1_push1:
-				pushes = 2;
-				break;
-
-			case StackBehaviour.Varpush:    // only call, calli, callvirt which are handled elsewhere
-			default:
-				pushes = 0;
-				break;
-			}
-
+			pushes = opCode.StackBehaviourPush switch {
+				StackBehaviour.Push0 => 0,
+				StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8 or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or
+					StackBehaviour.Pushref => 1,
+				StackBehaviour.Push1_push1 => 2,
+				// only call, calli, callvirt which are handled elsewhere
+				_ => 0,
+			};
 			switch (opCode.StackBehaviourPop) {
 			case StackBehaviour.Pop0:
 				pops = 0;
@@ -516,61 +476,21 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// Checks whether it's one of the conditional branch instructions (bcc, brtrue, brfalse)
 		/// </summary>
-		public bool IsConditionalBranch() {
-			switch (OpCode.Code) {
-			case Code.Bge:
-			case Code.Bge_S:
-			case Code.Bge_Un:
-			case Code.Bge_Un_S:
-			case Code.Blt:
-			case Code.Blt_S:
-			case Code.Blt_Un:
-			case Code.Blt_Un_S:
-			case Code.Bgt:
-			case Code.Bgt_S:
-			case Code.Bgt_Un:
-			case Code.Bgt_Un_S:
-			case Code.Ble:
-			case Code.Ble_S:
-			case Code.Ble_Un:
-			case Code.Ble_Un_S:
-			case Code.Brfalse:
-			case Code.Brfalse_S:
-			case Code.Brtrue:
-			case Code.Brtrue_S:
-			case Code.Beq:
-			case Code.Beq_S:
-			case Code.Bne_Un:
-			case Code.Bne_Un_S:
-				return true;
-
-			default:
-				return false;
-			}
-		}
+		public bool IsConditionalBranch() => OpCode.Code switch {
+			Code.Bge or Code.Bge_S or Code.Bge_Un or Code.Bge_Un_S or Code.Blt or Code.Blt_S or Code.Blt_Un or Code.Blt_Un_S or Code.Bgt or
+				Code.Bgt_S or Code.Bgt_Un or Code.Bgt_Un_S or Code.Ble or Code.Ble_S or Code.Ble_Un or Code.Ble_Un_S or Code.Brfalse or
+				Code.Brfalse_S or Code.Brtrue or Code.Brtrue_S or Code.Beq or Code.Beq_S or Code.Bne_Un or Code.Bne_Un_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether this is one of the <c>ldc.i4</c> instructions
 		/// </summary>
-		public bool IsLdcI4() {
-			switch (OpCode.Code) {
-			case Code.Ldc_I4_M1:
-			case Code.Ldc_I4_0:
-			case Code.Ldc_I4_1:
-			case Code.Ldc_I4_2:
-			case Code.Ldc_I4_3:
-			case Code.Ldc_I4_4:
-			case Code.Ldc_I4_5:
-			case Code.Ldc_I4_6:
-			case Code.Ldc_I4_7:
-			case Code.Ldc_I4_8:
-			case Code.Ldc_I4_S:
-			case Code.Ldc_I4:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public bool IsLdcI4() => OpCode.Code switch {
+			Code.Ldc_I4_M1 or Code.Ldc_I4_0 or Code.Ldc_I4_1 or Code.Ldc_I4_2 or Code.Ldc_I4_3 or Code.Ldc_I4_4 or Code.Ldc_I4_5 or Code.Ldc_I4_6 or
+				Code.Ldc_I4_7 or Code.Ldc_I4_8 or Code.Ldc_I4_S or Code.Ldc_I4 => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns a <c>ldc.i4</c> instruction's operand
@@ -600,67 +520,35 @@ namespace dnlib.DotNet.Emit {
 		/// Checks whether it's one of the <c>ldarg</c> instructions, but does <c>not</c> check
 		/// whether it's one of the <c>ldarga</c> instructions.
 		/// </summary>
-		public bool IsLdarg() {
-			switch (OpCode.Code) {
-			case Code.Ldarg:
-			case Code.Ldarg_S:
-			case Code.Ldarg_0:
-			case Code.Ldarg_1:
-			case Code.Ldarg_2:
-			case Code.Ldarg_3:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public bool IsLdarg() => OpCode.Code switch {
+			Code.Ldarg or Code.Ldarg_S or Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>ldloc</c> instructions, but does <c>not</c> check
 		/// whether it's one of the <c>ldloca</c> instructions.
 		/// </summary>
-		public bool IsLdloc() {
-			switch (OpCode.Code) {
-			case Code.Ldloc:
-			case Code.Ldloc_0:
-			case Code.Ldloc_1:
-			case Code.Ldloc_2:
-			case Code.Ldloc_3:
-			case Code.Ldloc_S:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public bool IsLdloc() => OpCode.Code switch {
+			Code.Ldloc or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3 or Code.Ldloc_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>starg</c> instructions
 		/// </summary>
-		public bool IsStarg() {
-			switch (OpCode.Code) {
-			case Code.Starg:
-			case Code.Starg_S:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public bool IsStarg() => OpCode.Code switch {
+			Code.Starg or Code.Starg_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Checks whether it's one of the <c>stloc</c> instructions
 		/// </summary>
-		public bool IsStloc() {
-			switch (OpCode.Code) {
-			case Code.Stloc:
-			case Code.Stloc_0:
-			case Code.Stloc_1:
-			case Code.Stloc_2:
-			case Code.Stloc_3:
-			case Code.Stloc_S:
-				return true;
-			default:
-				return false;
-			}
-		}
+		public bool IsStloc() => OpCode.Code switch {
+			Code.Stloc or Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3 or Code.Stloc_S => true,
+			_ => false,
+		};
 
 		/// <summary>
 		/// Returns the local if it's a <c>ldloc</c>, <c>stloc</c> or <c>ldloca</c> instruction
@@ -795,7 +683,7 @@ namespace dnlib.DotNet.Emit {
 		/// are shared by this instance and the created instance.
 		/// </summary>
 		public Instruction Clone() =>
-			new Instruction {
+			new() {
 				Offset = Offset,
 				OpCode = OpCode,
 				Operand = Operand,

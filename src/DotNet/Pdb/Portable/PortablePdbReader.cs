@@ -141,7 +141,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var token = mdToken.ToInt32();
 				custInfos.Clear();
 				GetCustomDebugInfos(token, gpContext, custInfos);
-				var custInfosArray = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+				var custInfosArray = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 
 				docs[i] = new SymbolDocumentImpl(url, language, languageVendor, documentType, checkSumAlgorithmId, checkSum, custInfosArray, mdToken);
 			}
@@ -211,7 +211,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		SymbolSequencePoint[]? ReadSequencePoints(ref DataReader seqPointsReader, uint documentRid) {
 			var seqPointsBuilder = ListCache<SymbolSequencePoint>.AllocList();
-			uint localSig = seqPointsReader.ReadCompressedUInt32();
+			_ = seqPointsReader.ReadCompressedUInt32(); // LocalSignature
 			if (documentRid == 0)
 				documentRid = seqPointsReader.ReadCompressedUInt32();
 
@@ -341,13 +341,11 @@ namespace dnlib.DotNet.Pdb.Portable {
 					Debug2.Assert(parent is not null || rootScopeOrNull is null);
 					custInfos.Clear();
 					GetCustomDebugInfos(token, gpContext, custInfos);
-					var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+					var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 					var scope = new SymbolScopeImpl(this, parent, (int)startOffset, (int)endOffset, customDebugInfos);
-					if (rootScopeOrNull is null)
-						rootScopeOrNull = scope;
+					rootScopeOrNull ??= scope;
 					stack.Add(scope);
-					if (parent is not null)
-						parent.childrenList.Add(scope);
+					parent?.childrenList.Add(scope);
 
 					scope.importScope = GetPdbImportScope(row.ImportScope);
 					ReadVariables(scope, gpContext, pdbMetadata.GetLocalVariableRidList(rid));
@@ -518,14 +516,13 @@ namespace dnlib.DotNet.Pdb.Portable {
 		void ReadVariables(SymbolScopeImpl scope, GenericParamContext gpContext, RidList rids) {
 			if (rids.Count == 0)
 				return;
-			var table = pdbMetadata.TablesStream.LocalVariableTable;
 			var custInfos = ListCache<PdbCustomDebugInfo>.AllocList();
 			for (int i = 0; i < rids.Count; i++) {
 				var rid = rids[i];
 				int token = new MDToken(Table.LocalVariable, rid).ToInt32();
 				custInfos.Clear();
 				GetCustomDebugInfos(token, gpContext, custInfos);
-				var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : custInfos.ToArray();
+				var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 				bool b = pdbMetadata.TablesStream.TryReadLocalVariableRow(rid, out var row);
 				Debug2.Assert(b);
 				var name = pdbMetadata.StringsStream.Read(row.Name);
@@ -563,8 +560,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			if (kickoffToken.Table != Table.Method)
 				return null;
 
-			var kickoffMethod = module.ResolveToken(kickoffToken) as MethodDef;
-			if (kickoffMethod is null)
+			if (module.ResolveToken(kickoffToken) is not MethodDef kickoffMethod)
 				return null;
 
 			var asyncMethod = new PdbAsyncMethodCustomDebugInfo(kickoffMethod, asyncStepInfos.Count);
@@ -579,8 +575,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			var kickoffToken = new MDToken(iteratorKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
-			var kickoffMethod = module.ResolveToken(kickoffToken) as MethodDef;
-			if (kickoffMethod is null)
+			if (module.ResolveToken(kickoffToken) is not MethodDef kickoffMethod)
 				return null;
 			return new PdbIteratorMethodCustomDebugInfo(kickoffMethod);
 		}

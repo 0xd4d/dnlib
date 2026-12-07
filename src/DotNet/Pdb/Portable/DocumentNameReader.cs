@@ -12,13 +12,13 @@ namespace dnlib.DotNet.Pdb.Portable {
 		readonly BlobStream blobStream;
 		readonly StringBuilder sb;
 
-		char[] prevSepChars;
+		readonly char[] prevSepChars;
 		int prevSepCharsLength;
-		byte[] prevSepCharBytes;
+		readonly byte[] prevSepCharBytes;
 		int prevSepCharBytesCount;
 
 		public DocumentNameReader(BlobStream blobStream) {
-			docNamePartDict = new Dictionary<uint, string>();
+			docNamePartDict = [];
 			this.blobStream = blobStream;
 			sb = new StringBuilder();
 
@@ -54,7 +54,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return sb.ToString();
 		}
 
-		string ReadDocumentNamePart(uint offset) {
+		readonly string ReadDocumentNamePart(uint offset) {
 			if (docNamePartDict.TryGetValue(offset, out var name))
 				return name;
 			if (!blobStream.TryCreateReader(offset, out var reader))
@@ -106,7 +106,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					prevSepCharBytes[i] = b;
 				bytes[0] = b;
 				bool isLastByte = reader.Position + 1 == reader.Length;
-				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, isLastByte, out int bytesUsed, out prevSepCharsLength, out bool completed);
+				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, isLastByte, out _, out prevSepCharsLength, out _);
 				if (prevSepCharsLength > 0)
 					break;
 			}

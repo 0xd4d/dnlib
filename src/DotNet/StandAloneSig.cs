@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.StandAloneSig, rid);
+		public MDToken MDToken => new(Table.StandAloneSig, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -80,7 +80,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -106,7 +106,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <summary>
 		/// Gets/sets the method sig
@@ -163,31 +163,27 @@ namespace dnlib.DotNet {
 	/// Created from a row in the StandAloneSig table
 	/// </summary>
 	sealed class StandAloneSigMD : StandAloneSig, IMDTokenProviderMD, IContainsGenericParameter2 {
-		/// <summary>The module where this instance is located</summary>
-		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <summary>
 		/// Gets the module where this instance is located
 		/// </summary>
-		internal ModuleDefMD ReaderModule => readerModule;
+		internal ModuleDefMD ReaderModule { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
 			// Attributes belong to the metadata row, not to its generic parameter context.
-			var tmp = readerModule.GetSharedCustomAttributes(Table.StandAloneSig, origRid);
+			var tmp = ReaderModule.GetSharedCustomAttributes(Table.StandAloneSig, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			// Custom debug infos belong to the metadata row, not to its generic parameter context.
-			var list = readerModule.GetSharedCustomDebugInfos(Table.StandAloneSig, origRid);
+			var list = ReaderModule.GetSharedCustomDebugInfos(Table.StandAloneSig, OrigRid);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -206,11 +202,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.StandAloneSigTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"StandAloneSig rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
-			this.readerModule = readerModule;
+			ReaderModule = readerModule;
 			this.gpContext = gpContext;
-			bool b = readerModule.TablesStream.TryReadStandAloneSigRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadStandAloneSigRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			// null if it can't be read or if it's another kind of signature: it's then an invalid locals signature
 			signature = GetValidSignature(readerModule.ReadSignature(row.Signature, gpContext));
@@ -221,9 +217,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="gpContext">Generic parameter context</param>
 		internal MethodSig? ReadCalliSig(GenericParamContext gpContext) {
-			if (!readerModule.TablesStream.TryReadStandAloneSigRow(origRid, out var row))
+			if (!ReaderModule.TablesStream.TryReadStandAloneSigRow(OrigRid, out var row))
 				return null;
-			return SignatureReader.ReadCalliSig(readerModule, row.Signature, gpContext);
+			return SignatureReader.ReadCalliSig(ReaderModule, row.Signature, gpContext);
 		}
 	}
 }

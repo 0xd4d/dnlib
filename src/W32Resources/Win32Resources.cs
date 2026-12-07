@@ -102,18 +102,18 @@ namespace dnlib.W32Resources {
 		/// offset is where we'll read from using this reader.
 		/// </summary>
 		DataReaderFactory dataReader_factory;
-		uint dataReader_offset;
-		uint dataReader_length;
-		bool owns_dataReader_factory;
+		readonly uint dataReader_offset;
+		readonly uint dataReader_length;
+		readonly bool owns_dataReader_factory;
 
 		/// <summary>
 		/// This reader only reads the directory entries and data headers. The data is read
 		/// by <see cref="dataReader_factory"/>
 		/// </summary>
 		DataReaderFactory rsrcReader_factory;
-		uint rsrcReader_offset;
-		uint rsrcReader_length;
-		bool owns_rsrcReader_factory;
+		readonly uint rsrcReader_offset;
+		readonly uint rsrcReader_length;
+		readonly bool owns_rsrcReader_factory;
 
 		UserValue<ResourceDirectory?> root;
 
@@ -133,7 +133,7 @@ namespace dnlib.W32Resources {
 		/// <summary>
 		/// All names that have been read, the key is the offset of the name
 		/// </summary>
-		readonly Dictionary<uint, string?> names = new Dictionary<uint, string?>();
+		readonly Dictionary<uint, string?> names = [];
 
 		ulong MaxBudget => (ulong)rsrcReader_length * 2;
 

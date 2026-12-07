@@ -16,13 +16,12 @@ namespace dnlib.Utils {
 		readonly T?[] elements;
 		[DebuggerBrowsable(DebuggerBrowsableState.Never)]
 		readonly Func<uint, T> readElementByRID;
-		[DebuggerBrowsable(DebuggerBrowsableState.Never)]
-		readonly uint length;
 
 		/// <summary>
 		/// Gets the length of this list
 		/// </summary>
-		public uint Length => length;
+		[field: DebuggerBrowsable(DebuggerBrowsableState.Never)]
+		public uint Length { get; }
 
 		/// <summary>
 		/// Access the list
@@ -31,7 +30,7 @@ namespace dnlib.Utils {
 		/// <returns>The element or <c>null</c> if <paramref name="index"/> is invalid</returns>
 		public T? this[uint index] {
 			get {
-				if (index >= length)
+				if (index >= Length)
 					return null;
 				if (elements[index] is null)
 					Interlocked.CompareExchange(ref elements[index], readElementByRID(index + 1), null);
@@ -47,7 +46,7 @@ namespace dnlib.Utils {
 		/// be called more than once for each <c>rid</c> in rare cases. It must never return
 		/// <c>null</c>.</param>
 		public SimpleLazyList(uint length, Func<uint, T> readElementByRID) {
-			this.length = length;
+			Length = length;
 			this.readElementByRID = readElementByRID;
 			elements = new T?[length];
 		}
@@ -63,13 +62,12 @@ namespace dnlib.Utils {
 		readonly T?[] elements;
 		[DebuggerBrowsable(DebuggerBrowsableState.Never)]
 		readonly Func<uint, GenericParamContext, T?> readElementByRID;
-		[DebuggerBrowsable(DebuggerBrowsableState.Never)]
-		readonly uint length;
 
 		/// <summary>
 		/// Gets the length of this list
 		/// </summary>
-		public uint Length => length;
+		[field: DebuggerBrowsable(DebuggerBrowsableState.Never)]
+		public uint Length { get; }
 
 		/// <summary>
 		/// Access the list
@@ -79,7 +77,7 @@ namespace dnlib.Utils {
 		/// <returns>The element or <c>null</c> if <paramref name="index"/> is invalid or if the element can't be read</returns>
 		public T? this[uint index, GenericParamContext gpContext] {
 			get {
-				if (index >= length)
+				if (index >= Length)
 					return null;
 				return elements[index] ?? ReadElement(index, gpContext);
 			}
@@ -105,7 +103,7 @@ namespace dnlib.Utils {
 		/// be called more than once for each <c>rid</c>. It returns <c>null</c> if the element can't be
 		/// read, and <c>null</c> is never cached.</param>
 		public SimpleLazyList2(uint length, Func<uint, GenericParamContext, T?> readElementByRID) {
-			this.length = length;
+			Length = length;
 			this.readElementByRID = readElementByRID;
 			elements = new T?[length];
 		}

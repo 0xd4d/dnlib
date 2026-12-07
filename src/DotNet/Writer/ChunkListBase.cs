@@ -17,8 +17,6 @@ namespace dnlib.DotNet.Writer {
 		uint virtualSize;
 		/// <summary><c>true</c> if <see cref="SetOffset"/> has been called</summary>
 		protected bool setOffsetCalled;
-		FileOffset offset;
-		RVA rva;
 
 		internal bool IsEmpty => chunks.Count == 0;
 
@@ -46,7 +44,7 @@ namespace dnlib.DotNet.Writer {
 		/// Equality comparer for <see cref="Elem"/>
 		/// </summary>
 		protected sealed class ElemEqualityComparer : IEqualityComparer<Elem> {
-			IEqualityComparer<T> chunkComparer;
+			readonly IEqualityComparer<T> chunkComparer;
 
 			/// <summary>
 			/// Constructor
@@ -64,16 +62,16 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public FileOffset FileOffset => offset;
+		public FileOffset FileOffset { get; private set; }
 
 		/// <inheritdoc/>
-		public RVA RVA => rva;
+		public RVA RVA { get; private set; }
 
 		/// <inheritdoc/>
 		public virtual void SetOffset(FileOffset offset, RVA rva) {
 			setOffsetCalled = true;
-			this.offset = offset;
-			this.rva = rva;
+			FileOffset = offset;
+			RVA = rva;
 			length = 0;
 			virtualSize = 0;
 			foreach (var elem in chunks) {
@@ -105,7 +103,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var offset2 = offset;
+			var offset2 = FileOffset;
 			foreach (var elem in chunks) {
 				if (elem.chunk.GetVirtualSize() == 0)
 					continue;

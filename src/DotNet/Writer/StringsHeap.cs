@@ -11,17 +11,17 @@ namespace dnlib.DotNet.Writer {
 	/// #Strings heap
 	/// </summary>
 	public sealed class StringsHeap : HeapBase, IOffsetHeap<UTF8String> {
-		readonly Dictionary<UTF8String, uint> cachedDict = new Dictionary<UTF8String, uint>(UTF8StringEqualityComparer.Instance);
-		readonly List<UTF8String> cached = new List<UTF8String>();
+		readonly Dictionary<UTF8String, uint> cachedDict = new(UTF8StringEqualityComparer.Instance);
+		readonly List<UTF8String> cached = [];
 		uint nextOffset = 1;
 		// The offset of the empty string: 0, or the offset of a zero byte if the first byte of the original heap
 		// isn't zero (the string at offset 0 isn't empty then)
 		uint emptyStringOffset;
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
-		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new Dictionary<UTF8String, StringsOffsetInfo>(UTF8StringEqualityComparer.Instance);
-		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = new Dictionary<uint, StringsOffsetInfo>();
-		readonly List<StringsOffsetInfo> stringsOffsetInfos = new List<StringsOffsetInfo>();
+		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new(UTF8StringEqualityComparer.Instance);
+		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = [];
+		readonly List<StringsOffsetInfo> stringsOffsetInfos = [];
 		const uint STRINGS_ID_FLAG = 0x80000000;
 		uint stringsId = STRINGS_ID_FLAG | 0;
 
@@ -234,9 +234,7 @@ namespace dnlib.DotNet.Writer {
 		internal Action<UTF8String>? InvalidStringError { get; set; }
 
 		UTF8String RemoveNul(UTF8String s, int nulIndex) {
-			var error = InvalidStringError;
-			if (error is null)
-				throw new ArgumentException("Strings in the #Strings heap can't contain NUL bytes");
+			var error = InvalidStringError ?? throw new ArgumentException("Strings in the #Strings heap can't contain NUL bytes");
 			error(s);
 			var data = new byte[nulIndex];
 			Array.Copy(s.Data, data, data.Length);
@@ -281,8 +279,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void SetRawData(uint offset, byte[] rawData) {
-			if (userRawData is null)
-				userRawData = new Dictionary<uint, byte[]>();
+			userRawData ??= [];
 			userRawData[offset] = rawData ?? throw new ArgumentNullException(nameof(rawData));
 		}
 

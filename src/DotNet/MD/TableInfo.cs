@@ -6,35 +6,27 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Info about one MD table
 	/// </summary>
-	[DebuggerDisplay("{rowSize} {name}")]
+	[DebuggerDisplay("{RowSize} {Name}")]
 	public sealed class TableInfo {
-		readonly Table table;
-		int rowSize;
-		readonly ColumnInfo[] columns;
-		readonly string name;
-
 		/// <summary>
 		/// Returns the table type
 		/// </summary>
-		public Table Table => table;
+		public Table Table { get; }
 
 		/// <summary>
 		/// Returns the total size of a row in bytes
 		/// </summary>
-		public int RowSize {
-			get => rowSize;
-			internal set => rowSize = value;
-		}
+		public int RowSize { get; internal set; }
 
 		/// <summary>
 		/// Returns all the columns
 		/// </summary>
-		public ColumnInfo[] Columns => columns;
+		public ColumnInfo[] Columns { get; }
 
 		/// <summary>
 		/// Returns the name of the table
 		/// </summary>
-		public string Name => name;
+		public string Name { get; }
 
 		/// <summary>
 		/// Constructor
@@ -43,9 +35,9 @@ namespace dnlib.DotNet.MD {
 		/// <param name="name">Table name</param>
 		/// <param name="columns">All columns</param>
 		public TableInfo(Table table, string name, ColumnInfo[] columns) {
-			this.table = table;
-			this.name = name;
-			this.columns = columns;
+			Table = table;
+			Name = name;
+			Columns = columns;
 		}
 
 		/// <summary>
@@ -56,10 +48,10 @@ namespace dnlib.DotNet.MD {
 		/// <param name="columns">All columns</param>
 		/// <param name="rowSize">Row size</param>
 		public TableInfo(Table table, string name, ColumnInfo[] columns, int rowSize) {
-			this.table = table;
-			this.name = name;
-			this.columns = columns;
-			this.rowSize = rowSize;
+			Table = table;
+			Name = name;
+			Columns = columns;
+			RowSize = rowSize;
 		}
 	}
 }

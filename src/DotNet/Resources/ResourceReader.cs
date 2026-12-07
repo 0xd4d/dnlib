@@ -106,9 +106,7 @@ namespace dnlib.DotNet.Resources {
 			uint sig = reader.ReadUInt32();
 			if (sig != 0xBEEFCACE)
 				throw new ResourceReaderException($"Invalid resource sig: {sig:X8}");
-			var resources = ReadHeader();
-			if (resources is null)
-				throw new ResourceReaderException("Invalid resource reader");
+			var resources = ReadHeader() ?? throw new ResourceReaderException("Invalid resource reader");
 			resources.FormatVersion = reader.ReadInt32();
 			if (resources.FormatVersion != 2 && resources.FormatVersion != 1)
 				throw new ResourceReaderException($"Invalid resource version: {resources.FormatVersion}");
@@ -162,7 +160,7 @@ namespace dnlib.DotNet.Resources {
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
-			infos = infos.OrderBy(a => a.offset).ToList();
+			infos = [.. infos.OrderBy(a => a.offset)];
 			// The data ends where the next data starts. Resources that use the same data have the same
 			// offset, so it's the next offset that is different.
 			var nextDataOffsets = new long[infos.Count];
@@ -249,24 +247,23 @@ namespace dnlib.DotNet.Resources {
 			var type = userTypes[typeIndex];
 			var commaIndex = type.Name.IndexOf(',');
 			string actualName = commaIndex == -1 ? type.Name : type.Name.Remove(commaIndex);
-			switch (actualName) {
-			case "System.String": return resourceDataFactory.Create(reader.ReadSerializedString());
-			case "System.Int32": return resourceDataFactory.Create(reader.ReadInt32());
-			case "System.Byte": return resourceDataFactory.Create(reader.ReadByte());
-			case "System.SByte": return resourceDataFactory.Create(reader.ReadSByte());
-			case "System.Int16": return resourceDataFactory.Create(reader.ReadInt16());
-			case "System.Int64": return resourceDataFactory.Create(reader.ReadInt64());
-			case "System.UInt16": return resourceDataFactory.Create(reader.ReadUInt16());
-			case "System.UInt32": return resourceDataFactory.Create(reader.ReadUInt32());
-			case "System.UInt64": return resourceDataFactory.Create(reader.ReadUInt64());
-			case "System.Single": return resourceDataFactory.Create(reader.ReadSingle());
-			case "System.Double": return resourceDataFactory.Create(reader.ReadDouble());
-			case "System.DateTime": return resourceDataFactory.Create(ReadDateTimeV1());
-			case "System.TimeSpan": return resourceDataFactory.Create(new TimeSpan(reader.ReadInt64()));
-			case "System.Decimal": return resourceDataFactory.Create(reader.ReadDecimal());
-			default:
-				return ReadSerializedObject(endPos, readerType, type);
-			}
+			return actualName switch {
+				"System.String" => resourceDataFactory.Create(reader.ReadSerializedString()),
+				"System.Int32" => resourceDataFactory.Create(reader.ReadInt32()),
+				"System.Byte" => resourceDataFactory.Create(reader.ReadByte()),
+				"System.SByte" => resourceDataFactory.Create(reader.ReadSByte()),
+				"System.Int16" => resourceDataFactory.Create(reader.ReadInt16()),
+				"System.Int64" => resourceDataFactory.Create(reader.ReadInt64()),
+				"System.UInt16" => resourceDataFactory.Create(reader.ReadUInt16()),
+				"System.UInt32" => resourceDataFactory.Create(reader.ReadUInt32()),
+				"System.UInt64" => resourceDataFactory.Create(reader.ReadUInt64()),
+				"System.Single" => resourceDataFactory.Create(reader.ReadSingle()),
+				"System.Double" => resourceDataFactory.Create(reader.ReadDouble()),
+				"System.DateTime" => resourceDataFactory.Create(ReadDateTimeV1()),
+				"System.TimeSpan" => resourceDataFactory.Create(new TimeSpan(reader.ReadInt64())),
+				"System.Decimal" => resourceDataFactory.Create(reader.ReadDecimal()),
+				_ => ReadSerializedObject(endPos, readerType, type),
+			};
 		}
 
 		DateTime ReadDateTimeV2() {

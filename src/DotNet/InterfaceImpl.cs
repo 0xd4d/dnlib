@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.InterfaceImpl, rid);
+		public MDToken MDToken => new(Table.InterfaceImpl, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -59,7 +59,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -85,7 +85,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		bool IContainsGenericParameter.ContainsGenericParameter => TypeHelper.ContainsGenericParameter(this);
 	}
@@ -113,25 +113,23 @@ namespace dnlib.DotNet {
 	sealed class InterfaceImplMD : InterfaceImpl, IMDTokenProviderMD, IContainsGenericParameter2 {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
-
-		readonly uint origRid;
 		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		bool IContainsGenericParameter2.ContainsGenericParameter => TypeHelper.ContainsGenericParameter(this);
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.InterfaceImpl, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.InterfaceImpl, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), gpContext, list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), gpContext, list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -150,11 +148,11 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.InterfaceImplTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"InterfaceImpl rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			this.gpContext = gpContext;
-			bool b = readerModule.TablesStream.TryReadInterfaceImplRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadInterfaceImplRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			@interface = readerModule.ResolveTypeDefOrRef(row.Interface, gpContext);
 		}

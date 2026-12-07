@@ -27,7 +27,7 @@ namespace dnlib.DotNet {
 		protected uint rid;
 
 		/// <inheritdoc/>
-		public MDToken MDToken => new MDToken(Table.AssemblyRef, rid);
+		public MDToken MDToken => new(Table.AssemblyRef, rid);
 
 		/// <inheritdoc/>
 		public uint Rid {
@@ -139,7 +139,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customAttributes"/></summary>
 		[MemberNotNull(nameof(customAttributes))]
 		protected virtual void InitializeCustomAttributes() =>
-			Interlocked.CompareExchange(ref customAttributes, new CustomAttributeCollection(), null);
+			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
 		public bool HasCustomAttributes => CustomAttributes.Count > 0;
@@ -165,7 +165,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="customDebugInfos"/></summary>
 		[MemberNotNull(nameof(customDebugInfos))]
 		protected virtual void InitializeCustomDebugInfos() =>
-			Interlocked.CompareExchange(ref customDebugInfos, new List<PdbCustomDebugInfo>(), null);
+			Interlocked.CompareExchange(ref customDebugInfos, [], null);
 
 		/// <inheritdoc/>
 		public string FullName => FullNameToken;
@@ -322,22 +322,22 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a reference to CLR 1.0's mscorlib
 		/// </summary>
-		public static AssemblyRefUser CreateMscorlibReferenceCLR10() => new AssemblyRefUser("mscorlib", new Version(1, 0, 3300, 0), new PublicKeyToken("b77a5c561934e089"));
+		public static AssemblyRefUser CreateMscorlibReferenceCLR10() => new("mscorlib", new Version(1, 0, 3300, 0), new PublicKeyToken("b77a5c561934e089"));
 
 		/// <summary>
 		/// Creates a reference to CLR 1.1's mscorlib
 		/// </summary>
-		public static AssemblyRefUser CreateMscorlibReferenceCLR11() => new AssemblyRefUser("mscorlib", new Version(1, 0, 5000, 0), new PublicKeyToken("b77a5c561934e089"));
+		public static AssemblyRefUser CreateMscorlibReferenceCLR11() => new("mscorlib", new Version(1, 0, 5000, 0), new PublicKeyToken("b77a5c561934e089"));
 
 		/// <summary>
 		/// Creates a reference to CLR 2.0's mscorlib
 		/// </summary>
-		public static AssemblyRefUser CreateMscorlibReferenceCLR20() => new AssemblyRefUser("mscorlib", new Version(2, 0, 0, 0), new PublicKeyToken("b77a5c561934e089"));
+		public static AssemblyRefUser CreateMscorlibReferenceCLR20() => new("mscorlib", new Version(2, 0, 0, 0), new PublicKeyToken("b77a5c561934e089"));
 
 		/// <summary>
 		/// Creates a reference to CLR 4.0's mscorlib
 		/// </summary>
-		public static AssemblyRefUser CreateMscorlibReferenceCLR40() => new AssemblyRefUser("mscorlib", new Version(4, 0, 0, 0), new PublicKeyToken("b77a5c561934e089"));
+		public static AssemblyRefUser CreateMscorlibReferenceCLR40() => new("mscorlib", new Version(4, 0, 0, 0), new PublicKeyToken("b77a5c561934e089"));
 
 		/// <summary>
 		/// Default constructor
@@ -429,21 +429,19 @@ namespace dnlib.DotNet {
 		/// <summary>The module where this instance is located</summary>
 		readonly ModuleDefMD readerModule;
 
-		readonly uint origRid;
-
 		/// <inheritdoc/>
-		public uint OrigRid => origRid;
+		public uint OrigRid { get; }
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomAttributes() {
-			var tmp = readerModule.CreateCustomAttributeCollection(Table.AssemblyRef, origRid);
+			var tmp = readerModule.CreateCustomAttributeCollection(Table.AssemblyRef, OrigRid);
 			Interlocked.CompareExchange(ref customAttributes, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
 			var list = new List<PdbCustomDebugInfo>();
-			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, origRid), new GenericParamContext(), list);
+			readerModule.InitializeCustomDebugInfos(new MDToken(MDToken.Table, OrigRid), new GenericParamContext(), list);
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
@@ -461,10 +459,10 @@ namespace dnlib.DotNet {
 			if (readerModule.TablesStream.AssemblyRefTable.IsInvalidRID(rid))
 				throw new BadImageFormatException($"AssemblyRef rid {rid} does not exist");
 #endif
-			origRid = rid;
+			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
-			bool b = readerModule.TablesStream.TryReadAssemblyRefRow(origRid, out var row);
+			bool b = readerModule.TablesStream.TryReadAssemblyRefRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			version = new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber);
 			attributes = (int)row.Flags;

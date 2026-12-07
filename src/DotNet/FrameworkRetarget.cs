@@ -48,7 +48,7 @@ namespace dnlib.DotNet {
 			static void Add(Dictionary<string, List<Entry>> d, string name, string publicKeyToken, string lowest, string? highest, string? newName, string newPublicKeyToken, string newVersion, bool isPortable) {
 				var key = GetKey(name, publicKeyToken);
 				if (!d.TryGetValue(key, out var list))
-					d.Add(key, list = new List<Entry>());
+					d.Add(key, list = []);
 				list.Add(new Entry(lowest, highest, newName, newPublicKeyToken, newVersion, isPortable));
 			}
 
@@ -146,9 +146,9 @@ namespace dnlib.DotNet {
 
 		static string GetKey(string name, string publicKeyToken) => name + ", " + publicKeyToken;
 
-		static readonly byte[] ecmaTokenData = new byte[] { 0xB7, 0x7A, 0x5C, 0x56, 0x19, 0x34, 0xE0, 0x89 };
-		static readonly byte[] silverlightPlatformTokenData = new byte[] { 0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E };
-		static readonly byte[] silverlightTokenData = new byte[] { 0x31, 0xBF, 0x38, 0x56, 0xAD, 0x36, 0x4E, 0x35 };
+		static readonly byte[] ecmaTokenData = [0xB7, 0x7A, 0x5C, 0x56, 0x19, 0x34, 0xE0, 0x89];
+		static readonly byte[] silverlightPlatformTokenData = [0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E];
+		static readonly byte[] silverlightTokenData = [0x31, 0xBF, 0x38, 0x56, 0xAD, 0x36, 0x4E, 0x35];
 
 		/// <summary>
 		/// <c>true</c> if the reference could be redirected: it has the Retargetable flag, or it has a name that's
@@ -229,7 +229,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		static readonly string[] portabilityNames = new[] { "System", "System.Core", "Microsoft.VisualBasic", "System.ComponentModel.Composition" };
+		static readonly string[] portabilityNames = ["System", "System.Core", "Microsoft.VisualBasic", "System.ComponentModel.Composition"];
 
 		static int GetPortabilityIndex(string name) {
 			for (int i = 0; i < portabilityNames.Length; i++) {
@@ -293,12 +293,12 @@ namespace dnlib.DotNet {
 			}
 			return assembly;
 		}
-		static readonly Version portabilityLowest = new Version(2, 0, 0, 0);
-		static readonly Version portabilityHighest = new Version(5, 9, 0, 0);
-		static readonly Version version4 = new Version(4, 0, 0, 0);
-		static readonly Version version10 = new Version(10, 0, 0, 0);
-		static readonly PublicKeyToken ecmaToken = new PublicKeyToken(EcmaToken);
-		static readonly PublicKeyToken microsoftToken = new PublicKeyToken(MicrosoftToken);
+		static readonly Version portabilityLowest = new(2, 0, 0, 0);
+		static readonly Version portabilityHighest = new(5, 9, 0, 0);
+		static readonly Version version4 = new(4, 0, 0, 0);
+		static readonly Version version10 = new(10, 0, 0, 0);
+		static readonly PublicKeyToken ecmaToken = new(EcmaToken);
+		static readonly PublicKeyToken microsoftToken = new(MicrosoftToken);
 
 		static AssemblyNameInfo Create(IAssembly assembly, string? newName, PublicKeyToken newPublicKeyToken, Version newVersion) {
 			var result = new AssemblyNameInfo(assembly) { PublicKeyOrToken = newPublicKeyToken, Version = newVersion };

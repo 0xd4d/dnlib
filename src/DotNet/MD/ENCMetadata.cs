@@ -17,8 +17,8 @@ namespace dnlib.DotNet.MD {
 		bool hasDeletedFields;
 		bool hasDeletedNonFields;
 		readonly CLRRuntimeReaderKind runtime;
-		readonly Dictionary<Table, SortedTable> sortedTables = new Dictionary<Table, SortedTable>();
-		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = new Dictionary<Table, Dictionary<uint, uint>>();
+		readonly Dictionary<Table, SortedTable> sortedTables = [];
+		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = [];
 		readonly Lock theLock = Lock.Create();
 
 		/// <inheritdoc/>
@@ -26,15 +26,11 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public ENCMetadata(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime)
-			: base(peImage, cor20Header, mdHeader) {
-			this.runtime = runtime;
-		}
+			: base(peImage, cor20Header, mdHeader) => this.runtime = runtime;
 
 		/// <inheritdoc/>
 		internal ENCMetadata(MetadataHeader mdHeader, bool isStandalonePortablePdb, CLRRuntimeReaderKind runtime)
-			: base(mdHeader, isStandalonePortablePdb) {
-			this.runtime = runtime;
-		}
+			: base(mdHeader, isStandalonePortablePdb) => this.runtime = runtime;
 
 		/// <inheritdoc/>
 		protected override void InitializeInternal(DataReaderFactory mdReaderFactory, uint metadataBaseOffset) {
@@ -633,18 +629,9 @@ namespace dnlib.DotNet.MD {
 		// The CLR uses CMiniMdRW::GenericFindWithHash() to find a row in these tables if the table
 		// isn't sorted. The NestedClass table isn't included since the CLR uses a virtual sort
 		// table (which returns the matching row with the lowest rid) to find its rows.
-		static bool UsesHashLookupIfUnsorted(Table table) {
-			switch (table) {
-			case Table.Constant:
-			case Table.FieldMarshal:
-			case Table.ClassLayout:
-			case Table.FieldLayout:
-			case Table.ImplMap:
-			case Table.FieldRVA:
-				return true;
-			default:
-				return false;
-			}
-		}
+		static bool UsesHashLookupIfUnsorted(Table table) => table switch {
+			Table.Constant or Table.FieldMarshal or Table.ClassLayout or Table.FieldLayout or Table.ImplMap or Table.FieldRVA => true,
+			_ => false,
+		};
 	}
 }

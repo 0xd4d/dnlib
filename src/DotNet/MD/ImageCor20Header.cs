@@ -9,83 +9,70 @@ namespace dnlib.DotNet.MD {
 	/// Represents the IMAGE_COR20_HEADER structure
 	/// </summary>
 	public sealed class ImageCor20Header : FileSection {
-		readonly uint cb;
-		readonly ushort majorRuntimeVersion;
-		readonly ushort minorRuntimeVersion;
-		readonly ImageDataDirectory metadata;
-		readonly ComImageFlags flags;
-		readonly uint entryPointToken_or_RVA;
-		readonly ImageDataDirectory resources;
-		readonly ImageDataDirectory strongNameSignature;
-		readonly ImageDataDirectory codeManagerTable;
-		readonly ImageDataDirectory vtableFixups;
-		readonly ImageDataDirectory exportAddressTableJumps;
-		readonly ImageDataDirectory managedNativeHeader;
-
 		/// <summary>
 		/// Returns <c>true</c> if it has a native header
 		/// </summary>
-		public bool HasNativeHeader => (flags & ComImageFlags.ILLibrary) != 0;
+		public bool HasNativeHeader => (Flags & ComImageFlags.ILLibrary) != 0;
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.cb field
 		/// </summary>
-		public uint CB => cb;
+		public uint CB { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.MajorRuntimeVersion field
 		/// </summary>
-		public ushort MajorRuntimeVersion => majorRuntimeVersion;
+		public ushort MajorRuntimeVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.MinorRuntimeVersion field
 		/// </summary>
-		public ushort MinorRuntimeVersion => minorRuntimeVersion;
+		public ushort MinorRuntimeVersion { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.Metadata field
 		/// </summary>
-		public ImageDataDirectory Metadata => metadata;
+		public ImageDataDirectory Metadata { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.Flags field
 		/// </summary>
-		public ComImageFlags Flags => flags;
+		public ComImageFlags Flags { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.EntryPointToken/EntryPointTokenRVA field
 		/// </summary>
-		public uint EntryPointToken_or_RVA => entryPointToken_or_RVA;
+		public uint EntryPointToken_or_RVA { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.Resources field
 		/// </summary>
-		public ImageDataDirectory Resources => resources;
+		public ImageDataDirectory Resources { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.StrongNameSignature field
 		/// </summary>
-		public ImageDataDirectory StrongNameSignature => strongNameSignature;
+		public ImageDataDirectory StrongNameSignature { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.CodeManagerTable field
 		/// </summary>
-		public ImageDataDirectory CodeManagerTable => codeManagerTable;
+		public ImageDataDirectory CodeManagerTable { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.VTableFixups field
 		/// </summary>
-		public ImageDataDirectory VTableFixups => vtableFixups;
+		public ImageDataDirectory VTableFixups { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.ExportAddressTableJumps field
 		/// </summary>
-		public ImageDataDirectory ExportAddressTableJumps => exportAddressTableJumps;
+		public ImageDataDirectory ExportAddressTableJumps { get; }
 
 		/// <summary>
 		/// Returns the IMAGE_COR20_HEADER.ManagedNativeHeader field
 		/// </summary>
-		public ImageDataDirectory ManagedNativeHeader => managedNativeHeader;
+		public ImageDataDirectory ManagedNativeHeader { get; }
 
 		/// <summary>
 		/// Constructor
@@ -95,20 +82,20 @@ namespace dnlib.DotNet.MD {
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
 		public ImageCor20Header(ref DataReader reader, bool verify) {
 			SetStartOffset(ref reader);
-			cb = reader.ReadUInt32();
-			if (verify && cb < 0x48)
+			CB = reader.ReadUInt32();
+			if (verify && CB < 0x48)
 				throw new BadImageFormatException("Invalid IMAGE_COR20_HEADER.cb value");
-			majorRuntimeVersion = reader.ReadUInt16();
-			minorRuntimeVersion = reader.ReadUInt16();
-			metadata = new ImageDataDirectory(ref reader, verify);
-			flags = (ComImageFlags)reader.ReadUInt32();
-			entryPointToken_or_RVA = reader.ReadUInt32();
-			resources = new ImageDataDirectory(ref reader, verify);
-			strongNameSignature = new ImageDataDirectory(ref reader, verify);
-			codeManagerTable = new ImageDataDirectory(ref reader, verify);
-			vtableFixups = new ImageDataDirectory(ref reader, verify);
-			exportAddressTableJumps = new ImageDataDirectory(ref reader, verify);
-			managedNativeHeader = new ImageDataDirectory(ref reader, verify);
+			MajorRuntimeVersion = reader.ReadUInt16();
+			MinorRuntimeVersion = reader.ReadUInt16();
+			Metadata = new ImageDataDirectory(ref reader, verify);
+			Flags = (ComImageFlags)reader.ReadUInt32();
+			EntryPointToken_or_RVA = reader.ReadUInt32();
+			Resources = new ImageDataDirectory(ref reader, verify);
+			StrongNameSignature = new ImageDataDirectory(ref reader, verify);
+			CodeManagerTable = new ImageDataDirectory(ref reader, verify);
+			VTableFixups = new ImageDataDirectory(ref reader, verify);
+			ExportAddressTableJumps = new ImageDataDirectory(ref reader, verify);
+			ManagedNativeHeader = new ImageDataDirectory(ref reader, verify);
 			SetEndoffset(ref reader);
 		}
 	}

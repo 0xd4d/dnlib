@@ -18,32 +18,24 @@ namespace dnlib.DotNet {
 		static readonly ModuleDef nullModule = new ModuleDefUser();
 
 		// DLL files are searched before EXE files
-		static readonly string[] assemblyExtensions = new string[] { ".dll", ".exe" };
-		static readonly string[] winMDAssemblyExtensions = new string[] { ".winmd" };
+		static readonly string[] assemblyExtensions = [".dll", ".exe"];
+		static readonly string[] winMDAssemblyExtensions = [".winmd"];
 
 		static readonly List<GacInfo> gacInfos;
 		static readonly string[]? extraMonoPaths;
-		static readonly string[] monoVerDirs = new string[] {
+		static readonly string[] monoVerDirs = [
 			// The "-api" dirs are reference assembly dirs.
 			"4.5", @"4.5\Facades", "4.5-api", @"4.5-api\Facades", "4.0", "4.0-api",
 			"3.5", "3.5-api", "3.0", "3.0-api", "2.0", "2.0-api",
 			"1.1", "1.0",
-		};
+		];
+		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = [];
+		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new(StringComparer.OrdinalIgnoreCase);
+		readonly List<string> preSearchPaths = [];
+		readonly List<string> postSearchPaths = [];
 
-		ModuleContext? defaultModuleContext;
-		readonly Dictionary<ModuleDef, List<string>> moduleSearchPaths = new Dictionary<ModuleDef, List<string>>();
-		readonly Dictionary<string, AssemblyDef?> cachedAssemblies = new Dictionary<string, AssemblyDef?>(StringComparer.OrdinalIgnoreCase);
-		readonly List<string> preSearchPaths = new List<string>();
-		readonly List<string> postSearchPaths = new List<string>();
-		bool findExactMatch;
-		bool enableFrameworkRedirect;
-		FrameworkRedirectVersion? frameworkRedirectVersion;
-		bool useTargetFrameworkForFrameworkRedirect;
-		bool enableTypeDefCache = true;
-		bool useGac = true;
 		// Replaced (never changed) when the application is changed: it's read without the lock
 		volatile Application? application;
-		bool? is64BitProcess;
 		readonly Lock theLock = Lock.Create();
 
 		sealed class GacInfo {
@@ -110,7 +102,7 @@ namespace dnlib.DotNet {
 						seen.Add(baseDir);
 						AddPrivatePaths(paths, seen, baseDir, baseDir, Config);
 					}
-					return searchPaths = new SearchPathList(paths.ToArray(), seen);
+					return searchPaths = new SearchPathList([.. paths], seen);
 				}
 			}
 		}
@@ -144,7 +136,7 @@ namespace dnlib.DotNet {
 				if (!result.Contains(subDir))
 					result.Add(subDir);
 			}
-			return result.ToArray();
+			return [.. result];
 		}
 
 		/// <summary>
@@ -161,7 +153,7 @@ namespace dnlib.DotNet {
 		}
 
 		static AssemblyResolver() {
-			gacInfos = new List<GacInfo>();
+			gacInfos = [];
 
 			if (Type.GetType("Mono.Runtime") is not null) {
 				var dirs = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -173,9 +165,9 @@ namespace dnlib.DotNet {
 					dirs[dir] = true;
 
 					if (Directory.Exists(dir)) {
-						gacInfos.Add(new GacInfo(-1, "", Path.GetDirectoryName(dir)!, new string[] {
+						gacInfos.Add(new GacInfo(-1, "", Path.GetDirectoryName(dir)!, [
 							Path.GetFileName(dir)
-						}));
+						]));
 					}
 
 					dir = Path.GetDirectoryName(dir)!;
@@ -196,7 +188,7 @@ namespace dnlib.DotNet {
 							extraMonoPathsList.Add(path);
 					}
 				}
-				extraMonoPaths = extraMonoPathsList.ToArray();
+				extraMonoPaths = [.. extraMonoPathsList];
 			}
 			else {
 				var windir = Environment.GetEnvironmentVariable("WINDIR");
@@ -206,17 +198,17 @@ namespace dnlib.DotNet {
 					// .NET Framework 1.x and 2.x
 					path = Path.Combine(windir, "assembly");
 					if (Directory.Exists(path)) {
-						gacInfos.Add(new GacInfo(2, "", path, new string[] {
+						gacInfos.Add(new GacInfo(2, "", path, [
 							"GAC_32", "GAC_64", "GAC_MSIL", "GAC"
-						}));
+						]));
 					}
 
 					// .NET Framework 4.x
 					path = Path.Combine(Path.Combine(windir, "Microsoft.NET"), "assembly");
 					if (Directory.Exists(path)) {
-						gacInfos.Add(new GacInfo(4, "v4.0_", path, new string[] {
+						gacInfos.Add(new GacInfo(4, "v4.0_", path, [
 							"GAC_32", "GAC_64", "GAC_MSIL"
-						}));
+						]));
 					}
 				}
 			}
@@ -262,10 +254,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the default <see cref="ModuleContext"/>
 		/// </summary>
-		public ModuleContext? DefaultModuleContext {
-			get => defaultModuleContext;
-			set => defaultModuleContext = value;
-		}
+		public ModuleContext? DefaultModuleContext { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="Resolve"/> should find an assembly that matches exactly.
@@ -281,10 +270,7 @@ namespace dnlib.DotNet {
 		/// A reference without a public key (token) is a reference to an assembly without a strong name. Like in the
 		/// CLR, its version isn't checked: every version of that assembly matches exactly, and the first one that's
 		/// found is used.</remarks>
-		public bool FindExactMatch {
-			get => findExactMatch;
-			set => findExactMatch = value;
-		}
+		public bool FindExactMatch { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if resolved .NET framework assemblies can be redirected to the source
@@ -293,10 +279,7 @@ namespace dnlib.DotNet {
 		/// ignored if <see cref="FindExactMatch"/> is <c>true</c>. An assembly reference in a .NET (Core) module
 		/// (see <see cref="TargetRuntimeDetector"/>) is never redirected, .NET has no framework redirects.
 		/// </summary>
-		public bool EnableFrameworkRedirect {
-			get => enableFrameworkRedirect;
-			set => enableFrameworkRedirect = value;
-		}
+		public bool EnableFrameworkRedirect { get; set; }
 
 		/// <summary>
 		/// The .NET Framework version whose assembly versions are used when an assembly reference in a CLR 4.0
@@ -306,10 +289,7 @@ namespace dnlib.DotNet {
 		/// <see cref="UseTargetFrameworkForFrameworkRedirect"/> is <c>true</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
 		/// </summary>
-		public FrameworkRedirectVersion? FrameworkRedirectVersion {
-			get => frameworkRedirectVersion;
-			set => frameworkRedirectVersion = value;
-		}
+		public FrameworkRedirectVersion? FrameworkRedirectVersion { get; set; }
 
 		/// <summary>
 		/// <c>true</c> to use the .NET Framework version in the source module's
@@ -318,28 +298,19 @@ namespace dnlib.DotNet {
 		/// It's ignored if <see cref="FrameworkRedirectVersion"/> isn't <c>null</c>. Default value is <c>false</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
 		/// </summary>
-		public bool UseTargetFrameworkForFrameworkRedirect {
-			get => useTargetFrameworkForFrameworkRedirect;
-			set => useTargetFrameworkForFrameworkRedirect = value;
-		}
+		public bool UseTargetFrameworkForFrameworkRedirect { get; set; }
 
 		/// <summary>
 		/// If <c>true</c>, all modules in newly resolved assemblies will have their
 		/// <see cref="ModuleDef.EnableTypeDefFindCache"/> property set to <c>true</c>. This is
 		/// enabled by default since these modules shouldn't be modified by the user.
 		/// </summary>
-		public bool EnableTypeDefCache {
-			get => enableTypeDefCache;
-			set => enableTypeDefCache = value;
-		}
+		public bool EnableTypeDefCache { get; set; } = true;
 
 		/// <summary>
 		/// true to search the Global Assembly Cache. Default value is true.
 		/// </summary>
-		public bool UseGAC {
-			get => useGac;
-			set => useGac = value;
-		}
+		public bool UseGAC { get; set; } = true;
 
 		/// <summary>
 		/// The directory of the .NET Framework application whose assemblies are resolved (its <c>.exe</c> file's
@@ -419,10 +390,7 @@ namespace dnlib.DotNet {
 		/// It also decides which <c>&lt;dependentAssembly&gt;</c> elements of <see cref="ConfigurationFile"/> with a
 		/// <c>processorArchitecture</c> (<c>amd64</c> or <c>x86</c>) are used.
 		/// </summary>
-		public bool? Is64BitProcess {
-			get => is64BitProcess;
-			set => is64BitProcess = value;
-		}
+		public bool? Is64BitProcess { get; set; }
 
 		/// <summary>
 		/// Gets paths searched before trying the standard locations
@@ -446,8 +414,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="defaultModuleContext">Module context for all resolved assemblies</param>
 		public AssemblyResolver(ModuleContext? defaultModuleContext) {
-			this.defaultModuleContext = defaultModuleContext;
-			enableFrameworkRedirect = true;
+			DefaultModuleContext = defaultModuleContext;
+			EnableFrameworkRedirect = true;
 		}
 
 		/// <summary>
@@ -502,7 +470,7 @@ namespace dnlib.DotNet {
 				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 				}
 			}
-			is64BitProcess = is64Bit;
+			Is64BitProcess = is64Bit;
 		}
 
 		// A relative path is relative to the current directory now, not when the path is first used
@@ -534,13 +502,13 @@ namespace dnlib.DotNet {
 		// sourceModule isn't a .NET module (Resolve() checked it)
 		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef sourceModule) {
 			if (sourceModule.IsClr40) {
-				if (frameworkRedirectVersion is { } version) {
+				if (FrameworkRedirectVersion is { } version) {
 					if (version >= DotNet.FrameworkRedirectVersion.Net40) {
 						FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
 						return;
 					}
 				}
-				else if (useTargetFrameworkForFrameworkRedirect &&
+				else if (UseTargetFrameworkForFrameworkRedirect &&
 					FrameworkRedirect.TryGetFrameworkRedirectVersion(sourceModule, out version) &&
 					version >= DotNet.FrameworkRedirectVersion.Net40) {
 					FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
@@ -609,13 +577,12 @@ namespace dnlib.DotNet {
 
 				if (asm1 != resolvedAssembly && asm2 != resolvedAssembly) {
 					// This assembly was just resolved
-					if (enableTypeDefCache) {
+					if (EnableTypeDefCache) {
 						var modules = resolvedAssembly.Modules;
 						int count = modules.Count;
 						for (int i = 0; i < count; i++) {
 							var module = modules[i];
-							if (module is not null)
-								module.EnableTypeDefFindCache = true;
+							module?.EnableTypeDefFindCache = true;
 						}
 					}
 				}
@@ -634,8 +601,7 @@ namespace dnlib.DotNet {
 
 				// Dupe assembly. Don't insert it.
 				var dupeModule = resolvedAssembly.ManifestModule;
-				if (dupeModule is not null)
-					dupeModule.Dispose();
+				dupeModule?.Dispose();
 				return asm1 ?? asm2;
 			}
 			finally {
@@ -720,7 +686,7 @@ namespace dnlib.DotNet {
 			List<AssemblyDef?> asms;
 			theLock.EnterWriteLock();
 			try {
-				asms = new List<AssemblyDef?>(cachedAssemblies.Values);
+				asms = [.. cachedAssemblies.Values];
 				cachedAssemblies.Clear();
 				moduleSearchPaths.Clear();
 			}
@@ -763,7 +729,7 @@ namespace dnlib.DotNet {
 			if (cachedAssemblies.TryGetValue(GetAssemblyNameKey(assembly), out var resolvedAssembly))
 				return resolvedAssembly;
 
-			var moduleContext = defaultModuleContext;
+			var moduleContext = DefaultModuleContext;
 			if (moduleContext is null && sourceModule is not null)
 				moduleContext = sourceModule.Context;
 
@@ -789,7 +755,7 @@ namespace dnlib.DotNet {
 			if (resolvedAssembly is not null)
 				return resolvedAssembly;
 
-			if (!findExactMatch) {
+			if (!FindExactMatch) {
 				resolvedAssembly = FindClosestAssembly(assembly);
 				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, PreFindAssemblies(assembly, sourceModule, false), moduleContext);
 				resolvedAssembly = FindClosestAssembly(assembly, resolvedAssembly, FindAssemblies(assembly, sourceModule, false), moduleContext);
@@ -828,8 +794,7 @@ namespace dnlib.DotNet {
 				catch {
 				}
 				finally {
-					if (mod is not null)
-						mod.Dispose();
+					mod?.Dispose();
 				}
 			}
 			return null;
@@ -842,12 +807,12 @@ namespace dnlib.DotNet {
 		internal static bool HasProcessorArchitecture(ModuleDef module, string architecture) {
 			var machine = module.Machine;
 			bool isAnyCpu = machine.IsI386() && module.IsILOnly && (!module.Is32BitRequired || module.Is32BitPreferred);
-			switch (architecture) {
-			case AppConfigFile.Msil: return isAnyCpu;
-			case AppConfigFile.Amd64: return machine.IsAMD64();
-			case AppConfigFile.X86: return machine.IsI386() && !isAnyCpu;
-			default: return false;
-			}
+			return architecture switch {
+				AppConfigFile.Msil => isAnyCpu,
+				AppConfigFile.Amd64 => machine.IsAMD64(),
+				AppConfigFile.X86 => machine.IsI386() && !isAnyCpu,
+				_ => false,
+			};
 		}
 
 		// A requested version number that has no value (65535) matches any number, and so do the numbers
@@ -868,9 +833,9 @@ namespace dnlib.DotNet {
 			Utils.GetRequestedVersionRange(requested.Version, out var lowest, out var highest);
 			return Utils.CompareTo(assembly.Version, lowest) >= 0 && Utils.CompareTo(assembly.Version, highest) <= 0;
 		}
-		static readonly Version corLibVersion40 = new Version(4, 0, 0, 0);
-		static readonly Version corLibVersion20 = new Version(2, 0, 0, 0);
-		static readonly AssemblyNameComparer allExceptVersionComparer = new AssemblyNameComparer(AssemblyNameComparerFlags.All & ~AssemblyNameComparerFlags.Version);
+		static readonly Version corLibVersion40 = new(4, 0, 0, 0);
+		static readonly Version corLibVersion20 = new(2, 0, 0, 0);
+		static readonly AssemblyNameComparer allExceptVersionComparer = new(AssemblyNameComparerFlags.All & ~AssemblyNameComparerFlags.Version);
 
 		/// <summary>
 		/// Finds the closest assembly from the already cached assemblies
@@ -905,8 +870,7 @@ namespace dnlib.DotNet {
 					if (asm is not null && asmComparer.CompareClosest(assembly, closest, asm) == 1) {
 						if (!IsCached(closest) && closest is not null) {
 							var closeMod = closest.ManifestModule;
-							if (closeMod is not null)
-								closeMod.Dispose();
+							closeMod?.Dispose();
 						}
 						closest = asm;
 						mod = null;
@@ -915,8 +879,7 @@ namespace dnlib.DotNet {
 				catch {
 				}
 				finally {
-					if (mod is not null)
-						mod.Dispose();
+					mod?.Dispose();
 				}
 			}
 
@@ -1156,7 +1119,7 @@ namespace dnlib.DotNet {
 		// true if the references of the module are resolved for a 64-bit process (its GAC directories, and the
 		// <dependentAssembly> elements of its CPU)
 		bool IsGac64Bit(ModuleDef? sourceModule) {
-			if (is64BitProcess is bool is64Bit)
+			if (Is64BitProcess is bool is64Bit)
 				return is64Bit;
 			if (sourceModule is null)
 				return true;
@@ -1323,11 +1286,10 @@ namespace dnlib.DotNet {
 		/// <returns>A list of all search paths to use for this module</returns>
 		IEnumerable<string> GetSearchPaths(ModuleDef? module) {
 			var keyModule = module;
-			if (keyModule is null)
-				keyModule = nullModule;
+			keyModule ??= nullModule;
 			if (moduleSearchPaths.TryGetValue(keyModule, out var searchPaths))
 				return searchPaths;
-			moduleSearchPaths[keyModule] = searchPaths = new List<string>(GetModuleSearchPaths(module));
+			moduleSearchPaths[keyModule] = searchPaths = [.. GetModuleSearchPaths(module)];
 			return searchPaths;
 		}
 
