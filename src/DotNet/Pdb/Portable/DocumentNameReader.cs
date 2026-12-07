@@ -106,7 +106,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					prevSepCharBytes[i] = b;
 				bytes[0] = b;
 				bool isLastByte = reader.Position + 1 == reader.Length;
-				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, isLastByte, out int bytesUsed, out prevSepCharsLength, out bool completed);
+				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, isLastByte, out _, out prevSepCharsLength, out _);
 				if (prevSepCharsLength > 0)
 					break;
 			}

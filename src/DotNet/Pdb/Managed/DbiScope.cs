@@ -153,7 +153,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 						// Too deep: skip the scope and all scopes in it
 						reader.Position = Math.Min(childEnd.Value, reader.Length);
 					}
-					child = null;
 				}
 			}
 			if (reader.Position != scopeEnd)

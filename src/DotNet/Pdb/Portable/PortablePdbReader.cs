@@ -211,7 +211,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		SymbolSequencePoint[]? ReadSequencePoints(ref DataReader seqPointsReader, uint documentRid) {
 			var seqPointsBuilder = ListCache<SymbolSequencePoint>.AllocList();
-			uint localSig = seqPointsReader.ReadCompressedUInt32();
+			_ = seqPointsReader.ReadCompressedUInt32(); // LocalSignature
 			if (documentRid == 0)
 				documentRid = seqPointsReader.ReadCompressedUInt32();
 
@@ -517,7 +517,6 @@ namespace dnlib.DotNet.Pdb.Portable {
 		void ReadVariables(SymbolScopeImpl scope, GenericParamContext gpContext, RidList rids) {
 			if (rids.Count == 0)
 				return;
-			var table = pdbMetadata.TablesStream.LocalVariableTable;
 			var custInfos = ListCache<PdbCustomDebugInfo>.AllocList();
 			for (int i = 0; i < rids.Count; i++) {
 				var rid = rids[i];

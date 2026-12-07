@@ -274,7 +274,7 @@ namespace dnlib.DotNet.Writer {
 
 			public uint GetOtherNameOffset(string name) {
 				methodNamesIsFrozen = true;
-				return GetOffset(name, out var bytes);
+				return GetOffset(name, out _);
 			}
 
 			uint GetOffset(string name, out byte[] bytes) {

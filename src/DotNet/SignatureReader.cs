@@ -376,7 +376,7 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="TypeSig"/> instance or the invalid type (see <see cref="TypeSig.IsInvalid"/>) if
 		/// <paramref name="signature"/> is invalid.</returns>
 		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext) =>
-			ReadTypeSig(helper, corLibTypes, signature, gpContext, out var extraData);
+			ReadTypeSig(helper, corLibTypes, signature, gpContext, out _);
 
 		/// <summary>
 		/// Reads a <see cref="TypeSig"/> signature

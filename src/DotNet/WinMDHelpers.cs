@@ -246,7 +246,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">Owner module or <c>null</c></param>
 		/// <param name="td">Type</param>
 		/// <returns></returns>
-		public static TypeRef? ToCLR(ModuleDef? module, TypeDef? td) => ToCLR(module, td, out bool isClrValueType);
+		public static TypeRef? ToCLR(ModuleDef? module, TypeDef? td) => ToCLR(module, td, out _);
 
 		/// <summary>
 		/// Converts WinMD type <paramref name="td"/> to a CLR type. Returns <c>null</c>
@@ -278,7 +278,7 @@ namespace dnlib.DotNet {
 		/// <param name="module">Owner module or <c>null</c></param>
 		/// <param name="tr">Type</param>
 		/// <returns></returns>
-		public static TypeRef? ToCLR(ModuleDef? module, TypeRef? tr) => ToCLR(module, tr, out bool isClrValueType);
+		public static TypeRef? ToCLR(ModuleDef? module, TypeRef? tr) => ToCLR(module, tr, out _);
 
 		/// <summary>
 		/// Converts WinMD type <paramref name="tr"/> to a CLR type. Returns <c>null</c>

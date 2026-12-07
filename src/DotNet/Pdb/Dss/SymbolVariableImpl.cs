@@ -30,7 +30,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			get {
 				variable.GetName(0, out uint count, null);
 				var chars = new char[count];
-				variable.GetName((uint)chars.Length, out count, chars);
+				variable.GetName((uint)chars.Length, out _, chars);
 				if (chars.Length == 0)
 					return string.Empty;
 				return new string(chars, 0, chars.Length - 1);

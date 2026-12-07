@@ -40,7 +40,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			get {
 				SymUnmanagedDocument.GetURL(0, out uint count, null);
 				var chars = new char[count];
-				SymUnmanagedDocument.GetURL((uint)chars.Length, out count, chars);
+				SymUnmanagedDocument.GetURL((uint)chars.Length, out _, chars);
 				if (chars.Length == 0)
 					return string.Empty;
 				return new string(chars, 0, chars.Length - 1);
@@ -51,7 +51,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			get {
 				SymUnmanagedDocument.GetCheckSum(0, out uint bufSize, null);
 				var buffer = new byte[bufSize];
-				SymUnmanagedDocument.GetCheckSum((uint)buffer.Length, out bufSize, buffer);
+				SymUnmanagedDocument.GetCheckSum((uint)buffer.Length, out _, buffer);
 				return buffer;
 			}
 		}

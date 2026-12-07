@@ -3404,7 +3404,7 @@ namespace dnlib.DotNet.Writer {
 			uint ilOffset = uint.MaxValue;
 			int line = -1, column = 0;
 			uint instrOffset = 0;
-			Instruction? instr = null;
+			Instruction instr;
 			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)instr.GetSize()) {
 				instr = instrs[i];
 				var seqPoint = instr.SequencePoint;

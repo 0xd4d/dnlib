@@ -456,7 +456,7 @@ namespace dnlib.DotNet {
 					result = new CAArgument(realArgType, boxedValue is CAArgument boxedArg ? boxedArg : new CAArgument(boxedType, boxedValue));
 				}
 				else
-					result = ReadValue((SerializationType)realArgType.ElementType, realArgType, out var tmpType);
+					result = ReadValue((SerializationType)realArgType.ElementType, realArgType, out _);
 				break;
 
 			// It's ET.Class if it's eg. a ctor System.Type arg type
@@ -541,7 +541,7 @@ namespace dnlib.DotNet {
 			if (underlyingType is not null) {
 				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.U8)
 					throw new CABlobParserException("Invalid enum underlying type");
-				return ReadValue((SerializationType)underlyingType.ElementType, underlyingType, out var realArgType);
+				return ReadValue((SerializationType)underlyingType.ElementType, underlyingType, out _);
 			}
 
 			// We couldn't resolve the type ref. It should be an enum, but we don't know for sure.

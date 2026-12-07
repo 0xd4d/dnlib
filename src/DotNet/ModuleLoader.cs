@@ -412,7 +412,7 @@ namespace dnlib.DotNet {
 			if (obj is null)
 				return;
 			Add(obj.Type);
-			var o = obj.Value;
+			_ = obj.Value;
 		}
 
 		void Load(DeclSecurity? obj) {

@@ -60,7 +60,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			Debug2.Assert(version == CustomDebugInfoConstants.Version);
 			if (version != CustomDebugInfoConstants.Version)
 				return;
-			int count = reader.ReadByte();
+			_ = reader.ReadByte(); // count
 			reader.Position += 2;
 
 			while (reader.CanRead(8U)) {

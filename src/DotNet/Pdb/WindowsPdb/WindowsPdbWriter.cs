@@ -155,7 +155,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int count = 0, instrOffset = 0;
 				PdbDocument? lastDoc = null;
 				int lastDocIndex = -1;
-				Instruction? instr = null;
+				Instruction instr;
 				for (int i = 0; i < instrs.Count; i++, instrOffset += instr.GetSize()) {
 					instr = instrs[i];
 					var seqp = instr.SequencePoint;

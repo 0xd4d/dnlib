@@ -90,7 +90,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dirEntry">A <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dirEntry"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceDirectoryEntry? dirEntry) {
-			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -101,7 +101,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dirEntry">A <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dirEntry"/> is invalid</returns>
 		public RVA GetRVA(ResourceDirectoryEntry? dirEntry) {
-			GetFileOffsetAndRvaOf(dirEntry, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dirEntry, out _, out var rva);
 			return rva;
 		}
 
@@ -134,7 +134,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dir">A <see cref="ResourceDirectory"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dir"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceDirectory? dir) {
-			GetFileOffsetAndRvaOf(dir, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dir, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -145,7 +145,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dir">A <see cref="ResourceDirectory"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dir"/> is invalid</returns>
 		public RVA GetRVA(ResourceDirectory? dir) {
-			GetFileOffsetAndRvaOf(dir, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dir, out _, out var rva);
 			return rva;
 		}
 
@@ -178,7 +178,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dataHeader">A <see cref="ResourceData"/></param>
 		/// <returns>The file offset or 0 if <paramref name="dataHeader"/> is invalid</returns>
 		public FileOffset GetFileOffset(ResourceData? dataHeader) {
-			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -189,7 +189,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="dataHeader">A <see cref="ResourceData"/></param>
 		/// <returns>The RVA or 0 if <paramref name="dataHeader"/> is invalid</returns>
 		public RVA GetRVA(ResourceData? dataHeader) {
-			GetFileOffsetAndRvaOf(dataHeader, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(dataHeader, out _, out var rva);
 			return rva;
 		}
 
@@ -223,7 +223,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="name">The name of a <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The file offset or 0 if <paramref name="name"/> is invalid</returns>
 		public FileOffset GetFileOffset(string? name) {
-			GetFileOffsetAndRvaOf(name, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(name, out var fileOffset, out _);
 			return fileOffset;
 		}
 
@@ -234,7 +234,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="name">The name of a <see cref="ResourceDirectoryEntry"/></param>
 		/// <returns>The RVA or 0 if <paramref name="name"/> is invalid</returns>
 		public RVA GetRVA(string? name) {
-			GetFileOffsetAndRvaOf(name, out var fileOffset, out var rva);
+			GetFileOffsetAndRvaOf(name, out _, out var rva);
 			return rva;
 		}
 
@@ -301,7 +301,7 @@ namespace dnlib.DotNet.Writer {
 
 			// A ulong can't overflow here: every list has less than 2^31 elements and every element is smaller than 2^33 bytes
 			ulong rsrcOffset = 0;
-			var maxAlignment = GetMaxAlignment(offset, out var error);
+			_ = GetMaxAlignment(offset, out var error);
 			if (error is not null)
 				throw new ModuleWriterException(error);
 

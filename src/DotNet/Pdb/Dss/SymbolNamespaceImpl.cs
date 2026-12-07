@@ -12,7 +12,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			get {
 				ns.GetName(0, out uint count, null);
 				var chars = new char[count];
-				ns.GetName((uint)chars.Length, out count, chars);
+				ns.GetName((uint)chars.Length, out _, chars);
 				if (chars.Length == 0)
 					return string.Empty;
 				return new string(chars, 0, chars.Length - 1);

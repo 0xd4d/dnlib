@@ -51,13 +51,12 @@ namespace dnlib.DotNet.Pdb.Dss {
 					var seqPoints = new SymbolSequencePoint[seqPointCount];
 
 					var offsets = new int[seqPoints.Length];
-					var documents = new ISymbolDocument[seqPoints.Length];
 					var lines = new int[seqPoints.Length];
 					var columns = new int[seqPoints.Length];
 					var endLines = new int[seqPoints.Length];
 					var endColumns = new int[seqPoints.Length];
 					var unDocs = new ISymUnmanagedDocument[seqPoints.Length];
-					if (seqPoints.Length != 0 && method.GetSequencePoints((uint)seqPoints.Length, out uint size, offsets, unDocs, lines, columns, endLines, endColumns) < 0)
+					if (seqPoints.Length != 0 && method.GetSequencePoints((uint)seqPoints.Length, out uint _, offsets, unDocs, lines, columns, endLines, endColumns) < 0)
 						seqPoints = Array2.Empty<SymbolSequencePoint>();
 					// The sequence points of a method usually have the same document: use one instance for it, so the
 					// caller can see that it's the same document as the previous one

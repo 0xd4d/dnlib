@@ -112,7 +112,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="minorVersion">Minor table version</param>
 		/// <returns>All table infos (not completely initialized)</returns>
 		public TableInfo[] CreateTables(byte majorVersion, byte minorVersion) =>
-			CreateTables(majorVersion, minorVersion, out int maxPresentTables);
+			CreateTables(majorVersion, minorVersion, out _);
 
 		internal const int normalMaxTables = (int)Table.CustomDebugInformation + 1;
 

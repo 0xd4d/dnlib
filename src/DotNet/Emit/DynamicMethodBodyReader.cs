@@ -505,7 +505,7 @@ namespace dnlib.DotNet.Emit {
 				obj = method;
 			}
 
-			if (obj is DynamicMethod dm)
+			if (obj is DynamicMethod)
 				throw new Exception("DynamicMethod calls another DynamicMethod");
 
 			return null;
