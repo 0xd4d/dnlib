@@ -11,72 +11,60 @@ namespace dnlib.DotNet.MD {
 	/// </summary>
 	/// <remarks><c>IMAGE_COR20_HEADER.Metadata</c> points to this header</remarks>
 	public sealed class MetadataHeader : FileSection {
-		readonly uint signature;
-		readonly ushort majorVersion;
-		readonly ushort minorVersion;
-		readonly uint reserved1;
-		readonly uint stringLength;
-		readonly string versionString;
-		readonly FileOffset offset2ndPart;
-		readonly StorageFlags flags;
-		readonly byte reserved2;
-		readonly ushort streams;
-		readonly IList<StreamHeader> streamHeaders;
-
 		/// <summary>
 		/// Returns the signature (should be 0x424A5342)
 		/// </summary>
-		public uint Signature => signature;
+		public uint Signature { get; }
 
 		/// <summary>
 		/// Returns the major version
 		/// </summary>
-		public ushort MajorVersion => majorVersion;
+		public ushort MajorVersion { get; }
 
 		/// <summary>
 		/// Returns the minor version
 		/// </summary>
-		public ushort MinorVersion => minorVersion;
+		public ushort MinorVersion { get; }
 
 		/// <summary>
 		/// Returns the reserved dword (pointer to extra header data)
 		/// </summary>
-		public uint Reserved1 => reserved1;
+		public uint Reserved1 { get; }
 
 		/// <summary>
 		/// Returns the version string length value
 		/// </summary>
-		public uint StringLength => stringLength;
+		public uint StringLength { get; }
 
 		/// <summary>
 		/// Returns the version string
 		/// </summary>
-		public string VersionString => versionString;
+		public string VersionString { get; }
 
 		/// <summary>
 		/// Returns the offset of <c>STORAGEHEADER</c>
 		/// </summary>
-		public FileOffset StorageHeaderOffset => offset2ndPart;
+		public FileOffset StorageHeaderOffset { get; }
 
 		/// <summary>
 		/// Returns the flags (reserved)
 		/// </summary>
-		public StorageFlags Flags => flags;
+		public StorageFlags Flags { get; }
 
 		/// <summary>
 		/// Returns the reserved byte (padding)
 		/// </summary>
-		public byte Reserved2 => reserved2;
+		public byte Reserved2 { get; }
 
 		/// <summary>
 		/// Returns the number of streams
 		/// </summary>
-		public ushort Streams => streams;
+		public ushort Streams { get; }
 
 		/// <summary>
 		/// Returns all stream headers
 		/// </summary>
-		public IList<StreamHeader> StreamHeaders => streamHeaders;
+		public IList<StreamHeader> StreamHeaders { get; }
 
 		/// <summary>
 		/// Constructor
@@ -97,20 +85,20 @@ namespace dnlib.DotNet.MD {
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
 		public MetadataHeader(ref DataReader reader, CLRRuntimeReaderKind runtime, bool verify) {
 			SetStartOffset(ref reader);
-			signature = reader.ReadUInt32();
-			if (verify && signature != 0x424A5342)
+			Signature = reader.ReadUInt32();
+			if (verify && Signature != 0x424A5342)
 				throw new BadImageFormatException("Invalid metadata header signature");
-			majorVersion = reader.ReadUInt16();
-			minorVersion = reader.ReadUInt16();
-			reserved1 = reader.ReadUInt32();
-			stringLength = reader.ReadUInt32();
-			versionString = ReadString(ref reader, stringLength, runtime);
-			offset2ndPart = (FileOffset)reader.CurrentOffset;
-			flags = (StorageFlags)reader.ReadByte();
-			reserved2 = reader.ReadByte();
-			streams = reader.ReadUInt16();
-			streamHeaders = new StreamHeader[streams];
-			for (int i = 0; i < streamHeaders.Count; i++) {
+			MajorVersion = reader.ReadUInt16();
+			MinorVersion = reader.ReadUInt16();
+			Reserved1 = reader.ReadUInt32();
+			StringLength = reader.ReadUInt32();
+			VersionString = ReadString(ref reader, StringLength, runtime);
+			StorageHeaderOffset = (FileOffset)reader.CurrentOffset;
+			Flags = (StorageFlags)reader.ReadByte();
+			Reserved2 = reader.ReadByte();
+			Streams = reader.ReadUInt16();
+			StreamHeaders = new StreamHeader[Streams];
+			for (int i = 0; i < StreamHeaders.Count; i++) {
 				// Mono doesn't verify all of these so we can't either
 				var sh = new StreamHeader(ref reader, throwOnError: false, verify, runtime, out bool failedVerification);
 				// sh.Offset is relative to the start of this header but reader.EndOffset is an absolute offset,
@@ -119,7 +107,7 @@ namespace dnlib.DotNet.MD {
 				// The CLR doesn't load such a file, but Mono ignores the stream size.
 				if (failedVerification || (ulong)sh.Offset + sh.StreamSize > reader.EndOffset)
 					sh = new StreamHeader(0, 0, "<invalid>");
-				streamHeaders[i] = sh;
+				StreamHeaders[i] = sh;
 			}
 			SetEndoffset(ref reader);
 		}

@@ -14,21 +14,11 @@ namespace dnlib.DotNet.MD {
 	/// </remarks>
 	public sealed partial class TablesStream : DotNetStream {
 		bool initialized;
-		uint reserved1;
 		byte majorVersion;
 		byte minorVersion;
-		MDStreamFlags flags;
-		byte log2Rid;
-		ulong validMask;
-		ulong sortedMask;
-		uint extraData;
-		MDTable[] mdTables = null!;
 		uint mdTablesPos;
 		// Row counts used to calculate the location of each table. These can be bigger than MDTable.Rows.
 		uint[] tableLayoutRows = null!;
-
-		IColumnReader? columnReader;
-		IRowReader<RawMethodRow>? methodRowReader;
 		readonly CLRRuntimeReaderKind runtime;
 
 #pragma warning disable 1591  // XML doc comment                      
@@ -90,23 +80,17 @@ namespace dnlib.DotNet.MD {
 		/// <summary>
 		/// Gets/sets the column reader
 		/// </summary>
-		public IColumnReader? ColumnReader {
-			get => columnReader;
-			set => columnReader = value;
-		}
+		public IColumnReader? ColumnReader { get; set; }
 
 		/// <summary>
 		/// Gets/sets the <c>Method</c> table reader
 		/// </summary>
-		public IRowReader<RawMethodRow>? MethodRowReader {
-			get => methodRowReader;
-			set => methodRowReader = value;
-		}
+		public IRowReader<RawMethodRow>? MethodRowReader { get; set; }
 
 		/// <summary>
 		/// Gets the reserved field
 		/// </summary>
-		public uint Reserved1 => reserved1;
+		public uint Reserved1 { get; private set; }
 
 		/// <summary>
 		/// Gets the version. The major version is in the upper 8 bits, and the minor version
@@ -117,67 +101,67 @@ namespace dnlib.DotNet.MD {
 		/// <summary>
 		/// Gets <see cref="MDStreamFlags"/>
 		/// </summary>
-		public MDStreamFlags Flags => flags;
+		public MDStreamFlags Flags { get; private set; }
 
 		/// <summary>
 		/// Gets the reserved log2 rid field
 		/// </summary>
-		public byte Log2Rid => log2Rid;
+		public byte Log2Rid { get; private set; }
 
 		/// <summary>
 		/// Gets the valid mask
 		/// </summary>
-		public ulong ValidMask => validMask;
+		public ulong ValidMask { get; private set; }
 
 		/// <summary>
 		/// Gets the sorted mask
 		/// </summary>
-		public ulong SortedMask => sortedMask;
+		public ulong SortedMask { get; private set; }
 
 		/// <summary>
 		/// Gets the extra data
 		/// </summary>
-		public uint ExtraData => extraData;
+		public uint ExtraData { get; private set; }
 
 		/// <summary>
 		/// Gets the MD tables
 		/// </summary>
-		public MDTable[] MDTables => mdTables;
+		public MDTable[] MDTables { get; private set; } = null!;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.BigStrings"/> bit
 		/// </summary>
-		public bool HasBigStrings => (flags & MDStreamFlags.BigStrings) != 0;
+		public bool HasBigStrings => (Flags & MDStreamFlags.BigStrings) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.BigGUID"/> bit
 		/// </summary>
-		public bool HasBigGUID => (flags & MDStreamFlags.BigGUID) != 0;
+		public bool HasBigGUID => (Flags & MDStreamFlags.BigGUID) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.BigBlob"/> bit
 		/// </summary>
-		public bool HasBigBlob => (flags & MDStreamFlags.BigBlob) != 0;
+		public bool HasBigBlob => (Flags & MDStreamFlags.BigBlob) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.Padding"/> bit
 		/// </summary>
-		public bool HasPadding => runtime == CLRRuntimeReaderKind.CLR && (flags & MDStreamFlags.Padding) != 0;
+		public bool HasPadding => runtime == CLRRuntimeReaderKind.CLR && (Flags & MDStreamFlags.Padding) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.DeltaOnly"/> bit
 		/// </summary>
-		public bool HasDeltaOnly => runtime == CLRRuntimeReaderKind.CLR && (flags & MDStreamFlags.DeltaOnly) != 0;
+		public bool HasDeltaOnly => runtime == CLRRuntimeReaderKind.CLR && (Flags & MDStreamFlags.DeltaOnly) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.ExtraData"/> bit
 		/// </summary>
-		public bool HasExtraData => runtime == CLRRuntimeReaderKind.CLR && (flags & MDStreamFlags.ExtraData) != 0;
+		public bool HasExtraData => runtime == CLRRuntimeReaderKind.CLR && (Flags & MDStreamFlags.ExtraData) != 0;
 
 		/// <summary>
 		/// Gets the <see cref="MDStreamFlags.HasDelete"/> bit
 		/// </summary>
-		public bool HasDelete => runtime == CLRRuntimeReaderKind.CLR && (flags & MDStreamFlags.HasDelete) != 0;
+		public bool HasDelete => runtime == CLRRuntimeReaderKind.CLR && (Flags & MDStreamFlags.HasDelete) != 0;
 
 		/// <summary>
 		/// Constructor
@@ -217,16 +201,16 @@ namespace dnlib.DotNet.MD {
 			initialized = true;
 
 			var reader = dataReader;
-			reserved1 = reader.ReadUInt32();
+			Reserved1 = reader.ReadUInt32();
 			majorVersion = reader.ReadByte();
 			minorVersion = reader.ReadByte();
-			flags = (MDStreamFlags)reader.ReadByte();
-			log2Rid = reader.ReadByte();
-			validMask = reader.ReadUInt64();
-			sortedMask = reader.ReadUInt64();
+			Flags = (MDStreamFlags)reader.ReadByte();
+			Log2Rid = reader.ReadByte();
+			ValidMask = reader.ReadUInt64();
+			SortedMask = reader.ReadUInt64();
 			// Mono assumes everything is sorted
 			if (runtime == CLRRuntimeReaderKind.Mono)
-				sortedMask = ulong.MaxValue;
+				SortedMask = ulong.MaxValue;
 
 			var dnTableSizes = new DotNetTableSizes();
 			byte tmpMajor = majorVersion, tmpMinor = minorVersion;
@@ -244,9 +228,9 @@ namespace dnlib.DotNet.MD {
 				// See coreclr: inc/metamodelpub.h (TBL_COUNT) and md/runtime/metamodel.cpp / CMiniMdSchema::LoadFrom()
 				maxPresentTables = (int)Table.GenericParamConstraint + 1;
 			}
-			mdTables = new MDTable[tableInfos.Length];
+			MDTables = new MDTable[tableInfos.Length];
 
-			ulong valid = validMask;
+			ulong valid = ValidMask;
 			var sizes = new uint[64];
 			bool hasHighByte = false;
 			for (int i = 0; i < 64; valid >>= 1, i++) {
@@ -263,7 +247,7 @@ namespace dnlib.DotNet.MD {
 			}
 
 			if (HasExtraData)
-				extraData = reader.ReadUInt32();
+				ExtraData = reader.ReadUInt32();
 			mdTablesPos = reader.Position;
 
 			InitializeSizes(dnTableSizes, sizes, typeSystemTableRows, forceAllBig);
@@ -276,15 +260,15 @@ namespace dnlib.DotNet.MD {
 				InitializeSizes(dnTableSizes, sizes, typeSystemTableRows, forceAllBig);
 			}
 
-			tableLayoutRows = new uint[mdTables.Length];
-			for (int i = 0; i < mdTables.Length; i++) {
+			tableLayoutRows = new uint[MDTables.Length];
+			for (int i = 0; i < MDTables.Length; i++) {
 				uint rows = sizes[i];
 				tableLayoutRows[i] = rows;
 				// A token's rid is 24 bits so rows above that can't be referenced. Don't make
 				// the visible row count bigger than that.
 				if (rows > 0x00FFFFFF)
 					rows = 0x00FFFFFF;
-				mdTables[i] = new MDTable((Table)i, rows, tableInfos[i]);
+				MDTables[i] = new MDTable((Table)i, rows, tableInfos[i]);
 			}
 
 			InitializeMdTableReaders();
@@ -320,8 +304,8 @@ namespace dnlib.DotNet.MD {
 			var reader = dataReader;
 			reader.Position = mdTablesPos;
 			var currentPos = reader.Position;
-			for (int i = 0; i < mdTables.Length; i++) {
-				var mdTable = mdTables[i];
+			for (int i = 0; i < MDTables.Length; i++) {
+				var mdTable = MDTables[i];
 				ulong fullDataLen = (ulong)(uint)mdTable.TableInfo.RowSize * tableLayoutRows[i];
 				if (currentPos > reader.Length)
 					currentPos = reader.Length;
@@ -344,70 +328,70 @@ namespace dnlib.DotNet.MD {
 		}
 
 		void InitializeTables() {
-			ModuleTable = mdTables[(int)Table.Module];
-			TypeRefTable = mdTables[(int)Table.TypeRef];
-			TypeDefTable = mdTables[(int)Table.TypeDef];
-			FieldPtrTable = mdTables[(int)Table.FieldPtr];
-			FieldTable = mdTables[(int)Table.Field];
-			MethodPtrTable = mdTables[(int)Table.MethodPtr];
-			MethodTable = mdTables[(int)Table.Method];
-			ParamPtrTable = mdTables[(int)Table.ParamPtr];
-			ParamTable = mdTables[(int)Table.Param];
-			InterfaceImplTable = mdTables[(int)Table.InterfaceImpl];
-			MemberRefTable = mdTables[(int)Table.MemberRef];
-			ConstantTable = mdTables[(int)Table.Constant];
-			CustomAttributeTable = mdTables[(int)Table.CustomAttribute];
-			FieldMarshalTable = mdTables[(int)Table.FieldMarshal];
-			DeclSecurityTable = mdTables[(int)Table.DeclSecurity];
-			ClassLayoutTable = mdTables[(int)Table.ClassLayout];
-			FieldLayoutTable = mdTables[(int)Table.FieldLayout];
-			StandAloneSigTable = mdTables[(int)Table.StandAloneSig];
-			EventMapTable = mdTables[(int)Table.EventMap];
-			EventPtrTable = mdTables[(int)Table.EventPtr];
-			EventTable = mdTables[(int)Table.Event];
-			PropertyMapTable = mdTables[(int)Table.PropertyMap];
-			PropertyPtrTable = mdTables[(int)Table.PropertyPtr];
-			PropertyTable = mdTables[(int)Table.Property];
-			MethodSemanticsTable = mdTables[(int)Table.MethodSemantics];
-			MethodImplTable = mdTables[(int)Table.MethodImpl];
-			ModuleRefTable = mdTables[(int)Table.ModuleRef];
-			TypeSpecTable = mdTables[(int)Table.TypeSpec];
-			ImplMapTable = mdTables[(int)Table.ImplMap];
-			FieldRVATable = mdTables[(int)Table.FieldRVA];
-			ENCLogTable = mdTables[(int)Table.ENCLog];
-			ENCMapTable = mdTables[(int)Table.ENCMap];
-			AssemblyTable = mdTables[(int)Table.Assembly];
-			AssemblyProcessorTable = mdTables[(int)Table.AssemblyProcessor];
-			AssemblyOSTable = mdTables[(int)Table.AssemblyOS];
-			AssemblyRefTable = mdTables[(int)Table.AssemblyRef];
-			AssemblyRefProcessorTable = mdTables[(int)Table.AssemblyRefProcessor];
-			AssemblyRefOSTable = mdTables[(int)Table.AssemblyRefOS];
-			FileTable = mdTables[(int)Table.File];
-			ExportedTypeTable = mdTables[(int)Table.ExportedType];
-			ManifestResourceTable = mdTables[(int)Table.ManifestResource];
-			NestedClassTable = mdTables[(int)Table.NestedClass];
-			GenericParamTable = mdTables[(int)Table.GenericParam];
-			MethodSpecTable = mdTables[(int)Table.MethodSpec];
-			GenericParamConstraintTable = mdTables[(int)Table.GenericParamConstraint];
-			DocumentTable = mdTables[(int)Table.Document];
-			MethodDebugInformationTable = mdTables[(int)Table.MethodDebugInformation];
-			LocalScopeTable = mdTables[(int)Table.LocalScope];
-			LocalVariableTable = mdTables[(int)Table.LocalVariable];
-			LocalConstantTable = mdTables[(int)Table.LocalConstant];
-			ImportScopeTable = mdTables[(int)Table.ImportScope];
-			StateMachineMethodTable = mdTables[(int)Table.StateMachineMethod];
-			CustomDebugInformationTable = mdTables[(int)Table.CustomDebugInformation];
+			ModuleTable = MDTables[(int)Table.Module];
+			TypeRefTable = MDTables[(int)Table.TypeRef];
+			TypeDefTable = MDTables[(int)Table.TypeDef];
+			FieldPtrTable = MDTables[(int)Table.FieldPtr];
+			FieldTable = MDTables[(int)Table.Field];
+			MethodPtrTable = MDTables[(int)Table.MethodPtr];
+			MethodTable = MDTables[(int)Table.Method];
+			ParamPtrTable = MDTables[(int)Table.ParamPtr];
+			ParamTable = MDTables[(int)Table.Param];
+			InterfaceImplTable = MDTables[(int)Table.InterfaceImpl];
+			MemberRefTable = MDTables[(int)Table.MemberRef];
+			ConstantTable = MDTables[(int)Table.Constant];
+			CustomAttributeTable = MDTables[(int)Table.CustomAttribute];
+			FieldMarshalTable = MDTables[(int)Table.FieldMarshal];
+			DeclSecurityTable = MDTables[(int)Table.DeclSecurity];
+			ClassLayoutTable = MDTables[(int)Table.ClassLayout];
+			FieldLayoutTable = MDTables[(int)Table.FieldLayout];
+			StandAloneSigTable = MDTables[(int)Table.StandAloneSig];
+			EventMapTable = MDTables[(int)Table.EventMap];
+			EventPtrTable = MDTables[(int)Table.EventPtr];
+			EventTable = MDTables[(int)Table.Event];
+			PropertyMapTable = MDTables[(int)Table.PropertyMap];
+			PropertyPtrTable = MDTables[(int)Table.PropertyPtr];
+			PropertyTable = MDTables[(int)Table.Property];
+			MethodSemanticsTable = MDTables[(int)Table.MethodSemantics];
+			MethodImplTable = MDTables[(int)Table.MethodImpl];
+			ModuleRefTable = MDTables[(int)Table.ModuleRef];
+			TypeSpecTable = MDTables[(int)Table.TypeSpec];
+			ImplMapTable = MDTables[(int)Table.ImplMap];
+			FieldRVATable = MDTables[(int)Table.FieldRVA];
+			ENCLogTable = MDTables[(int)Table.ENCLog];
+			ENCMapTable = MDTables[(int)Table.ENCMap];
+			AssemblyTable = MDTables[(int)Table.Assembly];
+			AssemblyProcessorTable = MDTables[(int)Table.AssemblyProcessor];
+			AssemblyOSTable = MDTables[(int)Table.AssemblyOS];
+			AssemblyRefTable = MDTables[(int)Table.AssemblyRef];
+			AssemblyRefProcessorTable = MDTables[(int)Table.AssemblyRefProcessor];
+			AssemblyRefOSTable = MDTables[(int)Table.AssemblyRefOS];
+			FileTable = MDTables[(int)Table.File];
+			ExportedTypeTable = MDTables[(int)Table.ExportedType];
+			ManifestResourceTable = MDTables[(int)Table.ManifestResource];
+			NestedClassTable = MDTables[(int)Table.NestedClass];
+			GenericParamTable = MDTables[(int)Table.GenericParam];
+			MethodSpecTable = MDTables[(int)Table.MethodSpec];
+			GenericParamConstraintTable = MDTables[(int)Table.GenericParamConstraint];
+			DocumentTable = MDTables[(int)Table.Document];
+			MethodDebugInformationTable = MDTables[(int)Table.MethodDebugInformation];
+			LocalScopeTable = MDTables[(int)Table.LocalScope];
+			LocalVariableTable = MDTables[(int)Table.LocalVariable];
+			LocalConstantTable = MDTables[(int)Table.LocalConstant];
+			ImportScopeTable = MDTables[(int)Table.ImportScope];
+			StateMachineMethodTable = MDTables[(int)Table.StateMachineMethod];
+			CustomDebugInformationTable = MDTables[(int)Table.CustomDebugInformation];
 		}
 
 		/// <inheritdoc/>
 		protected override void Dispose(bool disposing) {
 			if (disposing) {
-				var mt = mdTables;
+				var mt = MDTables;
 				if (mt is not null) {
 					foreach (var mdTable in mt) {
 						mdTable?.Dispose();
 					}
-					mdTables = null!;
+					MDTables = null!;
 				}
 			}
 			base.Dispose(disposing);
@@ -420,9 +404,9 @@ namespace dnlib.DotNet.MD {
 		/// <returns>A <see cref="MDTable"/> or <c>null</c> if table doesn't exist</returns>
 		public MDTable? Get(Table table) {
 			int index = (int)table;
-			if ((uint)index >= (uint)mdTables.Length)
+			if ((uint)index >= (uint)MDTables.Length)
 				return null;
-			return mdTables[index];
+			return MDTables[index];
 		}
 
 		/// <summary>
@@ -430,7 +414,7 @@ namespace dnlib.DotNet.MD {
 		/// </summary>
 		/// <param name="table">The table type</param>
 		/// <returns><c>true</c> if the table exists</returns>
-		public bool HasTable(Table table) => (uint)table < (uint)mdTables.Length;
+		public bool HasTable(Table table) => (uint)table < (uint)MDTables.Length;
 
 		/// <summary>
 		/// Checks whether table <paramref name="table"/> is sorted
@@ -440,7 +424,7 @@ namespace dnlib.DotNet.MD {
 			int index = (int)table.Table;
 			if ((uint)index >= 64)
 				return false;
-			return (sortedMask & (1UL << index)) != 0;
+			return (SortedMask & (1UL << index)) != 0;
 		}
 	}
 }

@@ -80,21 +80,20 @@ namespace dnlib.DotNet.MD {
 			readonly uint length;
 			readonly IList<uint>? rids;
 			uint index;
-			uint current;
 
 			internal Enumerator(in RidList list) {
 				startRid = list.startRid;
 				length = list.length;
 				rids = list.rids;
 				index = 0;
-				current = 0;
+				Current = 0;
 			}
 
 			/// <summary>
 			/// Gets the current rid
 			/// </summary>
-			public readonly uint Current => current;
-			readonly object IEnumerator.Current => current;
+			public uint Current { get; private set; }
+			readonly object IEnumerator.Current => Current;
 
 			/// <summary>
 			/// Disposes this instance
@@ -107,7 +106,7 @@ namespace dnlib.DotNet.MD {
 			/// <returns></returns>
 			public bool MoveNext() {
 				if (rids is null && index < length) {
-					current = startRid + index;
+					Current = startRid + index;
 					index++;
 					return true;
 				}
@@ -116,13 +115,13 @@ namespace dnlib.DotNet.MD {
 
 			bool MoveNextOther() {
 				if (index >= length) {
-					current = 0;
+					Current = 0;
 					return false;
 				}
 				if (rids is not null)
-					current = rids[(int)index];
+					Current = rids[(int)index];
 				else
-					current = startRid + index;
+					Current = startRid + index;
 				index++;
 				return true;
 			}

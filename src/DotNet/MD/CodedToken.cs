@@ -88,20 +88,17 @@ namespace dnlib.DotNet.MD {
 			Table.GenericParamConstraint, Table.MethodSpec, Table.Document, Table.LocalScope,
 			Table.LocalVariable, Table.LocalConstant, Table.ImportScope,
 		});
-
-		readonly Table[] tableTypes;
-		readonly int bits;
 		readonly int mask;
 
 		/// <summary>
 		/// Returns all types of tables
 		/// </summary>
-		public Table[] TableTypes => tableTypes;
+		public Table[] TableTypes { get; }
 
 		/// <summary>
 		/// Returns the number of bits that is used to encode table type
 		/// </summary>
-		public int Bits => bits;
+		public int Bits { get; }
 
 		/// <summary>
 		/// Constructor
@@ -109,9 +106,9 @@ namespace dnlib.DotNet.MD {
 		/// <param name="bits">Number of bits used to encode token type</param>
 		/// <param name="tableTypes">All table types</param>
 		internal CodedToken(int bits, Table[] tableTypes) {
-			this.bits = bits;
+			Bits = bits;
 			mask = (1 << bits) - 1;
-			this.tableTypes = tableTypes;
+			TableTypes = tableTypes;
 		}
 
 		/// <summary>
@@ -148,14 +145,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="codedToken">Coded token</param>
 		/// <returns><c>true</c> if successful</returns>
 		public bool Encode(uint token, out uint codedToken) {
-			int index = Array.IndexOf(tableTypes, MDToken.ToTable(token));
+			int index = Array.IndexOf(TableTypes, MDToken.ToTable(token));
 			if (index < 0) {
 				codedToken = uint.MaxValue;
 				return false;
 			}
 			// This shift can never overflow a uint since bits < 8 (it's at most 5), and
 			// ToRid() returns an integer <= 0x00FFFFFF.
-			codedToken = (MDToken.ToRID(token) << bits) | (uint)index;
+			codedToken = (MDToken.ToRID(token) << Bits) | (uint)index;
 			return true;
 		}
 
@@ -200,14 +197,14 @@ namespace dnlib.DotNet.MD {
 		/// <param name="token">Decoded token</param>
 		/// <returns><c>true</c> if successful</returns>
 		public bool Decode(uint codedToken, out uint token) {
-			uint rid = codedToken >> bits;
+			uint rid = codedToken >> Bits;
 			int index = (int)(codedToken & mask);
-			if (rid > MDToken.RID_MAX || index >= tableTypes.Length) {
+			if (rid > MDToken.RID_MAX || index >= TableTypes.Length) {
 				token = 0;
 				return false;
 			}
 
-			token = ((uint)tableTypes[index] << MDToken.TABLE_SHIFT) | rid;
+			token = ((uint)TableTypes[index] << MDToken.TABLE_SHIFT) | rid;
 			return true;
 		}
 	}

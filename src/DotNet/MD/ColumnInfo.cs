@@ -9,13 +9,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Info about one column in a MD table
 	/// </summary>
-	[DebuggerDisplay("{offset} {size} {name}")]
+	[DebuggerDisplay("{offset} {size} {Name}")]
 	public sealed class ColumnInfo {
 		readonly byte index;
 		byte offset;
-		readonly ColumnSize columnSize;
 		byte size;
-		readonly string name;
 
 		/// <summary>
 		/// Gets the column index
@@ -41,12 +39,12 @@ namespace dnlib.DotNet.MD {
 		/// <summary>
 		/// Returns the column name
 		/// </summary>
-		public string Name => name;
+		public string Name { get; }
 
 		/// <summary>
 		/// Returns the ColumnSize enum value
 		/// </summary>
-		public ColumnSize ColumnSize => columnSize;
+		public ColumnSize ColumnSize { get; }
 
 		/// <summary>
 		/// Constructor
@@ -56,8 +54,8 @@ namespace dnlib.DotNet.MD {
 		/// <param name="columnSize">Column size</param>
 		public ColumnInfo(byte index, string name, ColumnSize columnSize) {
 			this.index = index;
-			this.name = name;
-			this.columnSize = columnSize;
+			Name = name;
+			ColumnSize = columnSize;
 		}
 
 		/// <summary>
@@ -70,8 +68,8 @@ namespace dnlib.DotNet.MD {
 		/// <param name="size">Size of column</param>
 		public ColumnInfo(byte index, string name, ColumnSize columnSize, byte offset, byte size) {
 			this.index = index;
-			this.name = name;
-			this.columnSize = columnSize;
+			Name = name;
+			ColumnSize = columnSize;
 			this.offset = offset;
 			this.size = size;
 		}
