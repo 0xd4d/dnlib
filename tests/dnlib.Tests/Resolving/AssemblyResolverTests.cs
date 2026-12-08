@@ -354,6 +354,36 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// AUD-16: an assembly can be cached under a reference's name only (its own name was already in the cache, here
+		// as a failed resolve). When a closer assembly was found after it, it was disposed since it wasn't cached
+		// under its own name, though it was still returned from the cache.
+		[Fact]
+		public void CachedAssemblyIsNotDisposedWhenACloserOneIsFound() {
+			var directoryA = directory.GetPath("a");
+			var directoryB = directory.GetPath("b");
+			Directory.CreateDirectory(directoryA);
+			Directory.CreateDirectory(directoryB);
+			var resolver = CreateResolver(directoryA, directoryB);
+			try {
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken(LibraryName, "2.0.0.0"), sourceModule: null));
+				WriteLibraryWithPublicKey("a", LibraryName, "2.0.0.0");
+				var version2 = resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.0.0.0"), sourceModule: null);
+				Assert.NotNull(version2);
+				Assert.Equal(new Version(2, 0, 0, 0), version2.Version);
+
+				WriteLibraryWithPublicKey("b", LibraryName, "1.5.0.0");
+				var version15 = resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.4.0.0"), sourceModule: null);
+				Assert.NotNull(version15);
+				Assert.Equal(new Version(1, 5, 0, 0), version15.Version);
+
+				Assert.Same(version2, resolver.Resolve(CreateReferenceWithToken(LibraryName, "1.0.0.0"), sourceModule: null));
+				Assert.NotNull(((ModuleDefMD)version2.ManifestModule!).Metadata);
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
 		// Changed in this commit: a requested version number that is 65535 (or that the System.Version doesn't
 		// have) has no value. The CLR takes an assembly with any number there and with any numbers after it, so
 		// such an assembly is an exact match.

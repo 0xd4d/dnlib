@@ -893,8 +893,13 @@ namespace dnlib.DotNet {
 		bool IsCached(AssemblyDef? asm) {
 			if (asm is null)
 				return false;
-			return cachedAssemblies.TryGetValue(GetAssemblyNameKey(asm), out var cachedAsm) &&
-					cachedAsm == asm;
+			// It can be cached under the name of a reference only, eg. if its own name is a failed resolve or
+			// another assembly with the same name
+			foreach (var cachedAsm in cachedAssemblies.Values) {
+				if (cachedAsm == asm)
+					return true;
+			}
+			return false;
 		}
 
 		IEnumerable<string> FindAssemblies2(IAssembly assembly, IEnumerable<string>? paths) {
