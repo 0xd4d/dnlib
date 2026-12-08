@@ -2684,11 +2684,15 @@ namespace dnlib.DotNet {
 		/// <param name="setMethods">Updated with a list of all set methods</param>
 		/// <param name="otherMethods">Updated with a list of all other methods</param>
 		internal void InitializeProperty(PropertyDefMD prop, out IList<MethodDef> getMethods, out IList<MethodDef> setMethods, out IList<MethodDef> otherMethods) {
-			getMethods = [];
-			setMethods = [];
-			otherMethods = [];
+			var getList = new List<MethodDef>();
+			var setList = new List<MethodDef>();
+			var otherList = new List<MethodDef>();
+			getMethods = getList;
+			setMethods = setList;
+			otherMethods = otherList;
 			if (prop is null)
 				return;
+			HashSet<MethodDef>? getSet = null, setSet = null, otherSet = null;
 
 			var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Property, prop.OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
@@ -2701,13 +2705,11 @@ namespace dnlib.DotNet {
 				// It's documented to be flags, but the CLR compares the whole value
 				switch ((MethodSemanticsAttributes)row.Semantic) {
 				case MethodSemanticsAttributes.Setter:
-					if (!setMethods.Contains(method))
-						setMethods.Add(method);
+					AddNoDuplicate(setList, ref setSet, method);
 					break;
 
 				case MethodSemanticsAttributes.Getter:
-					if (!getMethods.Contains(method))
-						getMethods.Add(method);
+					AddNoDuplicate(getList, ref getSet, method);
 					break;
 
 				case MethodSemanticsAttributes.AddOn:
@@ -2718,11 +2720,25 @@ namespace dnlib.DotNet {
 
 				default:
 					// Other, no bit or more than one bit: System.Reflection returns it as an other method
-					if (!otherMethods.Contains(method))
-						otherMethods.Add(method);
+					AddNoDuplicate(otherList, ref otherSet, method);
 					break;
 				}
 			}
+		}
+
+		// The lists of a property or an event that a compiler wrote have 0-2 methods. A set is only created
+		// when a list gets long, eg. a property with thousands of rows in the MethodSemantics table.
+		static void AddNoDuplicate(List<MethodDef> list, ref HashSet<MethodDef>? set, MethodDef method) {
+			if (set is null) {
+				if (list.Count < 8) {
+					if (!list.Contains(method))
+						list.Add(method);
+					return;
+				}
+				set = new HashSet<MethodDef>(list);
+			}
+			if (set.Add(method))
+				list.Add(method);
 		}
 
 		/// <summary>
@@ -2737,9 +2753,11 @@ namespace dnlib.DotNet {
 			addMethod = null;
 			invokeMethod = null;
 			removeMethod = null;
-			otherMethods = [];
+			var otherList = new List<MethodDef>();
+			otherMethods = otherList;
 			if (evt is null)
 				return;
+			HashSet<MethodDef>? otherSet = null;
 
 			var ridList = ReaderModule.Metadata.GetMethodSemanticsRidList(Table.Event, evt.OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
@@ -2771,8 +2789,7 @@ namespace dnlib.DotNet {
 
 				default:
 					// Other, no bit or more than one bit: System.Reflection returns it as an other method
-					if (!otherMethods.Contains(method))
-						otherMethods.Add(method);
+					AddNoDuplicate(otherList, ref otherSet, method);
 					break;
 				}
 			}

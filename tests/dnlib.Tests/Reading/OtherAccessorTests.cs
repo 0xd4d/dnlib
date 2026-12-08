@@ -1,10 +1,13 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -103,6 +106,68 @@ namespace dnlib.Tests.Reading {
 
 			using (var module = ModuleDefMD.Load(written))
 				AssertAccessors(module);
+		}
+
+		// A property and an event with many rows in the MethodSemantics table, some with the same method. Each
+		// row used to search all the methods that were already read, which took minutes. A method is only
+		// added the first time it's found and the methods keep the order of the rows.
+		[Fact]
+		public void ManyMethodsAndDuplicateRows() {
+			const int count = 100000;
+			var module = new ModuleDefUser("test.dll");
+			var type = new TypeDefUser("ns", "Many", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			var property = new PropertyDefUser("P", PropertySig.CreateStatic(module.CorLibTypes.Int32));
+			type.Properties.Add(property);
+			var eventDef = new EventDefUser("E", module.CorLibTypes.Object.TypeDefOrRef);
+			type.Events.Add(eventDef);
+			var sig = MethodSig.CreateStatic(module.CorLibTypes.Void);
+			for (int i = 0; i < count; i++) {
+				var method = new MethodDefUser("m" + i.ToString(), sig, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Abstract);
+				type.Methods.Add(method);
+				property.OtherMethods.Add(method);
+				eventDef.OtherMethods.Add(method);
+			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			// Every third row gets the method of the row before it, and two rows out of five of the property
+			// are getters, so a getter can get the method of the getter before it
+			var patcher = new MetadataPatcher(stream.ToArray());
+			uint rows = patcher.GetRowCount(Table.MethodSemantics);
+			Assert.Equal(2U * count, rows);
+			for (uint rid = 3; rid <= rows; rid += 3)
+				patcher.SetCell(Table.MethodSemantics, rid, "Method", patcher.GetCell(Table.MethodSemantics, rid - 1, "Method"));
+			var getters = new List<uint>();
+			var propertyOthers = new List<uint>();
+			var eventOthers = new List<uint>();
+			for (uint rid = 1; rid <= rows; rid++) {
+				uint method = patcher.GetCell(Table.MethodSemantics, rid, "Method");
+				// HasSemantic coded token: the low bit is 1 for a property
+				if ((patcher.GetCell(Table.MethodSemantics, rid, "Association") & 1) == 0)
+					eventOthers.Add(method);
+				else if (rid % 5 <= 1) {
+					patcher.SetCell(Table.MethodSemantics, rid, "Semantic", (uint)MethodSemanticsAttributes.Getter);
+					getters.Add(method);
+				}
+				else
+					propertyOthers.Add(method);
+			}
+
+			// Every list has methods that are found more than once, and more than 8 methods
+			foreach (var list in new[] { getters, propertyOthers, eventOthers })
+				Assert.True(list.Distinct().Count() < list.Count && list.Distinct().Count() > 8);
+
+			using (var read = ModuleDefMD.Load(patcher.ToArray())) {
+				var readType = read.Types.Single(a => a.Name == "Many");
+				var readProperty = readType.Properties.Single();
+				var readEvent = readType.Events.Single();
+				Assert.Equal(getters.Distinct(), readProperty.GetMethods.Select(a => a.Rid));
+				Assert.Empty(readProperty.SetMethods);
+				Assert.Equal(propertyOthers.Distinct(), readProperty.OtherMethods.Select(a => a.Rid));
+				Assert.Equal(eventOthers.Distinct(), readEvent.OtherMethods.Select(a => a.Rid));
+				Assert.True(readEvent.OtherMethods.Count < count);
+			}
 		}
 	}
 }
