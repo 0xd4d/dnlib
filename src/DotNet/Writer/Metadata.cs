@@ -507,6 +507,9 @@ namespace dnlib.DotNet.Writer {
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
 		// the new owner rids they've been added to. See IsSharedRowInstance().
 		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = [];
+		// true while custom attributes are being added, and the owners whose custom attributes are added after them
+		bool addingCustomAttributes;
+		Queue<PendingCustomAttributes>? pendingCustomAttributes;
 		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = [];
 		readonly Rows<PdbDocument> pdbDocumentInfos = new();
 		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
@@ -3317,7 +3320,28 @@ namespace dnlib.DotNet.Writer {
 				return;
 			if (IsSharedRowInstance(hca) && !AddSharedRowDataOwner(caList, rid))
 				return;
-			AddCustomAttributes(table, rid, caList);
+
+			// Adding a custom attribute can add a new row (eg. a TypeRef via the ctor's MemberRef) that
+			// has custom attributes too, which can add another such row, etc. Adding them recursively
+			// could overflow the stack, so the nested owners are queued and added here in a loop.
+			if (addingCustomAttributes) {
+				(pendingCustomAttributes ??= new()).Enqueue(new PendingCustomAttributes(table, rid, caList));
+				return;
+			}
+			addingCustomAttributes = true;
+			try {
+				AddCustomAttributes(table, rid, caList);
+				if (pendingCustomAttributes is not null) {
+					while (pendingCustomAttributes.Count != 0) {
+						var info = pendingCustomAttributes.Dequeue();
+						AddCustomAttributes(info.table, info.rid, info.caList);
+					}
+				}
+			}
+			finally {
+				addingCustomAttributes = false;
+				pendingCustomAttributes?.Clear();
+			}
 		}
 
 		/// <summary>
@@ -3339,6 +3363,17 @@ namespace dnlib.DotNet.Writer {
 			if (!sharedRowDataOwners.TryGetValue(data, out var owners))
 				sharedRowDataOwners.Add(data, owners = []);
 			return owners.Add(rid);
+		}
+
+		readonly struct PendingCustomAttributes {
+			public readonly Table table;
+			public readonly uint rid;
+			public readonly CustomAttributeCollection caList;
+			public PendingCustomAttributes(Table table, uint rid, CustomAttributeCollection caList) {
+				this.table = table;
+				this.rid = rid;
+				this.caList = caList;
+			}
 		}
 
 		void AddCustomAttributes(Table table, uint rid, CustomAttributeCollection caList) {
