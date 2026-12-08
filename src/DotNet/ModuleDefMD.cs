@@ -1660,6 +1660,14 @@ namespace dnlib.DotNet {
 		internal ITypeOrMethodDef? GetOwner(GenericParamMD gp) => ResolveTypeOrMethodDef(Metadata.GetOwnerOfGenericParam(gp.OrigRid));
 
 		/// <summary>
+		/// Gets the index of a generic param in the rows of its owner
+		/// </summary>
+		/// <param name="gp">The generic param</param>
+		/// <param name="index">Updated with the index</param>
+		/// <returns><c>false</c> if it has no owner or if its index is 0xFFFF or more</returns>
+		internal bool TryGetGenericParamIndex(GenericParamMD gp, out ushort index) => metadata.TryGetGenericParamIndex(gp.OrigRid, out index);
+
+		/// <summary>
 		/// Returns the owner generic param of a generic param constraint
 		/// </summary>
 		/// <param name="gpc">The generic param constraint</param>
