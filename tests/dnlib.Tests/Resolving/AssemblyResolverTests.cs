@@ -354,6 +354,54 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// AUD-15: the name of an assembly is the name of its file and of a directory
+		[Theory]
+		[InlineData("Lib", true)]
+		[InlineData("Lib.Core", true)]
+		[InlineData("Lib..", true)]
+		[InlineData(".", false)]
+		[InlineData("..", false)]
+		// .NET Framework removes the periods and spaces at the end of a name: these are the parent directory too
+		[InlineData("...", false)]
+		[InlineData(".. ", false)]
+		[InlineData(". .", false)]
+		[InlineData("a/b", false)]
+		[InlineData(@"a\b", false)]
+		[InlineData(@"..\Lib", false)]
+		public void AssemblyNameMustBeAFileName(string name, bool isFileName) =>
+			Assert.Equal(isFileName, AssemblyResolver.IsFileName(name));
+
+		// AUD-15: the culture and the name are part of a path in the GAC. A directory in them opened a file outside the
+		// GAC, and on .NET Framework, an invalid path char threw. (There's only a GAC on Windows.)
+		[Fact]
+		public void CultureAndNameCantLeaveTheGac() {
+			var file = WriteLibraryWithPublicKey("D_" + TestKey.Token!.ToString(), LibraryName, "1.0.0.0");
+			var fileDirectory = Path.GetDirectoryName(Path.GetDirectoryName(file))!;
+			// From the GAC directory to the root, then to the library's directory (the GAC and the temp directory are
+			// on the same drive)
+			var culture = "x" + string.Concat(Enumerable.Repeat(@"\..", 30)) + fileDirectory.Substring(Path.GetPathRoot(fileDirectory)!.Length - 1) + @"\D";
+			var module = ModuleDefMD.Load(file);
+			module.Assembly!.Culture = culture;
+			module.Write(file + ".tmp");
+			module.Dispose();
+			File.Copy(file + ".tmp", file, overwrite: true);
+
+			var resolver = new AssemblyResolver { UseGAC = true };
+			try {
+				var reference = CreateReferenceWithToken(LibraryName, "1.0.0.0");
+				reference.Culture = culture;
+				Assert.Null(resolver.Resolve(reference, sourceModule: null));
+				reference.Culture = "a<b|c";
+				Assert.Null(resolver.Resolve(reference, sourceModule: null));
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken("..", "1.0.0.0"), sourceModule: null));
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken("...", "1.0.0.0"), sourceModule: null));
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken("a<b|c", "1.0.0.0"), sourceModule: null));
+			}
+			finally {
+				DisposeAll(resolver);
+			}
+		}
+
 		// AUD-16: an assembly can be cached under a reference's name only (its own name was already in the cache, here
 		// as a failed resolve). When a closer assembly was found after it, it was disposed since it wasn't cached
 		// under its own name, though it was still returned from the cache.
