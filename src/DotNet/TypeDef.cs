@@ -2447,6 +2447,8 @@ namespace dnlib.DotNet {
 
 		readonly uint extendsCodedToken;
 		Dictionary<uint, IList<MethodOverrideTokens>>? methodRidToOverrides;
+		// Set when InitializeMethodSemanticsAttributes() has updated all the methods of the properties and events
+		volatile bool methodSemanticsInitialized;
 
 		/// <inheritdoc/>
 		public uint OrigRid { get; }
@@ -2642,9 +2644,12 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Initializes all <see cref="MethodDef.semAttrs"/>. Only those <see cref="MethodDef"/>s
-		/// that are property or event handlers get updated.
+		/// that are property or event handlers get updated. It only reads the metadata the first time: the
+		/// other methods of the type would read all the properties and events again.
 		/// </summary>
 		internal void InitializeMethodSemanticsAttributes() {
+			if (methodSemanticsInitialized)
+				return;
 			var mapRid = ReaderModule.Metadata.GetPropertyMapRid(OrigRid);
 			var list = ReaderModule.Metadata.GetPropertyRidList(mapRid);
 			for (int i = 0; i < list.Count; i++) {
@@ -2674,6 +2679,7 @@ namespace dnlib.DotNet {
 					Interlocked.CompareExchange(ref method.semAttrs, row.Semantic | MethodDef.SEMATTRS_INITD, 0);
 				}
 			}
+			methodSemanticsInitialized = true;
 		}
 
 		/// <summary>
