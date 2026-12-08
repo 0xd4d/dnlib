@@ -735,7 +735,8 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16((ushort)(peOptions.Machine ?? ModuleDefMD.Machine));
 			writer.WriteUInt16((ushort)(origSections.Count + sections.Count));
 			timeDateStampOffset = writer.Position;
-			WriteUInt32(writer, peOptions.TimeDateStamp);
+			// Null keeps the original value unless a new timestamp was created, eg. for the debug directory
+			WriteUInt32(writer, peOptions.TimeDateStamp ?? createdTimeDateStamp);
 			WriteUInt32(writer, peOptions.PointerToSymbolTable);
 			WriteUInt32(writer, peOptions.NumberOfSymbols);
 			writer.Position += 2;    // sizeof(SizeOfOptionalHeader)

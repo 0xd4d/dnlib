@@ -1180,10 +1180,17 @@ namespace dnlib.DotNet.Writer {
 		protected uint GetTimeDateStamp() {
 			var td = TheOptions.PEHeadersOptions.TimeDateStamp;
 			if (td.HasValue)
-				return (uint)td;
-			TheOptions.PEHeadersOptions.TimeDateStamp = PEHeadersOptions.CreateNewTimeDateStamp();
-			return (uint)TheOptions.PEHeadersOptions.TimeDateStamp;
+				return td.GetValueOrDefault();
+			// The options aren't updated since they can be used by another writer
+			createdTimeDateStamp ??= PEHeadersOptions.CreateNewTimeDateStamp();
+			return createdTimeDateStamp.GetValueOrDefault();
 		}
+
+		/// <summary>
+		/// The timestamp that <see cref="GetTimeDateStamp"/> created since <see cref="PEHeadersOptions.TimeDateStamp"/>
+		/// is null, or null if it hasn't created one
+		/// </summary>
+		private protected uint? createdTimeDateStamp;
 
 		SymbolWriter? GetWindowsPdbSymbolWriter(PdbWriterOptions options, out string? pdbFilename) {
 			// The COM symbol writer only exists on Windows

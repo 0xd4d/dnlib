@@ -391,6 +391,66 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// A new timestamp is used by the PE header and the PDB ID (and so the debug directory), and it isn't saved
+		// in the options: another writer that uses the same options creates a new timestamp
+		[Fact]
+		public void ANewTimeDateStampIsNotSavedInTheOptions() {
+			var fixture = Fixtures.Fixtures.Features;
+			using (var module = RoundTrip.LoadWithPdb(fixture.Image, fixture.Pdb!)) {
+				uint? pdbIdTimestamp = null;
+				var options = new ModuleWriterOptions(module) {
+					WritePdb = true,
+					PdbStream = new MemoryStream(),
+					PdbFileName = "written.pdb",
+					PdbOptions = PdbWriterOptions.None,
+					GetPdbContentId = (stream, timestamp) => {
+						pdbIdTimestamp = timestamp;
+						return new ContentId(Guid.NewGuid(), timestamp);
+					},
+				};
+				options.PEHeadersOptions.TimeDateStamp = null;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+
+				Assert.Null(options.PEHeadersOptions.TimeDateStamp);
+				Assert.NotNull(pdbIdTimestamp);
+				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					Assert.Equal((int)pdbIdTimestamp!.Value, peReader.PEHeaders.CoffHeader.TimeDateStamp);
+					var codeView = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+					Assert.Equal(pdbIdTimestamp.Value, codeView.Stamp);
+				}
+			}
+		}
+
+		// A listener can set the timestamp until the headers are written, also after the writer created a new one
+		[Theory]
+		[InlineData(false, ModuleWriterEvent.Begin)]
+		[InlineData(false, ModuleWriterEvent.EndWritePdb)]
+		[InlineData(false, ModuleWriterEvent.EndCalculateRvasAndFileOffsets)]
+		[InlineData(false, ModuleWriterEvent.BeginWriteChunks)]
+		[InlineData(true, ModuleWriterEvent.Begin)]
+		[InlineData(true, ModuleWriterEvent.EndWritePdb)]
+		[InlineData(true, ModuleWriterEvent.EndCalculateRvasAndFileOffsets)]
+		[InlineData(true, ModuleWriterEvent.BeginWriteChunks)]
+		public void AListenerCanSetTheTimeDateStamp(bool native, ModuleWriterEvent writerEvent) {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image)) {
+				ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+				options.PEHeadersOptions.TimeDateStamp = null;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == writerEvent)
+						options.PEHeadersOptions.TimeDateStamp = 0x11223344;
+				};
+				var stream = new MemoryStream();
+				if (native)
+					new NativeModuleWriter(module, (NativeModuleWriterOptions)options).Write(stream);
+				else
+					new ModuleWriter(module, (ModuleWriterOptions)options).Write(stream);
+
+				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
+					Assert.Equal(0x11223344, peReader.PEHeaders.CoffHeader.TimeDateStamp);
+			}
+		}
+
 		[Fact]
 		public void TheProgressIsBetweenZeroAndOne() {
 			var created = CreateModule();
