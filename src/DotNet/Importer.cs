@@ -262,79 +262,81 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
+			try {
+				TypeSig? result;
+				bool treatAsGenericInst2 = treatAsGenericInst ??
+					((treatGenericTypeDefsAsGenericInsts && type.IsGenericTypeDefinition) || declaringType.MustTreatTypeAsGenericInstType(type) ||
+					modifiedType.IsGenericInstOfOwnGenericParams(type));
+				switch (treatAsGenericInst2 ? ElementType.GenericInst : type.GetElementType2()) {
+				case ElementType.Void: result = module.CorLibTypes.Void; break;
+				case ElementType.Boolean: result = module.CorLibTypes.Boolean; break;
+				case ElementType.Char: result = module.CorLibTypes.Char; break;
+				case ElementType.I1: result = module.CorLibTypes.SByte; break;
+				case ElementType.U1: result = module.CorLibTypes.Byte; break;
+				case ElementType.I2: result = module.CorLibTypes.Int16; break;
+				case ElementType.U2: result = module.CorLibTypes.UInt16; break;
+				case ElementType.I4: result = module.CorLibTypes.Int32; break;
+				case ElementType.U4: result = module.CorLibTypes.UInt32; break;
+				case ElementType.I8: result = module.CorLibTypes.Int64; break;
+				case ElementType.U8: result = module.CorLibTypes.UInt64; break;
+				case ElementType.R4: result = module.CorLibTypes.Single; break;
+				case ElementType.R8: result = module.CorLibTypes.Double; break;
+				case ElementType.String: result = module.CorLibTypes.String; break;
+				case ElementType.TypedByRef: result = module.CorLibTypes.TypedReference; break;
+				case ElementType.U: result = module.CorLibTypes.UIntPtr; break;
+				case ElementType.Object: result = module.CorLibTypes.Object; break;
+				case ElementType.Ptr: result = new PtrSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
+				case ElementType.ByRef: result = new ByRefSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
+				case ElementType.SZArray: result = new SZArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
+				case ElementType.FnPtr: result = ImportFnPtr(type, declaringType, modifiedType); break;
+				case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType)); break;
+				case ElementType.ValueType: result = new ValueTypeSig(CreateTypeDefOrRef(type)); break;
+				case ElementType.Class: result = new ClassSig(CreateTypeDefOrRef(type)); break;
+				case ElementType.Var: result = new GenericVar((uint)type.GenericParameterPosition, gpContext.Type); break;
+				case ElementType.MVar: result = new GenericMVar((uint)type.GenericParameterPosition, gpContext.Method); break;
 
-			TypeSig? result;
-			bool treatAsGenericInst2 = treatAsGenericInst ??
-				((treatGenericTypeDefsAsGenericInsts && type.IsGenericTypeDefinition) || declaringType.MustTreatTypeAsGenericInstType(type) ||
-				modifiedType.IsGenericInstOfOwnGenericParams(type));
-			switch (treatAsGenericInst2 ? ElementType.GenericInst : type.GetElementType2()) {
-			case ElementType.Void: result = module.CorLibTypes.Void; break;
-			case ElementType.Boolean: result = module.CorLibTypes.Boolean; break;
-			case ElementType.Char: result = module.CorLibTypes.Char; break;
-			case ElementType.I1: result = module.CorLibTypes.SByte; break;
-			case ElementType.U1: result = module.CorLibTypes.Byte; break;
-			case ElementType.I2: result = module.CorLibTypes.Int16; break;
-			case ElementType.U2: result = module.CorLibTypes.UInt16; break;
-			case ElementType.I4: result = module.CorLibTypes.Int32; break;
-			case ElementType.U4: result = module.CorLibTypes.UInt32; break;
-			case ElementType.I8: result = module.CorLibTypes.Int64; break;
-			case ElementType.U8: result = module.CorLibTypes.UInt64; break;
-			case ElementType.R4: result = module.CorLibTypes.Single; break;
-			case ElementType.R8: result = module.CorLibTypes.Double; break;
-			case ElementType.String: result = module.CorLibTypes.String; break;
-			case ElementType.TypedByRef: result = module.CorLibTypes.TypedReference; break;
-			case ElementType.U: result = module.CorLibTypes.UIntPtr; break;
-			case ElementType.Object: result = module.CorLibTypes.Object; break;
-			case ElementType.Ptr: result = new PtrSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-			case ElementType.ByRef: result = new ByRefSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-			case ElementType.SZArray: result = new SZArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType())); break;
-			case ElementType.FnPtr: result = ImportFnPtr(type, declaringType, modifiedType); break;
-			case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType)); break;
-			case ElementType.ValueType: result = new ValueTypeSig(CreateTypeDefOrRef(type)); break;
-			case ElementType.Class: result = new ClassSig(CreateTypeDefOrRef(type)); break;
-			case ElementType.Var: result = new GenericVar((uint)type.GenericParameterPosition, gpContext.Type); break;
-			case ElementType.MVar: result = new GenericMVar((uint)type.GenericParameterPosition, gpContext.Method); break;
+				case ElementType.I:
+					// Could be a FnPtr, older runtimes (before .NET 8) map them to System.IntPtr
+					result = module.CorLibTypes.IntPtr;
+					break;
 
-			case ElementType.I:
-				// Could be a FnPtr, older runtimes (before .NET 8) map them to System.IntPtr
-				result = module.CorLibTypes.IntPtr;
-				break;
+				case ElementType.Array:
+					// We don't know sizes and lower bounds. Assume it's `0..`
+					var lowerBounds = new int[type.GetArrayRank()];
+					var sizes = Array2.Empty<uint>();
+					result = new ArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType()), (uint)type.GetArrayRank(), sizes, lowerBounds);
+					break;
 
-			case ElementType.Array:
-				// We don't know sizes and lower bounds. Assume it's `0..`
-				var lowerBounds = new int[type.GetArrayRank()];
-				var sizes = Array2.Empty<uint>();
-				result = new ArraySig(ImportAsTypeSigOrNull(type.GetElementType(), declaringType, null, modifiedType?.GetElementType()), (uint)type.GetArrayRank(), sizes, lowerBounds);
-				break;
+				case ElementType.GenericInst:
+					var typeGenArgs = type.GetGenericArguments();
+					var modGenArgs = modifiedType.GetModifiedGenericArguments(typeGenArgs);
+					var git = new GenericInstSig(ImportAsTypeSigOrNull(type.GetGenericTypeDefinition(), null, false) as ClassOrValueTypeSig, (uint)typeGenArgs.Length);
+					for (int i = 0; i < typeGenArgs.Length; i++)
+						git.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(typeGenArgs[i], declaringType, null, modGenArgs?[i])));
+					result = git;
+					break;
 
-			case ElementType.GenericInst:
-				var typeGenArgs = type.GetGenericArguments();
-				var modGenArgs = modifiedType.GetModifiedGenericArguments(typeGenArgs);
-				var git = new GenericInstSig(ImportAsTypeSigOrNull(type.GetGenericTypeDefinition(), null, false) as ClassOrValueTypeSig, (uint)typeGenArgs.Length);
-				for (int i = 0; i < typeGenArgs.Length; i++)
-					git.GenericArguments.Add(InvalidTypeSig.IfNull(ImportAsTypeSigOrNull(typeGenArgs[i], declaringType, null, modGenArgs?[i])));
-				result = git;
-				break;
-
-			case ElementType.Sentinel:
-			case ElementType.Pinned:
-			case ElementType.CModReqd:
-			case ElementType.CModOpt:
-			case ElementType.ValueArray:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			case ElementType.VarZapSig:
-			case ElementType.CanonZapSig:
-			case ElementType.Module:
-			case ElementType.End:
-			default:
-				result = null;
-				break;
+				case ElementType.Sentinel:
+				case ElementType.Pinned:
+				case ElementType.CModReqd:
+				case ElementType.CModOpt:
+				case ElementType.ValueArray:
+				case ElementType.R:
+				case ElementType.Internal:
+				case ElementType.CModInternal:
+				case ElementType.VarZapSig:
+				case ElementType.CanonZapSig:
+				case ElementType.Module:
+				case ElementType.End:
+				default:
+					result = null;
+					break;
+				}
+				return result;
 			}
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		FnPtrSig ImportFnPtr(Type type, Type? declaringType, Type? modifiedType) {
@@ -493,12 +495,36 @@ namespace dnlib.DotNet {
 		TypeRef? CreateTypeRef(Type type) {
 			if (!type.IsNested)
 				return module.UpdateRowId(new TypeRefUser(module, type.Namespace ?? string.Empty, ReflectionExtensions.Unescape(type.Name) ?? string.Empty, CreateScopeReference(type)));
-			if (!recursionCounter.Increment())
-				return null;
-			type.GetTypeNamespaceAndName_TypeDefOrRef(out var @namespace, out var name);
-			var result = module.UpdateRowId(new TypeRefUser(module, @namespace ?? string.Empty, name ?? string.Empty, CreateTypeRef(type.DeclaringType!)));
-			recursionCounter.Decrement();
+			// Not recursive: the declaring types can be nested deeper than the recursion limit
+			var nestedTypes = new List<Type>();
+			var outerType = type;
+			for (; outerType.IsNested; outerType = outerType.DeclaringType!)
+				nestedTypes.Add(outerType);
+			var result = CreateTypeRef(outerType)!;
+			for (int i = nestedTypes.Count - 1; i >= 0; i--) {
+				nestedTypes[i].GetTypeNamespaceAndName_TypeDefOrRef(out var @namespace, out var name);
+				result = module.UpdateRowId(new TypeRefUser(module, @namespace ?? string.Empty, name ?? string.Empty, result));
+			}
 			return result;
+		}
+
+		// Returns the type and its declaring types, the type first, or null if the declaring types are a cycle (invalid
+		// metadata or types that a user nested in each other). Not recursive: they can be nested deeper than the
+		// recursion limit.
+		static List<T>? GetDeclaringTypes<T>(T type, Func<T, T?> getDeclaringType) where T : class {
+			// TypeDef and TypeRef don't override Equals(): the set compares references
+			var types = new List<T> { type };
+			HashSet<T>? seen = null;
+			for (var declType = getDeclaringType(type); declType is not null; declType = getDeclaringType(declType)) {
+				// Real types aren't nested this deep: only then is the set needed to find a cycle
+				if (types.Count >= 64) {
+					seen ??= new HashSet<T>(types);
+					if (!seen.Add(declType))
+						return null;
+				}
+				types.Add(declType);
+			}
+			return types;
 		}
 
 		readonly IResolutionScope? CreateScopeReference(Type? type) {
@@ -786,26 +812,28 @@ namespace dnlib.DotNet {
 				return type;
 			if (!recursionCounter.Increment())
 				return null;
+			try {
+				IType? result;
+				TypeDef? td;
+				TypeRef? tr;
+				TypeSpec? ts;
+				TypeSig? sig;
 
-			IType? result;
-			TypeDef? td;
-			TypeRef? tr;
-			TypeSpec? ts;
-			TypeSig? sig;
-
-			if ((td = type as TypeDef) is not null)
-				result = ImportOrNull(td);
-			else if ((tr = type as TypeRef) is not null)
-				result = ImportOrNull(tr);
-			else if ((ts = type as TypeSpec) is not null)
-				result = ImportOrNull(ts);
-			else if ((sig = type as TypeSig) is not null)
-				result = ImportOrNull(sig);
-			else
-				result = null;
-
-			recursionCounter.Decrement();
-			return result;
+				if ((td = type as TypeDef) is not null)
+					result = ImportOrNull(td);
+				else if ((tr = type as TypeRef) is not null)
+					result = ImportOrNull(tr);
+				else if ((ts = type as TypeSpec) is not null)
+					result = ImportOrNull(ts);
+				else if ((sig = type as TypeSig) is not null)
+					result = ImportOrNull(sig);
+				else
+					result = null;
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -827,17 +855,16 @@ namespace dnlib.DotNet {
 		TypeRef? Import2(TypeDef? type) {
 			if (type is null)
 				return null;
-			if (!recursionCounter.Increment())
+			// Most types aren't nested: no list is needed
+			if (type.DeclaringType is null)
+				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module?.Name)));
+			var types = GetDeclaringTypes(type, static a => a.DeclaringType);
+			if (types is null)
 				return null;
-			TypeRef? result;
-
-			var declType = type.DeclaringType;
-			if (declType is not null)
-				result = module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, Import2(declType)));
-			else
-				result = module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module?.Name)));
-
-			recursionCounter.Decrement();
+			var outerType = types[types.Count - 1];
+			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType.DefinitionAssembly, outerType.Module?.Name)));
+			for (int i = types.Count - 2; i >= 0; i--)
+				result = module.UpdateRowId(new TypeRefUser(module, types[i].Namespace, types[i].Name, result));
 			return result;
 		}
 
@@ -882,17 +909,16 @@ namespace dnlib.DotNet {
 		TypeRef? Import2(TypeRef? type) {
 			if (type is null)
 				return null;
-			if (!recursionCounter.Increment())
+			// Most types aren't nested: no list is needed
+			if (type.DeclaringType is null)
+				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type)));
+			var types = GetDeclaringTypes(type, static a => a.DeclaringType);
+			if (types is null)
 				return null;
-			TypeRef? result;
-
-			var declaringType = type.DeclaringType;
-			if (declaringType is not null)
-				result = module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, Import2(declaringType)));
-			else
-				result = module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type)));
-
-			recursionCounter.Decrement();
+			var outerType = types[types.Count - 1];
+			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType)));
+			for (int i = types.Count - 2; i >= 0; i--)
+				result = module.UpdateRowId(new TypeRefUser(module, types[i].Namespace, types[i].Name, result));
 			return result;
 		}
 
@@ -937,73 +963,75 @@ namespace dnlib.DotNet {
 				return type;
 			if (!recursionCounter.Increment())
 				return null;
+			try {
+				TypeSig? result;
+				switch (type.ElementType) {
+				case ElementType.Void: result = module.CorLibTypes.Void; break;
+				case ElementType.Boolean: result = module.CorLibTypes.Boolean; break;
+				case ElementType.Char: result = module.CorLibTypes.Char; break;
+				case ElementType.I1: result = module.CorLibTypes.SByte; break;
+				case ElementType.U1: result = module.CorLibTypes.Byte; break;
+				case ElementType.I2: result = module.CorLibTypes.Int16; break;
+				case ElementType.U2: result = module.CorLibTypes.UInt16; break;
+				case ElementType.I4: result = module.CorLibTypes.Int32; break;
+				case ElementType.U4: result = module.CorLibTypes.UInt32; break;
+				case ElementType.I8: result = module.CorLibTypes.Int64; break;
+				case ElementType.U8: result = module.CorLibTypes.UInt64; break;
+				case ElementType.R4: result = module.CorLibTypes.Single; break;
+				case ElementType.R8: result = module.CorLibTypes.Double; break;
+				case ElementType.String: result = module.CorLibTypes.String; break;
+				case ElementType.TypedByRef: result = module.CorLibTypes.TypedReference; break;
+				case ElementType.I: result = module.CorLibTypes.IntPtr; break;
+				case ElementType.U: result = module.CorLibTypes.UIntPtr; break;
+				case ElementType.Object: result = module.CorLibTypes.Object; break;
+				case ElementType.Ptr: result = new PtrSig(ImportOrNull(type.Next)); break;
+				case ElementType.ByRef: result = new ByRefSig(ImportOrNull(type.Next)); break;
+				case ElementType.ValueType: result = CreateClassOrValueType(((ClassOrValueTypeSig)type).TypeDefOrRef, true); break;
+				case ElementType.Class: result = CreateClassOrValueType(((ClassOrValueTypeSig)type).TypeDefOrRef, false); break;
+				case ElementType.Var: result = new GenericVar(((GenericVar)type).Number, gpContext.Type); break;
+				case ElementType.ValueArray: result = new ValueArraySig(ImportOrNull(type.Next), ((ValueArraySig)type).Size); break;
+				case ElementType.FnPtr: result = new FnPtrSig(ImportOrNull(((FnPtrSig)type).MethodSig)); break;
+				case ElementType.SZArray: result = new SZArraySig(ImportOrNull(type.Next)); break;
+				case ElementType.MVar: result = new GenericMVar(((GenericMVar)type).Number, gpContext.Method); break;
+				case ElementType.CModReqd: result = new CModReqdSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
+				case ElementType.CModOpt: result = new CModOptSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
+				case ElementType.Module: result = new ModuleSig(((ModuleSig)type).Index, ImportOrNull(type.Next)); break;
+				// The rid is the one of a GenericParam row of the module it was read from: both are kept
+				case ElementType.VarZapSig: result = new VarZapSig(((VarZapSig)type).GenericParamRid, ((VarZapSig)type).OwnerModule); break;
+				case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportOrNull(type.Next)); break;
+				// System.__Canon of the core library of the module that imports it
+				case ElementType.CanonZapSig: result = new CanonZapSig(module); break;
+				case ElementType.Sentinel: result = new SentinelSig(); break;
+				case ElementType.Pinned: result = new PinnedSig(ImportOrNull(type.Next)); break;
 
-			TypeSig? result;
-			switch (type.ElementType) {
-			case ElementType.Void: result = module.CorLibTypes.Void; break;
-			case ElementType.Boolean: result = module.CorLibTypes.Boolean; break;
-			case ElementType.Char: result = module.CorLibTypes.Char; break;
-			case ElementType.I1: result = module.CorLibTypes.SByte; break;
-			case ElementType.U1: result = module.CorLibTypes.Byte; break;
-			case ElementType.I2: result = module.CorLibTypes.Int16; break;
-			case ElementType.U2: result = module.CorLibTypes.UInt16; break;
-			case ElementType.I4: result = module.CorLibTypes.Int32; break;
-			case ElementType.U4: result = module.CorLibTypes.UInt32; break;
-			case ElementType.I8: result = module.CorLibTypes.Int64; break;
-			case ElementType.U8: result = module.CorLibTypes.UInt64; break;
-			case ElementType.R4: result = module.CorLibTypes.Single; break;
-			case ElementType.R8: result = module.CorLibTypes.Double; break;
-			case ElementType.String: result = module.CorLibTypes.String; break;
-			case ElementType.TypedByRef: result = module.CorLibTypes.TypedReference; break;
-			case ElementType.I: result = module.CorLibTypes.IntPtr; break;
-			case ElementType.U: result = module.CorLibTypes.UIntPtr; break;
-			case ElementType.Object: result = module.CorLibTypes.Object; break;
-			case ElementType.Ptr: result = new PtrSig(ImportOrNull(type.Next)); break;
-			case ElementType.ByRef: result = new ByRefSig(ImportOrNull(type.Next)); break;
-			case ElementType.ValueType: result = CreateClassOrValueType(((ClassOrValueTypeSig)type).TypeDefOrRef, true); break;
-			case ElementType.Class: result = CreateClassOrValueType(((ClassOrValueTypeSig)type).TypeDefOrRef, false); break;
-			case ElementType.Var: result = new GenericVar(((GenericVar)type).Number, gpContext.Type); break;
-			case ElementType.ValueArray: result = new ValueArraySig(ImportOrNull(type.Next), ((ValueArraySig)type).Size); break;
-			case ElementType.FnPtr: result = new FnPtrSig(ImportOrNull(((FnPtrSig)type).MethodSig)); break;
-			case ElementType.SZArray: result = new SZArraySig(ImportOrNull(type.Next)); break;
-			case ElementType.MVar: result = new GenericMVar(((GenericMVar)type).Number, gpContext.Method); break;
-			case ElementType.CModReqd: result = new CModReqdSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
-			case ElementType.CModOpt: result = new CModOptSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
-			case ElementType.Module: result = new ModuleSig(((ModuleSig)type).Index, ImportOrNull(type.Next)); break;
-			// The rid is the one of a GenericParam row of the module it was read from: both are kept
-			case ElementType.VarZapSig: result = new VarZapSig(((VarZapSig)type).GenericParamRid, ((VarZapSig)type).OwnerModule); break;
-			case ElementType.NativeValueTypeZapSig: result = new NativeValueTypeZapSig(ImportOrNull(type.Next)); break;
-			// System.__Canon of the core library of the module that imports it
-			case ElementType.CanonZapSig: result = new CanonZapSig(module); break;
-			case ElementType.Sentinel: result = new SentinelSig(); break;
-			case ElementType.Pinned: result = new PinnedSig(ImportOrNull(type.Next)); break;
+				case ElementType.Array:
+					var arraySig = (ArraySig)type;
+					var sizes = new List<uint>(arraySig.Sizes);
+					var lbounds = new List<int>(arraySig.LowerBounds);
+					result = new ArraySig(ImportOrNull(type.Next), arraySig.Rank, sizes, lbounds);
+					break;
 
-			case ElementType.Array:
-				var arraySig = (ArraySig)type;
-				var sizes = new List<uint>(arraySig.Sizes);
-				var lbounds = new List<int>(arraySig.LowerBounds);
-				result = new ArraySig(ImportOrNull(type.Next), arraySig.Rank, sizes, lbounds);
-				break;
+				case ElementType.GenericInst:
+					var gis = (GenericInstSig)type;
+					var genArgs = new List<TypeSig>(gis.GenericArguments.Count);
+					foreach (var ga in gis.GenericArguments)
+						genArgs.Add(InvalidTypeSig.IfNull(ImportOrNull(ga)));
+					result = new GenericInstSig(ImportOrNull(gis.GenericType) as ClassOrValueTypeSig, genArgs);
+					break;
 
-			case ElementType.GenericInst:
-				var gis = (GenericInstSig)type;
-				var genArgs = new List<TypeSig>(gis.GenericArguments.Count);
-				foreach (var ga in gis.GenericArguments)
-					genArgs.Add(InvalidTypeSig.IfNull(ImportOrNull(ga)));
-				result = new GenericInstSig(ImportOrNull(gis.GenericType) as ClassOrValueTypeSig, genArgs);
-				break;
-
-			case ElementType.End:
-			case ElementType.R:
-			case ElementType.Internal:
-			case ElementType.CModInternal:
-			default:
-				result = null;
-				break;
+				case ElementType.End:
+				case ElementType.R:
+				case ElementType.Internal:
+				case ElementType.CModInternal:
+				default:
+					result = null;
+					break;
+				}
+				return result;
 			}
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1033,24 +1061,27 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			CallingConventionSig? result;
+			try {
+				CallingConventionSig? result;
 
-			var sigType = sig.GetType();
-			if (sigType == typeof(MethodSig))
-				result = ImportOrNull((MethodSig)sig);
-			else if (sigType == typeof(FieldSig))
-				result = ImportOrNull((FieldSig)sig);
-			else if (sigType == typeof(GenericInstMethodSig))
-				result = ImportOrNull((GenericInstMethodSig)sig);
-			else if (sigType == typeof(PropertySig))
-				result = ImportOrNull((PropertySig)sig);
-			else if (sigType == typeof(LocalSig))
-				result = ImportOrNull((LocalSig)sig);
-			else
-				result = null;  // Should never be reached
-
-			recursionCounter.Decrement();
-			return result;
+				var sigType = sig.GetType();
+				if (sigType == typeof(MethodSig))
+					result = ImportOrNull((MethodSig)sig);
+				else if (sigType == typeof(FieldSig))
+					result = ImportOrNull((FieldSig)sig);
+				else if (sigType == typeof(GenericInstMethodSig))
+					result = ImportOrNull((GenericInstMethodSig)sig);
+				else if (sigType == typeof(PropertySig))
+					result = ImportOrNull((PropertySig)sig);
+				else if (sigType == typeof(LocalSig))
+					result = ImportOrNull((LocalSig)sig);
+				else
+					result = null;  // Should never be reached
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1063,11 +1094,13 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			var result = CallingConventionSig.CopyInvalid(new FieldSig(sig.GetCallingConvention(), ImportOrNull(sig.Type)), sig);
-
-			recursionCounter.Decrement();
-			return result;
+			try {
+				var result = CallingConventionSig.CopyInvalid(new FieldSig(sig.GetCallingConvention(), ImportOrNull(sig.Type)), sig);
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1080,11 +1113,13 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			var result = ImportOrNull(new MethodSig(sig.GetCallingConvention()), sig);
-
-			recursionCounter.Decrement();
-			return result;
+			try {
+				var result = ImportOrNull(new MethodSig(sig.GetCallingConvention()), sig);
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		T ImportOrNull<T>(T sig, T old) where T : MethodBaseSig {
@@ -1113,11 +1148,13 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			var result = ImportOrNull(new PropertySig(sig.GetCallingConvention()), sig);
-
-			recursionCounter.Decrement();
-			return result;
+			try {
+				var result = ImportOrNull(new PropertySig(sig.GetCallingConvention()), sig);
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1130,13 +1167,15 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			var result = CallingConventionSig.CopyInvalid(new LocalSig(sig.GetCallingConvention(), (uint)sig.Locals.Count), sig);
-			foreach (var l in sig.Locals)
-				result.Locals.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
-
-			recursionCounter.Decrement();
-			return result;
+			try {
+				var result = CallingConventionSig.CopyInvalid(new LocalSig(sig.GetCallingConvention(), (uint)sig.Locals.Count), sig);
+				foreach (var l in sig.Locals)
+					result.Locals.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1149,13 +1188,15 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			var result = CallingConventionSig.CopyInvalid(new GenericInstMethodSig(sig.GetCallingConvention(), (uint)sig.GenericArguments.Count), sig);
-			foreach (var l in sig.GenericArguments)
-				result.GenericArguments.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
-
-			recursionCounter.Decrement();
-			return result;
+			try {
+				var result = CallingConventionSig.CopyInvalid(new GenericInstMethodSig(sig.GetCallingConvention(), (uint)sig.GenericArguments.Count), sig);
+				foreach (var l in sig.GenericArguments)
+					result.GenericArguments.Add(InvalidTypeSig.IfNull(ImportOrNull(l)));
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1168,20 +1209,22 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
+			try {
+				IField? result;
+				MemberRef? mr;
+				FieldDef? fd;
 
-			IField? result;
-			MemberRef? mr;
-			FieldDef? fd;
-
-			if ((fd = field as FieldDef) is not null)
-				result = ImportOrNull(fd);
-			else if ((mr = field as MemberRef) is not null)
-				result = TryResolveField(ImportOrNull(mr));
-			else
-				result = null;
-
-			recursionCounter.Decrement();
-			return result;
+				if ((fd = field as FieldDef) is not null)
+					result = ImportOrNull(fd);
+				else if ((mr = field as MemberRef) is not null)
+					result = TryResolveField(ImportOrNull(mr));
+				else
+					result = null;
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1197,23 +1240,25 @@ namespace dnlib.DotNet {
 				return method;
 			if (!recursionCounter.Increment())
 				return null;
+			try {
+				IMethod? result;
+				MethodDef? md;
+				MethodSpec? ms;
+				MemberRef? mr;
 
-			IMethod? result;
-			MethodDef? md;
-			MethodSpec? ms;
-			MemberRef? mr;
-
-			if ((md = method as MethodDef) is not null)
-				result = ImportOrNull(md);
-			else if ((ms = method as MethodSpec) is not null)
-				result = ImportOrNull(ms);
-			else if ((mr = method as MemberRef) is not null)
-				result = TryResolveMethod(ImportOrNull(mr));
-			else
-				result = null;
-
-			recursionCounter.Decrement();
-			return result;
+				if ((md = method as MethodDef) is not null)
+					result = ImportOrNull(md);
+				else if ((ms = method as MethodSpec) is not null)
+					result = ImportOrNull(ms);
+				else if ((mr = method as MemberRef) is not null)
+					result = TryResolveMethod(ImportOrNull(mr));
+				else
+					result = null;
+				return result;
+			}
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1228,18 +1273,19 @@ namespace dnlib.DotNet {
 				return field;
 			if (!recursionCounter.Increment())
 				return null;
-			var mapped = mapper?.Map(field);
-			if (mapped is not null) {
-				recursionCounter.Decrement();
-				return mapped;
+			try {
+				var mapped = mapper?.Map(field);
+				if (mapped is not null)
+					return mapped;
+
+				MemberRef result = module.UpdateRowId(new MemberRefUser(module, field.Name));
+				result.Signature = ImportOrNull(field.FieldSig);
+				result.Class = ImportParent(field.DeclaringType);
+				return result;
 			}
-
-			MemberRef result = module.UpdateRowId(new MemberRefUser(module, field.Name));
-			result.Signature = ImportOrNull(field.FieldSig);
-			result.Class = ImportParent(field.DeclaringType);
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		IMemberRefParent? ImportParent(TypeDef? type) {
@@ -1262,18 +1308,19 @@ namespace dnlib.DotNet {
 				return method;
 			if (!recursionCounter.Increment())
 				return null;
-			var mapped = mapper?.Map(method);
-			if (mapped is not null) {
-				recursionCounter.Decrement();
-				return mapped;
+			try {
+				var mapped = mapper?.Map(method);
+				if (mapped is not null)
+					return mapped;
+
+				MemberRef result = module.UpdateRowId(new MemberRefUser(module, method.Name));
+				result.Signature = ImportOrNull(method.MethodSig);
+				result.Class = ImportParent(method.DeclaringType);
+				return result;
 			}
-
-			MemberRef result = module.UpdateRowId(new MemberRefUser(module, method.Name));
-			result.Signature = ImportOrNull(method.MethodSig);
-			result.Class = ImportParent(method.DeclaringType);
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1286,17 +1333,19 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-
-			// An ImportMapper can return any IMethod, eg. a MethodSpec, which can't be the generic method of a MethodSpec
-			// A MethodSpec without a valid method can't be imported
-			MethodSpec? result = null;
-			if (ImportOrNull(method.Method) is IMethodDefOrRef genericMethod && !genericMethod.IsInvalid()) {
-				result = module.UpdateRowId(new MethodSpecUser(genericMethod));
-				result.GenericInstMethodSig = ImportOrNull(method.GenericInstMethodSig);
+			try {
+				// An ImportMapper can return any IMethod, eg. a MethodSpec, which can't be the generic method of a MethodSpec
+				// A MethodSpec without a valid method can't be imported
+				MethodSpec? result = null;
+				if (ImportOrNull(method.Method) is IMethodDefOrRef genericMethod && !genericMethod.IsInvalid()) {
+					result = module.UpdateRowId(new MethodSpecUser(genericMethod));
+					result.GenericInstMethodSig = ImportOrNull(method.GenericInstMethodSig);
+				}
+				return result;
 			}
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		/// <summary>
@@ -1309,21 +1358,22 @@ namespace dnlib.DotNet {
 				return null;
 			if (!recursionCounter.Increment())
 				return null;
-			var mapped = mapper?.Map(memberRef);
-			if (mapped is not null) {
-				recursionCounter.Decrement();
-				return mapped;
+			try {
+				var mapped = mapper?.Map(memberRef);
+				if (mapped is not null)
+					return mapped;
+
+				MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
+				result.Signature = ImportOrNull(memberRef.Signature);
+				result.Class = ImportOrNull(memberRef.Class);
+				// A reference without a valid class can't be imported (a MethodDef of another module is imported as null)
+				if (result.Class.IsInvalid())
+					result = null;
+				return result;
 			}
-
-			MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
-			result.Signature = ImportOrNull(memberRef.Signature);
-			result.Class = ImportOrNull(memberRef.Class);
-			// A reference without a valid class can't be imported (a MethodDef of another module is imported as null)
-			if (result.Class.IsInvalid())
-				result = null;
-
-			recursionCounter.Decrement();
-			return result;
+			finally {
+				recursionCounter.Decrement();
+			}
 		}
 
 		IMemberRefParent? ImportOrNull(IMemberRefParent? parent) {

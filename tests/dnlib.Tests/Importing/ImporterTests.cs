@@ -8,6 +8,7 @@ using dnlib.DotNet;
 using dnlib.TestUtils;
 using Xunit;
 using FieldAttributes = dnlib.DotNet.FieldAttributes;
+using TypeAttributes = dnlib.DotNet.TypeAttributes;
 
 namespace dnlib.Tests.Importing {
 	/// <summary>
@@ -59,6 +60,104 @@ namespace dnlib.Tests.Importing {
 			var declaringType = Assert.IsAssignableFrom<TypeRef>(imported.ResolutionScope);
 			Assert.Equal("Ns.Source", declaringType.FullName);
 			Assert.IsAssignableFrom<AssemblyRef>(declaringType.ResolutionScope);
+		}
+
+		// AUD-20: nested types are imported without recursion. The recursion limit (100) stopped at a deep declaring
+		// type, and the outermost TypeRef had no resolution scope.
+		const int DeepNesting = 150;
+
+		static TypeDefUser CreateDeeplyNestedType(ModuleDef module) {
+			TypeDefUser type = new TypeDefUser("Ns", "Outer", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			for (int i = 0; i < DeepNesting; i++) {
+				var nested = new TypeDefUser("", "Nested" + i, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+				type.NestedTypes.Add(nested);
+				type = nested;
+			}
+			return type;
+		}
+
+		// Returns the outermost type of the TypeRef chain and checks the names on the way
+		static TypeRef GetOutermostTypeRef(ITypeDefOrRef? imported) {
+			var typeRef = Assert.IsAssignableFrom<TypeRef>(imported);
+			for (int i = DeepNesting - 1; i >= 0; i--) {
+				Assert.Equal("Nested" + i, typeRef.Name);
+				typeRef = Assert.IsAssignableFrom<TypeRef>(typeRef.ResolutionScope);
+			}
+			Assert.Equal("Ns.Outer", typeRef.FullName);
+			return typeRef;
+		}
+
+		[Fact]
+		public void DeeplyNestedTypeDefIsImported() {
+			CreateSourceModule(out var type, out _, out _);
+			var nested = CreateDeeplyNestedType(type.Module!);
+
+			var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).ImportOrNull(nested));
+
+			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+		}
+
+		[Fact]
+		public void DeeplyNestedTypeRefIsImported() {
+			var source = CreateModule("Source");
+			IResolutionScope scope = new AssemblyRefUser("Lib");
+			var typeRef = new TypeRefUser(source, "Ns", "Outer", scope);
+			for (int i = 0; i < DeepNesting; i++)
+				typeRef = new TypeRefUser(source, "", "Nested" + i, typeRef);
+
+			var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).ImportOrNull(typeRef));
+
+			Assert.Equal("Lib", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+		}
+
+		[Fact]
+		public void DeeplyNestedReflectionTypeIsImported() {
+			var module = CreateModule("DeepLib");
+			module.Kind = ModuleKind.Dll;
+			module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40;
+			CreateDeeplyNestedType(module);
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+
+			using (var loaded = new LoadedAssembly(stream.ToArray())) {
+				var type = loaded.Assembly.GetTypes().Single(a => a.Name == "Nested" + (DeepNesting - 1));
+
+				var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).Import(type));
+
+				Assert.Equal("DeepLib", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+			}
+		}
+
+		// A TypeRef whose resolution scope is a cycle of TypeRefs (invalid metadata) can't be imported
+		[Fact]
+		public void TypeRefThatIsNestedInItselfIsNotImported() {
+			var source = CreateModule("Source");
+			var a = new TypeRefUser(source, "", "A");
+			var b = new TypeRefUser(source, "", "B", a);
+			a.ResolutionScope = b;
+
+			Assert.Null(new Importer(CreateModule("Target")).ImportOrNull(a));
+		}
+
+		// AUD-20: an exception (here from a mapper) left the recursion counter incremented, so a reused Importer
+		// returned null for everything after enough exceptions
+		sealed class ThrowingMapper : ImportMapper {
+			public override ITypeDefOrRef? Map(ITypeDefOrRef source) => source.Name == "Throws" ? throw new InvalidOperationException() : null;
+		}
+
+		[Fact]
+		public void ExceptionDoesNotBreakTheImporter() {
+			var source = CreateModule("Source");
+			var throws = new TypeDefUser("Ns", "Throws", source.CorLibTypes.Object.TypeDefOrRef);
+			source.Types.Add(throws);
+			var sig = new SZArraySig(new SZArraySig(new ClassSig(throws)));
+			var importer = new Importer(CreateModule("Target"), 0, new GenericParamContext(), new ThrowingMapper());
+
+			for (int i = 0; i < 200; i++)
+				Assert.Throws<InvalidOperationException>(() => importer.Import(sig));
+
+			Assert.NotNull(importer.Import(new SZArraySig(source.CorLibTypes.Int32)));
 		}
 
 		[Fact]
