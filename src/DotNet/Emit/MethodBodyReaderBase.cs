@@ -234,7 +234,9 @@ namespace dnlib.DotNet.Emit {
 			instr.OpCode = ReadOpCode();
 			instr.Operand = ReadOperand(instr);
 
-			if (instr.OpCode.Code == Code.Switch) {
+			// The operand is still a list of offsets, Instruction.GetSize() can't count them (eg. an experimental
+			// opcode with a switch operand)
+			if (instr.OpCode.OperandType == OperandType.InlineSwitch) {
 				var targets = (IList<uint>)instr.Operand!;
 				currentOffset += (uint)(instr.OpCode.Size + 4 + 4 * targets.Count);
 			}

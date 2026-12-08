@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.Tests.Writer;
 using Xunit;
@@ -98,6 +99,28 @@ namespace dnlib.Tests.Emit {
 			var readerWithoutContext = new ListTokenReader(code, new object[0]);
 			readerWithoutContext.ReadCode(code.Length);
 			Assert.Equal(new[] { OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_0, OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_3, OpCodes.OneByteOpCodes[0xF1], OpCodes.Ldarg_1, OpCodes.Ret }, readerWithoutContext.Instructions.Select(a => a.OpCode));
+		}
+
+		// An experimental opcode can have a switch operand: the instructions after it have the right offsets.
+		// Fixed: only the switch opcode counted its targets, the next offsets were 4 bytes per target too small.
+		[Fact]
+		public void ExperimentalOpCodeWithASwitchOperandIsRead() {
+			var context = new ModuleContext();
+			var experimentalSwitch = new OpCode("expswitch", 0xF1, 0x02, OperandType.InlineSwitch, FlowControl.Cond_Branch, StackBehaviour.Push0, StackBehaviour.Popi);
+			context.RegisterExperimentalOpCode(experimentalSwitch);
+			// ldarg.0; expswitch (2 targets: nop, ret); nop; ret
+			var code = new byte[] { 0x02, 0xF1, 0x02, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, nop, ret };
+			var reader = new ListTokenReader(code, new object[0], context: context);
+
+			reader.ReadCode(code.Length);
+
+			var instructions = reader.Instructions;
+			Assert.Equal(new[] { OpCodes.Ldarg_0, experimentalSwitch, OpCodes.Nop, OpCodes.Ret }, instructions.Select(a => a.OpCode));
+			Assert.Equal(new uint[] { 0, 1, 15, 16 }, instructions.Select(a => a.Offset));
+			Assert.Equal(new[] { instructions[2], instructions[3] }, Assert.IsAssignableFrom<IList<Instruction?>>(instructions[1].Operand));
+			// Its targets have the stack height of the switch: max stack is 1
+			Assert.True(MaxStackCalculator.GetMaxStack(instructions, Array.Empty<ExceptionHandler>(), out uint maxStack));
+			Assert.Equal(1U, maxStack);
 		}
 
 		// An experimental opcode with an operand type that doesn't exist can't be read
