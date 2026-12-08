@@ -1948,17 +1948,24 @@ namespace dnlib.DotNet {
 			if (typeDef is null)
 				return null;
 
-			ModuleDef? result = null;
-			for (int i = recursionCounter.Counter; i < RecursionCounter.MAX_RECURSION_COUNT; i++) {
+			// Any number of declaring types, but a corrupt file can have declaring types that form a cycle.
+			// Brent's algorithm finds it without allocating: the type that is compared moves to the
+			// current type each time the number of steps since it last moved reaches a power of two.
+			var typeInCycle = typeDef;
+			int power = 1, steps = 0;
+			while (true) {
 				var declaringType = typeDef.DeclaringType;
-				if (declaringType is null) {
-					result = typeDef.Module2;
-					break;
-				}
+				if (declaringType is null)
+					return typeDef.Module2;
 				typeDef = declaringType;
+				if (typeDef == typeInCycle)
+					return null;
+				if (++steps == power) {
+					typeInCycle = typeDef;
+					power <<= 1;
+					steps = 0;
+				}
 			}
-
-			return result;
 		}
 
 		IAssembly? GetDefinitionAssembly(TypeSpec? typeSpec) {
