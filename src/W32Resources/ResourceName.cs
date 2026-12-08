@@ -83,9 +83,34 @@ namespace dnlib.W32Resources {
 			}
 			if (HasId)
 				return id.CompareTo(other.id);
-			else
-				return string.CompareOrdinal(name.ToUpperInvariant(), other.name!.ToUpperInvariant());
+			return CompareNames(name, other.name!);
 		}
+
+		// Same result as string.CompareOrdinal(a.ToUpperInvariant(), b.ToUpperInvariant()) but it only
+		// allocates if a name isn't ASCII: ToUpperInvariant() only changes a-z in an ASCII string.
+		static int CompareNames(string a, string b) {
+			if ((object)a == b)
+				return 0;
+			if (!IsAscii(a) || !IsAscii(b))
+				return string.CompareOrdinal(a.ToUpperInvariant(), b.ToUpperInvariant());
+			int length = Math.Min(a.Length, b.Length);
+			for (int i = 0; i < length; i++) {
+				int diff = ToUpperAscii(a[i]) - ToUpperAscii(b[i]);
+				if (diff != 0)
+					return diff;
+			}
+			return a.Length - b.Length;
+		}
+
+		static bool IsAscii(string s) {
+			foreach (char c in s) {
+				if (c >= 0x80)
+					return false;
+			}
+			return true;
+		}
+
+		static char ToUpperAscii(char c) => c >= 'a' && c <= 'z' ? (char)(c - ('a' - 'A')) : c;
 
 		/// <inheritdoc/>
 		public bool Equals(ResourceName other) => CompareTo(other) == 0;
@@ -101,8 +126,14 @@ namespace dnlib.W32Resources {
 		public override int GetHashCode() {
 			if (HasId)
 				return id;
-			// Names are compared without case, see CompareTo()
-			return StringComparer.Ordinal.GetHashCode(name.ToUpperInvariant());
+			// Names are compared without case, see CompareTo(): the hash of the uppercased name, which is only
+			// created if the name isn't ASCII
+			bool isAscii = IsAscii(name);
+			var upper = isAscii ? name : name.ToUpperInvariant();
+			uint hash = 2166136261;
+			foreach (char c in upper)
+				hash = unchecked((hash ^ (isAscii ? ToUpperAscii(c) : c)) * 16777619);
+			return (int)hash;
 		}
 
 		/// <inheritdoc/>

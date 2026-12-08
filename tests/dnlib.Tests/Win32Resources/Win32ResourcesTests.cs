@@ -260,6 +260,47 @@ namespace dnlib.Tests.Win32Resources {
 			Assert.False(new ResourceName("a") != new ResourceName("A"));
 		}
 
+		// Names are compared like their ToUpperInvariant() strings. Fixed: both names were uppercased in every
+		// comparison; now only names that aren't ASCII are.
+		[Fact]
+		public void NamesAreComparedLikeTheirUppercasedStrings() {
+			// Non-ASCII chars that ToUpperInvariant() turns into ASCII chars (dotless i, long s), the Kelvin sign
+			// (its own uppercase), chars that only differ by case, a surrogate pair (Deseret)
+			var chars = new[] { "a", "A", "z", "Z", "i", "I", "s", "S", "k", "K", "\u0131", "\u017F", "\u212A", "\u00E9", "\u00C9", "_", "~", "\uD801\uDC28", "\uD801\uDC00", "" };
+			var names = new List<string>();
+			foreach (var a in chars) {
+				foreach (var b in chars)
+					names.Add(a + b);
+			}
+			names.Add("ResourceName");
+			names.Add("RESOURCENAME");
+			names.Add("RESOURCENAMEX");
+			foreach (var a in names) {
+				foreach (var b in names) {
+					int expected = Math.Sign(string.CompareOrdinal(a.ToUpperInvariant(), b.ToUpperInvariant()));
+					Assert.Equal(expected, Math.Sign(new ResourceName(a).CompareTo(new ResourceName(b))));
+					Assert.Equal(expected == 0, new ResourceName(a).Equals(new ResourceName(b)));
+					if (expected == 0)
+						Assert.Equal(new ResourceName(a).GetHashCode(), new ResourceName(b).GetHashCode());
+				}
+			}
+		}
+
+#if NET
+		[Fact]
+		public void AsciiNamesAreComparedWithoutAllocating() {
+			var a = new ResourceName(new string('a', 1000));
+			var b = new ResourceName(new string('A', 1000));
+			bool same = a == b && a.GetHashCode() == b.GetHashCode();
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			for (int i = 0; i < 100; i++)
+				same &= a == b && a.GetHashCode() == b.GetHashCode();
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+			Assert.True(same);
+			Assert.Equal(0, allocated);
+		}
+#endif
+
 		// The data of a resource of the PE image is found by its type, name and language, and an entry is shown
 		// with its name
 		[Fact]
