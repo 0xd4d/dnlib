@@ -860,25 +860,12 @@ namespace dnlib.DotNet {
 				var stringsStream = module.StringsStream;
 				uint rows = tablesStream.TypeDefTable.Rows;
 
-				var isNested = new bool[rows + 1];
-				uint nestedRows = tablesStream.NestedClassTable.Rows;
-				uint nestedCount = 0;
-				for (uint rid = 1; rid <= nestedRows; rid++) {
-					if (!tablesStream.TryReadNestedClassRow(rid, out var nestedRow))
-						break;
-					// Must match Metadata.GetNonNestedClassRidList(): it's only a nested type if the row can be found
-					if (nestedRow.NestedClass != 0 && nestedRow.NestedClass <= rows && !isNested[nestedRow.NestedClass] &&
-						module.Metadata.GetNestedClassRid(nestedRow.NestedClass) != 0) {
-						isNested[nestedRow.NestedClass] = true;
-						nestedCount++;
-					}
-				}
-
-				firstRid = new Dictionary<int, uint>((int)(rows - nestedCount));
+				// The same types as ModuleDef.Types: no nested types and no deleted types. The rids are sorted.
+				var nonNestedRids = module.Metadata.GetNonNestedClassRidList();
+				firstRid = new Dictionary<int, uint>(nonNestedRids.Count);
 				// Add them in reverse order so the rows with the same hash are returned in rid order
-				for (uint rid = rows; rid != 0; rid--) {
-					if (isNested[rid])
-						continue;
+				for (int i = nonNestedRids.Count - 1; i >= 0; i--) {
+					uint rid = nonNestedRids[i];
 					if (!tablesStream.TryReadTypeDefRow(rid, out var row))
 						continue;
 					int hash = GetHashCode(stringsStream.ReadNoNull(row.Namespace), stringsStream.ReadNoNull(row.Name));

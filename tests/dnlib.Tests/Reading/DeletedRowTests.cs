@@ -146,6 +146,22 @@ public class _DeletedType { }
 			}
 		}
 
+		// The fast search by name (used when the type cache isn't enabled) found a deleted type, the normal search
+		// didn't.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void DeletedTypeIsNotFoundByItsReflectionName(bool enableTypeDefFindCache) {
+			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true))) {
+				module.EnableTypeDefFindCache = enableTypeDefFindCache;
+				var assemblyName = module.Assembly!.FullName;
+
+				Assert.Same(module.Find("Kept", isReflectionName: true), TypeNameParser.ParseReflection(module, "Kept, " + assemblyName, null));
+				Assert.Null(module.Find("_DeletedType", isReflectionName: true));
+				Assert.False(TypeNameParser.ParseReflection(module, "_DeletedType, " + assemblyName, null) is TypeDef);
+			}
+		}
+
 		[Fact]
 		public void NothingIsDeletedIfTheHeaderFlagIsNotSet() {
 			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: false))) {
