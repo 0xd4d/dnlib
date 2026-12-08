@@ -128,6 +128,20 @@ namespace dnlib.Tests.Names {
 			Assert.False(comparer.Equals(Create(culture: "de"), Create(culture: "neutral")));
 		}
 
+		// AUD-18: cultures were compared with the current culture, which ignores some characters (eg. a soft hyphen),
+		// but the hash code is ordinal, so equal names could have other hash codes. The CLR's binder compares the
+		// characters (without case).
+		[Fact]
+		public void CultureIsComparedOrdinally() {
+			var comparer = AssemblyNameComparer.CompareAll;
+			var assembly = Create(culture: "de");
+			var other = Create(culture: "d\u00ADe");
+
+			Assert.False(comparer.Equals(assembly, other));
+			Assert.NotEqual(0, comparer.CompareTo(assembly, other));
+			Assert.Equal(-comparer.CompareTo(assembly, other), comparer.CompareTo(other, assembly));
+		}
+
 		// A public key is the same as its token
 		[Fact]
 		public void PublicKeyEqualsItsToken() {

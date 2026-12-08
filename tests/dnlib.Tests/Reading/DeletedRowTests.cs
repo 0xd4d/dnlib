@@ -162,6 +162,21 @@ public class _DeletedType { }
 			}
 		}
 
+		// AUD-18: the name was compared with the current culture, which ignores some characters (eg. a soft hyphen),
+		// so a type whose name doesn't start with _Deleted was deleted. The CLR compares the bytes.
+		[Fact]
+		public void DeletedNameIsComparedOrdinally() {
+			const string name = "_\u00ADDeletedType";
+			var image = CreateImage(hasDeletedRows: true, kept => kept.Module!.Find("_DeletedType", isReflectionName: true)!.Name = name);
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Contains(name, GetTypeNames(module));
+			if (Type.GetType("Mono.Runtime") is null) {
+				using (var loaded = new LoadedAssembly(image))
+					Assert.Contains(name, loaded.Assembly.GetTypes().Select(a => a.Name));
+			}
+		}
+
 		[Fact]
 		public void NothingIsDeletedIfTheHeaderFlagIsNotSet() {
 			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: false))) {

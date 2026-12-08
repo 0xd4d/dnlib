@@ -278,14 +278,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (type.Name == name)
 						return type;
 					var typeName = type.Name.String;
-					if (typeName.StartsWith(name) && typeName.Length >= name.Length + 2) {
+					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {
 							Debug2.Assert(index + 1 < typeName.Length);
 							bool ok = true;
 							index++;
 							while (index < typeName.Length) {
-								if (!char.IsDigit(typeName[index])) {
+								if (typeName[index] is < '0' or > '9') {
 									ok = false;
 									break;
 								}
