@@ -320,6 +320,77 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// A writer writes the module once: its state isn't reset for another write
+		[Fact]
+		public void AWriterCanOnlyWriteOnce() {
+			var created = CreateModule();
+			var writer = new ModuleWriter(created.Module, new ModuleWriterOptions(created.Module));
+			writer.Write(new MemoryStream());
+
+			var stream = new MemoryStream();
+			Assert.Throws<InvalidOperationException>(() => writer.Write(stream));
+			Assert.Equal(0, stream.Length);
+			using (var dir = new TempDirectory()) {
+				// The file isn't truncated
+				var fileName = dir.GetPath("existing.dll");
+				File.WriteAllBytes(fileName, [1, 2, 3]);
+				Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
+				Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(fileName));
+			}
+		}
+
+		[Fact]
+		public void AWriterThatWroteToAFileCanNotWriteAgain() {
+			var created = CreateModule();
+			var writer = new ModuleWriter(created.Module, new ModuleWriterOptions(created.Module));
+			using (var dir = new TempDirectory()) {
+				var fileName = dir.GetPath("written.dll");
+				writer.Write(fileName);
+				var written = File.ReadAllBytes(fileName);
+
+				Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
+				Assert.Equal(written, File.ReadAllBytes(fileName));
+				Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
+			}
+		}
+
+		// A file that can't be opened doesn't use up the writer since nothing was written
+		[Fact]
+		public void AWriterThatCouldNotOpenTheFileCanWriteAgain() {
+			var created = CreateModule();
+			var writer = new ModuleWriter(created.Module, new ModuleWriterOptions(created.Module));
+			using (var dir = new TempDirectory()) {
+				Assert.Throws<DirectoryNotFoundException>(() => writer.Write(dir.GetPath(Path.Combine("missing", "written.dll"))));
+
+				var fileName = dir.GetPath("written.dll");
+				writer.Write(fileName);
+				Assert.True(new FileInfo(fileName).Length > 0);
+			}
+		}
+
+		// A write that failed counts too since the writer's state isn't reset
+		[Fact]
+		public void AWriterThatFailedCanNotWriteAgain() {
+			var created = CreateModule();
+			var options = new ModuleWriterOptions(created.Module);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.Begin)
+					throw new IOException("failed");
+			};
+			var writer = new ModuleWriter(created.Module, options);
+			Assert.Throws<IOException>(() => writer.Write(new MemoryStream()));
+			Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
+		}
+
+		[Fact]
+		public void ANativeWriterCanOnlyWriteOnce() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image)) {
+				var writer = new NativeModuleWriter(module, new NativeModuleWriterOptions(module, optimizeImageSize: true));
+				writer.Write(new MemoryStream());
+				Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
+			}
+		}
+
 		[Fact]
 		public void TheProgressIsBetweenZeroAndOne() {
 			var created = CreateModule();

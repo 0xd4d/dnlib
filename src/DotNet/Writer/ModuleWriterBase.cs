@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Threading;
 using dnlib.IO;
 using dnlib.DotNet.Pdb;
 using dnlib.PE;
@@ -653,12 +654,17 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="fileName">File name. The file will be truncated if it exists.</param>
 		/// <exception cref="IOException">The module was memory mapped from <paramref name="fileName"/></exception>
+		/// <exception cref="InvalidOperationException">This writer has already been used to write the module</exception>
 		public void Write(string fileName) {
+			// A second write throws before the file is truncated. The writer is only used up once the file is
+			// opened, so it can still write to another file if this one can't be written (eg. it's memory mapped).
+			ThrowIfWritten();
 			ThrowIfModuleIsMemoryMappedFrom(fileName);
 			using (var dest = new FileStream(fileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite)) {
+				SetWritten();
 				dest.SetLength(0);
 				try {
-					Write(dest);
+					WriteCore(dest);
 				}
 				catch {
 					// Writing failed. Delete the file since it's useless.
@@ -790,7 +796,32 @@ namespace dnlib.DotNet.Writer {
 		/// Writes the module to a <see cref="Stream"/>
 		/// </summary>
 		/// <param name="dest">Destination stream</param>
+		/// <exception cref="InvalidOperationException">This writer has already been used to write the module</exception>
 		public void Write(Stream dest) {
+			SetWritten();
+			WriteCore(dest);
+		}
+
+		/// <summary>
+		/// A writer writes the module once. The chunks and other state of a write aren't reset, so create a new
+		/// writer to write the module again. A write that failed counts too.
+		/// </summary>
+		void SetWritten() {
+			if (Interlocked.Exchange(ref written, 1) != 0)
+				ThrowWritten();
+		}
+
+		void ThrowIfWritten() {
+			if (Interlocked.CompareExchange(ref written, 0, 0) != 0)
+				ThrowWritten();
+		}
+
+		[DoesNotReturn]
+		static void ThrowWritten() =>
+			throw new InvalidOperationException("This writer has already been used to write the module. Create a new writer to write it again.");
+		int written;
+
+		void WriteCore(Stream dest) {
 			pdbState = TheOptions.WritePdb && Module.PdbState is not null ? Module.PdbState : null;
 			if (TheOptions.DelaySign) {
 				if (TheOptions.StrongNamePublicKey is null)
@@ -805,7 +836,6 @@ namespace dnlib.DotNet.Writer {
 			bool isBuffered = (TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0 && !(dest.CanRead && dest.CanSeek);
 			destStream = isBuffered ? new MemoryStream() : dest;
 			destStreamBaseOffset = destStream.Position;
-			createdPdbFileName = null;
 			try {
 				OnWriterEvent(ModuleWriterEvent.Begin);
 				var imageLength = WriteImpl();
@@ -1014,9 +1044,6 @@ namespace dnlib.DotNet.Writer {
 		/// method.
 		/// </summary>
 		protected void WritePdbFile() {
-			// This writer may have been used before. Don't delete a file created by an earlier write.
-			createdPdbFileName = null;
-			IsDeterministic = false;
 			if (!CanWritePdb()) {
 				if ((TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0 && debugDirectory is not null)
 					AddReproduciblePdbDebugDirectoryEntry();

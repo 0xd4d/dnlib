@@ -41,6 +41,21 @@ namespace dnlib.Tests.Writer {
 			AssertFileIsUnchanged();
 		}
 
+		// The writer isn't used up by the error: as the message says, it can write to another file
+		[Fact]
+		public void TheWriterCanWriteToAnotherFileAfterTheError() {
+			using (var module = ModuleDefMD.Load(fileName)) {
+				var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
+				Assert.Throws<IOException>(() => writer.Write(fileName));
+
+				var otherFileName = directory.GetPath("Other.dll");
+				writer.Write(otherFileName);
+				using (var written = ModuleDefMD.Load(File.ReadAllBytes(otherFileName)))
+					ModuleComparer.AssertEqual(module, written);
+			}
+			AssertFileIsUnchanged();
+		}
+
 		// Another module that's written can read the loaded module's mapped memory too, eg. a type that was moved
 		// to it. Any file that's memory mapped can't be overwritten.
 		[Fact]

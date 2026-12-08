@@ -103,9 +103,10 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// Fixed in 24e94420: the writer remembered the PDB file of an earlier write and deleted it when a
-		// later write failed before it had created a PDB file
+		// later write failed before it had created a PDB file. A writer can now only write once, and the
+		// second write throws before it can delete anything.
 		[Fact]
-		public void PdbFileOfAnEarlierWriteIsNotDeletedIfALaterWriteFails() {
+		public void PdbFileOfAnEarlierWriteIsNotDeletedByASecondWrite() {
 			using (var directory = new TempDirectory())
 			using (var module = DebugInfoSource.Load()) {
 				var options = CreateOptions(module);
@@ -114,11 +115,7 @@ namespace dnlib.Tests.Pdb {
 				writer.Write(new MemoryStream());
 				Assert.True(File.Exists(directory.GetPath("written.pdb")));
 
-				options.WriterEvent += (sender, e) => {
-					if (e.Event == ModuleWriterEvent.Begin)
-						throw new WriteFailedException();
-				};
-				Assert.Throws<WriteFailedException>(() => writer.Write(new MemoryStream()));
+				Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
 
 				Assert.True(File.Exists(directory.GetPath("written.pdb")));
 			}
