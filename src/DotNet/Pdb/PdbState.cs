@@ -239,9 +239,20 @@ namespace dnlib.DotNet.Pdb {
 				return existing;
 			// Windows PDB documents don't have a token and the reader can return a new instance every
 			// time, so they're found by their original values. Editing the document doesn't change this key.
+			// Creating the key hashes the name and checksum, which can be long. Every sequence point
+			// that uses another document than the previous one looks up its document, so remember
+			// the result in the symbol document. It's the same document that readerIndex returns
+			// if it's still inserted and found by its original values (they're the values of symDoc).
+			bool useCache = !symDoc.MDToken.HasValue;
+			if (useCache && symDoc.cachedPdbDocument?.Target is PdbDocument cached &&
+				docs.TryGetValue(cached, out var cachedInfo) && cachedInfo.HasReaderKey)
+				return cached;
 			var key = new DocumentKey(symDoc);
-			if (readerIndex.TryGetValue(key, out existing))
+			if (readerIndex.TryGetValue(key, out existing)) {
+				if (useCache)
+					SetCachedDocument(symDoc, existing);
 				return existing;
+			}
 			// The document was removed, or it's the first time we see it. Use an equal document if the
 			// user has added one.
 			existing = FindEqual_NoLock(key);
@@ -251,7 +262,16 @@ namespace dnlib.DotNet.Pdb {
 			var doc = new PdbDocument(symDoc);
 			doc.readerOrigin = new ReaderOrigin(readerOriginOwner, key.ToImmutable());
 			Insert_NoLock(doc, key);
+			if (useCache)
+				SetCachedDocument(symDoc, doc);
 			return doc;
+		}
+
+		static void SetCachedDocument(SymbolDocument symDoc, PdbDocument doc) {
+			if (symDoc.cachedPdbDocument is WeakReference weakRef)
+				weakRef.Target = doc;
+			else
+				symDoc.cachedPdbDocument = new WeakReference(doc);
 		}
 
 		void Insert_NoLock(PdbDocument doc, DocumentKey key) {
