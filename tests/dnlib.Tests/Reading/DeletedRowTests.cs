@@ -104,6 +104,48 @@ public class _DeletedType { }
 			}
 		}
 
+		// AUD-14: the NestedClass row number was checked instead of the nested type, so the row with the same number as
+		// a deleted type was skipped (In2 became a top-level type), and a deleted nested type was a nested type.
+		// The CLR's GetTypes() and lookups by name also skip a deleted nested type.
+		[Fact]
+		public void NestedTypesWithDeletedTypes() {
+			// TypeDef rids: 1 <Module>, 2 _DeletedType, 3 Outer, 4 In1, 5 In2, 6 _DeletedNested, 7 _DeletedOuter, 8 Inner.
+			// NestedClass rows: 1 In1, 2 In2, 3 _DeletedNested, 4 Inner.
+			var module = new ModuleDefUser("Test.dll", Guid.NewGuid(), AssemblyRefUser.CreateMscorlibReferenceCLR40());
+			new AssemblyDefUser("Test").Modules.Add(module);
+			TypeDef Create(string name) => new TypeDefUser("", name, module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(Create("_DeletedType"));
+			var outer = Create("Outer");
+			module.Types.Add(outer);
+			foreach (var name in new[] { "In1", "In2", "_DeletedNested" })
+				outer.NestedTypes.Add(Create(name));
+			var deletedOuter = Create("_DeletedOuter");
+			module.Types.Add(deletedOuter);
+			deletedOuter.NestedTypes.Add(Create("Inner"));
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
+			options.MetadataOptions.TablesHeapOptions.UseENC = true;
+			options.MetadataOptions.TablesHeapOptions.HasDeletedRows = true;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+
+			using (var read = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.Equal(4U, read.TablesStream.NestedClassTable.Rows);
+				Assert.Equal(new[] { "<Module>", "Outer" }, GetTypeNames(read));
+				var readOuter = read.Types[1];
+				Assert.Equal(new[] { "In1", "In2" }, readOuter.NestedTypes.Select(a => a.Name.String));
+				Assert.All(readOuter.NestedTypes, a => Assert.Same(readOuter, a.DeclaringType));
+				// The rows can still be read by their tokens
+				var deletedNested = read.ResolveTypeDef(6)!;
+				Assert.Equal("_DeletedNested", deletedNested.Name);
+				Assert.Same(readOuter, deletedNested.DeclaringType);
+				// A type nested in a deleted type stays nested in it (dnlib only: .NET 10 doesn't load such a file)
+				var inner = read.ResolveTypeDef(8)!;
+				Assert.Equal("_DeletedOuter", inner.DeclaringType!.Name);
+				Assert.Equal(new[] { "Inner" }, inner.DeclaringType.NestedTypes.Select(a => a.Name.String));
+			}
+		}
+
 		[Fact]
 		public void NothingIsDeletedIfTheHeaderFlagIsNotSet() {
 			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: false))) {

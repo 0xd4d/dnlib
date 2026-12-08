@@ -734,11 +734,13 @@ namespace dnlib.DotNet.MD {
 			var nestedRidsDict = new Dictionary<uint, bool>((int)table.Rows);
 			var nestedRids = new List<uint>((int)table.Rows);   // Need it so we add the rids in correct order
 			for (uint rid = 1; rid <= table.Rows; rid++) {
-				if (validTypeDefRids is not null && !validTypeDefRids.ContainsKey(rid))
-					continue;
 				if (!tablesStream.TryReadNestedClassRow(rid, out var row))
 					continue;   // Should never happen since rid is valid
 				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(row.EnclosingClass))
+					continue;
+				// A deleted nested type isn't in any list, like a deleted top-level type. The CLR's GetTypes() and
+				// lookups by name skip it too (only Reflection's GetNestedTypes() lists it).
+				if (validTypeDefRids is not null && !validTypeDefRids.ContainsKey(row.NestedClass))
 					continue;
 				if (nestedRidsDict.ContainsKey(row.NestedClass))
 					continue;
