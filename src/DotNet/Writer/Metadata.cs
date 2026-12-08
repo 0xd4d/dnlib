@@ -2645,6 +2645,8 @@ namespace dnlib.DotNet.Writer {
 			if (assemblyRefInfos.TryGetRid(asmRef, out uint rid))
 				return rid;
 			var version = Utils.CreateVersionWithNoUndefinedValues(asmRef.Version);
+			if (!IsValidVersion(version))
+				Error("AssemblyRef '{0}' has a version number that is bigger than 65535: {1}.", asmRef.Name, version);
 			var row = new RawAssemblyRefRow((ushort)version.Major,
 							(ushort)version.Minor,
 							(ushort)version.Build,
@@ -2660,6 +2662,12 @@ namespace dnlib.DotNet.Writer {
 			AddCustomDebugInformationList(Table.AssemblyRef, rid, asmRef);
 			return rid;
 		}
+
+		// Each number of a version is 16 bits in the metadata. A bigger number is written with its low 16 bits
+		// after the error, like System.Reflection.Metadata (which doesn't check it).
+		static bool IsValidVersion(Version version) =>
+			version.Major <= ushort.MaxValue && version.Minor <= ushort.MaxValue &&
+			version.Build <= ushort.MaxValue && version.Revision <= ushort.MaxValue;
 
 		/// <summary>
 		/// Adds an <c>Assembly</c> row
@@ -2682,6 +2690,8 @@ namespace dnlib.DotNet.Writer {
 				publicKey = PublicKeyBase.GetRawData(asm.PublicKeyOrToken);
 
 			var version = Utils.CreateVersionWithNoUndefinedValues(asm.Version);
+			if (!IsValidVersion(version))
+				Error("Assembly '{0}' has a version number that is bigger than 65535: {1}.", asm.Name, version);
 			var row = new RawAssemblyRow((uint)asm.HashAlgorithm,
 							(ushort)version.Major,
 							(ushort)version.Minor,
