@@ -528,9 +528,9 @@ namespace dnlib.DotNet {
 				if (c == -1 || !(c >= '0' && c <= '9'))
 					break;
 				ReadChar();
-				uint newVal = val * 10 + (uint)(c - '0');
-				Verify(newVal >= val, "Integer overflow");
-				val = newVal;
+				uint digit = (uint)(c - '0');
+				Verify(val <= (uint.MaxValue - digit) / 10, "Integer overflow");
+				val = val * 10 + digit;
 				readInt = true;
 			}
 			Verify(readInt, "Expected an integer");
