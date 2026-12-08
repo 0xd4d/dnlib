@@ -2831,8 +2831,12 @@ namespace dnlib.DotNet.Writer {
 				uint rid = GetRid(field);
 
 				uint alignment = ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT;
+				// The data is aligned to the type's packing size, at most 128. The CLR only loads a sequential or
+				// explicit layout type if its packing size is 0 or a power of two <= 128. It ignores the packing size
+				// of an auto layout type, which can be anything up to 0xFFFF; a bigger alignment than 128 could be
+				// bigger than the file alignment and the write would fail.
 				if (field.FieldType is TypeDefOrRefSig tdrSig && tdrSig.TypeDef?.ClassLayout is { } classLayout)
-					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(classLayout.PackingSize));
+					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(Math.Min(classLayout.PackingSize, MaxFieldInitialValueAlignment)));
 
 				var iv = constants.Add(new ByteArrayChunk(ivBytes, alignment), alignment);
 				fieldToInitialValue[field] = iv;
@@ -2840,6 +2844,8 @@ namespace dnlib.DotNet.Writer {
 				fieldRVAInfos.Add(field, row);
 			}
 		}
+
+		const uint MaxFieldInitialValueAlignment = 128;
 
 		static bool VerifyFieldSize(FieldDef? field, int size) {
 			if (field is null)
