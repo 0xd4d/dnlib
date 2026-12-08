@@ -568,6 +568,11 @@ namespace dnlib.DotNet.Writer {
 		public TablesHeap TablesHeap => tablesHeap;
 
 		/// <summary>
+		/// Gets the tables heap of the portable PDB or <c>null</c> if no portable PDB is written
+		/// </summary>
+		internal TablesHeap? DebugTablesHeap => debugMetadata?.tablesHeap;
+
+		/// <summary>
 		/// Gets the #Strings heap. Access to this heap is not recommended, but is useful if you
 		/// want to add random strings.
 		/// </summary>
@@ -1470,8 +1475,25 @@ namespace dnlib.DotNet.Writer {
 			InitializeCustomAttributeAndCustomDebugInfoTables();
 			OnMetadataEvent(Writer.MetadataEvent.OnAllTablesSorted);
 
+			CheckTableSizes(tablesHeap);
+			if (debugMetadata is not null)
+				CheckTableSizes(debugMetadata.tablesHeap);
+
 			EverythingInitialized();
 			OnMetadataEvent(Writer.MetadataEvent.EndCreateTables);
+		}
+
+		/// <summary>
+		/// A token has 24 bits for the rid, so a table can't have more rows than this. A bigger rid would
+		/// silently be a token of another row (<see cref="MDToken"/> only keeps the low 24 bits).
+		/// </summary>
+		const uint MaxTableRows = 0x00FFFFFF;
+
+		void CheckTableSizes(TablesHeap tables) {
+			foreach (var table in tables.Tables) {
+				if ((uint)table.Rows > MaxTableRows)
+					Error("Table {0} has too many rows: {1} (0x{1:X}), max is 0x{2:X}. Tokens of the rows after that would be tokens of other rows.", table.Table, (uint)table.Rows, MaxTableRows);
+			}
 		}
 
 		/// <summary>
