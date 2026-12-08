@@ -1037,18 +1037,21 @@ namespace dnlib.DotNet {
 				return;
 			if (rank == 0)
 				return;
+			// Like ReadType(), truncated sizes or lower bounds are at the end of the signature. Each value is at
+			// least one byte, so more values than bytes left are truncated.
+			if (!SkipCompressedValues(signed: false) || !SkipCompressedValues(signed: true))
+				reader.Position = reader.Length;
+		}
+
+		// The signed reader doesn't allow the same first bytes as the unsigned reader
+		bool SkipCompressedValues(bool signed) {
 			if (!reader.TryReadCompressedUInt32(out uint num) || num > reader.BytesLeft)
-				return;
+				return false;
 			for (uint i = 0; i < num; i++) {
-				if (!reader.TryReadCompressedUInt32(out _))
-					return;
+				if (signed ? !reader.TryReadCompressedInt32(out _) : !reader.TryReadCompressedUInt32(out _))
+					return false;
 			}
-			if (!reader.TryReadCompressedUInt32(out num) || num > reader.BytesLeft)
-				return;
-			for (uint i = 0; i < num; i++) {
-				if (!reader.TryReadCompressedInt32(out _))
-					return;
-			}
+			return true;
 		}
 
 		/// <summary>

@@ -495,6 +495,35 @@ namespace dnlib.Tests.Signatures {
 			Assert.InRange(arrays, 10, 299);
 		}
 
+		// Arrays whose sizes or lower bounds are truncated before the end of the signature: the reader reads up to
+		// the end, so nothing can follow them
+		public static TheoryData<string, byte[]> ArraysTruncatedBeforeTheEnd => new TheoryData<string, byte[]> {
+			{ "more sizes than bytes left", new byte[] { Array, I4, 2, 5 } },
+			{ "more lower bounds than bytes left", new byte[] { Array, I4, 2, 0, 5 } },
+			// 0xE0 starts a compressed unsigned number (the CLR treats it as 0xC0) but not a signed one
+			{ "lower bound that isn't a signed number", new byte[] { Array, I4, 2, 0, 1, 0xE0, 0, 0, 0 } },
+		};
+
+		// The type after such an array is read the same way if the array is nested too deeply: it isn't there.
+		// Fixed: the code that skips too deeply nested types read the next type after the count, so the
+		// signature was valid with a string parameter.
+		[Theory, MemberData(nameof(ArraysTruncatedBeforeTheEnd))]
+		public void TypeAfterATruncatedArrayIsTheSameAtTheLimit(string description, byte[] array) {
+			Assert.NotEmpty(description);
+			// static void(T, string), T = the array or 300 times "array of" the array
+			var normal = new List<byte> { DefaultCall, 2, Void };
+			normal.AddRange(array);
+			normal.Add(String);
+			var nested = new List<byte> { DefaultCall, 2, Void };
+			nested.AddRange(Enumerable.Repeat(SZArray, 300));
+			nested.AddRange(array);
+			nested.Add(String);
+
+			// The signature has a parameter less than its count: it's invalid in both cases
+			Assert.Null(ReadSig(normal.ToArray()));
+			Assert.Null(ReadSig(nested.ToArray()));
+		}
+
 		// An element type that doesn't start a type (END) is skipped as one byte at the limit, like the CLR's
 		// SigParser::SkipExactlyOne() does
 		[Fact]
