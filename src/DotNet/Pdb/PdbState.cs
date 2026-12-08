@@ -431,25 +431,49 @@ namespace dnlib.DotNet.Pdb {
 		internal Compiler GetCompilerOfDocuments() => CalculateCompiler(Documents);
 
 		internal void InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body) {
+			var reader = this.reader;
 			if (reader is null)
 				return;
 
-			var method = reader.GetMethod(ownerMethod, 1);
-			if (method is not null) {
-				var pdbMethod = new PdbMethod();
-				bool sorted = AreOffsetsSorted(body.Instructions);
-				pdbMethod.Scope = CreateScope(module, GenericParamContext.Create(ownerMethod), body, sorted, method.RootScope);
-				AddSequencePoints(body, sorted, method);
-				body.PdbMethod = pdbMethod;
+			try {
+				var method = reader.GetMethod(ownerMethod, 1);
+				if (method is not null) {
+					var pdbMethod = new PdbMethod();
+					bool sorted = AreOffsetsSorted(body.Instructions);
+					pdbMethod.Scope = CreateScope(module, GenericParamContext.Create(ownerMethod), body, sorted, method.RootScope);
+					AddSequencePoints(body, sorted, method);
+					body.PdbMethod = pdbMethod;
+				}
+			}
+			catch (Exception ex) when (reader.IsReadError(ex)) {
+				// The method's PDB info can't be read (eg. the COM reader failed): the method has none
+				body.PdbMethod = null;
+				foreach (var instr in body.Instructions) {
+					if (instr is not null)
+						instr.SequencePoint = null;
+				}
 			}
 		}
 
 		internal void InitializeCustomDebugInfos(MethodDef ownerMethod, CilBody body, IList<PdbCustomDebugInfo> customDebugInfos) {
+			var reader = this.reader;
 			if (reader is null)
 				return;
 
-			var method = reader.GetMethod(ownerMethod, 1);
-			method?.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
+			int count = customDebugInfos.Count;
+			try {
+				var method = reader.GetMethod(ownerMethod, 1);
+				method?.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
+			}
+			catch (Exception ex) when (reader.IsReadError(ex)) {
+				RemoveAddedCustomDebugInfos(customDebugInfos, count);
+			}
+		}
+
+		// The custom debug infos can't be read (eg. the COM reader failed): the ones that were added are removed
+		static void RemoveAddedCustomDebugInfos(IList<PdbCustomDebugInfo> customDebugInfos, int count) {
+			while (customDebugInfos.Count > count)
+				customDebugInfos.RemoveAt(customDebugInfos.Count - 1);
 		}
 
 		// The language of the documents says which compiler it was: Roslyn writes Visual Basic's PDB files in another
@@ -723,7 +747,16 @@ do_return:
 
 		internal void InitializeCustomDebugInfos(MDToken token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
 			Debug2.Assert(token.Table != Table.Method, "Methods get initialized when reading the method bodies");
-			reader?.GetCustomDebugInfos(token.ToInt32(), gpContext, result);
+			var reader = this.reader;
+			if (reader is null)
+				return;
+			int count = result.Count;
+			try {
+				reader.GetCustomDebugInfos(token.ToInt32(), gpContext, result);
+			}
+			catch (Exception ex) when (reader.IsReadError(ex)) {
+				RemoveAddedCustomDebugInfos(result, count);
+			}
 		}
 
 		internal void Dispose() => reader?.Dispose();

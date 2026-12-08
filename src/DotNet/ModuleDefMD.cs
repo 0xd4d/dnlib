@@ -522,7 +522,7 @@ namespace dnlib.DotNet {
 			try {
 				newPdbState = new PdbState(symbolReader, this);
 			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is IOException || symbolReader.IsReadError(ex)) {
 				// Corrupt PDB data, so continue without the PDB, as when the symbol reader can't be created
 				symbolReader.Dispose();
 				return;

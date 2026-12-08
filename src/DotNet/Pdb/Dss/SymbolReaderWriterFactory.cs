@@ -141,7 +141,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				try {
 					unmanagedReader = CreateSymUnmanagedReader(pdbContext.Options);
 				}
-				catch (Exception ex) when (ex is InvalidCastException || ex is COMException) {
+				catch (Exception ex) when (ex is InvalidCastException || ex is ExternalException) {
 				}
 				if (unmanagedReader is null) {
 					noComReader = true;
@@ -163,7 +163,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				error = false;
 				return symReader;
 			}
-			catch (Exception ex) when (ex is IOException || ex is InvalidCastException || ex is COMException) {
+			catch (Exception ex) when (SymbolReaderImpl.IsComReaderError(ex)) {
 			}
 			finally {
 				if (error) {
