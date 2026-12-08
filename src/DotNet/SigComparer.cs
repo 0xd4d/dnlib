@@ -2759,7 +2759,7 @@ exit:;
 			if (!DontCompareReturnType)
 				hash += GetHashCode(a.RetType);
 			if (a.Generic)
-				hash += GetHashCode_ElementType_MVar((int)a.GenParamCount);
+				hash += GetHashCode_ElementType_MVar(a.GenParamCount);
 			if (CompareSentinelParams)
 				hash += GetHashCode(a.ParamsAfterSentinel);
 
@@ -4327,19 +4327,10 @@ exit:;
 		/// </summary>
 		/// <param name="numGenericParams">Number of generic method parameters</param>
 		/// <returns>Hash code</returns>
-		static int GetHashCode_ElementType_MVar(int numGenericParams) => GetHashCode(numGenericParams, HASHCODE_MAGIC_ET_MVAR);
-
-		static int GetHashCode(int numGenericParams, int etypeHashCode) {
-			//************************************************************************
-			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
-			//************************************************************************
-			uint hash = 0;
-			for (int i = 0; i < numGenericParams; i++) {
-				hash += (uint)(etypeHashCode + i);
-				hash = (hash << 13) | (hash >> 19);
-			}
-			return (int)hash;
-		}
+		// The hash of the number of generic parameters of a method: dnlib's and reflection's method signatures
+		// use it. It used to be the hash of a list of that many MVars, one step per parameter (up to 0xFFFF in
+		// a file, 2^31 in a signature that was created by the user).
+		static int GetHashCode_ElementType_MVar(uint numGenericParams) => HashCodeCombiner.Combine(numGenericParams, unchecked((uint)HASHCODE_MAGIC_ET_MVAR));
 
 		/// <summary>
 		/// Gets the hash code of a TypeDef type
@@ -4915,7 +4906,7 @@ exit:;
 			if (!DontCompareReturnType)
 				hash += GetHashCode_ReturnType(a);
 			if (a.IsGenericMethod)
-				hash += GetHashCode_ElementType_MVar(a.GetGenericArguments().Length);
+				hash += GetHashCode_ElementType_MVar((uint)a.GetGenericArguments().Length);
 			reflectionTypeArgs = oldReflectionTypeArgs;
 			reflectionMethodArgs = oldReflectionMethodArgs;
 			reflectionGenArgsDeclaringType = oldReflectionGenArgsDeclaringType;
