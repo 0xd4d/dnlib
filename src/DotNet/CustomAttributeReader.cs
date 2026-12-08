@@ -610,19 +610,42 @@ namespace dnlib.DotNet {
 			var arg = new CAArgument(arrayType);
 
 			int arrayCount = reader.ReadInt32();
+			var readElementType = FixTypeSig(elementType);
 			if (arrayCount == -1) { // -1 if it's null
 			}
-			else if (arrayCount < 0 || arrayCount > reader.BytesLeft)
+			else if (arrayCount < 0 || arrayCount > reader.BytesLeft / GetMinimumElementSize(readElementType))
 				throw new CABlobParserException("Array is too big");
 			else {
-				var array = new List<CAArgument>(arrayCount);
+				// Elements that can't contain arrays are read right after this, so the list can have the right
+				// size. Other elements can be arrays that claim the same bytes again, so all lists together
+				// could be many times bigger than the blob before an element fails to be read. Those lists
+				// grow as elements are read, and each element uses at least one byte.
+				var array = new List<CAArgument>(IsFixedSizeElement(readElementType) ? arrayCount : Math.Min(arrayCount, MaxInitialArrayCapacity));
 				arg.Value = array;
 				for (int i = 0; i < arrayCount; i++)
-					array.Add(ReadFixedArg(FixTypeSig(elementType)));
+					array.Add(ReadFixedArg(readElementType));
 			}
 
 			recursionCounter.Decrement();
 			return arg;
+		}
+
+		const int MaxInitialArrayCapacity = 1024;
+
+		// The number of bytes an element of this type uses at least. Each value uses at least one byte (a null
+		// string, a type tag, an array count, ...), and the size of a primitive value is known.
+		static int GetMinimumElementSize(TypeSig? elementType) =>
+			elementType?.ElementType switch {
+				ElementType.Char or ElementType.I2 or ElementType.U2 => 2,
+				ElementType.I4 or ElementType.U4 or ElementType.R4 => 4,
+				ElementType.I8 or ElementType.U8 or ElementType.R8 => 8,
+				_ => 1,
+			};
+
+		// true if an element of this type has a fixed size and can't contain an array
+		static bool IsFixedSizeElement(TypeSig? elementType) {
+			var etype = elementType?.ElementType;
+			return etype >= ElementType.Boolean && etype <= ElementType.R8;
 		}
 
 		CANamedArgument ReadNamedArgument() {
