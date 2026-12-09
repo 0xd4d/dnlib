@@ -87,13 +87,28 @@ namespace dnlib.DotNet.Writer {
 			return AddToCache(s ?? string.Empty);
 		}
 
+		/// <summary>
+		/// Called the first time a string doesn't fit in the heap (its offset would be more than 0xFFFFFF, the
+		/// max offset that a token can have). If it's <c>null</c>, a <see cref="ModuleWriterException"/> is
+		/// thrown, else the string isn't added and offset 0 (the empty string) is returned, for every string that
+		/// doesn't fit.
+		/// </summary>
+		internal Action? TooBigError { get; set; }
+		bool reportedTooBig;
+
 		uint AddToCache(string s) {
-			uint offset;
+			uint offset = nextOffset;
+			if (offset > 0x00FFFFFF) {
+				var error = TooBigError ?? throw new ModuleWriterException("#US heap is too big");
+				if (!reportedTooBig) {
+					reportedTooBig = true;
+					error();
+				}
+				return 0;
+			}
 			cached.Add(s);
-			cachedDict[s] = offset = nextOffset;
+			cachedDict[s] = offset;
 			nextOffset += (uint)GetRawDataSize(s);
-			if (offset > 0x00FFFFFF)
-				throw new ModuleWriterException("#US heap is too big");
 			return offset;
 		}
 

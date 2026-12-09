@@ -849,6 +849,7 @@ namespace dnlib.DotNet.Writer {
 			stringsHeap = new StringsHeap();
 			stringsHeap.InvalidStringError = s => Error("String '{0}' contains a NUL byte. Strings in the #Strings heap can't contain NUL bytes.", s.String.Replace("\0", "\\0"));
 			usHeap = new USHeap();
+			usHeap.TooBigError = () => Error("#US heap is too big: a string's offset must be at most 0xFFFFFF. The strings that don't fit are written as empty strings.");
 			guidHeap = new GuidHeap();
 			blobHeap = new BlobHeap();
 			pdbHeap = new PdbHeap();

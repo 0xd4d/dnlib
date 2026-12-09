@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
@@ -306,6 +307,35 @@ namespace dnlib.Tests.Writer {
 					Assert.Empty(written.Types);
 					Assert.Equal(module.Name, written.Name);
 				}
+			}
+		}
+
+		// An offset in #US has 24 bits (it's in a token). Fixed in this commit: more strings threw even if the logger
+		// ignores errors. The error is reported once and the strings that don't fit are empty strings.
+		[Fact]
+		public void StringsThatDoNotFitInTheUSHeapAreAnError() {
+			// Each string is 8 MB in the heap (UTF-16), so the 3rd string starts past 16 MB
+			var strings = new[] { new string('a', 0x400000), new string('b', 0x400000), new string('c', 0x400000), "d" };
+			var instructions = new System.Collections.Generic.List<Instruction>();
+			foreach (var s in strings) {
+				instructions.Add(OpCodes.Ldstr.ToInstruction(s));
+				instructions.Add(OpCodes.Pop.ToInstruction());
+			}
+			instructions.Add(OpCodes.Ret.ToInstruction());
+			created.AddMethod("Method", instructions.ToArray());
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("#US heap is too big", exception.Message);
+
+			var errors = new System.Collections.Generic.List<string>();
+			var logger = new ErrorCollector(errors);
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger, MetadataLogger = logger });
+			Assert.Single(errors);
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var loaded = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions
+					.Where(a => a.OpCode == OpCodes.Ldstr).Select(a => (string)a.Operand!).ToArray();
+				Assert.Equal(new[] { strings[0], strings[1], string.Empty, string.Empty }, loaded);
 			}
 		}
 
