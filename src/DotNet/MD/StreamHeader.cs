@@ -61,20 +61,34 @@ namespace dnlib.DotNet.MD {
 			Name = name ?? throw new ArgumentNullException(nameof(name));
 		}
 
+		// Max number of chars that are kept of a name that is longer than the CLR allows, read without verification.
+		// The reader can read to the end of the file, so the whole name isn't kept. Real names have at most 31 bytes.
+		const int MaxUnverifiedNameLength = 1024;
+
+		// Like System.Reflection.Metadata (and Mono), the name ends at its NUL byte even if it's longer than maxLen,
+		// and the next header starts after the NUL byte, aligned to 4. The CLR requires a NUL byte in the first maxLen
+		// bytes, so a longer name fails verification.
 		static string ReadString(ref DataReader reader, int maxLen, bool verify, ref bool failedVerification) {
 			var origPos = reader.Position;
+			// With verification, a longer name fails verification and isn't used
+			int maxKeep = verify ? maxLen : MaxUnverifiedNameLength;
 			var sb = new StringBuilder(maxLen);
-			int i;
-			for (i = 0; i < maxLen; i++) {
+			uint length = 0;
+			bool foundNul = false;
+			while (reader.BytesLeft > 0) {
 				byte b = reader.ReadByte();
-				if (b == 0)
+				if (b == 0) {
+					foundNul = true;
 					break;
-				sb.Append((char)b);
+				}
+				if (sb.Length < maxKeep)
+					sb.Append((char)b);
+				length++;
 			}
-			if (verify && i == maxLen)
+			if (verify && (!foundNul || length >= (uint)maxLen))
 				failedVerification = true;
-			if (i != maxLen)
-				reader.Position = origPos + (((uint)i + 1 + 3) & ~3U);
+			if (foundNul)
+				reader.Position = (uint)Math.Min((ulong)origPos + (((ulong)length + 1 + 3) & ~3UL), reader.Length);
 			return sb.ToString();
 		}
 	}

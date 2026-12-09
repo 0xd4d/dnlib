@@ -498,6 +498,15 @@ public enum CharEnum : ushort { }
 			case "null instead of a constant":
 				root.Constants.Add(null!);
 				break;
+			case "instruction without an opcode":
+				instructions[1].OpCode = null!;
+				break;
+			case "local with a NUL byte in its name":
+				root.Variables[0].Name = "na\0me";
+				break;
+			case "constant with a NUL byte in its name":
+				root.Constants.Add(new PdbConstant("na\0me", module.CorLibTypes.Int32, 1));
+				break;
 			case "constant without a type whose value isn't a constant":
 				root.Constants.Add(new PdbConstant("NoType", null, new object()));
 				break;
@@ -522,6 +531,10 @@ public enum CharEnum : ushort { }
 		[InlineData("sequence point without a document", "PDB document is null")]
 		[InlineData("null instead of a local", "PDB local is null")]
 		[InlineData("null instead of a constant", "PDB constant is null")]
+		// Fixed in this commit: NullReferenceException (also without a PDB). The instruction isn't written.
+		[InlineData("instruction without an opcode", "Instruction has no opcode")]
+		[InlineData("local with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
+		[InlineData("constant with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
 		[InlineData("constant without a type whose value isn't a constant", "PDB constant NoType has no type and its type can't be determined from its value")]
 		[InlineData("hoisted local scope with an instruction that isn't in the method", "Couldn't find an instruction")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
@@ -534,6 +547,27 @@ public enum CharEnum : ushort { }
 				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions, a => a.SequencePoint is not null);
 			using (var pdb = OpenWithSrm(written.Pdb!))
 				Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
+		}
+
+		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
+		// NullReferenceException or an ArgumentNullException.
+		[Fact]
+		public void NullInstructionIsLeftOutAndTheSequencePointsKeepTheirInstructions() {
+			string[] GetSequencePoints(ModuleDef module) =>
+				DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions.Where(a => a.SequencePoint is not null)
+					.Select(a => $"{a.OpCode} {a.SequencePoint!.StartLine}").ToArray();
+			string[] expected;
+			using (var module = DebugInfoSource.Load())
+				expected = GetSequencePoints(module);
+
+			var written = ChangeAndWrite(module => {
+				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
+				instructions.Insert(0, null!);
+				instructions.Insert(instructions.Count - 1, null!);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Equal(expected, GetSequencePoints(module));
 		}
 
 		// Fixed in 5ea0663e: the LocalScope rows of a method are sorted by where they start and by their length.
@@ -993,6 +1027,46 @@ public enum CharEnum : ushort { }
 			var options = new ModuleCreationOptions { PdbFileOrData = changedPdb, PdbOptions = PdbReaderOptions.ValidatePdbChecksum, TryToLoadPdbFromDisk = false };
 			using (var module = ModuleDefMD.Load(image, options))
 				Assert.NotNull(module.PdbState);
+		}
+
+		// The CustomDebugInformation table is sorted when the tables are created. A new row that is first used after
+		// that (eg. by a GetToken() call like here) can't get its custom debug info. Fixed in this commit: it threw
+		// "Adding a row after it's been sorted" even if the logger ignores errors.
+		[Fact]
+		public void CustomDebugInfoOfARowThatIsAddedAfterTheTablesAreCreatedIsAnError() {
+			var errors = new List<string>();
+			MDToken token = default;
+			CompiledAssembly Write(ILogger? logger) =>
+				ChangeAndWrite(_ => { }, options => {
+					options.Logger = logger;
+					options.MetadataLogger = logger;
+					options.WriterEvent += (s, e) => {
+						if (e.Event != ModuleWriterEvent.MDEndCreateTables)
+							return;
+						var typeRef = new TypeRefUser(e.Writer.Module, "Ns", "AddedLater", e.Writer.Module.CorLibTypes.AssemblyRef);
+						typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+						token = e.Writer.Metadata.GetToken(typeRef);
+					};
+				});
+
+			var exception = Assert.Throws<ModuleWriterException>(() => Write(null));
+			Assert.Contains("Custom debug info of row 0x01", exception.Message);
+			Assert.Contains("the CustomDebugInformation table has already been created", exception.Message);
+
+			var written = Write(new ErrorCollector(errors));
+			Assert.Single(errors);
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Equal("Ns.AddedLater", ((TypeRef)module.ResolveToken(token)!).FullName);
+		}
+
+		sealed class ErrorCollector : ILogger {
+			readonly List<string> errors;
+			public ErrorCollector(List<string> errors) => this.errors = errors;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
 	}
 }

@@ -46,7 +46,7 @@ namespace dnlib.DotNet {
 				return false;
 			// Last resort. Avoid it if possible since the runtime creates the name recursively which can
 			// overflow the stack if the element type is deeply nested.
-			return (self.Name ?? string.Empty).EndsWith("[]");
+			return (self.Name ?? string.Empty).EndsWith("[]", StringComparison.Ordinal);
 #endif
 		}
 

@@ -75,7 +75,11 @@ namespace dnlib.PE {
 		public ImageSectionHeader? ToImageSectionHeader(RVA rva) {
 			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
 			foreach (var section in ImageSectionHeaders) {
-				if (rva >= section.VirtualAddress && rva < section.VirtualAddress + DotNet.Utils.AlignUp(section.LoadedVirtualSize, alignment))
+				// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)
+				ulong size = DotNet.Utils.AlignUp(section.LoadedVirtualSize, alignment);
+				if (size < section.LoadedVirtualSize)
+					size = AlignUp(section.LoadedVirtualSize, alignment);
+				if (rva >= section.VirtualAddress && (uint)rva < (ulong)section.VirtualAddress + size)
 					return section;
 			}
 			return null;

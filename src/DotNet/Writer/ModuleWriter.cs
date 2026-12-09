@@ -297,6 +297,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void InitializeChunkProperties() {
+			// The PE header, the exports and the debug directory use the same timestamp unless a listener of the
+			// writer's events sets PEHeadersOptions.TimeDateStamp later
+			peHeaders.TimeDateStamp = GetTimeDateStamp();
 			imageCor20Header.EntryPoint = GetEntryPoint();
 			imageCor20Header.Flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly);
 

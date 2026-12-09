@@ -69,6 +69,55 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The TypeSpec is Base<X, Y>, and the references to X and to Y each have an attribute whose constructor is a
+		// method of Base<X, Y>. Writing the signature adds X, whose attribute adds the TypeSpec again, which writes
+		// the signature again and adds Y, whose attribute added the TypeSpec a third time. The old code reported a
+		// false "infinite TypeSig loop" error. Now Y's attribute is added after X's, when the TypeSpec has a rid.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeSpecThatAttributesOfTwoTypesInItsSignatureUseIsWritten(bool preserveTokens) {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var library = new AssemblyRefUser("Library", new Version(1, 0, 0, 0));
+			var baseRef = new TypeRefUser(module, "Ns", "Base`2", library);
+			var x = new TypeRefUser(module, "Ns", "X", library);
+			var y = new TypeRefUser(module, "Ns", "Y", library);
+			var typeSpec = new TypeSpecUser(new GenericInstSig(new ClassSig(baseRef), new ClassSig(x), new ClassSig(y)));
+			var constructor1 = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void), typeSpec);
+			var constructor2 = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.Int32), typeSpec);
+			x.CustomAttributes.Add(new CustomAttribute(constructor1));
+			y.CustomAttributes.Add(new CustomAttribute(constructor2, [new CAArgument(module.CorLibTypes.Int32, 1)]));
+			module.Types.Add(new TypeDefUser("Ns", "Derived", typeSpec));
+
+			byte[] Write(ModuleDef moduleToWrite, bool preserve) {
+				var logger = new ErrorCollector();
+				var options = new ModuleWriterOptions(moduleToWrite) { Logger = logger };
+				if (preserve)
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+				var stream = new MemoryStream();
+				moduleToWrite.Write(stream, options);
+				Assert.Empty(logger.Errors);
+				return stream.ToArray();
+			}
+
+			var image = Write(module, false);
+			if (preserveTokens) {
+				using (var read = ModuleDefMD.Load(image))
+					image = Write(read, true);
+			}
+
+			using (var read = ModuleDefMD.Load(image)) {
+				Assert.Equal(1U, read.TablesStream.TypeSpecTable.Rows);
+				var baseType = Assert.IsAssignableFrom<TypeSpec>(read.Find("Ns.Derived", isReflectionName: true)!.BaseType);
+				Assert.Equal("Ns.Base`2<Ns.X,Ns.Y>", baseType.FullName);
+				foreach (var name in new[] { "X", "Y" }) {
+					var attribute = Assert.Single(read.GetTypeRefs().Single(a => a.Name == name).CustomAttributes);
+					Assert.Same(baseType, attribute.Constructor.DeclaringType);
+				}
+			}
+		}
+
 		// A TypeSpec whose signature has the TypeSpec itself is still an error: such a signature has no end
 		[Fact]
 		public void TypeSpecThatIsInItsOwnSignatureIsAnError() {

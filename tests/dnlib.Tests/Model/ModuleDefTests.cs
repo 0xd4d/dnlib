@@ -133,6 +133,19 @@ namespace dnlib.Tests.Model {
 			}
 		}
 
+		// AUD-18: the version string was compared with the current culture, which ignores some characters
+		[Fact]
+		public void RuntimeVersionIsComparedOrdinally() {
+			using (var module = Load()) {
+				module.RuntimeVersion = "v4\u00AD.0.30319";
+				Assert.False(module.IsClr40);
+				module.RuntimeVersion = "v2\u00AD.0.50727";
+				Assert.False(module.IsClr20);
+				module.RuntimeVersion = "v1\u00AD.1.4322";
+				Assert.False(module.IsClr11);
+			}
+		}
+
 		[Theory]
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_20, true, false)]
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_40, false, true)]

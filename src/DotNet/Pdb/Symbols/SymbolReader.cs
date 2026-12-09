@@ -15,6 +15,13 @@ namespace dnlib.DotNet.Pdb.Symbols {
 		public abstract void Initialize(ModuleDef module);
 
 		/// <summary>
+		/// <c>true</c> if <paramref name="ex"/> was thrown because the reader can't read the PDB data. The module then
+		/// has no PDB info for what was being read, eg. a method has no sequence points.
+		/// </summary>
+		/// <param name="ex">The exception</param>
+		internal virtual bool IsReadError(Exception ex) => false;
+
+		/// <summary>
 		/// Gets the PDB file kind
 		/// </summary>
 		public abstract PdbFileKind PdbFileKind { get; }

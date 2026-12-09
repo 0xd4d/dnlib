@@ -73,6 +73,11 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>The original PE sections and their data</summary>
 		List<OrigSection> origSections = null!;
 
+		// The file and section alignments that are used to lay out the new file. They're the original image's
+		// alignments unless those aren't powers of two.
+		uint fileAlignment, sectionAlignment;
+		bool writeAlignments;
+
 		readonly struct ReusedChunkInfo {
 			public IReuseChunk Chunk { get; }
 			public RVA RVA { get; }
@@ -117,6 +122,9 @@ namespace dnlib.DotNet.Writer {
 			public ImageSectionHeader PESection;
 			/// <summary>PE section data</summary>
 			public DataReaderChunk Chunk = null!;
+			// The size of the section in memory. It's the original size unless the section would end past 4 GB.
+			internal uint VirtualSize;
+			internal bool VirtualSizeChanged;
 
 			/// <summary>
 			/// Constructor
@@ -204,10 +212,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		long Write() {
-			// The original image's alignments are used to lay out the new file
-			var optHdr = peImage.ImageNTHeaders.OptionalHeader;
-			if (!IsPowerOfTwo(optHdr.SectionAlignment) || !IsPowerOfTwo(optHdr.FileAlignment))
-				throw new ModuleWriterException($"Invalid PE alignment: SectionAlignment = 0x{optHdr.SectionAlignment:X}, FileAlignment = 0x{optHdr.FileAlignment:X}. Both must be powers of two.");
+			InitializeAlignments();
 
 			Initialize();
 
@@ -217,6 +222,27 @@ namespace dnlib.DotNet.Writer {
 
 			metadata.CreateTables();
 			return WriteFile();
+		}
+
+		/// <summary>
+		/// The original image's alignments are used to lay out the new file. If one of them isn't a power of two,
+		/// it's an error and the file gets new alignments.
+		/// </summary>
+		void InitializeAlignments() {
+			var optHdr = peImage.ImageNTHeaders.OptionalHeader;
+			fileAlignment = optHdr.FileAlignment;
+			sectionAlignment = optHdr.SectionAlignment;
+			writeAlignments = false;
+			if (IsPowerOfTwo(sectionAlignment) && IsPowerOfTwo(fileAlignment))
+				return;
+			Error("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two.", sectionAlignment, fileAlignment);
+			// The original sections keep their RVAs, and their file offsets are new, so any alignments can be used.
+			// FileAlignment can't be bigger than SectionAlignment.
+			if (!IsPowerOfTwo(sectionAlignment))
+				sectionAlignment = IsPowerOfTwo(fileAlignment) ? Math.Max(0x1000, fileAlignment) : 0x1000;
+			if (!IsPowerOfTwo(fileAlignment))
+				fileAlignment = Math.Min(0x200, sectionAlignment);
+			writeAlignments = true;
 		}
 
 		void Initialize() {
@@ -278,7 +304,6 @@ namespace dnlib.DotNet.Writer {
 		/// <see cref="origSections"/>.
 		/// </summary>
 		void CreateRawSections() {
-			var fileAlignment = peImage.ImageNTHeaders.OptionalHeader.FileAlignment;
 			origSections = new List<OrigSection>(peImage.ImageSectionHeaders.Count);
 
 			foreach (var peSection in peImage.ImageSectionHeaders) {
@@ -287,7 +312,16 @@ namespace dnlib.DotNet.Writer {
 				// Sections without file data (SizeOfRawData == 0) get an empty chunk. If PointerToRawData is 0 but
 				// SizeOfRawData isn't, the data starts at file offset 0 (Mono loads such files, the CLR doesn't).
 				uint sectionSize = Utils.AlignUp(peSection.SizeOfRawData, fileAlignment);
-				newSection.Chunk = new DataReaderChunk(peImage.CreateReader(peSection.VirtualAddress, sectionSize), peSection.LoadedVirtualSize);
+				var data = peImage.CreateReader(peSection.VirtualAddress, sectionSize);
+				newSection.VirtualSize = peSection.LoadedVirtualSize;
+				// Eg. a bogus VirtualSize (or SizeOfRawData if VirtualSize is 0): nothing can be added after the section.
+				// The data that the file has is all that the section can have (SizeOfRawData can be bogus too).
+				if ((ulong)peSection.VirtualAddress + (((ulong)newSection.VirtualSize + sectionAlignment - 1) & ~(ulong)(sectionAlignment - 1)) > uint.MaxValue) {
+					Error("Section {0} (RVA {1:X8}, VirtualSize {2:X8}) ends past 4 GB in memory", peSection.DisplayName, (uint)peSection.VirtualAddress, newSection.VirtualSize);
+					newSection.VirtualSize = data.Length;
+					newSection.VirtualSizeChanged = true;
+				}
+				newSection.Chunk = new DataReaderChunk(data, newSection.VirtualSize);
 			}
 		}
 
@@ -296,12 +330,12 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		IChunk CreateHeaderSection(out IChunk? extraHeaderData) {
 			uint afterLastSectHeader = GetOffsetAfterLastSectionHeader() + (uint)sections.Count * 0x28;
-			uint firstRawOffset = Math.Min(GetFirstRawDataFileOffset(), peImage.ImageNTHeaders.OptionalHeader.SectionAlignment);
+			uint firstRawOffset = Math.Min(GetFirstRawDataFileOffset(), sectionAlignment);
 			uint headerLen = afterLastSectHeader;
 			if (firstRawOffset > headerLen)
 				headerLen = firstRawOffset;
-			headerLen = Utils.AlignUp(headerLen, peImage.ImageNTHeaders.OptionalHeader.FileAlignment);
-			if (headerLen <= peImage.ImageNTHeaders.OptionalHeader.SectionAlignment) {
+			headerLen = Utils.AlignUp(headerLen, fileAlignment);
+			if (headerLen <= sectionAlignment) {
 				uint origHeadersLen = GetOriginalHeadersLength();
 				uint extraLen;
 				if (headerLen <= origHeadersLen)
@@ -326,11 +360,11 @@ namespace dnlib.DotNet.Writer {
 			// (RVA - file offset) is a multiple of 64KB (so the image can be mapped with 64KB pages) and this keeps it that way.
 			extraHeaderData = null;
 			uint firstRawDataOffset = GetFirstRawDataFileOffset();
-			if (firstRawDataOffset == uint.MaxValue || GetFirstSectionRva() < (ulong)Utils.AlignUp(headerLen, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment))
+			if (firstRawDataOffset == uint.MaxValue || GetFirstSectionRva() < (ulong)Utils.AlignUp(headerLen, sectionAlignment))
 				throw new ModuleWriterException("Could not create header");
 			uint headersFileLength = firstRawDataOffset;
 			if (headerLen > firstRawDataOffset) {
-				uint moveAlignment = Math.Max(SECTION_MOVE_ALIGNMENT, peImage.ImageNTHeaders.OptionalHeader.FileAlignment);
+				uint moveAlignment = Math.Max(SECTION_MOVE_ALIGNMENT, fileAlignment);
 				headersFileLength = OffsetUtils.Add(firstRawDataOffset, OffsetUtils.AlignUp(headerLen - firstRawDataOffset, moveAlignment));
 			}
 			// A section's raw data could start before the end of the section headers (invalid or a tiny PE file) but
@@ -346,10 +380,9 @@ namespace dnlib.DotNet.Writer {
 		static bool IsPowerOfTwo(uint v) => v != 0 && (v & (v - 1)) == 0;
 
 		RVA GetFirstNewSectionRva() {
-			uint sectionAlignment = peImage.ImageNTHeaders.OptionalHeader.SectionAlignment;
 			uint rva = 0;
-			foreach (var section in peImage.ImageSectionHeaders) {
-				var end = OffsetUtils.Add((uint)section.VirtualAddress, OffsetUtils.AlignUp(section.LoadedVirtualSize, sectionAlignment));
+			foreach (var section in origSections) {
+				var end = OffsetUtils.Add((uint)section.PESection.VirtualAddress, OffsetUtils.AlignUp(section.VirtualSize, sectionAlignment));
 				rva = Math.Max(rva, end);
 			}
 			return (RVA)OffsetUtils.AlignUp(rva, sectionAlignment);
@@ -489,7 +522,7 @@ namespace dnlib.DotNet.Writer {
 		/// past the section's aligned virtual size isn't loaded and could overlap the next section's RVAs.
 		/// </summary>
 		uint GetFileDataSize(OrigSection sect) =>
-			Math.Min(sect.Chunk.GetFileLength(), Utils.AlignUp(sect.PESection.LoadedVirtualSize, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment));
+			Math.Min(sect.Chunk.GetFileLength(), Utils.AlignUp(sect.VirtualSize, sectionAlignment));
 
 		/// <summary>
 		/// Checks if the whole range is in one section's file data. Only such a range can be reused,
@@ -597,17 +630,29 @@ namespace dnlib.DotNet.Writer {
 
 			// The original sections keep their RVAs. There can be gaps between them, eg. crossgen2 places
 			// sections so that (RVA - file offset) is a multiple of 64KB even if SectionAlignment is smaller.
-			var origSectionRvas = new Dictionary<IChunk, RVA>(origSections.Count);
+			var origSectionsByChunk = new Dictionary<IChunk, OrigSection>(origSections.Count);
 			foreach (var origSection in origSections)
-				origSectionRvas[origSection.Chunk] = (RVA)origSection.PESection.VirtualAddress;
+				origSectionsByChunk[origSection.Chunk] = origSection;
 			// The new sections are added after the original sections. The reader (and the CLR) find the section that contains
 			// an RVA by aligning its virtual size, not its end, so start the new sections after that: if a section's RVA
 			// isn't aligned (invalid but readable), AlignUp(RVA + VirtualSize) could be inside it.
 			// Only the first new section needs it, the following chunks are after it.
 			var newSectionsRva = GetFirstNewSectionRva();
 			var firstNewSection = sections.Count > 0 ? sections[0] : null;
-			CalculateRvasAndFileOffsets(chunks, 0, 0, peImage.ImageNTHeaders.OptionalHeader.FileAlignment, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment,
-				chunk => origSectionRvas.TryGetValue(chunk, out var origRva) ? origRva : chunk == firstNewSection ? newSectionsRva : null);
+			CalculateRvasAndFileOffsets(chunks, 0, 0, fileAlignment, sectionAlignment,
+				chunk => origSectionsByChunk.TryGetValue(chunk, out var origSection) ? origSection.PESection.VirtualAddress : chunk == firstNewSection ? newSectionsRva : null,
+				OriginalSectionOverlaps);
+
+			// An original section that overlaps the headers or another section in memory or isn't sorted by RVA (invalid
+			// images). It keeps its RVA so the RVAs of the data in it stay correct. A new section is moved.
+			bool OriginalSectionOverlaps(IChunk chunk, RVA rva, RVA nextFreeRva) {
+				if (!origSectionsByChunk.TryGetValue(chunk, out var origSection))
+					return false;
+				Error("Section {0} (RVA {1:X8}) overlaps the headers or another section in memory, the previous data ends at RVA {2:X8}",
+					origSection.PESection.DisplayName, (uint)rva, (uint)nextFreeRva);
+				return true;
+			}
+
 			if (reusedChunks.Count > 0 || methodBodies.HasReusedMethods) {
 				methodBodies.InitializeReusedMethodBodies(GetNewFileOffset);
 				foreach (var info in reusedChunks) {
@@ -616,15 +661,11 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 			metadata.UpdateMethodAndFieldRvas();
-			foreach (var section in origSections) {
-				if (section.Chunk.RVA != section.PESection.VirtualAddress)
-					throw new ModuleWriterException("Invalid section RVA");
-			}
 			OnWriterEvent(ModuleWriterEvent.EndCalculateRvasAndFileOffsets);
 
 			OnWriterEvent(ModuleWriterEvent.BeginWriteChunks);
 			var writer = new DataWriter(destStream);
-			WriteChunks(writer, chunks, 0, peImage.ImageNTHeaders.OptionalHeader.FileAlignment);
+			WriteChunks(writer, chunks, 0, fileAlignment);
 			long imageLength = writer.Position - destStreamBaseOffset;
 			if (reusedChunks.Count > 0 || methodBodies.HasReusedMethods) {
 				var pos = writer.Position;
@@ -638,7 +679,7 @@ namespace dnlib.DotNet.Writer {
 				methodBodies.WriteReusedMethodBodies(writer, destStreamBaseOffset);
 				writer.Position = pos;
 			}
-			var sectionSizes = new SectionSizes(peImage.ImageNTHeaders.OptionalHeader.FileAlignment, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment, headerLen, GetSectionSizeInfos);
+			var sectionSizes = new SectionSizes(fileAlignment, sectionAlignment, headerLen, GetSectionSizeInfos);
 			UpdateHeaderFields(writer, entryPointIsManagedOrNoEntryPoint, entryPointToken, ref sectionSizes);
 			OnWriterEvent(ModuleWriterEvent.EndWriteChunks);
 
@@ -735,7 +776,8 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16((ushort)(peOptions.Machine ?? ModuleDefMD.Machine));
 			writer.WriteUInt16((ushort)(origSections.Count + sections.Count));
 			timeDateStampOffset = writer.Position;
-			WriteUInt32(writer, peOptions.TimeDateStamp);
+			// Null keeps the original value unless a new timestamp was created, eg. for the debug directory
+			WriteUInt32(writer, peOptions.TimeDateStamp ?? createdTimeDateStamp);
 			WriteUInt32(writer, peOptions.PointerToSymbolTable);
 			WriteUInt32(writer, peOptions.NumberOfSymbols);
 			writer.Position += 2;    // sizeof(SizeOfOptionalHeader)
@@ -754,7 +796,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
 				writer.WriteUInt32(sectionSizes.BaseOfData);
 				WriteUInt32(writer, peOptions.ImageBase);
-				writer.Position += 8;   // SectionAlignment, FileAlignment
+				WriteAlignments(writer);
 				WriteUInt16(writer, peOptions.MajorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MinorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MajorImageVersion);
@@ -785,7 +827,7 @@ namespace dnlib.DotNet.Writer {
 				writer.Position += 4;   // EntryPoint
 				writer.WriteUInt32(sectionSizes.BaseOfCode);
 				WriteUInt64(writer, peOptions.ImageBase);
-				writer.Position += 8;   // SectionAlignment, FileAlignment
+				WriteAlignments(writer);
 				WriteUInt16(writer, peOptions.MajorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MinorOperatingSystemVersion);
 				WriteUInt16(writer, peOptions.MajorImageVersion);
@@ -833,7 +875,12 @@ namespace dnlib.DotNet.Writer {
 			// Update old sections, and add new sections
 			writer.Position = sectionsOffset;
 			foreach (var section in origSections) {
-				writer.Position += 0x10;
+				writer.Position += 8;
+				if (section.VirtualSizeChanged)
+					writer.WriteUInt32(section.VirtualSize);    // VirtualSize
+				else
+					writer.Position += 4;
+				writer.Position += 4;
 				// The raw data past the end of the input file isn't written: SizeOfRawData is the size of the data that
 				// is written, or it would overlap the next section's raw data. The file can still be written (eg. a
 				// malformed file that was deobfuscated).
@@ -846,7 +893,7 @@ namespace dnlib.DotNet.Writer {
 				writer.Position += 0x10;
 			}
 			foreach (var section in sections)
-				section.WriteHeaderTo(writer, peImage.ImageNTHeaders.OptionalHeader.FileAlignment, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment, (uint)section.RVA);
+				section.WriteHeaderTo(writer, fileAlignment, sectionAlignment, (uint)section.RVA);
 
 			// Write the .NET header
 			writer.Position = cor20Offset;
@@ -1083,8 +1130,11 @@ namespace dnlib.DotNet.Writer {
 			}
 			foreach (var vtable in vtables) {
 				int count = vtable.Methods.Count;
-				if (count > ushort.MaxValue)
-					throw new ModuleWriterException("Too many methods in vtable");
+				if (count > ushort.MaxValue) {
+					// The number of slots is a 16-bit field
+					Error("VTable (RVA {0:X8}) has {1} slots, more than 65535", (uint)vtable.RVA, count);
+					return false;
+				}
 				if (count == 0)
 					continue;
 				ulong size = (ulong)count * (vtable.Is64Bit ? 8U : 4);
@@ -1143,6 +1193,15 @@ namespace dnlib.DotNet.Writer {
 				}
 				writer.Position = pos;
 			}
+		}
+
+		void WriteAlignments(DataWriter writer) {
+			if (writeAlignments) {
+				writer.WriteUInt32(sectionAlignment);
+				writer.WriteUInt32(fileAlignment);
+			}
+			else
+				writer.Position += 8;
 		}
 
 		uint GetMethodToken(IMethod? method) {

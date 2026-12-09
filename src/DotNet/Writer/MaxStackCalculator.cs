@@ -157,8 +157,8 @@ namespace dnlib.DotNet.Writer {
 					// The instruction that is executed after this one, or -1 if there's none or it's unknown
 					int next = index + 1;
 					var instr = list is not null ? list[index] : instructions[index];
-					if (instr is not null) {
-						var opCode = instr.OpCode;
+					// An instruction without an opcode isn't written (an error), so it's like it isn't there
+					if (instr is not null && instr.OpCode is OpCode opCode) {
 						var code = opCode.Code;
 						if (code == Code.Jmp) {
 							if (stack != 0)
@@ -191,7 +191,7 @@ namespace dnlib.DotNet.Writer {
 							break;
 
 						case FlowControl.Cond_Branch:
-							if (code == Code.Switch) {
+							if (opCode.OperandType == OperandType.InlineSwitch) {
 								if (instr.Operand is IList<Instruction?> targets) {
 									Instruction? lastTarget = null;
 									for (int i = 0; i < targets.Count; i++) {

@@ -128,6 +128,11 @@ namespace dnlib.DotNet.Writer {
 				var instr = instructions[i];
 				if (instr is null)
 					continue;
+				// Its size is 0, see Instruction.GetSize()
+				if (instr.OpCode is null) {
+					Error("Instruction has no opcode");
+					continue;
+				}
 				WriteInstruction(ref writer, instr);
 			}
 			return ToInstructionOffset(ref writer);

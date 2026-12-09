@@ -316,7 +316,41 @@ namespace dnlib.DotNet {
 			/// <see cref="SetOuterSignatureDepth(int)"/>
 			/// </summary>
 			public int OuterSignatureDepth;
+
+			/// <summary>
+			/// The TypeSpecs with generic parameters that were created while the signature of the first
+			/// TypeSpec in <see cref="BeingRead"/> is being read. They aren't cached by the module, so
+			/// without it, a TypeSpec would be created and its signature read again every time it's
+			/// referenced: exponential time and memory if every TypeSpec in a chain references the next
+			/// one twice. It's <c>null</c> if it's empty.
+			/// </summary>
+			public Dictionary<NestedKey, TypeSpecMD>? Nested;
 		}
+
+		readonly struct NestedKey : IEquatable<NestedKey> {
+			readonly ModuleDefMD module;
+			readonly uint rid;
+			readonly GenericParamContext gpContext;
+
+			public NestedKey(ModuleDefMD module, uint rid, GenericParamContext gpContext) {
+				this.module = module;
+				this.rid = rid;
+				this.gpContext = gpContext;
+			}
+
+			public bool Equals(NestedKey other) =>
+				rid == other.rid && module == other.module &&
+				gpContext.Type == other.gpContext.Type && gpContext.Method == other.gpContext.Method;
+
+			public override bool Equals(object? obj) => obj is NestedKey other && Equals(other);
+			public override int GetHashCode() => (int)rid;
+		}
+
+		/// <summary>
+		/// <c>true</c> if the signature contained a <see cref="GenericVar"/> or a <see cref="GenericMVar"/>
+		/// when it was read
+		/// </summary>
+		internal bool ContainsGenericParameterWhenRead { get; private set; }
 
 		[ThreadStatic]
 		static SignatureReadState? signatureReadState;
@@ -354,6 +388,8 @@ namespace dnlib.DotNet {
 			var state = signatureReadState ??= new SignatureReadState();
 			var list = state.BeingRead;
 			int count = list.Count;
+			if (state.Nested is not null && state.Nested.TryGetValue(new NestedKey(readerModule, rid, gpContext), out var nested))
+				return nested;
 			if (count >= MAX_NESTED_SIGNATURES)
 				return null;
 			for (int i = 0; i < count; i++) {
@@ -373,11 +409,17 @@ namespace dnlib.DotNet {
 			// of every TypeSpecMD is read here.
 			list.Add(typeSpec);
 			try {
-				_ = typeSpec.TypeSig;
+				// Its TypeSpecs have already been read so only this signature must be checked, not theirs:
+				// the caller (the module's TypeSpec list) doesn't check every signature of a chain again.
+				typeSpec.ContainsGenericParameterWhenRead = TypeHelper.ContainsGenericParameterWhenRead(typeSpec.TypeSig);
 			}
 			finally {
 				list.RemoveAt(list.Count - 1);
+				if (count == 0)
+					state.Nested = null;
 			}
+			if (count != 0 && typeSpec.ContainsGenericParameterWhenRead)
+				(state.Nested ??= [])[new NestedKey(readerModule, rid, gpContext)] = typeSpec;
 			return typeSpec;
 		}
 
@@ -402,7 +444,8 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
-		bool IContainsGenericParameter2.ContainsGenericParameter => ContainsGenericParameter;
+		// Used by the module's TypeSpec list right after this instance was created
+		bool IContainsGenericParameter2.ContainsGenericParameter => ContainsGenericParameterWhenRead;
 
 		/// <summary>
 		/// Constructor

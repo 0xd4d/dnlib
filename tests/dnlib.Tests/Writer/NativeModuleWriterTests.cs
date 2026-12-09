@@ -298,6 +298,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// The offsets of fields in the PE optional header (PE32, the fixture is a 32-bit file)
+		const int sectionAlignmentOffset = 32;
 		const int fileAlignmentOffset = 36;
 		const int numberOfRvaAndSizesOffset = 92;
 
@@ -347,16 +348,35 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// Fixed in 1bdc408a: the writer threw OverflowException
-		[Fact]
-		public void FileAlignmentThatIsNotAPowerOfTwoIsAnError() {
+		// Fixed in 1bdc408a: the writer threw OverflowException. Fixed in this commit: it threw even if the logger
+		// ignores errors. The file gets a valid alignment instead.
+		[Theory]
+		[InlineData(fileAlignmentOffset, 0x200U, 3U, 0x2000U, 0x200U)]
+		[InlineData(sectionAlignmentOffset, 0x2000U, 0x3000U, 0x1000U, 0x200U)]
+		// The new FileAlignment isn't bigger than SectionAlignment
+		[InlineData(fileAlignmentOffset, 0x200U, 3U, 0x100U, 0x100U, 0x100U)]
+		public void AlignmentThatIsNotAPowerOfTwoIsAnError(int fieldOffset, uint originalValue, uint invalidValue, uint expectedSectionAlignment, uint expectedFileAlignment, uint? sectionAlignment = null) {
 			var image = (byte[])Image.Clone();
-			int offset = GetOptionalHeaderOffset(image) + fileAlignmentOffset;
-			Assert.Equal(0x200U, LittleEndian.ToUInt32(image, offset));
-			image[offset] = 3;
+			int offset = GetOptionalHeaderOffset(image) + fieldOffset;
+			Assert.Equal(originalValue, LittleEndian.ToUInt32(image, offset));
+			BitConverter.GetBytes(invalidValue).CopyTo(image, offset);
+			if (sectionAlignment is uint newSectionAlignment)
+				BitConverter.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				Assert.Contains("Invalid PE alignment", exception.Message);
+
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				var written = stream.ToArray();
+
+				int writtenOffset = GetOptionalHeaderOffset(written);
+				Assert.Equal(expectedSectionAlignment, LittleEndian.ToUInt32(written, writtenOffset + sectionAlignmentOffset));
+				Assert.Equal(expectedFileAlignment, LittleEndian.ToUInt32(written, writtenOffset + fileAlignmentOffset));
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
 		}
 
 		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
@@ -403,6 +423,114 @@ namespace dnlib.Tests.Writer {
 			using (var written2 = ModuleDefMD.Load(written))
 				Assert.NotNull(written2.EntryPoint);
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
+
+		// The fixture's sections are .text, .sdata and .reloc, each in its own 0x2000 bytes of memory
+		static byte[] CreateImageWithSectionVirtualSize(int sectionIndex, uint virtualSize) {
+			var image = (byte[])Image.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				Assert.Equal(new[] { ".text", ".sdata", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+				int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + sectionIndex * 0x28;
+				BitConverter.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
+			}
+			return image;
+		}
+
+		static uint[] GetSectionRvas(byte[] image) {
+			using (var peReader = new PEReader(ImmutableArray.Create(image)))
+				return peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress).ToArray();
+		}
+
+		// .text ends after both other sections: .sdata overlaps it, and so does .reloc, which starts after the end of
+		// .sdata. Each section that overlaps an earlier section is an error, not only the first one.
+		[Fact]
+		public void EverySectionThatOverlapsAnEarlierSectionIsAnError() {
+			var image = CreateImageWithSectionVirtualSize(0, 0x10000);
+			using (var module = ModuleDefMD.Load(image)) {
+				var errors = new System.Collections.Generic.List<string>();
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = new ErrorCollector(errors) };
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				Assert.Equal(2, errors.Count);
+				Assert.Contains("Section .sdata (RVA ", errors[0]);
+				Assert.Contains("Section .reloc (RVA ", errors[1]);
+				Assert.Equal(GetSectionRvas(image), GetSectionRvas(stream.ToArray()).Take(3));
+			}
+		}
+
+		sealed class ErrorCollector : ILogger {
+			readonly System.Collections.Generic.List<string> errors;
+			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// Fixed in this commit: it threw "Invalid section RVA" even if the logger ignores errors. The section keeps
+		// its RVA so the RVAs of the data in it are still correct.
+		[Theory]
+		[InlineData(0, ".sdata")]
+		[InlineData(1, ".reloc")]
+		public void SectionThatOverlapsTheNextSectionInMemoryIsAnError(int sectionIndex, string overlappedSection) {
+			var image = CreateImageWithSectionVirtualSize(sectionIndex, 0x10000);
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message);
+				Assert.Contains("overlaps the headers or another section in memory", exception.Message);
+
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance };
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+				var written = stream.ToArray();
+
+				var origRvas = GetSectionRvas(image);
+				Assert.Equal(origRvas, GetSectionRvas(written).Take(origRvas.Length));
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
+
+		// Fixed in this commit: the end of the section is past 4 GB, and computing the RVA of the new sections threw
+		// "The image is too big" even if the logger ignores errors (v4.5.0 wrote a file). The section's virtual
+		// size is now the size of its data in the file. If VirtualSize is 0, SizeOfRawData is the size in memory,
+		// and it can be bogus too.
+		[Theory]
+		[InlineData(0xFFFFF000U, null)]
+		[InlineData(0U, 0xFFFFF000U)]
+		[InlineData(0xFFFFF000U, 0xFFFFF000U)]
+		public void SectionThatEndsPast4GBInMemoryIsAnError(uint virtualSize, uint? sizeOfRawData) {
+			var image = CreateImageWithSectionVirtualSize(2, virtualSize);
+			uint dataSize;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image)))
+				dataSize = (uint)peReader.PEHeaders.SectionHeaders[2].SizeOfRawData;
+			if (sizeOfRawData is uint rawSize) {
+				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+					int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
+					BitConverter.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
+				}
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				// VirtualSize 0 means SizeOfRawData
+				Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message);
+
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				var written = stream.ToArray();
+
+				using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+					var reloc = peReader.PEHeaders.SectionHeaders[2];
+					Assert.Equal(".reloc", reloc.Name);
+					Assert.Equal(0x6000, reloc.VirtualAddress);
+					Assert.Equal((int)dataSize, reloc.SizeOfRawData);
+					Assert.Equal((int)dataSize, reloc.VirtualSize);
+				}
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
 		}
 	}
 }

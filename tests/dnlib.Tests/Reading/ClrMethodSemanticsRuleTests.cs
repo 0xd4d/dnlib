@@ -209,5 +209,35 @@ public static class Second {
 			Assert.Empty(property.GetMethods);
 			Assert.Empty(property.SetMethods);
 		}
+
+		// Each method that isn't an accessor used to read all the properties and events of its type again
+		// to find its semantics attributes, which took minutes for a type with many of both
+		[Fact]
+		public void ManyPropertiesAndMethodsThatAreNotAccessors() {
+			const int count = 20000;
+			var module = new ModuleDefUser("test.dll");
+			var type = new TypeDefUser("ns", "Many", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			var getterSig = MethodSig.CreateStatic(module.CorLibTypes.Int32);
+			var methodSig = MethodSig.CreateStatic(module.CorLibTypes.Void);
+			const DotNet.MethodAttributes attributes = DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static | DotNet.MethodAttributes.Abstract;
+			for (int i = 0; i < count; i++) {
+				var getter = new MethodDefUser("get_P" + i.ToString(), getterSig, attributes | DotNet.MethodAttributes.SpecialName);
+				type.Methods.Add(getter);
+				var property = new PropertyDefUser("P" + i.ToString(), PropertySig.CreateStatic(module.CorLibTypes.Int32));
+				property.GetMethods.Add(getter);
+				type.Properties.Add(property);
+				type.Methods.Add(new MethodDefUser("M" + i.ToString(), methodSig, attributes));
+			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			using (var read = ModuleDefMD.Load(stream.ToArray())) {
+				var methods = read.Types.Single(a => a.Name == "Many").Methods;
+				Assert.Equal(2 * count, methods.Count);
+				foreach (var method in methods)
+					Assert.Equal(method.Name.StartsWith("get_") ? DotNet.MethodSemanticsAttributes.Getter : DotNet.MethodSemanticsAttributes.None, method.SemanticsAttributes);
+			}
+		}
 	}
 }

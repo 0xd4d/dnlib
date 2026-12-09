@@ -156,7 +156,7 @@ namespace dnlib.DotNet.Writer {
 		bool HasLocalloc() {
 			var instructions = this.instructions;
 			for (int i = 0; i < instructions.Count; i++) {
-				if (instructions[i]?.OpCode.Code == Emit.Code.Localloc)
+				if (instructions[i]?.OpCode?.Code == Emit.Code.Localloc)
 					return true;
 			}
 			return false;

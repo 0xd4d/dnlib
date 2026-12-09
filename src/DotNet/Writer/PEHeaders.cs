@@ -357,7 +357,8 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16((ushort)SectionsCount);
 			Debug2.Assert(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
 			TimeDateStampOffset = writer.Position;
-			writer.WriteUInt32(options.TimeDateStamp ?? PEHeadersOptions.CreateNewTimeDateStamp());
+			// The options first: a listener of the writer's events can still set the value
+			writer.WriteUInt32(options.TimeDateStamp ?? TimeDateStamp ?? PEHeadersOptions.CreateNewTimeDateStamp());
 			writer.WriteUInt32(options.PointerToSymbolTable ?? 0);
 			writer.WriteUInt32(options.NumberOfSymbols ?? 0);
 			writer.WriteUInt16((ushort)(Use32BitOptionalHeader() ? 0xE0U : 0xF0));
@@ -463,6 +464,12 @@ namespace dnlib.DotNet.Writer {
 			if (emptySections != 0)
 				writer.WriteZeros(emptySections * 0x28);
 		}
+
+		/// <summary>
+		/// IMAGE_FILE_HEADER.TimeDateStamp value if <see cref="PEHeadersOptions.TimeDateStamp"/> is null, eg. a new
+		/// timestamp that the module writer created and also used elsewhere
+		/// </summary>
+		internal uint? TimeDateStamp { get; set; }
 
 		/// <summary>
 		/// Stream offset of IMAGE_FILE_HEADER.TimeDateStamp. It's valid after the headers have been written.

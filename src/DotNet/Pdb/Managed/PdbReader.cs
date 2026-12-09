@@ -27,6 +27,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		const ushort STREAM_INVALID_INDEX = ushort.MaxValue;
 
 		Dictionary<string, DbiDocument> documents = null!;
+		Dictionary<uint, DbiDocument> documentsByNameId = null!;
 		HashSet<uint> documentStreams = null!;
 		Dictionary<int, DbiFunction> functions = null!;
 		byte[]? sourcelinkData;
@@ -68,6 +69,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				strings = null!;
 				modules = null!;
 				documentStreams = null!;
+				documentsByNameId = null!;
 			}
 		}
 
@@ -121,6 +123,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var tokenMapStream = ReadModules();
 
 			documents = new Dictionary<string, DbiDocument>(StringComparer.OrdinalIgnoreCase);
+			documentsByNameId = [];
 			documentStreams = [];
 			foreach (var module in modules) {
 				if (IsValidStreamIndex(module.StreamId))
@@ -211,8 +214,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (stream.ReadUInt32() != 0)
 				throw new NotSupportedException();
 
-			names = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
-			var namesByPos = new Dictionary<uint, string>();
+			// Many entries can use the same long name, so names isn't updated per entry: hashing the
+			// name every time would take quadratic time. Every name is read and hashed once. The last
+			// entry with a name wins, so the names are added in the order of their last entries.
+			var namesByPos = new Dictionary<uint, int>();
+			var nameEntries = new List<NameEntry>();
 			uint totalSize = 0;
 			entryCapacity = Math.Min(entryCapacity, (uint)entryOk.Count);
 			for (int i = 0; i < entryCapacity; i++) {
@@ -221,11 +227,31 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 				var pos = stream.ReadUInt32();
 				var streamId = stream.ReadUInt32();
-				if (!namesByPos.TryGetValue(pos, out var streamName)) {
-					streamName = ReadCString(ref nameData, pos, ref totalSize);
-					namesByPos.Add(pos, streamName);
+				if (namesByPos.TryGetValue(pos, out int index)) {
+					var entry = nameEntries[index];
+					entry.StreamId = streamId;
+					entry.LastIndex = i;
+					nameEntries[index] = entry;
 				}
-				names[streamName] = streamId;
+				else {
+					namesByPos.Add(pos, nameEntries.Count);
+					nameEntries.Add(new NameEntry(ReadCString(ref nameData, pos, ref totalSize), streamId, i));
+				}
+			}
+			nameEntries.Sort((a, b) => a.LastIndex.CompareTo(b.LastIndex));
+			names = new Dictionary<string, uint>(nameEntries.Count, StringComparer.OrdinalIgnoreCase);
+			foreach (var entry in nameEntries)
+				names[entry.Name] = entry.StreamId;
+		}
+
+		struct NameEntry {
+			public readonly string Name;
+			public uint StreamId;
+			public int LastIndex;
+			public NameEntry(string name, uint streamId, int lastIndex) {
+				Name = name;
+				StreamId = streamId;
+				LastIndex = lastIndex;
 			}
 		}
 
@@ -315,7 +341,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 		SymbolDocument[] CreateDocumentList() {
 			var list = new List<SymbolDocument>(documents.Count);
 			var added = new HashSet<DbiDocument>();
+			uint prevNameId = 0;
 			foreach (uint nameId in ReadSourceHeaderFileNameIds()) {
+				// The ids are sorted. Skip duplicates, the name can be long and would be hashed again.
+				if (nameId == prevNameId)
+					continue;
+				prevNameId = nameId;
 				if (!strings.TryGetValue(nameId, out var name))
 					continue;
 				var doc = GetDocument(name, throwIfStreamIsShared: false);
@@ -376,7 +407,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return list;
 		}
 
-		internal DbiDocument GetDocument(uint nameId) => GetDocument(strings[nameId], throwIfStreamIsShared: true)!;
+		// Many line blocks can use the same long name, so documents are also found by name id. Looking
+		// up the name every time would hash it every time.
+		internal DbiDocument GetDocument(uint nameId) {
+			if (!documentsByNameId.TryGetValue(nameId, out var doc)) {
+				doc = GetDocument(strings[nameId], throwIfStreamIsShared: true)!;
+				documentsByNameId.Add(nameId, doc);
+			}
+			return doc;
+		}
 
 		DbiDocument? GetDocument(string name, bool throwIfStreamIsShared) {
 			if (!documents.TryGetValue(name, out var doc)) {

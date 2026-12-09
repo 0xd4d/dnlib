@@ -252,6 +252,21 @@ namespace dnlib.Tests.Comparing {
 			public static void Call<TA, TB>() => GenericOwner<TA>.Method<TB, TA>(default!, default!, default!);
 		}
 
+		// The number of generic parameters is part of a method signature's hash. Fixed: the hash took one step per
+		// generic parameter, so a signature with 0x7FFFFFFF of them took about a second.
+		[Fact]
+		public void HashOfAMethodSignatureDoesNotDependOnTheNumberOfGenericParameters() {
+			var corLib = new ModuleDefUser("Test.dll").CorLibTypes;
+			var comparer = new SigComparer();
+			var huge = MethodSig.CreateStaticGeneric(0x7FFFFFFF, corLib.Void);
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			comparer.GetHashCode(huge);
+			Assert.InRange(watch.ElapsedMilliseconds, 0, 500);
+			Assert.Equal(comparer.GetHashCode(huge), comparer.GetHashCode(MethodSig.CreateStaticGeneric(0x7FFFFFFF, corLib.Void)));
+			Assert.NotEqual(comparer.GetHashCode(MethodSig.CreateStaticGeneric(0xFFFF, corLib.Void)), comparer.GetHashCode(MethodSig.CreateStaticGeneric(0xFFFE, corLib.Void)));
+			Assert.NotEqual(comparer.GetHashCode(MethodSig.CreateStaticGeneric(1, corLib.Void)), comparer.GetHashCode(MethodSig.CreateStatic(corLib.Void)));
+		}
+
 		// Fixed in d5b88e2a: the call in Caller.Call() is to GenericOwner<!!0>::Method<!!1, !!0>. Its !!0 in the
 		// declaring type is the caller's TA. The hash code used the method's generic arguments for the
 		// declaring type too (GenericOwner<!!1>), Equals() didn't.

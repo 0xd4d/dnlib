@@ -72,7 +72,7 @@ namespace dnlib.DotNet.MD {
 		uint[]? methodRidToTypeDefRid;
 		uint[]? eventRidToTypeDefRid;
 		uint[]? propertyRidToTypeDefRid;
-		uint[]? gpRidToOwnerRid;
+		GenericParamOwners? gpOwners;
 		uint[]? gpcRidToOwnerRid;
 		uint[]? paramRidToOwnerRid;
 		Dictionary<uint, List<uint>>? typeDefRidToNestedClasses;
@@ -447,7 +447,7 @@ namespace dnlib.DotNet.MD {
 			if (fieldRidToTypeDefRid is null)
 				InitializeInverseFieldOwnerRidList();
 			uint index = fieldRid - 1;
-			if (index >= fieldRidToTypeDefRid.LongLength)
+			if (index >= (uint)fieldRidToTypeDefRid.Length)
 				return 0;
 			return fieldRidToTypeDefRid[index];
 		}
@@ -475,7 +475,7 @@ namespace dnlib.DotNet.MD {
 			if (methodRidToTypeDefRid is null)
 				InitializeInverseMethodOwnerRidList();
 			uint index = methodRid - 1;
-			if (index >= methodRidToTypeDefRid.LongLength)
+			if (index >= (uint)methodRidToTypeDefRid.Length)
 				return 0;
 			return methodRidToTypeDefRid[index];
 		}
@@ -503,7 +503,7 @@ namespace dnlib.DotNet.MD {
 			if (eventRidToTypeDefRid is null)
 				InitializeInverseEventOwnerRidList();
 			uint index = eventRid - 1;
-			if (index >= eventRidToTypeDefRid.LongLength)
+			if (index >= (uint)eventRidToTypeDefRid.Length)
 				return 0;
 			return eventRidToTypeDefRid[index];
 		}
@@ -531,7 +531,7 @@ namespace dnlib.DotNet.MD {
 			if (propertyRidToTypeDefRid is null)
 				InitializeInversePropertyOwnerRidList();
 			uint index = propertyRid - 1;
-			if (index >= propertyRidToTypeDefRid.LongLength)
+			if (index >= (uint)propertyRidToTypeDefRid.Length)
 				return 0;
 			return propertyRidToTypeDefRid[index];
 		}
@@ -555,6 +555,21 @@ namespace dnlib.DotNet.MD {
 			Interlocked.CompareExchange(ref propertyRidToTypeDefRid, newPropertyRidToTypeDefRid, null);
 		}
 
+		// The owner of each generic param and its index in the owner's rows. They're created together and
+		// published with one CompareExchange so a thread never sees the owners of one list and the indexes
+		// of another one.
+		sealed class GenericParamOwners {
+			// No index: the param has no owner or its index is too big (the CLR doesn't load an owner with
+			// more than 0xFFFF generic params, so 0xFFFF is never the index of a param that's used)
+			public const ushort NoIndex = ushort.MaxValue;
+			public readonly uint[] OwnerRids;
+			public readonly ushort[] Indexes;
+			public GenericParamOwners(uint[] ownerRids, ushort[] indexes) {
+				OwnerRids = ownerRids;
+				Indexes = indexes;
+			}
+		}
+
 		public override uint GetOwnerOfGenericParam(uint gpRid) {
 			// Don't use GenericParam.Owner column. If the GP table is sorted, it's
 			// possible to have two blocks of GPs with the same owner. Only one of the
@@ -562,20 +577,38 @@ namespace dnlib.DotNet.MD {
 			// if ever will this occur, but could happen if some obfuscator has
 			// added it.
 
-			if (gpRidToOwnerRid is null)
-				InitializeInverseGenericParamOwnerRidList();
+			var ownerRids = (gpOwners ?? InitializeGenericParamOwners()).OwnerRids;
 			uint index = gpRid - 1;
-			if (index >= gpRidToOwnerRid.LongLength)
+			if (index >= (uint)ownerRids.Length)
 				return 0;
-			return gpRidToOwnerRid[index];
+			return ownerRids[index];
 		}
 
-		[MemberNotNull(nameof(gpRidToOwnerRid))]
-		void InitializeInverseGenericParamOwnerRidList() {
-			if (gpRidToOwnerRid is not null)
-				return;
+		/// <summary>
+		/// Gets the index of a generic param in the rows of its owner (see <see cref="GetOwnerOfGenericParam(uint)"/>).
+		/// The CLR uses it as the number of the generic param, not the <c>Number</c> column.
+		/// </summary>
+		/// <param name="gpRid">A <c>GenericParam</c> rid</param>
+		/// <param name="gpIndex">Updated with the index</param>
+		/// <returns><c>false</c> if <paramref name="gpRid"/> is invalid, if it has no owner or if
+		/// its index is 0xFFFF or more</returns>
+		internal bool TryGetGenericParamIndex(uint gpRid, out ushort gpIndex) {
+			var indexes = (gpOwners ?? InitializeGenericParamOwners()).Indexes;
+			uint index = gpRid - 1;
+			if (index >= (uint)indexes.Length || indexes[index] == GenericParamOwners.NoIndex) {
+				gpIndex = 0;
+				return false;
+			}
+			gpIndex = indexes[index];
+			return true;
+		}
+
+		GenericParamOwners InitializeGenericParamOwners() {
 			var gpTable = tablesStream.GenericParamTable;
 			var newGpRidToOwnerRid = new uint[gpTable.Rows];
+			var newIndexes = new ushort[gpTable.Rows];
+			for (int i = 0; i < newIndexes.Length; i++)
+				newIndexes[i] = GenericParamOwners.NoIndex;
 
 			// Find all owners by reading the GenericParam.Owner column
 			var ownerCol = gpTable.TableInfo.Columns[2];
@@ -599,9 +632,12 @@ namespace dnlib.DotNet.MD {
 					if (newGpRidToOwnerRid[ridIndex] != 0)
 						continue;
 					newGpRidToOwnerRid[ridIndex] = owners[i];
+					if (j < GenericParamOwners.NoIndex)
+						newIndexes[ridIndex] = (ushort)j;
 				}
 			}
-			Interlocked.CompareExchange(ref gpRidToOwnerRid, newGpRidToOwnerRid, null);
+			var newOwners = new GenericParamOwners(newGpRidToOwnerRid, newIndexes);
+			return Interlocked.CompareExchange(ref gpOwners, newOwners, null) ?? newOwners;
 		}
 
 		public override uint GetOwnerOfGenericParamConstraint(uint gpcRid) {
@@ -611,7 +647,7 @@ namespace dnlib.DotNet.MD {
 			if (gpcRidToOwnerRid is null)
 				InitializeInverseGenericParamConstraintOwnerRidList();
 			uint index = gpcRid - 1;
-			if (index >= gpcRidToOwnerRid.LongLength)
+			if (index >= (uint)gpcRidToOwnerRid.Length)
 				return 0;
 			return gpcRidToOwnerRid[index];
 		}
@@ -650,7 +686,7 @@ namespace dnlib.DotNet.MD {
 			if (paramRidToOwnerRid is null)
 				InitializeInverseParamOwnerRidList();
 			uint index = paramRid - 1;
-			if (index >= paramRidToOwnerRid.LongLength)
+			if (index >= (uint)paramRidToOwnerRid.Length)
 				return 0;
 			return paramRidToOwnerRid[index];
 		}
@@ -698,11 +734,13 @@ namespace dnlib.DotNet.MD {
 			var nestedRidsDict = new Dictionary<uint, bool>((int)table.Rows);
 			var nestedRids = new List<uint>((int)table.Rows);   // Need it so we add the rids in correct order
 			for (uint rid = 1; rid <= table.Rows; rid++) {
-				if (validTypeDefRids is not null && !validTypeDefRids.ContainsKey(rid))
-					continue;
 				if (!tablesStream.TryReadNestedClassRow(rid, out var row))
 					continue;   // Should never happen since rid is valid
 				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(row.EnclosingClass))
+					continue;
+				// A deleted nested type isn't in any list, like a deleted top-level type. The CLR's GetTypes() and
+				// lookups by name skip it too (only Reflection's GetNestedTypes() lists it).
+				if (validTypeDefRids is not null && !validTypeDefRids.ContainsKey(row.NestedClass))
 					continue;
 				if (nestedRidsDict.ContainsKey(row.NestedClass))
 					continue;

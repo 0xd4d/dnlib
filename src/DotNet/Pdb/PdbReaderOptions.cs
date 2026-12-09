@@ -18,7 +18,10 @@ namespace dnlib.DotNet.Pdb {
 		/// 
 		/// This is NOT recommended since the COM reader can only be called on the same
 		/// thread it was created on. It also requires a Windows OS.
-		/// 
+		///
+		/// Don't use it to read PDB files you don't trust: it's native code, and a corrupt PDB file can crash the
+		/// process (an access violation can't be caught) or make the reader loop forever.
+		///
 		/// If this is not set, the managed PDB reader will be used. It's also used if the COM reader can't be
 		/// created, eg. it's not a Windows OS, built-in COM interop is disabled (the default in trimmed and
 		/// NativeAOT apps) or no symbol reader is installed.

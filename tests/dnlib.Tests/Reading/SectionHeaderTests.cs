@@ -24,6 +24,7 @@ namespace dnlib.Tests.Reading {
 		static byte[] ValidImage => Fixtures.Fixtures.Features.Image;
 
 		const int sectionHeaderSize = 40;
+		const int virtualSizeOffset = 8;
 		const int pointerToRawDataOffset = 20;
 
 		// File offset of the last section header, found without dnlib
@@ -81,6 +82,24 @@ namespace dnlib.Tests.Reading {
 				}
 				using (var writtenModule = ModuleDefMD.Load(stream.ToArray()))
 					ModuleComparer.AssertEqual(original, writtenModule);
+			}
+		}
+
+		// Fixed in this commit: the end of the section in memory was computed with 32-bit math, so a section that
+		// ends past 4 GB (eg. a bogus VirtualSize) wasn't found and its data couldn't be read
+		[Fact]
+		public void SectionThatEndsPast4GBInMemoryHasItsData() {
+			var image = (byte[])ValidImage.Clone();
+			int headerOffset = GetLastSectionHeaderOffset(image);
+			BitConverter.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
+			using (var peImage = new PEImage(image)) {
+				var section = peImage.ImageSectionHeaders.Last();
+				Assert.Equal(0xFFFFF000, section.VirtualSize);
+
+				Assert.Same(section, peImage.ToImageSectionHeader(section.VirtualAddress + 3));
+				Assert.Equal((FileOffset)section.PointerToRawData + 3, peImage.ToFileOffset(section.VirtualAddress + 3));
+				var reader = peImage.CreateReader(section.VirtualAddress, 4);
+				Assert.Equal(image.Skip((int)section.PointerToRawData).Take(4), reader.ReadBytes(4));
 			}
 		}
 	}

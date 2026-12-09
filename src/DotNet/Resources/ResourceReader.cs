@@ -161,15 +161,7 @@ namespace dnlib.DotNet.Resources {
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
 			infos = [.. infos.OrderBy(a => a.offset)];
-			// The data ends where the next data starts. Resources that use the same data have the same
-			// offset, so it's the next offset that is different.
-			var nextDataOffsets = new long[infos.Count];
-			for (int i = infos.Count - 1; i >= 0; i--) {
-				if (i == infos.Count - 1)
-					nextDataOffsets[i] = end;
-				else
-					nextDataOffsets[i] = infos[i + 1].offset != infos[i].offset ? infos[i + 1].offset : nextDataOffsets[i + 1];
-			}
+			var dataOffsets = new DataOffsets(infos.Select(a => a.offset).ToArray(), end);
 			for (int i = 0; i < infos.Count; i++) {
 				var info = infos[i];
 				// It's still in the list since its offset is where the previous data ends
@@ -178,10 +170,9 @@ namespace dnlib.DotNet.Resources {
 				var element = new ResourceElement();
 				element.Name = info.name;
 				reader.Position = (uint)info.offset;
-				int size = (int)(nextDataOffsets[i] - info.offset);
 				element.ResourceData = resources.FormatVersion == 1
-					? ReadResourceDataV1(userTypes, resources.ReaderType, size)
-					: ReadResourceDataV2(userTypes, resources.ReaderType, size);
+					? ReadResourceDataV1(userTypes, resources.ReaderType, dataOffsets)
+					: ReadResourceDataV2(userTypes, resources.ReaderType, dataOffsets);
 				totalBytes += reader.Position - (uint)info.offset;
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
@@ -206,8 +197,36 @@ namespace dnlib.DotNet.Resources {
 			public override string ToString() => $"{offset:X8} - {name}";
 		}
 
-		IResourceData ReadResourceDataV2(List<UserResourceType> userTypes, ResourceReaderType readerType, int size) {
-			uint endPos = reader.Position + (uint)size;
+		// The data offsets of all resources, sorted
+		readonly struct DataOffsets {
+			readonly long[] offsets;
+			readonly long end;
+
+			public DataOffsets(long[] offsets, long end) {
+				this.offsets = offsets;
+				this.end = end;
+			}
+
+			// Returns the first data offset that isn't before position, or the end of the data if there's none.
+			// The size of a user type's serialized data isn't stored: it ends where the next resource's data starts.
+			// Resources can use the same data or start inside other data, eg. inside a 2-byte type code. The CLR
+			// doesn't care since it deserializes the object from the stream without a size (only GetResourceData()
+			// throws), so the data ends at the first offset that isn't before the end of the type code. An offset
+			// at the end of the type code is the end too: the data is empty.
+			public long GetEndOfData(long position) {
+				int lo = 0, hi = offsets.Length - 1;
+				while (lo <= hi) {
+					int mid = lo + ((hi - lo) >> 1);
+					if (offsets[mid] < position)
+						lo = mid + 1;
+					else
+						hi = mid - 1;
+				}
+				return lo < offsets.Length ? offsets[lo] : end;
+			}
+		}
+
+		IResourceData ReadResourceDataV2(List<UserResourceType> userTypes, ResourceReaderType readerType, DataOffsets dataOffsets) {
 			uint code = reader.Read7BitEncodedUInt32();
 			switch ((ResourceTypeCode)code) {
 			case ResourceTypeCode.Null: return resourceDataFactory.CreateNull();
@@ -233,12 +252,11 @@ namespace dnlib.DotNet.Resources {
 				int userTypeIndex = (int)(code - (uint)ResourceTypeCode.UserTypes);
 				if (userTypeIndex < 0 || userTypeIndex >= userTypes.Count)
 					throw new ResourceReaderException($"Invalid resource data code: {code}");
-				return ReadSerializedObject(endPos, readerType, userTypes[userTypeIndex]);
+				return ReadSerializedObject(dataOffsets, readerType, userTypes[userTypeIndex]);
 			}
 		}
 
-		IResourceData ReadResourceDataV1(List<UserResourceType> userTypes, ResourceReaderType readerType, int size) {
-			uint endPos = reader.Position + (uint)size;
+		IResourceData ReadResourceDataV1(List<UserResourceType> userTypes, ResourceReaderType readerType, DataOffsets dataOffsets) {
 			int typeIndex = reader.Read7BitEncodedInt32();
 			if (typeIndex == -1)
 				return resourceDataFactory.CreateNull();
@@ -262,7 +280,7 @@ namespace dnlib.DotNet.Resources {
 				"System.DateTime" => resourceDataFactory.Create(ReadDateTimeV1()),
 				"System.TimeSpan" => resourceDataFactory.Create(new TimeSpan(reader.ReadInt64())),
 				"System.Decimal" => resourceDataFactory.Create(reader.ReadDecimal()),
-				_ => ReadSerializedObject(endPos, readerType, type),
+				_ => ReadSerializedObject(dataOffsets, readerType, type),
 			};
 		}
 
@@ -286,12 +304,12 @@ namespace dnlib.DotNet.Resources {
 			}
 		}
 
-		IResourceData ReadSerializedObject(uint endPos, ResourceReaderType readerType, UserResourceType type) {
+		IResourceData ReadSerializedObject(DataOffsets dataOffsets, ResourceReaderType readerType, UserResourceType type) {
 			byte[] serializedData;
 			IResourceData? res;
 			switch (readerType) {
 			case ResourceReaderType.ResourceReader:
-				serializedData = reader.ReadBytes((int)(endPos - reader.Position));
+				serializedData = reader.ReadBytes((int)(dataOffsets.GetEndOfData(reader.Position) - reader.Position));
 				res = createResourceDataDelegate?.Invoke(resourceDataFactory, type, serializedData, SerializationFormat.BinaryFormatter);
 				return res ?? resourceDataFactory.CreateSerialized(serializedData, SerializationFormat.BinaryFormatter, type);
 			case ResourceReaderType.DeserializingResourceReader: {
@@ -299,7 +317,7 @@ namespace dnlib.DotNet.Resources {
 				if (format < SerializationFormat.BinaryFormatter || format > SerializationFormat.ActivatorStream)
 					throw new ResourceReaderException($"Invalid serialization format: {format}");
 				int length = reader.Read7BitEncodedInt32();
-				Debug2.Assert(length == (int)(endPos - reader.Position));
+				Debug2.Assert(length == dataOffsets.GetEndOfData(reader.Position) - reader.Position);
 				serializedData = reader.ReadBytes(length);
 				res = createResourceDataDelegate?.Invoke(resourceDataFactory, type, serializedData, format);
 				return res ?? resourceDataFactory.CreateSerialized(serializedData, format, type);

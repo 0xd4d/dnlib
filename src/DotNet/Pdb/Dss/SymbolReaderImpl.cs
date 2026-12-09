@@ -30,6 +30,18 @@ namespace dnlib.DotNet.Pdb.Dss {
 
 		public override PdbFileKind PdbFileKind => PdbFileKind.WindowsPDB;
 
+		internal override bool IsReadError(Exception ex) => IsComReaderError(ex);
+
+		/// <summary>
+		/// <c>true</c> if the COM reader failed: a failing HRESULT is thrown as a <see cref="COMException"/> or as the
+		/// exception the runtime maps it to (eg. E_INVALIDARG is an <see cref="ArgumentException"/>, E_OUTOFMEMORY an
+		/// <see cref="OutOfMemoryException"/>), and a native exception (eg. of a corrupt PDB file) as an
+		/// <see cref="SEHException"/>
+		/// </summary>
+		internal static bool IsComReaderError(Exception ex) =>
+			ex is ExternalException || ex is ArgumentException || ex is OutOfMemoryException || ex is NotImplementedException ||
+			ex is InvalidCastException || ex is System.IO.IOException;
+
 		public override int UserEntryPoint {
 			get {
 				int hr = reader.GetUserEntryPoint(out uint token);

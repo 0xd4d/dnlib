@@ -226,6 +226,10 @@ namespace dnlib.Tests.Writer {
 			case "the vtable fixups are moved":
 				module.VTableFixups.RVA += 0x1000;
 				break;
+			case "a vtable gets more than 65535 slots":
+				while (vtables[0].Methods.Count <= ushort.MaxValue)
+					vtables[0].Methods.Add(null);
+				break;
 			default:
 				throw new ArgumentException(change);
 			}
@@ -236,6 +240,8 @@ namespace dnlib.Tests.Writer {
 			{ "a vtable is moved", "doesn't fit in an original vtable location" },
 			{ "a vtable is added", "VTable fixups don't fit in the original vtable fixups location" },
 			{ "the vtable fixups are moved", "VTable fixups don't fit in the original vtable fixups location" },
+			// The number of slots is a 16-bit field. Fixed in this commit: it threw even if the logger ignores errors.
+			{ "a vtable gets more than 65535 slots", "has 65536 slots, more than 65535" },
 		};
 
 		// The vtables can't be moved and there's other data after them
@@ -244,18 +250,6 @@ namespace dnlib.Tests.Writer {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakeChangeThatDoesNotFit(module, change)));
 
 			Assert.Contains(expectedError, exception.Message);
-		}
-
-		// A vtable's number of slots is a 16-bit field, more slots can't be written even if the logger ignores errors
-		[Fact]
-		public void VTableWithMoreThan65535SlotsCanNotBeWritten() {
-			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => {
-				var methods = module.VTableFixups!.VTables[0].Methods;
-				while (methods.Count <= ushort.MaxValue)
-					methods.Add(null);
-			}, DummyLogger.NoThrowInstance));
-
-			Assert.Equal("Too many methods in vtable", exception.Message);
 		}
 
 		// If the errors are ignored, the file keeps all its original vtables: half of the new ones would be worse

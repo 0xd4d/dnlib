@@ -9,6 +9,37 @@ namespace dnlib.DotNet {
 	/// </summary>
 	struct TypeHelper {
 		RecursionCounter recursionCounter;
+		// true if a TypeSpecMD's ContainsGenericParameterWhenRead is used instead of checking its signature
+		bool useValueWhenRead;
+		// Number of TypeSpecs whose signatures are being checked
+		int typeSpecDepth;
+		// Number of times the recursion limit was hit
+		int limitHits;
+		// TypeSpecs that are referenced by another TypeSpec's signature and that contain no generic
+		// parameters. Signatures can share TypeSpecs (eg. every TypeSpec has two modopts that both
+		// reference the next TypeSpec), so without it, the same TypeSpecs would be checked again and
+		// again (exponential time).
+		// The value is 0 if the whole TypeSpec was checked. If the recursion limit was hit, it's the
+		// recursion depth the TypeSpec was checked at: a check at the same or a greater depth sees less
+		// of it and can't find a generic parameter either, but a check at a smaller depth sees more of
+		// it and must check it again.
+		Dictionary<TypeSpec, int>? checkedTypeSpecs;
+
+		bool Increment() {
+			if (recursionCounter.Increment())
+				return true;
+			limitHits++;
+			return false;
+		}
+
+		/// <summary>
+		/// Checks whether <paramref name="type"/>, the signature of a <see cref="TypeSpecMD"/> that has just
+		/// been read, contains a <see cref="GenericVar"/> or a <see cref="GenericMVar"/>. It doesn't check
+		/// the signatures of the <see cref="TypeSpecMD"/>s it references, they were checked when they were read.
+		/// </summary>
+		/// <param name="type">Type</param>
+		internal static bool ContainsGenericParameterWhenRead(TypeSig? type) =>
+			new TypeHelper { useValueWhenRead = true }.ContainsGenericParameterInternal(type);
 
 		internal static bool ContainsGenericParameter([NotNullWhen(true)] StandAloneSig? ss) => ss is not null && TypeHelper.ContainsGenericParameter(ss.Signature);
 		internal static bool ContainsGenericParameter([NotNullWhen(true)] InterfaceImpl? ii) => ii is not null && TypeHelper.ContainsGenericParameter(ii.Interface);
@@ -171,10 +202,26 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeSpec? type) {
 			if (type is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (useValueWhenRead && type is TypeSpecMD typeSpecMD)
+				return typeSpecMD.ContainsGenericParameterWhenRead;
+			int depth = recursionCounter.Counter;
+			if (checkedTypeSpecs is not null && checkedTypeSpecs.TryGetValue(type, out int checkedDepth) && depth >= checkedDepth) {
+				// A limited result makes the results of all TypeSpecs that are being checked limited too
+				if (checkedDepth != 0)
+					limitHits++;
+				return false;
+			}
+			if (!Increment())
 				return false;
 
+			int oldLimitHits = limitHits;
+			typeSpecDepth++;
 			bool res = ContainsGenericParameterInternal(type.TypeSig);
+			typeSpecDepth--;
+			// If it's true, we're done: all callers return true too. Most TypeSpecs aren't referenced by
+			// other TypeSpecs: no allocation.
+			if (!res && typeSpecDepth != 0)
+				(checkedTypeSpecs ??= [])[type] = limitHits == oldLimitHits ? 0 : depth;
 
 			recursionCounter.Decrement();
 			return res;
@@ -190,7 +237,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeSig? type) {
 			if (type is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res;
@@ -287,7 +334,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] FieldSig? fs) {
 			if (fs is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res = ContainsGenericParameterInternal(fs.Type);
@@ -299,7 +346,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] MethodBaseSig? mbs) {
 			if (mbs is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res = ContainsGenericParameterInternal(mbs.RetType) ||
@@ -313,7 +360,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] LocalSig? ls) {
 			if (ls is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res = ContainsGenericParameter(ls.Locals);
@@ -325,7 +372,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] GenericInstMethodSig? gim) {
 			if (gim is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res = ContainsGenericParameter(gim.GenericArguments);
@@ -337,7 +384,7 @@ namespace dnlib.DotNet {
 		bool ContainsGenericParameter(IList<TypeSig>? types) {
 			if (types is null)
 				return false;
-			if (!recursionCounter.Increment())
+			if (!Increment())
 				return false;
 
 			bool res = false;

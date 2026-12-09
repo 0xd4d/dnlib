@@ -458,6 +458,9 @@ namespace dnlib.DotNet.Writer {
 		readonly MetadataOptions options;
 		readonly MetadataErrorContext errorContext;
 		readonly NormalMetadata? debugMetadata;
+		// The metadata that owns this standalone debug metadata (portable PDB). Its errors and warnings go to the
+		// owner, which has the user's logger and knows what's being written.
+		Metadata? debugMetadataOwner;
 
 		/// <summary>
 		/// Instruction offsets of methods that are referenced by the debug info of other methods
@@ -507,6 +510,9 @@ namespace dnlib.DotNet.Writer {
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
 		// the new owner rids they've been added to. See IsSharedRowInstance().
 		readonly Dictionary<object, HashSet<uint>> sharedRowDataOwners = [];
+		// true while custom attributes are being added, and the owners whose custom attributes are added after them
+		bool addingCustomAttributes;
+		Queue<PendingCustomAttributes>? pendingCustomAttributes;
 		readonly Dictionary<FieldDef, ByteArrayChunk> fieldToInitialValue = [];
 		readonly Rows<PdbDocument> pdbDocumentInfos = new();
 		readonly SortedRows<PdbScope, RawLocalScopeRow> localScopeInfos = new();
@@ -563,6 +569,11 @@ namespace dnlib.DotNet.Writer {
 		/// want to add random table entries.
 		/// </summary>
 		public TablesHeap TablesHeap => tablesHeap;
+
+		/// <summary>
+		/// Gets the tables heap of the portable PDB or <c>null</c> if no portable PDB is written
+		/// </summary>
+		internal TablesHeap? DebugTablesHeap => debugMetadata?.tablesHeap;
 
 		/// <summary>
 		/// Gets the #Strings heap. Access to this heap is not recommended, but is useful if you
@@ -625,6 +636,8 @@ namespace dnlib.DotNet.Writer {
 				infos.Add(new Info(infos.Count, data, ref row));
 				toRid[data] = (uint)toRid.Count + 1;
 			}
+
+			public bool IsSorted => isSorted;
 
 			public void Sort(Comparison<Info> comparison) {
 				infos.Sort(CreateComparison(comparison));
@@ -838,6 +851,7 @@ namespace dnlib.DotNet.Writer {
 			stringsHeap = new StringsHeap();
 			stringsHeap.InvalidStringError = s => Error("String '{0}' contains a NUL byte. Strings in the #Strings heap can't contain NUL bytes.", s.String.Replace("\0", "\\0"));
 			usHeap = new USHeap();
+			usHeap.TooBigError = () => Error("#US heap is too big: a string's offset must be at most 0xFFFFFF. The strings that don't fit are written as empty strings.");
 			guidHeap = new GuidHeap();
 			blobHeap = new BlobHeap();
 			pdbHeap = new PdbHeap();
@@ -853,6 +867,7 @@ namespace dnlib.DotNet.Writer {
 				Debug2.Assert(!isStandaloneDebugMetadata);
 				//TODO: Refactor this into a smaller class
 				debugMetadata = new NormalMetadata(module, constants, methodBodies, netResources, options, DebugMetadataKind.None, true);
+				debugMetadata.debugMetadataOwner = this;
 				break;
 
 			default:
@@ -1308,6 +1323,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="message">Error message</param>
 		/// <param name="args">Optional message arguments</param>
 		protected void Error(string message, params object?[] args) {
+			if (debugMetadataOwner is not null) {
+				debugMetadataOwner.Error(message, args);
+				return;
+			}
 			errorContext.Append("Error", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Error, message, args);
 		}
@@ -1318,6 +1337,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="message">Warning message</param>
 		/// <param name="args">Optional message arguments</param>
 		protected void Warning(string message, params object?[] args) {
+			if (debugMetadataOwner is not null) {
+				debugMetadataOwner.Warning(message, args);
+				return;
+			}
 			errorContext.Append("Warning", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Warning, message, args);
 		}
@@ -1371,7 +1394,7 @@ namespace dnlib.DotNet.Writer {
 			OnMetadataEvent(Writer.MetadataEvent.BeginCreateTables);
 
 			if (module.Types.Count == 0 || module.Types[0] is null)
-				throw new ModuleWriterException("Missing global <Module> type");
+				Error("Missing global <Module> type");
 
 			if (module is ModuleDefMD moduleDefMD) {
 				if (PreserveStringsOffsets)
@@ -1467,8 +1490,25 @@ namespace dnlib.DotNet.Writer {
 			InitializeCustomAttributeAndCustomDebugInfoTables();
 			OnMetadataEvent(Writer.MetadataEvent.OnAllTablesSorted);
 
+			CheckTableSizes(tablesHeap);
+			if (debugMetadata is not null)
+				CheckTableSizes(debugMetadata.tablesHeap);
+
 			EverythingInitialized();
 			OnMetadataEvent(Writer.MetadataEvent.EndCreateTables);
+		}
+
+		/// <summary>
+		/// A token has 24 bits for the rid, so a table can't have more rows than this. A bigger rid would
+		/// silently be a token of another row (<see cref="MDToken"/> only keeps the low 24 bits).
+		/// </summary>
+		const uint MaxTableRows = 0x00FFFFFF;
+
+		void CheckTableSizes(TablesHeap tables) {
+			foreach (var table in tables.Tables) {
+				if ((uint)table.Rows > MaxTableRows)
+					Error("Table {0} has too many rows: {1} (0x{1:X}), max is 0x{2:X}. Tokens of the rows after that would be tokens of other rows.", table.Table, (uint)table.Rows, MaxTableRows);
+			}
 		}
 
 		/// <summary>
@@ -2620,6 +2660,8 @@ namespace dnlib.DotNet.Writer {
 			if (assemblyRefInfos.TryGetRid(asmRef, out uint rid))
 				return rid;
 			var version = Utils.CreateVersionWithNoUndefinedValues(asmRef.Version);
+			if (!IsValidVersion(version))
+				Error("AssemblyRef '{0}' has a version number that is bigger than 65535: {1}.", asmRef.Name, version);
 			var row = new RawAssemblyRefRow((ushort)version.Major,
 							(ushort)version.Minor,
 							(ushort)version.Build,
@@ -2635,6 +2677,12 @@ namespace dnlib.DotNet.Writer {
 			AddCustomDebugInformationList(Table.AssemblyRef, rid, asmRef);
 			return rid;
 		}
+
+		// Each number of a version is 16 bits in the metadata. A bigger number is written with its low 16 bits
+		// after the error, like System.Reflection.Metadata (which doesn't check it).
+		static bool IsValidVersion(Version version) =>
+			version.Major <= ushort.MaxValue && version.Minor <= ushort.MaxValue &&
+			version.Build <= ushort.MaxValue && version.Revision <= ushort.MaxValue;
 
 		/// <summary>
 		/// Adds an <c>Assembly</c> row
@@ -2657,6 +2705,8 @@ namespace dnlib.DotNet.Writer {
 				publicKey = PublicKeyBase.GetRawData(asm.PublicKeyOrToken);
 
 			var version = Utils.CreateVersionWithNoUndefinedValues(asm.Version);
+			if (!IsValidVersion(version))
+				Error("Assembly '{0}' has a version number that is bigger than 65535: {1}.", asm.Name, version);
 			var row = new RawAssemblyRow((uint)asm.HashAlgorithm,
 							(ushort)version.Major,
 							(ushort)version.Minor,
@@ -2828,8 +2878,12 @@ namespace dnlib.DotNet.Writer {
 				uint rid = GetRid(field);
 
 				uint alignment = ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT;
+				// The data is aligned to the type's packing size, at most 128. The CLR only loads a sequential or
+				// explicit layout type if its packing size is 0 or a power of two <= 128. It ignores the packing size
+				// of an auto layout type, which can be anything up to 0xFFFF; a bigger alignment than 128 could be
+				// bigger than the file alignment and the write would fail.
 				if (field.FieldType is TypeDefOrRefSig tdrSig && tdrSig.TypeDef?.ClassLayout is { } classLayout)
-					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(classLayout.PackingSize));
+					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(Math.Min(classLayout.PackingSize, MaxFieldInitialValueAlignment)));
 
 				var iv = constants.Add(new ByteArrayChunk(ivBytes, alignment), alignment);
 				fieldToInitialValue[field] = iv;
@@ -2837,6 +2891,8 @@ namespace dnlib.DotNet.Writer {
 				fieldRVAInfos.Add(field, row);
 			}
 		}
+
+		const uint MaxFieldInitialValueAlignment = 128;
 
 		static bool VerifyFieldSize(FieldDef? field, int size) {
 			if (field is null)
@@ -3317,7 +3373,28 @@ namespace dnlib.DotNet.Writer {
 				return;
 			if (IsSharedRowInstance(hca) && !AddSharedRowDataOwner(caList, rid))
 				return;
-			AddCustomAttributes(table, rid, caList);
+
+			// Adding a custom attribute can add a new row (eg. a TypeRef via the ctor's MemberRef) that
+			// has custom attributes too, which can add another such row, etc. Adding them recursively
+			// could overflow the stack, so the nested owners are queued and added here in a loop.
+			if (addingCustomAttributes) {
+				(pendingCustomAttributes ??= new()).Enqueue(new PendingCustomAttributes(table, rid, caList));
+				return;
+			}
+			addingCustomAttributes = true;
+			try {
+				AddCustomAttributes(table, rid, caList);
+				if (pendingCustomAttributes is not null) {
+					while (pendingCustomAttributes.Count != 0) {
+						var info = pendingCustomAttributes.Dequeue();
+						AddCustomAttributes(info.table, info.rid, info.caList);
+					}
+				}
+			}
+			finally {
+				addingCustomAttributes = false;
+				pendingCustomAttributes?.Clear();
+			}
 		}
 
 		/// <summary>
@@ -3341,6 +3418,17 @@ namespace dnlib.DotNet.Writer {
 			return owners.Add(rid);
 		}
 
+		readonly struct PendingCustomAttributes {
+			public readonly Table table;
+			public readonly uint rid;
+			public readonly CustomAttributeCollection caList;
+			public PendingCustomAttributes(Table table, uint rid, CustomAttributeCollection caList) {
+				this.table = table;
+				this.rid = rid;
+				this.caList = caList;
+			}
+		}
+
 		void AddCustomAttributes(Table table, uint rid, CustomAttributeCollection caList) {
 			var token = new MDToken(table, rid);
 			int count = caList.Count;
@@ -3351,6 +3439,12 @@ namespace dnlib.DotNet.Writer {
 		void AddCustomAttribute(MDToken token, CustomAttribute? ca) {
 			if (ca is null) {
 				Error("Custom attribute is null");
+				return;
+			}
+			// Eg. a new type reference with custom attributes that is first used by the Windows PDB writer, or by
+			// a GetToken() call after the tables have been created
+			if (customAttributeInfos.IsSorted) {
+				Error("Custom attribute {0} of row 0x{1:X8} can't be added, the CustomAttribute table has already been created", ca.TypeFullName, token.Raw);
 				return;
 			}
 			if (!CodedToken.HasCustomAttribute.Encode(token, out uint encodedToken)) {
@@ -3403,10 +3497,11 @@ namespace dnlib.DotNet.Writer {
 			uint ilOffset = uint.MaxValue;
 			int line = -1, column = 0;
 			uint instrOffset = 0;
-			Instruction instr;
-			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)instr.GetSize()) {
+			Instruction? instr;
+			// A null instruction isn't written by the method body writer
+			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)(instr?.GetSize() ?? 0)) {
 				instr = instrs[i];
-				var seqPoint = instr.SequencePoint;
+				var seqPoint = instr?.SequencePoint;
 				if (seqPoint is null)
 					continue;
 				if (seqPoint.Document is null) {
@@ -3534,7 +3629,7 @@ namespace dnlib.DotNet.Writer {
 			singleDoc = null;
 			firstDoc = null;
 			for (int i = 0; i < instrs.Count; i++) {
-				var seqPt = instrs[i].SequencePoint;
+				var seqPt = instrs[i]?.SequencePoint;
 				if (seqPt is null)
 					continue;
 				var doc = seqPt.Document;
@@ -3591,6 +3686,12 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(cdis.Count != 0);
 
 			var token = new MDToken(table, rid);
+			// Eg. a new type reference with custom debug info that is first used by a GetToken() call after the
+			// tables have been created, see AddCustomAttribute()
+			if (debugMetadata.customDebugInfos.IsSorted) {
+				Error("Custom debug info of row 0x{0:X8} can't be added, the CustomDebugInformation table has already been created", token.Raw);
+				return;
+			}
 			if (!CodedToken.HasCustomDebugInformation.Encode(token, out uint encodedToken)) {
 				Error("Couldn't encode HasCustomDebugInformation token 0x{0:X8}.", token.Raw);
 				return;
@@ -4089,6 +4190,13 @@ namespace dnlib.DotNet.Writer {
 
 				heaps.AddRange(options.CustomHeaps);
 				options.RaiseMetadataHeapsAdded(new MetadataHeapsAddedEventArgs(this, heaps));
+				// Our heaps have valid names, but the user's heaps and the custom streams of a file may not
+				foreach (var heap in heaps) {
+					var name = heap.Name;
+					MetadataHeader.GetHeapNameBytes(name, out bool isValid);
+					if (!isValid)
+						Error("Metadata heap name '{0}' has more than {1} bytes or a char > 0xFF. It's truncated and chars > 0xFF are written as '?'.", name, MetadataHeader.MaxHeapNameLength - 1);
+				}
 			}
 
 			return heaps;

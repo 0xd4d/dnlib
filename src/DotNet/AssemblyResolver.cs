@@ -893,8 +893,13 @@ namespace dnlib.DotNet {
 		bool IsCached(AssemblyDef? asm) {
 			if (asm is null)
 				return false;
-			return cachedAssemblies.TryGetValue(GetAssemblyNameKey(asm), out var cachedAsm) &&
-					cachedAsm == asm;
+			// It can be cached under the name of a reference only, eg. if its own name is a failed resolve or
+			// another assembly with the same name
+			foreach (var cachedAsm in cachedAssemblies.Values) {
+				if (cachedAsm == asm)
+					return true;
+			}
+			return false;
 		}
 
 		IEnumerable<string> FindAssemblies2(IAssembly assembly, IEnumerable<string>? paths) {
@@ -1052,9 +1057,14 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		// \\server\share, \\?\C:\, \\.\pipe\name (also with '/')
-		static bool IsNetworkOrDevicePath(string path) =>
-			path.Length >= 2 && (path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/');
+		// \\server\share, \\?\C:\, \\.\pipe\name, \??\UNC\server\share (an NT path, Windows passes it on as it is)
+		// (also with '/')
+		static bool IsNetworkOrDevicePath(string path) {
+			static bool IsSeparator(char c) => c == '\\' || c == '/';
+			if (path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))
+				return true;
+			return path.Length >= 4 && IsSeparator(path[0]) && path[1] == '?' && path[2] == '?' && IsSeparator(path[3]);
+		}
 
 		// true if the file or directory is in the directory (or in a subdirectory of it). Both are full paths. The
 		// characters are compared (no culture: it ignores some characters), without case on Windows.
@@ -1101,15 +1111,11 @@ namespace dnlib.DotNet {
 
 		static IEnumerable<string> GetExtraMonoPaths(IAssembly assembly, ModuleDef? sourceModule) {
 			if (extraMonoPaths is not null) {
+				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+				if (!IsFileName(asmSimpleName))
+					yield break;
 				foreach (var dir in extraMonoPaths) {
-					string file;
-					try {
-						file = Path.Combine(dir, assembly.Name + ".dll");
-					}
-					catch (ArgumentException) {
-						// Invalid path chars
-						break;
-					}
+					var file = Path.Combine(dir, asmSimpleName + ".dll");
 					if (File2.Exists(file))
 						yield return file;
 				}
@@ -1131,19 +1137,20 @@ namespace dnlib.DotNet {
 			if (gacInfo is not null && pkt is not null) {
 				string pktString = pkt.ToString();
 				string verString = Utils.CreateVersionWithNoUndefinedValues(assembly.Version).ToString();
-				var cultureString = UTF8String.ToSystemStringOrEmpty(assembly.Culture);
-				if (cultureString.Equals("neutral", StringComparison.OrdinalIgnoreCase))
-					cultureString = string.Empty;
+				// The name and the culture are part of the path: a directory or an invalid path char in them must not
+				// open a file outside the GAC or throw
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+				if (!IsFileName(asmSimpleName))
+					yield break;
+				string cultureString;
+				if (UTF8String.IsNullOrEmpty(assembly.Culture) || UTF8String.ToSystemStringOrEmpty(assembly.Culture).Equals("neutral", StringComparison.OrdinalIgnoreCase))
+					cultureString = string.Empty;
+				else if (GetCultureDirectory(assembly) is { } culture)
+					cultureString = culture;
+				else
+					yield break;
 				foreach (var subDir in gacInfo.GetSubDirs(IsGac64Bit(sourceModule))) {
-					var baseDir = Path.Combine(gacInfo.Path, subDir);
-					try {
-						baseDir = Path.Combine(baseDir, asmSimpleName);
-					}
-					catch (ArgumentException) {
-						// Invalid path chars
-						break;
-					}
+					var baseDir = Path.Combine(Path.Combine(gacInfo.Path, subDir), asmSimpleName);
 					baseDir = Path.Combine(baseDir, $"{gacInfo.Prefix}{verString}_{cultureString}_{pktString}");
 					// An EXE file can be in the GAC too
 					foreach (var ext in assemblyExtensions) {
@@ -1169,15 +1176,10 @@ namespace dnlib.DotNet {
 		IEnumerable<string> FindAssembliesGacAny(GacInfo gacInfo, IAssembly assembly, ModuleDef? sourceModule) {
 			if (gacInfo is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+				if (!IsFileName(asmSimpleName))
+					yield break;
 				foreach (var subDir in gacInfo.GetSubDirs(IsGac64Bit(sourceModule))) {
-					var baseDir = Path.Combine(gacInfo.Path, subDir);
-					try {
-						baseDir = Path.Combine(baseDir, asmSimpleName);
-					}
-					catch (ArgumentException) {
-						// Invalid path chars
-						break;
-					}
+					var baseDir = Path.Combine(Path.Combine(gacInfo.Path, subDir), asmSimpleName);
 					foreach (var dir in GetDirs(baseDir)) {
 						foreach (var ext in assemblyExtensions) {
 							var pathName = Path.Combine(dir, asmSimpleName + ext);
@@ -1202,11 +1204,15 @@ namespace dnlib.DotNet {
 			return dirs;
 		}
 
-		// The name of an assembly is used as the name of its file. Returns false if the name has a directory or
-		// is a full path (it could also be a path to another computer): the CLR never loads such a file, and no
-		// file outside the search paths must be opened.
-		static bool IsFileName(string asmSimpleName) {
+		// The name of an assembly is used as the name of its file (and of a directory). Returns false if the name
+		// has a directory, is a full path (it could also be a path to another computer) or only has periods and
+		// spaces: the CLR never loads such a file, and no file outside the search paths must be opened. A directory
+		// with the name . or .. is the directory itself or its parent, and .NET Framework removes the periods and
+		// spaces at the end of a name first: "..." and ".. " are the parent directory too.
+		internal static bool IsFileName(string asmSimpleName) {
 			if (asmSimpleName.IndexOf('/') >= 0 || asmSimpleName.IndexOf('\\') >= 0)
+				return false;
+			if (asmSimpleName.Length != 0 && asmSimpleName.Trim('.', ' ').Length == 0)
 				return false;
 			try {
 				return !Path.IsPathRooted(asmSimpleName);

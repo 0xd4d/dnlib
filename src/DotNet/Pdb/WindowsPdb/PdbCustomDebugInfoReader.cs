@@ -278,14 +278,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (type.Name == name)
 						return type;
 					var typeName = type.Name.String;
-					if (typeName.StartsWith(name) && typeName.Length >= name.Length + 2) {
+					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {
 							Debug2.Assert(index + 1 < typeName.Length);
 							bool ok = true;
 							index++;
 							while (index < typeName.Length) {
-								if (!char.IsDigit(typeName[index])) {
+								if (typeName[index] is < '0' or > '9') {
 									ok = false;
 									break;
 								}
@@ -320,19 +320,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		readonly Instruction? GetInstruction(uint offset) {
-			var instructions = bodyOpt!.Instructions;
-			int lo = 0, hi = instructions.Count - 1;
-			while (lo <= hi && hi != -1) {
-				int i = lo + (hi - lo) / 2;
-				var instr = instructions[i];
-				if (instr.Offset == offset)
-					return instr;
-				if (offset < instr.Offset)
-					hi = i - 1;
-				else
-					lo = i + 1;
-			}
-			return null;
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
 		}
 	}
 }

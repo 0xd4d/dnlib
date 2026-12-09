@@ -73,6 +73,25 @@ namespace Ns {
 			Assert.Same(all[50], module.Find("Ns.T0/" + string.Join("/", Enumerable.Range(1, 50).Select(a => "T" + a)), isReflectionName: false));
 		}
 
+		// Every type deeper than 64 used to search all the types on the stack, which took seconds for this chain
+		[Fact]
+		public void LongChainOfNestedTypes() {
+			const int count = 100000;
+			var module = new ModuleDefUser("chain.dll");
+			TypeDef type = new TypeDefUser("Ns", "T0");
+			module.Types.Add(type);
+			var all = new List<TypeDef> { module.GlobalTypeOrThrow, type };
+			for (int i = 1; i < count; i++) {
+				var nested = new TypeDefUser("T" + i.ToString());
+				type.NestedTypes.Add(nested);
+				all.Add(nested);
+				type = nested;
+			}
+			Assert.Equal(all, module.GetTypes());
+			all.Reverse();
+			Assert.Equal(all, AllTypesHelper.TypesReverse(module.Types));
+		}
+
 		// A corrupt file can have a nested type that's its own declaring type. It's not one of the module's types,
 		// but its GetTypes() must end.
 		[Fact]
