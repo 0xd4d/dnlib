@@ -637,6 +637,8 @@ namespace dnlib.DotNet.Writer {
 				toRid[data] = (uint)toRid.Count + 1;
 			}
 
+			public bool IsSorted => isSorted;
+
 			public void Sort(Comparison<Info> comparison) {
 				infos.Sort(CreateComparison(comparison));
 				toRid.Clear();
@@ -3439,6 +3441,12 @@ namespace dnlib.DotNet.Writer {
 				Error("Custom attribute is null");
 				return;
 			}
+			// Eg. a new type reference with custom attributes that is first used by the Windows PDB writer, or by
+			// a GetToken() call after the tables have been created
+			if (customAttributeInfos.IsSorted) {
+				Error("Custom attribute {0} of row 0x{1:X8} can't be added, the CustomAttribute table has already been created", ca.TypeFullName, token.Raw);
+				return;
+			}
 			if (!CodedToken.HasCustomAttribute.Encode(token, out uint encodedToken)) {
 				Error("Can't encode HasCustomAttribute token 0x{0:X8}.", token.Raw);
 				encodedToken = 0;
@@ -3677,6 +3685,12 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(cdis.Count != 0);
 
 			var token = new MDToken(table, rid);
+			// Eg. a new type reference with custom debug info that is first used by a GetToken() call after the
+			// tables have been created, see AddCustomAttribute()
+			if (debugMetadata.customDebugInfos.IsSorted) {
+				Error("Custom debug info of row 0x{0:X8} can't be added, the CustomDebugInformation table has already been created", token.Raw);
+				return;
+			}
 			if (!CodedToken.HasCustomDebugInformation.Encode(token, out uint encodedToken)) {
 				Error("Couldn't encode HasCustomDebugInformation token 0x{0:X8}.", token.Raw);
 				return;

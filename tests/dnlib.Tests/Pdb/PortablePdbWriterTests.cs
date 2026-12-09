@@ -1002,5 +1002,45 @@ public enum CharEnum : ushort { }
 			using (var module = ModuleDefMD.Load(image, options))
 				Assert.NotNull(module.PdbState);
 		}
+
+		// The CustomDebugInformation table is sorted when the tables are created. A new row that is first used after
+		// that (eg. by a GetToken() call like here) can't get its custom debug info. Fixed in this commit: it threw
+		// "Adding a row after it's been sorted" even if the logger ignores errors.
+		[Fact]
+		public void CustomDebugInfoOfARowThatIsAddedAfterTheTablesAreCreatedIsAnError() {
+			var errors = new List<string>();
+			MDToken token = default;
+			CompiledAssembly Write(ILogger? logger) =>
+				ChangeAndWrite(_ => { }, options => {
+					options.Logger = logger;
+					options.MetadataLogger = logger;
+					options.WriterEvent += (s, e) => {
+						if (e.Event != ModuleWriterEvent.MDEndCreateTables)
+							return;
+						var typeRef = new TypeRefUser(e.Writer.Module, "Ns", "AddedLater", e.Writer.Module.CorLibTypes.AssemblyRef);
+						typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+						token = e.Writer.Metadata.GetToken(typeRef);
+					};
+				});
+
+			var exception = Assert.Throws<ModuleWriterException>(() => Write(null));
+			Assert.Contains("Custom debug info of row 0x01", exception.Message);
+			Assert.Contains("the CustomDebugInformation table has already been created", exception.Message);
+
+			var written = Write(new ErrorCollector(errors));
+			Assert.Single(errors);
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Equal("Ns.AddedLater", ((TypeRef)module.ResolveToken(token)!).FullName);
+		}
+
+		sealed class ErrorCollector : ILogger {
+			readonly List<string> errors;
+			public ErrorCollector(List<string> errors) => this.errors = errors;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
 	}
 }

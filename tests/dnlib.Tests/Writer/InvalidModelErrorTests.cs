@@ -339,6 +339,40 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The CustomAttribute table is sorted when the tables are created. A new row that is first used after that
+		// (eg. by the Windows PDB writer, or by a GetToken() call like here) can't get its custom attributes.
+		// Fixed in this commit: it threw "Adding a row after it's been sorted" even if the logger ignores errors.
+		[Fact]
+		public void CustomAttributeOfARowThatIsAddedAfterTheTablesAreCreatedIsAnError() {
+			var module = created.Module;
+			var typeRef = new TypeRefUser(module, "Ns", "AddedLater", module.CorLibTypes.AssemblyRef);
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void), Types.GetTypeRef("System", "ObsoleteAttribute"));
+			typeRef.CustomAttributes.Add(new CustomAttribute(constructor));
+			MDToken token = default;
+			ModuleWriterOptions CreateOptions(ILogger? logger) {
+				var options = new ModuleWriterOptions(module) { Logger = logger, MetadataLogger = logger };
+				options.WriterEvent += (s, e) => {
+					if (e.Event == ModuleWriterEvent.MDEndCreateTables)
+						token = e.Writer.Metadata.GetToken(typeRef);
+				};
+				return options;
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
+			Assert.Contains("Custom attribute System.ObsoleteAttribute of row 0x01", exception.Message);
+			Assert.Contains("the CustomAttribute table has already been created", exception.Message);
+
+			var errors = new System.Collections.Generic.List<string>();
+			var stream = new MemoryStream();
+			module.Write(stream, CreateOptions(new ErrorCollector(errors)));
+			Assert.Single(errors);
+			using (var written = ModuleDefMD.Load(stream.ToArray())) {
+				var writtenTypeRef = (TypeRef)written.ResolveToken(token)!;
+				Assert.Equal("Ns.AddedLater", writtenTypeRef.FullName);
+				Assert.Empty(writtenTypeRef.CustomAttributes);
+			}
+		}
+
 		// The writer that keeps the tokens of a module that was read from a file finds a loop of type references too
 		[Fact]
 		public void TypeReferencesNestedInEachOtherAreAnErrorWhenTheTokensArePreserved() {
