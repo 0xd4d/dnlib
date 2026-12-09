@@ -1263,7 +1263,30 @@ namespace dnlib.DotNet.Writer {
 			var destFileName = GetStreamName(userDestStream ?? destStream) ?? GetModuleName(Module);
 			if (String2.IsNullOrEmpty(destFileName))
 				return null;
-			return Path.ChangeExtension(destFileName, "pdb");
+			return ChangeExtensionToPdb(destFileName);
+		}
+
+		// Path.ChangeExtension() and Path.GetFileName() throw on .NET Framework if the path has a char like '<', '|' or
+		// '"', and the module's name is read from the file. These do the same without checking the chars.
+		static bool IsPathSeparator(char c) => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar || c == Path.VolumeSeparatorChar;
+
+		static string ChangeExtensionToPdb(string path) {
+			for (int i = path.Length - 1; i >= 0; i--) {
+				char c = path[i];
+				if (c == '.')
+					return path.Substring(0, i) + ".pdb";
+				if (IsPathSeparator(c))
+					break;
+			}
+			return path + ".pdb";
+		}
+
+		static string GetFileName(string path) {
+			for (int i = path.Length - 1; i >= 0; i--) {
+				if (IsPathSeparator(path[i]))
+					return path.Substring(i + 1);
+			}
+			return path;
 		}
 
 		void WritePortablePdb(PdbState pdbState, bool isEmbeddedPortablePdb) {
@@ -1297,7 +1320,7 @@ namespace dnlib.DotNet.Writer {
 				if (TheOptions.PdbFileNameInDebugDirectory is not null)
 					pdbFilename = TheOptions.PdbFileNameInDebugDirectory;
 				else if (isEmbeddedPortablePdb)
-					pdbFilename = Path.GetFileName(TheOptions.PdbFileName ?? TryGetDefaultPdbFileName() ?? string.Empty);
+					pdbFilename = GetFileName(TheOptions.PdbFileName ?? TryGetDefaultPdbFileName() ?? string.Empty);
 				else
 					pdbFilename = TheOptions.PdbFileName ?? GetStreamName(destPdbStream) ?? GetDefaultPdbFileName();
 

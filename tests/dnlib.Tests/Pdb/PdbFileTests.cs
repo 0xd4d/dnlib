@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using dnlib.DotNet;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -161,11 +162,22 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("Module", "Module.pdb")]
 		[InlineData("Module.v2", "Module.v2.pdb")]
 		[InlineData("dir/Module.exe", "Module.pdb")]
+		// Fixed in this commit: on .NET Framework, a char that a path can't have threw an ArgumentException
+		[InlineData("a<b>|\"c.dll", "a<b>|\"c.pdb")]
+		[InlineData("tab\there.v2", "tab\there.v2.pdb")]
 		public void PdbNameInTheDebugDirectoryIsTheModulesName(string moduleName, string expectedPdbName) {
+			foreach (bool embedded in new[] { false, true })
+				AssertPdbNameInTheDebugDirectory(moduleName, expectedPdbName, embedded);
+		}
+
+		static void AssertPdbNameInTheDebugDirectory(string moduleName, string expectedPdbName, bool embedded) {
 			using (var module = DebugInfoSource.Load()) {
 				module.Name = moduleName;
 				var options = CreateOptions(module);
-				options.PdbStream = new MemoryStream();
+				if (embedded)
+					module.PdbState!.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
+				else
+					options.PdbStream = new MemoryStream();
 				var stream = new MemoryStream();
 				module.Write(stream, options);
 
