@@ -298,6 +298,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// The offsets of fields in the PE optional header (PE32, the fixture is a 32-bit file)
+		const int sectionAlignmentOffset = 32;
 		const int fileAlignmentOffset = 36;
 		const int numberOfRvaAndSizesOffset = 92;
 
@@ -347,16 +348,35 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// Fixed in 1bdc408a: the writer threw OverflowException
-		[Fact]
-		public void FileAlignmentThatIsNotAPowerOfTwoIsAnError() {
+		// Fixed in 1bdc408a: the writer threw OverflowException. Fixed in this commit: it threw even if the logger
+		// ignores errors. The file gets a valid alignment instead.
+		[Theory]
+		[InlineData(fileAlignmentOffset, 0x200U, 3U, 0x2000U, 0x200U)]
+		[InlineData(sectionAlignmentOffset, 0x2000U, 0x3000U, 0x1000U, 0x200U)]
+		// The new FileAlignment isn't bigger than SectionAlignment
+		[InlineData(fileAlignmentOffset, 0x200U, 3U, 0x100U, 0x100U, 0x100U)]
+		public void AlignmentThatIsNotAPowerOfTwoIsAnError(int fieldOffset, uint originalValue, uint invalidValue, uint expectedSectionAlignment, uint expectedFileAlignment, uint? sectionAlignment = null) {
 			var image = (byte[])Image.Clone();
-			int offset = GetOptionalHeaderOffset(image) + fileAlignmentOffset;
-			Assert.Equal(0x200U, LittleEndian.ToUInt32(image, offset));
-			image[offset] = 3;
+			int offset = GetOptionalHeaderOffset(image) + fieldOffset;
+			Assert.Equal(originalValue, LittleEndian.ToUInt32(image, offset));
+			BitConverter.GetBytes(invalidValue).CopyTo(image, offset);
+			if (sectionAlignment is uint newSectionAlignment)
+				BitConverter.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				Assert.Contains("Invalid PE alignment", exception.Message);
+
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				var written = stream.ToArray();
+
+				int writtenOffset = GetOptionalHeaderOffset(written);
+				Assert.Equal(expectedSectionAlignment, LittleEndian.ToUInt32(written, writtenOffset + sectionAlignmentOffset));
+				Assert.Equal(expectedFileAlignment, LittleEndian.ToUInt32(written, writtenOffset + fileAlignmentOffset));
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
 		}
 
 		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
