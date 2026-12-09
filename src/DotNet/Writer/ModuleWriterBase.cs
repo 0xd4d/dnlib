@@ -1069,23 +1069,39 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 
+			switch (pdbState.PdbFileKind) {
+			case PdbFileKind.WindowsPDB:
+			case PdbFileKind.PortablePDB:
+			case PdbFileKind.EmbeddedPortablePDB:
+				break;
+			default:
+				Error("Invalid PDB file kind {0}", pdbState.PdbFileKind);
+				return;
+			}
+
+			if (!TryGetPdbFileNames(pdbState.PdbFileKind, out var fileToCreate, out var codeViewName)) {
+				// The error has been logged and ignored. Same as not writing a PDB.
+				if ((TheOptions.PdbOptions & PdbWriterOptions.Deterministic) != 0)
+					AddReproduciblePdbDebugDirectoryEntry();
+				return;
+			}
+
 			try {
 				switch (pdbState.PdbFileKind) {
 				case PdbFileKind.WindowsPDB:
-					WriteWindowsPdb(pdbState);
+					WriteWindowsPdb(pdbState, fileToCreate, codeViewName);
 					break;
 
 				case PdbFileKind.PortablePDB:
-					WritePortablePdb(pdbState, false);
+					WritePortablePdb(pdbState, false, fileToCreate, codeViewName);
 					break;
 
 				case PdbFileKind.EmbeddedPortablePDB:
-					WritePortablePdb(pdbState, true);
+					WritePortablePdb(pdbState, true, null, codeViewName);
 					break;
 
 				default:
-					Error("Invalid PDB file kind {0}", pdbState.PdbFileKind);
-					break;
+					throw new InvalidOperationException();
 				}
 			}
 			catch {
@@ -1093,6 +1109,42 @@ namespace dnlib.DotNet.Writer {
 				throw;
 			}
 		}
+
+		/// <summary>
+		/// Gets the PDB file names before anything is created. Returns false (after logging an error) if a
+		/// name is needed but it can't be guessed. Then no PDB is written.
+		/// </summary>
+		/// <param name="kind">PDB kind</param>
+		/// <param name="fileToCreate">The PDB file to create or null if <see cref="ModuleWriterOptionsBase.PdbStream"/>
+		/// is used or if the PDB is embedded</param>
+		/// <param name="codeViewName">Name stored in the CodeView debug directory entry</param>
+		bool TryGetPdbFileNames(PdbFileKind kind, out string? fileToCreate, out string codeViewName) {
+			fileToCreate = null;
+			codeViewName = string.Empty;
+			if (kind == PdbFileKind.EmbeddedPortablePDB) {
+				// No file is created and the PDB is found anyway, so the name isn't required
+				codeViewName = TheOptions.PdbFileNameInDebugDirectory ??
+					GetFileName(NullIfEmpty(TheOptions.PdbFileName) ?? TryGetDefaultPdbFileName() ?? string.Empty);
+				return true;
+			}
+
+			string? name;
+			if (TheOptions.PdbStream is not null) {
+				// The name is only stored in the CodeView entry
+				name = TheOptions.PdbFileNameInDebugDirectory ?? NullIfEmpty(TheOptions.PdbFileName) ??
+					GetStreamName(TheOptions.PdbStream) ?? TryGetDefaultPdbFileName();
+			}
+			else
+				name = fileToCreate = NullIfEmpty(TheOptions.PdbFileName) ?? TryGetDefaultPdbFileName();
+			if (name is null) {
+				Error("TheOptions.WritePdb is true but it's not possible to guess the default PDB file name. Set PdbFileName to the name of the PDB file.");
+				return false;
+			}
+			codeViewName = TheOptions.PdbFileNameInDebugDirectory ?? name;
+			return true;
+		}
+
+		static string? NullIfEmpty(string? s) => String2.IsNullOrEmpty(s) ? null : s;
 
 		void AddReproduciblePdbDebugDirectoryEntry() {
 			debugDirectory!.Add(Array2.Empty<byte>(), type: ImageDebugType.Reproducible, majorVersion: 0, minorVersion: 0, timeDateStamp: 0);
@@ -1141,9 +1193,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		const uint PdbAge = 1;
-		void WriteWindowsPdb(PdbState pdbState) {
+		void WriteWindowsPdb(PdbState pdbState, string? fileToCreate, string codeViewName) {
 			bool addPdbChecksumDebugDirectoryEntry = (TheOptions.PdbOptions & PdbWriterOptions.PdbChecksum) != 0;
-			var symWriter = GetWindowsPdbSymbolWriter(TheOptions.PdbOptions, out var pdbFilename);
+			var symWriter = GetWindowsPdbSymbolWriter(TheOptions.PdbOptions, fileToCreate, codeViewName);
 			if (symWriter is null) {
 				Error("Could not create a PDB symbol writer. A Windows OS might be required.");
 				return;
@@ -1156,7 +1208,7 @@ namespace dnlib.DotNet.Writer {
 				var pdbAge = PdbAge;
 				bool hasContentId = pdbWriter.GetDebugInfo(TheOptions.PdbChecksumAlgorithm, ref pdbAge, out var pdbGuid, out uint stamp, out var idd, out var codeViewData);
 				if (hasContentId) {
-					debugDirectory!.Add(GetCodeViewData(pdbGuid, pdbAge, TheOptions.PdbFileNameInDebugDirectory ?? pdbFilename!),
+					debugDirectory!.Add(GetCodeViewData(pdbGuid, pdbAge, codeViewName),
 						type: ImageDebugType.CodeView,
 						majorVersion: 0,
 						minorVersion: 0,
@@ -1204,34 +1256,23 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		private protected uint? createdTimeDateStamp;
 
-		SymbolWriter? GetWindowsPdbSymbolWriter(PdbWriterOptions options, out string? pdbFilename) {
+		SymbolWriter? GetWindowsPdbSymbolWriter(PdbWriterOptions options, string? fileToCreate, string codeViewName) {
 			// The COM symbol writer only exists on Windows
 #if NETSTANDARD || NETCOREAPP
 			bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 #else
 			bool isWindows = Path.DirectorySeparatorChar == '\\';
 #endif
-			if (!isWindows) {
-				pdbFilename = null;
+			if (!isWindows)
 				return null;
-			}
-			if (TheOptions.PdbStream is not null) {
-				return Pdb.Dss.SymbolReaderWriterFactory.Create(options, TheOptions.PdbStream,
-							pdbFilename = TheOptions.PdbFileName ??
-							GetStreamName(TheOptions.PdbStream) ??
-							GetDefaultPdbFileName()!);
-			}
+			if (TheOptions.PdbStream is not null)
+				return Pdb.Dss.SymbolReaderWriterFactory.Create(options, TheOptions.PdbStream, codeViewName);
 
-			if (!String2.IsNullOrEmpty(TheOptions.PdbFileName))
-				pdbFilename = TheOptions.PdbFileName;
-			else
-				pdbFilename = GetDefaultPdbFileName();
-			if (pdbFilename is null)
-				return null;
-			var symWriter = Pdb.Dss.SymbolReaderWriterFactory.Create(options, pdbFilename);
+			Debug2.Assert(fileToCreate is not null);
+			var symWriter = Pdb.Dss.SymbolReaderWriterFactory.Create(options, fileToCreate);
 			// Only delete the file on failure if we created it. It's not created if there's no COM writer.
 			if (symWriter is not null)
-				createdPdbFileName = pdbFilename;
+				createdPdbFileName = fileToCreate;
 			return symWriter;
 		}
 
@@ -1250,13 +1291,6 @@ namespace dnlib.DotNet.Writer {
 			if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".netmodule", StringComparison.OrdinalIgnoreCase))
 				return name;
 			return name + ".pdb";
-		}
-
-		string? GetDefaultPdbFileName() {
-			var pdbFileName = TryGetDefaultPdbFileName();
-			if (pdbFileName is null)
-				Error("TheOptions.WritePdb is true but it's not possible to guess the default PDB file name. Set PdbFileName to the name of the PDB file.");
-			return pdbFileName;
 		}
 
 		string? TryGetDefaultPdbFileName() {
@@ -1289,7 +1323,7 @@ namespace dnlib.DotNet.Writer {
 			return path;
 		}
 
-		void WritePortablePdb(PdbState pdbState, bool isEmbeddedPortablePdb) {
+		void WritePortablePdb(PdbState pdbState, bool isEmbeddedPortablePdb, string? fileToCreate, string codeViewName) {
 			bool ownsStream = false;
 			// The stream the PDB ends up in. pdbStream is a temporary stream if the PDB is buffered.
 			Stream? destPdbStream = null;
@@ -1299,10 +1333,13 @@ namespace dnlib.DotNet.Writer {
 					destPdbStream = embeddedMemoryStream = new MemoryStream();
 					ownsStream = true;
 				}
-				else
-					destPdbStream = GetStandalonePortablePdbStream(out ownsStream);
-				if (destPdbStream is null)
-					throw new ModuleWriterException("Couldn't create a PDB stream");
+				else {
+					destPdbStream = GetStandalonePortablePdbStream(fileToCreate, out ownsStream);
+					// A portable PDB file created from a guessed name has the full path of the file in the
+					// CodeView entry
+					if (fileToCreate is not null && TheOptions.PdbFileNameInDebugDirectory is null && String2.IsNullOrEmpty(TheOptions.PdbFileName))
+						codeViewName = GetStreamName(destPdbStream) ?? codeViewName;
+				}
 				var pdbStream = destPdbStream;
 
 				// The PDB ID is written after the rest of the PDB, and the PDB is usually hashed too, so
@@ -1313,16 +1350,6 @@ namespace dnlib.DotNet.Writer {
 					pdbStream = new MemoryStream();
 				// The user's stream doesn't have to be empty or at position 0
 				long pdbBaseOffset = pdbStream.Position;
-
-				// The name is only stored in the CodeView entry. Don't require a guessable name if it's
-				// not used or if the PDB is embedded (no file is created and the PDB is found anyway).
-				string? pdbFilename;
-				if (TheOptions.PdbFileNameInDebugDirectory is not null)
-					pdbFilename = TheOptions.PdbFileNameInDebugDirectory;
-				else if (isEmbeddedPortablePdb)
-					pdbFilename = GetFileName(TheOptions.PdbFileName ?? TryGetDefaultPdbFileName() ?? string.Empty);
-				else
-					pdbFilename = TheOptions.PdbFileName ?? GetStreamName(destPdbStream) ?? GetDefaultPdbFileName();
 
 				uint entryPointToken;
 				if (pdbState.UserEntryPoint is null)
@@ -1377,7 +1404,7 @@ namespace dnlib.DotNet.Writer {
 				//	- Reproducible
 				//	- EmbeddedPortablePdb
 
-				debugDirectory!.Add(GetCodeViewData(pdbGuid, PdbAge, pdbFilename!),
+				debugDirectory!.Add(GetCodeViewData(pdbGuid, PdbAge, codeViewName),
 					type: ImageDebugType.CodeView,
 					majorVersion: PortablePdbConstants.FormatVersion,
 					minorVersion: PortablePdbConstants.PortableCodeViewVersionMagic,
@@ -1432,24 +1459,16 @@ namespace dnlib.DotNet.Writer {
 			return stream.ToArray();
 		}
 
-		Stream? GetStandalonePortablePdbStream(out bool ownsStream) {
+		Stream GetStandalonePortablePdbStream(string? fileToCreate, out bool ownsStream) {
 			if (TheOptions.PdbStream is not null) {
 				ownsStream = false;
 				return TheOptions.PdbStream;
 			}
 
-			string? pdbFilename;
-			if (!String2.IsNullOrEmpty(TheOptions.PdbFileName))
-				pdbFilename = TheOptions.PdbFileName;
-			else
-				pdbFilename = GetDefaultPdbFileName();
-			if (pdbFilename is null) {
-				ownsStream = false;
-				return null;
-			}
-			var stream = File.Create(pdbFilename);
+			Debug2.Assert(fileToCreate is not null);
+			var stream = File.Create(fileToCreate);
 			// Only delete the file on failure if we created it
-			createdPdbFileName = pdbFilename;
+			createdPdbFileName = fileToCreate;
 			ownsStream = true;
 			return stream;
 		}
