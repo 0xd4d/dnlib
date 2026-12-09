@@ -435,6 +435,88 @@ public static class Marker {
 		}
 
 		// The CLR only uses the strings heap up to its last zero byte: a string after it doesn't exist
+		// A stream name without a NUL byte in its first 32 bytes: the CLR rejects the file, System.Reflection.Metadata
+		// reads the name up to its NUL byte. Fixed in this commit: dnlib read the next stream header from the 33rd
+		// byte of the name, so all streams after it were wrong. With verification, the stream is invalid (like the
+		// CLR); without it, the stream has its whole name (like System.Reflection.Metadata).
+		[Theory]
+		[InlineData(32)]
+		[InlineData(40)]
+		public void AStreamNameWithoutANulByteInItsFirst32BytesEndsAtItsNulByte(int length) {
+			var block = CreateBlock();
+			var name = "#" + new string('x', length - 1);
+			block.Streams.Insert(0, new MetadataBlockStream(name, new byte[] { 1, 2, 3, 4 }));
+			var image = block.Write();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.DoesNotContain(module.Metadata.AllStreams, a => a.Name == name);
+				Assert.Equal("Marker", module.ResolveTypeDef(markerRid)!.Name);
+			}
+
+			using (var peImage = new PEImage(image))
+			using (var metadata = MetadataFactory.CreateMetadata(peImage, verify: false)) {
+				var stream = metadata.AllStreams.Single(a => a.Name == name);
+				Assert.Equal(new byte[] { 1, 2, 3, 4 }, stream.CreateReader().ReadRemainingBytes());
+				Assert.True(metadata.TablesStream.TryReadTypeDefRow(markerRid, out var row));
+				Assert.Equal("Marker", metadata.StringsStream.Read(row.Name));
+			}
+
+			using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image))) {
+				var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+				Assert.Contains(mdReader.TypeDefinitions, a => mdReader.GetString(mdReader.GetTypeDefinition(a).Name) == "Marker");
+			}
+		}
+
+		// Without verification, at most 1024 chars of a long name are kept (the reader can read to the end of the
+		// file), and the next stream header is still found after the NUL byte. With verification, the name is invalid.
+		[Fact]
+		public void OnlyTheFirst1024CharsOfALongStreamNameAreKept() {
+			var block = CreateBlock();
+			var name = "#" + new string('x', 12000);
+			block.Streams.Insert(0, new MetadataBlockStream(name, new byte[] { 1, 2, 3, 4 }));
+			var image = block.Write();
+
+			using (var peImage = new PEImage(image))
+			using (var metadata = MetadataFactory.CreateMetadata(peImage, verify: false)) {
+				var stream = metadata.AllStreams.Single(a => a.Name.Length == 1024);
+				Assert.Equal(name.Substring(0, 1024), stream.Name);
+				Assert.Equal(new byte[] { 1, 2, 3, 4 }, stream.CreateReader().ReadRemainingBytes());
+				Assert.True(metadata.TablesStream.TryReadTypeDefRow(markerRid, out var row));
+				Assert.Equal("Marker", metadata.StringsStream.Read(row.Name));
+			}
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal("Marker", module.ResolveTypeDef(markerRid)!.Name);
+		}
+
+		// A stream name without a NUL byte before the end of the metadata is read to the end. Without verification,
+		// it's the stream's name, with verification, the stream is invalid. Nothing throws.
+		[Theory]
+		[InlineData(false, "#abc")]
+		[InlineData(true, "<invalid>")]
+		public void AStreamNameWithoutANulByteBeforeTheEndOfTheMetadata(bool verify, string expectedName) {
+			var output = new MemoryStream();
+			var writer = new BinaryWriter(output);
+			writer.Write(0x424A5342);
+			writer.Write((ushort)1);
+			writer.Write((ushort)1);
+			writer.Write(0);
+			writer.Write(4);
+			writer.Write(Encoding.ASCII.GetBytes("v4\0\0"));
+			writer.Write((byte)0);
+			writer.Write((byte)0);
+			writer.Write((ushort)1);
+			// Stream header: offset, size and a name without a NUL byte
+			writer.Write(0);
+			writer.Write(0);
+			writer.Write(Encoding.ASCII.GetBytes("#abc"));
+			var reader = ByteArrayDataReaderFactory.CreateReader(output.ToArray());
+
+			var header = new dnlib.DotNet.MD.MetadataHeader(ref reader, verify);
+
+			Assert.Equal(expectedName, Assert.Single(header.StreamHeaders).Name);
+		}
+
 		[Fact]
 		public void StringAfterTheLastZeroByteOfTheStringsHeapIsNotRead() {
 			using (var module = ModuleDefMD.Load(CreateImageWithAnotherHeader("name at the end of the strings heap without a zero byte"))) {
