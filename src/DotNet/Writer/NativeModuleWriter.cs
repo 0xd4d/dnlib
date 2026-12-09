@@ -597,9 +597,9 @@ namespace dnlib.DotNet.Writer {
 
 			// The original sections keep their RVAs. There can be gaps between them, eg. crossgen2 places
 			// sections so that (RVA - file offset) is a multiple of 64KB even if SectionAlignment is smaller.
-			var origSectionRvas = new Dictionary<IChunk, RVA>(origSections.Count);
+			var origSectionsByChunk = new Dictionary<IChunk, OrigSection>(origSections.Count);
 			foreach (var origSection in origSections)
-				origSectionRvas[origSection.Chunk] = (RVA)origSection.PESection.VirtualAddress;
+				origSectionsByChunk[origSection.Chunk] = origSection;
 			// The new sections are added after the original sections. The reader (and the CLR) find the section that contains
 			// an RVA by aligning its virtual size, not its end, so start the new sections after that: if a section's RVA
 			// isn't aligned (invalid but readable), AlignUp(RVA + VirtualSize) could be inside it.
@@ -607,7 +607,19 @@ namespace dnlib.DotNet.Writer {
 			var newSectionsRva = GetFirstNewSectionRva();
 			var firstNewSection = sections.Count > 0 ? sections[0] : null;
 			CalculateRvasAndFileOffsets(chunks, 0, 0, peImage.ImageNTHeaders.OptionalHeader.FileAlignment, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment,
-				chunk => origSectionRvas.TryGetValue(chunk, out var origRva) ? origRva : chunk == firstNewSection ? newSectionsRva : null);
+				chunk => origSectionsByChunk.TryGetValue(chunk, out var origSection) ? origSection.PESection.VirtualAddress : chunk == firstNewSection ? newSectionsRva : null,
+				OriginalSectionOverlaps);
+
+			// An original section that overlaps the headers or another section in memory or isn't sorted by RVA (invalid
+			// images). It keeps its RVA so the RVAs of the data in it stay correct. A new section is moved.
+			bool OriginalSectionOverlaps(IChunk chunk, RVA rva, RVA nextFreeRva) {
+				if (!origSectionsByChunk.TryGetValue(chunk, out var origSection))
+					return false;
+				Error("Section {0} (RVA {1:X8}) overlaps the headers or another section in memory, the previous data ends at RVA {2:X8}",
+					origSection.PESection.DisplayName, (uint)rva, (uint)nextFreeRva);
+				return true;
+			}
+
 			if (reusedChunks.Count > 0 || methodBodies.HasReusedMethods) {
 				methodBodies.InitializeReusedMethodBodies(GetNewFileOffset);
 				foreach (var info in reusedChunks) {
@@ -616,10 +628,6 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 			metadata.UpdateMethodAndFieldRvas();
-			foreach (var section in origSections) {
-				if (section.Chunk.RVA != section.PESection.VirtualAddress)
-					throw new ModuleWriterException("Invalid section RVA");
-			}
 			OnWriterEvent(ModuleWriterEvent.EndCalculateRvasAndFileOffsets);
 
 			OnWriterEvent(ModuleWriterEvent.BeginWriteChunks);

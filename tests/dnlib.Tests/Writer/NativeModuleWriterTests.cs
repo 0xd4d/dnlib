@@ -404,5 +404,73 @@ namespace dnlib.Tests.Writer {
 				Assert.NotNull(written2.EntryPoint);
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
+
+		// The fixture's sections are .text, .sdata and .reloc, each in its own 0x2000 bytes of memory
+		static byte[] CreateImageWithSectionVirtualSize(int sectionIndex, uint virtualSize) {
+			var image = (byte[])Image.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				Assert.Equal(new[] { ".text", ".sdata", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+				int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + sectionIndex * 0x28;
+				BitConverter.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
+			}
+			return image;
+		}
+
+		static uint[] GetSectionRvas(byte[] image) {
+			using (var peReader = new PEReader(ImmutableArray.Create(image)))
+				return peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress).ToArray();
+		}
+
+		// .text ends after both other sections: .sdata overlaps it, and so does .reloc, which starts after the end of
+		// .sdata. Each section that overlaps an earlier section is an error, not only the first one.
+		[Fact]
+		public void EverySectionThatOverlapsAnEarlierSectionIsAnError() {
+			var image = CreateImageWithSectionVirtualSize(0, 0x10000);
+			using (var module = ModuleDefMD.Load(image)) {
+				var errors = new System.Collections.Generic.List<string>();
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = new ErrorCollector(errors) };
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				Assert.Equal(2, errors.Count);
+				Assert.Contains("Section .sdata (RVA ", errors[0]);
+				Assert.Contains("Section .reloc (RVA ", errors[1]);
+				Assert.Equal(GetSectionRvas(image), GetSectionRvas(stream.ToArray()).Take(3));
+			}
+		}
+
+		sealed class ErrorCollector : ILogger {
+			readonly System.Collections.Generic.List<string> errors;
+			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// Fixed in this commit: it threw "Invalid section RVA" even if the logger ignores errors. The section keeps
+		// its RVA so the RVAs of the data in it are still correct.
+		[Theory]
+		[InlineData(0, ".sdata")]
+		[InlineData(1, ".reloc")]
+		public void SectionThatOverlapsTheNextSectionInMemoryIsAnError(int sectionIndex, string overlappedSection) {
+			var image = CreateImageWithSectionVirtualSize(sectionIndex, 0x10000);
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message);
+				Assert.Contains("overlaps the headers or another section in memory", exception.Message);
+
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance };
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+				var written = stream.ToArray();
+
+				var origRvas = GetSectionRvas(image);
+				Assert.Equal(origRvas, GetSectionRvas(written).Take(origRvas.Length));
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
 	}
 }

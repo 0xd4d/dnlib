@@ -952,7 +952,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="fileAlignment">File alignment</param>
 		/// <param name="sectionAlignment">Section alignment</param>
 		protected void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment) =>
-			CalculateRvasAndFileOffsets(chunks, offset, rva, fileAlignment, sectionAlignment, null);
+			CalculateRvasAndFileOffsets(chunks, offset, rva, fileAlignment, sectionAlignment, null, null);
 
 		/// <summary>
 		/// Calculates <see cref="RVA"/> and <see cref="FileOffset"/> of all <see cref="IChunk"/>s
@@ -963,11 +963,17 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="fileAlignment">File alignment</param>
 		/// <param name="sectionAlignment">Section alignment</param>
 		/// <param name="getRequiredRva">Returns the RVA a chunk must have or null. If the next free
-		/// RVA is smaller, there's a gap before the chunk. If it's bigger, the chunk gets the next
-		/// free RVA and the caller must check it and report the error.</param>
-		internal void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment, Func<IChunk, RVA?>? getRequiredRva) {
+		/// RVA (the highest end of the previous chunks) is smaller, there's a gap before the chunk. If
+		/// it's bigger, <paramref name="overlaps"/> decides.</param>
+		/// <param name="overlaps">Called with the chunk, its required RVA and the next free RVA if the
+		/// required RVA is less than the next free RVA. If it returns true, the chunk gets the required RVA
+		/// (it overlaps a previous chunk in memory), else it gets the next free RVA.</param>
+		internal void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment, Func<IChunk, RVA?>? getRequiredRva, Func<IChunk, RVA, RVA, bool>? overlaps) {
 			int count = chunks.Count;
 			var maxAlignment = Math.Min(fileAlignment, sectionAlignment);
+			// The highest end of the chunks so far. A chunk with a required RVA can be before the end of the
+			// previous chunk, so the next chunk can overlap any chunk before it.
+			var nextFreeRva = rva;
 			for (int i = 0; i < count; i++) {
 				var chunk = chunks[i];
 				// We don't need to align to result of CalculateAlignment as all the chunks in `chunks` either
@@ -976,14 +982,20 @@ namespace dnlib.DotNet.Writer {
 				if (alignment > maxAlignment)
 					Error("Chunk alignment is too big. Chunk: {0}, alignment: {1:X4}", chunk, alignment);
 
-				if (getRequiredRva?.Invoke(chunk) is RVA requiredRva && requiredRva > rva)
-					rva = requiredRva;
+				if (getRequiredRva?.Invoke(chunk) is RVA requiredRva) {
+					if (requiredRva >= nextFreeRva || (overlaps is not null && overlaps(chunk, requiredRva, nextFreeRva)))
+						rva = requiredRva;
+					else
+						rva = nextFreeRva;
+				}
 				chunk.SetOffset(offset, rva);
 				// If it has zero size, it's not present in the file (eg. a section that wasn't needed)
 				if (chunk.GetVirtualSize() != 0) {
 					offset = OffsetUtils.AlignUp(OffsetUtils.Add(offset, chunk.GetFileLength()), fileAlignment);
 					rva = OffsetUtils.AlignUp(OffsetUtils.Add(rva, chunk.GetVirtualSize()), sectionAlignment);
 				}
+				if (rva > nextFreeRva)
+					nextFreeRva = rva;
 			}
 		}
 
