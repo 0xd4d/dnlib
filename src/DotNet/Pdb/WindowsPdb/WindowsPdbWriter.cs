@@ -112,7 +112,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var bodyInstructions = body.Instructions;
 			count = bodyInstructions.Count;
 			for (int i = 0; i < count; i++) {
-				if (bodyInstructions[i].SequencePoint is not null)
+				if (bodyInstructions[i]?.SequencePoint is not null)
 					return true;
 			}
 
@@ -155,10 +155,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int count = 0, instrOffset = 0;
 				PdbDocument? lastDoc = null;
 				int lastDocIndex = -1;
-				Instruction instr;
-				for (int i = 0; i < instrs.Count; i++, instrOffset += instr.GetSize()) {
+				Instruction? instr;
+				// A null instruction isn't written by the method body writer
+				for (int i = 0; i < instrs.Count; i++, instrOffset += instr?.GetSize() ?? 0) {
 					instr = instrs[i];
-					var seqp = instr.SequencePoint;
+					var seqp = instr?.SequencePoint;
 					if (seqp is null)
 						continue;
 					var doc = seqp.Document;
@@ -269,6 +270,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
 					var instr = instructions[i];
+					// The method body writer doesn't write it either
+					if (instr is null)
+						continue;
 					toOffset[instr] = offset;
 					offset += (uint)instr.GetSize();
 				}

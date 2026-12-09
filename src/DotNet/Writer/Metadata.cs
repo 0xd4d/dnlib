@@ -3497,10 +3497,11 @@ namespace dnlib.DotNet.Writer {
 			uint ilOffset = uint.MaxValue;
 			int line = -1, column = 0;
 			uint instrOffset = 0;
-			Instruction instr;
-			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)instr.GetSize()) {
+			Instruction? instr;
+			// A null instruction isn't written by the method body writer
+			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)(instr?.GetSize() ?? 0)) {
 				instr = instrs[i];
-				var seqPoint = instr.SequencePoint;
+				var seqPoint = instr?.SequencePoint;
 				if (seqPoint is null)
 					continue;
 				if (seqPoint.Document is null) {
@@ -3628,7 +3629,7 @@ namespace dnlib.DotNet.Writer {
 			singleDoc = null;
 			firstDoc = null;
 			for (int i = 0; i < instrs.Count; i++) {
-				var seqPt = instrs[i].SequencePoint;
+				var seqPt = instrs[i]?.SequencePoint;
 				if (seqPt is null)
 					continue;
 				var doc = seqPt.Document;

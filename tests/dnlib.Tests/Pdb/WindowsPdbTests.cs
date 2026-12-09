@@ -1063,5 +1063,29 @@ public class Program {
 				Assert.Contains(expectedMessage, exception.Message);
 			}
 		}
+
+		// The method body writer leaves out a null instruction. Fixed in this commit: the Windows PDB writer threw a
+		// NullReferenceException or an ArgumentNullException.
+		[Fact]
+		public void NullInstructionIsLeftOut() {
+			SkipUnlessWindows();
+			string expected;
+			using (var module = Load(Windows))
+				expected = GetSourceLevelDebugInfo(module);
+
+			CompiledAssembly written;
+			using (var module = Load(Windows)) {
+				foreach (var method in module.GetTypes().SelectMany(a => a.Methods)) {
+					if (method.Body is not dnlib.DotNet.Emit.CilBody body || body.Instructions.Count == 0)
+						continue;
+					body.Instructions.Insert(0, null!);
+					body.Instructions.Insert(body.Instructions.Count - 1, null!);
+				}
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written))
+				Assert.Equal(expected, GetSourceLevelDebugInfo(module));
+		}
 	}
 }

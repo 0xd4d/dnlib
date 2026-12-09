@@ -53,6 +53,9 @@ namespace dnlib.DotNet.Writer {
 			var instrs = body.Instructions;
 			for (int i = 0; i < instrs.Count; i++) {
 				var instr = instrs[i];
+				// The method body writer doesn't write it either
+				if (instr is null)
+					continue;
 				toOffset[instr] = offset;
 				offset += (uint)instr.GetSize();
 			}

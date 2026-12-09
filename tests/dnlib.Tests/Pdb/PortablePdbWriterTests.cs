@@ -549,6 +549,27 @@ public enum CharEnum : ushort { }
 				Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
 		}
 
+		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
+		// NullReferenceException or an ArgumentNullException.
+		[Fact]
+		public void NullInstructionIsLeftOutAndTheSequencePointsKeepTheirInstructions() {
+			string[] GetSequencePoints(ModuleDef module) =>
+				DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions.Where(a => a.SequencePoint is not null)
+					.Select(a => $"{a.OpCode} {a.SequencePoint!.StartLine}").ToArray();
+			string[] expected;
+			using (var module = DebugInfoSource.Load())
+				expected = GetSequencePoints(module);
+
+			var written = ChangeAndWrite(module => {
+				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
+				instructions.Insert(0, null!);
+				instructions.Insert(instructions.Count - 1, null!);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Equal(expected, GetSequencePoints(module));
+		}
+
 		// Fixed in 5ea0663e: the LocalScope rows of a method are sorted by where they start and by their length.
 		// A reader puts a scope into the scope before it if it has the same range, but the writer didn't keep
 		// such scopes in their order: the locals and constants of a scope moved to another scope.
