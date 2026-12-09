@@ -1084,8 +1084,11 @@ namespace dnlib.DotNet.Writer {
 			}
 			foreach (var vtable in vtables) {
 				int count = vtable.Methods.Count;
-				if (count > ushort.MaxValue)
-					throw new ModuleWriterException("Too many methods in vtable");
+				if (count > ushort.MaxValue) {
+					// The number of slots is a 16-bit field
+					Error("VTable (RVA {0:X8}) has {1} slots, more than 65535", (uint)vtable.RVA, count);
+					return false;
+				}
 				if (count == 0)
 					continue;
 				ulong size = (ulong)count * (vtable.Is64Bit ? 8U : 4);
