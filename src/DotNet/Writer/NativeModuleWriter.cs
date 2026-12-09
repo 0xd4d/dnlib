@@ -877,7 +877,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var section in origSections) {
 				writer.Position += 8;
 				if (section.VirtualSizeChanged)
-					writer.WriteUInt32(section.VirtualSize);	// VirtualSize
+					writer.WriteUInt32(section.VirtualSize);    // VirtualSize
 				else
 					writer.Position += 4;
 				writer.Position += 4;
