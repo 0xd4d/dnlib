@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
@@ -139,6 +140,13 @@ namespace dnlib.Tests.Writer {
 				created.AddField("Field", new ClassSig(typeRef));
 				break;
 			}
+			case "instruction without an opcode in a tiny body": {
+				// No locals and no exception handlers, so the writer checks for localloc before it picks a tiny header
+				var method = created.AddMethod("Method", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+				method.Body!.InitLocals = true;
+				method.Body.Instructions[0].OpCode = null!;
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -168,6 +176,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("two type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference nested in a short loop of type references", "infinite ResolutionScope loop")]
 		[InlineData("type reference nested in a long loop of type references", "infinite ResolutionScope loop")]
+		[InlineData("instruction without an opcode in a tiny body", "Instruction has no opcode")]
 		public void ModuleThatCanNotBeWrittenAsItIsIsAnError(string what, string expectedError) {
 			MakeInvalid(what);
 
@@ -281,6 +290,94 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(3, type.Methods.Count);
 				Assert.Equal(3, written.Resources.Count);
 				written.LoadEverything();
+			}
+		}
+
+		// Fixed in this commit: a module without types (not even the global <Module> type) threw even if the logger
+		// ignores errors, and with preserved tokens an ArgumentOutOfRangeException
+		[Theory, InlineData(false), InlineData(true)]
+		public void ModuleWithoutTypesIsAnError(bool preserveTokens) {
+			using (var module = ModuleDefMD.Load(created.Write())) {
+				module.Types.Clear();
+				ModuleWriterOptions CreateOptions(ILogger? logger) {
+					var options = new ModuleWriterOptions(module) { Logger = logger };
+					if (preserveTokens)
+						options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+					return options;
+				}
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
+				Assert.Contains("Missing global <Module> type", exception.Message);
+
+				var stream = new MemoryStream();
+				module.Write(stream, CreateOptions(DummyLogger.NoThrowInstance));
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					Assert.Empty(written.Types);
+					Assert.Equal(module.Name, written.Name);
+				}
+			}
+		}
+
+		// An offset in #US has 24 bits (it's in a token). Fixed in this commit: more strings threw even if the logger
+		// ignores errors. The error is reported once and the strings that don't fit are empty strings.
+		[Fact]
+		public void StringsThatDoNotFitInTheUSHeapAreAnError() {
+			// Each string is 8 MB in the heap (UTF-16), so the 3rd string starts past 16 MB
+			var strings = new[] { new string('a', 0x400000), new string('b', 0x400000), new string('c', 0x400000), "d" };
+			var instructions = new System.Collections.Generic.List<Instruction>();
+			foreach (var s in strings) {
+				instructions.Add(OpCodes.Ldstr.ToInstruction(s));
+				instructions.Add(OpCodes.Pop.ToInstruction());
+			}
+			instructions.Add(OpCodes.Ret.ToInstruction());
+			created.AddMethod("Method", instructions.ToArray());
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("#US heap is too big", exception.Message);
+
+			var errors = new System.Collections.Generic.List<string>();
+			var logger = new ErrorCollector(errors);
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger, MetadataLogger = logger });
+			Assert.Single(errors);
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var loaded = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions
+					.Where(a => a.OpCode == OpCodes.Ldstr).Select(a => (string)a.Operand!).ToArray();
+				Assert.Equal(new[] { strings[0], strings[1], string.Empty, string.Empty }, loaded);
+			}
+		}
+
+		// The CustomAttribute table is sorted when the tables are created. A new row that is first used after that
+		// (eg. by the Windows PDB writer, or by a GetToken() call like here) can't get its custom attributes.
+		// Fixed in this commit: it threw "Adding a row after it's been sorted" even if the logger ignores errors.
+		[Fact]
+		public void CustomAttributeOfARowThatIsAddedAfterTheTablesAreCreatedIsAnError() {
+			var module = created.Module;
+			var typeRef = new TypeRefUser(module, "Ns", "AddedLater", module.CorLibTypes.AssemblyRef);
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void), Types.GetTypeRef("System", "ObsoleteAttribute"));
+			typeRef.CustomAttributes.Add(new CustomAttribute(constructor));
+			MDToken token = default;
+			ModuleWriterOptions CreateOptions(ILogger? logger) {
+				var options = new ModuleWriterOptions(module) { Logger = logger, MetadataLogger = logger };
+				options.WriterEvent += (s, e) => {
+					if (e.Event == ModuleWriterEvent.MDEndCreateTables)
+						token = e.Writer.Metadata.GetToken(typeRef);
+				};
+				return options;
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
+			Assert.Contains("Custom attribute System.ObsoleteAttribute of row 0x01", exception.Message);
+			Assert.Contains("the CustomAttribute table has already been created", exception.Message);
+
+			var errors = new System.Collections.Generic.List<string>();
+			var stream = new MemoryStream();
+			module.Write(stream, CreateOptions(new ErrorCollector(errors)));
+			Assert.Single(errors);
+			using (var written = ModuleDefMD.Load(stream.ToArray())) {
+				var writtenTypeRef = (TypeRef)written.ResolveToken(token)!;
+				Assert.Equal("Ns.AddedLater", writtenTypeRef.FullName);
+				Assert.Empty(writtenTypeRef.CustomAttributes);
 			}
 		}
 

@@ -852,6 +852,11 @@ namespace dnlib.DotNet.Writer {
 		readonly void WriteUTF8String(UTF8String? s) {
 			if (s is null || s.Data is null)
 				writer.WriteByte((byte)0xFF);
+			else if ((uint)s.Data.Length > 0x1FFFFFFF) {
+				// The length is a compressed UInt32
+				helper.Error($"String is too long: {s.Data.Length} bytes, max is 0x1FFFFFFF");
+				writer.WriteByte((byte)0xFF);
+			}
 			else {
 				writer.WriteCompressedUInt32((uint)s.Data.Length);
 				writer.WriteBytes(s.Data);

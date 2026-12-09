@@ -769,6 +769,9 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("//server/share/a.dll")]
 		[InlineData(@"\\?\C:\a.dll")]
 		[InlineData(@"\\.\pipe\a")]
+		// AUD-15: an NT path, Windows passes it on as it is
+		[InlineData(@"\??\UNC\server\share\a.dll")]
+		[InlineData(@"\??\C:\a.dll")]
 		[InlineData("file://server/share/a.dll")]
 		[InlineData("file:////server/share/a.dll")]
 		[InlineData("http://example.invalid/a.dll")]

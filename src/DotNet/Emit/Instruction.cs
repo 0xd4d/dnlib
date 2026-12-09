@@ -302,11 +302,13 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		/// <summary>
-		/// Gets the size in bytes of the instruction
+		/// Gets the size in bytes of the instruction. It's 0 if it has no opcode (the writer doesn't write it).
 		/// </summary>
 		/// <returns></returns>
 		public int GetSize() {
 			var opCode = OpCode;
+			if (opCode is null)
+				return 0;
 			return opCode.OperandType switch {
 				OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI or OperandType.InlineMethod or OperandType.InlineSig or
 					OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => opCode.Size + 4,

@@ -180,9 +180,7 @@ namespace dnlib.DotNet.Writer {
 					foreach (var info in defs)
 						ridToInfo.Add(info.Rid, info);
 				}
-
-				if ((uint)TableSize > 0x00FFFFFF)
-					throw new ModuleWriterException("Table is too big");
+				// A table with more than 0xFFFFFF rows is a logged error, see Metadata.CheckTableSizes()
 			}
 
 			public int GetCollectionPosition(T def) => collectionPositions[def];
@@ -325,6 +323,12 @@ namespace dnlib.DotNet.Writer {
 				if (IsOriginalTypeDef(type))
 					val |= IS_TYPEDEFMD;
 				typeToIndex[type] = val;
+			}
+
+			// No types (an error that has been reported)
+			if (types.Count == 0) {
+				InitializeTypeToRid([]);
+				return [];
 			}
 
 			var globalType = types[0];

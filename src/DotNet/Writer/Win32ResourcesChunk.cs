@@ -49,6 +49,25 @@ namespace dnlib.DotNet.Writer {
 			public int GetHashCode(DataReaderFactory obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
 		}
 
+		/// <summary>
+		/// Called with an error message if the resources can't be written as they are. If it's <c>null</c>, a
+		/// <see cref="ModuleWriterException"/> is thrown, else the resources are written without what can't be
+		/// written (see the callers). Errors are only reported by the first <see cref="SetOffset"/> call.
+		/// </summary>
+		internal Action<string>? ErrorHandler { get; set; }
+		bool reportErrors;
+
+		void Error(string message) {
+			var handler = ErrorHandler ?? throw new ModuleWriterException(message);
+			if (reportErrors)
+				handler(message);
+		}
+
+		// Max number of named entries and max number of id entries in a directory (16-bit counts)
+		const int MaxEntries = ushort.MaxValue;
+		// Max number of chars in a name (16-bit length)
+		const int MaxNameLength = ushort.MaxValue;
+
 		/// <inheritdoc/>
 		public FileOffset FileOffset { get; private set; }
 
@@ -277,21 +296,19 @@ namespace dnlib.DotNet.Writer {
 			RVA = rva;
 			if (win32Resources is null)
 				return;
+			// The resources don't change between the calls so the errors are the same
+			reportErrors = initAll;
 
-			if (!initAll) {
-				// If it's called a second time, re-do everything
-				dirDict.Clear();
-				dirList.Clear();
-				dataHeaderDict.Clear();
-				dataHeaderList.Clear();
-				stringsDict.Clear();
-				stringsList.Clear();
-				dataDict.Clear();
-				dataList.Clear();
-				dataBlocks.Clear();
+			// If it's called a second time, re-do everything
+			if (!initAll)
+				Clear();
+			length = 0;
+
+			if (win32Resources.Root is not ResourceDirectory root) {
+				Error("Win32 resources root directory is null. No Win32 resources are written.");
+				return;
 			}
-
-			FindDirectoryEntries();
+			FindDirectoryEntries(root);
 
 			// Place everything in the following order:
 			//	1. All resource directories. The root is always first.
@@ -310,7 +327,10 @@ namespace dnlib.DotNet.Writer {
 				dirDict[dir] = (uint)rsrcOffset;
 				if (dir != dirList[0])
 					AddString(dir.Name);
-				rsrcOffset += 16 + ((ulong)dir.Directories.Count + (ulong)dir.Data.Count) * 8;
+				GetNamedAndIds(dir, out var named, out var ids);
+				if (named.Count > MaxEntries || ids.Count > MaxEntries)
+					Error($"A Win32 resource directory has more than {MaxEntries} named or id entries. Only the first {MaxEntries} (sorted) of each kind are written.");
+				rsrcOffset += 16 + ((ulong)Math.Min(named.Count, MaxEntries) + (ulong)Math.Min(ids.Count, MaxEntries)) * 8;
 			}
 
 			foreach (var data in dataHeaderList) {
@@ -324,7 +344,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var s in stringsList) {
 				rsrcOffset = AlignUp(rsrcOffset, RESOURCE_STRING_ALIGNMENT);
 				stringsDict[s] = (uint)rsrcOffset;
-				rsrcOffset += 2 + (ulong)s.Length * 2;
+				rsrcOffset += 2 + (ulong)GetNameLength(s) * 2;
 			}
 
 			var dataToBlock = CreateDataBlocks(out var dataStarts);
@@ -341,11 +361,28 @@ namespace dnlib.DotNet.Writer {
 
 			// All offsets and the length are 32-bit values. If the total doesn't fit, the offsets
 			// stored above have wrapped and are invalid.
-			if (rsrcOffset > uint.MaxValue)
-				throw new ModuleWriterException("Win32 resources are too big");
+			if (rsrcOffset > uint.MaxValue) {
+				Error("Win32 resources are too big (more than 4 GB). No Win32 resources are written.");
+				Clear();
+				return;
+			}
 
 			length = (uint)rsrcOffset;
 		}
+
+		void Clear() {
+			dirDict.Clear();
+			dirList.Clear();
+			dataHeaderDict.Clear();
+			dataHeaderList.Clear();
+			stringsDict.Clear();
+			stringsList.Clear();
+			dataDict.Clear();
+			dataList.Clear();
+			dataBlocks.Clear();
+		}
+
+		static int GetNameLength(string s) => Math.Min(s.Length, MaxNameLength);
 
 		DataBlock[] CreateDataBlocks(out uint[] dataStarts) {
 			int count = dataList.Count;
@@ -432,26 +469,22 @@ namespace dnlib.DotNet.Writer {
 		void AddString(ResourceName name) {
 			if (!name.HasName || stringsDict.ContainsKey(name.Name))
 				return;
+			if (name.Name.Length > MaxNameLength)
+				Error($"A Win32 resource name has more than {MaxNameLength} chars. It's truncated.");
 			stringsList.Add(name.Name);
 			stringsDict.Add(name.Name, 0);
 		}
 
-		void FindDirectoryEntries() {
-			var root = win32Resources.Root ?? throw new ModuleWriterException("Win32 resources root directory is null");
-			FindDirectoryEntries(root);
-		}
-
 		void FindDirectoryEntries(ResourceDirectory dir) {
-			if (dir is null)
-				throw new ModuleWriterException("A Win32 resource directory is null");
 			if (dirDict.ContainsKey(dir))
 				return;
 			dirList.Add(dir);
 			dirDict[dir] = 0;
 			var dirs = dir.Directories;
 			int count = dirs.Count;
+			// The lists can't contain null (LazyList)
 			for (int i = 0; i < count; i++)
-				FindDirectoryEntries(dirs[i]);
+				FindDirectoryEntries(dirs[i] ?? throw new ModuleWriterException("A Win32 resource directory is null"));
 			var dirData = dir.Data;
 			count = dirData.Count;
 			for (int i = 0; i < count; i++) {
@@ -503,14 +536,14 @@ namespace dnlib.DotNet.Writer {
 				if (stringsDict[s] != offset)
 					throw new ModuleWriterException("Invalid Win32 resource string offset");
 
-				if (s.Length > ushort.MaxValue)
-					throw new ModuleWriterException("Win32 resource entry name is too long");
-				writer.WriteUInt16((ushort)s.Length);
+				// A longer name was reported in SetOffset()
+				int nameLength = GetNameLength(s);
+				writer.WriteUInt16((ushort)nameLength);
 				// Write the UTF-16 code units as is (the reader reads them as is). An encoder would
 				// replace lone surrogates with U+FFFD and the name would change.
-				foreach (var c in s)
-					writer.WriteUInt16(c);
-				offset += 2 + (uint)s.Length * 2;
+				for (int i = 0; i < nameLength; i++)
+					writer.WriteUInt16(s[i]);
+				offset += 2 + (uint)nameLength * 2;
 			}
 
 			var dataBuffer = new byte[0x2000];
@@ -536,11 +569,12 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16(dir.MajorVersion);
 			writer.WriteUInt16(dir.MinorVersion);
 
+			// More entries were reported in SetOffset(). Only the first MaxEntries (sorted) of each kind are written.
 			GetNamedAndIds(dir, out var named, out var ids);
-			if (named.Count > ushort.MaxValue || ids.Count > ushort.MaxValue)
-				throw new ModuleWriterException("Too many named/id Win32 resource entries");
-			writer.WriteUInt16((ushort)named.Count);
-			writer.WriteUInt16((ushort)ids.Count);
+			int namedCount = Math.Min(named.Count, MaxEntries);
+			int idsCount = Math.Min(ids.Count, MaxEntries);
+			writer.WriteUInt16((ushort)namedCount);
+			writer.WriteUInt16((ushort)idsCount);
 
 			// These must be sorted in ascending order. Names are case insensitive.
 			// Each name is uppercased once, not in every comparison, since many entries can
@@ -559,18 +593,18 @@ namespace dnlib.DotNet.Writer {
 			// the current culture.
 			// A stable sort (List<T>.Sort() isn't): entries with the same name or id (invalid) keep their
 			// order or they'd be written in another order every time the resources are written.
-			foreach (var kv in namedWithUpperNames.OrderBy(a => a.Key, StringComparer.Ordinal)) {
+			foreach (var kv in namedWithUpperNames.OrderBy(a => a.Key, StringComparer.Ordinal).Take(namedCount)) {
 				var d = kv.Value;
 				writer.WriteUInt32(0x80000000 | stringsDict[d.Name.Name!]);
 				writer.WriteUInt32(GetDirectoryEntryOffset(d));
 			}
 
-			foreach (var d in ids.OrderBy(a => a.Name.Id)) {
+			foreach (var d in ids.OrderBy(a => a.Name.Id).Take(idsCount)) {
 				writer.WriteInt32(d.Name.Id);
 				writer.WriteUInt32(GetDirectoryEntryOffset(d));
 			}
 
-			return 16 + (uint)(named.Count + ids.Count) * 8;
+			return 16 + (uint)(namedCount + idsCount) * 8;
 		}
 
 		uint GetDirectoryEntryOffset(ResourceDirectoryEntry e) {

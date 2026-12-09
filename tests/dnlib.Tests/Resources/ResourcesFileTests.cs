@@ -328,6 +328,56 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(new byte[] { 1, 2, 3 }, first.Take(3));
 		}
 
+		// AUD-13: the type code of user type 64 and up is 2 bytes. If another resource's data starts at its 2nd byte,
+		// the data ended before the type code (-1 bytes) and the whole file was rejected. The .NET Framework reads
+		// both resources: it deserializes the object without using a size (only GetResourceData() throws).
+		[Fact]
+		public void ResourceDataCanStartInsideTheTypeCodeOfAUserType() {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			for (int i = 0; i < 64; i++)
+				set.Add(new ResourceElement("filler" + i, factory.CreateSerialized([(byte)i], SerializationFormat.BinaryFormatter, factory.CreateUserResourceType("Filler" + i + ", MyAssembly"))));
+			// 7-bit encoded type code 0x40 + 64 = 80 01. Byte 01 is the type code of a string, and the serialized data
+			// starts with a string of length 3.
+			var serializedData = new byte[] { 3, (byte)'a', (byte)'b', (byte)'c', 0xF0, 0xF1 };
+			set.Add(new ResourceElement("user", factory.CreateSerialized(serializedData, SerializationFormat.BinaryFormatter, factory.CreateUserResourceType(UserTypeName))));
+			set.Add(new ResourceElement("other", factory.CreateNull()));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+			int userOffsetField = FindDataOffsetField(file, "user");
+			int otherOffsetField = FindDataOffsetField(file, "other");
+			LittleEndian.GetBytes(LittleEndian.ToInt32(file, userOffsetField) + 1).CopyTo(file, otherOffsetField);
+
+			var resources = ReadWithDnlib(file);
+
+			Assert.Equal(66, resources.Count);
+			var user = Assert.IsType<BinaryResourceData>(resources["user"]);
+			Assert.Equal(UserTypeName, user.TypeName);
+			// The data ends where the next resource's data starts: nothing uses the old data of "other" anymore
+			Assert.Equal(serializedData, user.Data.Take(serializedData.Length));
+			Assert.Equal("abc", Assert.IsType<BuiltInResourceData>(resources["other"]).Data);
+		}
+
+		// A user type's data can be empty (dnlib writes it). The next resource's data then starts right after the type
+		// code, and that's where the empty data ends: it's not the next resource's data.
+		[Fact]
+		public void EmptyUserTypeDataStaysEmpty() {
+			var resources = new List<(string name, byte[] data)>();
+			for (int i = 0; i < 8; i++) {
+				resources.Add(("empty" + i, Array.Empty<byte>()));
+				resources.Add(("big" + i, Enumerable.Repeat((byte)(i + 1), 1000).ToArray()));
+			}
+			var file = WriteUserTypeResources(resources.ToArray());
+
+			var read = ReadWithDnlib(file);
+
+			Assert.Equal(resources.Count, read.Count);
+			foreach (var resource in resources)
+				Assert.Equal(resource.data, Assert.IsType<BinaryResourceData>(read[resource.name]).Data);
+		}
+
 		// The length of a resource's name is a 7-bit encoded number. If it's negative, the file is rejected.
 		[Fact]
 		public void NegativeNameLengthIsAnError() {

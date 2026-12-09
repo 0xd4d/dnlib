@@ -6,6 +6,43 @@ using dnlib.DotNet.Emit;
 
 namespace dnlib.DotNet.Pdb {
 	static class PdbUtils {
+		/// <summary>
+		/// Finds the instruction at IL offset <paramref name="offset"/> with a binary search: the instructions of a
+		/// body that was read are sorted by offset. A null instruction (added by the user) is skipped.
+		/// </summary>
+		/// <param name="instructions">Instructions</param>
+		/// <param name="offset">IL offset</param>
+		/// <returns>The instruction or <c>null</c> if no instruction has that offset</returns>
+		public static Instruction? GetInstruction(IList<Instruction> instructions, uint offset) {
+			int lo = 0, hi = instructions.Count - 1;
+			while (lo <= hi) {
+				int i = lo + (hi - lo) / 2;
+				var instr = instructions[i];
+				if (instr is null) {
+					// Use the closest instruction in [lo, hi] that isn't null
+					int j = i - 1;
+					while (j >= lo && instructions[j] is null)
+						j--;
+					if (j < lo) {
+						j = i + 1;
+						while (j <= hi && instructions[j] is null)
+							j++;
+						if (j > hi)
+							return null;
+					}
+					i = j;
+					instr = instructions[i];
+				}
+				if (instr.Offset == offset)
+					return instr;
+				if (offset < instr.Offset)
+					hi = i - 1;
+				else
+					lo = i + 1;
+			}
+			return null;
+		}
+
 		public static bool IsEndInclusive(PdbFileKind pdbFileKind, Compiler compiler) =>
 			pdbFileKind == PdbFileKind.WindowsPDB && compiler == Compiler.VisualBasic;
 

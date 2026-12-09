@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Text;
 using dnlib.IO;
@@ -118,7 +119,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < count; i++) {
 				var heap = heaps[i];
 				length += 8;
-				length += (uint)GetAsciizName(heap.Name).Length;
+				length += (uint)GetHeapNameBytes(heap.Name, out _).Length;
 				length = Utils.AlignUp(length, 4);
 			}
 		}
@@ -151,14 +152,39 @@ namespace dnlib.DotNet.Writer {
 				var heap = heaps[i];
 				writer.WriteUInt32((uint)(heap.FileOffset - FileOffset));
 				writer.WriteUInt32(heap.GetFileLength());
-				writer.WriteBytes(s = GetAsciizName(heap.Name));
-				if (s.Length > 32)
-					throw new ModuleWriterException($"Heap name '{heap.Name}' is > 32 bytes");
+				writer.WriteBytes(s = GetHeapNameBytes(heap.Name, out _));
 				writer.WriteZeros(Utils.AlignUp(s.Length, 4) - s.Length);
 			}
 		}
 
 		byte[] GetVersionString() => Encoding.UTF8.GetBytes((options.VersionString ?? MetadataHeaderOptions.DEFAULT_VERSION_STRING) + "\0");
-		byte[] GetAsciizName(string s) => Encoding.ASCII.GetBytes(s + "\0");
+
+		/// <summary>
+		/// Max length of a heap name in the metadata header, with its NUL byte
+		/// </summary>
+		internal const int MaxHeapNameLength = 32;
+
+		/// <summary>
+		/// Gets the bytes of a heap name with its NUL byte. The reader reads each byte as one char, so each
+		/// char is written as one byte. A char &gt; 0xFF is written as '?', and a name with more than
+		/// <see cref="MaxHeapNameLength"/> - 1 bytes is truncated.
+		/// </summary>
+		/// <param name="name">Heap name</param>
+		/// <param name="isValid">Set to false if the name was changed</param>
+		internal static byte[] GetHeapNameBytes(string? name, out bool isValid) {
+			name ??= string.Empty;
+			isValid = name.Length < MaxHeapNameLength;
+			int length = Math.Min(name.Length, MaxHeapNameLength - 1);
+			var bytes = new byte[length + 1];
+			for (int i = 0; i < length; i++) {
+				char c = name[i];
+				if (c > 0xFF) {
+					isValid = false;
+					c = '?';
+				}
+				bytes[i] = (byte)c;
+			}
+			return bytes;
+		}
 	}
 }

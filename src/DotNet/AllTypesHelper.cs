@@ -19,7 +19,8 @@ namespace dnlib.DotNet {
 		// A type is in at most one list (the reader gives each type one enclosing type and a type can't be
 		// added to two lists), so the only problem is a cycle (eg. a nested type that's its own declaring
 		// type, which a corrupt file can have), which isn't reachable from a module's types. A cycle makes
-		// the stack grow forever, so the types on the stack are only checked if it's deeper than this.
+		// the stack grow forever, so the types on the stack are only checked if it's deeper than this. Then
+		// the owners on the stack are also in a set, else a long chain of nested types takes O(n^2) time.
 		const int MaxDepthWithoutCycleCheck = 64;
 
 		/// <summary>
@@ -31,11 +32,14 @@ namespace dnlib.DotNet {
 		public static IEnumerable<TypeDef> Types(IList<TypeDef> types) {
 			var stack = new Frame[8];
 			int depth = 0;
+			HashSet<TypeDef>? owners = null;
 			stack[depth++] = new Frame { List = types, Index = 0, Count = types.Count };
 			while (depth > 0) {
 				int top = depth - 1;
 				int index = stack[top].Index;
 				if (index >= stack[top].Count) {
+					if (owners is not null && stack[top].Owner is TypeDef owner)
+						owners.Remove(owner);
 					stack[top] = default;
 					depth--;
 					continue;
@@ -50,10 +54,10 @@ namespace dnlib.DotNet {
 					yield return type;
 					continue;
 				}
-				if (depth > MaxDepthWithoutCycleCheck && IsOnStack(stack, depth, type))
+				if (depth > MaxDepthWithoutCycleCheck && IsOnStack(stack, depth, ref owners, type))
 					continue;
 				yield return type;
-				Push(ref stack, ref depth, new Frame { List = nestedTypes, Index = 0, Count = count, Owner = type });
+				Push(ref stack, ref depth, owners, new Frame { List = nestedTypes, Index = 0, Count = count, Owner = type });
 			}
 		}
 
@@ -65,6 +69,7 @@ namespace dnlib.DotNet {
 		public static IEnumerable<TypeDef> TypesReverse(IList<TypeDef> types) {
 			var stack = new Frame[8];
 			int depth = 0;
+			HashSet<TypeDef>? owners = null;
 			stack[depth++] = new Frame { List = types, Index = types.Count };
 			while (depth > 0) {
 				int top = depth - 1;
@@ -73,8 +78,10 @@ namespace dnlib.DotNet {
 					var owner = stack[top].Owner;
 					stack[top] = default;
 					depth--;
-					if (owner is not null)
+					if (owner is not null) {
+						owners?.Remove(owner);
 						yield return owner;
+					}
 					continue;
 				}
 				left--;
@@ -88,27 +95,33 @@ namespace dnlib.DotNet {
 					yield return type;
 					continue;
 				}
-				if (depth > MaxDepthWithoutCycleCheck && IsOnStack(stack, depth, type))
+				if (depth > MaxDepthWithoutCycleCheck && IsOnStack(stack, depth, ref owners, type))
 					continue;
-				Push(ref stack, ref depth, new Frame { List = nestedTypes, Index = count, Owner = type });
+				Push(ref stack, ref depth, owners, new Frame { List = nestedTypes, Index = count, Owner = type });
 			}
 		}
 
-		static void Push(ref Frame[] stack, ref int depth, Frame frame) {
+		static void Push(ref Frame[] stack, ref int depth, HashSet<TypeDef>? owners, Frame frame) {
 			if (depth == stack.Length) {
 				var newStack = new Frame[stack.Length * 2];
 				System.Array.Copy(stack, newStack, depth);
 				stack = newStack;
 			}
 			stack[depth++] = frame;
+			if (owners is not null && frame.Owner is not null)
+				owners.Add(frame.Owner);
 		}
 
-		static bool IsOnStack(Frame[] stack, int depth, TypeDef type) {
-			for (int i = 0; i < depth; i++) {
-				if (stack[i].Owner == type)
-					return true;
+		// Creates the set of owners the first time the stack is deep enough to check for a cycle
+		static bool IsOnStack(Frame[] stack, int depth, ref HashSet<TypeDef>? owners, TypeDef type) {
+			if (owners is null) {
+				owners = new HashSet<TypeDef>();
+				for (int i = 0; i < depth; i++) {
+					if (stack[i].Owner is TypeDef owner)
+						owners.Add(owner);
+				}
 			}
-			return false;
+			return owners.Contains(type);
 		}
 	}
 }

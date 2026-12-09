@@ -101,6 +101,9 @@ namespace dnlib.DotNet.Writer {
 				}
 				stack = WriteStack(instr, stack);
 				var opCode = instr.OpCode;
+				// It isn't written (an error), so it's like it isn't there
+				if (opCode is null)
+					continue;
 				var code = opCode.Code;
 				if (code == Code.Jmp) {
 					if (stack != 0)
@@ -136,7 +139,7 @@ namespace dnlib.DotNet.Writer {
 					break;
 
 				case FlowControl.Cond_Branch:
-					if (code == Code.Switch) {
+					if (opCode.OperandType == OperandType.InlineSwitch) {
 						if (instr.Operand is IList<Instruction?> targets) {
 							for (int j = 0; j < targets.Count; j++)
 								WriteStack(targets[j], stack);

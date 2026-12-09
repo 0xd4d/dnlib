@@ -311,6 +311,9 @@ namespace dnlib.Tests.Names {
 		[InlineData("Ns.T[1..5,-2..2], A", 2, new[] { 1, -2 }, new uint[] { 5, 5 })]
 		[InlineData("Ns.T[-5..-3], A", 1, new[] { -5 }, new uint[] { 3 })]
 		[InlineData("Ns.T[3...], A", 1, new[] { 3 }, new uint[0])]
+		[InlineData("Ns.T[-2147483648...], A", 1, new[] { int.MinValue }, new uint[0])]
+		[InlineData("Ns.T[2147483647...], A", 1, new[] { int.MaxValue }, new uint[0])]
+		[InlineData("Ns.T[0..536870910], A", 1, new[] { 0 }, new uint[] { 0x1FFFFFFF })]
 		[InlineData("Ns.T[ 0 .. 9 , 1..1 ], A", 2, new[] { 0, 1 }, new uint[] { 10, 1 })]
 		[InlineData("Ns.T[*,*], A", 2, new int[0], new uint[0])]
 		public void ArrayBounds(string name, uint expectedRank, int[] expectedLowerBounds, uint[] expectedSizes) {
@@ -325,6 +328,10 @@ namespace dnlib.Tests.Names {
 		[Theory]
 		[InlineData("Ns.T[5..4], A")]               // upper < lower
 		[InlineData("Ns.T[0..99999999999], A")]     // too big for an integer
+		[InlineData("Ns.T[0..4772186000], A")]      // too big for an integer, 477218704 after a 32-bit overflow
+		[InlineData("Ns.T[0..4294967296], A")]      // uint.MaxValue + 1
+		[InlineData("Ns.T[-2147483649..0], A")]     // int.MinValue - 1
+		[InlineData("Ns.T[2147483648...], A")]      // int.MaxValue + 1
 		[InlineData("Ns.T[0.4], A")]                // one dot
 		[InlineData("Ns.T[0...4], A")]              // three dots and a size
 		[InlineData("Ns.T[-], A")]

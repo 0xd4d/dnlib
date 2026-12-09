@@ -962,5 +962,25 @@ namespace dnlib.Tests.Resolving {
 			var text = "{\"runtimeTarget\": \"t\", \"targets\": {\"t\": {\"L/1\": 1}}}";
 			Assert.False(DepsJson.Read("unused.deps.json", JsonReader.TryParse(Encoding.UTF8.GetBytes(text)), false, null, null, null).IsValid);
 		}
+
+		// The binder compares names without case (dotless i and long s are I and S): equal names have the same
+		// hash. Fixed: the hash was h * 31 + c, and "AA" and "B\"" had the same hash, so every name made of 10
+		// such parts (1024 names) had the same hash and a dictionary of them was a list.
+		[Fact]
+		public void BinderNamesThatAreEqualHaveTheSameHashAndOthersDoNot() {
+			var comparer = BinderNameComparer.Instance;
+			Assert.True(comparer.Equals("System.Private.CoreLib", "SYSTEM.PR\u0131VATE.CORELIB"));
+			Assert.Equal(comparer.GetHashCode("System.Private.CoreLib"), comparer.GetHashCode("SYSTEM.PR\u0131VATE.CORELIB"));
+			Assert.Equal(comparer.GetHashCode("Lib\u017F"), comparer.GetHashCode("LIBS"));
+
+			var names = new List<string>();
+			for (int bits = 0; bits < 1024; bits++) {
+				var sb = new StringBuilder();
+				for (int i = 0; i < 10; i++)
+					sb.Append((bits & (1 << i)) != 0 ? "AA" : "B\"");
+				names.Add(sb.ToString());
+			}
+			Assert.InRange(names.Select(comparer.GetHashCode).Distinct().Count(), 1000, 1024);
+		}
 	}
 }

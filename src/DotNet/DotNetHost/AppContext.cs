@@ -1001,11 +1001,13 @@ namespace dnlib.DotNet.DotNetHost {
 			return true;
 		}
 
+		// xxHash32 steps: h * 31 + c made it easy to create many names with the same hash (eg. "AA" and "B\"",
+		// and every name made of these two parts)
 		public int GetHashCode(string obj) {
-			int h = 0;
+			uint h = unchecked(HashCodeCombiner.Prime5 + (uint)obj.Length);
 			foreach (var c in obj)
-				h = unchecked(h * 31 + ToUpper(c));
-			return h;
+				h = unchecked(HashCodeCombiner.RotateLeft(h + ToUpper(c) * HashCodeCombiner.Prime3, 17) * HashCodeCombiner.Prime4);
+			return HashCodeCombiner.Finish(h);
 		}
 	}
 }

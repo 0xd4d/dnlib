@@ -164,6 +164,31 @@ public static class Other<TC> { }
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadWithDnlib(image)), expectedRuntime, () => OnlyChanges(ReadWithTheRuntime(image)));
 		}
 
+		// The number of each parameter used to be found by reading all the rows of its owner, which took
+		// minutes for an owner with this many parameters. The CLR doesn't load an owner with more than 0xFFFF
+		// parameters, so the parameters after that keep the number of the column; it used to wrap to 0.
+		[Fact]
+		public void OwnerWithMoreThan65535Parameters() {
+			const int count = 0x10000 + 1;
+			var module = new ModuleDefUser("test.dll");
+			var type = new TypeDefUser("ns", "Many", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			// The writer sorts the rows by owner and number, so the same number keeps the order of the list
+			for (int i = 0; i < count; i++)
+				type.GenericParameters.Add(new GenericParamUser(ushort.MaxValue, 0, "T" + i.ToString()));
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			using (var read = ModuleDefMD.Load(stream.ToArray())) {
+				var parameters = read.Types.Single(a => a.Name == "Many").GenericParameters;
+				Assert.Equal(count, parameters.Count);
+				for (int i = 0; i < count; i++) {
+					Assert.Equal("T" + i.ToString(), parameters[i].Name);
+					Assert.Equal(i < 0xFFFF ? i : 0xFFFF, parameters[i].Number);
+				}
+			}
+		}
+
 		// The writer sorts the rows by owner and number: with the numbers of the columns, the two parameters
 		// would change places and !0 would be another parameter in the written file
 		[Fact]

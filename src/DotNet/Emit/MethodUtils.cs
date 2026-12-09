@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace dnlib.DotNet.Emit {
 	/// <summary>
@@ -455,6 +456,106 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instructions">All instructions</param>
 		/// <returns><paramref name="instructions"/></returns>
 		public static IList<Instruction> OptimizeBranches(this IList<Instruction> instructions) {
+			// A short branch only makes the distances that span it shorter, so a branch that fits keeps fitting
+			// and the branches that end up short don't depend on the order they're shortened in. The forward
+			// branches are checked from the last instruction: the sizes of the instructions after a branch
+			// are then final in that sweep and a chain of branches that only fit after the next one is
+			// shortened is done in one sweep. The backward branches are checked the other way around.
+			// Shortening a branch once per pass over all instructions took O(n^2) time for such a chain.
+
+			int count = instructions.Count;
+			// The offset of an instruction is its index until the end, so the index of a target is found
+			for (int i = 0; i < count; i++) {
+				var instr = instructions[i];
+				if (instr is null)
+					return OptimizeBranchesOnePassAtATime(instructions);
+				instr.Offset = (uint)i;
+			}
+			var sizes = new int[count];
+			bool hasLongBranch = false;
+			for (int i = 0; i < count; i++) {
+				var instr = instructions[i];
+				// The same instruction is in the list more than once
+				if (instr.Offset != (uint)i)
+					return OptimizeBranchesOnePassAtATime(instructions);
+				sizes[i] = instr.GetSize();
+				if (TryGetShortBranch(instr.OpCode.Code, out _) && instr.Operand is Instruction target) {
+					// The target isn't in the list: the old algorithm uses its offset, whatever it is
+					if (target.Offset >= (uint)count || instructions[(int)target.Offset] != target)
+						return OptimizeBranchesOnePassAtATime(instructions);
+					hasLongBranch = true;
+				}
+			}
+
+			if (hasLongBranch) {
+				var sums = new long[count + 1];
+				while (true) {
+					// Forward branches and branches to themselves. sums[k] = size of instructions k..count-1
+					sums[count] = 0;
+					for (int i = count - 1; i >= 0; i--) {
+						var instr = instructions[i];
+						if (TryGetShortBranch(instr.OpCode.Code, out var shortOpCode) && instr.Operand is Instruction target) {
+							int t = (int)target.Offset;
+							// The displacement is the size of the instructions between the branch and its target
+							if (t == i || (t > i && sums[i + 1] - sums[t] <= sbyte.MaxValue)) {
+								instr.OpCode = shortOpCode;
+								sizes[i] = instr.GetSize();
+							}
+						}
+						sums[i] = sums[i + 1] + sizes[i];
+					}
+
+					// Backward branches. sums[k] = size of instructions 0..k-1
+					bool modified = false;
+					sums[0] = 0;
+					for (int i = 0; i < count; i++) {
+						var instr = instructions[i];
+						if (TryGetShortBranch(instr.OpCode.Code, out var shortOpCode) && instr.Operand is Instruction target) {
+							int t = (int)target.Offset;
+							// The displacement is from the end of the short branch
+							const int operandSize = 1;
+							if (t < i && sums[i] - sums[t] + shortOpCode.Size + operandSize <= -sbyte.MinValue) {
+								instr.OpCode = shortOpCode;
+								sizes[i] = instr.GetSize();
+								modified = true;
+							}
+						}
+						sums[i + 1] = sums[i] + sizes[i];
+					}
+					// A shortened forward branch was seen by the backward branches after it, but a shortened
+					// backward branch can make a forward branch fit
+					if (!modified)
+						break;
+				}
+			}
+
+			UpdateInstructionOffsets(instructions);
+			return instructions;
+		}
+
+		static bool TryGetShortBranch(Code code, [NotNullWhen(true)] out OpCode? shortOpCode) {
+			switch (code) {
+			case Code.Beq: shortOpCode = OpCodes.Beq_S; return true;
+			case Code.Bge: shortOpCode = OpCodes.Bge_S; return true;
+			case Code.Bge_Un: shortOpCode = OpCodes.Bge_Un_S; return true;
+			case Code.Bgt: shortOpCode = OpCodes.Bgt_S; return true;
+			case Code.Bgt_Un: shortOpCode = OpCodes.Bgt_Un_S; return true;
+			case Code.Ble: shortOpCode = OpCodes.Ble_S; return true;
+			case Code.Ble_Un: shortOpCode = OpCodes.Ble_Un_S; return true;
+			case Code.Blt: shortOpCode = OpCodes.Blt_S; return true;
+			case Code.Blt_Un: shortOpCode = OpCodes.Blt_Un_S; return true;
+			case Code.Bne_Un: shortOpCode = OpCodes.Bne_Un_S; return true;
+			case Code.Br: shortOpCode = OpCodes.Br_S; return true;
+			case Code.Brfalse: shortOpCode = OpCodes.Brfalse_S; return true;
+			case Code.Brtrue: shortOpCode = OpCodes.Brtrue_S; return true;
+			case Code.Leave: shortOpCode = OpCodes.Leave_S; return true;
+			default: shortOpCode = null; return false;
+			}
+		}
+
+		// Used if an instruction is null or in the list more than once, or if a target isn't in the list:
+		// each pass shortens all the branches that fit with the offsets at the start of the pass
+		static IList<Instruction> OptimizeBranchesOnePassAtATime(IList<Instruction> instructions) {
 			while (true) {
 				UpdateInstructionOffsets(instructions);
 
@@ -462,24 +563,8 @@ namespace dnlib.DotNet.Emit {
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
 					var instr = instructions[i];
-					OpCode shortOpCode;
-					switch (instr.OpCode.Code) {
-					case Code.Beq: shortOpCode = OpCodes.Beq_S; break;
-					case Code.Bge: shortOpCode = OpCodes.Bge_S; break;
-					case Code.Bge_Un: shortOpCode = OpCodes.Bge_Un_S; break;
-					case Code.Bgt: shortOpCode = OpCodes.Bgt_S; break;
-					case Code.Bgt_Un: shortOpCode = OpCodes.Bgt_Un_S; break;
-					case Code.Ble: shortOpCode = OpCodes.Ble_S; break;
-					case Code.Ble_Un: shortOpCode = OpCodes.Ble_Un_S; break;
-					case Code.Blt: shortOpCode = OpCodes.Blt_S; break;
-					case Code.Blt_Un: shortOpCode = OpCodes.Blt_Un_S; break;
-					case Code.Bne_Un: shortOpCode = OpCodes.Bne_Un_S; break;
-					case Code.Br: shortOpCode = OpCodes.Br_S; break;
-					case Code.Brfalse: shortOpCode = OpCodes.Brfalse_S; break;
-					case Code.Brtrue: shortOpCode = OpCodes.Brtrue_S; break;
-					case Code.Leave: shortOpCode = OpCodes.Leave_S; break;
-					default: continue;
-					}
+					if (!TryGetShortBranch(instr.OpCode.Code, out var shortOpCode))
+						continue;
 					if (instr.Operand is not Instruction targetInstr)
 						continue;
 

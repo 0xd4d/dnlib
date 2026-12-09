@@ -522,7 +522,7 @@ namespace dnlib.DotNet {
 			try {
 				newPdbState = new PdbState(symbolReader, this);
 			}
-			catch (IOException) {
+			catch (Exception ex) when (ex is IOException || symbolReader.IsReadError(ex)) {
 				// Corrupt PDB data, so continue without the PDB, as when the symbol reader can't be created
 				symbolReader.Dispose();
 				return;
@@ -860,25 +860,12 @@ namespace dnlib.DotNet {
 				var stringsStream = module.StringsStream;
 				uint rows = tablesStream.TypeDefTable.Rows;
 
-				var isNested = new bool[rows + 1];
-				uint nestedRows = tablesStream.NestedClassTable.Rows;
-				uint nestedCount = 0;
-				for (uint rid = 1; rid <= nestedRows; rid++) {
-					if (!tablesStream.TryReadNestedClassRow(rid, out var nestedRow))
-						break;
-					// Must match Metadata.GetNonNestedClassRidList(): it's only a nested type if the row can be found
-					if (nestedRow.NestedClass != 0 && nestedRow.NestedClass <= rows && !isNested[nestedRow.NestedClass] &&
-						module.Metadata.GetNestedClassRid(nestedRow.NestedClass) != 0) {
-						isNested[nestedRow.NestedClass] = true;
-						nestedCount++;
-					}
-				}
-
-				firstRid = new Dictionary<int, uint>((int)(rows - nestedCount));
+				// The same types as ModuleDef.Types: no nested types and no deleted types. The rids are sorted.
+				var nonNestedRids = module.Metadata.GetNonNestedClassRidList();
+				firstRid = new Dictionary<int, uint>(nonNestedRids.Count);
 				// Add them in reverse order so the rows with the same hash are returned in rid order
-				for (uint rid = rows; rid != 0; rid--) {
-					if (isNested[rid])
-						continue;
+				for (int i = nonNestedRids.Count - 1; i >= 0; i--) {
+					uint rid = nonNestedRids[i];
 					if (!tablesStream.TryReadTypeDefRow(rid, out var row))
 						continue;
 					int hash = GetHashCode(stringsStream.ReadNoNull(row.Namespace), stringsStream.ReadNoNull(row.Name));
@@ -1658,6 +1645,14 @@ namespace dnlib.DotNet {
 		/// <param name="gp">The generic param</param>
 		/// <returns>The owner type/method or <c>null</c> if none</returns>
 		internal ITypeOrMethodDef? GetOwner(GenericParamMD gp) => ResolveTypeOrMethodDef(Metadata.GetOwnerOfGenericParam(gp.OrigRid));
+
+		/// <summary>
+		/// Gets the index of a generic param in the rows of its owner
+		/// </summary>
+		/// <param name="gp">The generic param</param>
+		/// <param name="index">Updated with the index</param>
+		/// <returns><c>false</c> if it has no owner or if its index is 0xFFFF or more</returns>
+		internal bool TryGetGenericParamIndex(GenericParamMD gp, out ushort index) => metadata.TryGetGenericParamIndex(gp.OrigRid, out index);
 
 		/// <summary>
 		/// Returns the owner generic param of a generic param constraint

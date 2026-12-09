@@ -58,7 +58,9 @@ run_leg() {
 	shift 3
 	echo "=== $name"
 	# No "set -e" in here: the caller checks the result
-	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror "$@" || return 1
+	# -warnaserror alone fails the build but the compiler still writes the test assembly, and the next build
+	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
+	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
 	if [ "$tfm" = net10.0 ]; then
 		dotnet "$out/dnlib.Tests.dll" "${test_args[@]}"
 	elif $is_windows; then

@@ -74,6 +74,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			uint offset = 0;
 			for (int i = 0; i < instrs.Count; i++) {
 				var instr = instrs[i];
+				// The method body writer doesn't write it either
+				if (instr is null)
+					continue;
 				instructionToOffsetDict[instr] = offset;
 				offset += (uint)instr.GetSize();
 			}
