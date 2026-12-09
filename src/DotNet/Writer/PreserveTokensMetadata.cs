@@ -180,9 +180,7 @@ namespace dnlib.DotNet.Writer {
 					foreach (var info in defs)
 						ridToInfo.Add(info.Rid, info);
 				}
-
-				if ((uint)TableSize > 0x00FFFFFF)
-					throw new ModuleWriterException("Table is too big");
+				// A table with more than 0xFFFFFF rows is a logged error, see Metadata.CheckTableSizes()
 			}
 
 			public int GetCollectionPosition(T def) => collectionPositions[def];
