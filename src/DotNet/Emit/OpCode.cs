@@ -43,6 +43,28 @@ namespace dnlib.DotNet.Emit {
 		public readonly StackBehaviour StackBehaviourPop;
 
 		/// <summary>
+		/// <see cref="StackPopCount"/> value if all values are popped (eg. <c>leave</c>)
+		/// </summary>
+		internal const sbyte PopAllCount = -1;
+
+		/// <summary>
+		/// <see cref="StackPopCount"/> value if the number of popped values depends on the
+		/// operand or the method (<c>call</c>, <c>calli</c>, <c>callvirt</c>, <c>newobj</c>, <c>ret</c>)
+		/// </summary>
+		internal const sbyte VarPopCount = -2;
+
+		/// <summary>
+		/// Number of values <see cref="StackBehaviourPush"/> pushes, 0 if it's <see cref="StackBehaviour.Varpush"/>
+		/// </summary>
+		internal readonly sbyte StackPushCount;
+
+		/// <summary>
+		/// Number of values <see cref="StackBehaviourPop"/> pops, or <see cref="PopAllCount"/> or
+		/// <see cref="VarPopCount"/>
+		/// </summary>
+		internal readonly sbyte StackPopCount;
+
+		/// <summary>
 		/// Gets the value which is compatible with <see cref="System.Reflection.Emit.OpCode.Value"/>
 		/// </summary>
 		public short Value => (short)Code;
@@ -67,6 +89,8 @@ namespace dnlib.DotNet.Emit {
 			OpCodeType = opCodeType;
 			StackBehaviourPush = push;
 			StackBehaviourPop = pop;
+			StackPushCount = GetPushCount(push);
+			StackPopCount = GetPopCount(pop);
 			if (!experimental) {
 				if (((ushort)code >> 8) == 0)
 					OpCodes.OneByteOpCodes[(byte)code] = this;
@@ -74,6 +98,31 @@ namespace dnlib.DotNet.Emit {
 					OpCodes.TwoByteOpCodes[(byte)code] = this;
 			}
 		}
+
+		static sbyte GetPushCount(StackBehaviour push) =>
+			push switch {
+				StackBehaviour.Push0 => 0,
+				StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8 or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or
+					StackBehaviour.Pushref => 1,
+				StackBehaviour.Push1_push1 => 2,
+				// only call, calli, callvirt which are handled elsewhere
+				_ => 0,
+			};
+
+		static sbyte GetPopCount(StackBehaviour pop) =>
+			pop switch {
+				StackBehaviour.Pop0 => 0,
+				StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
+				StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8 or
+					StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
+				StackBehaviour.Popi_popi_popi or StackBehaviour.Popref_popi_popi or StackBehaviour.Popref_popi_popi8 or
+					StackBehaviour.Popref_popi_popr4 or StackBehaviour.Popref_popi_popr8 or StackBehaviour.Popref_popi_popref or
+					StackBehaviour.Popref_popi_pop1 => 3,
+				StackBehaviour.PopAll => PopAllCount,
+				// call, calli, callvirt, newobj (all handled elsewhere), and ret
+				StackBehaviour.Varpop => VarPopCount,
+				_ => 0,
+			};
 
 		/// <summary>
 		/// Creates a new instruction with no operand
