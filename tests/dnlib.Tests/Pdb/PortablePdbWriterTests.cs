@@ -498,6 +498,12 @@ public enum CharEnum : ushort { }
 			case "null instead of a constant":
 				root.Constants.Add(null!);
 				break;
+			case "local with a NUL byte in its name":
+				root.Variables[0].Name = "na\0me";
+				break;
+			case "constant with a NUL byte in its name":
+				root.Constants.Add(new PdbConstant("na\0me", module.CorLibTypes.Int32, 1));
+				break;
 			case "constant without a type whose value isn't a constant":
 				root.Constants.Add(new PdbConstant("NoType", null, new object()));
 				break;
@@ -522,6 +528,8 @@ public enum CharEnum : ushort { }
 		[InlineData("sequence point without a document", "PDB document is null")]
 		[InlineData("null instead of a local", "PDB local is null")]
 		[InlineData("null instead of a constant", "PDB constant is null")]
+		[InlineData("local with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
+		[InlineData("constant with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
 		[InlineData("constant without a type whose value isn't a constant", "PDB constant NoType has no type and its type can't be determined from its value")]
 		[InlineData("hoisted local scope with an instruction that isn't in the method", "Couldn't find an instruction")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {

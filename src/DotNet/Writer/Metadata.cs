@@ -458,6 +458,9 @@ namespace dnlib.DotNet.Writer {
 		readonly MetadataOptions options;
 		readonly MetadataErrorContext errorContext;
 		readonly NormalMetadata? debugMetadata;
+		// The metadata that owns this standalone debug metadata (portable PDB). Its errors and warnings go to the
+		// owner, which has the user's logger and knows what's being written.
+		Metadata? debugMetadataOwner;
 
 		/// <summary>
 		/// Instruction offsets of methods that are referenced by the debug info of other methods
@@ -861,6 +864,7 @@ namespace dnlib.DotNet.Writer {
 				Debug2.Assert(!isStandaloneDebugMetadata);
 				//TODO: Refactor this into a smaller class
 				debugMetadata = new NormalMetadata(module, constants, methodBodies, netResources, options, DebugMetadataKind.None, true);
+				debugMetadata.debugMetadataOwner = this;
 				break;
 
 			default:
@@ -1316,6 +1320,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="message">Error message</param>
 		/// <param name="args">Optional message arguments</param>
 		protected void Error(string message, params object?[] args) {
+			if (debugMetadataOwner is not null) {
+				debugMetadataOwner.Error(message, args);
+				return;
+			}
 			errorContext.Append("Error", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Error, message, args);
 		}
@@ -1326,6 +1334,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="message">Warning message</param>
 		/// <param name="args">Optional message arguments</param>
 		protected void Warning(string message, params object?[] args) {
+			if (debugMetadataOwner is not null) {
+				debugMetadataOwner.Warning(message, args);
+				return;
+			}
 			errorContext.Append("Warning", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Warning, message, args);
 		}
