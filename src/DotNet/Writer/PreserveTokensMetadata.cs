@@ -327,6 +327,12 @@ namespace dnlib.DotNet.Writer {
 				typeToIndex[type] = val;
 			}
 
+			// No types (an error that has been reported)
+			if (types.Count == 0) {
+				InitializeTypeToRid([]);
+				return [];
+			}
+
 			var globalType = types[0];
 			types.Sort((a, b) => {
 				if (a == b)

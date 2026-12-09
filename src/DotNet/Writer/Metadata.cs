@@ -1391,7 +1391,7 @@ namespace dnlib.DotNet.Writer {
 			OnMetadataEvent(Writer.MetadataEvent.BeginCreateTables);
 
 			if (module.Types.Count == 0 || module.Types[0] is null)
-				throw new ModuleWriterException("Missing global <Module> type");
+				Error("Missing global <Module> type");
 
 			if (module is ModuleDefMD moduleDefMD) {
 				if (PreserveStringsOffsets)

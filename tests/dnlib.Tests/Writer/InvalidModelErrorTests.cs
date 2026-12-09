@@ -284,6 +284,31 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Fixed in this commit: a module without types (not even the global <Module> type) threw even if the logger
+		// ignores errors, and with preserved tokens an ArgumentOutOfRangeException
+		[Theory, InlineData(false), InlineData(true)]
+		public void ModuleWithoutTypesIsAnError(bool preserveTokens) {
+			using (var module = ModuleDefMD.Load(created.Write())) {
+				module.Types.Clear();
+				ModuleWriterOptions CreateOptions(ILogger? logger) {
+					var options = new ModuleWriterOptions(module) { Logger = logger };
+					if (preserveTokens)
+						options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+					return options;
+				}
+
+				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
+				Assert.Contains("Missing global <Module> type", exception.Message);
+
+				var stream = new MemoryStream();
+				module.Write(stream, CreateOptions(DummyLogger.NoThrowInstance));
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					Assert.Empty(written.Types);
+					Assert.Equal(module.Name, written.Name);
+				}
+			}
+		}
+
 		// The writer that keeps the tokens of a module that was read from a file finds a loop of type references too
 		[Fact]
 		public void TypeReferencesNestedInEachOtherAreAnErrorWhenTheTokensArePreserved() {
