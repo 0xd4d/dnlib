@@ -492,5 +492,45 @@ namespace dnlib.Tests.Writer {
 					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 			}
 		}
+
+		// Fixed in this commit: the end of the section is past 4 GB, and computing the RVA of the new sections threw
+		// "The image is too big" even if the logger ignores errors (v4.5.0 wrote a file). The section's virtual
+		// size is now the size of its data in the file. If VirtualSize is 0, SizeOfRawData is the size in memory,
+		// and it can be bogus too.
+		[Theory]
+		[InlineData(0xFFFFF000U, null)]
+		[InlineData(0U, 0xFFFFF000U)]
+		[InlineData(0xFFFFF000U, 0xFFFFF000U)]
+		public void SectionThatEndsPast4GBInMemoryIsAnError(uint virtualSize, uint? sizeOfRawData) {
+			var image = CreateImageWithSectionVirtualSize(2, virtualSize);
+			uint dataSize;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image)))
+				dataSize = (uint)peReader.PEHeaders.SectionHeaders[2].SizeOfRawData;
+			if (sizeOfRawData is uint rawSize) {
+				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+					int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
+					BitConverter.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
+				}
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+				// VirtualSize 0 means SizeOfRawData
+				Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message);
+
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				var written = stream.ToArray();
+
+				using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+					var reloc = peReader.PEHeaders.SectionHeaders[2];
+					Assert.Equal(".reloc", reloc.Name);
+					Assert.Equal(0x6000, reloc.VirtualAddress);
+					Assert.Equal((int)dataSize, reloc.SizeOfRawData);
+					Assert.Equal((int)dataSize, reloc.VirtualSize);
+				}
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
 	}
 }

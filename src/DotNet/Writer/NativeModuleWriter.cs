@@ -122,6 +122,9 @@ namespace dnlib.DotNet.Writer {
 			public ImageSectionHeader PESection;
 			/// <summary>PE section data</summary>
 			public DataReaderChunk Chunk = null!;
+			// The size of the section in memory. It's the original size unless the section would end past 4 GB.
+			internal uint VirtualSize;
+			internal bool VirtualSizeChanged;
 
 			/// <summary>
 			/// Constructor
@@ -309,7 +312,16 @@ namespace dnlib.DotNet.Writer {
 				// Sections without file data (SizeOfRawData == 0) get an empty chunk. If PointerToRawData is 0 but
 				// SizeOfRawData isn't, the data starts at file offset 0 (Mono loads such files, the CLR doesn't).
 				uint sectionSize = Utils.AlignUp(peSection.SizeOfRawData, fileAlignment);
-				newSection.Chunk = new DataReaderChunk(peImage.CreateReader(peSection.VirtualAddress, sectionSize), peSection.LoadedVirtualSize);
+				var data = peImage.CreateReader(peSection.VirtualAddress, sectionSize);
+				newSection.VirtualSize = peSection.LoadedVirtualSize;
+				// Eg. a bogus VirtualSize (or SizeOfRawData if VirtualSize is 0): nothing can be added after the section.
+				// The data that the file has is all that the section can have (SizeOfRawData can be bogus too).
+				if ((ulong)peSection.VirtualAddress + (((ulong)newSection.VirtualSize + sectionAlignment - 1) & ~(ulong)(sectionAlignment - 1)) > uint.MaxValue) {
+					Error("Section {0} (RVA {1:X8}, VirtualSize {2:X8}) ends past 4 GB in memory", peSection.DisplayName, (uint)peSection.VirtualAddress, newSection.VirtualSize);
+					newSection.VirtualSize = data.Length;
+					newSection.VirtualSizeChanged = true;
+				}
+				newSection.Chunk = new DataReaderChunk(data, newSection.VirtualSize);
 			}
 		}
 
@@ -369,8 +381,8 @@ namespace dnlib.DotNet.Writer {
 
 		RVA GetFirstNewSectionRva() {
 			uint rva = 0;
-			foreach (var section in peImage.ImageSectionHeaders) {
-				var end = OffsetUtils.Add((uint)section.VirtualAddress, OffsetUtils.AlignUp(section.LoadedVirtualSize, sectionAlignment));
+			foreach (var section in origSections) {
+				var end = OffsetUtils.Add((uint)section.PESection.VirtualAddress, OffsetUtils.AlignUp(section.VirtualSize, sectionAlignment));
 				rva = Math.Max(rva, end);
 			}
 			return (RVA)OffsetUtils.AlignUp(rva, sectionAlignment);
@@ -510,7 +522,7 @@ namespace dnlib.DotNet.Writer {
 		/// past the section's aligned virtual size isn't loaded and could overlap the next section's RVAs.
 		/// </summary>
 		uint GetFileDataSize(OrigSection sect) =>
-			Math.Min(sect.Chunk.GetFileLength(), Utils.AlignUp(sect.PESection.LoadedVirtualSize, sectionAlignment));
+			Math.Min(sect.Chunk.GetFileLength(), Utils.AlignUp(sect.VirtualSize, sectionAlignment));
 
 		/// <summary>
 		/// Checks if the whole range is in one section's file data. Only such a range can be reused,
@@ -863,7 +875,12 @@ namespace dnlib.DotNet.Writer {
 			// Update old sections, and add new sections
 			writer.Position = sectionsOffset;
 			foreach (var section in origSections) {
-				writer.Position += 0x10;
+				writer.Position += 8;
+				if (section.VirtualSizeChanged)
+					writer.WriteUInt32(section.VirtualSize);	// VirtualSize
+				else
+					writer.Position += 4;
+				writer.Position += 4;
 				// The raw data past the end of the input file isn't written: SizeOfRawData is the size of the data that
 				// is written, or it would overlap the next section's raw data. The file can still be written (eg. a
 				// malformed file that was deobfuscated).
