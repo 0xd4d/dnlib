@@ -169,25 +169,93 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		// The name of a stream in the metadata header has at most 32 bytes, with its NUL byte
+		// The name of a stream in the metadata header has at most 32 bytes, with its NUL byte. Fixed in this commit: a
+		// longer name threw while the metadata header was being written. Now it's an error, and if errors are
+		// ignored, the name is truncated.
 		[Theory]
 		[InlineData(31, true)]
 		[InlineData(32, false)]
+		[InlineData(40, false)]
 		public void AHeapNameHasAtMost31Chars(int length, bool canBeWritten) {
 			var created = new CreatedModule();
 			var name = "#" + new string('a', length - 1);
 			var options = new ModuleWriterOptions(created.Module);
-			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2, 3, 4 })));
 			var stream = new MemoryStream();
 
 			if (!canBeWritten) {
 				var exception = Assert.Throws<ModuleWriterException>(() => created.Module.Write(stream, options));
-				Assert.Contains("is > 32 bytes", exception.Message);
-				return;
+				Assert.Contains("has more than 31 bytes", exception.Message);
+				Assert.Equal(0, stream.Length);
+				options.Logger = DummyLogger.NoThrowInstance;
+				created.Module.Write(stream, options);
 			}
+			else
+				created.Module.Write(stream, options);
+			var expectedName = name.Substring(0, Math.Min(name.Length, 31));
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var heap = module.Metadata.AllStreams.Single(a => a.Name == expectedName);
+				Assert.Equal(new byte[] { 1, 2, 3, 4 }, heap.CreateReader().ReadRemainingBytes());
+				// The other streams are read at the right offsets
+				Assert.NotNull(CreatedModule.GetType(module));
+			}
+			using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(stream.ToArray()))) {
+				var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+				Assert.NotEmpty(mdReader.TypeDefinitions);
+			}
+		}
+
+		// The reader reads each byte of a heap name as one char. Fixed in this commit: the writer wrote the name with
+		// Encoding.ASCII, so a byte >= 0x80 was written as '?' (eg. a stream with a UTF-8 name).
+		[Fact]
+		public void AHeapNameKeepsItsBytes() {
+			// "#é" in UTF-8 is 23 C3 A9, the reader reads it as "#\u00C3\u00A9"
+			const string name = "#\u00C3\u00A9";
+			var created = new CreatedModule();
+			var options = new ModuleWriterOptions(created.Module);
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			var stream = new MemoryStream();
+			created.Module.Write(stream, options);
+			AssertHeapName(stream.ToArray());
+
+			// The custom stream is copied with the same name
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				var options2 = new ModuleWriterOptions(module);
+				options2.MetadataOptions.PreserveHeapOrder(module, addCustomHeaps: true);
+				var stream2 = new MemoryStream();
+				module.Write(stream2, options2);
+				AssertHeapName(stream2.ToArray());
+			}
+
+			static void AssertHeapName(byte[] image) {
+				using (var module = ModuleDefMD.Load(image))
+					Assert.Contains(module.Metadata.AllStreams, a => a.Name == name);
+				Assert.True(IndexOf(image, new byte[] { 0x23, 0xC3, 0xA9, 0 }) >= 0);
+			}
+		}
+
+		static int IndexOf(byte[] data, byte[] value) {
+			for (int i = 0; i + value.Length <= data.Length; i++) {
+				if (data.Skip(i).Take(value.Length).SequenceEqual(value))
+					return i;
+			}
+			return -1;
+		}
+
+		// A char that can't be one byte is an error, and if errors are ignored, it's written as '?'
+		[Fact]
+		public void AHeapNameWithACharGreaterThan0xFFIsAnError() {
+			var created = new CreatedModule();
+			var options = new ModuleWriterOptions(created.Module);
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#\u0100x", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Module.Write(new MemoryStream(), options));
+			Assert.Contains("char > 0xFF", exception.Message);
+
+			options.Logger = DummyLogger.NoThrowInstance;
+			var stream = new MemoryStream();
 			created.Module.Write(stream, options);
 			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Contains(module.Metadata.AllStreams, a => a.Name == name);
+				Assert.Contains(module.Metadata.AllStreams, a => a.Name == "#?x");
 		}
 
 		// Reset() removes all rows of a table, the next row is row 1 again

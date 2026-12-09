@@ -4190,6 +4190,13 @@ namespace dnlib.DotNet.Writer {
 
 				heaps.AddRange(options.CustomHeaps);
 				options.RaiseMetadataHeapsAdded(new MetadataHeapsAddedEventArgs(this, heaps));
+				// Our heaps have valid names, but the user's heaps and the custom streams of a file may not
+				foreach (var heap in heaps) {
+					var name = heap.Name;
+					MetadataHeader.GetHeapNameBytes(name, out bool isValid);
+					if (!isValid)
+						Error("Metadata heap name '{0}' has more than {1} bytes or a char > 0xFF. It's truncated and chars > 0xFF are written as '?'.", name, MetadataHeader.MaxHeapNameLength - 1);
+				}
 			}
 
 			return heaps;
