@@ -140,6 +140,13 @@ namespace dnlib.Tests.Writer {
 				created.AddField("Field", new ClassSig(typeRef));
 				break;
 			}
+			case "instruction without an opcode in a tiny body": {
+				// No locals and no exception handlers, so the writer checks for localloc before it picks a tiny header
+				var method = created.AddMethod("Method", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+				method.Body!.InitLocals = true;
+				method.Body.Instructions[0].OpCode = null!;
+				break;
+			}
 			default:
 				throw new ArgumentException(what);
 			}
@@ -169,6 +176,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData("two type references that are nested in each other", "infinite ResolutionScope loop")]
 		[InlineData("type reference nested in a short loop of type references", "infinite ResolutionScope loop")]
 		[InlineData("type reference nested in a long loop of type references", "infinite ResolutionScope loop")]
+		[InlineData("instruction without an opcode in a tiny body", "Instruction has no opcode")]
 		public void ModuleThatCanNotBeWrittenAsItIsIsAnError(string what, string expectedError) {
 			MakeInvalid(what);
 

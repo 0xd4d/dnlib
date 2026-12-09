@@ -101,6 +101,9 @@ namespace dnlib.DotNet.Writer {
 				}
 				stack = WriteStack(instr, stack);
 				var opCode = instr.OpCode;
+				// It isn't written (an error), so it's like it isn't there
+				if (opCode is null)
+					continue;
 				var code = opCode.Code;
 				if (code == Code.Jmp) {
 					if (stack != 0)
