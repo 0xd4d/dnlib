@@ -935,7 +935,7 @@ namespace dnlib.DotNet.Writer {
 
 			var w32Resources = GetWin32Resources();
 			if (w32Resources is not null)
-				win32Resources = new Win32ResourcesChunk(w32Resources);
+				win32Resources = new Win32ResourcesChunk(w32Resources) { ErrorHandler = message => Error("{0}", message) };
 		}
 
 		/// <summary>

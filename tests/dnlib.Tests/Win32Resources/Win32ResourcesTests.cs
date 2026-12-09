@@ -464,31 +464,80 @@ namespace dnlib.Tests.Win32Resources {
 			resources.Dispose();
 		}
 
-		// A tree that can't be written: the writer throws
+		// A tree that can't be written is an error. Fixed in this commit: the writer threw even if the logger ignores
+		// errors. Now, if errors are ignored, what can't be written is left out (or the name is truncated). The
+		// native writer, which places the resources twice, reports each error once.
 		[Theory]
 		[InlineData("no root directory", "Win32 resources root directory is null")]
-		[InlineData("name with 65536 chars", "Win32 resource entry name is too long")]
-		[InlineData("65536 entries in a directory", "Too many named/id Win32 resource entries")]
+		[InlineData("name with 65536 chars", "has more than 65535 chars")]
+		[InlineData("65536 entries in a directory", "more than 65535 named or id entries")]
 		public void ResourcesThatCanNotBeWrittenAreAnError(string what, string expectedError) {
+			foreach (bool native in new[] { false, true }) {
+				var resources = CreateResourcesThatCanNotBeWritten(what);
+				using (var module = ModuleDefMD.Load(compiledExe.Value)) {
+					Action<ModuleWriterOptionsBase> setResources = options => options.Win32Resources = resources;
+					var exception = Assert.Throws<ModuleWriterException>(() => WriteAny(module, native, setResources, null));
+					Assert.Contains(expectedError, exception.Message);
+
+					var logger = new ErrorCollector();
+					var image = WriteAny(module, native, setResources, logger);
+					Assert.Contains(expectedError, Assert.Single(logger.Errors));
+					var paths = GetPaths(image);
+					switch (what) {
+					case "no root directory":
+						Assert.Empty(paths);
+						break;
+					case "name with 65536 chars":
+						Assert.Equal(new[] { "\"" + new string('a', 0xFFFF) + "\"/1/1033" }, paths);
+						break;
+					case "65536 entries in a directory":
+						// The ids are sorted, the last one isn't written
+						Assert.Equal(Enumerable.Range(0, 0xFFFF).Select(i => "16/" + i), paths);
+						break;
+					}
+				}
+			}
+		}
+
+		static Win32ResourcesUser CreateResourcesThatCanNotBeWritten(string what) {
 			var resources = new Win32ResourcesUser();
 			var root = resources.Root!;
-			var data = CreateData(new ResourceName(0x409), new byte[] { 1, 2, 3 });
+			var data = CreateData(new ResourceName(1033), new byte[] { 1, 2, 3 });
 			switch (what) {
 			case "no root directory": resources.Root = null; break;
 			case "name with 65536 chars": Add(root, new ResourceName(new string('a', 0x10000)), new ResourceName(1), data); break;
 			case "65536 entries in a directory": {
 				var typeDirectory = new ResourceDirectoryUser(new ResourceName(versionType));
 				root.Directories.Add(typeDirectory);
-				for (int i = 0; i < 0x10000; i++)
+				for (int i = 0x10000 - 1; i >= 0; i--)
 					typeDirectory.Data.Add(CreateData(new ResourceName(i), new byte[] { 1 }));
 				break;
 			}
 			default: throw new ArgumentException(what);
 			}
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var exception = Assert.Throws<ModuleWriterException>(() => Write(module, options => options.Win32Resources = resources));
-				Assert.Contains(expectedError, exception.Message);
+			return resources;
+		}
+
+		static byte[] WriteAny(ModuleDefMD module, bool native, Action<ModuleWriterOptionsBase> changeOptions, ILogger? logger) {
+			if (native) {
+				return NativeWrite(module, options => {
+					changeOptions(options);
+					options.Logger = logger;
+				});
 			}
+			return Write(module, options => {
+				changeOptions(options);
+				options.Logger = logger;
+			});
+		}
+
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
 
 		// The resources are 4-byte aligned (their directories and data are)
