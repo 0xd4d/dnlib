@@ -320,19 +320,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		readonly Instruction? GetInstruction(uint offset) {
-			var instructions = bodyOpt!.Instructions;
-			int lo = 0, hi = instructions.Count - 1;
-			while (lo <= hi && hi != -1) {
-				int i = lo + (hi - lo) / 2;
-				var instr = instructions[i];
-				if (instr.Offset == offset)
-					return instr;
-				if (offset < instr.Offset)
-					hi = i - 1;
-				else
-					lo = i + 1;
-			}
-			return null;
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
 		}
 	}
 }
