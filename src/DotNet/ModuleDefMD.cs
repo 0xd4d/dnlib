@@ -1782,15 +1782,17 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the base directory where this .NET module is located on disk
 		/// </summary>
-		/// <returns>Base directory or <c>null</c> if unknown or if an error occurred</returns>
+		/// <returns>Base directory (a full path, <see cref="GetValidFilename"/> needs one) or <c>null</c> if unknown or
+		/// if an error occurred</returns>
 		string? GetBaseDirectoryOfImage() {
 			var imageFileName = Location;
 			if (String2.IsNullOrEmpty(imageFileName))
 				return null;
 			try {
-				return Path.GetDirectoryName(imageFileName);
+				// Location can be a relative path or have "." or ".." (eg. it has a setter)
+				return Path.GetDirectoryName(Path.GetFullPath(imageFileName));
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 			}
 			return null;
 		}

@@ -513,6 +513,44 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(de, r.Resolve(new AssemblyRefUser("Lib.resources", new Version(2, 0, 0, 0), null, "de"), null));
 		}
 
+		// Fixed in this commit: the field was initialized before the field it uses, so it was always Ordinal
+		[Fact]
+		public void PathsAreComparedWithoutCaseOnWindowsAndMacOS() {
+			bool ignoreCase = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+			Assert.Equal(ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, DotNetAssemblyResolver.pathComparison);
+		}
+
+		// The satellite assembly's Location names the file another way (it has a setter, and it's not a full path if
+		// the file wasn't memory mapped): the fallback's path is still the same file, unless only the case differs and
+		// file names are case sensitive. Fixed in this commit: the paths were compared as strings.
+		[Theory]
+		[InlineData("dot")]
+		[InlineData("dotdot")]
+		[InlineData("relative")]
+		[InlineData("other separators")]
+		[InlineData("other case")]
+		public void TheSatelliteFallbackFindsTheSameFileIfItsLocationIsAnotherPathForm(string form) {
+			AddNetCoreApp("8.0.1");
+			WriteAppDeps(@"""Lib/1.0.0"": { ""runtime"": { ""lib/net8.0/Lib.dll"": {} }, ""resources"": { ""lib/net8.0/de/Lib.resources.dll"": { ""locale"": ""de"" } } }",
+				@"""Lib/1.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			WriteAssembly(Path.Combine(AppDir, "Lib.dll"), "Lib", "1.0.0.0");
+			WriteAssembly(Path.Combine(AppDir, "de", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "de");
+			var r = Create(WriteFrameworkDependentApp());
+			var de = r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null);
+			Assert.NotNull(de);
+			var location = de.ManifestModule!.Location;
+			Assert.Equal(Path.GetFullPath(Path.Combine(AppDir, "de", "Lib.resources.dll")), location);
+			de.ManifestModule.Location = form switch {
+				"dot" => Path.Combine(AppDir, ".", "de", "Lib.resources.dll"),
+				"dotdot" => Path.Combine(AppDir, "de", "..", "de", "Lib.resources.dll"),
+				"relative" => Loading.MultiModuleAssemblyTests.GetRelativePath(Directory.GetCurrentDirectory(), location),
+				"other separators" => location.Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+				_ => location.ToUpperInvariant(),
+			};
+			bool isSameFile = form != "other case" || RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+			Assert.Equal(isSameFile ? de : null, r.Resolve(new AssemblyRefUser("Lib.resources", new Version(2, 0, 0, 0), null, "de"), null));
+		}
+
 		// SetAppPaths: a neutral request matches an assembly with a culture (the runtime doesn't check the culture of an
 		// AppPaths file), and only the first file is used (E1.dll, else E1.exe): a too old E1.dll doesn't use E1.exe
 		[Fact]
