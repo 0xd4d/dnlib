@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.TestUtils;
 using Xunit;
@@ -60,6 +61,48 @@ namespace dnlib.Tests.Loading {
 			finally {
 				DisposeModules(assembly);
 			}
+		}
+
+		// The main module's Location names its file another way (it has a setter, and it's not a full path if the file
+		// wasn't memory mapped). Fixed in this commit: the other module wasn't found (the path made from the main
+		// module's directory had to be a full path).
+		[Theory]
+		[InlineData("dot")]
+		[InlineData("dotdot")]
+		[InlineData("relative")]
+		[InlineData("other separators")]
+		public void OtherModuleIsLoadedIfTheMainModulesLocationIsNotAFullPath(string form) {
+			var mainFile = WriteAssembly();
+			var dir = Path.GetDirectoryName(mainFile)!;
+			var main = ModuleDefMD.Load(mainFile);
+			Assert.Equal(mainFile, main.Location);
+			main.Location = form switch {
+				"dot" => Path.Combine(dir, ".", "Main.dll"),
+				"dotdot" => Path.Combine(dir, "..", Path.GetFileName(dir), "Main.dll"),
+				"relative" => GetRelativePath(Directory.GetCurrentDirectory(), mainFile),
+				_ => mainFile.Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+			};
+			var assembly = main.Assembly!;
+			try {
+				Assert.Equal(new[] { "Main.dll", "Other.netmodule" }, assembly.Modules.Select(a => a.Name.String));
+				Assert.Same(assembly.Modules[1], assembly.Find("Ns.InOther", isReflectionName: true)!.Module);
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
+		// A path relative to the current directory (both paths are full paths)
+		internal static string GetRelativePath(string currentDir, string fullPath) {
+			var current = currentDir.TrimEnd(Path.DirectorySeparatorChar).Split(Path.DirectorySeparatorChar);
+			var full = fullPath.Split(Path.DirectorySeparatorChar);
+			var comparer = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+			// On Windows the temp directory can be on another drive
+			Assert.SkipUnless(comparer.Equals(current[0], full[0]), "The current directory is on another drive");
+			int same = 0;
+			while (same < current.Length && same < full.Length - 1 && comparer.Equals(current[same], full[same]))
+				same++;
+			return string.Join(Path.DirectorySeparatorChar.ToString(), Enumerable.Repeat("..", current.Length - same).Concat(full.Skip(same)));
 		}
 
 		[Fact]

@@ -216,17 +216,22 @@ namespace dnlib.DotNet {
 				return false;
 			// A subdirectory (eg. runtimes/<rid>/lib/<tfm>/)
 			// A root directory ("/", "C:\\") ends with a separator
-			int relStart = appDir.Length > 0 && (appDir[appDir.Length - 1] == Path.DirectorySeparatorChar || appDir[appDir.Length - 1] == Path.AltDirectorySeparatorChar) ? appDir.Length : appDir.Length + 1;
-			if (fullPath.Length > relStart && fullPath.StartsWith(appDir, StringComparison.OrdinalIgnoreCase) &&
+			bool endsWithSeparator = appDir.Length > 0 && IsSeparator(appDir[appDir.Length - 1]);
+			int relStart = endsWithSeparator ? appDir.Length : appDir.Length + 1;
+			// The file must be in appDir (C:\x\binX.exe isn't in C:\x\bin)
+			if (fullPath.Length > relStart && fullPath.StartsWith(appDir, DotNetAssemblyResolver.pathComparison) &&
+				(endsWithSeparator || IsSeparator(fullPath[appDir.Length])) &&
 				DepsJsonHasRelativePath(depsPath, fullPath.Substring(relStart).Replace('\\', '/'), jsonCache))
 				return false;
 			return true;
 		}
 
+		static bool IsSeparator(char c) => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
+
 		static bool IsSameFile(string a, string b) {
 			try {
-				return StringComparer.Ordinal.Equals(Path.GetFullPath(a), Path.GetFullPath(b)) ||
-					(RegularFile.GetRealPath(a) is string realA && StringComparer.Ordinal.Equals(realA, RegularFile.GetRealPath(b)));
+				return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), DotNetAssemblyResolver.pathComparison) ||
+					(RegularFile.GetRealPath(a) is string realA && string.Equals(realA, RegularFile.GetRealPath(b), DotNetAssemblyResolver.pathComparison));
 			}
 			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
 				return false;

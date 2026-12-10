@@ -125,9 +125,9 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
-		static string? GetFullPath(string path) {
+		static string? GetFullPath(string? path) {
+			if (String2.IsNullOrEmpty(path))
+				return null;
 			try {
 				return Path.GetFullPath(path);
 			}
@@ -300,9 +300,9 @@ namespace dnlib.DotNet {
 				if (IsCompatibleVersion(version, cached.Version) || anyVersionAssemblies.Contains(cached))
 					return cached;
 				// The runtime's satellite fallback loads the same file again (eg. it was found in a resource root and
-				// a later reference wants a higher version)
-				if (culture.Length != 0 && cached.ManifestModule?.Location is string location &&
-					GetSatelliteFallbackPaths(simpleName, culture, moduleContext).Contains(location, StringComparer.Ordinal)) {
+				// a later reference wants a higher version). Location can be any path to the file (it has a setter).
+				if (culture.Length != 0 && GetFullPath(cached.ManifestModule?.Location) is string location &&
+					GetSatelliteFallbackPaths(simpleName, culture, moduleContext).Any(a => string.Equals(GetFullPath(a), location, pathComparison))) {
 					anyVersionAssemblies.Add(cached);
 					return cached;
 				}
@@ -550,6 +550,8 @@ namespace dnlib.DotNet {
 
 		// Windows and macOS (by default) don't compare names case sensitively (the runtime's PathInternal.IsCaseSensitive)
 		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) == HostOS.Windows || HostEnvironment.GetOS(null) == HostOS.MacOS;
+		// After isCaseInsensitiveFileSystem: static fields are initialized in the order they're declared
+		internal static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
 		// The casing of a culture's name (CultureInfo.Name, eg. DE-de is de-DE): BCP-47 rules, a lowercase language,
 		// a title-case 4-letter script and an uppercase 2-letter region; after a 1-letter subtag (an extension, eg.
