@@ -210,5 +210,34 @@ namespace dnlib.Tests.Names {
 			// The original isn't changed
 			Assert.Equal(" Hello ", name.String);
 		}
+
+		// Length is the length of String (UTF-16 code units), but the string isn't created to get it
+		[Theory]
+		[InlineData(new byte[0])]
+		[InlineData(new byte[] { 0x61, 0x62, 0x63 })]
+		[InlineData(new byte[] { 0xC3, 0xA9, 0x61 })]
+		[InlineData(new byte[] { 0xE2, 0x82, 0xAC })]
+		[InlineData(new byte[] { 0xF0, 0x9F, 0x98, 0x80, 0x61 })]
+		[InlineData(new byte[] { 0x61, 0xFF, 0x62 })]
+		[InlineData(new byte[] { 0xC3 })]
+		[InlineData(new byte[] { 0xF0, 0x9F, 0x98 })]
+		[InlineData(new byte[] { 0xED, 0xA0, 0x80 })]
+		[InlineData(new byte[] { 0x80, 0x80, 0xE2, 0x82 })]
+		[InlineData(new byte[] { 0x00, 0x61, 0x00 })]
+		public void LengthIsTheLengthOfTheStringBeforeAndAfterTheStringIsCreated(byte[] data) {
+			var utf8 = new UTF8String(data);
+			int lengthBefore = utf8.Length;
+			Assert.Equal(lengthBefore, utf8.Length);
+			Assert.Equal(utf8.String.Length, lengthBefore);
+			Assert.Equal(utf8.String.Length, utf8.Length);
+			Assert.Equal(System.Text.Encoding.UTF8.GetString(data).Length, new UTF8String(data).Length);
+		}
+
+		[Fact]
+		public void LengthOfAStringWithoutDataIsZero() {
+			Assert.Equal(0, new UTF8String((byte[])null!).Length);
+			Assert.Equal(0, UTF8String.Empty.Length);
+			Assert.Equal(3, new UTF8String("abc").Length);
+		}
 	}
 }
