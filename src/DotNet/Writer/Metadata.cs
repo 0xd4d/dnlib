@@ -372,6 +372,8 @@ namespace dnlib.DotNet.Writer {
 	sealed class DataWriterContext {
 		public readonly MemoryStream OutStream;
 		public readonly DataWriter Writer;
+		// Used by CustomAttributeWriter to create type names, it's reused like the stream
+		public readonly System.Text.StringBuilder StringBuilder = new();
 		public DataWriterContext() {
 			OutStream = new MemoryStream();
 			Writer = new DataWriter(OutStream);
