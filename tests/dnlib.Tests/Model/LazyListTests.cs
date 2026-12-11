@@ -2,8 +2,10 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.Utils;
 using Xunit;
 
 namespace dnlib.Tests.Model {
@@ -51,6 +53,155 @@ namespace dnlib.Tests.Model {
 			var copy = new MethodDef[methods.Count + 1];
 			methods.CopyTo(copy, 1);
 			Assert.Same(methods[0], copy[1]);
+		}
+
+		// A list with lazy items ("item0", "item1", ...) that counts how many times each item is read. The
+		// strings are interned: the list finds an item by reference, like the lists of a module.
+		static LazyList<string, string> CreateLazyList(int length, int[] readCounts) =>
+			new LazyList<string, string>(length, "item", (context, index) => {
+				readCounts[index]++;
+				return string.Intern(context + index);
+			});
+
+		[Fact]
+		public void ALazyItemIsReadOnceAndOnlyWhenItIsUsed() {
+			var readCounts = new int[4];
+			var list = CreateLazyList(4, readCounts);
+
+			Assert.Equal(4, list.Count);
+			Assert.Equal(new[] { 0, 0, 0, 0 }, readCounts);
+			Assert.Equal("item2", list[2]);
+			Assert.Equal("item2", list[2]);
+			Assert.Equal(new[] { 0, 0, 1, 0 }, readCounts);
+			Assert.Equal(new[] { "item0", "item1", "item2", "item3" }, list.ToArray());
+			Assert.Equal(new[] { "item0", "item1", "item2", "item3" }, list.ToArray());
+			Assert.Equal(new[] { 1, 1, 1, 1 }, readCounts);
+		}
+
+		[Fact]
+		public void ALazyItemThatIsReplacedOrRemovedIsNotRead() {
+			var readCounts = new int[5];
+			var list = CreateLazyList(5, readCounts);
+
+			list[1] = "new";
+			list.RemoveAt(3);
+			list.RemoveAt(3);
+			Assert.Equal(new[] { 0, 0, 0, 0, 0 }, readCounts);
+			Assert.Equal(new[] { "item0", "new", "item2" }, list.ToArray());
+			Assert.Equal(new[] { 1, 0, 1, 0, 0 }, readCounts);
+
+			list = CreateLazyList(5, readCounts);
+			list.Clear();
+			Assert.Empty(list);
+			list.Add("added");
+			Assert.Equal(new[] { "added" }, list.ToArray());
+			Assert.Equal(new[] { 1, 0, 1, 0, 0 }, readCounts);
+		}
+
+		// A lazy item is the same item of the file wherever it is in the list when it's read
+		[Fact]
+		public void ALazyItemThatWasMovedIsStillTheSameItem() {
+			var readCounts = new int[4];
+			var list = CreateLazyList(4, readCounts);
+
+			list.Insert(0, "first");
+			list.RemoveAt(2);
+			list.Insert(2, "middle");
+			list.Add("last");
+			Assert.Equal(new[] { 0, 0, 0, 0 }, readCounts);
+			Assert.Equal(3, list.IndexOf(string.Intern("item" + 2)));
+			Assert.Equal(new[] { "first", "item0", "middle", "item2", "item3", "last" }, list.ToArray());
+			Assert.Equal(new[] { 1, 0, 1, 1 }, readCounts);
+		}
+
+		[Fact]
+		public void AnIndexThatIsNotInTheListThrows() {
+			var list = CreateLazyList(2, new int[2]);
+			var empty = new LazyList<string>();
+
+			Assert.Throws<ArgumentOutOfRangeException>(() => list[2]);
+			Assert.Throws<ArgumentOutOfRangeException>(() => list[-1]);
+			Assert.Throws<ArgumentOutOfRangeException>(() => list[2] = "a");
+			Assert.Throws<ArgumentOutOfRangeException>(() => list.RemoveAt(2));
+			Assert.Throws<ArgumentOutOfRangeException>(() => list.Insert(3, "a"));
+			Assert.Throws<ArgumentOutOfRangeException>(() => empty[0]);
+			Assert.Throws<ArgumentOutOfRangeException>(() => empty.RemoveAt(0));
+			Assert.Throws<ArgumentNullException>(() => empty.Add(null!));
+			Assert.Throws<ArgumentNullException>(() => list[0] = null!);
+			Assert.Equal(new[] { "item0", "item1" }, list.ToArray());
+		}
+
+		// Every operation gives the same result as a List<T> with the items of the file, whatever
+		// the order of the operations is and whether a lazy item has been read or not
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(4)]
+		[InlineData(5)]
+		public void ALazyListIsTheSameAsAListWithAllItems(int seed) {
+			var random = new Random(seed);
+			for (int round = 0; round < 200; round++) {
+				int length = random.Next(0, 12);
+				var readCounts = new int[length];
+				var list = CreateLazyList(length, readCounts);
+				var expected = Enumerable.Range(0, length).Select(a => "item" + a).ToList();
+				int added = 0;
+				for (int step = 0; step < 30; step++) {
+					int index = random.Next(0, expected.Count + 1);
+					switch (random.Next(0, 10)) {
+					case 0:
+						list.Insert(index, string.Intern("new" + added));
+						expected.Insert(index, "new" + added++);
+						break;
+					case 1:
+						list.Add(string.Intern("new" + added));
+						expected.Add("new" + added++);
+						break;
+					case 2:
+					case 3:
+						if (index < expected.Count) {
+							list.RemoveAt(index);
+							expected.RemoveAt(index);
+						}
+						break;
+					case 4:
+						if (index < expected.Count) {
+							list[index] = string.Intern("new" + added);
+							expected[index] = "new" + added++;
+						}
+						break;
+					case 5:
+					case 6:
+						if (index < expected.Count)
+							Assert.Equal(expected[index], list[index]);
+						break;
+					case 7: {
+						string item = string.Intern(random.Next(0, 2) == 0 ? "item" + random.Next(0, 12) : "new" + random.Next(0, added + 1));
+						Assert.Equal(expected.IndexOf(item), list.IndexOf(item));
+						if (random.Next(0, 3) == 0)
+							Assert.Equal(expected.Remove(item), list.Remove(item));
+						break;
+					}
+					case 8:
+						if (random.Next(0, 8) == 0) {
+							list.Clear();
+							expected.Clear();
+						}
+						break;
+					default:
+						if (random.Next(0, 4) == 0)
+							Assert.Equal(expected, list.ToList());
+						break;
+					}
+					Assert.Equal(expected.Count, list.Count);
+				}
+				var copy = new string[expected.Count];
+				list.CopyTo(copy, 0);
+				Assert.Equal(expected, copy);
+				Assert.Equal(expected, new List<string>(list));
+				Assert.All(readCounts, a => Assert.InRange(a, 0, 1));
+			}
 		}
 	}
 }
