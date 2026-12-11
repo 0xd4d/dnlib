@@ -49,7 +49,17 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	/// <typeparam name="TRow">The raw row type</typeparam>
 	public sealed class MDTable<TRow> : IMDTable where TRow : struct {
-		readonly Dictionary<TRow, uint> cachedDict;
+		// Row -> rid (of the first row if there's more than one), only used by Add(). The rows are the ones
+		// that were passed to Create(), or the current rows when ReAddRows() was called: a row that is
+		// changed later with the indexer isn't found by its new value (the writer depends on it).
+		//
+		// If createDictionaryWhenUsed is true, it's null until the first Add() call, which then creates it
+		// from the current rows: most rows are in tables that the writer only writes with Create() (eg.
+		// Method, Param, CustomAttribute), and hashing all those rows and growing their dictionaries was
+		// only a cost.
+		Dictionary<TRow, uint>? cachedDict;
+		readonly bool createDictionaryWhenUsed;
+		readonly IEqualityComparer<TRow> equalityComparer;
 		readonly List<TRow> cached;
 
 		/// <inheritdoc/>
@@ -86,8 +96,23 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="equalityComparer">Equality comparer</param>
 		public MDTable(Table table, IEqualityComparer<TRow> equalityComparer) {
 			Table = table;
+			this.equalityComparer = equalityComparer;
 			cachedDict = new Dictionary<TRow, uint>(equalityComparer);
 			cached = [];
+		}
+
+		/// <summary>
+		/// Constructor
+		/// </summary>
+		/// <param name="table">The table type</param>
+		/// <param name="equalityComparer">Equality comparer</param>
+		/// <param name="createDictionaryWhenUsed"><c>true</c> if the writer never calls <see cref="Add(TRow)"/>:
+		/// the dictionary it needs is then only created if someone else calls it</param>
+		internal MDTable(Table table, IEqualityComparer<TRow> equalityComparer, bool createDictionaryWhenUsed)
+			: this(table, equalityComparer) {
+			this.createDictionaryWhenUsed = createDictionaryWhenUsed;
+			if (createDictionaryWhenUsed)
+				cachedDict = null;
 		}
 
 		/// <inheritdoc/>
@@ -102,7 +127,7 @@ namespace dnlib.DotNet.Writer {
 		public uint Add(TRow row) {
 			if (IsReadOnly)
 				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
-			if (cachedDict.TryGetValue(row, out uint rid))
+			if ((cachedDict ?? CreateDictionary()).TryGetValue(row, out uint rid))
 				return rid;
 			return Create(row);
 		}
@@ -116,7 +141,8 @@ namespace dnlib.DotNet.Writer {
 			if (IsReadOnly)
 				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
 			uint rid = (uint)cached.Count + 1;
-			if (!cachedDict.ContainsKey(row))
+			var cachedDict = this.cachedDict;
+			if (cachedDict is not null && !cachedDict.ContainsKey(row))
 				cachedDict[row] = rid;
 			cached.Add(row);
 			return rid;
@@ -129,13 +155,25 @@ namespace dnlib.DotNet.Writer {
 		public void ReAddRows() {
 			if (IsReadOnly)
 				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
-			cachedDict.Clear();
+			if (createDictionaryWhenUsed)
+				cachedDict = null;
+			else
+				CreateDictionary();
+		}
+
+		Dictionary<TRow, uint> CreateDictionary() {
+			var cached = this.cached;
+			var dict = cachedDict;
+			if (dict is null)
+				dict = new Dictionary<TRow, uint>(cached.Count, equalityComparer);
+			else
+				dict.Clear();
 			for (int i = 0; i < cached.Count; i++) {
-				uint rid = (uint)i + 1;
 				var row = cached[i];
-				if (!cachedDict.ContainsKey(row))
-					cachedDict[row] = rid;
+				if (!dict.ContainsKey(row))
+					dict[row] = (uint)i + 1;
 			}
+			return cachedDict = dict;
 		}
 
 		/// <summary>
@@ -144,7 +182,10 @@ namespace dnlib.DotNet.Writer {
 		public void Reset() {
 			if (IsReadOnly)
 				throw new ModuleWriterException($"Trying to modify table {Table} after it's been set to read-only");
-			cachedDict.Clear();
+			if (createDictionaryWhenUsed)
+				cachedDict = null;
+			else
+				cachedDict?.Clear();
 			cached.Clear();
 		}
 	}

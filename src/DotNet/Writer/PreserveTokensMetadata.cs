@@ -915,7 +915,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < methodDefInfos.Count; i++) {
 				var method = methodDefInfos.Get(i).Def;
 				pos = 0;
-				foreach (var param in Sort(method.ParamDefs)) {
+				foreach (var param in GetSortedParamDefs(method.ParamDefs)) {
 					if (param is null)
 						continue;
 					paramDefInfos.Add(param, pos++);

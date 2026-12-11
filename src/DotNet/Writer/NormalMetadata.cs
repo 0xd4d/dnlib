@@ -93,7 +93,7 @@ namespace dnlib.DotNet.Writer {
 					if (rid != tablesHeap.MethodTable.Create(row))
 						throw new ModuleWriterException("Invalid method rid");
 					methodDefInfos.Add(method, rid);
-					foreach (var pd in Sort(method.ParamDefs)) {
+					foreach (var pd in GetSortedParamDefs(method.ParamDefs)) {
 						if (pd is null)
 							continue;
 						uint pdRid = paramListRid++;

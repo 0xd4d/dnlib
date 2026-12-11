@@ -258,6 +258,64 @@ namespace dnlib.Tests.Writer {
 				Assert.Contains(module.Metadata.AllStreams, a => a.Name == "#?x");
 		}
 
+		// Add() returns the rid of the first equal row. The writer only uses Create() to add rows to some
+		// tables (eg. Method), and those tables only create the dictionary Add() needs when it's called.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AddReturnsTheFirstEqualRowIfThereIsOne(bool tableWithoutAddCalls) {
+			var tables = new TablesHeap(null!, null);
+			if (tableWithoutAddCalls) {
+				var table = tables.FieldTable;
+				Assert.Equal(1U, table.Create(new RawFieldRow(1, 2, 3)));
+				Assert.Equal(2U, table.Create(new RawFieldRow(4, 5, 6)));
+				Assert.Equal(3U, table.Create(new RawFieldRow(1, 2, 3)));
+				Assert.Equal(1U, table.Add(new RawFieldRow(1, 2, 3)));
+				Assert.Equal(2U, table.Add(new RawFieldRow(4, 5, 6)));
+				Assert.Equal(4U, table.Add(new RawFieldRow(7, 8, 9)));
+				Assert.Equal(4U, table.Add(new RawFieldRow(7, 8, 9)));
+				Assert.Equal(5U, table.Create(new RawFieldRow(10, 11, 12)));
+				Assert.Equal(5U, table.Add(new RawFieldRow(10, 11, 12)));
+				Assert.Equal(5, table.Rows);
+
+				// A changed row is found by its new value after ReAddRows()
+				table[2] = new RawFieldRow(40, 50, 60);
+				table.ReAddRows();
+				Assert.Equal(2U, table.Add(new RawFieldRow(40, 50, 60)));
+				Assert.Equal(6U, table.Add(new RawFieldRow(4, 5, 6)));
+
+				table.Reset();
+				Assert.Equal(1U, table.Add(new RawFieldRow(4, 5, 6)));
+				Assert.Equal(1U, table.Add(new RawFieldRow(4, 5, 6)));
+			}
+			else {
+				var table = tables.TypeRefTable;
+				Assert.Equal(1U, table.Create(new RawTypeRefRow(1, 2, 3)));
+				Assert.Equal(2U, table.Create(new RawTypeRefRow(4, 5, 6)));
+				Assert.Equal(3U, table.Create(new RawTypeRefRow(1, 2, 3)));
+				Assert.Equal(1U, table.Add(new RawTypeRefRow(1, 2, 3)));
+				Assert.Equal(2U, table.Add(new RawTypeRefRow(4, 5, 6)));
+				Assert.Equal(4U, table.Add(new RawTypeRefRow(7, 8, 9)));
+				Assert.Equal(4U, table.Add(new RawTypeRefRow(7, 8, 9)));
+				Assert.Equal(5U, table.Create(new RawTypeRefRow(10, 11, 12)));
+				Assert.Equal(5U, table.Add(new RawTypeRefRow(10, 11, 12)));
+				Assert.Equal(5, table.Rows);
+
+				// A changed row is only found by its new value after ReAddRows(): the token preserving
+				// writer needs that
+				table[2] = new RawTypeRefRow(40, 50, 60);
+				Assert.Equal(2U, table.Add(new RawTypeRefRow(4, 5, 6)));
+				Assert.Equal(6U, table.Add(new RawTypeRefRow(40, 50, 60)));
+				table.ReAddRows();
+				Assert.Equal(2U, table.Add(new RawTypeRefRow(40, 50, 60)));
+				Assert.Equal(7U, table.Add(new RawTypeRefRow(4, 5, 6)));
+
+				table.Reset();
+				Assert.Equal(1U, table.Add(new RawTypeRefRow(4, 5, 6)));
+				Assert.Equal(1U, table.Add(new RawTypeRefRow(4, 5, 6)));
+			}
+		}
+
 		// Reset() removes all rows of a table, the next row is row 1 again
 		[Fact]
 		public void ATableThatIsResetHasNoRows() {

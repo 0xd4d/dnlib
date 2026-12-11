@@ -5,16 +5,16 @@ using System.Text;
 
 namespace dnlib.DotNet.Writer {
 	sealed class MetadataErrorContext {
-		sealed class ErrorSource : IDisposable {
+		// A struct: a source is set for every type and method (many times) when a module is written.
+		// It's only used in using statements, which don't box it.
+		public struct ErrorSource : IDisposable {
 			MetadataErrorContext? context;
-			readonly ErrorSource? originalValue;
-
-			public object Value { get; }
+			readonly object? originalValue;
 
 			public ErrorSource(MetadataErrorContext context, object value) {
 				this.context = context;
-				Value = value;
 				originalValue = context.source;
+				context.source = value;
 			}
 
 			public void Dispose() {
@@ -25,16 +25,16 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		ErrorSource? source;
+		object? source;
 
 		public MetadataEvent Event { get; set; }
 
-		public IDisposable SetSource(object source) => this.source = new ErrorSource(this, source);
+		public ErrorSource SetSource(object source) => new ErrorSource(this, source);
 
 		public void Append(string errorLevel, ref string message, ref object?[] args) {
 			int count = 1;
-			var stringSource = source?.Value as string;
-			var tokenSource = source?.Value as IMDTokenProvider;
+			var stringSource = source as string;
+			var tokenSource = source as IMDTokenProvider;
 			if (tokenSource is not null)
 				count += 2;
 			int ctxArgIndex = args.Length;

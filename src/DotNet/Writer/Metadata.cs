@@ -1659,7 +1659,7 @@ namespace dnlib.DotNet.Writer {
 
 				if (type is null)
 					continue;
-				if (type.HasCustomAttributes || type.HasCustomDebugInfos) {
+				if (type.HasCustomAttributes || (hasDebugMetadata && type.HasCustomDebugInfos)) {
 					rid = GetRid(type);
 					AddCustomAttributes(Table.TypeDef, rid, type);
 					AddCustomDebugInformationList(Table.TypeDef, rid, type);
@@ -1671,7 +1671,7 @@ namespace dnlib.DotNet.Writer {
 					var field = fields[i];
 					if (field is null)
 						continue;
-					if (field.HasCustomAttributes || field.HasCustomDebugInfos) {
+					if (field.HasCustomAttributes || (hasDebugMetadata && field.HasCustomDebugInfos)) {
 						rid = GetRid(field);
 						AddCustomAttributes(Table.Field, rid, field);
 						AddCustomDebugInformationList(Table.Field, rid, field);
@@ -1696,7 +1696,7 @@ namespace dnlib.DotNet.Writer {
 						var pd = paramDefs[j];
 						if (pd is null)
 							continue;
-						if (pd.HasCustomAttributes || pd.HasCustomDebugInfos) {
+						if (pd.HasCustomAttributes || (hasDebugMetadata && pd.HasCustomDebugInfos)) {
 							rid = GetRid(pd);
 							AddCustomAttributes(Table.Param, rid, pd);
 							AddCustomDebugInformationList(Table.Param, rid, pd);
@@ -1709,7 +1709,7 @@ namespace dnlib.DotNet.Writer {
 					var evt = events[i];
 					if (evt is null)
 						continue;
-					if (evt.HasCustomAttributes || evt.HasCustomDebugInfos) {
+					if (evt.HasCustomAttributes || (hasDebugMetadata && evt.HasCustomDebugInfos)) {
 						rid = GetRid(evt);
 						AddCustomAttributes(Table.Event, rid, evt);
 						AddCustomDebugInformationList(Table.Event, rid, evt);
@@ -1721,7 +1721,7 @@ namespace dnlib.DotNet.Writer {
 					var prop = properties[i];
 					if (prop is null)
 						continue;
-					if (prop.HasCustomAttributes || prop.HasCustomDebugInfos) {
+					if (prop.HasCustomAttributes || (hasDebugMetadata && prop.HasCustomDebugInfos)) {
 						rid = GetRid(prop);
 						AddCustomAttributes(Table.Property, rid, prop);
 						AddCustomDebugInformationList(Table.Property, rid, prop);
@@ -1880,21 +1880,21 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in nestedClassInfos.infos) tablesHeap.NestedClassTable.Create(info.row);
 
 			foreach (var info in interfaceImplInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = interfaceImplInfos.Rid(info.data);
 					AddCustomAttributes(Table.InterfaceImpl, rid, info.data);
 					AddCustomDebugInformationList(Table.InterfaceImpl, rid, info.data);
 				}
 			}
 			foreach (var info in declSecurityInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = declSecurityInfos.Rid(info.data);
 					AddCustomAttributes(Table.DeclSecurity, rid, info.data);
 					AddCustomDebugInformationList(Table.DeclSecurity, rid, info.data);
 				}
 			}
 			foreach (var info in genericParamInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = genericParamInfos.Rid(info.data);
 					AddCustomAttributes(Table.GenericParam, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParam, rid, info.data);
@@ -1926,7 +1926,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in genericParamConstraintInfos.infos)
 				tablesHeap.GenericParamConstraintTable.Create(info.row);
 			foreach (var info in genericParamConstraintInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = genericParamConstraintInfos.Rid(info.data);
 					AddCustomAttributes(Table.GenericParamConstraint, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParamConstraint, rid, info.data);
@@ -2128,12 +2128,12 @@ namespace dnlib.DotNet.Writer {
 					return a.Index.CompareTo(b.Index);
 				});
 				MethodDef? currentMethod = null;
-				IDisposable? currentSource = null;
+				MetadataErrorContext.ErrorSource currentSource = default;
 				// The ends of the scopes that the current scope is inside of
 				var scopeEnds = new List<uint>();
 				foreach (var info in methodScopeDebugInfos) {
 					if (info.Method != currentMethod) {
-						currentSource?.Dispose();
+						currentSource.Dispose();
 						currentMethod = info.Method;
 						currentSource = errorContext.SetSource(currentMethod);
 						scopeEnds.Clear();
@@ -2169,7 +2169,7 @@ namespace dnlib.DotNet.Writer {
 					}
 					AddCustomDebugInformationList(Table.LocalScope, localScopeRid, info.Scope.CustomDebugInfos);
 				}
-				currentSource?.Dispose();
+				currentSource.Dispose();
 
 				debugMetadata.tablesHeap.LocalScopeTable.IsSorted = true;
 				foreach (var info in debugMetadata.localScopeInfos.infos)
@@ -4224,6 +4224,34 @@ namespace dnlib.DotNet.Writer {
 				rva2 += heap.GetFileLength();
 			}
 		}
+
+		// HasCustomDebugInfos creates the (empty) list of every type, field, param, etc. Don't call it
+		// if no portable PDB is written: nothing would be done with the list.
+		bool hasDebugMetadata => debugMetadata is not null;
+
+		/// <summary>
+		/// Gets the <see cref="ParamDef"/>s sorted by sequence, same order as <see cref="Sort(IEnumerable{ParamDef})"/>.
+		/// Nothing is allocated: the returned list is reused by the next call.
+		/// </summary>
+		/// <param name="pds">All <see cref="ParamDef"/>s</param>
+		/// <returns>A sorted <see cref="ParamDef"/> list, only valid until the next call</returns>
+		internal List<ParamDef> GetSortedParamDefs(IList<ParamDef> pds) {
+			var sorted = sortedParamDefs;
+			sorted.Clear();
+			int count = pds.Count;
+			for (int i = 0; i < count; i++) {
+				var pd = pds[i];
+				int sequence = pd is null ? -1 : pd.Sequence;
+				// A stable insertion sort. Almost all lists are already sorted and have a few elements
+				int j = sorted.Count;
+				while (j > 0 && (sorted[j - 1] is ParamDef other ? other.Sequence : -1) > sequence)
+					j--;
+				// The callers ignore null elements (the list of a method can't have any)
+				sorted.Insert(j, pd!);
+			}
+			return sorted;
+		}
+		readonly List<ParamDef> sortedParamDefs = [];
 
 		/// <summary>
 		/// Sorts the <see cref="ParamDef"/>s
