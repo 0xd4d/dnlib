@@ -40,10 +40,18 @@ namespace dnlib.DotNet.Writer {
 			/// </summary>
 			public uint NewRid;
 
-			public MemberDefInfo(T def, uint rid) {
+			// Position in its collection (eg. the index of a method in its type's methods)
+			public readonly int CollectionPosition;
+
+			// New rid of the owner (the type of a field, method, event or property, the method of a
+			// param) or 0 if it has none. Only valid while MemberDefDict<T>.Sort() sorts the defs.
+			public uint OwnerRid;
+
+			public MemberDefInfo(T def, uint rid, int collectionPosition) {
 				Def = def;
 				Rid = rid;
 				NewRid = rid;
+				CollectionPosition = collectionPosition;
 			}
 		}
 
@@ -57,11 +65,10 @@ namespace dnlib.DotNet.Writer {
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
-			readonly Dictionary<T, MemberDefInfo<T>> defToInfo = [];
+			readonly Dictionary<T, MemberDefInfo<T>> defToInfo;
 			Dictionary<uint, MemberDefInfo<T>>? ridToInfo;
-			readonly List<MemberDefInfo<T>> defs = [];
+			readonly List<MemberDefInfo<T>> defs;
 			List<MemberDefInfo<T>> sortedDefs = null!;
-			readonly Dictionary<T, int> collectionPositions = [];
 
 			/// <summary>
 			/// Gets total number of defs in the list. It does <c>not</c> necessarily return
@@ -81,11 +88,15 @@ namespace dnlib.DotNet.Writer {
 
 			/// <param name="isOriginalDef">Returns <c>true</c> if the def was read from the module being written</param>
 			/// <param name="preserveRids">Preserve rids</param>
-			public MemberDefDict(Func<T, bool> isOriginalDef, bool preserveRids)
-				: this(isOriginalDef, preserveRids, false) {
+			/// <param name="capacity">Number of rows of the original module</param>
+			public MemberDefDict(Func<T, bool> isOriginalDef, bool preserveRids, uint capacity)
+				: this(isOriginalDef, preserveRids, false, capacity) {
 			}
 
-			public MemberDefDict(Func<T, bool> isOriginalDef, bool preserveRids, bool enableRidToInfo) {
+			// capacity: the number of rows of the original module, there are usually about as many now
+			public MemberDefDict(Func<T, bool> isOriginalDef, bool preserveRids, bool enableRidToInfo, uint capacity) {
+				defToInfo = new Dictionary<T, MemberDefInfo<T>>((int)capacity);
+				defs = new List<MemberDefInfo<T>>((int)capacity);
 				this.isOriginalDef = isOriginalDef;
 				this.preserveRids = preserveRids;
 				this.enableRidToInfo = enableRidToInfo;
@@ -103,10 +114,12 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			/// <summary>
-			/// Sorts the table
+			/// Sorts the table by owner and then by position in the owner's collection
 			/// </summary>
-			/// <param name="comparer">Comparer</param>
-			public void Sort(Comparison<MemberDefInfo<T>> comparer) {
+			/// <param name="getOwnerRid">Returns the new rid of the owner of a def (eg. the type of a method)
+			/// or 0 if it has none. It's called once for every def and not by every comparison: it's
+			/// a dictionary lookup.</param>
+			public void Sort(Func<T, uint> getOwnerRid) {
 				if (!preserveRids) {
 					// It's already sorted
 					sortedDefs = defs;
@@ -114,7 +127,16 @@ namespace dnlib.DotNet.Writer {
 				}
 
 				sortedDefs = [.. defs];
-				sortedDefs.Sort(comparer);
+				for (int i = 0; i < sortedDefs.Count; i++)
+					sortedDefs[i].OwnerRid = getOwnerRid(sortedDefs[i].Def);
+				sortedDefs.Sort(static (a, b) => {
+					uint ownerA = a.OwnerRid, ownerB = b.OwnerRid;
+					if (ownerA == 0 || ownerB == 0)
+						return a.Rid.CompareTo(b.Rid);
+					if (ownerA != ownerB)
+						return ownerA.CompareTo(ownerB);
+					return a.CollectionPosition.CompareTo(b.CollectionPosition);
+				});
 				wasSorted = true;
 				for (int i = 0; i < sortedDefs.Count; i++) {
 					var def = sortedDefs[i];
@@ -149,10 +171,10 @@ namespace dnlib.DotNet.Writer {
 					rid = preserveRids ? userRid++ : newRid++;
 				}
 
-				var info = new MemberDefInfo<T>(def, rid);
-				defToInfo[def] = info;
+				var info = new MemberDefInfo<T>(def, rid, collPos);
+				// Throws if it has already been added
+				defToInfo.Add(def, info);
 				defs.Add(info);
-				collectionPositions.Add(def, collPos);
 			}
 
 			/// <summary>
@@ -182,8 +204,6 @@ namespace dnlib.DotNet.Writer {
 				}
 				// A table with more than 0xFFFFFF rows is a logged error, see Metadata.CheckTableSizes()
 			}
-
-			public int GetCollectionPosition(T def) => collectionPositions[def];
 		}
 
 		protected override int NumberOfMethods => methodDefInfos.Count;
@@ -293,11 +313,11 @@ namespace dnlib.DotNet.Writer {
 		protected override void Initialize() {
 			// Only defs read from this module have rids that can be preserved. A *DefMD that was
 			// moved here from another module is treated like a user created def.
-			fieldDefInfos = new MemberDefDict<FieldDef>(a => a is FieldDefMD md && md.ReaderModule == mod, PreserveFieldRids);
-			methodDefInfos = new MemberDefDict<MethodDef>(a => a is MethodDefMD md && md.ReaderModule == mod, PreserveMethodRids, true);
-			paramDefInfos = new MemberDefDict<ParamDef>(a => a is ParamDefMD md && md.ReaderModule == mod, PreserveParamRids);
-			eventDefInfos = new MemberDefDict<EventDef>(a => a is EventDefMD md && md.ReaderModule == mod, PreserveEventRids);
-			propertyDefInfos = new MemberDefDict<PropertyDef>(a => a is PropertyDefMD md && md.ReaderModule == mod, PreservePropertyRids);
+			fieldDefInfos = new MemberDefDict<FieldDef>(a => a is FieldDefMD md && md.ReaderModule == mod, PreserveFieldRids, mod.TablesStream.FieldTable.Rows);
+			methodDefInfos = new MemberDefDict<MethodDef>(a => a is MethodDefMD md && md.ReaderModule == mod, PreserveMethodRids, true, mod.TablesStream.MethodTable.Rows);
+			paramDefInfos = new MemberDefDict<ParamDef>(a => a is ParamDefMD md && md.ReaderModule == mod, PreserveParamRids, mod.TablesStream.ParamTable.Rows);
+			eventDefInfos = new MemberDefDict<EventDef>(a => a is EventDefMD md && md.ReaderModule == mod, PreserveEventRids, mod.TablesStream.EventTable.Rows);
+			propertyDefInfos = new MemberDefDict<PropertyDef>(a => a is PropertyDefMD md && md.ReaderModule == mod, PreservePropertyRids, mod.TablesStream.PropertyTable.Rows);
 
 			CreateEmptyTableRows();
 		}
@@ -925,59 +945,19 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void SortFields() =>
-			fieldDefInfos.Sort((a, b) => {
-				var dta = a.Def.DeclaringType is null ? 0 : typeToRid[a.Def.DeclaringType];
-				var dtb = b.Def.DeclaringType is null ? 0 : typeToRid[b.Def.DeclaringType];
-				if (dta == 0 || dtb == 0)
-					return a.Rid.CompareTo(b.Rid);
-				if (dta != dtb)
-					return dta.CompareTo(dtb);
-				return fieldDefInfos.GetCollectionPosition(a.Def).CompareTo(fieldDefInfos.GetCollectionPosition(b.Def));
-			});
+			fieldDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);
 
 		void SortMethods() =>
-			methodDefInfos.Sort((a, b) => {
-				var dta = a.Def.DeclaringType is null ? 0 : typeToRid[a.Def.DeclaringType];
-				var dtb = b.Def.DeclaringType is null ? 0 : typeToRid[b.Def.DeclaringType];
-				if (dta == 0 || dtb == 0)
-					return a.Rid.CompareTo(b.Rid);
-				if (dta != dtb)
-					return dta.CompareTo(dtb);
-				return methodDefInfos.GetCollectionPosition(a.Def).CompareTo(methodDefInfos.GetCollectionPosition(b.Def));
-			});
+			methodDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);
 
 		void SortParameters() =>
-			paramDefInfos.Sort((a, b) => {
-				var dma = a.Def.DeclaringMethod is null ? 0 : methodDefInfos.Rid(a.Def.DeclaringMethod);
-				var dmb = b.Def.DeclaringMethod is null ? 0 : methodDefInfos.Rid(b.Def.DeclaringMethod);
-				if (dma == 0 || dmb == 0)
-					return a.Rid.CompareTo(b.Rid);
-				if (dma != dmb)
-					return dma.CompareTo(dmb);
-				return paramDefInfos.GetCollectionPosition(a.Def).CompareTo(paramDefInfos.GetCollectionPosition(b.Def));
-			});
+			paramDefInfos.Sort(a => a.DeclaringMethod is { } declaringMethod ? methodDefInfos.Rid(declaringMethod) : 0);
 
 		void SortEvents() =>
-			eventDefInfos.Sort((a, b) => {
-				var dta = a.Def.DeclaringType is null ? 0 : typeToRid[a.Def.DeclaringType];
-				var dtb = b.Def.DeclaringType is null ? 0 : typeToRid[b.Def.DeclaringType];
-				if (dta == 0 || dtb == 0)
-					return a.Rid.CompareTo(b.Rid);
-				if (dta != dtb)
-					return dta.CompareTo(dtb);
-				return eventDefInfos.GetCollectionPosition(a.Def).CompareTo(eventDefInfos.GetCollectionPosition(b.Def));
-			});
+			eventDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);
 
 		void SortProperties() =>
-			propertyDefInfos.Sort((a, b) => {
-				var dta = a.Def.DeclaringType is null ? 0 : typeToRid[a.Def.DeclaringType];
-				var dtb = b.Def.DeclaringType is null ? 0 : typeToRid[b.Def.DeclaringType];
-				if (dta == 0 || dtb == 0)
-					return a.Rid.CompareTo(b.Rid);
-				if (dta != dtb)
-					return dta.CompareTo(dtb);
-				return propertyDefInfos.GetCollectionPosition(a.Def).CompareTo(propertyDefInfos.GetCollectionPosition(b.Def));
-			});
+			propertyDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);
 
 		void InitializeMethodAndFieldList() {
 			uint fieldList = 1, methodList = 1;
