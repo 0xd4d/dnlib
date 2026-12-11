@@ -50,11 +50,10 @@ For better *Windows PDB* writer support, you should add a reference to `Microsof
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
-  <!-- Nullable annotations are emitted in all builds, but only the net10.0 build reports nullable warnings
-       since the older frameworks' reference assemblies aren't annotated (eg. string.IsNullOrEmpty() has no
-       [NotNullWhen]). -->
-  <PropertyGroup Condition=" '$(TargetFramework)' != 'net10.0' ">
-    <NoWarn>$(NoWarn);nullable</NoWarn>
+  <!-- All builds report nullable warnings. net35's IEnumerable<T> isn't covariant (no 'out T') so passing an
+       IList<T> to an IEnumerable<T?> parameter is a CS8620 warning in that build only. -->
+  <PropertyGroup Condition=" '$(TargetFramework)' == 'net35' ">
+    <NoWarn>$(NoWarn);CS8620</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
