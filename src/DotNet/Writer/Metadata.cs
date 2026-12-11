@@ -504,7 +504,7 @@ namespace dnlib.DotNet.Writer {
 		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new();
 		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new();
 		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new();
-		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = [];
+		internal Dictionary<MethodDef, MethodBody> methodToBody = [];
 		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = [];
 		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = [];
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
@@ -616,7 +616,10 @@ namespace dnlib.DotNet.Writer {
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
 			public List<Info> infos = [];
-			readonly Dictionary<T, uint> toRid = [];
+			// Only created when a rid is asked for (most tables: never, or only after they're sorted).
+			// It was filled when the rows were added and again when they were sorted, and every key
+			// needs the runtime's hash code of the object.
+			Dictionary<T, uint>? toRid;
 			bool isSorted;
 
 			public struct Info {
@@ -634,16 +637,34 @@ namespace dnlib.DotNet.Writer {
 				if (isSorted)
 					throw new ModuleWriterException($"Adding a row after it's been sorted. Table: {row.GetType()}");
 				infos.Add(new Info(infos.Count, data, ref row));
-				toRid[data] = (uint)toRid.Count + 1;
+				var toRid = this.toRid;
+				if (toRid is not null)
+					toRid[data] = (uint)toRid.Count + 1;
+			}
+
+			Dictionary<T, uint> GetToRid() {
+				var toRid = this.toRid;
+				if (toRid is not null)
+					return toRid;
+				var infos = this.infos;
+				toRid = new Dictionary<T, uint>(infos.Count);
+				if (isSorted) {
+					for (int i = 0; i < infos.Count; i++)
+						toRid[infos[i].data] = (uint)i + 1;
+				}
+				else {
+					// Same values as if every row had been added to it by Add()
+					for (int i = 0; i < infos.Count; i++)
+						toRid[infos[i].data] = (uint)toRid.Count + 1;
+				}
+				return this.toRid = toRid;
 			}
 
 			public bool IsSorted => isSorted;
 
 			public void Sort(Comparison<Info> comparison) {
 				infos.Sort(CreateComparison(comparison));
-				toRid.Clear();
-				for (int i = 0; i < infos.Count; i++)
-					toRid[infos[i].data] = (uint)i + 1;
+				toRid = null;
 				isSorted = true;
 			}
 
@@ -656,19 +677,41 @@ namespace dnlib.DotNet.Writer {
 					return a.index.CompareTo(b.index);
 				};
 
-			public uint Rid(T data) => toRid[data];
+			public uint Rid(T data) => GetToRid()[data];
 
 			public bool TryGetRid(T data, out uint rid) {
 				if (data is null) {
 					rid = 0;
 					return false;
 				}
-				return toRid.TryGetValue(data, out rid);
+				return GetToRid().TryGetValue(data, out rid);
 			}
 		}
 
+		/// <summary>
+		/// Makes room for the rows of a module that was read from a file: the module that is written
+		/// usually has about as many rows, strings, etc. It's called by the constructor.
+		/// </summary>
+		/// <param name="readerModule">The module that is written</param>
+		private protected virtual void ReserveRows(ModuleDefMD readerModule) {
+			var tables = readerModule.TablesStream;
+			int methods = (int)tables.MethodTable.Rows;
+			methodToBody = new Dictionary<MethodDef, MethodBody>(methods);
+			methodBodies.Reserve(methods);
+			// A guess: it doesn't know how many strings or blobs there are, only their total size
+			stringsHeap.Reserve((int)(readerModule.StringsStream.StreamLength / 16));
+			blobHeap.Reserve((int)(readerModule.BlobStream.StreamLength / 16));
+		}
+
 		internal sealed class Rows<T> where T : class {
-			readonly Dictionary<T, uint> dict = [];
+			Dictionary<T, uint> dict = [];
+
+			// Called before anything is added if the number of rows is known (the rows of the module
+			// that was read): the dictionary isn't resized again and again
+			public void Reserve(int capacity) {
+				if (capacity > 0 && dict.Count == 0)
+					dict = new Dictionary<T, uint>(capacity);
+			}
 
 			public int Count => dict.Count;
 
@@ -857,6 +900,9 @@ namespace dnlib.DotNet.Writer {
 			pdbHeap = new PdbHeap();
 
 			errorContext = new MetadataErrorContext();
+
+			if (module is ModuleDefMD readerModule && !isStandaloneDebugMetadata)
+				ReserveRows(readerModule);
 
 			this.isStandaloneDebugMetadata = isStandaloneDebugMetadata;
 			switch (debugKind) {

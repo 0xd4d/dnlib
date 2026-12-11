@@ -73,6 +73,17 @@ namespace dnlib.DotNet.Writer {
 			rvaToReusedMethod = [];
 		}
 
+		// Makes room for about this many methods, if nothing has been added yet
+		internal void Reserve(int methods) {
+			if (methods <= 0 || tinyMethods.Count != 0 || fatMethods.Count != 0)
+				return;
+			if (shareBodies) {
+				// It's not known how many are tiny and how many of them are the same
+				tinyMethodsDict = new Dictionary<MethodBody, MethodBody>(methods / 2);
+				fatMethodsDict = new Dictionary<MethodBody, MethodBody>(methods / 2);
+			}
+		}
+
 		/// <summary>
 		/// Adds a <see cref="MethodBody"/> and returns the one that has been cached
 		/// </summary>
