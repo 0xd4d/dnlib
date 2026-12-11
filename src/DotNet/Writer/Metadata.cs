@@ -3368,6 +3368,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="rid">New owner rid</param>
 		/// <param name="hca">Onwer</param>
 		protected void AddCustomAttributes(Table table, uint rid, IHasCustomAttribute hca) {
+			// Checked first: it doesn't create the collection of a row that was read from a file and
+			// has no custom attributes (most rows)
+			if (!hca.HasCustomAttributes)
+				return;
 			var caList = hca.CustomAttributes;
 			if (caList.Count == 0)
 				return;

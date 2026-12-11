@@ -504,7 +504,12 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref customAttributes, [], null);
 
 		/// <inheritdoc/>
-		public bool HasCustomAttributes => CustomAttributes.Count > 0;
+		public bool HasCustomAttributes => customAttributes is CustomAttributeCollection cas ? cas.Count > 0 : HasCustomAttributes_NoCollection();
+
+		// Called if the collection hasn't been created yet. A class that knows the answer without it
+		// doesn't create it: most rows of a file have no custom attributes, and a collection for every
+		// one of them that is only asked this question is a lot of memory.
+		private protected virtual bool HasCustomAttributes_NoCollection() => CustomAttributes.Count > 0;
 
 		/// <inheritdoc/>
 		public int HasCustomDebugInformationTag => 3;
@@ -2533,6 +2538,14 @@ namespace dnlib.DotNet {
 			var list = ReaderModule.Metadata.GetNestedClassRidList(OrigRid);
 			var tmp = ReaderModule.CreateTypeDefList(list, this);
 			Interlocked.CompareExchange(ref nestedTypes, tmp, null);
+		}
+
+		private protected override bool HasCustomAttributes_NoCollection() {
+			// The collection is created if it won't be empty: the rows are only searched for once
+			var tmp = ReaderModule.TryCreateCustomAttributeCollection(Table.TypeDef, OrigRid);
+			if (tmp is null)
+				return false;
+			return (Interlocked.CompareExchange(ref customAttributes, tmp, null) ?? tmp).Count > 0;
 		}
 
 		/// <inheritdoc/>

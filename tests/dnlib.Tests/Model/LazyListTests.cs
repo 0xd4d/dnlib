@@ -203,5 +203,49 @@ namespace dnlib.Tests.Model {
 				Assert.All(readCounts, a => Assert.InRange(a, 0, 1));
 			}
 		}
+
+		// HasCustomAttributes doesn't create the collection of a row that was read from a file (most
+		// rows have no custom attributes). It's the same answer as the collection's, before and after
+		// the collection is created or changed.
+		[Fact]
+		public void HasCustomAttributesIsTheSameWithAndWithoutTheCollection() {
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var all = new List<IHasCustomAttribute>();
+			foreach (var type in module.GetTypes()) {
+				all.Add(type);
+				all.AddRange(type.Fields);
+				all.AddRange(type.Methods);
+				all.AddRange(type.Properties);
+				all.AddRange(type.Events);
+				all.AddRange(type.Interfaces);
+				all.AddRange(type.GenericParameters);
+				all.AddRange(type.GenericParameters.SelectMany(a => a.GenericParamConstraints));
+				all.AddRange(type.DeclSecurities);
+				foreach (var method in type.Methods) {
+					all.AddRange(method.ParamDefs);
+					all.AddRange(method.GenericParameters);
+					all.AddRange(method.DeclSecurities);
+				}
+			}
+			var before = all.Select(a => a.HasCustomAttributes).ToArray();
+			Assert.Contains(true, before);
+			Assert.Contains(false, before);
+			Assert.Equal(all.Select(a => a.CustomAttributes.Count > 0), before);
+			Assert.Equal(before, all.Select(a => a.HasCustomAttributes));
+			foreach (var kind in all.GroupBy(a => a.GetType()))
+				Assert.Contains(kind, a => !a.HasCustomAttributes || a is TypeDef || a is MethodDef || a is FieldDef);
+
+			// A row without custom attributes that gets one, with or without having read the collection
+			using var module2 = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig!.Params.Count == 0);
+			var method2 = module2.GetTypes().SelectMany(a => a.Methods).First(a => !a.HasCustomAttributes);
+			method2.CustomAttributes.Add(new CustomAttribute(ctor));
+			Assert.True(method2.HasCustomAttributes);
+			method2.CustomAttributes.Clear();
+			Assert.False(method2.HasCustomAttributes);
+			var method3 = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.HasCustomAttributes);
+			method3.CustomAttributes.Clear();
+			Assert.False(method3.HasCustomAttributes);
+		}
 	}
 }
