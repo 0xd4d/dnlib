@@ -22,7 +22,7 @@ namespace dnlib.Tests.Pdb {
 		// Returns the sequence points of the method's instructions (null: the instruction has none)
 		static SequencePoint?[] Read(BlobBuilder sequencePoints) {
 			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, RawPortablePdb.WriteSequencePoints(sequencePoints)))
-				return RawPortablePdb.GetMethod(module).Body!.Instructions.Select(a => a.SequencePoint).ToArray();
+				return RawPortablePdb.GetMethod(module).Body!.GetSequencePoints().ToArray();
 		}
 
 		// The blob of one sequence point at IL offset 0, the first one of a method

@@ -4661,8 +4661,11 @@ namespace dnlib.DotNet.Emit
         public ushort MaxStack { get; set; }
         public dnlib.DotNet.Pdb.PdbMethod? PdbMethod { get; set; }
         public dnlib.DotNet.Emit.LocalList Variables { get; }
+        public void ClearSequencePoints() { }
+        public dnlib.DotNet.Pdb.SequencePoint? GetSequencePoint(dnlib.DotNet.Emit.Instruction? instr) { }
         public void OptimizeBranches() { }
         public void OptimizeMacros() { }
+        public void SetSequencePoint(dnlib.DotNet.Emit.Instruction instr, dnlib.DotNet.Pdb.SequencePoint? sequencePoint) { }
         public void SimplifyBranches() { }
         public void SimplifyMacros(System.Collections.Generic.IList<dnlib.DotNet.Parameter> parameters) { }
         public uint UpdateInstructionOffsets() { }
@@ -4958,6 +4961,8 @@ namespace dnlib.DotNet.Emit
         public static uint GetOffset(this dnlib.DotNet.Emit.Instruction? self) { }
         public static dnlib.DotNet.Emit.OpCode GetOpCode(this dnlib.DotNet.Emit.Instruction? self) { }
         public static object? GetOperand(this dnlib.DotNet.Emit.Instruction? self) { }
+        [System.Obsolete("Sequence points are stored in the method body: use body.GetSequencePoint(instr) a" +
+            "nd body.SetSequencePoint(instr, sequencePoint) instead (CilBody methods)", true)]
         public static dnlib.DotNet.Pdb.SequencePoint? GetSequencePoint(this dnlib.DotNet.Emit.Instruction? self) { }
         public static bool IsExperimental(this dnlib.DotNet.Emit.Code code) { }
         public static dnlib.DotNet.IMDTokenProvider? ResolveToken(this dnlib.DotNet.Emit.IInstructionOperandResolver self, uint token) { }
@@ -4986,12 +4991,14 @@ namespace dnlib.DotNet.Emit
     public sealed class Instruction
     {
         public uint Offset;
-        public dnlib.DotNet.Emit.OpCode OpCode;
         public object? Operand;
-        public dnlib.DotNet.Pdb.SequencePoint? SequencePoint;
         public Instruction() { }
         public Instruction(dnlib.DotNet.Emit.OpCode opCode) { }
         public Instruction(dnlib.DotNet.Emit.OpCode opCode, object? operand) { }
+        public dnlib.DotNet.Emit.OpCode OpCode { get; set; }
+        [System.Obsolete("Sequence points are stored in the method body: use body.GetSequencePoint(instr) a" +
+            "nd body.SetSequencePoint(instr, sequencePoint) instead (CilBody methods)", true)]
+        public dnlib.DotNet.Pdb.SequencePoint? SequencePoint { get; set; }
         public void CalculateStackUsage(out int pushes, out int pops) { }
         public void CalculateStackUsage(bool methodHasReturnValue, out int pushes, out int pops) { }
         public dnlib.DotNet.Emit.Instruction Clone() { }

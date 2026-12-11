@@ -55,8 +55,8 @@ public static class Program {
 			Assert.Equal(PdbFileKind.PortablePDB, module.PdbState.PdbFileKind);
 			Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
 			var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
-			Assert.Contains(main.Body!.Instructions, a => a.SequencePoint is not null);
-			Assert.Contains(main.Body.Variables, a => a.Name == "value");
+			Assert.Contains(main.Body!.GetSequencePoints(), a => a is not null);
+			Assert.Contains(main.Body!.Variables, a => a.Name == "value");
 		}
 
 		[Fact]

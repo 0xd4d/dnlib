@@ -112,7 +112,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var bodyInstructions = body.Instructions;
 			count = bodyInstructions.Count;
 			for (int i = 0; i < count; i++) {
-				if (bodyInstructions[i]?.SequencePoint is not null)
+				if (body.GetSequencePoint(bodyInstructions[i]) is not null)
 					return true;
 			}
 
@@ -139,9 +139,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int[] sortedEndLines = Array2.Empty<int>();
 			int[] sortedEndColumns = Array2.Empty<int>();
 
-			public void Write(WindowsPdbWriter pdbWriter, IList<Instruction> instrs) {
+			public void Write(WindowsPdbWriter pdbWriter, CilBody body) {
 				try {
-					Write2(pdbWriter, instrs);
+					Write2(pdbWriter, body);
 				}
 				finally {
 					// Don't keep the method's documents alive
@@ -150,7 +150,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 			}
 
-			void Write2(WindowsPdbWriter pdbWriter, IList<Instruction> instrs) {
+			void Write2(WindowsPdbWriter pdbWriter, CilBody body) {
+				var instrs = body.Instructions;
 				// One pass over the instructions. The points are saved in instruction order.
 				int count = 0, instrOffset = 0;
 				PdbDocument? lastDoc = null;
@@ -159,7 +160,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A null instruction isn't written by the method body writer
 				for (int i = 0; i < instrs.Count; i++, instrOffset += instr?.GetSize() ?? 0) {
 					instr = instrs[i];
-					var seqp = instr?.SequencePoint;
+					var seqp = body.GetSequencePoint(instr);
 					if (seqp is null)
 						continue;
 					var doc = seqp.Document;
@@ -309,7 +310,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var info = new CurrentMethod(this, method, body, instrToOffset);
 			var symbolToken = new MDToken(MD.Table.Method, rid);
 			writer.OpenMethod(symbolToken);
-			seqPointsHelper.Write(this, body.Instructions);
+			seqPointsHelper.Write(this, body);
 
 			// Don't modify the module: it may be read by another thread while it's being written
 			var scope = body.PdbMethod?.Scope;

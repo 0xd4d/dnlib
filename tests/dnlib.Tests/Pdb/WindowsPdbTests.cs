@@ -53,7 +53,7 @@ namespace dnlib.Tests.Pdb {
 				var indexes = new Dictionary<dnlib.DotNet.Emit.Instruction, int>();
 				for (int i = 0; i < body.Instructions.Count; i++) {
 					indexes[body.Instructions[i]] = i;
-					var sequencePoint = body.Instructions[i].SequencePoint;
+					var sequencePoint = body.GetSequencePoint(body.Instructions[i]);
 					if (sequencePoint is not null)
 						text.AppendLine($"  #{i}: {Path.GetFileName(sequencePoint.Document.Url)} {sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}");
 				}
@@ -293,9 +293,9 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(original, copy);
 				// Every second sequence point uses the copy
 				int count = 0;
-				foreach (var instruction in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.Instructions)) {
-					if (instruction.SequencePoint is not null && count++ % 2 == 1)
-						instruction.SequencePoint.Document = copy;
+				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePoints())) {
+					if (sequencePoint is not null && count++ % 2 == 1)
+						sequencePoint.Document = copy;
 				}
 
 				var written = Write(module, PdbFileKind.WindowsPDB);
@@ -516,8 +516,8 @@ namespace dnlib.Tests.Pdb {
 		// The source file and the line of every sequence point, in the order of the instructions
 		static List<string> GetSequencePointDocuments(ModuleDef module) =>
 			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
-				.SelectMany(method => method.Body!.Instructions.Where(a => a.SequencePoint is not null)
-					.Select(a => $"{method.FullName}: {a.SequencePoint!.Document.Url} line {a.SequencePoint.StartLine}"))
+				.SelectMany(method => method.Body!.GetSequencePoints().Where(a => a is not null)
+					.Select(a => $"{method.FullName}: {a!.Document.Url} line {a.StartLine}"))
 				.ToList();
 
 		// The native writer wants the sequence points of a method one source file at a time, so the writer
@@ -536,9 +536,9 @@ namespace dnlib.Tests.Pdb {
 				}
 				// The first sequence point is in the first file, the next one in the second file etc
 				int count = 0;
-				foreach (var instruction in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.Instructions)) {
-					if (instruction.SequencePoint is not null)
-						instruction.SequencePoint.Document = documents[count++ % documents.Count];
+				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePoints())) {
+					if (sequencePoint is not null)
+						sequencePoint.Document = documents[count++ % documents.Count];
 				}
 				var expected = GetSequencePointDocuments(module);
 				Assert.Contains(expected, a => a.Contains("Third.cs"));
@@ -734,7 +734,7 @@ public class Program {
 			SkipUnlessWindows();
 			using (var module = Load(Windows)) {
 				var body = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-				int sequencePointCount = body.Instructions.Count(a => a.SequencePoint is not null);
+				int sequencePointCount = body.GetSequencePoints().Count(a => a is not null);
 				Assert.True(sequencePointCount > 3);
 				var rootScope = body.PdbMethod!.Scope!;
 				// The scope ends in the middle of the method
@@ -744,7 +744,7 @@ public class Program {
 
 				using (var reloaded = Load(written)) {
 					var reloadedBody = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-					Assert.Equal(sequencePointCount, reloadedBody.Instructions.Count(a => a.SequencePoint is not null));
+					Assert.Equal(sequencePointCount, reloadedBody.GetSequencePoints().Count(a => a is not null));
 					Assert.Contains(reloadedBody.Variables, a => a.Name == "buffer");
 				}
 			}

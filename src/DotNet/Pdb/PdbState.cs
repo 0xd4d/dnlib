@@ -448,10 +448,7 @@ namespace dnlib.DotNet.Pdb {
 			catch (Exception ex) when (reader.IsReadError(ex)) {
 				// The method's PDB info can't be read (eg. the COM reader failed): the method has none
 				body.PdbMethod = null;
-				foreach (var instr in body.Instructions) {
-					if (instr is not null)
-						instr.SequencePoint = null;
-				}
+				body.ClearSequencePoints();
 			}
 		}
 
@@ -492,6 +489,7 @@ namespace dnlib.DotNet.Pdb {
 			int instrIndex = 0;
 			var sequencePoints = method.SequencePoints;
 			int count = sequencePoints.Count;
+			body.ReserveSequencePoints(count);
 			// The sequence points of a method usually have the same document, so it's only looked up when it changes
 			SymbolDocument? lastSymDoc = null;
 			PdbDocument? lastDoc = null;
@@ -505,7 +503,7 @@ namespace dnlib.DotNet.Pdb {
 					lastDoc = AddDocument(symDoc);
 					lastSymDoc = symDoc;
 				}
-				instr.SequencePoint = new SequencePoint(lastDoc, sp.Line, sp.Column, sp.EndLine, sp.EndColumn);
+				body.SetSequencePoint(instr, new SequencePoint(lastDoc, sp.Line, sp.Column, sp.EndLine, sp.EndColumn));
 			}
 		}
 

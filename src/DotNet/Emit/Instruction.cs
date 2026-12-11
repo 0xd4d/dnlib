@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using dnlib.DotNet.Pdb;
 
 namespace dnlib.DotNet.Emit {
@@ -12,7 +13,19 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// The opcode
 		/// </summary>
-		public OpCode OpCode;
+		public OpCode OpCode {
+			get => OpCode.FromIndex(opCodeIndex)!;
+			set => opCodeIndex = value is null ? (ushort)0 : value.Index;
+		}
+		// An instance is 32 bytes in a 64-bit process (it was 48 bytes: an OpCode and a SequencePoint
+		// reference), and a module that was read has a lot of instances. The OpCode is stored as an
+		// index (see OpCode.Index, 0 is null), and the sequence point, which most instructions don't
+		// have, is stored in the method body (CilBody.GetSequencePoint()).
+		ushort opCodeIndex;
+		// 0 if no method body has ever stored a sequence point for this instruction, else a number
+		// that never changes again. It's the hash code of the instruction in CilBody's table: it's
+		// a lot faster than the runtime's hash code of the object.
+		internal ushort SequencePointId;
 
 		/// <summary>
 		/// The opcode operand. A branch target (<see cref="OperandType.InlineBrTarget"/>,
@@ -30,9 +43,16 @@ namespace dnlib.DotNet.Emit {
 		public uint Offset;
 
 		/// <summary>
-		/// PDB sequence point or <c>null</c> if none
+		/// Not supported: the sequence points are stored in the method body. Use
+		/// <see cref="CilBody.GetSequencePoint(Instruction)"/> and <see cref="CilBody.SetSequencePoint(Instruction, SequencePoint)"/>.
 		/// </summary>
-		public SequencePoint? SequencePoint;
+		[Obsolete(SequencePointObsoleteMessage, true)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public SequencePoint? SequencePoint {
+			get => throw new NotSupportedException(SequencePointObsoleteMessage);
+			set => throw new NotSupportedException(SequencePointObsoleteMessage);
+		}
+		internal const string SequencePointObsoleteMessage = "Sequence points are stored in the method body: use body.GetSequencePoint(instr) and body.SetSequencePoint(instr, sequencePoint) instead (CilBody methods)";
 
 		/// <summary>
 		/// Default constructor. <see cref="OpCode"/> is initialized to <see cref="OpCodes.Nop"/>.
@@ -309,6 +329,11 @@ namespace dnlib.DotNet.Emit {
 			var opCode = OpCode;
 			if (opCode is null)
 				return 0;
+			return GetSize(opCode);
+		}
+
+		// opCode is this instruction's OpCode
+		internal int GetSize(OpCode opCode) {
 			return opCode.OperandType switch {
 				OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI or OperandType.InlineMethod or OperandType.InlineSig or
 					OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => opCode.Size + 4,
@@ -630,15 +655,15 @@ namespace dnlib.DotNet.Emit {
 		}
 
 		/// <summary>
-		/// Clone this instance. The <see cref="Operand"/> and <see cref="SequencePoint"/> fields
-		/// are shared by this instance and the created instance.
+		/// Clone this instance. The <see cref="Operand"/> is shared by this instance and the created
+		/// instance. The sequence point isn't copied: it's stored in the method body, see
+		/// <see cref="CilBody.GetSequencePoint(Instruction)"/>.
 		/// </summary>
 		public Instruction Clone() =>
 			new() {
 				Offset = Offset,
 				OpCode = OpCode,
 				Operand = Operand,
-				SequencePoint = SequencePoint,
 			};
 
 		/// <inheritdoc/>
@@ -668,10 +693,13 @@ namespace dnlib.DotNet.Emit {
 		public static uint GetOffset(this Instruction? self) => self?.Offset ?? 0;
 
 		/// <summary>
-		/// Gets the sequence point or <c>null</c> if <paramref name="self"/> is <c>null</c>
+		/// Not supported: the sequence points are stored in the method body. Use
+		/// <see cref="CilBody.GetSequencePoint(Instruction)"/>.
 		/// </summary>
 		/// <param name="self">this</param>
 		/// <returns></returns>
-		public static dnlib.DotNet.Pdb.SequencePoint? GetSequencePoint(this Instruction? self) => self?.SequencePoint;
+		[Obsolete(Instruction.SequencePointObsoleteMessage, true)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static dnlib.DotNet.Pdb.SequencePoint? GetSequencePoint(this Instruction? self) => throw new NotSupportedException(Instruction.SequencePointObsoleteMessage);
 	}
 }

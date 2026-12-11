@@ -3505,7 +3505,7 @@ namespace dnlib.DotNet.Writer {
 			// A null instruction isn't written by the method body writer
 			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)(instr?.GetSize() ?? 0)) {
 				instr = instrs[i];
-				var seqPoint = instr?.SequencePoint;
+				var seqPoint = body.GetSequencePoint(instr);
 				if (seqPoint is null)
 					continue;
 				if (seqPoint.Document is null) {
@@ -3633,7 +3633,7 @@ namespace dnlib.DotNet.Writer {
 			singleDoc = null;
 			firstDoc = null;
 			for (int i = 0; i < instrs.Count; i++) {
-				var seqPt = instrs[i]?.SequencePoint;
+				var seqPt = body.GetSequencePoint(instrs[i]);
 				if (seqPt is null)
 					continue;
 				var doc = seqPt.Document;

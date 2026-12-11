@@ -1,7 +1,9 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using dnlib.DotNet.Pdb;
 using dnlib.PE;
 
@@ -121,6 +123,162 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		[MemberNotNullWhen(true, nameof(PdbMethod))]
 		public bool HasPdbMethod => PdbMethod is not null;
+
+		// The sequence points of the instructions. An Instruction doesn't have a reference to its
+		// sequence point (most instructions have none, and it's 8 bytes in every instruction).
+		//
+		// If the array has at most SmallSequencePointCount elements, the first sequencePointCount
+		// elements are used and a linear search finds an instruction. Else it's a hash table (open
+		// addressing, the length is a power of two, at most 3/4 of it is used) and the hash code
+		// is Instruction.SequencePointId. An element that has been added is never removed, its
+		// sequence point is set to null: it's dropped when the array is resized.
+		struct SequencePointEntry {
+			public Instruction? Instruction;
+			public SequencePoint? SequencePoint;
+		}
+		const int SmallSequencePointCount = 8;
+		SequencePointEntry[]? sequencePointEntries;
+		int sequencePointCount;
+
+		/// <summary>
+		/// Gets the PDB sequence point of an instruction
+		/// </summary>
+		/// <param name="instr">An instruction, it doesn't have to be in <see cref="Instructions"/></param>
+		/// <returns>The sequence point or <c>null</c> if <paramref name="instr"/> is <c>null</c> or has
+		/// no sequence point in this method body</returns>
+		public SequencePoint? GetSequencePoint(Instruction? instr) {
+			// Most instructions: no table is read
+			if (instr is null || instr.SequencePointId == 0)
+				return null;
+			var entries = sequencePointEntries;
+			if (entries is null)
+				return null;
+			int index = FindSequencePointEntry(entries, instr);
+			return index < 0 ? null : entries[index].SequencePoint;
+		}
+
+		/// <summary>
+		/// Sets or removes the PDB sequence point of an instruction. Sequence points are stored in the
+		/// method body: an instruction that is moved or copied to another method body has no sequence
+		/// point there until this method is called on that body.
+		/// </summary>
+		/// <param name="instr">An instruction, it doesn't have to be in <see cref="Instructions"/></param>
+		/// <param name="sequencePoint">The sequence point or <c>null</c> to remove it</param>
+		public void SetSequencePoint(Instruction instr, SequencePoint? sequencePoint) {
+			if (instr is null)
+				throw new ArgumentNullException(nameof(instr));
+			var entries = sequencePointEntries;
+			if (instr.SequencePointId != 0 && entries is not null) {
+				int index = FindSequencePointEntry(entries, instr);
+				if (index >= 0) {
+					entries[index].SequencePoint = sequencePoint;
+					return;
+				}
+			}
+			if (sequencePoint is null)
+				return;
+
+			if (entries is null)
+				sequencePointEntries = entries = new SequencePointEntry[4];
+			else if (entries.Length <= SmallSequencePointCount ? sequencePointCount == entries.Length : sequencePointCount >= entries.Length / 4 * 3)
+				entries = ResizeSequencePointEntries(sequencePointCount + 1);
+			if (instr.SequencePointId == 0) {
+				// Instructions of a method get different numbers: the hash table has no collisions
+				ushort id = (ushort)(sequencePointCount + 1);
+				instr.SequencePointId = id == 0 ? (ushort)1 : id;
+			}
+			AddSequencePointEntry(entries, instr, sequencePoint);
+			sequencePointCount++;
+		}
+
+		/// <summary>
+		/// Removes all sequence points
+		/// </summary>
+		public void ClearSequencePoints() {
+			sequencePointEntries = null;
+			sequencePointCount = 0;
+		}
+
+		/// <summary>
+		/// Makes room for sequence points that will be added with <see cref="SetSequencePoint"/>
+		/// </summary>
+		/// <param name="count">Number of sequence points that will be added</param>
+		internal void ReserveSequencePoints(int count) {
+			if (count <= 0 || sequencePointEntries is not null)
+				return;
+			sequencePointEntries = new SequencePointEntry[GetSequencePointEntriesLength(count)];
+		}
+
+		static int GetSequencePointEntriesLength(int count) {
+			if (count <= SmallSequencePointCount)
+				return count;
+			// At most 3/4 is used: there's always a free element that ends a search
+			int length = SmallSequencePointCount * 2;
+			while ((uint)length / 4 * 3 < (uint)count)
+				length <<= 1;
+			return length;
+		}
+
+		// The ids are 16 bits and a method's ids are 1, 2, 3...: they're spread over a hash table of any
+		// size (a method can have more sequence points than there are ids)
+		[MethodImpl((MethodImplOptions)256)] // AggressiveInlining
+		static int GetSequencePointSlot(Instruction instr) => (int)(((ulong)instr.SequencePointId * 0x9E3779B97F4A7C15) >> 36);
+
+		// Returns the index of the instruction's element or -1
+		int FindSequencePointEntry(SequencePointEntry[] entries, Instruction instr) {
+			if (entries.Length <= SmallSequencePointCount) {
+				int count = sequencePointCount;
+				for (int i = 0; i < count && i < entries.Length; i++) {
+					if (entries[i].Instruction == instr)
+						return i;
+				}
+				return -1;
+			}
+			int mask = entries.Length - 1;
+			int index = GetSequencePointSlot(instr) & mask;
+			Instruction? other;
+			while ((other = entries[index].Instruction) is not null) {
+				if (other == instr)
+					return index;
+				index = (index + 1) & mask;
+			}
+			return -1;
+		}
+
+		// Adds an instruction that isn't in the array, there must be room for it
+		void AddSequencePointEntry(SequencePointEntry[] entries, Instruction instr, SequencePoint sequencePoint) {
+			int index;
+			if (entries.Length <= SmallSequencePointCount)
+				index = sequencePointCount;
+			else {
+				int mask = entries.Length - 1;
+				index = GetSequencePointSlot(instr) & mask;
+				while (entries[index].Instruction is not null)
+					index = (index + 1) & mask;
+			}
+			entries[index].Instruction = instr;
+			entries[index].SequencePoint = sequencePoint;
+		}
+
+		SequencePointEntry[] ResizeSequencePointEntries(int minCount) {
+			var oldEntries = sequencePointEntries!;
+			int used = 0;
+			for (int i = 0; i < oldEntries.Length; i++) {
+				if (oldEntries[i].SequencePoint is not null)
+					used++;
+			}
+			// Room for twice as many as there are now: adding one at a time doesn't resize every time
+			var entries = new SequencePointEntry[GetSequencePointEntriesLength(Math.Max(Math.Max(used * 2, minCount - (sequencePointCount - used)), 4))];
+			sequencePointEntries = entries;
+			sequencePointCount = 0;
+			for (int i = 0; i < oldEntries.Length; i++) {
+				if (oldEntries[i].SequencePoint is SequencePoint sequencePoint) {
+					AddSequencePointEntry(entries, oldEntries[i].Instruction!, sequencePoint);
+					sequencePointCount++;
+				}
+			}
+			return entries;
+		}
 
 		/// <summary>
 		/// Gets the total size of the body in the PE file, including header, IL bytes, and exception handlers.

@@ -24,7 +24,7 @@ namespace dnlib.Tests.Pdb {
 
 				var method = DebugInfoSource.GetMethod(module, "Async");
 				Assert.Null(method.Body!.PdbMethod);
-				Assert.DoesNotContain(method.Body.Instructions, a => a.SequencePoint is not null);
+				Assert.DoesNotContain(method.Body.GetSequencePoints(), a => a is not null);
 				Assert.Empty(method.CustomDebugInfos);
 			}
 			// The PDB has debug info of the method
@@ -88,7 +88,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.NotNull(method.Body);
 				if (fail != "cdi")
 					Assert.Null(method.Body!.PdbMethod);
-				Assert.DoesNotContain(method.Body!.Instructions, a => a.SequencePoint is not null);
+				Assert.DoesNotContain(method.Body!.GetSequencePoints(), a => a is not null);
 				Assert.Empty(method.CustomDebugInfos);
 			}
 		}

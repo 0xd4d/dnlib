@@ -229,19 +229,21 @@ namespace dnlib.DotNet.Emit {
 		/// Reads the next instruction
 		/// </summary>
 		Instruction ReadOneInstruction() {
-			var instr = new Instruction();
+			// Instruction.OpCode isn't a field: it's read once
+			var opCode = ReadOpCode();
+			var instr = new Instruction(opCode);
 			instr.Offset = currentOffset;
-			instr.OpCode = ReadOpCode();
-			instr.Operand = ReadOperand(instr);
+			var operandType = opCode.OperandType;
+			instr.Operand = ReadOperand(instr, operandType);
 
 			// The operand is still a list of offsets, Instruction.GetSize() can't count them (eg. an experimental
 			// opcode with a switch operand)
-			if (instr.OpCode.OperandType == OperandType.InlineSwitch) {
+			if (operandType == OperandType.InlineSwitch) {
 				var targets = (IList<uint>)instr.Operand!;
-				currentOffset += (uint)(instr.OpCode.Size + 4 + 4 * targets.Count);
+				currentOffset += (uint)(opCode.Size + 4 + 4 * targets.Count);
 			}
 			else
-				currentOffset += (uint)instr.GetSize();
+				currentOffset += (uint)instr.GetSize(opCode);
 			if (currentOffset < instr.Offset)
 				reader.Position = codeEndOffs;
 			return instr;
@@ -267,8 +269,9 @@ namespace dnlib.DotNet.Emit {
 		/// Reads the instruction operand (if any)
 		/// </summary>
 		/// <param name="instr">The instruction</param>
-		object? ReadOperand(Instruction instr) =>
-			instr.OpCode.OperandType switch {
+		/// <param name="operandType">Operand type of the instruction's opcode</param>
+		object? ReadOperand(Instruction instr, OperandType operandType) =>
+			operandType switch {
 				OperandType.InlineBrTarget => ReadInlineBrTarget(instr),
 				OperandType.InlineField => ReadInlineField(instr),
 				OperandType.InlineI => ReadInlineI(instr),

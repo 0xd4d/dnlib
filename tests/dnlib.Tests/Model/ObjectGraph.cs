@@ -31,9 +31,21 @@ namespace dnlib.Tests.Model {
 		/// <summary>
 		/// Returns the public instance properties that can be read without arguments
 		/// </summary>
+		/// <summary>
+		/// <c>true</c> if code that uses the property doesn't compile (<c>[Obsolete(..., true)]</c>): it's only
+		/// there to tell the users of an old version what to use instead, and throws if it's called
+		/// </summary>
+		public static bool IsCompileError(PropertyInfo property) {
+			foreach (ObsoleteAttribute attribute in property.GetCustomAttributes(typeof(ObsoleteAttribute), false)) {
+				if (attribute.IsError)
+					return true;
+			}
+			return false;
+		}
+
 		public static IEnumerable<PropertyInfo> GetReadableProperties(Type type) {
 			foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)) {
-				if (property.CanRead && property.GetIndexParameters().Length == 0)
+				if (property.CanRead && property.GetIndexParameters().Length == 0 && !IsCompileError(property))
 					yield return property;
 			}
 		}

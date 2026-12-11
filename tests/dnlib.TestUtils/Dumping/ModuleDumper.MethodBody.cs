@@ -53,7 +53,7 @@ namespace dnlib.TestUtils.Dumping {
 			foreach (var instruction in instructions) {
 				var text = instruction.OpCode.Name + FormatOperand(instruction.Operand);
 				if (options.Pdb)
-					text += FormatSequencePoint(instruction.SequencePoint);
+					text += FormatSequencePoint(body.GetSequencePoint(instruction));
 				writer.Line(text);
 			}
 

@@ -52,7 +52,7 @@ namespace dnlib.Tests.Pdb {
 					continue;
 				text.AppendLine(method.FullName);
 				foreach (var instr in body.Instructions) {
-					var sp = instr.SequencePoint;
+					var sp = body.GetSequencePoint(instr);
 					if (sp is not null)
 						text.AppendLine($"  IL_{instr.Offset:X4} {sp.StartLine},{sp.StartColumn}-{sp.EndLine},{sp.EndColumn} {sp.Document.Url}");
 				}
