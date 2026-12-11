@@ -305,6 +305,90 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// The writer finds a branch target with Instruction.Offset if the instructions are sorted by it,
+		// else with a dictionary. The offsets can be anything: they're only correct if the method was
+		// read from a file and hasn't been changed.
+		[Theory]
+		[InlineData("zero")]
+		[InlineData("correct")]
+		[InlineData("sorted but wrong")]
+		[InlineData("reversed")]
+		[InlineData("pairs with the same offset")]
+		[InlineData("one zero in the middle")]
+		[InlineData("first two are swapped")]
+		public void BranchTargetsAreFoundWhateverTheInstructionOffsetsAre(string offsets) {
+			var created = new CreatedModule();
+			var instructions = new Instruction[7];
+			instructions[1] = OpCodes.Nop.ToInstruction();
+			instructions[3] = OpCodes.Ldc_I4_0.ToInstruction();
+			instructions[5] = OpCodes.Nop.ToInstruction();
+			instructions[6] = OpCodes.Ret.ToInstruction();
+			instructions[0] = OpCodes.Br.ToInstruction(instructions[3]);
+			instructions[2] = OpCodes.Br.ToInstruction(instructions[6]);
+			instructions[4] = OpCodes.Switch.ToInstruction(new[] { instructions[1], instructions[6], instructions[5] });
+			var method = created.AddMethod("M", instructions);
+			method.Body!.UpdateInstructionOffsets();
+			for (int i = 0; i < instructions.Length; i++) {
+				var instr = instructions[i];
+				switch (offsets) {
+				case "zero": instr.Offset = 0; break;
+				case "correct": break;
+				case "sorted but wrong": instr.Offset = (uint)i * 1000 + 5; break;
+				case "reversed": instr.Offset = (uint)(instructions.Length - i); break;
+				case "pairs with the same offset": instr.Offset = (uint)i / 2; break;
+				case "one zero in the middle": if (i == 5) instr.Offset = 0; break;
+				case "first two are swapped": if (i < 2) instr.Offset = i == 0 ? 5U : 0; break;
+				default: throw new ArgumentException(offsets);
+				}
+			}
+
+			var body = WriteAndReadBody(created, "M", out var module);
+			using (module) {
+				var read = body.Instructions;
+				Assert.Equal(instructions.Select(a => a.OpCode.Code), read.Select(a => a.OpCode.Code));
+				Assert.Same(read[3], read[0].Operand);
+				Assert.Same(read[6], read[2].Operand);
+				Assert.Equal(new[] { read[1], read[6], read[5] }, Assert.IsType<Instruction[]>(read[4].Operand, exactMatch: false));
+			}
+		}
+
+		[Fact]
+		public void BranchToAnInstructionThatIsInTheMethodTwiceUsesTheLastOne() {
+			var created = new CreatedModule();
+			var nop = OpCodes.Nop.ToInstruction();
+			created.AddMethod("M", OpCodes.Br.ToInstruction(nop), nop, OpCodes.Nop.ToInstruction(), nop, OpCodes.Ret.ToInstruction());
+
+			var body = WriteAndReadBody(created, "M", out var module);
+			using (module)
+				Assert.Same(body.Instructions[3], body.Instructions[0].Operand);
+		}
+
+		// The writer reuses its instruction offset tables, but not the ones of a huge method
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MethodsAfterAHugeMethodAreWritten(bool sortedOffsets) {
+			var created = new CreatedModule();
+			for (int methodIndex = 0; methodIndex < 4; methodIndex++) {
+				int count = methodIndex == 1 ? 0x10000 + 100 : 10 + methodIndex;
+				var instructions = new Instruction[count];
+				for (int i = 1; i < count - 1; i++)
+					instructions[i] = OpCodes.Nop.ToInstruction();
+				instructions[count - 1] = OpCodes.Ret.ToInstruction();
+				instructions[0] = OpCodes.Br.ToInstruction(instructions[count - 2 - methodIndex]);
+				var method = created.AddMethod("M" + methodIndex, instructions);
+				if (sortedOffsets)
+					method.Body!.UpdateInstructionOffsets();
+			}
+
+			using var module = created.WriteAndRead();
+			for (int methodIndex = 0; methodIndex < 4; methodIndex++) {
+				var read = CreatedModule.GetType(module).FindMethod("M" + methodIndex)!.Body!.Instructions;
+				Assert.Equal(methodIndex == 1 ? 0x10000 + 100 : 10 + methodIndex, read.Count);
+				Assert.Same(read[read.Count - 2 - methodIndex], read[0].Operand);
+			}
+		}
+
 		[Fact]
 		public void BranchToAnInstructionThatIsNotInTheMethodIsAnError() {
 			var created = new CreatedModule();

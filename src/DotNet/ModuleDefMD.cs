@@ -1513,10 +1513,17 @@ namespace dnlib.DotNet {
 		Func<RidList, int, PropertyDef>? resolvePropertyListElem;
 		Func<RidList, int, TypeDef>? resolveTypeDefListElem;
 
-		internal CustomAttributeCollection CreateCustomAttributeCollection(Table table, uint rid) {
+		internal CustomAttributeCollection CreateCustomAttributeCollection(Table table, uint rid) =>
+			TryCreateCustomAttributeCollection(table, rid) ?? [];
+
+		/// <summary>
+		/// Same as <see cref="CreateCustomAttributeCollection"/> but returns <c>null</c> if the collection
+		/// would be empty
+		/// </summary>
+		internal CustomAttributeCollection? TryCreateCustomAttributeCollection(Table table, uint rid) {
 			var list = Metadata.GetCustomAttributeRidList(table, rid);
 			if (list.Count == 0)
-				return [];
+				return null;
 			return new CustomAttributeCollection(list.Count, list, readCustomAttributeListElem ??= (list2, index) => ReadCustomAttribute(((RidList)list2!)[index])!);
 		}
 

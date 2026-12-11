@@ -61,7 +61,7 @@ namespace dnlib.Tests.Pdb {
 
 		// The lines of the sequence points of a method, in the order of its instructions
 		static string GetLines(MethodDef method) =>
-			string.Join(",", method.Body!.Instructions.Where(a => a.SequencePoint is not null).Select(a => a.SequencePoint!.StartLine));
+			string.Join(",", method.Body!.GetSequencePoints().Select(a => a.Value.StartLine));
 
 		static T GetInfo<T>(MethodDef method) where T : PdbCustomDebugInfo => method.CustomDebugInfos.OfType<T>().Single();
 

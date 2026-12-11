@@ -11,7 +11,7 @@ namespace dnlib.DotNet.Writer {
 	/// #Strings heap
 	/// </summary>
 	public sealed class StringsHeap : HeapBase, IOffsetHeap<UTF8String> {
-		readonly Dictionary<UTF8String, uint> cachedDict = new(UTF8StringEqualityComparer.Instance);
+		Dictionary<UTF8String, uint> cachedDict = new(UTF8StringEqualityComparer.Instance);
 		readonly List<UTF8String> cached = [];
 		uint nextOffset = 1;
 		// The offset of the empty string: 0, or the offset of a zero byte if the first byte of the original heap
@@ -19,8 +19,17 @@ namespace dnlib.DotNet.Writer {
 		uint emptyStringOffset;
 		byte[]? originalData;
 		Dictionary<uint, byte[]>? userRawData;
-		readonly Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new(UTF8StringEqualityComparer.Instance);
-		readonly Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = [];
+		Dictionary<UTF8String, StringsOffsetInfo> toStringsOffsetInfo = new(UTF8StringEqualityComparer.Instance);
+		Dictionary<uint, StringsOffsetInfo> offsetIdToInfo = [];
+
+		// Makes room for about this many strings, if nothing has been added yet
+		internal void Reserve(int strings) {
+			if (strings <= 0 || cachedDict.Count != 0 || toStringsOffsetInfo.Count != 0 || offsetIdToInfo.Count != 0)
+				return;
+			cachedDict = new Dictionary<UTF8String, uint>(strings, UTF8StringEqualityComparer.Instance);
+			toStringsOffsetInfo = new Dictionary<UTF8String, StringsOffsetInfo>(strings, UTF8StringEqualityComparer.Instance);
+			offsetIdToInfo = new Dictionary<uint, StringsOffsetInfo>(strings);
+		}
 		readonly List<StringsOffsetInfo> stringsOffsetInfos = [];
 		const uint STRINGS_ID_FLAG = 0x80000000;
 		uint stringsId = STRINGS_ID_FLAG | 0;

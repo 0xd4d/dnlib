@@ -91,8 +91,8 @@ public static class Program {
 		// The sequence points of all methods: method, IL offset, document and line
 		static List<string> GetSequencePoints(ModuleDef module) =>
 			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
-				.SelectMany(method => method.Body!.Instructions.Where(a => a.SequencePoint is not null)
-					.Select(a => $"{method.Name} {a.Offset:X4} {Path.GetFileName(a.SequencePoint!.Document.Url)} {a.SequencePoint.StartLine}"))
+				.SelectMany(method => method.Body!.GetSequencePoints()
+					.Select(a => $"{method.Name} {a.Key.Offset:X4} {Path.GetFileName(a.Value.Document.Url)} {a.Value.StartLine}"))
 				.ToList();
 
 		static bool IsLoaded(byte[] image, byte[] pdb, PdbReaderOptions options = PdbReaderOptions.None) {

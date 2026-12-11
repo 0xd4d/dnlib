@@ -171,7 +171,7 @@ namespace dnlib.Tests.Model {
 
 		static IEnumerable<PropertyInfo> GetSettableProperties(Type type) =>
 			type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-				.Where(a => a.CanRead && a.CanWrite && a.GetIndexParameters().Length == 0 && a.SetMethod!.IsPublic);
+				.Where(a => a.CanRead && a.CanWrite && a.GetIndexParameters().Length == 0 && a.SetMethod!.IsPublic && !ObjectGraph.IsCompileError(a));
 
 		[Theory, MemberData(nameof(ObjectKinds))]
 		public void EveryPropertyKeepsTheValueItIsSetTo(string kind) {

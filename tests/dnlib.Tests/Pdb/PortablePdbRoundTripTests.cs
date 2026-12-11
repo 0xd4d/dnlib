@@ -53,7 +53,7 @@ namespace dnlib.Tests.Pdb {
 
 				var locals = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!;
 				var body = locals.Body!;
-				Assert.Contains(body.Instructions, a => a.SequencePoint is not null);
+				Assert.Contains(body.GetSequencePointOfEveryInstruction(), a => a is not null);
 				Assert.Contains(body.Variables, a => a.Name == "buffer");
 
 				var rootScope = body.PdbMethod!.Scope!;

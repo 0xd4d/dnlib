@@ -165,7 +165,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadWithPdb(pdb)) {
 				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
-				Assert.DoesNotContain(body.Instructions, a => a.SequencePoint is not null);
+				Assert.DoesNotContain(body.GetSequencePointOfEveryInstruction(), a => a is not null);
 				var local = Assert.Single(body.PdbMethod!.Scope!.Variables);
 				Assert.Equal("onlyLocal", local.Name);
 				Assert.Same(body.Variables[0], local.Local);

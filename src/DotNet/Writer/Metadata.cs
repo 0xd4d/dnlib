@@ -372,6 +372,8 @@ namespace dnlib.DotNet.Writer {
 	sealed class DataWriterContext {
 		public readonly MemoryStream OutStream;
 		public readonly DataWriter Writer;
+		// Used by CustomAttributeWriter to create type names, it's reused like the stream
+		public readonly System.Text.StringBuilder StringBuilder = new();
 		public DataWriterContext() {
 			OutStream = new MemoryStream();
 			Writer = new DataWriter(OutStream);
@@ -504,7 +506,7 @@ namespace dnlib.DotNet.Writer {
 		internal readonly SortedRows<TypeDef, RawNestedClassRow> nestedClassInfos = new();
 		internal readonly SortedRows<GenericParam, RawGenericParamRow> genericParamInfos = new();
 		internal readonly SortedRows<GenericParamConstraint, RawGenericParamConstraintRow> genericParamConstraintInfos = new();
-		internal readonly Dictionary<MethodDef, MethodBody> methodToBody = [];
+		internal Dictionary<MethodDef, MethodBody> methodToBody = [];
 		internal readonly Dictionary<MethodDef, NativeMethodBody> methodToNativeBody = [];
 		internal readonly Dictionary<EmbeddedResource, DataReaderChunk> embeddedResourceToByteArray = [];
 		// Custom attributes / custom debug infos that are shared by more than one instance of the same row, and
@@ -616,7 +618,10 @@ namespace dnlib.DotNet.Writer {
 
 		internal sealed class SortedRows<T, TRow> where T : class where TRow : struct {
 			public List<Info> infos = [];
-			readonly Dictionary<T, uint> toRid = [];
+			// Only created when a rid is asked for (most tables: never, or only after they're sorted).
+			// It was filled when the rows were added and again when they were sorted, and every key
+			// needs the runtime's hash code of the object.
+			Dictionary<T, uint>? toRid;
 			bool isSorted;
 
 			public struct Info {
@@ -634,16 +639,34 @@ namespace dnlib.DotNet.Writer {
 				if (isSorted)
 					throw new ModuleWriterException($"Adding a row after it's been sorted. Table: {row.GetType()}");
 				infos.Add(new Info(infos.Count, data, ref row));
-				toRid[data] = (uint)toRid.Count + 1;
+				var toRid = this.toRid;
+				if (toRid is not null)
+					toRid[data] = (uint)toRid.Count + 1;
+			}
+
+			Dictionary<T, uint> GetToRid() {
+				var toRid = this.toRid;
+				if (toRid is not null)
+					return toRid;
+				var infos = this.infos;
+				toRid = new Dictionary<T, uint>(infos.Count);
+				if (isSorted) {
+					for (int i = 0; i < infos.Count; i++)
+						toRid[infos[i].data] = (uint)i + 1;
+				}
+				else {
+					// Same values as if every row had been added to it by Add()
+					for (int i = 0; i < infos.Count; i++)
+						toRid[infos[i].data] = (uint)toRid.Count + 1;
+				}
+				return this.toRid = toRid;
 			}
 
 			public bool IsSorted => isSorted;
 
 			public void Sort(Comparison<Info> comparison) {
 				infos.Sort(CreateComparison(comparison));
-				toRid.Clear();
-				for (int i = 0; i < infos.Count; i++)
-					toRid[infos[i].data] = (uint)i + 1;
+				toRid = null;
 				isSorted = true;
 			}
 
@@ -656,19 +679,41 @@ namespace dnlib.DotNet.Writer {
 					return a.index.CompareTo(b.index);
 				};
 
-			public uint Rid(T data) => toRid[data];
+			public uint Rid(T data) => GetToRid()[data];
 
 			public bool TryGetRid(T data, out uint rid) {
 				if (data is null) {
 					rid = 0;
 					return false;
 				}
-				return toRid.TryGetValue(data, out rid);
+				return GetToRid().TryGetValue(data, out rid);
 			}
 		}
 
+		/// <summary>
+		/// Makes room for the rows of a module that was read from a file: the module that is written
+		/// usually has about as many rows, strings, etc. It's called by the constructor.
+		/// </summary>
+		/// <param name="readerModule">The module that is written</param>
+		private protected virtual void ReserveRows(ModuleDefMD readerModule) {
+			var tables = readerModule.TablesStream;
+			int methods = (int)tables.MethodTable.Rows;
+			methodToBody = new Dictionary<MethodDef, MethodBody>(methods);
+			methodBodies.Reserve(methods);
+			// A guess: it doesn't know how many strings or blobs there are, only their total size
+			stringsHeap.Reserve((int)(readerModule.StringsStream.StreamLength / 16));
+			blobHeap.Reserve((int)(readerModule.BlobStream.StreamLength / 16));
+		}
+
 		internal sealed class Rows<T> where T : class {
-			readonly Dictionary<T, uint> dict = [];
+			Dictionary<T, uint> dict = [];
+
+			// Called before anything is added if the number of rows is known (the rows of the module
+			// that was read): the dictionary isn't resized again and again
+			public void Reserve(int capacity) {
+				if (capacity > 0 && dict.Count == 0)
+					dict = new Dictionary<T, uint>(capacity);
+			}
 
 			public int Count => dict.Count;
 
@@ -857,6 +902,9 @@ namespace dnlib.DotNet.Writer {
 			pdbHeap = new PdbHeap();
 
 			errorContext = new MetadataErrorContext();
+
+			if (module is ModuleDefMD readerModule && !isStandaloneDebugMetadata)
+				ReserveRows(readerModule);
 
 			this.isStandaloneDebugMetadata = isStandaloneDebugMetadata;
 			switch (debugKind) {
@@ -1542,8 +1590,11 @@ namespace dnlib.DotNet.Writer {
 				var typeRow = tablesHeap.TypeDefTable[typeRid];
 				typeRow = new RawTypeDefRow((uint)type.Attributes, stringsHeap.Add(type.Name), stringsHeap.Add(type.Namespace), type.BaseType is null ? 0 : AddTypeDefOrRef(type.BaseType), typeRow.FieldList, typeRow.MethodList);
 				tablesHeap.TypeDefTable[typeRid] = typeRow;
-				AddGenericParams(new MDToken(Table.TypeDef, typeRid), type.GenericParameters);
-				AddDeclSecurities(new MDToken(Table.TypeDef, typeRid), type.DeclSecurities);
+				// Has*: the list of a type or method that was read from a file isn't created if it's empty
+				if (type.HasGenericParameters)
+					AddGenericParams(new MDToken(Table.TypeDef, typeRid), type.GenericParameters);
+				if (type.HasDeclSecurities)
+					AddDeclSecurities(new MDToken(Table.TypeDef, typeRid), type.DeclSecurities);
 				AddInterfaceImpls(typeRid, type.Interfaces);
 				AddClassLayout(type);
 				AddNestedType(type, type.DeclaringType);
@@ -1582,8 +1633,10 @@ namespace dnlib.DotNet.Writer {
 					var row = tablesHeap.MethodTable[rid];
 					row = new RawMethodRow(row.RVA, (ushort)method.ImplAttributes, (ushort)method.Attributes, stringsHeap.Add(method.Name), GetSignature(method.MethodSig), row.ParamList);
 					tablesHeap.MethodTable[rid] = row;
-					AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
-					AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
+					if (method.HasGenericParameters)
+						AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
+					if (method.HasDeclSecurities)
+						AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
 					AddImplMap(new MDToken(Table.Method, rid), method);
 					AddMethodImpls(method, method.Overrides);
 					var paramDefs = method.ParamDefs;
@@ -1659,7 +1712,7 @@ namespace dnlib.DotNet.Writer {
 
 				if (type is null)
 					continue;
-				if (type.HasCustomAttributes || type.HasCustomDebugInfos) {
+				if (type.HasCustomAttributes || (hasDebugMetadata && type.HasCustomDebugInfos)) {
 					rid = GetRid(type);
 					AddCustomAttributes(Table.TypeDef, rid, type);
 					AddCustomDebugInformationList(Table.TypeDef, rid, type);
@@ -1671,7 +1724,7 @@ namespace dnlib.DotNet.Writer {
 					var field = fields[i];
 					if (field is null)
 						continue;
-					if (field.HasCustomAttributes || field.HasCustomDebugInfos) {
+					if (field.HasCustomAttributes || (hasDebugMetadata && field.HasCustomDebugInfos)) {
 						rid = GetRid(field);
 						AddCustomAttributes(Table.Field, rid, field);
 						AddCustomDebugInformationList(Table.Field, rid, field);
@@ -1696,7 +1749,7 @@ namespace dnlib.DotNet.Writer {
 						var pd = paramDefs[j];
 						if (pd is null)
 							continue;
-						if (pd.HasCustomAttributes || pd.HasCustomDebugInfos) {
+						if (pd.HasCustomAttributes || (hasDebugMetadata && pd.HasCustomDebugInfos)) {
 							rid = GetRid(pd);
 							AddCustomAttributes(Table.Param, rid, pd);
 							AddCustomDebugInformationList(Table.Param, rid, pd);
@@ -1709,7 +1762,7 @@ namespace dnlib.DotNet.Writer {
 					var evt = events[i];
 					if (evt is null)
 						continue;
-					if (evt.HasCustomAttributes || evt.HasCustomDebugInfos) {
+					if (evt.HasCustomAttributes || (hasDebugMetadata && evt.HasCustomDebugInfos)) {
 						rid = GetRid(evt);
 						AddCustomAttributes(Table.Event, rid, evt);
 						AddCustomDebugInformationList(Table.Event, rid, evt);
@@ -1721,7 +1774,7 @@ namespace dnlib.DotNet.Writer {
 					var prop = properties[i];
 					if (prop is null)
 						continue;
-					if (prop.HasCustomAttributes || prop.HasCustomDebugInfos) {
+					if (prop.HasCustomAttributes || (hasDebugMetadata && prop.HasCustomDebugInfos)) {
 						rid = GetRid(prop);
 						AddCustomAttributes(Table.Property, rid, prop);
 						AddCustomDebugInformationList(Table.Property, rid, prop);
@@ -1880,21 +1933,21 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in nestedClassInfos.infos) tablesHeap.NestedClassTable.Create(info.row);
 
 			foreach (var info in interfaceImplInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = interfaceImplInfos.Rid(info.data);
 					AddCustomAttributes(Table.InterfaceImpl, rid, info.data);
 					AddCustomDebugInformationList(Table.InterfaceImpl, rid, info.data);
 				}
 			}
 			foreach (var info in declSecurityInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = declSecurityInfos.Rid(info.data);
 					AddCustomAttributes(Table.DeclSecurity, rid, info.data);
 					AddCustomDebugInformationList(Table.DeclSecurity, rid, info.data);
 				}
 			}
 			foreach (var info in genericParamInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = genericParamInfos.Rid(info.data);
 					AddCustomAttributes(Table.GenericParam, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParam, rid, info.data);
@@ -1910,7 +1963,8 @@ namespace dnlib.DotNet.Writer {
 				if (type is null)
 					continue;
 				using var _ = errorContext.SetSource(type);
-				AddGenericParamConstraints(type.GenericParameters);
+				if (type.HasGenericParameters)
+					AddGenericParamConstraints(type.GenericParameters);
 				var methods = type.Methods;
 				int count = methods.Count;
 				for (int i = 0; i < count; i++) {
@@ -1918,7 +1972,8 @@ namespace dnlib.DotNet.Writer {
 					if (method is null)
 						continue;
 					using var __ = errorContext.SetSource(method);
-					AddGenericParamConstraints(method.GenericParameters);
+					if (method.HasGenericParameters)
+						AddGenericParamConstraints(method.GenericParameters);
 				}
 			}
 			genericParamConstraintInfos.Sort((a, b) => a.row.Owner.CompareTo(b.row.Owner));
@@ -1926,7 +1981,7 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in genericParamConstraintInfos.infos)
 				tablesHeap.GenericParamConstraintTable.Create(info.row);
 			foreach (var info in genericParamConstraintInfos.infos) {
-				if (info.data.HasCustomAttributes || info.data.HasCustomDebugInfos) {
+				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = genericParamConstraintInfos.Rid(info.data);
 					AddCustomAttributes(Table.GenericParamConstraint, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParamConstraint, rid, info.data);
@@ -2128,12 +2183,12 @@ namespace dnlib.DotNet.Writer {
 					return a.Index.CompareTo(b.Index);
 				});
 				MethodDef? currentMethod = null;
-				IDisposable? currentSource = null;
+				MetadataErrorContext.ErrorSource currentSource = default;
 				// The ends of the scopes that the current scope is inside of
 				var scopeEnds = new List<uint>();
 				foreach (var info in methodScopeDebugInfos) {
 					if (info.Method != currentMethod) {
-						currentSource?.Dispose();
+						currentSource.Dispose();
 						currentMethod = info.Method;
 						currentSource = errorContext.SetSource(currentMethod);
 						scopeEnds.Clear();
@@ -2169,7 +2224,7 @@ namespace dnlib.DotNet.Writer {
 					}
 					AddCustomDebugInformationList(Table.LocalScope, localScopeRid, info.Scope.CustomDebugInfos);
 				}
-				currentSource?.Dispose();
+				currentSource.Dispose();
 
 				debugMetadata.tablesHeap.LocalScopeTable.IsSorted = true;
 				foreach (var info in debugMetadata.localScopeInfos.infos)
@@ -3368,6 +3423,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="rid">New owner rid</param>
 		/// <param name="hca">Onwer</param>
 		protected void AddCustomAttributes(Table table, uint rid, IHasCustomAttribute hca) {
+			// Checked first: it doesn't create the collection of a row that was read from a file and
+			// has no custom attributes (most rows)
+			if (!hca.HasCustomAttributes)
+				return;
 			var caList = hca.CustomAttributes;
 			if (caList.Count == 0)
 				return;
@@ -3501,7 +3560,7 @@ namespace dnlib.DotNet.Writer {
 			// A null instruction isn't written by the method body writer
 			for (int i = 0; i < instrs.Count; i++, instrOffset += (uint)(instr?.GetSize() ?? 0)) {
 				instr = instrs[i];
-				var seqPoint = instr?.SequencePoint;
+				var seqPoint = body.GetSequencePoint(instr);
 				if (seqPoint is null)
 					continue;
 				if (seqPoint.Document is null) {
@@ -3629,7 +3688,7 @@ namespace dnlib.DotNet.Writer {
 			singleDoc = null;
 			firstDoc = null;
 			for (int i = 0; i < instrs.Count; i++) {
-				var seqPt = instrs[i]?.SequencePoint;
+				var seqPt = body.GetSequencePoint(instrs[i]);
 				if (seqPt is null)
 					continue;
 				var doc = seqPt.Document;
@@ -4224,6 +4283,34 @@ namespace dnlib.DotNet.Writer {
 				rva2 += heap.GetFileLength();
 			}
 		}
+
+		// HasCustomDebugInfos creates the (empty) list of every type, field, param, etc. Don't call it
+		// if no portable PDB is written: nothing would be done with the list.
+		bool hasDebugMetadata => debugMetadata is not null;
+
+		/// <summary>
+		/// Gets the <see cref="ParamDef"/>s sorted by sequence, same order as <see cref="Sort(IEnumerable{ParamDef})"/>.
+		/// Nothing is allocated: the returned list is reused by the next call.
+		/// </summary>
+		/// <param name="pds">All <see cref="ParamDef"/>s</param>
+		/// <returns>A sorted <see cref="ParamDef"/> list, only valid until the next call</returns>
+		internal List<ParamDef> GetSortedParamDefs(IList<ParamDef> pds) {
+			var sorted = sortedParamDefs;
+			sorted.Clear();
+			int count = pds.Count;
+			for (int i = 0; i < count; i++) {
+				var pd = pds[i];
+				int sequence = pd is null ? -1 : pd.Sequence;
+				// A stable insertion sort. Almost all lists are already sorted and have a few elements
+				int j = sorted.Count;
+				while (j > 0 && (sorted[j - 1] is ParamDef other ? other.Sequence : -1) > sequence)
+					j--;
+				// The callers ignore null elements (the list of a method can't have any)
+				sorted.Insert(j, pd!);
+			}
+			return sorted;
+		}
+		readonly List<ParamDef> sortedParamDefs = [];
 
 		/// <summary>
 		/// Sorts the <see cref="ParamDef"/>s

@@ -42,7 +42,8 @@ namespace dnlib.DotNet {
 		/// not for serialization. It's never <c>null</c>: it's an empty string if there's no data
 		/// (use <see cref="ToSystemString(UTF8String?)"/> or <see cref="IsNull(UTF8String?)"/> to check that).
 		/// </summary>
-		public string String => field ??= ConvertFromUTF8(Data);
+		public string String => asString ??= ConvertFromUTF8(Data);
+		string? asString;
 
 		/// <summary>
 		/// Gets the original encoded data. Don't modify this data.
@@ -54,13 +55,38 @@ namespace dnlib.DotNet {
 		/// <c>String.Length</c>.
 		/// </summary>
 		/// <seealso cref="DataLength"/>
-		public int Length => String.Length;
+		public int Length {
+			get {
+				var s = asString;
+				if (s is not null)
+					return s.Length;
+				// The string isn't created (and kept) just to get its length: code that only checks
+				// if a name is empty or compares lengths never needs it
+				var data = Data;
+				if (data is null)
+					return 0;
+				try {
+					return Encoding.UTF8.GetCharCount(data);
+				}
+				catch {
+				}
+				return 0;
+			}
+		}
 
 		/// <summary>
 		/// Gets the length of the raw data. It's the same as <c>Data.Length</c>
 		/// </summary>
 		/// <seealso cref="Length"/>
 		public int DataLength => Data is null ? 0 : Data.Length;
+
+		/// <summary>
+		/// <c>true</c> if the string is empty: <see cref="Data"/> is <c>null</c> or has no bytes. It's the
+		/// same as <c>Length == 0</c>, <c>DataLength == 0</c> and <c>String.Length == 0</c> (only data
+		/// without bytes is an empty string), but nothing is decoded or counted.
+		/// </summary>
+		/// <seealso cref="IsNullOrEmpty(UTF8String?)"/>
+		public bool IsEmpty => Data is null || Data.Length == 0;
 
 		/// <summary>
 		/// Checks whether <paramref name="utf8"/> is <c>null</c> or if its data is <c>null</c>.

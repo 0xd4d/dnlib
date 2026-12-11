@@ -139,8 +139,8 @@ namespace dnlib.AotTests {
 			var document = new PdbDocument("/src/Calculator.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft,
 				PdbDocumentConstants.DocumentTypeText, Guid.Empty, new byte[0]);
 			var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
-			method.Body!.Instructions[0].SequencePoint = new SequencePoint(document, 10, 5, 10, 25);
-			method.Body.Instructions[5].SequencePoint = new SequencePoint(document, 11, 1, 11, 2);
+			method.Body!.SetSequencePoint(method.Body.Instructions[0], new SequencePoint(document, 10, 5, 10, 25));
+			method.Body.SetSequencePoint(method.Body.Instructions[5], new SequencePoint(document, 11, 1, 11, 2));
 
 			var pdbStream = new MemoryStream();
 			var options = new ModuleWriterOptions(module) {
@@ -162,12 +162,12 @@ namespace dnlib.AotTests {
 			using (var module = ModuleDefMD.Load(image, options)) {
 				Check(module.PdbState is not null, "the PDB was loaded");
 				var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
-				var sequencePoint = method.Body!.Instructions[0].SequencePoint;
+				var sequencePoint = method.Body!.GetSequencePoint(method.Body.Instructions[0]);
 				Check(sequencePoint is not null, "the first instruction has a sequence point");
 				Check(sequencePoint!.StartLine == 10 && sequencePoint.StartColumn == 5 && sequencePoint.EndColumn == 25, "sequence point position");
 				Check(sequencePoint.Document.Url == "/src/Calculator.cs", "document name");
-				Check(method.Body.Instructions[1].SequencePoint is null, "the second instruction has no sequence point");
-				Check(method.Body.Instructions[5].SequencePoint?.StartLine == 11, "the last instruction's sequence point");
+				Check(method.Body.GetSequencePoint(method.Body.Instructions[1]) is null, "the second instruction has no sequence point");
+				Check(method.Body.GetSequencePoint(method.Body.Instructions[5])?.StartLine == 11, "the last instruction's sequence point");
 			}
 		}
 

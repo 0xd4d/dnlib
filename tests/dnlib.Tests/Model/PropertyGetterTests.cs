@@ -49,8 +49,8 @@ namespace dnlib.Tests.Model {
 					yield return body;
 					foreach (var instruction in body.Instructions) {
 						yield return instruction;
-						if (instruction.SequencePoint is not null)
-							yield return instruction.SequencePoint;
+						if (body.GetSequencePoint(instruction) is dnlib.DotNet.Pdb.SequencePoint sequencePoint)
+							yield return sequencePoint;
 					}
 					foreach (var handler in body.ExceptionHandlers)
 						yield return handler;
@@ -85,7 +85,7 @@ namespace dnlib.Tests.Model {
 		// The public properties and the properties of the interfaces that the type implements explicitly
 		static IEnumerable<MethodInfo> GetGetters(Type type) {
 			foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)) {
-				if (property.GetIndexParameters().Length == 0 && property.GetMethod is { IsPublic: true } getter)
+				if (property.GetIndexParameters().Length == 0 && !ObjectGraph.IsCompileError(property) && property.GetMethod is { IsPublic: true } getter)
 					yield return getter;
 			}
 			foreach (var interfaceType in type.GetInterfaces()) {

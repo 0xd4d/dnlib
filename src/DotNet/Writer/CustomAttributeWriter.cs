@@ -77,7 +77,9 @@ namespace dnlib.DotNet.Writer {
 		CustomAttributeWriter(ICustomAttributeWriterHelper helper, DataWriterContext context) {
 			this.helper = helper;
 			recursionCounter = new RecursionCounter();
-			sb = new StringBuilder();
+			// A new StringBuilder for every custom attribute was a lot of garbage (and most custom
+			// attributes have no type name to write)
+			sb = context.StringBuilder;
 			outStream = context.OutStream;
 			writer = context.Writer;
 			genericArguments = null;

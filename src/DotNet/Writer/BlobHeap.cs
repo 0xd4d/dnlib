@@ -11,7 +11,13 @@ namespace dnlib.DotNet.Writer {
 	/// #Blob heap
 	/// </summary>
 	public sealed class BlobHeap : HeapBase, IOffsetHeap<byte[]> {
-		readonly Dictionary<byte[], uint> cachedDict = new(ByteArrayEqualityComparer.Instance);
+		Dictionary<byte[], uint> cachedDict = new(ByteArrayEqualityComparer.Instance);
+
+		// Makes room for about this many blobs, if nothing has been added yet
+		internal void Reserve(int blobs) {
+			if (blobs > 0 && cachedDict.Count == 0)
+				cachedDict = new Dictionary<byte[], uint>(blobs, ByteArrayEqualityComparer.Instance);
+		}
 		readonly List<byte[]> cached = [];
 		uint nextOffset = 1;
 		byte[]? originalData;

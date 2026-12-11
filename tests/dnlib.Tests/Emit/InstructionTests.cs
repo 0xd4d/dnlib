@@ -371,7 +371,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(OpCodes.Nop, none.GetOpCode());
 			Assert.Null(none.GetOperand());
 			Assert.Equal(0U, none.GetOffset());
-			Assert.Null(none.GetSequencePoint());
+			Assert.Null(new CilBody().GetSequencePoint(none));
 		}
 
 		[Fact]
@@ -436,6 +436,33 @@ namespace dnlib.Tests.Emit {
 		[InlineData("\u0001\u001F", "\"\\u0001\\u001F\"")]
 		public void TextOfAStringOperandHasEscapedChars(string value, string expectedText) =>
 			Assert.Equal(expectedText, InstructionPrinter.GetOperandString(new Instruction(OpCodes.Ldstr, value)));
+
+		// An instruction stores a number and not a reference to its opcode: every OpCode instance is the
+		// same instance again when it's read, also opcodes that aren't in OpCodes and lots of them
+		[Fact]
+		public void TheOpCodeOfAnInstructionIsTheInstanceThatWasStored() {
+			foreach (var opCode in OpCodes.OneByteOpCodes.Concat(OpCodes.TwoByteOpCodes).Distinct())
+				Assert.Same(opCode, new Instruction(opCode).OpCode);
+			Assert.Same(OpCodes.Nop, new Instruction().OpCode);
+
+			var created = new List<OpCode>();
+			for (int i = 0; i < 2000; i++)
+				created.Add(new OpCode("created" + i, 0xF1, (byte)i, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0));
+			var instructions = created.Select(a => new Instruction(a)).ToList();
+			for (int i = 0; i < created.Count; i++)
+				Assert.Same(created[i], instructions[i].OpCode);
+			var instruction = instructions[0];
+			instruction.OpCode = created[1999];
+			Assert.Same(created[1999], instruction.OpCode);
+			instruction.OpCode = OpCodes.Ret;
+			Assert.Same(OpCodes.Ret, instruction.OpCode);
+
+			// No opcode: it was a null field before, it's still null
+			instruction.OpCode = null!;
+			Assert.Null(instruction.OpCode);
+			Assert.Null(new Instruction(null!).OpCode);
+			Assert.Equal(0, instruction.GetSize());
+		}
 
 		[Fact]
 		public void CloneCopiesEverythingButSharesTheOperand() {

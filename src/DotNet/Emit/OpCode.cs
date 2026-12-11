@@ -1,6 +1,8 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace dnlib.DotNet.Emit {
 	/// <summary>
@@ -41,6 +43,52 @@ namespace dnlib.DotNet.Emit {
 		/// Pop stack behavior
 		/// </summary>
 		public readonly StackBehaviour StackBehaviourPop;
+
+		// An Instruction stores this index and not a reference to its OpCode (it's two bytes). Index 0
+		// is null. The opcodes of OpCodes get their index when they're created, an opcode created by
+		// someone else the first time it's stored in an instruction (most of them never are).
+		ushort index;
+		static volatile OpCode?[] opCodesByIndex = new OpCode?[0x200];
+		static int opCodesByIndexCount = 1;
+		static readonly object opCodesByIndexLock = new();
+
+		internal ushort Index => index != 0 ? index : CreateIndex();
+
+		ushort CreateIndex() {
+			lock (opCodesByIndexLock) {
+				if (index != 0)
+					return index;
+				int newIndex = opCodesByIndexCount;
+				if (newIndex > ushort.MaxValue)
+					throw new InvalidOperationException("Too many OpCode instances were stored in instructions (65535)");
+				var array = opCodesByIndex;
+				if (newIndex >= array.Length) {
+					var newArray = new OpCode?[Math.Min(array.Length * 2, ushort.MaxValue + 1)];
+					Array.Copy(array, 0, newArray, 0, array.Length);
+					newArray[newIndex] = this;
+					// Published after the element is written: a reader that sees the index sees the element
+					opCodesByIndex = newArray;
+				}
+				else
+					array[newIndex] = this;
+				opCodesByIndexCount = newIndex + 1;
+				return index = (ushort)newIndex;
+			}
+		}
+
+		[MethodImpl((MethodImplOptions)256)] // AggressiveInlining
+		internal static OpCode? FromIndex(ushort index) {
+			var array = opCodesByIndex;
+			// An index is always valid, but the array could be the old one if it was just replaced
+			if (index < array.Length)
+				return array[index];
+			return FromIndexSlow(index);
+		}
+
+		static OpCode? FromIndexSlow(ushort index) {
+			lock (opCodesByIndexLock)
+				return opCodesByIndex[index];
+		}
 
 		/// <summary>
 		/// <see cref="StackPopCount"/> value if all values are popped (eg. <c>leave</c>)
@@ -92,6 +140,7 @@ namespace dnlib.DotNet.Emit {
 			StackPushCount = GetPushCount(push);
 			StackPopCount = GetPopCount(pop);
 			if (!experimental) {
+				CreateIndex();
 				if (((ushort)code >> 8) == 0)
 					OpCodes.OneByteOpCodes[(byte)code] = this;
 				else if (((ushort)code >> 8) == 0xFE)

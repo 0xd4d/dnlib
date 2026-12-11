@@ -90,15 +90,16 @@ namespace dnlib.Tests.Pdb {
 		public void LineBlocksThatSwitchBetweenDocumentsUseTheRightDocuments() {
 			using (var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 5, 3))) {
 				Assert.Equal(new[] { "a.cs", "b.cs" }, module.PdbState!.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
-				var instructions = GetMethod(module, "M1").Body!.Instructions;
+				var body = GetMethod(module, "M1").Body!;
+				var instructions = body.Instructions;
 				// The last block of an IL offset wins
-				Assert.Equal("a.cs", instructions[0].SequencePoint!.Document.Url);
-				Assert.Equal(5, instructions[0].SequencePoint!.StartLine);
-				Assert.Equal("b.cs", instructions[1].SequencePoint!.Document.Url);
-				Assert.Equal(4, instructions[1].SequencePoint!.StartLine);
+				Assert.Equal("a.cs", body.GetSequencePoint(instructions[0])!.Document.Url);
+				Assert.Equal(5, body.GetSequencePoint(instructions[0])!.StartLine);
+				Assert.Equal("b.cs", body.GetSequencePoint(instructions[1])!.Document.Url);
+				Assert.Equal(4, body.GetSequencePoint(instructions[1])!.StartLine);
 				var docs = module.PdbState.Documents.ToList();
-				Assert.Same(docs.Single(a => a.Url == "a.cs"), instructions[0].SequencePoint!.Document);
-				Assert.Same(docs.Single(a => a.Url == "b.cs"), instructions[1].SequencePoint!.Document);
+				Assert.Same(docs.Single(a => a.Url == "a.cs"), body.GetSequencePoint(instructions[0])!.Document);
+				Assert.Same(docs.Single(a => a.Url == "b.cs"), body.GetSequencePoint(instructions[1])!.Document);
 			}
 		}
 
@@ -109,16 +110,16 @@ namespace dnlib.Tests.Pdb {
 			using (var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 2, 1))) {
 				var state = module.PdbState!;
 				var body1 = GetMethod(module, "M1").Body!;
-				var a = body1.Instructions[0].SequencePoint!.Document;
-				var b = body1.Instructions[1].SequencePoint!.Document;
+				var a = body1.GetSequencePoint(body1.Instructions[0])!.Document;
+				var b = body1.GetSequencePoint(body1.Instructions[1])!.Document;
 				Assert.True(state.Remove(a));
 				b.Url = "edited.cs";
 
 				var body2 = GetMethod(module, "M2").Body!;
-				var a2 = body2.Instructions[0].SequencePoint!.Document;
+				var a2 = body2.GetSequencePoint(body2.Instructions[0])!.Document;
 				Assert.NotSame(a, a2);
 				Assert.Equal("a.cs", a2.Url);
-				Assert.Same(b, body2.Instructions[1].SequencePoint!.Document);
+				Assert.Same(b, body2.GetSequencePoint(body2.Instructions[1])!.Document);
 				Assert.Equal(new[] { "a.cs", "edited.cs" }, state.Documents.Select(x => x.Url).OrderBy(x => x, StringComparer.Ordinal));
 			}
 		}
@@ -140,11 +141,10 @@ namespace dnlib.Tests.Pdb {
 
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		static WeakReference RemoveDocumentAndItsSequencePoints(ModuleDef module) {
-			var instructions = GetMethod(module, "M1").Body!.Instructions;
-			var doc = instructions[0].SequencePoint!.Document;
+			var body = GetMethod(module, "M1").Body!;
+			var doc = body.GetSequencePoint(body.Instructions[0])!.Document;
 			Assert.True(module.PdbState!.Remove(doc));
-			foreach (var instruction in instructions)
-				instruction.SequencePoint = null;
+			body.ClearSequencePoints();
 			return new WeakReference(doc);
 		}
 	}
@@ -222,8 +222,8 @@ namespace dnlib.Tests.Pdb {
 			return () => {
 				using (var module = ModuleDefMD.Load(image)) {
 					module.LoadPdb(Read(pdb));
-					var instruction = CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions[0];
-					Assert.Equal(size, instruction.SequencePoint!.StartLine);
+					var body = CreatedModule.GetType(module).FindMethod("M")!.Body!;
+					Assert.Equal(size, body.GetSequencePoint(body.Instructions[0])!.StartLine);
 				}
 			};
 		}, 20000);

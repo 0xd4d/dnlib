@@ -150,7 +150,7 @@ namespace dnlib.Net35Tests {
 			var module = CreateModule();
 			var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
 			var document = new PdbDocument("/src/Calculator.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, new byte[0]);
-			method.Body!.Instructions[0].SequencePoint = new SequencePoint(document, 10, 5, 10, 25);
+			method.Body!.SetSequencePoint(method.Body.Instructions[0], new SequencePoint(document, 10, 5, 10, 25));
 			module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
 			var pdb = new MemoryStream();
 			var image = Write(module, new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "Created.pdb" });
@@ -158,7 +158,8 @@ namespace dnlib.Net35Tests {
 
 			using (var read = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdb.ToArray(), TryToLoadPdbFromDisk = false })) {
 				Check(read.PdbState is not null, "the PDB was loaded");
-				var sequencePoint = read.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!.Body!.Instructions[0].SequencePoint;
+				var readBody = read.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!.Body!;
+				var sequencePoint = readBody.GetSequencePoint(readBody.Instructions[0]);
 				Check(sequencePoint is not null && sequencePoint.StartLine == 10 && sequencePoint.EndColumn == 25, "sequence point position");
 				Check(sequencePoint!.Document.Url == "/src/Calculator.cs", "document name");
 			}

@@ -67,71 +67,36 @@ namespace dnlib.Utils {
 	[DebuggerDisplay("Count = {Count}")]
 	[DebuggerTypeProxy(typeof(CollectionDebugView<>))]
 	public class LazyList<TValue> : ILazyList<TValue> where TValue : class {
-		private protected readonly List<Element> list;
+		// The elements are stored in an array of this class (and not in a List<T> of element objects):
+		// an empty list is one object, and most lists in a module are empty.
+		static readonly TValue?[] emptyItems = [];
+		// Only the first 'count' elements are used. An element is null if it's a lazy element that
+		// hasn't been read yet (null can't be added to the list).
+		private protected TValue?[] items;
+		private protected int count;
+		// Number of lazy elements that haven't been read yet
+		private protected int uninitializedCount;
+		// The original index of every element, only used by the lazy elements that haven't been read
+		// yet. It's null if all of them are still at their original index, ie. no element has been
+		// inserted or removed before one of them (almost all lists).
+		private protected int[]? origIndexes;
 		int id = 0;
 		private protected readonly IListListener<TValue>? listener;
 
-		// The lock is the private 'list' instance (it's never exposed) and not a NonRecursiveLock instance
-		// since that would use two more objects per list, and most lists in a module are empty. The rules
-		// are the same as NonRecursiveLock's: an exclusive lock and no recursive locks.
+		// The lock is this instance and not a NonRecursiveLock instance since that would use two more
+		// objects per list, and most lists in a module are empty. The rules are the same as
+		// NonRecursiveLock's: an exclusive lock and no recursive locks.
 		bool isLocked;
 
-		/// <summary>
-		/// Stores a simple value
-		/// </summary>
-		private protected class Element {
-			// null until a lazy element has been read
-			protected TValue? value;
-
-			/// <summary>
-			/// <c>true</c> if it has been initialized, <c>false</c> otherwise
-			/// </summary>
-			public virtual bool IsInitialized_NoLock => true;
-
-			/// <summary>
-			/// Default constructor
-			/// </summary>
-			protected Element() {
-			}
-
-			/// <summary>
-			/// Constructor that should be used when new elements are inserted into <see cref="LazyList{T}"/>
-			/// </summary>
-			/// <param name="data">User data</param>
-			public Element(TValue data) => value = data;
-
-			/// <summary>
-			/// Gets the value
-			/// </summary>
-			/// <param name="index">Index in the list</param>
-			public virtual TValue GetValue_NoLock(int index) => value!;
-
-			/// <summary>
-			/// Sets the value
-			/// </summary>
-			/// <param name="index">Index in the list</param>
-			/// <param name="value">New value</param>
-			public virtual void SetValue_NoLock(int index, TValue value) => this.value = value;
-
-			/// <inheritdoc/>
-			public override string? ToString() => value?.ToString() ?? string.Empty;
-		}
+		/// <inheritdoc/>
+		// No lock: it reads one int. A lock wouldn't make the result
+		// any more useful if another thread is changing the list, it can be the old or the new count
+		// in both cases. Most lists in a module are empty and the callers (eg. the module writer) check
+		// that first: this was more than half of all locks taken when a module is written.
+		public int Count => count;
 
 		/// <inheritdoc/>
-		public int Count {
-			get {
-				EnterLock();
-				try {
-					return Count_NoLock;
-				}
-				finally {
-					ExitLock();
-				}
-			}
-		}
-
-		/// <inheritdoc/>
-		internal int Count_NoLock => list.Count;
+		internal int Count_NoLock => count;
 
 		/// <inheritdoc/>
 		public bool IsReadOnly => false;
@@ -160,7 +125,41 @@ namespace dnlib.Utils {
 			}
 		}
 
-		internal TValue Get_NoLock(int index) => list[index].GetValue_NoLock(index);
+		internal TValue Get_NoLock(int index) {
+			if ((uint)index >= (uint)count)
+				throw new ArgumentOutOfRangeException(nameof(index));
+			return items[index] ?? ReadLazyValue_NoLock(index);
+		}
+
+		/// <summary>
+		/// Reads a lazy element that hasn't been read yet and stores it in <see cref="items"/>
+		/// </summary>
+		/// <param name="index">Index in the list</param>
+		private protected virtual TValue ReadLazyValue_NoLock(int index) => throw new InvalidOperationException();
+
+		// Called before an element is moved to another index
+		void InitializeOrigIndexes_NoLock() {
+			if (uninitializedCount == 0 || origIndexes is not null)
+				return;
+			var origIndexes2 = new int[items.Length];
+			for (int i = 0; i < origIndexes2.Length; i++)
+				origIndexes2[i] = i;
+			origIndexes = origIndexes2;
+		}
+
+		void EnsureCapacity_NoLock() {
+			if (count < items.Length)
+				return;
+			int newLength = items.Length == 0 ? 4 : items.Length * 2;
+			Array.Resize(ref items!, newLength);
+			if (origIndexes is not null)
+				Array.Resize(ref origIndexes, newLength);
+		}
+
+		void OnLazyElementRemoved_NoLock() {
+			if (--uninitializedCount == 0)
+				origIndexes = null;
+		}
 
 		/// <summary>
 		/// Takes the list lock so that many elements can be read with <see cref="Get_NoLock(int)"/>,
@@ -169,9 +168,9 @@ namespace dnlib.Utils {
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
 		internal void EnterLock() {
-			Monitor.Enter(list);
+			Monitor.Enter(this);
 			if (isLocked) {
-				Monitor.Exit(list);
+				Monitor.Exit(this);
 				throw new LockException("Recursive locks aren't supported");
 			}
 			isLocked = true;
@@ -184,12 +183,14 @@ namespace dnlib.Utils {
 			if (!isLocked)
 				throw new LockException("Too many exit lock method calls");
 			isLocked = false;
-			Monitor.Exit(list);
+			Monitor.Exit(this);
 		}
 
 		void Set_NoLock(int index, TValue value) {
+			if ((uint)index >= (uint)count)
+				throw new ArgumentOutOfRangeException(nameof(index));
 			if (listener is not null) {
-				var oldValue = list[index].GetValue_NoLock(index);
+				var oldValue = Get_NoLock(index);
 				if (oldValue == value) {
 					listener.OnRemove(index, oldValue);
 					listener.OnAdd(index, value);
@@ -201,7 +202,9 @@ namespace dnlib.Utils {
 					listener.OnRemove(index, oldValue);
 				}
 			}
-			list[index].SetValue_NoLock(index, value);
+			if (items[index] is null)
+				OnLazyElementRemoved_NoLock();
+			items[index] = value;
 			id++;
 		}
 
@@ -218,12 +221,12 @@ namespace dnlib.Utils {
 		/// <param name="listener">List listener</param>
 		public LazyList(IListListener<TValue>? listener) {
 			this.listener = listener;
-			list = [];
+			items = emptyItems;
 		}
 
 		private protected LazyList(int length, IListListener<TValue>? listener) {
 			this.listener = listener;
-			list = new List<Element>(length);
+			items = length == 0 ? emptyItems : new TValue?[length];
 		}
 
 		/// <inheritdoc/>
@@ -238,8 +241,8 @@ namespace dnlib.Utils {
 		}
 
 		int IndexOf_NoLock(TValue item) {
-			for (int i = 0; i < list.Count; i++) {
-				if (list[i].GetValue_NoLock(i) == item)
+			for (int i = 0; i < count; i++) {
+				if (Get_NoLock(i) == item)
 					return i;
 			}
 			return -1;
@@ -260,10 +263,19 @@ namespace dnlib.Utils {
 
 		void Insert_NoLock(int index, TValue item) {
 			// Check it before the listener is called, or the item gets an owner without being in the list
-			if ((uint)index > (uint)list.Count)
+			if ((uint)index > (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			listener?.OnAdd(index, item);
-			list.Insert(index, new Element(item));
+			if (index < count)
+				InitializeOrigIndexes_NoLock();
+			EnsureCapacity_NoLock();
+			if (index < count) {
+				Array.Copy(items, index, items, index + 1, count - index);
+				if (origIndexes is not null)
+					Array.Copy(origIndexes, index, origIndexes, index + 1, count - index);
+			}
+			items[index] = item;
+			count++;
 			listener?.OnResize(index);
 			id++;
 		}
@@ -280,8 +292,20 @@ namespace dnlib.Utils {
 		}
 
 		void RemoveAt_NoLock(int index) {
-			listener?.OnRemove(index, list[index].GetValue_NoLock(index));
-			list.RemoveAt(index);
+			if ((uint)index >= (uint)count)
+				throw new ArgumentOutOfRangeException(nameof(index));
+			if (listener is not null)
+				listener.OnRemove(index, Get_NoLock(index));
+			if (items[index] is null)
+				OnLazyElementRemoved_NoLock();
+			if (index < count - 1) {
+				InitializeOrigIndexes_NoLock();
+				Array.Copy(items, index + 1, items, index, count - index - 1);
+				if (origIndexes is not null)
+					Array.Copy(origIndexes, index + 1, origIndexes, index, count - index - 1);
+			}
+			count--;
+			items[count] = null;
 			listener?.OnResize(index);
 			id++;
 		}
@@ -300,9 +324,11 @@ namespace dnlib.Utils {
 		}
 
 		void Add_NoLock(TValue item) {
-			int index = list.Count;
+			int index = count;
 			listener?.OnAdd(index, item);
-			list.Add(new Element(item));
+			EnsureCapacity_NoLock();
+			items[index] = item;
+			count++;
 			listener?.OnResize(index);
 			id++;
 		}
@@ -320,7 +346,10 @@ namespace dnlib.Utils {
 
 		void Clear_NoLock() {
 			listener?.OnClear();
-			list.Clear();
+			items = emptyItems;
+			count = 0;
+			uninitializedCount = 0;
+			origIndexes = null;
 			listener?.OnResize(0);
 			id++;
 		}
@@ -340,8 +369,8 @@ namespace dnlib.Utils {
 		}
 
 		void CopyTo_NoLock(TValue[] array, int arrayIndex) {
-			for (int i = 0; i < list.Count; i++)
-				array[arrayIndex + i] = list[i].GetValue_NoLock(i);
+			for (int i = 0; i < count; i++)
+				array[arrayIndex + i] = Get_NoLock(i);
 		}
 
 		/// <inheritdoc/>
@@ -374,9 +403,9 @@ namespace dnlib.Utils {
 		}
 
 		bool IsInitialized_NoLock(int index) {
-			if ((uint)index >= (uint)list.Count)
+			if ((uint)index >= (uint)count)
 				return false;
-			return list[index].IsInitialized_NoLock;
+			return items[index] is not null;
 		}
 
 		/// <summary>
@@ -415,7 +444,7 @@ namespace dnlib.Utils {
 				list.EnterLock();
 				try {
 					if (list.id == id && index < list.Count_NoLock) {
-						current = list.list[index].GetValue_NoLock(index);
+						current = list.Get_NoLock(index);
 						index++;
 						return true;
 					}
@@ -452,10 +481,10 @@ namespace dnlib.Utils {
 
 		internal IEnumerable<TValue> GetEnumerable_NoLock() {
 			int id2 = id;
-			for (int i = 0; i < list.Count; i++) {
+			for (int i = 0; i < count; i++) {
 				if (id != id2)
 					throw new InvalidOperationException("List was modified");
-				yield return list[i].GetValue_NoLock(i);
+				yield return Get_NoLock(i);
 			}
 		}
 
@@ -479,48 +508,6 @@ namespace dnlib.Utils {
 		/// Stores data and keeps track of the original index and whether the data has been
 		/// initialized or not.
 		/// </summary>
-		sealed class LazyElement : Element {
-			internal readonly int origIndex;
-			LazyList<TValue, TContext>? lazyList;
-
-			/// <inheritdoc/>
-			public override bool IsInitialized_NoLock => lazyList is null;
-
-			/// <inheritdoc/>
-			public override TValue GetValue_NoLock(int index) {
-				if (lazyList is not null) {
-					value = lazyList.ReadOriginalValue_NoLock(index, origIndex);
-					lazyList = null;
-				}
-				return value!;
-			}
-
-			/// <inheritdoc/>
-			public override void SetValue_NoLock(int index, TValue value) {
-				this.value = value;
-				lazyList = null;
-			}
-
-			/// <summary>
-			/// Constructor that should only be called when <see cref="LazyList{TValue, TContext}"/> is initialized.
-			/// </summary>
-			/// <param name="origIndex">Original index of this element</param>
-			/// <param name="lazyList">LazyList instance</param>
-			public LazyElement(int origIndex, LazyList<TValue, TContext> lazyList) {
-				this.origIndex = origIndex;
-				this.lazyList = lazyList;
-			}
-
-			/// <inheritdoc/>
-			public override string? ToString() {
-				if (lazyList is not null) {
-					value = lazyList.ReadOriginalValue_NoLock(this);
-					lazyList = null;
-				}
-				return value is null ? string.Empty : value.ToString();
-			}
-		}
-
 		/// <summary>
 		/// Default constructor
 		/// </summary>
@@ -556,16 +543,21 @@ namespace dnlib.Utils {
 		public LazyList(int length, IListListener<TValue>? listener, TContext context, Func<TContext, int, TValue> readOriginalValue) : base(length, listener) {
 			this.context = context;
 			this.readOriginalValue = readOriginalValue;
-			for (int i = 0; i < length; i++)
-				list.Add(new LazyElement(i, this));
+			count = length;
+			uninitializedCount = length;
 		}
 
-		TValue ReadOriginalValue_NoLock(LazyElement elem) => ReadOriginalValue_NoLock(list.IndexOf(elem), elem.origIndex);
-
-		TValue ReadOriginalValue_NoLock(int index, int origIndex) {
+		private protected override TValue ReadLazyValue_NoLock(int index) {
+			var origIndexes = this.origIndexes;
+			int origIndex = origIndexes is null ? index : origIndexes[index];
 			var newValue = readOriginalValue!(context!, origIndex);
 			listener?.OnLazyAdd(index, ref newValue);
-			return newValue;
+			if (newValue is not null) {
+				items[index] = newValue;
+				if (--uninitializedCount == 0)
+					this.origIndexes = null;
+			}
+			return newValue!;
 		}
 	}
 }

@@ -27,6 +27,22 @@ namespace dnlib.DotNet.Writer {
 			: base(module, constants, methodBodies, netResources, options, debugKind, isStandaloneDebugMetadata) {
 		}
 
+		private protected override void ReserveRows(ModuleDefMD readerModule) {
+			base.ReserveRows(readerModule);
+			var tables = readerModule.TablesStream;
+			typeRefInfos.Reserve((int)tables.TypeRefTable.Rows);
+			typeDefInfos.Reserve((int)tables.TypeDefTable.Rows);
+			fieldDefInfos.Reserve((int)tables.FieldTable.Rows);
+			methodDefInfos.Reserve((int)tables.MethodTable.Rows);
+			paramDefInfos.Reserve((int)tables.ParamTable.Rows);
+			memberRefInfos.Reserve((int)tables.MemberRefTable.Rows);
+			standAloneSigInfos.Reserve((int)tables.StandAloneSigTable.Rows);
+			eventDefInfos.Reserve((int)tables.EventTable.Rows);
+			propertyDefInfos.Reserve((int)tables.PropertyTable.Rows);
+			typeSpecInfos.Reserve((int)tables.TypeSpecTable.Rows);
+			methodSpecInfos.Reserve((int)tables.MethodSpecTable.Rows);
+		}
+
 		/// <inheritdoc/>
 		protected override TypeDef[] GetAllTypeDefs() {
 			// All nested types must be after their enclosing type. This is exactly
@@ -93,7 +109,7 @@ namespace dnlib.DotNet.Writer {
 					if (rid != tablesHeap.MethodTable.Create(row))
 						throw new ModuleWriterException("Invalid method rid");
 					methodDefInfos.Add(method, rid);
-					foreach (var pd in Sort(method.ParamDefs)) {
+					foreach (var pd in GetSortedParamDefs(method.ParamDefs)) {
 						if (pd is null)
 							continue;
 						uint pdRid = paramListRid++;

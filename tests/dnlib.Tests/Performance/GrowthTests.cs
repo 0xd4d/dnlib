@@ -143,7 +143,7 @@ namespace dnlib.Tests.Performance {
 						continue;
 					count += body.Variables.Count + body.ExceptionHandlers.Count;
 					foreach (var instruction in body.Instructions) {
-						if (instruction.SequencePoint is not null)
+						if (body.GetSequencePoint(instruction) is not null)
 							count++;
 						if (instruction.Operand is not null)
 							count++;
@@ -388,10 +388,11 @@ namespace dnlib.Tests.Performance {
 		public void SequencePoints() => AssertModuleGrowsLikeTheInput(size => {
 			var module = CreateModule(out var main);
 			var document = AddDocument(module, "Source.cs");
-			var instructions = AddMethod(module, main, "Method").Body!.Instructions;
+			var body = AddMethod(module, main, "Method").Body!;
+			var instructions = body.Instructions;
 			for (int i = 0; i < size; i++) {
 				var instruction = OpCodes.Nop.ToInstruction();
-				instruction.SequencePoint = new SequencePoint(document, i + 1, 1, i + 1, 10);
+				body.SetSequencePoint(instruction, new SequencePoint(document, i + 1, 1, i + 1, 10));
 				instructions.Insert(0, instruction);
 			}
 			return module;

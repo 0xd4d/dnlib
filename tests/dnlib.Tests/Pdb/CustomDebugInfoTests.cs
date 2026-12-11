@@ -415,7 +415,7 @@ namespace dnlib.Tests.Pdb {
 			// If the error is ignored, the module and the rest of the PDB are written
 			var written = ChangeAndWrite(module => AddInvalidInfo(module, what), options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions, a => a.SequencePoint is not null);
+				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
 		}
 	}
 }
