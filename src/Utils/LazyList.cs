@@ -118,17 +118,11 @@ namespace dnlib.Utils {
 		}
 
 		/// <inheritdoc/>
-		public int Count {
-			get {
-				EnterLock();
-				try {
-					return Count_NoLock;
-				}
-				finally {
-					ExitLock();
-				}
-			}
-		}
+		// No lock: it reads one int (List<T>.Count is a field read). A lock wouldn't make the result
+		// any more useful if another thread is changing the list, it can be the old or the new count
+		// in both cases. Most lists in a module are empty and the callers (eg. the module writer) check
+		// that first: this was more than half of all locks taken when a module is written.
+		public int Count => list.Count;
 
 		/// <inheritdoc/>
 		internal int Count_NoLock => list.Count;
