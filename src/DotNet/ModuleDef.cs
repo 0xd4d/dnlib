@@ -31,7 +31,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// Initialize this in the ctor
@@ -231,7 +231,7 @@ namespace dnlib.DotNet {
 				return nativeEntryPoint;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					nativeEntryPoint = value;
 					managedEntryPoint = null;
@@ -239,7 +239,7 @@ namespace dnlib.DotNet {
 					nativeAndManagedEntryPoint_initialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -254,7 +254,7 @@ namespace dnlib.DotNet {
 				return managedEntryPoint;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					nativeEntryPoint = 0;
 					managedEntryPoint = value;
@@ -262,7 +262,7 @@ namespace dnlib.DotNet {
 					nativeAndManagedEntryPoint_initialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -274,7 +274,7 @@ namespace dnlib.DotNet {
 		protected volatile bool nativeAndManagedEntryPoint_initialized;
 
 		void InitializeNativeAndManagedEntryPoint() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (nativeAndManagedEntryPoint_initialized)
 					return;
@@ -283,7 +283,7 @@ namespace dnlib.DotNet {
 				nativeAndManagedEntryPoint_initialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 		/// <summary>Called to initialize <see cref="nativeEntryPoint"/></summary>
@@ -347,13 +347,13 @@ namespace dnlib.DotNet {
 				return vtableFixups;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					vtableFixups = value;
 					vtableFixups_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -363,7 +363,7 @@ namespace dnlib.DotNet {
 		protected volatile bool vtableFixups_isInitialized;
 
 		void InitializeVTableFixups() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (vtableFixups_isInitialized)
 					return;
@@ -371,7 +371,7 @@ namespace dnlib.DotNet {
 				vtableFixups_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -491,13 +491,13 @@ namespace dnlib.DotNet {
 				return win32Resources;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					win32Resources = value;
 					win32Resources_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -507,7 +507,7 @@ namespace dnlib.DotNet {
 		protected volatile bool win32Resources_isInitialized;
 
 		void InitializeWin32Resources() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (win32Resources_isInitialized)
 					return;
@@ -515,7 +515,7 @@ namespace dnlib.DotNet {
 				win32Resources_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

@@ -25,7 +25,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected ModuleDef? module;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.TypeRef, rid);
@@ -105,13 +105,13 @@ namespace dnlib.DotNet {
 				return resolutionScope;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					resolutionScope = value;
 					resolutionScope_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -126,7 +126,7 @@ namespace dnlib.DotNet {
 		protected volatile bool resolutionScope_isInitialized;
 
 		void InitializeResolutionScope() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (resolutionScope_isInitialized)
 					return;
@@ -134,7 +134,7 @@ namespace dnlib.DotNet {
 				resolutionScope_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

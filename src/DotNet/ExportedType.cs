@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// The owner module
@@ -210,13 +210,13 @@ namespace dnlib.DotNet {
 				return implementation ?? InvalidImplementation.Instance;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					implementation = value;
 					implementation_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -226,7 +226,7 @@ namespace dnlib.DotNet {
 		protected volatile bool implementation_isInitialized;
 
 		void InitializeImplementation() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (implementation_isInitialized)
 					return;
@@ -234,7 +234,7 @@ namespace dnlib.DotNet {
 				implementation_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

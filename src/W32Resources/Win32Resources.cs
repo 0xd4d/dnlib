@@ -117,10 +117,10 @@ namespace dnlib.W32Resources {
 
 		UserValue<ResourceDirectory?> root;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 		// Protects usedBudget and names. It's a different lock because the directories are
 		// read while theLock or a list's lock is held and the locks aren't recursive.
-		readonly Lock budgetLock = Lock.Create();
+		readonly NonRecursiveLock budgetLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// Size of all read directories and names. Entries can point to the same directory or
@@ -143,12 +143,12 @@ namespace dnlib.W32Resources {
 		/// <param name="size">Size in bytes of the directory or name</param>
 		/// <returns><c>true</c> if it can be read, <c>false</c> if too much has already been read</returns>
 		internal bool TryUseBudget(uint size) {
-			budgetLock.EnterWriteLock();
+			budgetLock.Enter();
 			try {
 				return TryUseBudget_NoLock(size);
 			}
 			finally {
-				budgetLock.ExitWriteLock();
+				budgetLock.Exit();
 			}
 		}
 
@@ -166,7 +166,7 @@ namespace dnlib.W32Resources {
 		/// <param name="offset">Offset of name</param>
 		/// <returns>The name or <c>null</c> if we could not read it</returns>
 		internal string? ReadName(ref DataReader reader, uint offset) {
-			budgetLock.EnterWriteLock();
+			budgetLock.Enter();
 			try {
 				if (names.TryGetValue(offset, out var name))
 					return name;
@@ -175,7 +175,7 @@ namespace dnlib.W32Resources {
 				return name;
 			}
 			finally {
-				budgetLock.ExitWriteLock();
+				budgetLock.Exit();
 			}
 		}
 

@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.TypeSpec, rid);
@@ -163,7 +163,7 @@ namespace dnlib.DotNet {
 				return typeSig ?? InvalidTypeSig.Instance;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					typeSig = value;
 					if (!typeSigAndExtraData_isInitialized)
@@ -171,7 +171,7 @@ namespace dnlib.DotNet {
 					typeSigAndExtraData_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -199,7 +199,7 @@ namespace dnlib.DotNet {
 		protected volatile bool typeSigAndExtraData_isInitialized;
 
 		void InitializeTypeSigAndExtraData() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (typeSigAndExtraData_isInitialized)
 					return;
@@ -207,7 +207,7 @@ namespace dnlib.DotNet {
 				typeSigAndExtraData_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

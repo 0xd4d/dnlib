@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.Property, rid);
@@ -82,13 +82,13 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					constant = value;
 					constant_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -98,7 +98,7 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (constant_isInitialized)
 					return;
@@ -106,7 +106,7 @@ namespace dnlib.DotNet {
 				constant_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -235,7 +235,7 @@ namespace dnlib.DotNet {
 		}
 
 		IList<MethodDef> InitializePropertyMethods() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (propertyMethods_isInitialized)
 					return otherMethods!;
@@ -252,7 +252,7 @@ namespace dnlib.DotNet {
 				return otherMethods;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -281,13 +281,13 @@ namespace dnlib.DotNet {
 		protected void ResetMethods() {
 			// Both are written under the lock: a thread that initializes the methods at the same time must
 			// not see only one of the writes, or the methods would never be read again
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				propertyMethods_isInitialized = false;
 				otherMethods = null;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

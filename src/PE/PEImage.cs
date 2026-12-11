@@ -33,7 +33,7 @@ namespace dnlib.PE {
 		IPEType peType;
 		PEInfo peInfo;
 		UserValue<Win32Resources?> win32Resources;
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		sealed class FilePEType : IPEType {
 			public RVA ToRVA(PEInfo peInfo, FileOffset offset) => peInfo.ToRVA(offset);

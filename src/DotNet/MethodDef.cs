@@ -26,7 +26,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// All parameters
@@ -172,13 +172,13 @@ namespace dnlib.DotNet {
 				return implMap;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					implMap = value;
 					implMap_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -188,7 +188,7 @@ namespace dnlib.DotNet {
 		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (implMap_isInitialized)
 					return;
@@ -196,7 +196,7 @@ namespace dnlib.DotNet {
 				implMap_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -212,12 +212,12 @@ namespace dnlib.DotNet {
 		public MethodBody? MethodBody {
 			get => GetMethodBody();
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					methodBody = value;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -236,7 +236,7 @@ namespace dnlib.DotNet {
 		}
 
 		MethodBody? InitializeMethodBody() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				var body = methodBody;
 				if (body == notLoadedMethodBody)
@@ -244,7 +244,7 @@ namespace dnlib.DotNet {
 				return body;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -257,12 +257,12 @@ namespace dnlib.DotNet {
 				return;
 			if (methodBody == notLoadedMethodBody)
 				return;
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				methodBody = notLoadedMethodBody;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

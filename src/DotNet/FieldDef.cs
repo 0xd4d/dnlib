@@ -21,7 +21,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.Field, rid);
@@ -131,12 +131,12 @@ namespace dnlib.DotNet {
 				return state == FieldOffsetState_HasValue ? fieldOffsetValue : null;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					SetFieldOffset_NoLock(value);
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -150,14 +150,14 @@ namespace dnlib.DotNet {
 		const int FieldOffsetState_HasValue = 2;
 
 		int InitializeFieldOffset() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (fieldOffsetState == FieldOffsetState_NotInitialized)
 					SetFieldOffset_NoLock(GetFieldOffset_NoLock());
 				return fieldOffsetState;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -181,13 +181,13 @@ namespace dnlib.DotNet {
 				return marshalType;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					marshalType = value;
 					marshalType_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -197,7 +197,7 @@ namespace dnlib.DotNet {
 		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (marshalType_isInitialized)
 					return;
@@ -205,7 +205,7 @@ namespace dnlib.DotNet {
 				marshalType_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -226,13 +226,13 @@ namespace dnlib.DotNet {
 				return rva;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					rva = value;
 					rva_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -242,7 +242,7 @@ namespace dnlib.DotNet {
 		protected volatile bool rva_isInitialized;
 
 		void InitializeRVA() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (rva_isInitialized)
 					return;
@@ -250,7 +250,7 @@ namespace dnlib.DotNet {
 				rva_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -271,13 +271,13 @@ namespace dnlib.DotNet {
 				return initialValue;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					initialValue = value;
 					initialValue_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -287,7 +287,7 @@ namespace dnlib.DotNet {
 		protected volatile bool initialValue_isInitialized;
 
 		void InitializeInitialValue() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (initialValue_isInitialized)
 					return;
@@ -295,7 +295,7 @@ namespace dnlib.DotNet {
 				initialValue_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -313,13 +313,13 @@ namespace dnlib.DotNet {
 				return implMap;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					implMap = value;
 					implMap_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -329,7 +329,7 @@ namespace dnlib.DotNet {
 		protected volatile bool implMap_isInitialized;
 
 		void InitializeImplMap() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (implMap_isInitialized)
 					return;
@@ -337,7 +337,7 @@ namespace dnlib.DotNet {
 				implMap_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -352,13 +352,13 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					constant = value;
 					constant_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -368,7 +368,7 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (constant_isInitialized)
 					return;
@@ -376,7 +376,7 @@ namespace dnlib.DotNet {
 				constant_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

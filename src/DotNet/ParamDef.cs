@@ -20,7 +20,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.Param, rid);
@@ -89,13 +89,13 @@ namespace dnlib.DotNet {
 				return marshalType;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					marshalType = value;
 					marshalType_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -105,7 +105,7 @@ namespace dnlib.DotNet {
 		protected volatile bool marshalType_isInitialized;
 
 		void InitializeMarshalType() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (marshalType_isInitialized)
 					return;
@@ -113,7 +113,7 @@ namespace dnlib.DotNet {
 				marshalType_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -131,13 +131,13 @@ namespace dnlib.DotNet {
 				return constant;
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					constant = value;
 					constant_isInitialized = true;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -147,7 +147,7 @@ namespace dnlib.DotNet {
 		protected volatile bool constant_isInitialized;
 
 		void InitializeConstant() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (constant_isInitialized)
 					return;
@@ -155,7 +155,7 @@ namespace dnlib.DotNet {
 				constant_isInitialized = true;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

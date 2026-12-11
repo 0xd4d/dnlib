@@ -17,7 +17,7 @@ namespace dnlib.Utils {
 		/// Called before a new value is lazily added to the list.
 		/// </summary>
 		/// <remarks>If you must access this list, you can only call <c>_NoLock()</c> methods
-		/// since a write lock is now held by this thread.</remarks>
+		/// since the list lock is now held by this thread.</remarks>
 		/// <param name="index">Index where the value will be added</param>
 		/// <param name="value">Value that will be added to the list. It can be modified by
 		/// the callee.</param>
@@ -27,7 +27,7 @@ namespace dnlib.Utils {
 		/// Called before a new value is added to the list.
 		/// </summary>
 		/// <remarks>If you must access this list, you can only call <c>_NoLock()</c> methods
-		/// since a write lock is now held by this thread.</remarks>
+		/// since the list lock is now held by this thread.</remarks>
 		/// <param name="index">Index where the value will be added</param>
 		/// <param name="value">Value that will be added to the list</param>
 		void OnAdd(int index, TListValue value);
@@ -37,7 +37,7 @@ namespace dnlib.Utils {
 		/// <see cref="OnClear()"/> is called, and this method is not called.
 		/// </summary>
 		/// <remarks>If you must access this list, you can only call <c>_NoLock()</c> methods
-		/// since a write lock is now held by this thread.</remarks>
+		/// since the list lock is now held by this thread.</remarks>
 		/// <param name="index">Index of value</param>
 		/// <param name="value">The value that will be removed</param>
 		void OnRemove(int index, TListValue value);
@@ -47,7 +47,7 @@ namespace dnlib.Utils {
 		/// called when an element is replaced.
 		/// </summary>
 		/// <remarks>If you must access this list, you can only call <c>_NoLock()</c> methods
-		/// since a write lock is now held by this thread.</remarks>
+		/// since the list lock is now held by this thread.</remarks>
 		/// <param name="index">Index where the change occurred.</param>
 		void OnResize(int index);
 
@@ -55,7 +55,7 @@ namespace dnlib.Utils {
 		/// Called before the whole list is cleared.
 		/// </summary>
 		/// <remarks>If you must access this list, you can only call <c>_NoLock()</c> methods
-		/// since a write lock is now held by this thread.</remarks>
+		/// since the list lock is now held by this thread.</remarks>
 		void OnClear();
 	}
 
@@ -71,42 +71,10 @@ namespace dnlib.Utils {
 		int id = 0;
 		private protected readonly IListListener<TValue>? listener;
 
-		// The lock is the private 'list' instance (it's never exposed) and not a Lock instance since
-		// that would use two more objects per list, and most lists in a module are empty. The rules
-		// are the same as Lock's: no recursive locks, and a read lock is the same as a write lock.
-		int recurseCount;
-
-		void EnterReadLock() {
-			Monitor.Enter(list);
-			if (recurseCount != 0) {
-				Monitor.Exit(list);
-				throw new LockException("Recursive locks aren't supported");
-			}
-			recurseCount++;
-		}
-
-		void ExitReadLock() {
-			if (recurseCount <= 0)
-				throw new LockException("Too many exit lock method calls");
-			recurseCount--;
-			Monitor.Exit(list);
-		}
-
-		void EnterWriteLock() {
-			Monitor.Enter(list);
-			if (recurseCount != 0) {
-				Monitor.Exit(list);
-				throw new LockException("Recursive locks aren't supported");
-			}
-			recurseCount--;
-		}
-
-		void ExitWriteLock() {
-			if (recurseCount >= 0)
-				throw new LockException("Too many exit lock method calls");
-			recurseCount++;
-			Monitor.Exit(list);
-		}
+		// The lock is the private 'list' instance (it's never exposed) and not a NonRecursiveLock instance
+		// since that would use two more objects per list, and most lists in a module are empty. The rules
+		// are the same as NonRecursiveLock's: an exclusive lock and no recursive locks.
+		bool isLocked;
 
 		/// <summary>
 		/// Stores a simple value
@@ -152,12 +120,12 @@ namespace dnlib.Utils {
 		/// <inheritdoc/>
 		public int Count {
 			get {
-				EnterReadLock();
+				EnterLock();
 				try {
 					return Count_NoLock;
 				}
 				finally {
-					ExitReadLock();
+					ExitLock();
 				}
 			}
 		}
@@ -171,23 +139,23 @@ namespace dnlib.Utils {
 		/// <inheritdoc/>
 		public TValue this[int index] {
 			get {
-				EnterWriteLock();
+				EnterLock();
 				try {
 					return Get_NoLock(index);
 				}
 				finally {
-					ExitWriteLock();
+					ExitLock();
 				}
 			}
 			set {
 				if (value is null)
 					throw new ArgumentNullException(nameof(value));
-				EnterWriteLock();
+				EnterLock();
 				try {
 					Set_NoLock(index, value);
 				}
 				finally {
-					ExitWriteLock();
+					ExitLock();
 				}
 			}
 		}
@@ -200,12 +168,24 @@ namespace dnlib.Utils {
 		/// <see cref="ExitLock"/> must be called (in a finally block), and until then, only
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
-		internal void EnterLock() => EnterWriteLock();
+		internal void EnterLock() {
+			Monitor.Enter(list);
+			if (isLocked) {
+				Monitor.Exit(list);
+				throw new LockException("Recursive locks aren't supported");
+			}
+			isLocked = true;
+		}
 
 		/// <summary>
 		/// Releases the lock taken by <see cref="EnterLock"/>
 		/// </summary>
-		internal void ExitLock() => ExitWriteLock();
+		internal void ExitLock() {
+			if (!isLocked)
+				throw new LockException("Too many exit lock method calls");
+			isLocked = false;
+			Monitor.Exit(list);
+		}
 
 		void Set_NoLock(int index, TValue value) {
 			if (listener is not null) {
@@ -248,12 +228,12 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public int IndexOf(TValue item) {
-			EnterWriteLock();
+			EnterLock();
 			try {
 				return IndexOf_NoLock(item);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -269,12 +249,12 @@ namespace dnlib.Utils {
 		public void Insert(int index, TValue item) {
 			if (item is null)
 				throw new ArgumentNullException(nameof(item));
-			EnterWriteLock();
+			EnterLock();
 			try {
 				Insert_NoLock(index, item);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -290,12 +270,12 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void RemoveAt(int index) {
-			EnterWriteLock();
+			EnterLock();
 			try {
 				RemoveAt_NoLock(index);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -310,12 +290,12 @@ namespace dnlib.Utils {
 		public void Add(TValue item) {
 			if (item is null)
 				throw new ArgumentNullException(nameof(item));
-			EnterWriteLock();
+			EnterLock();
 			try {
 				Add_NoLock(item);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -329,12 +309,12 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void Clear() {
-			EnterWriteLock();
+			EnterLock();
 			try {
 				Clear_NoLock();
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -350,12 +330,12 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public void CopyTo(TValue[] array, int arrayIndex) {
-			EnterWriteLock();
+			EnterLock();
 			try {
 				CopyTo_NoLock(array, arrayIndex);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -366,12 +346,12 @@ namespace dnlib.Utils {
 
 		/// <inheritdoc/>
 		public bool Remove(TValue item) {
-			EnterWriteLock();
+			EnterLock();
 			try {
 				return Remove_NoLock(item);
 			}
 			finally {
-				ExitWriteLock();
+				ExitLock();
 			}
 		}
 
@@ -384,12 +364,12 @@ namespace dnlib.Utils {
 		}
 
 		internal bool IsInitialized(int index) {
-			EnterReadLock();
+			EnterLock();
 			try {
 				return IsInitialized_NoLock(index);
 			}
 			finally {
-				ExitReadLock();
+				ExitLock();
 			}
 		}
 
@@ -412,12 +392,12 @@ namespace dnlib.Utils {
 				this.list = list;
 				index = 0;
 				current = default;
-				list.EnterReadLock();
+				list.EnterLock();
 				try {
 					id = list.id;
 				}
 				finally {
-					list.ExitReadLock();
+					list.ExitLock();
 				}
 			}
 
@@ -432,7 +412,7 @@ namespace dnlib.Utils {
 			/// </summary>
 			/// <returns></returns>
 			public bool MoveNext() {
-				list.EnterWriteLock();
+				list.EnterLock();
 				try {
 					if (list.id == id && index < list.Count_NoLock) {
 						current = list.list[index].GetValue_NoLock(index);
@@ -443,7 +423,7 @@ namespace dnlib.Utils {
 						return MoveNextDoneOrThrow_NoLock();
 				}
 				finally {
-					list.ExitWriteLock();
+					list.ExitLock();
 				}
 			}
 

@@ -19,7 +19,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <inheritdoc/>
 		public MDToken MDToken => new(Table.Event, rid);
@@ -174,7 +174,7 @@ namespace dnlib.DotNet {
 		}
 
 		IList<MethodDef> InitializeEventMethods() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (eventMethods_isInitialized)
 					return otherMethods!;
@@ -189,7 +189,7 @@ namespace dnlib.DotNet {
 				return otherMethods;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -217,13 +217,13 @@ namespace dnlib.DotNet {
 		protected void ResetMethods() {
 			// Both are written under the lock: a thread that initializes the methods at the same time must
 			// not see only one of the writes, or the methods would never be read again
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				eventMethods_isInitialized = false;
 				otherMethods = null;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 

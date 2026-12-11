@@ -17,7 +17,7 @@ namespace dnlib.DotNet {
 		readonly StringBuilder sb = new();
 		IEnumerator<TypeDef>? typeEnumerator;
 		readonly IList<TypeDef> rootTypes;
-		readonly Lock theLock = Lock.Create();
+		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// <c>true</c> if the <see cref="TypeDef"/> cache is enabled. <c>false</c> if the cache
@@ -25,21 +25,21 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public bool IsCacheEnabled {
 			get {
-				theLock.EnterReadLock();
+				theLock.Enter();
 				try {
 					return IsCacheEnabled_NoLock;
 				}
 				finally {
-					theLock.ExitReadLock();
+					theLock.Exit();
 				}
 			}
 			set {
-				theLock.EnterWriteLock();
+				theLock.Enter();
 				try {
 					IsCacheEnabled_NoLock = value;
 				}
 				finally {
-					theLock.ExitWriteLock();
+					theLock.Exit();
 				}
 			}
 		}
@@ -82,14 +82,14 @@ namespace dnlib.DotNet {
 		/// enabled but some of the types have been modified (eg. removed, added, renamed).
 		/// </summary>
 		public void ResetCache() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				bool old = IsCacheEnabled_NoLock;
 				IsCacheEnabled_NoLock = false;
 				IsCacheEnabled_NoLock = old;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -97,14 +97,14 @@ namespace dnlib.DotNet {
 		public TypeDef? Find(string fullName, bool isReflectionName) {
 			if (fullName is null)
 				return null;
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				if (IsCacheEnabled_NoLock)
 					return isReflectionName ? FindCacheReflection(fullName) : FindCacheNormal(fullName);
 				return isReflectionName ? FindSlowReflection(fullName) : FindSlowNormal(fullName);
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -112,12 +112,12 @@ namespace dnlib.DotNet {
 		public TypeDef? Find(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				return IsCacheEnabled_NoLock ? FindCache(typeRef) : FindSlow(typeRef);
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 
@@ -241,7 +241,7 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			theLock.EnterWriteLock();
+			theLock.Enter();
 			try {
 				typeEnumerator?.Dispose();
 				typeEnumerator = null;
@@ -250,7 +250,7 @@ namespace dnlib.DotNet {
 				reflectionNameCache = null!;
 			}
 			finally {
-				theLock.ExitWriteLock();
+				theLock.Exit();
 			}
 		}
 	}

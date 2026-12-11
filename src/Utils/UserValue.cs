@@ -11,7 +11,7 @@ namespace dnlib.Utils {
 	/// <typeparam name="TValue">Value type</typeparam>
 	[DebuggerDisplay("{value}")]
 	struct UserValue<TValue> {
-		Lock? theLock;
+		NonRecursiveLock? theLock;
 		Func<TValue>? readOriginalValue;
 		TValue value;
 		bool isUserValue;
@@ -20,7 +20,7 @@ namespace dnlib.Utils {
 		/// <summary>
 		/// Sets the lock that protects the data
 		/// </summary>
-		public Lock Lock {
+		public NonRecursiveLock Lock {
 			set => theLock = value;
 		}
 
@@ -37,7 +37,7 @@ namespace dnlib.Utils {
 		/// <remarks>The getter returns the original value if the value hasn't been initialized.</remarks>
 		public TValue Value {
 			get {
-				theLock?.EnterWriteLock();
+				theLock?.Enter();
 				try {
 					if (!isValueInitialized) {
 						value = readOriginalValue!();
@@ -47,11 +47,11 @@ namespace dnlib.Utils {
 					return value;
 				}
 				finally {
-					theLock?.ExitWriteLock();
+					theLock?.Exit();
 				}
 			}
 			set {
-				theLock?.EnterWriteLock();
+				theLock?.Enter();
 				try {
 					this.value = value;
 					readOriginalValue = null;
@@ -59,7 +59,7 @@ namespace dnlib.Utils {
 					isValueInitialized = true;
 				}
 				finally {
-					theLock?.ExitWriteLock();
+					theLock?.Exit();
 				}
 			}
 		}
@@ -69,12 +69,12 @@ namespace dnlib.Utils {
 		/// </summary>
 		public readonly bool IsValueInitialized {
 			get {
-				theLock?.EnterReadLock();
+				theLock?.Enter();
 				try {
 					return isValueInitialized;
 				}
 				finally {
-					theLock?.ExitReadLock();
+					theLock?.Exit();
 				}
 			}
 		}
@@ -84,12 +84,12 @@ namespace dnlib.Utils {
 		/// </summary>
 		public readonly bool IsUserValue {
 			get {
-				theLock?.EnterReadLock();
+				theLock?.Enter();
 				try {
 					return isUserValue;
 				}
 				finally {
-					theLock?.ExitReadLock();
+					theLock?.Exit();
 				}
 			}
 		}
