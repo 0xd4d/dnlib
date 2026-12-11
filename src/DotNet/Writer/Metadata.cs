@@ -1542,8 +1542,11 @@ namespace dnlib.DotNet.Writer {
 				var typeRow = tablesHeap.TypeDefTable[typeRid];
 				typeRow = new RawTypeDefRow((uint)type.Attributes, stringsHeap.Add(type.Name), stringsHeap.Add(type.Namespace), type.BaseType is null ? 0 : AddTypeDefOrRef(type.BaseType), typeRow.FieldList, typeRow.MethodList);
 				tablesHeap.TypeDefTable[typeRid] = typeRow;
-				AddGenericParams(new MDToken(Table.TypeDef, typeRid), type.GenericParameters);
-				AddDeclSecurities(new MDToken(Table.TypeDef, typeRid), type.DeclSecurities);
+				// Has*: the list of a type or method that was read from a file isn't created if it's empty
+				if (type.HasGenericParameters)
+					AddGenericParams(new MDToken(Table.TypeDef, typeRid), type.GenericParameters);
+				if (type.HasDeclSecurities)
+					AddDeclSecurities(new MDToken(Table.TypeDef, typeRid), type.DeclSecurities);
 				AddInterfaceImpls(typeRid, type.Interfaces);
 				AddClassLayout(type);
 				AddNestedType(type, type.DeclaringType);
@@ -1582,8 +1585,10 @@ namespace dnlib.DotNet.Writer {
 					var row = tablesHeap.MethodTable[rid];
 					row = new RawMethodRow(row.RVA, (ushort)method.ImplAttributes, (ushort)method.Attributes, stringsHeap.Add(method.Name), GetSignature(method.MethodSig), row.ParamList);
 					tablesHeap.MethodTable[rid] = row;
-					AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
-					AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
+					if (method.HasGenericParameters)
+						AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
+					if (method.HasDeclSecurities)
+						AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
 					AddImplMap(new MDToken(Table.Method, rid), method);
 					AddMethodImpls(method, method.Overrides);
 					var paramDefs = method.ParamDefs;
@@ -1910,7 +1915,8 @@ namespace dnlib.DotNet.Writer {
 				if (type is null)
 					continue;
 				using var _ = errorContext.SetSource(type);
-				AddGenericParamConstraints(type.GenericParameters);
+				if (type.HasGenericParameters)
+					AddGenericParamConstraints(type.GenericParameters);
 				var methods = type.Methods;
 				int count = methods.Count;
 				for (int i = 0; i < count; i++) {
@@ -1918,7 +1924,8 @@ namespace dnlib.DotNet.Writer {
 					if (method is null)
 						continue;
 					using var __ = errorContext.SetSource(method);
-					AddGenericParamConstraints(method.GenericParameters);
+					if (method.HasGenericParameters)
+						AddGenericParamConstraints(method.GenericParameters);
 				}
 			}
 			genericParamConstraintInfos.Sort((a, b) => a.row.Owner.CompareTo(b.row.Owner));

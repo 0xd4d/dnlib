@@ -247,5 +247,46 @@ namespace dnlib.Tests.Model {
 			method3.CustomAttributes.Clear();
 			Assert.False(method3.HasCustomAttributes);
 		}
+
+		// HasGenericParameters and HasDeclSecurities of a type or method that was read from a file don't
+		// create the list if the file has no rows for it. Same answer as the list's, before and after
+		// the list is created or changed, and when they're asked again.
+		[Fact]
+		public void HasGenericParametersAndHasDeclSecuritiesAreTheSameWithAndWithoutTheList() {
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var types = module.GetTypes().ToList();
+			var methods = types.SelectMany(a => a.Methods).ToList();
+			for (int i = 0; i < 2; i++) {
+				Assert.Contains(types, a => a.HasGenericParameters);
+				Assert.Contains(types, a => !a.HasGenericParameters);
+				Assert.Contains(methods, a => a.HasGenericParameters);
+				Assert.Contains(methods, a => !a.HasGenericParameters);
+			}
+			var typeAnswers = types.Select(a => (a.HasGenericParameters, a.HasDeclSecurities)).ToArray();
+			var methodAnswers = methods.Select(a => (a.HasGenericParameters, a.HasDeclSecurities)).ToArray();
+			Assert.Equal(types.Select(a => (a.GenericParameters.Count > 0, a.DeclSecurities.Count > 0)), typeAnswers);
+			Assert.Equal(methods.Select(a => (a.GenericParameters.Count > 0, a.DeclSecurities.Count > 0)), methodAnswers);
+			Assert.Equal(typeAnswers, types.Select(a => (a.HasGenericParameters, a.HasDeclSecurities)));
+			Assert.Equal(methodAnswers, methods.Select(a => (a.HasGenericParameters, a.HasDeclSecurities)));
+
+			// A row without any that gets one, after the answer was "no" and without reading the list first
+			using var module2 = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var method = module2.GetTypes().SelectMany(a => a.Methods).First(a => !a.HasGenericParameters && !a.HasDeclSecurities && !a.HasCustomAttributes);
+			Assert.False(method.HasGenericParameters);
+			method.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			Assert.True(method.HasGenericParameters);
+			method.GenericParameters.Clear();
+			Assert.False(method.HasGenericParameters);
+			method.DeclSecurities.Add(new DeclSecurityUser());
+			Assert.True(method.HasDeclSecurities);
+			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig!.Params.Count == 0);
+			method.CustomAttributes.Add(new CustomAttribute(ctor));
+			Assert.True(method.HasCustomAttributes);
+			var type = module2.GetTypes().First(a => !a.HasGenericParameters && !a.HasDeclSecurities);
+			type.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			type.DeclSecurities.Add(new DeclSecurityUser());
+			Assert.True(type.HasGenericParameters);
+			Assert.True(type.HasDeclSecurities);
+		}
 	}
 }

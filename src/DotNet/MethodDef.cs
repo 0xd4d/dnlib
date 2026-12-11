@@ -350,7 +350,11 @@ namespace dnlib.DotNet {
 		private protected virtual bool HasCustomAttributes_NoCollection() => CustomAttributes.Count > 0;
 
 		/// <inheritdoc/>
-		public bool HasDeclSecurities => DeclSecurities.Count > 0;
+		public bool HasDeclSecurities => declSecurities is IList<DeclSecurity> list ? list.Count > 0 : HasDeclSecurities_NoList();
+
+		// Called if the list hasn't been created yet. A class that knows the answer without it doesn't
+		// create it (see HasCustomAttributes_NoCollection()): almost no row has security attributes.
+		private protected virtual bool HasDeclSecurities_NoList() => DeclSecurities.Count > 0;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ParamDefs"/> is not empty
@@ -441,7 +445,11 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// <c>true</c> if there's at least one <see cref="GenericParam"/> in <see cref="GenericParameters"/>
 		/// </summary>
-		public bool HasGenericParameters => GenericParameters.Count > 0;
+		public bool HasGenericParameters => genericParameters is LazyList<GenericParam> list ? list.Count > 0 : HasGenericParameters_NoList();
+
+		// Called if the list hasn't been created yet. A class that knows the answer without it doesn't
+		// create it (see HasCustomAttributes_NoCollection()).
+		private protected virtual bool HasGenericParameters_NoList() => GenericParameters.Count > 0;
 
 		/// <summary>
 		/// <c>true</c> if it has a <see cref="Body"/>
@@ -1119,6 +1127,13 @@ namespace dnlib.DotNet {
 	/// Created from a row in the Method table
 	/// </summary>
 	sealed class MethodDefMD : MethodDef, IMDTokenProviderMD {
+		// Bits that are set when a list or collection was looked for and the file has no rows for it:
+		// the Has*_No*() methods are called again and again as long as nobody needs the (empty) list
+		// itself, and they'd search the table every time. A lost update (two threads, two bits) only
+		// means one more search.
+		const byte NoGenericParamRows = 1, NoDeclSecurityRows = 2, NoCustomAttributeRows = 4;
+		byte knownEmpty;
+
 		internal ModuleDefMD ReaderModule { get; }
 
 		readonly RVA origRva;
@@ -1132,6 +1147,31 @@ namespace dnlib.DotNet {
 			var list = ReaderModule.Metadata.GetParamRidList(OrigRid);
 			var tmp = ReaderModule.CreateParamList(list, this);
 			Interlocked.CompareExchange(ref paramDefs, tmp, null);
+		}
+
+		private protected override bool HasGenericParameters_NoList() {
+			if ((knownEmpty & NoGenericParamRows) != 0)
+				return false;
+			// The list is created if it won't be empty: the rows are only searched for once
+			var list = ReaderModule.Metadata.GetGenericParamRidList(Table.Method, OrigRid);
+			if (list.Count == 0) {
+				knownEmpty |= NoGenericParamRows;
+				return false;
+			}
+			var tmp = ReaderModule.CreateGenericParamList(list, this);
+			return (Interlocked.CompareExchange(ref genericParameters, tmp, null) ?? tmp).Count > 0;
+		}
+
+		private protected override bool HasDeclSecurities_NoList() {
+			if ((knownEmpty & NoDeclSecurityRows) != 0)
+				return false;
+			var list = ReaderModule.Metadata.GetDeclSecurityRidList(Table.Method, OrigRid);
+			if (list.Count == 0) {
+				knownEmpty |= NoDeclSecurityRows;
+				return false;
+			}
+			var tmp = ReaderModule.CreateDeclSecurityList(list, null);
+			return (Interlocked.CompareExchange(ref declSecurities, tmp, null) ?? tmp).Count > 0;
 		}
 
 		/// <inheritdoc/>
@@ -1155,10 +1195,14 @@ namespace dnlib.DotNet {
 		protected override MethodBody? GetMethodBody_NoLock() => ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(declaringType2, this));
 
 		private protected override bool HasCustomAttributes_NoCollection() {
+			if ((knownEmpty & NoCustomAttributeRows) != 0)
+				return false;
 			// The collection is created if it won't be empty: the rows are only searched for once
 			var tmp = ReaderModule.TryCreateCustomAttributeCollection(Table.Method, OrigRid);
-			if (tmp is null)
+			if (tmp is null) {
+				knownEmpty |= NoCustomAttributeRows;
 				return false;
+			}
 			return (Interlocked.CompareExchange(ref customAttributes, tmp, null) ?? tmp).Count > 0;
 		}
 
