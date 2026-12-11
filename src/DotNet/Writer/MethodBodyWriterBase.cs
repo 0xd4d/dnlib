@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using dnlib.DotNet.Emit;
 
@@ -12,7 +13,21 @@ namespace dnlib.DotNet.Writer {
 		protected IList<Instruction> instructions = null!;
 		/// <summary/>
 		protected IList<ExceptionHandler> exceptionHandlers = null!;
-		readonly Dictionary<Instruction, uint> offsets = [];
+		// The arrays and dictionaries are reused by the next method if they're not bigger than this (number of elements)
+		const int MaxCachedOffsetsCount = 0x10000;
+
+		// The new offset of every instruction, there are two ways to find it:
+		// - offsetsByIndex (useOffsetsByIndex is true): the instructions are sorted by Instruction.Offset
+		//   (strictly increasing, no null instructions), which is the case if they were read from a file
+		//   and no instruction was added. A binary search finds the index of an instruction, and since
+		//   no two instructions have the same offset, it's the only index it can be at.
+		// - offsets (useOffsetsByIndex is false): all other methods. Its identity hash codes are slow
+		//   (the first one of every instruction is created by the runtime) and Clear() clears the
+		//   whole table, even if it was a huge method that needed it.
+		Dictionary<Instruction, uint>? offsets;
+		uint[]? offsetsByIndex;
+		int offsetsByIndexCount;
+		bool useOffsetsByIndex;
 		uint firstInstructionOffset;
 		int errors;
 		MaxStackCalculator maxStackCalculator = MaxStackCalculator.Create();
@@ -38,7 +53,7 @@ namespace dnlib.DotNet.Writer {
 		internal void Reset(IList<Instruction> instructions, IList<ExceptionHandler> exceptionHandlers) {
 			this.instructions = instructions;
 			this.exceptionHandlers = exceptionHandlers;
-			offsets.Clear();
+			ResetOffsets();
 			firstInstructionOffset = 0;
 			errors = 0;
 		}
@@ -86,7 +101,12 @@ namespace dnlib.DotNet.Writer {
 				Error("Instruction is null");
 				return 0;
 			}
-			if (offsets.TryGetValue(instr, out uint offset))
+			if (useOffsetsByIndex) {
+				int index = GetIndexByOffset(instr);
+				if (index >= 0)
+					return offsetsByIndex![index];
+			}
+			else if (offsets is not null && offsets.TryGetValue(instr, out uint offset))
 				return offset;
 			Error("Found some other method's instruction or a removed instruction. You probably removed an instruction that is the target of a branch instruction or an instruction that's the first/last instruction in an exception handler.");
 			return 0;
@@ -97,9 +117,39 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <returns>Size of code</returns>
 		protected uint InitializeInstructionOffsets() {
+			ResetOffsets();
 			uint offset = 0;
 			var instructions = this.instructions;
-			for (int i = 0; i < instructions.Count; i++) {
+			var list = instructions as List<Instruction>;
+			int count = instructions.Count;
+			var offsetsByIndex = this.offsetsByIndex;
+			if (offsetsByIndex is null || offsetsByIndex.Length < count)
+				this.offsetsByIndex = offsetsByIndex = new uint[count];
+
+			int i = 0;
+			long prevOffset = -1;
+			for (; i < count; i++) {
+				var instr = list is not null ? list[i] : instructions[i];
+				if (instr is null || instr.Offset <= prevOffset)
+					break;
+				prevOffset = instr.Offset;
+				offsetsByIndex[i] = offset;
+				offset += GetSizeOfInstruction(instr);
+			}
+			if (i == count) {
+				offsetsByIndexCount = count;
+				useOffsetsByIndex = true;
+				return offset;
+			}
+
+			// Not sorted by Instruction.Offset
+			var offsets = this.offsets ??= [];
+			for (int j = 0; j < i; j++)
+				offsets[(list is not null ? list[j] : instructions[j])] = offsetsByIndex[j];
+			if (offsetsByIndex.Length > MaxCachedOffsetsCount)
+				this.offsetsByIndex = null;
+			// Count is read again, like the code did before: GetSizeOfInstruction() is virtual
+			for (; i < instructions.Count; i++) {
 				var instr = instructions[i];
 				if (instr is null)
 					continue;
@@ -107,6 +157,49 @@ namespace dnlib.DotNet.Writer {
 				offset += GetSizeOfInstruction(instr);
 			}
 			return offset;
+		}
+
+		void ResetOffsets() {
+			useOffsetsByIndex = false;
+			offsetsByIndexCount = 0;
+			if (offsetsByIndex is not null && offsetsByIndex.Length > MaxCachedOffsetsCount)
+				offsetsByIndex = null;
+			var offsets = this.offsets;
+			if (offsets is not null && offsets.Count != 0) {
+				// Clear() clears the whole table: every method after a huge method would pay for it
+				if (offsets.Count > MaxCachedOffsetsCount)
+					this.offsets = null;
+				else
+					offsets.Clear();
+			}
+		}
+
+		/// <summary>
+		/// Gets the index of an instruction. Only called if the instructions are sorted by
+		/// <see cref="Instruction.Offset"/> (strictly increasing).
+		/// </summary>
+		/// <param name="instr">Instruction</param>
+		/// <returns>The index or -1 if it's not one of the method's instructions</returns>
+		int GetIndexByOffset(Instruction instr) {
+			var instructions = this.instructions;
+			var list = instructions as List<Instruction>;
+			uint offset = instr.Offset;
+			int lo = 0;
+			// The list isn't changed by the writer, but don't read outside of it if someone else did
+			int hi = Math.Min(offsetsByIndexCount, list is not null ? list.Count : instructions.Count) - 1;
+			while (lo <= hi) {
+				int mid = (int)(((uint)lo + (uint)hi) >> 1);
+				var other = list is not null ? list[mid] : instructions[mid];
+				if (other == instr)
+					return mid;
+				if (other is null)
+					break;
+				if (other.Offset < offset)
+					lo = mid + 1;
+				else
+					hi = mid - 1;
+			}
+			return -1;
 		}
 
 		/// <summary>
