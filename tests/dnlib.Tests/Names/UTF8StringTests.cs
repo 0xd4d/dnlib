@@ -229,6 +229,9 @@ namespace dnlib.Tests.Names {
 			int lengthBefore = utf8.Length;
 			Assert.Equal(lengthBefore, utf8.Length);
 			Assert.Equal(utf8.String.Length, lengthBefore);
+			// Only data without bytes is an empty string
+			Assert.Equal(data.Length == 0, new UTF8String(data).IsEmpty);
+			Assert.Equal(utf8.String.Length == 0, utf8.IsEmpty);
 			Assert.Equal(utf8.String.Length, utf8.Length);
 			Assert.Equal(System.Text.Encoding.UTF8.GetString(data).Length, new UTF8String(data).Length);
 		}
@@ -238,6 +241,10 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(0, new UTF8String((byte[])null!).Length);
 			Assert.Equal(0, UTF8String.Empty.Length);
 			Assert.Equal(3, new UTF8String("abc").Length);
+			Assert.True(new UTF8String((byte[])null!).IsEmpty);
+			Assert.True(UTF8String.Empty.IsEmpty);
+			Assert.True(new UTF8String("").IsEmpty);
+			Assert.False(new UTF8String("abc").IsEmpty);
 		}
 	}
 }

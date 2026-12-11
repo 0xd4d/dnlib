@@ -4277,6 +4277,7 @@ namespace dnlib.DotNet
         public UTF8String(string s) { }
         public byte[] Data { get; }
         public int DataLength { get; }
+        public bool IsEmpty { get; }
         public int Length { get; }
         public string String { get; }
         public int CompareTo(dnlib.DotNet.UTF8String? other) { }

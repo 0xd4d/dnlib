@@ -81,6 +81,14 @@ namespace dnlib.DotNet {
 		public int DataLength => Data is null ? 0 : Data.Length;
 
 		/// <summary>
+		/// <c>true</c> if the string is empty: <see cref="Data"/> is <c>null</c> or has no bytes. It's the
+		/// same as <c>Length == 0</c>, <c>DataLength == 0</c> and <c>String.Length == 0</c> (only data
+		/// without bytes is an empty string), but nothing is decoded or counted.
+		/// </summary>
+		/// <seealso cref="IsNullOrEmpty(UTF8String?)"/>
+		public bool IsEmpty => Data is null || Data.Length == 0;
+
+		/// <summary>
 		/// Checks whether <paramref name="utf8"/> is <c>null</c> or if its data is <c>null</c>.
 		/// </summary>
 		/// <param name="utf8">The instance to check</param>
