@@ -21,7 +21,7 @@ namespace dnlib.Tests.Pdb {
 			new PdbDocument(url, PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, Array.Empty<byte>());
 
 		static IEnumerable<PdbDocument> GetDocumentsOfSequencePoints(ModuleDef module) =>
-			module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.Body!.GetSequencePoints()).Select(a => a?.Document).OfType<PdbDocument>().Distinct();
+			module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction()).Select(a => a?.Document).OfType<PdbDocument>().Distinct();
 
 		static List<string> ReadDocumentNamesWithSrm(byte[] pdb) {
 			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb))) {
@@ -149,7 +149,7 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void DocumentsWithNamesThatOnlyDifferInCaseAreAllWritten() {
 			using (var module = DebugInfoSource.Load()) {
-				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<dnlib.DotNet.Pdb.SequencePoint>().ToList();
+				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<dnlib.DotNet.Pdb.SequencePoint>().ToList();
 				sequencePoints[0].Document = module.PdbState!.Add(CreateDocument("debuginfo.cs"));
 				sequencePoints[1].Document = module.PdbState.Add(CreateDocument("DEBUGINFO.cs"));
 

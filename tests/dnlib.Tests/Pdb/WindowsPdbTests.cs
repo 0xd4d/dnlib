@@ -293,7 +293,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(original, copy);
 				// Every second sequence point uses the copy
 				int count = 0;
-				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePoints())) {
+				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
 					if (sequencePoint is not null && count++ % 2 == 1)
 						sequencePoint.Document = copy;
 				}
@@ -516,7 +516,7 @@ namespace dnlib.Tests.Pdb {
 		// The source file and the line of every sequence point, in the order of the instructions
 		static List<string> GetSequencePointDocuments(ModuleDef module) =>
 			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
-				.SelectMany(method => method.Body!.GetSequencePoints().Where(a => a is not null)
+				.SelectMany(method => method.Body!.GetSequencePointOfEveryInstruction().Where(a => a is not null)
 					.Select(a => $"{method.FullName}: {a!.Document.Url} line {a.StartLine}"))
 				.ToList();
 
@@ -536,7 +536,7 @@ namespace dnlib.Tests.Pdb {
 				}
 				// The first sequence point is in the first file, the next one in the second file etc
 				int count = 0;
-				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePoints())) {
+				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
 					if (sequencePoint is not null)
 						sequencePoint.Document = documents[count++ % documents.Count];
 				}
@@ -734,7 +734,7 @@ public class Program {
 			SkipUnlessWindows();
 			using (var module = Load(Windows)) {
 				var body = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-				int sequencePointCount = body.GetSequencePoints().Count(a => a is not null);
+				int sequencePointCount = body.GetSequencePointOfEveryInstruction().Count(a => a is not null);
 				Assert.True(sequencePointCount > 3);
 				var rootScope = body.PdbMethod!.Scope!;
 				// The scope ends in the middle of the method
@@ -744,7 +744,7 @@ public class Program {
 
 				using (var reloaded = Load(written)) {
 					var reloadedBody = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-					Assert.Equal(sequencePointCount, reloadedBody.GetSequencePoints().Count(a => a is not null));
+					Assert.Equal(sequencePointCount, reloadedBody.GetSequencePointOfEveryInstruction().Count(a => a is not null));
 					Assert.Contains(reloadedBody.Variables, a => a.Name == "buffer");
 				}
 			}

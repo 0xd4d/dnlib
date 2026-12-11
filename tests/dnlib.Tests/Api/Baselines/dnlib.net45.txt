@@ -4506,6 +4506,7 @@ namespace dnlib.DotNet.Emit
         public dnlib.DotNet.Emit.LocalList Variables { get; }
         public void ClearSequencePoints() { }
         public dnlib.DotNet.Pdb.SequencePoint? GetSequencePoint(dnlib.DotNet.Emit.Instruction? instr) { }
+        public System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<dnlib.DotNet.Emit.Instruction, dnlib.DotNet.Pdb.SequencePoint>> GetSequencePoints() { }
         public void OptimizeBranches() { }
         public void OptimizeMacros() { }
         public void SetSequencePoint(dnlib.DotNet.Emit.Instruction instr, dnlib.DotNet.Pdb.SequencePoint? sequencePoint) { }

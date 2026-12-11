@@ -91,7 +91,7 @@ public static class Program {
 		// The sequence points of all methods: method, IL offset, document and line
 		static List<string> GetSequencePoints(ModuleDef module) =>
 			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
-				.SelectMany(method => method.Body!.GetInstructionsWithSequencePoint()
+				.SelectMany(method => method.Body!.GetSequencePoints()
 					.Select(a => $"{method.Name} {a.Key.Offset:X4} {Path.GetFileName(a.Value.Document.Url)} {a.Value.StartLine}"))
 				.ToList();
 

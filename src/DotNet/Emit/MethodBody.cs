@@ -146,15 +146,37 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instr">An instruction, it doesn't have to be in <see cref="Instructions"/></param>
 		/// <returns>The sequence point or <c>null</c> if <paramref name="instr"/> is <c>null</c> or has
 		/// no sequence point in this method body</returns>
+		[MethodImpl((MethodImplOptions)256)] // AggressiveInlining
 		public SequencePoint? GetSequencePoint(Instruction? instr) {
-			// Most instructions: no table is read
+			// Most instructions: no table is read. Only this check is inlined into the caller's loop.
 			if (instr is null || instr.SequencePointId == 0)
 				return null;
+			return FindSequencePoint(instr);
+		}
+
+		SequencePoint? FindSequencePoint(Instruction instr) {
 			var entries = sequencePointEntries;
 			if (entries is null)
 				return null;
 			int index = FindSequencePointEntry(entries, instr);
 			return index < 0 ? null : entries[index].SequencePoint;
+		}
+
+		/// <summary>
+		/// Gets the instructions in <see cref="Instructions"/> that have a PDB sequence point, in the same
+		/// order, and their sequence points
+		/// </summary>
+		/// <returns>The instruction (<see cref="KeyValuePair{TKey, TValue}.Key"/>) and its sequence point
+		/// (<see cref="KeyValuePair{TKey, TValue}.Value"/>)</returns>
+		public IEnumerable<KeyValuePair<Instruction, SequencePoint>> GetSequencePoints() {
+			if (sequencePointEntries is null)
+				yield break;
+			var instructions = Instructions;
+			for (int i = 0; i < instructions.Count; i++) {
+				var instr = instructions[i];
+				if (GetSequencePoint(instr) is SequencePoint sequencePoint)
+					yield return new KeyValuePair<Instruction, SequencePoint>(instr, sequencePoint);
+			}
 		}
 
 		/// <summary>

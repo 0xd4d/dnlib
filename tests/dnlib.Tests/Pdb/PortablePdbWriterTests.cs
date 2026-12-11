@@ -63,7 +63,7 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void SequencePointWithoutWidthIsNotWrittenAsAHiddenOne() {
 			var written = ChangeAndWrite(module => {
-				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<SequencePoint>().ToList();
+				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().ToList();
 				SetPosition(sequencePoints[0], line: 20, column: 0);
 				SetPosition(sequencePoints[1], line: 21, column: 7);
 			});
@@ -98,7 +98,7 @@ namespace dnlib.Tests.Pdb {
 		public void InvalidSequencePointIsAnErrorAndIsWrittenWithValidValues(int startLine, int startColumn, int endLine, int endColumn,
 				int writtenStartLine, int writtenStartColumn, int writtenEndLine, int writtenEndColumn) {
 			void Change(ModuleDefMD module) {
-				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<SequencePoint>().First();
+				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
 				sequencePoint.StartLine = startLine;
 				sequencePoint.StartColumn = startColumn;
 				sequencePoint.EndLine = endLine;
@@ -114,7 +114,7 @@ namespace dnlib.Tests.Pdb {
 
 		static void AssertFirstSequencePointOfSum(CompiledAssembly written, int startLine, int startColumn, int endLine, int endColumn) {
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<SequencePoint>().First();
+				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
 
 				Assert.Equal((startLine, startColumn, endLine, endColumn),
 					(sequencePoint.StartLine, sequencePoint.StartColumn, sequencePoint.EndLine, sequencePoint.EndColumn));
@@ -133,7 +133,7 @@ namespace dnlib.Tests.Pdb {
 				// Only the first sequence point is kept: a start line is written as the difference to the last
 				// one, and that's a smaller number (see the next test)
 				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
-				var sequencePoint = body.GetSequencePoints().OfType<SequencePoint>().First();
+				var sequencePoint = body.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
 				foreach (var instruction in body.Instructions.Where(a => body.GetSequencePoint(a) != sequencePoint))
 					body.SetSequencePoint(instruction, null);
 				sequencePoint.StartLine = startLine;
@@ -151,7 +151,7 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void StartLineThatIsTooFarFromTheLastOneIsAnErrorAndIsWrittenAsAHiddenSequencePoint() {
 			void Change(ModuleDefMD module) {
-				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<SequencePoint>().ToList();
+				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().ToList();
 				SetPosition(sequencePoints[0], line: 1, column: 1);
 				sequencePoints[0].EndColumn = 2;
 				SetPosition(sequencePoints[1], line: 0x10000001, column: 1);
@@ -165,7 +165,7 @@ namespace dnlib.Tests.Pdb {
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().OfType<SequencePoint>().ToList();
+				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().ToList();
 
 				Assert.Equal(1, sequencePoints[0].StartLine);
 				Assert.Equal(0xFEEFEE, sequencePoints[1].StartLine);
@@ -489,7 +489,7 @@ public enum CharEnum : ushort { }
 				method.CustomDebugInfos.Add(null!);
 				break;
 			case "sequence point without a document":
-				DebugInfoSource.GetMethod(module, "NoLocals").Body!.GetSequencePoints().First(a => a is not null)!.Document = null!;
+				DebugInfoSource.GetMethod(module, "NoLocals").Body!.GetSequencePointOfEveryInstruction().First(a => a is not null)!.Document = null!;
 				break;
 			case "null instead of a local":
 				root.Variables.Add(null!);
@@ -543,7 +543,7 @@ public enum CharEnum : ushort { }
 			// If the error is ignored, the PDB is written and can be read
 			var written = ChangeAndWrite(module => MakePdbInfoInvalid(module, what), options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints(), a => a is not null);
+				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
 			using (var pdb = OpenWithSrm(written.Pdb!))
 				Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
 		}
@@ -553,7 +553,7 @@ public enum CharEnum : ushort { }
 		[Fact]
 		public void NullInstructionIsLeftOutAndTheSequencePointsKeepTheirInstructions() {
 			string[] GetSequencePoints(ModuleDef module) =>
-				DebugInfoSource.GetMethod(module, "Sum").Body!.GetInstructionsWithSequencePoint()
+				DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints()
 					.Select(a => $"{a.Key.OpCode} {a.Value.StartLine}").ToArray();
 			string[] expected;
 			using (var module = DebugInfoSource.Load())

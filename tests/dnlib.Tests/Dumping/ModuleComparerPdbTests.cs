@@ -47,7 +47,7 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void SequencePointIsCompared() =>
-			Assert.Contains(" @ ", GetDifference(module => FindMethod(module, "Locals").Body!.GetSequencePoints().First(a => a is not null)!.StartLine++));
+			Assert.Contains(" @ ", GetDifference(module => FindMethod(module, "Locals").Body!.GetSequencePointOfEveryInstruction().First(a => a is not null)!.StartLine++));
 
 		[Fact]
 		public void RemovedSequencePointIsReported() =>

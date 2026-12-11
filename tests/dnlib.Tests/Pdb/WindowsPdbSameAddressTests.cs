@@ -93,7 +93,7 @@ public class Program {
 				Assert.NotNull(module.PdbState);
 				var program = module.Find("Program", isReflectionName: true)!;
 				var lines = Enumerable.Range(0, MethodCount).Select(i => {
-					var sequencePoints = program.FindMethod("Method" + i)!.Body!.GetInstructionsWithSequencePoint().ToList();
+					var sequencePoints = program.FindMethod("Method" + i)!.Body!.GetSequencePoints().ToList();
 					// All sequence points in the PDB are at offset 0
 					Assert.All(sequencePoints, a => Assert.Equal(0U, a.Key.Offset));
 					return sequencePoints.Count == 0 ? "-" : string.Join(",", sequencePoints.Select(a => a.Value.StartLine));

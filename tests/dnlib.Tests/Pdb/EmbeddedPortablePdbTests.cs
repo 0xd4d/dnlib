@@ -86,7 +86,7 @@ public static class Program {
 				var expectedMain = expected.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
 				Assert.Equal(ModuleDumper.DumpType(expectedMain.DeclaringType!, new ModuleDumpOptions { Pdb = true }),
 					ModuleDumper.DumpType(main.DeclaringType!, new ModuleDumpOptions { Pdb = true }));
-				Assert.Contains(main.Body!.GetSequencePoints(), a => a is not null);
+				Assert.Contains(main.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
 				Assert.Contains(main.Body!.Variables, a => a.Name == "square");
 			}
 		}
@@ -149,14 +149,14 @@ public static class Program {
 				Assert.Null(module.PdbState);
 				var program = module.Find("Program", isReflectionName: true)!;
 				var bodyReadWithoutPdb = program.FindMethod("Throw")!.Body!;
-				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePoints(), a => a is not null);
+				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
 
 				// It can be loaded later. Only the method bodies that are read after that have debug info.
 				module.LoadPdb();
 
 				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
-				Assert.Contains(program.FindMethod("Main")!.Body!.GetSequencePoints(), a => a is not null);
-				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePoints(), a => a is not null);
+				Assert.Contains(program.FindMethod("Main")!.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
+				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
 				Assert.Throws<InvalidOperationException>(() => module.LoadPdb());
 			}
 		}

@@ -82,6 +82,32 @@ namespace dnlib.Tests.Pdb {
 			Assert.Null(body2.GetSequencePoint(instruction.Clone()));
 		}
 
+		// GetSequencePoints() returns the instructions of the body that have a sequence point, in the
+		// order of the instructions (and not in the order the sequence points were added)
+		[Fact]
+		public void GetSequencePointsReturnsTheInstructionsOfTheBodyThatHaveOne() {
+			var body = new CilBody();
+			Assert.Empty(body.GetSequencePoints());
+			var instructions = Enumerable.Range(0, 30).Select(a => OpCodes.Nop.ToInstruction()).ToArray();
+			foreach (var instruction in instructions)
+				body.Instructions.Add(instruction);
+			Assert.Empty(body.GetSequencePoints());
+
+			var sequencePoints = Enumerable.Range(0, 30).Select(a => NewSequencePoint(a + 1)).ToArray();
+			foreach (int index in new[] { 20, 3, 29, 0, 11, 12, 5, 7, 9, 25, 26, 27 })
+				body.SetSequencePoint(instructions[index], sequencePoints[index]);
+			body.SetSequencePoint(instructions[12], null);
+			// Not in the body's instructions
+			body.SetSequencePoint(OpCodes.Nop.ToInstruction(), NewSequencePoint(100));
+
+			var expected = new[] { 0, 3, 5, 7, 9, 11, 20, 25, 26, 27, 29 };
+			Assert.Equal(expected.Select(a => instructions[a]), body.GetSequencePoints().Select(a => a.Key));
+			Assert.Equal(expected.Select(a => sequencePoints[a]), body.GetSequencePoints().Select(a => a.Value));
+
+			body.ClearSequencePoints();
+			Assert.Empty(body.GetSequencePoints());
+		}
+
 		// Any number of sequence points, also more than the 65535 numbers the instructions get
 		[Theory]
 		[InlineData(1)]
