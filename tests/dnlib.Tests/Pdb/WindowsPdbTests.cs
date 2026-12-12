@@ -832,6 +832,46 @@ public static class StateMachines {
 			}
 		}
 
+		// MoveNext method -> its kickoff method (the iterator and async method infos, a portable PDB's StateMachineMethod table)
+		static SortedDictionary<string, string> GetKickoffMethods(ModuleDefMD module) {
+			var result = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+			foreach (var method in module.GetTypes().SelectMany(a => a.Methods)) {
+				foreach (var cdi in method.CustomDebugInfos) {
+					if (cdi is PdbIteratorMethodCustomDebugInfo iterator)
+						result.Add(method.FullName, "iterator " + iterator.KickoffMethod?.FullName);
+					else if (cdi is PdbAsyncMethodCustomDebugInfo async)
+						result.Add(method.FullName, "async " + async.KickoffMethod?.FullName);
+				}
+			}
+			return result;
+		}
+
+		// Fixed in this commit: a Windows PDB has the state machine type of an iterator (and async) kickoff method, and
+		// the portable PDB writer said that this info isn't supported by portable PDBs. A portable PDB has the kickoff
+		// method of the MoveNext method instead (StateMachineMethod table): the iterator's info was lost.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void IteratorKickoffMethodOfAWindowsPdbIsWrittenToAPortablePdb(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			var compiledWindows = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Windows, Optimize = false });
+			SortedDictionary<string, string> expected;
+			using (var module = Load(portable))
+				expected = GetKickoffMethods(module);
+			Assert.Equal(3, expected.Count);
+			var errors = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load(compiledWindows, readerOptions))
+				written = Write(module, PdbFileKind.PortablePDB, errors);
+			// Only infos that a portable PDB can't store, eg. C#'s using groups and forwarded method infos
+			Assert.NotEmpty(errors.Errors);
+			Assert.All(errors.Errors, a => Assert.StartsWith("Unsupported custom debug info", a));
+			Assert.DoesNotContain(errors.Errors, a => a.Contains("StateMachineTypeName"));
+			using (var module = Load(written))
+				Assert.Equal(expected, GetKickoffMethods(module));
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",

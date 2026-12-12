@@ -3776,7 +3776,6 @@ namespace dnlib.DotNet.Writer {
 			case PdbCustomDebugInfoKind.UsingGroups:
 			case PdbCustomDebugInfoKind.ForwardMethodInfo:
 			case PdbCustomDebugInfoKind.ForwardModuleInfo:
-			case PdbCustomDebugInfoKind.StateMachineTypeName:
 			case PdbCustomDebugInfoKind.DynamicLocals:
 			case PdbCustomDebugInfoKind.TupleElementNames:
 			case PdbCustomDebugInfoKind.SourceServer:
@@ -3812,6 +3811,12 @@ namespace dnlib.DotNet.Writer {
 				AddStateMachineMethod(cdi, token, ((PdbIteratorMethodCustomDebugInfo)cdi).KickoffMethod);
 				break;
 
+			case PdbCustomDebugInfoKind.StateMachineTypeName:
+				// A Windows PDB has the state machine type of a kickoff method (an iterator or async method), a portable
+				// PDB has the kickoff method of the state machine's MoveNext method (StateMachineMethod table)
+				AddStateMachineMethod((PdbStateMachineTypeNameCustomDebugInfo)cdi, token);
+				break;
+
 			default:
 				Error("Unknown custom debug info {0}.", cdi.Kind);
 				break;
@@ -3826,6 +3831,25 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 			var row = new RawStateMachineMethodRow(new MDToken(moveNextMethodToken).Rid, GetRid(kickoffMethod));
+			debugMetadata.stateMachineMethodInfos.Add(cdi, row);
+		}
+
+		void AddStateMachineMethod(PdbStateMachineTypeNameCustomDebugInfo cdi, uint kickoffMethodToken) {
+			Debug2.Assert(debugMetadata is not null);
+			var moveNext = cdi.Type?.FindMethod("MoveNext");
+			if (moveNext is null)
+				return;
+			// An async MoveNext method's row is added by its async method info. Don't add a second row.
+			if (moveNext.HasCustomDebugInfos) {
+				foreach (var moveNextCdi in moveNext.CustomDebugInfos) {
+					if (moveNextCdi?.Kind is PdbCustomDebugInfoKind.AsyncMethod or PdbCustomDebugInfoKind.IteratorMethod)
+						return;
+				}
+			}
+			uint moveNextRid = GetRid(moveNext);
+			if (moveNextRid == 0)
+				return;
+			var row = new RawStateMachineMethodRow(moveNextRid, new MDToken(kickoffMethodToken).Rid);
 			debugMetadata.stateMachineMethodInfos.Add(cdi, row);
 		}
 
