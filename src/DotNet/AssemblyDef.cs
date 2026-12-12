@@ -614,9 +614,9 @@ namespace dnlib.DotNet {
 			type = null;
 			if (manifestModule is null)
 				return false;
+			// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 			var exportedTypes = manifestModule.ExportedTypes;
-			int count = exportedTypes.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = exportedTypes.Count - 1; i >= 0; i--) {
 				var exportedType = exportedTypes[i];
 				if (exportedType is null)
 					continue;

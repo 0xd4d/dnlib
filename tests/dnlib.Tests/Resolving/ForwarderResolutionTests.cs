@@ -75,6 +75,19 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(moved, CreateReference("Moved", "Newer").Resolve());
 		}
 
+		// Fixed in this commit: if two forwarders have the name, the CLR uses the last one (the newest entry of its
+		// type hash table, clsload.cpp), dnlib used the first one
+		[Fact]
+		public void LastForwarderIsUsedIfThereAreTwo() {
+			AddType(CreateAssembly("First"), "Moved");
+			var last = AddType(CreateAssembly("Last"), "Moved");
+			var old = CreateAssembly("Old");
+			AddForwarder(old, "Moved", "First");
+			var lastForwarder = AddForwarder(old, "Moved", "Last");
+			Assert.Same(last, CreateReference("Moved", "Old").Resolve());
+			Assert.Same(last, lastForwarder.Resolve());
+		}
+
 		// The definition in an assembly is used even if the assembly also has a forwarder for the name
 		[Fact]
 		public void DefinitionIsFoundBeforeAForwarder() {

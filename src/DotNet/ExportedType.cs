@@ -551,9 +551,9 @@ namespace dnlib.DotNet {
 				var mod = modules[i];
 				if (mod is null)
 					continue;
+				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 				var exportedTypes = mod.ExportedTypes;
-				int count2 = exportedTypes.Count;
-				for (int j = 0; j < count2; j++) {
+				for (int j = exportedTypes.Count - 1; j >= 0; j--) {
 					var et2 = exportedTypes[j];
 					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(et, et2))
 						return et2;
