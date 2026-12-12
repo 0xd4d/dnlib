@@ -10,6 +10,7 @@ using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using System.Text.RegularExpressions;
 using dnlib.DotNet.Pdb;
+using dnlib.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -686,6 +687,20 @@ namespace dnlib.DotNet {
 		public void Write(Stream dest, ModuleWriterOptions? options = null) =>
 			GetManifestModuleForWrite().Write(dest, options);
 
+		// The first string of a custom attribute blob after its prolog, or null if the prolog isn't 0x0001 or the string is
+		// null or invalid (the CLR throws then)
+		static string? ReadFirstString(byte[] blob) {
+			var reader = ByteArrayDataReaderFactory.CreateReader(blob);
+			if (reader.Length < 3 || reader.ReadUInt16() != 1)
+				return null;
+			if (reader.ReadByte() == 0xFF)
+				return null;
+			reader.Position--;
+			if (!reader.TryReadCompressedUInt32(out uint length) || length > reader.BytesLeft)
+				return null;
+			return reader.ReadUtf8String((int)length);
+		}
+
 		/// <summary>
 		/// Checks whether this assembly is a friend assembly of <paramref name="targetAsm"/>, like CoreCLR does it:
 		/// <paramref name="targetAsm"/> has an <c>InternalsVisibleToAttribute</c> with this assembly's name. Names
@@ -708,14 +723,23 @@ namespace dnlib.DotNet {
 
 			bool isFriend = false;
 			foreach (var ca in targetAsm.CustomAttributes.FindAll("System.Runtime.CompilerServices.InternalsVisibleToAttribute")) {
-				if (ca.ConstructorArguments.Count == 0)
-					continue;
-				var arg = ca.ConstructorArguments[0];
-				if (arg.Type.GetElementType() != ElementType.String)
-					continue;
+				string? asmName;
+				if (ca.IsRawBlob) {
+					// The CLR only checks the prolog and reads the first string (FriendAssemblyDescriptor::
+					// CreateFriendAssemblyDescriptor()), it doesn't check the constructor or the rest of the blob: a blob
+					// that dnlib couldn't parse still names a friend assembly
+					asmName = ReadFirstString(ca.RawData!);
+				}
+				else {
+					if (ca.ConstructorArguments.Count == 0)
+						continue;
+					var arg = ca.ConstructorArguments[0];
+					if (arg.Type.GetElementType() != ElementType.String)
+						continue;
+					asmName = UTF8String.ToSystemString(arg.Value as UTF8String);
+				}
 				// The CLR throws if a name is null or invalid, and then no assembly is a friend
-				var asmName = arg.Value as UTF8String;
-				if (UTF8String.IsNull(asmName) || !FriendAssemblyName.TryParse(asmName.String, out var friendName))
+				if (asmName is null || !FriendAssemblyName.TryParse(asmName, out var friendName))
 					return false;
 				// Keep going after a match: a later invalid name still makes the CLR throw
 				if (!isFriend && friendName.Matches(this))
