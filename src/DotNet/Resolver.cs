@@ -150,8 +150,25 @@ namespace dnlib.DotNet {
 			if (memberRef is null || parent is null)
 				return null;
 
-			if (parent is TypeSpec ts)
-				parent = ts.ScopeType;
+			if (parent is TypeSpec ts) {
+				// The ScopeType of an array, a pointer or a byref is its element type, but the CLR looks for the member in
+				// the type itself: an array's methods are System.Array's (and its base types'), plus Get/Set/Address and
+				// the constructors that only the runtime has. Pointers and byrefs have no members.
+				switch (ts.TypeSig.RemovePinnedAndModifiers()) {
+				case TypeDefOrRefSig:
+				case GenericInstSig:
+					parent = ts.ScopeType;
+					break;
+				case ArraySigBase:
+					var module = memberRef.Module;
+					if (module is null)
+						return null;
+					parent = module.CorLibTypes.GetTypeRef("System", "Array");
+					break;
+				default:
+					return null;
+				}
+			}
 
 			if (parent is TypeDef declaringTypeDef)
 				return declaringTypeDef;
