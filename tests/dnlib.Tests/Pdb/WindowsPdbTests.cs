@@ -153,14 +153,18 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		// Each format has custom debug info that the other one can't store (eg. the info about iterator methods
-		// only exists in portable PDBs). The writer reports it as an error, which throws unless the logger
-		// ignores errors. The rest is converted.
+		// Each format has custom debug info that the other one can't store (eg. Visual Basic's default namespace only
+		// exists in portable PDBs, C#'s using groups only in Windows PDBs). The writer reports it as an error, which
+		// throws unless the logger ignores errors. The rest is converted, also the iterator method info (see
+		// IteratorAndAsyncKickoffMethodsHaveTheirStateMachineTypeInAWindowsPdb).
 		[Theory, InlineData(PdbFileKind.WindowsPDB), InlineData(PdbFileKind.PortablePDB)]
 		public void WritingAsTheOtherFormatReportsCustomDebugInfoItCanNotStore(PdbFileKind targetKind) {
 			SkipUnlessWindows();
-			using (var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows))
+			using (var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows)) {
+				if (targetKind == PdbFileKind.WindowsPDB)
+					original.GetTypes().SelectMany(a => a.Methods).First(a => a.Body is not null).CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
 				Assert.Throws<ModuleWriterException>(() => Write(original, targetKind));
+			}
 		}
 
 		[Fact]
@@ -779,6 +783,52 @@ namespace dnlib.Tests.Pdb {
 				Assert.Null(constants["ByRef"].Value);
 				Assert.Null(constants["FnPtr"].Value);
 				Assert.Equal(0, constants["NativeInt"].Value);
+			}
+		}
+
+		const string StateMachineSource = @"
+public static class StateMachines {
+	public static System.Collections.Generic.IEnumerable<int> Numbers(int count) {
+		for (int i = 0; i < count; i++)
+			yield return i;
+	}
+	public static async System.Threading.Tasks.Task<int> Later(int value) {
+		await System.Threading.Tasks.Task.Yield();
+		return value;
+	}
+	public static async System.Collections.Generic.IAsyncEnumerable<int> Stream(int count) {
+		for (int i = 0; i < count; i++) {
+			await System.Threading.Tasks.Task.Yield();
+			yield return i;
+		}
+	}
+}
+";
+
+		static string? StateMachineTypeName(ModuleDefMD module, string methodName) =>
+			module.Find("StateMachines", isReflectionName: true)!.FindMethod(methodName)!.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>().SingleOrDefault()?.Type?.Name;
+
+		// Fixed in this commit: a portable PDB has the kickoff method of an iterator's MoveNext method, and the writer
+		// said that this info isn't supported by Windows PDB files (the default logger threw). A Windows PDB has the
+		// state machine type of the kickoff method instead (also of an async method), which Roslyn writes.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void IteratorAndAsyncKickoffMethodsHaveTheirStateMachineTypeInAWindowsPdb(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			var compiledWindows = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Windows, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable))
+				written = Write(module, PdbFileKind.WindowsPDB);
+
+			using (var module = Load(written, readerOptions))
+			using (var expected = Load(compiledWindows, readerOptions)) {
+				foreach (var methodName in new[] { "Numbers", "Later", "Stream" }) {
+					var name = StateMachineTypeName(module, methodName);
+					Assert.NotNull(name);
+					Assert.Equal(StateMachineTypeName(expected, methodName), name);
+				}
 			}
 		}
 

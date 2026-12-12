@@ -21,6 +21,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		InstructionOffsetCache? externalInstructionOffsets;
 		readonly PdbCustomDebugInfoWriterContext customDebugInfoWriterContext;
 		readonly int localsEndScopeIncValue;
+		// The state machine type of a kickoff method of an iterator or async method (see GetStateMachineTypes())
+		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 
 		public ILogger? Logger { get; set; }
 
@@ -69,6 +71,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			foreach (var doc in pdbState.Documents)
 				Add(doc);
 
+			stateMachineTypes = GetStateMachineTypes();
 			var cdiBuilder = new List<PdbCustomDebugInfo>();
 			foreach (var type in module.GetTypes()) {
 				if (type is null)
@@ -351,9 +354,40 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.CloseMethod();
 		}
 
+		// A portable PDB has the kickoff method of an iterator's MoveNext method (PdbIteratorMethodCustomDebugInfo), a
+		// Windows PDB has the state machine type of the kickoff method (PdbStateMachineTypeNameCustomDebugInfo, the
+		// compilers write it for iterator and async kickoff methods). The state machine type of an iterator or async
+		// kickoff method is the type of its MoveNext method.
+		Dictionary<MethodDef, TypeDef>? GetStateMachineTypes() {
+			Dictionary<MethodDef, TypeDef>? dict = null;
+			foreach (var type in module.GetTypes()) {
+				if (type is null)
+					continue;
+				foreach (var method in type.Methods) {
+					if (method is null || !method.HasCustomDebugInfos)
+						continue;
+					foreach (var cdi in method.CustomDebugInfos) {
+						var kickoffMethod = cdi switch {
+							PdbIteratorMethodCustomDebugInfo iterator => iterator.KickoffMethod,
+							PdbAsyncMethodCustomDebugInfo async => async.KickoffMethod,
+							_ => null,
+						};
+						if (kickoffMethod is not null && kickoffMethod != method) {
+							dict ??= [];
+							if (!dict.ContainsKey(kickoffMethod))
+								dict[kickoffMethod] = type;
+						}
+					}
+				}
+			}
+			return dict;
+		}
+
 		void GetPseudoCustomDebugInfos(MethodDef method, IList<PdbCustomDebugInfo> customDebugInfos, List<PdbCustomDebugInfo> cdiBuilder, out PdbAsyncMethodCustomDebugInfo? asyncMethod) {
 			cdiBuilder.Clear();
 			asyncMethod = null;
+			if (stateMachineTypes is not null && stateMachineTypes.TryGetValue(method, out var stateMachineType) && !HasStateMachineTypeName(customDebugInfos))
+				cdiBuilder.Add(new PdbStateMachineTypeNameCustomDebugInfo(stateMachineType));
 			int count = customDebugInfos.Count;
 			for (int i = 0; i < count; i++) {
 				var cdi = customDebugInfos[i];
@@ -369,6 +403,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						asyncMethod = (PdbAsyncMethodCustomDebugInfo)cdi;
 					break;
 
+				case PdbCustomDebugInfoKind.IteratorMethod:
+					// Written as the kickoff method's state machine type, see GetStateMachineTypes()
+					break;
+
 				default:
 					if ((uint)cdi.Kind > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
@@ -377,6 +415,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 				}
 			}
+		}
+
+		static bool HasStateMachineTypeName(IList<PdbCustomDebugInfo> customDebugInfos) {
+			foreach (var cdi in customDebugInfos) {
+				if (cdi?.Kind == PdbCustomDebugInfoKind.StateMachineTypeName)
+					return true;
+			}
+			return false;
 		}
 
 		uint GetMethodToken(MethodDef method) {
