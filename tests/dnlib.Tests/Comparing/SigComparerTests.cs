@@ -376,11 +376,17 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// Fixed in 20acbd9b: the CLR ignores this bit (MetaSig::CompareMethodSigs). The hash code already did.
-		[Fact]
-		public void CallingConventionBitThatIsReservedByTheClrIsIgnored() {
+		// Fixed in this commit: the hash code of a sig with the calling convention LocalSig (eg. a PropertySig) or an
+		// unknown one (0x0D-0x0F) had the bit, so equal sigs had different hash codes
+		[Theory]
+		[InlineData(CallingConvention.Default)]
+		[InlineData(CallingConvention.LocalSig)]
+		[InlineData((CallingConvention)0x0D)]
+		[InlineData((CallingConvention)0x0F)]
+		public void CallingConventionBitThatIsReservedByTheClrIsIgnored(CallingConvention callingConvention) {
 			var corLib = CreateModule("A").CorLibTypes;
-			var plain = MethodSig.CreateStatic(corLib.Void);
-			var withBit = MethodSig.CreateStatic(corLib.Void);
+			var plain = new MethodSig(callingConvention, 0, corLib.Void, corLib.Int32);
+			var withBit = new MethodSig(callingConvention, 0, corLib.Void, corLib.Int32);
 			withBit.CallingConvention |= CallingConvention.ReservedByCLR;
 			var comparer = new SigComparer();
 

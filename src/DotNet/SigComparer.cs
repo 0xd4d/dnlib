@@ -2799,7 +2799,8 @@ exit:;
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.GenericInst or
 					CallingConvention.Unmanaged or CallingConvention.NativeVarArg or CallingConvention.Async or CallingConvention.Field
 					=> (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis)),
-				_ => (int)a,
+				// Equals() ignores the bit that is reserved by the CLR
+				_ => (int)(a & ~CallingConvention.ReservedByCLR),
 			};
 		}
 
