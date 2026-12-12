@@ -87,7 +87,41 @@ namespace Ns {
 			Assert.Same(module, assembly.FindModule(module.Name));
 			Assert.Same(module, assembly.FindModule(module.Name.String.ToUpperInvariant()));
 			Assert.Null(assembly.FindModule("Missing.dll"));
-			Assert.Null(assembly.FindModule(null));
+			Assert.Null(assembly.FindModule((UTF8String?)null));
+			Assert.Null(assembly.FindModule((ModuleRef?)null));
+			Assert.Null(assembly.FindModule((FileDef?)null));
+		}
+
+		// A module ref and a File row have file names, so FindModule() compares them with the modules' file names
+		// (the file name of Location, or Name if there's no Location), not with the names in their metadata
+		[Fact]
+		public void ModulesOfModuleRefsAndFilesAreFoundByFileName() {
+			var main = new ModuleDefUser("Main.dll");
+			var renamed = new ModuleDefUser("Old.netmodule") { Location = Path.Combine(Path.GetTempPath(), "New.netmodule") };
+			var assembly = new AssemblyDefUser("Main", new Version(1, 0, 0, 0));
+			assembly.Modules.Add(main);
+			assembly.Modules.Add(renamed);
+			ModuleRef Ref(string name) => new ModuleRefUser(main, name);
+			FileDef FileRow(string name, FileAttributes flags = FileAttributes.ContainsMetadata) => new FileDefUser(name, flags, null);
+
+			Assert.Same(renamed, assembly.FindModule(Ref("New.netmodule")));
+			Assert.Same(renamed, assembly.FindModule(Ref("NEW.NETMODULE")));
+			Assert.Null(assembly.FindModule(Ref("Old.netmodule")));
+			Assert.Same(main, assembly.FindModule(Ref("Main.dll")));
+			Assert.Same(renamed, assembly.FindModule(FileRow("New.netmodule")));
+			Assert.Null(assembly.FindModule(FileRow("Old.netmodule")));
+			// A File row is never the manifest module, and a file without metadata isn't a module
+			Assert.Null(assembly.FindModule(FileRow("Main.dll")));
+			Assert.Null(assembly.FindModule(FileRow("New.netmodule", FileAttributes.ContainsNoMetadata)));
+			// The name in the metadata
+			Assert.Same(renamed, assembly.FindModule("Old.netmodule"));
+			Assert.Null(assembly.FindModule("New.netmodule"));
+
+			// Without a location, a module's name is its file name
+			renamed.Location = null;
+			Assert.Same(renamed, assembly.FindModule(Ref("Old.netmodule")));
+			Assert.Same(renamed, assembly.FindModule(FileRow("Old.netmodule")));
+			Assert.Null(assembly.FindModule(Ref("New.netmodule")));
 		}
 
 		static AssemblyDefUser CreateAssembly(string name) {

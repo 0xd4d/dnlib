@@ -344,7 +344,45 @@ namespace dnlib.DotNet {
 		public bool IsContentTypeWindowsRuntime => ((AssemblyAttributes)attributes & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_WindowsRuntime;
 
 		/// <summary>
-		/// Finds a module in this assembly
+		/// Finds the module that a module reference refers to. A module reference has a file name, so it's compared
+		/// (case insensitively) with each module's file name: the file name of <see cref="ModuleDef.Location"/>,
+		/// or <see cref="ModuleDef.Name"/> if it has no location. The manifest module is also searched.
+		/// </summary>
+		/// <param name="moduleRef">Module reference</param>
+		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if it wasn't found.</returns>
+		public ModuleDef? FindModule(ModuleRef? moduleRef) {
+			if (moduleRef is null)
+				return null;
+			var fileName = UTF8String.ToSystemStringOrEmpty(moduleRef.Name);
+			var modules = Modules;
+			int count = modules.Count;
+			for (int i = 0; i < count; i++) {
+				var module = modules[i];
+				if (module is null)
+					continue;
+				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), fileName))
+					return module;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// Finds the module of a <c>File</c> row. Only the modules after the manifest module are searched since a
+		/// <c>File</c> row never refers to the manifest module. If this assembly was read from a file, the modules are
+		/// in the order of the <c>File</c> rows. Otherwise, the file name is compared (case insensitively) with each
+		/// module's file name: the file name of <see cref="ModuleDef.Location"/>, or <see cref="ModuleDef.Name"/>
+		/// if it has no location.
+		/// </summary>
+		/// <param name="file">File</param>
+		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if it wasn't found or if the file has no
+		/// metadata.</returns>
+		public ModuleDef? FindModule(FileDef? file) => file is null ? null : FindModuleOfFile(file);
+
+		/// <summary>
+		/// Finds a module in this assembly by the name in its metadata (<see cref="ModuleDef.Name"/>). Use
+		/// <see cref="FindModule(ModuleRef)"/> or <see cref="FindModule(FileDef)"/> to find the module of a
+		/// module reference or a <c>File</c> row: they have file names, which can differ from the names in the
+		/// metadata.
 		/// </summary>
 		/// <param name="name">Name of module</param>
 		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if it wasn't found.</returns>

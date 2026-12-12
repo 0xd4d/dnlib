@@ -201,7 +201,7 @@ namespace dnlib.DotNet.Writer {
 
 			imageCor20Header = new ImageCor20Header(Options.Cor20HeaderOptions);
 			CreateMetadataChunks(module);
-			managedExportsWriter = new ManagedExportsWriter(UTF8String.ToSystemStringOrEmpty(module.Name), machine, relocDirectory, metadata, peHeaders, (format, args) => Error(format, args));
+			managedExportsWriter = new ManagedExportsWriter(GetExportDllName(), machine, relocDirectory, metadata, peHeaders, (format, args) => Error(format, args));
 
 			CreateDebugDirectory();
 

@@ -461,10 +461,11 @@ namespace dnlib.DotNet {
 			return IsThisAssembly(asmRef);
 		}
 
-		// Module names are compared case insensitively, like the runtime and SigComparer do
+		// Module names are compared case insensitively, like the runtime and SigComparer do. A module ref has a file
+		// name so it's compared with this module's file name, not the name in its metadata.
 		readonly bool IsThisModule(ModuleRef? modRef) =>
 			modRef is not null &&
-			UTF8String.CaseInsensitiveEquals(module.Name, modRef.Name) &&
+			StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), UTF8String.ToSystemStringOrEmpty(modRef.Name)) &&
 			IsThisAssembly(modRef.DefinitionAssembly);
 
 		// Like CreateScopeReference(): an assembly with the name of this module's assembly (compared case
@@ -536,7 +537,8 @@ namespace dnlib.DotNet {
 				if (UTF8String.ToSystemStringOrEmpty(modAsm.Name).Equals(asmName.Name, StringComparison.OrdinalIgnoreCase)) {
 					if (UTF8String.ToSystemStringOrEmpty(module.Name).Equals(type.Module.ScopeName, StringComparison.OrdinalIgnoreCase))
 						return module;
-					return module.UpdateRowId(new ModuleRefUser(module, type.Module.ScopeName));
+					// A module ref has a file name, not the name in the module's metadata (ScopeName)
+					return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetFileName(type.Module)));
 				}
 			}
 			var pkt = asmName.GetPublicKeyToken();
@@ -1292,7 +1294,7 @@ namespace dnlib.DotNet {
 			if (type is null)
 				return null;
 			if (type.IsGlobalModuleType)
-				return module.UpdateRowId(new ModuleRefUser(module, type.Module?.Name));
+				return module.UpdateRowId(new ModuleRefUser(module, type.Module?.GetFileName()));
 			return ImportOrNull(type);
 		}
 
@@ -1379,7 +1381,7 @@ namespace dnlib.DotNet {
 		IMemberRefParent? ImportOrNull(IMemberRefParent? parent) {
 			if (parent is ITypeDefOrRef tdr) {
 				if (tdr is TypeDef td && td.IsGlobalModuleType)
-					return module.UpdateRowId(new ModuleRefUser(module, td.Module?.Name));
+					return module.UpdateRowId(new ModuleRefUser(module, td.Module?.GetFileName()));
 				return ImportOrNull(tdr);
 			}
 

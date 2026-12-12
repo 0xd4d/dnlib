@@ -202,6 +202,41 @@ public static class Functions {
 			}
 		}
 
+		// The DLL name in the export directory is the output file name (w/o path), like ilasm and native linkers
+		// write it. If the output isn't a file, it's the module's name.
+		[Fact]
+		public void ExportDirectoryDllNameIsTheOutputFileName() {
+			static string GetDllName(byte[] image) {
+				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+					var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
+					// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12
+					directory.Offset = 12;
+					var name = peReader.GetSectionData(directory.ReadInt32()).GetReader();
+					var bytes = new List<byte>();
+					for (byte b; (b = name.ReadByte()) != 0;)
+						bytes.Add(b);
+					return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
+				}
+			}
+
+			using var dir = new TempDirectory();
+			var image = CSharpCompiler.Compile(Source).Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Name = "NameInMetadata.dll";
+				module.Find("Functions", isReflectionName: true)!.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+				var options = new ModuleWriterOptions(module);
+				options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
+
+				var file = dir.GetPath("Output.dll");
+				module.Write(file, options);
+				Assert.Equal("Output.dll", GetDllName(File.ReadAllBytes(file)));
+
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				Assert.Equal("NameInMetadata.dll", GetDllName(stream.ToArray()));
+			}
+		}
+
 		// While the module is written, the export directory and the vtable fixups are chunks of the PE headers and
 		// of the .NET header, at the place where they're written
 		[Fact]

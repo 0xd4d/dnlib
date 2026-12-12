@@ -4456,11 +4456,7 @@ exit:;
 			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bName, StringComparison.OrdinalIgnoreCase);
 		}
 
-		// The file name w/o path, or if there's no file (eg. it was loaded from a byte array), the name in its
-		// metadata, like ModuleDef.GetFileName() uses Name if there's no Location
-		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "Modules in a single-file bundle have no file " +
-			"(FullyQualifiedName is \"<Unknown>\"), so the name in the metadata is used.")]
-		static string GetFileName(Module b) => ModuleDefMD.HasNoFile(b) ? b.ScopeName : b.Name;
+		static string GetFileName(Module b) => ModuleDefMD.GetFileName(b);
 
 		/// <summary>
 		/// Compares assemblies

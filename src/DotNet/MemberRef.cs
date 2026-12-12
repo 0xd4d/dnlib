@@ -183,7 +183,7 @@ namespace dnlib.DotNet {
 			var asm = module.Assembly;
 			if (asm is null)
 				return CreateDefaultGlobalTypeRef(mr);
-			var mod = asm.FindModule(mr.Name);
+			var mod = asm.FindModule(mr);
 			if (mod is null)
 				return CreateDefaultGlobalTypeRef(mr);
 			globalType = mod.GlobalType;

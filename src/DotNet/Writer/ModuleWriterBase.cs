@@ -1278,6 +1278,24 @@ namespace dnlib.DotNet.Writer {
 
 		static string? GetStreamName(Stream? stream) => (stream as FileStream)?.Name;
 
+		// The DLL name in the export directory. Like ilasm and native linkers, it's the output file name (w/o path).
+		// If the output isn't a file, it's the module's name, which a compiler sets to the output file name.
+		private protected string GetExportDllName() {
+			var fileName = GetStreamName(userDestStream);
+			if (fileName is not null) {
+				try {
+					fileName = Path.GetFileName(fileName);
+				}
+				catch (ArgumentException) {
+					// Invalid path chars (.NET Framework)
+					fileName = null;
+				}
+				if (!String2.IsNullOrEmpty(fileName))
+					return fileName;
+			}
+			return UTF8String.ToSystemStringOrEmpty(Module.Name);
+		}
+
 		static readonly char[] moduleNameSeparators = ['/', '\\', ':'];
 
 		static string? GetModuleName(ModuleDef module) {

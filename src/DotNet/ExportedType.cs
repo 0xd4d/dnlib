@@ -624,12 +624,10 @@ namespace dnlib.DotNet {
 		static ModuleDef? FindModule(ModuleDef? module, FileDef? file) {
 			if (module is null || file is null)
 				return null;
-			if (UTF8String.CaseInsensitiveEquals(module.Name, file.Name))
+			// The file has a file name so compare it with the module's file name, not the name in its metadata
+			if (StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), UTF8String.ToSystemStringOrEmpty(file.Name)))
 				return module;
-			var asm = module.Assembly;
-			if (asm is null)
-				return null;
-			return asm.FindModule(file.Name);
+			return module.Assembly?.FindModule(file);
 		}
 
 		/// <inheritdoc/>
