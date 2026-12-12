@@ -764,16 +764,6 @@ namespace dnlib.DotNet {
 		// module's assembly (its TypeDefs and ExportedTypes), so treat it as the owner module.
 		static IResolutionScope? GetResolutionScope(TypeRef tr) => tr.ResolutionScope ?? tr.Module;
 
-		static IAssembly? GetDefinitionAssembly(TypeRef tr) {
-			var asm = tr.DefinitionAssembly;
-			if (asm is null) {
-				var nonNested = TypeRef.GetNonNestedTypeRef(tr);
-				if (nonNested is not null && nonNested.ResolutionScope is null)
-					asm = nonNested.Module?.Assembly;
-			}
-			return asm;
-		}
-
 		bool Equals(IAssembly? aAsm, IAssembly? bAsm, TypeRef b) {
 			if (Equals(aAsm, bAsm))
 				return true;
@@ -824,7 +814,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeDef a, IModule? bMod, TypeRef b) {
-			if (Equals(a.Module, bMod) && Equals(a.DefinitionAssembly, GetDefinitionAssembly(b)))
+			if (Equals(a.Module, bMod) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -934,7 +924,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeRef a, IModule? ma, TypeRef b, IModule? mb) {
-			if (Equals(ma, mb) && Equals(GetDefinitionAssembly(a), GetDefinitionAssembly(b)))
+			if (Equals(ma, mb) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be exported types. Resolve them and check again.
@@ -946,7 +936,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeRef a, IModule? ma, ExportedType b, FileDef? fb) {
-			if (Equals(ma, fb) && Equals(GetDefinitionAssembly(a), b.DefinitionAssembly))
+			if (Equals(ma, fb) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -976,7 +966,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(Type a, IModule? bMod, TypeRef b) {
-			if (Equals(bMod, a.Module) && Equals(GetDefinitionAssembly(b), a.Assembly))
+			if (Equals(bMod, a.Module) && Equals(b.DefinitionAssembly, a.Assembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -2024,7 +2014,7 @@ exit:;
 			else if ((aa = ra as AssemblyRef) is not null & (ab = ib as AssemblyRef) is not null)
 				result = Equals(aa, a, ab, b);
 			else if (ma is not null && ab is not null)
-				result = Equals(GetDefinitionAssembly(a), ab, b);
+				result = Equals(a.DefinitionAssembly, ab, b);
 			else if (fb is not null && aa is not null)
 				result = Equals(b.DefinitionAssembly, aa, a);
 			else {
@@ -2069,9 +2059,17 @@ exit:;
 			if (a is null || b is null)
 				return false;
 
-			//TODO: You should compare against the module's file name, not the name in the metadata!
-			return UTF8String.CaseInsensitiveEquals(a.Name, b.Name);
+			return StringComparer.OrdinalIgnoreCase.Equals(GetFileName(a), UTF8String.ToSystemStringOrEmpty(b.Name));
 		}
+
+		// A ModuleRef's name is a file name. A ModuleDef's name is the name in its metadata which can differ
+		// from its file name, eg. if the file was renamed.
+		static string GetFileName(IModule a) =>
+			a is ModuleDef mod ? mod.GetFileName() : UTF8String.ToSystemStringOrEmpty(a.Name);
+
+		// The name that module refs use for a module: the file name, or the name in the manifest module's metadata
+		static string GetModuleRefName(IModule a) =>
+			a is ModuleDef mod ? mod.GetModuleRefName() : UTF8String.ToSystemStringOrEmpty(a.Name);
 
 		/// <summary>
 		/// Compares modules
@@ -2087,6 +2085,9 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
+			// A module and a module ref: compare the module ref's name with the name that module refs use for the module
+			if ((a is ModuleRef) != (b is ModuleRef))
+				return StringComparer.OrdinalIgnoreCase.Equals(GetModuleRefName(a), GetModuleRefName(b));
 			return UTF8String.CaseInsensitiveEquals(a.Name, b.Name);
 		}
 
@@ -4419,16 +4420,14 @@ exit:;
 		/// <param name="a">File</param>
 		/// <param name="b">Module</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "A FileDef is a non-manifest module of a multi-module assembly. " +
-			"Single-file apps run on .NET Core which doesn't support multi-module assemblies, so returning false (b.Name is \"<Unknown>\") is correct.")]
 		readonly bool Equals(FileDef? a, Module? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
 
-			// Use b.Name since it's the filename we want to compare, not b.ScopeName
-			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(b.Name, StringComparison.OrdinalIgnoreCase);
+			// Compare the file names, not the name in b's metadata (b.ScopeName)
+			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(GetFileName(b), StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>
@@ -4445,9 +4444,13 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
-			// Use b.ScopeName and not b.Name since b.Name is just the file name w/o path
-			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(b.ScopeName, StringComparison.OrdinalIgnoreCase);
+			// A module ref uses b's file name, or if b is the manifest module, the name in its metadata (b.ScopeName).
+			// A module's name is the name in its metadata so compare it with b.ScopeName.
+			var bName = a is ModuleRef ? ModuleDefMD.GetModuleRefName(b) : b.ScopeName;
+			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bName, StringComparison.OrdinalIgnoreCase);
 		}
+
+		static string GetFileName(Module b) => ModuleDefMD.GetFileName(b);
 
 		/// <summary>
 		/// Compares assemblies

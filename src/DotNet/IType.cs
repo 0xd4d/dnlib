@@ -95,19 +95,15 @@ namespace dnlib.DotNet {
 		/// return the non-nested <see cref="TypeRef"/>
 		/// </summary>
 		/// <param name="type">this</param>
-		/// <returns>The scope type</returns>
+		/// <returns>The scope type or <c>null</c> if the enclosing <see cref="TypeRef"/>s form a cycle or there are too
+		/// many of them (like the CLR, a <see cref="TypeRef"/> and its enclosing <see cref="TypeRef"/>s can be at most 1000)</returns>
 		public static ITypeDefOrRef? GetNonNestedTypeRefScope(this IType? type) {
 			if (type is null)
 				return null;
 			var scopeType = type.ScopeType;
 			if (scopeType is not TypeRef tr)
 				return scopeType;
-			for (int i = 0; i < 100; i++) {
-				if (tr.ResolutionScope is not TypeRef dt)
-					return tr;
-				tr = dt;
-			}
-			return tr;
+			return TypeRef.GetNonNestedTypeRef(tr);
 		}
 	}
 }

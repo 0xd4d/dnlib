@@ -163,7 +163,6 @@ namespace dnlib.DotNet {
 	/// Created from a row in the StandAloneSig table
 	/// </summary>
 	sealed class StandAloneSigMD : StandAloneSig, IMDTokenProviderMD, IContainsGenericParameter2 {
-		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
 		public uint OrigRid { get; }
@@ -205,7 +204,6 @@ namespace dnlib.DotNet {
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;
-			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadStandAloneSigRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			// null if it can't be read or if it's another kind of signature: it's then an invalid locals signature

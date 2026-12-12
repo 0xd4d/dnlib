@@ -125,6 +125,8 @@ namespace dnlib.DotNet
         public void CreateAssemblySignatureKeyAttribute(dnlib.DotNet.StrongNamePublicKey identityPubKey, dnlib.DotNet.StrongNameKey identityKey, dnlib.DotNet.StrongNamePublicKey signaturePubKey) { }
         public dnlib.DotNet.TypeDef? Find(dnlib.DotNet.TypeRef? typeRef) { }
         public dnlib.DotNet.TypeDef? Find(string fullName, bool isReflectionName) { }
+        public dnlib.DotNet.ModuleDef? FindModule(dnlib.DotNet.FileDef? file) { }
+        public dnlib.DotNet.ModuleDef? FindModule(dnlib.DotNet.ModuleRef? moduleRef) { }
         public dnlib.DotNet.ModuleDef? FindModule(dnlib.DotNet.UTF8String? name) { }
         public string GetFullNameWithPublicKey() { }
         public string GetFullNameWithPublicKeyToken() { }
@@ -1204,7 +1206,12 @@ namespace dnlib.DotNet
         protected virtual uint? GetFieldOffset_NoLock() { }
         public uint GetFieldSize() { }
         public bool GetFieldSize(out uint size) { }
+        protected bool GetFieldSize(dnlib.DotNet.FieldSig? fieldSig, out uint size) { }
+        protected bool GetFieldSize(dnlib.DotNet.FieldSig? fieldSig, int ptrSize, out uint size) { }
+        [System.Obsolete("Use GetFieldSize(FieldSig, out uint) or GetFieldSize(FieldSig, int, out uint) ins" +
+            "tead")]
         protected bool GetFieldSize(dnlib.DotNet.TypeDef? declaringType, dnlib.DotNet.FieldSig? fieldSig, out uint size) { }
+        [System.Obsolete("Use GetFieldSize(FieldSig, int, out uint) instead")]
         protected bool GetFieldSize(dnlib.DotNet.TypeDef? declaringType, dnlib.DotNet.FieldSig? fieldSig, int ptrSize, out uint size) { }
         protected virtual dnlib.DotNet.ImplMap? GetImplMap_NoLock() { }
         protected virtual byte[]? GetInitialValue_NoLock() { }

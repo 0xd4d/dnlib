@@ -524,13 +524,6 @@ namespace dnlib.DotNet {
 			Add(local.Type);
 		}
 
-		void Add(IEnumerable<Parameter> ps) {
-			if (ps is null)
-				return;
-			foreach (var p in ps)
-				Add(p);
-		}
-
 		void Add(Parameter param) {
 			if (param is null)
 				return;

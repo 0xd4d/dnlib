@@ -117,10 +117,10 @@ namespace dnlib.DotNet {
 			get {
 				if (module is null)
 					return null;
-				var n = name;
-				if (UTF8String.CaseInsensitiveEquals(n, module.Name))
+				// The name is a file name, or if it's the manifest module, the name in its metadata
+				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(name)))
 					return module;
-				return DefinitionAssembly?.FindModule(n);
+				return DefinitionAssembly?.FindModule(this);
 			}
 		}
 

@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using dnlib.Utils;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -1112,23 +1113,23 @@ namespace dnlib.DotNet {
 		}
 
 		void CreateFullName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateFullName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateFullName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateFullName((TypeSpec)typeDefOrRef);
+			if (typeDefOrRef is TypeRef tr)
+				CreateFullName(tr);
+			else if (typeDefOrRef is TypeDef td)
+				CreateFullName(td);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateFullName(ts);
 			else
 				AppendNullValue();
 		}
 
 		void CreateNamespace(ITypeDefOrRef? typeDefOrRef, bool onlyNamespace) {
-			if (typeDefOrRef is TypeRef)
-				CreateNamespace((TypeRef)typeDefOrRef, onlyNamespace);
-			else if (typeDefOrRef is TypeDef)
-				CreateNamespace((TypeDef)typeDefOrRef, onlyNamespace);
-			else if (typeDefOrRef is TypeSpec)
-				CreateNamespace((TypeSpec)typeDefOrRef, onlyNamespace);
+			if (typeDefOrRef is TypeRef tr)
+				CreateNamespace(tr, onlyNamespace);
+			else if (typeDefOrRef is TypeDef td)
+				CreateNamespace(td, onlyNamespace);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateNamespace(ts, onlyNamespace);
 			else if (typeDefOrRef is InvalidTypeDefOrRef) {
 				// The invalid type reference has no namespace, only its name says that it doesn't exist
 				hasError = true;
@@ -1138,23 +1139,12 @@ namespace dnlib.DotNet {
 		}
 
 		void CreateName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateName((TypeSpec)typeDefOrRef);
-			else
-				AppendNullValue();
-		}
-
-		void CreateAssemblyQualifiedName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateAssemblyQualifiedName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateAssemblyQualifiedName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateAssemblyQualifiedName((TypeSpec)typeDefOrRef);
+			if (typeDefOrRef is TypeRef tr)
+				CreateName(tr);
+			else if (typeDefOrRef is TypeDef td)
+				CreateName(td);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateName(ts);
 			else
 				AppendNullValue();
 		}
@@ -1888,18 +1878,19 @@ namespace dnlib.DotNet {
 			IAssembly? result;
 
 			var scope = typeRef.ResolutionScope;
+			// No scope: like the CLR, the type is in the TypeRef's own assembly (its TypeDefs or ExportedTypes)
 			if (scope is null)
-				result = null;  //TODO: Check ownerModule's ExportedType table
-			else if (scope is TypeRef)
-				result = GetDefinitionAssembly((TypeRef)scope);
-			else if (scope is AssemblyRef)
-				result = (AssemblyRef)scope;
+				result = GetOwnerModule(typeRef)?.Assembly;
+			else if (scope is TypeRef tr)
+				result = GetDefinitionAssembly(tr);
+			else if (scope is AssemblyRef ar)
+				result = ar;
 			else if (scope is ModuleRef) {
 				var ownerModule = GetOwnerModule(typeRef);
 				result = ownerModule?.Assembly;
 			}
-			else if (scope is ModuleDef)
-				result = ((ModuleDef)scope).Assembly;
+			else if (scope is ModuleDef md)
+				result = md.Assembly;
 			else
 				result = null;  // Should never be reached
 
@@ -1919,8 +1910,9 @@ namespace dnlib.DotNet {
 			ModuleDef? modDef;
 
 			var scope = typeRef.ResolutionScope;
+			// No scope: like the CLR, the type is in the TypeRef's own assembly, see GetDefinitionAssembly()
 			if (scope is null)
-				result = null;  //TODO: Check ownerModule's ExportedType table
+				result = GetOwnerModule(typeRef);
 			else if ((tr = scope as TypeRef) is not null)
 				result = GetScope(tr);
 			else if ((asmRef = scope as AssemblyRef) is not null)
@@ -1948,23 +1940,15 @@ namespace dnlib.DotNet {
 			if (typeDef is null)
 				return null;
 
-			// Any number of declaring types, but a corrupt file can have declaring types that form a cycle.
-			// Brent's algorithm finds it without allocating: the type that is compared moves to the
-			// current type each time the number of steps since it last moved reaches a power of two.
-			var typeInCycle = typeDef;
-			int power = 1, steps = 0;
+			// Any number of declaring types, but a corrupt file can have declaring types that form a cycle
+			var cycle = new CycleDetector<TypeDef>(typeDef);
 			while (true) {
 				var declaringType = typeDef.DeclaringType;
 				if (declaringType is null)
 					return typeDef.Module2;
 				typeDef = declaringType;
-				if (typeDef == typeInCycle)
+				if (cycle.IsCycle(typeDef))
 					return null;
-				if (++steps == power) {
-					typeInCycle = typeDef;
-					power <<= 1;
-					steps = 0;
-				}
 			}
 		}
 
@@ -2183,18 +2167,26 @@ namespace dnlib.DotNet {
 				result = GetScope(et);
 			else if ((asmRef = scope as AssemblyRef) is not null)
 				result = asmRef;
-			else if ((file = scope as FileDef) is not null) {
-				var ownerModule = GetOwnerModule(exportedType);
-				//TODO: Not all modules' names are equal to the name in FileDef.Name
-				var modRef = new ModuleRefUser(ownerModule, file.Name);
-				ownerModule?.UpdateRowId(modRef);
-				result = modRef;
-			}
+			else if ((file = scope as FileDef) is not null)
+				result = GetModuleRef(GetOwnerModule(exportedType), file);
 			else
 				result = null;
 
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		// A File row is never the manifest module, so a module ref to it has the same name, its file name. Use the
+		// module's own module ref if it has one, else a new one that isn't in the module's ModuleRef table. Don't give
+		// it a rid: each call would use up one of the module's rids.
+		static ModuleRef GetModuleRef(ModuleDef? ownerModule, FileDef file) {
+			if (ownerModule is not null) {
+				foreach (var modRef in ownerModule.GetModuleRefs()) {
+					if (UTF8String.CaseInsensitiveEquals(modRef.Name, file.Name))
+						return modRef;
+				}
+			}
+			return new ModuleRefUser(ownerModule, file.Name);
 		}
 
 		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {

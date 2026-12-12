@@ -55,7 +55,7 @@ namespace dnlib.DotNet {
 				var nonNestedAssembly = nonNestedModule.Assembly;
 				if (nonNestedAssembly is null)
 					return null;
-				var resolvedModule = nonNestedAssembly.FindModule(moduleRef.Name);
+				var resolvedModule = nonNestedAssembly.FindModule(moduleRef);
 				return resolvedModule is null ? null : resolvedModule.Find(typeRef) ??
 						ResolveExportedType(new ModuleDef[] { resolvedModule }, typeRef, sourceModule);
 			}
@@ -170,7 +170,7 @@ namespace dnlib.DotNet {
 					globalType = module.GlobalType;
 				var modAsm = module.Assembly;
 				if (globalType is null && modAsm is not null) {
-					var moduleDef = modAsm.FindModule(moduleRef.Name);
+					var moduleDef = modAsm.FindModule(moduleRef);
 					if (moduleDef is not null)
 						globalType = moduleDef.GlobalType;
 				}

@@ -434,8 +434,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="nestedChar">Character separating nested types</param>
 		/// <returns>A new <see cref="TypeRef"/> instance, which could be nested.</returns>
-		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) {
+		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _);
+
+		/// <param name="nestedChar">Nested char</param>
+		/// <param name="nonNestedTypeRef">The non-nested TypeRef, the first one that is read</param>
+		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef) {
 			var typeRef = ReadTypeRefNoAssembly();
+			nonNestedTypeRef = typeRef;
 			while (true) {
 				SkipWhite();
 				if (PeekChar() != nestedChar)
@@ -557,10 +562,6 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		internal string ReadId() => ReadId(true, true);
-
-		internal string ReadId(bool ignoreWhiteSpace, bool ignoreEqualSign) => ReadId(ignoreWhiteSpace, ignoreEqualSign, skipWhite: true);
-
 		string ReadId(bool ignoreWhiteSpace, bool ignoreEqualSign, bool skipWhite) {
 			if (skipWhite)
 				SkipWhite();
@@ -596,16 +597,6 @@ namespace dnlib.DotNet {
 	sealed class ReflectionTypeNameParser : TypeNameParser {
 		// > 0 if we're reading a bracketed generic argument, eg. "[System.Int32, mscorlib]"
 		int bracketedTypeDepth;
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="ownerModule">Module that will own the returned <see cref="IType"/></param>
-		/// <param name="typeFullName">Full name of type</param>
-		/// <param name="typeNameParserHelper">Helper class</param>
-		public ReflectionTypeNameParser(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper)
-			: base(ownerModule, typeFullName, typeNameParserHelper, new GenericParamContext()) {
-		}
 
 		/// <summary>
 		/// Constructor
@@ -669,15 +660,15 @@ namespace dnlib.DotNet {
 				result = CreateTypeSig(tspecs, currentSig);
 			}
 			else {
-				var typeRef = ReadTypeRefAndNestedNoAssembly('+');
+				// Don't use TypeRef.GetNonNestedTypeRef(), it stops after 1000 TypeRefs, like the CLR
+				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef);
 				var tspecs = ReadTSpecs();
-				var nonNestedTypeRef = TypeRef.GetNonNestedTypeRef(typeRef);
 				AssemblyRef? asmRef;
 				if (readAssemblyReference)
 					asmRef = ReadOptionalAssemblyRef() ?? FindAssemblyRef(nonNestedTypeRef);
 				else
 					asmRef = FindAssemblyRef(nonNestedTypeRef);
-				nonNestedTypeRef!.ResolutionScope = asmRef;
+				nonNestedTypeRef.ResolutionScope = asmRef;
 
 				// Make sure the CorLib types are used whenever possible
 				result = null;

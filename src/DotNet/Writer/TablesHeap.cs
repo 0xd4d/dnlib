@@ -480,7 +480,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		byte GetLog2Rid() {
-			//TODO: Sometimes this is 16. Probably when at least one of the table indexes requires 4 bytes.
+			// Reserved, always 1 (ECMA-335). The native metadata writer writes 16 when it uses 4-byte
+			// columns everywhere. No reader uses it.
 			return options.Log2Rid ?? 1;
 		}
 

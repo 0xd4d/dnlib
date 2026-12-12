@@ -315,22 +315,6 @@ namespace dnlib.DotNet {
 
 		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] ExportedType? type) => false;
 
-		bool ContainsGenericParameterInternal([NotNullWhen(true)] CallingConventionSig? callConv) {
-			if (callConv is FieldSig fs)
-				return ContainsGenericParameterInternal(fs);
-
-			if (callConv is MethodBaseSig mbs)
-				return ContainsGenericParameterInternal(mbs);
-
-			if (callConv is LocalSig ls)
-				return ContainsGenericParameterInternal(ls);
-
-			if (callConv is GenericInstMethodSig gim)
-				return ContainsGenericParameterInternal(gim);
-
-			return false;
-		}
-
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] FieldSig? fs) {
 			if (fs is null)
 				return false;

@@ -392,22 +392,6 @@ namespace dnlib.Utils {
 			return true;
 		}
 
-		internal bool IsInitialized(int index) {
-			EnterLock();
-			try {
-				return IsInitialized_NoLock(index);
-			}
-			finally {
-				ExitLock();
-			}
-		}
-
-		bool IsInitialized_NoLock(int index) {
-			if ((uint)index >= (uint)count)
-				return false;
-			return items[index] is not null;
-		}
-
 		/// <summary>
 		/// Enumerator
 		/// </summary>

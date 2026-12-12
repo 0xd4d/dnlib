@@ -242,7 +242,7 @@ namespace dnlib.DotNet {
 		// ModuleBuilder), the name of a module from a byte array is "<Unknown>" (Mono: "data-0x" and its address).
 		// The name of a module from a file is its full path.
 		[RequiresAssemblyFiles]
-		static bool HasNoFile(System.Reflection.Module mod) {
+		internal static bool HasNoFile(System.Reflection.Module mod) {
 			var location = mod.FullyQualifiedName;
 			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
 				return true;
@@ -254,6 +254,17 @@ namespace dnlib.DotNet {
 				return true;
 			}
 		}
+
+		// The file name w/o path of a reflection module, which is what File rows and ModuleRefs refer to. If there's
+		// no file (eg. it was loaded from a byte array), it's the name in its metadata, like ModuleDef.GetFileName()
+		// uses Name if there's no Location.
+		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "Modules in a single-file bundle have no file " +
+			"(FullyQualifiedName is \"<Unknown>\"), so the name in the metadata is used.")]
+		internal static string GetFileName(System.Reflection.Module mod) => HasNoFile(mod) ? mod.ScopeName : mod.Name;
+
+		// The name that a ModuleRef uses to refer to a reflection module, see ModuleDef.GetModuleRefName()
+		internal static string GetModuleRefName(System.Reflection.Module mod) =>
+			mod.Assembly.ManifestModule == mod ? mod.ScopeName : GetFileName(mod);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -2017,13 +2028,6 @@ namespace dnlib.DotNet {
 		/// <param name="rid">Row ID</param>
 		/// <returns>A new <see cref="GenericParamMD"/> instance</returns>
 		internal GenericParamMD ReadGenericParam(uint rid) => new(this, rid);
-
-		/// <summary>
-		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
-		/// </summary>
-		/// <param name="rid">Row ID</param>
-		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new(this, rid, new GenericParamContext());
 
 		/// <summary>
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.

@@ -240,7 +240,6 @@ namespace dnlib.DotNet {
 	/// Created from a row in the MethodSpec table
 	/// </summary>
 	sealed class MethodSpecMD : MethodSpec, IMDTokenProviderMD, IContainsGenericParameter2 {
-		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
 		public uint OrigRid { get; }
@@ -284,7 +283,6 @@ namespace dnlib.DotNet {
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;
-			this.gpContext = gpContext;
 			bool b = readerModule.TablesStream.TryReadMethodSpecRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			method = readerModule.ResolveMethodDefOrRef(row.Method, gpContext);

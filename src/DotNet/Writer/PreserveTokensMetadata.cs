@@ -61,7 +61,6 @@ namespace dnlib.DotNet.Writer {
 			uint userRid = 0x01000000;
 			uint newRid = 1;
 			int numDefMDs;
-			int numDefUsers;
 			bool wasSorted;
 			readonly bool preserveRids;
 			readonly bool enableRidToInfo;
@@ -167,7 +166,6 @@ namespace dnlib.DotNet.Writer {
 					rid = preserveRids ? def.Rid : newRid++;
 				}
 				else {
-					numDefUsers++;
 					rid = preserveRids ? userRid++ : newRid++;
 				}
 

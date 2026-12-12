@@ -7,7 +7,6 @@ namespace dnlib.DotNet {
 	/// Represents a public key
 	/// </summary>
 	public sealed class PublicKey : PublicKeyBase {
-		const AssemblyHashAlgorithm DEFAULT_ALGORITHM = AssemblyHashAlgorithm.SHA1;
 		PublicKeyToken? publicKeyToken;
 
 		/// <summary>

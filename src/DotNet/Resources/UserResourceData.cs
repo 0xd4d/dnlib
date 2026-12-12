@@ -2,7 +2,6 @@
 
 using System;
 using System.IO;
-using System.Runtime.Serialization;
 using dnlib.IO;
 
 namespace dnlib.DotNet.Resources {

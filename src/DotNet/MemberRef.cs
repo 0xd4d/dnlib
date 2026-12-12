@@ -183,7 +183,7 @@ namespace dnlib.DotNet {
 			var asm = module.Assembly;
 			if (asm is null)
 				return CreateDefaultGlobalTypeRef(mr);
-			var mod = asm.FindModule(mr.Name);
+			var mod = asm.FindModule(mr);
 			if (mod is null)
 				return CreateDefaultGlobalTypeRef(mr);
 			globalType = mod.GlobalType;
@@ -557,7 +557,6 @@ namespace dnlib.DotNet {
 	/// Created from a row in the MemberRef table
 	/// </summary>
 	sealed class MemberRefMD : MemberRef, IMDTokenProviderMD, IContainsGenericParameter2 {
-		readonly GenericParamContext gpContext;
 
 		/// <inheritdoc/>
 		public uint OrigRid { get; }
@@ -601,7 +600,6 @@ namespace dnlib.DotNet {
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;
-			this.gpContext = gpContext;
 			module = readerModule;
 			bool b = readerModule.TablesStream.TryReadMemberRefRow(OrigRid, out var row);
 			Debug2.Assert(b);

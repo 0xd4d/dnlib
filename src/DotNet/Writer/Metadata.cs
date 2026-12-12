@@ -727,7 +727,6 @@ namespace dnlib.DotNet.Writer {
 
 			public bool Exists(T value) => dict.ContainsKey(value);
 			public void Add(T value, uint rid) => dict.Add(value, rid);
-			public uint Rid(T value) => dict[value];
 			public void SetRid(T value, uint rid) => dict[value] = rid;
 		}
 
@@ -3300,9 +3299,10 @@ namespace dnlib.DotNet.Writer {
 			}
 			if (fileDefInfos.TryGetRid(file, out uint rid))
 				return rid;
+			// The hash is of another file (module or resource) which isn't available here so it's written as is
 			var row = new RawFileRow((uint)file.Flags,
 						stringsHeap.Add(file.Name),
-						blobHeap.Add(file.HashValue));  //TODO: Re-calculate the hash value if possible
+						blobHeap.Add(file.HashValue));
 			rid = tablesHeap.FileTable.Add(row);
 			fileDefInfos.Add(file, rid);
 			AddCustomAttributes(Table.File, rid, file);
@@ -3346,8 +3346,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint AddExportedTypeRow(ExportedType et) {
+			// TypeDefId is a token in another module's TypeDef table, not this module's, so it's written as is
 			var row = new RawExportedTypeRow((uint)et.Attributes,
-						et.TypeDefId,	//TODO: Should be updated with the new rid
+						et.TypeDefId,
 						stringsHeap.Add(et.TypeName),
 						stringsHeap.Add(et.TypeNamespace),
 						AddImplementation(et.Implementation));
