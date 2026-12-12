@@ -1677,9 +1677,9 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// See GetHashCode(Type) for the reason why null returns GetHashCodeGlobalType()
+			// A null type isn't a type (like a null TypeDef, see GetHashCode(TypeDef))
 			if (a is null)
-				return TypeRefCanReferenceGlobalType ? GetHashCodeGlobalType() : 0;
+				return 0;
 			if (!DontProjectWinMDRefs)
 				a = WinMDHelpers.ToCLR(a.Module ?? sourceModule, a) ?? a;
 
@@ -1729,9 +1729,9 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// See GetHashCode(Type) for the reason why null returns GetHashCodeGlobalType()
+			// A null type isn't a type (like a null TypeDef, see GetHashCode(TypeDef))
 			if (a is null)
-				return TypeRefCanReferenceGlobalType ? GetHashCodeGlobalType() : 0;
+				return 0;
 			if (!DontProjectWinMDRefs)
 				a = WinMDHelpers.ToCLR(a.Module ?? sourceModule, a) ?? a;
 			int hash;
@@ -3639,8 +3639,7 @@ exit:;
 		/// <param name="b">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(IType? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (!recursionCounter.Increment())
@@ -3740,8 +3739,7 @@ exit:;
 		/// <param name="a">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(TypeRef? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -3807,8 +3805,7 @@ exit:;
 		/// <param name="b">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(TypeSpec? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -3892,8 +3889,7 @@ exit:;
 		/// It's only used to compare function pointer calling conventions and modifiers.</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		bool Equals(TypeSig? a, Type? b, Type? declaringType, bool? treatAsGenericInst = null, Type? modifiedB = null) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -4137,8 +4133,7 @@ exit:;
 		/// <param name="a">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(ExportedType? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -4214,8 +4209,9 @@ exit:;
 			// **************************************************************************
 			// IMPORTANT: This hash code must match the TypeSig/TypeDef/TypeRef hash code
 			// **************************************************************************
-			if (a is null)  // Could be global type
-				return GetHashCode_TypeDef(a);
+			// A null Type isn't a type (the null declaring type of a global member is hashed by GetHashCode_DeclaringType())
+			if (a is null)
+				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
 			int hash;
@@ -4785,8 +4781,7 @@ exit:;
 		}
 
 		bool Equals(IMemberRefParent? a, Type? b, Module bModule) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// b is the declaring type of a reflection member: null (or <Module> on Mono) is the global type
 			if (a is null)
 				return false;
 			if (!recursionCounter.Increment())
@@ -4796,7 +4791,6 @@ exit:;
 			ITypeDefOrRef? ita;
 			ModuleRef? moda;
 			MethodDef? ma;
-			TypeDef? td;
 
 			if ((ita = a as ITypeDefOrRef) is not null) {
 				// The code of a generic type uses the type's own members through the type instantiated with its own
@@ -4818,8 +4812,6 @@ exit:;
 			}
 			else if ((ma = a as MethodDef) is not null)
 				result = Equals_DeclaringType(ma.DeclaringType, b);
-			else if (b is null && (td = a as TypeDef) is not null)
-				result = td.IsGlobalModuleType;
 			else
 				result = false;
 

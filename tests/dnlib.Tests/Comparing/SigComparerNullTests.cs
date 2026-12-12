@@ -122,10 +122,14 @@ namespace dnlib.Tests.Comparing {
 		[Theory, MemberData(nameof(GetHashCodeOverloads))]
 		public void TheHashCodeOfNullIsZero(string parameter) {
 			var method = FindOverload(nameof(SigComparer.GetHashCode), parameter);
-			object comparer = new SigComparer();
 
-			// Fixed in this commit: a null TypeDef or Type had the global type's hash code
-			Assert.Equal(0, (int)method.Invoke(comparer, new object?[] { null })!);
+			// A null TypeDef or Type had the global type's hash code. Fixed in this commit: so did a null TypeRef or
+			// ExportedType if TypeRefCanReferenceGlobalType was set (the hash code of a null TypeDef, which is equal to
+			// it, is 0)
+			foreach (var options in new[] { SigComparerOptions.None, SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				object comparer = new SigComparer(options);
+				Assert.Equal(0, (int)method.Invoke(comparer, new object?[] { null })!);
+			}
 		}
 
 		// Fixed in this commit: a null type isn't the global type (only a reflection member's null DeclaringType is, see
