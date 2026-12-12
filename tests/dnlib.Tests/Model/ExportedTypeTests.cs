@@ -148,5 +148,32 @@ namespace dnlib.Tests.Model {
 				Assert.Same(readNested.DeclaringType, readNested.Implementation);
 			}
 		}
+
+		// The scope of a type in another file of the assembly is a module ref with the file's name. Fixed in this
+		// commit: each time Scope was read, it created a module ref and used up one of the module's ModuleRef rids.
+		[Fact]
+		public void ScopeOfATypeInAnotherFileDoesNotUseUpRids() {
+			var module = new ModuleDefUser("Main.dll");
+			new AssemblyDefUser("Main").Modules.Add(module);
+			var exportedType = new ExportedTypeUser(module, 0, "Ns", "InOther", TypeAttributes.Public, new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, null));
+
+			var scope = Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
+			Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
+
+			Assert.Equal("Other.netmodule", scope.Name);
+			Assert.Equal(0U, scope.Rid);
+			Assert.Equal(1U, module.UpdateRowId(new ModuleRefUser(module, "New.dll")).Rid);
+		}
+
+		// If the module has a module ref to the file (compared case insensitively), that's the scope
+		[Fact]
+		public void ScopeOfATypeInAnotherFileIsTheModulesModuleRef() {
+			const string source = "public static class C { [System.Runtime.InteropServices.DllImport(\"Other.netmodule\")] public static extern void M(); }";
+			using var module = ModuleDefMD.Load(dnlib.TestUtils.CSharpCompiler.Compile(source).Image);
+			var moduleRef = Assert.Single(module.GetModuleRefs());
+			var exportedType = new ExportedTypeUser(module, 0, "Ns", "InOther", TypeAttributes.Public, new FileDefUser("OTHER.netmodule", FileAttributes.ContainsMetadata, null));
+
+			Assert.Same(moduleRef, exportedType.Scope);
+		}
 	}
 }

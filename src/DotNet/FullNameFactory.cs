@@ -2167,18 +2167,26 @@ namespace dnlib.DotNet {
 				result = GetScope(et);
 			else if ((asmRef = scope as AssemblyRef) is not null)
 				result = asmRef;
-			else if ((file = scope as FileDef) is not null) {
-				var ownerModule = GetOwnerModule(exportedType);
-				//TODO: Not all modules' names are equal to the name in FileDef.Name
-				var modRef = new ModuleRefUser(ownerModule, file.Name);
-				ownerModule?.UpdateRowId(modRef);
-				result = modRef;
-			}
+			else if ((file = scope as FileDef) is not null)
+				result = GetModuleRef(GetOwnerModule(exportedType), file);
 			else
 				result = null;
 
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		// A File row is never the manifest module, so a module ref to it has the same name, its file name. Use the
+		// module's own module ref if it has one, else a new one that isn't in the module's ModuleRef table. Don't give
+		// it a rid: each call would use up one of the module's rids.
+		static ModuleRef GetModuleRef(ModuleDef? ownerModule, FileDef file) {
+			if (ownerModule is not null) {
+				foreach (var modRef in ownerModule.GetModuleRefs()) {
+					if (UTF8String.CaseInsensitiveEquals(modRef.Name, file.Name))
+						return modRef;
+				}
+			}
+			return new ModuleRefUser(ownerModule, file.Name);
 		}
 
 		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {
