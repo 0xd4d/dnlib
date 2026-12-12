@@ -17,6 +17,9 @@ namespace dnlib.Tests.Model {
 
 		public ChainCycleTests() => new AssemblyDefUser("Test").Modules.Add(module);
 
+		// No array[^1]: .NET Framework doesn't have System.Index
+		static T Last<T>(T[] array) => array[array.Length - 1];
+
 		// Each chain of 'tail' objects followed by a cycle of 'cycle' objects is found to be a cycle, within 3 times
 		// the number of objects. A chain without a cycle is never one.
 		[Fact]
@@ -57,9 +60,9 @@ namespace dnlib.Tests.Model {
 		public void NonNestedTypeRefOfDeeplyNestedTypeRef(int count) {
 			var typeRefs = NestedTypeRefs(count);
 
-			Assert.Same(typeRefs[0], TypeRef.GetNonNestedTypeRef(typeRefs[^1]));
-			Assert.Same(typeRefs[0], typeRefs[^1].GetNonNestedTypeRefScope());
-			Assert.Same(typeRefs[0], new ClassSig(typeRefs[^1]).GetNonNestedTypeRefScope());
+			Assert.Same(typeRefs[0], TypeRef.GetNonNestedTypeRef(Last(typeRefs)));
+			Assert.Same(typeRefs[0], Last(typeRefs).GetNonNestedTypeRefScope());
+			Assert.Same(typeRefs[0], new ClassSig(Last(typeRefs)).GetNonNestedTypeRefScope());
 		}
 
 		// Like the CLR (FindModuleByTypeRef()), a TypeRef with its enclosing TypeRefs can be 1000 TypeRefs, the CLR
@@ -70,8 +73,8 @@ namespace dnlib.Tests.Model {
 		public void TooDeeplyNestedTypeRefHasNoNonNestedTypeRef(int count) {
 			var typeRefs = NestedTypeRefs(count);
 
-			Assert.Null(TypeRef.GetNonNestedTypeRef(typeRefs[^1]));
-			Assert.Null(typeRefs[^1].GetNonNestedTypeRefScope());
+			Assert.Null(TypeRef.GetNonNestedTypeRef(Last(typeRefs)));
+			Assert.Null(Last(typeRefs).GetNonNestedTypeRefScope());
 		}
 
 		// The type name parser finds the non-nested TypeRef itself. It used to get it with GetNonNestedTypeRef(),
@@ -97,12 +100,12 @@ namespace dnlib.Tests.Model {
 		public void EnclosingTypeRefsThatFormACycleHaveNoNonNestedTypeRef(int cycleLength) {
 			var typeRefs = NestedTypeRefs(cycleLength + 5);
 			// T5 is nested in the last one
-			typeRefs[5].ResolutionScope = typeRefs[^1];
+			typeRefs[5].ResolutionScope = Last(typeRefs);
 
-			Assert.Null(TypeRef.GetNonNestedTypeRef(typeRefs[^1]));
-			Assert.Null(typeRefs[^1].GetNonNestedTypeRefScope());
+			Assert.Null(TypeRef.GetNonNestedTypeRef(Last(typeRefs)));
+			Assert.Null(Last(typeRefs).GetNonNestedTypeRefScope());
 			// A TypeRef nested in the cycle leads to it, the ones that T5 used to be nested in don't
-			Assert.Null(TypeRef.GetNonNestedTypeRef(new TypeRefUser(module, "", "InCycle", typeRefs[^1])));
+			Assert.Null(TypeRef.GetNonNestedTypeRef(new TypeRefUser(module, "", "InCycle", Last(typeRefs))));
 			Assert.Same(typeRefs[0], TypeRef.GetNonNestedTypeRef(typeRefs[4]));
 		}
 
@@ -143,8 +146,8 @@ namespace dnlib.Tests.Model {
 		public void DeeplyNestedExportedTypeOfAForwarderIsMoved() {
 			var exportedTypes = NestedExportedTypes(100);
 
-			Assert.True(exportedTypes[^1].MovedToAnotherAssembly);
-			var typeRef = exportedTypes[^1].ToTypeRef();
+			Assert.True(Last(exportedTypes).MovedToAnotherAssembly);
+			var typeRef = Last(exportedTypes).ToTypeRef();
 			Assert.Equal("T99", typeRef.Name);
 			var nonNested = typeRef;
 			for (int i = 0; i < 99; i++)
@@ -157,11 +160,11 @@ namespace dnlib.Tests.Model {
 		[Fact]
 		public void EnclosingExportedTypesThatFormACycleAreNotMoved() {
 			var exportedTypes = NestedExportedTypes(10);
-			exportedTypes[3].Implementation = exportedTypes[^1];
+			exportedTypes[3].Implementation = Last(exportedTypes);
 
-			Assert.False(exportedTypes[^1].MovedToAnotherAssembly);
+			Assert.False(Last(exportedTypes).MovedToAnotherAssembly);
 			Assert.True(exportedTypes[2].MovedToAnotherAssembly);
-			var nonNested = exportedTypes[^1].ToTypeRef();
+			var nonNested = Last(exportedTypes).ToTypeRef();
 			for (int i = 0; i < 100 && nonNested.ResolutionScope is TypeRef next; i++)
 				nonNested = next;
 			Assert.Null(nonNested.ResolutionScope);
