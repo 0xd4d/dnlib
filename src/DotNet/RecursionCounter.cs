@@ -1,7 +1,5 @@
 // dnlib: See LICENSE.txt for more info
 
-using System;
-
 namespace dnlib.DotNet {
 	/// <summary>
 	/// Recursion counter
@@ -45,7 +43,7 @@ namespace dnlib.DotNet {
 		public void Decrement() {
 #if DEBUG
 			if (counter <= 0)
-				throw new InvalidOperationException("recursionCounter <= 0");
+				throw new System.InvalidOperationException("recursionCounter <= 0");
 #endif
 			counter--;
 		}

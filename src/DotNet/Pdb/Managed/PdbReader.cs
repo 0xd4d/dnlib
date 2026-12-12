@@ -18,11 +18,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Dictionary<string, uint> names = null!;
 		Dictionary<uint, string> strings = null!;
 		List<DbiModule> modules = null!;
-		ModuleDef module = null!;
 
-		const int STREAM_ROOT = 0;
 		const int STREAM_NAMES = 1;
-		const int STREAM_TPI = 2;
 		const int STREAM_DBI = 3;
 		const ushort STREAM_INVALID_INDEX = ushort.MaxValue;
 
@@ -48,7 +45,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			this.expectedAge = expectedAge;
 		}
 
-		public override void Initialize(ModuleDef module) => this.module = module;
+		public override void Initialize(ModuleDef module) { }
 
 		/// <summary>
 		/// Read the PDB in the specified stream.

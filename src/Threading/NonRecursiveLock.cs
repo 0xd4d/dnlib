@@ -5,9 +5,6 @@ using System.Threading;
 
 namespace dnlib.Threading {
 	class LockException : Exception {
-		public LockException() {
-		}
-
 		public LockException(string msg)
 			: base(msg) {
 		}

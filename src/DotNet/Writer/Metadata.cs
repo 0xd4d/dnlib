@@ -727,7 +727,6 @@ namespace dnlib.DotNet.Writer {
 
 			public bool Exists(T value) => dict.ContainsKey(value);
 			public void Add(T value, uint rid) => dict.Add(value, rid);
-			public uint Rid(T value) => dict[value];
 			public void SetRid(T value, uint rid) => dict[value] = rid;
 		}
 

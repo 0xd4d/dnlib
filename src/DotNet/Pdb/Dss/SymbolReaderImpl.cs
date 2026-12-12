@@ -15,7 +15,6 @@ namespace dnlib.DotNet.Pdb.Dss {
 	[SupportedOSPlatform("windows")]
 #endif
 	sealed class SymbolReaderImpl : SymbolReader {
-		ModuleDef module = null!;
 		ISymUnmanagedReader reader;
 		object[] objsToKeepAlive;
 
@@ -69,7 +68,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 		volatile SymbolDocument[]? documents;
 
-		public override void Initialize(ModuleDef module) => this.module = module;
+		public override void Initialize(ModuleDef module) { }
 
 		public override SymbolMethod? GetMethod(MethodDef method, int version) {
 			int hr = reader.GetMethodByVersion(method.MDToken.Raw, version, out var unMethod);
@@ -167,7 +166,6 @@ namespace dnlib.DotNet.Pdb.Dss {
 				foreach (var obj in o)
 					(obj as IDisposable)?.Dispose();
 			}
-			module = null!;
 			reader = null!;
 			objsToKeepAlive = null!;
 		}

@@ -36,9 +36,6 @@ namespace dnlib.DotNet {
 				IsValueType = isValueType;
 			}
 
-			public static bool operator ==(ClassName a, ClassName b) => a.Equals(b);
-			public static bool operator !=(ClassName a, ClassName b) => !a.Equals(b);
-
 			public bool Equals(ClassName other) =>
 				// Don't check IsValueType
 				UTF8String.Equals(Namespace, other.Namespace) && UTF8String.Equals(Name, other.Name);
@@ -160,15 +157,6 @@ namespace dnlib.DotNet {
 		static WinMDHelpers() {
 			foreach (var projClass in ProjectedClasses)
 				winMDToCLR.Add(projClass.WinMDClass, projClass);
-		}
-
-		static AssemblyRef? ToCLR(ModuleDef? module, ref UTF8String ns, ref UTF8String name) {
-			if (!winMDToCLR.TryGetValue(new ClassName(ns, name), out var pc))
-				return null;
-
-			ns = pc.ClrClass.Namespace;
-			name = pc.ClrClass.Name;
-			return CreateAssembly(module, pc.ContractAssembly);
 		}
 
 		static AssemblyRef CreateAssembly(ModuleDef? module, ClrAssembly clrAsm) {

@@ -1104,12 +1104,12 @@ namespace dnlib.DotNet {
 					yield return path;
 			}
 			if (extraMonoPaths is not null) {
-				foreach (var path in GetExtraMonoPaths(assembly, sourceModule))
+				foreach (var path in GetExtraMonoPaths(assembly))
 					yield return path;
 			}
 		}
 
-		static IEnumerable<string> GetExtraMonoPaths(IAssembly assembly, ModuleDef? sourceModule) {
+		static IEnumerable<string> GetExtraMonoPaths(IAssembly assembly) {
 			if (extraMonoPaths is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
 				if (!IsFileName(asmSimpleName))
@@ -1168,7 +1168,7 @@ namespace dnlib.DotNet {
 					yield return path;
 			}
 			if (extraMonoPaths is not null) {
-				foreach (var path in GetExtraMonoPaths(assembly, sourceModule))
+				foreach (var path in GetExtraMonoPaths(assembly))
 					yield return path;
 			}
 		}

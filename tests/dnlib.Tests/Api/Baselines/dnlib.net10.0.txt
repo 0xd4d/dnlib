@@ -1238,7 +1238,12 @@ namespace dnlib.DotNet
         protected virtual uint? GetFieldOffset_NoLock() { }
         public uint GetFieldSize() { }
         public bool GetFieldSize(out uint size) { }
+        protected bool GetFieldSize(dnlib.DotNet.FieldSig? fieldSig, out uint size) { }
+        protected bool GetFieldSize(dnlib.DotNet.FieldSig? fieldSig, int ptrSize, out uint size) { }
+        [System.Obsolete("Use GetFieldSize(FieldSig, out uint) or GetFieldSize(FieldSig, int, out uint) ins" +
+            "tead")]
         protected bool GetFieldSize(dnlib.DotNet.TypeDef? declaringType, dnlib.DotNet.FieldSig? fieldSig, out uint size) { }
+        [System.Obsolete("Use GetFieldSize(FieldSig, int, out uint) instead")]
         protected bool GetFieldSize(dnlib.DotNet.TypeDef? declaringType, dnlib.DotNet.FieldSig? fieldSig, int ptrSize, out uint size) { }
         protected virtual dnlib.DotNet.ImplMap? GetImplMap_NoLock() { }
         protected virtual byte[]? GetInitialValue_NoLock() { }

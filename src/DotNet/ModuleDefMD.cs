@@ -2033,13 +2033,6 @@ namespace dnlib.DotNet {
 		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
 		/// </summary>
 		/// <param name="rid">Row ID</param>
-		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
-		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid) => new(this, rid, new GenericParamContext());
-
-		/// <summary>
-		/// Reads a new <see cref="GenericParamConstraintMD"/> instance. This one is not cached.
-		/// </summary>
-		/// <param name="rid">Row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A new <see cref="GenericParamConstraintMD"/> instance</returns>
 		internal GenericParamConstraintMD ReadGenericParamConstraint(uint rid, GenericParamContext gpContext) => new(this, rid, gpContext);

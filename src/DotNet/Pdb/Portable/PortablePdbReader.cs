@@ -540,7 +540,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		internal void GetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
 			Debug2.Assert(method.Module == module);
-			GetCustomDebugInfos(method.MDToken.ToInt32(), GenericParamContext.Create(method), result, method, body, out var asyncStepInfo);
+			GetCustomDebugInfos(method.MDToken.ToInt32(), GenericParamContext.Create(method), result, body, out var asyncStepInfo);
 			if (asyncStepInfo is not null) {
 				var asyncMethod = TryCreateAsyncMethod(module, symMethod.KickoffMethod, asyncStepInfo.AsyncStepInfos, asyncStepInfo.CatchHandler);
 				Debug2.Assert(asyncMethod is not null);
@@ -581,17 +581,16 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
-			GetCustomDebugInfos(token, gpContext, result, null, null, out var asyncStepInfo);
+			GetCustomDebugInfos(token, gpContext, result, null, out var asyncStepInfo);
 			Debug2.Assert(asyncStepInfo is null);
 		}
 
-		void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result, MethodDef? methodOpt, CilBody? bodyOpt, out PdbAsyncMethodSteppingInformationCustomDebugInfo? asyncStepInfo) {
+		void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result, CilBody? bodyOpt, out PdbAsyncMethodSteppingInformationCustomDebugInfo? asyncStepInfo) {
 			asyncStepInfo = null;
 			var mdToken = new MDToken(token);
 			var ridList = pdbMetadata.GetCustomDebugInformationRidList(mdToken.Table, mdToken.Rid);
 			if (ridList.Count == 0)
 				return;
-			var typeOpt = methodOpt?.DeclaringType;
 			for (int i = 0; i < ridList.Count; i++) {
 				var rid = ridList[i];
 				if (!pdbMetadata.TablesStream.TryReadCustomDebugInformationRow(rid, out var row))
@@ -602,7 +601,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				Debug2.Assert(guid is not null);
 				if (guid is null)
 					continue;
-				var cdi = PortablePdbCustomDebugInfoReader.Read(module, typeOpt, bodyOpt, gpContext, guid.Value, ref reader);
+				var cdi = PortablePdbCustomDebugInfoReader.Read(module, bodyOpt, gpContext, guid.Value, ref reader);
 				Debug2.Assert(cdi is not null);
 				if (cdi is not null) {
 					if (cdi is PdbAsyncMethodSteppingInformationCustomDebugInfo asyncStepInfoTmp) {

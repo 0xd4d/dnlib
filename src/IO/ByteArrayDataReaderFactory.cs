@@ -17,9 +17,6 @@ namespace dnlib.IO {
 		/// </summary>
 		public override uint Length => length;
 
-		internal byte[] DataArray { get; private set; }
-		internal uint DataOffset => 0;
-
 		DataStream stream;
 		string? filename;
 		uint length;
@@ -28,7 +25,6 @@ namespace dnlib.IO {
 			this.filename = filename;
 			length = (uint)data.Length;
 			stream = DataStreamFactory.Create(data);
-			DataArray = data;
 		}
 
 		/// <summary>
@@ -65,7 +61,6 @@ namespace dnlib.IO {
 			stream = EmptyDataStream.Instance;
 			length = 0;
 			filename = null;
-			DataArray = null!;
 		}
 	}
 }

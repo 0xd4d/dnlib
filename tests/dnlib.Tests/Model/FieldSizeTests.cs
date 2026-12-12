@@ -222,5 +222,40 @@ public unsafe class Fields {
 			Assert.Null(type.Module);
 			Assert.Equal(4U, field.GetFieldSize());
 		}
+
+		sealed class FieldWithProtectedSizeMethods : FieldDefUser {
+			public FieldWithProtectedSizeMethods(FieldSig sig) : base("Field", sig) { }
+			public uint Size(FieldSig sig) => GetFieldSize(sig, out uint size) ? size : uint.MaxValue;
+			public uint Size(FieldSig sig, int ptrSize) => GetFieldSize(sig, ptrSize, out uint size) ? size : uint.MaxValue;
+#pragma warning disable CS0618 // Type or member is obsolete
+			public uint ObsoleteSize(TypeDef? declaringType, FieldSig sig) => GetFieldSize(declaringType, sig, out uint size) ? size : uint.MaxValue;
+			public uint ObsoleteSize(TypeDef? declaringType, FieldSig sig, int ptrSize) => GetFieldSize(declaringType, sig, ptrSize, out uint size) ? size : uint.MaxValue;
+#pragma warning restore CS0618 // Type or member is obsolete
+		}
+
+		// The protected overloads get the pointer size from the field's declaring type's module (4 if there's no
+		// module) or use the one that is passed in. The obsolete overloads with a declaring type get the pointer size
+		// from that type's module.
+		[Fact]
+		public void ProtectedGetFieldSizeOverloads() {
+			var module = new ModuleDefUser("Test.dll") { Machine = dnlib.PE.Machine.AMD64 };
+			var type = new TypeDefUser("Ns", "Type");
+			module.Types.Add(type);
+			var ptrSig = new FieldSig(module.CorLibTypes.IntPtr);
+			var field = new FieldWithProtectedSizeMethods(ptrSig);
+			type.Fields.Add(field);
+
+			Assert.Equal(8U, field.Size(ptrSig));
+			Assert.Equal(4U, field.Size(ptrSig, 4));
+			Assert.Equal(4U, field.Size(new FieldSig(module.CorLibTypes.Int32), 8));
+			Assert.Equal(uint.MaxValue, field.Size(new FieldSig(null)));
+
+			Assert.Equal(8U, field.ObsoleteSize(type, ptrSig));
+			Assert.Equal(4U, field.ObsoleteSize(null, ptrSig));
+			Assert.Equal(4U, field.ObsoleteSize(type, ptrSig, 4));
+
+			type.Fields.Remove(field);
+			Assert.Equal(4U, field.Size(ptrSig));
+		}
 	}
 }

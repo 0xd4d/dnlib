@@ -10,12 +10,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 		/// <summary>
 		/// Constructor
 		/// </summary>
-		public PdbException() {
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
 		/// <param name="message">Exception message</param>
 		public PdbException(string message)
 			: base($"Failed to read PDB: {message}") {

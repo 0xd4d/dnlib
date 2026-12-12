@@ -12,9 +12,9 @@ using dnlib.IO;
 
 namespace dnlib.DotNet.Pdb.Portable {
 	struct PortablePdbCustomDebugInfoReader {
-		public static PdbCustomDebugInfo? Read(ModuleDef module, TypeDef? typeOpt, CilBody? bodyOpt, GenericParamContext gpContext, Guid kind, ref DataReader reader) {
+		public static PdbCustomDebugInfo? Read(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, Guid kind, ref DataReader reader) {
 			try {
-				var cdiReader = new PortablePdbCustomDebugInfoReader(module, typeOpt, bodyOpt, gpContext, ref reader);
+				var cdiReader = new PortablePdbCustomDebugInfoReader(module, bodyOpt, gpContext, ref reader);
 				var cdi = cdiReader.Read(kind);
 				Debug2.Assert(cdiReader.reader.Position == cdiReader.reader.Length);
 				return cdi;
@@ -25,14 +25,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		readonly ModuleDef module;
-		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
-		PortablePdbCustomDebugInfoReader(ModuleDef module, TypeDef? typeOpt, CilBody? bodyOpt, GenericParamContext gpContext, ref DataReader reader) {
+		PortablePdbCustomDebugInfoReader(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, ref DataReader reader) {
 			this.module = module;
-			this.typeOpt = typeOpt;
 			this.bodyOpt = bodyOpt;
 			this.gpContext = gpContext;
 			this.reader = reader;
@@ -44,7 +42,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			if (kind == CustomDebugInfoGuids.DefaultNamespace)
 				return ReadDefaultNamespace();
 			if (kind == CustomDebugInfoGuids.DynamicLocalVariables)
-				return ReadDynamicLocalVariables(reader.Length);
+				return ReadDynamicLocalVariables();
 			if (kind == CustomDebugInfoGuids.EmbeddedSource)
 				return ReadEmbeddedSource();
 			if (kind == CustomDebugInfoGuids.EncLambdaAndClosureMap)
@@ -120,7 +118,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return new PdbDefaultNamespaceCustomDebugInfo(defaultNs);
 		}
 
-		PdbCustomDebugInfo? ReadDynamicLocalVariables(long recPosEnd) {
+		PdbCustomDebugInfo? ReadDynamicLocalVariables() {
 			// Each byte is 8 flags, and the array size must fit in an int
 			if (reader.Length > int.MaxValue / 8)
 				return null;

@@ -1,7 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
-using System.Linq;
 using dnlib.DotNet.MD;
 
 namespace dnlib.DotNet.Writer {

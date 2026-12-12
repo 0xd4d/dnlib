@@ -1148,17 +1148,6 @@ namespace dnlib.DotNet {
 				AppendNullValue();
 		}
 
-		void CreateAssemblyQualifiedName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef tr)
-				CreateAssemblyQualifiedName(tr);
-			else if (typeDefOrRef is TypeDef td)
-				CreateAssemblyQualifiedName(td);
-			else if (typeDefOrRef is TypeSpec ts)
-				CreateAssemblyQualifiedName(ts);
-			else
-				AppendNullValue();
-		}
-
 		void CreateAssemblyQualifiedName(TypeRef? typeRef) {
 			if (typeRef is null) {
 				AppendNullValue();

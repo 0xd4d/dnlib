@@ -14,7 +14,6 @@ namespace dnlib.Utils {
 		NonRecursiveLock? theLock;
 		Func<TValue>? readOriginalValue;
 		TValue value;
-		bool isUserValue;
 		bool isValueInitialized;
 
 		/// <summary>
@@ -55,7 +54,6 @@ namespace dnlib.Utils {
 				try {
 					this.value = value;
 					readOriginalValue = null;
-					isUserValue = true;
 					isValueInitialized = true;
 				}
 				finally {
@@ -72,21 +70,6 @@ namespace dnlib.Utils {
 				theLock?.Enter();
 				try {
 					return isValueInitialized;
-				}
-				finally {
-					theLock?.Exit();
-				}
-			}
-		}
-
-		/// <summary>
-		/// Returns <c>true</c> if the value was set by the user
-		/// </summary>
-		public readonly bool IsUserValue {
-			get {
-				theLock?.Enter();
-				try {
-					return isUserValue;
 				}
 				finally {
 					theLock?.Exit();

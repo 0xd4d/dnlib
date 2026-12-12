@@ -25,16 +25,6 @@ namespace dnlib.DotNet.Pdb.Managed {
 		/// </summary>
 		/// <param name="section">Section</param>
 		/// <param name="offset">Offset in <paramref name="section"/></param>
-		public PdbAddress(ushort section, int offset) {
-			Section = section;
-			Offset = (uint)offset;
-		}
-
-		/// <summary>
-		/// Constructor
-		/// </summary>
-		/// <param name="section">Section</param>
-		/// <param name="offset">Offset in <paramref name="section"/></param>
 		public PdbAddress(ushort section, uint offset) {
 			Section = section;
 			Offset = offset;
