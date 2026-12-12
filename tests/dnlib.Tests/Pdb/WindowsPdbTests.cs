@@ -869,7 +869,7 @@ public static class StateMachines {
 			SortedDictionary<string, string> expected;
 			using (var module = Load(portable))
 				expected = GetKickoffMethods(module);
-			Assert.Equal(3, expected.Count);
+			Assert.Equal(StateMachineMethods.Length, expected.Count);
 			var errors = new ErrorCollector();
 			CompiledAssembly written;
 			using (var module = Load(compiledWindows, readerOptions))
