@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using dnlib.DotNet;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Names {
@@ -142,6 +144,67 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(string.Empty, new SZArraySig(new ClassSig(new TypeSpecUser(imported))).AssemblyQualifiedName);
 			// Its own name (FullName) isn't empty
 			Assert.NotEqual(string.Empty, imported.FullName);
+		}
+
+		const string GenericTypesSource = @"
+using System.Collections.Generic;
+namespace Ns {
+	public class G<T> {
+		public static G<T> Self;
+		public static G<T>[] Array;
+		public static List<G<T>> InList;
+		public static G<int> Closed;
+		public static T Param;
+		public static G<G<T>> Nested;
+		public class Inner<U> {
+			public static Inner<U> Self;
+			public static G<T>.Inner<int> Partial;
+			public static G<U>.Inner<T> Swapped;
+			public static G<T> Outer;
+		}
+	}
+	public class H<T> {
+		public static G<T> OtherOwner;
+	}
+	public class Two<A, B> {
+		public static Two<A, B> Self;
+		public static Two<B, A> Swapped;
+		public static Two<A, A> Same;
+	}
+}
+";
+
+		// Inside G<T>, the signature G<!0> is G<T> itself: reflection's type is the generic type definition, whose
+		// FullName is "G`1". Fixed in this commit: dnlib's names were empty strings (and before that, names with the
+		// generic parameters, eg. "G`1[[T, <<<NULL>>>]]").
+		[Fact]
+		public void GenericTypeWithItsOwnTypeParametersIsTheGenericTypeDefinition() {
+			var image = CSharpCompiler.Compile(GenericTypesSource, new CSharpCompilerOptions { AssemblyName = "GenericTypes" + Guid.NewGuid().ToString("N") }).Image;
+			var assembly = System.Reflection.Assembly.Load(image);
+			using (var module = ModuleDefMD.Load(image)) {
+				int checkedFields = 0;
+				// Not the attributes that the compiler adds if the core library doesn't have them (eg. Mono's)
+				foreach (var type in module.GetTypes().Where(a => a.ReflectionFullName.StartsWith("Ns."))) {
+					foreach (var field in type.Fields) {
+						var reflectionType = assembly.GetType(type.ReflectionFullName, true)!.GetField(field.Name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.FieldType;
+						var sig = field.FieldSig!.Type;
+						var where = type.ReflectionFullName + "." + field.Name;
+						Assert.True((reflectionType.FullName ?? string.Empty) == sig.ReflectionFullName, where + ": " + reflectionType.FullName + " != " + sig.ReflectionFullName);
+						Assert.Equal(sig.ReflectionFullName, new TypeSpecUser(sig).ReflectionFullName);
+						// Mono's AssemblyQualifiedName isn't null if FullName is
+						if (reflectionType.FullName is not null || !Reading.ClrReaderComparison.IsMono) {
+							Assert.True((reflectionType.AssemblyQualifiedName ?? string.Empty) == sig.AssemblyQualifiedName, where + ": " + reflectionType.AssemblyQualifiedName + " != " + sig.AssemblyQualifiedName);
+							Assert.Equal(sig.AssemblyQualifiedName, new TypeSpecUser(sig).AssemblyQualifiedName);
+						}
+						checkedFields++;
+					}
+				}
+				Assert.Equal(14, checkedFields);
+				var self = module.Find("Ns.G`1", isReflectionName: true)!.FindField("Self")!.FieldSig!.Type;
+				Assert.Equal("Ns.G`1", self.ReflectionFullName);
+				// Its own name (FullName) has the generic arguments
+				Assert.Equal("Ns.G`1<T>", self.FullName);
+			}
 		}
 
 		// System.Type.Name of a generic parameter is its name, Type.Namespace is the namespace of the type that

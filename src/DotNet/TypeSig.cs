@@ -136,7 +136,83 @@ namespace dnlib.DotNet {
 		public string FullName => FullNameFactory.FullName(this, false, null, null, null, null);
 
 		/// <inheritdoc/>
-		public string ReflectionFullName => IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.FullName(this, true, null, null, null, null);
+		public string ReflectionFullName {
+			get {
+				if (WithGenericTypeDefinition(this) is TypeSig withDefinition)
+					return FullNameFactory.FullName(withDefinition, true, null, null, null, null);
+				return IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.FullName(this, true, null, null, null, null);
+			}
+		}
+
+		/// <summary>
+		/// If <paramref name="type"/> is a generic type instantiated with its own type parameters (see
+		/// <see cref="GetGenericTypeDefinition(TypeSig)"/>) or an array, pointer or by-ref type of one (eg.
+		/// <c>G&lt;T&gt;[]</c>, which reflection names <c>G`1[]</c>), returns the same type with the generic type
+		/// instead of the generic instance type, else <c>null</c>.
+		/// </summary>
+		internal static TypeSig? WithGenericTypeDefinition(TypeSig? type) {
+			var nonLeafSigs = new List<NonLeafSig>();
+			while (type is NonLeafSig nonLeaf) {
+				if (nonLeafSigs.Count >= RecursionCounter.MAX_RECURSION_COUNT)
+					return null;
+				nonLeafSigs.Add(nonLeaf);
+				type = nonLeaf.Next;
+			}
+			TypeSig? result = GetGenericTypeDefinition(type);
+			if (result is null)
+				return null;
+			for (int i = nonLeafSigs.Count - 1; i >= 0; i--) {
+				switch (nonLeafSigs[i]) {
+				case SZArraySig:
+					result = new SZArraySig(result);
+					break;
+				case ArraySig array:
+					result = new ArraySig(result, array.Rank, array.Sizes, array.LowerBounds);
+					break;
+				case PtrSig:
+					result = new PtrSig(result);
+					break;
+				case ByRefSig:
+					result = new ByRefSig(result);
+					break;
+				case CModReqdSig modReqd:
+					result = new CModReqdSig(modReqd.Modifier, result);
+					break;
+				case CModOptSig modOpt:
+					result = new CModOptSig(modOpt.Modifier, result);
+					break;
+				case PinnedSig:
+					result = new PinnedSig(result);
+					break;
+				default:
+					return null;
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// Returns the generic type if <paramref name="type"/> is a generic type instantiated with its own type
+		/// parameters (eg. <c>G&lt;T&gt;</c> in <c>G&lt;T&gt;</c>): reflection's type is then the generic type
+		/// definition, whose full name is the generic type's name (eg. <c>G`1</c>). The type parameters must be the
+		/// generic type's own (their <see cref="GenericSig.OwnerType"/> is the generic type), in order.
+		/// </summary>
+		static TypeDefOrRefSig? GetGenericTypeDefinition(TypeSig? type) {
+			if (type is not GenericInstSig gis || gis.GenericType is not TypeDefOrRefSig genericType)
+				return null;
+			var args = gis.GenericArguments;
+			if (args.Count == 0 || args[0] is not GenericVar first || first.OwnerType is not TypeDef owner)
+				return null;
+			if (owner.GenericParameters.Count != args.Count)
+				return null;
+			for (int i = 0; i < args.Count; i++) {
+				if (args[i] is not GenericVar gv || gv.Number != i || gv.OwnerType != owner)
+					return null;
+			}
+			if (!new SigComparer().Equals(owner, genericType.TypeDefOrRef))
+				return null;
+			return genericType;
+		}
 
 		/// <summary>
 		/// Returns <c>true</c> if it's a generic parameter (eg. <c>T</c>), or a type made of one: an array, pointer or
@@ -174,7 +250,13 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public string AssemblyQualifiedName => IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
+		public string AssemblyQualifiedName {
+			get {
+				if (WithGenericTypeDefinition(this) is TypeSig withDefinition)
+					return FullNameFactory.AssemblyQualifiedName(withDefinition, null, null);
+				return IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
+			}
+		}
 
 		/// <inheritdoc/>
 		public IAssembly? DefinitionAssembly => FullNameFactory.DefinitionAssembly(this);

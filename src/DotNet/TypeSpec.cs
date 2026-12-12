@@ -126,10 +126,24 @@ namespace dnlib.DotNet {
 		public string FullName => FullNameFactory.FullName(this, false, null, null);
 
 		/// <inheritdoc/>
-		public string ReflectionFullName => TypeSig.IsOrIsMadeOfGenericParameter(TypeSig) ? string.Empty : FullNameFactory.FullName(this, true, null, null);
+		public string ReflectionFullName {
+			get {
+				var sig = TypeSig;
+				if (TypeSig.WithGenericTypeDefinition(sig) is TypeSig withDefinition)
+					return FullNameFactory.FullName(withDefinition, true, null, null, null, null);
+				return TypeSig.IsOrIsMadeOfGenericParameter(sig) ? string.Empty : FullNameFactory.FullName(this, true, null, null);
+			}
+		}
 
 		/// <inheritdoc/>
-		public string AssemblyQualifiedName => TypeSig.IsOrIsMadeOfGenericParameter(TypeSig) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
+		public string AssemblyQualifiedName {
+			get {
+				var sig = TypeSig;
+				if (TypeSig.WithGenericTypeDefinition(sig) is TypeSig withDefinition)
+					return FullNameFactory.AssemblyQualifiedName(withDefinition, null, null);
+				return TypeSig.IsOrIsMadeOfGenericParameter(sig) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
+			}
+		}
 
 		/// <inheritdoc/>
 		public IAssembly? DefinitionAssembly => FullNameFactory.DefinitionAssembly(this);
