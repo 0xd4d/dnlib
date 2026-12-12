@@ -786,7 +786,8 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		const string StateMachineSource = @"
+		// .NET Framework has no IAsyncEnumerable<T>: the async iterator is only compiled on .NET
+		static readonly string StateMachineSource = @"
 public static class StateMachines {
 	public static System.Collections.Generic.IEnumerable<int> Numbers(int count) {
 		for (int i = 0; i < count; i++)
@@ -796,14 +797,23 @@ public static class StateMachines {
 		await System.Threading.Tasks.Task.Yield();
 		return value;
 	}
+" +
+#if NET
+@"
 	public static async System.Collections.Generic.IAsyncEnumerable<int> Stream(int count) {
 		for (int i = 0; i < count; i++) {
 			await System.Threading.Tasks.Task.Yield();
 			yield return i;
 		}
 	}
-}
-";
+" +
+#endif
+"}";
+#if NET
+		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later", "Stream" };
+#else
+		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later" };
+#endif
 
 		static string? StateMachineTypeName(ModuleDefMD module, string methodName) =>
 			module.Find("StateMachines", isReflectionName: true)!.FindMethod(methodName)!.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>().SingleOrDefault()?.Type?.Name;
@@ -824,7 +834,7 @@ public static class StateMachines {
 
 			using (var module = Load(written, readerOptions))
 			using (var expected = Load(compiledWindows, readerOptions)) {
-				foreach (var methodName in new[] { "Numbers", "Later", "Stream" }) {
+				foreach (var methodName in StateMachineMethods) {
 					var name = StateMachineTypeName(module, methodName);
 					Assert.NotNull(name);
 					Assert.Equal(StateMachineTypeName(expected, methodName), name);
