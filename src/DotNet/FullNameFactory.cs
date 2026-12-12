@@ -1112,23 +1112,23 @@ namespace dnlib.DotNet {
 		}
 
 		void CreateFullName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateFullName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateFullName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateFullName((TypeSpec)typeDefOrRef);
+			if (typeDefOrRef is TypeRef tr)
+				CreateFullName(tr);
+			else if (typeDefOrRef is TypeDef td)
+				CreateFullName(td);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateFullName(ts);
 			else
 				AppendNullValue();
 		}
 
 		void CreateNamespace(ITypeDefOrRef? typeDefOrRef, bool onlyNamespace) {
-			if (typeDefOrRef is TypeRef)
-				CreateNamespace((TypeRef)typeDefOrRef, onlyNamespace);
-			else if (typeDefOrRef is TypeDef)
-				CreateNamespace((TypeDef)typeDefOrRef, onlyNamespace);
-			else if (typeDefOrRef is TypeSpec)
-				CreateNamespace((TypeSpec)typeDefOrRef, onlyNamespace);
+			if (typeDefOrRef is TypeRef tr)
+				CreateNamespace(tr, onlyNamespace);
+			else if (typeDefOrRef is TypeDef td)
+				CreateNamespace(td, onlyNamespace);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateNamespace(ts, onlyNamespace);
 			else if (typeDefOrRef is InvalidTypeDefOrRef) {
 				// The invalid type reference has no namespace, only its name says that it doesn't exist
 				hasError = true;
@@ -1138,23 +1138,23 @@ namespace dnlib.DotNet {
 		}
 
 		void CreateName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateName((TypeSpec)typeDefOrRef);
+			if (typeDefOrRef is TypeRef tr)
+				CreateName(tr);
+			else if (typeDefOrRef is TypeDef td)
+				CreateName(td);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateName(ts);
 			else
 				AppendNullValue();
 		}
 
 		void CreateAssemblyQualifiedName(ITypeDefOrRef? typeDefOrRef) {
-			if (typeDefOrRef is TypeRef)
-				CreateAssemblyQualifiedName((TypeRef)typeDefOrRef);
-			else if (typeDefOrRef is TypeDef)
-				CreateAssemblyQualifiedName((TypeDef)typeDefOrRef);
-			else if (typeDefOrRef is TypeSpec)
-				CreateAssemblyQualifiedName((TypeSpec)typeDefOrRef);
+			if (typeDefOrRef is TypeRef tr)
+				CreateAssemblyQualifiedName(tr);
+			else if (typeDefOrRef is TypeDef td)
+				CreateAssemblyQualifiedName(td);
+			else if (typeDefOrRef is TypeSpec ts)
+				CreateAssemblyQualifiedName(ts);
 			else
 				AppendNullValue();
 		}
@@ -1890,16 +1890,16 @@ namespace dnlib.DotNet {
 			var scope = typeRef.ResolutionScope;
 			if (scope is null)
 				result = null;  //TODO: Check ownerModule's ExportedType table
-			else if (scope is TypeRef)
-				result = GetDefinitionAssembly((TypeRef)scope);
-			else if (scope is AssemblyRef)
-				result = (AssemblyRef)scope;
+			else if (scope is TypeRef tr)
+				result = GetDefinitionAssembly(tr);
+			else if (scope is AssemblyRef ar)
+				result = ar;
 			else if (scope is ModuleRef) {
 				var ownerModule = GetOwnerModule(typeRef);
 				result = ownerModule?.Assembly;
 			}
-			else if (scope is ModuleDef)
-				result = ((ModuleDef)scope).Assembly;
+			else if (scope is ModuleDef md)
+				result = md.Assembly;
 			else
 				result = null;  // Should never be reached
 
