@@ -692,17 +692,24 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(new SigComparer().Equals(Modified(new SZArraySig(corLib.Int32)), Modified(new SZArraySig(corLib.Int64))));
 		}
 
-		// The calling conventions 0x0C-0x0F don't exist: such signatures are never equal, but they have a hash code
+		// The calling conventions 0x0D-0x0F don't exist. Like the CLR (MetaSig::CompareMethodSigs() compares the calling
+		// convention bytes and then the rest), such signatures are still compared.
+		// Fixed in this commit: they were never equal (unless it was the same object) through
+		// Equals(CallingConventionSig, CallingConventionSig), but equal through Equals(MethodBaseSig, MethodBaseSig).
 		[Fact]
-		public void SignaturesWithAnUnknownCallingConventionAreNotEqual() {
-			CallingConventionSig unknown1 = new MethodSig((CallingConvention)0x0D);
-			CallingConventionSig unknown2 = new MethodSig((CallingConvention)0x0D);
+		public void SignaturesWithAnUnknownCallingConventionAreCompared() {
+			var corLib = CreateModule("A").CorLibTypes;
+			CallingConventionSig Unknown(int callingConvention, TypeSig param) =>
+				new MethodSig((CallingConvention)callingConvention, 0, corLib.Void, param);
 			var comparer = new SigComparer();
 
-			Assert.False(comparer.Equals(unknown1, unknown2));
-			Assert.True(comparer.Equals(unknown1, unknown1));
-			Assert.Equal(comparer.GetHashCode(unknown1), comparer.GetHashCode(unknown2));
-			Assert.NotEqual(comparer.GetHashCode(unknown1), comparer.GetHashCode(new MethodSig((CallingConvention)0x0E)));
+			Assert.True(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0D, corLib.Int32)));
+			Assert.False(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0D, corLib.Int64)));
+			Assert.False(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0E, corLib.Int32)));
+			Assert.True(comparer.Equals((MethodBaseSig)Unknown(0x0F, corLib.Int32), (MethodBaseSig)Unknown(0x0F, corLib.Int32)));
+			Assert.Equal(comparer.GetHashCode(Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0D, corLib.Int32)));
+			Assert.Equal(comparer.GetHashCode((MethodBaseSig)Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0D, corLib.Int32)));
+			Assert.NotEqual(comparer.GetHashCode(Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0E, corLib.Int32)));
 		}
 
 		// Fixed in this commit: the reader creates a PropertySig whatever the calling convention is (except Field), but

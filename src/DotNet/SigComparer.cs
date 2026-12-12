@@ -2674,8 +2674,10 @@ exit:;
 					result = ga is not null && gb is not null ? Equals(ga, gb) : MethodBaseSigsEquals(a, b);
 					break;
 
+				// The calling conventions 0x0D-0x0F don't exist. Like the CLR (MetaSig::CompareMethodSigs() compares the
+				// calling convention bytes and then the rest of the signatures), the sigs are still compared.
 				default:
-					result = false;
+					result = MethodBaseSigsEquals(a, b);
 					break;
 				}
 			}
@@ -2703,7 +2705,7 @@ exit:;
 				CallingConvention.Field => a is FieldSig fa ? GetHashCode(fa) : a is MethodBaseSig fma ? GetHashCode(fma) : 0,
 				CallingConvention.LocalSig => a is LocalSig la ? GetHashCode(la) : a is MethodBaseSig lma ? GetHashCode(lma) : 0,
 				CallingConvention.GenericInst => a is GenericInstMethodSig ga ? GetHashCode(ga) : a is MethodBaseSig gma ? GetHashCode(gma) : 0,
-				_ => GetHashCode_CallingConvention(a),
+				_ => a is MethodBaseSig uma ? GetHashCode(uma) : GetHashCode_CallingConvention(a),
 			};
 			recursionCounter.Decrement();
 			return hash;
