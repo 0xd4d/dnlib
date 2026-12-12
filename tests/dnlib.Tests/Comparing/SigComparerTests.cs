@@ -684,25 +684,59 @@ namespace dnlib.Tests.Comparing {
 			}
 		}
 
-		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null. So a
-		// null Type is the global type (<Module>) when it's compared with a dnlib type.
+		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null, which is the
+		// global type (<Module>) when a member's declaring type is compared. A null Type itself isn't a type.
+		// Fixed in this commit: Equals(TypeDef, (Type)null) was true for the global type, but with
+		// TypeRefCanReferenceGlobalType the global type is hashed by its name and the null Type had the global type's hash.
 		[Fact]
-		public void NullReflectionTypeIsTheGlobalType() {
+		public void NullReflectionTypeIsNotATypeButANullDeclaringTypeIsTheGlobalType() {
 			var module = CreateModule("A");
 			var globalType = module.GlobalType!;
 			var otherType = new TypeDefUser("Ns", "Type");
 			module.Types.Add(otherType);
-			var comparer = new SigComparer();
+			foreach (var options in new[] { (SigComparerOptions)0, SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				var comparer = new SigComparer(options);
+				Assert.False(comparer.Equals(globalType, (Type?)null));
+				Assert.False(comparer.Equals((Type?)null, globalType));
+				Assert.False(comparer.Equals((IType)globalType, (Type?)null));
+				Assert.False(comparer.Equals(otherType, (Type?)null));
+				Assert.False(comparer.Equals((TypeDef?)null, (Type?)null));
+				Assert.False(comparer.Equals((IType?)null, (Type?)null));
+				Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
+				Assert.Equal(0, comparer.GetHashCode((Type?)null));
+			}
 
-			Assert.True(comparer.Equals(globalType, (Type?)null));
-			Assert.True(comparer.Equals((Type?)null, globalType));
-			Assert.True(comparer.Equals((IType)globalType, (Type?)null));
-			Assert.False(comparer.Equals(otherType, (Type?)null));
-			Assert.False(comparer.Equals((IType)otherType, (Type?)null));
-			// No dnlib type isn't the global type
-			Assert.False(comparer.Equals((TypeDef?)null, (Type?)null));
-			Assert.False(comparer.Equals((IType?)null, (Type?)null));
-			Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
+			// A global method and field and their reflection methods (null declaring types)
+			var created = new ModuleDefUser("GlobalMembers" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			var globalMethod = new MethodDefUser("GlobalMethod", MethodSig.CreateStatic(created.CorLibTypes.Int32), MethodAttributes.Public | MethodAttributes.Static);
+			globalMethod.Body = new dnlib.DotNet.Emit.CilBody();
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ldc_I4_1.ToInstruction());
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			created.GlobalType!.Methods.Add(globalMethod);
+			created.GlobalType.Fields.Add(new FieldDefUser("GlobalField", new FieldSig(created.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.Static));
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var data = stream.ToArray();
+			var reflectionModule = System.Reflection.Assembly.Load(data).ManifestModule;
+			var reflectionMethod = reflectionModule.GetMethod("GlobalMethod")!;
+			var reflectionField = reflectionModule.GetField("GlobalField")!;
+			// .NET: null, Mono: the <Module> type (see ReflectionGlobalTypeHasTheGlobalTypeDefsHashCode)
+			Assert.True(reflectionMethod.DeclaringType is null || reflectionMethod.DeclaringType.MetadataToken == 0x02000001);
+			Assert.True(reflectionField.DeclaringType is null || reflectionField.DeclaringType.MetadataToken == 0x02000001);
+			using (var loaded = ModuleDefMD.Load(data)) {
+				var method = loaded.GlobalType!.FindMethod("GlobalMethod")!;
+				var field = loaded.GlobalType.FindField("GlobalField")!;
+				foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+					var comparer = new SigComparer(options);
+					Assert.True(comparer.Equals(method, reflectionMethod));
+					Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(reflectionMethod));
+					Assert.True(comparer.Equals(field, reflectionField));
+					Assert.Equal(comparer.GetHashCode(field), comparer.GetHashCode(reflectionField));
+					// A method of another type isn't equal
+					Assert.False(comparer.Equals(method, typeof(object).GetMethod("GetHashCode")!));
+				}
+			}
 		}
 
 		// A function pointer's signature is a method signature. Without one it has an invalid signature, which

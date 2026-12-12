@@ -179,9 +179,9 @@ namespace Ns {
 			Assert.False(comparer.Equals((TypeRef?)null, forms.Def));
 			Assert.False(comparer.Equals(forms.Sig, (TypeSpec?)null));
 			Assert.False(comparer.Equals((ExportedType?)null, forms.Sig));
-			// A null TypeDef is hashed like the global type (<Module>): in reflection, the declaring type of a
-			// global method is null. A null signature has hash code 0.
-			Assert.Equal(comparer.GetHashCode(library.GlobalType), comparer.GetHashCode((TypeDef?)null));
+			// A null type has hash code 0. (A reflection member's null declaring type is the global type, see
+			// SigComparerTests.NullReflectionTypeIsNotATypeButANullDeclaringTypeIsTheGlobalType.)
+			Assert.Equal(0, comparer.GetHashCode((TypeDef?)null));
 			Assert.Equal(0, comparer.GetHashCode((TypeSig?)null));
 		}
 	}
