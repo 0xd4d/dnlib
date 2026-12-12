@@ -267,7 +267,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		byte[] WriteFatExceptionClauses() {
-			const int maxExceptionHandlers = (0x00FFFFFF - 4) / 24;
+			// The section's size can hold (0x00FFFFFF - 4) / 24 handlers, but the CLR (and the reader) only uses the low
+			// 16 bits of the number of handlers
+			const int maxExceptionHandlers = ushort.MaxValue;
 			var exceptionHandlers = this.exceptionHandlers;
 			int numExceptionHandlers = exceptionHandlers.Count;
 			if (numExceptionHandlers > maxExceptionHandlers) {
