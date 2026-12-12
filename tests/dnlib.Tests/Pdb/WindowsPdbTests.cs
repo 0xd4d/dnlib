@@ -627,6 +627,61 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// Fixed in this commit: the native writer can't store a string constant of more than 2032 bytes (UTF-8 with the
+		// terminating NUL). It threw an ArgumentException (or a COMException), which wasn't a ModuleWriterException,
+		// and the module wasn't written. Like Roslyn, the size is checked first (the native writer doesn't count a NUL
+		// char correctly, see Roslyn's TestStringWithNulCharacter_MaxSupportedLength): a longer string is an error,
+		// and if the error is ignored, the constant is left out and the rest is written.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void StringConstantThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var longest = new string('x', 2031);
+			var longestWithNul = new string('x', 9) + "\0" + new string('x', 2021);
+			void AddConstants(ModuleDef module, bool tooLong) {
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				// One-char names: the native writer shortens the name if the name and the value are longer than 2035
+				// bytes (Roslyn's tests also use a one-char name)
+				constants.Add(new PdbConstant("a", module.CorLibTypes.String, longest));
+				constants.Add(new PdbConstant("b", module.CorLibTypes.String, longestWithNul));
+				if (tooLong) {
+					constants.Add(new PdbConstant("c", module.CorLibTypes.String, longest + "x"));
+					// 3 bytes per char in UTF-8
+					constants.Add(new PdbConstant("d", module.CorLibTypes.String, new string('\u4E2D', 700)));
+				}
+			}
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				AddConstants(module, tooLong: true);
+				Assert.Contains("String constant c is too long for a Windows PDB: 2033 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				AddConstants(module, tooLong: true);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Equal(2, errors.Errors.Count);
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+				Assert.Equal(longest, constants["a"]);
+				Assert.Equal(longestWithNul, constants["b"]);
+				Assert.False(constants.ContainsKey("c"));
+				Assert.False(constants.ContainsKey("d"));
+				Assert.NotEmpty(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints());
+			}
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",

@@ -542,8 +542,18 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						token = metadata.GetToken(sig).Raw;
 					}
 					var value = constant.Value ?? boxedZeroInt32;
-					if (value is string text)
-						value = ReplaceUnpairedSurrogates(text);
+					if (value is string text) {
+						text = ReplaceUnpairedSurrogates(text);
+						// Like Roslyn, the size is checked before the native writer is called: it throws if the string is
+						// too long (an ArgumentException, or a COMException), and it doesn't count a NUL char correctly
+						int size = Encoding.UTF8.GetByteCount(text) + 1;
+						if (size > MaxStringConstantSize) {
+							Error("String constant {0} is too long for a Windows PDB: {1} bytes in UTF-8 (with the terminating NUL), the maximum is {2}. Method {3} ({4:X8})",
+								constant.Name, size, MaxStringConstantSize, info.Method, info.Method.MDToken.Raw);
+							continue;
+						}
+						value = text;
+					}
 					writer.DefineConstant(constant.Name, value, token);
 				}
 			}
@@ -559,6 +569,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return true;
 		}
 		static readonly object boxedZeroInt32 = 0;
+		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
+		const int MaxStringConstantSize = 2032;
 
 		// The native writer stores a string constant as UTF-8, and an unpaired surrogate is written as invalid UTF-8:
 		// the managed reader reads U+FFFD for each of its bytes, the native reader the surrogate, and a high surrogate
