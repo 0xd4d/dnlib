@@ -314,16 +314,20 @@ namespace dnlib.DotNet {
 		/// Gets the top-most (non-nested) <see cref="TypeRef"/>
 		/// </summary>
 		/// <param name="typeRef">Input</param>
-		/// <returns>The non-nested <see cref="TypeRef"/> or <c>null</c></returns>
+		/// <returns>The non-nested <see cref="TypeRef"/> or <c>null</c> if there are too many enclosing TypeRefs
+		/// or they form a cycle</returns>
 		internal static TypeRef? GetNonNestedTypeRef(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
-			for (int i = 0; i < 1000; i++) {
+			// Like the CLR (FindModuleByTypeRef()): it reads the scopes of at most 1000 TypeRefs and fails to load
+			// the type if the last one is still nested. This also stops at a cycle.
+			const int maxTypeRefs = 1000;
+			for (int i = 0; i < maxTypeRefs; i++) {
 				if (typeRef.ResolutionScope is not TypeRef next)
 					return typeRef;
 				typeRef = next;
 			}
-			return null;    // Here if eg. the TypeRef has an infinite loop
+			return null;
 		}
 
 		/// <inheritdoc/>

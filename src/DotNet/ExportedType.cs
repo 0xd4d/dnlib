@@ -8,6 +8,7 @@ using System.Threading;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Pdb;
 using dnlib.Threading;
+using dnlib.Utils;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -492,17 +493,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public bool MovedToAnotherAssembly {
 			get {
+				// Any number of enclosing types, but a corrupt file can have exported types that form a cycle
 				var et = this;
-				for (int i = 0; i < MAX_LOOP_ITERS; i++) {
+				var cycle = new CycleDetector<ExportedType>(et);
+				while (true) {
 					var impl = et.Implementation;
 					if (impl is AssemblyRef)
 						return et.IsForwarder;
-
-					et = impl as ExportedType;
-					if (et is null)
-						break;
+					if (impl is not ExportedType next || cycle.IsCycle(next))
+						return false;
+					et = next;
 				}
-				return false;
 			}
 		}
 
@@ -589,36 +590,31 @@ namespace dnlib.DotNet {
 		public TypeRef ToTypeRef() {
 			TypeRef? result = null, prev = null;
 			var mod = module;
-			IImplementation? impl = this;
-			for (int i = 0; i < MAX_LOOP_ITERS && impl is not null; i++) {
-				if (impl is ExportedType et) {
-					TypeRef newTr = new TypeRefUser(mod, et.TypeNamespace, et.TypeName);
-					if (mod is not null)
-						newTr = mod.UpdateRowId(newTr);
-					result ??= newTr;
-					prev?.ResolutionScope = newTr;
+			var et = this;
+			// Any number of enclosing types, but a corrupt file can have exported types that form a cycle. The outermost
+			// TypeRef then has no scope.
+			var cycle = new CycleDetector<ExportedType>(et);
+			while (true) {
+				TypeRef newTr = new TypeRefUser(mod, et.TypeNamespace, et.TypeName);
+				if (mod is not null)
+					newTr = mod.UpdateRowId(newTr);
+				result ??= newTr;
+				prev?.ResolutionScope = newTr;
+				prev = newTr;
 
-					prev = newTr;
-					impl = et.Implementation;
+				var impl = et.Implementation;
+				if (impl is ExportedType next) {
+					if (cycle.IsCycle(next))
+						return result;
+					et = next;
 					continue;
 				}
-
-				if (impl is AssemblyRef asmRef) {
-					// prev is never null when we're here
-					prev!.ResolutionScope = asmRef;
-					return result!;
-				}
-
-				if (impl is FileDef file) {
-					// prev is never null when we're here
-					prev!.ResolutionScope = FindModule(mod, file);
-					return result!;
-				}
-
-				break;
+				if (impl is AssemblyRef asmRef)
+					newTr.ResolutionScope = asmRef;
+				else if (impl is FileDef file)
+					newTr.ResolutionScope = FindModule(mod, file);
+				return result;
 			}
-			// The first iteration always sets it
-			return result!;
 		}
 
 		static ModuleDef? FindModule(ModuleDef? module, FileDef? file) {

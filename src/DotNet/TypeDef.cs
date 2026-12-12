@@ -2375,11 +2375,9 @@ namespace dnlib.DotNet {
 			if (parent is MethodDef parentMethod)
 				return parentMethod;
 
-			// If it's a TypeSpec, it must be a generic instance type
-			for (int i = 0; i < 10; i++) {
-				if (parent is not TypeSpec ts)
-					break;
-
+			// If it's a TypeSpec, it must be a generic instance type. Its generic type can't be a TypeSpec (the CLR and
+			// the signature reader reject it), so only a TypeDef or TypeRef is used below.
+			if (parent is TypeSpec ts) {
 				if (ts.TypeSig is not GenericInstSig gis || gis.GenericType is null)
 					return null;
 				parent = gis.GenericType.TypeDefOrRef;

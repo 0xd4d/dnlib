@@ -434,8 +434,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="nestedChar">Character separating nested types</param>
 		/// <returns>A new <see cref="TypeRef"/> instance, which could be nested.</returns>
-		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) {
+		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _);
+
+		/// <param name="nestedChar">Nested char</param>
+		/// <param name="nonNestedTypeRef">The non-nested TypeRef, the first one that is read</param>
+		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef) {
 			var typeRef = ReadTypeRefNoAssembly();
+			nonNestedTypeRef = typeRef;
 			while (true) {
 				SkipWhite();
 				if (PeekChar() != nestedChar)
@@ -655,15 +660,15 @@ namespace dnlib.DotNet {
 				result = CreateTypeSig(tspecs, currentSig);
 			}
 			else {
-				var typeRef = ReadTypeRefAndNestedNoAssembly('+');
+				// Don't use TypeRef.GetNonNestedTypeRef(), it stops after 1000 TypeRefs, like the CLR
+				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef);
 				var tspecs = ReadTSpecs();
-				var nonNestedTypeRef = TypeRef.GetNonNestedTypeRef(typeRef);
 				AssemblyRef? asmRef;
 				if (readAssemblyReference)
 					asmRef = ReadOptionalAssemblyRef() ?? FindAssemblyRef(nonNestedTypeRef);
 				else
 					asmRef = FindAssemblyRef(nonNestedTypeRef);
-				nonNestedTypeRef!.ResolutionScope = asmRef;
+				nonNestedTypeRef.ResolutionScope = asmRef;
 
 				// Make sure the CorLib types are used whenever possible
 				result = null;

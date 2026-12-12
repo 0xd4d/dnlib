@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using dnlib.Utils;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -112,7 +113,8 @@ namespace dnlib.DotNet {
 		static bool CheckEquivalent(TypeDef? td) {
 			Debug2.Assert(td is not null);
 
-			for (int i = 0; td is not null && i < 1000; i++) {
+			var cycle = new CycleDetector<TypeDef>(td);
+			while (true) {
 				if (td.IsWindowsRuntime)
 					return false;
 
@@ -145,9 +147,9 @@ namespace dnlib.DotNet {
 				td = td.DeclaringType;
 				if (td is null)
 					return true;
+				if (cycle.IsCycle(td))
+					return false;
 			}
-
-			return false;
 		}
 
 		static bool IsTypeLibAssembly(AssemblyDef? asm) =>
@@ -157,12 +159,15 @@ namespace dnlib.DotNet {
 
 		// See coreclr's IsTypeDefExternallyVisible()
 		static bool IsExternallyVisible(TypeDef? td) {
-			for (int i = 0; td is not null && i < 1000; i++) {
+			var cycle = new CycleDetector<TypeDef>(td);
+			while (td is not null) {
 				if (td.IsPublic)
 					return true;
 				if (!td.IsNestedPublic)
 					return false;
 				td = td.DeclaringType;
+				if (td is not null && cycle.IsCycle(td))
+					return false;
 			}
 			return false;
 		}
