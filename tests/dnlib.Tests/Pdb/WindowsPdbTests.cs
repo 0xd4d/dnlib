@@ -726,6 +726,35 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: a namespace (a using) of a scope that is too long made the native writer throw. Like
+		// Roslyn (MetadataWriter.IsUsingStringTooLong), more than 2046 bytes (UTF-8) is an error, and if the error is
+		// ignored, the namespace is left out.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void ScopeNamespaceThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var tooLong = "U" + new string('N', 2700);
+			List<string> expected;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb))
+				expected = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList();
+			Assert.NotEmpty(expected);
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				DebugInfoSource.GetRootScope(module, "Sum").Namespaces.Add(tooLong);
+				Assert.Contains("Namespace (using) is too long for a Windows PDB: 2701 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				DebugInfoSource.GetRootScope(module, "Sum").Namespaces.Add(tooLong);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Single(errors.Errors);
+			using (var module = Load(written, readerOptions))
+				Assert.Equal(expected, GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList());
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",

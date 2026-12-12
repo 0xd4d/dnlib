@@ -564,8 +564,16 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			var scopeNamespaces = scope.Namespaces;
 			int count = scopeNamespaces.Count;
-			for (int i = 0; i < count; i++)
-				writer.UsingNamespace(scopeNamespaces[i]);
+			for (int i = 0; i < count; i++) {
+				var ns = scopeNamespaces[i];
+				// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
+				if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
+					Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+						nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+					continue;
+				}
+				writer.UsingNamespace(ns);
+			}
 			var scopes = scope.Scopes;
 			count = scopes.Count;
 			for (int i = 0; i < count; i++)
@@ -576,8 +584,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		static readonly object boxedZeroInt32 = 0;
 		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
 		const int MaxStringConstantSize = 2032;
-		// The size of the longest name (UTF-8) of a local or a constant that the native writer can store. A longer name can
-		// make it throw (an OutOfMemoryException with about 2100 chars). Roslyn's limit (MetadataWriter.PdbLengthLimit).
+		// The size of the longest name (UTF-8) of a local or a constant (or a namespace of a scope) that the native writer
+		// can store. A longer name can make it throw (an OutOfMemoryException from 2047 chars). Roslyn's limit
+		// (MetadataWriter.PdbLengthLimit).
 		const int MaxNameSize = 2046;
 
 		static bool IsTooLongForWindowsPdb(string? name, out int size) {
