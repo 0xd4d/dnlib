@@ -130,9 +130,10 @@ namespace dnlib.Tests.Model {
 			Assert.Same(renamed, Assert.IsAssignableFrom<TypeRef>(new Importer(renamed).Import(type)).ResolutionScope);
 			Assert.Same(main, Assert.IsAssignableFrom<TypeRef>(new Importer(main).Import(mainType)).ResolutionScope);
 
-			// TypeRefs with the module as their scope, or with no scope
+			// TypeRefs with the module as their scope. One with no scope is a type of any module of its assembly, so it
+			// stays without a scope.
 			Assert.Equal("New.netmodule", ModuleRefName(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type", renamed))));
-			Assert.Equal("New.netmodule", ModuleRefName(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type"))));
+			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type"))).ResolutionScope);
 			Assert.Equal("Lib.dll", ModuleRefName(new Importer(renamed).Import(new TypeRefUser(main, "Ns", "Main", main))));
 			Assert.Same(renamed, Assert.IsAssignableFrom<TypeRef>(new Importer(renamed).Import(new TypeRefUser(renamed, "Ns", "Type", renamed))).ResolutionScope);
 		}

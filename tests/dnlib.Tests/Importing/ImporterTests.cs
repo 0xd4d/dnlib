@@ -719,9 +719,10 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal(new Version(1, 2, 3, 4), ((AssemblyRef)withoutTheOption.ResolutionScope!).Version);
 		}
 
-		// A TypeRef without a scope is a type of its own assembly (see SigComparer): the imported reference is to
-		// that assembly. Fixed in this commit: the imported TypeRef had no scope, so it was a type of the target
-		// module's assembly.
+		// A TypeRef without a scope is a type of its own assembly, in any of its modules (like the CLR): imported into
+		// another assembly, the reference is to that assembly. Imported into a module of the same assembly, it stays
+		// without a scope, which means the same thing there. It used to be a reference to the TypeRef's module, but
+		// the type could be in another module.
 		[Fact]
 		public void TypeRefWithoutAScopeBecomesAReferenceToTheAssemblyOfItsModule() {
 			var source = CreateModule("Source");
@@ -730,13 +731,31 @@ namespace dnlib.Tests.Importing {
 			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef));
 
 			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope).Name);
-			// In another module of the same assembly, it's a reference to the TypeRef's module
 			var sameAssembly = new ModuleDefUser("Second.netmodule");
 			source.Assembly!.Modules.Add(sameAssembly);
-			var inSameAssembly = Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(typeRef));
-			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(inSameAssembly.ResolutionScope).Name);
+			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(typeRef)).ResolutionScope);
+			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(source).Import(typeRef)).ResolutionScope);
 			// A TypeRef that isn't in a module stays without a scope
 			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(new TypeRefUser(null, "Ns", "NoScope", null))).ResolutionScope);
+		}
+
+		// A TypeRef without a scope to a type of the target module becomes the TypeDef with TryToUseTypeDefs, like a
+		// TypeRef whose scope is the module, also though the imported TypeRef has no scope
+		[Fact]
+		public void TypeRefWithoutAScopeToATypeOfTheTargetModuleBecomesItsTypeDef() {
+			var target = CreateModule("Target");
+			var type = new TypeDefUser("Ns", "InTarget", target.CorLibTypes.Object.TypeDefOrRef);
+			target.Types.Add(type);
+			target.Context = ModuleDef.CreateModuleContext();
+
+			var method = new MethodDefUser("M", MethodSig.CreateStatic(target.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			type.Methods.Add(method);
+			var importer = new Importer(target, ImporterOptions.TryToUseDefs);
+
+			Assert.Same(type, importer.Import(new TypeRefUser(target, "Ns", "InTarget", null)));
+			// Also the class of a member ref
+			var memberRef = new MemberRefUser(target, "M", MethodSig.CreateStatic(target.CorLibTypes.Void), new TypeRefUser(target, "Ns", "InTarget", null));
+			Assert.Same(method, importer.Import((IMethod)memberRef));
 		}
 
 		// A class or value type signature of a core library type (the long form, eg. 'valuetype System.Int32')

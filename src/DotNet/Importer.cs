@@ -457,9 +457,17 @@ namespace dnlib.DotNet {
 			if (scopeType.ResolutionScope is ModuleRef modRef)
 				return IsThisModule(modRef);
 
+			// No scope: like the CLR, the type is in the TypeRef's own assembly. It could be in another module of
+			// this assembly, but the caller checks the module of the resolved type.
+			if (scopeType.ResolutionScope is null)
+				return IsInThisAssembly(scopeType.Module);
+
 			var asmRef = scopeType.ResolutionScope as AssemblyRef;
 			return IsThisAssembly(asmRef);
 		}
+
+		readonly bool IsInThisAssembly(ModuleDef? trModule) =>
+			trModule is not null && (trModule == module || (trModule.Assembly is AssemblyDef asm && IsThisAssembly(asm)));
 
 		// Module names are compared case insensitively, like the runtime and SigComparer do. A module ref has a file
 		// name, or if it refers to the manifest module, the name in its metadata.
@@ -935,8 +943,11 @@ namespace dnlib.DotNet {
 				// The type is in the manifest module of the referenced assembly
 				AssemblyRef asmRef => CreateScopeReference(asmRef, null),
 				ModuleDef mod => CreateScopeReference(mod.Assembly, mod.GetModuleRefName()),
-				// No scope: like the CLR, the type is in the TypeRef's own assembly (DefinitionAssembly is null)
-				_ => CreateScopeReference(type.DefinitionAssembly ?? type.Module?.Assembly, type.Module?.GetModuleRefName()),
+				// No scope: like the CLR, the type is in the TypeRef's own assembly, in any of its modules. If it's this
+				// module's assembly, no scope means the same thing here. Else it's in the manifest module or an
+				// ExportedType of the referenced assembly.
+				null => IsInThisAssembly(type.Module) ? null : CreateScopeReference(type.DefinitionAssembly, null),
+				_ => CreateScopeReference(type.DefinitionAssembly, type.Module?.GetModuleRefName()),
 			};
 
 		/// <summary>

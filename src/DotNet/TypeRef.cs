@@ -117,7 +117,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Same as <see cref="ResolutionScope"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: a type reference without a scope is valid, the type is then found in the exported types
+		/// Same as <see cref="ResolutionScope"/> but throws a <see cref="NullValueException"/> if it's <c>null</c>: a type reference without a scope is valid, it's a type of its module's assembly, either a TypeDef in any of its modules or an ExportedType
 		/// </summary>
 		public IResolutionScope ResolutionScopeOrThrow => OrThrowHelper.NotNullOptional(ResolutionScope, nameof(ResolutionScope));
 		/// <summary/>

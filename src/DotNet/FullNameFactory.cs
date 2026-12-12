@@ -1877,8 +1877,9 @@ namespace dnlib.DotNet {
 			IAssembly? result;
 
 			var scope = typeRef.ResolutionScope;
+			// No scope: like the CLR, the type is in the TypeRef's own assembly (its TypeDefs or ExportedTypes)
 			if (scope is null)
-				result = null;  //TODO: Check ownerModule's ExportedType table
+				result = GetOwnerModule(typeRef)?.Assembly;
 			else if (scope is TypeRef tr)
 				result = GetDefinitionAssembly(tr);
 			else if (scope is AssemblyRef ar)
@@ -1908,8 +1909,9 @@ namespace dnlib.DotNet {
 			ModuleDef? modDef;
 
 			var scope = typeRef.ResolutionScope;
+			// No scope: like the CLR, the type is in the TypeRef's own assembly, see GetDefinitionAssembly()
 			if (scope is null)
-				result = null;  //TODO: Check ownerModule's ExportedType table
+				result = GetOwnerModule(typeRef);
 			else if ((tr = scope as TypeRef) is not null)
 				result = GetScope(tr);
 			else if ((asmRef = scope as AssemblyRef) is not null)

@@ -764,16 +764,6 @@ namespace dnlib.DotNet {
 		// module's assembly (its TypeDefs and ExportedTypes), so treat it as the owner module.
 		static IResolutionScope? GetResolutionScope(TypeRef tr) => tr.ResolutionScope ?? tr.Module;
 
-		static IAssembly? GetDefinitionAssembly(TypeRef tr) {
-			var asm = tr.DefinitionAssembly;
-			if (asm is null) {
-				var nonNested = TypeRef.GetNonNestedTypeRef(tr);
-				if (nonNested is not null && nonNested.ResolutionScope is null)
-					asm = nonNested.Module?.Assembly;
-			}
-			return asm;
-		}
-
 		bool Equals(IAssembly? aAsm, IAssembly? bAsm, TypeRef b) {
 			if (Equals(aAsm, bAsm))
 				return true;
@@ -824,7 +814,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeDef a, IModule? bMod, TypeRef b) {
-			if (Equals(a.Module, bMod) && Equals(a.DefinitionAssembly, GetDefinitionAssembly(b)))
+			if (Equals(a.Module, bMod) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -934,7 +924,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeRef a, IModule? ma, TypeRef b, IModule? mb) {
-			if (Equals(ma, mb) && Equals(GetDefinitionAssembly(a), GetDefinitionAssembly(b)))
+			if (Equals(ma, mb) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be exported types. Resolve them and check again.
@@ -946,7 +936,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(TypeRef a, IModule? ma, ExportedType b, FileDef? fb) {
-			if (Equals(ma, fb) && Equals(GetDefinitionAssembly(a), b.DefinitionAssembly))
+			if (Equals(ma, fb) && Equals(a.DefinitionAssembly, b.DefinitionAssembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -976,7 +966,7 @@ namespace dnlib.DotNet {
 		}
 
 		bool Equals(Type a, IModule? bMod, TypeRef b) {
-			if (Equals(bMod, a.Module) && Equals(GetDefinitionAssembly(b), a.Assembly))
+			if (Equals(bMod, a.Module) && Equals(b.DefinitionAssembly, a.Assembly))
 				return true;
 
 			// Could be an exported type. Resolve it and check again.
@@ -2024,7 +2014,7 @@ exit:;
 			else if ((aa = ra as AssemblyRef) is not null & (ab = ib as AssemblyRef) is not null)
 				result = Equals(aa, a, ab, b);
 			else if (ma is not null && ab is not null)
-				result = Equals(GetDefinitionAssembly(a), ab, b);
+				result = Equals(a.DefinitionAssembly, ab, b);
 			else if (fb is not null && aa is not null)
 				result = Equals(b.DefinitionAssembly, aa, a);
 			else {

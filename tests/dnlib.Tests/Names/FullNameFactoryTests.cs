@@ -429,6 +429,24 @@ namespace dnlib.Tests.Names {
 			Assert.Null(FullNameFactory.Scope((TypeSig?)null));
 		}
 
+		// A TypeRef without a scope is a type of its own module's assembly, like the CLR (it searches the assembly's
+		// TypeDefs and ExportedTypes), and its scope is its module. Fixed in this commit: both were null.
+		[Fact]
+		public void TypeRefWithoutAScopeIsInItsModulesAssembly() {
+			var noScope = new TypeRefUser(module, "Ns", "NoScope", null);
+			var nested = new TypeRefUser(module, "", "Nested", noScope);
+
+			Assert.Same(module.Assembly, noScope.DefinitionAssembly);
+			Assert.Same(module, noScope.Scope);
+			Assert.Same(module.Assembly, nested.DefinitionAssembly);
+			Assert.Same(module, nested.Scope);
+			Assert.Same(module.Assembly, new ClassSig(nested).DefinitionAssembly);
+			// Without a module, there's no assembly or scope
+			var detached = new TypeRefUser(null, "Ns", "NoScope", null);
+			Assert.Null(detached.DefinitionAssembly);
+			Assert.Null(detached.Scope);
+		}
+
 		// The scope of a TypeRef is a ModuleRef (another module of the assembly) or the module itself
 		[Fact]
 		public void ScopeOfATypeRefInAModule() {
