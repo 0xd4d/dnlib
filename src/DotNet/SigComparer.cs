@@ -2657,19 +2657,21 @@ exit:;
 					result = ma is not null && mb is not null && Equals(ma, mb);
 					break;
 
+				// The reader creates a PropertySig whatever the calling convention is (except Field): such a sig is
+				// compared like it is by Equals(MethodBaseSig, MethodBaseSig)
 				case CallingConvention.Field:
 					FieldSig? fa = a as FieldSig, fb = b as FieldSig;
-					result = fa is not null && fb is not null && Equals(fa, fb);
+					result = fa is not null && fb is not null ? Equals(fa, fb) : MethodBaseSigsEquals(a, b);
 					break;
 
 				case CallingConvention.LocalSig:
 					LocalSig? la = a as LocalSig, lb = b as LocalSig;
-					result = la is not null && lb is not null && Equals(la, lb);
+					result = la is not null && lb is not null ? Equals(la, lb) : MethodBaseSigsEquals(a, b);
 					break;
 
 				case CallingConvention.GenericInst:
 					GenericInstMethodSig? ga = a as GenericInstMethodSig, gb = b as GenericInstMethodSig;
-					result = ga is not null && gb is not null && Equals(ga, gb);
+					result = ga is not null && gb is not null ? Equals(ga, gb) : MethodBaseSigsEquals(a, b);
 					break;
 
 				default:
@@ -2697,9 +2699,10 @@ exit:;
 				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.NativeVarArg or
 					CallingConvention.Unmanaged or CallingConvention.Async => a is not MethodBaseSig ma ? 0 : GetHashCode(ma),
-				CallingConvention.Field => a is not FieldSig fa ? 0 : GetHashCode(fa),
-				CallingConvention.LocalSig => a is not LocalSig la ? 0 : GetHashCode(la),
-				CallingConvention.GenericInst => a is not GenericInstMethodSig ga ? 0 : GetHashCode(ga),
+				// A PropertySig can have any calling convention (see Equals(CallingConventionSig, CallingConventionSig))
+				CallingConvention.Field => a is FieldSig fa ? GetHashCode(fa) : a is MethodBaseSig fma ? GetHashCode(fma) : 0,
+				CallingConvention.LocalSig => a is LocalSig la ? GetHashCode(la) : a is MethodBaseSig lma ? GetHashCode(lma) : 0,
+				CallingConvention.GenericInst => a is GenericInstMethodSig ga ? GetHashCode(ga) : a is MethodBaseSig gma ? GetHashCode(gma) : 0,
 				_ => GetHashCode_CallingConvention(a),
 			};
 			recursionCounter.Decrement();
@@ -2713,6 +2716,9 @@ exit:;
 		/// <param name="b">Method/property #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(MethodBaseSig? a, MethodBaseSig? b) => Equals(a, b, isFnPtr: false);
+
+		bool MethodBaseSigsEquals(CallingConventionSig a, CallingConventionSig b) =>
+			a is MethodBaseSig ma && b is MethodBaseSig mb && Equals(ma, mb);
 
 		/// <param name="a">Method/property #1</param>
 		/// <param name="b">Method/property #2</param>

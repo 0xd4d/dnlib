@@ -705,6 +705,33 @@ namespace dnlib.Tests.Comparing {
 			Assert.NotEqual(comparer.GetHashCode(unknown1), comparer.GetHashCode(new MethodSig((CallingConvention)0x0E)));
 		}
 
+		// Fixed in this commit: the reader creates a PropertySig whatever the calling convention is (except Field), but
+		// Equals(CallingConventionSig, CallingConventionSig) said that two equal PropertySigs with the calling convention
+		// LocalSig or GenericInst weren't equal, and their hash code was 0, while Equals(MethodBaseSig, MethodBaseSig) said
+		// that they were equal. FindProperty() didn't find such a property with a copy of its signature.
+		[Theory]
+		[InlineData(CallingConvention.Field)]
+		[InlineData(CallingConvention.LocalSig)]
+		[InlineData(CallingConvention.GenericInst)]
+		public void PropertySigWithANonPropertyCallingConventionIsComparedLikeAMethodSig(CallingConvention callingConvention) {
+			var module = CreateModule("A");
+			var corLib = module.CorLibTypes;
+			PropertySig Sig(TypeSig param) => new PropertySig(true, corLib.Int32, param) { CallingConvention = callingConvention | CallingConvention.HasThis };
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals((CallingConventionSig)Sig(corLib.String), Sig(corLib.String)));
+			Assert.False(comparer.Equals((CallingConventionSig)Sig(corLib.String), Sig(corLib.Int64)));
+			Assert.True(comparer.Equals((MethodBaseSig)Sig(corLib.String), Sig(corLib.String)));
+			Assert.Equal(comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)), comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)));
+			Assert.Equal(comparer.GetHashCode((MethodBaseSig)Sig(corLib.String)), comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)));
+
+			var type = new TypeDefUser("N", "T", corLib.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			var prop = new PropertyDefUser("Item", Sig(corLib.String));
+			type.Properties.Add(prop);
+			Assert.Same(prop, type.FindProperty("Item", (CallingConventionSig)Sig(corLib.String)));
+		}
+
 		// With CompareSentinelParams, the vararg parameters are also part of the hash code
 		[Fact]
 		public void ParametersAfterTheSentinelAreHashedWithCompareSentinelParams() {
