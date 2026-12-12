@@ -624,9 +624,7 @@ namespace dnlib.DotNet {
 		static ModuleDef? FindModule(ModuleDef? module, FileDef? file) {
 			if (module is null || file is null)
 				return null;
-			// The file has a file name so compare it with the module's file name, not the name in its metadata
-			if (StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), UTF8String.ToSystemStringOrEmpty(file.Name)))
-				return module;
+			// The module is normally the manifest module, which never has a File row
 			return module.Assembly?.FindModule(file);
 		}
 

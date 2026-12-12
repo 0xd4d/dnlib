@@ -462,10 +462,10 @@ namespace dnlib.DotNet {
 		}
 
 		// Module names are compared case insensitively, like the runtime and SigComparer do. A module ref has a file
-		// name so it's compared with this module's file name, not the name in its metadata.
+		// name, or if it refers to the manifest module, the name in its metadata.
 		readonly bool IsThisModule(ModuleRef? modRef) =>
 			modRef is not null &&
-			StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), UTF8String.ToSystemStringOrEmpty(modRef.Name)) &&
+			StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(modRef.Name)) &&
 			IsThisAssembly(modRef.DefinitionAssembly);
 
 		// Like CreateScopeReference(): an assembly with the name of this module's assembly (compared case
@@ -537,8 +537,8 @@ namespace dnlib.DotNet {
 				if (UTF8String.ToSystemStringOrEmpty(modAsm.Name).Equals(asmName.Name, StringComparison.OrdinalIgnoreCase)) {
 					if (UTF8String.ToSystemStringOrEmpty(module.Name).Equals(type.Module.ScopeName, StringComparison.OrdinalIgnoreCase))
 						return module;
-					// A module ref has a file name, not the name in the module's metadata (ScopeName)
-					return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetFileName(type.Module)));
+					// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
+					return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetModuleRefName(type.Module)));
 				}
 			}
 			var pkt = asmName.GetPublicKeyToken();
@@ -740,7 +740,8 @@ namespace dnlib.DotNet {
 		readonly IMemberRefParent? GetModuleParent(Module module2) {
 			if (!IsThisAssembly(module2))
 				return null;
-			return module.UpdateRowId(new ModuleRefUser(module, module2.ScopeName));
+			// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
+			return module.UpdateRowId(new ModuleRefUser(module, ModuleDefMD.GetModuleRefName(module2)));
 		}
 
 		readonly bool IsThisAssembly(Module module2) {
@@ -859,28 +860,30 @@ namespace dnlib.DotNet {
 				return null;
 			// Most types aren't nested: no list is needed
 			if (type.DeclaringType is null)
-				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module?.Name)));
+				return module.UpdateRowId(new TypeRefUser(module, type.Namespace, type.Name, CreateScopeReference(type.DefinitionAssembly, type.Module?.GetModuleRefName())));
 			var types = GetDeclaringTypes(type, static a => a.DeclaringType);
 			if (types is null)
 				return null;
 			var outerType = types[types.Count - 1];
-			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType.DefinitionAssembly, outerType.Module?.Name)));
+			var result = module.UpdateRowId(new TypeRefUser(module, outerType.Namespace, outerType.Name, CreateScopeReference(outerType.DefinitionAssembly, outerType.Module?.GetModuleRefName())));
 			for (int i = types.Count - 2; i >= 0; i--)
 				result = module.UpdateRowId(new TypeRefUser(module, types[i].Namespace, types[i].Name, result));
 			return result;
 		}
 
 		/// <param name="defAsm">The assembly that has the type</param>
-		/// <param name="defModName">Name of the module that has the type or <c>null</c> if it's the manifest module
-		/// (the type is referenced by an <see cref="AssemblyRef"/>)</param>
+		/// <param name="defModName">The name that a module ref uses for the module that has the type (see
+		/// <see cref="ModuleDef.GetModuleRefName"/>) or <c>null</c> if it's the manifest module (the type is referenced
+		/// by an <see cref="AssemblyRef"/>)</param>
 		readonly IResolutionScope? CreateScopeReference(IAssembly? defAsm, UTF8String? defModName) {
 			if (defAsm is null)
 				return null;
 			var modAsm = module.Assembly;
 			if (modAsm is not null && UTF8String.CaseInsensitiveEquals(modAsm.Name, defAsm.Name)) {
+				// A module ref uses the name in the manifest module's metadata
 				defModName ??= modAsm.ManifestModule?.Name;
 				if (defModName is not null) {
-					if (UTF8String.CaseInsensitiveEquals(module.Name, defModName))
+					if (StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), UTF8String.ToSystemStringOrEmpty(defModName)))
 						return module;
 					return module.UpdateRowId(new ModuleRefUser(module, defModName));
 				}
@@ -931,9 +934,9 @@ namespace dnlib.DotNet {
 				ModuleRef modRef => CreateScopeReference(type.DefinitionAssembly, modRef.Name),
 				// The type is in the manifest module of the referenced assembly
 				AssemblyRef asmRef => CreateScopeReference(asmRef, null),
-				ModuleDef mod => CreateScopeReference(mod.Assembly, mod.Name),
+				ModuleDef mod => CreateScopeReference(mod.Assembly, mod.GetModuleRefName()),
 				// No scope: like the CLR, the type is in the TypeRef's own assembly (DefinitionAssembly is null)
-				_ => CreateScopeReference(type.DefinitionAssembly ?? type.Module?.Assembly, type.Module?.Name),
+				_ => CreateScopeReference(type.DefinitionAssembly ?? type.Module?.Assembly, type.Module?.GetModuleRefName()),
 			};
 
 		/// <summary>
@@ -1294,7 +1297,7 @@ namespace dnlib.DotNet {
 			if (type is null)
 				return null;
 			if (type.IsGlobalModuleType)
-				return module.UpdateRowId(new ModuleRefUser(module, type.Module?.GetFileName()));
+				return module.UpdateRowId(new ModuleRefUser(module, type.Module?.GetModuleRefName()));
 			return ImportOrNull(type);
 		}
 
@@ -1381,7 +1384,7 @@ namespace dnlib.DotNet {
 		IMemberRefParent? ImportOrNull(IMemberRefParent? parent) {
 			if (parent is ITypeDefOrRef tdr) {
 				if (tdr is TypeDef td && td.IsGlobalModuleType)
-					return module.UpdateRowId(new ModuleRefUser(module, td.Module?.GetFileName()));
+					return module.UpdateRowId(new ModuleRefUser(module, td.Module?.GetModuleRefName()));
 				return ImportOrNull(tdr);
 			}
 

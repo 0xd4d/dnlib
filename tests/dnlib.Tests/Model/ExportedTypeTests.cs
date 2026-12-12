@@ -132,7 +132,8 @@ namespace dnlib.Tests.Model {
 			Assert.False(inOtherFile.MovedToAnotherAssembly);
 			Assert.Same(otherModule, inOtherFile.ToTypeRef().ResolutionScope);
 			Assert.Null(inMissingFile.ToTypeRef().ResolutionScope);
-			Assert.Same(facade, inItsOwnFile.ToTypeRef().ResolutionScope);
+			// A File row never refers to the manifest module (it has no File row), so a File row with its name isn't it
+			Assert.Null(inItsOwnFile.ToTypeRef().ResolutionScope);
 		}
 
 		// The declaring type of a nested exported type that was read is the row of its Implementation column

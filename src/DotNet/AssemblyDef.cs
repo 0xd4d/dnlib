@@ -344,23 +344,25 @@ namespace dnlib.DotNet {
 		public bool IsContentTypeWindowsRuntime => ((AssemblyAttributes)attributes & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_WindowsRuntime;
 
 		/// <summary>
-		/// Finds the module that a module reference refers to. A module reference has a file name, so it's compared
-		/// (case insensitively) with each module's file name: the file name of <see cref="ModuleDef.Location"/>,
-		/// or <see cref="ModuleDef.Name"/> if it has no location. The manifest module is also searched.
+		/// Finds the module that a module reference refers to, like .NET Framework does it: the name of the module
+		/// reference is compared (case insensitively) with each module's file name (the file name of
+		/// <see cref="ModuleDef.Location"/>, or <see cref="ModuleDef.Name"/> if it has no location), except for the
+		/// manifest module, which is found by the name in its metadata (<see cref="ModuleDef.Name"/>) since it has
+		/// no <c>File</c> row.
 		/// </summary>
 		/// <param name="moduleRef">Module reference</param>
 		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if it wasn't found.</returns>
 		public ModuleDef? FindModule(ModuleRef? moduleRef) {
 			if (moduleRef is null)
 				return null;
-			var fileName = UTF8String.ToSystemStringOrEmpty(moduleRef.Name);
+			var name = UTF8String.ToSystemStringOrEmpty(moduleRef.Name);
 			var modules = Modules;
 			int count = modules.Count;
 			for (int i = 0; i < count; i++) {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), fileName))
+				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetModuleRefName(), name))
 					return module;
 			}
 			return null;

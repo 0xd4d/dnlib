@@ -5,6 +5,7 @@ using System.IO;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
+using dnlib.Tests.Model;
 using Xunit;
 using FileAttributes = dnlib.DotNet.FileAttributes;
 
@@ -343,6 +344,12 @@ namespace dnlib.Tests.Comparing {
 			// Two modules are still compared by their names in the metadata
 			Assert.True(new SigComparer().Equals(fromItsOwnModule, new TypeRefUser(renamed, "Ns", "Type", renamed)));
 
+			// The manifest module has no File row: a ModuleRef uses the name in its metadata, not its file name
+			main.Location = Path.Combine(Path.GetTempPath(), "MainFile.dll");
+			var inTheMainModule = new TypeRefUser(main, "Ns", "Type", main);
+			AssertEqual(true, inTheMainModule, new TypeRefUser(renamed, "Ns", "Type", new ModuleRefUser(renamed, "Lib.dll")));
+			AssertEqual(false, inTheMainModule, new TypeRefUser(renamed, "Ns", "Type", new ModuleRefUser(renamed, "MainFile.dll")));
+
 			// Without a location, the module's name is its file name
 			renamed.Location = null;
 			AssertEqual(true, fromItsOwnModule, Exported("Old.netmodule"));
@@ -351,35 +358,48 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// A ModuleRef has a file name, so it's compared with a reflection module's file name (Module.Name) and
-		// not with the name in its metadata (Module.ScopeName)
+		// not with the name in its metadata (Module.ScopeName). The manifest module has no File row, so a ModuleRef
+		// uses the name in its metadata, like .NET Framework.
 		[Fact]
-		public void ModuleRefIsComparedWithTheFileNameOfAReflectionModule() {
+		public void ModuleRefIsComparedWithTheNameOfAReflectionModule() {
 			using var dir = new TempDirectory();
 			var asmName = "ScopeTest" + Guid.NewGuid().ToString("N");
-			var module = new ModuleDefUser("Old.dll");
-			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(module);
-			module.Types.Add(new TypeDefUser("Ns", "Type", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
-			var file = dir.GetPath("Real.dll");
-			module.Write(file, new ModuleWriterOptions(module));
-			var type = System.Reflection.Assembly.LoadFile(file).GetType("Ns.Type", throwOnError: true)!;
-			Assert.Equal("Real.dll", type.Module.Name);
-			Assert.Equal("Old.dll", type.Module.ScopeName);
+			var mainFile = MultiModuleAssembly.Write(dir, asmName);
+			var mainType = System.Reflection.Assembly.LoadFile(mainFile).GetType("Ns.Main", throwOnError: true)!;
+			Assert.Equal("Main.dll", mainType.Module.Name);
+			Assert.Equal("MainMeta.dll", mainType.Module.ScopeName);
 
 			var refModule = new ModuleDefUser("Other.netmodule");
 			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(refModule);
-			TypeRef FromAModuleRef(string fileName) => new TypeRefUser(refModule, "Ns", "Type", new ModuleRefUser(refModule, fileName));
+			TypeRef FromAModuleRef(string name, string typeName) => new TypeRefUser(refModule, "Ns", typeName, new ModuleRefUser(refModule, name));
 
-			Assert.True(new SigComparer().Equals(FromAModuleRef("Real.dll"), type));
-			Assert.True(new SigComparer().Equals(FromAModuleRef("REAL.DLL"), type));
-			Assert.False(new SigComparer().Equals(FromAModuleRef("Old.dll"), type));
+			Assert.True(new SigComparer().Equals(FromAModuleRef("MainMeta.dll", "Main"), mainType));
+			Assert.True(new SigComparer().Equals(FromAModuleRef("MAINMETA.DLL", "Main"), mainType));
+			Assert.False(new SigComparer().Equals(FromAModuleRef("Main.dll", "Main"), mainType));
 			// A module is compared with the name in the reflection module's metadata
-			Assert.True(new SigComparer().Equals(new TypeRefUser(module, "Ns", "Type", module), type));
+			var module = new ModuleDefUser("MainMeta.dll");
+			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(module);
+			Assert.True(new SigComparer().Equals(new TypeRefUser(module, "Ns", "Main", module), mainType));
 
-			// A module loaded from a byte array has no file name, so the name in its metadata is used
-			var typeFromBytes = System.Reflection.Assembly.Load(File.ReadAllBytes(file)).GetType("Ns.Type", throwOnError: true)!;
-			Assert.Equal("Old.dll", typeFromBytes.Module.ScopeName);
-			Assert.True(new SigComparer().Equals(FromAModuleRef("Old.dll"), typeFromBytes));
-			Assert.False(new SigComparer().Equals(FromAModuleRef("Real.dll"), typeFromBytes));
+			// A module loaded from a byte array: the manifest module uses the name in its metadata too
+			var typeFromBytes = System.Reflection.Assembly.Load(File.ReadAllBytes(mainFile)).GetType("Ns.Main", throwOnError: true)!;
+			Assert.True(new SigComparer().Equals(FromAModuleRef("MainMeta.dll", "Main"), typeFromBytes));
+			Assert.False(new SigComparer().Equals(FromAModuleRef("Main.dll", "Main"), typeFromBytes));
+
+#if NETFRAMEWORK
+			// Only .NET Framework and Mono load the other modules of an assembly
+			var type = mainType.Assembly.GetType("Ns.Type", throwOnError: true)!;
+			Assert.Equal("New.netmodule", type.Module.Name);
+			Assert.Equal("Old.netmodule", type.Module.ScopeName);
+			Assert.True(new SigComparer().Equals(FromAModuleRef("New.netmodule", "Type"), type));
+			Assert.True(new SigComparer().Equals(FromAModuleRef("NEW.NETMODULE", "Type"), type));
+			Assert.False(new SigComparer().Equals(FromAModuleRef("Old.netmodule", "Type"), type));
+			// A File row has the file name
+			ExportedType Exported(string fileName) =>
+				new ExportedTypeUser(refModule, 0, "Ns", "Type", TypeAttributes.Public, new FileDefUser(fileName, FileAttributes.ContainsMetadata, null));
+			Assert.True(new SigComparer().Equals(Exported("New.netmodule"), type));
+			Assert.False(new SigComparer().Equals(Exported("Old.netmodule"), type));
+#endif
 		}
 	}
 }

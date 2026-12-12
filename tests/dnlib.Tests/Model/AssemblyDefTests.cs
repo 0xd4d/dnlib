@@ -93,7 +93,8 @@ namespace Ns {
 		}
 
 		// A module ref and a File row have file names, so FindModule() compares them with the modules' file names
-		// (the file name of Location, or Name if there's no Location), not with the names in their metadata
+		// (the file name of Location, or Name if there's no Location), not with the names in their metadata, except
+		// for the manifest module, which a module ref finds by the name in its metadata (like .NET Framework)
 		[Fact]
 		public void ModulesOfModuleRefsAndFilesAreFoundByFileName() {
 			var main = new ModuleDefUser("Main.dll");
@@ -116,6 +117,17 @@ namespace Ns {
 			// The name in the metadata
 			Assert.Same(renamed, assembly.FindModule("Old.netmodule"));
 			Assert.Null(assembly.FindModule("New.netmodule"));
+
+			// The manifest module has no File row: a ModuleRef uses the name in its metadata, not its file name
+			main.Location = Path.Combine(Path.GetTempPath(), "MainFile.dll");
+			Assert.Same(main, assembly.FindModule(Ref("Main.dll")));
+			Assert.Null(assembly.FindModule(Ref("MainFile.dll")));
+
+			// If another module's file name is the name in the manifest module's metadata, a module ref with that name
+			// is the manifest module (.NET Framework too)
+			renamed.Location = Path.Combine(Path.GetTempPath(), "Main.dll");
+			Assert.Same(main, assembly.FindModule(Ref("Main.dll")));
+			Assert.Same(renamed, assembly.FindModule(FileRow("Main.dll")));
 
 			// Without a location, a module's name is its file name
 			renamed.Location = null;

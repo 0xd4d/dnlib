@@ -424,6 +424,13 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// Gets the name that a <c>ModuleRef</c> uses to refer to this module. .NET Framework looks for a <c>File</c>
+		/// row with the name of the module ref, so it's the file name (see <see cref="GetFileName"/>), but the manifest
+		/// module has no <c>File</c> row and is found by the name in its metadata (<see cref="Name"/>).
+		/// </summary>
+		internal string GetModuleRefName() => IsManifestModule ? UTF8String.ToSystemStringOrEmpty(Name) : GetFileName();
+
+		/// <summary>
 		/// Gets the <see cref="ICorLibTypes"/>
 		/// </summary>
 		public ICorLibTypes CorLibTypes => corLibTypes;

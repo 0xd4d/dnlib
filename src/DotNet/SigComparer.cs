@@ -2077,6 +2077,10 @@ exit:;
 		static string GetFileName(IModule a) =>
 			a is ModuleDef mod ? mod.GetFileName() : UTF8String.ToSystemStringOrEmpty(a.Name);
 
+		// The name that module refs use for a module: the file name, or the name in the manifest module's metadata
+		static string GetModuleRefName(IModule a) =>
+			a is ModuleDef mod ? mod.GetModuleRefName() : UTF8String.ToSystemStringOrEmpty(a.Name);
+
 		/// <summary>
 		/// Compares modules
 		/// </summary>
@@ -2091,9 +2095,9 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
-			// A module and a module ref: the module ref has a file name so compare it with the module's file name
+			// A module and a module ref: compare the module ref's name with the name that module refs use for the module
 			if ((a is ModuleRef) != (b is ModuleRef))
-				return StringComparer.OrdinalIgnoreCase.Equals(GetFileName(a), GetFileName(b));
+				return StringComparer.OrdinalIgnoreCase.Equals(GetModuleRefName(a), GetModuleRefName(b));
 			return UTF8String.CaseInsensitiveEquals(a.Name, b.Name);
 		}
 
@@ -4450,9 +4454,9 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
-			// A module ref has a file name so compare it with b's file name. A module's name is the name in its
-			// metadata so compare it with b.ScopeName.
-			var bName = a is ModuleRef ? GetFileName(b) : b.ScopeName;
+			// A module ref uses b's file name, or if b is the manifest module, the name in its metadata (b.ScopeName).
+			// A module's name is the name in its metadata so compare it with b.ScopeName.
+			var bName = a is ModuleRef ? ModuleDefMD.GetModuleRefName(b) : b.ScopeName;
 			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bName, StringComparison.OrdinalIgnoreCase);
 		}
 

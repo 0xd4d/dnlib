@@ -262,6 +262,10 @@ namespace dnlib.DotNet {
 			"(FullyQualifiedName is \"<Unknown>\"), so the name in the metadata is used.")]
 		internal static string GetFileName(System.Reflection.Module mod) => HasNoFile(mod) ? mod.ScopeName : mod.Name;
 
+		// The name that a ModuleRef uses to refer to a reflection module, see ModuleDef.GetModuleRefName()
+		internal static string GetModuleRefName(System.Reflection.Module mod) =>
+			mod.Assembly.ManifestModule == mod ? mod.ScopeName : GetFileName(mod);
+
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
