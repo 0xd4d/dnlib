@@ -101,7 +101,7 @@ namespace dnlib.Tests.Resolving {
 
 		// The GAC of .NET Framework has directories for 32-bit and 64-bit assemblies (GAC_32, GAC_64), mscorlib.dll
 		// is in both. The CLR uses the one of the process.
-		[Theory]
+		[Theory, Trait(TestCategories.Name, TestCategories.WindowsOnly)]
 		[InlineData(true, "GAC_64")]
 		[InlineData(false, "GAC_32")]
 		public void AssemblyOfTheProcessArchitectureIsFoundInTheGac(bool is64BitProcess, string expectedDirectory) {
@@ -120,7 +120,7 @@ namespace dnlib.Tests.Resolving {
 			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, new ModuleDefUser("y.dll") { Is32BitRequired = is64BitProcess }));
 		}
 
-		[Fact]
+		[Fact, Trait(TestCategories.Name, TestCategories.WindowsOnly)]
 		public void AssemblyIsFoundInTheGacOfA64BitProcessIfThereIsNoModule() {
 			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && Environment.Is64BitOperatingSystem, "Only 64-bit Windows has both directories");
 
@@ -129,7 +129,7 @@ namespace dnlib.Tests.Resolving {
 
 		// An EXE file can be in the GAC too, eg. MSBuild.exe of .NET Framework.
 		// Fixed in this commit: only DLL files were found.
-		[Theory, InlineData(true), InlineData(false)]
+		[Theory, InlineData(true), InlineData(false), Trait(TestCategories.Name, TestCategories.WindowsOnly)]
 		public void ExeFileIsFoundInTheGac(bool findExactMatch) {
 			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Only the GAC of .NET Framework has MSBuild.exe");
 			// Another version than the one in the GAC if any version is good enough

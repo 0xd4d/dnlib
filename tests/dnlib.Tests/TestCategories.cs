@@ -12,5 +12,11 @@ namespace dnlib.Tests {
 		/// tests/test.sh only runs them if it's started with --slow.
 		/// </summary>
 		public const string Slow = "Slow";
+
+		/// <summary>
+		/// Tests that only run on Windows and skip everywhere else. tests/test-mono-resolver.sh fails if a test it
+		/// runs is skipped, so it doesn't run them.
+		/// </summary>
+		public const string WindowsOnly = "WindowsOnly";
 	}
 }

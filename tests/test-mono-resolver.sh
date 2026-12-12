@@ -26,4 +26,9 @@ mkdir -p "$root/prefix/lib/mono/gac" "$root/prefix/lib/mono/4.5/Facades" "$root/
 export DNLIB_TEST_MONO_RESOLVER_DIR=$root
 export MONO_GAC_PREFIX="$root/prefix: :$root/no-gac:$root/prefix:"
 export MONO_PATH="$root/path::  :$root/missing"
-./test.sh net45 -- -class dnlib.Tests.Resolving.MonoAssemblyResolverTests -class dnlib.Tests.Resolving.GacTests "$@"
+# The tests skip themselves if they don't run on Mono or the variables aren't set, eg. if the variables are lost
+# on the way to Mono (mono-docker/mono.sh). -failSkips makes a skipped test fail, so that can't go unnoticed. The
+# Windows-only tests of GacTests always skip on Mono, so they're not run. If no test runs at all (eg. a class was
+# renamed), test.sh fails: there's no "Failed: 0" in the summary.
+./test.sh net45 -- -class dnlib.Tests.Resolving.MonoAssemblyResolverTests -class dnlib.Tests.Resolving.GacTests \
+	-trait- Category=WindowsOnly -failSkips "$@"
