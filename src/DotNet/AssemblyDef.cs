@@ -572,7 +572,9 @@ namespace dnlib.DotNet {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				if (i == 1 && TryFindExportedTypeInFile(modules[0], fullName, isReflectionName, out var exportedType))
+				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
+				// TryFindExportedTypeInFile())
+				if (i == 0 && TryFindExportedTypeInFile(module, fullName, isReflectionName, out var exportedType))
 					return exportedType;
 				var type = module.Find(fullName, isReflectionName);
 				if (type is not null)
@@ -588,14 +590,21 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
-		public TypeDef? Find(TypeRef? typeRef) {
+		public TypeDef? Find(TypeRef? typeRef) => Find(typeRef, out _);
+
+		// forwarder is the manifest's ExportedType row of a type in another assembly that has the type's name: this
+		// assembly doesn't have the type
+		internal TypeDef? Find(TypeRef? typeRef, out ExportedType? forwarder) {
+			forwarder = null;
 			var modules = Modules;
 			int count = modules.Count;
 			for (int i = 0; i < count; i++) {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				if (i == 1 && typeRef is not null && TryFindExportedTypeInFile(modules[0], typeRef.FullName, false, out var exportedType))
+				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
+				// TryFindExportedTypeInFile())
+				if (i == 0 && typeRef is not null && TryFindExportedTypeInFile(module, typeRef, out var exportedType, out forwarder))
 					return exportedType;
 				var type = module.Find(typeRef);
 				if (type is not null)
@@ -607,12 +616,36 @@ namespace dnlib.DotNet {
 		// The CLR finds a type of another module of the assembly through the ExportedType table of the manifest
 		// module. If the row has the token of the type in that module (TypeDefId), the CLR uses the type with that
 		// token and doesn't check its name; a token that doesn't exist is no type. Without a token the type is
-		// found by its name in that module. Only if no row has the name, the types of the other modules are
-		// searched (the caller does that). A row of a type in another assembly (a type forwarder) with the name
-		// means that this assembly doesn't have the type.
+		// found by its name in that module. Only if no row has the name, the types of the modules are searched (the
+		// caller does that): the CLR's type hash table (clsload.cpp PopulateAvailableClassHashTable()) has the
+		// manifest module's types first and then the ExportedType rows, and a lookup returns the newest entry. A row
+		// of a type in another assembly (a type forwarder) with the name means that this assembly doesn't have the
+		// type, also if the manifest module has a type with that name.
 		// Returns true if a row with the name was found, type is then the type or null.
-		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) {
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) =>
+			TryFindExportedTypeInFile(manifestModule, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
+				module => module.Find(fullName, isReflectionName), out type, out _);
+
+		// A full name ends with the type's name. Checked first so that the full name of every row isn't created (it's
+		// called for every type that is found). The reflection name of a name with these chars is escaped.
+		static bool MayHaveFullName(ExportedType exportedType, string fullName, bool isReflectionName) {
+			var name = exportedType.TypeName?.String;
+			if (name is null)
+				return true;
+			if (isReflectionName && name.IndexOfAny(reflectionEscapedChars) >= 0)
+				return true;
+			return fullName.EndsWith(name, StringComparison.Ordinal);
+		}
+		static readonly char[] reflectionEscapedChars = [',', '+', '&', '*', '[', ']', '\\'];
+
+		// Compares names, without creating the full names (it's called for every type that is resolved)
+		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, out TypeDef? type, out ExportedType? forwarder) =>
+			TryFindExportedTypeInFile(manifestModule, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
+				module => module.Find(typeRef), out type, out forwarder);
+
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
 			type = null;
+			forwarder = null;
 			if (manifestModule is null)
 				return false;
 			// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
@@ -625,18 +658,20 @@ namespace dnlib.DotNet {
 				// A row without a file or an assembly is ignored
 				if (implementation is not FileDef && implementation is not AssemblyRef)
 					continue;
-				if ((isReflectionName ? exportedType.ReflectionFullName : exportedType.FullName) != fullName)
+				if (!hasTheName(exportedType))
 					continue;
 				// The type is in another assembly: it's not a type of this assembly, also if a module has a
 				// type with that name
-				if (implementation is not FileDef file)
+				if (implementation is not FileDef file) {
+					forwarder = exportedType;
 					return true;
+				}
 				var module = FindModuleOfFile(file);
 				if (module is null)
 					return true;
 				uint typeDefId = exportedType.TypeDefId;
 				if (typeDefId == 0 || module is not ModuleDefMD moduleMD)
-					type = module.Find(fullName, isReflectionName);
+					type = findType(module);
 				else if (MDToken.ToTable(typeDefId) == Table.TypeDef)
 					type = moduleMD.ResolveTypeDef(MDToken.ToRID(typeDefId));
 				return true;

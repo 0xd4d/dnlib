@@ -40,7 +40,9 @@ namespace dnlib.DotNet {
 			var nonNestedModule = nonNestedTypeRef.Module;
 			if (nonNestedResolutionScope is AssemblyRef asmRef) {
 				var asm = assemblyResolver.Resolve(asmRef, sourceModule ?? nonNestedModule);
-				return asm is null ? null : asm.Find(typeRef) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule);
+				if (asm is null)
+					return null;
+				return asm.Find(typeRef, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
 			}
 
 			if (nonNestedResolutionScope is ModuleDef moduleDef)
@@ -62,7 +64,8 @@ namespace dnlib.DotNet {
 
 			if (nonNestedResolutionScope is null) {
 				// ECMA II.22.38 states that in this case we should check ExportedTypes only.
-				// The CLR however checks both TypeDefs and ExportedTypes, with TypeDefs taking precedence.
+				// The CLR however checks both TypeDefs and ExportedTypes, with the manifest's ExportedType rows
+				// taking precedence (see AssemblyDef.TryFindExportedTypeInFile()).
 				// The CLR searches the whole assembly (all modules' TypeDefs and the manifest's ExportedTypes).
 				// We check all modules' ExportedTypes, but only the manifest module should have any.
 				if (nonNestedModule is null)
@@ -82,18 +85,25 @@ namespace dnlib.DotNet {
 		}
 
 		TypeDef? ResolveNoScope(TypeRef typeRef, ModuleDef nonNestedModule, ModuleDef? sourceModule) {
-			var td = nonNestedModule.Find(typeRef);
-			if (td is not null)
-				return td;
 			var nonNestedAssembly = nonNestedModule.Assembly;
 			if (nonNestedAssembly is null)
-				return ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
-			return nonNestedAssembly.Find(typeRef) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule);
+				return nonNestedModule.Find(typeRef) ?? ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
+			// The assembly's ExportedType rows are found before its types (see AssemblyDef.TryFindExportedTypeInFile())
+			return nonNestedAssembly.Find(typeRef, out var forwarder) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule, forwarder);
 		}
 
-		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule) {
+		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
+		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule, ExportedType? forwarder = null) {
 			for (int i = 0; i < 30; i++) {
-				var exportedType = FindExportedType(modules, typeRef, out var etModule);
+				ExportedType? exportedType;
+				ModuleDef? etModule;
+				if (forwarder?.Module is ModuleDef forwarderModule) {
+					exportedType = forwarder;
+					etModule = forwarderModule;
+				}
+				else
+					exportedType = FindExportedType(modules, typeRef, out etModule);
+				forwarder = null;
 				if (exportedType is null)
 					return null;
 
@@ -102,7 +112,7 @@ namespace dnlib.DotNet {
 				if (etAsm is null)
 					return null;
 
-				var td = etAsm.Find(typeRef);
+				var td = etAsm.Find(typeRef, out forwarder);
 				if (td is not null)
 					return td;
 
