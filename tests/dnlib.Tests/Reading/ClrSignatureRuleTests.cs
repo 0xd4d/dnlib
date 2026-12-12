@@ -477,10 +477,11 @@ public static class Marker {
 		[InlineData("10 08", "System.Int32&", "System.Int32&")]
 		[InlineData("1B 00 00 01", "System.Void ()", "System.Void()")]
 		[InlineData("1B 00 01 08 0E", "System.Int32 (System.String)", "System.Int32(System.String)")]
-		// Generic parameters: the row has no type or method that they belong to
+		// Generic parameters: the row has no type or method that they belong to (the reflection full name of a type with
+		// a generic parameter is an empty string, also in a generic argument)
 		[InlineData("13 00", "", "throws ArgumentException")]
 		[InlineData("1E 00", "", "throws ArgumentException")]
-		[InlineData("15 12 {List} 01 13 00", "System.Collections.Generic.List`1[[!0, <<<NULL>>>]]", "throws ArgumentException")]
+		[InlineData("15 12 {List} 01 13 00", "", "throws ArgumentException")]
 		// Generic instances that aren't valid
 		[InlineData("15 12 {List} 00", "System.Collections.Generic.List`1[]", "throws TypeLoadException")]
 		[InlineData("15 12 {List} 02 08 08", "System.Collections.Generic.List`1[[System.Int32],[System.Int32]]", "throws TypeLoadException")]

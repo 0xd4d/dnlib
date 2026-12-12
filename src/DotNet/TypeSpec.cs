@@ -129,7 +129,7 @@ namespace dnlib.DotNet {
 		public string ReflectionFullName => TypeSig.IsOrIsMadeOfGenericParameter(TypeSig) ? string.Empty : FullNameFactory.FullName(this, true, null, null);
 
 		/// <inheritdoc/>
-		public string AssemblyQualifiedName => FullNameFactory.AssemblyQualifiedName(this, null, null);
+		public string AssemblyQualifiedName => TypeSig.IsOrIsMadeOfGenericParameter(TypeSig) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
 
 		/// <inheritdoc/>
 		public IAssembly? DefinitionAssembly => FullNameFactory.DefinitionAssembly(this);

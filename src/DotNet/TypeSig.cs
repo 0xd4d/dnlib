@@ -139,24 +139,42 @@ namespace dnlib.DotNet {
 		public string ReflectionFullName => IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.FullName(this, true, null, null, null, null);
 
 		/// <summary>
-		/// Returns <c>true</c> if it's a generic parameter (eg. <c>T</c>), or an array, pointer or by-ref type of one
-		/// (eg. <c>T[]</c>). <see cref="System.Type.FullName"/> is <c>null</c> for such a type, and
-		/// <see cref="ReflectionFullName"/> is an empty string.
+		/// Returns <c>true</c> if it's a generic parameter (eg. <c>T</c>), or a type made of one: an array, pointer or
+		/// by-ref type of one (eg. <c>T[]</c>) or a generic instance type with one in its generic arguments (eg.
+		/// <c>List&lt;T&gt;</c>). <see cref="System.Type.FullName"/> and <see cref="System.Type.AssemblyQualifiedName"/>
+		/// are <c>null</c> for such a type, and <see cref="ReflectionFullName"/> and <see cref="AssemblyQualifiedName"/>
+		/// are empty strings.
 		/// </summary>
-		internal static bool IsOrIsMadeOfGenericParameter(TypeSig? type) {
-			for (int i = 0; i < RecursionCounter.MAX_RECURSION_COUNT && type is not null; i++) {
+		internal static bool IsOrIsMadeOfGenericParameter(TypeSig? type) => IsOrIsMadeOfGenericParameter(type, 0);
+
+		static bool IsOrIsMadeOfGenericParameter(TypeSig? type, int depth) {
+			while (type is not null) {
+				if (++depth > RecursionCounter.MAX_RECURSION_COUNT)
+					return false;
 				// A VarZapSig is a generic parameter too, the CLR loads the same type for it
 				if (type is GenericSig || type is VarZapSig)
 					return true;
-				if (type is not NonLeafSig)
+				if (type is GenericInstSig gis) {
+					var args = gis.GenericArguments;
+					for (int i = 0; i < args.Count; i++) {
+						if (IsOrIsMadeOfGenericParameter(args[i], depth))
+							return true;
+					}
 					return false;
-				type = type.Next;
+				}
+				// The name of a type that's a TypeSpec is the name of the TypeSpec's signature
+				if (type is TypeDefOrRefSig tdrs)
+					type = (tdrs.TypeDefOrRef as TypeSpec)?.TypeSig;
+				else if (type is NonLeafSig)
+					type = type.Next;
+				else
+					return false;
 			}
 			return false;
 		}
 
 		/// <inheritdoc/>
-		public string AssemblyQualifiedName => FullNameFactory.AssemblyQualifiedName(this, null, null);
+		public string AssemblyQualifiedName => IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
 
 		/// <inheritdoc/>
 		public IAssembly? DefinitionAssembly => FullNameFactory.DefinitionAssembly(this);

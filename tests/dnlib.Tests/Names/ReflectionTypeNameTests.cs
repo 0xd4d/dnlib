@@ -104,6 +104,46 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(elementType.Namespace ?? string.Empty, Import(type).ReflectionNamespace);
 		}
 
+		static void GenericMethod<U>() { }
+
+		// Types made of a generic parameter (a method's, so that List<U> isn't a generic type definition)
+		public static TheoryData<Type> TypesWithAGenericParameter {
+			get {
+				var u = typeof(ReflectionTypeNameTests).GetMethod(nameof(GenericMethod), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetGenericArguments()[0];
+				return new TheoryData<Type> {
+					u,
+					u.MakeArrayType(),
+					u.MakePointerType().MakeByRefType(),
+					typeof(List<>).MakeGenericType(u),
+					typeof(List<>).MakeGenericType(u.MakeArrayType()),
+					typeof(Dictionary<,>).MakeGenericType(typeof(int), typeof(List<>).MakeGenericType(u)),
+					typeof(List<>).MakeGenericType(u).MakeArrayType(),
+					typeof(Outer<>.Inner<>).MakeGenericType(typeof(int), u),
+				};
+			}
+		}
+
+		// Fixed in this commit: Type.FullName and Type.AssemblyQualifiedName are null for a type with a generic
+		// parameter, also in a generic argument (eg. List<U>), and dnlib's names are empty strings. dnlib only checked
+		// arrays, pointers and by-refs of a generic parameter, and AssemblyQualifiedName was eg. "U, <<<NULL>>>".
+		[Theory, MemberData(nameof(TypesWithAGenericParameter))]
+		public void NamesOfATypeWithAGenericParameterAreEmpty(Type type) {
+			Assert.Null(type.FullName);
+			// Mono's AssemblyQualifiedName isn't null (eg. "U[], <assembly>"): dnlib follows .NET
+			if (!Reading.ClrReaderComparison.IsMono)
+				Assert.Null(type.AssemblyQualifiedName);
+			var imported = Import(type);
+			Assert.Equal(string.Empty, imported.ReflectionFullName);
+			Assert.Equal(string.Empty, imported.AssemblyQualifiedName);
+			Assert.Equal(string.Empty, new TypeSpecUser(imported).ReflectionFullName);
+			Assert.Equal(string.Empty, new TypeSpecUser(imported).AssemblyQualifiedName);
+			// A type that's a TypeSpec has the TypeSpec's name
+			Assert.Equal(string.Empty, new ClassSig(new TypeSpecUser(imported)).ReflectionFullName);
+			Assert.Equal(string.Empty, new SZArraySig(new ClassSig(new TypeSpecUser(imported))).AssemblyQualifiedName);
+			// Its own name (FullName) isn't empty
+			Assert.NotEqual(string.Empty, imported.FullName);
+		}
+
 		// System.Type.Name of a generic parameter is its name, Type.Namespace is the namespace of the type that
 		// declares it (or that declares its method) and Type.FullName is null. dnlib only knows the name and the
 		// namespace if the signature has an owner. ReflectionFullName is never null, it's an empty string.

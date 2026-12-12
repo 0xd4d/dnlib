@@ -34,8 +34,8 @@ namespace dnlib.DotNet {
 		string ReflectionNamespace { get; }
 
 		/// <summary>
-		/// Returns the reflection full name of this type. It's an empty string if it's a generic parameter or an
-		/// array, pointer or by-ref type of one (<see cref="System.Type.FullName"/> is <c>null</c> then).
+		/// Returns the reflection full name of this type. It's an empty string if it's a generic parameter or a type
+		/// made of one, eg. <c>T[]</c> or <c>List&lt;T&gt;</c> (<see cref="System.Type.FullName"/> is <c>null</c> then).
 		/// See also <see cref="AssemblyQualifiedName"/>.
 		/// </summary>
 		string ReflectionFullName { get; }
@@ -43,7 +43,8 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Returns the reflection name of this type, and includes the assembly name where the
 		/// type is located. It can be passed to <see cref="System.Type.GetType(string)"/> to
-		/// load the type.
+		/// load the type. It's an empty string if <see cref="ReflectionFullName"/> is (a generic parameter or a type
+		/// made of one, <see cref="System.Type.AssemblyQualifiedName"/> is <c>null</c> then).
 		/// </summary>
 		string AssemblyQualifiedName { get; }
 
