@@ -755,6 +755,33 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(expected, GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList());
 		}
 
+		// Fixed in this commit: a pointer, byref or function pointer constant has no value (null, like in a portable
+		// PDB), which is written as (int)0, but it was read back as 0. A native int's 0 is still 0.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void NullPointerConstantIsReadAsNull(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				var types = module.CorLibTypes;
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				constants.Add(new PdbConstant("Pointer", new PtrSig(types.Int32), null));
+				constants.Add(new PdbConstant("ByRef", new ByRefSig(types.Int64), null));
+				constants.Add(new PdbConstant("FnPtr", new FnPtrSig(MethodSig.CreateStatic(types.Void)), null));
+				constants.Add(new PdbConstant("NativeInt", types.IntPtr, 0));
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name);
+				Assert.Null(constants["Pointer"].Value);
+				Assert.Equal("System.Int32*", constants["Pointer"].Type!.FullName);
+				Assert.Null(constants["ByRef"].Value);
+				Assert.Null(constants["FnPtr"].Value);
+				Assert.Equal(0, constants["NativeInt"].Value);
+			}
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",

@@ -604,12 +604,17 @@ recursive_call:
 					case ElementType.R4:
 					case ElementType.R8:
 					case ElementType.Void:
-					case ElementType.Ptr:
-					case ElementType.ByRef:
 					case ElementType.TypedByRef:
+					// A native int's value is a number: 0 is 0 (eg. Roslyn's const nint x = 0)
 					case ElementType.I:
 					case ElementType.U:
+						break;
+					// A pointer constant has no value (like in a portable PDB), and null is stored as (int)0
+					case ElementType.Ptr:
+					case ElementType.ByRef:
 					case ElementType.FnPtr:
+						if (constant.Value is int && (int)constant.Value == 0)
+							constant.Value = null;
 						break;
 					case ElementType.ValueType:
 						// Microsoft.DiaSymReader.Native returns a DateTime constant as a VT_DATE, whose 8 bytes are
