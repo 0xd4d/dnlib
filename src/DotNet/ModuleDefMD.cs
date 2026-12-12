@@ -242,7 +242,7 @@ namespace dnlib.DotNet {
 		// ModuleBuilder), the name of a module from a byte array is "<Unknown>" (Mono: "data-0x" and its address).
 		// The name of a module from a file is its full path.
 		[RequiresAssemblyFiles]
-		static bool HasNoFile(System.Reflection.Module mod) {
+		internal static bool HasNoFile(System.Reflection.Module mod) {
 			var location = mod.FullyQualifiedName;
 			if (String2.IsNullOrEmpty(location) || location[0] == '<' || mod is System.Reflection.Emit.ModuleBuilder)
 				return true;

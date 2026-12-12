@@ -1,7 +1,10 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.IO;
 using dnlib.DotNet;
+using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
 using Xunit;
 using FileAttributes = dnlib.DotNet.FileAttributes;
 
@@ -310,6 +313,73 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(new SigComparer().Equals(type, refInCoreLib));
 			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, typeInCoreLib));
 			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, refInCoreLib));
+		}
+
+		// A File row or a ModuleRef has a file name. A module's name in its metadata can differ from its file name,
+		// eg. if the file was renamed, so the module's file name (from Location) is what they're compared with.
+		[Fact]
+		public void FileAndModuleRefAreComparedWithTheFileNameOfARenamedModule() {
+			var main = new ModuleDefUser("Lib.dll");
+			var renamed = new ModuleDefUser("Old.netmodule") { Location = Path.Combine(Path.GetTempPath(), "Lib2.netmodule") };
+			var lib = new AssemblyDefUser("Lib", new Version(1, 0, 0, 0));
+			lib.Modules.Add(main);
+			lib.Modules.Add(renamed);
+			var type = new TypeDefUser("Ns", "Type");
+			renamed.Types.Add(type);
+
+			var fromItsOwnModule = new TypeRefUser(renamed, "Ns", "Type", renamed);
+			ExportedType Exported(string fileName) =>
+				new ExportedTypeUser(main, 0, "Ns", "Type", TypeAttributes.Public, new FileDefUser(fileName, FileAttributes.ContainsMetadata, null));
+			TypeRef FromTheMainModule(string fileName) => new TypeRefUser(main, "Ns", "Type", new ModuleRefUser(main, fileName));
+
+			// Module vs File
+			AssertEqual(true, fromItsOwnModule, Exported("Lib2.netmodule"));
+			AssertEqual(false, fromItsOwnModule, Exported("Old.netmodule"));
+			// Module vs ModuleRef
+			AssertEqual(true, fromItsOwnModule, FromTheMainModule("Lib2.netmodule"));
+			AssertEqual(false, fromItsOwnModule, FromTheMainModule("Old.netmodule"));
+			Assert.True(new SigComparer().Equals(type, FromTheMainModule("Lib2.netmodule")));
+			Assert.False(new SigComparer().Equals(type, FromTheMainModule("Old.netmodule")));
+			// Two modules are still compared by their names in the metadata
+			Assert.True(new SigComparer().Equals(fromItsOwnModule, new TypeRefUser(renamed, "Ns", "Type", renamed)));
+
+			// Without a location, the module's name is its file name
+			renamed.Location = null;
+			AssertEqual(true, fromItsOwnModule, Exported("Old.netmodule"));
+			AssertEqual(true, fromItsOwnModule, FromTheMainModule("Old.netmodule"));
+			AssertEqual(false, fromItsOwnModule, FromTheMainModule("Lib2.netmodule"));
+		}
+
+		// A ModuleRef has a file name, so it's compared with a reflection module's file name (Module.Name) and
+		// not with the name in its metadata (Module.ScopeName)
+		[Fact]
+		public void ModuleRefIsComparedWithTheFileNameOfAReflectionModule() {
+			using var dir = new TempDirectory();
+			var asmName = "ScopeTest" + Guid.NewGuid().ToString("N");
+			var module = new ModuleDefUser("Old.dll");
+			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(module);
+			module.Types.Add(new TypeDefUser("Ns", "Type", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			var file = dir.GetPath("Real.dll");
+			module.Write(file, new ModuleWriterOptions(module));
+			var type = System.Reflection.Assembly.LoadFile(file).GetType("Ns.Type", throwOnError: true)!;
+			Assert.Equal("Real.dll", type.Module.Name);
+			Assert.Equal("Old.dll", type.Module.ScopeName);
+
+			var refModule = new ModuleDefUser("Other.netmodule");
+			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(refModule);
+			TypeRef FromAModuleRef(string fileName) => new TypeRefUser(refModule, "Ns", "Type", new ModuleRefUser(refModule, fileName));
+
+			Assert.True(new SigComparer().Equals(FromAModuleRef("Real.dll"), type));
+			Assert.True(new SigComparer().Equals(FromAModuleRef("REAL.DLL"), type));
+			Assert.False(new SigComparer().Equals(FromAModuleRef("Old.dll"), type));
+			// A module is compared with the name in the reflection module's metadata
+			Assert.True(new SigComparer().Equals(new TypeRefUser(module, "Ns", "Type", module), type));
+
+			// A module loaded from a byte array has no file name, so the name in its metadata is used
+			var typeFromBytes = System.Reflection.Assembly.Load(File.ReadAllBytes(file)).GetType("Ns.Type", throwOnError: true)!;
+			Assert.Equal("Old.dll", typeFromBytes.Module.ScopeName);
+			Assert.True(new SigComparer().Equals(FromAModuleRef("Old.dll"), typeFromBytes));
+			Assert.False(new SigComparer().Equals(FromAModuleRef("Real.dll"), typeFromBytes));
 		}
 	}
 }

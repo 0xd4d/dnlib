@@ -622,9 +622,7 @@ namespace dnlib.DotNet {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				string location = module.Location;
-				string moduleFileName = string.IsNullOrEmpty(location) ? UTF8String.ToSystemStringOrEmpty(module.Name) : Path.GetFileName(location);
-				if (StringComparer.OrdinalIgnoreCase.Equals(moduleFileName, fileName))
+				if (StringComparer.OrdinalIgnoreCase.Equals(module.GetFileName(), fileName))
 					return module;
 			}
 			return null;

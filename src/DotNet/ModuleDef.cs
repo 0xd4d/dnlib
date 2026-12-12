@@ -408,6 +408,21 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected string location = string.Empty;
 
+		static readonly char[] pathSeparators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, Path.VolumeSeparatorChar];
+
+		/// <summary>
+		/// Gets the file name of this module, which is what <c>File</c> and <c>ModuleRef</c> rows refer to: the
+		/// file name of <see cref="Location"/>, or <see cref="Name"/> if <see cref="Location"/> is empty. The
+		/// name in the metadata isn't used to find a module and can differ, eg. if the file was renamed.
+		/// </summary>
+		internal string GetFileName() {
+			var location = Location;
+			if (location.Length == 0)
+				return UTF8String.ToSystemStringOrEmpty(Name);
+			// Not Path.GetFileName() since it throws on .NET Framework if there are invalid path chars
+			return location.Substring(location.LastIndexOfAny(pathSeparators) + 1);
+		}
+
 		/// <summary>
 		/// Gets the <see cref="ICorLibTypes"/>
 		/// </summary>

@@ -2069,9 +2069,13 @@ exit:;
 			if (a is null || b is null)
 				return false;
 
-			//TODO: You should compare against the module's file name, not the name in the metadata!
-			return UTF8String.CaseInsensitiveEquals(a.Name, b.Name);
+			return StringComparer.OrdinalIgnoreCase.Equals(GetFileName(a), UTF8String.ToSystemStringOrEmpty(b.Name));
 		}
+
+		// A ModuleRef's name is a file name. A ModuleDef's name is the name in its metadata which can differ
+		// from its file name, eg. if the file was renamed.
+		static string GetFileName(IModule a) =>
+			a is ModuleDef mod ? mod.GetFileName() : UTF8String.ToSystemStringOrEmpty(a.Name);
 
 		/// <summary>
 		/// Compares modules
@@ -2087,6 +2091,9 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
+			// A module and a module ref: the module ref has a file name so compare it with the module's file name
+			if ((a is ModuleRef) != (b is ModuleRef))
+				return StringComparer.OrdinalIgnoreCase.Equals(GetFileName(a), GetFileName(b));
 			return UTF8String.CaseInsensitiveEquals(a.Name, b.Name);
 		}
 
@@ -4419,16 +4426,14 @@ exit:;
 		/// <param name="a">File</param>
 		/// <param name="b">Module</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "A FileDef is a non-manifest module of a multi-module assembly. " +
-			"Single-file apps run on .NET Core which doesn't support multi-module assemblies, so returning false (b.Name is \"<Unknown>\") is correct.")]
 		readonly bool Equals(FileDef? a, Module? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
 
-			// Use b.Name since it's the filename we want to compare, not b.ScopeName
-			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(b.Name, StringComparison.OrdinalIgnoreCase);
+			// Compare the file names, not the name in b's metadata (b.ScopeName)
+			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(GetFileName(b), StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>
@@ -4445,9 +4450,17 @@ exit:;
 			if (!MscorlibIsNotSpecial && IsCorLib(a) && IsCorLib(b))
 				return true;
 
-			// Use b.ScopeName and not b.Name since b.Name is just the file name w/o path
-			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(b.ScopeName, StringComparison.OrdinalIgnoreCase);
+			// A module ref has a file name so compare it with b's file name. A module's name is the name in its
+			// metadata so compare it with b.ScopeName.
+			var bName = a is ModuleRef ? GetFileName(b) : b.ScopeName;
+			return UTF8String.ToSystemStringOrEmpty(a.Name).Equals(bName, StringComparison.OrdinalIgnoreCase);
 		}
+
+		// The file name w/o path, or if there's no file (eg. it was loaded from a byte array), the name in its
+		// metadata, like ModuleDef.GetFileName() uses Name if there's no Location
+		[UnconditionalSuppressMessage("SingleFile", "IL3002", Justification = "Modules in a single-file bundle have no file " +
+			"(FullyQualifiedName is \"<Unknown>\"), so the name in the metadata is used.")]
+		static string GetFileName(Module b) => ModuleDefMD.HasNoFile(b) ? b.ScopeName : b.Name;
 
 		/// <summary>
 		/// Compares assemblies
