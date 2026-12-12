@@ -219,7 +219,9 @@ namespace dnlib.DotNet {
 		/// by-ref type of one (eg. <c>T[]</c>) or a generic instance type with one in its generic arguments (eg.
 		/// <c>List&lt;T&gt;</c>). <see cref="System.Type.FullName"/> and <see cref="System.Type.AssemblyQualifiedName"/>
 		/// are <c>null</c> for such a type, and <see cref="ReflectionFullName"/> and <see cref="AssemblyQualifiedName"/>
-		/// are empty strings.
+		/// are empty strings. Not if it's a generic type with its own type parameters, or an array, pointer or by-ref
+		/// type of one (eg. <c>G&lt;T&gt;</c> in <c>G&lt;T&gt;</c>): it's then the generic type definition, which has
+		/// names. The callers check that first (see <see cref="WithGenericTypeDefinition(TypeSig)"/>).
 		/// </summary>
 		internal static bool IsOrIsMadeOfGenericParameter(TypeSig? type) => IsOrIsMadeOfGenericParameter(type, 0);
 

@@ -36,7 +36,9 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Returns the reflection full name of this type. It's an empty string if it's a generic parameter or a type
 		/// made of one, eg. <c>T[]</c> or <c>List&lt;T&gt;</c> (<see cref="System.Type.FullName"/> is <c>null</c> then).
-		/// See also <see cref="AssemblyQualifiedName"/>.
+		/// A generic type with its own type parameters (eg. <c>G&lt;T&gt;</c> in <c>G&lt;T&gt;</c>) is the generic
+		/// type definition in reflection, and its name is the generic type's name (eg. <c>G`1</c>, and <c>G`1[]</c>
+		/// for an array of it). See also <see cref="AssemblyQualifiedName"/>.
 		/// </summary>
 		string ReflectionFullName { get; }
 
@@ -44,7 +46,8 @@ namespace dnlib.DotNet {
 		/// Returns the reflection name of this type, and includes the assembly name where the
 		/// type is located. It can be passed to <see cref="System.Type.GetType(string)"/> to
 		/// load the type. It's an empty string if <see cref="ReflectionFullName"/> is (a generic parameter or a type
-		/// made of one, <see cref="System.Type.AssemblyQualifiedName"/> is <c>null</c> then).
+		/// made of one, except a generic type with its own type parameters: <see cref="System.Type.AssemblyQualifiedName"/>
+		/// is <c>null</c> then).
 		/// </summary>
 		string AssemblyQualifiedName { get; }
 
