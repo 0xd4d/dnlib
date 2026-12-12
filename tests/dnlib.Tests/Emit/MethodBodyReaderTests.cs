@@ -135,6 +135,31 @@ namespace dnlib.Tests.Emit {
 			Assert.Null(handler.HandlerEnd);
 		}
 
+		// Fixed in this commit: an end offset that isn't an instruction's offset (inside an instruction, or after the
+		// code) was null, the end of the method: the handler covered the rest of the method. The JIT rejects it, and like
+		// the other invalid handlers, it's left out.
+		[Theory]
+		// The handler ends after the code (offset 9, the code ends at 8)
+		[InlineData(0, 1, 6, 3, false, 0)]
+		[InlineData(0, 1, 6, 3, true, 0)]
+		// The try block ends inside the ldc.i4 (offset 4)
+		[InlineData(1, 3, 0, 1, false, 0)]
+		[InlineData(1, 3, 0, 1, true, 0)]
+		// The handler ends at the end of the code: it's valid
+		[InlineData(0, 1, 6, 2, false, 1)]
+		[InlineData(0, 1, 6, 2, true, 1)]
+		public void HandlerWhoseEndIsNotAnInstructionIsLeftOut(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, bool small, int expectedHandlers) {
+			// nop (offset 0), ldc.i4 1 (5 bytes: offsets 1-5), pop (6), ret (7)
+			byte[] code = { nop, 0x20, 1, 0, 0, 0, 0x26, ret };
+			var table = small ?
+				SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, (int)tryStart, (byte)tryLength, (int)handlerStart, (byte)handlerLength)) :
+				FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, handlerLength));
+			var body = Read(FatBodyWithHandlers(code, table));
+
+			Assert.Equal(4, body.Instructions.Count);
+			Assert.Equal(expectedHandlers, body.ExceptionHandlers.Count);
+		}
+
 		// A catch handler whose token isn't a type has no catch type
 		[Fact]
 		public void CatchHandlerWithAnInvalidTypeToken() {
