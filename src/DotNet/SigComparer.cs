@@ -1625,6 +1625,12 @@ exit:;
 			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
 		}
 
+		// A reflection type that is a module's global type (<Module>): the first TypeDef row, the CLR's
+		// COR_GLOBAL_PARENT_TOKEN. Reflection doesn't return it from Module.GetTypes(), but it's the DeclaringType of a
+		// type nested in it. In .NET, an array, pointer or byref type has token 0x02000000 and a generic parameter a
+		// GenericParam token, but in Mono a byref type has its element type's token.
+		static bool IsGlobalModuleType(Type t) => !t.HasElementType && t.MetadataToken == 0x02000001;
+
 		readonly int GetHashCodeGlobalType() {
 			// We don't always know the name+namespace of the global type, eg. when it's
 			// referenced by a ModuleRef. Use the same hash for all global types.
@@ -3771,6 +3777,10 @@ exit:;
 			else
 				result = false;
 
+			// Like a TypeRef and the global TypeDef (see Equals(TypeDef, TypeRef)), and the same hash code
+			if (result && !TypeRefCanReferenceGlobalType && IsGlobalModuleType(b))
+				result = false;
+
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -4164,6 +4174,10 @@ exit:;
 			else
 				result = false;
 
+			// Like an ExportedType and the global TypeDef (see Equals(TypeDef, ExportedType)), and the same hash code
+			if (result && !TypeRefCanReferenceGlobalType && IsGlobalModuleType(b))
+				result = false;
+
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -4359,6 +4373,9 @@ exit:;
 				return GetHashCodeGlobalType();
 			// A modified type doesn't support DeclaringType (used by IsNested)
 			a = GetUnmodifiedType(a, out _);
+			// The global type (eg. the DeclaringType of a type nested in it) has the global TypeDef's hash code
+			if (!TypeRefCanReferenceGlobalType && IsGlobalModuleType(a))
+				return GetHashCodeGlobalType();
 			int hash;
 			hash = GetHashCode_TypeName(ReflectionExtensions.Unescape(a.Name));
 			if (a.IsNested)

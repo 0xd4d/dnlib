@@ -646,6 +646,44 @@ namespace dnlib.Tests.Comparing {
 			}
 		}
 
+		// Fixed in this commit: reflection's <Module> type (the DeclaringType of a type nested in it) was equal to the
+		// global TypeDef, but it was hashed by its name and the global TypeDef has the global type's hash code (the
+		// nested types' hash codes were different too). A TypeRef with its name was also equal to it, but a TypeRef
+		// isn't equal to the global TypeDef (unless TypeRefCanReferenceGlobalType).
+		[Fact]
+		public void ReflectionGlobalTypeHasTheGlobalTypeDefsHashCode() {
+			var created = new ModuleDefUser("GlobalNested" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(System.IO.Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			created.GlobalType!.NestedTypes.Add(new TypeDefUser("", "Nested", created.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic });
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var data = stream.ToArray();
+
+			var reflectionNested = System.Reflection.Assembly.Load(data).GetTypes().Single(a => a.Name == "Nested");
+			var reflectionGlobal = reflectionNested.DeclaringType!;
+			// The global type is the TypeDef with token 0x02000001. The types made from it have other tokens (.NET:
+			// 0x02000000, Mono: 0), except a byref type in Mono (its element type's token): it has an element type.
+			Assert.Equal(0x02000001, reflectionGlobal.MetadataToken);
+			Assert.False(reflectionGlobal.HasElementType);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakeArrayType().MetadataToken);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakeArrayType(2).MetadataToken);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakePointerType().MetadataToken);
+			Assert.True(reflectionGlobal.MakeByRefType().HasElementType);
+			using (var module = ModuleDefMD.Load(data)) {
+				var globalType = module.GlobalType!;
+				var nested = globalType.NestedTypes.Single();
+				var comparer = new SigComparer();
+
+				Assert.True(comparer.Equals(globalType, reflectionGlobal));
+				Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode(reflectionGlobal));
+				Assert.True(comparer.Equals(nested, reflectionNested));
+				Assert.Equal(comparer.GetHashCode(nested), comparer.GetHashCode(reflectionNested));
+				var typeRef = new TypeRefUser(module, "", "<Module>", module);
+				Assert.False(comparer.Equals(typeRef, reflectionGlobal));
+				Assert.False(comparer.Equals(typeRef, globalType));
+			}
+		}
+
 		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null. So a
 		// null Type is the global type (<Module>) when it's compared with a dnlib type.
 		[Fact]
