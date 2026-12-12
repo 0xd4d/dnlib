@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
+using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 
@@ -540,7 +541,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						sig.Type = constant.Type;
 						token = metadata.GetToken(sig).Raw;
 					}
-					writer.DefineConstant(constant.Name, constant.Value ?? boxedZeroInt32, token);
+					var value = constant.Value ?? boxedZeroInt32;
+					if (value is string text)
+						value = ReplaceUnpairedSurrogates(text);
+					writer.DefineConstant(constant.Name, value, token);
 				}
 			}
 			var scopeNamespaces = scope.Namespaces;
@@ -555,6 +559,23 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return true;
 		}
 		static readonly object boxedZeroInt32 = 0;
+
+		// The native writer stores a string constant as UTF-8, and an unpaired surrogate is written as invalid UTF-8:
+		// the managed reader reads U+FFFD for each of its bytes, the native reader the surrogate, and a high surrogate
+		// at the end is lost. Like Roslyn (Microsoft.DiaSymReader's SymUnmanagedWriterImpl), each unpaired surrogate
+		// is replaced with U+FFFD (what the UTF-8 encoder does).
+		static string ReplaceUnpairedSurrogates(string text) {
+			for (int i = 0; i < text.Length; i++) {
+				char c = text[i];
+				if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+					i++;
+				else if (char.IsSurrogate(c)) {
+					var bytes = Encoding.UTF8.GetBytes(text);
+					return Encoding.UTF8.GetString(bytes, 0, bytes.Length);
+				}
+			}
+			return text;
+		}
 
 		void AddLocals(MethodDef method, IList<PdbLocal> locals, uint startOffset, uint endOffset) {
 			if (locals.Count == 0)

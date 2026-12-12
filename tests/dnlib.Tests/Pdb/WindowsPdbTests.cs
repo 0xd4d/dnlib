@@ -598,6 +598,35 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: the native writer wrote an unpaired surrogate of a string constant as invalid UTF-8: the
+		// managed reader read 3 U+FFFD for it, the COM reader the surrogate, and a high surrogate at the end was lost.
+		// Like Roslyn, each unpaired surrogate is now written as U+FFFD.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void UnpairedSurrogatesOfAStringConstantAreReplaced(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var strings = new Dictionary<string, (string value, string expected)> {
+				["High"] = ("a\uD800b", "a\uFFFDb"),
+				["Low"] = ("\uDC00", "\uFFFD"),
+				["HighAtTheEnd"] = ("x\uD83D", "x\uFFFD"),
+				["LowThenHigh"] = ("\uDE00\uD83D", "\uFFFD\uFFFD"),
+				["Pair"] = ("\uD83D\uDE00", "\uD83D\uDE00"),
+			};
+			CompiledAssembly written;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				foreach (var kv in strings)
+					constants.Add(new PdbConstant(kv.Key, module.CorLibTypes.String, kv.Value.value));
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+				foreach (var kv in strings)
+					Assert.Equal(kv.Value.expected, constants[kv.Key]);
+			}
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",
