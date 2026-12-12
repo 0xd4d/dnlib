@@ -532,6 +532,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var sig = new FieldSig();
 				for (int i = 0; i < constants.Count; i++) {
 					var constant = constants[i];
+					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
+						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					// A Windows PDB constant's signature token can be 0 (eg. Pdb2Pdb if there's no StandAloneSig
 					// with the constant's type), and then the constant has no type
 					uint token;
@@ -571,6 +576,18 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		static readonly object boxedZeroInt32 = 0;
 		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
 		const int MaxStringConstantSize = 2032;
+		// The size of the longest name (UTF-8) of a local or a constant that the native writer can store. A longer name can
+		// make it throw (an OutOfMemoryException with about 2100 chars). Roslyn's limit (MetadataWriter.PdbLengthLimit).
+		const int MaxNameSize = 2046;
+
+		static bool IsTooLongForWindowsPdb(string? name, out int size) {
+			size = 0;
+			// UTF-8 uses at most 3 bytes per char
+			if (name is null || name.Length <= MaxNameSize / 3)
+				return false;
+			size = Encoding.UTF8.GetByteCount(name);
+			return size > MaxNameSize;
+		}
 
 		// The native writer stores a string constant as UTF-8, and an unpaired surrogate is written as invalid UTF-8:
 		// the managed reader reads U+FFFD for each of its bytes, the native reader the surrogate, and a high surrogate
@@ -612,6 +629,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A local without a name and without attributes isn't written
 				if (attrs == 0 && local.Name.Length == 0)
 					continue;
+				if (IsTooLongForWindowsPdb(local.Name, out int size)) {
+					Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+						size, MaxNameSize, method, method.MDToken.Raw);
+					continue;
+				}
 				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
 			}

@@ -682,6 +682,50 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: a local or constant name that is too long made the native writer throw (an
+		// OutOfMemoryException from 2047 chars), which wasn't a ModuleWriterException. Like Roslyn
+		// (MetadataWriter.PdbLengthLimit), a name of more than 2046 bytes (UTF-8) is an error, and if the error is
+		// ignored, the local or constant is left out. (Microsoft.DiaSymReader.Native shortens a longer local name than
+		// 2026 chars: that's how the native writer works, the name is written.)
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void LocalOrConstantNameThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var longest = new string('y', 2046);
+			var tooLong = new string('x', 2700);
+			void Change(ModuleDefMD module) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var locals = GetScopes(root).SelectMany(a => a.Variables).ToList();
+				locals.Single(a => a.Name == "sum").Name = tooLong;
+				locals.Single(a => a.Name == "i").Name = longest;
+				root.Constants.Add(new PdbConstant(tooLong + "c", module.CorLibTypes.Int32, 1));
+				root.Constants.Add(new PdbConstant("Ok", module.CorLibTypes.Int32, 2));
+			}
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				Change(module);
+				Assert.Contains("name is too long for a Windows PDB", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				Change(module);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Equal(new[] { "Constant name is too long for a Windows PDB: 2701 bytes", "Local name is too long for a Windows PDB: 2700 bytes" },
+				errors.Errors.Select(a => a.Substring(0, a.IndexOf(" in UTF-8", System.StringComparison.Ordinal))).OrderBy(a => a, System.StringComparer.Ordinal).ToArray());
+			using (var module = Load(written, readerOptions)) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var localNames = GetScopes(root).SelectMany(a => a.Variables).Select(a => a.Name).ToList();
+				Assert.Contains(localNames, a => a.StartsWith("yyyyyyyyyy", System.StringComparison.Ordinal));
+				Assert.Contains("twice", localNames);
+				Assert.DoesNotContain(tooLong, localNames);
+				var constantNames = GetScopes(root).SelectMany(a => a.Constants).Select(a => a.Name).ToList();
+				Assert.Equal(new[] { "Ok" }, constantNames);
+			}
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",
