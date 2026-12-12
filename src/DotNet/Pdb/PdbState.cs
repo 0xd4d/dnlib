@@ -718,27 +718,16 @@ do_return:
 				return null;
 			}
 
-			if (instrs.Count > 0 && offset > instrs[instrs.Count - 1].Offset)
-				return null;
-			for (int i = index; i < instrs.Count; i++) {
-				var instr = instrs[i];
-				if (instr.Offset < offset)
-					continue;
-				if (instr.Offset == offset) {
+			// The offsets aren't sorted: check every instruction, starting with the last one that was found (the next
+			// offset is usually after it), and then from the start
+			int count = instrs.Count;
+			if ((uint)index >= (uint)count)
+				index = 0;
+			for (int n = 0, i = index; n < count; n++, i = i + 1 == count ? 0 : i + 1) {
+				if (instrs[i].Offset == offset) {
 					index = i;
-					return instr;
+					return instrs[i];
 				}
-				break;
-			}
-			for (int i = 0; i < index; i++) {
-				var instr = instrs[i];
-				if (instr.Offset < offset)
-					continue;
-				if (instr.Offset == offset) {
-					index = i;
-					return instr;
-				}
-				break;
 			}
 			return null;
 		}

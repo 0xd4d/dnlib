@@ -21,6 +21,53 @@ namespace dnlib.Tests.Pdb {
 		static Dictionary<string, PdbConstant> ReadConstants(ModuleDef module) =>
 			DebugInfoSource.GetRootScope(module, "Constants").Constants.ToDictionary(a => a.Name);
 
+
+		// A body from an IMethodDecrypter: the last instruction (the biggest offset) is moved to the start
+		sealed class LastInstructionFirstDecrypter : IMethodDecrypter {
+			readonly ModuleDefMD source;
+			readonly uint rid;
+			public LastInstructionFirstDecrypter(ModuleDefMD source, uint rid) {
+				this.source = source;
+				this.rid = rid;
+			}
+
+			public bool GetMethodBody(uint rid, dnlib.PE.RVA rva, IList<dnlib.DotNet.Parameter> parameters, GenericParamContext gpContext, out dnlib.DotNet.Emit.MethodBody methodBody) {
+				methodBody = null!;
+				if (rid != this.rid)
+					return false;
+				var body = ((MethodDef)source.ResolveToken(0x06000000 + rid)!).Body!;
+				var last = body.Instructions[body.Instructions.Count - 1];
+				body.Instructions.RemoveAt(body.Instructions.Count - 1);
+				body.Instructions.Insert(0, last);
+				methodBody = body;
+				return true;
+			}
+		}
+
+		// Fixed in this commit: the search for an instruction in a body whose offsets aren't sorted stopped at the first
+		// instruction with a bigger offset, and it found nothing if the offset was bigger than the last instruction's
+		// offset: such sequence points were lost.
+		[Fact]
+		public void SequencePointsOfADecryptedBodyWithUnsortedOffsetsAreFound() {
+			string[] GetSequencePoints(MethodDef method) =>
+				method.Body!.GetSequencePoints().Select(a => $"{a.Key.Offset:X4} {a.Value.StartLine}").OrderBy(a => a, StringComparer.Ordinal).ToArray();
+			string[] expected;
+			uint rid;
+			using (var module = DebugInfoSource.Load()) {
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				rid = method.Rid;
+				expected = GetSequencePoints(method);
+			}
+			Assert.True(expected.Length >= 3);
+
+			using (var source = ModuleDefMD.Load(DebugInfoSource.Compiled.Image))
+			using (var module = DebugInfoSource.Load()) {
+				module.MethodDecrypter = new LastInstructionFirstDecrypter(source, rid);
+				var method = DebugInfoSource.GetMethod(module, "Sum");
+				Assert.True(method.Body!.Instructions[0].Offset > method.Body.Instructions[1].Offset);
+				Assert.Equal(expected, GetSequencePoints(method));
+			}
+		}
 		[Fact]
 		public void ConstantsHaveTheirValues() {
 			using (var module = DebugInfoSource.Load()) {
