@@ -612,5 +612,117 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Asm", asmRef.Name);
 			Assert.Equal(new Version(1, 2, 3, 4), asmRef.Version);
 		}
+
+		// Found by mutation testing: these cases weren't tested
+
+		// An array dimension with a negative upper bound: upper >= lower, and the size is checked
+		[Theory]
+		[InlineData("Ns.T[-5..-5], A", true)]
+		[InlineData("Ns.T[-2147483648..-1], A", false)]             // 0x80000000 elements
+		[InlineData("Ns.T[-536870911..-1], A", true)]               // 0x1FFFFFFF elements
+		[InlineData("Ns.T[-536870912..-1], A", false)]
+		[InlineData("Ns.T[-2147483649...], A", false)]              // int.MinValue - 1 without a size
+		public void ArrayDimensionWithANegativeUpperBound(string name, bool isValid) {
+			var sig = Parse(name);
+			if (!isValid) {
+				Assert.Null(sig);
+				return;
+			}
+			var array = Assert.IsType<ArraySig>(sig);
+			Assert.True(array.LowerBounds[0] <= 0);
+		}
+
+		// The number of a generic parameter is a 32-bit unsigned integer
+		[Theory]
+		[InlineData("!4294967295", 4294967295U)]
+		[InlineData("!!4294967295", 4294967295U)]
+		[InlineData("!4294967296", null)]
+		[InlineData("!42949672950", null)]
+		public void GenericParameterNumber(string name, uint? number) {
+			var sig = Parse(name);
+			if (number is null)
+				Assert.Null(sig);
+			else
+				Assert.Equal(number.Value, Assert.IsAssignableFrom<GenericSig>(sig).Number);
+		}
+
+		// A null name is an empty name (an error), not a name
+		[Fact]
+		public void NullNameIsAnError() {
+			Assert.Null(TypeNameParser.ParseReflection(CreateModule(), null!, null));
+			Assert.Null(Parse(null!));
+			Assert.Throws<TypeNameParserException>(() => TypeNameParser.ParseReflectionOrThrow(CreateModule(), null!, null));
+		}
+
+		// White space inside a name is part of the name
+		[Fact]
+		public void NameWithWhiteSpace() {
+			var type = ParseTypeRef("My Ns.My Type, A");
+			Assert.Equal("My Ns", type.Namespace);
+			Assert.Equal("My Type", type.Name);
+		}
+
+		// The CLR's type names (custom attributes, marshal blobs, ...) have no generic parameters ("!0" is a type's name)
+		// and end at the first null char (so a name that starts with one is empty)
+		[Theory]
+		[InlineData("!0", "!0")]
+		[InlineData("!!0", "!!0")]
+		[InlineData("Ns.T\0xyz", "Ns.T")]
+		[InlineData("\0Ns.T", null)]
+		public void CustomMarshalerTypeName(string name, string? expected) {
+			var module = CreateModule();
+			var blob = new byte[] { (byte)NativeType.CustomMarshaler, 0, 0, (byte)name.Length }.Concat(System.Text.Encoding.UTF8.GetBytes(name)).Concat(new byte[] { 0 }).ToArray();
+			var marshalType = Assert.IsType<CustomMarshalType>(MarshalBlobReader.Read(module, blob));
+			if (expected is null)
+				Assert.Null(marshalType.CustomMarshaler);
+			else
+				Assert.Equal(expected, Assert.IsType<TypeRefUser>(marshalType.CustomMarshaler).FullName);
+		}
+
+		// A type of another module of the assembly isn't a type of this module: it's a TypeRef
+		[Fact]
+		public void TypeOfAnotherModuleOfTheAssemblyIsATypeRef() {
+			var module = CreateModule();
+			var other = new ModuleDefUser("Other.netmodule");
+			module.Assembly!.Modules.Add(other);
+			other.Types.Add(new TypeDefUser("Ns", "InOther", other.CorLibTypes.Object.TypeDefOrRef));
+			module.Types.Add(new TypeDefUser("Ns", "InThis", module.CorLibTypes.Object.TypeDefOrRef));
+
+			var inOther = Assert.IsType<ClassSig>(TypeNameParser.ParseAsTypeSigReflection(module, "Ns.InOther", null));
+			Assert.IsType<TypeRefUser>(inOther.TypeDefOrRef);
+			var inThis = Assert.IsType<ClassSig>(TypeNameParser.ParseAsTypeSigReflection(module, "Ns.InThis", null));
+			Assert.IsType<TypeDefUser>(inThis.TypeDefOrRef);
+		}
+
+		// A TypeRef of a value type in another assembly is a ValueTypeSig
+		[Fact]
+		public void ValueTypeInAnotherAssembly() {
+			var context = new ModuleContext();
+			var resolver = new AssemblyResolver(context);
+			context.AssemblyResolver = resolver;
+			context.Resolver = new Resolver(resolver);
+			var otherModule = new ModuleDefUser("Other.dll") { Context = context };
+			new AssemblyDefUser("Other").Modules.Add(otherModule);
+			var valueType = new TypeRefUser(otherModule, "System", "ValueType", otherModule.CorLibTypes.AssemblyRef);
+			otherModule.Types.Add(new TypeDefUser("Ns", "Struct", valueType) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed });
+			otherModule.Types.Add(new TypeDefUser("Ns", "Class", otherModule.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			resolver.AddToCache(otherModule);
+			var module = new ModuleDefUser("Test.dll") { Context = context };
+			new AssemblyDefUser("Test").Modules.Add(module);
+
+			var structSig = TypeNameParser.ParseAsTypeSigReflection(module, "Ns.Struct, Other", null);
+			Assert.IsType<TypeRefUser>(Assert.IsType<ValueTypeSig>(structSig).TypeDefOrRef);
+			Assert.IsType<ClassSig>(TypeNameParser.ParseAsTypeSigReflection(module, "Ns.Class, Other", null));
+		}
+
+		// The recursion counter counts nested types, not the types that were read before: a generic type can have
+		// more generic arguments than the recursion limit
+		[Fact]
+		public void ManyGenericArguments() {
+			const int count = 150;
+			var name = "Ns.G`" + count + "[" + string.Join(",", Enumerable.Repeat("[Ns.A, A]", count)) + "], A";
+			var sig = Assert.IsType<GenericInstSig>(Parse(name));
+			Assert.Equal(count, sig.GenericArguments.Count);
+		}
 	}
 }
