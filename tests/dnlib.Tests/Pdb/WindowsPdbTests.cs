@@ -577,6 +577,27 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: a DateTime constant in a Windows PDB is a VT_DATE whose 8 bytes are the tick count, but
+		// the writer gave the DateTime to the COM marshaler, which wrote an OLE Automation date (a double): the managed
+		// reader read null and the COM reader a double.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void VisualBasicDateConstantIsWrittenBack(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(vbWithWindowsPdb.Value))
+				written = Write(module, PdbFileKind.WindowsPDB);
+			using (var module = Load(written, readerOptions)) {
+				var rootScope = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!.Body!.PdbMethod!.Scope!;
+				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+
+				Assert.Equal(new System.DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
+				Assert.Equal(12.5m, constants["Price"]);
+				Assert.Equal("title", constants["Title"]);
+			}
+		}
+
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",

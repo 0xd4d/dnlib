@@ -109,6 +109,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedVariable))]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter))]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter2))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter2Variant))]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter3))]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter4))]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ISymUnmanagedWriter5))]
