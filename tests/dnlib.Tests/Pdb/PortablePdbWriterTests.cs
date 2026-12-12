@@ -548,6 +548,26 @@ public enum CharEnum : ushort { }
 				Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
 		}
 
+		// Fixed in this commit: a sequence point without a document is an error, and then none of the method's sequence
+		// points were written. Now only that one is left out, like the Windows PDB writer does.
+		[Fact]
+		public void OnlyTheSequencePointWithoutADocumentIsLeftOut() {
+			string[] GetSequencePoints(ModuleDef module) =>
+				DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints()
+					.Select(a => $"{a.Key.OpCode} {a.Value.StartLine}").ToArray();
+			string[] expected;
+			using (var module = DebugInfoSource.Load()) {
+				var all = GetSequencePoints(module);
+				Assert.True(all.Length >= 3);
+				expected = all.Where((a, i) => i != 1).ToArray();
+			}
+
+			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().ElementAt(1).Value.Document = null!,
+				options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+				Assert.Equal(expected, GetSequencePoints(module));
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

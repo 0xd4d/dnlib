@@ -3564,9 +3564,10 @@ namespace dnlib.DotNet.Writer {
 				var seqPoint = body.GetSequencePoint(instr);
 				if (seqPoint is null)
 					continue;
+				// Only this sequence point is skipped (like the Windows PDB writer does)
 				if (seqPoint.Document is null) {
 					Error("PDB document is null");
-					return;
+					continue;
 				}
 				if (currentDoc != seqPoint.Document) {
 					// document-record
