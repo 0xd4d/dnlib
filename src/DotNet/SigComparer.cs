@@ -1632,7 +1632,15 @@ exit:;
 		// COR_GLOBAL_PARENT_TOKEN. Reflection doesn't return it from Module.GetTypes(), but it's the DeclaringType of a
 		// type nested in it. In .NET, an array, pointer or byref type has token 0x02000000 and a generic parameter a
 		// GenericParam token, but in Mono a byref type has its element type's token.
-		static bool IsGlobalModuleType(Type t) => !t.HasElementType && t.MetadataToken == 0x02000001;
+		static bool IsGlobalModuleType(Type t) {
+			if (t.HasElementType)
+				return false;
+			if (t.TryGetMetadataToken(out int token))
+				return token == 0x02000001;
+			// NativeAOT has no metadata tokens: use the name (another type can have the name, but only if the
+			// metadata is invalid)
+			return t.DeclaringType is null && string.IsNullOrEmpty(t.Namespace) && t.Name == "<Module>";
+		}
 
 		readonly int GetHashCodeGlobalType() {
 			// We don't always know the name+namespace of the global type, eg. when it's
@@ -4032,7 +4040,7 @@ exit:;
 			case ElementType.VarZapSig:
 				result = ((VarZapSig)a).GenericParam is not null &&
 						b.IsGenericParameter &&
-						b.MetadataToken == (int)new MDToken(MD.Table.GenericParam, ((VarZapSig)a).GenericParamRid).Raw &&
+						b.TryGetMetadataToken(out int bToken) && bToken == (int)new MDToken(MD.Table.GenericParam, ((VarZapSig)a).GenericParamRid).Raw &&
 						(DontCompareTypeScope || Equals(((VarZapSig)a).OwnerModule, b.Module));
 				break;
 
