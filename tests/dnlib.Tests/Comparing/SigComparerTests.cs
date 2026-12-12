@@ -739,6 +739,41 @@ namespace dnlib.Tests.Comparing {
 			}
 		}
 
+		// A MemberRef can reference a global method or field through its module (a ModuleRef). Fixed in this commit: on
+		// Mono, where the reflection member's DeclaringType is the <Module> type instead of null, it wasn't equal.
+		[Fact]
+		public void GlobalMemberReferencedThroughItsModuleIsEqualToTheReflectionMember() {
+			var created = new ModuleDefUser("GlobalRefs" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			var methodSig = MethodSig.CreateStatic(created.CorLibTypes.Int32);
+			var globalMethod = new MethodDefUser("GlobalMethod", methodSig, MethodAttributes.Public | MethodAttributes.Static);
+			globalMethod.Body = new dnlib.DotNet.Emit.CilBody();
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ldc_I4_1.ToInstruction());
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			created.GlobalType!.Methods.Add(globalMethod);
+			var fieldSig = new FieldSig(created.CorLibTypes.Int32);
+			created.GlobalType.Fields.Add(new FieldDefUser("GlobalField", fieldSig, FieldAttributes.Public | FieldAttributes.Static));
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var reflectionModule = System.Reflection.Assembly.Load(stream.ToArray()).ManifestModule;
+			var reflectionMethod = reflectionModule.GetMethod("GlobalMethod")!;
+			var reflectionField = reflectionModule.GetField("GlobalField")!;
+
+			var methodRef = new MemberRefUser(created, "GlobalMethod", methodSig, new ModuleRefUser(created, created.Name));
+			var fieldRef = new MemberRefUser(created, "GlobalField", fieldSig, new ModuleRefUser(created, created.Name));
+			var typeMethodRef = new MemberRefUser(created, "GlobalMethod", methodSig, created.CorLibTypes.Object.TypeDefOrRef);
+			foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				var comparer = new SigComparer(options);
+				Assert.True(comparer.Equals(methodRef, reflectionMethod));
+				Assert.Equal(comparer.GetHashCode(methodRef), comparer.GetHashCode(reflectionMethod));
+				Assert.True(comparer.Equals(fieldRef, reflectionField));
+				Assert.Equal(comparer.GetHashCode(fieldRef), comparer.GetHashCode(reflectionField));
+				// Another module, or a member of another type
+				Assert.False(comparer.Equals(new MemberRefUser(created, "GlobalMethod", methodSig, new ModuleRefUser(created, "Other.dll")), reflectionMethod));
+				Assert.False(comparer.Equals(typeMethodRef, reflectionMethod));
+			}
+		}
+
 		// A function pointer's signature is a method signature. Without one it has an invalid signature, which
 		// is only equal to another invalid signature.
 		[Fact]

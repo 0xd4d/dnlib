@@ -4806,7 +4806,8 @@ exit:;
 			}
 			else if ((moda = a as ModuleRef) is not null) {
 				var omoda = moda.Module;
-				result = b is null &&   // b is null => it's the global type
+				// The global type: null on .NET, the <Module> type on Mono
+				result = (b is null || IsGlobalModuleType(b)) &&
 						Equals(moda, bModule) &&
 						Equals(omoda?.Assembly, bModule.Assembly);
 			}
