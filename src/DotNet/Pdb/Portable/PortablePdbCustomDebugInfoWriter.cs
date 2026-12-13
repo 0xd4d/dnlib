@@ -299,6 +299,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		void WriteCompilationMetadataReferences(PdbCompilationMetadataReferencesCustomDebugInfo cdi) {
 			foreach (var mdRef in cdi.References) {
+				if (mdRef is null) {
+					helper.Error("Metadata reference is null");
+					continue;
+				}
 				var name = mdRef.Name;
 				if (name is null) {
 					helper.Error("Metadata reference name is null");

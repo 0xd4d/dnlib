@@ -497,6 +497,16 @@ public enum CharEnum : ushort { }
 			case "null instead of a constant":
 				root.Constants.Add(null!);
 				break;
+			case "null instead of an import":
+				root.ImportScope ??= new PdbImportScope();
+				root.ImportScope.Imports.Add(null!);
+				break;
+			case "null instead of a metadata reference": {
+				var info = new PdbCompilationMetadataReferencesCustomDebugInfo();
+				info.References.Add(null!);
+				module.CustomDebugInfos.Add(info);
+				break;
+			}
 			case "instruction without an opcode":
 				instructions[1].OpCode = null!;
 				break;
@@ -530,6 +540,9 @@ public enum CharEnum : ushort { }
 		[InlineData("sequence point without a document", "PDB document is null")]
 		[InlineData("null instead of a local", "PDB local is null")]
 		[InlineData("null instead of a constant", "PDB constant is null")]
+		// Fixed in this commit: NullReferenceException
+		[InlineData("null instead of an import", "PDB import is null")]
+		[InlineData("null instead of a metadata reference", "Metadata reference is null")]
 		// Fixed in this commit: NullReferenceException (also without a PDB). The instruction isn't written.
 		[InlineData("instruction without an opcode", "Instruction has no opcode")]
 		[InlineData("local with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
