@@ -624,7 +624,7 @@ namespace dnlib.DotNet {
 		// type, also if the manifest module has a type with that name.
 		// Returns true if a row with the name was found, type is then the type or null.
 		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) =>
-			TryFindExportedTypeInFile(manifestModule, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
+			TryFindExportedTypeInFile(manifestModule, true, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
 				module => module.Find(fullName, isReflectionName), out type, out _);
 
 		// A full name ends with the type's name. Checked first so that the full name of every row isn't created (it's
@@ -641,10 +641,11 @@ namespace dnlib.DotNet {
 
 		// Compares names, without creating the full names (it's called for every type that is resolved)
 		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, bool canReferenceGlobalType, out TypeDef? type, out ExportedType? forwarder) =>
-			TryFindExportedTypeInFile(manifestModule, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
+			TryFindExportedTypeInFile(manifestModule, canReferenceGlobalType, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
 				module => module.Find(typeRef, canReferenceGlobalType), out type, out forwarder);
 
-		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
+		// canReferenceGlobalType: the global type or a type nested in it can be found (a search by name finds them)
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, bool canReferenceGlobalType, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
 			type = null;
 			forwarder = null;
 			if (manifestModule is null)
@@ -673,11 +674,22 @@ namespace dnlib.DotNet {
 				uint typeDefId = exportedType.TypeDefId;
 				if (typeDefId == 0 || module is not ModuleDefMD moduleMD)
 					type = findType(module);
-				else if (MDToken.ToTable(typeDefId) == Table.TypeDef)
+				else if (MDToken.ToTable(typeDefId) == Table.TypeDef) {
 					type = moduleMD.ResolveTypeDef(MDToken.ToRID(typeDefId));
+					// Like a search by name: the global type and the types nested in it are found only if it's allowed
+					if (type is not null && !canReferenceGlobalType && IsInGlobalType(type))
+						type = null;
+				}
 				return true;
 			}
 			return false;
+		}
+
+		// true if it's the global type or a type nested in it
+		internal static bool IsInGlobalType(TypeDef type) {
+			for (int i = 0; i < 100 && type.DeclaringType is TypeDef declaringType; i++)
+				type = declaringType;
+			return type.IsGlobalModuleType;
 		}
 
 		// Where the type is, or the type that it's nested in: a file or an assembly

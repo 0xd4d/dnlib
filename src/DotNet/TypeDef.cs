@@ -2390,8 +2390,8 @@ namespace dnlib.DotNet {
 				// If it's a TypeRef, resolve it as if it is a reference to a type in the
 				// current module, even if its ResolutionScope happens to be some other
 				// assembly/module (that's what the CLR does)
-				if (parent is TypeRef tr && Module is not null)
-					td = Module.Find(tr);
+				if (parent is TypeRef tr && Module is ModuleDef module)
+					td = module.Find(tr, Resolver.CanReferenceGlobalType(module));
 			}
 			if (td is null)
 				return null;

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using dnlib.DotNet;
 using Xunit;
 
@@ -131,6 +132,97 @@ namespace dnlib.Tests.Resolving {
 					Assert.True(new SigComparer(SigComparerOptions.TypeRefCanReferenceGlobalType).Equals(tr, td), scope);
 				}
 			}
+		}
+
+		// Assembly Asm: manifest Asm.dll (an AssemblyDefUser) + x.netmodule (read from a file). The manifest exports
+		// x.netmodule's "<Module>" and "<Module>/Nested" (TypeDefId: the token or 0). .NET Framework resolves a TypeRef to
+		// the assembly's "<Module>" to x.netmodule's global type then.
+		static (ModuleDefUser manifest, ModuleDefMD netModule, Resolver resolver) CreateExportedGlobalType(bool useTypeDefId) {
+			var written = new ModuleDefUser("x.netmodule") { Kind = ModuleKind.NetModule };
+			written.GlobalType!.NestedTypes.Add(new TypeDefUser("", "Nested") { Attributes = TypeAttributes.NestedPublic });
+			var stream = new MemoryStream();
+			written.Write(stream);
+			var netModule = ModuleDefMD.Load(stream.ToArray());
+			var manifest = new ModuleDefUser("Asm.dll");
+			var asm = new AssemblyDefUser("Asm", new Version(1, 0, 0, 0));
+			asm.Modules.Add(manifest);
+			asm.Modules.Add(netModule);
+			var file = new FileDefUser("x.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, []);
+			var globalType = new ExportedTypeUser(manifest, useTypeDefId ? 0x02000001U : 0, "", "<Module>", TypeAttributes.Public, file);
+			manifest.ExportedTypes.Add(globalType);
+			manifest.ExportedTypes.Add(new ExportedTypeUser(manifest, useTypeDefId ? 0x02000002U : 0, "", "Nested", TypeAttributes.NestedPublic, globalType));
+			var context = new ModuleContext(new TestAssemblyResolver(asm));
+			var resolver = new Resolver(context.AssemblyResolver);
+			context.Resolver = resolver;
+			manifest.Context = context;
+			netModule.Context = context;
+			return (manifest, netModule, resolver);
+		}
+
+		// Fixed: with a TypeDefId, the exported global type was found although TypeRefCanReferenceGlobalType was false, and
+		// ExportedType.Resolve() always found it
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ExportedGlobalTypeIsResolvedOnlyIfEnabled(bool useTypeDefId) {
+			var (manifest, netModule, resolver) = CreateExportedGlobalType(useTypeDefId);
+			var typeRef = new TypeRefUser(manifest, "", "<Module>", new AssemblyRefUser("Asm", new Version(1, 0, 0, 0)));
+			var nestedTypeRef = NestedIn(typeRef);
+			var globalType = netModule.GlobalType!;
+			var nestedType = globalType.NestedTypes[0];
+
+			Assert.Null(typeRef.Resolve());
+			Assert.Null(nestedTypeRef.Resolve());
+			Assert.Null(manifest.Assembly!.Find(typeRef));
+			Assert.Null(manifest.Assembly!.Find(nestedTypeRef));
+			Assert.False(new SigComparer().Equals(typeRef, globalType));
+			Assert.False(new SigComparer().Equals(nestedTypeRef, nestedType));
+			// An ExportedType is like a TypeRef
+			var exportedGlobalType = manifest.ExportedTypes[0];
+			var exportedNestedType = manifest.ExportedTypes[1];
+			Assert.Null(exportedGlobalType.Resolve());
+			Assert.Null(exportedNestedType.Resolve());
+			Assert.False(new SigComparer().Equals(globalType, exportedGlobalType));
+			Assert.False(new SigComparer().Equals(nestedType, exportedNestedType));
+			// A search by name finds them
+			Assert.Same(globalType, manifest.Assembly!.Find("<Module>", false));
+
+			resolver.TypeRefCanReferenceGlobalType = true;
+			Assert.Same(globalType, typeRef.Resolve());
+			Assert.Same(nestedType, nestedTypeRef.Resolve());
+			Assert.Same(globalType, exportedGlobalType.Resolve());
+			Assert.Same(nestedType, exportedNestedType.Resolve());
+			var comparer = new SigComparer(SigComparerOptions.TypeRefCanReferenceGlobalType);
+			Assert.True(comparer.Equals(typeRef, globalType));
+			Assert.True(comparer.Equals(nestedTypeRef, nestedType));
+			Assert.True(comparer.Equals(globalType, exportedGlobalType));
+			Assert.True(comparer.Equals(nestedType, exportedNestedType));
+		}
+
+		// A MethodImpl row of the global type whose method body is a MemberRef whose class is a TypeRef to "<Module>":
+		// the method is found only if the module's Resolver has TypeRefCanReferenceGlobalType
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MethodImplBodyMemberRefToGlobalTypeFollowsTheResolver(bool canReferenceGlobalType) {
+			var module = new ModuleDefUser("Asm.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Asm", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var method = new MethodDefUser("M", MethodSig.CreateInstance(module.CorLibTypes.Void),
+				MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.NewSlot);
+			module.GlobalType!.Methods.Add(method);
+			var body = new MemberRefUser(module, "M", MethodSig.CreateInstance(module.CorLibTypes.Void), new TypeRefUser(module, "", "<Module>", module));
+			var iface = new TypeRefUser(module, "System", "IDisposable", module.CorLibTypes.AssemblyRef);
+			var decl = new MemberRefUser(module, "Dispose", MethodSig.CreateInstance(module.CorLibTypes.Void), iface);
+			method.Overrides.Add(new MethodOverride(body, decl));
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			var context = new ModuleContext();
+			context.Resolver = new Resolver(context.AssemblyResolver) { TypeRefCanReferenceGlobalType = canReferenceGlobalType };
+			using var read = ModuleDefMD.Load(stream.ToArray(), context);
+			var overrides = read.GlobalType!.FindMethod("M")!.Overrides;
+
+			Assert.Equal(canReferenceGlobalType ? 1 : 0, overrides.Count);
 		}
 
 		// A custom attribute's type name of a corlib type with the name of this module's global type includes the

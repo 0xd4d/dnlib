@@ -535,8 +535,13 @@ namespace dnlib.DotNet {
 					break;
 
 				var td = etAsm.Find(et.FullName, false);
-				if (td is not null)
+				if (td is not null) {
+					// A search by name finds the global type and the types nested in it, but like a TypeRef, an
+					// ExportedType can reference them only if the resolver allows it (see SigComparer.Equals(TypeDef, ExportedType))
+					if (AssemblyDef.IsInGlobalType(td) && !Resolver.CanReferenceGlobalType(et.module))
+						return null;
 					return td;
+				}
 
 				et = FindExportedType(etAsm, et);
 			}
