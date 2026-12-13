@@ -425,6 +425,11 @@ namespace dnlib.DotNet.Writer {
 				logError("Exported function array is too big", Array2.Empty<object>());
 				return false;
 			}
+			// An ordinal is 16 bits (eg. the reader, GetProcAddress() and an import by ordinal)
+			if (ordinalBase + funcSize > 0x10000) {
+				logError("Exported function ordinal is greater than 65535", Array2.Empty<object>());
+				return false;
+			}
 
 			// Write IMAGE_EXPORT_DIRECTORY
 			Debug2.Assert((writer.Position & 3) == 0);

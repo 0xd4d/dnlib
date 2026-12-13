@@ -174,6 +174,23 @@ public static class Functions {
 			Assert.Empty(PEExports.GetNames(written));
 		}
 
+		// An export without an ordinal gets the ordinal after the highest one. Fixed in this commit: if the lowest
+		// ordinal isn't 0, an ordinal greater than 65535 was written without an error. dnlib read it as ordinal 0.
+		[Fact]
+		public void OrdinalGreaterThan65535IsAWriterError() {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0xFFFF);
+				// It gets the next ordinal, 0x10000
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second");
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains("Exported function ordinal is greater than 65535", exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Empty(PEExports.GetNames(written));
+		}
+
 		// The export directory's name of the DLL is the module's name. If an export has the same name, both use
 		// the same string.
 		[Fact]
