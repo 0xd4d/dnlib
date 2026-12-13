@@ -370,7 +370,8 @@ namespace dnlib.DotNet.Emit {
 				}
 				else {
 					reader.BaseStream.Position--;
-					int numHandlers = (ushort)(((reader.ReadUInt32() >> 8) - 4) / 24);
+					// Signed math like DynamicResolver: a size less than 4 is no handler
+					int numHandlers = (ushort)(((int)(reader.ReadUInt32() >> 8) - 4) / 24);
 					for (int i = 0; i < numHandlers; i++) {
 						if (reader.BaseStream.Position + 24 > reader.BaseStream.Length)
 							break;
