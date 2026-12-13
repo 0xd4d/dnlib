@@ -1931,23 +1931,28 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in methodSemanticsInfos.infos) tablesHeap.MethodSemanticsTable.Create(info.row);
 			foreach (var info in nestedClassInfos.infos) tablesHeap.NestedClassTable.Create(info.row);
 
-			foreach (var info in interfaceImplInfos.infos) {
+			// The rid is the index of the sorted row + 1 and not the rid of info.data: the same instance can be in
+			// two rows (eg. an InterfaceImpl that is in the Interfaces list of two types)
+			for (int i = 0; i < interfaceImplInfos.infos.Count; i++) {
+				var info = interfaceImplInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = interfaceImplInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.InterfaceImpl, rid, info.data);
 					AddCustomDebugInformationList(Table.InterfaceImpl, rid, info.data);
 				}
 			}
-			foreach (var info in declSecurityInfos.infos) {
+			for (int i = 0; i < declSecurityInfos.infos.Count; i++) {
+				var info = declSecurityInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = declSecurityInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.DeclSecurity, rid, info.data);
 					AddCustomDebugInformationList(Table.DeclSecurity, rid, info.data);
 				}
 			}
-			foreach (var info in genericParamInfos.infos) {
+			for (int i = 0; i < genericParamInfos.infos.Count; i++) {
+				var info = genericParamInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = genericParamInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParam, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParam, rid, info.data);
 				}
@@ -1979,9 +1984,10 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.GenericParamConstraintTable.IsSorted = true;
 			foreach (var info in genericParamConstraintInfos.infos)
 				tablesHeap.GenericParamConstraintTable.Create(info.row);
-			foreach (var info in genericParamConstraintInfos.infos) {
+			for (int i = 0; i < genericParamConstraintInfos.infos.Count; i++) {
+				var info = genericParamConstraintInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = genericParamConstraintInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParamConstraint, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParamConstraint, rid, info.data);
 				}

@@ -162,6 +162,41 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(42, readAttribute.ConstructorArguments[0].Value);
 		}
 
+		// The same InterfaceImpl or DeclSecurity instance can be in the lists of two types: each type gets its own
+		// row. Fixed in this commit: the custom attributes were written twice to the last of those rows and the
+		// other row had none.
+		[Fact]
+		public void CustomAttributesOfAnInstanceThatIsInTwoRowsAreWrittenToBothRows() {
+			var created = new CreatedModule();
+			var module = created.Module;
+			var types = module.CorLibTypes;
+			CustomAttribute CreateAttribute(int value) {
+				var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, types.Int32), types.GetTypeRef("System", "SomeAttribute"));
+				var attribute = new CustomAttribute(ctor);
+				attribute.ConstructorArguments.Add(new CAArgument(types.Int32, value));
+				return attribute;
+			}
+			var interfaceType = new TypeDefUser("Ns", "IInterface") { Attributes = TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract };
+			var other = new TypeDefUser("Ns", "Other", types.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public | TypeAttributes.Abstract };
+			module.Types.Add(interfaceType);
+			module.Types.Add(other);
+			var interfaceImpl = new InterfaceImplUser(interfaceType);
+			interfaceImpl.CustomAttributes.Add(CreateAttribute(1));
+			var security = new DeclSecurityUser(SecurityAction.Demand, new[] { SecurityAttribute.CreateFromXml(module, "<PermissionSet/>") });
+			security.CustomAttributes.Add(CreateAttribute(2));
+			foreach (var type in new[] { created.Type, other }) {
+				type.Interfaces.Add(interfaceImpl);
+				type.DeclSecurities.Add(security);
+			}
+
+			using var written = created.WriteAndRead();
+			foreach (var name in new[] { "Ns.Type", "Ns.Other" }) {
+				var type = written.Find(name, isReflectionName: false)!;
+				Assert.Equal(1, Assert.Single(Assert.Single(type.Interfaces).CustomAttributes).ConstructorArguments[0].Value);
+				Assert.Equal(2, Assert.Single(Assert.Single(type.DeclSecurities).CustomAttributes).ConstructorArguments[0].Value);
+			}
+		}
+
 		// A resource that is none of the known kinds (embedded, linked, in another assembly)
 		sealed class UnknownResource : Resource {
 			public UnknownResource() : base("Unknown", ManifestResourceAttributes.Public) { }
