@@ -20,8 +20,11 @@ namespace dnlib.DotNet.Emit {
 			var sb = new StringBuilder();
 
 			sb.Append($"IL_{instr.Offset:X4}: ");
-			sb.Append(instr.OpCode.Name);
-			AddOperandString(sb, instr, " ");
+			// An instruction without an opcode is a writer error, and the error message has this string
+			if (instr.OpCode is not null) {
+				sb.Append(instr.OpCode.Name);
+				AddOperandString(sb, instr, " ");
+			}
 
 			return sb.ToString();
 		}
@@ -52,6 +55,8 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="extra">A string that will be added before the operand, if there's
 		/// an operand.</param>
 		public static void AddOperandString(StringBuilder sb, Instruction instr, string extra) {
+			if (instr.OpCode is null)
+				return;
 			var op = instr.Operand;
 			switch (instr.OpCode.OperandType) {
 			case OperandType.InlineBrTarget:

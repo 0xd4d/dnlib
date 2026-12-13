@@ -25,7 +25,7 @@ namespace dnlib.DotNet.Emit {
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
 				// A null instruction isn't written by the method body writer
-				if (instr is null)
+				if (instr?.OpCode is null)
 					continue;
 				switch (instr.OpCode.Code) {
 				case Code.Beq_S:
@@ -245,7 +245,7 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
-				if (instr is null)
+				if (instr?.OpCode is null)
 					continue;
 				Parameter? arg;
 				Local? local;
@@ -435,7 +435,7 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
-				if (instr is null)
+				if (instr?.OpCode is null)
 					continue;
 				switch (instr.OpCode.Code) {
 				case Code.Beq_S: instr.OpCode = OpCodes.Beq; break;
@@ -474,7 +474,7 @@ namespace dnlib.DotNet.Emit {
 			// The offset of an instruction is its index until the end, so the index of a target is found
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
-				if (instr is null)
+				if (instr?.OpCode is null)
 					return OptimizeBranchesOnePassAtATime(instructions);
 				instr.Offset = (uint)i;
 			}
@@ -570,7 +570,7 @@ namespace dnlib.DotNet.Emit {
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
 					var instr = instructions[i];
-					if (instr is null)
+					if (instr?.OpCode is null)
 						continue;
 					if (!TryGetShortBranch(instr.OpCode.Code, out var shortOpCode))
 						continue;

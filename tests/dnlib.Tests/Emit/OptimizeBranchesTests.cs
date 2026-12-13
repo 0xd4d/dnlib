@@ -279,6 +279,26 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(5U, list.UpdateInstructionOffsets());
 		}
 
+		// An instruction without an opcode isn't written by the method body writer either (it's a writer error).
+		// Fixed in this commit: it made all of these methods except UpdateInstructionOffsets() throw a
+		// NullReferenceException.
+		[Fact]
+		public void InstructionWithoutAnOpCodeIsSkipped() {
+			var ret = new Instruction(OpCodes.Ret);
+			var noOpCode = new Instruction(OpCodes.Nop) { OpCode = null! };
+			var list = new List<Instruction> { new Instruction(OpCodes.Br, ret), new Instruction(OpCodes.Ldc_I4, 2), noOpCode, new Instruction(OpCodes.Pop), ret };
+
+			list.SimplifyMacros(new List<dnlib.DotNet.Emit.Local>(), new List<dnlib.DotNet.Parameter>());
+			list.SimplifyBranches();
+			list.OptimizeMacros();
+			list.OptimizeBranches();
+			Assert.Equal(OpCodes.Br_S, list[0].OpCode);
+			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
+			Assert.Null(list[2].OpCode);
+			Assert.Equal(new uint[] { 0, 2, 3, 3, 4 }, list.Select(a => a.Offset).ToArray());
+			Assert.Equal(5U, list.UpdateInstructionOffsets());
+		}
+
 		// The old algorithm is still used for these lists
 		[Fact]
 		public void InstructionInTheListTwiceOrTargetNotInTheList() {
