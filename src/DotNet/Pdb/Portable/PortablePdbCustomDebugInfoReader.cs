@@ -26,6 +26,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		readonly ModuleDef module;
 		readonly CilBody? bodyOpt;
+		// See PdbUtils.GetInstruction()
+		int bodyOffsetsSorted;
+		CilBody? otherBody;
+		int otherBodyOffsetsSorted;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
@@ -271,17 +275,21 @@ namespace dnlib.DotNet.Pdb.Portable {
 		PdbCustomDebugInfo ReadPrimaryConstructorInformationBlob() =>
 			new PrimaryConstructorInformationBlobDebugInfo(reader.ReadRemainingBytes());
 
-		readonly Instruction? GetInstruction(uint offset) {
-			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
+		Instruction? GetInstruction(uint offset) {
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset, ref bodyOffsetsSorted);
 		}
 
-		static Instruction? GetInstruction(MethodDef method, uint offset) {
+		Instruction? GetInstruction(MethodDef method, uint offset) {
 			if (method is null)
 				return null;
 			var body = method.Body;
 			if (body is null)
 				return null;
-			return PdbUtils.GetInstruction(body.Instructions, offset);
+			if (body != otherBody) {
+				otherBody = body;
+				otherBodyOffsetsSorted = 0;
+			}
+			return PdbUtils.GetInstruction(body.Instructions, offset, ref otherBodyOffsetsSorted);
 		}
 	}
 }

@@ -7,13 +7,51 @@ using dnlib.DotNet.Emit;
 namespace dnlib.DotNet.Pdb {
 	static class PdbUtils {
 		/// <summary>
-		/// Finds the instruction at IL offset <paramref name="offset"/> with a binary search: the instructions of a
-		/// body that was read are sorted by offset. A null instruction (added by the user) is skipped.
+		/// Finds the instruction at IL offset <paramref name="offset"/>. The instructions of a body that was read
+		/// are sorted by offset, but those of a body from an <see cref="IMethodDecrypter"/> might not be: if the
+		/// binary search finds nothing and the offsets aren't sorted, every instruction is checked.
+		/// A null instruction (added by the user) is skipped.
 		/// </summary>
 		/// <param name="instructions">Instructions</param>
 		/// <param name="offset">IL offset</param>
+		/// <param name="sorted">Initialize it to 0 and pass the same variable to every call that has the same
+		/// <paramref name="instructions"/>: it's set to 1 if the offsets are sorted and to 2 if they're not, so
+		/// that's only checked once</param>
 		/// <returns>The instruction or <c>null</c> if no instruction has that offset</returns>
-		public static Instruction? GetInstruction(IList<Instruction> instructions, uint offset) {
+		public static Instruction? GetInstruction(IList<Instruction> instructions, uint offset, ref int sorted) {
+			if (sorted != 2) {
+				var instr = GetInstructionSorted(instructions, offset);
+				if (instr is not null)
+					return instr;
+				if (sorted == 0)
+					sorted = AreOffsetsSorted(instructions) ? 1 : 2;
+				if (sorted == 1)
+					return null;
+			}
+			int count = instructions.Count;
+			for (int i = 0; i < count; i++) {
+				var instr = instructions[i];
+				if (instr is not null && instr.Offset == offset)
+					return instr;
+			}
+			return null;
+		}
+
+		static bool AreOffsetsSorted(IList<Instruction> instructions) {
+			int count = instructions.Count;
+			Instruction? prev = null;
+			for (int i = 0; i < count; i++) {
+				var instr = instructions[i];
+				if (instr is null)
+					continue;
+				if (prev is not null && prev.Offset >= instr.Offset)
+					return false;
+				prev = instr;
+			}
+			return true;
+		}
+
+		static Instruction? GetInstructionSorted(IList<Instruction> instructions, uint offset) {
 			int lo = 0, hi = instructions.Count - 1;
 			while (lo <= hi) {
 				int i = lo + (hi - lo) / 2;

@@ -38,6 +38,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly ModuleDef module;
 		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
+		// See PdbUtils.GetInstruction()
+		int bodyOffsetsSorted;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
@@ -319,8 +321,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 		}
 
-		readonly Instruction? GetInstruction(uint offset) {
-			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
+		Instruction? GetInstruction(uint offset) {
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset, ref bodyOffsetsSorted);
 		}
 	}
 }
