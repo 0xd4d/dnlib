@@ -105,8 +105,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				if (i < prevSepCharBytes.Length)
 					prevSepCharBytes[i] = b;
 				bytes[0] = b;
-				bool isLastByte = reader.Position + 1 == reader.Length;
-				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, isLastByte, out _, out prevSepCharsLength, out _);
+				// No flush: if the blob ends in the middle of a char, the next iteration handles it
+				decoder.Convert(bytes, 0, 1, prevSepChars, 0, prevSepChars.Length, false, out _, out prevSepCharsLength, out _);
 				if (prevSepCharsLength > 0)
 					break;
 			}
