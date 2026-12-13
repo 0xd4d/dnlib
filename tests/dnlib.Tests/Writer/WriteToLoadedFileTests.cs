@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using dnlib.DotNet;
 using dnlib.IO;
+using dnlib.PE;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
@@ -200,6 +201,38 @@ namespace dnlib.Tests.Writer {
 					return stream.Length;
 				}
 			}
+		}
+
+		// ModuleDefMD.Load(IPEImage) owns the PE image. Fixed in this commit: it was only disposed if loading failed
+		// after the metadata had been created: a file that isn't a .NET file stayed mapped, and so did any file
+		// if the constructor threw.
+		[Theory]
+		[InlineData("not a .NET file")]
+		[InlineData("PDB reader that throws")]
+		public void PEImageIsDisposedIfLoadingItFails(string what) {
+			ModuleCreationOptions? options = null;
+			if (what == "not a .NET file") {
+				var image = (byte[])Fixtures.Fixtures.Features.Image.Clone();
+				using (var peImage = new PEImage(image)) {
+					// The RVA of the .NET data directory
+					int offset = (int)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].StartOffset;
+					Array.Clear(image, offset, 4);
+				}
+				File.WriteAllBytes(fileName, image);
+			}
+			else {
+				File.WriteAllBytes(fileName, Pdb.DebugInfoSource.Compiled.Image);
+				options = new ModuleCreationOptions { PdbFileOrData = new ThrowingDataReaderFactory() };
+			}
+			var mapped = new PEImage(fileName);
+			if (what == "not a .NET file")
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(mapped, options));
+			else
+				Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(mapped, options));
+
+			// The writer throws if the file is still mapped
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
+				module.Write(fileName);
 		}
 
 		// A file name that isn't a valid path isn't the loaded file: creating the file fails like it does for any module

@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => LoadOwned(MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -157,7 +157,7 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => LoadOwned(MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -332,25 +332,28 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
 		/// </summary>
-		/// <param name="peImage">PE image</param>
+		/// <param name="peImage">PE image. The new module owns it: it's disposed when the module is disposed, and
+		/// also if this method throws.</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage) => Load(MetadataFactory.Load(peImage, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
+		public static ModuleDefMD Load(IPEImage peImage) => Load(LoadMetadata(peImage, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
 		/// </summary>
-		/// <param name="peImage">PE image</param>
+		/// <param name="peImage">PE image. The new module owns it: it's disposed when the module is disposed, and
+		/// also if this method throws.</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleContext? context) => Load(MetadataFactory.Load(peImage, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		public static ModuleDefMD Load(IPEImage peImage, ModuleContext? context) => Load(LoadMetadata(peImage, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
 		/// </summary>
-		/// <param name="peImage">PE image</param>
+		/// <param name="peImage">PE image. The new module owns it: it's disposed when the module is disposed, and
+		/// also if this method throws.</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(MetadataFactory.Load(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -417,19 +420,28 @@ namespace dnlib.DotNet {
 		/// <param name="metadata">The metadata</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance that now owns <paramref name="metadata"/></returns>
-		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new(metadata, options);
-
-		/// <summary>
-		/// Creates a <see cref="ModuleDefMD"/> instance from metadata that this class created (eg. from a file
-		/// name): if the constructor throws, nobody else can dispose it, and a file would stay memory mapped
-		/// until the garbage collector finalizes it
-		/// </summary>
-		static ModuleDefMD LoadOwned(MetadataBase metadata, ModuleCreationOptions? options) {
+		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) {
 			try {
 				return new(metadata, options);
 			}
 			catch {
+				// It owns the metadata (and the metadata owns the PE image): nobody else can dispose it, and a
+				// file would stay memory mapped until the garbage collector finalizes it
 				metadata.Dispose();
+				throw;
+			}
+		}
+
+		/// <summary>
+		/// Creates the metadata of a PE image of the caller. <see cref="Load(IPEImage, ModuleCreationOptions)"/>
+		/// owns the PE image from the start: it's also disposed if no metadata could be created.
+		/// </summary>
+		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime) {
+			try {
+				return MetadataFactory.Load(peImage, runtime);
+			}
+			catch {
+				peImage?.Dispose();
 				throw;
 			}
 		}
@@ -2148,12 +2160,22 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Writes the mixed-mode module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		public void NativeWrite(string filename) => NativeWrite(filename, null);
 
 		/// <summary>
 		/// Writes the mixed-mode module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		/// <param name="options">Writer options</param>
 		public void NativeWrite(string filename, DNW.NativeModuleWriterOptions? options) {
