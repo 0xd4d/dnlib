@@ -2045,17 +2045,20 @@ namespace dnlib.DotNet.Writer {
 
 			List<MethodScopeDebugInfo>? methodScopeDebugInfos;
 			List<PdbScope>? scopeStack;
+			List<uint>? scopeParentRanges;
 			HashSet<PdbScope>? visitedScopes;
 			SerializerMethodContext? serializerMethodContext;
 			if (debugMetadata is null) {
 				methodScopeDebugInfos = null;
 				scopeStack = null;
+				scopeParentRanges = null;
 				visitedScopes = null;
 				serializerMethodContext = null;
 			}
 			else {
 				methodScopeDebugInfos = [];
 				scopeStack = [];
+				scopeParentRanges = [];
 				visitedScopes = [];
 				serializerMethodContext = AllocSerializerMethodContext();
 			}
@@ -2120,9 +2123,16 @@ namespace dnlib.DotNet.Writer {
 									// have a loop or share a scope. Write it once so a loop ends.
 									visitedScopes!.Clear();
 									scopeStack!.Add(rootScope);
+									// The start and end offsets of the parent of every scope in scopeStack
+									scopeParentRanges!.Clear();
+									scopeParentRanges.Add(0);
+									scopeParentRanges.Add(uint.MaxValue);
 									while (scopeStack.Count > 0) {
 										var scope = scopeStack[scopeStack.Count - 1];
 										scopeStack.RemoveAt(scopeStack.Count - 1);
+										uint parentEnd = scopeParentRanges[scopeParentRanges.Count - 1];
+										uint parentStart = scopeParentRanges[scopeParentRanges.Count - 2];
+										scopeParentRanges.RemoveRange(scopeParentRanges.Count - 2, 2);
 										if (scope is null) {
 											Error("PDB scope is null");
 											continue;
@@ -2131,10 +2141,6 @@ namespace dnlib.DotNet.Writer {
 											Error("PDB scope is used more than once in the method (Scopes loop?)");
 											continue;
 										}
-										// Pre-order, child scopes in list order: see the sort below
-										var childScopes = scope.Scopes;
-										for (int j = childScopes.Count - 1; j >= 0; j--)
-											scopeStack.Add(childScopes[j]);
 										uint scopeStart, scopeEnd;
 										if (scope == rootScope) {
 											// The first scope of a method must span all of its instructions
@@ -2148,6 +2154,19 @@ namespace dnlib.DotNet.Writer {
 												Error("PDB scope's end instruction is before its start instruction");
 												scopeEnd = scopeStart;
 											}
+											if (scopeStart < parentStart || scopeEnd > parentEnd) {
+												// The file has no tree, only the ranges. A reader builds the tree from them:
+												// this scope would be the parent of its parent, or a child of another scope.
+												// Its range is still written (made shorter below if it overlaps another one).
+												Error("PDB scope isn't inside its parent scope");
+											}
+										}
+										// Pre-order, child scopes in list order: see the sort below
+										var childScopes = scope.Scopes;
+										for (int j = childScopes.Count - 1; j >= 0; j--) {
+											scopeStack.Add(childScopes[j]);
+											scopeParentRanges.Add(scopeStart);
+											scopeParentRanges.Add(scopeEnd);
 										}
 										// The length of a scope can't be 0. A scope without instructions isn't written,
 										// its locals couldn't be seen at any instruction.
