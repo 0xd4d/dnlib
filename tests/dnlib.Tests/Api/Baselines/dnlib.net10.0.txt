@@ -1873,7 +1873,11 @@ namespace dnlib.DotNet
     {
         int ResolutionScopeTag { get; }
     }
-    public interface IResolver : dnlib.DotNet.IMemberRefResolver, dnlib.DotNet.ITypeResolver { }
+    public interface IResolver : dnlib.DotNet.IMemberRefResolver, dnlib.DotNet.ITypeResolver
+    {
+        bool ProjectWinMDRefs { get; set; }
+        bool TypeRefCanReferenceGlobalType { get; set; }
+    }
     public interface IScope
     {
         string ScopeName { get; }
@@ -3196,6 +3200,8 @@ namespace dnlib.DotNet
     public sealed class NullResolver : dnlib.DotNet.IAssemblyResolver, dnlib.DotNet.IMemberRefResolver, dnlib.DotNet.IResolver, dnlib.DotNet.ITypeResolver
     {
         public static readonly dnlib.DotNet.NullResolver Instance;
+        public bool ProjectWinMDRefs { get; set; }
+        public bool TypeRefCanReferenceGlobalType { get; set; }
         public dnlib.DotNet.IMemberForwarded? Resolve(dnlib.DotNet.MemberRef? memberRef) { }
         public dnlib.DotNet.AssemblyDef? Resolve(dnlib.DotNet.IAssembly? assembly, dnlib.DotNet.ModuleDef? sourceModule) { }
         public dnlib.DotNet.TypeDef? Resolve(dnlib.DotNet.TypeRef? typeRef, dnlib.DotNet.ModuleDef? sourceModule) { }

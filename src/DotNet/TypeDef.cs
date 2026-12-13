@@ -2389,9 +2389,11 @@ namespace dnlib.DotNet {
 			if (td is null) {
 				// If it's a TypeRef, resolve it as if it is a reference to a type in the
 				// current module, even if its ResolutionScope happens to be some other
-				// assembly/module (that's what the CLR does)
+				// assembly/module (that's what the CLR does). The CLR searches the TypeDef
+				// table (MDInternalRO::FindTypeDef()), not its type hash table, so the global
+				// type and the types nested in it are found too.
 				if (parent is TypeRef tr && Module is ModuleDef module)
-					td = module.Find(tr, Resolver.CanReferenceGlobalType(module));
+					td = module.Find(tr, canReferenceGlobalType: true);
 			}
 			if (td is null)
 				return null;

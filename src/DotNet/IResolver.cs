@@ -8,6 +8,31 @@ namespace dnlib.DotNet {
 	/// Resolves types, methods, fields
 	/// </summary>
 	public interface IResolver : ITypeResolver, IMemberRefResolver {
+		/// <summary>
+		/// <c>true</c> to project WinMD types to CLR types, eg. <c>Windows.UI.Xaml.Interop.TypeName</c>
+		/// gets converted to <c>System.Type</c> before trying to resolve the type. This is enabled
+		/// by default in <see cref="Resolver"/>.
+		/// </summary>
+		bool ProjectWinMDRefs { get; set; }
+
+		/// <summary>
+		/// <c>true</c> if a <see cref="TypeRef"/> can be resolved to a module's global type (<c>&lt;Module&gt;</c>) or a type
+		/// nested in it. It's also used by <see cref="ExportedType.Resolve()"/> if this is the module's resolver
+		/// (<see cref="ModuleContext.Resolver"/>). The default is <c>false</c> in <see cref="Resolver"/>, like the CLR, which
+		/// usually doesn't find them. The CLR finds them in two cases, and dnlib then needs this option:
+		/// <list type="bullet">
+		/// <item>A ReadyToRun image in .NET (eg. <c>System.Private.CoreLib</c>): a <see cref="TypeRef"/> whose scope is an
+		/// <see cref="AssemblyRef"/>, the module itself or <c>null</c> resolves to the global type, and a type nested in
+		/// such a <see cref="TypeRef"/> to a type nested in the global type.</item>
+		/// <item>.NET Framework, if the manifest has an <see cref="ExportedType"/> row of the global type of another module
+		/// of the assembly: a <see cref="TypeRef"/> to the assembly resolves to that module's global type.</item>
+		/// </list>
+		/// dnlib doesn't know whether a module is a ReadyToRun image, and if it's <c>true</c>, it also resolves a
+		/// <see cref="TypeRef"/> whose scope is a <see cref="ModuleRef"/>, which the CLR never does. Use a
+		/// <see cref="SigComparer"/> with <see cref="SigComparerOptions.TypeRefCanReferenceGlobalType"/> to compare
+		/// such a <see cref="TypeRef"/> with the type that it resolves to.
+		/// </summary>
+		bool TypeRefCanReferenceGlobalType { get; set; }
 	}
 
 	/// <summary>

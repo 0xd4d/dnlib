@@ -13,6 +13,23 @@ namespace dnlib.DotNet {
 		NullResolver() {
 		}
 
+		/// <summary>
+		/// Always <c>false</c>: <see cref="Instance"/> is shared, so setting it does nothing
+		/// </summary>
+		public bool ProjectWinMDRefs {
+			get => false;
+			set { }
+		}
+
+		/// <summary>
+		/// Always <c>false</c>: <see cref="Instance"/> is shared, so setting it does nothing. Use a
+		/// <see cref="Resolver"/> to resolve a reference to the global type.
+		/// </summary>
+		public bool TypeRefCanReferenceGlobalType {
+			get => false;
+			set { }
+		}
+
 		/// <inheritdoc/>
 		public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) => null;
 

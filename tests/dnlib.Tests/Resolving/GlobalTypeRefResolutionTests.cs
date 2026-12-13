@@ -199,19 +199,32 @@ namespace dnlib.Tests.Resolving {
 			Assert.True(comparer.Equals(nestedType, exportedNestedType));
 		}
 
-		// A MethodImpl row of the global type whose method body is a MemberRef whose class is a TypeRef to "<Module>":
-		// the method is found only if the module's Resolver has TypeRefCanReferenceGlobalType
+		// The CLR finds the class of a MethodImpl body that is a MemberRef by a search of the TypeDef table
+		// (MDInternalRO::FindTypeDef()), not its type hash table, so it's found if it's the global type or a type nested
+		// in it, whatever TypeRefCanReferenceGlobalType is (checked on .NET Framework 4.8 and .NET 10: a class nested in
+		// <Module> implements IFormattable.ToString() with such a MethodImpl).
+		// Fixed: the MethodImpl row was dropped unless the module's Resolver had TypeRefCanReferenceGlobalType
 		[Theory]
-		[InlineData(false)]
-		[InlineData(true)]
-		public void MethodImplBodyMemberRefToGlobalTypeFollowsTheResolver(bool canReferenceGlobalType) {
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void MethodImplBodyMemberRefToGlobalTypeOrNestedTypeIsFound(bool nested, bool canReferenceGlobalType) {
 			var module = new ModuleDefUser("Asm.dll") { Kind = ModuleKind.Dll };
 			new AssemblyDefUser("Asm", new Version(1, 0, 0, 0)).Modules.Add(module);
-			var method = new MethodDefUser("M", MethodSig.CreateInstance(module.CorLibTypes.Void),
-				MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.NewSlot);
-			module.GlobalType!.Methods.Add(method);
-			var body = new MemberRefUser(module, "M", MethodSig.CreateInstance(module.CorLibTypes.Void), new TypeRefUser(module, "", "<Module>", module));
+			var type = module.GlobalType!;
+			ITypeDefOrRef typeRef = new TypeRefUser(module, "", "<Module>", module);
+			if (nested) {
+				type = new TypeDefUser("", "N", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+				module.GlobalType!.NestedTypes.Add(type);
+				typeRef = new TypeRefUser(module, "", "N", (TypeRef)typeRef);
+			}
 			var iface = new TypeRefUser(module, "System", "IDisposable", module.CorLibTypes.AssemblyRef);
+			type.Interfaces.Add(new InterfaceImplUser(iface));
+			var method = new MethodDefUser("MyDispose", MethodSig.CreateInstance(module.CorLibTypes.Void),
+				MethodAttributes.Private | MethodAttributes.Final | MethodAttributes.Virtual | MethodAttributes.HideBySig | MethodAttributes.NewSlot);
+			type.Methods.Add(method);
+			var body = new MemberRefUser(module, "MyDispose", MethodSig.CreateInstance(module.CorLibTypes.Void), typeRef);
 			var decl = new MemberRefUser(module, "Dispose", MethodSig.CreateInstance(module.CorLibTypes.Void), iface);
 			method.Overrides.Add(new MethodOverride(body, decl));
 			var stream = new MemoryStream();
@@ -220,9 +233,39 @@ namespace dnlib.Tests.Resolving {
 			var context = new ModuleContext();
 			context.Resolver = new Resolver(context.AssemblyResolver) { TypeRefCanReferenceGlobalType = canReferenceGlobalType };
 			using var read = ModuleDefMD.Load(stream.ToArray(), context);
-			var overrides = read.GlobalType!.FindMethod("M")!.Overrides;
+			var readType = nested ? read.GlobalType!.NestedTypes[0] : read.GlobalType!;
+			var readOverride = Assert.Single(readType.FindMethod("MyDispose")!.Overrides);
+			Assert.Equal("Dispose", readOverride.MethodDeclaration.Name);
+		}
 
-			Assert.Equal(canReferenceGlobalType ? 1 : 0, overrides.Count);
+		// Any IResolver can let ExportedType.Resolve() return the global type
+		[Fact]
+		public void ExportedGlobalTypeIsResolvedIfACustomResolverAllowsIt() {
+			var (manifest, netModule, _) = CreateExportedGlobalType(useTypeDefId: false);
+			var resolver = new CustomResolver();
+			manifest.Context.Resolver = resolver;
+
+			Assert.Null(manifest.ExportedTypes[0].Resolve());
+			resolver.TypeRefCanReferenceGlobalType = true;
+			Assert.Same(netModule.GlobalType, manifest.ExportedTypes[0].Resolve());
+		}
+
+		sealed class CustomResolver : IResolver {
+			public bool ProjectWinMDRefs { get; set; }
+			public bool TypeRefCanReferenceGlobalType { get; set; }
+			public TypeDef? Resolve(TypeRef? typeRef, ModuleDef? sourceModule) => null;
+			public IMemberForwarded? Resolve(MemberRef? memberRef) => null;
+		}
+
+		// NullResolver.Instance is shared: its options can't be changed
+		[Fact]
+		public void NullResolverOptionsAreAlwaysFalse() {
+			IResolver resolver = NullResolver.Instance;
+			resolver.TypeRefCanReferenceGlobalType = true;
+			resolver.ProjectWinMDRefs = true;
+
+			Assert.False(resolver.TypeRefCanReferenceGlobalType);
+			Assert.False(resolver.ProjectWinMDRefs);
 		}
 
 		// A custom attribute's type name of a corlib type with the name of this module's global type includes the

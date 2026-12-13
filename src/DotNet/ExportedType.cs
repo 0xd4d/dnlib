@@ -508,13 +508,17 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Resolves the type
+		/// Resolves the type. A module's global type (<c>&lt;Module&gt;</c>) or a type nested in it is returned only if
+		/// <see cref="IResolver.TypeRefCanReferenceGlobalType"/> of this module's resolver (<see cref="ModuleContext.Resolver"/>)
+		/// is <c>true</c>.
 		/// </summary>
 		/// <returns>A <see cref="TypeDef"/> instance or <c>null</c> if it couldn't be resolved</returns>
 		public TypeDef? Resolve() => Resolve(null);
 
 		/// <summary>
-		/// Resolves the type
+		/// Resolves the type. A module's global type (<c>&lt;Module&gt;</c>) or a type nested in it is returned only if
+		/// <see cref="IResolver.TypeRefCanReferenceGlobalType"/> of this module's resolver (<see cref="ModuleContext.Resolver"/>)
+		/// is <c>true</c>.
 		/// </summary>
 		/// <param name="sourceModule">Source module or <c>null</c></param>
 		/// <returns>A <see cref="TypeDef"/> instance or <c>null</c> if it couldn't be resolved</returns>
