@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using dnlib.DotNet;
+using dnlib.IO;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
@@ -171,6 +172,34 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(linkedFileName))
 				Assert.Throws<IOException>(() => module.Write(fileName));
 			AssertFileIsUnchanged();
+		}
+
+		// A PDB reader factory of the user that throws
+		sealed class ThrowingDataReaderFactory : DataReaderFactory {
+			public override string? Filename => null;
+			public override uint Length => 100;
+			public override DataReader CreateReader(uint offset, uint length) => throw new InvalidOperationException("Can't be read");
+			public override void Dispose() { }
+		}
+
+		// Fixed in this commit: if ModuleDefMD.Load(fileName) threw after the file was memory mapped, the file stayed
+		// mapped until the garbage collector ran, and it couldn't be written
+		[Fact]
+		public void FileIsNotMappedAnymoreIfLoadingItFails() {
+			File.WriteAllBytes(fileName, Pdb.DebugInfoSource.Compiled.Image);
+			var options = new ModuleCreationOptions { PdbFileOrData = new ThrowingDataReaderFactory() };
+			Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(fileName, options));
+
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
+				module.Write(fileName);
+			Assert.Equal(new FileInfo(fileName).Length, WrittenLength());
+			long WrittenLength() {
+				using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+					var stream = new MemoryStream();
+					module.Write(stream);
+					return stream.Length;
+				}
+			}
 		}
 
 		// A file name that isn't a valid path isn't the loaded file: creating the file fails like it does for any module

@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => LoadOwned(MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -157,7 +157,7 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => LoadOwned(MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -418,6 +418,21 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance that now owns <paramref name="metadata"/></returns>
 		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) => new(metadata, options);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from metadata that this class created (eg. from a file
+		/// name): if the constructor throws, nobody else can dispose it, and a file would stay memory mapped
+		/// until the garbage collector finalizes it
+		/// </summary>
+		static ModuleDefMD LoadOwned(MetadataBase metadata, ModuleCreationOptions? options) {
+			try {
+				return new(metadata, options);
+			}
+			catch {
+				metadata.Dispose();
+				throw;
+			}
+		}
 
 		/// <summary>
 		/// <c>true</c> if the module was read with <see cref="CLRRuntimeReaderKind.Mono"/>: where Mono and the CLR
