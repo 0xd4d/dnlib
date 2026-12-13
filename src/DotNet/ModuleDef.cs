@@ -1116,12 +1116,22 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Writes the module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		public void Write(string filename) => Write(filename, null);
 
 		/// <summary>
 		/// Writes the module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		/// <param name="options">Writer options</param>
 		public void Write(string filename, ModuleWriterOptions? options) {
