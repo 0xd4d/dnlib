@@ -184,6 +184,23 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Fixed in this commit: the CLR (and the reader) only uses the low 16 bits of the number of handlers, but the
+		// writer wrote up to 699049 handlers without an error: 65536 handlers were read back as 0 handlers. It's now an
+		// error, and the first 65535 handlers are written.
+		[Fact]
+		public void MoreThan65535ExceptionHandlersIsAnError() {
+			var created = new CreatedModule();
+			var method = AddMethodWithHandler(created, out var handler);
+			for (int i = 0; i < ushort.MaxValue; i++)
+				method.Body!.ExceptionHandlers.Add(handler);
+
+			Assert.Contains("Too many exception handlers", Assert.Throws<ModuleWriterException>(() => created.Write()).Message);
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			using (var module = ModuleDefMD.Load(stream.ToArray()))
+				Assert.Equal(ushort.MaxValue, CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers.Count);
+		}
+
 		// Fixed in 2f821c55: a small exception clause has 16-bit flags, the upper bits were lost
 		[Fact]
 		public void ExceptionHandlerWithFlagsThatNeedMoreThan16BitsIsWritten() {

@@ -122,23 +122,26 @@ namespace dnlib.Tests.Comparing {
 		[Theory, MemberData(nameof(GetHashCodeOverloads))]
 		public void TheHashCodeOfNullIsZero(string parameter) {
 			var method = FindOverload(nameof(SigComparer.GetHashCode), parameter);
-			object comparer = new SigComparer();
 
-			int expected = parameter == typeof(TypeDef).FullName || parameter == typeof(Type).FullName ? GlobalTypeHashCode : 0;
-			Assert.Equal(expected, (int)method.Invoke(comparer, new object?[] { null })!);
+			// A null TypeDef or Type had the global type's hash code. Fixed in this commit: so did a null TypeRef or
+			// ExportedType if TypeRefCanReferenceGlobalType was set (the hash code of a null TypeDef, which is equal to
+			// it, is 0)
+			foreach (var options in new[] { SigComparerOptions.None, SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				object comparer = new SigComparer(options);
+				Assert.Equal(0, (int)method.Invoke(comparer, new object?[] { null })!);
+			}
 		}
 
-		static int GlobalTypeHashCode => new SigComparer().GetHashCode(new ModuleDefUser("Other.dll").GlobalType);
-
-		// A null type is the global type, so it equals the global type of a module
+		// Fixed in this commit: a null type isn't the global type (only a reflection member's null DeclaringType is, see
+		// SigComparerTests.NullReflectionTypeIsNotATypeButANullDeclaringTypeIsTheGlobalType)
 		[Fact]
-		public void ANullTypeIsTheGlobalType() {
+		public void ANullTypeIsNotTheGlobalType() {
 			var globalType = new ModuleDefUser("Other.dll").GlobalType;
 			var comparer = new SigComparer();
 
-			Assert.True(comparer.Equals(globalType, (Type?)null));
-			Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode((TypeDef?)null));
-			Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode((Type?)null));
+			Assert.False(comparer.Equals(globalType, (Type?)null));
+			Assert.NotEqual(comparer.GetHashCode(globalType), comparer.GetHashCode((TypeDef?)null));
+			Assert.NotEqual(comparer.GetHashCode(globalType), comparer.GetHashCode((Type?)null));
 		}
 	}
 }

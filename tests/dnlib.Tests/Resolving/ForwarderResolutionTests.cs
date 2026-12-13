@@ -75,15 +75,69 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(moved, CreateReference("Moved", "Newer").Resolve());
 		}
 
-		// The definition in an assembly is used even if the assembly also has a forwarder for the name
+		// Fixed in this commit: if two forwarders have the name, the CLR uses the last one (the newest entry of its
+		// type hash table, clsload.cpp), dnlib used the first one
 		[Fact]
-		public void DefinitionIsFoundBeforeAForwarder() {
+		public void LastForwarderIsUsedIfThereAreTwo() {
+			AddType(CreateAssembly("First"), "Moved");
+			var last = AddType(CreateAssembly("Last"), "Moved");
 			var old = CreateAssembly("Old");
+			AddForwarder(old, "Moved", "First");
+			var lastForwarder = AddForwarder(old, "Moved", "Last");
+			Assert.Same(last, CreateReference("Moved", "Old").Resolve());
+			Assert.Same(last, lastForwarder.Resolve());
+		}
+
+		// Fixed in this commit: if an assembly has a type and a forwarder with the same name, the CLR uses the forwarder
+		// (clsload.cpp adds the manifest module's types to its type hash table, then the ExportedType rows, and a lookup
+		// returns the newest entry), dnlib used the type
+		[Fact]
+		public void ForwarderIsFoundBeforeADefinition() {
+			var old = CreateAssembly("Old");
+			var oldAssembly = old.Assembly!;
 			var definition = AddType(old, "Moved");
 			AddForwarder(old, "Moved", "New");
-			AddType(CreateAssembly("New"), "Moved");
+			var moved = AddType(CreateAssembly("New"), "Moved");
 
-			Assert.Same(definition, CreateReference("Moved", "Old").Resolve());
+			Assert.Same(moved, CreateReference("Moved", "Old").Resolve());
+			// The type isn't a type of the assembly, also when it's found by its name
+			Assert.Null(oldAssembly.Find(CreateReference("Moved", "Old")));
+			Assert.Null(oldAssembly.Find("Ns.Moved", isReflectionName: false));
+			Assert.Null(oldAssembly.Find("Ns.Moved", isReflectionName: true));
+			// A name with chars that are escaped in a reflection name
+			AddType(old, "A,B");
+			AddForwarder(old, "A,B", "New");
+			Assert.Null(oldAssembly.Find("Ns.A\\,B", isReflectionName: true));
+			Assert.Null(oldAssembly.Find("Ns.A,B", isReflectionName: false));
+			// A type without a forwarder is found
+			var stays = AddType(old, "Stays");
+			Assert.Same(stays, CreateReference("Stays", "Old").Resolve());
+			Assert.Same(stays, oldAssembly.Find("Ns.Stays", isReflectionName: true));
+			Assert.NotNull(definition);
+		}
+
+		// Fixed in this commit: TypeNameParser finds a type of its module's assembly without checking all types if the
+		// type cache is disabled, and that search didn't check the ExportedType rows, so the name was parsed as the
+		// type with the cache disabled and as a reference to the forwarded type with it enabled
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeNameOfAForwardedTypeIsNotParsedAsADefinitionWithTheSameName(bool enableTypeDefFindCache) {
+			var created = CreateAssembly("Old");
+			AddType(created, "Moved");
+			AddForwarder(created, "Moved", "New");
+			AddType(created, "Stays");
+			var stream = new System.IO.MemoryStream();
+			created.Write(stream);
+			using (var module = ModuleDefMD.Load(stream.ToArray(), context)) {
+				module.EnableTypeDefFindCache = enableTypeDefFindCache;
+
+				var moved = TypeNameParser.ParseReflection(module, "Ns.Moved, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+				Assert.IsType<TypeRefUser>(moved);
+				Assert.Null(module.Assembly!.Find((TypeRef)moved));
+				var stays = TypeNameParser.ParseReflection(module, "Ns.Stays, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+				Assert.Same(module.Find("Ns.Stays", isReflectionName: true), stays);
+			}
 		}
 
 		[Fact]

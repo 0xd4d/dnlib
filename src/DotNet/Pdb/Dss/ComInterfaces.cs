@@ -423,6 +423,66 @@ namespace dnlib.DotNet.Pdb.Dss {
 		void DefineConstant2([In, MarshalAs(UnmanagedType.LPWStr)] string? name, [In] object value, [In] uint sigToken);
 	}
 
+	// ISymUnmanagedWriter2 (the same IID) with a DefineConstant2() that takes the VARIANT as a struct. The marshaler converts a
+	// DateTime to a VT_DATE with an OLE Automation date, but a DateTime constant in a Windows PDB is a VT_DATE whose 8 bytes
+	// are the tick count (the VB compiler and Roslyn write it like this, and the readers read it like this).
+	[ComVisible(true),
+	ComImport,
+	Guid("0B97726E-9E6D-4F05-9A26-424022093CAA"),
+	InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+	interface ISymUnmanagedWriter2Variant {
+		void DefineDocument([In][MarshalAs(UnmanagedType.LPWStr)] string? url, [In] ref Guid language, [In] ref Guid languageVendor, [In] ref Guid documentType, [Out] out ISymUnmanagedDocumentWriter pRetVal);
+		void SetUserEntryPoint([In] uint entryMethod);
+		void OpenMethod([In] uint method);
+		void CloseMethod();
+		void OpenScope([In] uint startOffset, [Out] out uint pRetVal);
+		void CloseScope([In] uint endOffset);
+		void SetScopeRange([In] uint scopeID, [In] uint startOffset, [In] uint endOffset);
+		void DefineLocalVariable([In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint cSig, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] signature, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3, [In] uint startOffset, [In] uint endOffset);
+		void DefineParameter([In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint sequence, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3);
+		void DefineField([In] uint parent, [In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint cSig, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 3)] byte[] signature, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3);
+		void DefineGlobalVariable([In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint cSig, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] signature, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3);
+		void Close();
+		void SetSymAttribute([In] uint parent, [In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint cData, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] data);
+		void OpenNamespace([In][MarshalAs(UnmanagedType.LPWStr)] string name);
+		void CloseNamespace();
+		void UsingNamespace([In][MarshalAs(UnmanagedType.LPWStr)] string fullName);
+		void SetMethodSourceRange([In] ISymUnmanagedDocumentWriter startDoc, [In] uint startLine, [In] uint startColumn, [In] ISymUnmanagedDocumentWriter endDoc, [In] uint endLine, [In] uint endColumn);
+		void Initialize([In, MarshalAs(UnmanagedType.IUnknown)] object emitter, [In][MarshalAs(UnmanagedType.LPWStr)] string filename, [In] IStream pIStream, [In][MarshalAs(UnmanagedType.Bool)] bool fFullBuild);
+		void GetDebugInfo([Out] out IMAGE_DEBUG_DIRECTORY pIDD, [In] uint cData, [Out] out uint pcData, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] byte[]? data);
+		void DefineSequencePoints([In] ISymUnmanagedDocumentWriter document, [In] uint spCount, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] int[] offsets, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] int[] lines, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] int[] columns, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] int[] endLines, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] int[] endColumns);
+		void RemapToken([In] uint oldToken, [In] uint newToken);
+		void Initialize2([In, MarshalAs(UnmanagedType.IUnknown)] object emitter, [In][MarshalAs(UnmanagedType.LPWStr)] string tempfilename, [In] IStream pIStream, [In][MarshalAs(UnmanagedType.Bool)] bool fFullBuild, [In][MarshalAs(UnmanagedType.LPWStr)] string finalfilename);
+		void DefineConstant([In][MarshalAs(UnmanagedType.LPWStr)] string name, [In] object value, [In] uint cSig, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] signature);
+		void Abort();
+		void DefineLocalVariable2([In, MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint sigToken, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3, [In] uint startOffset, [In] uint endOffset);
+		void DefineGlobalVariable2([In, MarshalAs(UnmanagedType.LPWStr)] string name, [In] uint attributes, [In] uint sigToken, [In] uint addrKind, [In] uint addr1, [In] uint addr2, [In] uint addr3);
+		void DefineConstant2([In, MarshalAs(UnmanagedType.LPWStr)] string? name, [In] VariantStructure value, [In] uint sigToken);
+	}
+
+	// A VARIANT: the type at offset 0 and the data at offset 8. It's 16 bytes in a 32-bit process and 24 bytes in a
+	// 64-bit process (the size of 2 pointers after the first 8 bytes).
+	[StructLayout(LayoutKind.Explicit)]
+	struct VariantStructure {
+		[FieldOffset(0)]
+		public ushort VarType;
+		[FieldOffset(8)]
+		public long Data;
+		[FieldOffset(8)]
+		VariantPadding padding;
+
+		public VariantStructure(ushort varType, long data) : this() {
+			VarType = varType;
+			Data = data;
+		}
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	struct VariantPadding {
+		IntPtr Data2;
+		IntPtr Data3;
+	}
+
 	[ComVisible(true),
 	ComImport,
 	Guid("12F1E02C-1E05-4B0E-9468-EBC9D1BB040F"),

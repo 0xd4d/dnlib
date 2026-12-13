@@ -125,6 +125,31 @@ public sealed class SealedClass { public class Nested { } }
 			Assert.Null(Find("NoConstructors").FindStaticConstructor());
 		}
 
+		// Fixed in this commit: the first .cctor and the first default constructor were returned, but the CLR uses the
+		// last ones (MethodTableBuilder::EnumerateClassMethods() remembers each one it sees). Code added to the
+		// .cctor that FindOrCreateStaticConstructor() returned never ran.
+		[Fact]
+		public void LastStaticAndDefaultConstructorsAreFoundIfThereAreDuplicates() {
+			var module = new ModuleDefUser("M");
+			var type = new TypeDefUser("N", "T", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			MethodDef Add(string name, MethodAttributes flags) {
+				var sig = (flags & MethodAttributes.Static) != 0 ? MethodSig.CreateStatic(module.CorLibTypes.Void) : MethodSig.CreateInstance(module.CorLibTypes.Void);
+				var method = new MethodDefUser(name, sig, flags | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+				type.Methods.Add(method);
+				return method;
+			}
+			Add(".cctor", MethodAttributes.Private | MethodAttributes.Static);
+			Add(".ctor", MethodAttributes.Public);
+			var lastStatic = Add(".cctor", MethodAttributes.Private | MethodAttributes.Static);
+			var lastDefault = Add(".ctor", MethodAttributes.Public);
+
+			Assert.Same(lastStatic, type.FindStaticConstructor());
+			Assert.Same(lastStatic, type.FindOrCreateStaticConstructor());
+			Assert.Same(lastDefault, type.FindDefaultConstructor());
+			Assert.Equal(4, type.Methods.Count);
+		}
+
 		[Fact]
 		public void StaticConstructorIsCreatedIfThereIsNone() {
 			var type = Find("NoConstructors");

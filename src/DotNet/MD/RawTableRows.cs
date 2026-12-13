@@ -412,7 +412,8 @@ namespace dnlib.DotNet.MD {
 		/// <returns></returns>
 		public uint this[int index] =>
 			index switch {
-				0 => (uint)(int)Action,
+				// The column is 2 bytes: not sign extended, like TablesStream.TryReadColumn()
+				0 => (ushort)Action,
 				1 => Parent,
 				2 => PermissionSet,
 				_ => 0,

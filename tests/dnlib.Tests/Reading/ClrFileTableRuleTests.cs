@@ -223,7 +223,7 @@ public class InMain {
 				// LoadFile() loads every file, also if an assembly with the same name is already loaded
 				var assembly = System.Reflection.Assembly.LoadFile(mainFile);
 				// The types first: the runtime loads a module when it's needed, and GetModules() loads all of them
-				string types = string.Join(", ", TypeNames.Select(name => Try(() => assembly.GetType(name) is Type found ? found.FullName + " in " + toRelativePath(found.Module.FullyQualifiedName) : "")).Where(a => a.Length != 0));
+				string types = string.Join(", ", TypeNames.Select(name => Try(() => assembly.GetType(name) is Type found ? found.FullName + " in " + toRelativePath(found.Module.FullyQualifiedName) : "", valueIfFileIsNotLoaded: "")).Where(a => a.Length != 0));
 				string modules = Try(() => string.Join(", ", assembly.GetModules(true).Select(a => toRelativePath(a.FullyQualifiedName))));
 				string resources = Try(() => string.Join(", ", assembly.GetManifestResourceNames().Select(name => name + ": " + Try(() => {
 					var info = assembly.GetManifestResourceInfo(name);
@@ -241,9 +241,16 @@ public class InMain {
 				return $"types: {types}; modules: {modules}; resources: {resources}";
 			}
 
-			static string Try(Func<string> read) {
+			// If a file isn't found, .NET Framework throws FileNotFoundException, but sometimes (seen in full test runs)
+			// FileLoadException, and then GetType() throws it too instead of returning null. Both mean that the file
+			// isn't loaded, so a FileLoadException is read as a FileNotFoundException (valueIfFileIsNotLoaded: what
+			// is read if the runtime didn't throw it, eg. GetType()'s null).
+			static string Try(Func<string> read, string? valueIfFileIsNotLoaded = null) {
 				try {
 					return read();
+				}
+				catch (FileLoadException) {
+					return valueIfFileIsNotLoaded ?? "throws " + nameof(FileNotFoundException);
 				}
 				catch (Exception ex) {
 					return "throws " + ex.GetType().Name;
@@ -307,15 +314,20 @@ public class InMain {
 		// the name), and finds no type if the token doesn't exist. Without a token (0) the type is found by its name.
 		// Fixed in this commit: dnlib always found the type by its name.
 		[InlineData("ExportedType(InModule).TypeDefId = 0", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
-		[InlineData("ExportedType(InModule).TypeDefId = 33554433", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: <Module> in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = <Module> in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: <Module> in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
+		// The token of the global type: dnlib's ExportedType.Resolve() finds it only if the module's Resolver has
+		// TypeRefCanReferenceGlobalType (like SigComparer, which says they aren't the same type without it)
+		[InlineData("ExportedType(InModule).TypeDefId = 33554433", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: <Module> in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = null; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: <Module> in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		[InlineData("ExportedType(InModule).TypeDefId = 33558431", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = null; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		[InlineData("ExportedType(InModule).TypeDefId = 4294967295", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = null; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		// Its name and flags (1 = public)
 		[InlineData("ExportedType(InModule).TypeName = 'NoSuchType'", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: NoSuchType in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		[InlineData("ExportedType(InModule).TypeName = 'inmodule'", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: inmodule in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		[InlineData("ExportedType(InModule).TypeNamespace = 'Namespace'", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: Namespace.InModule in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
-		[InlineData("ExportedType(InModule).TypeName = of TypeDef(InMain).Name", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InMain in file Extra.netmodule = InMain in app/TestAssembly.dll; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "throws BadImageFormatException")]
-		[InlineData("ExportedType(InModule).TypeName = of TypeDef(InMain).Name; ExportedType(InModule).TypeDefId = 0", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InMain in file Extra.netmodule = InMain in app/TestAssembly.dll; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "throws BadImageFormatException")]
+		// A row with the name of a type of the manifest module: like the CLR's type hash table, the row is found first (the
+		// row's TypeDefId type, or without it the type with its name in the module: there's none). (.NET Framework
+		// rejects such a file.)
+		[InlineData("ExportedType(InModule).TypeName = of TypeDef(InMain).Name", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InModule in app/Extra.netmodule; exported: InMain in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "throws BadImageFormatException")]
+		[InlineData("ExportedType(InModule).TypeName = of TypeDef(InMain).Name; ExportedType(InModule).TypeDefId = 0", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule; exported: InMain in file Extra.netmodule = null; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "throws BadImageFormatException")]
 		[InlineData("ExportedType(InModule).Flags = 0", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		[InlineData("ExportedType(InModule).Flags = 2097153", "modules: app/TestAssembly.dll, app/Extra.netmodule; types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; exported: InModule in file Extra.netmodule = InModule in app/Extra.netmodule; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin", "types: InModule in app/Extra.netmodule, InMain in app/TestAssembly.dll; modules: app/TestAssembly.dll, app/Extra.netmodule, app/Data.bin; resources: Embedded: embedded 'Embedded content', Linked: file Data.bin 'Content of the file'")]
 		// The file of a resource, and the offset of the resource in that file

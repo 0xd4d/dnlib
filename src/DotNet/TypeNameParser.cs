@@ -408,6 +408,10 @@ namespace dnlib.DotNet {
 				case ElementType.GenericInst:
 					var ginstSpec = (GenericInstSpec)tspec;
 					// Eg. "List`1&[[System.Int32]]": the generic type would be null
+					// A corlib type (eg. "System.Object[[System.Int32]], mscorlib") is a CorLibTypeSig, which a
+					// GenericInstSig can't have: use its type
+					if (currentSig is CorLibTypeSig corLibSig && corLibSig.TypeDefOrRef is ITypeDefOrRef corLibType)
+						currentSig = corLibSig.IsValueType ? new ValueTypeSig(corLibType) : new ClassSig(corLibType);
 					var genericType = currentSig as ClassOrValueTypeSig;
 					Verify(genericType is not null, "Generic arguments must follow a generic type");
 					currentSig = new GenericInstSig(genericType, ginstSpec.args);

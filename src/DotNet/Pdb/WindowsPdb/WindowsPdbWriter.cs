@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
+using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 
@@ -20,6 +21,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		InstructionOffsetCache? externalInstructionOffsets;
 		readonly PdbCustomDebugInfoWriterContext customDebugInfoWriterContext;
 		readonly int localsEndScopeIncValue;
+		// The state machine type of a kickoff method of an iterator or async method (see GetStateMachineTypes())
+		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 
 		public ILogger? Logger { get; set; }
 
@@ -68,6 +71,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			foreach (var doc in pdbState.Documents)
 				Add(doc);
 
+			stateMachineTypes = GetStateMachineTypes();
 			var cdiBuilder = new List<PdbCustomDebugInfo>();
 			foreach (var type in module.GetTypes()) {
 				if (type is null)
@@ -96,6 +100,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return false;
 
 			if (body.HasPdbMethod)
+				return true;
+			// The state machine type of a kickoff method is written from the info of its MoveNext method
+			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return true;
 
 			var bodyVariables = body.Variables;
@@ -350,9 +357,40 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.CloseMethod();
 		}
 
+		// A portable PDB has the kickoff method of an iterator's MoveNext method (PdbIteratorMethodCustomDebugInfo), a
+		// Windows PDB has the state machine type of the kickoff method (PdbStateMachineTypeNameCustomDebugInfo, the
+		// compilers write it for iterator and async kickoff methods). The state machine type of an iterator or async
+		// kickoff method is the type of its MoveNext method.
+		Dictionary<MethodDef, TypeDef>? GetStateMachineTypes() {
+			Dictionary<MethodDef, TypeDef>? dict = null;
+			foreach (var type in module.GetTypes()) {
+				if (type is null)
+					continue;
+				foreach (var method in type.Methods) {
+					if (method is null || !method.HasCustomDebugInfos)
+						continue;
+					foreach (var cdi in method.CustomDebugInfos) {
+						var kickoffMethod = cdi switch {
+							PdbIteratorMethodCustomDebugInfo iterator => iterator.KickoffMethod,
+							PdbAsyncMethodCustomDebugInfo async => async.KickoffMethod,
+							_ => null,
+						};
+						if (kickoffMethod is not null && kickoffMethod != method) {
+							dict ??= [];
+							if (!dict.ContainsKey(kickoffMethod))
+								dict[kickoffMethod] = type;
+						}
+					}
+				}
+			}
+			return dict;
+		}
+
 		void GetPseudoCustomDebugInfos(MethodDef method, IList<PdbCustomDebugInfo> customDebugInfos, List<PdbCustomDebugInfo> cdiBuilder, out PdbAsyncMethodCustomDebugInfo? asyncMethod) {
 			cdiBuilder.Clear();
 			asyncMethod = null;
+			if (stateMachineTypes is not null && stateMachineTypes.TryGetValue(method, out var stateMachineType) && !HasStateMachineTypeName(customDebugInfos))
+				cdiBuilder.Add(new PdbStateMachineTypeNameCustomDebugInfo(stateMachineType));
 			int count = customDebugInfos.Count;
 			for (int i = 0; i < count; i++) {
 				var cdi = customDebugInfos[i];
@@ -368,6 +406,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						asyncMethod = (PdbAsyncMethodCustomDebugInfo)cdi;
 					break;
 
+				case PdbCustomDebugInfoKind.IteratorMethod:
+					// Written as the kickoff method's state machine type, see GetStateMachineTypes()
+					break;
+
 				default:
 					if ((uint)cdi.Kind > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
@@ -376,6 +418,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 				}
 			}
+		}
+
+		static bool HasStateMachineTypeName(IList<PdbCustomDebugInfo> customDebugInfos) {
+			foreach (var cdi in customDebugInfos) {
+				if (cdi?.Kind == PdbCustomDebugInfoKind.StateMachineTypeName)
+					return true;
+			}
+			return false;
 		}
 
 		uint GetMethodToken(MethodDef method) {
@@ -531,6 +581,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var sig = new FieldSig();
 				for (int i = 0; i < constants.Count; i++) {
 					var constant = constants[i];
+					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
+						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					// A Windows PDB constant's signature token can be 0 (eg. Pdb2Pdb if there's no StandAloneSig
 					// with the constant's type), and then the constant has no type
 					uint token;
@@ -540,13 +595,34 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						sig.Type = constant.Type;
 						token = metadata.GetToken(sig).Raw;
 					}
-					writer.DefineConstant(constant.Name, constant.Value ?? boxedZeroInt32, token);
+					var value = constant.Value ?? boxedZeroInt32;
+					if (value is string text) {
+						text = ReplaceUnpairedSurrogates(text);
+						// Like Roslyn, the size is checked before the native writer is called: it throws if the string is
+						// too long (an ArgumentException, or a COMException), and it doesn't count a NUL char correctly
+						int size = Encoding.UTF8.GetByteCount(text) + 1;
+						if (size > MaxStringConstantSize) {
+							Error("String constant {0} is too long for a Windows PDB: {1} bytes in UTF-8 (with the terminating NUL), the maximum is {2}. Method {3} ({4:X8})",
+								constant.Name, size, MaxStringConstantSize, info.Method, info.Method.MDToken.Raw);
+							continue;
+						}
+						value = text;
+					}
+					writer.DefineConstant(constant.Name, value, token);
 				}
 			}
 			var scopeNamespaces = scope.Namespaces;
 			int count = scopeNamespaces.Count;
-			for (int i = 0; i < count; i++)
-				writer.UsingNamespace(scopeNamespaces[i]);
+			for (int i = 0; i < count; i++) {
+				var ns = scopeNamespaces[i];
+				// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
+				if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
+					Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+						nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+					continue;
+				}
+				writer.UsingNamespace(ns);
+			}
 			var scopes = scope.Scopes;
 			count = scopes.Count;
 			for (int i = 0; i < count; i++)
@@ -555,6 +631,38 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return true;
 		}
 		static readonly object boxedZeroInt32 = 0;
+		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
+		const int MaxStringConstantSize = 2032;
+		// The size of the longest name (UTF-8) of a local or a constant (or a namespace of a scope) that the native writer
+		// can store. A longer name can make it throw (an OutOfMemoryException from 2047 chars). Roslyn's limit
+		// (MetadataWriter.PdbLengthLimit).
+		const int MaxNameSize = 2046;
+
+		static bool IsTooLongForWindowsPdb(string? name, out int size) {
+			size = 0;
+			// UTF-8 uses at most 3 bytes per char
+			if (name is null || name.Length <= MaxNameSize / 3)
+				return false;
+			size = Encoding.UTF8.GetByteCount(name);
+			return size > MaxNameSize;
+		}
+
+		// The native writer stores a string constant as UTF-8, and an unpaired surrogate is written as invalid UTF-8:
+		// the managed reader reads U+FFFD for each of its bytes, the native reader the surrogate, and a high surrogate
+		// at the end is lost. Like Roslyn (Microsoft.DiaSymReader's SymUnmanagedWriterImpl), each unpaired surrogate
+		// is replaced with U+FFFD (what the UTF-8 encoder does).
+		static string ReplaceUnpairedSurrogates(string text) {
+			for (int i = 0; i < text.Length; i++) {
+				char c = text[i];
+				if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+					i++;
+				else if (char.IsSurrogate(c)) {
+					var bytes = Encoding.UTF8.GetBytes(text);
+					return Encoding.UTF8.GetString(bytes, 0, bytes.Length);
+				}
+			}
+			return text;
+		}
 
 		void AddLocals(MethodDef method, IList<PdbLocal> locals, uint startOffset, uint endOffset) {
 			if (locals.Count == 0)
@@ -579,6 +687,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A local without a name and without attributes isn't written
 				if (attrs == 0 && local.Name.Length == 0)
 					continue;
+				if (IsTooLongForWindowsPdb(local.Name, out int size)) {
+					Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+						size, MaxNameSize, method, method.MDToken.Raw);
+					continue;
+				}
 				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
 			}

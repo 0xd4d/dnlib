@@ -106,7 +106,14 @@ namespace dnlib.DotNet.Pdb.Dss {
 			asyncMethodWriter.DefineCatchHandlerILOffset(catchHandlerOffset);
 		}
 
-		public override void DefineConstant(string? name, object value, uint sigToken) => writer.DefineConstant2(name, value, sigToken);
+		public override void DefineConstant(string? name, object value, uint sigToken) {
+			// A DateTime constant is a VT_DATE with the tick count (not an OLE Automation date: the marshaler's VT_DATE)
+			if (value is DateTime dateTime)
+				((ISymUnmanagedWriter2Variant)writer).DefineConstant2(name, new VariantStructure(VT_DATE, dateTime.Ticks), sigToken);
+			else
+				writer.DefineConstant2(name, value, sigToken);
+		}
+		const ushort VT_DATE = 7;
 
 		public override ISymbolDocumentWriter? DefineDocument(string? url, Guid language, Guid languageVendor, Guid documentType) {
 			writer.DefineDocument(url, ref language, ref languageVendor, ref documentType, out var unDocWriter);

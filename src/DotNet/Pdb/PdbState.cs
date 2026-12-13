@@ -604,12 +604,17 @@ recursive_call:
 					case ElementType.R4:
 					case ElementType.R8:
 					case ElementType.Void:
-					case ElementType.Ptr:
-					case ElementType.ByRef:
 					case ElementType.TypedByRef:
+					// A native int's value is a number: 0 is 0 (eg. Roslyn's const nint x = 0)
 					case ElementType.I:
 					case ElementType.U:
+						break;
+					// A pointer constant has no value (like in a portable PDB), and null is stored as (int)0
+					case ElementType.Ptr:
+					case ElementType.ByRef:
 					case ElementType.FnPtr:
+						if (constant.Value is int && (int)constant.Value == 0)
+							constant.Value = null;
 						break;
 					case ElementType.ValueType:
 						// Microsoft.DiaSymReader.Native returns a DateTime constant as a VT_DATE, whose 8 bytes are
@@ -718,27 +723,16 @@ do_return:
 				return null;
 			}
 
-			if (instrs.Count > 0 && offset > instrs[instrs.Count - 1].Offset)
-				return null;
-			for (int i = index; i < instrs.Count; i++) {
-				var instr = instrs[i];
-				if (instr.Offset < offset)
-					continue;
-				if (instr.Offset == offset) {
+			// The offsets aren't sorted: check every instruction, starting with the last one that was found (the next
+			// offset is usually after it), and then from the start
+			int count = instrs.Count;
+			if ((uint)index >= (uint)count)
+				index = 0;
+			for (int n = 0, i = index; n < count; n++, i = i + 1 == count ? 0 : i + 1) {
+				if (instrs[i].Offset == offset) {
 					index = i;
-					return instr;
+					return instrs[i];
 				}
-				break;
-			}
-			for (int i = 0; i < index; i++) {
-				var instr = instrs[i];
-				if (instr.Offset < offset)
-					continue;
-				if (instr.Offset == offset) {
-					index = i;
-					return instr;
-				}
-				break;
 			}
 			return null;
 		}

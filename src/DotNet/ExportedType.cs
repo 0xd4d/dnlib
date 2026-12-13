@@ -508,13 +508,17 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Resolves the type
+		/// Resolves the type. A module's global type (<c>&lt;Module&gt;</c>) or a type nested in it is returned only if
+		/// <see cref="IResolver.TypeRefCanReferenceGlobalType"/> of this module's resolver (<see cref="ModuleContext.Resolver"/>)
+		/// is <c>true</c>.
 		/// </summary>
 		/// <returns>A <see cref="TypeDef"/> instance or <c>null</c> if it couldn't be resolved</returns>
 		public TypeDef? Resolve() => Resolve(null);
 
 		/// <summary>
-		/// Resolves the type
+		/// Resolves the type. A module's global type (<c>&lt;Module&gt;</c>) or a type nested in it is returned only if
+		/// <see cref="IResolver.TypeRefCanReferenceGlobalType"/> of this module's resolver (<see cref="ModuleContext.Resolver"/>)
+		/// is <c>true</c>.
 		/// </summary>
 		/// <param name="sourceModule">Source module or <c>null</c></param>
 		/// <returns>A <see cref="TypeDef"/> instance or <c>null</c> if it couldn't be resolved</returns>
@@ -535,8 +539,13 @@ namespace dnlib.DotNet {
 					break;
 
 				var td = etAsm.Find(et.FullName, false);
-				if (td is not null)
+				if (td is not null) {
+					// A search by name finds the global type and the types nested in it, but like a TypeRef, an
+					// ExportedType can reference them only if the resolver allows it (see SigComparer.Equals(TypeDef, ExportedType))
+					if (AssemblyDef.IsInGlobalType(td) && !Resolver.CanReferenceGlobalType(et.module))
+						return null;
 					return td;
+				}
 
 				et = FindExportedType(etAsm, et);
 			}
@@ -551,9 +560,9 @@ namespace dnlib.DotNet {
 				var mod = modules[i];
 				if (mod is null)
 					continue;
+				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 				var exportedTypes = mod.ExportedTypes;
-				int count2 = exportedTypes.Count;
-				for (int j = 0; j < count2; j++) {
+				for (int j = exportedTypes.Count - 1; j >= 0; j--) {
 					var et2 = exportedTypes[j];
 					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(et, et2))
 						return et2;

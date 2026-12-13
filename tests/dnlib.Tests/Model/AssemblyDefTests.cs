@@ -154,6 +154,33 @@ namespace Ns {
 			Assert.False(library.IsFriendAssemblyOf(null));
 		}
 
+		// Fixed in this commit: an InternalsVisibleTo attribute whose blob dnlib couldn't parse (eg. bytes after the
+		// arguments: a raw blob) was ignored. The CLR only checks the prolog and reads the first string
+		// (FriendAssemblyDescriptor::CreateFriendAssemblyDescriptor()): checked with .NET 10, the friend can call
+		// the library's internal methods. A bad prolog or a null string makes the CLR throw: no assembly is a friend.
+		[Theory]
+		[InlineData(new byte[] { 1, 0, 6, (byte)'F', (byte)'r', (byte)'i', (byte)'e', (byte)'n', (byte)'d', 5, 0, 0x55 }, true, true)]
+		[InlineData(new byte[] { 1, 0, 6, (byte)'O', (byte)'t', (byte)'h', (byte)'e', (byte)'r', (byte)'s', 5, 0, 0x55 }, false, true)]
+		[InlineData(new byte[] { 2, 0, 6, (byte)'F', (byte)'r', (byte)'i', (byte)'e', (byte)'n', (byte)'d', 0, 0 }, false, false)]
+		[InlineData(new byte[] { 1, 0, 0xFF, 0, 0 }, false, false)]
+		[InlineData(new byte[] { 1, 0, 9, (byte)'F', (byte)'r', (byte)'i' }, false, false)]
+		public void InternalsVisibleToWithARawBlob(byte[] blob, bool isFriend, bool isFriendWithAnotherAttributeForIt) {
+			var library = CreateAssembly("Library");
+			var module = library.ManifestModule!;
+			var attributeType = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "InternalsVisibleToAttribute");
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), attributeType);
+			var attribute = new CustomAttribute(constructor, blob);
+			Assert.True(attribute.IsRawBlob);
+			library.CustomAttributes.Add(attribute);
+
+			Assert.Equal(isFriend, CreateAssembly("Friend").IsFriendAssemblyOf(library));
+			// An InternalsVisibleTo("Friend") with a normal blob too
+			var other = new CustomAttribute(constructor);
+			other.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, new UTF8String("Friend")));
+			library.CustomAttributes.Insert(0, other);
+			Assert.Equal(isFriendWithAnotherAttributeForIt, CreateAssembly("Friend").IsFriendAssemblyOf(library));
+		}
+
 		static readonly PublicKey friendKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
 		static readonly PublicKey otherKey = new PublicKey(new byte[] { 9, 9, 9, 9 });
 

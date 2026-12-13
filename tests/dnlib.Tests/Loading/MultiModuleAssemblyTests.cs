@@ -179,9 +179,15 @@ namespace dnlib.Tests.Loading {
 				((AssemblyResolver)manifestModule.Context.AssemblyResolver).AddToCache(assembly);
 				var reference = new TypeRefUser(manifestModule, "Ns", "InOther", assembly.ToAssemblyRef());
 
+				// A TypeRef resolves to the global type only with Resolver.TypeRefCanReferenceGlobalType (a search by name
+				// finds it, like the CLR)
+				var expectedTypeOfTypeRef = expectedType == "<Module>" ? null : expectedType;
 				Assert.Equal(expectedType, assembly.Find("Ns.InOther", isReflectionName: true)?.FullName);
 				Assert.Equal(expectedType, assembly.Find("Ns.InOther", isReflectionName: false)?.FullName);
-				Assert.Equal(expectedType, assembly.Find(reference)?.FullName);
+				Assert.Equal(expectedTypeOfTypeRef, assembly.Find(reference)?.FullName);
+				Assert.Equal(expectedTypeOfTypeRef, manifestModule.ExportedTypes.Single().Resolve()?.FullName);
+				Assert.Equal(expectedTypeOfTypeRef, reference.Resolve()?.FullName);
+				((Resolver)manifestModule.Context.Resolver).TypeRefCanReferenceGlobalType = true;
 				Assert.Equal(expectedType, manifestModule.ExportedTypes.Single().Resolve()?.FullName);
 				Assert.Equal(expectedType, reference.Resolve()?.FullName);
 				// A type of the main module is found as before

@@ -10,12 +10,15 @@ namespace dnlib.DotNet {
 	public sealed class Resolver : IResolver {
 		readonly IAssemblyResolver assemblyResolver;
 
-		/// <summary>
-		/// <c>true</c> to project WinMD types to CLR types, eg. <c>Windows.UI.Xaml.Interop.TypeName</c>
-		/// gets converted to <c>System.Type</c> before trying to resolve the type. This is enabled
-		/// by default.
-		/// </summary>
+		/// <inheritdoc/>
 		public bool ProjectWinMDRefs { get; set; } = true;
+
+		/// <inheritdoc/>
+		public bool TypeRefCanReferenceGlobalType { get; set; }
+
+		// true if the module's resolver resolves a reference to the global type or a type nested in it
+		internal static bool CanReferenceGlobalType(ModuleDef module) =>
+			module.Context.Resolver.TypeRefCanReferenceGlobalType;
 
 		/// <summary>
 		/// Constructor
@@ -40,29 +43,32 @@ namespace dnlib.DotNet {
 			var nonNestedModule = nonNestedTypeRef.Module;
 			if (nonNestedResolutionScope is AssemblyRef asmRef) {
 				var asm = assemblyResolver.Resolve(asmRef, sourceModule ?? nonNestedModule);
-				return asm is null ? null : asm.Find(typeRef) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule);
+				if (asm is null)
+					return null;
+				return asm.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
 			}
 
 			if (nonNestedResolutionScope is ModuleDef moduleDef)
-				return moduleDef.Find(typeRef) ?? ResolveExportedType(new ModuleDef[] { moduleDef }, typeRef, sourceModule);
+				return moduleDef.Find(typeRef, TypeRefCanReferenceGlobalType) ?? ResolveExportedType(new ModuleDef[] { moduleDef }, typeRef, sourceModule);
 
 			if (nonNestedResolutionScope is ModuleRef moduleRef) {
 				if (nonNestedModule is null)
 					return null;
 				if (new SigComparer().Equals(moduleRef, nonNestedModule))
-					return nonNestedModule.Find(typeRef) ??
+					return nonNestedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ??
 						ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
 				var nonNestedAssembly = nonNestedModule.Assembly;
 				if (nonNestedAssembly is null)
 					return null;
 				var resolvedModule = nonNestedAssembly.FindModule(moduleRef);
-				return resolvedModule is null ? null : resolvedModule.Find(typeRef) ??
+				return resolvedModule is null ? null : resolvedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ??
 						ResolveExportedType(new ModuleDef[] { resolvedModule }, typeRef, sourceModule);
 			}
 
 			if (nonNestedResolutionScope is null) {
 				// ECMA II.22.38 states that in this case we should check ExportedTypes only.
-				// The CLR however checks both TypeDefs and ExportedTypes, with TypeDefs taking precedence.
+				// The CLR however checks both TypeDefs and ExportedTypes, with the manifest's ExportedType rows
+				// taking precedence (see AssemblyDef.TryFindExportedTypeInFile()).
 				// The CLR searches the whole assembly (all modules' TypeDefs and the manifest's ExportedTypes).
 				// We check all modules' ExportedTypes, but only the manifest module should have any.
 				if (nonNestedModule is null)
@@ -82,18 +88,25 @@ namespace dnlib.DotNet {
 		}
 
 		TypeDef? ResolveNoScope(TypeRef typeRef, ModuleDef nonNestedModule, ModuleDef? sourceModule) {
-			var td = nonNestedModule.Find(typeRef);
-			if (td is not null)
-				return td;
 			var nonNestedAssembly = nonNestedModule.Assembly;
 			if (nonNestedAssembly is null)
-				return ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
-			return nonNestedAssembly.Find(typeRef) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule);
+				return nonNestedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ?? ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
+			// The assembly's ExportedType rows are found before its types (see AssemblyDef.TryFindExportedTypeInFile())
+			return nonNestedAssembly.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule, forwarder);
 		}
 
-		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule) {
+		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
+		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule, ExportedType? forwarder = null) {
 			for (int i = 0; i < 30; i++) {
-				var exportedType = FindExportedType(modules, typeRef, out var etModule);
+				ExportedType? exportedType;
+				ModuleDef? etModule;
+				if (forwarder?.Module is ModuleDef forwarderModule) {
+					exportedType = forwarder;
+					etModule = forwarderModule;
+				}
+				else
+					exportedType = FindExportedType(modules, typeRef, out etModule);
+				forwarder = null;
 				if (exportedType is null)
 					return null;
 
@@ -102,7 +115,7 @@ namespace dnlib.DotNet {
 				if (etAsm is null)
 					return null;
 
-				var td = etAsm.Find(typeRef);
+				var td = etAsm.Find(typeRef, TypeRefCanReferenceGlobalType, out forwarder);
 				if (td is not null)
 					return td;
 
@@ -121,9 +134,9 @@ namespace dnlib.DotNet {
 				var mod = modules[i];
 				if (mod is null)
 					continue;
+				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 				var exportedTypes = mod.ExportedTypes;
-				int count2 = exportedTypes.Count;
-				for (int j = 0; j < count2; j++) {
+				for (int j = exportedTypes.Count - 1; j >= 0; j--) {
 					var exportedType = exportedTypes[j];
 					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(exportedType, typeRef)) {
 						module = mod;
@@ -150,8 +163,25 @@ namespace dnlib.DotNet {
 			if (memberRef is null || parent is null)
 				return null;
 
-			if (parent is TypeSpec ts)
-				parent = ts.ScopeType;
+			if (parent is TypeSpec ts) {
+				// The ScopeType of an array, a pointer or a byref is its element type, but the CLR looks for the member in
+				// the type itself: an array's methods are System.Array's (and its base types'), plus Get/Set/Address and
+				// the constructors that only the runtime has. Pointers and byrefs have no members.
+				switch (ts.TypeSig.RemovePinnedAndModifiers()) {
+				case TypeDefOrRefSig:
+				case GenericInstSig:
+					parent = ts.ScopeType;
+					break;
+				case ArraySigBase:
+					var module = memberRef.Module;
+					if (module is null)
+						return null;
+					parent = module.CorLibTypes.GetTypeRef("System", "Array");
+					break;
+				default:
+					return null;
+				}
+			}
 
 			if (parent is TypeDef declaringTypeDef)
 				return declaringTypeDef;

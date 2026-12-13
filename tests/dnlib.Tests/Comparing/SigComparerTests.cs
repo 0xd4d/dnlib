@@ -376,11 +376,17 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// Fixed in 20acbd9b: the CLR ignores this bit (MetaSig::CompareMethodSigs). The hash code already did.
-		[Fact]
-		public void CallingConventionBitThatIsReservedByTheClrIsIgnored() {
+		// Fixed in this commit: the hash code of a sig with the calling convention LocalSig (eg. a PropertySig) or an
+		// unknown one (0x0D-0x0F) had the bit, so equal sigs had different hash codes
+		[Theory]
+		[InlineData(CallingConvention.Default)]
+		[InlineData(CallingConvention.LocalSig)]
+		[InlineData((CallingConvention)0x0D)]
+		[InlineData((CallingConvention)0x0F)]
+		public void CallingConventionBitThatIsReservedByTheClrIsIgnored(CallingConvention callingConvention) {
 			var corLib = CreateModule("A").CorLibTypes;
-			var plain = MethodSig.CreateStatic(corLib.Void);
-			var withBit = MethodSig.CreateStatic(corLib.Void);
+			var plain = new MethodSig(callingConvention, 0, corLib.Void, corLib.Int32);
+			var withBit = new MethodSig(callingConvention, 0, corLib.Void, corLib.Int32);
 			withBit.CallingConvention |= CallingConvention.ReservedByCLR;
 			var comparer = new SigComparer();
 
@@ -479,6 +485,10 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((TypeSig)new GenericMVar(1), new VarZapSig(1, module)));
 			// The rid is a row of a module: it's the same row if it's the same module
 			Assert.False(comparer.Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("B"))));
+			// The modules are compared like the scope of a type: by name, eg. the same file loaded twice.
+			// Fixed in this commit: two module objects were never equal.
+			Assert.True(comparer.Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("A"))));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("B"))));
 
 			Assert.True(comparer.Equals(new NativeValueTypeZapSig(int32), new NativeValueTypeZapSig(int32)));
 			Assert.Equal(comparer.GetHashCode(new NativeValueTypeZapSig(int32)), comparer.GetHashCode(new NativeValueTypeZapSig(int32)));
@@ -640,25 +650,132 @@ namespace dnlib.Tests.Comparing {
 			}
 		}
 
-		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null. So a
-		// null Type is the global type (<Module>) when it's compared with a dnlib type.
+		// Fixed in this commit: reflection's <Module> type (the DeclaringType of a type nested in it) was equal to the
+		// global TypeDef, but it was hashed by its name and the global TypeDef has the global type's hash code (the
+		// nested types' hash codes were different too). A TypeRef with its name was also equal to it, but a TypeRef
+		// isn't equal to the global TypeDef (unless TypeRefCanReferenceGlobalType).
 		[Fact]
-		public void NullReflectionTypeIsTheGlobalType() {
+		public void ReflectionGlobalTypeHasTheGlobalTypeDefsHashCode() {
+			var created = new ModuleDefUser("GlobalNested" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(System.IO.Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			created.GlobalType!.NestedTypes.Add(new TypeDefUser("", "Nested", created.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic });
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var data = stream.ToArray();
+
+			var reflectionNested = System.Reflection.Assembly.Load(data).GetTypes().Single(a => a.Name == "Nested");
+			var reflectionGlobal = reflectionNested.DeclaringType!;
+			// The global type is the TypeDef with token 0x02000001. The types made from it have other tokens (.NET:
+			// 0x02000000, Mono: 0), except a byref type in Mono (its element type's token): it has an element type.
+			Assert.Equal(0x02000001, reflectionGlobal.MetadataToken);
+			Assert.False(reflectionGlobal.HasElementType);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakeArrayType().MetadataToken);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakeArrayType(2).MetadataToken);
+			Assert.NotEqual(0x02000001, reflectionGlobal.MakePointerType().MetadataToken);
+			Assert.True(reflectionGlobal.MakeByRefType().HasElementType);
+			using (var module = ModuleDefMD.Load(data)) {
+				var globalType = module.GlobalType!;
+				var nested = globalType.NestedTypes.Single();
+				var comparer = new SigComparer();
+
+				Assert.True(comparer.Equals(globalType, reflectionGlobal));
+				Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode(reflectionGlobal));
+				Assert.True(comparer.Equals(nested, reflectionNested));
+				Assert.Equal(comparer.GetHashCode(nested), comparer.GetHashCode(reflectionNested));
+				var typeRef = new TypeRefUser(module, "", "<Module>", module);
+				Assert.False(comparer.Equals(typeRef, reflectionGlobal));
+				Assert.False(comparer.Equals(typeRef, globalType));
+			}
+		}
+
+		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null, which is the
+		// global type (<Module>) when a member's declaring type is compared. A null Type itself isn't a type.
+		// Fixed in this commit: Equals(TypeDef, (Type)null) was true for the global type, but with
+		// TypeRefCanReferenceGlobalType the global type is hashed by its name and the null Type had the global type's hash.
+		[Fact]
+		public void NullReflectionTypeIsNotATypeButANullDeclaringTypeIsTheGlobalType() {
 			var module = CreateModule("A");
 			var globalType = module.GlobalType!;
 			var otherType = new TypeDefUser("Ns", "Type");
 			module.Types.Add(otherType);
-			var comparer = new SigComparer();
+			foreach (var options in new[] { (SigComparerOptions)0, SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				var comparer = new SigComparer(options);
+				Assert.False(comparer.Equals(globalType, (Type?)null));
+				Assert.False(comparer.Equals((Type?)null, globalType));
+				Assert.False(comparer.Equals((IType)globalType, (Type?)null));
+				Assert.False(comparer.Equals(otherType, (Type?)null));
+				Assert.False(comparer.Equals((TypeDef?)null, (Type?)null));
+				Assert.False(comparer.Equals((IType?)null, (Type?)null));
+				Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
+				Assert.Equal(0, comparer.GetHashCode((Type?)null));
+			}
 
-			Assert.True(comparer.Equals(globalType, (Type?)null));
-			Assert.True(comparer.Equals((Type?)null, globalType));
-			Assert.True(comparer.Equals((IType)globalType, (Type?)null));
-			Assert.False(comparer.Equals(otherType, (Type?)null));
-			Assert.False(comparer.Equals((IType)otherType, (Type?)null));
-			// No dnlib type isn't the global type
-			Assert.False(comparer.Equals((TypeDef?)null, (Type?)null));
-			Assert.False(comparer.Equals((IType?)null, (Type?)null));
-			Assert.False(comparer.Equals((TypeDef?)null, typeof(string)));
+			// A global method and field and their reflection methods (null declaring types)
+			var created = new ModuleDefUser("GlobalMembers" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			var globalMethod = new MethodDefUser("GlobalMethod", MethodSig.CreateStatic(created.CorLibTypes.Int32), MethodAttributes.Public | MethodAttributes.Static);
+			globalMethod.Body = new dnlib.DotNet.Emit.CilBody();
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ldc_I4_1.ToInstruction());
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			created.GlobalType!.Methods.Add(globalMethod);
+			created.GlobalType.Fields.Add(new FieldDefUser("GlobalField", new FieldSig(created.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.Static));
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var data = stream.ToArray();
+			var reflectionModule = System.Reflection.Assembly.Load(data).ManifestModule;
+			var reflectionMethod = reflectionModule.GetMethod("GlobalMethod")!;
+			var reflectionField = reflectionModule.GetField("GlobalField")!;
+			// .NET: null, Mono: the <Module> type (see ReflectionGlobalTypeHasTheGlobalTypeDefsHashCode)
+			Assert.True(reflectionMethod.DeclaringType is null || reflectionMethod.DeclaringType.MetadataToken == 0x02000001);
+			Assert.True(reflectionField.DeclaringType is null || reflectionField.DeclaringType.MetadataToken == 0x02000001);
+			using (var loaded = ModuleDefMD.Load(data)) {
+				var method = loaded.GlobalType!.FindMethod("GlobalMethod")!;
+				var field = loaded.GlobalType.FindField("GlobalField")!;
+				foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+					var comparer = new SigComparer(options);
+					Assert.True(comparer.Equals(method, reflectionMethod));
+					Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(reflectionMethod));
+					Assert.True(comparer.Equals(field, reflectionField));
+					Assert.Equal(comparer.GetHashCode(field), comparer.GetHashCode(reflectionField));
+					// A method of another type isn't equal
+					Assert.False(comparer.Equals(method, typeof(object).GetMethod("GetHashCode")!));
+				}
+			}
+		}
+
+		// A MemberRef can reference a global method or field through its module (a ModuleRef). Fixed in this commit: on
+		// Mono, where the reflection member's DeclaringType is the <Module> type instead of null, it wasn't equal.
+		[Fact]
+		public void GlobalMemberReferencedThroughItsModuleIsEqualToTheReflectionMember() {
+			var created = new ModuleDefUser("GlobalRefs" + Guid.NewGuid().ToString("N") + ".dll");
+			new AssemblyDefUser(Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
+			var methodSig = MethodSig.CreateStatic(created.CorLibTypes.Int32);
+			var globalMethod = new MethodDefUser("GlobalMethod", methodSig, MethodAttributes.Public | MethodAttributes.Static);
+			globalMethod.Body = new dnlib.DotNet.Emit.CilBody();
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ldc_I4_1.ToInstruction());
+			globalMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			created.GlobalType!.Methods.Add(globalMethod);
+			var fieldSig = new FieldSig(created.CorLibTypes.Int32);
+			created.GlobalType.Fields.Add(new FieldDefUser("GlobalField", fieldSig, FieldAttributes.Public | FieldAttributes.Static));
+			var stream = new MemoryStream();
+			created.Write(stream);
+			var reflectionModule = System.Reflection.Assembly.Load(stream.ToArray()).ManifestModule;
+			var reflectionMethod = reflectionModule.GetMethod("GlobalMethod")!;
+			var reflectionField = reflectionModule.GetField("GlobalField")!;
+
+			var methodRef = new MemberRefUser(created, "GlobalMethod", methodSig, new ModuleRefUser(created, created.Name));
+			var fieldRef = new MemberRefUser(created, "GlobalField", fieldSig, new ModuleRefUser(created, created.Name));
+			var typeMethodRef = new MemberRefUser(created, "GlobalMethod", methodSig, created.CorLibTypes.Object.TypeDefOrRef);
+			foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				var comparer = new SigComparer(options);
+				Assert.True(comparer.Equals(methodRef, reflectionMethod));
+				Assert.Equal(comparer.GetHashCode(methodRef), comparer.GetHashCode(reflectionMethod));
+				Assert.True(comparer.Equals(fieldRef, reflectionField));
+				Assert.Equal(comparer.GetHashCode(fieldRef), comparer.GetHashCode(reflectionField));
+				// Another module, or a member of another type
+				Assert.False(comparer.Equals(new MemberRefUser(created, "GlobalMethod", methodSig, new ModuleRefUser(created, "Other.dll")), reflectionMethod));
+				Assert.False(comparer.Equals(typeMethodRef, reflectionMethod));
+			}
 		}
 
 		// A function pointer's signature is a method signature. Without one it has an invalid signature, which
@@ -692,17 +809,51 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(new SigComparer().Equals(Modified(new SZArraySig(corLib.Int32)), Modified(new SZArraySig(corLib.Int64))));
 		}
 
-		// The calling conventions 0x0C-0x0F don't exist: such signatures are never equal, but they have a hash code
+		// The calling conventions 0x0D-0x0F don't exist. Like the CLR (MetaSig::CompareMethodSigs() compares the calling
+		// convention bytes and then the rest), such signatures are still compared.
+		// Fixed in this commit: they were never equal (unless it was the same object) through
+		// Equals(CallingConventionSig, CallingConventionSig), but equal through Equals(MethodBaseSig, MethodBaseSig).
 		[Fact]
-		public void SignaturesWithAnUnknownCallingConventionAreNotEqual() {
-			CallingConventionSig unknown1 = new MethodSig((CallingConvention)0x0D);
-			CallingConventionSig unknown2 = new MethodSig((CallingConvention)0x0D);
+		public void SignaturesWithAnUnknownCallingConventionAreCompared() {
+			var corLib = CreateModule("A").CorLibTypes;
+			CallingConventionSig Unknown(int callingConvention, TypeSig param) =>
+				new MethodSig((CallingConvention)callingConvention, 0, corLib.Void, param);
 			var comparer = new SigComparer();
 
-			Assert.False(comparer.Equals(unknown1, unknown2));
-			Assert.True(comparer.Equals(unknown1, unknown1));
-			Assert.Equal(comparer.GetHashCode(unknown1), comparer.GetHashCode(unknown2));
-			Assert.NotEqual(comparer.GetHashCode(unknown1), comparer.GetHashCode(new MethodSig((CallingConvention)0x0E)));
+			Assert.True(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0D, corLib.Int32)));
+			Assert.False(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0D, corLib.Int64)));
+			Assert.False(comparer.Equals(Unknown(0x0D, corLib.Int32), Unknown(0x0E, corLib.Int32)));
+			Assert.True(comparer.Equals((MethodBaseSig)Unknown(0x0F, corLib.Int32), (MethodBaseSig)Unknown(0x0F, corLib.Int32)));
+			Assert.Equal(comparer.GetHashCode(Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0D, corLib.Int32)));
+			Assert.Equal(comparer.GetHashCode((MethodBaseSig)Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0D, corLib.Int32)));
+			Assert.NotEqual(comparer.GetHashCode(Unknown(0x0D, corLib.Int32)), comparer.GetHashCode(Unknown(0x0E, corLib.Int32)));
+		}
+
+		// Fixed in this commit: the reader creates a PropertySig whatever the calling convention is (except Field), but
+		// Equals(CallingConventionSig, CallingConventionSig) said that two equal PropertySigs with the calling convention
+		// LocalSig or GenericInst weren't equal, and their hash code was 0, while Equals(MethodBaseSig, MethodBaseSig) said
+		// that they were equal. FindProperty() didn't find such a property with a copy of its signature.
+		[Theory]
+		[InlineData(CallingConvention.Field)]
+		[InlineData(CallingConvention.LocalSig)]
+		[InlineData(CallingConvention.GenericInst)]
+		public void PropertySigWithANonPropertyCallingConventionIsComparedLikeAMethodSig(CallingConvention callingConvention) {
+			var module = CreateModule("A");
+			var corLib = module.CorLibTypes;
+			PropertySig Sig(TypeSig param) => new PropertySig(true, corLib.Int32, param) { CallingConvention = callingConvention | CallingConvention.HasThis };
+			var comparer = new SigComparer();
+
+			Assert.True(comparer.Equals((CallingConventionSig)Sig(corLib.String), Sig(corLib.String)));
+			Assert.False(comparer.Equals((CallingConventionSig)Sig(corLib.String), Sig(corLib.Int64)));
+			Assert.True(comparer.Equals((MethodBaseSig)Sig(corLib.String), Sig(corLib.String)));
+			Assert.Equal(comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)), comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)));
+			Assert.Equal(comparer.GetHashCode((MethodBaseSig)Sig(corLib.String)), comparer.GetHashCode((CallingConventionSig)Sig(corLib.String)));
+
+			var type = new TypeDefUser("N", "T", corLib.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			var prop = new PropertyDefUser("Item", Sig(corLib.String));
+			type.Properties.Add(prop);
+			Assert.Same(prop, type.FindProperty("Item", (CallingConventionSig)Sig(corLib.String)));
 		}
 
 		// With CompareSentinelParams, the vararg parameters are also part of the hash code
@@ -828,6 +979,18 @@ namespace dnlib.Tests.Comparing {
 			Assert.Equal(hash, Hash(new ClassSig(new TypeSpecUser(new GenericMVar(0)))));
 			Assert.NotEqual(hash, Hash(types.Int32));
 			Assert.NotEqual(hash, Hash(new ClassSig(loop)));
+		}
+
+		// Two generic method signatures with other numbers of generic parameters aren't equal
+		[Fact]
+		public void GenericMethodSignaturesWithOtherNumbersOfGenericParametersAreNotEqual() {
+			var types = CreateModule("Test").CorLibTypes;
+			var comparer = new SigComparer();
+			var one = MethodSig.CreateStaticGeneric(1, types.Void, types.Int32);
+
+			Assert.True(comparer.Equals(one, MethodSig.CreateStaticGeneric(1, types.Void, types.Int32)));
+			Assert.False(comparer.Equals(one, MethodSig.CreateStaticGeneric(2, types.Void, types.Int32)));
+			Assert.False(comparer.Equals(MethodSig.CreateStaticGeneric(2, types.Void, types.Int32), one));
 		}
 	}
 }

@@ -254,6 +254,67 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(staticProperty, major));
 		}
 
+		public static class SetOnlyProperties {
+			public static int Static { set { } }
+		}
+
+		// A property is static if its accessors are static: the getter, or the setter if there's no getter
+		[Fact]
+		public void PropertyIsStaticIfItsAccessorIsStatic() {
+			var comparer = new SigComparer();
+			var types = module.CorLibTypes;
+			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
+			var staticProperty = typeof(Environment).GetProperty(nameof(Environment.ExitCode))!;
+			PropertyDef Property(string name, bool isStatic, bool hasGetter, bool hasSetter) {
+				var attributes = MethodAttributes.Public | (isStatic ? MethodAttributes.Static : 0);
+				// The signature is always an instance property so only the accessors say whether it's static
+				var property = new PropertyDefUser(name, PropertySig.CreateInstance(types.Int32));
+				if (hasGetter)
+					property.GetMethod = new MethodDefUser("get_" + name, isStatic ? MethodSig.CreateStatic(types.Int32) : MethodSig.CreateInstance(types.Int32), attributes);
+				if (hasSetter)
+					property.SetMethod = new MethodDefUser("set_" + name, isStatic ? MethodSig.CreateStatic(types.Void, types.Int32) : MethodSig.CreateInstance(types.Void, types.Int32), attributes);
+				return property;
+			}
+
+			Assert.True(comparer.Equals(Property("Major", false, true, false), major));
+			Assert.False(comparer.Equals(Property("Major", true, true, false), major));
+			Assert.False(comparer.Equals(Property("Major", true, false, true), major));
+			Assert.True(comparer.Equals(Property("ExitCode", true, true, true), staticProperty));
+			Assert.True(comparer.Equals(Property("ExitCode", true, false, true), staticProperty));
+			Assert.False(comparer.Equals(Property("ExitCode", false, true, true), staticProperty));
+			Assert.False(comparer.Equals(Property("ExitCode", false, false, true), staticProperty));
+			var setOnly = typeof(SetOnlyProperties).GetProperty(nameof(SetOnlyProperties.Static))!;
+			Assert.True(comparer.Equals(Property("Static", true, false, true), setOnly));
+			Assert.False(comparer.Equals(Property("Static", false, false, true), setOnly));
+		}
+
+		// The names of properties and events are compared, ignoring case only if the options say so
+		[Fact]
+		public void NamesOfPropertiesAndEventsAreCompared() {
+			var types = module.CorLibTypes;
+			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
+			var processExit = typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))!;
+			var eventHandler = CreateTypeRef(typeof(EventHandler));
+			PropertyDef Property(string name) => new PropertyDefUser(name, PropertySig.CreateInstance(types.Int32));
+			EventDef Event(string name) => new EventDefUser(name, eventHandler);
+			var comparer = new SigComparer();
+			var caseInsensitive = new SigComparer(SigComparerOptions.CaseInsensitivePropertyNames | SigComparerOptions.CaseInsensitiveEventNames);
+
+			Assert.True(comparer.Equals(Property("Major"), major));
+			Assert.False(comparer.Equals(Property("Minor"), major));
+			Assert.False(comparer.Equals(Property("MAJOR"), major));
+			Assert.True(caseInsensitive.Equals(Property("MAJOR"), major));
+			Assert.False(caseInsensitive.Equals(Property("Minor"), major));
+			Assert.False(new SigComparer(SigComparerOptions.CaseInsensitiveEventNames).Equals(Property("MAJOR"), major));
+
+			Assert.True(comparer.Equals(Event("ProcessExit"), processExit));
+			Assert.False(comparer.Equals(Event("DomainUnload"), processExit));
+			Assert.False(comparer.Equals(Event("PROCESSEXIT"), processExit));
+			Assert.True(caseInsensitive.Equals(Event("PROCESSEXIT"), processExit));
+			Assert.False(caseInsensitive.Equals(Event("DomainUnload"), processExit));
+			Assert.False(new SigComparer(SigComparerOptions.CaseInsensitivePropertyNames).Equals(Event("PROCESSEXIT"), processExit));
+		}
+
 		// A nested exported type isn't a type that isn't nested, and the other way around
 		[Fact]
 		public void ANestedExportedTypeIsOnlyANestedReflectionType() {
@@ -404,6 +465,46 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(comparer.Equals(new FnPtrSig(MethodSig.CreateStatic(types.Void, types.Int32)), takesInt));
 			Assert.False(comparer.Equals(new FnPtrSig(MethodSig.CreateStatic(types.Void, types.String)), takesInt));
 			Assert.False(comparer.Equals(new FnPtrSig(null), takesInt));
+		}
+
+		public unsafe class UnmanagedFunctionPointerFields {
+			public delegate* unmanaged[Cdecl]<int, void> Cdecl;
+			public delegate* unmanaged[Stdcall]<void> Stdcall;
+			public delegate* unmanaged<void> Unmanaged;
+		}
+
+		static MemberRef FieldRef(string name, CallingConvention callingConvention, params TypeSig[] parameters) {
+			var sig = new MethodSig(callingConvention, 0, module.CorLibTypes.Void, parameters);
+			var declaringType = new TypeRefUser(module, "", nameof(UnmanagedFunctionPointerFields), new TypeRefUser(module, typeof(ReflectionFormComparisonTests).Namespace, nameof(ReflectionFormComparisonTests), AssemblyOf(typeof(ReflectionFormComparisonTests))));
+			return new MemberRefUser(module, name, new FieldSig(new FnPtrSig(sig)), declaringType);
+		}
+
+		// The type of a field has a modified type (.NET 8) with the calling convention of an unmanaged function
+		// pointer. It's compared, unless modifiers are ignored. A managed function pointer or one with vararg
+		// params isn't the reflection type.
+		[Fact]
+		public void CallingConventionOfAnUnmanagedFunctionPointerFieldIsCompared() {
+			var int32 = module.CorLibTypes.Int32;
+			var type = typeof(UnmanagedFunctionPointerFields);
+			var cdecl = type.GetField(nameof(UnmanagedFunctionPointerFields.Cdecl))!;
+			var stdcall = type.GetField(nameof(UnmanagedFunctionPointerFields.Stdcall))!;
+			var unmanaged = type.GetField(nameof(UnmanagedFunctionPointerFields.Unmanaged))!;
+			var comparer = new SigComparer();
+			var ignoreModifiers = new SigComparer(SigComparerOptions.IgnoreModifiers);
+
+			Assert.True(comparer.Equals(FieldRef(cdecl.Name, CallingConvention.C, int32), cdecl));
+			Assert.False(comparer.Equals(FieldRef(cdecl.Name, CallingConvention.StdCall, int32), cdecl));
+			Assert.False(comparer.Equals(FieldRef(cdecl.Name, CallingConvention.Default, int32), cdecl));
+			Assert.False(comparer.Equals(FieldRef(cdecl.Name, CallingConvention.C), cdecl));
+			Assert.True(ignoreModifiers.Equals(FieldRef(cdecl.Name, CallingConvention.StdCall, int32), cdecl));
+			Assert.True(comparer.Equals(FieldRef(stdcall.Name, CallingConvention.StdCall), stdcall));
+			Assert.False(comparer.Equals(FieldRef(stdcall.Name, CallingConvention.C), stdcall));
+			Assert.True(comparer.Equals(FieldRef(unmanaged.Name, CallingConvention.Unmanaged), unmanaged));
+			Assert.False(comparer.Equals(FieldRef(unmanaged.Name, CallingConvention.StdCall), unmanaged));
+
+			var varArg = FieldRef(cdecl.Name, CallingConvention.C, int32);
+			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
+			Assert.False(comparer.Equals(varArg, cdecl));
 		}
 #endif
 

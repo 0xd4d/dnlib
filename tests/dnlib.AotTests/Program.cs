@@ -227,6 +227,8 @@ namespace dnlib.AotTests {
 			var importer = new Importer(module);
 			var comparer = new SigComparer();
 
+			// Fixed in this commit: comparing a TypeRef with a Type threw InvalidOperationException (the global type check
+			// read Type.MetadataToken, NativeAOT has no metadata tokens)
 			var listOfInt = importer.ImportAsTypeSigOrNull(typeof(List<int>));
 			Check(comparer.Equals(listOfInt, typeof(List<int>)), "List<int> equals typeof(List<int>)");
 			Check(!comparer.Equals(listOfInt, typeof(List<string>)), "List<int> doesn't equal typeof(List<string>)");

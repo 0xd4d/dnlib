@@ -1585,7 +1585,10 @@ exit:;
 		// Hashes the declaring type of a reflection member: only the generic type of a generic instance is used,
 		// see GetHashCode(IMemberRefParent)
 		int GetHashCode_DeclaringType(Type? a) {
-			if (a is not null && a.IsGenericType && !a.IsGenericTypeDefinition)
+			// A global method's or field's (or property's or event's) reflection DeclaringType is null
+			if (a is null)
+				return GetHashCodeGlobalType();
+			if (a.IsGenericType && !a.IsGenericTypeDefinition)
 				a = a.GetGenericTypeDefinition();
 			return GetHashCode(a);
 		}
@@ -1623,6 +1626,20 @@ exit:;
 			int hash = GetHashCode_TypeDef(a);
 			recursionCounter.Decrement();
 			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
+		}
+
+		// A reflection type that is a module's global type (<Module>): the first TypeDef row, the CLR's
+		// COR_GLOBAL_PARENT_TOKEN. Reflection doesn't return it from Module.GetTypes(), but it's the DeclaringType of a
+		// type nested in it. In .NET, an array, pointer or byref type has token 0x02000000 and a generic parameter a
+		// GenericParam token, but in Mono a byref type has its element type's token.
+		static bool IsGlobalModuleType(Type t) {
+			if (t.HasElementType)
+				return false;
+			if (t.TryGetMetadataToken(out int token))
+				return token == 0x02000001;
+			// NativeAOT has no metadata tokens: use the name (another type can have the name, but only if the
+			// metadata is invalid)
+			return t.DeclaringType is null && string.IsNullOrEmpty(t.Namespace) && t.Name == "<Module>";
 		}
 
 		readonly int GetHashCodeGlobalType() {
@@ -1668,9 +1685,9 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// See GetHashCode(Type) for the reason why null returns GetHashCodeGlobalType()
+			// A null type isn't a type (like a null TypeDef, see GetHashCode(TypeDef))
 			if (a is null)
-				return TypeRefCanReferenceGlobalType ? GetHashCodeGlobalType() : 0;
+				return 0;
 			if (!DontProjectWinMDRefs)
 				a = WinMDHelpers.ToCLR(a.Module ?? sourceModule, a) ?? a;
 
@@ -1720,9 +1737,9 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// See GetHashCode(Type) for the reason why null returns GetHashCodeGlobalType()
+			// A null type isn't a type (like a null TypeDef, see GetHashCode(TypeDef))
 			if (a is null)
-				return TypeRefCanReferenceGlobalType ? GetHashCodeGlobalType() : 0;
+				return 0;
 			if (!DontProjectWinMDRefs)
 				a = WinMDHelpers.ToCLR(a.Module ?? sourceModule, a) ?? a;
 			int hash;
@@ -1784,9 +1801,9 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// See GetHashCode(Type) for the reason why null returns GetHashCodeGlobalType()
+			// A null type isn't a type (a null declaring type is the global type, see GetHashCode_DeclaringType(TypeDef))
 			if (a is null)
-				return GetHashCodeGlobalType();
+				return 0;
 			// If a TypeRef/ExportedType can reference the global type, the global type must
 			// hash like a normal type since TypeRefs/ExportedTypes are hashed by name.
 			if (a.IsGlobalModuleType && !TypeRefCanReferenceGlobalType)
@@ -2355,9 +2372,10 @@ exit:;
 				case ElementType.VarZapSig:
 					// It's never equal to a GenericVar/GenericMVar, also in the CLR. The CLR can't compare two of
 					// them (bad image), dnlib says that they're equal if it's the same GenericParam row: the
-					// same rid in the same module.
+					// same rid in the same module. The modules are compared like the scope of a type (eg. the same
+					// file loaded twice is the same module), like Equals(TypeSig, Type) does.
 					result = ((VarZapSig)a).GenericParamRid == ((VarZapSig)b).GenericParamRid &&
-							((VarZapSig)a).OwnerModule == ((VarZapSig)b).OwnerModule;
+							(DontCompareTypeScope || Equals((IModule)((VarZapSig)a).OwnerModule, (IModule)((VarZapSig)b).OwnerModule));
 					break;
 
 				case ElementType.NativeValueTypeZapSig:
@@ -2657,23 +2675,27 @@ exit:;
 					result = ma is not null && mb is not null && Equals(ma, mb);
 					break;
 
+				// The reader creates a PropertySig whatever the calling convention is (except Field): such a sig is
+				// compared like it is by Equals(MethodBaseSig, MethodBaseSig)
 				case CallingConvention.Field:
 					FieldSig? fa = a as FieldSig, fb = b as FieldSig;
-					result = fa is not null && fb is not null && Equals(fa, fb);
+					result = fa is not null && fb is not null ? Equals(fa, fb) : MethodBaseSigsEquals(a, b);
 					break;
 
 				case CallingConvention.LocalSig:
 					LocalSig? la = a as LocalSig, lb = b as LocalSig;
-					result = la is not null && lb is not null && Equals(la, lb);
+					result = la is not null && lb is not null ? Equals(la, lb) : MethodBaseSigsEquals(a, b);
 					break;
 
 				case CallingConvention.GenericInst:
 					GenericInstMethodSig? ga = a as GenericInstMethodSig, gb = b as GenericInstMethodSig;
-					result = ga is not null && gb is not null && Equals(ga, gb);
+					result = ga is not null && gb is not null ? Equals(ga, gb) : MethodBaseSigsEquals(a, b);
 					break;
 
+				// The calling conventions 0x0D-0x0F don't exist. Like the CLR (MetaSig::CompareMethodSigs() compares the
+				// calling convention bytes and then the rest of the signatures), the sigs are still compared.
 				default:
-					result = false;
+					result = MethodBaseSigsEquals(a, b);
 					break;
 				}
 			}
@@ -2697,10 +2719,11 @@ exit:;
 				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.NativeVarArg or
 					CallingConvention.Unmanaged or CallingConvention.Async => a is not MethodBaseSig ma ? 0 : GetHashCode(ma),
-				CallingConvention.Field => a is not FieldSig fa ? 0 : GetHashCode(fa),
-				CallingConvention.LocalSig => a is not LocalSig la ? 0 : GetHashCode(la),
-				CallingConvention.GenericInst => a is not GenericInstMethodSig ga ? 0 : GetHashCode(ga),
-				_ => GetHashCode_CallingConvention(a),
+				// A PropertySig can have any calling convention (see Equals(CallingConventionSig, CallingConventionSig))
+				CallingConvention.Field => a is FieldSig fa ? GetHashCode(fa) : a is MethodBaseSig fma ? GetHashCode(fma) : 0,
+				CallingConvention.LocalSig => a is LocalSig la ? GetHashCode(la) : a is MethodBaseSig lma ? GetHashCode(lma) : 0,
+				CallingConvention.GenericInst => a is GenericInstMethodSig ga ? GetHashCode(ga) : a is MethodBaseSig gma ? GetHashCode(gma) : 0,
+				_ => a is MethodBaseSig uma ? GetHashCode(uma) : GetHashCode_CallingConvention(a),
 			};
 			recursionCounter.Decrement();
 			return hash;
@@ -2713,6 +2736,9 @@ exit:;
 		/// <param name="b">Method/property #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(MethodBaseSig? a, MethodBaseSig? b) => Equals(a, b, isFnPtr: false);
+
+		bool MethodBaseSigsEquals(CallingConventionSig a, CallingConventionSig b) =>
+			a is MethodBaseSig ma && b is MethodBaseSig mb && Equals(ma, mb);
 
 		/// <param name="a">Method/property #1</param>
 		/// <param name="b">Method/property #2</param>
@@ -2791,7 +2817,8 @@ exit:;
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Property or CallingConvention.GenericInst or
 					CallingConvention.Unmanaged or CallingConvention.NativeVarArg or CallingConvention.Async or CallingConvention.Field
 					=> (int)(a & (CallingConvention.Generic | CallingConvention.HasThis | CallingConvention.ExplicitThis)),
-				_ => (int)a,
+				// Equals() ignores the bit that is reserved by the CLR
+				_ => (int)(a & ~CallingConvention.ReservedByCLR),
 			};
 		}
 
@@ -3621,8 +3648,7 @@ exit:;
 		/// <param name="b">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(IType? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (!recursionCounter.Increment())
@@ -3667,12 +3693,10 @@ exit:;
 		/// <param name="b">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(TypeDef? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
-			if (a is null)
+			// A null type isn't equal to any type. (The null DeclaringType of a reflection member is the global type, see
+			// Equals_DeclaringType().)
+			if (a is null || b is null)
 				return false;
-			if (b is null)
-				return a.IsGlobalModuleType;
 			// Modifiers are ignored, same as when comparing with a ModifierSig
 			b = GetUnmodifiedType(b, out _);
 			if (!recursionCounter.Increment())
@@ -3724,8 +3748,7 @@ exit:;
 		/// <param name="a">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(TypeRef? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -3762,6 +3785,10 @@ exit:;
 			else
 				result = false;
 
+			// Like a TypeRef and the global TypeDef (see Equals(TypeDef, TypeRef)), and the same hash code
+			if (result && !TypeRefCanReferenceGlobalType && IsGlobalModuleType(b))
+				result = false;
+
 			recursionCounter.Decrement();
 			return result;
 		}
@@ -3787,8 +3814,7 @@ exit:;
 		/// <param name="b">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(TypeSpec? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -3872,8 +3898,7 @@ exit:;
 		/// It's only used to compare function pointer calling conventions and modifiers.</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		bool Equals(TypeSig? a, Type? b, Type? declaringType, bool? treatAsGenericInst = null, Type? modifiedB = null) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -4016,7 +4041,7 @@ exit:;
 			case ElementType.VarZapSig:
 				result = ((VarZapSig)a).GenericParam is not null &&
 						b.IsGenericParameter &&
-						b.MetadataToken == (int)new MDToken(MD.Table.GenericParam, ((VarZapSig)a).GenericParamRid).Raw &&
+						b.TryGetMetadataToken(out int bToken) && bToken == (int)new MDToken(MD.Table.GenericParam, ((VarZapSig)a).GenericParamRid).Raw &&
 						(DontCompareTypeScope || Equals(((VarZapSig)a).OwnerModule, b.Module));
 				break;
 
@@ -4117,8 +4142,7 @@ exit:;
 		/// <param name="a">Type #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
 		public bool Equals(ExportedType? a, Type? b) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// A null Type isn't a type (the null declaring type of a global member is compared by Equals_DeclaringType())
 			if (a is null)
 				return false;
 			if (b is null)
@@ -4153,6 +4177,10 @@ exit:;
 			else if ((aAsm = scope as AssemblyRef) is not null)
 				result = Equals(b.Assembly, aAsm, a);
 			else
+				result = false;
+
+			// Like an ExportedType and the global TypeDef (see Equals(TypeDef, ExportedType)), and the same hash code
+			if (result && !TypeRefCanReferenceGlobalType && IsGlobalModuleType(b))
 				result = false;
 
 			recursionCounter.Decrement();
@@ -4190,8 +4218,9 @@ exit:;
 			// **************************************************************************
 			// IMPORTANT: This hash code must match the TypeSig/TypeDef/TypeRef hash code
 			// **************************************************************************
-			if (a is null)  // Could be global type
-				return GetHashCode_TypeDef(a);
+			// A null Type isn't a type (the null declaring type of a global member is hashed by GetHashCode_DeclaringType())
+			if (a is null)
+				return 0;
 			if (!recursionCounter.Increment())
 				return 0;
 			int hash;
@@ -4344,12 +4373,14 @@ exit:;
 			// hash code and GetHashCode_FnPtr_SystemIntPtr() method
 			// ************************************************************************************
 
-			// A global method/field's declaring type is null. This is the reason we must
-			// return GetHashCodeGlobalType() here.
+			// A null type isn't a type (a null declaring type is the global type, see GetHashCode_DeclaringType(Type))
 			if (a is null)
-				return GetHashCodeGlobalType();
+				return 0;
 			// A modified type doesn't support DeclaringType (used by IsNested)
 			a = GetUnmodifiedType(a, out _);
+			// The global type (eg. the DeclaringType of a type nested in it) has the global TypeDef's hash code
+			if (!TypeRefCanReferenceGlobalType && IsGlobalModuleType(a))
+				return GetHashCodeGlobalType();
 			int hash;
 			hash = GetHashCode_TypeName(ReflectionExtensions.Unescape(a.Name));
 			if (a.IsNested)
@@ -4514,6 +4545,14 @@ exit:;
 			return result;
 		}
 
+		// Compares the declaring types of a member and a reflection member. A global method's or field's (or property's or
+		// event's) reflection DeclaringType is null: it's the global type.
+		bool Equals_DeclaringType(TypeDef? a, Type? b) {
+			if (b is null)
+				return a is not null && a.IsGlobalModuleType;
+			return Equals(a, b);
+		}
+
 		bool DeclaringTypeEquals(MethodDef? a, MethodBase? b) {
 			// If this is disabled, always return true, even if one is null, etc.
 			if (!CompareMethodFieldDeclaringType)
@@ -4522,7 +4561,7 @@ exit:;
 				return true;    // both are null
 			if (a is null || b is null)
 				return false;
-			return Equals(a.DeclaringType, b.DeclaringType);
+			return Equals_DeclaringType(a.DeclaringType, b.DeclaringType);
 		}
 
 		bool DeclaringTypeEquals(MemberRef? a, MethodBase? b) {
@@ -4624,7 +4663,7 @@ exit:;
 					((amSig.Generic && b.IsGenericMethodDefinition && b.IsGenericMethod) ||
 					(!amSig.Generic && !b.IsGenericMethodDefinition && !b.IsGenericMethod)) &&
 					Equals(amSig, b) &&
-					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
+					(!CompareMethodFieldDeclaringType || Equals_DeclaringType(a.DeclaringType, b.DeclaringType));
 
 exit:;
 			recursionCounter.Decrement();
@@ -4751,8 +4790,7 @@ exit:;
 		}
 
 		bool Equals(IMemberRefParent? a, Type? b, Module bModule) {
-			// Global methods and fields have their DeclaringType set to null. Assume
-			// null always means the global type.
+			// b is the declaring type of a reflection member: null (or <Module> on Mono) is the global type
 			if (a is null)
 				return false;
 			if (!recursionCounter.Increment())
@@ -4762,7 +4800,6 @@ exit:;
 			ITypeDefOrRef? ita;
 			ModuleRef? moda;
 			MethodDef? ma;
-			TypeDef? td;
 
 			if ((ita = a as ITypeDefOrRef) is not null) {
 				// The code of a generic type uses the type's own members through the type instantiated with its own
@@ -4770,19 +4807,21 @@ exit:;
 				// member is the generic type definition, which is the same type.
 				if (b is not null && b.IsGenericTypeDefinition && ita is TypeSpec ts && ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
 					result = Equals(gis, b, null, true);
+				// b is the declaring type of a reflection member: null is the global type
+				else if (b is null)
+					result = ita is TypeDef itd && itd.IsGlobalModuleType;
 				else
 					result = Equals((IType?)ita, b);
 			}
 			else if ((moda = a as ModuleRef) is not null) {
 				var omoda = moda.Module;
-				result = b is null &&   // b is null => it's the global type
+				// The global type: null on .NET, the <Module> type on Mono
+				result = (b is null || IsGlobalModuleType(b)) &&
 						Equals(moda, bModule) &&
 						Equals(omoda?.Assembly, bModule.Assembly);
 			}
 			else if ((ma = a as MethodDef) is not null)
-				result = Equals(ma.DeclaringType, b);
-			else if (b is null && (td = a as TypeDef) is not null)
-				result = td.IsGlobalModuleType;
+				result = Equals_DeclaringType(ma.DeclaringType, b);
 			else
 				result = false;
 
@@ -5210,7 +5249,7 @@ exit:;
 
 			bool result = Equals_MethodFieldNames(a.Name, b.Name) &&
 					Equals(a.FieldSig, b) &&
-					(!CompareMethodFieldDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
+					(!CompareMethodFieldDeclaringType || Equals_DeclaringType(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
 			return result;
@@ -5332,7 +5371,7 @@ exit:;
 			bool result = Equals_PropertyNames(a.Name, b.Name) &&
 					Equals(a.PropertySig, b) &&
 					IsStaticEquals(a, b) &&
-					(!ComparePropertyDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
+					(!ComparePropertyDeclaringType || Equals_DeclaringType(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
 			return result;
@@ -5392,7 +5431,7 @@ exit:;
 
 			int hash = GetHashCode_PropertyName(a.Name);
 			if (HashPropertyDeclaringType)
-				hash += GetHashCode(a.DeclaringType);
+				hash += GetHashCode_DeclaringType(a.DeclaringType);
 			if (!ComparePropertyDeclaringType)
 				a = a.ResolvePropertyDefinition();
 			if (!DontCompareReturnType)
@@ -5420,7 +5459,7 @@ exit:;
 			var bDef = CompareEventDeclaringType ? b : b.ResolveEventDefinition();
 			bool result = Equals_EventNames(a.Name, b.Name) &&
 					Equals(a.EventType, bDef.EventHandlerType, bDef.DeclaringType) &&
-					(!CompareEventDeclaringType || Equals(a.DeclaringType, b.DeclaringType));
+					(!CompareEventDeclaringType || Equals_DeclaringType(a.DeclaringType, b.DeclaringType));
 
 			recursionCounter.Decrement();
 			return result;
@@ -5442,7 +5481,7 @@ exit:;
 
 			int hash = GetHashCode_EventName(a.Name);
 			if (HashEventDeclaringType)
-				hash += GetHashCode(a.DeclaringType);
+				hash += GetHashCode_DeclaringType(a.DeclaringType);
 			if (!CompareEventDeclaringType)
 				a = a.ResolveEventDefinition();
 			hash += GetHashCode(a.EventHandlerType, a.DeclaringType);

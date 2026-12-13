@@ -136,27 +136,133 @@ namespace dnlib.DotNet {
 		public string FullName => FullNameFactory.FullName(this, false, null, null, null, null);
 
 		/// <inheritdoc/>
-		public string ReflectionFullName => IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.FullName(this, true, null, null, null, null);
+		public string ReflectionFullName {
+			get {
+				if (WithGenericTypeDefinition(this) is TypeSig withDefinition)
+					return FullNameFactory.FullName(withDefinition, true, null, null, null, null);
+				return IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.FullName(this, true, null, null, null, null);
+			}
+		}
 
 		/// <summary>
-		/// Returns <c>true</c> if it's a generic parameter (eg. <c>T</c>), or an array, pointer or by-ref type of one
-		/// (eg. <c>T[]</c>). <see cref="System.Type.FullName"/> is <c>null</c> for such a type, and
-		/// <see cref="ReflectionFullName"/> is an empty string.
+		/// If <paramref name="type"/> is a generic type instantiated with its own type parameters (see
+		/// <see cref="GetGenericTypeDefinition(TypeSig)"/>) or an array, pointer or by-ref type of one (eg.
+		/// <c>G&lt;T&gt;[]</c>, which reflection names <c>G`1[]</c>), returns the same type with the generic type
+		/// instead of the generic instance type, else <c>null</c>.
 		/// </summary>
-		internal static bool IsOrIsMadeOfGenericParameter(TypeSig? type) {
-			for (int i = 0; i < RecursionCounter.MAX_RECURSION_COUNT && type is not null; i++) {
+		internal static TypeSig? WithGenericTypeDefinition(TypeSig? type) {
+			// It's called for every reflection name, so the list is only created if the leaf is such a type
+			var leaf = type;
+			int count = 0;
+			while (leaf is NonLeafSig nonLeaf) {
+				if (count++ >= RecursionCounter.MAX_RECURSION_COUNT)
+					return null;
+				leaf = nonLeaf.Next;
+			}
+			TypeSig? result = GetGenericTypeDefinition(leaf);
+			if (result is null)
+				return null;
+			var nonLeafSigs = new List<NonLeafSig>(count);
+			for (; type is NonLeafSig nonLeaf; type = nonLeaf.Next)
+				nonLeafSigs.Add(nonLeaf);
+			for (int i = nonLeafSigs.Count - 1; i >= 0; i--) {
+				switch (nonLeafSigs[i]) {
+				case SZArraySig:
+					result = new SZArraySig(result);
+					break;
+				case ArraySig array:
+					result = new ArraySig(result, array.Rank, array.Sizes, array.LowerBounds);
+					break;
+				case PtrSig:
+					result = new PtrSig(result);
+					break;
+				case ByRefSig:
+					result = new ByRefSig(result);
+					break;
+				case CModReqdSig modReqd:
+					result = new CModReqdSig(modReqd.Modifier, result);
+					break;
+				case CModOptSig modOpt:
+					result = new CModOptSig(modOpt.Modifier, result);
+					break;
+				case PinnedSig:
+					result = new PinnedSig(result);
+					break;
+				default:
+					return null;
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// Returns the generic type if <paramref name="type"/> is a generic type instantiated with its own type
+		/// parameters (eg. <c>G&lt;T&gt;</c> in <c>G&lt;T&gt;</c>): reflection's type is then the generic type
+		/// definition, whose full name is the generic type's name (eg. <c>G`1</c>). The type parameters must be the
+		/// generic type's own (their <see cref="GenericSig.OwnerType"/> is the generic type), in order.
+		/// </summary>
+		static TypeDefOrRefSig? GetGenericTypeDefinition(TypeSig? type) {
+			if (type is not GenericInstSig gis || gis.GenericType is not TypeDefOrRefSig genericType)
+				return null;
+			var args = gis.GenericArguments;
+			if (args.Count == 0 || args[0] is not GenericVar first || first.OwnerType is not TypeDef owner)
+				return null;
+			if (owner.GenericParameters.Count != args.Count)
+				return null;
+			for (int i = 0; i < args.Count; i++) {
+				if (args[i] is not GenericVar gv || gv.Number != i || gv.OwnerType != owner)
+					return null;
+			}
+			if (!new SigComparer().Equals(owner, genericType.TypeDefOrRef))
+				return null;
+			return genericType;
+		}
+
+		/// <summary>
+		/// Returns <c>true</c> if it's a generic parameter (eg. <c>T</c>), or a type made of one: an array, pointer or
+		/// by-ref type of one (eg. <c>T[]</c>) or a generic instance type with one in its generic arguments (eg.
+		/// <c>List&lt;T&gt;</c>). <see cref="System.Type.FullName"/> and <see cref="System.Type.AssemblyQualifiedName"/>
+		/// are <c>null</c> for such a type, and <see cref="ReflectionFullName"/> and <see cref="AssemblyQualifiedName"/>
+		/// are empty strings. Not if it's a generic type with its own type parameters, or an array, pointer or by-ref
+		/// type of one (eg. <c>G&lt;T&gt;</c> in <c>G&lt;T&gt;</c>): it's then the generic type definition, which has
+		/// names. The callers check that first (see <see cref="WithGenericTypeDefinition(TypeSig)"/>).
+		/// </summary>
+		internal static bool IsOrIsMadeOfGenericParameter(TypeSig? type) => IsOrIsMadeOfGenericParameter(type, 0);
+
+		static bool IsOrIsMadeOfGenericParameter(TypeSig? type, int depth) {
+			while (type is not null) {
+				if (++depth > RecursionCounter.MAX_RECURSION_COUNT)
+					return false;
 				// A VarZapSig is a generic parameter too, the CLR loads the same type for it
 				if (type is GenericSig || type is VarZapSig)
 					return true;
-				if (type is not NonLeafSig)
+				if (type is GenericInstSig gis) {
+					var args = gis.GenericArguments;
+					for (int i = 0; i < args.Count; i++) {
+						if (IsOrIsMadeOfGenericParameter(args[i], depth))
+							return true;
+					}
 					return false;
-				type = type.Next;
+				}
+				// The name of a type that's a TypeSpec is the name of the TypeSpec's signature
+				if (type is TypeDefOrRefSig tdrs)
+					type = (tdrs.TypeDefOrRef as TypeSpec)?.TypeSig;
+				else if (type is NonLeafSig)
+					type = type.Next;
+				else
+					return false;
 			}
 			return false;
 		}
 
 		/// <inheritdoc/>
-		public string AssemblyQualifiedName => FullNameFactory.AssemblyQualifiedName(this, null, null);
+		public string AssemblyQualifiedName {
+			get {
+				if (WithGenericTypeDefinition(this) is TypeSig withDefinition)
+					return FullNameFactory.AssemblyQualifiedName(withDefinition, null, null);
+				return IsOrIsMadeOfGenericParameter(this) ? string.Empty : FullNameFactory.AssemblyQualifiedName(this, null, null);
+			}
+		}
 
 		/// <inheritdoc/>
 		public IAssembly? DefinitionAssembly => FullNameFactory.DefinitionAssembly(this);

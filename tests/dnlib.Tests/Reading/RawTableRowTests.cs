@@ -149,6 +149,39 @@ namespace dnlib.Tests.Reading {
 			Assert.True(count >= 53, $"Only {count} row structs were checked");
 		}
 
+		// Fixed in this commit: the DeclSecurity row's indexer sign extended the Action column (a short in the struct), so
+		// an action >= 0x8000 wasn't the value TryReadColumn() reads (the fixture's actions are small)
+		[Fact]
+		public void DeclSecurityActionColumnIsNotSignExtended() {
+			byte[] image;
+			using (var source = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var options = new dnlib.DotNet.Writer.ModuleWriterOptions(source);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != dnlib.DotNet.Writer.ModuleWriterEvent.MDEndCreateTables)
+						return;
+					// Parent = HasDeclSecurity coded token of TypeDef rid 1
+					e.Writer.Metadata.TablesHeap.DeclSecurityTable.Create(new RawDeclSecurityRow(unchecked((short)0x9B05), 1 << 2, 0));
+				};
+				var stream = new System.IO.MemoryStream();
+				source.Write(stream, options);
+				image = stream.ToArray();
+			}
+
+			using (var written = ModuleDefMD.Load(image)) {
+				var tables = written.TablesStream;
+				uint rid = 0;
+				for (uint i = 1; i <= tables.DeclSecurityTable.Rows; i++) {
+					if (tables.TryReadDeclSecurityRow(i, out var r) && (ushort)r.Action == 0x9B05)
+						rid = i;
+				}
+				Assert.NotEqual(0U, rid);
+				Assert.True(tables.TryReadDeclSecurityRow(rid, out var row));
+				Assert.True(tables.TryReadColumn(tables.DeclSecurityTable, rid, 0, out uint action));
+				Assert.Equal(0x9B05U, action);
+				Assert.Equal(0x9B05U, row[0]);
+			}
+		}
+
 		// Six tables that no compiler writes rows to: the two edit-and-continue tables, and four tables for
 		// the processors and operating systems of an assembly that the runtime ignores. A listener of the
 		// writer's events can add rows to any table, which is how the test gets a file that has them.

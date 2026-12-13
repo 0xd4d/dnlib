@@ -260,6 +260,25 @@ namespace dnlib.Tests.Emit {
 			return list;
 		}
 
+		// Fixed in this commit: a null instruction made OptimizeBranches() (its fallback for null), OptimizeMacros(),
+		// SimplifyMacros(), SimplifyBranches() and UpdateInstructionOffsets() throw a NullReferenceException. The method
+		// body writer leaves it out: it has no size, and the other instructions are changed as if it wasn't there.
+		[Fact]
+		public void NullInstructionIsSkipped() {
+			var ret = new Instruction(OpCodes.Ret);
+			var list = new List<Instruction> { new Instruction(OpCodes.Br, ret), new Instruction(OpCodes.Ldc_I4, 2), null!, new Instruction(OpCodes.Pop), ret };
+
+			list.SimplifyMacros(new List<dnlib.DotNet.Emit.Local>(), new List<dnlib.DotNet.Parameter>());
+			list.SimplifyBranches();
+			list.OptimizeMacros();
+			list.OptimizeBranches();
+			Assert.Equal(OpCodes.Br_S, list[0].OpCode);
+			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
+			Assert.Null(list[2]);
+			Assert.Equal(new uint[] { 0, 2, 3, 4 }, new[] { list[0], list[1], list[3], list[4] }.Select(a => a.Offset).ToArray());
+			Assert.Equal(5U, list.UpdateInstructionOffsets());
+		}
+
 		// The old algorithm is still used for these lists
 		[Fact]
 		public void InstructionInTheListTwiceOrTargetNotInTheList() {

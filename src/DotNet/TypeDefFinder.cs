@@ -10,7 +10,10 @@ namespace dnlib.DotNet {
 	/// Finds <see cref="TypeDef"/>s
 	/// </summary>
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
-		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.TypeRefCanReferenceGlobalType;
+		// A TypeRef doesn't match the global type or a type nested in it, like the CLR: its type hash table
+		// (clsload.cpp PopulateAvailableClassHashTable()) doesn't have them
+		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope;
+		const SigComparerOptions GlobalTypeComparerOptions = TypeComparerOptions | SigComparerOptions.TypeRefCanReferenceGlobalType;
 		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new(new TypeEqualityComparer(TypeComparerOptions));
 		Dictionary<string, TypeDef> normalNameCache = new(StringComparer.Ordinal);
 		Dictionary<string, TypeDef> reflectionNameCache = new(StringComparer.Ordinal);
@@ -109,16 +112,41 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public TypeDef? Find(TypeRef? typeRef) {
+		public TypeDef? Find(TypeRef? typeRef) => Find(typeRef, false);
+
+		/// <summary>
+		/// Finds a type
+		/// </summary>
+		/// <param name="typeRef">The type</param>
+		/// <param name="canReferenceGlobalType"><c>true</c> if <paramref name="typeRef"/> can reference the global type
+		/// or a type nested in it (see <see cref="Resolver.TypeRefCanReferenceGlobalType"/>)</param>
+		/// <returns>The type or <c>null</c> if it wasn't found</returns>
+		internal TypeDef? Find(TypeRef? typeRef, bool canReferenceGlobalType) {
 			if (typeRef is null)
 				return null;
 			theLock.Enter();
 			try {
-				return IsCacheEnabled_NoLock ? FindCache(typeRef) : FindSlow(typeRef);
+				var type = IsCacheEnabled_NoLock ? FindCache(typeRef) : FindSlow(typeRef);
+				if (type is null && canReferenceGlobalType)
+					type = FindInGlobalType(typeRef);
+				return type;
 			}
 			finally {
 				theLock.Exit();
 			}
+		}
+
+		// Finds the global type or a type nested in it. The normal search doesn't find them, so only they are
+		// checked, the last one first like the normal search.
+		TypeDef? FindInGlobalType(TypeRef typeRef) {
+			if (rootTypes.Count == 0 || rootTypes[0] is not TypeDef globalType)
+				return null;
+			var comparer = new SigComparer(GlobalTypeComparerOptions);
+			foreach (var type in AllTypesHelper.TypesReverse([globalType])) {
+				if (comparer.Equals(type, typeRef))
+					return type;
+			}
+			return null;
 		}
 
 		TypeDef? FindCache(TypeRef typeRef) {

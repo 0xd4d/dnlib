@@ -43,9 +43,10 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(new[] { "native System.Byte", "native native System.Int32[]", "GenericParam(1)", "GenericParam(4660)&", "System.__Canon", "System.String" },
 					signature.Params.Select(a => a.FullName));
 				Assert.Equal(6, readMethod.Parameters.Count);
-				// A rid is a row of a module: the signature that was read has the module that was read, which
-				// isn't the module that was written, so the two signatures aren't equal
-				Assert.False(new SigComparer().Equals(method.MethodSig, signature));
+				// A rid is a row of a module: the signature that was read has the module that was read. Its name
+				// is the name of the module that was written, and modules are compared like the scope of a type
+				// (by name), so the two signatures are equal
+				Assert.True(new SigComparer().Equals(method.MethodSig, signature));
 				var sameModule = MethodSig.CreateStatic(new CanonZapSig(created.Module),
 					new NativeValueTypeZapSig(types.Byte),
 					new SZArraySig(new NativeValueTypeZapSig(new NativeValueTypeZapSig(types.Int32))),

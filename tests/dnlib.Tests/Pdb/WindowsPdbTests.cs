@@ -153,14 +153,18 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		// Each format has custom debug info that the other one can't store (eg. the info about iterator methods
-		// only exists in portable PDBs). The writer reports it as an error, which throws unless the logger
-		// ignores errors. The rest is converted.
+		// Each format has custom debug info that the other one can't store (eg. Visual Basic's default namespace only
+		// exists in portable PDBs, C#'s using groups only in Windows PDBs). The writer reports it as an error, which
+		// throws unless the logger ignores errors. The rest is converted, also the iterator method info (see
+		// IteratorAndAsyncKickoffMethodsHaveTheirStateMachineTypeInAWindowsPdb).
 		[Theory, InlineData(PdbFileKind.WindowsPDB), InlineData(PdbFileKind.PortablePDB)]
 		public void WritingAsTheOtherFormatReportsCustomDebugInfoItCanNotStore(PdbFileKind targetKind) {
 			SkipUnlessWindows();
-			using (var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows))
+			using (var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows)) {
+				if (targetKind == PdbFileKind.WindowsPDB)
+					original.GetTypes().SelectMany(a => a.Methods).First(a => a.Body is not null).CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
 				Assert.Throws<ModuleWriterException>(() => Write(original, targetKind));
+			}
 		}
 
 		[Fact]
@@ -575,6 +579,333 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(12.5m, constants["Price"]);
 				Assert.Equal("title", constants["Title"]);
 			}
+		}
+
+		// Fixed in this commit: a DateTime constant in a Windows PDB is a VT_DATE whose 8 bytes are the tick count, but
+		// the writer gave the DateTime to the COM marshaler, which wrote an OLE Automation date (a double): the managed
+		// reader read null and the COM reader a double.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void VisualBasicDateConstantIsWrittenBack(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(vbWithWindowsPdb.Value))
+				written = Write(module, PdbFileKind.WindowsPDB);
+			using (var module = Load(written, readerOptions)) {
+				var rootScope = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!.Body!.PdbMethod!.Scope!;
+				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+
+				Assert.Equal(new System.DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
+				Assert.Equal(12.5m, constants["Price"]);
+				Assert.Equal("title", constants["Title"]);
+			}
+		}
+
+		// Fixed in this commit: the native writer wrote an unpaired surrogate of a string constant as invalid UTF-8: the
+		// managed reader read 3 U+FFFD for it, the COM reader the surrogate, and a high surrogate at the end was lost.
+		// Like Roslyn, each unpaired surrogate is now written as U+FFFD.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void UnpairedSurrogatesOfAStringConstantAreReplaced(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var strings = new Dictionary<string, (string value, string expected)> {
+				["High"] = ("a\uD800b", "a\uFFFDb"),
+				["Low"] = ("\uDC00", "\uFFFD"),
+				["HighAtTheEnd"] = ("x\uD83D", "x\uFFFD"),
+				["LowThenHigh"] = ("\uDE00\uD83D", "\uFFFD\uFFFD"),
+				["Pair"] = ("\uD83D\uDE00", "\uD83D\uDE00"),
+			};
+			CompiledAssembly written;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				foreach (var kv in strings)
+					constants.Add(new PdbConstant(kv.Key, module.CorLibTypes.String, kv.Value.value));
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+				foreach (var kv in strings)
+					Assert.Equal(kv.Value.expected, constants[kv.Key]);
+			}
+		}
+
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					Errors.Add(string.Format(format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// Fixed in this commit: the native writer can't store a string constant of more than 2032 bytes (UTF-8 with the
+		// terminating NUL). It threw an ArgumentException (or a COMException), which wasn't a ModuleWriterException,
+		// and the module wasn't written. Like Roslyn, the size is checked first (the native writer doesn't count a NUL
+		// char correctly, see Roslyn's TestStringWithNulCharacter_MaxSupportedLength): a longer string is an error,
+		// and if the error is ignored, the constant is left out and the rest is written.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void StringConstantThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var longest = new string('x', 2031);
+			var longestWithNul = new string('x', 9) + "\0" + new string('x', 2021);
+			void AddConstants(ModuleDef module, bool tooLong) {
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				// One-char names: the native writer shortens the name if the name and the value are longer than 2035
+				// bytes (Roslyn's tests also use a one-char name)
+				constants.Add(new PdbConstant("a", module.CorLibTypes.String, longest));
+				constants.Add(new PdbConstant("b", module.CorLibTypes.String, longestWithNul));
+				if (tooLong) {
+					constants.Add(new PdbConstant("c", module.CorLibTypes.String, longest + "x"));
+					// 3 bytes per char in UTF-8
+					constants.Add(new PdbConstant("d", module.CorLibTypes.String, new string('\u4E2D', 700)));
+				}
+			}
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				AddConstants(module, tooLong: true);
+				Assert.Contains("String constant c is too long for a Windows PDB: 2033 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				AddConstants(module, tooLong: true);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Equal(2, errors.Errors.Count);
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+				Assert.Equal(longest, constants["a"]);
+				Assert.Equal(longestWithNul, constants["b"]);
+				Assert.False(constants.ContainsKey("c"));
+				Assert.False(constants.ContainsKey("d"));
+				Assert.NotEmpty(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints());
+			}
+		}
+
+		// Fixed in this commit: a local or constant name that is too long made the native writer throw (an
+		// OutOfMemoryException from 2047 chars), which wasn't a ModuleWriterException. Like Roslyn
+		// (MetadataWriter.PdbLengthLimit), a name of more than 2046 bytes (UTF-8) is an error, and if the error is
+		// ignored, the local or constant is left out. (Microsoft.DiaSymReader.Native shortens a longer local name than
+		// 2026 chars: that's how the native writer works, the name is written.)
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void LocalOrConstantNameThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var longest = new string('y', 2046);
+			var tooLong = new string('x', 2700);
+			void Change(ModuleDefMD module) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var locals = GetScopes(root).SelectMany(a => a.Variables).ToList();
+				locals.Single(a => a.Name == "sum").Name = tooLong;
+				locals.Single(a => a.Name == "i").Name = longest;
+				root.Constants.Add(new PdbConstant(tooLong + "c", module.CorLibTypes.Int32, 1));
+				root.Constants.Add(new PdbConstant("Ok", module.CorLibTypes.Int32, 2));
+			}
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				Change(module);
+				Assert.Contains("name is too long for a Windows PDB", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				Change(module);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Equal(new[] { "Constant name is too long for a Windows PDB: 2701 bytes", "Local name is too long for a Windows PDB: 2700 bytes" },
+				errors.Errors.Select(a => a.Substring(0, a.IndexOf(" in UTF-8", System.StringComparison.Ordinal))).OrderBy(a => a, System.StringComparer.Ordinal).ToArray());
+			using (var module = Load(written, readerOptions)) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				var localNames = GetScopes(root).SelectMany(a => a.Variables).Select(a => a.Name).ToList();
+				Assert.Contains(localNames, a => a.StartsWith("yyyyyyyyyy", System.StringComparison.Ordinal));
+				Assert.Contains("twice", localNames);
+				Assert.DoesNotContain(tooLong, localNames);
+				var constantNames = GetScopes(root).SelectMany(a => a.Constants).Select(a => a.Name).ToList();
+				Assert.Equal(new[] { "Ok" }, constantNames);
+			}
+		}
+
+		// Fixed in this commit: a namespace (a using) of a scope that is too long made the native writer throw. Like
+		// Roslyn (MetadataWriter.IsUsingStringTooLong), more than 2046 bytes (UTF-8) is an error, and if the error is
+		// ignored, the namespace is left out.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void ScopeNamespaceThatIsTooLongIsAnError(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var tooLong = "U" + new string('N', 2700);
+			List<string> expected;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb))
+				expected = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList();
+			Assert.NotEmpty(expected);
+
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				DebugInfoSource.GetRootScope(module, "Sum").Namespaces.Add(tooLong);
+				Assert.Contains("Namespace (using) is too long for a Windows PDB: 2701 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+			}
+			CompiledAssembly written;
+			var errors = new ErrorCollector();
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				DebugInfoSource.GetRootScope(module, "Sum").Namespaces.Add(tooLong);
+				written = Write(module, PdbFileKind.WindowsPDB, errors);
+			}
+			Assert.Single(errors.Errors);
+			using (var module = Load(written, readerOptions))
+				Assert.Equal(expected, GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList());
+		}
+
+		// Fixed in this commit: a pointer, byref or function pointer constant has no value (null, like in a portable
+		// PDB), which is written as (int)0, but it was read back as 0. A native int's 0 is still 0.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void NullPointerConstantIsReadAsNull(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
+				var types = module.CorLibTypes;
+				var constants = DebugInfoSource.GetRootScope(module, "Sum").Constants;
+				constants.Add(new PdbConstant("Pointer", new PtrSig(types.Int32), null));
+				constants.Add(new PdbConstant("ByRef", new ByRefSig(types.Int64), null));
+				constants.Add(new PdbConstant("FnPtr", new FnPtrSig(MethodSig.CreateStatic(types.Void)), null));
+				constants.Add(new PdbConstant("NativeInt", types.IntPtr, 0));
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+			using (var module = Load(written, readerOptions)) {
+				var constants = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Constants).ToDictionary(a => a.Name);
+				Assert.Null(constants["Pointer"].Value);
+				Assert.Equal("System.Int32*", constants["Pointer"].Type!.FullName);
+				Assert.Null(constants["ByRef"].Value);
+				Assert.Null(constants["FnPtr"].Value);
+				Assert.Equal(0, constants["NativeInt"].Value);
+			}
+		}
+
+		// .NET Framework has no IAsyncEnumerable<T>: the async iterator is only compiled on .NET
+		static readonly string StateMachineSource = @"
+public static class StateMachines {
+	public static System.Collections.Generic.IEnumerable<int> Numbers(int count) {
+		for (int i = 0; i < count; i++)
+			yield return i;
+	}
+	public static async System.Threading.Tasks.Task<int> Later(int value) {
+		await System.Threading.Tasks.Task.Yield();
+		return value;
+	}
+" +
+#if NET
+@"
+	public static async System.Collections.Generic.IAsyncEnumerable<int> Stream(int count) {
+		for (int i = 0; i < count; i++) {
+			await System.Threading.Tasks.Task.Yield();
+			yield return i;
+		}
+	}
+" +
+#endif
+"}";
+#if NET
+		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later", "Stream" };
+#else
+		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later" };
+#endif
+
+		static string? StateMachineTypeName(ModuleDefMD module, string methodName) =>
+			module.Find("StateMachines", isReflectionName: true)!.FindMethod(methodName)!.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>().SingleOrDefault()?.Type?.Name;
+
+		// Fixed in this commit: a portable PDB has the kickoff method of an iterator's MoveNext method, and the writer
+		// said that this info isn't supported by Windows PDB files (the default logger threw). A Windows PDB has the
+		// state machine type of the kickoff method instead (also of an async method), which Roslyn writes.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void IteratorAndAsyncKickoffMethodsHaveTheirStateMachineTypeInAWindowsPdb(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			var compiledWindows = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Windows, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable))
+				written = Write(module, PdbFileKind.WindowsPDB);
+
+			using (var module = Load(written, readerOptions))
+			using (var expected = Load(compiledWindows, readerOptions)) {
+				foreach (var methodName in StateMachineMethods) {
+					var name = StateMachineTypeName(module, methodName);
+					Assert.NotNull(name);
+					Assert.Equal(StateMachineTypeName(expected, methodName), name);
+				}
+			}
+		}
+
+		// Fixed in this commit: the writer only wrote a method with a PdbMethod, a named local or a sequence point, so
+		// the state machine type of a kickoff method without them (eg. a body built in code) wasn't written
+		[Fact]
+		public void StateMachineTypeOfAKickoffMethodWithoutOtherDebugInfoIsWritten() {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable)) {
+				foreach (var methodName in StateMachineMethods) {
+					var body = module.Find("StateMachines", isReflectionName: true)!.FindMethod(methodName)!.Body!;
+					body.PdbMethod = null;
+					foreach (var local in body.Variables) {
+						local.Name = null;
+						local.Attributes = 0;
+					}
+					body.ClearSequencePoints();
+				}
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				foreach (var methodName in StateMachineMethods)
+					Assert.NotNull(StateMachineTypeName(module, methodName));
+			}
+		}
+
+		// MoveNext method -> its kickoff method (the iterator and async method infos, a portable PDB's StateMachineMethod table)
+		static SortedDictionary<string, string> GetKickoffMethods(ModuleDefMD module) {
+			var result = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+			foreach (var method in module.GetTypes().SelectMany(a => a.Methods)) {
+				foreach (var cdi in method.CustomDebugInfos) {
+					if (cdi is PdbIteratorMethodCustomDebugInfo iterator)
+						result.Add(method.FullName, "iterator " + iterator.KickoffMethod?.FullName);
+					else if (cdi is PdbAsyncMethodCustomDebugInfo async)
+						result.Add(method.FullName, "async " + async.KickoffMethod?.FullName);
+				}
+			}
+			return result;
+		}
+
+		// Fixed in this commit: a Windows PDB has the state machine type of an iterator (and async) kickoff method, and
+		// the portable PDB writer said that this info isn't supported by portable PDBs. A portable PDB has the kickoff
+		// method of the MoveNext method instead (StateMachineMethod table): the iterator's info was lost.
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void IteratorKickoffMethodOfAWindowsPdbIsWrittenToAPortablePdb(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			var compiledWindows = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Windows, Optimize = false });
+			SortedDictionary<string, string> expected;
+			using (var module = Load(portable))
+				expected = GetKickoffMethods(module);
+			Assert.Equal(StateMachineMethods.Length, expected.Count);
+			var errors = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load(compiledWindows, readerOptions))
+				written = Write(module, PdbFileKind.PortablePDB, errors);
+			// Only infos that a portable PDB can't store, eg. C#'s using groups and forwarded method infos
+			Assert.NotEmpty(errors.Errors);
+			Assert.All(errors.Errors, a => Assert.StartsWith("Unsupported custom debug info", a));
+			Assert.DoesNotContain(errors.Errors, a => a.Contains("StateMachineTypeName"));
+			using (var module = Load(written))
+				Assert.Equal(expected, GetKickoffMethods(module));
 		}
 
 		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>

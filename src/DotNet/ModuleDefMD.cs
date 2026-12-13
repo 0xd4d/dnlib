@@ -791,13 +791,19 @@ namespace dnlib.DotNet {
 		/// Finds a type without checking all types in the module. Only types that can be reached from one of
 		/// this module's original non-nested types are found, so <c>null</c> doesn't mean that the type doesn't
 		/// exist: the caller must then do a normal (slow) search. If there are no types with duplicate names, the
-		/// returned type is the same type <see cref="AssemblyDef.Find(TypeRef)"/> returns.
+		/// returned type is the same type <see cref="AssemblyDef.Find(TypeRef)"/> returns. If the assembly's
+		/// manifest module has an ExportedType row with the type's name, nothing is found:
+		/// <see cref="AssemblyDef.Find(TypeRef)"/> checks the rows first, and eg. a forwarder with the type's name
+		/// means that the assembly doesn't have the type.
 		/// </summary>
 		/// <param name="typeRef">The type to find</param>
 		/// <param name="assembly">The non-nested type must be in this assembly, or if it's <c>null</c>, in this module</param>
 		/// <returns>The type or <c>null</c> if it wasn't found</returns>
 		internal TypeDef? FindTypeDefFast(TypeRef? typeRef, AssemblyDef? assembly) {
 			if (typeRef is null)
+				return null;
+			// Only the rows are checked (not all types), so a module with forwarders and many types is still fast
+			if (assembly?.ManifestModule is ModuleDef manifestModule && HasExportedTypeWithName(manifestModule, typeRef))
 				return null;
 
 			// Get the type and all its enclosing types, starting with the non-nested type
@@ -840,6 +846,21 @@ namespace dnlib.DotNet {
 					last = result;
 			}
 			return last;
+		}
+
+		// true if a row of the module's ExportedType table has the type's name (any row: the caller then does the
+		// normal search, which knows which rows are used)
+		static bool HasExportedTypeWithName(ModuleDef manifestModule, TypeRef typeRef) {
+			var exportedTypes = manifestModule.ExportedTypes;
+			int count = exportedTypes.Count;
+			if (count == 0)
+				return false;
+			var comparer = new SigComparer(SigComparerOptions.DontCompareTypeScope);
+			for (int i = 0; i < count; i++) {
+				if (exportedTypes[i] is ExportedType exportedType && comparer.Equals(exportedType, typeRef))
+					return true;
+			}
+			return false;
 		}
 
 		// Finds the same nested type as a search of all types: the last one (searching from the end)

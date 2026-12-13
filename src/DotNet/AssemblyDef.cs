@@ -10,6 +10,7 @@ using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using System.Text.RegularExpressions;
 using dnlib.DotNet.Pdb;
+using dnlib.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -571,7 +572,9 @@ namespace dnlib.DotNet {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				if (i == 1 && TryFindExportedTypeInFile(modules[0], fullName, isReflectionName, out var exportedType))
+				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
+				// TryFindExportedTypeInFile())
+				if (i == 0 && TryFindExportedTypeInFile(module, fullName, isReflectionName, out var exportedType))
 					return exportedType;
 				var type = module.Find(fullName, isReflectionName);
 				if (type is not null)
@@ -583,20 +586,28 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Finds a <see cref="TypeDef"/>. Its scope (i.e., module or assembly) is ignored when
 		/// looking up the type. For speed, enable <see cref="ModuleDef.EnableTypeDefFindCache"/>
-		/// if possible (read the documentation first).
+		/// if possible (read the documentation first). A module's global type and the types nested in it
+		/// aren't found (see <see cref="ModuleDef.Find(TypeRef)"/>).
 		/// </summary>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
-		public TypeDef? Find(TypeRef? typeRef) {
+		public TypeDef? Find(TypeRef? typeRef) => Find(typeRef, false, out _);
+
+		// forwarder is the manifest's ExportedType row of a type in another assembly that has the type's name: this
+		// assembly doesn't have the type. canReferenceGlobalType: see Resolver.TypeRefCanReferenceGlobalType
+		internal TypeDef? Find(TypeRef? typeRef, bool canReferenceGlobalType, out ExportedType? forwarder) {
+			forwarder = null;
 			var modules = Modules;
 			int count = modules.Count;
 			for (int i = 0; i < count; i++) {
 				var module = modules[i];
 				if (module is null)
 					continue;
-				if (i == 1 && typeRef is not null && TryFindExportedTypeInFile(modules[0], typeRef.FullName, false, out var exportedType))
+				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
+				// TryFindExportedTypeInFile())
+				if (i == 0 && typeRef is not null && TryFindExportedTypeInFile(module, typeRef, canReferenceGlobalType, out var exportedType, out forwarder))
 					return exportedType;
-				var type = module.Find(typeRef);
+				var type = module.Find(typeRef, canReferenceGlobalType);
 				if (type is not null)
 					return type;
 			}
@@ -606,17 +617,42 @@ namespace dnlib.DotNet {
 		// The CLR finds a type of another module of the assembly through the ExportedType table of the manifest
 		// module. If the row has the token of the type in that module (TypeDefId), the CLR uses the type with that
 		// token and doesn't check its name; a token that doesn't exist is no type. Without a token the type is
-		// found by its name in that module. Only if no row has the name, the types of the other modules are
-		// searched (the caller does that). A row of a type in another assembly (a type forwarder) with the name
-		// means that this assembly doesn't have the type.
+		// found by its name in that module. Only if no row has the name, the types of the modules are searched (the
+		// caller does that): the CLR's type hash table (clsload.cpp PopulateAvailableClassHashTable()) has the
+		// manifest module's types first and then the ExportedType rows, and a lookup returns the newest entry. A row
+		// of a type in another assembly (a type forwarder) with the name means that this assembly doesn't have the
+		// type, also if the manifest module has a type with that name.
 		// Returns true if a row with the name was found, type is then the type or null.
-		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) {
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, string fullName, bool isReflectionName, out TypeDef? type) =>
+			TryFindExportedTypeInFile(manifestModule, true, a => MayHaveFullName(a, fullName, isReflectionName) && (isReflectionName ? a.ReflectionFullName : a.FullName) == fullName,
+				module => module.Find(fullName, isReflectionName), out type, out _);
+
+		// A full name ends with the type's name. Checked first so that the full name of every row isn't created (it's
+		// called for every type that is found). The reflection name of a name with these chars is escaped.
+		static bool MayHaveFullName(ExportedType exportedType, string fullName, bool isReflectionName) {
+			var name = exportedType.TypeName?.String;
+			if (name is null)
+				return true;
+			if (isReflectionName && name.IndexOfAny(reflectionEscapedChars) >= 0)
+				return true;
+			return fullName.EndsWith(name, StringComparison.Ordinal);
+		}
+		static readonly char[] reflectionEscapedChars = [',', '+', '&', '*', '[', ']', '\\'];
+
+		// Compares names, without creating the full names (it's called for every type that is resolved)
+		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, bool canReferenceGlobalType, out TypeDef? type, out ExportedType? forwarder) =>
+			TryFindExportedTypeInFile(manifestModule, canReferenceGlobalType, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
+				module => module.Find(typeRef, canReferenceGlobalType), out type, out forwarder);
+
+		// canReferenceGlobalType: the global type or a type nested in it can be found (a search by name finds them)
+		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, bool canReferenceGlobalType, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
 			type = null;
+			forwarder = null;
 			if (manifestModule is null)
 				return false;
+			// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
 			var exportedTypes = manifestModule.ExportedTypes;
-			int count = exportedTypes.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = exportedTypes.Count - 1; i >= 0; i--) {
 				var exportedType = exportedTypes[i];
 				if (exportedType is null)
 					continue;
@@ -624,23 +660,36 @@ namespace dnlib.DotNet {
 				// A row without a file or an assembly is ignored
 				if (implementation is not FileDef && implementation is not AssemblyRef)
 					continue;
-				if ((isReflectionName ? exportedType.ReflectionFullName : exportedType.FullName) != fullName)
+				if (!hasTheName(exportedType))
 					continue;
 				// The type is in another assembly: it's not a type of this assembly, also if a module has a
 				// type with that name
-				if (implementation is not FileDef file)
+				if (implementation is not FileDef file) {
+					forwarder = exportedType;
 					return true;
+				}
 				var module = FindModuleOfFile(file);
 				if (module is null)
 					return true;
 				uint typeDefId = exportedType.TypeDefId;
 				if (typeDefId == 0 || module is not ModuleDefMD moduleMD)
-					type = module.Find(fullName, isReflectionName);
-				else if (MDToken.ToTable(typeDefId) == Table.TypeDef)
+					type = findType(module);
+				else if (MDToken.ToTable(typeDefId) == Table.TypeDef) {
 					type = moduleMD.ResolveTypeDef(MDToken.ToRID(typeDefId));
+					// Like a search by name: the global type and the types nested in it are found only if it's allowed
+					if (type is not null && !canReferenceGlobalType && IsInGlobalType(type))
+						type = null;
+				}
 				return true;
 			}
 			return false;
+		}
+
+		// true if it's the global type or a type nested in it
+		internal static bool IsInGlobalType(TypeDef type) {
+			for (int i = 0; i < 100 && type.DeclaringType is TypeDef declaringType; i++)
+				type = declaringType;
+			return type.IsGlobalModuleType;
 		}
 
 		// Where the type is, or the type that it's nested in: a file or an assembly
@@ -686,6 +735,20 @@ namespace dnlib.DotNet {
 		public void Write(Stream dest, ModuleWriterOptions? options = null) =>
 			GetManifestModuleForWrite().Write(dest, options);
 
+		// The first string of a custom attribute blob after its prolog, or null if the prolog isn't 0x0001 or the string is
+		// null or invalid (the CLR throws then)
+		static string? ReadFirstString(byte[] blob) {
+			var reader = ByteArrayDataReaderFactory.CreateReader(blob);
+			if (reader.Length < 3 || reader.ReadUInt16() != 1)
+				return null;
+			if (reader.ReadByte() == 0xFF)
+				return null;
+			reader.Position--;
+			if (!reader.TryReadCompressedUInt32(out uint length) || length > reader.BytesLeft)
+				return null;
+			return reader.ReadUtf8String((int)length);
+		}
+
 		/// <summary>
 		/// Checks whether this assembly is a friend assembly of <paramref name="targetAsm"/>, like CoreCLR does it:
 		/// <paramref name="targetAsm"/> has an <c>InternalsVisibleToAttribute</c> with this assembly's name. Names
@@ -708,14 +771,23 @@ namespace dnlib.DotNet {
 
 			bool isFriend = false;
 			foreach (var ca in targetAsm.CustomAttributes.FindAll("System.Runtime.CompilerServices.InternalsVisibleToAttribute")) {
-				if (ca.ConstructorArguments.Count == 0)
-					continue;
-				var arg = ca.ConstructorArguments[0];
-				if (arg.Type.GetElementType() != ElementType.String)
-					continue;
+				string? asmName;
+				if (ca.IsRawBlob) {
+					// The CLR only checks the prolog and reads the first string (FriendAssemblyDescriptor::
+					// CreateFriendAssemblyDescriptor()), it doesn't check the constructor or the rest of the blob: a blob
+					// that dnlib couldn't parse still names a friend assembly
+					asmName = ReadFirstString(ca.RawData!);
+				}
+				else {
+					if (ca.ConstructorArguments.Count == 0)
+						continue;
+					var arg = ca.ConstructorArguments[0];
+					if (arg.Type.GetElementType() != ElementType.String)
+						continue;
+					asmName = UTF8String.ToSystemString(arg.Value as UTF8String);
+				}
 				// The CLR throws if a name is null or invalid, and then no assembly is a friend
-				var asmName = arg.Value as UTF8String;
-				if (UTF8String.IsNull(asmName) || !FriendAssemblyName.TryParse(asmName.String, out var friendName))
+				if (asmName is null || !FriendAssemblyName.TryParse(asmName, out var friendName))
 					return false;
 				// Keep going after a match: a later invalid name still makes the CLR throw
 				if (!isFriend && friendName.Matches(this))

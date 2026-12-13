@@ -1416,13 +1416,14 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Finds the class constructor (aka type initializer). It's the method named .cctor
+		/// Finds the class constructor (aka type initializer). It's the method named .cctor. If there's more than one,
+		/// it's the last one (the one the CLR uses).
 		/// </summary>
 		/// <returns>The class constructor or <c>null</c> if none found</returns>
 		public MethodDef? FindStaticConstructor() {
+			// If there's more than one, the CLR uses the last one (MethodTableBuilder)
 			var methods = Methods;
-			int count = methods.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = methods.Count - 1; i >= 0; i--) {
 				var method = methods[i];
 				if (method.IsStaticConstructor)
 					return method;
@@ -1488,13 +1489,14 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Finds the default instance constructor (the one with no arguments)
+		/// Finds the default instance constructor (the one with no arguments). If there's more than one, it's the last
+		/// one (the one the CLR uses).
 		/// </summary>
 		/// <returns>The default instance constructor or <c>null</c> if none</returns>
 		public MethodDef? FindDefaultConstructor() {
+			// If there's more than one, the CLR uses the last one (MethodTableBuilder)
 			var methods = Methods;
-			int count = methods.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = methods.Count - 1; i >= 0; i--) {
 				var method = methods[i];
 				if (!method.IsInstanceConstructor)
 					continue;
@@ -2387,9 +2389,11 @@ namespace dnlib.DotNet {
 			if (td is null) {
 				// If it's a TypeRef, resolve it as if it is a reference to a type in the
 				// current module, even if its ResolutionScope happens to be some other
-				// assembly/module (that's what the CLR does)
-				if (parent is TypeRef tr && Module is not null)
-					td = Module.Find(tr);
+				// assembly/module (that's what the CLR does). The CLR searches the TypeDef
+				// table (MDInternalRO::FindTypeDef()), not its type hash table, so the global
+				// type and the types nested in it are found too.
+				if (parent is TypeRef tr && Module is ModuleDef module)
+					td = module.Find(tr, canReferenceGlobalType: true);
 			}
 			if (td is null)
 				return null;

@@ -24,6 +24,9 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
+				// A null instruction isn't written by the method body writer
+				if (instr is null)
+					continue;
 				switch (instr.OpCode.Code) {
 				case Code.Beq_S:
 					instr.OpCode = OpCodes.Beq;
@@ -242,6 +245,8 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
+				if (instr is null)
+					continue;
 				Parameter? arg;
 				Local? local;
 				switch (instr.OpCode.Code) {
@@ -430,6 +435,8 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
+				if (instr is null)
+					continue;
 				switch (instr.OpCode.Code) {
 				case Code.Beq_S: instr.OpCode = OpCodes.Beq; break;
 				case Code.Bge_S: instr.OpCode = OpCodes.Bge; break;
@@ -563,6 +570,8 @@ namespace dnlib.DotNet.Emit {
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
 					var instr = instructions[i];
+					if (instr is null)
+						continue;
 					if (!TryGetShortBranch(instr.OpCode.Code, out var shortOpCode))
 						continue;
 					if (instr.Operand is not Instruction targetInstr)
@@ -602,6 +611,9 @@ namespace dnlib.DotNet.Emit {
 			int count = instructions.Count;
 			for (int i = 0; i < count; i++) {
 				var instr = instructions[i];
+				// A null instruction isn't written by the method body writer: it has no size
+				if (instr is null)
+					continue;
 				instr.Offset = offset;
 				offset += (uint)instr.GetSize();
 			}

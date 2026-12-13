@@ -314,6 +314,63 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(new SigComparer().Equals(type, refInCoreLib));
 			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, typeInCoreLib));
 			Assert.False(new SigComparer(SigComparerOptions.MscorlibIsNotSpecial).Equals(type, refInCoreLib));
+			// Only if both are corlibs
+			var other = CreateAssembly("Other");
+			var typeInOther = new TypeDefUser("System", "Tuple");
+			other.Types.Add(typeInOther);
+			var refInOther = new TypeRefUser(other, "System", "Tuple", other);
+			Assert.False(new SigComparer().Equals(type, typeInOther));
+			Assert.False(new SigComparer().Equals(typeInOther, type));
+			Assert.False(new SigComparer().Equals(type, refInOther));
+			Assert.False(new SigComparer().Equals(refInOther, type));
+			Assert.False(new SigComparer().Equals(refInCoreLib, refInOther));
+			Assert.False(new SigComparer().Equals(refInOther, refInCoreLib));
+			var refToCoreLib = new TypeRefUser(app, "System", "Tuple", AssemblyReference("mscorlib"));
+			var refToOther = new TypeRefUser(app, "System", "Tuple", AssemblyReference("Other"));
+			Assert.True(new SigComparer().Equals(refToCoreLib, new TypeRefUser(app, "System", "Tuple", AssemblyReference("System.Runtime"))));
+			Assert.False(new SigComparer().Equals(refToCoreLib, refToOther));
+			Assert.False(new SigComparer().Equals(refToOther, refToCoreLib));
+			// A reflection type
+			Assert.True(new SigComparer().Equals(new TypeRefUser(app, "System", "Object", AssemblyReference("mscorlib")), typeof(object)));
+			Assert.False(new SigComparer().Equals(new TypeRefUser(app, "System", "Object", AssemblyReference("Other")), typeof(object)));
+			Assert.False(new SigComparer().Equals(new TypeRefUser(app, "System", "Uri", AssemblyReference("mscorlib")), typeof(Uri)));
+		}
+
+		// Only the assembly names are compared unless the options say that the public key token, version or
+		// culture are compared too. It's the same with a reflection assembly.
+		[Fact]
+		public void AssemblyVersionCultureAndPublicKeyTokenAreComparedIfTheOptionsSaySo() {
+			var token = new PublicKeyToken("0123456789abcdef");
+			TypeRef Reference(string name, Version version, string culture, PublicKeyToken? publicKeyToken) =>
+				new TypeRefUser(app, "Ns", "Type", new AssemblyRefUser(name, version, publicKeyToken, culture));
+			var reference = Reference("Lib", new Version(1, 0, 0, 0), "", token);
+			var otherVersion = Reference("Lib", new Version(2, 0, 0, 0), "", token);
+			var otherCulture = Reference("Lib", new Version(1, 0, 0, 0), "sv", token);
+			var otherToken = Reference("Lib", new Version(1, 0, 0, 0), "", new PublicKeyToken("fedcba9876543210"));
+			var options = new[] { SigComparerOptions.CompareAssemblyVersion, SigComparerOptions.CompareAssemblyLocale, SigComparerOptions.CompareAssemblyPublicKeyToken };
+			var others = new[] { otherVersion, otherCulture, otherToken };
+			var all = SigComparerOptions.CompareAssemblyVersion | SigComparerOptions.CompareAssemblyLocale | SigComparerOptions.CompareAssemblyPublicKeyToken;
+
+			Assert.True(new SigComparer(all).Equals(reference, Reference("LIB", new Version(1, 0, 0, 0), "", token)));
+			for (int i = 0; i < options.Length; i++) {
+				Assert.True(new SigComparer().Equals(reference, others[i]));
+				Assert.False(new SigComparer(options[i]).Equals(reference, others[i]));
+				for (int j = 0; j < others.Length; j++) {
+					if (i != j)
+						Assert.True(new SigComparer(options[i]).Equals(reference, others[j]));
+				}
+			}
+
+			var uri = typeof(Uri);
+			var name = uri.Assembly.GetName();
+			TypeRef ReflectionReference(Version version, string culture, PublicKeyToken? publicKeyToken) =>
+				new TypeRefUser(app, uri.Namespace, uri.Name, new AssemblyRefUser(name.Name!, version, publicKeyToken, culture));
+			var sameToken = new PublicKeyToken(name.GetPublicKeyToken());
+			Assert.True(new SigComparer(all).Equals(ReflectionReference(name.Version!, "", sameToken), uri));
+			Assert.True(new SigComparer().Equals(ReflectionReference(new Version(1, 2, 3, 4), "sv", token), uri));
+			Assert.False(new SigComparer(SigComparerOptions.CompareAssemblyVersion).Equals(ReflectionReference(new Version(1, 2, 3, 4), "", sameToken), uri));
+			Assert.False(new SigComparer(SigComparerOptions.CompareAssemblyLocale).Equals(ReflectionReference(name.Version!, "sv", sameToken), uri));
+			Assert.False(new SigComparer(SigComparerOptions.CompareAssemblyPublicKeyToken).Equals(ReflectionReference(name.Version!, "", token), uri));
 		}
 
 		// A File row or a ModuleRef has a file name. A module's name in its metadata can differ from its file name,

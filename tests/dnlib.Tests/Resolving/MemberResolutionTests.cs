@@ -183,6 +183,31 @@ public class WithStaticConstructor {
 			Assert.Same(baseType.FindMethod("Static"), derived.Resolve(reference));
 		}
 
+		// Fixed in this commit: a member of an array, a pointer or a byref (a TypeSpec) was looked for in its element type
+		// (the TypeSpec's ScopeType). The CLR looks for it in the array type: System.Array's members and the methods that
+		// only the runtime has (Get, Set, Address, the constructors). Pointers and byrefs have no members.
+		[Fact]
+		public void MemberRefOfAnArrayOrAByrefIsNotAMemberOfTheElementType() {
+			var resolver = new Resolver(new AssemblyResolver());
+			var elementType = derived.ToTypeSig()!;
+			IMemberForwarded? Resolve(TypeSig parent, string name, MethodSig sig) => resolver.Resolve(new MemberRefUser(module, name, sig, new TypeSpecUser(parent)));
+
+			// The type itself (a TypeSpec with a ClassSig) and a generic instance are found
+			Assert.Same(derived.FindMethod("OwnMethod"), Resolve(elementType, "OwnMethod", MethodSig.CreateInstance(CorLib.Void)));
+			Assert.Same(baseType.FindMethod("Virtual"), Resolve(new GenericInstSig((ClassSig)baseType.ToTypeSig()!, CorLib.Int32), "Virtual", MethodSig.CreateInstance(CorLib.Void)));
+
+			Assert.Null(Resolve(new ArraySig(elementType, 2), ".ctor", MethodSig.CreateInstance(CorLib.Void, CorLib.Int32, CorLib.Int32)));
+			Assert.Null(Resolve(new SZArraySig(elementType), "OwnMethod", MethodSig.CreateInstance(CorLib.Void)));
+			Assert.Null(Resolve(new ByRefSig(elementType), "OwnMethod", MethodSig.CreateInstance(CorLib.Void)));
+			Assert.Null(Resolve(new PtrSig(elementType), "OwnMethod", MethodSig.CreateInstance(CorLib.Void)));
+			// System.Array's (inherited) methods, if the resolver finds the core library's System.Array
+			var toString = Resolve(new SZArraySig(elementType), "ToString", MethodSig.CreateInstance(CorLib.String)) as MethodDef;
+			if (resolver.Resolve(CorLib.GetTypeRef("System", "Array"), module) is not null)
+				Assert.Equal("System.Object", toString?.DeclaringType?.FullName);
+			else
+				Assert.Null(toString);
+		}
+
 		// Fixed in a6e6c94d: the CLR doesn't look for instance constructors in base types
 		[Fact]
 		public void MemberRefDoesNotResolveToAnInheritedConstructor() {

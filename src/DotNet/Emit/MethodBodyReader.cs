@@ -554,17 +554,20 @@ namespace dnlib.DotNet.Emit {
 				var eh = new ExceptionHandler((ExceptionHandlerType)ehReader.ReadUInt32());
 				uint offs = ehReader.ReadUInt32();
 				eh.TryStart = GetInstruction(offs);
-				eh.TryEnd = GetInstruction(offs + ehReader.ReadUInt32());
+				bool valid = TryGetEndInstruction(offs + ehReader.ReadUInt32(), out var tryEnd);
+				eh.TryEnd = tryEnd;
 				offs = ehReader.ReadUInt32();
 				eh.HandlerStart = GetInstruction(offs);
-				eh.HandlerEnd = GetInstruction(offs + ehReader.ReadUInt32());
+				valid &= TryGetEndInstruction(offs + ehReader.ReadUInt32(), out var handlerEnd);
+				eh.HandlerEnd = handlerEnd;
 				if (eh.IsCatch)
 					eh.CatchType = opResolver.ResolveToken(ehReader.ReadUInt32(), gpContext) as ITypeDefOrRef;
 				else if (eh.IsFilter)
 					eh.FilterStart = GetInstruction(ehReader.ReadUInt32());
 				else
 					ehReader.ReadUInt32();
-				Add(eh);
+				if (valid)
+					Add(eh);
 			}
 		}
 
@@ -575,18 +578,36 @@ namespace dnlib.DotNet.Emit {
 				var eh = new ExceptionHandler((ExceptionHandlerType)ehReader.ReadUInt16());
 				uint offs = ehReader.ReadUInt16();
 				eh.TryStart = GetInstruction(offs);
-				eh.TryEnd = GetInstruction(offs + ehReader.ReadByte());
+				bool valid = TryGetEndInstruction(offs + ehReader.ReadByte(), out var tryEnd);
+				eh.TryEnd = tryEnd;
 				offs = ehReader.ReadUInt16();
 				eh.HandlerStart = GetInstruction(offs);
-				eh.HandlerEnd = GetInstruction(offs + ehReader.ReadByte());
+				valid &= TryGetEndInstruction(offs + ehReader.ReadByte(), out var handlerEnd);
+				eh.HandlerEnd = handlerEnd;
 				if (eh.IsCatch)
 					eh.CatchType = opResolver.ResolveToken(ehReader.ReadUInt32(), gpContext) as ITypeDefOrRef;
 				else if (eh.IsFilter)
 					eh.FilterStart = GetInstruction(ehReader.ReadUInt32());
 				else
 					ehReader.ReadUInt32();
-				Add(eh);
+				if (valid)
+					Add(eh);
 			}
+		}
+
+		// The end of a try block or a handler is an instruction or the end of the code (null). Another offset (inside an
+		// instruction or after the code) makes the handler invalid (the JIT rejects it): it's not "the end of the method".
+		bool TryGetEndInstruction(uint offset, out Instruction? instr) {
+			instr = GetInstruction(offset);
+			if (instr is not null)
+				return true;
+			var instructions = this.instructions;
+			uint end = 0;
+			if (instructions.Count != 0) {
+				var last = instructions[instructions.Count - 1];
+				end = last.Offset + (uint)last.GetSize();
+			}
+			return offset == end;
 		}
 
 		bool HasLocalloc() {
