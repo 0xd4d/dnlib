@@ -721,6 +721,11 @@ namespace dnlib.DotNet.Writer {
 
 		static string GetFullPathOfFile(string fileName) {
 			fileName = Path.GetFullPath(fileName);
+			// Unix: every symbolic link in the path, also a link to one of its directories (.NET has no method
+			// that does it: File.ResolveLinkTarget() only resolves a link to the file itself). On Windows,
+			// truncating the mapped file fails, but on Unix the process would crash.
+			if (UnixRealPath.TryGet(fileName) is string realPath)
+				return realPath;
 #if NET6_0_OR_GREATER
 			// Resolve a symbolic link to the file
 			try {
@@ -729,16 +734,10 @@ namespace dnlib.DotNet.Writer {
 			}
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
 			}
-#else
-			// There's no .NET method that does it. On Windows, truncating the mapped file fails, but on Unix
-			// the process would crash.
-			if (UnixRealPath.TryGet(fileName) is string realPath)
-				fileName = realPath;
 #endif
 			return fileName;
 		}
 
-#if !NET6_0_OR_GREATER
 		static class UnixRealPath {
 			[DllImport("libc")]
 			static extern IntPtr realpath(string path, IntPtr resolvedPath);
@@ -780,7 +779,6 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 		}
-#endif
 
 		static void DeleteFileNoThrow(string? fileName) {
 			if (String2.IsNullOrEmpty(fileName))

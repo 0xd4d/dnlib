@@ -142,7 +142,7 @@ namespace dnlib.Tests.Writer {
 			using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ln", $"-s \"{target}\" \"{link}\"") { UseShellExecute = false }))
 				process.WaitForExit();
 #endif
-			return File.Exists(link);
+			return File.Exists(link) || Directory.Exists(link);
 		}
 
 		// Without the check, this crashes the process on Unix
@@ -154,6 +154,21 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(fileName))
 				Assert.Throws<IOException>(() => module.Write(link));
 			using (var module = ModuleDefMD.Load(link))
+				Assert.Throws<IOException>(() => module.Write(fileName));
+			AssertFileIsUnchanged();
+		}
+
+		// Fixed in this commit: only a link to the file itself was resolved on .NET, so writing through a link to
+		// its directory truncated the mapped file and crashed the process on Unix
+		[Fact]
+		public void SymbolicLinkToTheDirectoryOfTheLoadedFileThrowsToo() {
+			var link = directory.GetPath("LinkToDirectory");
+			Assert.SkipUnless(TryCreateSymbolicLink(link, Path.GetDirectoryName(fileName)!), "A symbolic link can't be created");
+			var linkedFileName = Path.Combine(link, Path.GetFileName(fileName));
+
+			using (var module = ModuleDefMD.Load(fileName))
+				Assert.Throws<IOException>(() => module.Write(linkedFileName));
+			using (var module = ModuleDefMD.Load(linkedFileName))
 				Assert.Throws<IOException>(() => module.Write(fileName));
 			AssertFileIsUnchanged();
 		}
