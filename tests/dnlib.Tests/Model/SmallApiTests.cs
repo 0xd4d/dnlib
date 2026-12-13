@@ -186,6 +186,27 @@ namespace dnlib.Tests.Model {
 			Assert.IsType<NullResolver>(withResolver.AssemblyResolver);
 		}
 
+		// The element type of a CorLibTypeSig is one of the corlib types'. Fixed in this commit: any element type was
+		// accepted, and eg. Array or Class threw an InvalidCastException in the signature writer, SigComparer and
+		// the Importer, which cast a TypeSig to the class of its element type.
+		[Fact]
+		public void CorLibTypeSigOnlyAcceptsTheElementTypeOfACorLibType() {
+			var corLib = new ModuleDefUser().CorLibTypes;
+			var type = corLib.Object.TypeDefOrRef;
+			var valid = new[] {
+				ElementType.Void, ElementType.Boolean, ElementType.Char, ElementType.I1, ElementType.U1, ElementType.I2,
+				ElementType.U2, ElementType.I4, ElementType.U4, ElementType.I8, ElementType.U8, ElementType.R4, ElementType.R8,
+				ElementType.String, ElementType.TypedByRef, ElementType.I, ElementType.U, ElementType.Object,
+			};
+			for (int i = 0; i <= 0xFF; i++) {
+				var elementType = (ElementType)i;
+				if (Array.IndexOf(valid, elementType) >= 0)
+					Assert.Equal(elementType, new CorLibTypeSig(type, elementType).ElementType);
+				else
+					Assert.Throws<ArgumentException>(() => new CorLibTypeSig(type, elementType));
+			}
+		}
+
 		// A CorLibTypeSig is a TypeDef or a TypeRef. IsValueType is false for a signature that has no type.
 		[Fact]
 		public void SignaturesWithoutATypeAreNotValueTypes() {
