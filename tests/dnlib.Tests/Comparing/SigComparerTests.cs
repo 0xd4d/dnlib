@@ -976,5 +976,17 @@ namespace dnlib.Tests.Comparing {
 			Assert.NotEqual(hash, Hash(types.Int32));
 			Assert.NotEqual(hash, Hash(new ClassSig(loop)));
 		}
+
+		// Two generic method signatures with other numbers of generic parameters aren't equal
+		[Fact]
+		public void GenericMethodSignaturesWithOtherNumbersOfGenericParametersAreNotEqual() {
+			var types = CreateModule("Test").CorLibTypes;
+			var comparer = new SigComparer();
+			var one = MethodSig.CreateStaticGeneric(1, types.Void, types.Int32);
+
+			Assert.True(comparer.Equals(one, MethodSig.CreateStaticGeneric(1, types.Void, types.Int32)));
+			Assert.False(comparer.Equals(one, MethodSig.CreateStaticGeneric(2, types.Void, types.Int32)));
+			Assert.False(comparer.Equals(MethodSig.CreateStaticGeneric(2, types.Void, types.Int32), one));
+		}
 	}
 }
