@@ -116,6 +116,30 @@ namespace dnlib.Tests.Resolving {
 			Assert.NotNull(definition);
 		}
 
+		// Fixed in this commit: TypeNameParser finds a type of its module's assembly without checking all types if the
+		// type cache is disabled, and that search didn't check the ExportedType rows, so the name was parsed as the
+		// type with the cache disabled and as a reference to the forwarded type with it enabled
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeNameOfAForwardedTypeIsNotParsedAsADefinitionWithTheSameName(bool enableTypeDefFindCache) {
+			var created = CreateAssembly("Old");
+			AddType(created, "Moved");
+			AddForwarder(created, "Moved", "New");
+			AddType(created, "Stays");
+			var stream = new System.IO.MemoryStream();
+			created.Write(stream);
+			using (var module = ModuleDefMD.Load(stream.ToArray(), context)) {
+				module.EnableTypeDefFindCache = enableTypeDefFindCache;
+
+				var moved = TypeNameParser.ParseReflection(module, "Ns.Moved, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+				Assert.IsType<TypeRefUser>(moved);
+				Assert.Null(module.Assembly!.Find((TypeRef)moved));
+				var stays = TypeNameParser.ParseReflection(module, "Ns.Stays, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+				Assert.Same(module.Find("Ns.Stays", isReflectionName: true), stays);
+			}
+		}
+
 		[Fact]
 		public void NestedTypeOfAForwardedTypeResolves() {
 			var moved = AddType(CreateAssembly("New"), "Moved");
