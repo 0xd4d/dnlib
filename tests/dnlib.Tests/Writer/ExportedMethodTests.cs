@@ -143,10 +143,17 @@ public static class Functions {
 		[Theory]
 		[InlineData("same name", "Exported method name Exported is used by more than one method")]
 		[InlineData("empty name", "Exported method name is null or empty")]
+		// Fixed in this commit: it was written without an error. The name in the file ends at the NUL char, so it
+		// was read as "Exported", the name of the other export.
+		[InlineData("name with a NUL char", "Exported method name contains a NUL char")]
 		public void InvalidExportNameIsAWriterError(string what, string expectedError) {
 			void SetExportInfo(TypeDef functions) {
 				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
-				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what == "same name" ? "Exported" : string.Empty);
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what switch {
+					"same name" => "Exported",
+					"empty name" => string.Empty,
+					_ => "Exported\0Second",
+				});
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));

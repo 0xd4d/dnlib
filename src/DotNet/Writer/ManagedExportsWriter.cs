@@ -363,6 +363,12 @@ namespace dnlib.DotNet.Writer {
 					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
 					continue;
 				}
+				// The name is a zero terminated string in the file: it would end at the NUL char
+				if (name is not null && name.IndexOf('\0') >= 0) {
+					error = true;
+					logError("Exported method name contains a NUL char, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
+					continue;
+				}
 				if (name is not null && usedNames.TryGetValue(name, out var otherNamed)) {
 					error = true;
 					logError("Exported method name {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
