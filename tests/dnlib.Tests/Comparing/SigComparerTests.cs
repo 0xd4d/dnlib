@@ -485,6 +485,10 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals((TypeSig)new GenericMVar(1), new VarZapSig(1, module)));
 			// The rid is a row of a module: it's the same row if it's the same module
 			Assert.False(comparer.Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("B"))));
+			// The modules are compared like the scope of a type: by name, eg. the same file loaded twice.
+			// Fixed in this commit: two module objects were never equal.
+			Assert.True(comparer.Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("A"))));
+			Assert.True(new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(new VarZapSig(1, module), new VarZapSig(1, CreateModule("B"))));
 
 			Assert.True(comparer.Equals(new NativeValueTypeZapSig(int32), new NativeValueTypeZapSig(int32)));
 			Assert.Equal(comparer.GetHashCode(new NativeValueTypeZapSig(int32)), comparer.GetHashCode(new NativeValueTypeZapSig(int32)));

@@ -2372,9 +2372,10 @@ exit:;
 				case ElementType.VarZapSig:
 					// It's never equal to a GenericVar/GenericMVar, also in the CLR. The CLR can't compare two of
 					// them (bad image), dnlib says that they're equal if it's the same GenericParam row: the
-					// same rid in the same module.
+					// same rid in the same module. The modules are compared like the scope of a type (eg. the same
+					// file loaded twice is the same module), like Equals(TypeSig, Type) does.
 					result = ((VarZapSig)a).GenericParamRid == ((VarZapSig)b).GenericParamRid &&
-							((VarZapSig)a).OwnerModule == ((VarZapSig)b).OwnerModule;
+							(DontCompareTypeScope || Equals((IModule)((VarZapSig)a).OwnerModule, (IModule)((VarZapSig)b).OwnerModule));
 					break;
 
 				case ElementType.NativeValueTypeZapSig:
