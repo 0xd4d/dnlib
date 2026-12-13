@@ -724,5 +724,29 @@ namespace dnlib.Tests.Names {
 			var sig = Assert.IsType<GenericInstSig>(Parse(name));
 			Assert.Equal(count, sig.GenericArguments.Count);
 		}
+
+		// Generic arguments after a corlib type (a CorLibTypeSig): its reflection name is parsed like the one of
+		// any other type, eg. System.Object<System.Int32> in a TypeSpec. Without the corlib's name it's a TypeRef
+		// to a type of this assembly, which always worked.
+		// Fixed in this commit: the parser returned null if the corlib's name was there.
+		[Fact]
+		public void GenericArgumentsOfACorLibType() {
+			var module = CreateModule();
+			var corLib = module.CorLibTypes;
+			var objectOfInt32 = new GenericInstSig(new ClassSig(corLib.Object.TypeDefOrRef), corLib.Int32);
+			var int32OfString = new GenericInstSig(new ValueTypeSig(corLib.Int32.TypeDefOrRef), corLib.String);
+			var holder = new GenericInstSig(new ClassSig(new TypeRefUser(module, "Ns", "G`2")), corLib.String, objectOfInt32);
+
+			foreach (var sig in new TypeSig[] { objectOfInt32, int32OfString, holder }) {
+				var parsed = TypeNameParser.ParseAsTypeSigReflection(module, sig.AssemblyQualifiedName, null);
+				Assert.NotNull(parsed);
+				Assert.Equal(sig.FullName, parsed.FullName);
+				Assert.True(new SigComparer().Equals(sig, parsed));
+			}
+			var parsedObject = Assert.IsType<GenericInstSig>(TypeNameParser.ParseAsTypeSigReflection(module, objectOfInt32.AssemblyQualifiedName, null));
+			Assert.IsType<ClassSig>(parsedObject.GenericType);
+			var parsedInt32 = Assert.IsType<GenericInstSig>(TypeNameParser.ParseAsTypeSigReflection(module, int32OfString.AssemblyQualifiedName, null));
+			Assert.IsType<ValueTypeSig>(parsedInt32.GenericType);
+		}
 	}
 }
