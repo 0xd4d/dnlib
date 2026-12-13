@@ -507,6 +507,12 @@ public enum CharEnum : ushort { }
 				module.CustomDebugInfos.Add(info);
 				break;
 			}
+			case "null instead of a type's document": {
+				var info = new PdbTypeDefinitionDocumentsDebugInfo();
+				info.Documents.Add(null!);
+				method.DeclaringType!.CustomDebugInfos.Add(info);
+				break;
+			}
 			case "instruction without an opcode":
 				instructions[1].OpCode = null!;
 				break;
@@ -543,6 +549,7 @@ public enum CharEnum : ushort { }
 		// Fixed in this commit: NullReferenceException
 		[InlineData("null instead of an import", "PDB import is null")]
 		[InlineData("null instead of a metadata reference", "Metadata reference is null")]
+		[InlineData("null instead of a type's document", "PDB document is null")]
 		// Fixed in this commit: NullReferenceException (also without a PDB). The instruction isn't written.
 		[InlineData("instruction without an opcode", "Instruction has no opcode")]
 		[InlineData("local with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]

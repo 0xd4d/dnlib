@@ -3862,6 +3862,16 @@ namespace dnlib.DotNet.Writer {
 		void AddCustomDebugInformationCore(SerializerMethodContext serializerMethodContext, uint encodedToken, PdbCustomDebugInfo cdi, Guid cdiGuid) {
 			Debug2.Assert(debugMetadata is not null);
 
+			if (cdi is PdbTypeDefinitionDocumentsDebugInfo typeDocuments) {
+				// A type's custom debug info is written before the method bodies, whose sequence points add
+				// the documents that aren't in PdbState.Documents: add them here or they have no rid
+				var documents = typeDocuments.Documents;
+				for (int i = 0; i < documents.Count; i++) {
+					if (documents[i] is PdbDocument document)
+						AddPdbDocument(document);
+				}
+			}
+
 			var bwctx = AllocBinaryWriterContext();
 			var cdiBlob = PortablePdbCustomDebugInfoWriter.Write(this, serializerMethodContext, this, cdi, bwctx);
 			Debug2.Assert(cdiGuid != Guid.Empty);
