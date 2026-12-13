@@ -842,6 +842,32 @@ public static class StateMachines {
 			}
 		}
 
+		// Fixed in this commit: the writer only wrote a method with a PdbMethod, a named local or a sequence point, so
+		// the state machine type of a kickoff method without them (eg. a body built in code) wasn't written
+		[Fact]
+		public void StateMachineTypeOfAKickoffMethodWithoutOtherDebugInfoIsWritten() {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable)) {
+				foreach (var methodName in StateMachineMethods) {
+					var body = module.Find("StateMachines", isReflectionName: true)!.FindMethod(methodName)!.Body!;
+					body.PdbMethod = null;
+					foreach (var local in body.Variables) {
+						local.Name = null;
+						local.Attributes = 0;
+					}
+					body.ClearSequencePoints();
+				}
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				foreach (var methodName in StateMachineMethods)
+					Assert.NotNull(StateMachineTypeName(module, methodName));
+			}
+		}
+
 		// MoveNext method -> its kickoff method (the iterator and async method infos, a portable PDB's StateMachineMethod table)
 		static SortedDictionary<string, string> GetKickoffMethods(ModuleDefMD module) {
 			var result = new SortedDictionary<string, string>(System.StringComparer.Ordinal);

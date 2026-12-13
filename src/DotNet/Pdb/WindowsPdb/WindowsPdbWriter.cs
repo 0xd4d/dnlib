@@ -101,6 +101,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			if (body.HasPdbMethod)
 				return true;
+			// The state machine type of a kickoff method is written from the info of its MoveNext method
+			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
+				return true;
 
 			var bodyVariables = body.Variables;
 			int count = bodyVariables.Count;
