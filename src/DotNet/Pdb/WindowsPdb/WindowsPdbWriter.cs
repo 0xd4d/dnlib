@@ -581,6 +581,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var sig = new FieldSig();
 				for (int i = 0; i < constants.Count; i++) {
 					var constant = constants[i];
+					if (constant is null) {
+						Error("PDB constant is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
 						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
 							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
