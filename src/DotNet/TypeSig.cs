@@ -151,16 +151,20 @@ namespace dnlib.DotNet {
 		/// instead of the generic instance type, else <c>null</c>.
 		/// </summary>
 		internal static TypeSig? WithGenericTypeDefinition(TypeSig? type) {
-			var nonLeafSigs = new List<NonLeafSig>();
-			while (type is NonLeafSig nonLeaf) {
-				if (nonLeafSigs.Count >= RecursionCounter.MAX_RECURSION_COUNT)
+			// It's called for every reflection name, so the list is only created if the leaf is such a type
+			var leaf = type;
+			int count = 0;
+			while (leaf is NonLeafSig nonLeaf) {
+				if (count++ >= RecursionCounter.MAX_RECURSION_COUNT)
 					return null;
-				nonLeafSigs.Add(nonLeaf);
-				type = nonLeaf.Next;
+				leaf = nonLeaf.Next;
 			}
-			TypeSig? result = GetGenericTypeDefinition(type);
+			TypeSig? result = GetGenericTypeDefinition(leaf);
 			if (result is null)
 				return null;
+			var nonLeafSigs = new List<NonLeafSig>(count);
+			for (; type is NonLeafSig nonLeaf; type = nonLeaf.Next)
+				nonLeafSigs.Add(nonLeaf);
 			for (int i = nonLeafSigs.Count - 1; i >= 0; i--) {
 				switch (nonLeafSigs[i]) {
 				case SZArraySig:
