@@ -18,6 +18,16 @@ namespace dnlib.DotNet {
 		public bool ProjectWinMDRefs { get; set; } = true;
 
 		/// <summary>
+		/// <c>true</c> if a <see cref="TypeRef"/> can be resolved to a module's global type (<c>&lt;Module&gt;</c>) or a type
+		/// nested in it. The default is <c>false</c>, like the CLR, which doesn't find them, except in a ReadyToRun image
+		/// in .NET (eg. <c>System.Private.CoreLib</c>), where a <see cref="TypeRef"/> whose scope is an
+		/// <see cref="AssemblyRef"/>, the module itself or <c>null</c> resolves to the global type. If it's <c>true</c>,
+		/// use a <see cref="SigComparer"/> with <see cref="SigComparerOptions.TypeRefCanReferenceGlobalType"/> to
+		/// compare such a <see cref="TypeRef"/> with the global type.
+		/// </summary>
+		public bool TypeRefCanReferenceGlobalType { get; set; }
+
+		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="assemblyResolver">The assembly resolver</param>
@@ -42,23 +52,23 @@ namespace dnlib.DotNet {
 				var asm = assemblyResolver.Resolve(asmRef, sourceModule ?? nonNestedModule);
 				if (asm is null)
 					return null;
-				return asm.Find(typeRef, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
+				return asm.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
 			}
 
 			if (nonNestedResolutionScope is ModuleDef moduleDef)
-				return moduleDef.Find(typeRef) ?? ResolveExportedType(new ModuleDef[] { moduleDef }, typeRef, sourceModule);
+				return moduleDef.Find(typeRef, TypeRefCanReferenceGlobalType) ?? ResolveExportedType(new ModuleDef[] { moduleDef }, typeRef, sourceModule);
 
 			if (nonNestedResolutionScope is ModuleRef moduleRef) {
 				if (nonNestedModule is null)
 					return null;
 				if (new SigComparer().Equals(moduleRef, nonNestedModule))
-					return nonNestedModule.Find(typeRef) ??
+					return nonNestedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ??
 						ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
 				var nonNestedAssembly = nonNestedModule.Assembly;
 				if (nonNestedAssembly is null)
 					return null;
 				var resolvedModule = nonNestedAssembly.FindModule(moduleRef);
-				return resolvedModule is null ? null : resolvedModule.Find(typeRef) ??
+				return resolvedModule is null ? null : resolvedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ??
 						ResolveExportedType(new ModuleDef[] { resolvedModule }, typeRef, sourceModule);
 			}
 
@@ -87,9 +97,9 @@ namespace dnlib.DotNet {
 		TypeDef? ResolveNoScope(TypeRef typeRef, ModuleDef nonNestedModule, ModuleDef? sourceModule) {
 			var nonNestedAssembly = nonNestedModule.Assembly;
 			if (nonNestedAssembly is null)
-				return nonNestedModule.Find(typeRef) ?? ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
+				return nonNestedModule.Find(typeRef, TypeRefCanReferenceGlobalType) ?? ResolveExportedType(new ModuleDef[] { nonNestedModule }, typeRef, sourceModule);
 			// The assembly's ExportedType rows are found before its types (see AssemblyDef.TryFindExportedTypeInFile())
-			return nonNestedAssembly.Find(typeRef, out var forwarder) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule, forwarder);
+			return nonNestedAssembly.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(nonNestedAssembly.Modules, typeRef, sourceModule, forwarder);
 		}
 
 		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
@@ -112,7 +122,7 @@ namespace dnlib.DotNet {
 				if (etAsm is null)
 					return null;
 
-				var td = etAsm.Find(typeRef, out forwarder);
+				var td = etAsm.Find(typeRef, TypeRefCanReferenceGlobalType, out forwarder);
 				if (td is not null)
 					return td;
 

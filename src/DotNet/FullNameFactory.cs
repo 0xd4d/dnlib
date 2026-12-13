@@ -70,8 +70,9 @@ namespace dnlib.DotNet {
 				if (!tr.DefinitionAssembly.IsCorLib())
 					return true;
 				// If it's present in this module, but it's a corlib type, then we will need the
-				// assembly name.
-				return module.Find(tr) is not null;
+				// assembly name. Also if it has the name of this module's global type: the name
+				// could be resolved to it (in a ReadyToRun image).
+				return module.Find(tr, canReferenceGlobalType: true) is not null;
 			}
 			else
 				return true;

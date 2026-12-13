@@ -1299,11 +1299,23 @@ namespace dnlib.DotNet {
 		/// enclosing types have the name and both have a nested type with the name, the nested type in the
 		/// last enclosing type is returned, but the CLR resolves a <see cref="TypeRef"/> to the nested type
 		/// with the bigger row id, which is another one if the nested types' rows aren't in the same order
-		/// as their enclosing types' rows. Compilers and dnlib's writer don't write that.)
+		/// as their enclosing types' rows. Compilers and dnlib's writer don't write that.) The global type
+		/// (<see cref="GlobalType"/>) and the types nested in it aren't found, like the CLR (it finds them only
+		/// in a ReadyToRun image), but <see cref="Find(string, bool)"/> finds them.
 		/// </summary>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
 		public TypeDef? Find(TypeRef? typeRef) => TypeDefFinder.Find(typeRef);
+
+		/// <summary>
+		/// Same as <see cref="Find(TypeRef)"/>, and if <paramref name="canReferenceGlobalType"/> is <c>true</c>,
+		/// also finds the global type and the types nested in it
+		/// </summary>
+		/// <param name="typeRef">The type ref</param>
+		/// <param name="canReferenceGlobalType"><c>true</c> if <paramref name="typeRef"/> can reference the global type
+		/// or a type nested in it (see <see cref="Resolver.TypeRefCanReferenceGlobalType"/>)</param>
+		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
+		internal TypeDef? Find(TypeRef? typeRef, bool canReferenceGlobalType) => TypeDefFinder.Find(typeRef, canReferenceGlobalType);
 
 		/// <summary>
 		/// Finds a <see cref="TypeDef"/>

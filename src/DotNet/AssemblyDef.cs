@@ -586,15 +586,16 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Finds a <see cref="TypeDef"/>. Its scope (i.e., module or assembly) is ignored when
 		/// looking up the type. For speed, enable <see cref="ModuleDef.EnableTypeDefFindCache"/>
-		/// if possible (read the documentation first).
+		/// if possible (read the documentation first). A module's global type and the types nested in it
+		/// aren't found (see <see cref="ModuleDef.Find(TypeRef)"/>).
 		/// </summary>
 		/// <param name="typeRef">The type ref</param>
 		/// <returns>An existing <see cref="TypeDef"/> or <c>null</c> if it wasn't found.</returns>
-		public TypeDef? Find(TypeRef? typeRef) => Find(typeRef, out _);
+		public TypeDef? Find(TypeRef? typeRef) => Find(typeRef, false, out _);
 
 		// forwarder is the manifest's ExportedType row of a type in another assembly that has the type's name: this
-		// assembly doesn't have the type
-		internal TypeDef? Find(TypeRef? typeRef, out ExportedType? forwarder) {
+		// assembly doesn't have the type. canReferenceGlobalType: see Resolver.TypeRefCanReferenceGlobalType
+		internal TypeDef? Find(TypeRef? typeRef, bool canReferenceGlobalType, out ExportedType? forwarder) {
 			forwarder = null;
 			var modules = Modules;
 			int count = modules.Count;
@@ -604,9 +605,9 @@ namespace dnlib.DotNet {
 					continue;
 				// The CLR finds a row of the manifest's ExportedType table before a type of the manifest module (see
 				// TryFindExportedTypeInFile())
-				if (i == 0 && typeRef is not null && TryFindExportedTypeInFile(module, typeRef, out var exportedType, out forwarder))
+				if (i == 0 && typeRef is not null && TryFindExportedTypeInFile(module, typeRef, canReferenceGlobalType, out var exportedType, out forwarder))
 					return exportedType;
-				var type = module.Find(typeRef);
+				var type = module.Find(typeRef, canReferenceGlobalType);
 				if (type is not null)
 					return type;
 			}
@@ -639,9 +640,9 @@ namespace dnlib.DotNet {
 		static readonly char[] reflectionEscapedChars = [',', '+', '&', '*', '[', ']', '\\'];
 
 		// Compares names, without creating the full names (it's called for every type that is resolved)
-		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, out TypeDef? type, out ExportedType? forwarder) =>
+		bool TryFindExportedTypeInFile(ModuleDef manifestModule, TypeRef typeRef, bool canReferenceGlobalType, out TypeDef? type, out ExportedType? forwarder) =>
 			TryFindExportedTypeInFile(manifestModule, a => new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(a, typeRef),
-				module => module.Find(typeRef), out type, out forwarder);
+				module => module.Find(typeRef, canReferenceGlobalType), out type, out forwarder);
 
 		bool TryFindExportedTypeInFile(ModuleDef? manifestModule, Func<ExportedType, bool> hasTheName, Func<ModuleDef, TypeDef?> findType, out TypeDef? type, out ExportedType? forwarder) {
 			type = null;

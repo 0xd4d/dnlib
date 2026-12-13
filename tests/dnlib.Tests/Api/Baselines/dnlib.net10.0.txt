@@ -3531,6 +3531,7 @@ namespace dnlib.DotNet
     {
         public Resolver(dnlib.DotNet.IAssemblyResolver assemblyResolver) { }
         public bool ProjectWinMDRefs { get; set; }
+        public bool TypeRefCanReferenceGlobalType { get; set; }
         public dnlib.DotNet.IMemberForwarded? Resolve(dnlib.DotNet.MemberRef? memberRef) { }
         public dnlib.DotNet.TypeDef? Resolve(dnlib.DotNet.TypeRef? typeRef, dnlib.DotNet.ModuleDef? sourceModule) { }
     }
