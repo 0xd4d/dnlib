@@ -2377,12 +2377,19 @@ namespace dnlib.DotNet {
 			if (parent is MethodDef parentMethod)
 				return parentMethod;
 
-			// If it's a TypeSpec, it must be a generic instance type. Its generic type can't be a TypeSpec (the CLR and
-			// the signature reader reject it), so only a TypeDef or TypeRef is used below.
+			// If it's a TypeSpec, it must be a generic instance type or a class (`CLASS token`: ilasm writes it for
+			// `.override ... with method instance void class C::M()` in the class scope). Like the CLR
+			// (MethodTableBuilder::FindMethodDeclarationForMethodImpl()), no other signature is accepted.
+			// A generic type can't be a TypeSpec (the CLR and the signature reader reject it), so only a TypeDef or
+			// TypeRef is used below.
 			if (parent is TypeSpec ts) {
-				if (ts.TypeSig is not GenericInstSig gis || gis.GenericType is null)
+				parent = ts.TypeSig switch {
+					GenericInstSig gis => gis.GenericType?.TypeDefOrRef,
+					ClassSig classSig => classSig.TypeDefOrRef,
+					_ => null,
+				};
+				if (parent is null)
 					return null;
-				parent = gis.GenericType.TypeDefOrRef;
 			}
 
 			var td = parent as TypeDef;
