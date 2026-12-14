@@ -60,7 +60,8 @@ namespace dnlib.PE {
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(FileOffset offset) {
 			foreach (var section in ImageSectionHeaders) {
-				if ((uint)offset >= section.PointerToRawData && (uint)offset < section.PointerToRawData + section.SizeOfRawData)
+				// 64-bit math: a bogus PointerToRawData + SizeOfRawData can be past 4 GB
+				if ((uint)offset >= section.PointerToRawData && (uint)offset < (ulong)section.PointerToRawData + section.SizeOfRawData)
 					return section;
 			}
 			return null;
@@ -129,8 +130,12 @@ namespace dnlib.PE {
 			if (section is not null) {
 				uint offset = rva - section.VirtualAddress;
 				// Virtual size may be bigger than raw size and there may be no corresponding file offset to rva
-				if (offset < section.SizeOfRawData)
-					return (FileOffset)offset + section.PointerToRawData;
+				if (offset < section.SizeOfRawData) {
+					// A bogus PointerToRawData can put the data past 4 GB (the CLR rejects such a section): no file
+					// offset, it isn't wrapped to a small offset (other data)
+					ulong fileOffset = (ulong)section.PointerToRawData + offset;
+					return fileOffset <= uint.MaxValue ? (FileOffset)fileOffset : 0;
+				}
 				return 0;
 			}
 
