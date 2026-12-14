@@ -167,6 +167,29 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: a C# 12 primary constructor has a PrimaryConstructorInformationBlob in a portable PDB. A
+		// Windows PDB can't store it and the writer reported an error (it threw with the default logger). Roslyn only
+		// writes it to portable PDBs and pdb2pdb drops it: it's left out without an error now.
+		[Fact]
+		public void PrimaryConstructorInfoIsLeftOutOfAWindowsPdb() {
+			SkipUnlessWindows();
+			const string source = "public class Point(int x, int y) { public int Sum() { return x + y; } }";
+			var portable = CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = "PrimaryConstructor", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable)) {
+				var ctor = module.Find("Point", isReflectionName: true)!.FindInstanceConstructors().Single();
+				Assert.Contains(ctor.CustomDebugInfos, a => a.Kind == PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob);
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				Assert.Equal(PdbFileKind.WindowsPDB, module.PdbState!.PdbFileKind);
+				var type = module.Find("Point", isReflectionName: true)!;
+				Assert.DoesNotContain(type.FindInstanceConstructors().Single().CustomDebugInfos, a => a.Kind == PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob);
+				Assert.NotEmpty(type.FindMethod("Sum")!.Body!.GetSequencePoints());
+			}
+		}
+
 		[Fact]
 		public void PortablePdbCanBeWrittenAsAWindowsPdb() {
 			SkipUnlessWindows();

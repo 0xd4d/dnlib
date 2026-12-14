@@ -421,6 +421,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					// Written as the kickoff method's state machine type, see GetStateMachineTypes()
 					break;
 
+				case PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob:
+					// A Windows PDB can't store it. Roslyn only writes it to portable PDBs and pdb2pdb drops it too:
+					// it's left out without an error so the rest of the PDB is written.
+					break;
+
 				default:
 					if ((uint)cdi.Kind > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
