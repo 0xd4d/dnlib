@@ -211,12 +211,15 @@ public static class Marker {
 		[InlineData("06 1B 09 00 01", "System.Void ()", "System.Void()")]
 		[InlineData("06 1B 0B 00 01", "System.Void ()", "System.Void()")]
 		[InlineData("06 1B 0C 00 01", "System.Void ()", "System.Void()")]
-		[InlineData("06 1B 07 00 01", "<<<NULL>>>", "throws TypeLoadException")]
-		[InlineData("06 1B 07 01 08", "<<<NULL>>>", "throws COMException")]
+		// Changed in this commit: dnlib also reads a method signature if the calling convention is LocalSig (7) or
+		// 0x0D-0x0F. The runtime doesn't load such a field type, but it reads the same function pointer in a method's
+		// signature (see MethodSignature below).
+		[InlineData("06 1B 07 00 01", "System.Void ()", "throws TypeLoadException")]
+		[InlineData("06 1B 07 01 08", "no signature", "throws COMException")]
 		[InlineData("06 1B 06 01", "<<<NULL>>>", "throws COMException")]
-		[InlineData("06 1B 0D 00 01", "<<<NULL>>>", "throws COMException")]
-		[InlineData("06 1B 0E 00 01", "<<<NULL>>>", "throws COMException")]
-		[InlineData("06 1B 0F 00 01", "<<<NULL>>>", "throws COMException")]
+		[InlineData("06 1B 0D 00 01", "System.Void ()", "throws COMException")]
+		[InlineData("06 1B 0E 00 01", "System.Void ()", "throws COMException")]
+		[InlineData("06 1B 0F 00 01", "System.Void ()", "throws COMException")]
 		public void FieldType(string signature, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImage(signature);
 
@@ -364,6 +367,14 @@ public static class Marker {
 		[InlineData("00 02 01 1B 0A 00 01 08", "System.Void((fnptr),System.Int32)", "System.Void(System.Void(),System.Int32)")]
 		[InlineData("00 02 01 1B 08 00 01 08", "System.Void((fnptr),System.Int32)", "System.Void(System.Void(),System.Int32)")]
 		[InlineData("00 01 01 1E 00", "System.Void(!!0)", "throws BadImageFormatException")]
+		// Fixed in this commit: a function pointer with the calling convention 0x0D-0x0F (or LocalSig with HasThis,
+		// 0x27) made the whole method signature invalid in dnlib. The runtime reads it and the method can be called.
+		[InlineData("00 00 1B 0D 00 08", "(fnptr)()", "System.Int32()()")]
+		[InlineData("00 00 1B 0E 00 08", "(fnptr)()", "System.Int32()()")]
+		[InlineData("00 00 1B 0F 00 08", "(fnptr)()", "System.Int32()()")]
+		[InlineData("00 00 1B 27 00 08", "(fnptr)()", "System.Int32()()")]
+		[InlineData("00 00 1B 07 00 08", "(fnptr)()", "throws BadImageFormatException")]
+		[InlineData("00 00 1B 06 00 08", "(fnptr)()", "throws BadImageFormatException")]
 		public void MethodSignature(string signature, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImage(signature, Table.Method);
 
