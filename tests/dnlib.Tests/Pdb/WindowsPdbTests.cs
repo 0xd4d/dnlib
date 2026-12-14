@@ -868,6 +868,41 @@ public static class StateMachines {
 			}
 		}
 
+		// Fixed in this commit: read from a Windows PDB, the state machine type of an iterator's kickoff method is the
+		// kickoff method's own custom debug info (its MoveNext method has no iterator info). The writer didn't write a
+		// method whose only debug info is its own custom debug info, so it was lost if the kickoff method had no other
+		// debug info. The same for the async info of a MoveNext method without sequence points.
+		[Fact]
+		public void CustomDebugInfoOfAMethodWithoutOtherDebugInfoIsWritten() {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly windows;
+			using (var module = Load(portable))
+				windows = Write(module, PdbFileKind.WindowsPDB);
+			CompiledAssembly written;
+			Dictionary<string, string> kickoffMethods;
+			using (var module = Load(windows)) {
+				kickoffMethods = GetKickoffMethods(module).ToDictionary(a => a.Key, a => a.Value);
+				Assert.NotEmpty(kickoffMethods);
+				foreach (var method in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null && (a.Name == "MoveNext" || StateMachineMethods.Contains(a.Name.String)))) {
+					var body = method.Body!;
+					body.PdbMethod = null;
+					foreach (var local in body.Variables) {
+						local.Name = null;
+						local.Attributes = 0;
+					}
+					body.ClearSequencePoints();
+				}
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				foreach (var methodName in StateMachineMethods)
+					Assert.NotNull(StateMachineTypeName(module, methodName));
+				Assert.Equal(kickoffMethods, GetKickoffMethods(module).ToDictionary(a => a.Key, a => a.Value));
+			}
+		}
+
 		// MoveNext method -> its kickoff method (the iterator and async method infos, a portable PDB's StateMachineMethod table)
 		static SortedDictionary<string, string> GetKickoffMethods(ModuleDefMD module) {
 			var result = new SortedDictionary<string, string>(System.StringComparer.Ordinal);

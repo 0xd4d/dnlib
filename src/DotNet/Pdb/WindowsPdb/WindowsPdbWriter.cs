@@ -104,6 +104,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The state machine type of a kickoff method is written from the info of its MoveNext method
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return true;
+			// Custom debug info of the method itself, eg. the state machine type of an iterator's kickoff method read
+			// from a Windows PDB (its MoveNext method has no iterator info then) or the async info of a MoveNext method
+			if (method.HasCustomDebugInfos) {
+				var cdis = method.CustomDebugInfos;
+				int cdiCount = cdis.Count;
+				for (int i = 0; i < cdiCount; i++) {
+					var cdi = cdis[i];
+					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || (uint)cdi.Kind <= byte.MaxValue))
+						return true;
+				}
+			}
 
 			var bodyVariables = body.Variables;
 			int count = bodyVariables.Count;
