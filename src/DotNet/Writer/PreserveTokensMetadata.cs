@@ -398,7 +398,7 @@ namespace dnlib.DotNet.Writer {
 				if (extraTypes != 0) { // always >= 0 since currRid > prevRid
 									   // At least one type has been removed. Create dummy types.
 					for (int j = 0; j < extraTypes; j++)
-						newTypes.Add(new TypeDefUser("dummy", Guid.NewGuid().ToString("B"), module.CorLibTypes.Object.TypeDefOrRef));
+						newTypes.Add(new TypeDefUser("dummy", GetDummyTypeName(prevRid + 1 + (uint)j), module.CorLibTypes.Object.TypeDefOrRef));
 				}
 				newTypes.Add(type);
 				prevRid = currRid;
@@ -845,6 +845,35 @@ namespace dnlib.DotNet.Writer {
 				throw new ModuleWriterException("Didn't create all dummy properties");
 		}
 
+		// A name-based GUID (RFC 4122 version 5, SHA-1) of the module's MVID and the dummy type's rid (0 = the dummy ptr
+		// type): the name can't be the name of a real type, and a module is written to the same bytes every time
+		string GetDummyTypeName(uint rid) {
+			var name = new byte[20];
+			Array.Copy((module.Mvid ?? Guid.Empty).ToByteArray(), name, 16);
+			name[16] = (byte)rid;
+			name[17] = (byte)(rid >> 8);
+			name[18] = (byte)(rid >> 16);
+			name[19] = (byte)(rid >> 24);
+			var data = new byte[dummyTypeNamespaceGuid.Length + name.Length];
+			Array.Copy(dummyTypeNamespaceGuid, data, dummyTypeNamespaceGuid.Length);
+			Array.Copy(name, 0, data, dummyTypeNamespaceGuid.Length, name.Length);
+			byte[] hash;
+			using (var sha1 = System.Security.Cryptography.SHA1.Create())
+				hash = sha1.ComputeHash(data);
+			var g = new byte[16];
+			Array.Copy(hash, g, 16);
+			g[6] = (byte)((g[6] & 0x0F) | 0x50);
+			g[8] = (byte)((g[8] & 0x3F) | 0x80);
+			// The hash is in network byte order, Guid(byte[]) wants the first three fields in little endian order
+			Array.Reverse(g, 0, 4);
+			Array.Reverse(g, 4, 2);
+			Array.Reverse(g, 6, 2);
+			return new Guid(g).ToString("B");
+		}
+
+		// The namespace of the dummy type names (network byte order): {5b6a1e4c-0d0f-4c3a-9a8e-7f2d6c1b3e95}
+		static readonly byte[] dummyTypeNamespaceGuid = [0x5B, 0x6A, 0x1E, 0x4C, 0x0D, 0x0F, 0x4C, 0x3A, 0x9A, 0x8E, 0x7F, 0x2D, 0x6C, 0x1B, 0x3E, 0x95];
+
 		/// <summary>
 		/// Creates a dummy <c>TypeDef</c> at the end of the <c>TypeDef</c> table that will own
 		/// dummy methods and fields. These dummy methods and fields are only created if the size
@@ -862,7 +891,7 @@ namespace dnlib.DotNet.Writer {
 			int numFields = fieldDefInfos.NeedPtrTable ? fieldDefInfos.Count : fieldDefInfos.TableSize;
 			int numMethods = methodDefInfos.NeedPtrTable ? methodDefInfos.Count : methodDefInfos.TableSize;
 			var row = new RawTypeDefRow((uint)flags,
-						stringsHeap.Add(Guid.NewGuid().ToString("B")),
+						stringsHeap.Add(GetDummyTypeName(0)),
 						stringsHeap.Add("dummy_ptr"),
 						AddTypeDefOrRef(module.CorLibTypes.Object.TypeDefOrRef),
 						(uint)numFields + 1,
