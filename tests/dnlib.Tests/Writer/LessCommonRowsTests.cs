@@ -111,6 +111,47 @@ namespace dnlib.Tests.Writer {
 			Assert.Null(writtenField.InitialValue);
 		}
 
+		// Fixed in this commit: the data of a read field whose type has no known size (a sequential struct without a
+		// ClassLayout size, eg. ilasm output) can't be read, so InitialValue is null. The writer wrote no FieldRVA row
+		// and no error while HasFieldRVA stayed set: the data was lost and the runtime didn't load the type. The
+		// native writer keeps the RVA and the data.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AReadFieldWhoseDataCanNotBeReadIsAnError(bool nativeWrite) {
+			var created = new CreatedModule();
+			var module = created.Module;
+			var dataType = new TypeDefUser("Ns", "Data", module.CorLibTypes.GetTypeRef("System", "ValueType")) {
+				Attributes = TypeAttributes.SequentialLayout | TypeAttributes.Sealed,
+			};
+			module.Types.Add(dataType);
+			dataType.Fields.Add(new FieldDefUser("x", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
+			dataType.Fields.Add(new FieldDefUser("y", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
+			var field = created.AddField("Field", new ValueTypeSig(dataType));
+			field.InitialValue = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+			field.HasFieldRVA = true;
+			// dnlib doesn't know the size of the struct ("initial value size != size of field type")
+			var original = new MemoryStream();
+			module.Write(original, new ModuleWriterOptions(module) { Logger = DummyLogger.NoThrowInstance });
+
+			using var read = ModuleDefMD.Load(original.ToArray());
+			var readField = CreatedModule.GetType(read).FindField("Field")!;
+			Assert.NotEqual((dnlib.PE.RVA)0, readField.RVA);
+			Assert.Null(readField.InitialValue);
+			var stream = new MemoryStream();
+			if (nativeWrite) {
+				read.NativeWrite(stream);
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				var writtenField = CreatedModule.GetType(written).FindField("Field")!;
+				Assert.Equal(readField.RVA, writtenField.RVA);
+				Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, written.Metadata.PEImage.CreateReader(writtenField.RVA).ReadBytes(8));
+			}
+			else {
+				var exception = Assert.Throws<ModuleWriterException>(() => read.Write(stream));
+				Assert.Contains("has an RVA but no initial value", exception.Message);
+			}
+		}
+
 		static uint GetFieldRva(byte[] image) {
 			using var module = ModuleDefMD.Load(image);
 			Assert.Equal(1U, module.TablesStream.FieldRVATable.Rows);

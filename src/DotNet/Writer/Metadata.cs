@@ -2950,8 +2950,14 @@ namespace dnlib.DotNet.Writer {
 					fieldRVAInfos.Add(field, new RawFieldRVARow(0, GetRid(field)));
 					return;
 				}
-				if (ivBytes is null)
+				if (ivBytes is null) {
+					// A read field's data is null if the size of its type is unknown (eg. a sequential struct without a
+					// ClassLayout size) or if its RVA is invalid. Writing no FieldRVA row would lose the data and the
+					// runtime wouldn't load the type.
+					if (field.HasFieldRVA && field.RVA != 0)
+						Error("Field '{0}' (0x{1:X8}) has an RVA but no initial value: the size of its type is unknown or its RVA is invalid. Set its InitialValue or clear HasFieldRVA.", field, field.MDToken.Raw);
 					return;
+				}
 				if (!VerifyFieldSize(field, ivBytes.Length))
 					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type.", field, field.MDToken.Raw);
 				uint rid = GetRid(field);
