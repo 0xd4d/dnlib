@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Writer {
@@ -73,6 +74,24 @@ namespace dnlib.Tests.Writer {
 			Assert.NotEqual(0U, GetFieldRva(stream.ToArray()));
 			using var written = ModuleDefMD.Load(stream.ToArray());
 			Assert.Equal(new byte[] { 1, 2, 3, 4 }, CreatedModule.GetType(written).FindField("__ImageBase")!.InitialValue);
+		}
+
+		// Fixed in this commit (test utilities): the round trip checks compared the value of a field at RVA 0 (the
+		// headers of the file), but a written file has other headers. A pure C++/CLI assembly of .NET Framework
+		// (Framework64\v4.0.30319) has such an __ImageBase field: the weekly framework round trip tests failed.
+		[Fact]
+		public void AFieldAtRva0OfAFileWithOtherHeadersSurvivesARoundTrip() {
+			var created = new CreatedModule();
+			var field = created.AddField("__ImageBase", created.Module.CorLibTypes.Int32);
+			field.HasFieldRVA = true;
+			var image = created.Write();
+			// Other headers than the ones dnlib writes (e_cblp of the DOS header)
+			image[3] = 0x01;
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(new byte[] { (byte)'M', (byte)'Z', 0x90, 0x01 }, CreatedModule.GetType(module).FindField("__ImageBase")!.InitialValue);
+
+			RoundTrip.CheckWithPreservedMetadata(image);
+			RoundTrip.CheckWithNewMetadata(image);
 		}
 
 		// Fixed in this commit: a field that was read with HasFieldRVA and without a FieldRVA row (the runtime doesn't

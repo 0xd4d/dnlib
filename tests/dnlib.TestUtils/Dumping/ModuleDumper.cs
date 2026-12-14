@@ -174,7 +174,11 @@ namespace dnlib.TestUtils.Dumping {
 
 		void WriteField(FieldDef field) {
 			var text = "field " + DumpText.Quote(field.Name) + " " + field.Attributes + " offset=" + Format(field.FieldOffset) + " " + ReferenceFormatter.Format(field.FieldSig);
-			if (field.HasFieldRVA || field.InitialValue is not null)
+			// A field at RVA 0 (the image base, eg. C++/CLI's __ImageBase) is written at RVA 0 again: its value is the
+			// headers of the file it's in, a written file has other headers
+			if (field.HasFieldRVA && field.RVA == 0 && field.InitialValue is byte[] headers)
+				text += " initialvalue=<headers at the image base, " + headers.Length + " bytes>";
+			else if (field.HasFieldRVA || field.InitialValue is not null)
 				text += " initialvalue=" + DumpText.Hex(field.InitialValue);
 			writer.Line(text);
 			writer.Indent();
