@@ -728,6 +728,7 @@ namespace dnlib.DotNet.Writer {
 			public bool Exists(T value) => dict.ContainsKey(value);
 			public void Add(T value, uint rid) => dict.Add(value, rid);
 			public void SetRid(T value, uint rid) => dict[value] = rid;
+			public Dictionary<T, uint>.KeyCollection Keys => dict.Keys;
 		}
 
 		/// <summary>
@@ -1532,6 +1533,7 @@ namespace dnlib.DotNet.Writer {
 
 			// After the method bodies (they can add ModuleRefs), before the custom attributes are sorted
 			AddModuleRefFiles();
+			AddWinMDCorLibReference();
 
 			BeforeSortingCustomAttributes();
 			InitializeCustomAttributeAndCustomDebugInfoTables();
@@ -1868,6 +1870,34 @@ namespace dnlib.DotNet.Writer {
 				if (file is not null && moduleRefNames.Contains(UTF8String.ToSystemStringOrEmpty(file.Name)))
 					AddFile(file);
 			}
+		}
+
+		// System.Reflection.Metadata (with its default options) refuses to read a WinMD file ("WindowsRuntime" in the
+		// version string) without an AssemblyRef named mscorlib, even if nothing references it (it's the template of
+		// the assembly references of the projected types). Roslyn writes one that nothing references.
+		void AddWinMDCorLibReference() {
+			var version = options.MetadataHeaderOptions.VersionString;
+			if (version is null || version.IndexOf("WindowsRuntime", StringComparison.Ordinal) < 0)
+				return;
+			foreach (var asmRef in assemblyRefInfos.Keys) {
+				if (IsMscorlib(asmRef))
+					return;
+			}
+			AssemblyRef? corlib = null;
+			foreach (var asmRef in module.GetAssemblyRefs()) {
+				if (IsMscorlib(asmRef)) {
+					corlib = asmRef;
+					break;
+				}
+			}
+			if (corlib is null && module.CorLibTypes.AssemblyRef is { } corLibRef && IsMscorlib(corLibRef))
+				corlib = corLibRef;
+			if (corlib is null)
+				return;
+			using var _ = errorContext.SetSource("WinMD mscorlib reference");
+			AddAssemblyRef(corlib);
+
+			static bool IsMscorlib(AssemblyRef asmRef) => UTF8String.ToSystemStringOrEmpty(asmRef.Name) == "mscorlib";
 		}
 
 		/// <summary>
