@@ -2551,6 +2551,9 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override TypeDef? GetDeclaringType2_NoLock() {
+			// The global type is never a nested type (its NestedClass row is ignored, see the constructor)
+			if (OrigRid == 1)
+				return null;
 			if (!ReaderModule.TablesStream.TryReadNestedClassRow(ReaderModule.Metadata.GetNestedClassRid(OrigRid), out var row))
 				return null;
 			return ReaderModule.ResolveTypeDef(row.EnclosingClass);
@@ -2638,9 +2641,17 @@ namespace dnlib.DotNet {
 			Debug2.Assert(b);
 			extendsCodedToken = row.Extends;
 			attributes = (int)row.Flags;
+			// The NestedClass row of the global type is ignored (it's always the first top-level type). Its nested
+			// visibility is cleared too, else a written file would have a nested visibility without a NestedClass row
+			// and the CLR wouldn't load the module type.
+			if (rid == 1 && IsNestedVisibility(attributes) && readerModule.Metadata.GetNestedClassRid(1) != 0)
+				attributes = (attributes & ~(int)TypeAttributes.VisibilityMask) |
+					(int)((attributes & (int)TypeAttributes.VisibilityMask) == (int)TypeAttributes.NestedPublic ? TypeAttributes.Public : TypeAttributes.NotPublic);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			@namespace = readerModule.StringsStream.ReadNoNull(row.Namespace);
 		}
+
+		static bool IsNestedVisibility(int attributes) => (attributes & (int)TypeAttributes.VisibilityMask) > (int)TypeAttributes.Public;
 
 		/// <summary>
 		/// Gets all methods <paramref name="method"/> overrides
