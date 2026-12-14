@@ -76,6 +76,20 @@ namespace dnlib.Tests.Model {
 			Assert.Same(facade, forwarder.Module);
 		}
 
+		// Fixed in this commit: an exported type whose Implementation is an AssemblyRef but without the Forwarder flag
+		// wasn't moved to another assembly. The CLR forwards it whatever its flags are (Assembly.GetForwardedTypes()
+		// returns it and the class loader follows it: AssemblyNative_GetForwardedType() only checks the Implementation).
+		[Fact]
+		public void ATypeInAnotherAssemblyWithoutTheForwarderFlagIsMoved() {
+			var assembly = new AssemblyRefUser("Middle", new Version(1, 0, 0, 0));
+			var withoutFlag = new ExportedTypeUser(facade, 0, "Ns", "Type", TypeAttributes.Public, assembly);
+			var nested = new ExportedTypeUser(facade, 0, "", "Nested", TypeAttributes.NestedPublic, withoutFlag);
+
+			Assert.False(withoutFlag.IsForwarder);
+			Assert.True(withoutFlag.MovedToAnotherAssembly);
+			Assert.True(nested.MovedToAnotherAssembly);
+		}
+
 		// Middle doesn't have the type either: its forwarder is followed
 		[Fact]
 		public void ForwarderResolvesToTheTypeThroughAnotherForwarder() {

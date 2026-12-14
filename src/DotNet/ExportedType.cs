@@ -489,7 +489,9 @@ namespace dnlib.DotNet {
 		const int MAX_LOOP_ITERS = 50;
 
 		/// <summary>
-		/// <c>true</c> if this type has been moved to another assembly
+		/// <c>true</c> if this type has been moved to another assembly: its <see cref="Implementation"/> (or the one of its
+		/// outermost enclosing exported type) is an <see cref="AssemblyRef"/>. Like the CLR, the
+		/// <see cref="TypeAttributes.Forwarder"/> bit isn't checked.
 		/// </summary>
 		public bool MovedToAnotherAssembly {
 			get {
@@ -498,8 +500,10 @@ namespace dnlib.DotNet {
 				var cycle = new CycleDetector<ExportedType>(et);
 				while (true) {
 					var impl = et.Implementation;
+					// The CLR forwards a type whose Implementation is an AssemblyRef whatever its flags are
+					// (AssemblyNative_GetForwardedType(), the class loader)
 					if (impl is AssemblyRef)
-						return et.IsForwarder;
+						return true;
 					if (impl is not ExportedType next || cycle.IsCycle(next))
 						return false;
 					et = next;
