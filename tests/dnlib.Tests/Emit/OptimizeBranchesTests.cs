@@ -128,7 +128,10 @@ namespace dnlib.Tests.Emit {
 			var sw = Stopwatch.StartNew();
 			forward.OptimizeBranches();
 			backward.OptimizeBranches();
-			Assert.True(sw.ElapsedMilliseconds < 2000, $"{sw.ElapsedMilliseconds} ms");
+			sw.Stop();
+			// Not on Mono: its GC stops all threads most of the time when the whole test suite runs
+			if (!Reading.ClrReaderComparison.IsMono)
+				Assert.True(sw.ElapsedMilliseconds < 2000, $"{sw.ElapsedMilliseconds} ms");
 			Assert.Equal(4000, forward.Count(a => a.OpCode.Code == Code.Br_S));
 			Assert.Equal(4000, backward.Count(a => a.OpCode.Code == Code.Brtrue_S));
 		}
