@@ -72,6 +72,55 @@ public class Third { }
 			Assert.Empty(a.Intersect(b));
 		}
 
+		static byte[] Write(byte[] image, bool preserve, Action<ModuleDefMD> edit) {
+			using (var module = ModuleDefMD.Load(image)) {
+				edit(module);
+				var options = new ModuleWriterOptions(module);
+				if (preserve)
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				return stream.ToArray();
+			}
+		}
+
+		// Fixed in this commit: the name only depended on the MVID and the rid, so a module with dummy types that was
+		// changed and written again got another dummy type with the same name
+		[Fact]
+		public void DummyPtrTypesOfTwoWritesHaveDifferentNames() {
+			var image = WriteWithoutSecond();
+			Action<ModuleDefMD> edit = module => {
+				var first = module.Find("First", isReflectionName: true)!;
+				first.Methods.Remove(first.FindMethod("Kept")!);
+			};
+			var image2 = Write(image, preserve: true, edit);
+			using (var module = ModuleDefMD.Load(image2))
+				Assert.Equal(2, module.Types.Count(a => a.Namespace == "dummy_ptr"));
+			var names = GetDummyTypeNames(image2);
+			Assert.Equal(3, names.Length);
+			Assert.Equal(names.Length, names.Distinct().Count());
+			Assert.All(GetDummyTypeNames(image), a => Assert.Contains(a, names));
+			// Still deterministic
+			Assert.Equal(image2, Write(image, preserve: true, edit));
+		}
+
+		// A write that doesn't preserve the rids can move a dummy type to another rid, and then the type that gets its
+		// old rid is removed
+		[Fact]
+		public void DummyTypeThatWasMovedToAnotherRidKeepsItsNameForItself() {
+			var image = WriteWithoutSecond();
+			uint rid = GetRid("Second");
+			image = Write(image, preserve: false, module => module.Types.Remove(module.Find("First", isReflectionName: true)!));
+			image = Write(image, preserve: true, module => {
+				Assert.Equal("dummy", module.ResolveTypeDef(rid - 1)!.Namespace);
+				module.Types.Remove(module.ResolveTypeDef(rid)!);
+			});
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(2, module.Types.Count(a => a.Namespace == "dummy"));
+			var names = GetDummyTypeNames(image);
+			Assert.Equal(names.Length, names.Distinct().Count());
+		}
+
 		static uint GetRid(string typeName) {
 			using (var module = ModuleDefMD.Load(original.Value))
 				return module.Find(typeName, isReflectionName: true)!.Rid;

@@ -845,15 +845,29 @@ namespace dnlib.DotNet.Writer {
 				throw new ModuleWriterException("Didn't create all dummy properties");
 		}
 
-		// A name-based GUID (RFC 4122 version 5, SHA-1) of the module's MVID and the dummy type's rid (0 = the dummy ptr
-		// type): the name can't be the name of a real type, and a module is written to the same bytes every time
+		// A name-based GUID (RFC 4122 version 5, SHA-1) of the module's MVID, the dummy type's rid (0 = the dummy ptr
+		// type) and a counter. It's not random, so the output is deterministic, and it won't clash with a real type's name.
 		string GetDummyTypeName(uint rid) {
-			var name = new byte[20];
+			if (usedDummyTypeNames is null) {
+				usedDummyTypeNames = new HashSet<string>(StringComparer.Ordinal);
+				foreach (var type in module.GetTypes()) {
+					if (type is not null)
+						usedDummyTypeNames.Add(UTF8String.ToSystemStringOrEmpty(type.Name));
+				}
+			}
+			for (uint counter = 0; ; counter++) {
+				var name = CreateDummyTypeName(rid, counter);
+				if (usedDummyTypeNames.Add(name))
+					return name;
+			}
+		}
+		HashSet<string>? usedDummyTypeNames;
+
+		string CreateDummyTypeName(uint rid, uint counter) {
+			var name = new byte[24];
 			Array.Copy((module.Mvid ?? Guid.Empty).ToByteArray(), name, 16);
-			name[16] = (byte)rid;
-			name[17] = (byte)(rid >> 8);
-			name[18] = (byte)(rid >> 16);
-			name[19] = (byte)(rid >> 24);
+			WriteUInt32(name, 16, rid);
+			WriteUInt32(name, 20, counter);
 			var data = new byte[dummyTypeNamespaceGuid.Length + name.Length];
 			Array.Copy(dummyTypeNamespaceGuid, data, dummyTypeNamespaceGuid.Length);
 			Array.Copy(name, 0, data, dummyTypeNamespaceGuid.Length, name.Length);
@@ -869,6 +883,13 @@ namespace dnlib.DotNet.Writer {
 			Array.Reverse(g, 4, 2);
 			Array.Reverse(g, 6, 2);
 			return new Guid(g).ToString("B");
+
+			static void WriteUInt32(byte[] data, int index, uint value) {
+				data[index] = (byte)value;
+				data[index + 1] = (byte)(value >> 8);
+				data[index + 2] = (byte)(value >> 16);
+				data[index + 3] = (byte)(value >> 24);
+			}
 		}
 
 		// The namespace of the dummy type names (network byte order): {5b6a1e4c-0d0f-4c3a-9a8e-7f2d6c1b3e95}
