@@ -112,6 +112,59 @@ namespace dnlib.Tests.Pdb {
 				Assert.Throws<InvalidOperationException>(() => DebugInfoSource.GetMethod(module, "Sum").Body);
 		}
 
+		sealed class DisposableReader : SymbolReader {
+			public int DisposeCount;
+			public Action<ModuleDef>? OnInitialize;
+			public override void Initialize(ModuleDef module) => OnInitialize?.Invoke(module);
+			public override PdbFileKind PdbFileKind => PdbFileKind.PortablePDB;
+			public override int UserEntryPoint => 0;
+			public override IList<SymbolDocument> Documents => Array.Empty<SymbolDocument>();
+			public override SymbolMethod? GetMethod(MethodDef method, int version) => null;
+			public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) { }
+			public override void Dispose() => DisposeCount++;
+		}
+
+		// Fixed in this commit: the reader wasn't disposed if LoadPdb() threw, so its PDB file stayed memory mapped
+		[Theory]
+		[InlineData("already loaded")]
+		[InlineData("loaded by another thread")]
+		[InlineData("not a read error")]
+		public void ReaderIsDisposedIfLoadPdbThrows(string what) {
+			var first = new DisposableReader();
+			var reader = new DisposableReader();
+			using (var module = ModuleDefMD.Load(DebugInfoSource.Compiled.Image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
+				switch (what) {
+				case "already loaded":
+					module.LoadPdb(first);
+					break;
+				case "loaded by another thread":
+					// The module gets its PDB after LoadPdb() has checked that it has none
+					reader.OnInitialize = _ => module.LoadPdb(first);
+					break;
+				case "not a read error":
+					reader.OnInitialize = _ => throw new InvalidOperationException();
+					break;
+				}
+				Assert.Throws<InvalidOperationException>(() => module.LoadPdb(reader));
+				Assert.Equal(1, reader.DisposeCount);
+				// The module's PDB is still used
+				Assert.Equal(0, first.DisposeCount);
+				Assert.Equal(what != "not a read error", module.PdbState is not null);
+			}
+			Assert.Equal(1, reader.DisposeCount);
+			Assert.Equal(what != "not a read error" ? 1 : 0, first.DisposeCount);
+		}
+
+		[Fact]
+		public void ReaderThatTheModuleUsesIsNotDisposedIfItIsLoadedAgain() {
+			var reader = new DisposableReader();
+			using (var module = LoadWithReader(reader)) {
+				Assert.Throws<InvalidOperationException>(() => module.LoadPdb(reader));
+				Assert.Equal(0, reader.DisposeCount);
+			}
+			Assert.Equal(1, reader.DisposeCount);
+		}
+
 		// A scope can have custom debug info. It's written to a portable PDB and read again.
 		[Fact]
 		public void CustomDebugInfoOfAScopeIsRead() {

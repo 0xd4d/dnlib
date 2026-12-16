@@ -753,6 +753,8 @@ do_return:
 
 		internal void Dispose() => reader?.Dispose();
 
+		internal bool IsReader(SymbolReader symbolReader) => ReferenceEquals(reader, symbolReader);
+
 		// A Windows PDB stores a Boolean, Char, SByte or Byte constant as an Int16 or UInt16
 		static object? FixWindowsPdbEnumValue(TypeDef enumType, object? value) {
 			switch (enumType.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType()) {

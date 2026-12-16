@@ -549,26 +549,36 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Loads symbols using <paramref name="symbolReader"/>
 		/// </summary>
-		/// <param name="symbolReader">PDB symbol reader</param>
+		/// <param name="symbolReader">PDB symbol reader. This module now owns it: it's disposed when the module is
+		/// disposed, and also if this method throws (unless the module already uses it).</param>
 		public void LoadPdb(SymbolReader? symbolReader) {
 			if (symbolReader is null)
 				return;
-			if (pdbState is not null)
-				throw new InvalidOperationException("PDB file has already been initialized");
-
-			PdbState newPdbState;
+			bool success = false;
 			try {
-				newPdbState = new PdbState(symbolReader, this);
-			}
-			catch (Exception ex) when (ex is IOException || symbolReader.IsReadError(ex)) {
-				// Corrupt PDB data, so continue without the PDB, as when the symbol reader can't be created
-				symbolReader.Dispose();
-				return;
-			}
+				if (pdbState is not null)
+					throw new InvalidOperationException("PDB file has already been initialized");
 
-			var orig = Interlocked.CompareExchange(ref pdbState, newPdbState, null);
-			if (orig is not null)
-				throw new InvalidOperationException("PDB file has already been initialized");
+				PdbState newPdbState;
+				try {
+					newPdbState = new PdbState(symbolReader, this);
+				}
+				catch (Exception ex) when (ex is IOException || symbolReader.IsReadError(ex)) {
+					// Corrupt PDB data, so continue without the PDB, as when the symbol reader can't be created
+					return;
+				}
+
+				var orig = Interlocked.CompareExchange(ref pdbState, newPdbState, null);
+				if (orig is not null)
+					throw new InvalidOperationException("PDB file has already been initialized");
+				success = true;
+			}
+			finally {
+				// Nobody else can dispose a reader that was created by another LoadPdb() method, and the PDB file would
+				// stay memory mapped. Don't dispose the reader of the current PdbState if the caller passed it in again.
+				if (!success && pdbState?.IsReader(symbolReader) != true)
+					symbolReader.Dispose();
+			}
 		}
 
 		/// <summary>
