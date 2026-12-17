@@ -194,6 +194,10 @@ namespace dnlib.DotNet {
 			case ElementType.Class:
 				return null;
 
+			case ElementType.Void:
+				// The CLR allows it and ignores the blob: there's no value
+				return null;
+
 			default:
 				return null;
 			}

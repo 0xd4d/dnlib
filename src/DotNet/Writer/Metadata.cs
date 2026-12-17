@@ -3063,6 +3063,9 @@ namespace dnlib.DotNet.Writer {
 			if (o is null) {
 				if (etype == ElementType.Class)
 					return constantClassByteArray;
+				// The CLR allows this type: there's no value, and reflection returns DBNull (no default value)
+				if (etype == ElementType.Void)
+					return Array2.Empty<byte>();
 				Error("Constant is null");
 				return constantDefaultByteArray;
 			}
