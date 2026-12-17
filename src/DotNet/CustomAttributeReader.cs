@@ -692,11 +692,21 @@ namespace dnlib.DotNet {
 		TypeSig ReadEnumType() {
 			// The CLR and reflection don't read an enum value whose type is a class or a struct that isn't an enum. An
 			// enum that can't be resolved is read with a guessed underlying type.
-			var type = ReadType(false)!;    // only returns null if the arg is true
-			if (GetTypeDef(type) is TypeDef td && !td.IsEnum)
+			// ReadType() only returns null if the arg is true
+			var type = ReadType(false)!;
+
+			// The name can also be the name of an array, a pointer or a by-ref type (Ns.Enum[], Ns.Enum*, Ns.Enum&), or of
+			// a type that is known even if it can't be resolved (System.Int32, System.String, System.Void, ...)
+			if (type is not (ClassOrValueTypeSig or GenericInstSig))
+				throw new CABlobParserException("Not an enum");
+			if (GetTypeDef(type) is TypeDef td ? !td.IsEnum : IsSystemType(type))
 				throw new CABlobParserException("Not an enum");
 			return type;
 		}
+
+		// System.Type has its own type code, see ReadValue()
+		static bool IsSystemType(TypeSig type) =>
+			type is TypeDefOrRefSig tdr && tdr.DefinitionAssembly.IsCorLib() && tdr.Namespace == "System" && tdr.TypeName == "Type";
 
 		UTF8String? ReadUTF8String() {
 			if (reader.ReadByte() == 0xFF)

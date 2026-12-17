@@ -174,23 +174,18 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			// Reflection reads a multi-dimensional array argument like a single-dimensional array of its element type
-			if (argType is ArraySigBase arrayType) {
-				var argsArray = value.Value as IList<CAArgument>;
-				if (argsArray is null && value.Value is not null)
-					helper.Error("CAArgument.Value is not null or an array");
-				WriteArrayValue(arrayType, argsArray);
-			}
+			if (argType is ArraySigBase arrayType)
+				WriteArrayValue(arrayType, value);
 			else
 				WriteElem(argType, value);
 
 			recursionCounter.Decrement();
 		}
 
-		void WriteArrayValue(ArraySigBase? arrayType, IList<CAArgument>? args) {
-			if (arrayType is null) {
-				helper.Error("Custom attribute: Array type is null");
-				return;
-			}
+		void WriteArrayValue(ArraySigBase arrayType, CAArgument value) {
+			var args = value.Value as IList<CAArgument>;
+			if (args is null && value.Value is not null)
+				helper.Error("CAArgument.Value is not null or an array");
 
 			if (args is null)
 				writer.WriteUInt32(uint.MaxValue);
@@ -212,14 +207,6 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			}
 			return true;
-		}
-
-		readonly bool VerifyTypeAndValue(CAArgument value, ElementType etype, Type valueType) {
-			if (!VerifyType(value.Type, etype)) {
-				helper.Error("Custom attribute arg type != value.Type");
-				return false;
-			}
-			return value.Value is null || value.Value.GetType() == valueType;
 		}
 
 		static bool VerifyType(TypeSig? type, ElementType etype) {
@@ -484,16 +471,7 @@ namespace dnlib.DotNet.Writer {
 				break;
 
 			case ElementType.String:
-				if (VerifyTypeAndValue(value, ElementType.String, typeof(UTF8String)))
-					WriteUTF8String((UTF8String?)value.Value);
-				else if (VerifyTypeAndValue(value, ElementType.String, typeof(string)))
-					WriteString((string)value.Value!);
-				else {
-					// If the type is wrong, VerifyTypeAndValue() has reported it
-					if (VerifyType(value.Type, ElementType.String))
-						helper.Error("Custom attribute value.Value's type != value.Type");
-					WriteUTF8String(UTF8String.Empty);
-				}
+				WriteStringValue(value);
 				break;
 
 			case ElementType.ValueType:
@@ -527,10 +505,17 @@ namespace dnlib.DotNet.Writer {
 					}
 					break;
 				}
-				// The CLR reads an argument whose type is any other class or interface like a System.Object argument
-				if (GetTypeDef(argType) is TypeDef classTypeDef && !classTypeDef.IsValueType && IsBoxedType(value.Type)) {
-					WriteFieldOrPropType(value.Type);
-					WriteElem(value.Type, value);
+				// CLASS System.String instead of STRING. The CLR reads it like a string argument.
+				if (CheckCorLibType(argType, "String")) {
+					WriteStringValue(value);
+					break;
+				}
+				// The CLR reads an argument whose type is any other class or interface like a System.Object argument.
+				// System.Object (CLASS System.Object instead of OBJECT) doesn't have to be resolved.
+				if (CheckCorLibType(argType, "Object") || GetTypeDef(argType) is TypeDef { IsValueType: false }) {
+					if (!IsBoxedType(value.Type))
+						goto default;
+					WriteBoxedValue(value);
 					break;
 				}
 				if (tdr is TypeRef && TryWriteEnumUnderlyingTypeValue(value.Value)) {
@@ -541,27 +526,13 @@ namespace dnlib.DotNet.Writer {
 
 			case ElementType.SZArray:
 			case ElementType.Array:
-				WriteValue(argType, value);
+				// Not WriteValue(): it would count the array twice, and the writer would fail on nested arrays the reader
+				// can read
+				WriteArrayValue((ArraySigBase)argType, value);
 				break;
 
 			case ElementType.Object:
-				if (value.Type.RemoveModifiers().GetElementType() == ElementType.Object) {
-					// A boxed value whose type is System.Object is followed by another boxed value
-					if (value.Value is CAArgument boxed) {
-						WriteFieldOrPropType(value.Type);
-						WriteElem(argType, boxed);
-					}
-					else {
-						// Writing it as a System.Object value again would never end
-						helper.Error($"Custom attribute: an argument of type System.Object has a value of type {(value.Value is null ? "null" : value.Value.GetType().FullName)}: use the type of the boxed value, eg. CAArgument(Int32, 1), or CAArgument(String, null) for null");
-						writer.WriteByte((byte)SerializationType.String);
-						WriteUTF8String(null);
-					}
-				}
-				else {
-					WriteFieldOrPropType(value.Type);
-					WriteElem(value.Type, value);
-				}
+				WriteBoxedValue(value);
 				break;
 
 			// The CLR loads a class for these types of its own signatures and reads the argument like a System.Object
@@ -570,8 +541,7 @@ namespace dnlib.DotNet.Writer {
 			case ElementType.NativeValueTypeZapSig:
 			case ElementType.CanonZapSig:
 				if (IsBoxedType(value.Type)) {
-					WriteFieldOrPropType(value.Type);
-					WriteElem(value.Type, value);
+					WriteBoxedValue(value);
 					break;
 				}
 				goto default;
@@ -582,8 +552,7 @@ namespace dnlib.DotNet.Writer {
 			case ElementType.ByRef:
 			case ElementType.FnPtr:
 				if (value.Type.RemoveModifiers() is not (PtrSig or ByRefSig or FnPtrSig) && IsBoxedType(value.Type)) {
-					WriteFieldOrPropType(value.Type);
-					WriteElem(value.Type, value);
+					WriteBoxedValue(value);
 					break;
 				}
 				goto default;
@@ -604,8 +573,7 @@ namespace dnlib.DotNet.Writer {
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
 					// System.Object argument
 					else if (!genericTypeDef.IsValueType && IsBoxedType(value.Type)) {
-						WriteFieldOrPropType(value.Type);
-						WriteElem(value.Type, value);
+						WriteBoxedValue(value);
 						break;
 					}
 				}
@@ -635,16 +603,60 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
+		void WriteStringValue(CAArgument value) {
+			// The type of the value can also be CLASS System.String
+			if (!VerifyType(value.Type, ElementType.String) && !CheckCorLibType(value.Type.RemoveModifiers(), "String")) {
+				helper.Error("Custom attribute arg type != value.Type");
+				WriteUTF8String(UTF8String.Empty);
+			}
+			else if (value.Value is null)
+				WriteUTF8String(null);
+			else if (value.Value is UTF8String utf8String)
+				WriteUTF8String(utf8String);
+			else if (value.Value is string s)
+				WriteString(s);
+			else {
+				helper.Error("Custom attribute value.Value's type != value.Type");
+				WriteUTF8String(UTF8String.Empty);
+			}
+		}
+
+		// Writes a value like a System.Object argument: its type, and then the value
+		void WriteBoxedValue(CAArgument value) {
+			var type = value.Type.RemoveModifiers();
+			if (type.GetElementType() != ElementType.Object && !CheckCorLibType(type, "Object")) {
+				WriteFieldOrPropType(value.Type);
+				WriteElem(value.Type, value);
+			}
+			else if (value.Value is CAArgument boxed) {
+				// A boxed value whose type is System.Object is followed by another boxed value
+				WriteFieldOrPropType(type);
+				WriteElem(type, boxed);
+			}
+			else {
+				// Writing it as a System.Object value again would never end
+				helper.Error($"Custom attribute: an argument of type System.Object has a value of type {(value.Value is null ? "null" : value.Value.GetType().FullName)}: use the type of the boxed value, eg. CAArgument(Int32, 1), or CAArgument(String, null) for null");
+				writer.WriteByte((byte)SerializationType.String);
+				WriteUTF8String(null);
+			}
+		}
+
 		// The type of a value that's written like a System.Object argument (the type of the boxed value): it can't be
-		// a class (except System.Type) or a generic instance (except an enum nested in a generic type), those are the
-		// types of the arguments that are boxed
+		// a class (except System.Type, System.String and System.Object) or a generic instance of one, those are the
+		// types of the arguments that are boxed. An enum that can't be resolved can be a ClassSig: the type name parser
+		// doesn't know that it's an enum.
 		static bool IsBoxedType(TypeSig? type) {
 			if (type is null)
 				return false;
-			if (type is GenericInstSig gis)
-				return GetTypeDef(gis) is TypeDef td ? td.IsEnum : gis.GenericType is ValueTypeSig;
-			return type.ElementType != ElementType.Class || CheckCorLibType(type, "Type");
+			if (type.ElementType is not (ElementType.Class or ElementType.GenericInst))
+				return true;
+			if (CheckCorLibType(type, "Type") || CheckCorLibType(type, "String") || CheckCorLibType(type, "Object"))
+				return true;
+			return GetTypeDef(type) is TypeDef td ? td.IsEnum : IsTypeRef(type);
 		}
+
+		static bool IsTypeRef(TypeSig type) =>
+			((type as GenericInstSig)?.GenericType ?? type as TypeDefOrRefSig)?.TypeRef is not null;
 
 		readonly bool TryWriteEnumUnderlyingTypeValue(object? o) {
 			if (o is null)
@@ -718,10 +730,7 @@ namespace dnlib.DotNet.Writer {
 				helper.Error("Custom attribute named arg is null");
 				return;
 			}
-			if (!recursionCounter.Increment()) {
-				helper.Error("Infinite recursion");
-				return;
-			}
+			// Don't increment recursionCounter here. It's not called recursively, and the reader doesn't count it.
 
 			if (namedArg.IsProperty)
 				writer.WriteByte((byte)SerializationType.Property);
@@ -731,8 +740,6 @@ namespace dnlib.DotNet.Writer {
 			WriteFieldOrPropType(namedArg.Type);
 			WriteUTF8String(namedArg.Name);
 			WriteValue(namedArg.Type, namedArg.Argument);
-
-			recursionCounter.Decrement();
 		}
 
 		void WriteFieldOrPropType(TypeSig? type) {
@@ -776,6 +783,11 @@ namespace dnlib.DotNet.Writer {
 				tdr = ((TypeDefOrRefSig)type).TypeDefOrRef;
 				if (CheckCorLibType(type, "Type"))
 					writer.WriteByte((byte)SerializationType.Type);
+				// CLASS System.String and CLASS System.Object aren't enums, see WriteElem()
+				else if (CheckCorLibType(type, "String"))
+					writer.WriteByte((byte)SerializationType.String);
+				else if (CheckCorLibType(type, "Object"))
+					writer.WriteByte((byte)SerializationType.TaggedObject);
 				else if (tdr is TypeRef) {
 					// Could be an enum TypeRef that couldn't be resolved, so the code
 					// assumed it's a class and created a ClassSig.
