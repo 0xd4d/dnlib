@@ -78,12 +78,16 @@ namespace dnlib.DotNet.Writer {
 					break;
 				if (UpdateCanWrite(safeArray.IsVariantTypeValid, "VariantType", ref canWrite))
 					WriteCompressedUInt32((uint)safeArray.VariantType);
-				if (UpdateCanWrite(safeArray.IsUserDefinedSubTypeValid, "UserDefinedSubType", ref canWrite)) {
-					var subTypeName = FullNameFactory.AssemblyQualifiedName(safeArray.UserDefinedSubType!, null, null, out bool hasError);
-					if (hasError)
-						helper.Error("Marshal type: UserDefinedSubType has a null value or is too deeply nested");
-					Write(WriterUtils.ToUTF8StringKeepUnpairedSurrogates(subTypeName));
+				if (safeArray.UserDefinedSubType is ITypeDefOrRef subType) {
+					if (UpdateCanWrite(true, "UserDefinedSubType", ref canWrite)) {
+						var subTypeName = FullNameFactory.AssemblyQualifiedName(subType, null, null, out bool hasError);
+						if (hasError)
+							helper.Error("Marshal type: UserDefinedSubType has a null value or is too deeply nested");
+						Write(WriterUtils.ToUTF8StringKeepUnpairedSurrogates(subTypeName));
+					}
 				}
+				else if (UpdateCanWrite(safeArray.UserDefinedSubTypeName is not null, "UserDefinedSubTypeName", ref canWrite))
+					Write(safeArray.UserDefinedSubTypeName);
 				break;
 
 			case NativeType.FixedArray:

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
@@ -124,6 +125,33 @@ namespace dnlib.Tests.Writer {
 
 			Assert.Equal(new[] { "MarshalType field UserDefinedSubType is valid even though a previous field was invalid." }, errors);
 			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);
+		}
+
+		// Fixed in this commit: the name of a safe array's user-defined type was lost if it couldn't be parsed. It's
+		// kept as a string (like the name of a custom marshaler) and is written again.
+		[Theory]
+		[InlineData("Bad[")]
+		[InlineData("")]
+		public void NameOfASafeArraysTypeThatCannotBeParsedIsWrittenAgain(string name) {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+			var blob = new byte[] { (byte)NativeType.SafeArray, (byte)VariantType.Record, (byte)name.Length }.Concat(Encoding.UTF8.GetBytes(name)).ToArray();
+
+			var safeArray = Assert.IsType<SafeArrayMarshalType>(MarshalBlobReader.Read(module, blob));
+
+			Assert.Null(safeArray.UserDefinedSubType);
+			Assert.Equal(name, safeArray.UserDefinedSubTypeName);
+			Assert.Equal($"SafeArray (Record, {name})", safeArray.ToString());
+			Assert.Equal(blob, MarshalBlobWriter.Write(module, safeArray, new ErrorList(errors)));
+			Assert.Empty(errors);
+
+			// The type is used if there is one
+			safeArray.UserDefinedSubType = new TypeRefUser(module, "Ns", "Record", new AssemblyRefUser("Other"));
+			var read = Assert.IsType<SafeArrayMarshalType>(MarshalBlobReader.Read(module, MarshalBlobWriter.Write(module, safeArray, new ErrorList(errors))));
+			Assert.Equal("Ns.Record", read.UserDefinedSubType!.FullName);
+			// The name isn't needed: without the type, nothing would be written
+			Assert.Null(read.UserDefinedSubTypeName);
+			Assert.Empty(errors);
 		}
 
 		sealed class ErrorList : IWriterError {

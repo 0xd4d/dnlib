@@ -94,11 +94,19 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets/sets the user-defined sub type (it's usually <c>null</c>)
+		/// <remarks>This property takes priority over <see cref="UserDefinedSubTypeName"/> when writing.</remarks>
 		/// </summary>
 		public ITypeDefOrRef? UserDefinedSubType {
 			get => userDefinedSubType;
 			set => userDefinedSubType = value;
 		}
+
+		/// <summary>
+		/// Gets/sets the user-defined sub type name string. The reader only sets it if the name couldn't be parsed, else
+		/// it's <c>null</c> and <see cref="UserDefinedSubType"/> is the type.
+		/// <remarks>This property is used when writing only when <see cref="UserDefinedSubType"/> is null.</remarks>
+		/// </summary>
+		public UTF8String? UserDefinedSubTypeName { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="VariantType"/> is valid
@@ -150,6 +158,8 @@ namespace dnlib.DotNet {
 			var udt = userDefinedSubType;
 			if (udt is not null)
 				return $"{nativeType} ({VariantType}, {udt})";
+			if (UserDefinedSubTypeName is not null)
+				return $"{nativeType} ({VariantType}, {UserDefinedSubTypeName})";
 			return $"{nativeType} ({VariantType})";
 		}
 	}
