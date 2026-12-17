@@ -51,7 +51,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Boolean;
 				value = reader.ReadBoolean();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -59,7 +59,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Char;
 				value = reader.ReadChar();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -67,7 +67,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.SByte;
 				value = reader.ReadSByte();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -75,7 +75,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Byte;
 				value = reader.ReadByte();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -83,7 +83,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Int16;
 				value = reader.ReadInt16();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -91,7 +91,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.UInt16;
 				value = reader.ReadUInt16();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -99,7 +99,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Int32;
 				value = reader.ReadInt32();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -107,7 +107,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.UInt32;
 				value = reader.ReadUInt32();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -115,7 +115,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.Int64;
 				value = reader.ReadInt64();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -123,7 +123,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				type = module.CorLibTypes.UInt64;
 				value = reader.ReadUInt64();
 				if (reader.Position < reader.Length)
-					type = ReadEnumTypeSig();
+					type = ReadEnumTypeSig(type);
 				res = true;
 				break;
 
@@ -148,13 +148,13 @@ namespace dnlib.DotNet.Pdb.Portable {
 			case ElementType.Ptr:
 				res = ReadCatch(out type, out value);
 				if (res)
-					type = new PtrSig(type);
+					type = type is null ? null : new PtrSig(type);
 				break;
 
 			case ElementType.ByRef:
 				res = ReadCatch(out type, out value);
 				if (res)
-					type = new ByRefSig(type);
+					type = type is null ? null : new ByRefSig(type);
 				break;
 
 			case ElementType.Object:
@@ -207,14 +207,14 @@ namespace dnlib.DotNet.Pdb.Portable {
 				tdr = ReadTypeDefOrRef();
 				res = ReadCatch(out type, out value);
 				if (res)
-					type = new CModReqdSig(tdr, type);
+					type = type is null ? null : new CModReqdSig(tdr, type);
 				break;
 
 			case ElementType.CModOpt:
 				tdr = ReadTypeDefOrRef();
 				res = ReadCatch(out type, out value);
 				if (res)
-					type = new CModOptSig(tdr, type);
+					type = type is null ? null : new CModOptSig(tdr, type);
 				break;
 
 			case ElementType.Var:
@@ -274,20 +274,35 @@ namespace dnlib.DotNet.Pdb.Portable {
 		// A primitive value followed by a TypeDefOrRefOrSpec is an enum constant. Don't
 		// resolve the type to check if it's a value type since resolving can fail, and
 		// that would create a ClassSig.
-		TypeSig? ReadEnumTypeSig() {
+		// Returns the type of the value if the type is known to not be an enum (eg. System.String, an array), and null if
+		// the type can't be read.
+		TypeSig? ReadEnumTypeSig(TypeSig valueType) {
 			if (!reader.TryReadCompressedUInt32(out uint codedToken))
 				return null;
 			ISignatureReaderHelper helper = module;
 			var tdr = helper.ResolveTypeDefOrRef(codedToken, gpContext);
 			if (tdr is null)
 				return null;
-			if (module.CorLibTypes.GetCorLibTypeSig(tdr) is { } corLibType)
-				return corLibType;
+			TypeSig? type = module.CorLibTypes.GetCorLibTypeSig(tdr);
 			// A constant has no type if the TypeSpec's signature can't be read
-			if (tdr is TypeSpec ts)
-				return InvalidTypeSig.ToNull(ts.TypeSig);
-			return new ValueTypeSig(tdr);
+			if (type is null && tdr is TypeSpec ts && (type = InvalidTypeSig.ToNull(ts.TypeSig)) is null)
+				return null;
+			type ??= new ValueTypeSig(tdr);
+			return CanBeEnumOrNativeInt(type) ? type : valueType;
 		}
+
+		// A TypeDef or TypeRef that isn't an enum isn't checked, see ReadEnumTypeSig(). The writer can write it.
+		static bool CanBeEnumOrNativeInt(TypeSig type) =>
+			type switch {
+				CorLibTypeSig => type.ElementType is ElementType.I or ElementType.U,
+				ValueTypeSig valueType => !IsDecimalOrDateTime(valueType.TypeDefOrRef),
+				GenericInstSig gis => gis.GenericType is ValueTypeSig,
+				_ => false,
+			};
+
+		static bool IsDecimalOrDateTime(ITypeDefOrRef? tdr) =>
+			GetName(tdr, out var ns, out var name) && ns == stringSystem && (name == stringDecimal || name == stringDateTime) &&
+			tdr.DefinitionAssembly.IsCorLib();
 
 		// Roslyn writes constants of types such as arrays, pointers and generic instances as (CLASS|VALUETYPE) TypeSpec.
 		// Use the TypeSpec's type, eg. an SZArraySig, instead of a ClassSig/ValueTypeSig that has a TypeSpec.

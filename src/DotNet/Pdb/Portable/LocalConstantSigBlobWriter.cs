@@ -25,6 +25,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return;
 
 				var et = type.ElementType;
+				if (type is CorLibTypeSig corLibType && IsGeneralConstant(et, value)) {
+					writer.WriteByte((byte)ElementType.ValueType);
+					WriteTypeDefOrRef(writer, corLibType.TypeDefOrRef);
+					WriteValueTypeValue(writer, value);
+					return;
+				}
 				writer.WriteByte((byte)et);
 				switch (et) {
 				case ElementType.Boolean:
@@ -69,6 +75,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 				case ElementType.Ptr:
 				case ElementType.ByRef:
+					// The reader can read a pointer or by-ref type in front of a type and its value. The format doesn't
+					// allow it, and it's only written if there's a value.
+					if (value is not (null or byte[]))
+						break;
+					goto case ElementType.FnPtr;
+
 				case ElementType.FnPtr:
 				case ElementType.Array:
 				case ElementType.SZArray:
@@ -138,12 +150,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 						}
 					}
 
-					if (!TryGetEnumElementType(tdr, value, out var enumEt))
+					// An enum constant without a value or with a byte[] is written like a struct, see IsGeneralConstant()
+					if (value is not (null or byte[]) && TryWriteEnumConstant(writer, tdr, tdr, value))
 						return;
-					if (enumEt != ElementType.End) {
-						WriteEnumValue(writer, enumEt, value, tdr);
-						return;
-					}
 
 					WriteTypeDefOrRef(writer, tdr);
 					WriteValueTypeValue(writer, value);
@@ -155,14 +164,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 					var gis = (GenericInstSig)type;
 					bool isValueType = gis.GenericType is ValueTypeSig;
 					var gisTypeSpec = new TypeSpecUser(gis);
-					if (isValueType) {
-						if (!TryGetEnumElementType(gis.GenericType.TypeDefOrRef, value, out enumEt))
-							return;
-						if (enumEt != ElementType.End) {
-							WriteEnumValue(writer, enumEt, value, gisTypeSpec);
-							return;
-						}
-					}
+					if (isValueType && value is not (null or byte[]) && TryWriteEnumConstant(writer, gis.GenericType?.TypeDefOrRef, gisTypeSpec, value))
+						return;
 
 					writer.Position--;
 					writer.WriteByte((byte)(isValueType ? ElementType.ValueType : ElementType.Class));
@@ -203,25 +206,45 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		/// <summary>
-		/// Gets the enum's underlying element type or <see cref="ElementType.End"/> if it's not an enum
+		/// Writes an EnumConstant: the type code of the value, the value and the enum type. The element type byte has
+		/// already been written.
 		/// </summary>
-		/// <returns><c>false</c> if it's an enum with an invalid underlying type</returns>
-		bool TryGetEnumElementType(ITypeDefOrRef? tdr, object? value, out ElementType enumEt) {
+		/// <param name="writer">Writer</param>
+		/// <param name="tdr">The enum, or the generic type if it's a generic instance</param>
+		/// <param name="enumType">The type to write</param>
+		/// <param name="value">Value</param>
+		/// <returns><c>false</c> if it's not an enum constant and nothing was written</returns>
+		bool TryWriteEnumConstant(DataWriter writer, ITypeDefOrRef? tdr, ITypeDefOrRef? enumType, object? value) {
 			var td = tdr.ResolveTypeDef();
-			if (td is null) {
-				// Couldn't resolve it, but if the value is a primitive, it must be an enum constant
-				enumEt = GetPrimitiveElementType(value);
-				return true;
+			bool isEnum = td is not null && td.IsEnum;
+			var underlyingEt = isEnum ? td!.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType() : ElementType.End;
+			value = FixWindowsPdbEnumValue(underlyingEt, value);
+			// The value says what the type code is, also if the type can be resolved and has another underlying type or
+			// isn't an enum: the reader doesn't resolve the type, so it can read such a constant
+			var et = GetPrimitiveElementType(value);
+			if (et == ElementType.End) {
+				if (!isEnum)
+					return false;
+				if (!IsPrimitive(underlyingEt)) {
+					helper.Error("Invalid enum underlying type");
+					return true;
+				}
+				// It's an error, the value isn't an integer
+				et = underlyingEt;
 			}
-			enumEt = ElementType.End;
-			if (!td.IsEnum)
-				return true;
-			enumEt = td.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType();
-			if (IsPrimitive(enumEt))
-				return true;
-			helper.Error("Invalid enum underlying type");
-			return false;
+			writer.Position--;
+			writer.WriteByte((byte)et);
+			WritePrimitiveValue(writer, et, value);
+			WriteTypeDefOrRef(writer, enumType);
+			return true;
 		}
+
+		// true if a constant of a core library type is a GeneralConstant: VALUETYPE, the type and optional bytes. The
+		// reader reads the type as eg. I4, and the value is null if there are no bytes, else it's a byte[].
+		// A constant without a value is the default value of its type (a primitive type code must have a value). Bytes
+		// have no meaning if the type isn't Decimal or DateTime, they're only kept so they can be written again.
+		static bool IsGeneralConstant(ElementType et, object? value) =>
+			value is byte[] || (value is null && (IsPrimitive(et) || et is ElementType.R4 or ElementType.R8 or ElementType.Void));
 
 		// The element type byte has already been written
 		void WriteGeneralConstant(DataWriter writer, bool isValueType, ITypeDefOrRef? tdr, object? value) {
@@ -250,14 +273,6 @@ namespace dnlib.DotNet.Pdb.Portable {
 				writer.WriteBytes((byte[])value);
 			else if (value is not null)
 				helper.Error("Expected a null constant");
-		}
-
-		// The element type byte has already been written
-		void WriteEnumValue(DataWriter writer, ElementType underlyingEt, object? value, ITypeDefOrRef? enumType) {
-			writer.Position--;
-			writer.WriteByte((byte)underlyingEt);
-			WritePrimitiveValue(writer, underlyingEt, FixWindowsPdbEnumValue(underlyingEt, value));
-			WriteTypeDefOrRef(writer, enumType);
 		}
 
 		// A Windows PDB stores a Boolean, Char, SByte or Byte constant as an Int16 or UInt16. PdbState converts the

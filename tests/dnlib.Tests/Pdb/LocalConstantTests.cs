@@ -153,6 +153,61 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: a constant of a primitive type or an enum without a value was an error when it was written,
+		// but it can be read. The format allows it (VALUETYPE and the type): it's the default value of the type.
+		[Fact]
+		public void DefaultValueOfAPrimitiveTypeOrAnEnum() {
+			var names = new[] { "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double", "IntPtr", "UIntPtr" };
+			var constants = WriteAndRead(module => {
+				var isConst = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "IsConst");
+				var missing = new AssemblyRefUser("Missing");
+				var genericEnum = new TypeDefUser("Ns", "GenericEnum`1", module.CorLibTypes.GetTypeRef("System", "Enum"));
+				genericEnum.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+				genericEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(genericEnum);
+				return names.Select(a => new Constant(a, module.CorLibTypes.GetCorLibTypeSig(module.CorLibTypes.GetTypeRef("System", a))!, null)).Concat(new[] {
+					new Constant("Modifier", new CModOptSig(isConst, module.CorLibTypes.Int32), null),
+					new Constant("Enum", CreateEnum(module, "ByteEnum", module.CorLibTypes.Byte), null),
+					new Constant("UnresolvedEnum", new ValueTypeSig(new TypeRefUser(module, "Ns", "Unresolved", missing)), null),
+					new Constant("GenericEnum", new GenericInstSig(new ValueTypeSig(genericEnum), module.CorLibTypes.String), null),
+				}).ToArray();
+			}, out var writtenModule);
+
+			using (writtenModule) {
+				void Check(Dictionary<string, PdbConstant> constants) {
+					foreach (var name in names) {
+						Assert.Equal("System." + name, constants[name].Type!.FullName);
+						Assert.IsAssignableFrom<CorLibTypeSig>(constants[name].Type);
+						Assert.Null(constants[name].Value);
+					}
+					foreach (var (name, type) in new[] {
+						("Modifier", "System.Int32 modopt(System.Runtime.CompilerServices.IsConst)"),
+						("Enum", "Ns.ByteEnum"),
+						("UnresolvedEnum", "Ns.Unresolved"),
+						("GenericEnum", "Ns.GenericEnum`1<System.String>"),
+					}) {
+						Assert.Equal(type, constants[name].Type!.FullName);
+						Assert.Null(constants[name].Value);
+					}
+				}
+
+				Check(constants);
+				// The constants that were read are written again
+				var writtenAgain = RoundTrip.WriteWithPortablePdb(writtenModule, preserveMetadata: true);
+				using (var module = RoundTrip.LoadWithPdb(writtenAgain.Image, writtenAgain.Pdb!))
+					Check(DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name));
+			}
+		}
+
+		// The format says that a Decimal and a DateTime must have a value
+		[Theory]
+		[InlineData("Decimal")]
+		[InlineData("DateTime")]
+		public void DecimalOrDateTimeWithoutAValueIsAnError(string name) {
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteAndRead(module => new[] { new Constant("Null", CoreLibraryType(module, name, isValueType: true), null) }, out _));
+			Assert.Contains($"Expected a {name} constant", exception.Message);
+		}
+
 		public static IEnumerable<object?[]> ValuesOfEveryConstantType() => new[] {
 			new object?[] { true, "System.Boolean" },
 			new object?[] { 'c', "System.Char" },
