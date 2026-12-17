@@ -660,6 +660,8 @@ namespace dnlib.DotNet.Writer {
 			case TypeCode.UInt32: writer.WriteUInt32((uint)o); break;
 			case TypeCode.Int64: writer.WriteInt64((long)o); break;
 			case TypeCode.UInt64: writer.WriteUInt64((ulong)o); break;
+			case TypeCode.Single: writer.WriteSingle((float)o); break;
+			case TypeCode.Double: writer.WriteDouble((double)o); break;
 			default: return false;
 			}
 			return true;

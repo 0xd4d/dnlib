@@ -530,7 +530,8 @@ namespace dnlib.DotNet {
 
 		object? ReadEnumValue(TypeSig? underlyingType) {
 			if (underlyingType is not null) {
-				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.U8)
+				// C# doesn't allow a floating point type but the CLR does, and it also reads the values
+				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.R8)
 					throw new CABlobParserException("Invalid enum underlying type");
 				return ReadValue((SerializationType)underlyingType.ElementType, underlyingType, out _);
 			}

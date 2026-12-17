@@ -25,6 +25,9 @@ namespace dnlib.Tests.CustomAttributes {
 			new object[] { 0x12345678U, new byte[] { 0x78, 0x56, 0x34, 0x12 } },
 			new object[] { -2L, new byte[] { 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF } },
 			new object[] { 0x123456789ABCDEF0UL, new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 } },
+			// The CLR also allows enums with these types
+			new object[] { 1.5f, new byte[] { 0, 0, 0xC0, 0x3F } },
+			new object[] { -2.25, new byte[] { 0, 0, 0, 0, 0, 0, 2, 0xC0 } },
 		};
 
 		// Writes a module with an attribute that has one argument: 'value' as an enum of an assembly that
