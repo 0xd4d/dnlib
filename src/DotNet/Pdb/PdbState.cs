@@ -705,6 +705,10 @@ do_return:
 		}
 
 		static Instruction? GetInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
+			// No instruction has a negative offset
+			if (offset < 0)
+				return null;
+			uint instrOffset = (uint)offset;
 			// A body read from the file has sorted offsets, but a body from an IMethodDecrypter might not.
 			// Use a binary search when they're sorted so a method with many scopes or out of order
 			// sequence points doesn't scan the whole body for each one.
@@ -713,9 +717,9 @@ do_return:
 				while (lo <= hi) {
 					int i = lo + (hi - lo) / 2;
 					var instr = instrs[i];
-					if (instr.Offset == offset)
+					if (instr.Offset == instrOffset)
 						return instr;
-					if (offset < instr.Offset)
+					if (instrOffset < instr.Offset)
 						hi = i - 1;
 					else
 						lo = i + 1;
@@ -729,7 +733,7 @@ do_return:
 			if (unchecked((uint)index) >= (uint)count)
 				index = 0;
 			for (int n = 0, i = index; n < count; n++, i = i + 1 == count ? 0 : i + 1) {
-				if (instrs[i].Offset == offset) {
+				if (instrs[i].Offset == instrOffset) {
 					index = i;
 					return instrs[i];
 				}
