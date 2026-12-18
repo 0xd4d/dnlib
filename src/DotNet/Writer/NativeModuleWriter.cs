@@ -953,11 +953,12 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(value.Value);
 		}
 
+		// A 64-bit option of a 32-bit header. A value that doesn't fit isn't written: the file keeps its value.
 		static void WriteUInt32(DataWriter writer, ulong? value) {
-			if (value is null)
+			if (value is null || value.Value > uint.MaxValue)
 				writer.Position += 4;
 			else
-				writer.WriteUInt32(unchecked((uint)value.Value));
+				writer.WriteUInt32((uint)value.Value);
 		}
 
 		static void WriteUInt64(DataWriter writer, ulong? value) {

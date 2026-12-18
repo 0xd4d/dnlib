@@ -260,6 +260,34 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(0x00400000UL, ReadHeaders(file32, a => a.PEHeader!.ImageBase));
 		}
 
+		// Fixed in this commit: a stack or heap size that doesn't fit in the 32-bit header was truncated (4 GB + 1
+		// was written as 1). It's replaced by the default size, like the image base.
+		[Fact]
+		public void StackAndHeapSizesThatDoNotFitInA32BitHeaderAreTheDefaultSizes() {
+			var written = Write(options => {
+				var headers = options.PEHeadersOptions;
+				headers.Machine = dnlib.PE.Machine.I386;
+				headers.SizeOfStackReserve = 0x1_0000_0001;
+				headers.SizeOfStackCommit = 0x1_0000_0002;
+				headers.SizeOfHeapReserve = ulong.MaxValue;
+				headers.SizeOfHeapCommit = 0x1_0000_0000;
+			});
+			var header = ReadHeaders(written, a => a.PEHeader!);
+			Assert.Equal(System.Reflection.PortableExecutable.PEMagic.PE32, header.Magic);
+			Assert.Equal((0x00100000UL, 0x00001000UL), (header.SizeOfStackReserve, header.SizeOfStackCommit));
+			Assert.Equal((0x00100000UL, 0x00001000UL), (header.SizeOfHeapReserve, header.SizeOfHeapCommit));
+
+			// The biggest sizes that fit are written
+			written = Write(options => {
+				var headers = options.PEHeadersOptions;
+				headers.Machine = dnlib.PE.Machine.I386;
+				headers.SizeOfStackReserve = uint.MaxValue;
+				headers.SizeOfHeapReserve = uint.MaxValue;
+			});
+			header = ReadHeaders(written, a => a.PEHeader!);
+			Assert.Equal(((ulong)uint.MaxValue, (ulong)uint.MaxValue), (header.SizeOfStackReserve, header.SizeOfHeapReserve));
+		}
+
 		// The default options of a module depend on the runtime that the module is for: a file for .NET Framework
 		// 1.x has the older versions in its headers (its tables have no generics), unless the module itself has
 		// versions (a new module and a module that was read from a file have them).

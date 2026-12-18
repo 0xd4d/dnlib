@@ -397,10 +397,11 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				writer.WriteUInt32(unchecked((uint)(options.SizeOfStackReserve ?? 0x00100000)));
-				writer.WriteUInt32(unchecked((uint)(options.SizeOfStackCommit ?? 0x00001000)));
-				writer.WriteUInt32(unchecked((uint)(options.SizeOfHeapReserve ?? 0x00100000)));
-				writer.WriteUInt32(unchecked((uint)(options.SizeOfHeapCommit ?? 0x00001000)));
+				// A size that doesn't fit in a 32-bit header is replaced by the default size, like the image base
+				writer.WriteUInt32(GetSize32(options.SizeOfStackReserve, 0x00100000));
+				writer.WriteUInt32(GetSize32(options.SizeOfStackCommit, 0x00001000));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapReserve, 0x00100000));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapCommit, 0x00001000));
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -494,6 +495,8 @@ namespace dnlib.DotNet.Writer {
 		Machine GetMachine() => options.Machine ?? Machine.I386;
 
 		bool Use32BitOptionalHeader() => !GetMachine().Is64Bit();
+
+		static uint GetSize32(ulong? size, uint defaultSize) => size is ulong value && value <= uint.MaxValue ? (uint)value : defaultSize;
 
 		Characteristics GetCharacteristics() {
 			var chr = options.Characteristics ?? GetDefaultCharacteristics();

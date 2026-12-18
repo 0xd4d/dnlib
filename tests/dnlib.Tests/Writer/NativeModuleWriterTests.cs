@@ -172,6 +172,36 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Fixed in this commit: a 64-bit option that doesn't fit in the file's 32-bit header was truncated (4 GB + 1
+		// was written as 1). It's ignored like an option that is null: the file keeps its value.
+		[Fact]
+		public void HeaderOptionsThatDoNotFitInA32BitHeaderKeepTheValuesOfTheFile() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var peOptions = options.PEHeadersOptions;
+				peOptions.ImageBase = 0x1_8000_0000;
+				peOptions.SizeOfStackReserve = 0x1_0000_0001;
+				peOptions.SizeOfStackCommit = ulong.MaxValue;
+				peOptions.SizeOfHeapReserve = 0x1_0000_0000;
+				// It fits
+				peOptions.SizeOfHeapCommit = 0x3000;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var original = new PEReader(ImmutableArray.Create(Image)))
+				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var a = original.PEHeaders.PEHeader!;
+					var b = written.PEHeaders.PEHeader!;
+					Assert.Equal(PEMagic.PE32, a.Magic);
+					Assert.Equal(a.ImageBase, b.ImageBase);
+					Assert.Equal(a.SizeOfStackReserve, b.SizeOfStackReserve);
+					Assert.Equal(a.SizeOfStackCommit, b.SizeOfStackCommit);
+					Assert.Equal(a.SizeOfHeapReserve, b.SizeOfHeapReserve);
+					Assert.Equal(0x3000UL, b.SizeOfHeapCommit);
+				}
+			}
+		}
+
 		// The sections of the original file and the writer's parts, while the module is written. They don't exist
 		// before Write().
 		[Fact]
