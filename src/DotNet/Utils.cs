@@ -385,11 +385,12 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Align up
+		/// Align up. It's for the writer: the result must fit. Values that were read from a file can be anything,
+		/// see <see cref="PE.PEInfo.AlignUpWrap(uint, uint)"/>.
 		/// </summary>
 		/// <param name="v">Value</param>
 		/// <param name="alignment">Alignment</param>
-		public static uint AlignUp(uint v, uint alignment) => unchecked((v + alignment - 1) & ~(alignment - 1));
+		public static uint AlignUp(uint v, uint alignment) => (v + alignment - 1) & ~(alignment - 1);
 
 		/// <summary>
 		/// Align up

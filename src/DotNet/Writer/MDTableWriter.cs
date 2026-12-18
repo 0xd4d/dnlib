@@ -70,8 +70,8 @@ namespace dnlib.DotNet.Writer {
 				columns1.Write24(writer, stringsHeap.GetOffset(row.Name));
 				columns2.Write24(writer, stringsHeap.GetOffset(row.Namespace));
 				columns3.Write24(writer, row.Extends);
-				columns4.Write24(writer, row.FieldList);
-				columns5.Write24(writer, row.MethodList);
+				columns4.WriteList24(writer, row.FieldList);
+				columns5.WriteList24(writer, row.MethodList);
 			}
 		}
 
@@ -143,7 +143,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt16(row.Flags);
 				columns3.Write24(writer, stringsHeap.GetOffset(row.Name));
 				columns4.Write24(writer, row.Signature);
-				columns5.Write24(writer, row.ParamList);
+				columns5.WriteList24(writer, row.ParamList);
 			}
 		}
 
@@ -351,7 +351,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < table.Rows; i++) {
 				var row = table[(uint)i + 1];
 				columns0.Write24(writer, row.Parent);
-				columns1.Write24(writer, row.EventList);
+				columns1.WriteList24(writer, row.EventList);
 			}
 		}
 
@@ -402,7 +402,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < table.Rows; i++) {
 				var row = table[(uint)i + 1];
 				columns0.Write24(writer, row.Parent);
-				columns1.Write24(writer, row.PropertyList);
+				columns1.WriteList24(writer, row.PropertyList);
 			}
 		}
 
@@ -886,8 +886,8 @@ namespace dnlib.DotNet.Writer {
 				var row = table[(uint)i + 1];
 				columns0.Write24(writer, row.Method);
 				columns1.Write24(writer, row.ImportScope);
-				columns2.Write24(writer, row.VariableList);
-				columns3.Write24(writer, row.ConstantList);
+				columns2.WriteList24(writer, row.VariableList);
+				columns3.WriteList24(writer, row.ConstantList);
 				writer.WriteUInt32(row.StartOffset);
 				writer.WriteUInt32(row.Length);
 			}

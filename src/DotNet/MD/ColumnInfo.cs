@@ -108,11 +108,19 @@ namespace dnlib.DotNet.MD {
 
 		internal void Write24(DataWriter writer, uint value) {
 			Debug2.Assert(size == 2 || size == 4);
-			if (size == 2) {
-				// The value fits except for a field/method/param list rid of a table with 0xFFFF rows:
-				// the rid after the last row (0x10000) is written as 0
+			if (size == 2)
+				writer.WriteUInt16((ushort)value);
+			else
+				writer.WriteUInt32(value);
+		}
+
+		// A list column (field, method, param, event or property list): the rid of the first row of the list, or the
+		// rid after the last row of the table if the list is empty and there's no list after it. The column of a table
+		// with 0xFFFF rows is 2 bytes, so that rid (0x10000) doesn't fit: it's written as 0.
+		internal void WriteList24(DataWriter writer, uint value) {
+			Debug2.Assert(size == 2 || size == 4);
+			if (size == 2)
 				writer.WriteUInt16(unchecked((ushort)value));
-			}
 			else
 				writer.WriteUInt32(value);
 		}

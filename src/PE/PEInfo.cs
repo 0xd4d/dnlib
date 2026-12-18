@@ -77,7 +77,7 @@ namespace dnlib.PE {
 			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
 			foreach (var section in ImageSectionHeaders) {
 				// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)
-				ulong size = DotNet.Utils.AlignUp(section.LoadedVirtualSize, alignment);
+				ulong size = AlignUpWrap(section.LoadedVirtualSize, alignment);
 				if (size < section.LoadedVirtualSize)
 					size = AlignUp(section.LoadedVirtualSize, alignment);
 				if (rva >= section.VirtualAddress && (uint)rva < (ulong)section.VirtualAddress + size)
@@ -144,6 +144,10 @@ namespace dnlib.PE {
 		}
 
 		static ulong AlignUp(ulong val, uint alignment) => unchecked((val + alignment - 1) & ~(ulong)(alignment - 1));
+
+		// Aligns a value that was read from a file: any value and any alignment (also 0), the result wraps around.
+		// The caller checks the result.
+		internal static uint AlignUpWrap(uint val, uint alignment) => unchecked((val + alignment - 1) & ~(alignment - 1));
 
 		/// <summary>
 		/// Returns size of image rounded up to <see cref="IImageOptionalHeader.SectionAlignment"/>

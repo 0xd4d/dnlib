@@ -2004,7 +2004,7 @@ namespace dnlib.DotNet {
 			// zero-initialized when the image is mapped. ToFileOffset() returns 0 for such RVAs.
 			if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(rva) is ImageSectionHeader section) {
 				uint offset = rva - section.VirtualAddress;
-				uint virtualSize = Utils.AlignUp(section.LoadedVirtualSize, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment);
+				uint virtualSize = PEInfo.AlignUpWrap(section.LoadedVirtualSize, peImage.ImageNTHeaders.OptionalHeader.SectionAlignment);
 				uint rawSize = section.SizeOfRawData;
 				ulong end = (ulong)offset + (uint)size;
 				if (end > rawSize && end <= virtualSize) {
