@@ -26,7 +26,7 @@ namespace dnlib.IO {
 		public override void Flush() { }
 
 		bool CheckAndSetPosition() {
-			if ((ulong)position > reader.Length)
+			if (unchecked((ulong)position) > reader.Length)
 				return false;
 			reader.Position = (uint)position;
 			return true;

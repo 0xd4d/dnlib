@@ -39,7 +39,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <param name="offset">Offset of data</param>
 		/// <returns></returns>
-		public virtual sbyte ReadSByte(uint offset) => (sbyte)ReadByte(offset);
+		public virtual sbyte ReadSByte(uint offset) => unchecked((sbyte)ReadByte(offset));
 
 		/// <summary>
 		/// Reads a 1-byte-long <see cref="bool"/>
@@ -60,7 +60,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <param name="offset">Offset of data</param>
 		/// <returns></returns>
-		public virtual short ReadInt16(uint offset) => (short)ReadUInt16(offset);
+		public virtual short ReadInt16(uint offset) => unchecked((short)ReadUInt16(offset));
 
 		/// <summary>
 		/// Reads a 2-byte-long <see cref="char"/>
@@ -81,7 +81,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <param name="offset">Offset of data</param>
 		/// <returns></returns>
-		public virtual int ReadInt32(uint offset) => (int)ReadUInt32(offset);
+		public virtual int ReadInt32(uint offset) => unchecked((int)ReadUInt32(offset));
 
 		/// <summary>
 		/// Reads a <see cref="ulong"/>
@@ -95,7 +95,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <param name="offset">Offset of data</param>
 		/// <returns></returns>
-		public virtual long ReadInt64(uint offset) => (long)ReadUInt64(offset);
+		public virtual long ReadInt64(uint offset) => unchecked((long)ReadUInt64(offset));
 
 		/// <summary>
 		/// Reads a <see cref="float"/>
@@ -145,7 +145,7 @@ namespace dnlib.IO {
 			int hi = ReadInt32(offset + 8);
 			int flags = ReadInt32(offset + 12);
 
-			byte scale = (byte)(flags >> 16);
+			byte scale = unchecked((byte)(flags >> 16));
 			bool isNegative = (flags & 0x80000000) != 0;
 			// The decimal constructor throws ArgumentOutOfRangeException if the scale is too big
 			if (scale > 28)

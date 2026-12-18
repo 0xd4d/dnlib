@@ -127,7 +127,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 							WriteTypeDefOrRef(writer, tdr);
 							if (value is decimal) {
 								var bits = decimal.GetBits((decimal)value);
-								writer.WriteByte((byte)((((uint)bits[3] >> 31) << 7) | (((uint)bits[3] >> 16) & 0x7F)));
+								writer.WriteByte((byte)(((unchecked((uint)bits[3]) >> 31) << 7) | ((unchecked((uint)bits[3]) >> 16) & 0x7F)));
 								writer.WriteInt32(bits[0]);
 								writer.WriteInt32(bits[1]);
 								writer.WriteInt32(bits[2]);

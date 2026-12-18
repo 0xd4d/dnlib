@@ -136,17 +136,17 @@ namespace dnlib.DotNet {
 		internal static uint ReadUInt32LittleEndian(byte[] data, int index) =>
 			data[index] | ((uint)data[index + 1] << 8) | ((uint)data[index + 2] << 16) | ((uint)data[index + 3] << 24);
 
-		internal static int ReadInt32LittleEndian(byte[] data, int index) => (int)ReadUInt32LittleEndian(data, index);
+		internal static int ReadInt32LittleEndian(byte[] data, int index) => unchecked((int)ReadUInt32LittleEndian(data, index));
 
-		internal static byte[] GetLittleEndianBytes(ushort value) => new byte[2] { (byte)value, (byte)(value >> 8) };
+		internal static byte[] GetLittleEndianBytes(ushort value) => new byte[2] { unchecked((byte)value), unchecked((byte)(value >> 8)) };
 
 		internal static byte[] GetLittleEndianBytes(uint value) =>
-			new byte[4] { (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24) };
+			new byte[4] { unchecked((byte)value), unchecked((byte)(value >> 8)), unchecked((byte)(value >> 16)), unchecked((byte)(value >> 24)) };
 
 		internal static byte[] GetLittleEndianBytes(ulong value) =>
 			new byte[8] {
-				(byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24),
-				(byte)(value >> 32), (byte)(value >> 40), (byte)(value >> 48), (byte)(value >> 56),
+				unchecked((byte)value), unchecked((byte)(value >> 8)), unchecked((byte)(value >> 16)), unchecked((byte)(value >> 24)),
+				unchecked((byte)(value >> 32)), unchecked((byte)(value >> 40)), unchecked((byte)(value >> 48)), unchecked((byte)(value >> 56)),
 			};
 
 		internal static unsafe byte[] GetLittleEndianBytes(float value) => GetLittleEndianBytes(*(uint*)&value);
@@ -184,8 +184,8 @@ namespace dnlib.DotNet {
 						v4 = HashCodeCombiner.Round(v4, *(uint*)(p + 12));
 						p += 16;
 					} while (p <= limit);
-					hash = HashCodeCombiner.RotateLeft(v1, 1) + HashCodeCombiner.RotateLeft(v2, 7) +
-						HashCodeCombiner.RotateLeft(v3, 12) + HashCodeCombiner.RotateLeft(v4, 18);
+					hash = unchecked(HashCodeCombiner.RotateLeft(v1, 1) + HashCodeCombiner.RotateLeft(v2, 7) +
+						HashCodeCombiner.RotateLeft(v3, 12) + HashCodeCombiner.RotateLeft(v4, 18));
 				}
 				else
 					hash = HashCodeCombiner.Prime5;
@@ -378,8 +378,8 @@ namespace dnlib.DotNet {
 			var bytes = new byte[s.Length * 2];
 			for (int i = 0; i < s.Length; i++) {
 				var c = s[i];
-				bytes[i * 2] = (byte)c;
-				bytes[i * 2 + 1] = (byte)(c >> 8);
+				bytes[i * 2] = unchecked((byte)c);
+				bytes[i * 2 + 1] = unchecked((byte)(c >> 8));
 			}
 			return bytes;
 		}
@@ -389,7 +389,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="v">Value</param>
 		/// <param name="alignment">Alignment</param>
-		public static uint AlignUp(uint v, uint alignment) => (v + alignment - 1) & ~(alignment - 1);
+		public static uint AlignUp(uint v, uint alignment) => unchecked((v + alignment - 1) & ~(alignment - 1));
 
 		/// <summary>
 		/// Align up
@@ -403,13 +403,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="num">The number to round</param>
 		public static uint RoundToNextPowerOfTwo(uint num) {
-			num--;
+			// 0 wraps twice and stays 0
+			num = unchecked(num - 1);
 			num |= num >> 1;
 			num |= num >> 2;
 			num |= num >> 4;
 			num |= num >> 8;
 			num |= num >> 16;
-			return num + 1;
+			return unchecked(num + 1);
 		}
 	}
 }

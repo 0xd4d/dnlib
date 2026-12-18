@@ -817,8 +817,8 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="Cor20HeaderFlags"/> (from .NET header)
 		/// </summary>
 		public ComImageFlags Cor20HeaderFlags {
-			get => (ComImageFlags)cor20HeaderFlags;
-			set => cor20HeaderFlags = (int)value;
+			get => unchecked((ComImageFlags)cor20HeaderFlags);
+			set => cor20HeaderFlags = unchecked((int)value);
 		}
 		/// <summary/>
 		protected int cor20HeaderFlags;
@@ -864,7 +864,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.ILOnly"/> bit
 		/// </summary>
 		public bool IsILOnly {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.ILOnly) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.ILOnly) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.ILOnly);
 		}
 
@@ -872,7 +872,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.Bit32Required"/> bit
 		/// </summary>
 		public bool Is32BitRequired {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.Bit32Required) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.Bit32Required) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.Bit32Required);
 		}
 
@@ -880,7 +880,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.StrongNameSigned"/> bit
 		/// </summary>
 		public bool IsStrongNameSigned {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.StrongNameSigned) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.StrongNameSigned) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.StrongNameSigned);
 		}
 
@@ -888,7 +888,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.NativeEntryPoint"/> bit
 		/// </summary>
 		public bool HasNativeEntryPoint {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.NativeEntryPoint) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.NativeEntryPoint) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.NativeEntryPoint);
 		}
 
@@ -896,7 +896,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.Bit32Preferred"/> bit
 		/// </summary>
 		public bool Is32BitPreferred {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.Bit32Preferred) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.Bit32Preferred) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.Bit32Preferred);
 		}
 
@@ -1232,7 +1232,7 @@ namespace dnlib.DotNet {
 
 			// If it's a 32-bit PE header, and ILOnly is cleared, it's always loaded as a
 			// 32-bit process.
-			var flags = (ComImageFlags)cor20HeaderFlags;
+			var flags = unchecked((ComImageFlags)cor20HeaderFlags);
 			if ((flags & ComImageFlags.ILOnly) == 0)
 				return 4;
 
@@ -1399,7 +1399,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="token">The metadata token</param>
 		/// <returns>A <see cref="IMDTokenProvider"/> or <c>null</c> if <paramref name="token"/> is invalid</returns>
-		public IMDTokenProvider? ResolveToken(int token) => ResolveToken((uint)token, new GenericParamContext());
+		public IMDTokenProvider? ResolveToken(int token) => ResolveToken(unchecked((uint)token), new GenericParamContext());
 
 		/// <summary>
 		/// Resolves a token
@@ -1407,7 +1407,7 @@ namespace dnlib.DotNet {
 		/// <param name="token">The metadata token</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="IMDTokenProvider"/> or <c>null</c> if <paramref name="token"/> is invalid</returns>
-		public IMDTokenProvider? ResolveToken(int token, GenericParamContext gpContext) => ResolveToken((uint)token, gpContext);
+		public IMDTokenProvider? ResolveToken(int token, GenericParamContext gpContext) => ResolveToken(unchecked((uint)token), gpContext);
 
 		/// <summary>
 		/// Resolves a token

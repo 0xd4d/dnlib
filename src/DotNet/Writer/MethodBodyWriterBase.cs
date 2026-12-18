@@ -258,10 +258,10 @@ namespace dnlib.DotNet.Writer {
 			var code = instr.OpCode.Code;
 			var hi = (ushort)code >> 8;
 			if ((ushort)code <= 0xFF)
-				writer.WriteByte((byte)code);
+				writer.WriteByte(unchecked((byte)code));
 			else if (hi == 0xFE || (hi >= 0xF0 && hi <= 0xFB)) {
-				writer.WriteByte((byte)((ushort)code >> 8));
-				writer.WriteByte((byte)code);
+				writer.WriteByte(unchecked((byte)((ushort)code >> 8)));
+				writer.WriteByte(unchecked((byte)code));
 			}
 			else {
 				Error("Unknown instruction");
@@ -309,7 +309,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineBrTarget(ref ArrayWriter writer, Instruction instr) {
-			uint displ = GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 4);
+			uint displ = unchecked(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 4));
 			writer.WriteUInt32(displ);
 		}
 
@@ -414,7 +414,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(targets.Count);
 				for (int i = 0; i < targets.Count; i++) {
 					var target = targets[i];
-					writer.WriteUInt32(GetOffset(target) - offsetAfter);
+					writer.WriteUInt32(unchecked(GetOffset(target) - offsetAfter));
 				}
 			}
 		}
@@ -460,7 +460,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineBrTarget(ref ArrayWriter writer, Instruction instr) {
-			int displ = (int)(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 1));
+			int displ = unchecked((int)(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 1)));
 			if (sbyte.MinValue <= displ && displ <= sbyte.MaxValue)
 				writer.WriteSByte((sbyte)displ);
 			else {

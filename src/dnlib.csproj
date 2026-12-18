@@ -56,6 +56,16 @@ For better *Windows PDB* writer support, you should add a reference to `Microsof
     <NoWarn>$(NoWarn);CS8620</NoWarn>
   </PropertyGroup>
 
+  <!-- Test builds only (tests/test.sh checked): integer overflow in dnlib's arithmetic and conversions throws an
+       OverflowException. Code that relies on wrap-around or on a truncating conversion uses unchecked(). The build
+       has its own output directories so it's never mixed up with the normal one. -->
+  <PropertyGroup Condition=" '$(DnlibChecked)' == 'true' ">
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <OutputPath>bin\$(Configuration)\checked\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\checked\</IntermediateOutputPath>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>

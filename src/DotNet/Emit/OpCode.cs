@@ -115,7 +115,7 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// Gets the value which is compatible with <see cref="System.Reflection.Emit.OpCode.Value"/>
 		/// </summary>
-		public short Value => (short)Code;
+		public short Value => unchecked((short)Code);
 
 		/// <summary>
 		/// Gets the size of the opcode. It's either 1 or 2 bytes.
@@ -142,9 +142,9 @@ namespace dnlib.DotNet.Emit {
 			if (!experimental) {
 				CreateIndex();
 				if (((ushort)code >> 8) == 0)
-					OpCodes.OneByteOpCodes[(byte)code] = this;
+					OpCodes.OneByteOpCodes[unchecked((byte)code)] = this;
 				else if (((ushort)code >> 8) == 0xFE)
-					OpCodes.TwoByteOpCodes[(byte)code] = this;
+					OpCodes.TwoByteOpCodes[unchecked((byte)code)] = this;
 			}
 		}
 

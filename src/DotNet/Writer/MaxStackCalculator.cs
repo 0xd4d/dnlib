@@ -222,7 +222,7 @@ namespace dnlib.DotNet.Writer {
 					}
 
 					// Also true if it was the last instruction
-					if ((uint)next >= (uint)count)
+					if (unchecked((uint)next) >= (uint)count)
 						break;
 					int height = stackHeights[next];
 					if (height != 0) {
@@ -323,7 +323,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		// The hash codes of the runtimes don't use all 32 bits
-		static int GetHash(Instruction instr) => (int)(((uint)RuntimeHelpers.GetHashCode(instr) * 0x9E3779B1) >> 3);
+		static int GetHash(Instruction instr) => unchecked((int)(((uint)RuntimeHelpers.GetHashCode(instr) * 0x9E3779B1) >> 3));
 
 		void InitializeIndexes() {
 			useIndexes = true;

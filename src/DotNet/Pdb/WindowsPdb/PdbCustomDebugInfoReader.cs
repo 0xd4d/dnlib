@@ -180,7 +180,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 					localIndex = reader.ReadInt32();
 					// 'const' locals have index -1 but they're encoded as 0 by Roslyn
-					if (localIndex != 0 && (uint)localIndex >= (uint)bodyOpt.Variables.Count)
+					if (localIndex != 0 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 						return null;
 
 					var nameEndPos = reader.Position + 2 * 64;
@@ -245,7 +245,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 							return null;
 					}
 					else {
-						if ((uint)localIndex >= (uint)bodyOpt.Variables.Count)
+						if (unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 							return null;
 						local = bodyOpt.Variables[localIndex];
 					}

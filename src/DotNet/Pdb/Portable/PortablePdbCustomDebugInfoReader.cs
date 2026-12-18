@@ -76,7 +76,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		PdbCustomDebugInfo? ReadAsyncMethodSteppingInformationBlob() {
 			if (bodyOpt is null)
 				return null;
-			uint catchHandlerOffset = reader.ReadUInt32() - 1;
+			uint catchHandlerOffset = unchecked(reader.ReadUInt32() - 1);
 			Instruction? catchHandler;
 			if (catchHandlerOffset == uint.MaxValue)
 				catchHandler = null;

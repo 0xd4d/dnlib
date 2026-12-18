@@ -69,7 +69,7 @@ namespace dnlib.DotNet {
 			hash = unchecked((hash ^ (hash >> 15)) * Prime2);
 			hash = unchecked((hash ^ (hash >> 13)) * Prime3);
 			hash ^= hash >> 16;
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 	}
 }

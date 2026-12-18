@@ -133,10 +133,10 @@ namespace dnlib.DotNet.Emit {
 					0x07,
 					0x01,
 					(byte)ElementType.Internal,
-					(byte)mtValue,
-					(byte)(mtValue >> 8),
-					(byte)(mtValue >> 16),
-					(byte)(mtValue >> 24),
+					unchecked((byte)mtValue),
+					unchecked((byte)(mtValue >> 8)),
+					unchecked((byte)(mtValue >> 16)),
+					unchecked((byte)(mtValue >> 24)),
 				];
 			}
 			else {
@@ -144,14 +144,14 @@ namespace dnlib.DotNet.Emit {
 					0x07,
 					0x01,
 					(byte)ElementType.Internal,
-					(byte)mtValue,
-					(byte)(mtValue >> 8),
-					(byte)(mtValue >> 16),
-					(byte)(mtValue >> 24),
-					(byte)(mtValue >> 32),
-					(byte)(mtValue >> 40),
-					(byte)(mtValue >> 48),
-					(byte)(mtValue >> 56),
+					unchecked((byte)mtValue),
+					unchecked((byte)(mtValue >> 8)),
+					unchecked((byte)(mtValue >> 16)),
+					unchecked((byte)(mtValue >> 24)),
+					unchecked((byte)(mtValue >> 32)),
+					unchecked((byte)(mtValue >> 40)),
+					unchecked((byte)(mtValue >> 48)),
+					unchecked((byte)(mtValue >> 56)),
 				];
 			}
 		}

@@ -49,7 +49,7 @@ namespace dnlib.DotNet.MD {
 				// Mono ignores the size (eg. it can be 0 or max value) so set it to the max possible value
 				StreamSize = reader.Length - Offset;
 			}
-			if (verify && Offset + StreamSize < Offset)
+			if (verify && unchecked(Offset + StreamSize) < Offset)
 				failedVerification = true;
 			if (throwOnError && failedVerification)
 				throw new BadImageFormatException("Invalid stream header");

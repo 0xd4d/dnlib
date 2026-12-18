@@ -108,8 +108,11 @@ namespace dnlib.DotNet.MD {
 
 		internal void Write24(DataWriter writer, uint value) {
 			Debug2.Assert(size == 2 || size == 4);
-			if (size == 2)
-				writer.WriteUInt16((ushort)value);
+			if (size == 2) {
+				// The value fits except for a field/method/param list rid of a table with 0xFFFF rows:
+				// the rid after the last row (0x10000) is written as 0
+				writer.WriteUInt16(unchecked((ushort)value));
+			}
 			else
 				writer.WriteUInt32(value);
 		}

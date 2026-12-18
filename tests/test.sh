@@ -10,6 +10,8 @@
 #   netstandard2.0   dnlib's netstandard2.0 build, tests run on .NET 10
 #   net45            dnlib's net45 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
 #   net35            dnlib's net35 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
+#   checked          dnlib's net10.0 build with checked arithmetic (integer overflow throws an OverflowException;
+#                    only dnlib is checked, not the tests)
 #
 # Options after "--" are passed to the test program, eg. tests/test.sh net10.0 -- -class dnlib.Tests.IO.DataReaderTests
 #
@@ -41,7 +43,7 @@ if ! $slow; then
 	test_args=(-trait- "Category=Slow" "${test_args[@]}")
 fi
 if [ ${#legs[@]} -eq 0 ]; then
-	legs=(net10.0 netstandard2.0 net45 net35)
+	legs=(net10.0 netstandard2.0 net45 net35 checked)
 fi
 
 mono=${DNLIB_TEST_MONO:-mono}
@@ -95,6 +97,7 @@ for leg in "${legs[@]}"; do
 		netstandard2.0) run_leg "$leg" net10.0 dnlib-netstandard2.0/net10.0 -p:DnlibTfm=netstandard2.0 || result=$? ;;
 		net45)          run_leg "$leg" net48 net48 || result=$? ;;
 		net35)          run_leg "$leg" net48 dnlib-net35/net48 -p:DnlibTfm=net35 || result=$? ;;
+		checked)        run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
 	if [ $result -ne 0 ]; then

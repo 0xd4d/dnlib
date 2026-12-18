@@ -1728,7 +1728,7 @@ namespace dnlib.DotNet {
 		readonly void AddAssemblyVersion(System.Version version) {
 			var parts = new int[] { version.Major, version.Minor, version.Build, version.Revision };
 			for (int i = 0; i < parts.Length; i++) {
-				if ((ushort)parts[i] == ushort.MaxValue)
+				if (unchecked((ushort)parts[i]) == ushort.MaxValue)
 					break;
 				sb.Append(i == 0 ? ", Version=" : ".");
 				sb.Append((ushort)parts[i]);

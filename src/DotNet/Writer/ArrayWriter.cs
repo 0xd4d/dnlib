@@ -28,7 +28,7 @@ namespace dnlib.DotNet.Writer {
 		/// Writes a <see cref="sbyte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteSByte(sbyte value) => data[Position++] = (byte)value;
+		public void WriteSByte(sbyte value) => data[Position++] = unchecked((byte)value);
 
 		/// <summary>
 		/// Writes a <see cref="byte"/>
@@ -41,8 +41,8 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteInt16(short value) {
-			data[Position++] = (byte)value;
-			data[Position++] = (byte)(value >> 8);
+			data[Position++] = unchecked((byte)value);
+			data[Position++] = unchecked((byte)(value >> 8));
 		}
 
 		/// <summary>
@@ -50,8 +50,8 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="value">Value</param>
 		public void WriteUInt16(ushort value) {
-			data[Position++] = (byte)value;
-			data[Position++] = (byte)(value >> 8);
+			data[Position++] = unchecked((byte)value);
+			data[Position++] = unchecked((byte)(value >> 8));
 		}
 
 		/// <summary>
@@ -62,10 +62,10 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(Position + 4 <= this.data.Length);
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)value;
-			data[position + 1] = (byte)(value >> 8);
-			data[position + 2] = (byte)(value >> 16);
-			data[position + 3] = (byte)(value >> 24);
+			data[position] = unchecked((byte)value);
+			data[position + 1] = unchecked((byte)(value >> 8));
+			data[position + 2] = unchecked((byte)(value >> 16));
+			data[position + 3] = unchecked((byte)(value >> 24));
 			Position = position + 4;
 		}
 
@@ -77,10 +77,10 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(Position + 4 <= this.data.Length);
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)value;
-			data[position + 1] = (byte)(value >> 8);
-			data[position + 2] = (byte)(value >> 16);
-			data[position + 3] = (byte)(value >> 24);
+			data[position] = unchecked((byte)value);
+			data[position + 1] = unchecked((byte)(value >> 8));
+			data[position + 2] = unchecked((byte)(value >> 16));
+			data[position + 3] = unchecked((byte)(value >> 24));
 			Position = position + 4;
 		}
 
@@ -92,14 +92,14 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(Position + 8 <= this.data.Length);
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)value;
-			data[position + 1] = (byte)(value >> 8);
-			data[position + 2] = (byte)(value >> 16);
-			data[position + 3] = (byte)(value >> 24);
-			data[position + 4] = (byte)(value >> 32);
-			data[position + 5] = (byte)(value >> 40);
-			data[position + 6] = (byte)(value >> 48);
-			data[position + 7] = (byte)(value >> 56);
+			data[position] = unchecked((byte)value);
+			data[position + 1] = unchecked((byte)(value >> 8));
+			data[position + 2] = unchecked((byte)(value >> 16));
+			data[position + 3] = unchecked((byte)(value >> 24));
+			data[position + 4] = unchecked((byte)(value >> 32));
+			data[position + 5] = unchecked((byte)(value >> 40));
+			data[position + 6] = unchecked((byte)(value >> 48));
+			data[position + 7] = unchecked((byte)(value >> 56));
 			Position = position + 8;
 		}
 
@@ -111,14 +111,14 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(Position + 8 <= this.data.Length);
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)value;
-			data[position + 1] = (byte)(value >> 8);
-			data[position + 2] = (byte)(value >> 16);
-			data[position + 3] = (byte)(value >> 24);
-			data[position + 4] = (byte)(value >> 32);
-			data[position + 5] = (byte)(value >> 40);
-			data[position + 6] = (byte)(value >> 48);
-			data[position + 7] = (byte)(value >> 56);
+			data[position] = unchecked((byte)value);
+			data[position + 1] = unchecked((byte)(value >> 8));
+			data[position + 2] = unchecked((byte)(value >> 16));
+			data[position + 3] = unchecked((byte)(value >> 24));
+			data[position + 4] = unchecked((byte)(value >> 32));
+			data[position + 5] = unchecked((byte)(value >> 40));
+			data[position + 6] = unchecked((byte)(value >> 48));
+			data[position + 7] = unchecked((byte)(value >> 56));
 			Position = position + 8;
 		}
 
@@ -131,10 +131,10 @@ namespace dnlib.DotNet.Writer {
 			uint tmp = *(uint*)&value;
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)tmp;
-			data[position + 1] = (byte)(tmp >> 8);
-			data[position + 2] = (byte)(tmp >> 16);
-			data[position + 3] = (byte)(tmp >> 24);
+			data[position] = unchecked((byte)tmp);
+			data[position + 1] = unchecked((byte)(tmp >> 8));
+			data[position + 2] = unchecked((byte)(tmp >> 16));
+			data[position + 3] = unchecked((byte)(tmp >> 24));
 			Position = position + 4;
 		}
 
@@ -147,14 +147,14 @@ namespace dnlib.DotNet.Writer {
 			ulong tmp = *(ulong*)&value;
 			var data = this.data;
 			int position = Position;
-			data[position] = (byte)tmp;
-			data[position + 1] = (byte)(tmp >> 8);
-			data[position + 2] = (byte)(tmp >> 16);
-			data[position + 3] = (byte)(tmp >> 24);
-			data[position + 4] = (byte)(tmp >> 32);
-			data[position + 5] = (byte)(tmp >> 40);
-			data[position + 6] = (byte)(tmp >> 48);
-			data[position + 7] = (byte)(tmp >> 56);
+			data[position] = unchecked((byte)tmp);
+			data[position + 1] = unchecked((byte)(tmp >> 8));
+			data[position + 2] = unchecked((byte)(tmp >> 16));
+			data[position + 3] = unchecked((byte)(tmp >> 24));
+			data[position + 4] = unchecked((byte)(tmp >> 32));
+			data[position + 5] = unchecked((byte)(tmp >> 40));
+			data[position + 6] = unchecked((byte)(tmp >> 48));
+			data[position + 7] = unchecked((byte)(tmp >> 56));
 			Position = position + 8;
 		}
 

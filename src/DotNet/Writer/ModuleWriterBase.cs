@@ -362,7 +362,7 @@ namespace dnlib.DotNet.Writer {
 			// These properties are read once: another thread could write to them
 			if (module.Cor20HeaderRuntimeVersion is uint cor20HeaderRuntimeVersion) {
 				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(cor20HeaderRuntimeVersion >> 16);
-				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)cor20HeaderRuntimeVersion;
+				Cor20HeaderOptions.MinorRuntimeVersion = unchecked((ushort)cor20HeaderRuntimeVersion);
 			}
 			else if (module.IsClr1x) {
 				Cor20HeaderOptions.MajorRuntimeVersion = 2;
@@ -375,7 +375,7 @@ namespace dnlib.DotNet.Writer {
 
 			if (module.TablesHeaderVersion is ushort tablesHeaderVersion) {
 				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(tablesHeaderVersion >> 8);
-				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)tablesHeaderVersion;
+				MetadataOptions.TablesHeapOptions.MinorVersion = unchecked((byte)tablesHeaderVersion);
 			}
 			else if (module.IsClr1x) {
 				// Generics aren't supported

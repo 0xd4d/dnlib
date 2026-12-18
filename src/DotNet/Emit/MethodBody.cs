@@ -206,7 +206,7 @@ namespace dnlib.DotNet.Emit {
 				entries = ResizeSequencePointEntries(sequencePointCount + 1);
 			if (instr.SequencePointId == 0) {
 				// Instructions of a method get different numbers: the hash table has no collisions
-				ushort id = (ushort)(sequencePointCount + 1);
+				ushort id = unchecked((ushort)(sequencePointCount + 1));
 				instr.SequencePointId = id == 0 ? (ushort)1 : id;
 			}
 			AddSequencePointEntry(entries, instr, sequencePoint);
@@ -244,7 +244,7 @@ namespace dnlib.DotNet.Emit {
 		// The ids are 16 bits and a method's ids are 1, 2, 3...: they're spread over a hash table of any
 		// size (a method can have more sequence points than there are ids)
 		[MethodImpl((MethodImplOptions)256)] // AggressiveInlining
-		static int GetSequencePointSlot(Instruction instr) => (int)(((ulong)instr.SequencePointId * 0x9E3779B97F4A7C15) >> 36);
+		static int GetSequencePointSlot(Instruction instr) => unchecked((int)(((ulong)instr.SequencePointId * 0x9E3779B97F4A7C15) >> 36));
 
 		// Returns the index of the instruction's element or -1
 		int FindSequencePointEntry(SequencePointEntry[] entries, Instruction instr) {

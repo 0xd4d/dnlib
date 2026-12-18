@@ -596,7 +596,7 @@ namespace dnlib.DotNet.Emit {
 				var instructions = body.Instructions;
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
-					if (instructions[i].Operand is Parameter p && p.Method == this.method && (uint)p.Index < (uint)parameters.Count)
+					if (instructions[i].Operand is Parameter p && p.Method == this.method && unchecked((uint)p.Index) < (uint)parameters.Count)
 						instructions[i].Operand = parameters[p.Index];
 				}
 			}

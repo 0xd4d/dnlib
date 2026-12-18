@@ -245,7 +245,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="asmName">Assembly name</param>
 		internal static AssemblyAttributes GetAttributes(AssemblyName asmName) {
-			var flags = (AssemblyAttributes)asmName.Flags;
+			var flags = unchecked((AssemblyAttributes)asmName.Flags);
 			flags = (flags & ~AssemblyAttributes.ContentType_Mask) | GetContentType(asmName);
 			return flags;
 		}

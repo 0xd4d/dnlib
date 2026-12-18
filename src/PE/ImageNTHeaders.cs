@@ -33,7 +33,7 @@ namespace dnlib.PE {
 			SetStartOffset(ref reader);
 			Signature = reader.ReadUInt32();
 			// Mono only checks the low 2 bytes
-			if (verify && (ushort)Signature != 0x4550)
+			if (verify && unchecked((ushort)Signature) != 0x4550)
 				throw new BadImageFormatException("Invalid NT headers signature");
 			FileHeader = new ImageFileHeader(ref reader, verify);
 			OptionalHeader = CreateImageOptionalHeader(ref reader, verify);

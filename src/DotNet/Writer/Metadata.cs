@@ -2771,10 +2771,10 @@ namespace dnlib.DotNet.Writer {
 			var version = Utils.CreateVersionWithNoUndefinedValues(asmRef.Version);
 			if (!IsValidVersion(version))
 				Error("AssemblyRef '{0}' has a version number that is bigger than 65535: {1}.", asmRef.Name, version);
-			var row = new RawAssemblyRefRow((ushort)version.Major,
-							(ushort)version.Minor,
-							(ushort)version.Build,
-							(ushort)version.Revision,
+			var row = new RawAssemblyRefRow(unchecked((ushort)version.Major),
+							unchecked((ushort)version.Minor),
+							unchecked((ushort)version.Build),
+							unchecked((ushort)version.Revision),
 							(uint)asmRef.Attributes,
 							blobHeap.Add(PublicKeyBase.GetRawData(asmRef.PublicKeyOrToken)),
 							stringsHeap.Add(asmRef.Name),
@@ -2817,10 +2817,10 @@ namespace dnlib.DotNet.Writer {
 			if (!IsValidVersion(version))
 				Error("Assembly '{0}' has a version number that is bigger than 65535: {1}.", asm.Name, version);
 			var row = new RawAssemblyRow((uint)asm.HashAlgorithm,
-							(ushort)version.Major,
-							(ushort)version.Minor,
-							(ushort)version.Build,
-							(ushort)version.Revision,
+							unchecked((ushort)version.Major),
+							unchecked((ushort)version.Minor),
+							unchecked((ushort)version.Build),
+							unchecked((ushort)version.Revision),
 							(uint)asmAttrs,
 							blobHeap.Add(publicKey),
 							stringsHeap.Add(asm.Name),
@@ -3082,7 +3082,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.SByte:
 				VerifyConstantType(etype, ElementType.I1);
-				return [(byte)(sbyte)o];
+				return [unchecked((byte)(sbyte)o)];
 
 			case TypeCode.Byte:
 				VerifyConstantType(etype, ElementType.U1);
@@ -3090,7 +3090,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int16:
 				VerifyConstantType(etype, ElementType.I2);
-				return Utils.GetLittleEndianBytes((ushort)(short)o);
+				return Utils.GetLittleEndianBytes(unchecked((ushort)(short)o));
 
 			case TypeCode.UInt16:
 				VerifyConstantType(etype, ElementType.U2);
@@ -3098,7 +3098,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int32:
 				VerifyConstantType(etype, ElementType.I4);
-				return Utils.GetLittleEndianBytes((uint)(int)o);
+				return Utils.GetLittleEndianBytes(unchecked((uint)(int)o));
 
 			case TypeCode.UInt32:
 				VerifyConstantType(etype, ElementType.U4);
@@ -3106,7 +3106,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int64:
 				VerifyConstantType(etype, ElementType.I8);
-				return Utils.GetLittleEndianBytes((ulong)(long)o);
+				return Utils.GetLittleEndianBytes(unchecked((ulong)(long)o));
 
 			case TypeCode.UInt64:
 				VerifyConstantType(etype, ElementType.U8);
@@ -3711,8 +3711,8 @@ namespace dnlib.DotNet.Writer {
 			endColumn = seqPoint.EndColumn;
 			Debug2.Assert(startLine != SequencePointConstants.HIDDEN_LINE);
 
-			if ((uint)startLine > MaxLine || (uint)endLine > MaxLine || endLine == SequencePointConstants.HIDDEN_LINE ||
-				(uint)startColumn > MaxColumn || (uint)endColumn > MaxColumn ||
+			if (unchecked((uint)startLine) > MaxLine || unchecked((uint)endLine) > MaxLine || endLine == SequencePointConstants.HIDDEN_LINE ||
+				unchecked((uint)startColumn) > MaxColumn || unchecked((uint)endColumn) > MaxColumn ||
 				endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
 				Error("Invalid sequence point: start line {0}, start column {1}, end line {2}, end column {3}", startLine, startColumn, endLine, endColumn);
 				// Like Pdb2Pdb: a negative value becomes 0, a too big value becomes the biggest valid value, and

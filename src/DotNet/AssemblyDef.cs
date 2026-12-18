@@ -66,8 +66,8 @@ namespace dnlib.DotNet {
 		/// From column Assembly.Flags
 		/// </summary>
 		public AssemblyAttributes Attributes {
-			get => (AssemblyAttributes)attributes;
-			set => attributes = (int)value;
+			get => unchecked((AssemblyAttributes)attributes);
+			set => attributes = unchecked((int)value);
 		}
 		/// <summary>Attributes</summary>
 		protected int attributes;
@@ -220,7 +220,7 @@ namespace dnlib.DotNet {
 		/// <param name="andMask">Value to <c>AND</c></param>
 		/// <param name="orMask">Value to OR</param>
 		void ModifyAttributes(AssemblyAttributes andMask, AssemblyAttributes orMask) =>
-			attributes = (attributes & (int)andMask) | (int)orMask;
+			attributes = (attributes & unchecked((int)andMask)) | unchecked((int)orMask);
 
 		/// <summary>
 		/// Set or clear flags in <see cref="attributes"/>
@@ -230,16 +230,16 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags to set or clear</param>
 		void ModifyAttributes(bool set, AssemblyAttributes flags) {
 			if (set)
-				attributes |= (int)flags;
+				attributes |= unchecked((int)flags);
 			else
-				attributes &= ~(int)flags;
+				attributes &= ~unchecked((int)flags);
 		}
 
 		/// <summary>
 		/// Gets/sets the <see cref="AssemblyAttributes.PublicKey"/> bit
 		/// </summary>
 		public bool HasPublicKey {
-			get => ((AssemblyAttributes)attributes & AssemblyAttributes.PublicKey) != 0;
+			get => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PublicKey) != 0;
 			set => ModifyAttributes(value, AssemblyAttributes.PublicKey);
 		}
 
@@ -247,7 +247,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the processor architecture
 		/// </summary>
 		public AssemblyAttributes ProcessorArchitecture {
-			get => (AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask;
+			get => unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask;
 			set => ModifyAttributes(~AssemblyAttributes.PA_Mask, value & AssemblyAttributes.PA_Mask);
 		}
 
@@ -255,50 +255,50 @@ namespace dnlib.DotNet {
 		/// Gets/sets the processor architecture
 		/// </summary>
 		public AssemblyAttributes ProcessorArchitectureFull {
-			get => (AssemblyAttributes)attributes & AssemblyAttributes.PA_FullMask;
+			get => unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_FullMask;
 			set => ModifyAttributes(~AssemblyAttributes.PA_FullMask, value & AssemblyAttributes.PA_FullMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if unspecified processor architecture
 		/// </summary>
-		public bool IsProcessorArchitectureNone => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_None;
+		public bool IsProcessorArchitectureNone => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_None;
 
 		/// <summary>
 		/// <c>true</c> if neutral (PE32) architecture
 		/// </summary>
-		public bool IsProcessorArchitectureMSIL => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_MSIL;
+		public bool IsProcessorArchitectureMSIL => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_MSIL;
 
 		/// <summary>
 		/// <c>true</c> if x86 (PE32) architecture
 		/// </summary>
-		public bool IsProcessorArchitectureX86 => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_x86;
+		public bool IsProcessorArchitectureX86 => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_x86;
 
 		/// <summary>
 		/// <c>true</c> if IA-64 (PE32+) architecture
 		/// </summary>
-		public bool IsProcessorArchitectureIA64 => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_IA64;
+		public bool IsProcessorArchitectureIA64 => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_IA64;
 
 		/// <summary>
 		/// <c>true</c> if x64 (PE32+) architecture
 		/// </summary>
-		public bool IsProcessorArchitectureX64 => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_AMD64;
+		public bool IsProcessorArchitectureX64 => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_AMD64;
 
 		/// <summary>
 		/// <c>true</c> if ARM (PE32) architecture
 		/// </summary>
-		public bool IsProcessorArchitectureARM => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_ARM;
+		public bool IsProcessorArchitectureARM => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_ARM;
 
 		/// <summary>
 		/// <c>true</c> if eg. reference assembly (not runnable)
 		/// </summary>
-		public bool IsProcessorArchitectureNoPlatform => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_NoPlatform;
+		public bool IsProcessorArchitectureNoPlatform => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Mask) == AssemblyAttributes.PA_NoPlatform;
 
 		/// <summary>
 		/// Gets/sets the <see cref="AssemblyAttributes.PA_Specified"/> bit
 		/// </summary>
 		public bool IsProcessorArchitectureSpecified {
-			get => ((AssemblyAttributes)attributes & AssemblyAttributes.PA_Specified) != 0;
+			get => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.PA_Specified) != 0;
 			set => ModifyAttributes(value, AssemblyAttributes.PA_Specified);
 		}
 
@@ -306,7 +306,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="AssemblyAttributes.EnableJITcompileTracking"/> bit
 		/// </summary>
 		public bool EnableJITcompileTracking {
-			get => ((AssemblyAttributes)attributes & AssemblyAttributes.EnableJITcompileTracking) != 0;
+			get => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.EnableJITcompileTracking) != 0;
 			set => ModifyAttributes(value, AssemblyAttributes.EnableJITcompileTracking);
 		}
 
@@ -314,7 +314,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="AssemblyAttributes.DisableJITcompileOptimizer"/> bit
 		/// </summary>
 		public bool DisableJITcompileOptimizer {
-			get => ((AssemblyAttributes)attributes & AssemblyAttributes.DisableJITcompileOptimizer) != 0;
+			get => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.DisableJITcompileOptimizer) != 0;
 			set => ModifyAttributes(value, AssemblyAttributes.DisableJITcompileOptimizer);
 		}
 
@@ -322,7 +322,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="AssemblyAttributes.Retargetable"/> bit
 		/// </summary>
 		public bool IsRetargetable {
-			get => ((AssemblyAttributes)attributes & AssemblyAttributes.Retargetable) != 0;
+			get => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.Retargetable) != 0;
 			set => ModifyAttributes(value, AssemblyAttributes.Retargetable);
 		}
 
@@ -330,19 +330,19 @@ namespace dnlib.DotNet {
 		/// Gets/sets the content type
 		/// </summary>
 		public AssemblyAttributes ContentType {
-			get => (AssemblyAttributes)attributes & AssemblyAttributes.ContentType_Mask;
+			get => unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.ContentType_Mask;
 			set => ModifyAttributes(~AssemblyAttributes.ContentType_Mask, value & AssemblyAttributes.ContentType_Mask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if content type is <c>Default</c>
 		/// </summary>
-		public bool IsContentTypeDefault => ((AssemblyAttributes)attributes & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_Default;
+		public bool IsContentTypeDefault => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_Default;
 
 		/// <summary>
 		/// <c>true</c> if content type is <c>WindowsRuntime</c>
 		/// </summary>
-		public bool IsContentTypeWindowsRuntime => ((AssemblyAttributes)attributes & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_WindowsRuntime;
+		public bool IsContentTypeWindowsRuntime => (unchecked((AssemblyAttributes)attributes) & AssemblyAttributes.ContentType_Mask) == AssemblyAttributes.ContentType_WindowsRuntime;
 
 		/// <summary>
 		/// Finds the module that a module reference refers to, like .NET Framework does it: the name of the module
@@ -976,7 +976,7 @@ namespace dnlib.DotNet {
 #pragma warning disable SYSLIB0037 // Obsolete, but CoreCLR still returns the assembly's hash algorithm
 			hashAlgorithm = (AssemblyHashAlgorithm)asmName.HashAlgorithm;
 #pragma warning restore SYSLIB0037
-			attributes = (int)AssemblyNameInfo.GetAttributes(asmName);
+			attributes = unchecked((int)AssemblyNameInfo.GetAttributes(asmName));
 		}
 
 		/// <summary>
@@ -1267,7 +1267,7 @@ namespace dnlib.DotNet {
 			Debug2.Assert(b);
 			hashAlgorithm = (AssemblyHashAlgorithm)row.HashAlgId;
 			version = new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber);
-			attributes = (int)row.Flags;
+			attributes = unchecked((int)row.Flags);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			culture = readerModule.StringsStream.ReadNoNull(row.Locale);
 			publicKey = new PublicKey(readerModule.BlobStream.Read(row.PublicKey));

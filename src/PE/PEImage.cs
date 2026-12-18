@@ -297,7 +297,7 @@ namespace dnlib.PE {
 
 		/// <inheritdoc/>
 		public DataReader CreateReader(FileOffset offset) =>
-			DataReaderFactory.CreateReader((uint)offset, DataReaderFactory.Length - (uint)offset);
+			DataReaderFactory.CreateReader((uint)offset, unchecked(DataReaderFactory.Length - (uint)offset));
 
 		/// <inheritdoc/>
 		public DataReader CreateReader(FileOffset offset, uint length) =>

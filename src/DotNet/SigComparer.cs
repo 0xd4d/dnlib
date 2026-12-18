@@ -690,8 +690,8 @@ namespace dnlib.DotNet {
 			// IMPORTANT: This must match GetHashCode(TYPE)
 			// ********************************************
 
-			return GetHashCode_TypeNamespace("System") +
-					GetHashCode_TypeName("IntPtr");
+			return unchecked(GetHashCode_TypeNamespace("System") +
+					GetHashCode_TypeName("IntPtr"));
 		}
 
 		internal static bool Equals_Names(bool caseInsensitive, UTF8String? a, UTF8String? b) {
@@ -1601,7 +1601,7 @@ exit:;
 				return 0;
 			int hash = GetHashCode(a);
 			recursionCounter.Decrement();
-			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
+			return unchecked(hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER);
 		}
 
 		int GetHashCode_EnclosingType(TypeRef? a) {
@@ -1609,7 +1609,7 @@ exit:;
 				return 0;
 			int hash = GetHashCode(a);
 			recursionCounter.Decrement();
-			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
+			return unchecked(hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER);
 		}
 
 		int GetHashCode_EnclosingType(ExportedType? a) {
@@ -1617,7 +1617,7 @@ exit:;
 				return 0;
 			int hash = GetHashCode(a);
 			recursionCounter.Decrement();
-			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
+			return unchecked(hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER);
 		}
 
 		int GetHashCode_EnclosingType(Type? a) {
@@ -1625,7 +1625,7 @@ exit:;
 				return 0;
 			int hash = GetHashCode_TypeDef(a);
 			recursionCounter.Decrement();
-			return hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER;
+			return unchecked(hash * HASHCODE_ENCLOSING_TYPE_MULTIPLIER);
 		}
 
 		// A reflection type that is a module's global type (<Module>): the first TypeDef row, the CLR's
@@ -1694,9 +1694,9 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.Name);
 			if (a.ResolutionScope is TypeRef enclosingType)
-				hash += HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType);
+				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
 			else
-				hash += GetHashCode_TypeNamespace(a.Namespace);
+				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
 			return hash;
 		}
 
@@ -1745,9 +1745,9 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.TypeName);
 			if (a.Implementation is ExportedType enclosingType)
-				hash += HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType);
+				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
 			else
-				hash += GetHashCode_TypeNamespace(a.TypeNamespace);
+				hash = unchecked(hash + GetHashCode_TypeNamespace(a.TypeNamespace));
 			return hash;
 		}
 
@@ -1817,9 +1817,9 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.Name);
 			if (a.DeclaringType is TypeDef enclosingType)
-				hash += HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType);
+				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
 			else
-				hash += GetHashCode_TypeNamespace(a.Namespace);
+				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
 			return hash;
 		}
 
@@ -2472,15 +2472,15 @@ exit:;
 				break;
 
 			case ElementType.Ptr:
-				hash = HASHCODE_MAGIC_ET_PTR + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_PTR + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.ByRef:
-				hash = HASHCODE_MAGIC_ET_BYREF + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_BYREF + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.SZArray:
-				hash = HASHCODE_MAGIC_ET_SZARRAY + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_SZARRAY + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.CModReqd:
@@ -2495,22 +2495,22 @@ exit:;
 				// Don't include sizes and lower bounds since GetHashCode(Type) doesn't (and can't).
 				// Also, if IgnoreMultiDimensionArrayLowerBoundsAndSizes is set, we shouldn't include them either.
 				var ara = (ArraySig)a;
-				hash = HASHCODE_MAGIC_ET_ARRAY + (int)ara.Rank + GetHashCode(ara.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_ARRAY + (int)ara.Rank + GetHashCode(ara.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.Var:
-				hash = HASHCODE_MAGIC_ET_VAR + (int)((GenericVar)a).Number;
+				hash = unchecked(HASHCODE_MAGIC_ET_VAR + (int)((GenericVar)a).Number);
 				break;
 
 			case ElementType.MVar:
-				hash = HASHCODE_MAGIC_ET_MVAR + (int)((GenericMVar)a).Number;
+				hash = unchecked(HASHCODE_MAGIC_ET_MVAR + (int)((GenericMVar)a).Number);
 				break;
 
 			case ElementType.GenericInst:
 				var gia = (GenericInstSig)a;
 				hash = HASHCODE_MAGIC_ET_GENERICINST;
-				hash += GetHashCode(gia.GenericType, substituteGenericParameters);
-				hash += GetHashCode(gia.GenericArguments, substituteGenericParameters);
+				hash = unchecked(hash + GetHashCode(gia.GenericType, substituteGenericParameters));
+				hash = unchecked(hash + GetHashCode(gia.GenericArguments, substituteGenericParameters));
 				break;
 
 			case ElementType.FnPtr:
@@ -2518,29 +2518,29 @@ exit:;
 				break;
 
 			case ElementType.ValueArray:
-				hash = HASHCODE_MAGIC_ET_VALUEARRAY + (int)((ValueArraySig)a).Size + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_VALUEARRAY + (int)((ValueArraySig)a).Size + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.Module:
-				hash = HASHCODE_MAGIC_ET_MODULE + (int)((ModuleSig)a).Index + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_MODULE + (int)((ModuleSig)a).Index + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.VarZapSig:
 				// It's the hash code of the generic parameter's System.Type (which it's equal to) if the generic
 				// parameter is known
 				if (((VarZapSig)a).GenericParam is GenericParam zapGenericParam)
-					hash = (zapGenericParam.Owner is MethodDef ? HASHCODE_MAGIC_ET_MVAR : HASHCODE_MAGIC_ET_VAR) + zapGenericParam.Number;
+					hash = unchecked((zapGenericParam.Owner is MethodDef ? HASHCODE_MAGIC_ET_MVAR : HASHCODE_MAGIC_ET_VAR) + zapGenericParam.Number);
 				else
-					hash = HASHCODE_MAGIC_ET_VARZAPSIG + (int)((VarZapSig)a).GenericParamRid;
+					hash = unchecked(HASHCODE_MAGIC_ET_VARZAPSIG + (int)((VarZapSig)a).GenericParamRid);
 				break;
 
 			case ElementType.NativeValueTypeZapSig:
-				hash = HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode(a.Next, substituteGenericParameters);
+				hash = unchecked(HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode(a.Next, substituteGenericParameters));
 				break;
 
 			case ElementType.CanonZapSig:
 				// The hash code of the System.Type System.__Canon (which it's equal to), see GetHashCode_TypeDef(Type)
-				hash = GetHashCode_TypeName("__Canon") + GetHashCode_TypeNamespace("System");
+				hash = unchecked(GetHashCode_TypeName("__Canon") + GetHashCode_TypeNamespace("System"));
 				break;
 
 			case ElementType.End:
@@ -2604,11 +2604,11 @@ exit:;
 				return 0;
 			uint hash = 0;
 			for (int i = 0; i < a.Count; i++) {
-				hash += (uint)GetHashCode(a[i], substituteGenericParameters);
+				hash = unchecked(hash + (uint)GetHashCode(a[i], substituteGenericParameters));
 				hash = (hash << 13) | (hash >> 19);
 			}
 			recursionCounter.Decrement();
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 
 		readonly bool Equals(IList<uint>? a, IList<uint>? b) {
@@ -2781,14 +2781,14 @@ exit:;
 				return 0;
 			int hash;
 
-			hash = GetHashCode_CallingConvention(a) +
-					GetHashCode(a.Params);
+			hash = unchecked(GetHashCode_CallingConvention(a) +
+					GetHashCode(a.Params));
 			if (!DontCompareReturnType)
-				hash += GetHashCode(a.RetType);
+				hash = unchecked(hash + GetHashCode(a.RetType));
 			if (a.Generic)
-				hash += GetHashCode_ElementType_MVar(a.GenParamCount);
+				hash = unchecked(hash + GetHashCode_ElementType_MVar(a.GenParamCount));
 			if (CompareSentinelParams)
-				hash += GetHashCode(a.ParamsAfterSentinel);
+				hash = unchecked(hash + GetHashCode(a.ParamsAfterSentinel));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -2858,7 +2858,7 @@ exit:;
 				return 0;
 			int hash;
 
-			hash = GetHashCode_CallingConvention(a) + GetHashCode(a.Type);
+			hash = unchecked(GetHashCode_CallingConvention(a) + GetHashCode(a.Type));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -2900,7 +2900,7 @@ exit:;
 				return 0;
 			int hash;
 
-			hash = GetHashCode_CallingConvention(a) + GetHashCode(a.Locals);
+			hash = unchecked(GetHashCode_CallingConvention(a) + GetHashCode(a.Locals));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -2942,7 +2942,7 @@ exit:;
 				return 0;
 			int hash;
 
-			hash = GetHashCode_CallingConvention(a) + GetHashCode(a.GenericArguments);
+			hash = unchecked(GetHashCode_CallingConvention(a) + GetHashCode(a.GenericArguments));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3108,10 +3108,10 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 
-			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.MethodSig);
+			int hash = unchecked(GetHashCode_MethodFieldName(a.Name) +
+					GetHashCode(a.MethodSig));
 			if (HashMethodFieldDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3174,15 +3174,15 @@ exit:;
 			if (CompareMethodFieldDeclaringType && !DontSubstituteGenericParameters && (git = GetGenericInstanceType(a.Class)) is not null) {
 				InitializeGenericArguments();
 				genericArguments.PushTypeArgs(git.GenericArguments);
-				hash += GetHashCode(a.Signature);
+				hash = unchecked(hash + GetHashCode(a.Signature));
 				genericArguments.PopTypeArgs();
 			}
 			else
-				hash += GetHashCode(a.Signature);
+				hash = unchecked(hash + GetHashCode(a.Signature));
 			if (methodArgs is not null)
 				genericArguments!.PopMethodArgs();
 			if (HashMethodFieldDeclaringType)
-				hash += GetHashCode(a.Class);
+				hash = unchecked(hash + GetHashCode(a.Class));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3238,7 +3238,7 @@ exit:;
 			}
 			// Same context as Equals(MethodSpec, MethodSpec) and Equals(MethodSpec, MethodBase)
 			if (gim is not null && !AreAllMethodGenericParameters(gim.GenericArguments))
-				hash += GetHashCode(gim.GenericArguments);
+				hash = unchecked(hash + GetHashCode(gim.GenericArguments));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3508,10 +3508,10 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 
-			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode(a.FieldSig);
+			int hash = unchecked(GetHashCode_MethodFieldName(a.Name) +
+					GetHashCode(a.FieldSig));
 			if (HashMethodFieldDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3559,9 +3559,9 @@ exit:;
 			int hash = GetHashCode_PropertyName(a.Name);
 			// Equals() doesn't compare the property type if DontCompareReturnType is used
 			if (!DontCompareReturnType)
-				hash += GetHashCode(sig?.RetType);
+				hash = unchecked(hash + GetHashCode(sig?.RetType));
 			if (HashPropertyDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -3605,10 +3605,10 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 
-			int hash = GetHashCode_EventName(a.Name) +
-					GetHashCode((IType?)a.EventType);
+			int hash = unchecked(GetHashCode_EventName(a.Name) +
+					GetHashCode((IType?)a.EventType));
 			if (HashEventDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -4259,18 +4259,18 @@ exit:;
 				break;
 
 			case ElementType.Ptr:
-				hash = HASHCODE_MAGIC_ET_PTR +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType()));
+				hash = unchecked(HASHCODE_MAGIC_ET_PTR +
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
 				break;
 
 			case ElementType.ByRef:
-				hash = HASHCODE_MAGIC_ET_BYREF +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType()));
+				hash = unchecked(HASHCODE_MAGIC_ET_BYREF +
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
 				break;
 
 			case ElementType.SZArray:
-				hash = HASHCODE_MAGIC_ET_SZARRAY +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType()));
+				hash = unchecked(HASHCODE_MAGIC_ET_SZARRAY +
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
 				break;
 
 			case ElementType.CModReqd:
@@ -4282,32 +4282,32 @@ exit:;
 			case ElementType.Array:
 				// The type doesn't store sizes and lower bounds, so can't use them to
 				// create the hash
-				hash = HASHCODE_MAGIC_ET_ARRAY + a.GetArrayRank() +
-					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType()));
+				hash = unchecked(HASHCODE_MAGIC_ET_ARRAY + a.GetArrayRank() +
+					(IsFnPtrElementType(a) ? GetHashCode_FnPtr_SystemIntPtr() : GetHashCode(a.GetElementType(), declaringType, null, modifiedA?.GetElementType())));
 				break;
 
 			case ElementType.Var:
-				if (reflectionTypeArgs is Type[] typeArgs && (uint)a.GenericParameterPosition < (uint)typeArgs.Length)
+				if (reflectionTypeArgs is Type[] typeArgs && unchecked((uint)a.GenericParameterPosition) < (uint)typeArgs.Length)
 					hash = GetHashCode_ReflectionGenericArg(typeArgs[a.GenericParameterPosition]);
 				else
-					hash = HASHCODE_MAGIC_ET_VAR + a.GenericParameterPosition;
+					hash = unchecked(HASHCODE_MAGIC_ET_VAR + a.GenericParameterPosition);
 				break;
 
 			case ElementType.MVar:
-				if (reflectionMethodArgs is Type[] methodArgs && (uint)a.GenericParameterPosition < (uint)methodArgs.Length)
+				if (reflectionMethodArgs is Type[] methodArgs && unchecked((uint)a.GenericParameterPosition) < (uint)methodArgs.Length)
 					hash = GetHashCode_ReflectionGenericArg(methodArgs[a.GenericParameterPosition]);
 				else
-					hash = HASHCODE_MAGIC_ET_MVAR + a.GenericParameterPosition;
+					hash = unchecked(HASHCODE_MAGIC_ET_MVAR + a.GenericParameterPosition);
 				break;
 
 			case ElementType.GenericInst:
 				var aGenArgs = a.GetGenericArguments();
-				hash = HASHCODE_MAGIC_ET_GENERICINST + GetHashCode(a.GetGenericTypeDefinition(), false) +
-					GetHashCode(aGenArgs, declaringType, modifiedA.GetModifiedGenericArguments(aGenArgs));
+				hash = unchecked(HASHCODE_MAGIC_ET_GENERICINST + GetHashCode(a.GetGenericTypeDefinition(), false) +
+					GetHashCode(aGenArgs, declaringType, modifiedA.GetModifiedGenericArguments(aGenArgs)));
 				break;
 
 			case ElementType.NativeValueTypeZapSig:
-				hash = HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode(a.GetElementType(), declaringType);
+				hash = unchecked(HASHCODE_MAGIC_ET_NATIVEVALUETYPEZAPSIG + GetHashCode(a.GetElementType(), declaringType));
 				break;
 
 			case ElementType.ValueArray:
@@ -4345,11 +4345,11 @@ exit:;
 				return 0;
 			uint hash = 0;
 			for (int i = 0; i < a.Count; i++) {
-				hash += (uint)GetHashCode(a[i], declaringType, null, modifiedA?[i]);
+				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType, null, modifiedA?[i]));
 				hash = (hash << 13) | (hash >> 19);
 			}
 			recursionCounter.Decrement();
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 
 		/// <summary>
@@ -4384,9 +4384,9 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(ReflectionExtensions.Unescape(a.Name));
 			if (a.IsNested)
-				hash += HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(a.DeclaringType);
+				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(a.DeclaringType)));
 			else
-				hash += GetHashCode_TypeNamespace(a.Namespace);
+				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
 			return hash;
 		}
 
@@ -4884,15 +4884,15 @@ exit:;
 			// ***********************************************************************
 			// IMPORTANT: This hash code must match the MemberRef/MethodSpec hash code
 			// ***********************************************************************
-			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode_MethodSig(a);
+			int hash = unchecked(GetHashCode_MethodFieldName(a.Name) +
+					GetHashCode_MethodSig(a));
 			if (HashMethodFieldDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 			if (a.IsGenericMethod && !a.IsGenericMethodDefinition) {
 				// Must match GetHashCode(MethodSpec)
 				var genArgs = a.GetGenericArguments();
 				if (!AreAllMethodGenericParameters(genArgs))
-					hash += GetHashCode(genArgs, a.DeclaringType);
+					hash = unchecked(hash + GetHashCode(genArgs, a.DeclaringType));
 			}
 
 			recursionCounter.Decrement();
@@ -4943,12 +4943,12 @@ exit:;
 				reflectionMethodArgs = a.GetGenericArguments();
 				a = ((MethodInfo)a).GetGenericMethodDefinition();
 			}
-			hash = GetHashCode_CallingConvention(a.CallingConvention, a.IsGenericMethod) +
-					GetHashCode(a.GetParameters(), a.DeclaringType);
+			hash = unchecked(GetHashCode_CallingConvention(a.CallingConvention, a.IsGenericMethod) +
+					GetHashCode(a.GetParameters(), a.DeclaringType));
 			if (!DontCompareReturnType)
-				hash += GetHashCode_ReturnType(a);
+				hash = unchecked(hash + GetHashCode_ReturnType(a));
 			if (a.IsGenericMethod)
-				hash += GetHashCode_ElementType_MVar((uint)a.GetGenericArguments().Length);
+				hash = unchecked(hash + GetHashCode_ElementType_MVar((uint)a.GetGenericArguments().Length));
 			reflectionTypeArgs = oldReflectionTypeArgs;
 			reflectionMethodArgs = oldReflectionMethodArgs;
 			reflectionGenArgsDeclaringType = oldReflectionGenArgsDeclaringType;
@@ -4973,11 +4973,11 @@ exit:;
 				return 0;
 			uint hash = 0;
 			for (int i = 0; i < a.Count; i++) {
-				hash += (uint)GetHashCode(a[i], declaringType);
+				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType));
 				hash = (hash << 13) | (hash >> 19);
 			}
 			recursionCounter.Decrement();
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 
 		int GetHashCode_ReturnType(MethodBase a) {
@@ -5330,10 +5330,10 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 
-			int hash = GetHashCode_MethodFieldName(a.Name) +
-					GetHashCode_FieldSig(a);
+			int hash = unchecked(GetHashCode_MethodFieldName(a.Name) +
+					GetHashCode_FieldSig(a));
 			if (HashMethodFieldDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5348,7 +5348,7 @@ exit:;
 
 			if (!CompareMethodFieldDeclaringType && a.DeclaringType.IsGenericButNotGenericTypeDefinition())
 				a = a.ResolveFieldDefinition();
-			hash = GetHashCode_CallingConvention(0, false) + GetHashCode(a.FieldType, a.DeclaringType);
+			hash = unchecked(GetHashCode_CallingConvention(0, false) + GetHashCode(a.FieldType, a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5431,11 +5431,11 @@ exit:;
 
 			int hash = GetHashCode_PropertyName(a.Name);
 			if (HashPropertyDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 			if (!ComparePropertyDeclaringType)
 				a = a.ResolvePropertyDefinition();
 			if (!DontCompareReturnType)
-				hash += GetHashCode(a.PropertyType, a.DeclaringType);
+				hash = unchecked(hash + GetHashCode(a.PropertyType, a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;
@@ -5481,10 +5481,10 @@ exit:;
 
 			int hash = GetHashCode_EventName(a.Name);
 			if (HashEventDeclaringType)
-				hash += GetHashCode_DeclaringType(a.DeclaringType);
+				hash = unchecked(hash + GetHashCode_DeclaringType(a.DeclaringType));
 			if (!CompareEventDeclaringType)
 				a = a.ResolveEventDefinition();
-			hash += GetHashCode(a.EventHandlerType, a.DeclaringType);
+			hash = unchecked(hash + GetHashCode(a.EventHandlerType, a.DeclaringType));
 
 			recursionCounter.Decrement();
 			return hash;

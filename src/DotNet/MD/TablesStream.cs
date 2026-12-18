@@ -404,7 +404,7 @@ namespace dnlib.DotNet.MD {
 		/// <returns>A <see cref="MDTable"/> or <c>null</c> if table doesn't exist</returns>
 		public MDTable? Get(Table table) {
 			int index = (int)table;
-			if ((uint)index >= (uint)MDTables.Length)
+			if (unchecked((uint)index) >= (uint)MDTables.Length)
 				return null;
 			return MDTables[index];
 		}

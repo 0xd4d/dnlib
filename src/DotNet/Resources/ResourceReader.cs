@@ -146,7 +146,7 @@ namespace dnlib.DotNet.Resources {
 			// hashes of the names), so that's the one that is kept.
 			var names = new HashSet<string>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
-				reader.Position = (uint)(nameBaseOffset + offsets[i]);
+				reader.Position = unchecked((uint)(nameBaseOffset + offsets[i]));
 				int nameLength = reader.Read7BitEncodedInt32();
 				if (nameLength < 0)
 					throw new ResourceReaderException($"Invalid resource name length: {nameLength}");
@@ -168,14 +168,14 @@ namespace dnlib.DotNet.Resources {
 					continue;
 				var element = new ResourceElement();
 				element.Name = info.name;
-				reader.Position = (uint)info.offset;
+				reader.Position = unchecked((uint)info.offset);
 				element.ResourceData = resources.FormatVersion == 1
 					? ReadResourceDataV1(userTypes, resources.ReaderType, dataOffsets)
 					: ReadResourceDataV2(userTypes, resources.ReaderType, dataOffsets);
-				totalBytes += reader.Position - (uint)info.offset;
+				totalBytes += reader.Position - unchecked((uint)info.offset);
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
-				element.ResourceData.StartOffset = baseFileOffset + (FileOffset)info.offset;
+				element.ResourceData.StartOffset = baseFileOffset + unchecked((FileOffset)info.offset);
 				element.ResourceData.EndOffset = baseFileOffset + (FileOffset)reader.Position;
 
 				resources.Add(element);

@@ -567,7 +567,7 @@ namespace dnlib.DotNet {
 			get {
 				if ((semAttrs & SEMATTRS_INITD) == 0)
 					InitializeSemanticsAttributes();
-				return (MethodSemanticsAttributes)semAttrs;
+				return unchecked((MethodSemanticsAttributes)semAttrs);
 			}
 			set => semAttrs = (ushort)value | SEMATTRS_INITD;
 		}

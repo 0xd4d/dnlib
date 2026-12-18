@@ -229,7 +229,7 @@ namespace dnlib.DotNet.Emit {
 
 		// The instruction isn't changed if it throws (the caller changes the opcode after this)
 		static T ReadList<T>(IList<T>? list, int index, Instruction instr) where T : class {
-			if (list is not null && (uint)index < (uint)list.Count)
+			if (list is not null && unchecked((uint)index) < (uint)list.Count)
 				return list[index];
 			var kind = typeof(T) == typeof(Local) ? "local" : "parameter";
 			throw new ArgumentException($"{instr.OpCode} uses {kind} {index} but there are only {list?.Count ?? 0} {kind}s");

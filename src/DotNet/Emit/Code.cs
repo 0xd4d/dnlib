@@ -258,7 +258,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>A <see cref="OpCode"/> or <c>null</c> if it's invalid</returns>
 		public static OpCode? ToOpCode(this Code code) {
 			byte hi = (byte)((ushort)code >> 8);
-			byte lo = (byte)code;
+			byte lo = unchecked((byte)code);
 			if (hi == 0)
 				return OpCodes.OneByteOpCodes[lo];
 			if (hi == 0xFE)
@@ -283,7 +283,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>A <see cref="OpCode"/> or <c>null</c> if it's invalid</returns>
 		public static OpCode? ToOpCode(this Code code, ModuleContext context) {
 			byte hi = (byte)((ushort)code >> 8);
-			byte lo = (byte)code;
+			byte lo = unchecked((byte)code);
 			if (hi == 0)
 				return OpCodes.OneByteOpCodes[lo];
 			if (hi == 0xFE)

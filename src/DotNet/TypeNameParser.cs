@@ -522,7 +522,7 @@ namespace dnlib.DotNet {
 				int next = PeekChar();
 				if (next == -1)
 					break;
-				if (!char.IsWhiteSpace((char)next))
+				if (!char.IsWhiteSpace(unchecked((char)next)))
 					break;
 				ReadChar();
 			}
@@ -558,7 +558,7 @@ namespace dnlib.DotNet {
 			uint val = ReadUInt32();
 			if (isSigned) {
 				Verify(val <= (uint)int.MaxValue + 1, "Integer overflow");
-				return -(int)val;
+				return unchecked(-(int)val);
 			}
 			else {
 				Verify(val <= (uint)int.MaxValue, "Integer overflow");
@@ -753,7 +753,7 @@ namespace dnlib.DotNet {
 						Verify(ReadChar() == ']', "Expected ']'");
 						tspecs.Add(SZArraySpec.Instance);
 					}
-					else if (peeked == '*' || peeked == ',' || peeked == '-' || char.IsDigit((char)peeked)) {
+					else if (peeked == '*' || peeked == ',' || peeked == '-' || char.IsDigit(unchecked((char)peeked))) {
 						// Array
 
 						var arraySpec = new ArraySpec();
@@ -765,7 +765,7 @@ namespace dnlib.DotNet {
 								ReadChar();
 							else if (c == ',' || c == ']') {
 							}
-							else if (c == '-' || char.IsDigit((char)c)) {
+							else if (c == '-' || char.IsDigit(unchecked((char)c))) {
 								int lower = ReadInt32();
 								uint? size;
 								SkipWhite();
@@ -780,7 +780,7 @@ namespace dnlib.DotNet {
 									if (PeekChar() == '-') {
 										int upper = ReadInt32();
 										Verify(upper >= lower, "upper < lower");
-										size = (uint)(upper - lower + 1);
+										size = unchecked((uint)(upper - lower + 1));
 										Verify(size.Value != 0 && size.Value <= 0x1FFFFFFF, "Invalid size");
 									}
 									else {
@@ -1079,7 +1079,7 @@ namespace dnlib.DotNet {
 			int c = PeekChar();
 			if (c == -1)
 				return -1;
-			if (ignoreWhiteSpace && char.IsWhiteSpace((char)c))
+			if (ignoreWhiteSpace && char.IsWhiteSpace(unchecked((char)c)))
 				return -1;
 			switch (c) {
 			case '\\':

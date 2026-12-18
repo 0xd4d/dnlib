@@ -549,7 +549,7 @@ recursive_call:
 			for (int i = 0; i < count; i++) {
 				var symLocal = locals[i];
 				int localIndex = symLocal.Index;
-				if ((uint)localIndex >= (uint)body.Variables.Count) {
+				if (unchecked((uint)localIndex) >= (uint)body.Variables.Count) {
 					// VB sometimes creates a PDB local without a metadata local
 					continue;
 				}
@@ -726,7 +726,7 @@ do_return:
 			// The offsets aren't sorted: check every instruction, starting with the last one that was found (the next
 			// offset is usually after it), and then from the start
 			int count = instrs.Count;
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				index = 0;
 			for (int n = 0, i = index; n < count; n++, i = i + 1 == count ? 0 : i + 1) {
 				if (instrs[i].Offset == offset) {

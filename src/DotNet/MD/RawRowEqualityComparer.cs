@@ -72,7 +72,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawFieldPtrRow x, RawFieldPtrRow y) => x.Field == y.Field;
 
-		public int GetHashCode(RawFieldPtrRow obj) => (int)obj.Field;
+		public int GetHashCode(RawFieldPtrRow obj) => unchecked((int)obj.Field);
 
 		public bool Equals(RawFieldRow x, RawFieldRow y) =>
 			x.Flags == y.Flags &&
@@ -84,7 +84,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawMethodPtrRow x, RawMethodPtrRow y) => x.Method == y.Method;
 
-		public int GetHashCode(RawMethodPtrRow obj) => (int)obj.Method;
+		public int GetHashCode(RawMethodPtrRow obj) => unchecked((int)obj.Method);
 
 		public bool Equals(RawMethodRow x, RawMethodRow y) =>
 			x.RVA == y.RVA &&
@@ -99,7 +99,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawParamPtrRow x, RawParamPtrRow y) => x.Param == y.Param;
 
-		public int GetHashCode(RawParamPtrRow obj) => (int)obj.Param;
+		public int GetHashCode(RawParamPtrRow obj) => unchecked((int)obj.Param);
 
 		public bool Equals(RawParamRow x, RawParamRow y) =>
 			x.Flags == y.Flags &&
@@ -173,7 +173,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawStandAloneSigRow x, RawStandAloneSigRow y) => x.Signature == y.Signature;
 
-		public int GetHashCode(RawStandAloneSigRow obj) => (int)obj.Signature;
+		public int GetHashCode(RawStandAloneSigRow obj) => unchecked((int)obj.Signature);
 
 		public bool Equals(RawEventMapRow x, RawEventMapRow y) =>
 			x.Parent == y.Parent &&
@@ -184,7 +184,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawEventPtrRow x, RawEventPtrRow y) => x.Event == y.Event;
 
-		public int GetHashCode(RawEventPtrRow obj) => (int)obj.Event;
+		public int GetHashCode(RawEventPtrRow obj) => unchecked((int)obj.Event);
 
 		public bool Equals(RawEventRow x, RawEventRow y) =>
 			x.EventFlags == y.EventFlags &&
@@ -203,7 +203,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawPropertyPtrRow x, RawPropertyPtrRow y) => x.Property == y.Property;
 
-		public int GetHashCode(RawPropertyPtrRow obj) => (int)obj.Property;
+		public int GetHashCode(RawPropertyPtrRow obj) => unchecked((int)obj.Property);
 
 		public bool Equals(RawPropertyRow x, RawPropertyRow y) =>
 			x.PropFlags == y.PropFlags &&
@@ -231,11 +231,11 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawModuleRefRow x, RawModuleRefRow y) => x.Name == y.Name;
 
-		public int GetHashCode(RawModuleRefRow obj) => (int)obj.Name;
+		public int GetHashCode(RawModuleRefRow obj) => unchecked((int)obj.Name);
 
 		public bool Equals(RawTypeSpecRow x, RawTypeSpecRow y) => x.Signature == y.Signature;
 
-		public int GetHashCode(RawTypeSpecRow obj) => (int)obj.Signature;
+		public int GetHashCode(RawTypeSpecRow obj) => unchecked((int)obj.Signature);
 
 		public bool Equals(RawImplMapRow x, RawImplMapRow y) =>
 			x.MappingFlags == y.MappingFlags &&
@@ -262,7 +262,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawENCMapRow x, RawENCMapRow y) => x.Token == y.Token;
 
-		public int GetHashCode(RawENCMapRow obj) => (int)obj.Token;
+		public int GetHashCode(RawENCMapRow obj) => unchecked((int)obj.Token);
 
 		public bool Equals(RawAssemblyRow x, RawAssemblyRow y) =>
 			x.HashAlgId == y.HashAlgId &&
@@ -280,7 +280,7 @@ namespace dnlib.DotNet.MD {
 
 		public bool Equals(RawAssemblyProcessorRow x, RawAssemblyProcessorRow y) => x.Processor == y.Processor;
 
-		public int GetHashCode(RawAssemblyProcessorRow obj) => (int)obj.Processor;
+		public int GetHashCode(RawAssemblyProcessorRow obj) => unchecked((int)obj.Processor);
 
 		public bool Equals(RawAssemblyOSRow x, RawAssemblyOSRow y) =>
 			x.OSPlatformId == y.OSPlatformId &&

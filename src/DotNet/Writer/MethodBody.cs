@@ -145,7 +145,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <inheritdoc/>
-		public override int GetHashCode() => Utils.GetHashCode(Code) + Utils.GetHashCode(extraSections);
+		public override int GetHashCode() => unchecked(Utils.GetHashCode(Code) + Utils.GetHashCode(extraSections));
 
 		/// <inheritdoc/>
 		public override bool Equals(object? obj) {

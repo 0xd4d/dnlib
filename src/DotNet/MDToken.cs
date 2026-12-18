@@ -58,7 +58,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="token">Raw token</param>
 		public MDToken(int token)
-			: this((uint)token) {
+			: this(unchecked((uint)token)) {
 		}
 
 		/// <summary>
@@ -76,7 +76,7 @@ namespace dnlib.DotNet {
 		/// <param name="table">The table type</param>
 		/// <param name="rid">Row id. Only the lower 24 bits are used.</param>
 		public MDToken(Table table, int rid)
-			: this(((uint)table << TABLE_SHIFT) | ((uint)rid & RID_MASK)) {
+			: this(((uint)table << TABLE_SHIFT) | (unchecked((uint)rid) & RID_MASK)) {
 		}
 
 		/// <summary>
@@ -91,7 +91,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="token">A raw metadata token</param>
 		/// <returns>A <c>rid</c></returns>
-		public static uint ToRID(int token) => ToRID((uint)token);
+		public static uint ToRID(int token) => ToRID(unchecked((uint)token));
 
 		/// <summary>
 		/// Returns the <c>table</c>
@@ -105,12 +105,12 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="token">A raw metadata token</param>
 		/// <returns>A metadata table index</returns>
-		public static Table ToTable(int token) => ToTable((uint)token);
+		public static Table ToTable(int token) => ToTable(unchecked((uint)token));
 
 		/// <summary>
 		/// Gets the token as a raw 32-bit signed integer
 		/// </summary>
-		public int ToInt32() => (int)token;
+		public int ToInt32() => unchecked((int)token);
 
 		/// <summary>
 		/// Gets the token as a raw 32-bit unsigned integer
@@ -149,7 +149,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override int GetHashCode() => (int)token;
+		public override int GetHashCode() => unchecked((int)token);
 
 		/// <inheritdoc/>
 		public override string ToString() => token.ToString("X8");

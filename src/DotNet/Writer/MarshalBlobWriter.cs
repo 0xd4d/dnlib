@@ -60,7 +60,7 @@ namespace dnlib.DotNet.Writer {
 			if (type != NativeType.RawBlob) {
 				if ((uint)type > byte.MaxValue)
 					helper.Error("Invalid MarshalType.NativeType");
-				writer.WriteByte((byte)type);
+				writer.WriteByte(unchecked((byte)type));
 			}
 			bool canWrite = true;
 			switch (type) {

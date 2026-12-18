@@ -151,7 +151,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		bool TryGetSymbolDocument(uint rid, [NotNullWhen(true)] out SymbolDocument? document) {
 			int index = (int)rid - 1;
-			if ((uint)index >= (uint)documents.Length) {
+			if (unchecked((uint)index) >= (uint)documents.Length) {
 				Debug.Fail($"Couldn't find document with rid 0x{rid:X6}");
 				document = null;
 				return false;
@@ -300,8 +300,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 		// The same checks as System.Reflection.Metadata: a line is in [0, 0x20000000) and isn't the line of a hidden
 		// sequence point (a reader couldn't tell them apart), a column is in [0, 0x10000). If a value is out of
 		// range, it also reads no sequence point of the method.
-		static bool IsValidLine(int line) => (uint)line <= 0x1FFFFFFF && line != SequencePointConstants.HIDDEN_LINE;
-		static bool IsValidColumn(int column) => (uint)column <= ushort.MaxValue;
+		static bool IsValidLine(int line) => unchecked((uint)line) <= 0x1FFFFFFF && line != SequencePointConstants.HIDDEN_LINE;
+		static bool IsValidColumn(int column) => unchecked((uint)column) <= ushort.MaxValue;
 
 		SymbolScopeImpl ReadScope(uint methodRid, GenericParamContext gpContext) {
 			var scopesRidList = pdbMetadata.GetLocalScopeRidList(methodRid);

@@ -45,7 +45,7 @@ namespace dnlib.PE {
 				var tempReader = reader;
 				tempReader.Position += 0x14;
 				uint firstSectionOffset = tempReader.ReadUInt32();
-				numSections = Math.Min(numSections, (int)((firstSectionOffset - reader.Position) / 0x28));
+				numSections = Math.Min(numSections, (int)((unchecked(firstSectionOffset - reader.Position)) / 0x28));
 			}
 			ImageSectionHeaders = new ImageSectionHeader[numSections];
 			for (int i = 0; i < ImageSectionHeaders.Length; i++)
@@ -143,7 +143,7 @@ namespace dnlib.PE {
 			return (FileOffset)rva;
 		}
 
-		static ulong AlignUp(ulong val, uint alignment) => (val + alignment - 1) & ~(ulong)(alignment - 1);
+		static ulong AlignUp(ulong val, uint alignment) => unchecked((val + alignment - 1) & ~(ulong)(alignment - 1));
 
 		/// <summary>
 		/// Returns size of image rounded up to <see cref="IImageOptionalHeader.SectionAlignment"/>

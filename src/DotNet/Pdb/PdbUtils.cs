@@ -100,7 +100,7 @@ namespace dnlib.DotNet.Pdb {
 			}
 			var variables = body?.Variables;
 			int index = local.Index;
-			if (variables is null || (uint)index >= (uint)variables.Count || variables[index] != local) {
+			if (variables is null || unchecked((uint)index) >= (uint)variables.Count || variables[index] != local) {
 				errorMessage = "The local of PDB local '{0}' isn't a local of the method body, maybe it was removed";
 				return false;
 			}

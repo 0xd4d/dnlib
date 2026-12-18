@@ -26,6 +26,9 @@
        the build thinks the file is up to date. -->
   <PropertyGroup>
     <DnlibVariant>$(DnlibTfm)</DnlibVariant>
+    <!-- DnlibChecked=true: dnlib (not the tests) is built with checked arithmetic, see ../src/dnlib.csproj -->
+    <DnlibVariant Condition=" '$(DnlibChecked)' == 'true' AND '$(DnlibVariant)' != '' ">$(DnlibVariant)-checked</DnlibVariant>
+    <DnlibVariant Condition=" '$(DnlibChecked)' == 'true' AND '$(DnlibVariant)' == '' ">checked</DnlibVariant>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(DnlibVariant)' != '' ">
     <OutputPath>bin\$(Configuration)\dnlib-$(DnlibVariant)\</OutputPath>

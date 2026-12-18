@@ -512,7 +512,7 @@ namespace dnlib.DotNet {
 			RuntimeVersion = Metadata.VersionString;
 			Machine = Metadata.PEImage.ImageNTHeaders.FileHeader.Machine;
 			Cor20HeaderFlags = Metadata.ImageCor20Header.Flags;
-			Cor20HeaderRuntimeVersion = (uint)(Metadata.ImageCor20Header.MajorRuntimeVersion << 16) | Metadata.ImageCor20Header.MinorRuntimeVersion;
+			Cor20HeaderRuntimeVersion = unchecked((uint)(Metadata.ImageCor20Header.MajorRuntimeVersion << 16)) | Metadata.ImageCor20Header.MinorRuntimeVersion;
 			TablesHeaderVersion = Metadata.TablesStream.Version;
 			corLibTypes = new CorLibTypes(this, options.CorLibAssemblyRef ?? FindCorLibAssemblyRef() ?? CreateDefaultCorLibAssemblyRef());
 			InitializePdb(options);
@@ -794,26 +794,28 @@ namespace dnlib.DotNet {
 			};
 		}
 
+		// The ResolveXxx(rid) methods: rid 0 wraps to uint.MaxValue, which isn't a valid index, so the list returns null
+
 		/// <summary>
 		/// Resolves a <see cref="ModuleDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ModuleDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ModuleDef? ResolveModule(uint rid) => listModuleDefMD[rid - 1];
+		public ModuleDef? ResolveModule(uint rid) => listModuleDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="TypeRef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="TypeRef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public TypeRef? ResolveTypeRef(uint rid) => listTypeRefMD[rid - 1];
+		public TypeRef? ResolveTypeRef(uint rid) => listTypeRefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="TypeDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="TypeDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public TypeDef? ResolveTypeDef(uint rid) => listTypeDefMD[rid - 1];
+		public TypeDef? ResolveTypeDef(uint rid) => listTypeDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ModuleDef.Types"/> has as many types as the module's metadata has non-nested
@@ -948,7 +950,7 @@ namespace dnlib.DotNet {
 
 			// A null name is the same as an empty name, see SigComparer
 			static int GetHashCode(UTF8String @namespace, UTF8String name) =>
-				UTF8String.GetHashCode(@namespace) * 31 + UTF8String.GetHashCode(name);
+				unchecked(UTF8String.GetHashCode(@namespace) * 31 + UTF8String.GetHashCode(name));
 
 			/// <summary>
 			/// Gets the next non-nested <c>TypeDef</c> row with the same name hash
@@ -969,28 +971,28 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="FieldDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public FieldDef? ResolveField(uint rid) => listFieldDefMD[rid - 1];
+		public FieldDef? ResolveField(uint rid) => listFieldDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="MethodDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="MethodDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public MethodDef? ResolveMethod(uint rid) => listMethodDefMD[rid - 1];
+		public MethodDef? ResolveMethod(uint rid) => listMethodDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="ParamDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ParamDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ParamDef? ResolveParam(uint rid) => listParamDefMD[rid - 1];
+		public ParamDef? ResolveParam(uint rid) => listParamDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves an <see cref="InterfaceImpl"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="InterfaceImpl"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public InterfaceImpl? ResolveInterfaceImpl(uint rid) => listInterfaceImplMD[rid - 1, new GenericParamContext()];
+		public InterfaceImpl? ResolveInterfaceImpl(uint rid) => listInterfaceImplMD[unchecked(rid - 1), new GenericParamContext()];
 
 		/// <summary>
 		/// Resolves an <see cref="InterfaceImpl"/>
@@ -998,14 +1000,14 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="InterfaceImpl"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public InterfaceImpl? ResolveInterfaceImpl(uint rid, GenericParamContext gpContext) => listInterfaceImplMD[rid - 1, gpContext];
+		public InterfaceImpl? ResolveInterfaceImpl(uint rid, GenericParamContext gpContext) => listInterfaceImplMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves a <see cref="MemberRef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="MemberRef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public MemberRef? ResolveMemberRef(uint rid) => listMemberRefMD[rid - 1, new GenericParamContext()];
+		public MemberRef? ResolveMemberRef(uint rid) => listMemberRefMD[unchecked(rid - 1), new GenericParamContext()];
 
 		/// <summary>
 		/// Resolves a <see cref="MemberRef"/>
@@ -1013,35 +1015,35 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="MemberRef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public MemberRef? ResolveMemberRef(uint rid, GenericParamContext gpContext) => listMemberRefMD[rid - 1, gpContext];
+		public MemberRef? ResolveMemberRef(uint rid, GenericParamContext gpContext) => listMemberRefMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves a <see cref="Constant"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="Constant"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public Constant? ResolveConstant(uint rid) => listConstantMD[rid - 1];
+		public Constant? ResolveConstant(uint rid) => listConstantMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="DeclSecurity"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="DeclSecurity"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public DeclSecurity? ResolveDeclSecurity(uint rid) => listDeclSecurityMD[rid - 1];
+		public DeclSecurity? ResolveDeclSecurity(uint rid) => listDeclSecurityMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="ClassLayout"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ClassLayout"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ClassLayout? ResolveClassLayout(uint rid) => listClassLayoutMD[rid - 1];
+		public ClassLayout? ResolveClassLayout(uint rid) => listClassLayoutMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="StandAloneSig"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="StandAloneSig"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public StandAloneSig? ResolveStandAloneSig(uint rid) => listStandAloneSigMD[rid - 1, new GenericParamContext()];
+		public StandAloneSig? ResolveStandAloneSig(uint rid) => listStandAloneSigMD[unchecked(rid - 1), new GenericParamContext()];
 
 		/// <summary>
 		/// Resolves a <see cref="StandAloneSig"/>
@@ -1049,28 +1051,28 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="StandAloneSig"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public StandAloneSig? ResolveStandAloneSig(uint rid, GenericParamContext gpContext) => listStandAloneSigMD[rid - 1, gpContext];
+		public StandAloneSig? ResolveStandAloneSig(uint rid, GenericParamContext gpContext) => listStandAloneSigMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves an <see cref="EventDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="EventDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public EventDef? ResolveEvent(uint rid) => listEventDefMD[rid - 1];
+		public EventDef? ResolveEvent(uint rid) => listEventDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="PropertyDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="PropertyDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public PropertyDef? ResolveProperty(uint rid) => listPropertyDefMD[rid - 1];
+		public PropertyDef? ResolveProperty(uint rid) => listPropertyDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="ModuleRef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ModuleRef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ModuleRef? ResolveModuleRef(uint rid) => listModuleRefMD[rid - 1];
+		public ModuleRef? ResolveModuleRef(uint rid) => listModuleRefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="TypeSpec"/>
@@ -1085,63 +1087,63 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="TypeSpec"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public TypeSpec? ResolveTypeSpec(uint rid, GenericParamContext gpContext) => listTypeSpecMD[rid - 1, gpContext];
+		public TypeSpec? ResolveTypeSpec(uint rid, GenericParamContext gpContext) => listTypeSpecMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves an <see cref="ImplMap"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ImplMap"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ImplMap? ResolveImplMap(uint rid) => listImplMapMD[rid - 1];
+		public ImplMap? ResolveImplMap(uint rid) => listImplMapMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves an <see cref="AssemblyDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="AssemblyDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public AssemblyDef? ResolveAssembly(uint rid) => listAssemblyDefMD[rid - 1];
+		public AssemblyDef? ResolveAssembly(uint rid) => listAssemblyDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves an <see cref="AssemblyRef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="AssemblyRef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public AssemblyRef? ResolveAssemblyRef(uint rid) => listAssemblyRefMD[rid - 1];
+		public AssemblyRef? ResolveAssemblyRef(uint rid) => listAssemblyRefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="FileDef"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="FileDef"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public FileDef? ResolveFile(uint rid) => listFileDefMD[rid - 1];
+		public FileDef? ResolveFile(uint rid) => listFileDefMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves an <see cref="ExportedType"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ExportedType"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ExportedType? ResolveExportedType(uint rid) => listExportedTypeMD[rid - 1];
+		public ExportedType? ResolveExportedType(uint rid) => listExportedTypeMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="ManifestResource"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="ManifestResource"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public ManifestResource? ResolveManifestResource(uint rid) => listManifestResourceMD[rid - 1];
+		public ManifestResource? ResolveManifestResource(uint rid) => listManifestResourceMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="GenericParam"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="GenericParam"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public GenericParam? ResolveGenericParam(uint rid) => listGenericParamMD[rid - 1];
+		public GenericParam? ResolveGenericParam(uint rid) => listGenericParamMD[unchecked(rid - 1)];
 
 		/// <summary>
 		/// Resolves a <see cref="MethodSpec"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="MethodSpec"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public MethodSpec? ResolveMethodSpec(uint rid) => listMethodSpecMD[rid - 1, new GenericParamContext()];
+		public MethodSpec? ResolveMethodSpec(uint rid) => listMethodSpecMD[unchecked(rid - 1), new GenericParamContext()];
 
 		/// <summary>
 		/// Resolves a <see cref="MethodSpec"/>
@@ -1149,14 +1151,14 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="MethodSpec"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public MethodSpec? ResolveMethodSpec(uint rid, GenericParamContext gpContext) => listMethodSpecMD[rid - 1, gpContext];
+		public MethodSpec? ResolveMethodSpec(uint rid, GenericParamContext gpContext) => listMethodSpecMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves a <see cref="GenericParamConstraint"/>
 		/// </summary>
 		/// <param name="rid">The row ID</param>
 		/// <returns>A <see cref="GenericParamConstraint"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public GenericParamConstraint? ResolveGenericParamConstraint(uint rid) => listGenericParamConstraintMD[rid - 1, new GenericParamContext()];
+		public GenericParamConstraint? ResolveGenericParamConstraint(uint rid) => listGenericParamConstraintMD[unchecked(rid - 1), new GenericParamContext()];
 
 		/// <summary>
 		/// Resolves a <see cref="GenericParamConstraint"/>
@@ -1164,7 +1166,7 @@ namespace dnlib.DotNet {
 		/// <param name="rid">The row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="GenericParamConstraint"/> instance or <c>null</c> if <paramref name="rid"/> is invalid</returns>
-		public GenericParamConstraint? ResolveGenericParamConstraint(uint rid, GenericParamContext gpContext) => listGenericParamConstraintMD[rid - 1, gpContext];
+		public GenericParamConstraint? ResolveGenericParamConstraint(uint rid, GenericParamContext gpContext) => listGenericParamConstraintMD[unchecked(rid - 1), gpContext];
 
 		/// <summary>
 		/// Resolves a <see cref="ITypeDefOrRef"/>
@@ -1662,7 +1664,7 @@ namespace dnlib.DotNet {
 			if (mdTable is null || !mdTable.IsValidRID(rid))
 				return CreateCustomAttributeCollection(table, rid);
 			var array = GetOrCreateSharedArray(sharedCustomAttributes, table, mdTable.Rows);
-			ref var elem = ref array[rid - 1];
+			ref var elem = ref array[unchecked(rid - 1)];
 			if (elem is null)
 				Interlocked.CompareExchange(ref elem, CreateCustomAttributeCollection(table, rid), null);
 			return elem;
@@ -1680,7 +1682,7 @@ namespace dnlib.DotNet {
 			if (pdbState is null || mdTable is null || !mdTable.IsValidRID(rid))
 				return CreateCustomDebugInfos(table, rid);
 			var array = GetOrCreateSharedArray(sharedCustomDebugInfos, table, mdTable.Rows);
-			ref var elem = ref array[rid - 1];
+			ref var elem = ref array[unchecked(rid - 1)];
 			if (elem is null)
 				Interlocked.CompareExchange(ref elem, CreateCustomDebugInfos(table, rid), null);
 			return elem;
