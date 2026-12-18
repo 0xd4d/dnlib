@@ -572,5 +572,28 @@ namespace dnlib.Tests.Writer {
 			}
 			Assert.Equal(writtenOnce, writtenTwice);
 		}
+
+		// Fixed in this commit: if the metadata isn't written where it was, it's written to a new section. The
+		// FileAlignment is 1 so it was the error "Chunk alignment is too big": the chunks in a section are aligned by
+		// RVA, their file offsets don't have to be aligned.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MetadataInANewSectionIsWrittenIfFileAlignmentIs1(bool optimizeImageSize) {
+			var image = CreateImageWithUnalignedSectionData();
+			using (var module = ModuleDefMD.Load(image)) {
+				// It doesn't fit in the old location
+				if (optimizeImageSize)
+					module.Find("Exports.Functions", isReflectionName: true)!.Name = new string('a', 0x2000);
+				var written = NativeWrite(module, optimizeImageSize);
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+					var writtenTwice = NativeWrite(writtenModule, optimizeImageSize);
+					using (var writtenTwiceModule = ModuleDefMD.Load(writtenTwice))
+						ModuleComparer.AssertEqual(module, writtenTwiceModule, new ModuleDumpOptions { MaxStack = true });
+				}
+			}
+		}
 	}
 }

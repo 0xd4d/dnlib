@@ -5,11 +5,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
+using dnlib.TestUtils.Dumping;
 using Xunit;
 using PEHeaders = System.Reflection.PortableExecutable.PEHeaders;
 
@@ -36,6 +38,24 @@ namespace dnlib.Tests.Writer {
 		static T ReadHeaders<T>(byte[] image, Func<PEHeaders, T> read) {
 			using (var peReader = new PEReader(ImmutableArray.Create(image)))
 				return read(peReader.PEHeaders);
+		}
+
+		// Fixed in this commit: a FileAlignment less than 8 was the error "Chunk alignment is too big". The chunks in a
+		// section are aligned by RVA, their file offsets don't have to be aligned.
+		[Theory]
+		[InlineData(1U)]
+		[InlineData(2U)]
+		[InlineData(4U)]
+		public void FileAlignmentCanBeSmallerThanTheAlignmentOfTheChunks(uint fileAlignment) {
+			var written = Write(options => options.PEHeadersOptions.FileAlignment = fileAlignment);
+			Assert.Equal((int)fileAlignment, ReadHeaders(written, a => a.PEHeader!.FileAlignment));
+			using (var original = ModuleDefMD.Load(compiledExe.Value))
+			using (var module = ModuleDefMD.Load(written))
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var reader = peReader.GetMetadataReader();
+				Assert.Contains("Program", reader.TypeDefinitions.Select(a => reader.GetString(reader.GetTypeDefinition(a).Name)));
+			}
 		}
 
 		[Fact]

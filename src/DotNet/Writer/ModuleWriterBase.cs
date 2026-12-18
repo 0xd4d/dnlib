@@ -968,7 +968,9 @@ namespace dnlib.DotNet.Writer {
 		/// (it overlaps a previous chunk in memory), else it gets the next free RVA.</param>
 		internal void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment, Func<IChunk, RVA?>? getRequiredRva, Func<IChunk, RVA, RVA, bool>? overlaps) {
 			int count = chunks.Count;
-			var maxAlignment = Math.Min(fileAlignment, sectionAlignment);
+			// The chunks are aligned by RVA (see ChunkListBase.SetOffset()), so the alignment can be bigger than the
+			// file alignment
+			var maxAlignment = sectionAlignment;
 			// The highest end of the chunks so far. A chunk with a required RVA can be before the end of the
 			// previous chunk, so the next chunk can overlap any chunk before it.
 			var nextFreeRva = rva;

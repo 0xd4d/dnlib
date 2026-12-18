@@ -21,6 +21,26 @@ namespace dnlib.Tests.Writer {
 			return stream.ToArray();
 		}
 
+		// Fixed in this commit: the file offset and the RVA of every chunk were aligned separately. If the file offset of
+		// the list wasn't aligned like its RVA (eg. FileAlignment is 1), the RVA of a chunk wasn't where its data is:
+		// the first chunk here was at file offset 0x20C (2 bytes after the start of the list) but at RVA 0x2000.
+		[Fact]
+		public void ChunkListAlignsByRvaAndTheFileOffsetGetsTheSamePadding() {
+			var a = new ByteArrayChunk(new byte[] { 1 });
+			var b = new ByteArrayChunk(new byte[] { 2, 3 });
+			var c = new ByteArrayChunk(new byte[] { 4 });
+			var list = new ChunkList<ByteArrayChunk>();
+			list.Add(a, 4);
+			list.Add(b, 4);
+			list.Add(c, 8);
+			list.SetOffset((FileOffset)0x20A, (RVA)0x2000);
+			Assert.Equal(((FileOffset)0x20A, (RVA)0x2000), (a.FileOffset, a.RVA));
+			Assert.Equal(((FileOffset)0x20E, (RVA)0x2004), (b.FileOffset, b.RVA));
+			Assert.Equal(((FileOffset)0x212, (RVA)0x2008), (c.FileOffset, c.RVA));
+			Assert.Equal((9U, 9U), (list.GetFileLength(), list.GetVirtualSize()));
+			Assert.Equal(new byte[] { 1, 0, 0, 0, 2, 3, 0, 0, 4 }, WriteChunk(list));
+		}
+
 		// A chunk that writes fewer bytes than its length
 		sealed class ShortChunk : IChunk {
 			public FileOffset FileOffset => 0;
