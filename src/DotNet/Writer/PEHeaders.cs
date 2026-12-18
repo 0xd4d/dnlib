@@ -308,8 +308,11 @@ namespace dnlib.DotNet.Writer {
 			length += Use32BitOptionalHeader() ? 0xE0U : 0xF0;
 			length += (uint)PESections.Count * 0x28;
 
-			if (Use32BitOptionalHeader())
-				ImageBase = options.ImageBase ?? (IsExeFile ? 0x00400000UL : 0x10000000);
+			if (Use32BitOptionalHeader()) {
+				// The image base of a 64-bit file (the writer options have the original file's image base) doesn't
+				// fit in a 32-bit header when the file is written as a 32-bit file: it gets the default image base
+				ImageBase = options.ImageBase is ulong imageBase && imageBase <= uint.MaxValue ? imageBase : (IsExeFile ? 0x00400000UL : 0x10000000);
+			}
 			else
 				ImageBase = options.ImageBase ?? (IsExeFile ? 0x0000000140000000UL : 0x0000000180000000);
 		}
@@ -394,10 +397,10 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				writer.WriteUInt32((uint)(options.SizeOfStackReserve ?? 0x00100000));
-				writer.WriteUInt32((uint)(options.SizeOfStackCommit ?? 0x00001000));
-				writer.WriteUInt32((uint)(options.SizeOfHeapReserve ?? 0x00100000));
-				writer.WriteUInt32((uint)(options.SizeOfHeapCommit ?? 0x00001000));
+				writer.WriteUInt32(unchecked((uint)(options.SizeOfStackReserve ?? 0x00100000)));
+				writer.WriteUInt32(unchecked((uint)(options.SizeOfStackCommit ?? 0x00001000)));
+				writer.WriteUInt32(unchecked((uint)(options.SizeOfHeapReserve ?? 0x00100000)));
+				writer.WriteUInt32(unchecked((uint)(options.SizeOfHeapCommit ?? 0x00001000)));
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}

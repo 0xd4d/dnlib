@@ -235,6 +235,31 @@ namespace dnlib.Tests.Writer {
 				ReadHeaders(written, a => a.CoffHeader.Characteristics));
 		}
 
+		// Fixed in this commit: the image base was truncated to 32 bits (0x80000000 here). The options of a module
+		// that was read have the image base of its file, so every 64-bit file that was written as a 32-bit file
+		// got a truncated image base. Found by the checked-arithmetic build.
+		[Fact]
+		public void ImageBaseOfA64BitFileIsNotUsedByA32BitFile() {
+			var file64 = Write(options => {
+				options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+				options.PEHeadersOptions.ImageBase = 0x180000000;
+			});
+			Assert.Equal(0x180000000UL, ReadHeaders(file64, a => a.PEHeader!.ImageBase));
+
+			byte[] file32;
+			using (var module = ModuleDefMD.Load(file64)) {
+				var options = new ModuleWriterOptions(module);
+				Assert.Equal(0x180000000UL, options.PEHeadersOptions.ImageBase);
+				options.PEHeadersOptions.Machine = dnlib.PE.Machine.I386;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				file32 = stream.ToArray();
+			}
+			Assert.Equal(System.Reflection.PortableExecutable.PEMagic.PE32, ReadHeaders(file32, a => a.PEHeader!.Magic));
+			// The default image base of a 32-bit exe
+			Assert.Equal(0x00400000UL, ReadHeaders(file32, a => a.PEHeader!.ImageBase));
+		}
+
 		// The default options of a module depend on the runtime that the module is for: a file for .NET Framework
 		// 1.x has the older versions in its headers (its tables have no generics), unless the module itself has
 		// versions (a new module and a module that was read from a file have them).
