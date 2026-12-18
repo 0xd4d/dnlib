@@ -392,6 +392,45 @@ namespace dnlib.Tests.Resources {
 			Assert.Contains("Invalid resource name length", exception.Message);
 		}
 
+		// Fixed in this commit: these offsets weren't checked, and a negative one could wrap around to some other
+		// position in the file (found by the checked-arithmetic build). .NET's ResourceReader can't read such a file
+		// either: it throws when it reads the header (data section offset) or the resource (name and data offsets).
+		// The header ends with the name offsets (one per resource) and the offset of the data section; the names
+		// are next.
+		[Theory]
+		[InlineData("data section", -1, "Invalid data section offset")]
+		[InlineData("data section", int.MinValue, "Invalid data section offset")]
+		// Before the names
+		[InlineData("data section", 0, "Invalid data section offset")]
+		[InlineData("name", -1, "Invalid resource name offset")]
+		[InlineData("name", int.MinValue, "Invalid resource name offset")]
+		// After the names, in the data section
+		[InlineData("name", 0x1000, "Invalid resource name offset")]
+		[InlineData("data", -1, "Invalid resource data offset")]
+		[InlineData("data", int.MinValue, "Invalid resource data offset")]
+		// After the end of the file
+		[InlineData("data", 0x1000, "Invalid resource data offset")]
+		public void OffsetThatDotNetRejectsIsAnError(string field, int value, string expectedMessage) {
+			var file = WriteStrings(("a", "x"));
+			int dataOffsetField = FindDataOffsetField(file, "a");
+			// The name's length (1 byte) and the name (2 bytes) are before it
+			int dataSectionOffsetField = dataOffsetField - 3 - 4;
+			int nameOffsetField = dataSectionOffsetField - 4;
+			Assert.Equal(0, LittleEndian.ToInt32(file, nameOffsetField));
+			Assert.Equal(0, LittleEndian.ToInt32(file, dataOffsetField));
+			int fieldOffset = field switch {
+				"data section" => dataSectionOffsetField,
+				"name" => nameOffsetField,
+				_ => dataOffsetField,
+			};
+			LittleEndian.GetBytes(value).CopyTo(file, fieldOffset);
+
+			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+			Assert.Contains(expectedMessage, exception.Message);
+			var systemException = Record.Exception(() => ReadWithSystemReader(file));
+			Assert.True(systemException is FormatException or BadImageFormatException, $".NET's reader: {systemException}");
+		}
+
 		// If many resources use the same data, the reader would read more bytes than the file has. The file is
 		// rejected so a small file can't use a lot of memory.
 		[Fact]

@@ -131,9 +131,14 @@ namespace dnlib.DotNet.Resources {
 			for (int i = 0; i < numResources; i++)
 				offsets[i] = reader.ReadInt32();
 
-			long baseOffset = reader.Position;
-			long dataBaseOffset = reader.ReadInt32();
-			long nameBaseOffset = reader.Position;
+			// The CLR's ResourceReader can't read a file with one of these offsets (it throws when it reads the header,
+			// or when it reads the resource), so they're errors here too. Without the checks, an offset could wrap
+			// around to some other position in the file.
+			int dataSectionOffset = reader.ReadInt32();
+			uint nameBaseOffset = reader.Position;
+			if (dataSectionOffset < 0 || (uint)dataSectionOffset < nameBaseOffset)
+				throw new ResourceReaderException($"Invalid data section offset: {dataSectionOffset}");
+			uint dataBaseOffset = (uint)dataSectionOffset;
 			long end = reader.Length;
 
 			var infos = new List<ResourceInfo>(numResources);
@@ -146,7 +151,10 @@ namespace dnlib.DotNet.Resources {
 			// hashes of the names), so that's the one that is kept.
 			var names = new HashSet<string>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
-				reader.Position = unchecked((uint)(nameBaseOffset + offsets[i]));
+				// The name is before the data section
+				if (offsets[i] < 0 || (uint)offsets[i] > dataBaseOffset - nameBaseOffset)
+					throw new ResourceReaderException($"Invalid resource name offset: {offsets[i]}");
+				reader.Position = nameBaseOffset + (uint)offsets[i];
 				int nameLength = reader.Read7BitEncodedInt32();
 				if (nameLength < 0)
 					throw new ResourceReaderException($"Invalid resource name length: {nameLength}");
@@ -154,13 +162,15 @@ namespace dnlib.DotNet.Resources {
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
 				var name = reader.ReadString(nameLength, Encoding.Unicode);
-				long offset = dataBaseOffset + reader.ReadInt32();
-				infos.Add(new ResourceInfo(name, offset, isDuplicate: !names.Add(name)));
+				int dataOffset = reader.ReadInt32();
+				if (dataOffset < 0 || dataOffset >= end - dataBaseOffset)
+					throw new ResourceReaderException($"Invalid resource data offset: {dataOffset}");
+				infos.Add(new ResourceInfo(name, dataBaseOffset + (uint)dataOffset, isDuplicate: !names.Add(name)));
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
 			infos = [.. infos.OrderBy(a => a.offset)];
-			var dataOffsets = new DataOffsets(infos.Select(a => a.offset).ToArray(), end);
+			var dataOffsets = new DataOffsets(infos.Select(a => (long)a.offset).ToArray(), end);
 			for (int i = 0; i < infos.Count; i++) {
 				var info = infos[i];
 				// It's still in the list since its offset is where the previous data ends
@@ -168,14 +178,14 @@ namespace dnlib.DotNet.Resources {
 					continue;
 				var element = new ResourceElement();
 				element.Name = info.name;
-				reader.Position = unchecked((uint)info.offset);
+				reader.Position = info.offset;
 				element.ResourceData = resources.FormatVersion == 1
 					? ReadResourceDataV1(userTypes, resources.ReaderType, dataOffsets)
 					: ReadResourceDataV2(userTypes, resources.ReaderType, dataOffsets);
-				totalBytes += reader.Position - unchecked((uint)info.offset);
+				totalBytes += reader.Position - info.offset;
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
-				element.ResourceData.StartOffset = baseFileOffset + unchecked((FileOffset)info.offset);
+				element.ResourceData.StartOffset = baseFileOffset + (FileOffset)info.offset;
 				element.ResourceData.EndOffset = baseFileOffset + (FileOffset)reader.Position;
 
 				resources.Add(element);
@@ -186,9 +196,9 @@ namespace dnlib.DotNet.Resources {
 
 		sealed class ResourceInfo {
 			public readonly string name;
-			public readonly long offset;
+			public readonly uint offset;
 			public readonly bool isDuplicate;
-			public ResourceInfo(string name, long offset, bool isDuplicate) {
+			public ResourceInfo(string name, uint offset, bool isDuplicate) {
 				this.name = name;
 				this.offset = offset;
 				this.isDuplicate = isDuplicate;
