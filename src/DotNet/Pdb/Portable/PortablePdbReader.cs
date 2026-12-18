@@ -186,7 +186,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				return 0;
 			if (!pdbMetadata.TablesStream.TryReadStateMachineMethodRow(rid, out var row))
 				return 0;
-			return unchecked(0x06000000 + (int)row.KickoffMethod);
+			// Not a rid (System.Reflection.Metadata throws a BadImageFormatException): no kickoff method
+			if (row.KickoffMethod > MDToken.RID_MAX)
+				return 0;
+			return new MDToken(Table.Method, row.KickoffMethod).ToInt32();
 		}
 
 		SymbolSequencePoint[]? ReadSequencePoints(uint methodRid) {
