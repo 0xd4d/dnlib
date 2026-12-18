@@ -64,7 +64,7 @@ run_leg() {
 	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
 	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
 	if [ "$tfm" = net10.0 ]; then
-		dotnet "$out/dnlib.Tests.dll" "${test_args[@]}"
+		env ${test_env[@]+"${test_env[@]}"} dotnet "$out/dnlib.Tests.dll" "${test_args[@]}"
 	elif $is_windows; then
 		"$out/dnlib.Tests.exe" "${test_args[@]}"
 	elif command -v "$mono" >/dev/null; then
@@ -92,6 +92,8 @@ run_leg() {
 failed_legs=()
 for leg in "${legs[@]}"; do
 	result=0
+	# Environment variables of the test program of this leg (.NET only)
+	test_env=()
 	case "$leg" in
 		net10.0)        run_leg "$leg" net10.0 net10.0 || result=$? ;;
 		netstandard2.0) run_leg "$leg" net10.0 dnlib-netstandard2.0/net10.0 -p:DnlibTfm=netstandard2.0 || result=$? ;;
@@ -99,8 +101,9 @@ for leg in "${legs[@]}"; do
 		net35)          run_leg "$leg" net48 dnlib-net35/net48 -p:DnlibTfm=net35 || result=$? ;;
 		# No inlining: the tests find out whether an overflow happened in dnlib by looking at the method that threw
 		# it (CheckedArithmeticWatcher), and a small dnlib method that the JIT inlined into a test or into the
-		# runtime's code isn't that method. It makes the leg about 20% slower.
-		checked)        DOTNET_JitNoInline=1 run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
+		# runtime's code isn't that method. It makes the tests about 20% slower. Only the test program needs
+		# the variable.
+		checked)        test_env=(DOTNET_JitNoInline=1); run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
 	if [ $result -ne 0 ]; then
