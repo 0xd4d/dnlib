@@ -532,5 +532,45 @@ namespace dnlib.Tests.Writer {
 					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 			}
 		}
+
+		// The fixture with FileAlignment 1 and the file data of every section 2 bytes later: a file offset in a section
+		// is then 2 more than a multiple of 4 if the RVA is a multiple of 4
+		static byte[] CreateImageWithUnalignedSectionData() {
+			var image = (byte[])Image.Clone();
+			int optionalHeaderOffset = GetOptionalHeaderOffset(image);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
+				for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
+					int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
+					BitConverter.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
+				}
+				BitConverter.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
+				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
+				return image.Take(dataStart).Concat(new byte[2]).Concat(image.Skip(dataStart)).ToArray();
+			}
+		}
+
+		// Fixed in this commit: the metadata is written where it was (it fits), and the file offsets of the heaps were
+		// aligned to 4 but not their data. The offsets in the metadata header were 2 more than they should be: the
+		// written file had no types (the #~ heap started with the bytes of the next field), and couldn't be written
+		// again ("Missing global <Module> type").
+		[Fact]
+		public void MetadataInSectionDataThatIsNotAlignedLikeItsRvaIsWrittenWhereItWas() {
+			var image = CreateImageWithUnalignedSectionData();
+			byte[] writtenOnce, writtenTwice;
+			using (var original = ModuleDefMD.Load(Image))
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(2, (int)module.Metadata.MetadataHeader.StartOffset & 3);
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
+				writtenOnce = NativeWrite(module, optimizeImageSize: true);
+				using (var written = ModuleDefMD.Load(writtenOnce)) {
+					// Written where it was
+					Assert.Equal(module.Metadata.MetadataHeader.StartOffset, written.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, written, new ModuleDumpOptions { MaxStack = true });
+					writtenTwice = NativeWrite(written, optimizeImageSize: true);
+				}
+			}
+			Assert.Equal(writtenOnce, writtenTwice);
+		}
 	}
 }

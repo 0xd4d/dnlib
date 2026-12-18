@@ -4299,8 +4299,11 @@ namespace dnlib.DotNet.Writer {
 			rva = OffsetUtils.Add(rva, len);
 
 			foreach (var heap in metadataHeader.Heaps) {
-				offset = OffsetUtils.AlignUp(offset, HEAP_ALIGNMENT);
-				rva = OffsetUtils.AlignUp(rva, HEAP_ALIGNMENT);
+				// Same padding as WriteTo(). The file offset can't be aligned on its own: if it isn't aligned like the
+				// RVA (eg. FileAlignment is 1), the offsets in the metadata header wouldn't be where the heaps are.
+				uint padding = (uint)OffsetUtils.AlignUp(rva, HEAP_ALIGNMENT) - (uint)rva;
+				offset = OffsetUtils.Add(offset, padding);
+				rva = OffsetUtils.Add(rva, padding);
 				heap.SetOffset(offset, rva);
 				len = heap.GetFileLength();
 				offset = OffsetUtils.Add(offset, len);
