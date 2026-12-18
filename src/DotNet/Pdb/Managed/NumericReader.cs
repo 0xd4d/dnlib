@@ -84,7 +84,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (position + 8 > end)
 					return false;
 				long ticks = reader.ReadInt64();
-				if ((ulong)ticks <= (ulong)System.DateTime.MaxValue.Ticks)
+				if (unchecked((ulong)ticks) <= (ulong)System.DateTime.MaxValue.Ticks)
 					value = new System.DateTime(ticks);
 				else
 					value = null;

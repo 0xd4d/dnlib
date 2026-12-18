@@ -621,7 +621,7 @@ recursive_call:
 						// the tick count (written by Roslyn). Our COM reader returns those bytes as a double.
 						if (constant.Value is double && IsSystemDateTime(((ValueTypeSig)type).TypeDefOrRef)) {
 							long ticks = BitConverter.DoubleToInt64Bits((double)constant.Value);
-							if ((ulong)ticks <= (ulong)DateTime.MaxValue.Ticks)
+							if (unchecked((ulong)ticks) <= (ulong)DateTime.MaxValue.Ticks)
 								constant.Value = new DateTime(ticks);
 						}
 						// An enum constant is stored like a constant of its underlying type. Only an enum in
