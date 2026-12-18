@@ -97,7 +97,10 @@ for leg in "${legs[@]}"; do
 		netstandard2.0) run_leg "$leg" net10.0 dnlib-netstandard2.0/net10.0 -p:DnlibTfm=netstandard2.0 || result=$? ;;
 		net45)          run_leg "$leg" net48 net48 || result=$? ;;
 		net35)          run_leg "$leg" net48 dnlib-net35/net48 -p:DnlibTfm=net35 || result=$? ;;
-		checked)        run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
+		# No inlining: the tests find out whether an overflow happened in dnlib by looking at the method that threw
+		# it (CheckedArithmeticWatcher), and a small dnlib method that the JIT inlined into a test or into the
+		# runtime's code isn't that method. It makes the leg about 20% slower.
+		checked)        DOTNET_JitNoInline=1 run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
 	if [ $result -ne 0 ]; then
