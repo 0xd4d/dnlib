@@ -65,7 +65,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		char[] ReadSeparatorChar(ref DataReader reader, out int charLength) {
-			if (prevSepCharBytesCount != 0 && prevSepCharBytesCount <= reader.Length) {
+			if (prevSepCharBytesCount != 0 && (uint)prevSepCharBytesCount <= reader.Length) {
 				var pos = reader.Position;
 				bool ok = true;
 				for (int i = 0; i < prevSepCharBytesCount; i++) {

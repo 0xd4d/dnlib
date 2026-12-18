@@ -301,7 +301,7 @@ namespace dnlib.DotNet {
 
 		List<CANamedArgument> ReadNamedArguments(int numNamedArgs) {
 			// The CLR and reflection don't read a blob with fewer named arguments than its count says
-			if (unchecked((uint)numNamedArgs) >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
+			if (unchecked((uint)numNamedArgs) >= 0x4000_0000 || (uint)numNamedArgs * 4 > reader.BytesLeft)
 				throw new CABlobParserException("Invalid number of named arguments");
 			var namedArgs = new List<CANamedArgument>(numNamedArgs);
 			for (int i = 0; i < numNamedArgs; i++) {
@@ -614,7 +614,7 @@ namespace dnlib.DotNet {
 			var readElementType = FixTypeSig(elementType);
 			if (arrayCount == -1) { // -1 if it's null
 			}
-			else if (arrayCount < 0 || arrayCount > reader.BytesLeft / GetMinimumElementSize(readElementType))
+			else if (arrayCount < 0 || (uint)arrayCount > reader.BytesLeft / (uint)GetMinimumElementSize(readElementType))
 				throw new CABlobParserException("Array is too big");
 			else {
 				// Elements that can't contain arrays are read right after this, so the list can have the right

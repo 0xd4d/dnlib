@@ -1034,7 +1034,7 @@ namespace dnlib.DotNet.Writer {
 
 		void InitializeParamList() {
 			uint ridList = 1;
-			for (uint methodRid = 1; methodRid <= methodDefInfos.TableSize; methodRid++) {
+			for (uint methodRid = 1; methodRid <= (uint)methodDefInfos.TableSize; methodRid++) {
 				var methodInfo = methodDefInfos.GetByRid(methodRid);
 				var row = tablesHeap.MethodTable[methodRid];
 				row = new RawMethodRow(row.RVA, row.ImplFlags, row.Flags, row.Name, row.Signature, ridList);

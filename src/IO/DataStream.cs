@@ -146,7 +146,7 @@ namespace dnlib.IO {
 			int flags = ReadInt32(offset + 12);
 
 			byte scale = unchecked((byte)(flags >> 16));
-			bool isNegative = (flags & 0x80000000) != 0;
+			bool isNegative = flags < 0;
 			// The decimal constructor throws ArgumentOutOfRangeException if the scale is too big
 			if (scale > 28)
 				throw new DataReaderException($"Invalid decimal scale: {scale}");

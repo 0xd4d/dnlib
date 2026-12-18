@@ -198,7 +198,7 @@ namespace dnlib.DotNet.MD {
 		/// <returns><c>true</c> if successful</returns>
 		public bool Decode(uint codedToken, out uint token) {
 			uint rid = codedToken >> Bits;
-			int index = (int)(codedToken & mask);
+			int index = (int)(codedToken & (uint)mask);
 			if (rid > MDToken.RID_MAX || index >= TableTypes.Length) {
 				token = 0;
 				return false;

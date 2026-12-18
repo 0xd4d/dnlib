@@ -81,7 +81,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var decompressedBytes = new byte[Math.Min(uncompressedSize, (ulong)reader.BytesLeft * 4)];
 				using (var deflateStream = new DeflateStream(reader.AsStream(), CompressionMode.Decompress)) {
 					int pos = 0;
-					while (pos < uncompressedSize) {
+					while ((uint)pos < uncompressedSize) {
 						if (pos == decompressedBytes.Length)
 							Array.Resize(ref decompressedBytes, (int)uncompressedSize);
 						int read = deflateStream.Read(decompressedBytes, pos, decompressedBytes.Length - pos);
@@ -89,7 +89,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 							break;
 						pos += read;
 					}
-					if (pos != uncompressedSize)
+					if ((uint)pos != uncompressedSize)
 						return null;
 					// The size is wrong if there's more data, the PDB would be cut off
 					if (deflateStream.ReadByte() != -1)

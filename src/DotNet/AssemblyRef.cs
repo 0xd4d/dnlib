@@ -481,7 +481,7 @@ namespace dnlib.DotNet {
 			version = new Version(row.MajorVersion, row.MinorVersion, row.BuildNumber, row.RevisionNumber);
 			attributes = unchecked((int)row.Flags);
 			var pkData = readerModule.BlobStream.Read(row.PublicKeyOrToken);
-			if ((attributes & (uint)AssemblyAttributes.PublicKey) != 0)
+			if ((attributes & (int)AssemblyAttributes.PublicKey) != 0)
 				publicKeyOrToken = new PublicKey(pkData);
 			else
 				publicKeyOrToken = new PublicKeyToken(pkData);

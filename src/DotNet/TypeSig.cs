@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 			if (owner.GenericParameters.Count != args.Count)
 				return null;
 			for (int i = 0; i < args.Count; i++) {
-				if (args[i] is not GenericVar gv || gv.Number != i || gv.OwnerType != owner)
+				if (args[i] is not GenericVar gv || gv.Number != (uint)i || gv.OwnerType != owner)
 					return null;
 			}
 			if (!new SigComparer().Equals(owner, genericType.TypeDefOrRef))

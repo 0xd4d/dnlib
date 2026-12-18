@@ -2029,7 +2029,7 @@ namespace dnlib.DotNet {
 			if (rva != 0 && peImage.ToFileOffset(rva) == 0)
 				return null;
 			var reader = peImage.CreateReader(rva, (uint)size);
-			if (reader.Length < size)
+			if (reader.Length < (uint)size)
 				return null;
 			return reader.ReadBytes(size);
 		}

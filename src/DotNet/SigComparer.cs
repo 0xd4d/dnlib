@@ -3986,7 +3986,7 @@ exit:;
 					result = false;
 				else {
 					var ara = (ArraySig)a;
-					result = ara.Rank == b.GetArrayRank() &&
+					result = ara.Rank == (uint)b.GetArrayRank() &&
 						(IsFnPtrElementType(b) ?
 								(a = ara.Next.RemoveModifiers()) is not null && a.ElementType == ElementType.FnPtr :
 								Equals(a.Next, b.GetElementType(), declaringType, null, modifiedB?.GetElementType()));
@@ -4000,13 +4000,13 @@ exit:;
 
 			case ElementType.Var:
 				result = b.IsGenericParameter &&
-						b.GenericParameterPosition == ((GenericSig)a).Number &&
+						(uint)b.GenericParameterPosition == ((GenericSig)a).Number &&
 						b.DeclaringMethod is null;
 				break;
 
 			case ElementType.MVar:
 				result = b.IsGenericParameter &&
-						b.GenericParameterPosition == ((GenericSig)a).Number &&
+						(uint)b.GenericParameterPosition == ((GenericSig)a).Number &&
 						b.DeclaringMethod is not null;
 				break;
 
@@ -4704,7 +4704,7 @@ exit:;
 			bool result = Equals(a.GetCallingConvention(), b) &&
 					(DontCompareReturnType || ReturnTypeEquals(a.RetType, b)) &&
 					Equals(a.Params, b.GetParameters(), b.DeclaringType) &&
-					(!a.Generic || a.GenParamCount == b.GetGenericArguments().Length);
+					(!a.Generic || a.GenParamCount == (uint)b.GetGenericArguments().Length);
 
 			recursionCounter.Decrement();
 			return result;

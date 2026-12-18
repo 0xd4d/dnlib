@@ -104,10 +104,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			var rootPages = new DataReader[numOfRootPages];
 			int pageIndex = 0;
-			for (int i = 0; i < numOfPtrPages && pageIndex < numOfRootPages; i++) {
+			for (int i = 0; (uint)i < numOfPtrPages && (uint)pageIndex < numOfRootPages; i++) {
 				var ptrPage = pages[reader.ReadUInt32()];
 				ptrPage.Position = 0;
-				for (; ptrPage.Position < ptrPage.Length && pageIndex < numOfRootPages; pageIndex++)
+				for (; ptrPage.Position < ptrPage.Length && (uint)pageIndex < numOfRootPages; pageIndex++)
 					rootPages[pageIndex] = pages[ptrPage.ReadUInt32()];
 			}
 
@@ -218,7 +218,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var nameEntries = new List<NameEntry>();
 			uint totalSize = 0;
 			entryCapacity = Math.Min(entryCapacity, (uint)entryOk.Count);
-			for (int i = 0; i < entryCapacity; i++) {
+			for (int i = 0; (uint)i < entryCapacity; i++) {
 				if (!entryOk[i])
 					continue;
 
@@ -386,7 +386,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				return list;
 			reader.Position += deletedWords * 4;
 			capacity = Math.Min(capacity, (uint)present.Count);
-			for (int i = 0; i < capacity; i++) {
+			for (int i = 0; (uint)i < capacity; i++) {
 				if (!present[i])
 					continue;
 				if (!reader.CanRead(4 + MinSrcHeaderOutSize))
@@ -471,7 +471,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				foreach (var func in module.Functions) {
 					var rid = unchecked((uint)func.Token) & 0x00ffffff;
 					rid = map[rid];
-					func.token = unchecked((int)((func.Token & 0xff000000) | rid));
+					func.token = unchecked((int)(((uint)func.Token & 0xff000000) | rid));
 				}
 			}
 

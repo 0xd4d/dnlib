@@ -410,7 +410,7 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);
 			}
 			else {
-				uint offsetAfter = (uint)(ToInstructionOffset(ref writer) + 4 + targets.Count * 4);
+				uint offsetAfter = ToInstructionOffset(ref writer) + 4 + (uint)targets.Count * 4;
 				writer.WriteInt32(targets.Count);
 				for (int i = 0; i < targets.Count; i++) {
 					var target = targets[i];

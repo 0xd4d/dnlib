@@ -970,7 +970,7 @@ namespace dnlib.DotNet {
 
 		uint GetNextFreeRid(Table table) {
 			var lastUsedRids = this.lastUsedRids;
-			if ((uint)table >= lastUsedRids.Length)
+			if ((uint)table >= (uint)lastUsedRids.Length)
 				return 0;
 			return (uint)Interlocked.Increment(ref lastUsedRids[(int)table]) & 0x00FFFFFF;
 		}

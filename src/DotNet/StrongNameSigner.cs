@@ -60,7 +60,7 @@ namespace dnlib.DotNet {
 			var hashAlg = snk.HashAlgorithm == 0 ? AssemblyHashAlgorithm.SHA1 : snk.HashAlgorithm;
 			var hash = StrongNameHashData(hashAlg, snSigOffset, snSigSize);
 			var snSig = GetStrongNameSignature(snk, hashAlg, hash);
-			if (snSig.Length != snSigSize)
+			if ((uint)snSig.Length != snSigSize)
 				throw new InvalidOperationException("Invalid strong name signature size");
 			return snSig;
 		}

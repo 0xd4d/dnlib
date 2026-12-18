@@ -790,9 +790,9 @@ namespace dnlib.DotNet {
 										size = (uint)lsize;
 									}
 								}
-								if (arraySpec.lowerBounds.Count == arraySpec.rank)
+								if ((uint)arraySpec.lowerBounds.Count == arraySpec.rank)
 									arraySpec.lowerBounds.Add(lower);
-								if (size.HasValue && arraySpec.sizes.Count == arraySpec.rank)
+								if (size.HasValue && (uint)arraySpec.sizes.Count == arraySpec.rank)
 									arraySpec.sizes.Add(size.Value);
 							}
 							else
