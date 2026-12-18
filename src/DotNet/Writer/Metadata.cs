@@ -3932,7 +3932,7 @@ namespace dnlib.DotNet.Writer {
 
 			var bwctx = AllocBinaryWriterContext();
 			var cdiBlob = PortablePdbCustomDebugInfoWriter.Write(this, serializerMethodContext, this, cdi, bwctx);
-			Debug2.Assert(cdiGuid != Guid.Empty);
+			Debug2.AssertInput(cdiGuid != Guid.Empty);
 			Free(ref bwctx);
 			var row = new RawCustomDebugInformationRow(encodedToken,
 						debugMetadata.guidHeap.Add(cdiGuid),
