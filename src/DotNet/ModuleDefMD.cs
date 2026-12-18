@@ -1539,7 +1539,8 @@ namespace dnlib.DotNet {
 			// 4-byte aligned. All fat method bodies must be 4-byte aligned (the 64-bit CLR doesn't
 			// decode unaligned fat headers). We must parse the method exactly the way the CLR parses it.
 			// The CLR requires RVA and file offset to be equal mod 4 (FileAlignment >= 512 and the body
-			// is inside one section) so the file offset can be used to check the alignment.
+			// is inside one section) so the file offset can be used to check the alignment. If they're not
+			// equal (eg. FileAlignment is 1), the position is made equal to the RVA mod 4, see below.
 			var offset = metadata.PEImage.ToFileOffset(rva);
 			if (offset == 0)
 				return new CilBody();
@@ -1548,7 +1549,13 @@ namespace dnlib.DotNet {
 			// The section's raw data could extend past the end of the file
 			if ((uint)offset >= reader.Length)
 				return new CilBody();
-			reader.Position = (uint)offset;
+			uint rvaAlign = (uint)rva & 3;
+			if (((uint)offset & 3) != rvaAlign && (uint)offset >= rvaAlign) {
+				reader = reader.Slice((uint)offset - rvaAlign);
+				reader.Position = rvaAlign;
+			}
+			else
+				reader.Position = (uint)offset;
 			return MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
 		}
 

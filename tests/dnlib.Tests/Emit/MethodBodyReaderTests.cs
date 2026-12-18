@@ -2,11 +2,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.TestUtils;
+using dnlib.TestUtils.Dumping;
 using dnlib.Tests.Writer;
 using Xunit;
 
@@ -350,6 +355,70 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(new[] { Code.Ldarg, Code.Unaligned, Code.Ldind_I1, Code.Pop, Code.Ret }, read.Instructions.Select(a => a.OpCode.Code).ToArray());
 			Assert.Same(method.Parameters[0], read.Instructions[0].Operand);
 			Assert.Equal((byte)1, read.Instructions[1].Operand);
+		}
+
+		// Methods with exception handlers and code sizes that are different mod 4
+		const string handlersSource = @"
+public static class Handlers {
+	static int Parse(string s) => int.Parse(s);
+	public static int A(string s) { try { return Parse(s); } catch (System.FormatException) { return 1; } }
+	public static int B(string s) { int i = 0; try { i = Parse(s); } catch { i++; } return i; }
+	public static int C(string s) { int i = 100000; try { i += Parse(s); } finally { i ^= 3; } return i; }
+	public static int D(string s) { int i = 5; try { i *= Parse(s); } catch (System.Exception ex) when (ex.Message.Length > 2) { i--; } finally { i++; } return i; }
+}
+";
+
+		static void AssertBodiesAreEqual(ModuleDefMD expected, ModuleDefMD module) {
+			Assert.Equal(4, module.Find("Handlers", isReflectionName: true)!.Methods.Count(a => a.Body!.HasExceptionHandlers));
+			ModuleComparer.AssertEqual(expected, module, new ModuleDumpOptions { MaxStack = true });
+		}
+
+		// Returns the difference (mod 4) of the file offset and the RVA of the method bodies
+		static uint GetAlignmentDifference(ModuleDefMD module) {
+			var rva = module.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA;
+			return ((uint)module.Metadata.PEImage.ToFileOffset(rva) - (uint)rva) & 3;
+		}
+
+		// The file data of all sections is moved and FileAlignment is 1
+		static byte[] MoveSectionData(byte[] original, int extraBytes) {
+			var image = (byte[])original.Clone();
+			using (var peReader = new PEReader(ImmutableArray.Create(original))) {
+				var headers = peReader.PEHeaders;
+				const int fileAlignmentOffset = 36;
+				LittleEndian.GetBytes(1U).CopyTo(image, headers.PEHeaderStartOffset + fileAlignmentOffset);
+				int sectionHeaders = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				for (int i = 0; i < headers.SectionHeaders.Length; i++)
+					LittleEndian.GetBytes((uint)(headers.SectionHeaders[i].PointerToRawData + extraBytes)).CopyTo(image, sectionHeaders + i * 0x28 + 0x14);
+				int dataStart = headers.SectionHeaders[0].PointerToRawData;
+				return image.Take(dataStart).Concat(new byte[extraBytes]).Concat(image.Skip(dataStart)).ToArray();
+			}
+		}
+
+		// Fixed in this commit: the exception handler table is aligned by RVA but its position was calculated with the
+		// file offset. If they're different mod 4 (FileAlignment is less than 4), the exception handlers were lost.
+		[Theory]
+		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		public void ExceptionHandlersAreReadIfTheFileOffsetIsNotAlignedLikeTheRva(int extraBytes) {
+			var image = CSharpCompiler.Compile(handlersSource).Image;
+			// A fat header is also aligned if its RVA is
+			var options = new ModuleCreationOptions { MethodBodyReaderOptions = MethodBodyReaderOptions.DontAllowUnalignedFatHeader };
+			using (var original = ModuleDefMD.Load(image))
+			using (var moved = ModuleDefMD.Load(MoveSectionData(image, extraBytes), options)) {
+				Assert.Equal((uint)extraBytes, GetAlignmentDifference(moved));
+				AssertBodiesAreEqual(original, moved);
+
+				// dnlib can write such files: the bodies are in a new section after the original file data
+				var stream = new MemoryStream();
+				moved.NativeWrite(stream, new NativeModuleWriterOptions(moved, optimizeImageSize: false));
+				using (var written = ModuleDefMD.Load(stream.ToArray(), options)) {
+					Assert.NotEqual(moved.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA, written.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA);
+					Assert.Equal((uint)extraBytes, GetAlignmentDifference(written));
+					AssertBodiesAreEqual(original, written);
+				}
+			}
 		}
 	}
 }
