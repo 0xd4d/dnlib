@@ -358,7 +358,7 @@ namespace dnlib.DotNet.Writer {
 			// Image file header
 			writer.WriteUInt16((ushort)GetMachine());
 			writer.WriteUInt16((ushort)SectionsCount);
-			Debug2.Assert(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
+			Debug2.AssertInput(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
 			TimeDateStampOffset = writer.Position;
 			// The options first: a listener of the writer's events can still set the value
 			writer.WriteUInt32(options.TimeDateStamp ?? TimeDateStamp ?? PEHeadersOptions.CreateNewTimeDateStamp());

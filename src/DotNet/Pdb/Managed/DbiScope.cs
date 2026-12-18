@@ -114,12 +114,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if ((ulong)reader.Position + 20 > end)
 						break;
 					if (!ReadAndCompareBytes(ref reader, end, dotNetOemGuid)) {
-						Debug.Fail("Unknown OEM record GUID, not .NET GUID");
+						Debug2.FailInput("Unknown OEM record GUID, not .NET GUID");
 						break;
 					}
 					reader.Position += 4;// typeIndex or 0
 					name = ReadUnicodeString(ref reader, end);
-					Debug2.Assert(name is not null);
+					Debug2.AssertInput(name is not null);
 					if (name is null)
 						break;
 					var data = reader.ReadBytes((int)(end - reader.Position));

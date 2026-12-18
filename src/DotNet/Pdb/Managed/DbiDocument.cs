@@ -54,7 +54,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			int sourceLen = reader.ReadInt32();
 			checkSum = reader.ReadBytes(checkSumLen);
 			SourceCode = sourceLen == 0 ? null : reader.ReadBytes(sourceLen);
-			Debug2.Assert(reader.BytesLeft == 0);
+			Debug2.AssertInput(reader.BytesLeft == 0);
 		}
 	}
 }

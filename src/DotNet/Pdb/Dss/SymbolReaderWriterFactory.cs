@@ -212,7 +212,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 						break;
 
 					default:
-						Debug.Fail($"Microsoft.DiaSymReader.Native doesn't support this CPU arch: {machine}");
+						Debug2.FailInput($"Microsoft.DiaSymReader.Native doesn't support this CPU arch: {machine}");
 						symReaderObj = null;
 						break;
 					}
@@ -273,7 +273,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 						break;
 
 					default:
-						Debug.Fail($"Microsoft.DiaSymReader.Native doesn't support this CPU arch: {machine}");
+						Debug2.FailInput($"Microsoft.DiaSymReader.Native doesn't support this CPU arch: {machine}");
 						symWriterObj = null;
 						break;
 					}

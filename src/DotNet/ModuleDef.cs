@@ -1655,7 +1655,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected void InitializeFromRawRow() {
 			bool b = readerModule.TablesStream.TryReadModuleRow(OrigRid, out var row);
-			Debug2.Assert(b);
+			Debug2.AssertInput(b);
 			generation = row.Generation;
 			mvid = readerModule.GuidStream.Read(row.Mvid);
 			encId = readerModule.GuidStream.Read(row.EncId);

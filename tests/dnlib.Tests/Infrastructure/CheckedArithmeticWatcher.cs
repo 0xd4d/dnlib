@@ -12,8 +12,8 @@ using Xunit.v3;
 
 namespace dnlib.Tests.Infrastructure {
 	/// <summary>
-	/// Fails a test if dnlib's checked build (<c>tests/test.sh checked</c>) threw an <see cref="OverflowException"/>,
-	/// also if something caught it. dnlib catches exceptions in many places since invalid input must not throw, and
+	/// Fails a test if dnlib's checked build (<c>tests/test.sh checked</c>) threw an <see cref="OverflowException"/>
+	/// or failed an assert, also if something caught it. dnlib catches exceptions in many places since invalid input must not throw, and
 	/// tests catch the exceptions they expect, so an overflow would otherwise only be seen if it changed a result.
 	/// It does nothing when another build is tested.
 	/// </summary>
@@ -32,15 +32,19 @@ namespace dnlib.Tests.Infrastructure {
 		}
 
 		static void OnFirstChanceException(Exception exception) {
-			if (isInHandler || exception is not OverflowException)
+			if (isInHandler)
+				return;
+			// The checked build also has dnlib's asserts. xunit throws this exception when an assert fails.
+			bool isAssert = exception.GetType().FullName == "Xunit.Sdk.TraceAssertException";
+			if (!isAssert && exception is not OverflowException)
 				return;
 			isInHandler = true;
 			try {
-				// Only code in dnlib: the runtime's own overflows (eg. a decimal that is too big) are normal exceptions
 				var stack = new StackTrace(1, true);
-				if (GetThrower(exception, stack)?.Module.Assembly != typeof(Settings).Assembly)
+				// Only code in dnlib: the runtime's own overflows (eg. a decimal that is too big) are normal exceptions
+				if (!isAssert && GetThrower(exception, stack)?.Module.Assembly != typeof(Settings).Assembly)
 					return;
-				var stackTrace = stack.ToString();
+				var stackTrace = (isAssert ? "Assert: " + exception.Message : "OverflowException") + Environment.NewLine + stack;
 				if (capturedOverflows is not null)
 					capturedOverflows.Add(stackTrace);
 				else {
@@ -69,7 +73,7 @@ namespace dnlib.Tests.Infrastructure {
 
 		/// <summary>
 		/// Runs <paramref name="action"/> and returns the stack traces of the overflows in dnlib that this thread
-		/// threw. They don't fail a test.
+		/// threw and of its failed asserts. They don't fail a test.
 		/// </summary>
 		internal static List<string> Capture(Action action) {
 			var captured = new List<string>();
@@ -97,7 +101,7 @@ namespace dnlib.Tests.Infrastructure {
 			// says which one it was
 			var seen = TakeOverflows();
 			if (seen.Count != 0)
-				Assert.Fail($"dnlib's checked build threw {seen.Count} OverflowException(s). Use unchecked() in dnlib if the wrap-around or truncation is intended, else it's a bug. The first one:" + Environment.NewLine + seen[0]);
+				Assert.Fail($"dnlib's checked build had {seen.Count} overflow(s) or failed assert(s), caught or not. An overflow: use unchecked() in dnlib if the wrap-around or truncation is intended, else it's a bug. An assert about the input is Debug2.AssertInput(). The first one:" + Environment.NewLine + seen[0]);
 		}
 	}
 }

@@ -21,7 +21,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		public bool Read(out TypeSig? type, out object? value) {
 			bool b = ReadCatch(out type, out value);
-			Debug2.Assert(!b || reader.Position == reader.Length);
+			Debug2.AssertInput(!b || reader.Position == reader.Length);
 			return b;
 		}
 
@@ -239,7 +239,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			case ElementType.Sentinel:
 			case ElementType.Pinned:
 			default:
-				Debug.Fail($"Unsupported element type in LocalConstant sig blob: {et}");
+				Debug2.FailInput($"Unsupported element type in LocalConstant sig blob: {et}");
 				res = false;
 				type = null;
 				value = null;
@@ -326,7 +326,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			if (b == 0xFF && reader.Position == reader.Length)
 				return null;
 			reader.Position--;
-			Debug2.Assert((reader.BytesLeft & 1) == 0);
+			Debug2.AssertInput((reader.BytesLeft & 1) == 0);
 			return reader.ReadUtf16String((int)(reader.BytesLeft / 2));
 		}
 	}

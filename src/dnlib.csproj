@@ -57,10 +57,13 @@ For better *Windows PDB* writer support, you should add a reference to `Microsof
   </PropertyGroup>
 
   <!-- Test builds only (tests/test.sh checked): integer overflow in dnlib's arithmetic and conversions throws an
-       OverflowException. Code that relies on wrap-around or on a truncating conversion uses unchecked(). The build
-       has its own output directories so it's never mixed up with the normal one. -->
+       OverflowException. Code that relies on wrap-around or on a truncating conversion uses unchecked().
+       The asserts and the other DEBUG checks are enabled too (it's still an optimized build), except the asserts
+       about the input (Debug2.AssertInput): the tests and fuzzers read invalid files on purpose.
+       The build has its own output directories so it's never mixed up with the normal one. -->
   <PropertyGroup Condition=" '$(DnlibChecked)' == 'true' ">
     <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <DefineConstants>$(DefineConstants);DEBUG;DNLIB_CHECKED</DefineConstants>
     <OutputPath>bin\$(Configuration)\checked\</OutputPath>
     <IntermediateOutputPath>obj\$(Configuration)\checked\</IntermediateOutputPath>
     <IsPackable>false</IsPackable>

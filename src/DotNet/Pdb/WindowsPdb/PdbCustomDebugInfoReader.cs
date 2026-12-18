@@ -55,7 +55,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (reader.Length < 4)
 				return;
 			int version = reader.ReadByte();
-			Debug2.Assert(version == CustomDebugInfoConstants.Version);
+			Debug2.AssertInput(version == CustomDebugInfoConstants.Version);
 			if (version != CustomDebugInfoConstants.Version)
 				return;
 			_ = reader.ReadByte(); // count
@@ -63,7 +63,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			while (reader.CanRead(8U)) {
 				int recVersion = reader.ReadByte();
-				Debug2.Assert(recVersion == CustomDebugInfoConstants.RecordVersion);
+				Debug2.AssertInput(recVersion == CustomDebugInfoConstants.RecordVersion);
 				var recKind = (PdbCustomDebugInfoKind)reader.ReadByte();
 				reader.Position++;
 				int alignmentSize = reader.ReadByte();
@@ -79,12 +79,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				if (recVersion == CustomDebugInfoConstants.RecordVersion) {
 					ulong recPosEnd = (ulong)reader.Position - 8 + (uint)recSize - (uint)alignmentSize;
 					var cdi = ReadRecord(recKind, recPosEnd);
-					Debug2.Assert(cdi is not null);
-					Debug2.Assert(reader.Position <= recPosEnd);
+					Debug2.AssertInput(cdi is not null);
+					Debug2.AssertInput(reader.Position <= recPosEnd);
 					if (reader.Position > recPosEnd)
 						return;
 					if (cdi is not null) {
-						Debug2.Assert(cdi.Kind == recKind);
+						Debug2.AssertInput(cdi.Kind == recKind);
 						result.Add(cdi);
 					}
 				}
@@ -233,9 +233,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					name = ReadUTF8Z(recPosEnd);
 					if (name is null)
 						return null;
-					Debug2.Assert(localIndex >= -1);
+					Debug2.AssertInput(localIndex >= -1);
 					// -1 = 'const' local. Only 'const' locals have a scope
-					Debug2.Assert((localIndex == -1) ^ (scopeStart == 0 && scopeEnd == 0));
+					Debug2.AssertInput((localIndex == -1) ^ (scopeStart == 0 && scopeEnd == 0));
 
 					if (localIndex == -1) {
 						local = null;
@@ -263,7 +263,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return Portable.PortablePdbCustomDebugInfoReader.ReadEncStateMachineStateMap(ref reader);
 
 			default:
-				Debug.Fail($"Unknown custom debug info kind: 0x{(int)recKind:X}");
+				Debug2.FailInput($"Unknown custom debug info kind: 0x{(int)recKind:X}");
 				data = reader.ReadBytes((int)(recPosEnd - reader.Position));
 				return new PdbUnknownCustomDebugInfo(recKind, data);
 			}
@@ -283,7 +283,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {
-							Debug2.Assert(index + 1 < typeName.Length);
+							Debug2.AssertInput(index + 1 < typeName.Length);
 							bool ok = true;
 							index++;
 							while (index < typeName.Length) {

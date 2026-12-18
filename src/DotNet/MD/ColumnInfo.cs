@@ -119,8 +119,10 @@ namespace dnlib.DotNet.MD {
 		// with 0xFFFF rows is 2 bytes, so that rid (0x10000) doesn't fit: it's written as 0.
 		internal void WriteList24(DataWriter writer, uint value) {
 			Debug2.Assert(size == 2 || size == 4);
-			if (size == 2)
+			if (size == 2) {
+				Debug2.Assert(value <= 0x10000);
 				writer.WriteUInt16(unchecked((ushort)value));
+			}
 			else
 				writer.WriteUInt32(value);
 		}

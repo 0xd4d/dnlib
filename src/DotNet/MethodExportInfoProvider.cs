@@ -31,7 +31,7 @@ namespace dnlib.DotNet {
 				return;
 
 			if (!CpuArch.TryGetCpuArch(peImage.ImageNTHeaders.FileHeader.Machine, out var cpuArch)) {
-				Debug.Fail($"Exported methods: Unsupported machine: {peImage.ImageNTHeaders.FileHeader.Machine}");
+				Debug2.FailInput($"Exported methods: Unsupported machine: {peImage.ImageNTHeaders.FileHeader.Machine}");
 				return;
 			}
 
