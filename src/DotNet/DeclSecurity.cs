@@ -245,15 +245,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>DeclSecurity</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public DeclSecurityMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.DeclSecurityTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"DeclSecurity rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;

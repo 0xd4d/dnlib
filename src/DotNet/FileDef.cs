@@ -196,15 +196,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>File</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public FileDefMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.FileTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"File rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;

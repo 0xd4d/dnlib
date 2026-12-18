@@ -457,13 +457,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="metadata">The metadata</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
-		/// <exception cref="ArgumentNullException">If <paramref name="metadata"/> is <c>null</c></exception>
 		ModuleDefMD(MetadataBase metadata, ModuleCreationOptions? options)
 			: base(null, 1) {
-#if DEBUG
-			if (metadata is null)
-				throw new ArgumentNullException(nameof(metadata));
-#endif
 			options ??= ModuleCreationOptions.Default;
 			this.metadata = metadata;
 			context = options.Context;

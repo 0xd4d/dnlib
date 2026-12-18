@@ -588,15 +588,7 @@ namespace dnlib.DotNet {
 		/// <param name="readerModule">The module which contains this <c>MemberRef</c> row</param>
 		/// <param name="rid">Row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public MemberRefMD(ModuleDefMD readerModule, uint rid, GenericParamContext gpContext) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.MemberRefTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"MemberRef rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;

@@ -2625,15 +2625,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>TypeDef</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public TypeDefMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.TypeDefTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"TypeDef rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;
