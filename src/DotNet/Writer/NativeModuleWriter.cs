@@ -957,7 +957,7 @@ namespace dnlib.DotNet.Writer {
 			if (value is null)
 				writer.Position += 4;
 			else
-				writer.WriteUInt32((uint)value.Value);
+				writer.WriteUInt32(unchecked((uint)value.Value));
 		}
 
 		static void WriteUInt64(DataWriter writer, ulong? value) {

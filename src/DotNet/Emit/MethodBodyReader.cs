@@ -551,14 +551,14 @@ namespace dnlib.DotNet.Emit {
 			// The CLR only passes the low 16 bits of the count to the JIT (getMethodInfoILMethodHeaderHelper)
 			int num = (int)(fullCount & 0xFFFF);
 			for (int i = 0; i < num; i++) {
-				var eh = new ExceptionHandler((ExceptionHandlerType)ehReader.ReadUInt32());
+				var eh = new ExceptionHandler(unchecked((ExceptionHandlerType)ehReader.ReadUInt32()));
 				uint offs = ehReader.ReadUInt32();
 				eh.TryStart = GetInstruction(offs);
-				bool valid = TryGetEndInstruction(offs + ehReader.ReadUInt32(), out var tryEnd);
+				bool valid = TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var tryEnd);
 				eh.TryEnd = tryEnd;
 				offs = ehReader.ReadUInt32();
 				eh.HandlerStart = GetInstruction(offs);
-				valid &= TryGetEndInstruction(offs + ehReader.ReadUInt32(), out var handlerEnd);
+				valid &= TryGetEndInstruction(unchecked(offs + ehReader.ReadUInt32()), out var handlerEnd);
 				eh.HandlerEnd = handlerEnd;
 				if (eh.IsCatch)
 					eh.CatchType = opResolver.ResolveToken(ehReader.ReadUInt32(), gpContext) as ITypeDefOrRef;

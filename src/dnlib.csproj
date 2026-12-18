@@ -65,6 +65,10 @@ For better *Windows PDB* writer support, you should add a reference to `Microsof
     <IntermediateOutputPath>obj\$(Configuration)\checked\</IntermediateOutputPath>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <ItemGroup Condition=" '$(DnlibChecked)' == 'true' ">
+    <!-- The tests check that they got this build -->
+    <AssemblyMetadata Include="DnlibChecked" Value="true" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>

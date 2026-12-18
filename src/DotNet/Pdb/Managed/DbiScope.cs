@@ -31,8 +31,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 			this.method = method;
 			this.parent = parent;
 			Name = name;
-			startOffset = (int)offset;
-			endOffset = (int)(offset + length);
+			startOffset = unchecked((int)offset);
+			endOffset = unchecked((int)(offset + length));
 
 			childrenList = [];
 			localsList = [];

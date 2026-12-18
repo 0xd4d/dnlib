@@ -154,7 +154,7 @@ namespace dnlib.DotNet.MD {
 			x.PermissionSet == y.PermissionSet;
 
 		public int GetHashCode(RawDeclSecurityRow obj) =>
-			HashCodeCombiner.Combine((ushort)obj.Action, obj.Parent, obj.PermissionSet);
+			HashCodeCombiner.Combine(unchecked((ushort)obj.Action), obj.Parent, obj.PermissionSet);
 
 		public bool Equals(RawClassLayoutRow x, RawClassLayoutRow y) =>
 			x.PackingSize == y.PackingSize &&

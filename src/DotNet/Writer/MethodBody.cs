@@ -139,7 +139,7 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteBytes(Code);
 			if (HasExtraSections) {
 				var rva2 = RVA + (uint)Code.Length;
-				writer.WriteZeros((int)rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT) - (int)rva2);
+				writer.WriteZeros(unchecked((int)rva2.AlignUp(EXTRA_SECTIONS_ALIGNMENT) - (int)rva2));
 				writer.WriteBytes(extraSections);
 			}
 		}

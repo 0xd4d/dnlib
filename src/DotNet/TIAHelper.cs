@@ -235,7 +235,7 @@ namespace dnlib.DotNet {
 				}
 				public bool Equals(TypeDefPair other) => td1 == other.td1 && td2 == other.td2;
 				public override bool Equals(object? obj) => obj is TypeDefPair other && Equals(other);
-				public override int GetHashCode() => RuntimeHelpers.GetHashCode(td1) * 31 + RuntimeHelpers.GetHashCode(td2);
+				public override int GetHashCode() => unchecked(RuntimeHelpers.GetHashCode(td1) * 31 + RuntimeHelpers.GetHashCode(td2));
 			}
 		}
 

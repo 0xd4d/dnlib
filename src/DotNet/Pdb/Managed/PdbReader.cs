@@ -205,7 +205,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			stream.ReadUInt32();
 			uint entryCapacity = stream.ReadUInt32();
 			int entryOkWords = stream.ReadInt32();
-			if ((uint)entryOkWords > stream.BytesLeft / 4)
+			if (unchecked((uint)entryOkWords) > stream.BytesLeft / 4)
 				throw new PdbException("Invalid bit vector size");
 			var entryOk = new BitArray(stream.ReadBytes(entryOkWords * 4));
 			if (stream.ReadUInt32() != 0)
@@ -469,9 +469,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
-					var rid = (uint)func.Token & 0x00ffffff;
+					var rid = unchecked((uint)func.Token) & 0x00ffffff;
 					rid = map[rid];
-					func.token = (int)((func.Token & 0xff000000) | rid);
+					func.token = unchecked((int)((func.Token & 0xff000000) | rid));
 				}
 			}
 

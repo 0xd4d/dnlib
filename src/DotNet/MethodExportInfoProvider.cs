@@ -118,7 +118,7 @@ namespace dnlib.DotNet {
 				var stubOffset = peImage.ToFileOffset(rva);
 				bool rvaValid = stubOffset != 0 && TryGetExportedRvaFromStub(ref reader, peImage, cpuArch, stubOffset, out funcRva);
 				uint funcOffset = rvaValid ? (uint)peImage.ToFileOffset((RVA)funcRva) : 0;
-				var exportInfo = new MethodExportInfo((ushort)(ordinalBase + (uint)i));
+				var exportInfo = new MethodExportInfo(unchecked((ushort)(ordinalBase + (uint)i)));
 				if (funcOffset != 0)
 					dict[funcOffset] = exportInfo;
 				allInfos[i] = exportInfo;

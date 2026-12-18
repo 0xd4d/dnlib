@@ -20,6 +20,7 @@
     <PackageDownload Include="runtime.$(IlasmRid).Microsoft.NETCore.ILAsm" Version="[$(IlasmVersion)]" />
     <AssemblyMetadata Include="IlasmPath" Value="$(NuGetPackageRoot)runtime.$(IlasmRid.ToLowerInvariant()).microsoft.netcore.ilasm/$(IlasmVersion)/runtimes/$(IlasmRid)/native/$(IlasmExe)" />
     <AssemblyMetadata Include="DnlibExpectedTfm" Value="$(DnlibExpectedTfm)" />
+    <AssemblyMetadata Include="DnlibExpectedChecked" Value="$(DnlibChecked)" />
   </ItemGroup>
 
   <!-- .NET finds the native library in the package's runtimes folder, .NET Framework only looks next to the

@@ -1015,7 +1015,7 @@ namespace dnlib.DotNet {
 					break;
 				if (c == '\\')
 					c = ReadEscapedAsmNameChar();
-				sb.Append((char)c);
+				sb.Append(unchecked((char)c));
 			}
 		}
 

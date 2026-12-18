@@ -81,7 +81,7 @@ namespace dnlib.DotNet.Writer {
 		public void WriteTo(DataWriter writer) {
 			var rva2 = RVA;
 			foreach (var resourceData in resources) {
-				int padding = (int)rva2.AlignUp(alignment) - (int)rva2;
+				int padding = unchecked((int)rva2.AlignUp(alignment) - (int)rva2);
 				writer.WriteZeros(padding);
 				rva2 += (uint)padding;
 				writer.WriteUInt32(resourceData.GetFileLength());

@@ -227,7 +227,7 @@ namespace dnlib.DotNet.Resources {
 
 		IResourceData ReadResourceDataV2(List<UserResourceType> userTypes, ResourceReaderType readerType, DataOffsets dataOffsets) {
 			uint code = reader.Read7BitEncodedUInt32();
-			switch ((ResourceTypeCode)code) {
+			switch (unchecked((ResourceTypeCode)code)) {
 			case ResourceTypeCode.Null: return resourceDataFactory.CreateNull();
 			case ResourceTypeCode.String: return resourceDataFactory.Create(reader.ReadSerializedString());
 			case ResourceTypeCode.Boolean: return resourceDataFactory.Create(reader.ReadBoolean());
@@ -248,7 +248,7 @@ namespace dnlib.DotNet.Resources {
 			case ResourceTypeCode.ByteArray: return resourceDataFactory.Create(reader.ReadBytes(reader.ReadInt32()));
 			case ResourceTypeCode.Stream: return resourceDataFactory.CreateStream(reader.ReadBytes(reader.ReadInt32()));
 			default:
-				int userTypeIndex = (int)(code - (uint)ResourceTypeCode.UserTypes);
+				int userTypeIndex = unchecked((int)(code - (uint)ResourceTypeCode.UserTypes));
 				if (userTypeIndex < 0 || userTypeIndex >= userTypes.Count)
 					throw new ResourceReaderException($"Invalid resource data code: {code}");
 				return ReadSerializedObject(dataOffsets, readerType, userTypes[userTypeIndex]);

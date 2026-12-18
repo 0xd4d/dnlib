@@ -58,7 +58,7 @@ namespace dnlib.DotNet.Writer {
 				chunkComparer.Equals(x.chunk, y.chunk);
 
 			/// <inheritdoc/>
-			public int GetHashCode(Elem obj) => (int)obj.alignment + chunkComparer.GetHashCode(obj.chunk);
+			public int GetHashCode(Elem obj) => unchecked((int)obj.alignment + chunkComparer.GetHashCode(obj.chunk));
 		}
 
 		/// <inheritdoc/>

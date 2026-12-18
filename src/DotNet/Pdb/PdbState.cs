@@ -589,11 +589,11 @@ recursive_call:
 						break;
 					case ElementType.I1:
 						if (constant.Value is short)
-							constant.Value = (sbyte)(short)constant.Value;
+							constant.Value = unchecked((sbyte)(short)constant.Value);
 						break;
 					case ElementType.U1:
 						if (constant.Value is short)
-							constant.Value = (byte)(short)constant.Value;
+							constant.Value = unchecked((byte)(short)constant.Value);
 						break;
 					case ElementType.I2:
 					case ElementType.U2:

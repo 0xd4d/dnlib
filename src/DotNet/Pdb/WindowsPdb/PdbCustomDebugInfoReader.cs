@@ -168,7 +168,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				for (int i = 0; i < count; i++) {
 					reader.Position += 64;
 					int flagsCount = reader.ReadInt32();
-					if ((uint)flagsCount > 64)
+					if (unchecked((uint)flagsCount) > 64)
 						return null;
 					var dynLocRec = new PdbDynamicLocal(flagsCount);
 					var afterPos = reader.Position;
