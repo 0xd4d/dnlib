@@ -68,12 +68,15 @@ namespace dnlib.Tests.Pdb {
 		/// </summary>
 		/// <param name="compiled">The assembly and its PDB</param>
 		/// <param name="addRows">Adds rows to the debug metadata, it gets the metadata of the assembly</param>
-		public static byte[] Write(CompiledAssembly compiled, System.Action<MetadataBuilder, MetadataReader> addRows) {
+		/// <param name="methodRowCount">The number of methods that the PDB says the module has, or <see langword="null"/>
+		/// to use the real number. With more than 0xFFFF methods, the columns of the debug metadata that have a
+		/// method rid are 4 bytes instead of 2.</param>
+		public static byte[] Write(CompiledAssembly compiled, System.Action<MetadataBuilder, MetadataReader> addRows, int? methodRowCount = null) {
 			var builder = new MetadataBuilder();
 			ImmutableArray<int> moduleRowCounts;
 			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Image))) {
 				var metadata = peReader.GetMetadataReader();
-				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
+				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => (TableIndex)a == TableIndex.MethodDef && methodRowCount is int count ? count : metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
 				addRows(builder, metadata);
 			}
 
