@@ -119,7 +119,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					Error("Custom debug info is null");
 					return null;
 				}
-				if ((uint)info.Kind > byte.MaxValue) {
+				if (unchecked((uint)info.Kind) > byte.MaxValue) {
 					Error("Invalid custom debug info kind");
 					return null;
 				}

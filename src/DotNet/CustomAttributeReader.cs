@@ -301,7 +301,7 @@ namespace dnlib.DotNet {
 
 		List<CANamedArgument> ReadNamedArguments(int numNamedArgs) {
 			// The CLR and reflection don't read a blob with fewer named arguments than its count says
-			if ((uint)numNamedArgs >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
+			if (unchecked((uint)numNamedArgs) >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
 				throw new CABlobParserException("Invalid number of named arguments");
 			var namedArgs = new List<CANamedArgument>(numNamedArgs);
 			for (int i = 0; i < numNamedArgs; i++) {

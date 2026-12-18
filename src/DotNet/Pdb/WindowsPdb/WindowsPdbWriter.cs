@@ -111,7 +111,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int cdiCount = cdis.Count;
 				for (int i = 0; i < cdiCount; i++) {
 					var cdi = cdis[i];
-					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || (uint)cdi.Kind <= byte.MaxValue))
+					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || unchecked((uint)cdi.Kind) <= byte.MaxValue))
 						return true;
 				}
 			}
@@ -427,7 +427,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					break;
 
 				default:
-					if ((uint)cdi.Kind > byte.MaxValue)
+					if (unchecked((uint)cdi.Kind) > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
 					else
 						cdiBuilder.Add(cdi);

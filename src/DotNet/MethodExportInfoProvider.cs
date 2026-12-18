@@ -127,7 +127,7 @@ namespace dnlib.DotNet {
 
 			foreach (var info in names) {
 				int index = info.Index;
-				if ((uint)index >= numFuncs)
+				if (unchecked((uint)index) >= numFuncs)
 					continue;
 				allInfos[index].Name = info.Name;
 			}

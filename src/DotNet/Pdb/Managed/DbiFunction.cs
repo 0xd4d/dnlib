@@ -37,8 +37,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		// The depth of the scopes is limited by DbiScope.Read()
 		void FixOffsets(DbiScope scope) {
-			scope.startOffset -= (int)Address.Offset;
-			scope.endOffset -= (int)Address.Offset;
+			// Invalid offsets wrap around
+			unchecked {
+				scope.startOffset -= (int)Address.Offset;
+				scope.endOffset -= (int)Address.Offset;
+			}
 			var children = scope.Children;
 			int count = children.Count;
 			for (int i = 0; i < count; i++)

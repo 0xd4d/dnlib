@@ -140,7 +140,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope());
 					else {
 						var start = GetInstruction(startOffset);
-						var end = GetInstruction(endOffset + 1);
+						var end = GetInstruction(unchecked(endOffset + 1));
 						if (start is null)
 							return null;
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));
@@ -162,7 +162,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					return null;
 				count = reader.ReadInt32();
 				const int dynLocalRecSize = 64 + 4 + 4 + 2 * 64;
-				if (reader.Position + (ulong)(uint)count * dynLocalRecSize > recPosEnd)
+				if (reader.Position + (ulong)unchecked((uint)count) * dynLocalRecSize > recPosEnd)
 					return null;
 				var dynLocListRec = new PdbDynamicLocalsCustomDebugInfo(count);
 				for (int i = 0; i < count; i++) {
@@ -216,7 +216,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var tupleListRec = new PdbTupleElementNamesCustomDebugInfo();
 				for (int i = 0; i < count; i++) {
 					int nameCount = reader.ReadInt32();
-					if ((uint)nameCount >= 10000)
+					if (unchecked((uint)nameCount) >= 10000)
 						return null;
 					var tupleInfo = new PdbTupleElementNames();
 
