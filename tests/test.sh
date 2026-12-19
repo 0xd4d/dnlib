@@ -5,13 +5,17 @@
 #
 # --slow also runs the slow tests (trait Category=Slow), eg. the tests that use every assembly of the runtime.
 #
-# Legs (default: all of them):
+# Legs (default: the first five):
 #   net10.0          dnlib's net10.0 build
 #   netstandard2.0   dnlib's netstandard2.0 build, tests run on .NET 10
 #   net45            dnlib's net45 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
 #   net35            dnlib's net35 build, tests run on .NET Framework 4.8 (Mono if this isn't Windows)
 #   checked          dnlib's net10.0 build with checked arithmetic (integer overflow throws an OverflowException;
 #                    only dnlib is checked, not the tests)
+#   tr-TR, sv-SE, th-TH   dnlib's net10.0 build, the tests run with that culture: Turkish has another upper case i
+#                    and lower case I, Swedish another negative sign (and a decimal comma), and Thai string
+#                    searches that aren't ordinal find other things. Not on Windows (the culture is set with LC_ALL).
+#   invariant        dnlib's net10.0 build, the tests run in .NET's globalization-invariant mode (no culture data)
 #
 # Options after "--" are passed to the test program, eg. tests/test.sh net10.0 -- -class dnlib.Tests.IO.DataReaderTests
 #
@@ -104,6 +108,14 @@ for leg in "${legs[@]}"; do
 		# runtime's code isn't that method. It makes the tests about 20% slower. Only the test program needs
 		# the variable.
 		checked)        test_env=(DOTNET_JitNoInline=1); run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
+		tr-TR|sv-SE|th-TH)
+			if $is_windows; then
+				echo "The $leg leg needs LC_ALL, which .NET doesn't read on Windows" >&2
+				exit 1
+			fi
+			test_env=("LC_ALL=${leg/-/_}.UTF-8"); run_leg "$leg" net10.0 net10.0 || result=$? ;;
+		# Some tests create cultures (eg. 'de'), which invariant mode only allows with the second variable
+		invariant)      test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0); run_leg "$leg" net10.0 net10.0 || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
 	if [ $result -ne 0 ]; then
