@@ -110,11 +110,14 @@ jobs:
         shell: bash
         run: tests/test-big-endian.sh
 
-      # The output and the xunit report (with the time of every test) of this machine and of every s390x process:
-      # they show which tests are slow when the CPU is emulated
+      # What both parts wrote. The hashes of this machine and of s390x, and their differences. And of the xunit
+      # tests the output and the report (with the time of every test) of this machine and of every s390x process:
+      # they show which tests are slow when the CPU is emulated.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: big-endian-test-results
-          path: tests/dnlib.Tests/bin/Release/net10.0/big-endian-results/
+          path: |
+            tests/dnlib.BigEndianTests/bin/Release/net10.0/results/
+            tests/dnlib.Tests/bin/Release/net10.0/big-endian-results/
           if-no-files-found: warn

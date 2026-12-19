@@ -86,9 +86,15 @@ test_hashes() {
 			dotnet "$out/dnlib.BigEndianTests.dll" --big-endian "--part=$i/$processes" "$runtime_dir" "$out" > "$results/big-endian-$i.txt" &
 		pids+=($!)
 	done
+	# Wait for all of them, also after one has failed: no container is left running
+	local failed=false
 	for ((i = 0; i < processes; i++)); do
-		wait "${pids[$i]}"
+		wait "${pids[$i]}" || failed=true
 	done
+	if $failed; then
+		echo "=== dnlib.BigEndianTests failed on s390x" >&2
+		return 1
+	fi
 	cat "$results"/big-endian-*.txt | LC_ALL=C sort > "$results/big-endian.txt"
 
 	if ! diff "$results/little-endian.txt" "$results/big-endian.txt" > "$results/diff.txt"; then
