@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.SymbolStore;
 using System.IO;
@@ -24,6 +25,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 		readonly Stream? userPdbStream;
 		readonly bool ownsStream;
 		readonly bool isDeterministic;
+		// The native writer uses its documents when it's closed but doesn't keep them alive, so they must not be
+		// released (by the garbage collector) before the writer
+		readonly List<ISymUnmanagedDocumentWriter> documents = [];
 		StreamIStream? pdbIStream;
 		bool closeCalled;
 
@@ -122,7 +126,10 @@ namespace dnlib.DotNet.Pdb.Dss {
 
 		public override ISymbolDocumentWriter? DefineDocument(string? url, Guid language, Guid languageVendor, Guid documentType) {
 			writer.DefineDocument(url, ref language, ref languageVendor, ref documentType, out var unDocWriter);
-			return unDocWriter is null ? null : new SymbolDocumentWriter(unDocWriter);
+			if (unDocWriter is null)
+				return null;
+			documents.Add(unDocWriter);
+			return new SymbolDocumentWriter(unDocWriter);
 		}
 
 		public override void DefineKickoffMethod(uint kickoffMethod) {
@@ -224,6 +231,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override void Dispose() {
 			try {
 				Marshal.FinalReleaseComObject(writer);
+				GC.KeepAlive(documents);
 			}
 			finally {
 				if (ownsStream)
