@@ -120,6 +120,42 @@ namespace dnlib.Tests.Names {
 			Assert.True(a.CompareTo("b") < 0);
 		}
 
+		// The methods without a StringComparison or CultureInfo argument don't use the current culture (the methods of
+		// System.String with the same name do). A culture's comparison ignores a soft hyphen (U+00AD) and has 'a'
+		// before 'B', and the upper case 'i' of Turkish is U+0130.
+		[Fact]
+		public void MethodsWithoutACultureArgumentAreOrdinal() {
+			var text = new UTF8String("ab\u00ADcd");
+
+			Assert.False(text.StartsWith("\u00ADab"));
+			Assert.False(text.StartsWith("abc"));
+			Assert.True(text.StartsWith("ab\u00AD"));
+			Assert.False(text.EndsWith("cd\u00AD"));
+			Assert.False(text.EndsWith("bcd"));
+			Assert.True(text.EndsWith("\u00ADcd"));
+			Assert.Equal(2, text.IndexOf("\u00AD"));
+			Assert.Equal(-1, text.IndexOf("bc"));
+			Assert.Equal(-1, text.IndexOf("bc", 1));
+			Assert.Equal(-1, text.IndexOf("bc", 1, 4));
+			Assert.Equal(2, text.LastIndexOf("\u00AD"));
+			Assert.Equal(-1, text.LastIndexOf("bc"));
+			Assert.Equal(-1, text.LastIndexOf("bc", 4));
+			Assert.Equal(-1, text.LastIndexOf("bc", 4, 5));
+			Assert.True(new UTF8String("a").CompareTo("B") > 0);
+			Assert.True(new UTF8String("ab").CompareTo("a\u00ADb") < 0);
+
+			var thread = System.Threading.Thread.CurrentThread;
+			var oldCulture = thread.CurrentCulture;
+			thread.CurrentCulture = new CultureInfo("tr-TR");
+			try {
+				Assert.Equal("I", new UTF8String("i").ToUpper().String);
+				Assert.Equal("i", new UTF8String("I").ToLower().String);
+			}
+			finally {
+				thread.CurrentCulture = oldCulture;
+			}
+		}
+
 		// The bytes are compared, not the chars: the order is the order of the Unicode code points
 		[Fact]
 		public void StringsAreOrderedByTheirBytes() {

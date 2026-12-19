@@ -275,7 +275,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="value">Value</param>
 		/// <returns></returns>
-		public bool EndsWith(string value) => String.EndsWith(value);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public bool EndsWith(string value) => String.EndsWith(value, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Checks whether <paramref name="value"/> matches the end of this string
@@ -299,7 +300,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="value">Value</param>
 		/// <returns></returns>
-		public bool StartsWith(string value) => String.StartsWith(value);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public bool StartsWith(string value) => String.StartsWith(value, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Checks whether <paramref name="value"/> matches the beginning of this string
@@ -323,7 +325,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="strB">Other string</param>
 		/// <returns>&lt; 0 if a &lt; b, 0 if a == b, &gt; 0 if a &gt; b</returns>
-		public int CompareTo(string strB) => String.CompareTo(strB);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int CompareTo(string strB) => string.CompareOrdinal(String, strB);
 
 		/// <summary>
 		/// Returns the index of the first character <paramref name="value"/> in this string
@@ -357,7 +360,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="value">String</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int IndexOf(string value) => String.IndexOf(value);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int IndexOf(string value) => String.IndexOf(value, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the first sub string <paramref name="value"/> in this string
@@ -366,7 +370,8 @@ namespace dnlib.DotNet {
 		/// <param name="value">String</param>
 		/// <param name="startIndex">Start index</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int IndexOf(string value, int startIndex) => String.IndexOf(value, startIndex);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int IndexOf(string value, int startIndex) => String.IndexOf(value, startIndex, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the first sub string <paramref name="value"/> in this string
@@ -377,7 +382,8 @@ namespace dnlib.DotNet {
 		/// <param name="startIndex">Start index</param>
 		/// <param name="count">Max number of chars to scan</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int IndexOf(string value, int startIndex, int count) => String.IndexOf(value, startIndex, count);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int IndexOf(string value, int startIndex, int count) => String.IndexOf(value, startIndex, count, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the first sub string <paramref name="value"/> in this string
@@ -441,7 +447,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="value">String</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int LastIndexOf(string value) => String.LastIndexOf(value);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int LastIndexOf(string value) => String.LastIndexOf(value, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the last sub string <paramref name="value"/> in this string
@@ -450,7 +457,8 @@ namespace dnlib.DotNet {
 		/// <param name="value">String</param>
 		/// <param name="startIndex">Start index</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int LastIndexOf(string value, int startIndex) => String.LastIndexOf(value, startIndex);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int LastIndexOf(string value, int startIndex) => String.LastIndexOf(value, startIndex, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the last sub string <paramref name="value"/> in this string
@@ -461,7 +469,8 @@ namespace dnlib.DotNet {
 		/// <param name="startIndex">Start index</param>
 		/// <param name="count">Max number of chars to scan</param>
 		/// <returns>The index of <paramref name="value"/> or <c>-1</c> if not found</returns>
-		public int LastIndexOf(string value, int startIndex, int count) => String.LastIndexOf(value, startIndex, count);
+		/// <remarks>It's an ordinal comparison: the result doesn't depend on the current culture</remarks>
+		public int LastIndexOf(string value, int startIndex, int count) => String.LastIndexOf(value, startIndex, count, StringComparison.Ordinal);
 
 		/// <summary>
 		/// Returns the index of the last sub string <paramref name="value"/> in this string
@@ -554,7 +563,8 @@ namespace dnlib.DotNet {
 		/// Returns the lower case version of this string
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToLower() => new(String.ToLower());
+		/// <remarks>The invariant culture is used: the result doesn't depend on the current culture</remarks>
+		public UTF8String ToLower() => new(String.ToLowerInvariant());
 
 		/// <summary>
 		/// Returns the lower case version of this string
@@ -573,7 +583,8 @@ namespace dnlib.DotNet {
 		/// Returns the upper case version of this string
 		/// </summary>
 		/// <returns>A new instance</returns>
-		public UTF8String ToUpper() => new(String.ToUpper());
+		/// <remarks>The invariant culture is used: the result doesn't depend on the current culture</remarks>
+		public UTF8String ToUpper() => new(String.ToUpperInvariant());
 
 		/// <summary>
 		/// Returns the upper case version of this string
