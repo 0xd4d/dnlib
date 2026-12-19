@@ -34,8 +34,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			instrToOffset = [];
 			visitedScopes = [];
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
-			localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments()) ? 1 : 0;
-			writer.Initialize(metadata);
+			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
+			try {
+				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments()) ? 1 : 0;
+				writer.Initialize(metadata);
+			}
+			catch {
+				writer.Dispose();
+				throw;
+			}
 		}
 
 		ISymbolDocumentWriter Add(PdbDocument pdbDoc) {
@@ -753,10 +760,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			if (writer is not null)
-				Close();
-			writer?.Dispose();
-			writer = null!;
+			var writer = this.writer;
+			if (writer is null)
+				return;
+			this.writer = null!;
+			// The writer (a COM object and perhaps the PDB file) is released even if the PDB can't be closed
+			try {
+				writer.Close();
+			}
+			finally {
+				writer.Dispose();
+			}
 		}
 	}
 }

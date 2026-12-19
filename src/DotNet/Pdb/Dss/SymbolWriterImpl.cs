@@ -222,9 +222,13 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 
 		public override void Dispose() {
-			Marshal.FinalReleaseComObject(writer);
-			if (ownsStream)
-				pdbStream.Dispose();
+			try {
+				Marshal.FinalReleaseComObject(writer);
+			}
+			finally {
+				if (ownsStream)
+					pdbStream.Dispose();
+			}
 		}
 	}
 }
