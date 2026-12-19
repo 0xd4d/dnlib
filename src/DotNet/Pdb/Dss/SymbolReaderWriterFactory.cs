@@ -170,12 +170,14 @@ namespace dnlib.DotNet.Pdb.Dss {
 			}
 			finally {
 				if (error) {
+					// The COM reader is destroyed before the objects it was given are disposed (the metadata importer
+					// frees native memory), like SymbolReaderImpl.Dispose() does
+					symReader?.Dispose();
+					(unmanagedReader as ISymUnmanagedDispose)?.Destroy();
 					if (!noComReader)
 						pdbStream?.Dispose();
-					symReader?.Dispose();
 					mdImporter?.Dispose();
 					comPdbStream?.Dispose();
-					(unmanagedReader as ISymUnmanagedDispose)?.Destroy();
 				}
 			}
 			return null;
