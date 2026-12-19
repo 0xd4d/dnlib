@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -76,7 +77,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		public override string ToString() {
 			if (IsSizeValid)
-				return $"{nativeType} ({Size})";
+				return $"{nativeType} ({Size.ToString(CultureInfo.InvariantCulture)})";
 			return $"{nativeType} (<no size>)";
 		}
 	}
@@ -215,7 +216,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({Size}, {ElementType})";
+		public override string ToString() => $"{nativeType} ({Size.ToString(CultureInfo.InvariantCulture)}, {ElementType})";
 	}
 
 	/// <summary>
@@ -326,7 +327,8 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({ElementType}, {ParamNumber}, {Size}, {Flags})";
+		public override string ToString() =>
+			$"{nativeType} ({ElementType}, {ParamNumber.ToString(CultureInfo.InvariantCulture)}, {Size.ToString(CultureInfo.InvariantCulture)}, {Flags.ToString(CultureInfo.InvariantCulture)})";
 	}
 
 	/// <summary>
@@ -468,6 +470,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({IidParamIndex})";
+		public override string ToString() => $"{nativeType} ({IidParamIndex.ToString(CultureInfo.InvariantCulture)})";
 	}
 }

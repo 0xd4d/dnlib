@@ -56,5 +56,13 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("IL_0000: ldc.r4 -1.5", Text(OpCodes.Ldc_R4, -1.5f));
 			Assert.Equal("IL_0000: ldc.r8 -2.5", Text(OpCodes.Ldc_R8, -2.5));
 		}
+
+		// -1: the value isn't there
+		[Fact]
+		public void TextOfAMarshalTypeWithANumber() {
+			Assert.Equal("FixedArray (-2, I4)", WithOtherCulture(() => new FixedArrayMarshalType(-2, NativeType.I4).ToString()));
+			Assert.Equal("Array (I4, -1, -1, -1)", WithOtherCulture(() => new ArrayMarshalType(NativeType.I4, -1, -1, -1).ToString()));
+			Assert.Equal("IUnknown (-1)", WithOtherCulture(() => new InterfaceMarshalType(NativeType.IUnknown, -1).ToString()));
+		}
 	}
 }
