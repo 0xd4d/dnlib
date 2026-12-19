@@ -1,6 +1,9 @@
 name: Slow tests
 # The tests with the trait Category=Slow: every assembly of the runtime is read, written and compared, and
 # every table row and every byte of the test files is changed. They take too long for every push.
+#
+# Also the normal tests in environments that the workflow of every push doesn't have: other cultures, a 32-bit
+# process (Windows x86) and another CPU (macOS arm64).
 on:
   schedule:
     # Every Monday at 04:30 UTC
@@ -15,7 +18,7 @@ concurrency:
 
 jobs:
   slow-tests:
-    name: Slow tests (${{ matrix.os }})
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     permissions:
@@ -24,11 +27,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            legs: net10.0 netstandard2.0 checked
+          - name: Slow tests (ubuntu-latest)
+            os: ubuntu-latest
+            args: --slow net10.0 netstandard2.0 checked
           # The .NET Framework builds (net45, net35) are tested on Windows
-          - os: windows-latest
-            legs: net10.0 net45 net35
+          - name: Slow tests (windows-latest)
+            os: windows-latest
+            args: --slow net10.0 net45 net35
+          # A 32-bit process: IntPtr and nint are 32 bits, and a big allocation fails sooner. The x86 SDK builds
+          # and runs the tests. The .NET Framework tests are a 64-bit process (AnyCPU), so they're not run here.
+          - name: Tests (Windows x86)
+            os: windows-latest
+            architecture: x86
+            args: net10.0 netstandard2.0 checked
+          # macos-latest is arm64
+          - name: Tests (macOS arm64)
+            os: macos-latest
+            args: net10.0 netstandard2.0 checked
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,15 +55,28 @@ jobs:
           global-json-file: global.json
           # The tests run on .NET 10, the SDK in global.json only has its own runtime
           dotnet-version: 10.0.x
+          # Empty: the runner's architecture
+          architecture: ${{ matrix.architecture }}
+
+      # The tests must not pass because another architecture than the wanted one was used
+      - name: Show the architecture
+        shell: bash
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          dotnet --info | grep -iE '^ *(RID|Architecture|OS Name)'
+          if [ -n "$ARCHITECTURE" ]; then
+            dotnet --info | grep -iE "^ *Architecture: *$ARCHITECTURE"
+          fi
 
       - name: Test
         shell: bash
-        run: tests/test.sh --slow ${{ matrix.legs }}
+        run: tests/test.sh ${{ matrix.args }}
 
       # The tests (not the slow ones) with other cultures and without culture data: text that dnlib creates,
       # parses or compares must not depend on the current culture. The culture is set with LC_ALL, which .NET
       # doesn't read on Windows.
       - name: Test with other cultures
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         shell: bash
         run: tests/test.sh tr-TR sv-SE th-TH invariant
