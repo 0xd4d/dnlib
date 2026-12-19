@@ -90,7 +90,7 @@ public class Marker { }
 
 		// A number as its type and its value: "Int32:5". A char or an enum value is a number too.
 		static string DescribeNumber(string typeName, object value) =>
-			$"{typeName}:{(value is char c ? (int)c : value is bool b ? (b ? 1 : 0) : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture))}";
+			typeName + ":" + (value is char c ? (int)c : value is bool b ? (b ? 1 : 0) : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 		static string DescribeDnlibValue(object? value) {
 			switch (value) {

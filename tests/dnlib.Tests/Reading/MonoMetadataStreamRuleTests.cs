@@ -102,7 +102,7 @@ static class Program {
 			if (output is null)
 				return "stops the process";
 			// Mono writes warnings about the metadata to the output too
-			output = output.Substring(output.LastIndexOf("<result>") + "<result>".Length);
+			output = output.Substring(output.LastIndexOf("<result>", StringComparison.Ordinal) + "<result>".Length);
 			if (output == "rejected")
 				return output;
 			var values = output.Split('\n');
@@ -111,7 +111,7 @@ static class Program {
 
 		// "kind: what the test changes in the metadata". The kinds are the test methods of ClrMetadataStreamRuleTests.
 		static byte[] CreateImage(string kindAndChange) {
-			int index = kindAndChange.IndexOf(": ");
+			int index = kindAndChange.IndexOf(": ", StringComparison.Ordinal);
 			string kind = kindAndChange.Substring(0, index), change = kindAndChange.Substring(index + 2);
 			switch (kind) {
 			case "header":

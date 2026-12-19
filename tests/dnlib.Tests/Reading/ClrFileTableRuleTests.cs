@@ -109,7 +109,7 @@ public class InMain {
 
 		// "Table(name of the row).Column"
 		static (Table table, uint rid, string column) ParseCell(MetadataPatcher patcher, string text) {
-			int open = text.IndexOf('('), close = text.IndexOf(").");
+			int open = text.IndexOf('('), close = text.IndexOf(").", StringComparison.Ordinal);
 			var table = (Table)Enum.Parse(typeof(Table), text.Substring(0, open));
 			uint rid = patcher.FindRow(table, GetNameColumn(table), text.Substring(open + 1, close - open - 1));
 			return (table, rid, text.Substring(close + 2));

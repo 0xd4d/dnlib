@@ -1022,7 +1022,7 @@ public static class StateMachines {
 		// are in the PDB file
 		static string[] GetInnerScopes(CompiledAssembly assembly, string method) {
 			var line = GetScopeOffsetsInThePdbFile(assembly).Split('\n').Single(a => a.Contains(" " + method + "(")).Trim();
-			var scopes = line.Substring(line.LastIndexOf("):") + 2).Trim().Split(' ');
+			var scopes = line.Substring(line.LastIndexOf("):", System.StringComparison.Ordinal) + 2).Trim().Split(' ');
 			return scopes.Where(a => !a.StartsWith("0-")).ToArray();
 		}
 

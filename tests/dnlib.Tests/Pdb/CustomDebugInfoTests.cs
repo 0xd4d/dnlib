@@ -162,7 +162,7 @@ namespace dnlib.Tests.Pdb {
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
 				var states = Single<PdbEditAndContinueStateMachineStateMapDebugInfo>(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos).StateMachineStates;
 				// They're stored in the order of their syntax offsets
-				Assert.Equal(new[] { "-5:-3", "10:0", "300:1" }, states.Select(a => $"{a.SyntaxOffset}:{(int)a.State}"));
+				Assert.Equal(new[] { "-5:-3", "10:0", "300:1" }, states.Select(a => a.SyntaxOffset.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + ((int)a.State).ToString(System.Globalization.CultureInfo.InvariantCulture)));
 			}
 		}
 
