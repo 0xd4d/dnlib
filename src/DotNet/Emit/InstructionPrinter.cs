@@ -1,6 +1,8 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace dnlib.DotNet.Emit {
@@ -83,7 +85,12 @@ namespace dnlib.DotNet.Emit {
 			case OperandType.InlineR:
 			case OperandType.ShortInlineI:
 			case OperandType.ShortInlineR:
-				sb.Append($"{extra}{op}");
+				sb.Append(extra);
+				// Not the current culture: its negative sign and decimal separator aren't always '-' and '.'
+				if (op is IFormattable formattable)
+					sb.Append(formattable.ToString(null, CultureInfo.InvariantCulture));
+				else if (op is not null)
+					sb.Append(op.ToString());
 				break;
 
 			case OperandType.InlineSig:

@@ -4,6 +4,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using Xunit;
 
 namespace dnlib.Tests.Names {
@@ -43,6 +44,17 @@ namespace dnlib.Tests.Names {
 			var parsed = Assert.IsType<ArraySig>(WithOtherCulture(() => TypeNameParser.ParseAsTypeSigReflection(module, array.FullName, null)));
 			Assert.Equal(new[] { -5, -10 }, parsed.LowerBounds);
 			Assert.Equal(new uint[] { 3, 20 }, parsed.Sizes);
+		}
+
+		[Fact]
+		public void TextOfAnInstructionWithANumber() {
+			string Text(OpCode opCode, object operand) => WithOtherCulture(() => new Instruction(opCode, operand).ToString());
+
+			Assert.Equal("IL_0000: ldc.i4 -5", Text(OpCodes.Ldc_I4, -5));
+			Assert.Equal("IL_0000: ldc.i4.s -5", Text(OpCodes.Ldc_I4_S, (sbyte)-5));
+			Assert.Equal("IL_0000: ldc.i8 -5", Text(OpCodes.Ldc_I8, -5L));
+			Assert.Equal("IL_0000: ldc.r4 -1.5", Text(OpCodes.Ldc_R4, -1.5f));
+			Assert.Equal("IL_0000: ldc.r8 -2.5", Text(OpCodes.Ldc_R8, -2.5));
 		}
 	}
 }
