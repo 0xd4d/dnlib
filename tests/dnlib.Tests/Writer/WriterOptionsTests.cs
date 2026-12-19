@@ -5,11 +5,13 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
+using dnlib.TestUtils.Dumping;
 using Xunit;
 using PEHeaders = System.Reflection.PortableExecutable.PEHeaders;
 
@@ -36,6 +38,24 @@ namespace dnlib.Tests.Writer {
 		static T ReadHeaders<T>(byte[] image, Func<PEHeaders, T> read) {
 			using (var peReader = new PEReader(ImmutableArray.Create(image)))
 				return read(peReader.PEHeaders);
+		}
+
+		// Fixed in this commit: a FileAlignment less than 8 was the error "Chunk alignment is too big". The chunks in a
+		// section are aligned by RVA, their file offsets don't have to be aligned.
+		[Theory]
+		[InlineData(1U)]
+		[InlineData(2U)]
+		[InlineData(4U)]
+		public void FileAlignmentCanBeSmallerThanTheAlignmentOfTheChunks(uint fileAlignment) {
+			var written = Write(options => options.PEHeadersOptions.FileAlignment = fileAlignment);
+			Assert.Equal((int)fileAlignment, ReadHeaders(written, a => a.PEHeader!.FileAlignment));
+			using (var original = ModuleDefMD.Load(compiledExe.Value))
+			using (var module = ModuleDefMD.Load(written))
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var reader = peReader.GetMetadataReader();
+				Assert.Contains("Program", reader.TypeDefinitions.Select(a => reader.GetString(reader.GetTypeDefinition(a).Name)));
+			}
 		}
 
 		[Fact]
@@ -213,6 +233,59 @@ namespace dnlib.Tests.Writer {
 			});
 			Assert.Equal(System.Reflection.PortableExecutable.Characteristics.ExecutableImage | System.Reflection.PortableExecutable.Characteristics.LargeAddressAware,
 				ReadHeaders(written, a => a.CoffHeader.Characteristics));
+		}
+
+		// Fixed in this commit: the image base was truncated to 32 bits (0x80000000 here). The options of a module
+		// that was read have the image base of its file, so every 64-bit file that was written as a 32-bit file
+		// got a truncated image base. Found by the checked-arithmetic build.
+		[Fact]
+		public void ImageBaseOfA64BitFileIsNotUsedByA32BitFile() {
+			var file64 = Write(options => {
+				options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+				options.PEHeadersOptions.ImageBase = 0x180000000;
+			});
+			Assert.Equal(0x180000000UL, ReadHeaders(file64, a => a.PEHeader!.ImageBase));
+
+			byte[] file32;
+			using (var module = ModuleDefMD.Load(file64)) {
+				var options = new ModuleWriterOptions(module);
+				Assert.Equal(0x180000000UL, options.PEHeadersOptions.ImageBase);
+				options.PEHeadersOptions.Machine = dnlib.PE.Machine.I386;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				file32 = stream.ToArray();
+			}
+			Assert.Equal(System.Reflection.PortableExecutable.PEMagic.PE32, ReadHeaders(file32, a => a.PEHeader!.Magic));
+			// The default image base of a 32-bit exe
+			Assert.Equal(0x00400000UL, ReadHeaders(file32, a => a.PEHeader!.ImageBase));
+		}
+
+		// Fixed in this commit: a stack or heap size that doesn't fit in the 32-bit header was truncated (4 GB + 1
+		// was written as 1). It's replaced by the default size, like the image base.
+		[Fact]
+		public void StackAndHeapSizesThatDoNotFitInA32BitHeaderAreTheDefaultSizes() {
+			var written = Write(options => {
+				var headers = options.PEHeadersOptions;
+				headers.Machine = dnlib.PE.Machine.I386;
+				headers.SizeOfStackReserve = 0x1_0000_0001;
+				headers.SizeOfStackCommit = 0x1_0000_0002;
+				headers.SizeOfHeapReserve = ulong.MaxValue;
+				headers.SizeOfHeapCommit = 0x1_0000_0000;
+			});
+			var header = ReadHeaders(written, a => a.PEHeader!);
+			Assert.Equal(System.Reflection.PortableExecutable.PEMagic.PE32, header.Magic);
+			Assert.Equal((0x00100000UL, 0x00001000UL), (header.SizeOfStackReserve, header.SizeOfStackCommit));
+			Assert.Equal((0x00100000UL, 0x00001000UL), (header.SizeOfHeapReserve, header.SizeOfHeapCommit));
+
+			// The biggest sizes that fit are written
+			written = Write(options => {
+				var headers = options.PEHeadersOptions;
+				headers.Machine = dnlib.PE.Machine.I386;
+				headers.SizeOfStackReserve = uint.MaxValue;
+				headers.SizeOfHeapReserve = uint.MaxValue;
+			});
+			header = ReadHeaders(written, a => a.PEHeader!);
+			Assert.Equal(((ulong)uint.MaxValue, (ulong)uint.MaxValue), (header.SizeOfStackReserve, header.SizeOfHeapReserve));
 		}
 
 		// The default options of a module depend on the runtime that the module is for: a file for .NET Framework

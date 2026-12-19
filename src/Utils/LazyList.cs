@@ -126,7 +126,7 @@ namespace dnlib.Utils {
 		}
 
 		internal TValue Get_NoLock(int index) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			return items[index] ?? ReadLazyValue_NoLock(index);
 		}
@@ -187,7 +187,7 @@ namespace dnlib.Utils {
 		}
 
 		void Set_NoLock(int index, TValue value) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			if (listener is not null) {
 				var oldValue = Get_NoLock(index);
@@ -263,7 +263,7 @@ namespace dnlib.Utils {
 
 		void Insert_NoLock(int index, TValue item) {
 			// Check it before the listener is called, or the item gets an owner without being in the list
-			if ((uint)index > (uint)count)
+			if (unchecked((uint)index) > (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			listener?.OnAdd(index, item);
 			if (index < count)
@@ -292,7 +292,7 @@ namespace dnlib.Utils {
 		}
 
 		void RemoveAt_NoLock(int index) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			if (listener is not null)
 				listener.OnRemove(index, Get_NoLock(index));

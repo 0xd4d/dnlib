@@ -37,8 +37,8 @@ namespace dnlib.DotNet {
 		/// From column File.Flags
 		/// </summary>
 		public FileAttributes Flags {
-			get => (FileAttributes)attributes;
-			set => attributes = (int)value;
+			get => unchecked((FileAttributes)attributes);
+			set => attributes = unchecked((int)value);
 		}
 		/// <summary>Attributes</summary>
 		protected int attributes;
@@ -117,16 +117,16 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags to set or clear</param>
 		void ModifyAttributes(bool set, FileAttributes flags) {
 			if (set)
-				attributes |= (int)flags;
+				attributes |= unchecked((int)flags);
 			else
-				attributes &= ~(int)flags;
+				attributes &= ~unchecked((int)flags);
 		}
 
 		/// <summary>
 		/// Gets/sets the <see cref="FileAttributes.ContainsMetadata"/> bit
 		/// </summary>
 		public bool ContainsMetadata {
-			get => ((FileAttributes)attributes & FileAttributes.ContainsNoMetadata) == 0;
+			get => (unchecked((FileAttributes)attributes) & FileAttributes.ContainsNoMetadata) == 0;
 			set => ModifyAttributes(!value, FileAttributes.ContainsNoMetadata);
 		}
 
@@ -134,7 +134,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="FileAttributes.ContainsNoMetadata"/> bit
 		/// </summary>
 		public bool ContainsNoMetadata {
-			get => ((FileAttributes)attributes & FileAttributes.ContainsNoMetadata) != 0;
+			get => (unchecked((FileAttributes)attributes) & FileAttributes.ContainsNoMetadata) != 0;
 			set => ModifyAttributes(value, FileAttributes.ContainsNoMetadata);
 		}
 
@@ -163,7 +163,7 @@ namespace dnlib.DotNet {
 		/// <param name="hashValue">File hash</param>
 		public FileDefUser(UTF8String? name, FileAttributes flags, byte[]? hashValue) {
 			this.name = UTF8String.EmptyIfNull(name);
-			attributes = (int)flags;
+			attributes = unchecked((int)flags);
 			this.hashValue = hashValue;
 		}
 	}
@@ -196,21 +196,13 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>File</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public FileDefMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.FileTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"File rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			bool b = readerModule.TablesStream.TryReadFileRow(OrigRid, out var row);
 			Debug2.Assert(b);
-			attributes = (int)row.Flags;
+			attributes = unchecked((int)row.Flags);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			hashValue = readerModule.BlobStream.Read(row.HashValue);
 		}

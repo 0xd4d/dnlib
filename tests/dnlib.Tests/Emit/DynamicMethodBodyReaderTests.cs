@@ -370,6 +370,36 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(body.Instructions[4], handler.HandlerEnd);
 		}
 
+		// The runtime calculates the number of fat handlers as (size - 4) / 24 with signed integers: a size less
+		// than 4 is no handler, whatever follows the header. Fixed in this commit: dnlib used unsigned integers,
+		// got 43690 handlers and read the bytes after the header as handlers (here it threw
+		// InvalidOperationException since no instruction is at offset 0x100).
+		[Theory]
+		[InlineData(0)]
+		[InlineData(3)]
+		public void FatExceptionHandlersWithASizeLessThan4AreNoHandlers(byte size) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("NoHandlers", typeof(int), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode(new byte[] { 0x1B, 0x2A }, 1);     // ldc.i4.5, ret
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			info.SetExceptions(new byte[] {
+				0x41, size, 0, 0,               // fat exception handlers
+				2, 0, 0, 0,                     // finally
+				0, 1, 0, 0, 3, 0, 0, 0,         // try: offset 0x100, 3 bytes
+				3, 1, 0, 0, 3, 0, 0, 0,         // handler: offset 0x103, 3 bytes
+				0, 0, 0, 0,
+			});
+			var noHandlers = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+			// The runtime doesn't see a handler: the JIT compiler would reject one that's outside the code
+			Assert.Equal(5, noHandlers());
+
+			var body = Read(noHandlers).Body!;
+
+			Assert.Equal(new[] { Code.Ldc_I4_5, Code.Ret }, body.Instructions.Select(a => a.OpCode.Code));
+			Assert.Empty(body.ExceptionHandlers);
+		}
+
 		// Fixed in e19fba56: the reader gets the code from private fields of two runtime classes, one for methods
 		// created with ILGenerator and one for DynamicILInfo. Both have fields with the same names (eg. m_code),
 		// and the reader kept the field of the class it saw first: reading a method of the other kind threw.

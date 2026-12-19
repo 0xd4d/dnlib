@@ -306,6 +306,21 @@ namespace System.Runtime.Versioning {
 			Assert.Null(profile);
 		}
 
+		// Only the digits 0-9 are digits of a version. .NET's FrameworkName doesn't accept other digits either.
+		[Theory]
+		[InlineData(".NETCoreApp,Version=v8.0", "8.0.0.0")]
+		[InlineData(".NETFramework,Version=v4.7.2", "4.7.2.0")]
+		[InlineData(".NETFramework,Version=1.2.3.4", "1.2.3.0")]
+		[InlineData(".NETCoreApp,Version=v\u0668.\u0660", null)]// Arabic-Indic digits 8.0
+		[InlineData(".NETCoreApp,Version=v8.\u0660", null)]
+		[InlineData(".NETCoreApp,Version=v\uFF18.0", null)]// Fullwidth digit 8
+		public void TargetFrameworkVersionHasAsciiDigits(string text, string? expectedVersion) {
+			bool result = AssemblyDefMD.TryCreateTargetFrameworkInfo(text, out _, out var version, out _);
+
+			Assert.Equal(expectedVersion is not null, result);
+			Assert.Equal(expectedVersion, version?.ToString());
+		}
+
 		[Fact]
 		public void AssemblyWithoutATargetFrameworkAttribute() {
 			var assembly = AssemblyDef.Load(CSharpCompiler.Compile("public class C { }").Image);

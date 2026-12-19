@@ -269,19 +269,21 @@ namespace dnlib.DotNet.Writer {
 			return length <= origSize;
 		}
 
-		internal bool CheckValidOffset(FileOffset offset) {
-			GetMaxAlignment(offset, out var error);
+		internal bool CheckValidRva(RVA rva) {
+			GetMaxAlignment(rva, out var error);
 			return error is null;
 		}
 
-		static uint GetMaxAlignment(FileOffset offset, out string? error) {
+		// Everything is aligned relative to the start, so it's the RVA of the start that must be aligned. The file
+		// offset doesn't have to be (eg. FileAlignment is 1).
+		static uint GetMaxAlignment(RVA rva, out string? error) {
 			error = null;
 			uint maxAlignment = 1;
 			maxAlignment = Math.Max(maxAlignment, RESOURCE_DIR_ALIGNMENT);
 			maxAlignment = Math.Max(maxAlignment, RESOURCE_DATA_HEADER_ALIGNMENT);
 			maxAlignment = Math.Max(maxAlignment, RESOURCE_STRING_ALIGNMENT);
 			maxAlignment = Math.Max(maxAlignment, RESOURCE_DATA_ALIGNMENT);
-			if (((uint)offset & (maxAlignment - 1)) != 0)
+			if (((uint)rva & (maxAlignment - 1)) != 0)
 				error = $"Win32 resources section isn't {maxAlignment}-byte aligned";
 			else if (maxAlignment > ModuleWriterBase.DEFAULT_WIN32_RESOURCES_ALIGNMENT)
 				error = "maxAlignment > DEFAULT_WIN32_RESOURCES_ALIGNMENT";
@@ -318,7 +320,7 @@ namespace dnlib.DotNet.Writer {
 
 			// A ulong can't overflow here: every list has less than 2^31 elements and every element is smaller than 2^33 bytes
 			ulong rsrcOffset = 0;
-			_ = GetMaxAlignment(offset, out var error);
+			_ = GetMaxAlignment(rva, out var error);
 			if (error is not null)
 				throw new ModuleWriterException(error);
 
@@ -453,7 +455,7 @@ namespace dnlib.DotNet.Writer {
 		static ulong GetBlockOffset(ulong offset, DataBlock block) {
 			offset = AlignUp(offset, RESOURCE_DATA_ALIGNMENT);
 			if (block.HasInnerStarts)
-				offset += (block.Start - offset) & (RESOURCE_DATA_ALIGNMENT - 1);
+				offset += unchecked((block.Start - offset)) & (RESOURCE_DATA_ALIGNMENT - 1);
 			return offset;
 		}
 

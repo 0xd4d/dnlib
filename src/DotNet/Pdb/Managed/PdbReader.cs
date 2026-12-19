@@ -104,10 +104,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			var rootPages = new DataReader[numOfRootPages];
 			int pageIndex = 0;
-			for (int i = 0; i < numOfPtrPages && pageIndex < numOfRootPages; i++) {
+			for (int i = 0; (uint)i < numOfPtrPages && (uint)pageIndex < numOfRootPages; i++) {
 				var ptrPage = pages[reader.ReadUInt32()];
 				ptrPage.Position = 0;
-				for (; ptrPage.Position < ptrPage.Length && pageIndex < numOfRootPages; pageIndex++)
+				for (; ptrPage.Position < ptrPage.Length && (uint)pageIndex < numOfRootPages; pageIndex++)
 					rootPages[pageIndex] = pages[ptrPage.ReadUInt32()];
 			}
 
@@ -205,7 +205,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			stream.ReadUInt32();
 			uint entryCapacity = stream.ReadUInt32();
 			int entryOkWords = stream.ReadInt32();
-			if ((uint)entryOkWords > stream.BytesLeft / 4)
+			if (unchecked((uint)entryOkWords) > stream.BytesLeft / 4)
 				throw new PdbException("Invalid bit vector size");
 			var entryOk = new BitArray(stream.ReadBytes(entryOkWords * 4));
 			if (stream.ReadUInt32() != 0)
@@ -218,7 +218,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var nameEntries = new List<NameEntry>();
 			uint totalSize = 0;
 			entryCapacity = Math.Min(entryCapacity, (uint)entryOk.Count);
-			for (int i = 0; i < entryCapacity; i++) {
+			for (int i = 0; (uint)i < entryCapacity; i++) {
 				if (!entryOk[i])
 					continue;
 
@@ -302,7 +302,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ushort symrecStream = stream.ReadUInt16();
 			stream.Position += 2;
 			uint gpmodiSize = ReadSizeField(ref stream); // gpmodiSize
-			uint otherSize = 0;
+			ulong otherSize = 0;
 			otherSize += ReadSizeField(ref stream); // secconSize
 			otherSize += ReadSizeField(ref stream); // secmapSize
 			otherSize += ReadSizeField(ref stream); // filinfSize
@@ -323,9 +323,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 				ReadGlobalSymbols(ref GetStreamContent(symrecStream));
 
 			if (dbghdrSize != 0) {
-				stream.Position += gpmodiSize;
-				stream.Position += otherSize;
-				stream.Position += 12;
+				ulong position = stream.Position + (ulong)gpmodiSize + otherSize + 12;
+				if (position > stream.Length)
+					throw new PdbException("Invalid DBI stream");
+				stream.Position = (uint)position;
 				return stream.ReadUInt16();
 			}
 			return null;
@@ -386,7 +387,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				return list;
 			reader.Position += deletedWords * 4;
 			capacity = Math.Min(capacity, (uint)present.Count);
-			for (int i = 0; i < capacity; i++) {
+			for (int i = 0; (uint)i < capacity; i++) {
 				if (!present[i])
 					continue;
 				if (!reader.CanRead(4 + MinSrcHeaderOutSize))
@@ -469,9 +470,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
-					var rid = (uint)func.Token & 0x00ffffff;
+					var rid = unchecked((uint)func.Token) & 0x00ffffff;
 					rid = map[rid];
-					func.token = (int)((func.Token & 0xff000000) | rid);
+					func.token = unchecked((int)(((uint)func.Token & 0xff000000) | rid));
 				}
 			}
 

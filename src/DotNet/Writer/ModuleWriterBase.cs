@@ -362,7 +362,7 @@ namespace dnlib.DotNet.Writer {
 			// These properties are read once: another thread could write to them
 			if (module.Cor20HeaderRuntimeVersion is uint cor20HeaderRuntimeVersion) {
 				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(cor20HeaderRuntimeVersion >> 16);
-				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)cor20HeaderRuntimeVersion;
+				Cor20HeaderOptions.MinorRuntimeVersion = unchecked((ushort)cor20HeaderRuntimeVersion);
 			}
 			else if (module.IsClr1x) {
 				Cor20HeaderOptions.MajorRuntimeVersion = 2;
@@ -375,7 +375,7 @@ namespace dnlib.DotNet.Writer {
 
 			if (module.TablesHeaderVersion is ushort tablesHeaderVersion) {
 				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(tablesHeaderVersion >> 8);
-				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)tablesHeaderVersion;
+				MetadataOptions.TablesHeapOptions.MinorVersion = unchecked((byte)tablesHeaderVersion);
 			}
 			else if (module.IsClr1x) {
 				// Generics aren't supported
@@ -721,6 +721,11 @@ namespace dnlib.DotNet.Writer {
 
 		static string GetFullPathOfFile(string fileName) {
 			fileName = Path.GetFullPath(fileName);
+			// Unix: every symbolic link in the path, also a link to one of its directories (.NET has no method
+			// that does it: File.ResolveLinkTarget() only resolves a link to the file itself). On Windows,
+			// truncating the mapped file fails, but on Unix the process would crash.
+			if (UnixRealPath.TryGet(fileName) is string realPath)
+				return realPath;
 #if NET6_0_OR_GREATER
 			// Resolve a symbolic link to the file
 			try {
@@ -729,16 +734,10 @@ namespace dnlib.DotNet.Writer {
 			}
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
 			}
-#else
-			// There's no .NET method that does it. On Windows, truncating the mapped file fails, but on Unix
-			// the process would crash.
-			if (UnixRealPath.TryGet(fileName) is string realPath)
-				fileName = realPath;
 #endif
 			return fileName;
 		}
 
-#if !NET6_0_OR_GREATER
 		static class UnixRealPath {
 			[DllImport("libc")]
 			static extern IntPtr realpath(string path, IntPtr resolvedPath);
@@ -780,7 +779,6 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 		}
-#endif
 
 		static void DeleteFileNoThrow(string? fileName) {
 			if (String2.IsNullOrEmpty(fileName))
@@ -970,7 +968,9 @@ namespace dnlib.DotNet.Writer {
 		/// (it overlaps a previous chunk in memory), else it gets the next free RVA.</param>
 		internal void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment, Func<IChunk, RVA?>? getRequiredRva, Func<IChunk, RVA, RVA, bool>? overlaps) {
 			int count = chunks.Count;
-			var maxAlignment = Math.Min(fileAlignment, sectionAlignment);
+			// The chunks are aligned by RVA (see ChunkListBase.SetOffset()), so the alignment can be bigger than the
+			// file alignment
+			var maxAlignment = sectionAlignment;
 			// The highest end of the chunks so far. A chunk with a required RVA can be before the end of the
 			// previous chunk, so the next chunk can overlap any chunk before it.
 			var nextFreeRva = rva;

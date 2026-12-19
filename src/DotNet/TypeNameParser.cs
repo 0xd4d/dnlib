@@ -522,11 +522,14 @@ namespace dnlib.DotNet {
 				int next = PeekChar();
 				if (next == -1)
 					break;
-				if (!char.IsWhiteSpace((char)next))
+				if (!char.IsWhiteSpace(unchecked((char)next)))
 					break;
 				ReadChar();
 			}
 		}
+
+		// Not char.IsDigit(): it's any Unicode digit, and only 0-9 are digits of an array bound
+		internal static bool IsDigit(int c) => c >= '0' && c <= '9';
 
 		internal uint ReadUInt32() {
 			SkipWhite();
@@ -534,7 +537,7 @@ namespace dnlib.DotNet {
 			uint val = 0;
 			while (true) {
 				int c = PeekChar();
-				if (c == -1 || !(c >= '0' && c <= '9'))
+				if (!IsDigit(c))
 					break;
 				ReadChar();
 				uint digit = (uint)(c - '0');
@@ -558,7 +561,7 @@ namespace dnlib.DotNet {
 			uint val = ReadUInt32();
 			if (isSigned) {
 				Verify(val <= (uint)int.MaxValue + 1, "Integer overflow");
-				return -(int)val;
+				return unchecked(-(int)val);
 			}
 			else {
 				Verify(val <= (uint)int.MaxValue, "Integer overflow");
@@ -753,7 +756,7 @@ namespace dnlib.DotNet {
 						Verify(ReadChar() == ']', "Expected ']'");
 						tspecs.Add(SZArraySpec.Instance);
 					}
-					else if (peeked == '*' || peeked == ',' || peeked == '-' || char.IsDigit((char)peeked)) {
+					else if (peeked == '*' || peeked == ',' || peeked == '-' || IsDigit(peeked)) {
 						// Array
 
 						var arraySpec = new ArraySpec();
@@ -765,7 +768,7 @@ namespace dnlib.DotNet {
 								ReadChar();
 							else if (c == ',' || c == ']') {
 							}
-							else if (c == '-' || char.IsDigit((char)c)) {
+							else if (c == '-' || IsDigit(c)) {
 								int lower = ReadInt32();
 								uint? size;
 								SkipWhite();
@@ -780,7 +783,7 @@ namespace dnlib.DotNet {
 									if (PeekChar() == '-') {
 										int upper = ReadInt32();
 										Verify(upper >= lower, "upper < lower");
-										size = (uint)(upper - lower + 1);
+										size = unchecked((uint)(upper - lower + 1));
 										Verify(size.Value != 0 && size.Value <= 0x1FFFFFFF, "Invalid size");
 									}
 									else {
@@ -790,9 +793,9 @@ namespace dnlib.DotNet {
 										size = (uint)lsize;
 									}
 								}
-								if (arraySpec.lowerBounds.Count == arraySpec.rank)
+								if ((uint)arraySpec.lowerBounds.Count == arraySpec.rank)
 									arraySpec.lowerBounds.Add(lower);
-								if (size.HasValue && arraySpec.sizes.Count == arraySpec.rank)
+								if (size.HasValue && (uint)arraySpec.sizes.Count == arraySpec.rank)
 									arraySpec.sizes.Add(size.Value);
 							}
 							else
@@ -1015,7 +1018,7 @@ namespace dnlib.DotNet {
 					break;
 				if (c == '\\')
 					c = ReadEscapedAsmNameChar();
-				sb.Append((char)c);
+				sb.Append(unchecked((char)c));
 			}
 		}
 
@@ -1079,7 +1082,7 @@ namespace dnlib.DotNet {
 			int c = PeekChar();
 			if (c == -1)
 				return -1;
-			if (ignoreWhiteSpace && char.IsWhiteSpace((char)c))
+			if (ignoreWhiteSpace && char.IsWhiteSpace(unchecked((char)c)))
 				return -1;
 			switch (c) {
 			case '\\':

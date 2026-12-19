@@ -72,8 +72,8 @@ namespace dnlib.DotNet {
 		/// where the first byte lies within the range <c>0xF0..0xFB</c>.
 		/// </summary>
 		public void RegisterExperimentalOpCode(OpCode opCode) {
-			byte high = (byte)((ushort)opCode.Value >> 8);
-			byte low = (byte)opCode.Value;
+			byte high = unchecked((byte)((ushort)opCode.Value >> 8));
+			byte low = unchecked((byte)opCode.Value);
 			if (!IsExperimental(high))
 				throw new ArgumentOutOfRangeException(nameof(opCode), "The first byte of an experimental opcode must be 0xF0..0xFB");
 			ref var slot = ref experimentalOpCodes[high - 0xF0];

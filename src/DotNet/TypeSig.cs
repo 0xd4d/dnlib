@@ -210,7 +210,7 @@ namespace dnlib.DotNet {
 			if (owner.GenericParameters.Count != args.Count)
 				return null;
 			for (int i = 0; i < args.Count; i++) {
-				if (args[i] is not GenericVar gv || gv.Number != i || gv.OwnerType != owner)
+				if (args[i] is not GenericVar gv || gv.Number != (uint)i || gv.OwnerType != owner)
 					return null;
 			}
 			if (!new SigComparer().Equals(owner, genericType.TypeDefOrRef))
@@ -710,11 +710,43 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="corType">The type which must be a <see cref="TypeRef"/> or a
 		/// <see cref="TypeDef"/>. <see cref="TypeSpec"/> and <c>null</c> are not allowed.</param>
-		/// <param name="elementType">The type's element type</param>
+		/// <param name="elementType">The type's element type: <see cref="ElementType.Void"/>,
+		/// <see cref="ElementType.Boolean"/>, <see cref="ElementType.Char"/>, <see cref="ElementType.I1"/> -
+		/// <see cref="ElementType.U8"/>, <see cref="ElementType.R4"/>, <see cref="ElementType.R8"/>,
+		/// <see cref="ElementType.String"/>, <see cref="ElementType.TypedByRef"/>, <see cref="ElementType.I"/>,
+		/// <see cref="ElementType.U"/> or <see cref="ElementType.Object"/></param>
+		/// <exception cref="ArgumentException">If <paramref name="corType"/> isn't a <see cref="TypeRef"/> or a
+		/// <see cref="TypeDef"/>, or <paramref name="elementType"/> isn't the element type of a corlib
+		/// type</exception>
 		public CorLibTypeSig(ITypeDefOrRef corType, ElementType elementType)
 			: base(corType) {
 			if (corType is not DotNet.TypeRef && corType is not DotNet.TypeDef)
 				throw new ArgumentException("corType must be a TypeDef or a TypeRef. null and TypeSpec are invalid inputs.");
+			// Every other element type is the element type of another TypeSig class (eg. Array: ArraySig), and code
+			// that reads or writes signatures casts the TypeSig to that class
+			switch (elementType) {
+			case ElementType.Void:
+			case ElementType.Boolean:
+			case ElementType.Char:
+			case ElementType.I1:
+			case ElementType.U1:
+			case ElementType.I2:
+			case ElementType.U2:
+			case ElementType.I4:
+			case ElementType.U4:
+			case ElementType.I8:
+			case ElementType.U8:
+			case ElementType.R4:
+			case ElementType.R8:
+			case ElementType.String:
+			case ElementType.TypedByRef:
+			case ElementType.I:
+			case ElementType.U:
+			case ElementType.Object:
+				break;
+			default:
+				throw new ArgumentException($"{elementType} isn't the element type of a corlib type", nameof(elementType));
+			}
 			this.elementType = elementType;
 		}
 	}

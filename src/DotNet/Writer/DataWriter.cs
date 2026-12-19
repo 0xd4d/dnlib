@@ -41,13 +41,13 @@ namespace dnlib.DotNet.Writer {
 		/// Writes a <see cref="bool"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteBoolean(bool value) => InternalStream.WriteByte(value ? (byte)1 : (byte)0);
+		public void WriteBoolean(bool value) => InternalStream.WriteByte(value ? unchecked((byte)1) : unchecked((byte)0));
 
 		/// <summary>
 		/// Writes a <see cref="sbyte"/>
 		/// </summary>
 		/// <param name="value">Value</param>
-		public void WriteSByte(sbyte value) => InternalStream.WriteByte((byte)value);
+		public void WriteSByte(sbyte value) => InternalStream.WriteByte(unchecked((byte)value));
 
 		/// <summary>
 		/// Writes a <see cref="byte"/>
@@ -61,8 +61,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteInt16(short value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
 			InternalStream.Write(buffer, 0, 2);
 		}
 
@@ -72,8 +72,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteUInt16(ushort value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
 			InternalStream.Write(buffer, 0, 2);
 		}
 
@@ -83,10 +83,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteInt32(int value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
-			buffer[2] = (byte)(value >> 16);
-			buffer[3] = (byte)(value >> 24);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
+			buffer[2] = unchecked((byte)(value >> 16));
+			buffer[3] = unchecked((byte)(value >> 24));
 			InternalStream.Write(buffer, 0, 4);
 		}
 
@@ -96,10 +96,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteUInt32(uint value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
-			buffer[2] = (byte)(value >> 16);
-			buffer[3] = (byte)(value >> 24);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
+			buffer[2] = unchecked((byte)(value >> 16));
+			buffer[3] = unchecked((byte)(value >> 24));
 			InternalStream.Write(buffer, 0, 4);
 		}
 
@@ -109,14 +109,14 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteInt64(long value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
-			buffer[2] = (byte)(value >> 16);
-			buffer[3] = (byte)(value >> 24);
-			buffer[4] = (byte)(value >> 32);
-			buffer[5] = (byte)(value >> 40);
-			buffer[6] = (byte)(value >> 48);
-			buffer[7] = (byte)(value >> 56);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
+			buffer[2] = unchecked((byte)(value >> 16));
+			buffer[3] = unchecked((byte)(value >> 24));
+			buffer[4] = unchecked((byte)(value >> 32));
+			buffer[5] = unchecked((byte)(value >> 40));
+			buffer[6] = unchecked((byte)(value >> 48));
+			buffer[7] = unchecked((byte)(value >> 56));
 			InternalStream.Write(buffer, 0, 8);
 		}
 
@@ -126,14 +126,14 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="value">Value</param>
 		public void WriteUInt64(ulong value) {
 			var buffer = this.buffer;
-			buffer[0] = (byte)value;
-			buffer[1] = (byte)(value >> 8);
-			buffer[2] = (byte)(value >> 16);
-			buffer[3] = (byte)(value >> 24);
-			buffer[4] = (byte)(value >> 32);
-			buffer[5] = (byte)(value >> 40);
-			buffer[6] = (byte)(value >> 48);
-			buffer[7] = (byte)(value >> 56);
+			buffer[0] = unchecked((byte)value);
+			buffer[1] = unchecked((byte)(value >> 8));
+			buffer[2] = unchecked((byte)(value >> 16));
+			buffer[3] = unchecked((byte)(value >> 24));
+			buffer[4] = unchecked((byte)(value >> 32));
+			buffer[5] = unchecked((byte)(value >> 40));
+			buffer[6] = unchecked((byte)(value >> 48));
+			buffer[7] = unchecked((byte)(value >> 56));
 			InternalStream.Write(buffer, 0, 8);
 		}
 
@@ -144,10 +144,10 @@ namespace dnlib.DotNet.Writer {
 		public unsafe void WriteSingle(float value) {
 			uint tmp = *(uint*)&value;
 			var buffer = this.buffer;
-			buffer[0] = (byte)tmp;
-			buffer[1] = (byte)(tmp >> 8);
-			buffer[2] = (byte)(tmp >> 16);
-			buffer[3] = (byte)(tmp >> 24);
+			buffer[0] = unchecked((byte)tmp);
+			buffer[1] = unchecked((byte)(tmp >> 8));
+			buffer[2] = unchecked((byte)(tmp >> 16));
+			buffer[3] = unchecked((byte)(tmp >> 24));
 			InternalStream.Write(buffer, 0, 4);
 		}
 
@@ -158,14 +158,14 @@ namespace dnlib.DotNet.Writer {
 		public unsafe void WriteDouble(double value) {
 			ulong tmp = *(ulong*)&value;
 			var buffer = this.buffer;
-			buffer[0] = (byte)tmp;
-			buffer[1] = (byte)(tmp >> 8);
-			buffer[2] = (byte)(tmp >> 16);
-			buffer[3] = (byte)(tmp >> 24);
-			buffer[4] = (byte)(tmp >> 32);
-			buffer[5] = (byte)(tmp >> 40);
-			buffer[6] = (byte)(tmp >> 48);
-			buffer[7] = (byte)(tmp >> 56);
+			buffer[0] = unchecked((byte)tmp);
+			buffer[1] = unchecked((byte)(tmp >> 8));
+			buffer[2] = unchecked((byte)(tmp >> 16));
+			buffer[3] = unchecked((byte)(tmp >> 24));
+			buffer[4] = unchecked((byte)(tmp >> 32));
+			buffer[5] = unchecked((byte)(tmp >> 40));
+			buffer[6] = unchecked((byte)(tmp >> 48));
+			buffer[7] = unchecked((byte)(tmp >> 56));
 			InternalStream.Write(buffer, 0, 8);
 		}
 
@@ -190,17 +190,17 @@ namespace dnlib.DotNet.Writer {
 		public void WriteCompressedUInt32(uint value) {
 			var stream = InternalStream;
 			if (value <= 0x7F)
-				stream.WriteByte((byte)value);
+				stream.WriteByte(unchecked((byte)value));
 			else if (value <= 0x3FFF) {
-				stream.WriteByte((byte)((value >> 8) | 0x80));
-				stream.WriteByte((byte)value);
+				stream.WriteByte(unchecked((byte)((value >> 8) | 0x80)));
+				stream.WriteByte(unchecked((byte)value));
 			}
 			else if (value <= 0x1FFFFFFF) {
 				var buffer = this.buffer;
-				buffer[0] = (byte)((value >> 24) | 0xC0);
-				buffer[1] = (byte)(value >> 16);
-				buffer[2] = (byte)(value >> 8);
-				buffer[3] = (byte)value;
+				buffer[0] = unchecked((byte)((value >> 24) | 0xC0));
+				buffer[1] = unchecked((byte)(value >> 16));
+				buffer[2] = unchecked((byte)(value >> 8));
+				buffer[3] = unchecked((byte)value);
 				stream.Write(buffer, 0, 4);
 			}
 			else
@@ -216,23 +216,23 @@ namespace dnlib.DotNet.Writer {
 			// This is almost identical to compressing a UInt32, except that we first
 			// recode value so the sign bit is in bit 0. Then we compress it the same
 			// way a UInt32 is compressed.
-			uint sign = (uint)value >> 31;
+			uint sign = unchecked((uint)value) >> 31;
 			if (-0x40 <= value && value <= 0x3F) {
 				uint v = (uint)((value & 0x3F) << 1) | sign;
-				stream.WriteByte((byte)v);
+				stream.WriteByte(unchecked((byte)v));
 			}
 			else if (-0x2000 <= value && value <= 0x1FFF) {
 				uint v = ((uint)(value & 0x1FFF) << 1) | sign;
-				stream.WriteByte((byte)((v >> 8) | 0x80));
-				stream.WriteByte((byte)v);
+				stream.WriteByte(unchecked((byte)((v >> 8) | 0x80)));
+				stream.WriteByte(unchecked((byte)v));
 			}
 			else if (-0x10000000 <= value && value <= 0x0FFFFFFF) {
 				uint v = ((uint)(value & 0x0FFFFFFF) << 1) | sign;
 				var buffer = this.buffer;
-				buffer[0] = (byte)((v >> 24) | 0xC0);
-				buffer[1] = (byte)(v >> 16);
-				buffer[2] = (byte)(v >> 8);
-				buffer[3] = (byte)v;
+				buffer[0] = unchecked((byte)((v >> 24) | 0xC0));
+				buffer[1] = unchecked((byte)(v >> 16));
+				buffer[2] = unchecked((byte)(v >> 8));
+				buffer[3] = unchecked((byte)v);
 				stream.Write(buffer, 0, 4);
 			}
 			else

@@ -16,37 +16,45 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return null;
 
 			var asyncMethod = new PdbAsyncMethodCustomDebugInfo(kickoffMethod, asyncStepInfos.Count);
+			// See PdbUtils.GetInstruction()
+			int bodySorted = 0, otherBodySorted = 0;
+			CilBody? otherBody = null;
 
 			if (asyncCatchHandlerILOffset is not null) {
-				asyncMethod.CatchHandlerInstruction = GetInstruction(body, asyncCatchHandlerILOffset.Value);
-				Debug2.Assert(asyncMethod.CatchHandlerInstruction is not null);
+				asyncMethod.CatchHandlerInstruction = GetInstruction(body, asyncCatchHandlerILOffset.Value, ref bodySorted);
+				Debug2.AssertInput(asyncMethod.CatchHandlerInstruction is not null);
 			}
 
 			int count = asyncStepInfos.Count;
 			for (int i = 0; i < count; i++) {
 				var rawInfo = asyncStepInfos[i];
-				var yieldInstruction = GetInstruction(body, rawInfo.YieldOffset);
-				Debug2.Assert(yieldInstruction is not null);
+				var yieldInstruction = GetInstruction(body, rawInfo.YieldOffset, ref bodySorted);
+				Debug2.AssertInput(yieldInstruction is not null);
 				if (yieldInstruction is null)
 					continue;
 				MethodDef? breakpointMethod;
 				Instruction? breakpointInstruction;
 				if (method.MDToken.Raw == rawInfo.BreakpointMethod) {
 					breakpointMethod = method;
-					breakpointInstruction = GetInstruction(body, rawInfo.BreakpointOffset);
+					breakpointInstruction = GetInstruction(body, rawInfo.BreakpointOffset, ref bodySorted);
 				}
 				else {
 					var breakpointMethodToken = new MDToken(rawInfo.BreakpointMethod);
-					Debug2.Assert(breakpointMethodToken.Table == Table.Method);
+					Debug2.AssertInput(breakpointMethodToken.Table == Table.Method);
 					if (breakpointMethodToken.Table != Table.Method)
 						continue;
 					breakpointMethod = module.ResolveToken(breakpointMethodToken) as MethodDef;
-					Debug2.Assert(breakpointMethod is not null);
+					Debug2.AssertInput(breakpointMethod is not null);
 					if (breakpointMethod is null)
 						continue;
-					breakpointInstruction = GetInstruction(breakpointMethod.Body, rawInfo.BreakpointOffset);
+					var breakpointBody = breakpointMethod.Body;
+					if (breakpointBody != otherBody) {
+						otherBody = breakpointBody;
+						otherBodySorted = 0;
+					}
+					breakpointInstruction = GetInstruction(breakpointBody, rawInfo.BreakpointOffset, ref otherBodySorted);
 				}
-				Debug2.Assert(breakpointInstruction is not null);
+				Debug2.AssertInput(breakpointInstruction is not null);
 				if (breakpointInstruction is null)
 					continue;
 
@@ -56,10 +64,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return asyncMethod;
 		}
 
-		static Instruction? GetInstruction(CilBody? body, uint offset) {
+		static Instruction? GetInstruction(CilBody? body, uint offset, ref int sorted) {
 			if (body is null)
 				return null;
-			return PdbUtils.GetInstruction(body.Instructions, offset);
+			return PdbUtils.GetInstruction(body.Instructions, offset, ref sorted);
 		}
 	}
 }

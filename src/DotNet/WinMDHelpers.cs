@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 		static readonly UTF8String mscorlibName = new("mscorlib");
 
 		// Silverlight uses 5.0.5.0
-		static bool IsValidMscorlibVersion(Version? version) => version is not null && (uint)version.Major <= 5;
+		static bool IsValidMscorlibVersion(Version? version) => version is not null && unchecked((uint)version.Major) <= 5;
 
 		static UTF8String GetName(ClrAssembly clrAsm) =>
 			clrAsm switch {

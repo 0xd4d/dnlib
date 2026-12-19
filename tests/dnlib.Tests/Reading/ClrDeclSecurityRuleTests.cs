@@ -174,7 +174,8 @@ public class Second { }
 
 		static string Describe(IHasDeclSecurity owner) =>
 			string.Join(", ", owner.DeclSecurities.SelectMany(declSecurity => {
-				int action = (int)declSecurity.Action;
+				// Not the current culture: a negative number doesn't always start with '-'
+				string action = ((int)declSecurity.Action).ToString(System.Globalization.CultureInfo.InvariantCulture);
 				// A blob that couldn't be read is written as it is
 				if (declSecurity.IsRawBlob)
 					return new[] { action + " raw blob" };
@@ -217,7 +218,7 @@ public class Second { }
 						.Select(a => (a.Name, value: a.GetValue(attribute, null)))
 						.Where(a => a.value is not null && !a.value.Equals(false) && Convert.ToInt64(a.value is Enum or int ? a.value : 1) != 0)
 						.Select(a => a.Name + "=" + ToText(a.value));
-					return $"{(int)attribute.Action} {attribute.GetType().Name}({string.Join(" ", properties)})";
+					return $"{((int)attribute.Action).ToString(System.Globalization.CultureInfo.InvariantCulture)} {attribute.GetType().Name}({string.Join(" ", properties)})";
 				}).OrderBy(a => a, StringComparer.Ordinal));
 			}
 			catch (Exception ex) {

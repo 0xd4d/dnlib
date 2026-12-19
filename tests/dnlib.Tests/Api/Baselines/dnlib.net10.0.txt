@@ -3609,6 +3609,7 @@ namespace dnlib.DotNet
         public bool IsUserDefinedSubTypeValid { get; }
         public bool IsVariantTypeValid { get; }
         public dnlib.DotNet.ITypeDefOrRef? UserDefinedSubType { get; set; }
+        public dnlib.DotNet.UTF8String? UserDefinedSubTypeName { get; set; }
         public dnlib.DotNet.VariantType VariantType { get; set; }
         public override string ToString() { }
     }

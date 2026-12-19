@@ -104,6 +104,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The state machine type of a kickoff method is written from the info of its MoveNext method
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return true;
+			// Custom debug info of the method itself, eg. the state machine type of an iterator's kickoff method read
+			// from a Windows PDB (its MoveNext method has no iterator info then) or the async info of a MoveNext method
+			if (method.HasCustomDebugInfos) {
+				var cdis = method.CustomDebugInfos;
+				int cdiCount = cdis.Count;
+				for (int i = 0; i < cdiCount; i++) {
+					var cdi = cdis[i];
+					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || unchecked((uint)cdi.Kind) <= byte.MaxValue))
+						return true;
+				}
+			}
 
 			var bodyVariables = body.Variables;
 			int count = bodyVariables.Count;
@@ -410,8 +421,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					// Written as the kickoff method's state machine type, see GetStateMachineTypes()
 					break;
 
+				case PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob:
+					// A Windows PDB can't store it. Roslyn only writes it to portable PDBs and pdb2pdb drops it too:
+					// it's left out without an error so the rest of the PDB is written.
+					break;
+
 				default:
-					if ((uint)cdi.Kind > byte.MaxValue)
+					if (unchecked((uint)cdi.Kind) > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
 					else
 						cdiBuilder.Add(cdi);
@@ -581,6 +597,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var sig = new FieldSig();
 				for (int i = 0; i < constants.Count; i++) {
 					var constant = constants[i];
+					if (constant is null) {
+						Error("PDB constant is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
 						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
 							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);

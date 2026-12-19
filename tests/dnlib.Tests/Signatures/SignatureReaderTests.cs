@@ -401,6 +401,27 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.GenericArguments.Select(a => a?.FullName).ToArray());
 		}
 
+		// Fixed in this commit: the signature couldn't be read if its generic parameter count was bigger than 0xFFFF.
+		// The CLR ignores the count (see GenericParameterCountTests). 0x1FFFFFFF is the biggest compressed integer.
+		[Theory]
+		[InlineData(new byte[] { 0xC0, 0x00, 0xFF, 0xFF }, 0xFFFF)]
+		[InlineData(new byte[] { 0xC0, 0x01, 0x00, 0x00 }, 0x10000)]
+		[InlineData(new byte[] { 0xDF, 0xFF, 0xFF, 0xFF }, 0x1FFFFFFF)]
+		public void SignatureCanHaveAnyGenericParameterCount(byte[] compressedCount, int count) {
+			byte[] Sig(byte callingConvention) => new[] { (byte)(callingConvention | GenericFlag) }.Concat(compressedCount).Concat(new byte[] { 1, I4, String }).ToArray();
+			void Check(MethodBaseSig? signature) {
+				Assert.NotNull(signature);
+				Assert.Equal((uint)count, signature.GenParamCount);
+				Assert.Equal("System.Int32", signature.RetType!.FullName);
+				Assert.Equal("System.String", Assert.Single(signature.Params).FullName);
+			}
+
+			Check(ReadSig(Sig(DefaultCall)) as MethodSig);
+			Check(ReadSig(Sig(PropertyCall)) as PropertySig);
+			var fnPtr = Assert.IsType<FnPtrSig>(ReadType(new[] { FnPtr }.Concat(Sig(DefaultCall)).ToArray()));
+			Check(fnPtr.MethodSig);
+		}
+
 		// Fixed in 6c76fd18: the CLR's limit. The count is the compressed integer 0x10000.
 		[Fact]
 		public void MethodSignatureWithMoreThan65535ParametersIsNull() =>
@@ -433,14 +454,18 @@ namespace dnlib.Tests.Signatures {
 		public static TheoryData<string, byte[]> InnermostSignatures => new TheoryData<string, byte[]> {
 			{ "method", new byte[] { DefaultCall, 2, Void, I4, String } },
 			{ "generic method", new byte[] { GenericFlag, 1, 1, Void, MVar, 0 } },
+			{ "generic method with more than 65535 generic parameters", new byte[] { GenericFlag, 0xC0, 0x01, 0x00, 0x00, 1, Void, MVar, 0 } },
 			{ "method with this", new byte[] { HasThisFlag, 0, Void } },
 			{ "vararg method", new byte[] { VarArgCall, 2, Void, I4, Sentinel, String } },
 			{ "field", new byte[] { FieldCall, I4 } },
 			{ "property", new byte[] { PropertyCall, 1, I4, String } },
-			{ "local", new byte[] { LocalCall, 2, I4, String } },
-			// A function pointer with the calling convention of a generic method instance is read as a method signature
+			// A function pointer with the calling convention of a local signature, a generic method instance or an
+			// unknown one (0x0D-0x0F) is read as a method signature, like the CLR (1077720e)
+			{ "local", new byte[] { LocalCall, 2, Void, I4, String } },
 			{ "generic method instance", new byte[] { GenericInstCall, 1, Void, I4 } },
-			{ "unknown calling convention", new byte[] { 0x0F } },
+			{ "unknown calling convention 0x0D", new byte[] { 0x0D, 1, Void, I4 } },
+			{ "unknown calling convention 0x0E", new byte[] { 0x0E, 0, Void } },
+			{ "unknown calling convention 0x0F", new byte[] { 0x0F, 2, I4, String, I4 } },
 		};
 
 		[Theory, MemberData(nameof(InnermostSignatures))]

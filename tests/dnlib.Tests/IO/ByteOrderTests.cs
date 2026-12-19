@@ -5,6 +5,8 @@ using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
+using dnlib.Tests.Infrastructure;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.IO {
@@ -51,8 +53,18 @@ namespace dnlib.Tests.IO {
 			Assert.Equal(7, writer.Position);
 			Assert.Equal("00-00-00-44-33-22-11-00-00", Hex(data));
 			// Fixed in this commit: memory after the array was written
-			Assert.Throws<IndexOutOfRangeException>(() => writer.WriteUInt32(1));
-			Assert.Throws<IndexOutOfRangeException>(() => writer.WriteDouble(1));
+			if (BuildUnderTest.ExpectedChecked) {
+				// The checked build has asserts: ArrayWriter's assert fails before the array is written
+				var failures = CheckedArithmeticWatcher.Capture(() => {
+					Assert.ThrowsAny<Exception>(() => writer.WriteUInt32(1));
+					Assert.ThrowsAny<Exception>(() => writer.WriteDouble(1));
+				});
+				Assert.Equal(2, failures.Count);
+			}
+			else {
+				Assert.Throws<IndexOutOfRangeException>(() => writer.WriteUInt32(1));
+				Assert.Throws<IndexOutOfRangeException>(() => writer.WriteDouble(1));
+			}
 		}
 
 		// The way a UTF-16 string is read if the CPU isn't little endian. A little endian CPU copies the memory.

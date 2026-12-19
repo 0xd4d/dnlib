@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -76,7 +77,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		public override string ToString() {
 			if (IsSizeValid)
-				return $"{nativeType} ({Size})";
+				return $"{nativeType} ({Size.ToString(CultureInfo.InvariantCulture)})";
 			return $"{nativeType} (<no size>)";
 		}
 	}
@@ -94,11 +95,19 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets/sets the user-defined sub type (it's usually <c>null</c>)
+		/// <remarks>This property takes priority over <see cref="UserDefinedSubTypeName"/> when writing.</remarks>
 		/// </summary>
 		public ITypeDefOrRef? UserDefinedSubType {
 			get => userDefinedSubType;
 			set => userDefinedSubType = value;
 		}
+
+		/// <summary>
+		/// Gets/sets the user-defined sub type name string. The reader only sets it if the name couldn't be parsed, else
+		/// it's <c>null</c> and <see cref="UserDefinedSubType"/> is the type.
+		/// <remarks>This property is used when writing only when <see cref="UserDefinedSubType"/> is null.</remarks>
+		/// </summary>
+		public UTF8String? UserDefinedSubTypeName { get; set; }
 
 		/// <summary>
 		/// <c>true</c> if <see cref="VariantType"/> is valid
@@ -150,6 +159,8 @@ namespace dnlib.DotNet {
 			var udt = userDefinedSubType;
 			if (udt is not null)
 				return $"{nativeType} ({VariantType}, {udt})";
+			if (UserDefinedSubTypeName is not null)
+				return $"{nativeType} ({VariantType}, {UserDefinedSubTypeName})";
 			return $"{nativeType} ({VariantType})";
 		}
 	}
@@ -205,7 +216,7 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({Size}, {ElementType})";
+		public override string ToString() => $"{nativeType} ({Size.ToString(CultureInfo.InvariantCulture)}, {ElementType})";
 	}
 
 	/// <summary>
@@ -316,7 +327,8 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({ElementType}, {ParamNumber}, {Size}, {Flags})";
+		public override string ToString() =>
+			$"{nativeType} ({ElementType}, {ParamNumber.ToString(CultureInfo.InvariantCulture)}, {Size.ToString(CultureInfo.InvariantCulture)}, {Flags.ToString(CultureInfo.InvariantCulture)})";
 	}
 
 	/// <summary>
@@ -458,6 +470,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{nativeType} ({IidParamIndex})";
+		public override string ToString() => $"{nativeType} ({IidParamIndex.ToString(CultureInfo.InvariantCulture)})";
 	}
 }

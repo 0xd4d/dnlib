@@ -131,7 +131,7 @@ namespace dnlib.DotNet {
 				return;
 			}
 
-			Debug.Fail("Unknown type");
+			Debug2.FailInput("Unknown type");
 		}
 
 		void Load(TypeSig? ts) {
@@ -249,7 +249,7 @@ namespace dnlib.DotNet {
 					break;
 				}
 
-				Debug.Fail("Unknown ManifestResource");
+				Debug2.FailInput("Unknown ManifestResource");
 				break;
 
 			case Table.FieldPtr:
@@ -283,7 +283,7 @@ namespace dnlib.DotNet {
 				break;
 
 			default:
-				Debug.Fail("Unknown type");
+				Debug2.FailInput("Unknown type");
 				break;
 			}
 		}
@@ -562,7 +562,7 @@ namespace dnlib.DotNet {
 				break;
 
 			default:
-				Debug.Fail("Unknown resource");
+				Debug2.FailInput("Unknown resource");
 				break;
 			}
 		}

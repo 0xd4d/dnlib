@@ -87,7 +87,10 @@ namespace dnlib.DotNet {
 					var vt = CanRead() ? (VariantType)reader.ReadCompressedUInt32() : VariantType.NotInitialized;
 					var udtName = CanRead() ? ReadUTF8String() : null;
 					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), null, gpContext);
-					returnValue = new SafeArrayMarshalType(vt, udtRef);
+					returnValue = new SafeArrayMarshalType(vt, udtRef) {
+						// Keep a name that can't be parsed, so it's written again
+						UserDefinedSubTypeName = udtRef is null ? udtName : null,
+					};
 					break;
 
 				case NativeType.FixedArray:

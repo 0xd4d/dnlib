@@ -84,7 +84,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (position + 8 > end)
 					return false;
 				long ticks = reader.ReadInt64();
-				if ((ulong)ticks <= (ulong)System.DateTime.MaxValue.Ticks)
+				if (unchecked((ulong)ticks) <= (ulong)System.DateTime.MaxValue.Ticks)
 					value = new System.DateTime(ticks);
 				else
 					value = null;
@@ -97,7 +97,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				int v1 = reader.ReadInt32();
 				int v2 = reader.ReadInt32();
 				int v3 = reader.ReadInt32();
-				byte scale = (byte)(v0 >> 16);
+				byte scale = unchecked((byte)(v0 >> 16));
 				if (scale <= 28)
 					value = new decimal(v2, v3, v1, v0 < 0, scale);
 				else

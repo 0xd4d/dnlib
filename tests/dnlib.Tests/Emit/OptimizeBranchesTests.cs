@@ -128,7 +128,10 @@ namespace dnlib.Tests.Emit {
 			var sw = Stopwatch.StartNew();
 			forward.OptimizeBranches();
 			backward.OptimizeBranches();
-			Assert.True(sw.ElapsedMilliseconds < 2000, $"{sw.ElapsedMilliseconds} ms");
+			sw.Stop();
+			// Not on Mono: its GC stops all threads most of the time when the whole test suite runs
+			if (!Reading.ClrReaderComparison.IsMono)
+				Assert.True(sw.ElapsedMilliseconds < 2000, $"{sw.ElapsedMilliseconds} ms");
 			Assert.Equal(4000, forward.Count(a => a.OpCode.Code == Code.Br_S));
 			Assert.Equal(4000, backward.Count(a => a.OpCode.Code == Code.Brtrue_S));
 		}
@@ -276,6 +279,26 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
 			Assert.Null(list[2]);
 			Assert.Equal(new uint[] { 0, 2, 3, 4 }, new[] { list[0], list[1], list[3], list[4] }.Select(a => a.Offset).ToArray());
+			Assert.Equal(5U, list.UpdateInstructionOffsets());
+		}
+
+		// An instruction without an opcode isn't written by the method body writer either (it's a writer error).
+		// Fixed in this commit: it made all of these methods except UpdateInstructionOffsets() throw a
+		// NullReferenceException.
+		[Fact]
+		public void InstructionWithoutAnOpCodeIsSkipped() {
+			var ret = new Instruction(OpCodes.Ret);
+			var noOpCode = new Instruction(OpCodes.Nop) { OpCode = null! };
+			var list = new List<Instruction> { new Instruction(OpCodes.Br, ret), new Instruction(OpCodes.Ldc_I4, 2), noOpCode, new Instruction(OpCodes.Pop), ret };
+
+			list.SimplifyMacros(new List<dnlib.DotNet.Emit.Local>(), new List<dnlib.DotNet.Parameter>());
+			list.SimplifyBranches();
+			list.OptimizeMacros();
+			list.OptimizeBranches();
+			Assert.Equal(OpCodes.Br_S, list[0].OpCode);
+			Assert.Equal(OpCodes.Ldc_I4_2, list[1].OpCode);
+			Assert.Null(list[2].OpCode);
+			Assert.Equal(new uint[] { 0, 2, 3, 3, 4 }, list.Select(a => a.Offset).ToArray());
 			Assert.Equal(5U, list.UpdateInstructionOffsets());
 		}
 

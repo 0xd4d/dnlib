@@ -817,7 +817,7 @@ public static class Program {
 						break;
 					case "no string table": {
 						int names = WindowsPdbFile.NamesSizeOffset + 4;
-						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0");
+						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
 						Assert.True(pos >= 0);
 						info[names + pos + 5] = (byte)'z';
 						break;

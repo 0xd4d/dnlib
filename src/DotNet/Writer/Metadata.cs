@@ -728,6 +728,7 @@ namespace dnlib.DotNet.Writer {
 			public bool Exists(T value) => dict.ContainsKey(value);
 			public void Add(T value, uint rid) => dict.Add(value, rid);
 			public void SetRid(T value, uint rid) => dict[value] = rid;
+			public Dictionary<T, uint>.KeyCollection Keys => dict.Keys;
 		}
 
 		/// <summary>
@@ -1532,6 +1533,7 @@ namespace dnlib.DotNet.Writer {
 
 			// After the method bodies (they can add ModuleRefs), before the custom attributes are sorted
 			AddModuleRefFiles();
+			AddWinMDCorLibReference();
 
 			BeforeSortingCustomAttributes();
 			InitializeCustomAttributeAndCustomDebugInfoTables();
@@ -1870,6 +1872,34 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
+		// System.Reflection.Metadata (with its default options) refuses to read a WinMD file ("WindowsRuntime" in the
+		// version string) without an AssemblyRef named mscorlib, even if nothing references it (it's the template of
+		// the assembly references of the projected types). Roslyn writes one that nothing references.
+		void AddWinMDCorLibReference() {
+			var version = options.MetadataHeaderOptions.VersionString;
+			if (version is null || version.IndexOf("WindowsRuntime", StringComparison.Ordinal) < 0)
+				return;
+			foreach (var asmRef in assemblyRefInfos.Keys) {
+				if (IsMscorlib(asmRef))
+					return;
+			}
+			AssemblyRef? corlib = null;
+			foreach (var asmRef in module.GetAssemblyRefs()) {
+				if (IsMscorlib(asmRef)) {
+					corlib = asmRef;
+					break;
+				}
+			}
+			if (corlib is null && module.CorLibTypes.AssemblyRef is { } corLibRef && IsMscorlib(corLibRef))
+				corlib = corLibRef;
+			if (corlib is null)
+				return;
+			using var _ = errorContext.SetSource("WinMD mscorlib reference");
+			AddAssemblyRef(corlib);
+
+			static bool IsMscorlib(AssemblyRef asmRef) => UTF8String.ToSystemStringOrEmpty(asmRef.Name) == "mscorlib";
+		}
+
 		/// <summary>
 		/// Adds the entry point. It's only needed if it's a <see cref="FileDef"/> since if it's
 		/// a <see cref="MethodDef"/>, it will have already been added.
@@ -1931,23 +1961,28 @@ namespace dnlib.DotNet.Writer {
 			foreach (var info in methodSemanticsInfos.infos) tablesHeap.MethodSemanticsTable.Create(info.row);
 			foreach (var info in nestedClassInfos.infos) tablesHeap.NestedClassTable.Create(info.row);
 
-			foreach (var info in interfaceImplInfos.infos) {
+			// The rid is the index of the sorted row + 1 and not the rid of info.data: the same instance can be in
+			// two rows (eg. an InterfaceImpl that is in the Interfaces list of two types)
+			for (int i = 0; i < interfaceImplInfos.infos.Count; i++) {
+				var info = interfaceImplInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = interfaceImplInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.InterfaceImpl, rid, info.data);
 					AddCustomDebugInformationList(Table.InterfaceImpl, rid, info.data);
 				}
 			}
-			foreach (var info in declSecurityInfos.infos) {
+			for (int i = 0; i < declSecurityInfos.infos.Count; i++) {
+				var info = declSecurityInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = declSecurityInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.DeclSecurity, rid, info.data);
 					AddCustomDebugInformationList(Table.DeclSecurity, rid, info.data);
 				}
 			}
-			foreach (var info in genericParamInfos.infos) {
+			for (int i = 0; i < genericParamInfos.infos.Count; i++) {
+				var info = genericParamInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = genericParamInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParam, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParam, rid, info.data);
 				}
@@ -1979,9 +2014,10 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.GenericParamConstraintTable.IsSorted = true;
 			foreach (var info in genericParamConstraintInfos.infos)
 				tablesHeap.GenericParamConstraintTable.Create(info.row);
-			foreach (var info in genericParamConstraintInfos.infos) {
+			for (int i = 0; i < genericParamConstraintInfos.infos.Count; i++) {
+				var info = genericParamConstraintInfos.infos[i];
 				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
-					uint rid = genericParamConstraintInfos.Rid(info.data);
+					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParamConstraint, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParamConstraint, rid, info.data);
 				}
@@ -2039,17 +2075,20 @@ namespace dnlib.DotNet.Writer {
 
 			List<MethodScopeDebugInfo>? methodScopeDebugInfos;
 			List<PdbScope>? scopeStack;
+			List<uint>? scopeParentRanges;
 			HashSet<PdbScope>? visitedScopes;
 			SerializerMethodContext? serializerMethodContext;
 			if (debugMetadata is null) {
 				methodScopeDebugInfos = null;
 				scopeStack = null;
+				scopeParentRanges = null;
 				visitedScopes = null;
 				serializerMethodContext = null;
 			}
 			else {
 				methodScopeDebugInfos = [];
 				scopeStack = [];
+				scopeParentRanges = [];
 				visitedScopes = [];
 				serializerMethodContext = AllocSerializerMethodContext();
 			}
@@ -2114,9 +2153,16 @@ namespace dnlib.DotNet.Writer {
 									// have a loop or share a scope. Write it once so a loop ends.
 									visitedScopes!.Clear();
 									scopeStack!.Add(rootScope);
+									// The start and end offsets of the parent of every scope in scopeStack
+									scopeParentRanges!.Clear();
+									scopeParentRanges.Add(0);
+									scopeParentRanges.Add(uint.MaxValue);
 									while (scopeStack.Count > 0) {
 										var scope = scopeStack[scopeStack.Count - 1];
 										scopeStack.RemoveAt(scopeStack.Count - 1);
+										uint parentEnd = scopeParentRanges[scopeParentRanges.Count - 1];
+										uint parentStart = scopeParentRanges[scopeParentRanges.Count - 2];
+										scopeParentRanges.RemoveRange(scopeParentRanges.Count - 2, 2);
 										if (scope is null) {
 											Error("PDB scope is null");
 											continue;
@@ -2125,10 +2171,6 @@ namespace dnlib.DotNet.Writer {
 											Error("PDB scope is used more than once in the method (Scopes loop?)");
 											continue;
 										}
-										// Pre-order, child scopes in list order: see the sort below
-										var childScopes = scope.Scopes;
-										for (int j = childScopes.Count - 1; j >= 0; j--)
-											scopeStack.Add(childScopes[j]);
 										uint scopeStart, scopeEnd;
 										if (scope == rootScope) {
 											// The first scope of a method must span all of its instructions
@@ -2142,6 +2184,19 @@ namespace dnlib.DotNet.Writer {
 												Error("PDB scope's end instruction is before its start instruction");
 												scopeEnd = scopeStart;
 											}
+											if (scopeStart < parentStart || scopeEnd > parentEnd) {
+												// The file has no tree, only the ranges. A reader builds the tree from them:
+												// this scope would be the parent of its parent, or a child of another scope.
+												// Its range is still written (made shorter below if it overlaps another one).
+												Error("PDB scope isn't inside its parent scope");
+											}
+										}
+										// Pre-order, child scopes in list order: see the sort below
+										var childScopes = scope.Scopes;
+										for (int j = childScopes.Count - 1; j >= 0; j--) {
+											scopeStack.Add(childScopes[j]);
+											scopeParentRanges.Add(scopeStart);
+											scopeParentRanges.Add(scopeEnd);
 										}
 										// The length of a scope can't be 0. A scope without instructions isn't written,
 										// its locals couldn't be seen at any instruction.
@@ -2716,10 +2771,10 @@ namespace dnlib.DotNet.Writer {
 			var version = Utils.CreateVersionWithNoUndefinedValues(asmRef.Version);
 			if (!IsValidVersion(version))
 				Error("AssemblyRef '{0}' has a version number that is bigger than 65535: {1}.", asmRef.Name, version);
-			var row = new RawAssemblyRefRow((ushort)version.Major,
-							(ushort)version.Minor,
-							(ushort)version.Build,
-							(ushort)version.Revision,
+			var row = new RawAssemblyRefRow(unchecked((ushort)version.Major),
+							unchecked((ushort)version.Minor),
+							unchecked((ushort)version.Build),
+							unchecked((ushort)version.Revision),
 							(uint)asmRef.Attributes,
 							blobHeap.Add(PublicKeyBase.GetRawData(asmRef.PublicKeyOrToken)),
 							stringsHeap.Add(asmRef.Name),
@@ -2762,10 +2817,10 @@ namespace dnlib.DotNet.Writer {
 			if (!IsValidVersion(version))
 				Error("Assembly '{0}' has a version number that is bigger than 65535: {1}.", asm.Name, version);
 			var row = new RawAssemblyRow((uint)asm.HashAlgorithm,
-							(ushort)version.Major,
-							(ushort)version.Minor,
-							(ushort)version.Build,
-							(ushort)version.Revision,
+							unchecked((ushort)version.Major),
+							unchecked((ushort)version.Minor),
+							unchecked((ushort)version.Build),
+							unchecked((ushort)version.Revision),
 							(uint)asmAttrs,
 							blobHeap.Add(publicKey),
 							stringsHeap.Add(asm.Name),
@@ -2925,8 +2980,14 @@ namespace dnlib.DotNet.Writer {
 					fieldRVAInfos.Add(field, new RawFieldRVARow(0, GetRid(field)));
 					return;
 				}
-				if (ivBytes is null)
+				if (ivBytes is null) {
+					// A read field's data is null if the size of its type is unknown (eg. a sequential struct without a
+					// ClassLayout size) or if its RVA is invalid. Writing no FieldRVA row would lose the data and the
+					// runtime wouldn't load the type.
+					if (field.HasFieldRVA && field.RVA != 0)
+						Error("Field '{0}' (0x{1:X8}) has an RVA but no initial value: the size of its type is unknown or its RVA is invalid. Set its InitialValue or clear HasFieldRVA.", field, field.MDToken.Raw);
 					return;
+				}
 				if (!VerifyFieldSize(field, ivBytes.Length))
 					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type.", field, field.MDToken.Raw);
 				uint rid = GetRid(field);
@@ -3002,6 +3063,9 @@ namespace dnlib.DotNet.Writer {
 			if (o is null) {
 				if (etype == ElementType.Class)
 					return constantClassByteArray;
+				// The CLR allows this type: there's no value, and reflection returns DBNull (no default value)
+				if (etype == ElementType.Void)
+					return Array2.Empty<byte>();
 				Error("Constant is null");
 				return constantDefaultByteArray;
 			}
@@ -3018,7 +3082,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.SByte:
 				VerifyConstantType(etype, ElementType.I1);
-				return [(byte)(sbyte)o];
+				return [unchecked((byte)(sbyte)o)];
 
 			case TypeCode.Byte:
 				VerifyConstantType(etype, ElementType.U1);
@@ -3026,7 +3090,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int16:
 				VerifyConstantType(etype, ElementType.I2);
-				return Utils.GetLittleEndianBytes((ushort)(short)o);
+				return Utils.GetLittleEndianBytes(unchecked((ushort)(short)o));
 
 			case TypeCode.UInt16:
 				VerifyConstantType(etype, ElementType.U2);
@@ -3034,7 +3098,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int32:
 				VerifyConstantType(etype, ElementType.I4);
-				return Utils.GetLittleEndianBytes((uint)(int)o);
+				return Utils.GetLittleEndianBytes(unchecked((uint)(int)o));
 
 			case TypeCode.UInt32:
 				VerifyConstantType(etype, ElementType.U4);
@@ -3042,7 +3106,7 @@ namespace dnlib.DotNet.Writer {
 
 			case TypeCode.Int64:
 				VerifyConstantType(etype, ElementType.I8);
-				return Utils.GetLittleEndianBytes((ulong)(long)o);
+				return Utils.GetLittleEndianBytes(unchecked((ulong)(long)o));
 
 			case TypeCode.UInt64:
 				VerifyConstantType(etype, ElementType.U8);
@@ -3647,8 +3711,8 @@ namespace dnlib.DotNet.Writer {
 			endColumn = seqPoint.EndColumn;
 			Debug2.Assert(startLine != SequencePointConstants.HIDDEN_LINE);
 
-			if ((uint)startLine > MaxLine || (uint)endLine > MaxLine || endLine == SequencePointConstants.HIDDEN_LINE ||
-				(uint)startColumn > MaxColumn || (uint)endColumn > MaxColumn ||
+			if (unchecked((uint)startLine) > MaxLine || unchecked((uint)endLine) > MaxLine || endLine == SequencePointConstants.HIDDEN_LINE ||
+				unchecked((uint)startColumn) > MaxColumn || unchecked((uint)endColumn) > MaxColumn ||
 				endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
 				Error("Invalid sequence point: start line {0}, start column {1}, end line {2}, end column {3}", startLine, startColumn, endLine, endColumn);
 				// Like Pdb2Pdb: a negative value becomes 0, a too big value becomes the biggest valid value, and
@@ -3856,9 +3920,19 @@ namespace dnlib.DotNet.Writer {
 		void AddCustomDebugInformationCore(SerializerMethodContext serializerMethodContext, uint encodedToken, PdbCustomDebugInfo cdi, Guid cdiGuid) {
 			Debug2.Assert(debugMetadata is not null);
 
+			if (cdi is PdbTypeDefinitionDocumentsDebugInfo typeDocuments) {
+				// A type's custom debug info is written before the method bodies, whose sequence points add
+				// the documents that aren't in PdbState.Documents: add them here or they have no rid
+				var documents = typeDocuments.Documents;
+				for (int i = 0; i < documents.Count; i++) {
+					if (documents[i] is PdbDocument document)
+						AddPdbDocument(document);
+				}
+			}
+
 			var bwctx = AllocBinaryWriterContext();
 			var cdiBlob = PortablePdbCustomDebugInfoWriter.Write(this, serializerMethodContext, this, cdi, bwctx);
-			Debug2.Assert(cdiGuid != Guid.Empty);
+			Debug2.AssertInput(cdiGuid != Guid.Empty);
 			Free(ref bwctx);
 			var row = new RawCustomDebugInformationRow(encodedToken,
 						debugMetadata.guidHeap.Add(cdiGuid),
@@ -4225,8 +4299,11 @@ namespace dnlib.DotNet.Writer {
 			rva = OffsetUtils.Add(rva, len);
 
 			foreach (var heap in metadataHeader.Heaps) {
-				offset = OffsetUtils.AlignUp(offset, HEAP_ALIGNMENT);
-				rva = OffsetUtils.AlignUp(rva, HEAP_ALIGNMENT);
+				// Same padding as WriteTo(). The file offset can't be aligned on its own: if it isn't aligned like the
+				// RVA (eg. FileAlignment is 1), the offsets in the metadata header wouldn't be where the heaps are.
+				uint padding = (uint)OffsetUtils.AlignUp(rva, HEAP_ALIGNMENT) - (uint)rva;
+				offset = OffsetUtils.Add(offset, padding);
+				rva = OffsetUtils.Add(rva, padding);
 				heap.SetOffset(offset, rva);
 				len = heap.GetFileLength();
 				offset = OffsetUtils.Add(offset, len);

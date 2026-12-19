@@ -43,7 +43,7 @@ namespace dnlib.DotNet {
 			TypeSig? result = null;
 			for (int i = argsStack.Count - 1; i >= 0; i--) {
 				var args = argsStack[i];
-				if (number >= args.Count)
+				if (number >= (uint)args.Count)
 					return null;
 				var typeSig = args[(int)number];
 				if (typeSig is not GenericSig gvar || gvar.IsTypeVar != isTypeVar)

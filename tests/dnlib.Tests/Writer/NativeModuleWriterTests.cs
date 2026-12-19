@@ -172,6 +172,36 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Fixed in this commit: a 64-bit option that doesn't fit in the file's 32-bit header was truncated (4 GB + 1
+		// was written as 1). It's ignored like an option that is null: the file keeps its value.
+		[Fact]
+		public void HeaderOptionsThatDoNotFitInA32BitHeaderKeepTheValuesOfTheFile() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var peOptions = options.PEHeadersOptions;
+				peOptions.ImageBase = 0x1_8000_0000;
+				peOptions.SizeOfStackReserve = 0x1_0000_0001;
+				peOptions.SizeOfStackCommit = ulong.MaxValue;
+				peOptions.SizeOfHeapReserve = 0x1_0000_0000;
+				// It fits
+				peOptions.SizeOfHeapCommit = 0x3000;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var original = new PEReader(ImmutableArray.Create(Image)))
+				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var a = original.PEHeaders.PEHeader!;
+					var b = written.PEHeaders.PEHeader!;
+					Assert.Equal(PEMagic.PE32, a.Magic);
+					Assert.Equal(a.ImageBase, b.ImageBase);
+					Assert.Equal(a.SizeOfStackReserve, b.SizeOfStackReserve);
+					Assert.Equal(a.SizeOfStackCommit, b.SizeOfStackCommit);
+					Assert.Equal(a.SizeOfHeapReserve, b.SizeOfHeapReserve);
+					Assert.Equal(0x3000UL, b.SizeOfHeapCommit);
+				}
+			}
+		}
+
 		// The sections of the original file and the writer's parts, while the module is written. They don't exist
 		// before Write().
 		[Fact]
@@ -530,6 +560,69 @@ namespace dnlib.Tests.Writer {
 				}
 				using (var writtenModule = ModuleDefMD.Load(written))
 					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
+
+		// The fixture with FileAlignment 1 and the file data of every section 2 bytes later: a file offset in a section
+		// is then 2 more than a multiple of 4 if the RVA is a multiple of 4
+		static byte[] CreateImageWithUnalignedSectionData() {
+			var image = (byte[])Image.Clone();
+			int optionalHeaderOffset = GetOptionalHeaderOffset(image);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
+				for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
+					int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
+					BitConverter.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
+				}
+				BitConverter.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
+				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
+				return image.Take(dataStart).Concat(new byte[2]).Concat(image.Skip(dataStart)).ToArray();
+			}
+		}
+
+		// Fixed in this commit: the metadata is written where it was (it fits), and the file offsets of the heaps were
+		// aligned to 4 but not their data. The offsets in the metadata header were 2 more than they should be: the
+		// written file had no types (the #~ heap started with the bytes of the next field), and couldn't be written
+		// again ("Missing global <Module> type").
+		[Fact]
+		public void MetadataInSectionDataThatIsNotAlignedLikeItsRvaIsWrittenWhereItWas() {
+			var image = CreateImageWithUnalignedSectionData();
+			byte[] writtenOnce, writtenTwice;
+			using (var original = ModuleDefMD.Load(Image))
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(2, (int)module.Metadata.MetadataHeader.StartOffset & 3);
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
+				writtenOnce = NativeWrite(module, optimizeImageSize: true);
+				using (var written = ModuleDefMD.Load(writtenOnce)) {
+					// Written where it was
+					Assert.Equal(module.Metadata.MetadataHeader.StartOffset, written.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, written, new ModuleDumpOptions { MaxStack = true });
+					writtenTwice = NativeWrite(written, optimizeImageSize: true);
+				}
+			}
+			Assert.Equal(writtenOnce, writtenTwice);
+		}
+
+		// Fixed in this commit: if the metadata isn't written where it was, it's written to a new section. The
+		// FileAlignment is 1 so it was the error "Chunk alignment is too big": the chunks in a section are aligned by
+		// RVA, their file offsets don't have to be aligned.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MetadataInANewSectionIsWrittenIfFileAlignmentIs1(bool optimizeImageSize) {
+			var image = CreateImageWithUnalignedSectionData();
+			using (var module = ModuleDefMD.Load(image)) {
+				// It doesn't fit in the old location
+				if (optimizeImageSize)
+					module.Find("Exports.Functions", isReflectionName: true)!.Name = new string('a', 0x2000);
+				var written = NativeWrite(module, optimizeImageSize);
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+					var writtenTwice = NativeWrite(writtenModule, optimizeImageSize);
+					using (var writtenTwiceModule = ModuleDefMD.Load(writtenTwice))
+						ModuleComparer.AssertEqual(module, writtenTwiceModule, new ModuleDumpOptions { MaxStack = true });
+				}
 			}
 		}
 	}

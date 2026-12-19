@@ -68,7 +68,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				// If this fails, see the (hopefully) updated spec:
 				//		https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md#embedded-portable-pdb-debug-directory-entry-type-17
 				bool newVersion = (uncompressedSize & 0x80000000) != 0;
-				Debug2.Assert(!newVersion);
+				Debug2.AssertInput(!newVersion);
 				if (newVersion)
 					return null;
 				// Largest size of a byte[]
@@ -81,7 +81,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var decompressedBytes = new byte[Math.Min(uncompressedSize, (ulong)reader.BytesLeft * 4)];
 				using (var deflateStream = new DeflateStream(reader.AsStream(), CompressionMode.Decompress)) {
 					int pos = 0;
-					while (pos < uncompressedSize) {
+					while ((uint)pos < uncompressedSize) {
 						if (pos == decompressedBytes.Length)
 							Array.Resize(ref decompressedBytes, (int)uncompressedSize);
 						int read = deflateStream.Read(decompressedBytes, pos, decompressedBytes.Length - pos);
@@ -89,7 +89,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 							break;
 						pos += read;
 					}
-					if (pos != uncompressedSize)
+					if ((uint)pos != uncompressedSize)
 						return null;
 					// The size is wrong if there's more data, the PDB would be cut off
 					if (deflateStream.ReadByte() != -1)

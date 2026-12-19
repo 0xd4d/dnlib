@@ -29,7 +29,7 @@ namespace dnlib.Tests.Reading {
 			var newBlobs = original.GetStream("#Blob").Data.ToList();
 			var patcher = new MetadataPatcher(baseImage);
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				int index = change.IndexOf(" = ");
+				int index = change.IndexOf(" = ", StringComparison.Ordinal);
 				string column = change.Substring(0, index), value = change.Substring(index + 3);
 				uint cell;
 				if (value.StartsWith("'")) {

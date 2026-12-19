@@ -370,12 +370,13 @@ namespace dnlib.DotNet.Emit {
 				}
 				else {
 					reader.BaseStream.Position--;
-					int numHandlers = (ushort)(((reader.ReadUInt32() >> 8) - 4) / 24);
+					// Signed math like DynamicResolver: a size less than 4 is no handler
+					int numHandlers = (ushort)(((int)(reader.ReadUInt32() >> 8) - 4) / 24);
 					for (int i = 0; i < numHandlers; i++) {
 						if (reader.BaseStream.Position + 24 > reader.BaseStream.Length)
 							break;
 						var eh = new ExceptionHandler();
-						eh.HandlerType = (ExceptionHandlerType)reader.ReadUInt32();
+						eh.HandlerType = unchecked((ExceptionHandlerType)reader.ReadUInt32());
 						var offs = reader.ReadUInt32();
 						eh.TryStart = GetInstructionOrThrow((uint)offs);
 						eh.TryEnd = GetInstruction((uint)(reader.ReadUInt32() + offs));
@@ -396,9 +397,9 @@ namespace dnlib.DotNet.Emit {
 			}
 			else if (ehInfos is not null) {
 				foreach (var ehInfo in CreateExceptionInfos(ehInfos)) {
-					var tryStart = GetInstructionOrThrow((uint)ehInfo.StartAddr);
-					var tryEnd = GetInstruction((uint)ehInfo.EndAddr);
-					var endFinally = ehInfo.EndFinally < 0 ? null : GetInstruction((uint)ehInfo.EndFinally);
+					var tryStart = GetInstructionOrThrow(unchecked((uint)ehInfo.StartAddr));
+					var tryEnd = GetInstruction(unchecked((uint)ehInfo.EndAddr));
+					var endFinally = ehInfo.EndFinally < 0 ? null : GetInstruction(unchecked((uint)ehInfo.EndFinally));
 					for (int i = 0; i < ehInfo.CurrentCatch; i++) {
 						var eh = new ExceptionHandler();
 						eh.HandlerType = (ExceptionHandlerType)ehInfo.Type[i];
@@ -406,9 +407,9 @@ namespace dnlib.DotNet.Emit {
 						eh.TryEnd = eh.IsFinally ? endFinally : tryEnd;
 						// .NET Framework's DynamicMethod.ILGenerator doesn't support filters, .NET does. The filter's
 						// offset is in m_filterAddr (a catch handler's class token is stored there too).
-						eh.FilterStart = eh.IsFilter && ehInfo.FilterAddr is int[] filterAddr && (uint)i < (uint)filterAddr.Length ? GetInstruction((uint)filterAddr[i]) : null;
-						eh.HandlerStart = GetInstructionOrThrow((uint)ehInfo.CatchAddr[i]);
-						eh.HandlerEnd = GetInstruction((uint)ehInfo.CatchEndAddr[i]);
+						eh.FilterStart = eh.IsFilter && ehInfo.FilterAddr is int[] filterAddr && (uint)i < (uint)filterAddr.Length ? GetInstruction(unchecked((uint)filterAddr[i])) : null;
+						eh.HandlerStart = GetInstructionOrThrow(unchecked((uint)ehInfo.CatchAddr[i]));
+						eh.HandlerEnd = GetInstruction(unchecked((uint)ehInfo.CatchEndAddr[i]));
 						eh.CatchType = importer.ImportAsOperandOrNull(ehInfo.CatchClass[i]);
 						exceptionHandlers.Add(eh);
 					}
@@ -595,7 +596,7 @@ namespace dnlib.DotNet.Emit {
 				var instructions = body.Instructions;
 				int count = instructions.Count;
 				for (int i = 0; i < count; i++) {
-					if (instructions[i].Operand is Parameter p && p.Method == this.method && (uint)p.Index < (uint)parameters.Count)
+					if (instructions[i].Operand is Parameter p && p.Method == this.method && unchecked((uint)p.Index) < (uint)parameters.Count)
 						instructions[i].Operand = parameters[p.Index];
 				}
 			}

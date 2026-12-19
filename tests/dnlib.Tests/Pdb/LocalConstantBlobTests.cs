@@ -21,10 +21,15 @@ namespace dnlib.Tests.Pdb {
 	public class LocalConstantBlobTests {
 		const string Source = @"
 public struct MyStruct { public int X; }
+public enum ByteEnum : byte { }
+public class Outer<T> { public enum NestedEnum { } public struct NestedStruct { } public class NestedClass { } }
 
 public static class Code {
 	public static object Method(decimal d, System.DateTime t, MyStruct s) {
-		return typeof(int);
+		return new object[] {
+			typeof(int), typeof(void), typeof(string), typeof(int[]), typeof(int*),
+			typeof(Outer<int>.NestedEnum), typeof(Outer<int>.NestedStruct), typeof(Outer<int>.NestedClass),
+		};
 	}
 
 	public static object Generic<TStruct, TClass>() where TStruct : struct where TClass : class {
@@ -50,8 +55,11 @@ public static class Code {
 				for (int rid = 1; rid <= metadata.GetTableRowCount(TableIndex.TypeSpec); rid++) {
 					var handle = MetadataTokens.TypeSpecificationHandle(rid);
 					var sig = metadata.GetBlobBytes(metadata.GetTypeSpecification(handle).Signature);
+					int token = (MetadataTokens.GetRowNumber(handle) << 2) | 2;
 					if (sig.Length == 2 && sig[0] == 0x1E)
-						result["!!" + sig[1]] = (MetadataTokens.GetRowNumber(handle) << 2) | 2;
+						result["!!" + sig[1]] = token;
+					else
+						result["TypeSpec" + rid] = token;
 				}
 				foreach (var handle in metadata.TypeDefinitions)
 					result[metadata.GetString(metadata.GetTypeDefinition(handle).Name)] = MetadataTokens.GetRowNumber(handle) << 2;
@@ -148,6 +156,88 @@ public static class Code {
 			Assert.Null(constants["Int32"].Value);
 			Assert.Null(constants["NoType"].Type);
 			AssertIsValid(constants);
+		}
+
+		// Bytes after the type have no meaning if the type isn't Decimal or DateTime, but they're read, and they were an
+		// error when they were written again. A type without a value is also written again.
+		[Fact]
+		public void BytesOfATypeThatHasNoBytesAreWrittenAgain() {
+			var names = new[] { "Int32", "Object", "String", "Void", "ByteEnum", "MyStruct" };
+			var constants = names.SelectMany(name => new[] {
+				(name, Blob((b, t) => { b.WriteByte(ValueType); b.WriteCompressedInteger(t[name]); })),
+				(name + "Bytes", Blob((b, t) => { b.WriteByte(ValueType); b.WriteCompressedInteger(t[name]); b.WriteBytes(new byte[] { 1, 2, 3 }); })),
+			}).ToArray();
+
+			Read(compiled.Value.Image, "Method", (module, read) => {
+				Check(read);
+				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
+				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
+					Check(writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name));
+			}, constants);
+
+			void Check(Dictionary<string, PdbConstant> read) {
+				foreach (var name in names) {
+					Assert.Equal(name, read[name].Type!.TypeName);
+					Assert.Null(read[name].Value);
+					Assert.Equal(name, read[name + "Bytes"].Type!.TypeName);
+					Assert.Equal(new byte[] { 1, 2, 3 }, read[name + "Bytes"].Value);
+				}
+			}
+		}
+
+		// Every constant that can be read can be written: all combinations of modifiers, type codes, values and types, also
+		// those the format doesn't allow, eg. a pointer type in front of a value, or an enum constant whose type isn't an
+		// enum or has another underlying type.
+		[Fact]
+		public void EveryConstantThatCanBeReadIsWrittenAgain() {
+			var tokens = types.Value.Where(a => a.Key != "<Module>").ToArray();
+			// int[], int*, Outer<int>.NestedEnum, ...
+			Assert.InRange(tokens.Count(a => a.Key.StartsWith("TypeSpec", StringComparison.Ordinal)), 5, 100);
+			var cores = new List<(string, byte[])>();
+			void Add(string name, Action<BlobBuilder> write) => cores.Add((name, Blob((b, t) => write(b))));
+			for (byte code = 0x02; code <= 0x0D; code++) {
+				byte typeCode = code;
+				int size = code <= 0x05 && code != 0x03 ? 1 : code <= 0x07 ? 2 : code <= 0x09 || code == 0x0C ? 4 : 8;
+				var value = Enumerable.Range(0, size).Select(i => i == 0 ? (byte)1 : (byte)0).ToArray();
+				Add($"{code:X2}", b => { b.WriteByte(typeCode); b.WriteBytes(value); });
+				// The types after a floating point value are ignored
+				foreach (var token in tokens)
+					Add($"{code:X2} {token.Key}", b => { b.WriteByte(typeCode); b.WriteBytes(value); b.WriteCompressedInteger(token.Value); });
+			}
+			Add("String", b => { b.WriteByte(0x0E); b.WriteUTF16("text"); });
+			Add("String null", b => { b.WriteByte(0x0E); b.WriteByte(0xFF); });
+			Add("Object", b => b.WriteByte(0x1C));
+			foreach (var typeCode in new[] { ValueType, Class }) {
+				foreach (var token in tokens) {
+					// The number of bytes of a Decimal, a DateTime and a value that is neither
+					foreach (int size in new[] { 0, 3, 8, 13 })
+						Add($"{typeCode:X2} {token.Key} {size}", b => { b.WriteByte(typeCode); b.WriteCompressedInteger(token.Value); b.WriteBytes(new byte[size]); });
+				}
+			}
+			var modifier = Blob((b, t) => { b.WriteByte(CModOpt); b.WriteCompressedInteger(t["MyStruct"]); });
+			var prefixes = new[] {
+				new byte[0], modifier, new byte[] { Ptr }, new byte[] { ByRef }, new byte[] { Ptr, Ptr },
+				modifier.Concat(new byte[] { Ptr }).ToArray(), new byte[] { Ptr }.Concat(modifier).ToArray(),
+			};
+			var constants = prefixes.SelectMany((prefix, i) => cores.Select(a => ($"{i} {a.Item1}", prefix.Concat(a.Item2).ToArray()))).ToArray();
+
+			Read(compiled.Value.Image, "Method", (module, read) => {
+				// Only a Decimal or a DateTime without a valid value can't be read
+				Assert.InRange(read.Count, constants.Length * 9 / 10, constants.Length);
+				// Throws if there's a writer error
+				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
+				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+					var readAgain = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name);
+					Assert.Equal(read.Count, readAgain.Count);
+					foreach (var kv in read) {
+						Assert.True(kv.Value.Type is not null, kv.Key);
+						Assert.Equal($"{kv.Key}: {kv.Value.Type!.FullName}", $"{kv.Key}: {readAgain[kv.Key].Type?.FullName}");
+						// A Windows PDB stores the value of a byte enum as an Int16, and the writer converts it to a byte
+						var value = kv.Value.Value is short number && kv.Value.Type.FullName.Contains("ByteEnum") ? (byte)number : kv.Value.Value;
+						Assert.True(Equals(value, readAgain[kv.Key].Value) || (value is byte[] bytes && bytes.SequenceEqual((byte[])readAgain[kv.Key].Value!)), kv.Key);
+					}
+				}
+			}, constants);
 		}
 
 		// A primitive value followed by a type is an enum constant. If the type can't be read, the constant has

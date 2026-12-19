@@ -314,7 +314,7 @@ namespace dnlib.DotNet.MD {
 			var reader = table.DataReader;
 			reader.Position = (rid - 1) * (uint)table.TableInfo.RowSize;
 			row = new RawDeclSecurityRow(
-				(short)reader.Unsafe_ReadUInt16(),
+				unchecked((short)reader.Unsafe_ReadUInt16()),
 				table.Column1.Unsafe_Read24(ref reader),
 				table.Column2.Unsafe_Read24(ref reader));
 			return true;

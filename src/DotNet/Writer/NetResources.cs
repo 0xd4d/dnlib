@@ -57,8 +57,10 @@ namespace dnlib.DotNet.Writer {
 			FileOffset = offset;
 			RVA = rva;
 			foreach (var resource in resources) {
-				offset = OffsetUtils.AlignUp(offset, alignment);
-				rva = OffsetUtils.AlignUp(rva, alignment);
+				// Same padding as WriteTo(), the file offset can be aligned differently than the RVA
+				uint padding = (uint)OffsetUtils.AlignUp(rva, alignment) - (uint)rva;
+				offset = OffsetUtils.Add(offset, padding);
+				rva = OffsetUtils.Add(rva, padding);
 				resource.SetOffset(OffsetUtils.Add(offset, 4), OffsetUtils.Add(rva, 4));
 				uint len = OffsetUtils.Add(4, resource.GetFileLength());
 				offset = OffsetUtils.Add(offset, len);
@@ -79,7 +81,7 @@ namespace dnlib.DotNet.Writer {
 		public void WriteTo(DataWriter writer) {
 			var rva2 = RVA;
 			foreach (var resourceData in resources) {
-				int padding = (int)rva2.AlignUp(alignment) - (int)rva2;
+				int padding = unchecked((int)rva2.AlignUp(alignment) - (int)rva2);
 				writer.WriteZeros(padding);
 				rva2 += (uint)padding;
 				writer.WriteUInt32(resourceData.GetFileLength());

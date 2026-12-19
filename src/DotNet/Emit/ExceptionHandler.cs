@@ -66,7 +66,7 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>
 		/// Checks if it's a `catch` handler
 		/// </summary>
-		public bool IsCatch => ((uint)HandlerType & 7) == (uint)ExceptionHandlerType.Catch;
+		public bool IsCatch => (unchecked((uint)HandlerType) & 7) == (uint)ExceptionHandlerType.Catch;
 
 		/// <summary>
 		/// Checks if it's a `filter` handler

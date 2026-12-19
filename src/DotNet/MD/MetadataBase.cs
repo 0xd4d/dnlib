@@ -742,6 +742,10 @@ namespace dnlib.DotNet.MD {
 				// lookups by name skip it too (only Reflection's GetNestedTypes() lists it).
 				if (validTypeDefRids is not null && !validTypeDefRids.ContainsKey(row.NestedClass))
 					continue;
+				// The global type (rid 1) is always the module type, also if a row makes it a nested type (the CLR
+				// accepts it if it has a nested visibility). It must stay the first top-level type.
+				if (row.NestedClass == 1)
+					continue;
 				if (nestedRidsDict.ContainsKey(row.NestedClass))
 					continue;
 				// If the table isn't sorted, the CLR's binary search doesn't find all rows and those

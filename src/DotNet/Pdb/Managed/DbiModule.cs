@@ -31,11 +31,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 			cbLines = reader.ReadUInt32();
 			reader.Position += 16;
 
-			if ((int)cbSyms < 0)
+			if (unchecked((int)cbSyms) < 0)
 				cbSyms = 0;
-			if ((int)cbOldLines < 0)
+			if (unchecked((int)cbOldLines) < 0)
 				cbOldLines = 0;
-			if ((int)cbLines < 0)
+			if (unchecked((int)cbLines) < 0)
 				cbLines = 0;
 
 			ModuleName = PdbReader.ReadCString(ref reader);

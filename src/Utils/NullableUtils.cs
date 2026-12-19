@@ -20,6 +20,32 @@ namespace System.Diagnostics {
 
 		[Conditional("DEBUG")]
 		public static void Assert([DoesNotReturnIf(false)] bool condition, string? message) => Debug.Assert(condition, message);
+
+		// An assert that doesn't check dnlib's own code but what it was given: a file with data that dnlib doesn't
+		// know or that a compiler wouldn't write (eg. an unknown custom debug info kind), or unusual writer options.
+		// The code after it handles the case. In a debug build it tells a developer that there's something dnlib
+		// could support; the checked build (DnlibChecked, used by the tests and fuzzers that read invalid files on
+		// purpose) ignores it so the other asserts can be enabled there.
+		[Conditional("DEBUG")]
+		public static void AssertInput(bool condition) {
+#if !DNLIB_CHECKED
+			Debug.Assert(condition);
+#endif
+		}
+
+		[Conditional("DEBUG")]
+		public static void AssertInput(bool condition, string? message) {
+#if !DNLIB_CHECKED
+			Debug.Assert(condition, message);
+#endif
+		}
+
+		[Conditional("DEBUG")]
+		public static void FailInput(string? message) {
+#if !DNLIB_CHECKED
+			Debug.Fail(message);
+#endif
+		}
 	}
 }
 

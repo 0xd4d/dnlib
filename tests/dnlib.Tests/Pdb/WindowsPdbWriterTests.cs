@@ -92,6 +92,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
 		[InlineData("local that isn't in the body", "isn't a local of the method body")]
 		[InlineData("local of a method without locals", "has no local signature token")]
+		// Fixed in this commit: NullReferenceException
+		[InlineData("null constant", "PDB constant is null")]
 		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
 		[InlineData("forwarded to a null method", "Method is null")]
 		[InlineData("forwarded to a method of another module", "is not defined in this module")]
@@ -199,6 +201,9 @@ namespace dnlib.Tests.Pdb {
 					break;
 				case "null local":
 					root.Variables.Add(null!);
+					break;
+				case "null constant":
+					root.Constants.Add(null!);
 					break;
 				case "local without a local":
 					root.Variables.Add(new PdbLocal(null!, "noLocal", PdbLocalAttributes.None));

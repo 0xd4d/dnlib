@@ -157,7 +157,7 @@ namespace dnlib.DotNet {
 				return false;
 			if (reader.ReadUInt16() != 0x25FF)
 				return false;
-			funcRva = reader.ReadUInt32() - (uint)peImage.ImageNTHeaders.OptionalHeader.ImageBase;
+			funcRva = unchecked(reader.ReadUInt32() - (uint)peImage.ImageNTHeaders.OptionalHeader.ImageBase);
 			return true;
 		}
 
@@ -178,7 +178,7 @@ namespace dnlib.DotNet {
 			case StubType.EntryPoint:
 				writer.WriteUInt16(0);// padding
 				writer.WriteUInt16(0x25FF);
-				writer.WriteUInt32((uint)imageBase + managedFuncRva);
+				writer.WriteUInt32(unchecked((uint)imageBase + managedFuncRva));
 				break;
 			default:
 				throw new ArgumentOutOfRangeException();
@@ -212,7 +212,7 @@ namespace dnlib.DotNet {
 				ulong absAddr = reader.ReadUInt64();
 				if (reader.ReadUInt16() != 0xE0FF)
 					return false;
-				ulong rva = absAddr - peImage.ImageNTHeaders.OptionalHeader.ImageBase;
+				ulong rva = unchecked(absAddr - peImage.ImageNTHeaders.OptionalHeader.ImageBase);
 				if (rva > uint.MaxValue)
 					return false;
 				funcRva = (uint)rva;
@@ -318,7 +318,7 @@ namespace dnlib.DotNet {
 				return false;
 			ulong addrTemplate = reader.ReadUInt64();
 			ulong absAddr = reader.ReadUInt64();
-			var templateOffset = peImage.ToFileOffset((RVA)(addrTemplate - peImage.ImageNTHeaders.OptionalHeader.ImageBase));
+			var templateOffset = peImage.ToFileOffset(unchecked((RVA)(addrTemplate - peImage.ImageNTHeaders.OptionalHeader.ImageBase)));
 			if (templateOffset == 0)
 				return false;
 			// The template is 4 qwords
@@ -334,7 +334,7 @@ namespace dnlib.DotNet {
 			if (reader.ReadUInt64() != 0x0080006000038004UL)
 				return false;
 
-			ulong rva = absAddr - peImage.ImageNTHeaders.OptionalHeader.ImageBase;
+			ulong rva = unchecked(absAddr - peImage.ImageNTHeaders.OptionalHeader.ImageBase);
 			if (rva > uint.MaxValue)
 				return false;
 			funcRva = (uint)rva;
@@ -395,7 +395,7 @@ namespace dnlib.DotNet {
 				return false;
 			if (reader.ReadUInt32() != 0xF000F8DF)
 				return false;
-			funcRva = reader.ReadUInt32() - (uint)peImage.ImageNTHeaders.OptionalHeader.ImageBase;
+			funcRva = unchecked(reader.ReadUInt32() - (uint)peImage.ImageNTHeaders.OptionalHeader.ImageBase);
 			return true;
 		}
 
@@ -415,7 +415,7 @@ namespace dnlib.DotNet {
 			case StubType.Export:
 			case StubType.EntryPoint:
 				writer.WriteUInt32(0xF000F8DF);
-				writer.WriteUInt32((uint)imageBase + managedFuncRva);
+				writer.WriteUInt32(unchecked((uint)imageBase + managedFuncRva));
 				break;
 			default:
 				throw new ArgumentOutOfRangeException();
@@ -468,7 +468,7 @@ namespace dnlib.DotNet {
 				return false;
 			uint addressReg = adrp & 0x1F;
 			// A signed number of 4K pages: the high 19 bits are at bit 5, the low 2 bits are at bit 29
-			long pages = (int)(((adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3) << 11) >> 11;
+			long pages = unchecked((int)(((adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3) << 11)) >> 11;
 			long slotRva = (long)(stubRva & ~0xFFFU) + pages * 0x1000;
 
 			uint instr = reader.ReadUInt32();
@@ -511,7 +511,7 @@ namespace dnlib.DotNet {
 				if ((managedFuncRva & 7) != 0)
 					throw new InvalidOperationException("The address that the ARM64 stub reads must be aligned");
 				// The image base is a multiple of the page size, so the pages are the same at any address
-				uint pages = (uint)((int)(managedFuncRva >> 12) - (int)(stubRva >> 12));
+				uint pages = unchecked((uint)((int)(managedFuncRva >> 12) - (int)(stubRva >> 12)));
 				writer.WriteUInt32(AdrpX9 | (pages & 3) << 29 | (pages >> 2 & 0x7FFFF) << 5);
 				writer.WriteUInt32(LdrX9X9 | (managedFuncRva & 0xFFF) / 8 << 10);
 				writer.WriteUInt32(BrX9);

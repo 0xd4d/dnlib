@@ -44,7 +44,7 @@ public class C { }
 					continue;
 				}
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
-				int open = parts[0].IndexOf('('), close = parts[0].IndexOf(").");
+				int open = parts[0].IndexOf('('), close = parts[0].IndexOf(").", StringComparison.Ordinal);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0].Substring(0, open));
 				uint rid = uint.Parse(parts[0].Substring(open + 1, close - open - 1));
 				uint value = parts[1].StartsWith("'") ? AddString(ref image, parts[1].Trim('\'')) : uint.Parse(parts[1]);

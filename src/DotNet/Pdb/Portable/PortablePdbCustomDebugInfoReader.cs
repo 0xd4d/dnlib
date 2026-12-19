@@ -16,7 +16,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			try {
 				var cdiReader = new PortablePdbCustomDebugInfoReader(module, bodyOpt, gpContext, ref reader);
 				var cdi = cdiReader.Read(kind);
-				Debug2.Assert(cdiReader.reader.Position == cdiReader.reader.Length);
+				Debug2.AssertInput(cdiReader.reader.Position == cdiReader.reader.Length);
 				return cdi;
 			}
 			catch (Exception ex) when (ex is ArgumentException || ex is OutOfMemoryException || ex is IOException) {
@@ -26,6 +26,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		readonly ModuleDef module;
 		readonly CilBody? bodyOpt;
+		// See PdbUtils.GetInstruction()
+		int bodyOffsetsSorted;
+		CilBody? otherBody;
+		int otherBodyOffsetsSorted;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
@@ -65,20 +69,20 @@ namespace dnlib.DotNet.Pdb.Portable {
 				return ReadEncStateMachineStateMap(ref reader);
 			if (kind == CustomDebugInfoGuids.PrimaryConstructorInformationBlob)
 				return ReadPrimaryConstructorInformationBlob();
-			Debug.Fail($"Unknown custom debug info guid: {kind}");
+			Debug2.FailInput($"Unknown custom debug info guid: {kind}");
 			return new PdbUnknownCustomDebugInfo(kind, reader.ReadRemainingBytes());
 		}
 
 		PdbCustomDebugInfo? ReadAsyncMethodSteppingInformationBlob() {
 			if (bodyOpt is null)
 				return null;
-			uint catchHandlerOffset = reader.ReadUInt32() - 1;
+			uint catchHandlerOffset = unchecked(reader.ReadUInt32() - 1);
 			Instruction? catchHandler;
 			if (catchHandlerOffset == uint.MaxValue)
 				catchHandler = null;
 			else {
 				catchHandler = GetInstruction(catchHandlerOffset);
-				Debug2.Assert(catchHandler is not null);
+				Debug2.AssertInput(catchHandler is not null);
 				if (catchHandler is null)
 					return null;
 			}
@@ -86,7 +90,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			asyncInfo.CatchHandler = catchHandler;
 			while (reader.Position < reader.Length) {
 				var yieldInstr = GetInstruction(reader.ReadUInt32());
-				Debug2.Assert(yieldInstr is not null);
+				Debug2.AssertInput(yieldInstr is not null);
 				if (yieldInstr is null)
 					return null;
 				uint resumeOffset = reader.ReadUInt32();
@@ -100,12 +104,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 				}
 				else {
 					moveNextMethod = module.ResolveToken(moveNextToken, gpContext) as MethodDef;
-					Debug2.Assert(moveNextMethod is not null);
+					Debug2.AssertInput(moveNextMethod is not null);
 					if (moveNextMethod is null)
 						return null;
 					resumeInstr = GetInstruction(moveNextMethod, resumeOffset);
 				}
-				Debug2.Assert(resumeInstr is not null);
+				Debug2.AssertInput(resumeInstr is not null);
 				if (resumeInstr is null)
 					return null;
 				asyncInfo.AsyncStepInfos.Add(new PdbAsyncStepInfo(yieldInstr, moveNextMethod, resumeInstr));
@@ -163,7 +167,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				else {
 					var start = GetInstruction(startOffset);
 					var end = GetInstruction(startOffset + length);
-					Debug2.Assert(start is not null);
+					Debug2.AssertInput(start is not null);
 					if (start is null)
 						return null;
 					smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));
@@ -176,7 +180,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			var tupleListRec = new PortablePdbTupleElementNamesCustomDebugInfo();
 			while (reader.Position < reader.Length) {
 				var name = ReadUTF8Z(reader.Length);
-				Debug2.Assert(name is not null);
+				Debug2.AssertInput(name is not null);
 				// The reader doesn't move if the name has no terminator
 				if (name is null)
 					return null;
@@ -196,16 +200,16 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 			while (reader.BytesLeft > 0) {
 				var name = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
-				Debug2.Assert(name is not null);
+				Debug2.AssertInput(name is not null);
 				if (name is null)
 					break;
 				var aliases = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
-				Debug2.Assert(aliases is not null);
+				Debug2.AssertInput(aliases is not null);
 				if (aliases is null)
 					break;
 
 				const uint RequiredBytes = 1 + 4 + 4 + 16;
-				Debug2.Assert(reader.BytesLeft >= RequiredBytes);
+				Debug2.AssertInput(reader.BytesLeft >= RequiredBytes);
 				if (reader.BytesLeft < RequiredBytes)
 					break;
 
@@ -226,11 +230,11 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 			while (reader.BytesLeft > 0) {
 				var key = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
-				Debug2.Assert(key is not null);
+				Debug2.AssertInput(key is not null);
 				if (key is null)
 					break;
 				var value = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
-				Debug2.Assert(value is not null);
+				Debug2.AssertInput(value is not null);
 				if (value is null)
 					break;
 				cdi.Options.Add(new KeyValuePair<string, string>(key, value));
@@ -271,17 +275,21 @@ namespace dnlib.DotNet.Pdb.Portable {
 		PdbCustomDebugInfo ReadPrimaryConstructorInformationBlob() =>
 			new PrimaryConstructorInformationBlobDebugInfo(reader.ReadRemainingBytes());
 
-		readonly Instruction? GetInstruction(uint offset) {
-			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
+		Instruction? GetInstruction(uint offset) {
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset, ref bodyOffsetsSorted);
 		}
 
-		static Instruction? GetInstruction(MethodDef method, uint offset) {
+		Instruction? GetInstruction(MethodDef method, uint offset) {
 			if (method is null)
 				return null;
 			var body = method.Body;
 			if (body is null)
 				return null;
-			return PdbUtils.GetInstruction(body.Instructions, offset);
+			if (body != otherBody) {
+				otherBody = body;
+				otherBodyOffsetsSorted = 0;
+			}
+			return PdbUtils.GetInstruction(body.Instructions, offset, ref otherBodyOffsetsSorted);
 		}
 	}
 }

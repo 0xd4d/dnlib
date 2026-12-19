@@ -83,6 +83,23 @@ namespace dnlib.Tests.Win32Resources {
 			}
 		}
 
+		// Fixed in this commit: the resources are aligned by RVA. If FileAlignment is less than 4, their file offset
+		// doesn't have to be 4-byte aligned (it was the error "Chunk alignment is too big").
+		[Theory]
+		[InlineData(1U)]
+		[InlineData(2U)]
+		public void ResourcesSurviveAWriteWithASmallFileAlignment(uint fileAlignment) {
+			var expected = PEWin32Resources.Read(compiledExe.Value);
+			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
+				var image = Write(module, options => options.PEHeadersOptions.FileAlignment = fileAlignment);
+				var written = PEWin32Resources.Read(image);
+				Assert.Equal(expected.Select(a => a.Path), written.Select(a => a.Path));
+				Assert.Equal(expected.Select(a => a.Data), written.Select(a => a.Data));
+				using (var writtenModule = ModuleDefMD.Load(image))
+					Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => writtenModule.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
+			}
+		}
+
 		[Fact]
 		public void NoWin32ResourcesOptionRemovesThem() {
 			using (var module = ModuleDefMD.Load(compiledExe.Value))
@@ -542,12 +559,17 @@ namespace dnlib.Tests.Win32Resources {
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
 
-		// The resources are 4-byte aligned (their directories and data are)
+		// The resources are 4-byte aligned (their directories and data are): their RVA must be. Everything in them is
+		// aligned relative to their start, so their file offset doesn't have to be (it was checked instead of the RVA).
 		[Fact]
 		public void ResourcesMustBe4ByteAligned() {
 			var chunk = new Win32ResourcesChunk(new Win32ResourcesUser());
-			var exception = Assert.Throws<ModuleWriterException>(() => chunk.SetOffset((FileOffset)0x202, (RVA)0x2002));
+			var exception = Assert.Throws<ModuleWriterException>(() => chunk.SetOffset((FileOffset)0x200, (RVA)0x2002));
 			Assert.Contains("Win32 resources section isn't 4-byte aligned", exception.Message);
+
+			var unalignedFileOffset = new Win32ResourcesChunk(new Win32ResourcesUser());
+			unalignedFileOffset.SetOffset((FileOffset)0x202, (RVA)0x2000);
+			Assert.Equal(16U, unalignedFileOffset.GetFileLength());
 
 			// Without resources, it's empty
 			var empty = new Win32ResourcesChunk(null!);

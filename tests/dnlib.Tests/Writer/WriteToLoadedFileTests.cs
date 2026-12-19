@@ -3,6 +3,8 @@
 using System;
 using System.IO;
 using dnlib.DotNet;
+using dnlib.IO;
+using dnlib.PE;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
@@ -142,7 +144,7 @@ namespace dnlib.Tests.Writer {
 			using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ln", $"-s \"{target}\" \"{link}\"") { UseShellExecute = false }))
 				process.WaitForExit();
 #endif
-			return File.Exists(link);
+			return File.Exists(link) || Directory.Exists(link);
 		}
 
 		// Without the check, this crashes the process on Unix
@@ -156,6 +158,81 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(link))
 				Assert.Throws<IOException>(() => module.Write(fileName));
 			AssertFileIsUnchanged();
+		}
+
+		// Fixed in this commit: only a link to the file itself was resolved on .NET, so writing through a link to
+		// its directory truncated the mapped file and crashed the process on Unix
+		[Fact]
+		public void SymbolicLinkToTheDirectoryOfTheLoadedFileThrowsToo() {
+			var link = directory.GetPath("LinkToDirectory");
+			Assert.SkipUnless(TryCreateSymbolicLink(link, Path.GetDirectoryName(fileName)!), "A symbolic link can't be created");
+			var linkedFileName = Path.Combine(link, Path.GetFileName(fileName));
+
+			using (var module = ModuleDefMD.Load(fileName))
+				Assert.Throws<IOException>(() => module.Write(linkedFileName));
+			using (var module = ModuleDefMD.Load(linkedFileName))
+				Assert.Throws<IOException>(() => module.Write(fileName));
+			AssertFileIsUnchanged();
+		}
+
+		// A PDB reader factory of the user that throws
+		sealed class ThrowingDataReaderFactory : DataReaderFactory {
+			public override string? Filename => null;
+			public override uint Length => 100;
+			public override DataReader CreateReader(uint offset, uint length) => throw new InvalidOperationException("Can't be read");
+			public override void Dispose() { }
+		}
+
+		// Fixed in this commit: if ModuleDefMD.Load(fileName) threw after the file was memory mapped, the file stayed
+		// mapped until the garbage collector ran, and it couldn't be written
+		[Fact]
+		public void FileIsNotMappedAnymoreIfLoadingItFails() {
+			File.WriteAllBytes(fileName, Pdb.DebugInfoSource.Compiled.Image);
+			var options = new ModuleCreationOptions { PdbFileOrData = new ThrowingDataReaderFactory() };
+			Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(fileName, options));
+
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
+				module.Write(fileName);
+			Assert.Equal(new FileInfo(fileName).Length, WrittenLength());
+			long WrittenLength() {
+				using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+					var stream = new MemoryStream();
+					module.Write(stream);
+					return stream.Length;
+				}
+			}
+		}
+
+		// ModuleDefMD.Load(IPEImage) owns the PE image. Fixed in this commit: it was only disposed if loading failed
+		// after the metadata had been created: a file that isn't a .NET file stayed mapped, and so did any file
+		// if the constructor threw.
+		[Theory]
+		[InlineData("not a .NET file")]
+		[InlineData("PDB reader that throws")]
+		public void PEImageIsDisposedIfLoadingItFails(string what) {
+			ModuleCreationOptions? options = null;
+			if (what == "not a .NET file") {
+				var image = (byte[])Fixtures.Fixtures.Features.Image.Clone();
+				using (var peImage = new PEImage(image)) {
+					// The RVA of the .NET data directory
+					int offset = (int)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].StartOffset;
+					Array.Clear(image, offset, 4);
+				}
+				File.WriteAllBytes(fileName, image);
+			}
+			else {
+				File.WriteAllBytes(fileName, Pdb.DebugInfoSource.Compiled.Image);
+				options = new ModuleCreationOptions { PdbFileOrData = new ThrowingDataReaderFactory() };
+			}
+			var mapped = new PEImage(fileName);
+			if (what == "not a .NET file")
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(mapped, options));
+			else
+				Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(mapped, options));
+
+			// The writer throws if the file is still mapped
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
+				module.Write(fileName);
 		}
 
 		// A file name that isn't a valid path isn't the loaded file: creating the file fails like it does for any module

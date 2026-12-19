@@ -133,7 +133,7 @@ namespace dnlib.W32Resources {
 			uint hash = 2166136261;
 			foreach (char c in upper)
 				hash = unchecked((hash ^ (isAscii ? ToUpperAscii(c) : c)) * 16777619);
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 
 		/// <inheritdoc/>

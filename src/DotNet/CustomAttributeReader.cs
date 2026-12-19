@@ -301,7 +301,7 @@ namespace dnlib.DotNet {
 
 		List<CANamedArgument> ReadNamedArguments(int numNamedArgs) {
 			// The CLR and reflection don't read a blob with fewer named arguments than its count says
-			if ((uint)numNamedArgs >= 0x4000_0000 || numNamedArgs * 4 > reader.BytesLeft)
+			if (unchecked((uint)numNamedArgs) >= 0x4000_0000 || (uint)numNamedArgs * 4 > reader.BytesLeft)
 				throw new CABlobParserException("Invalid number of named arguments");
 			var namedArgs = new List<CANamedArgument>(numNamedArgs);
 			for (int i = 0; i < numNamedArgs; i++) {
@@ -530,7 +530,8 @@ namespace dnlib.DotNet {
 
 		object? ReadEnumValue(TypeSig? underlyingType) {
 			if (underlyingType is not null) {
-				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.U8)
+				// C# doesn't allow a floating point type but the CLR does, and it also reads the values
+				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.R8)
 					throw new CABlobParserException("Invalid enum underlying type");
 				return ReadValue((SerializationType)underlyingType.ElementType, underlyingType, out _);
 			}
@@ -567,7 +568,21 @@ namespace dnlib.DotNet {
 				return null;
 			if (!td.IsEnum)
 				throw new CABlobParserException("Not an enum");
-			return td.GetEnumUnderlyingType().RemoveModifiers();
+			// The underlying type can be another enum (no compiler creates one): the CLR uses the primitive type
+			// of the enum whose underlying type isn't an enum.
+			const int maxEnums = 10;
+			for (int i = 0; ; i++) {
+				var underlyingType = td.GetEnumUnderlyingType().RemoveModifiers();
+				// A generic instance: an enum nested in a generic type
+				if (!(underlyingType is ValueTypeSig || underlyingType is GenericInstSig { GenericType: ValueTypeSig }) || i >= maxEnums)
+					return underlyingType;
+				td = GetTypeDef(underlyingType);
+				// It can't be resolved: it's read like an enum that can't be resolved
+				if (td is null)
+					return null;
+				if (!td.IsEnum)
+					return underlyingType;
+			}
 		}
 
 		/// <summary>
@@ -613,7 +628,7 @@ namespace dnlib.DotNet {
 			var readElementType = FixTypeSig(elementType);
 			if (arrayCount == -1) { // -1 if it's null
 			}
-			else if (arrayCount < 0 || arrayCount > reader.BytesLeft / GetMinimumElementSize(readElementType))
+			else if (arrayCount < 0 || (uint)arrayCount > reader.BytesLeft / (uint)GetMinimumElementSize(readElementType))
 				throw new CABlobParserException("Array is too big");
 			else {
 				// Elements that can't contain arrays are read right after this, so the list can have the right
@@ -691,11 +706,21 @@ namespace dnlib.DotNet {
 		TypeSig ReadEnumType() {
 			// The CLR and reflection don't read an enum value whose type is a class or a struct that isn't an enum. An
 			// enum that can't be resolved is read with a guessed underlying type.
-			var type = ReadType(false)!;    // only returns null if the arg is true
-			if (GetTypeDef(type) is TypeDef td && !td.IsEnum)
+			// ReadType() only returns null if the arg is true
+			var type = ReadType(false)!;
+
+			// The name can also be the name of an array, a pointer or a by-ref type (Ns.Enum[], Ns.Enum*, Ns.Enum&), or of
+			// a type that is known even if it can't be resolved (System.Int32, System.String, System.Void, ...)
+			if (type is not (ClassOrValueTypeSig or GenericInstSig))
+				throw new CABlobParserException("Not an enum");
+			if (GetTypeDef(type) is TypeDef td ? !td.IsEnum : IsSystemType(type))
 				throw new CABlobParserException("Not an enum");
 			return type;
 		}
+
+		// System.Type has its own type code, see ReadValue()
+		static bool IsSystemType(TypeSig type) =>
+			type is TypeDefOrRefSig tdr && tdr.DefinitionAssembly.IsCorLib() && tdr.Namespace == "System" && tdr.TypeName == "Type";
 
 		UTF8String? ReadUTF8String() {
 			if (reader.ReadByte() == 0xFF)

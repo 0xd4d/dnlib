@@ -1,9 +1,11 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Writer {
@@ -26,6 +28,55 @@ namespace dnlib.Tests.Writer {
 
 			using (var module = created.WriteAndRead())
 				Assert.Equal(value, CreatedModule.GetType(module).FindField("Constant")!.Constant!.Value);
+		}
+
+		// Fixed in this commit: a constant with the type Void was an error when it was written. The CLR reads it as no
+		// value, whatever its blob has.
+		[Fact]
+		public void VoidConstantIsWrittenAndRead() {
+			var created = new CreatedModule();
+			created.AddField("Field", created.Module.CorLibTypes.Int32).Constant = new ConstantUser(null, ElementType.Void);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(created.Module.CorLibTypes.Void, created.Module.CorLibTypes.Int32), MethodAttributes.Public | MethodAttributes.Static) {
+				Body = new CilBody(),
+			};
+			method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			method.ParamDefs.Add(new ParamDefUser("arg", 1, ParamAttributes.HasDefault) { Constant = new ConstantUser(null, ElementType.Void) });
+			created.Type.Methods.Add(method);
+
+			void Check(ModuleDef module) {
+				var type = CreatedModule.GetType(module);
+				foreach (var constant in new[] { type.FindField("Field")!.Constant!, type.FindMethod("Method")!.ParamDefs[0].Constant! }) {
+					Assert.Equal(ElementType.Void, constant.Type);
+					Assert.Null(constant.Value);
+				}
+			}
+
+			var image = created.Write();
+			using (var module = ModuleDefMD.Load(image)) {
+				Check(module);
+				var stream = new System.IO.MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Check(module);
+
+			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+				using (var loaded = new LoadedAssembly(image)) {
+					var parameter = loaded.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Method")!.GetParameters()[0];
+					Assert.Same(DBNull.Value, parameter.RawDefaultValue);
+				}
+			}
+		}
+
+		// A Void constant has no value
+		[Fact]
+		public void VoidConstantWithAValueIsAnError() {
+			var created = new CreatedModule();
+			created.AddField("Field", created.Module.CorLibTypes.Int32).Constant = new ConstantUser(1, ElementType.Void);
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("Constant value's type is the wrong type", exception.Message);
 		}
 
 		// Fixed in 3360fab9: the writer cast the MarshalType to the class that has the native type's optional

@@ -299,6 +299,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		void WriteCompilationMetadataReferences(PdbCompilationMetadataReferencesCustomDebugInfo cdi) {
 			foreach (var mdRef in cdi.References) {
+				if (mdRef is null) {
+					helper.Error("Metadata reference is null");
+					continue;
+				}
 				var name = mdRef.Name;
 				if (name is null) {
 					helper.Error("Metadata reference name is null");
@@ -336,8 +340,13 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		void WriteTypeDefinitionDocuments(PdbTypeDefinitionDocumentsDebugInfo cdi) {
-			foreach (var document in cdi.Documents)
+			foreach (var document in cdi.Documents) {
+				if (document is null) {
+					helper.Error("PDB document is null");
+					continue;
+				}
 				writer.WriteCompressedUInt32(systemMetadata.GetRid(document));
+			}
 		}
 
 		// Also used by the Windows PDB CDI writer, both formats use the same blob format

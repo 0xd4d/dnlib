@@ -817,8 +817,8 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="Cor20HeaderFlags"/> (from .NET header)
 		/// </summary>
 		public ComImageFlags Cor20HeaderFlags {
-			get => (ComImageFlags)cor20HeaderFlags;
-			set => cor20HeaderFlags = (int)value;
+			get => unchecked((ComImageFlags)cor20HeaderFlags);
+			set => cor20HeaderFlags = unchecked((int)value);
 		}
 		/// <summary/>
 		protected int cor20HeaderFlags;
@@ -864,7 +864,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.ILOnly"/> bit
 		/// </summary>
 		public bool IsILOnly {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.ILOnly) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.ILOnly) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.ILOnly);
 		}
 
@@ -872,7 +872,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.Bit32Required"/> bit
 		/// </summary>
 		public bool Is32BitRequired {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.Bit32Required) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.Bit32Required) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.Bit32Required);
 		}
 
@@ -880,7 +880,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.StrongNameSigned"/> bit
 		/// </summary>
 		public bool IsStrongNameSigned {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.StrongNameSigned) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.StrongNameSigned) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.StrongNameSigned);
 		}
 
@@ -888,7 +888,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.NativeEntryPoint"/> bit
 		/// </summary>
 		public bool HasNativeEntryPoint {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.NativeEntryPoint) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.NativeEntryPoint) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.NativeEntryPoint);
 		}
 
@@ -896,7 +896,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="ComImageFlags.Bit32Preferred"/> bit
 		/// </summary>
 		public bool Is32BitPreferred {
-			get => ((ComImageFlags)cor20HeaderFlags & ComImageFlags.Bit32Preferred) != 0;
+			get => (unchecked((ComImageFlags)cor20HeaderFlags) & ComImageFlags.Bit32Preferred) != 0;
 			set => ModifyComImageFlags(value, ComImageFlags.Bit32Preferred);
 		}
 
@@ -970,7 +970,7 @@ namespace dnlib.DotNet {
 
 		uint GetNextFreeRid(Table table) {
 			var lastUsedRids = this.lastUsedRids;
-			if ((uint)table >= lastUsedRids.Length)
+			if ((uint)table >= (uint)lastUsedRids.Length)
 				return 0;
 			return (uint)Interlocked.Increment(ref lastUsedRids[(int)table]) & 0x00FFFFFF;
 		}
@@ -1116,12 +1116,22 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Writes the module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		public void Write(string filename) => Write(filename, null);
 
 		/// <summary>
 		/// Writes the module to a file on disk. If the file exists, it will be overwritten.
 		/// </summary>
+		/// <remarks>Don't write to a file that a module was loaded from with a file name (eg.
+		/// <see cref="ModuleDefMD.Load(string, ModuleCreationOptions)"/>) and that hasn't been disposed: the file is
+		/// memory mapped and is still read while it's written. The writer throws an <see cref="System.IO.IOException"/>
+		/// if it sees that it's such a file, but it can't detect every other name of the file (eg. a hard link),
+		/// and then the process can crash. Load the module from a <c>byte[]</c> or write it to another file.</remarks>
 		/// <param name="filename">Filename</param>
 		/// <param name="options">Writer options</param>
 		public void Write(string filename, ModuleWriterOptions? options) {
@@ -1222,7 +1232,7 @@ namespace dnlib.DotNet {
 
 			// If it's a 32-bit PE header, and ILOnly is cleared, it's always loaded as a
 			// 32-bit process.
-			var flags = (ComImageFlags)cor20HeaderFlags;
+			var flags = unchecked((ComImageFlags)cor20HeaderFlags);
 			if ((flags & ComImageFlags.ILOnly) == 0)
 				return 4;
 
@@ -1389,7 +1399,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="token">The metadata token</param>
 		/// <returns>A <see cref="IMDTokenProvider"/> or <c>null</c> if <paramref name="token"/> is invalid</returns>
-		public IMDTokenProvider? ResolveToken(int token) => ResolveToken((uint)token, new GenericParamContext());
+		public IMDTokenProvider? ResolveToken(int token) => ResolveToken(unchecked((uint)token), new GenericParamContext());
 
 		/// <summary>
 		/// Resolves a token
@@ -1397,7 +1407,7 @@ namespace dnlib.DotNet {
 		/// <param name="token">The metadata token</param>
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A <see cref="IMDTokenProvider"/> or <c>null</c> if <paramref name="token"/> is invalid</returns>
-		public IMDTokenProvider? ResolveToken(int token, GenericParamContext gpContext) => ResolveToken((uint)token, gpContext);
+		public IMDTokenProvider? ResolveToken(int token, GenericParamContext gpContext) => ResolveToken(unchecked((uint)token), gpContext);
 
 		/// <summary>
 		/// Resolves a token
@@ -1611,17 +1621,9 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>Module</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		internal ModuleDefMD2(ModuleDefMD? readerModule, uint rid) {
 			if (rid == 1 && readerModule is null)
 				readerModule = (ModuleDefMD)this;
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (rid != 1 && readerModule.TablesStream.ModuleTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"Module rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule!;
@@ -1645,7 +1647,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected void InitializeFromRawRow() {
 			bool b = readerModule.TablesStream.TryReadModuleRow(OrigRid, out var row);
-			Debug2.Assert(b);
+			Debug2.AssertInput(b);
 			generation = row.Generation;
 			mvid = readerModule.GuidStream.Read(row.Mvid);
 			encId = readerModule.GuidStream.Read(row.EncId);

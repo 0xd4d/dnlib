@@ -38,6 +38,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly ModuleDef module;
 		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
+		// See PdbUtils.GetInstruction()
+		int bodyOffsetsSorted;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
@@ -53,7 +55,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (reader.Length < 4)
 				return;
 			int version = reader.ReadByte();
-			Debug2.Assert(version == CustomDebugInfoConstants.Version);
+			Debug2.AssertInput(version == CustomDebugInfoConstants.Version);
 			if (version != CustomDebugInfoConstants.Version)
 				return;
 			_ = reader.ReadByte(); // count
@@ -61,7 +63,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			while (reader.CanRead(8U)) {
 				int recVersion = reader.ReadByte();
-				Debug2.Assert(recVersion == CustomDebugInfoConstants.RecordVersion);
+				Debug2.AssertInput(recVersion == CustomDebugInfoConstants.RecordVersion);
 				var recKind = (PdbCustomDebugInfoKind)reader.ReadByte();
 				reader.Position++;
 				int alignmentSize = reader.ReadByte();
@@ -76,13 +78,16 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 				if (recVersion == CustomDebugInfoConstants.RecordVersion) {
 					ulong recPosEnd = (ulong)reader.Position - 8 + (uint)recSize - (uint)alignmentSize;
+					// The padding can't be bigger than the record's data
+					if (recPosEnd < reader.Position)
+						return;
 					var cdi = ReadRecord(recKind, recPosEnd);
-					Debug2.Assert(cdi is not null);
-					Debug2.Assert(reader.Position <= recPosEnd);
+					Debug2.AssertInput(cdi is not null);
+					Debug2.AssertInput(reader.Position <= recPosEnd);
 					if (reader.Position > recPosEnd)
 						return;
 					if (cdi is not null) {
-						Debug2.Assert(cdi.Kind == recKind);
+						Debug2.AssertInput(cdi.Kind == recKind);
 						result.Add(cdi);
 					}
 				}
@@ -138,7 +143,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope());
 					else {
 						var start = GetInstruction(startOffset);
-						var end = GetInstruction(endOffset + 1);
+						var end = GetInstruction(unchecked(endOffset + 1));
 						if (start is null)
 							return null;
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));
@@ -160,13 +165,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					return null;
 				count = reader.ReadInt32();
 				const int dynLocalRecSize = 64 + 4 + 4 + 2 * 64;
-				if (reader.Position + (ulong)(uint)count * dynLocalRecSize > recPosEnd)
+				if (reader.Position + (ulong)unchecked((uint)count) * dynLocalRecSize > recPosEnd)
 					return null;
 				var dynLocListRec = new PdbDynamicLocalsCustomDebugInfo(count);
 				for (int i = 0; i < count; i++) {
 					reader.Position += 64;
 					int flagsCount = reader.ReadInt32();
-					if ((uint)flagsCount > 64)
+					if (unchecked((uint)flagsCount) > 64)
 						return null;
 					var dynLocRec = new PdbDynamicLocal(flagsCount);
 					var afterPos = reader.Position;
@@ -178,7 +183,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 					localIndex = reader.ReadInt32();
 					// 'const' locals have index -1 but they're encoded as 0 by Roslyn
-					if (localIndex != 0 && (uint)localIndex >= (uint)bodyOpt.Variables.Count)
+					if (localIndex != 0 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 						return null;
 
 					var nameEndPos = reader.Position + 2 * 64;
@@ -214,7 +219,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var tupleListRec = new PdbTupleElementNamesCustomDebugInfo();
 				for (int i = 0; i < count; i++) {
 					int nameCount = reader.ReadInt32();
-					if ((uint)nameCount >= 10000)
+					if (unchecked((uint)nameCount) >= 10000)
 						return null;
 					var tupleInfo = new PdbTupleElementNames();
 
@@ -231,9 +236,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					name = ReadUTF8Z(recPosEnd);
 					if (name is null)
 						return null;
-					Debug2.Assert(localIndex >= -1);
+					Debug2.AssertInput(localIndex >= -1);
 					// -1 = 'const' local. Only 'const' locals have a scope
-					Debug2.Assert((localIndex == -1) ^ (scopeStart == 0 && scopeEnd == 0));
+					Debug2.AssertInput((localIndex == -1) ^ (scopeStart == 0 && scopeEnd == 0));
 
 					if (localIndex == -1) {
 						local = null;
@@ -243,7 +248,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 							return null;
 					}
 					else {
-						if ((uint)localIndex >= (uint)bodyOpt.Variables.Count)
+						if (unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 							return null;
 						local = bodyOpt.Variables[localIndex];
 					}
@@ -261,7 +266,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return Portable.PortablePdbCustomDebugInfoReader.ReadEncStateMachineStateMap(ref reader);
 
 			default:
-				Debug.Fail($"Unknown custom debug info kind: 0x{(int)recKind:X}");
+				Debug2.FailInput($"Unknown custom debug info kind: 0x{(int)recKind:X}");
 				data = reader.ReadBytes((int)(recPosEnd - reader.Position));
 				return new PdbUnknownCustomDebugInfo(recKind, data);
 			}
@@ -281,7 +286,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {
-							Debug2.Assert(index + 1 < typeName.Length);
+							Debug2.AssertInput(index + 1 < typeName.Length);
 							bool ok = true;
 							index++;
 							while (index < typeName.Length) {
@@ -319,8 +324,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 		}
 
-		readonly Instruction? GetInstruction(uint offset) {
-			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset);
+		Instruction? GetInstruction(uint offset) {
+			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset, ref bodyOffsetsSorted);
 		}
 	}
 }

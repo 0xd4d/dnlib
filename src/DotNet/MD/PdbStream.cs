@@ -37,7 +37,7 @@ namespace dnlib.DotNet.MD {
 			ReferencedTypeSystemTables = tables;
 			var rows = new uint[64];
 			for (int i = 0; i < rows.Length; i++, tables >>= 1) {
-				if (((uint)tables & 1) != 0)
+				if ((unchecked((uint)tables) & 1) != 0)
 					rows[i] = reader.ReadUInt32();
 			}
 			TypeSystemTableRows = rows;
