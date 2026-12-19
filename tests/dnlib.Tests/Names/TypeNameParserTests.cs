@@ -325,6 +325,20 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Ns.T", array.Next.FullName);
 		}
 
+		// Only 0-9 are the digits of a bound. Another Unicode digit is the first char of a generic argument's
+		// name, like any other char that isn't ',', '*' or ']' (the runtime's parser reads it like that too).
+		[Theory]
+		[InlineData("Ns.T[\u0663]", "\u0663")]// Arabic-Indic digit 3
+		[InlineData("Ns.T[\uFF13]", "\uFF13")]// Fullwidth digit 3
+		[InlineData("Ns.T[\u0663..\u0665]", "\u0663..\u0665")]
+		public void ADigitThatIsNotAnAsciiDigitIsNotAnArrayBound(string name, string expectedArgumentName) {
+			var instance = Assert.IsType<GenericInstSig>(Parse(name));
+
+			Assert.Equal("Ns.T", instance.GenericType.FullName);
+			var argument = Assert.Single(instance.GenericArguments);
+			Assert.Equal(expectedArgumentName, argument.FullName);
+		}
+
 		[Theory]
 		[InlineData("Ns.T[5..4], A")]               // upper < lower
 		[InlineData("Ns.T[0..99999999999], A")]     // too big for an integer

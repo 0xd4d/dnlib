@@ -528,13 +528,16 @@ namespace dnlib.DotNet {
 			}
 		}
 
+		// Not char.IsDigit(): it's any Unicode digit, and only 0-9 are digits of an array bound
+		internal static bool IsDigit(int c) => c >= '0' && c <= '9';
+
 		internal uint ReadUInt32() {
 			SkipWhite();
 			bool readInt = false;
 			uint val = 0;
 			while (true) {
 				int c = PeekChar();
-				if (c == -1 || !(c >= '0' && c <= '9'))
+				if (!IsDigit(c))
 					break;
 				ReadChar();
 				uint digit = (uint)(c - '0');
@@ -753,7 +756,7 @@ namespace dnlib.DotNet {
 						Verify(ReadChar() == ']', "Expected ']'");
 						tspecs.Add(SZArraySpec.Instance);
 					}
-					else if (peeked == '*' || peeked == ',' || peeked == '-' || char.IsDigit(unchecked((char)peeked))) {
+					else if (peeked == '*' || peeked == ',' || peeked == '-' || IsDigit(peeked)) {
 						// Array
 
 						var arraySpec = new ArraySpec();
@@ -765,7 +768,7 @@ namespace dnlib.DotNet {
 								ReadChar();
 							else if (c == ',' || c == ']') {
 							}
-							else if (c == '-' || char.IsDigit(unchecked((char)c))) {
+							else if (c == '-' || IsDigit(c)) {
 								int lower = ReadInt32();
 								uint? size;
 								SkipWhite();
