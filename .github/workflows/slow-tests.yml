@@ -81,13 +81,13 @@ jobs:
         shell: bash
         run: tests/test.sh tr-TR sv-SE th-TH invariant
 
-  # dnlib must read and write the same bytes on a big-endian CPU. The xunit tests can't run on s390x (.NET is
-  # another runtime there), so a program reads and writes the runtime's assemblies on this machine and in an
-  # s390x container (QEMU's user-mode emulation), and the results must be the same. See tests/test-big-endian.sh.
+  # dnlib on a big-endian CPU: the xunit tests in an s390x container (QEMU's user-mode emulation, about 15 times
+  # slower), and the program that reads and writes the runtime's assemblies here and there (the workflow of every
+  # push runs only that program). See tests/test-big-endian.sh.
   big-endian:
     name: Big-endian (s390x)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
 
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          # The program runs on .NET 10, the SDK in global.json only has its own runtime
+          # The tests run on .NET 10, the SDK in global.json only has its own runtime
           dotnet-version: 10.0.x
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -109,3 +109,12 @@ jobs:
       - name: Test
         shell: bash
         run: tests/test-big-endian.sh
+
+      # The output and the xunit report (with the time of every test) of this machine and of every s390x process:
+      # they show which tests are slow when the CPU is emulated
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: big-endian-test-results
+          path: tests/dnlib.Tests/bin/Release/net10.0/big-endian-results/
+          if-no-files-found: warn

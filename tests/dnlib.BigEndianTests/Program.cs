@@ -27,36 +27,57 @@ namespace dnlib.BigEndianTests {
 	/// output of this program is the same on every machine. <c>../test-big-endian.sh</c> compares the output of a
 	/// little-endian and a big-endian machine.
 	///
-	/// Usage: [--big-endian] directory...
+	/// Usage: [--big-endian] [--part=i/n] directory...
 	/// --big-endian: fail if this isn't a big-endian machine.
+	/// --part=i/n: only check part i (0 to n - 1) of n parts of the modules, so that n processes can check all
+	/// of them at the same time (an emulated CPU is slow). The parts have about the same number of bytes.
 	/// </summary>
 	static class Program {
 		static readonly List<string> failures = new List<string>();
 		static string currentFile = string.Empty;
 
 		static int Main(string[] args) {
-			var directories = args.Where(a => a != "--big-endian").ToList();
+			var directories = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToList();
+			int part = 0, parts = 1;
+			var partArg = args.FirstOrDefault(a => a.StartsWith("--part=", StringComparison.Ordinal));
+			if (partArg is not null) {
+				var numbers = partArg.Substring("--part=".Length).Split('/');
+				if (numbers.Length != 2 || !int.TryParse(numbers[0], out part) || !int.TryParse(numbers[1], out parts) || parts < 1 || part < 0 || part >= parts) {
+					Console.Error.WriteLine("Invalid " + partArg);
+					return 2;
+				}
+			}
 			if (args.Contains("--big-endian") && BitConverter.IsLittleEndian) {
 				Console.Error.WriteLine("This isn't a big-endian machine");
 				return 2;
 			}
 			if (directories.Count == 0) {
-				Console.Error.WriteLine("Usage: [--big-endian] directory...");
+				Console.Error.WriteLine("Usage: [--big-endian] [--part=i/n] directory...");
 				return 2;
 			}
 
-			int count = 0;
+			// The name that is printed (the number of the directory and the path in it) and the file
+			var modules = new List<KeyValuePair<string, string>>();
 			for (int i = 0; i < directories.Count; i++) {
 				var directory = Path.GetFullPath(directories[i]);
 				var files = Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
 					.Where(a => a.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
 					.OrderBy(a => a, StringComparer.Ordinal);
-				foreach (var file in files) {
-					var name = file.Substring(directory.Length).Replace('\\', '/');
-					currentFile = i + name;
-					Console.WriteLine($"{i}{name} {string.Join(" ", Check(file))}");
-					count++;
-				}
+				foreach (var file in files)
+					modules.Add(new KeyValuePair<string, string>(i + file.Substring(directory.Length).Replace('\\', '/'), file));
+			}
+			if (parts > 1) {
+				// The biggest files are dealt out first, one to each part
+				var bySize = modules.OrderByDescending(a => new FileInfo(a.Value).Length).ThenBy(a => a.Key, StringComparer.Ordinal).ToList();
+				var mine = new HashSet<string>(bySize.Where((a, index) => index % parts == part).Select(a => a.Key), StringComparer.Ordinal);
+				modules.RemoveAll(a => !mine.Contains(a.Key));
+			}
+
+			int count = 0;
+			foreach (var module in modules) {
+				currentFile = module.Key;
+				Console.WriteLine($"{module.Key} {string.Join(" ", Check(module.Value))}");
+				count++;
 			}
 			Console.Error.WriteLine($"{count} files, {(BitConverter.IsLittleEndian ? "little" : "big")}-endian, {IntPtr.Size * 8} bits");
 			if (failures.Count != 0) {
