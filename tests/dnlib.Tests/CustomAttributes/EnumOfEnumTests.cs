@@ -48,6 +48,8 @@ public class NamedArgument { }
 		// argument, in an array, boxed and as a named argument.
 		static byte[] CreateImage(bool generic) {
 			using (var module = ModuleDefMD.Load(baseImage)) {
+				// .NET Framework remembers the assembly that an AssemblyResolve handler returned for a name
+				module.Assembly!.Name = generic ? "EnumOfGenericEnum" : "EnumOfEnum";
 				SetUnderlyingType(module, "E", "Middle");
 				if (generic) {
 					var nested = new ValueTypeSig(module.Find("G`1+Nested", isReflectionName: true)!);
@@ -109,19 +111,29 @@ public class NamedArgument { }
 		public void ReflectionReadsTheValues(bool generic) {
 			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono hangs when it loads an enum whose underlying type is an enum");
 			using (var loaded = new LoadedAssembly(CreateImage(generic))) {
-				CustomAttributeData Read(string typeName) => loaded.Assembly.GetType(typeName, throwOnError: true)!.GetCustomAttributesData().Single();
-				void Check(CustomAttributeTypedArgument argument) {
-					Assert.Equal("E", argument.ArgumentType.FullName);
-					Assert.Equal(Value, argument.Value);
-				}
+				// .NET Framework loads the assembly of an enum argument's type by name, and it doesn't find an
+				// assembly that was loaded from bytes
+				ResolveEventHandler resolve = (sender, e) => e.Name == loaded.Assembly.FullName ? loaded.Assembly : null;
+				AppDomain.CurrentDomain.AssemblyResolve += resolve;
+				try {
+					CustomAttributeData Read(string typeName) => loaded.Assembly.GetType(typeName, throwOnError: true)!.GetCustomAttributesData().Single();
+					void Check(CustomAttributeTypedArgument argument) {
+						Assert.Equal("E", argument.ArgumentType.FullName);
+						Assert.Same(loaded.Assembly, argument.ArgumentType.Assembly);
+						Assert.Equal(Value, argument.Value);
+					}
 
-				Check(Read("Argument").ConstructorArguments.Single());
-				var elements = Assert.IsAssignableFrom<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value);
-				Assert.Equal(2, elements.Count);
-				Assert.All(elements, Check);
-				Check(Read("BoxedArgument").ConstructorArguments.Single());
-				Check(Read("NamedArgument").ConstructorArguments.Single());
-				Check(Read("NamedArgument").NamedArguments.Single().TypedValue);
+					Check(Read("Argument").ConstructorArguments.Single());
+					var elements = Assert.IsAssignableFrom<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value);
+					Assert.Equal(2, elements.Count);
+					Assert.All(elements, Check);
+					Check(Read("BoxedArgument").ConstructorArguments.Single());
+					Check(Read("NamedArgument").ConstructorArguments.Single());
+					Check(Read("NamedArgument").NamedArguments.Single().TypedValue);
+				}
+				finally {
+					AppDomain.CurrentDomain.AssemblyResolve -= resolve;
+				}
 			}
 		}
 
