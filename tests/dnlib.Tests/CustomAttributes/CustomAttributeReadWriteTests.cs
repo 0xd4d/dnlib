@@ -87,7 +87,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 		[Fact]
 		public void TheRuntimeCreatesAnAttributeWithAStringParameterThatIsAClass() {
-			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib", "Only tested on .NET");
+			Assert.SkipUnless(TestRuntime.IsCoreClr, "Only tested on .NET");
 			var baseImage = ClrReaderComparison.CreateBaseImage("public class A : System.Attribute { public string Value; public A(string value) => Value = value; } [A(\"abc\")] public class C { }");
 			byte[] image;
 			using (var module = ModuleDefMD.Load(baseImage)) {

@@ -65,7 +65,7 @@ namespace dnlib.Tests.Reading {
 		static void AssertHasNoData(byte[] image) {
 			Assert.Empty(ReadWithDnlib(image));
 			// Checked with .NET only: Mono doesn't check the length
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib")
+			if (TestRuntime.IsCoreClr)
 				Assert.Empty(ReadWithTheRuntime(image) ?? Array.Empty<byte>());
 
 			// The module can be written: the resource is then an empty resource

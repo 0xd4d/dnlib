@@ -71,7 +71,7 @@ namespace dnlib.Tests.Reading {
 		// The runtime's reflection agrees about which types are nested
 		[Fact]
 		public void RuntimeHasTheSameNestedTypes() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono reads the table in another way");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono reads the table in another way");
 			var image = CreateImageWithReversedNestedClassTable();
 
 			List<string> expected;

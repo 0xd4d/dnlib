@@ -347,8 +347,8 @@ namespace dnlib.Tests.Loading {
 				int index = headers.SectionHeaders.IndexOf(headers.SectionHeaders.First(a => a.Name == ".rsrc"));
 				int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + index * 40;
 				int characteristics = sectionHeader + 36;
-				var value = BitConverter.ToUInt32(image, characteristics) | 0x80000000;
-				BitConverter.GetBytes(value).CopyTo(image, characteristics);
+				var value = LittleEndian.ToUInt32(image, characteristics) | 0x80000000;
+				LittleEndian.GetBytes(value).CopyTo(image, characteristics);
 			}
 			return image;
 		}
@@ -403,7 +403,7 @@ namespace dnlib.Tests.Loading {
 					Array.Copy(image, resources.RelativeVirtualAddress, image, gap, resources.Size);
 					// IMAGE_COR20_HEADER.Resources.VirtualAddress
 					int corHeader = headers.CorHeaderStartOffset;
-					BitConverter.GetBytes(gap).CopyTo(image, corHeader + 24);
+					LittleEndian.GetBytes(gap).CopyTo(image, corHeader + 24);
 				}
 			}
 			var memory = Marshal.AllocHGlobal(image.Length);

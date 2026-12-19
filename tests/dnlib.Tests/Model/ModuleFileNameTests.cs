@@ -152,7 +152,7 @@ namespace dnlib.Tests.Model {
 
 			// A global member's parent is a ModuleRef. On Mono, its declaring type is the type <Module>, not null, so it
 			// gets a TypeRef parent.
-			bool isMono = Type.GetType("Mono.Runtime") is not null;
+			bool isMono = TestRuntime.IsMono;
 			string GlobalParentName(System.Reflection.Module reflectionModule) =>
 				Assert.IsAssignableFrom<ModuleRef>(Assert.IsAssignableFrom<MemberRef>(new Importer(target).Import(reflectionModule.GetMethod("GlobalGet")!)).Class).Name;
 

@@ -248,7 +248,7 @@ namespace Ns {
 		// The same as above, compared with reflection
 		[Fact]
 		public void ReflectionNamespaceOfAGenericParameterIsTypeNamespace() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono's Type.Namespace of a generic parameter is null");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono's Type.Namespace of a generic parameter is null");
 			var typeParameter = typeof(Outer<>.Inner<>).GetGenericArguments()[1];
 			Assert.Equal("U", typeParameter.Name);
 			Assert.Equal(typeof(Outer<>).Namespace, typeParameter.Namespace);

@@ -393,7 +393,7 @@ public static class Marker {
 		[InlineData("00 01 01 3D 11 {DateTime}", "System.Void(VALUETYPESystem.DateTime)")]
 		[InlineData("00 00 3D 05", "VALUETYPESystem.Byte()")]
 		public void NativeValueTypeOfARuntimeMethodIsImported(string signature, string expected) {
-			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib",
+			Assert.SkipUnless(TestRuntime.IsCoreClr,
 				"Only .NET has a usable System.Type for it (in .NET Framework, eg. GetElementType() of its by-ref type is null and its FullName throws)");
 			var image = CreateImage(signature, Table.Method);
 			using (var loaded = new LoadedAssembly(image)) {

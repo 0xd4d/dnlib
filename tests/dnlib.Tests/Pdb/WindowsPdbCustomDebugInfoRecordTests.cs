@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
@@ -19,7 +20,7 @@ namespace dnlib.Tests.Pdb {
 	public class WindowsPdbCustomDebugInfoRecordTests {
 		static byte[] Record(PdbCustomDebugInfoKind kind, int paddingSize, params byte[] dataAndPadding) {
 			var header = new byte[] { 4, (byte)kind, 0, (byte)paddingSize };
-			return header.Concat(BitConverter.GetBytes(8 + dataAndPadding.Length)).Concat(dataAndPadding).ToArray();
+			return header.Concat(LittleEndian.GetBytes(8 + dataAndPadding.Length)).Concat(dataAndPadding).ToArray();
 		}
 
 		static List<PdbCustomDebugInfo> Read(params byte[][] records) {

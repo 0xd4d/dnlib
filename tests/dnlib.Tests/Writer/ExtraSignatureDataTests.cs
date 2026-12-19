@@ -103,7 +103,7 @@ namespace dnlib.Tests.Writer {
 		// The runtime ignores the extra bytes: the field and the method of the written file can be used
 		[Fact]
 		public void RuntimeLoadsSignaturesWithExtraData() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono doesn't accept every signature with extra data");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono doesn't accept every signature with extra data");
 			var created = new CreatedModule();
 			created.AddField("Field", created.Module.CorLibTypes.Int32).FieldSig.ExtraData = extraData;
 			var method = created.AddMethod("Method", OpCodes.Ret.ToInstruction());

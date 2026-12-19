@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
 
@@ -52,7 +53,7 @@ namespace dnlib.Tests.Pdb {
 			var module = Array.Empty<byte>();
 			if (moduleSymbols is not null) {
 				var lines = moduleLines ?? Array.Empty<byte>();
-				var symbols = Concat(BitConverter.GetBytes(4), moduleSymbols);
+				var symbols = Concat(LittleEndian.GetBytes(4), moduleSymbols);
 				module = Concat(symbols, lines);
 				dbi = CreateDbi(ModuleStream, symbols.Length, lines.Length);
 			}

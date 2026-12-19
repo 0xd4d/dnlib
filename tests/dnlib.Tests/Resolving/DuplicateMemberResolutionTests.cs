@@ -36,7 +36,7 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		static void SkipOnMono() =>
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono finds members in another order than the CLR");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono finds members in another order than the CLR");
 
 		// Adds a static int field named Field. The static constructor stores its number in it.
 		void AddField(FieldAttributes attributes, bool threadStatic = false) {

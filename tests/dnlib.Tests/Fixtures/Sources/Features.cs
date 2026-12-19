@@ -79,8 +79,9 @@ namespace Features {
 	[Everything(typeof(GenericOwner<int>.Kind), Color.Red, GenericOwner<string>.Kind.Second)]
 	[Everything(null, null, null, new object[] { GenericOwner<int>.Kind.Second, new[] { GenericOwner<int>.Kind.First } })]
 	public static class GenericAttributeUser {
-		// Generic attributes and generic enum types need .NET 7 or later
-		public static bool IsSupported => Environment.Version.Major >= 7;
+		// Generic attributes and generic enum types need .NET 7 or later. .NET's Mono VM (what .NET is on eg. s390x)
+		// stops the process when it reads these attributes: it has a class Mono.RuntimeStructs.
+		public static bool IsSupported => Environment.Version.Major >= 7 && typeof(object).Assembly.GetType("Mono.RuntimeStructs") == null;
 		public static int CountAttributes() => typeof(GenericAttributeUser).GetCustomAttributes(false).Length;
 	}
 

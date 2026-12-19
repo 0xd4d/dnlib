@@ -405,13 +405,13 @@ public static class Functions {
 					"export directory size" => (uint)exportDirectory.StartOffset + 4,
 					"AddressOfFunctions" => exportOffset + 28,
 					"AddressOfNames" => exportOffset + 32,
-					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)BitConverter.ToUInt32(image, (int)exportOffset + 32)),
+					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)LittleEndian.ToUInt32(image, (int)exportOffset + 32)),
 					// The vtable fixups directory is at offset 0x30 of the .NET header
 					"vtable fixups RVA" => (uint)module.Metadata.ImageCor20Header.StartOffset + 0x30,
 					_ => throw new ArgumentException(field),
 				};
 			}
-			BitConverter.GetBytes(value).CopyTo(image, (int)offset);
+			LittleEndian.GetBytes(value).CopyTo(image, (int)offset);
 			return image;
 		}
 

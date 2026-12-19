@@ -90,7 +90,7 @@ public class After {
 
 		static void RunUnlessMono(byte[] image) {
 			// Mono doesn't load metadata with pointer tables
-			if (Type.GetType("Mono.Runtime") is null)
+			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 

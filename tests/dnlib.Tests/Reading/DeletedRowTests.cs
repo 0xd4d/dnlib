@@ -171,7 +171,7 @@ public class _DeletedType { }
 
 			using (var module = ModuleDefMD.Load(image))
 				Assert.Contains(name, GetTypeNames(module));
-			if (Type.GetType("Mono.Runtime") is null) {
+			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image))
 					Assert.Contains(name, loaded.Assembly.GetTypes().Select(a => a.Name));
 			}
@@ -208,7 +208,7 @@ public class _DeletedType { }
 		// What the runtime that runs the tests does with the same file
 		[Fact]
 		public void RuntimeSkipsTheSameRows() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono has other rules, see MonoOnlyDeletesFieldsThatAreNamedDeleted");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono has other rules, see MonoOnlyDeletesFieldsThatAreNamedDeleted");
 			using (var loaded = new LoadedAssembly(CreateImage(hasDeletedRows: true))) {
 				var kept = loaded.Assembly.GetType("Kept", throwOnError: true)!;
 				const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;

@@ -446,7 +446,7 @@ namespace dnlib.Tests.Importing {
 
 		// In .NET and .NET Framework, a global method has no declaring type. In Mono it's the <Module> type.
 		static void SkipOnMono() =>
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono's global methods have a declaring type");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono's global methods have a declaring type");
 
 		// Fixed in 03fc7b49: a global method is referenced through the name of its module (a ModuleRef), which
 		// must be a module of the same assembly. The importer used the name of the module it imports into.
@@ -514,7 +514,7 @@ namespace dnlib.Tests.Importing {
 				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A"));
 				var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
 				// Mono doesn't escape the name
-				Assert.Equal(Type.GetType("Mono.Runtime") is null ? "A\\,B" : "A,B", reflectionWithComma.Name);
+				Assert.Equal(!TestRuntime.IsMono ? "A\\,B" : "A,B", reflectionWithComma.Name);
 
 				var importer = CreateImporter();
 				var importedWithComma = Assert.IsAssignableFrom<TypeRef>(importer.Import(reflectionWithComma));
@@ -527,7 +527,7 @@ namespace dnlib.Tests.Importing {
 				Assert.Equal("Inner", importedNested.Name);
 				Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
 				// Mono's full name of the nested type has no namespace
-				if (Type.GetType("Mono.Runtime") is null)
+				if (!TestRuntime.IsMono)
 					Assert.Equal("InnerNs", importedNested.Namespace);
 			}
 		}

@@ -86,7 +86,7 @@ namespace dnlib.Tests.Reading {
 
 		// Mono crashes if it loads a file with a #JTD stream that dnlib wrote
 		static void RunUnlessMono(byte[] image) {
-			if (System.Type.GetType("Mono.Runtime") is null)
+			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 
@@ -62,7 +63,7 @@ namespace dnlib.Tests.CustomAttributes {
 			for (int level = 0; level < 200 && pos + 6 < Size; level++) {
 				blob[pos++] = SzArray;
 				blob[pos++] = BoxedObject;
-				BitConverter.GetBytes(Size - (pos + 4)).CopyTo(blob, pos);
+				LittleEndian.GetBytes(Size - (pos + 4)).CopyTo(blob, pos);
 				pos += 4;
 			}
 			for (; pos < Size; pos++)

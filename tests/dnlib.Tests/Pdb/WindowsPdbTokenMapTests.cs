@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb.Managed;
@@ -32,7 +33,7 @@ namespace dnlib.Tests.Pdb {
 			var function1 = Function(0x06000001, 0, 2, 4);
 			var function2 = Function(0x06000002, 0x10, 2, 4 + function1.Length);
 			var lines = Concat(FileInfo(new[] { id }), Lines(0, 2, new[] { (0U, 0U, 1U) }), Lines(0x10, 2, new[] { (0U, 0U, 1000U) }));
-			var map = Concat(BitConverter.GetBytes(0), BitConverter.GetBytes(2), BitConverter.GetBytes(1));
+			var map = Concat(LittleEndian.GetBytes(0), LittleEndian.GetBytes(2), LittleEndian.GetBytes(1));
 			var names = new[] { new CraftedWindowsPdb.NamedStream(0, StringTableStream) };
 			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), Concat(function1, function2), lines, map);
 

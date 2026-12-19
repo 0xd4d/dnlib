@@ -165,7 +165,7 @@ namespace dnlib.Tests.Writer {
 		[Theory]
 		[MemberData(nameof(MarshalTypes))]
 		public void RuntimeReadsTheWrittenNativeType(MarshalType marshalType, string text) {
-			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib", "Mono and .NET Framework read the marshalling info in other ways");
+			Assert.SkipUnless(TestRuntime.IsCoreClr, "Mono and .NET Framework read the marshalling info in other ways");
 			Assert.SkipWhen(marshalType is RawMarshalType, "The bytes of this test aren't valid marshalling info");
 			Assert.NotEmpty(text);
 			var created = new CreatedModule();

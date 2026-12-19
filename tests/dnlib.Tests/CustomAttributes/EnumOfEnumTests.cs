@@ -109,7 +109,7 @@ public class NamedArgument { }
 		[InlineData(false)]
 		[InlineData(true)]
 		public void ReflectionReadsTheValues(bool generic) {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono hangs when it loads an enum whose underlying type is an enum");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono hangs when it loads an enum whose underlying type is an enum");
 			using (var loaded = new LoadedAssembly(CreateImage(generic))) {
 				// .NET Framework loads the assembly of an enum argument's type by name, and it doesn't find an
 				// assembly that was loaded from bytes

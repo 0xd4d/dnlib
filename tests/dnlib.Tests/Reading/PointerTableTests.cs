@@ -152,14 +152,14 @@ namespace dnlib.Tests.Reading {
 				Assert.InRange(propertyPtr.Property, 1U, tables.PropertyTable.Rows);
 			}
 			RoundTrip.CheckWithNewMetadata(imageWithOtherPointerTables.Value);
-			if (Type.GetType("Mono.Runtime") is null)
+			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(imageWithOtherPointerTables.Value));
 		}
 
 		// The CLR loads a file with pointer tables. Mono doesn't.
 		[Fact]
 		public void ProgramWithPointerTablesRuns() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono doesn't load metadata with pointer tables");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono doesn't load metadata with pointer tables");
 
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(imageWithPointerTables.Value));
 		}

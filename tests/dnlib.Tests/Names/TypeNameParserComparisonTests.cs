@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 
@@ -123,7 +124,7 @@ namespace dnlib.Tests.Names {
 		public void TypeNameIsParsed(string text, string expectedDnlib, string expectedSystemReflection) {
 			Assert.Equal(expectedDnlib, ParseWithDnlib(text));
 			// .NET Framework and Mono have other parsers
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib")
+			if (TestRuntime.IsCoreClr)
 				Assert.Equal(expectedSystemReflection, ParseWithSystemReflection(text));
 		}
 

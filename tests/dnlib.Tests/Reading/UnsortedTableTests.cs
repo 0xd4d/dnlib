@@ -73,7 +73,7 @@ namespace dnlib.Tests.Reading {
 				using (var original = ModuleDefMD.Load(ValidImage))
 					ModuleComparer.AssertEqual(original, module);
 			}
-			if (Type.GetType("Mono.Runtime") is null)
+			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 
@@ -119,7 +119,7 @@ namespace dnlib.Tests.Reading {
 		// The CLR reads such a file too
 		[Theory, MemberData(nameof(TablesWhoseRowsCanBeMoved))]
 		public void ProgramWithATableInTheOppositeOrderRuns(Table table) {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "Mono doesn't support unsorted tables");
+			Assert.SkipWhen(TestRuntime.IsMono, "Mono doesn't support unsorted tables");
 
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(CreateImageWithReversedTable(table)));
 		}
@@ -153,7 +153,7 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(constants.FindField("C" + (constantCount - 1))!.Constant);
 			}
 
-			if (Type.GetType("Mono.Runtime") is null) {
+			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image))
 					Assert.Equal(expectedValue, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
 			}

@@ -91,7 +91,7 @@ namespace dnlib.Tests.Reading {
 		public void SectionThatEndsPast4GBInMemoryHasItsData() {
 			var image = (byte[])ValidImage.Clone();
 			int headerOffset = GetLastSectionHeaderOffset(image);
-			BitConverter.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
+			LittleEndian.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
 			using (var peImage = new PEImage(image)) {
 				var section = peImage.ImageSectionHeaders.Last();
 				Assert.Equal(0xFFFFF000, section.VirtualSize);
@@ -111,7 +111,7 @@ namespace dnlib.Tests.Reading {
 		public void SectionWhoseDataWouldBePast4GBInTheFileHasNoFileOffsetThere() {
 			var image = (byte[])ValidImage.Clone();
 			int headerOffset = GetLastSectionHeaderOffset(image);
-			BitConverter.GetBytes(0xFFFFFF00).CopyTo(image, headerOffset + pointerToRawDataOffset);
+			LittleEndian.GetBytes(0xFFFFFF00).CopyTo(image, headerOffset + pointerToRawDataOffset);
 			using (var peImage = new PEImage(image)) {
 				var section = peImage.ImageSectionHeaders.Last();
 				Assert.Equal(0xFFFFFF00, section.PointerToRawData);

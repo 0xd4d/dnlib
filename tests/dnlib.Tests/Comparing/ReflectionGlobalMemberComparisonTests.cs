@@ -51,7 +51,7 @@ namespace dnlib.Tests.Comparing {
 
 		[Fact]
 		public void GlobalDefinitionsEqualTheReflectionMembersOfTheModule() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "On Mono, the declaring type of a global member is the type <Module>, not null");
+			Assert.SkipWhen(TestRuntime.IsMono, "On Mono, the declaring type of a global member is the type <Module>, not null");
 
 			using (var loaded = new LoadedAssembly(image))
 			using (var module = ModuleDefMD.Load(image)) {
@@ -87,7 +87,7 @@ namespace dnlib.Tests.Comparing {
 		// The parent of a reference to a global member is a ModuleRef with the name of the module
 		[Fact]
 		public void ReferenceWithAModuleRefParentEqualsTheGlobalReflectionMember() {
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "On Mono, the declaring type of a global member is the type <Module>, not null");
+			Assert.SkipWhen(TestRuntime.IsMono, "On Mono, the declaring type of a global member is the type <Module>, not null");
 
 			using (var loaded = new LoadedAssembly(image))
 			using (var module = ModuleDefMD.Load(image)) {

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 
@@ -259,6 +260,8 @@ namespace dnlib.Tests.Comparing {
 			var corLib = new ModuleDefUser("Test.dll").CorLibTypes;
 			var comparer = new SigComparer();
 			var huge = MethodSig.CreateStaticGeneric(0x7FFFFFFF, corLib.Void);
+			// The first call compiles the code, which is slow on an emulated CPU: it isn't part of the time
+			comparer.GetHashCode(MethodSig.CreateStaticGeneric(2, corLib.Void));
 			var watch = System.Diagnostics.Stopwatch.StartNew();
 			comparer.GetHashCode(huge);
 			Assert.InRange(watch.ElapsedMilliseconds, 0, 500);
@@ -747,6 +750,7 @@ namespace dnlib.Tests.Comparing {
 		// Mono, where the reflection member's DeclaringType is the <Module> type instead of null, it wasn't equal.
 		[Fact]
 		public void GlobalMemberReferencedThroughItsModuleIsEqualToTheReflectionMember() {
+			Assert.SkipWhen(TestRuntime.IsMonoDotNet, "The Mono VM of .NET throws a NullReferenceException for the module of a global field");
 			var created = new ModuleDefUser("GlobalRefs" + Guid.NewGuid().ToString("N") + ".dll");
 			new AssemblyDefUser(Path.GetFileNameWithoutExtension(created.Name), new Version(1, 0, 0, 0)).Modules.Add(created);
 			var methodSig = MethodSig.CreateStatic(created.CorLibTypes.Int32);

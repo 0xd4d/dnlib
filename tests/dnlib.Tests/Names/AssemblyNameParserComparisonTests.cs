@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 using AssemblyName = System.Reflection.AssemblyName;
@@ -129,7 +130,7 @@ namespace dnlib.Tests.Names {
 		public void NameIsParsed(string text, string expectedDnlib, string expectedSystemReflection) {
 			Assert.Equal(expectedDnlib, ParseWithDnlib(text));
 			// .NET Framework and Mono have other parsers
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib")
+			if (TestRuntime.IsCoreClr)
 				Assert.Equal(expectedSystemReflection, ParseWithSystemReflection(text));
 		}
 	}

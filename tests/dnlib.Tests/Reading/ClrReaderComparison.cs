@@ -50,8 +50,8 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
-		public static bool IsMono => Type.GetType("Mono.Runtime") is not null;
-		public static bool IsDotNet => typeof(object).Assembly.GetName().Name == "System.Private.CoreLib";
+		public static bool IsMono => TestRuntime.IsMono;
+		public static bool IsDotNet => TestRuntime.IsCoreClr;
 
 		/// <summary>
 		/// true if the runtime isn't asked: Mono stops the process if it doesn't like the metadata. And with a

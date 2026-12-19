@@ -389,9 +389,9 @@ namespace dnlib.Tests.Writer {
 			var image = (byte[])Image.Clone();
 			int offset = GetOptionalHeaderOffset(image) + fieldOffset;
 			Assert.Equal(originalValue, LittleEndian.ToUInt32(image, offset));
-			BitConverter.GetBytes(invalidValue).CopyTo(image, offset);
+			LittleEndian.GetBytes(invalidValue).CopyTo(image, offset);
 			if (sectionAlignment is uint newSectionAlignment)
-				BitConverter.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
+				LittleEndian.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
 
 			using (var module = ModuleDefMD.Load(image)) {
 				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
@@ -415,15 +415,15 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void SectionWithRawDataPastTheEndOfTheFileDoesNotOverlapTheNewSections() {
 			var image = (byte[])Fixtures.Fixtures.Features.Image.Clone();
-			int lfanew = BitConverter.ToInt32(image, 0x3C);
-			int numSections = BitConverter.ToUInt16(image, lfanew + 4 + 2);
-			int sizeOfOptionalHeader = BitConverter.ToUInt16(image, lfanew + 4 + 16);
+			int lfanew = LittleEndian.ToInt32(image, 0x3C);
+			int numSections = LittleEndian.ToUInt16(image, lfanew + 4 + 2);
+			int sizeOfOptionalHeader = LittleEndian.ToUInt16(image, lfanew + 4 + 16);
 			int lastSectionHeader = lfanew + 4 + 20 + sizeOfOptionalHeader + (numSections - 1) * 0x28;
-			uint pointerToRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x14);
-			uint sizeOfRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x10);
+			uint pointerToRawData = LittleEndian.ToUInt32(image, lastSectionHeader + 0x14);
+			uint sizeOfRawData = LittleEndian.ToUInt32(image, lastSectionHeader + 0x10);
 			Assert.Equal((uint)image.Length, pointerToRawData + sizeOfRawData);
 			// The last section's raw data is 0x1000 bytes longer than the file
-			BitConverter.GetBytes(sizeOfRawData + 0x1000).CopyTo(image, lastSectionHeader + 0x10);
+			LittleEndian.GetBytes(sizeOfRawData + 0x1000).CopyTo(image, lastSectionHeader + 0x10);
 
 			// A new section after the original sections (everything else fits in them)
 			byte[] written;
@@ -461,7 +461,7 @@ namespace dnlib.Tests.Writer {
 			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 				Assert.Equal(new[] { ".text", ".sdata", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
 				int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + sectionIndex * 0x28;
-				BitConverter.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
+				LittleEndian.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
 			}
 			return image;
 		}
@@ -539,7 +539,7 @@ namespace dnlib.Tests.Writer {
 			if (sizeOfRawData is uint rawSize) {
 				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 					int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
-					BitConverter.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
+					LittleEndian.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
 				}
 			}
 			using (var module = ModuleDefMD.Load(image)) {
@@ -572,9 +572,9 @@ namespace dnlib.Tests.Writer {
 				int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
 				for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
 					int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
-					BitConverter.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
+					LittleEndian.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
 				}
-				BitConverter.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
+				LittleEndian.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
 				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
 				return image.Take(dataStart).Concat(new byte[2]).Concat(image.Skip(dataStart)).ToArray();
 			}

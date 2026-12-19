@@ -61,7 +61,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(image))
 				Check(module);
 
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+			if (TestRuntime.IsCoreClr) {
 				using (var loaded = new LoadedAssembly(image)) {
 					var parameter = loaded.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Method")!.GetParameters()[0];
 					Assert.Same(DBNull.Value, parameter.RawDefaultValue);

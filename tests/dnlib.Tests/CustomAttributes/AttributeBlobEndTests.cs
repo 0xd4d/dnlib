@@ -55,7 +55,7 @@ public class NoArgumentsAttribute : Attribute { }
 		}
 
 		// Mono and .NET Framework accept other files than .NET
-		static bool IsDotNet => typeof(object).Assembly.GetName().Name == "System.Private.CoreLib";
+		static bool IsDotNet => TestRuntime.IsCoreClr;
 
 		[Theory]
 		[InlineData("HasInt", new byte[] { 1, 0, 0x78, 0x56, 0x34, 0x12, 0, 0 }, "305419896")]

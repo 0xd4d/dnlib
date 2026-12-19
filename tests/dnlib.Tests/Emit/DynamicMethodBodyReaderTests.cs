@@ -27,7 +27,7 @@ namespace dnlib.Tests.Emit {
 
 		// The reader knows the private fields of .NET and .NET Framework, Mono's classes are different
 		static void SkipOnMono() =>
-			Assert.SkipWhen(Type.GetType("Mono.Runtime") is not null, "DynamicMethodBodyReader doesn't support Mono");
+			Assert.SkipWhen(TestRuntime.IsMono, "DynamicMethodBodyReader doesn't support Mono");
 
 		static MethodDef Read(Delegate compiledMethod) {
 			SkipOnMono();
