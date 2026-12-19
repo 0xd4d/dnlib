@@ -335,7 +335,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		[return: NotNullIfNotNull(nameof(name))]
-		readonly string? MetadataNameToRoslynName(string? name) {
+		static string? MetadataNameToRoslynName(string? name) {
 			if (name is null)
 				return name;
 			int index = name.LastIndexOf('`');

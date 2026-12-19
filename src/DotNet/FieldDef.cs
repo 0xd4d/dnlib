@@ -735,14 +735,14 @@ namespace dnlib.DotNet {
 		internal bool GetFieldSize(ref RecursionCounter recursionCounter, out uint size) =>
 			GetFieldSize(FieldSig, GetPointerSize(declaringType2), ref recursionCounter, out size);
 
-		bool GetFieldSize(FieldSig? fieldSig, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
+		static bool GetFieldSize(FieldSig? fieldSig, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
 			size = 0;
 			if (fieldSig is null)
 				return false;
 			return GetClassSize(fieldSig.Type, ptrSize, ref recursionCounter, out size);
 		}
 
-		bool GetClassSize(TypeSig? ts, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
+		static bool GetClassSize(TypeSig? ts, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
 			size = 0;
 			ts = ts.RemovePinnedAndModifiers();
 			if (ts is null)
@@ -768,7 +768,7 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		int GetPointerSize(TypeDef? declaringType) {
+		static int GetPointerSize(TypeDef? declaringType) {
 			if (declaringType is null)
 				return 4;
 			var module = declaringType.Module;

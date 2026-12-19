@@ -391,7 +391,7 @@ namespace dnlib.DotNet {
 			return new GenericVar(ReadUInt32(), gpContext.Type);
 		}
 
-		internal TypeSig CreateTypeSig(IList<TSpec> tspecs, TypeSig currentSig) {
+		internal static TypeSig CreateTypeSig(IList<TSpec> tspecs, TypeSig currentSig) {
 			int count = tspecs.Count;
 			for (int i = 0; i < count; i++) {
 				var tspec = tspecs[i];
@@ -484,7 +484,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		internal TypeSig? ToTypeSig(ITypeDefOrRef type) {
+		internal static TypeSig? ToTypeSig(ITypeDefOrRef type) {
 			if (type is TypeDef td)
 				return ToTypeSig(td, td.IsValueType);
 			if (type is TypeRef tr)
@@ -510,7 +510,7 @@ namespace dnlib.DotNet {
 			return AssemblyRef.CurrentAssembly;
 		}
 
-		internal bool IsValueType(TypeRef typeRef) => typeRef is not null && typeRef.IsValueType;
+		internal static bool IsValueType(TypeRef typeRef) => typeRef is not null && typeRef.IsValueType;
 
 		internal static void Verify(bool b, string msg) {
 			if (!b)

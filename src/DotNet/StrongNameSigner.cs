@@ -156,7 +156,7 @@ namespace dnlib.DotNet {
 		/// <param name="hashAlg">Hash algorithm</param>
 		/// <param name="hash">Strong name hash of the .NET PE file</param>
 		/// <returns>Strong name signature</returns>
-		byte[] GetStrongNameSignature(StrongNameKey snk, AssemblyHashAlgorithm hashAlg, byte[] hash) {
+		static byte[] GetStrongNameSignature(StrongNameKey snk, AssemblyHashAlgorithm hashAlg, byte[] hash) {
 			using (var rsa = snk.CreateRSA()) {
 				var rsaFmt = new RSAPKCS1SignatureFormatter(rsa);
 				string hashName = hashAlg.GetName() ?? "SHA1";

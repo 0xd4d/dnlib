@@ -536,7 +536,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return 0;
 		}
 
-		bool IsEmptyRootWithOneScopeCoveringBody(ref CurrentMethod info, PdbScope scope) {
+		static bool IsEmptyRootWithOneScopeCoveringBody(ref CurrentMethod info, PdbScope scope) {
 			if (scope.Namespaces.Count != 0 || scope.Variables.Count != 0 || scope.Constants.Count != 0)
 				return false;
 			var scopes = scope.Scopes;

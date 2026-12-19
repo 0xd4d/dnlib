@@ -59,7 +59,7 @@ namespace dnlib.DotNet.Writer {
 			return WriteFormat2(secAttrs);
 		}
 
-		byte[] WriteFormat1(string xml) => Utils.GetUtf16Bytes(xml);
+		static byte[] WriteFormat1(string xml) => Utils.GetUtf16Bytes(xml);
 
 		byte[] WriteFormat2(IList<SecurityAttribute> secAttrs) {
 			var sb = new StringBuilder();

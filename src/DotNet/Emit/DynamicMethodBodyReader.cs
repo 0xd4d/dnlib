@@ -522,7 +522,7 @@ namespace dnlib.DotNet.Emit {
 			return module.UpdateRowId(new MemberRefUser(module, method.Name, callSig, parent));
 		}
 
-		SR.MethodInfo? GetVarArgMethod(object obj) {
+		static SR.MethodInfo? GetVarArgMethod(object obj) {
 			if (vamDynamicMethodFieldInfo.Exists(obj)) {
 				// .NET Framework 4.0+
 				var method = vamMethodFieldInfo.Read(obj) as SR.MethodInfo;

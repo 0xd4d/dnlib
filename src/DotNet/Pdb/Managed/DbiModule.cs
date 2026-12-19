@@ -122,7 +122,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return (uint)end;
 		}
 
-		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		static void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var begin = reader.Position;
 			while (reader.Position < end) {
 				var id = reader.Position - begin;
@@ -143,7 +143,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// several functions have the same one (the native PDB writer does that if a method's code size is 0), the
 		// 1st block with that address is the 1st function's block, the 2nd block is the 2nd function's, etc.
 		// nextFuncs has the index of the next function of such an address.
-		void ReadLines(DbiFunction[] funcs, ref Dictionary<PdbAddress, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		static void ReadLines(DbiFunction[] funcs, ref Dictionary<PdbAddress, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var address = PdbAddress.ReadAddress(ref reader);
 
 			if (nextFuncs is null || !nextFuncs.TryGetValue(address, out int found)) {

@@ -193,11 +193,11 @@ namespace dnlib.DotNet {
 		/// <param name="type">Type</param>
 		/// <returns><c>true</c> if <paramref name="type"/> contains a <see cref="GenericVar"/> or a
 		/// <see cref="GenericMVar"/>.</returns>
-		public static bool ContainsGenericParameter([NotNullWhen(true)] ExportedType? type) => new TypeHelper().ContainsGenericParameterInternal(type);
+		public static bool ContainsGenericParameter([NotNullWhen(true)] ExportedType? type) => ContainsGenericParameterInternal(type);
 
-		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeDef? type) => false;
+		static bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeDef? type) => false;
 
-		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeRef? type) => false;
+		static bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeRef? type) => false;
 
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeSpec? type) {
 			if (type is null)
@@ -313,7 +313,7 @@ namespace dnlib.DotNet {
 			return res;
 		}
 
-		readonly bool ContainsGenericParameterInternal([NotNullWhen(true)] ExportedType? type) => false;
+		static bool ContainsGenericParameterInternal([NotNullWhen(true)] ExportedType? type) => false;
 
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] FieldSig? fs) {
 			if (fs is null)

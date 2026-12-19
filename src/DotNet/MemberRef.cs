@@ -342,7 +342,7 @@ namespace dnlib.DotNet {
 		/// <returns>Full name or <c>null</c> if there's no declaring type</returns>
 		public string? GetDeclaringTypeFullName() => GetDeclaringTypeFullName(@class);
 
-		string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
+		static string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
 			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
@@ -362,7 +362,7 @@ namespace dnlib.DotNet {
 		/// <returns>Name or <c>null</c> if there's no declaring type</returns>
 		internal string? GetDeclaringTypeName() => GetDeclaringTypeName(@class);
 
-		string? GetDeclaringTypeName(IMemberRefParent? parent) {
+		static string? GetDeclaringTypeName(IMemberRefParent? parent) {
 			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)

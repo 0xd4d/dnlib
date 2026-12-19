@@ -670,7 +670,7 @@ namespace dnlib.DotNet.Writer {
 				isSorted = true;
 			}
 
-			Comparison<Info> CreateComparison(Comparison<Info> comparison) =>
+			static Comparison<Info> CreateComparison(Comparison<Info> comparison) =>
 				(a, b) => {
 					int c = comparison(a, b);
 					if (c != 0)

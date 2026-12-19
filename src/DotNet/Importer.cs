@@ -716,7 +716,7 @@ namespace dnlib.DotNet {
 			return ImportAsTypeSigOrNull(type, p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers(), declaringType, modifiedType);
 		}
 
-		readonly CallingConvention GetCallingConvention(MethodBase mb) {
+		static CallingConvention GetCallingConvention(MethodBase mb) {
 			CallingConvention cc = 0;
 
 			var mbcc = mb.CallingConvention;

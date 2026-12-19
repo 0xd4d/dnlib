@@ -702,13 +702,13 @@ namespace dnlib.DotNet {
 			return UTF8String.Equals(UTF8String.IsNull(a) ? UTF8String.Empty : a, UTF8String.IsNull(b) ? UTF8String.Empty : b);
 		}
 
-		readonly bool Equals_Names(bool caseInsensitive, string? a, string? b) {
+		static bool Equals_Names(bool caseInsensitive, string? a, string? b) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).Equals(b ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 			return (a ?? string.Empty) == (b ?? string.Empty);
 		}
 
-		readonly int GetHashCode_Name(bool caseInsensitive, string? a) {
+		static int GetHashCode_Name(bool caseInsensitive, string? a) {
 			if (caseInsensitive)
 				return (a ?? string.Empty).ToUpperInvariant().GetHashCode();
 			return (a ?? string.Empty).GetHashCode();
@@ -1642,7 +1642,7 @@ exit:;
 			return t.DeclaringType is null && string.IsNullOrEmpty(t.Namespace) && t.Name == "<Module>";
 		}
 
-		readonly int GetHashCodeGlobalType() {
+		static int GetHashCodeGlobalType() {
 			// We don't always know the name+namespace of the global type, eg. when it's
 			// referenced by a ModuleRef. Use the same hash for all global types.
 			return HASHCODE_MAGIC_GLOBAL_TYPE;
@@ -2055,7 +2055,7 @@ exit:;
 		/// <param name="a">File #1</param>
 		/// <param name="b">File #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		readonly bool Equals(FileDef? a, FileDef? b) {
+		static bool Equals(FileDef? a, FileDef? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2070,7 +2070,7 @@ exit:;
 		/// <param name="a">Module</param>
 		/// <param name="b">File</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		readonly bool Equals(IModule? a, FileDef? b) {
+		static bool Equals(IModule? a, FileDef? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -2611,7 +2611,7 @@ exit:;
 			return unchecked((int)hash);
 		}
 
-		readonly bool Equals(IList<uint>? a, IList<uint>? b) {
+		static bool Equals(IList<uint>? a, IList<uint>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2625,7 +2625,7 @@ exit:;
 			return true;
 		}
 
-		readonly bool Equals(IList<int>? a, IList<int>? b) {
+		static bool Equals(IList<int>? a, IList<int>? b) {
 			if (a == b)
 				return true;
 			if (a is null || b is null)
@@ -2805,9 +2805,9 @@ exit:;
 		static bool EqualsIgnoreReservedByCLR(CallingConvention a, CallingConvention b) =>
 			(a & ~CallingConvention.ReservedByCLR) == (b & ~CallingConvention.ReservedByCLR);
 
-		readonly int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
+		static int GetHashCode_CallingConvention(CallingConventionSig a) => GetHashCode(a.GetCallingConvention());
 
-		readonly int GetHashCode(CallingConvention a) {
+		static int GetHashCode(CallingConvention a) {
 			//*******************************************************************
 			// IMPORTANT: This hash must match the Reflection call conv hash code
 			//*******************************************************************
@@ -4451,7 +4451,7 @@ exit:;
 		/// <param name="a">File</param>
 		/// <param name="b">Module</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		readonly bool Equals(FileDef? a, Module? b) {
+		static bool Equals(FileDef? a, Module? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)

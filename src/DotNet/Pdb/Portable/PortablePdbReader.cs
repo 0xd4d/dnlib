@@ -558,7 +558,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			}
 		}
 
-		PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, int asyncKickoffMethod, IList<PdbAsyncStepInfo> asyncStepInfos, Instruction? asyncCatchHandler) {
+		static PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, int asyncKickoffMethod, IList<PdbAsyncStepInfo> asyncStepInfos, Instruction? asyncCatchHandler) {
 			var kickoffToken = new MDToken(asyncKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
@@ -574,7 +574,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return asyncMethod;
 		}
 
-		PdbIteratorMethodCustomDebugInfo? TryCreateIteratorMethod(ModuleDef module, int iteratorKickoffMethod) {
+		static PdbIteratorMethodCustomDebugInfo? TryCreateIteratorMethod(ModuleDef module, int iteratorKickoffMethod) {
 			var kickoffToken = new MDToken(iteratorKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;

@@ -269,7 +269,7 @@ namespace dnlib.DotNet.Writer {
 			return length <= origSize;
 		}
 
-		internal bool CheckValidRva(RVA rva) {
+		internal static bool CheckValidRva(RVA rva) {
 			GetMaxAlignment(rva, out var error);
 			return error is null;
 		}

@@ -577,7 +577,7 @@ namespace dnlib.DotNet.Writer {
 
 				var resourceDataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
 				if (win32Resources is not null && resourceDataDir.VirtualAddress != 0 && resourceDataDir.Size != 0) {
-					if (win32Resources.CheckValidRva(resourceDataDir.VirtualAddress)) {
+					if (Win32ResourcesChunk.CheckValidRva(resourceDataDir.VirtualAddress)) {
 						win32Resources.SetOffset(peImage.ToFileOffset(resourceDataDir.VirtualAddress), resourceDataDir.VirtualAddress);
 						ReuseIfPossible(rsrcSection!, win32Resources, resourceDataDir.VirtualAddress, resourceDataDir.Size, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 					}
