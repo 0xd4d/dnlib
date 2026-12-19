@@ -290,19 +290,8 @@ namespace dnlib.DotNet.DotNetHost {
 		static string CurrentOSArchitecture {
 			get {
 #if NETSTANDARD || NETCOREAPP
-				switch (RuntimeInformation.OSArchitecture) {
-				case Architecture.X64: return "x64";
-				case Architecture.X86: return "x86";
-				case Architecture.Arm64: return "arm64";
-				case Architecture.Arm: return "arm";
-				// The .NET Standard build (eg. used by a .NET 8 app) doesn't have the newer names
-				case (Architecture)4: return "wasm";
-				case (Architecture)5: return "s390x";
-				case (Architecture)6: return "loongarch64";
-				case (Architecture)7: return "armv6";
-				case (Architecture)8: return "ppc64le";
-				case (Architecture)9: return "riscv64";
-				}
+				if (GetArchitectureName(RuntimeInformation.OSArchitecture) is string name)
+					return name;
 #else
 				if (CurrentOS == HostOS.Windows) {
 					// An x64 process on ARM64 Windows (emulated) gets AMD64 from PROCESSOR_ARCHITECTURE
@@ -621,14 +610,25 @@ namespace dnlib.DotNet.DotNetHost {
 		}
 
 #if NETSTANDARD || NETCOREAPP
-		static string CurrentProcessArchitecture =>
-			RuntimeInformation.ProcessArchitecture switch {
-				Architecture.X64 => "x64",
-				Architecture.X86 => "x86",
-				Architecture.Arm64 => "arm64",
-				Architecture.Arm => "arm",
-				_ => string.Empty,
-			};
+		static string CurrentProcessArchitecture => GetArchitectureName(RuntimeInformation.ProcessArchitecture) ?? string.Empty;
+
+		// The name of an architecture in a RID, or null if it's not known
+		static string? GetArchitectureName(Architecture architecture) {
+			switch (architecture) {
+			case Architecture.X64: return "x64";
+			case Architecture.X86: return "x86";
+			case Architecture.Arm64: return "arm64";
+			case Architecture.Arm: return "arm";
+			// The .NET Standard build (eg. used by a .NET 8 app) doesn't have the newer names
+			case (Architecture)4: return "wasm";
+			case (Architecture)5: return "s390x";
+			case (Architecture)6: return "loongarch64";
+			case (Architecture)7: return "armv6";
+			case (Architecture)8: return "ppc64le";
+			case (Architecture)9: return "riscv64";
+			default: return null;
+			}
+		}
 #endif
 
 		// The directory of the dotnet executable in PATH (a symbolic link is followed). A dotnet without a shared
