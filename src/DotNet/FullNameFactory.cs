@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using dnlib.Utils;
 
@@ -1431,10 +1432,11 @@ namespace dnlib.DotNet {
 								int lower = i < arraySig.LowerBounds.Count ? arraySig.LowerBounds[i] : NO_LOWER;
 								uint size = i < arraySig.Sizes.Count ? arraySig.Sizes[i] : NO_SIZE;
 								if (lower != NO_LOWER) {
-									sb.Append(lower);
+									// Not the current culture: its negative sign isn't always '-'
+									sb.Append(lower.ToString(CultureInfo.InvariantCulture));
 									sb.Append("..");
 									if (size != NO_SIZE)
-										sb.Append(lower + (int)size - 1);
+										sb.Append((lower + (int)size - 1).ToString(CultureInfo.InvariantCulture));
 									else
 										sb.Append('.');
 								}
