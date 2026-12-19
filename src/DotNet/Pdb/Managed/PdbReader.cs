@@ -302,7 +302,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ushort symrecStream = stream.ReadUInt16();
 			stream.Position += 2;
 			uint gpmodiSize = ReadSizeField(ref stream); // gpmodiSize
-			uint otherSize = 0;
+			ulong otherSize = 0;
 			otherSize += ReadSizeField(ref stream); // secconSize
 			otherSize += ReadSizeField(ref stream); // secmapSize
 			otherSize += ReadSizeField(ref stream); // filinfSize
@@ -323,9 +323,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 				ReadGlobalSymbols(ref GetStreamContent(symrecStream));
 
 			if (dbghdrSize != 0) {
-				stream.Position += gpmodiSize;
-				stream.Position += otherSize;
-				stream.Position += 12;
+				ulong position = stream.Position + (ulong)gpmodiSize + otherSize + 12;
+				if (position > stream.Length)
+					throw new PdbException("Invalid DBI stream");
+				stream.Position = (uint)position;
 				return stream.ReadUInt16();
 			}
 			return null;
