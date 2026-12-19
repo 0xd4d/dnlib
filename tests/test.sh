@@ -113,9 +113,10 @@ for leg in "${legs[@]}"; do
 				echo "The $leg leg needs LC_ALL, which .NET doesn't read on Windows" >&2
 				exit 1
 			fi
-			test_env=("LC_ALL=${leg/-/_}.UTF-8"); run_leg "$leg" net10.0 net10.0 || result=$? ;;
+			# DNLIB_TEST_CULTURE: a test checks that the tests really run with the culture (TestCultureTests)
+			test_env=("LC_ALL=${leg/-/_}.UTF-8" "DNLIB_TEST_CULTURE=$leg"); run_leg "$leg" net10.0 net10.0 || result=$? ;;
 		# Some tests create cultures (eg. 'de'), which invariant mode only allows with the second variable
-		invariant)      test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0); run_leg "$leg" net10.0 net10.0 || result=$? ;;
+		invariant)      test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0 DNLIB_TEST_CULTURE=invariant); run_leg "$leg" net10.0 net10.0 || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
 	if [ $result -ne 0 ]; then

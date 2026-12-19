@@ -44,3 +44,11 @@ jobs:
       - name: Test
         shell: bash
         run: tests/test.sh --slow ${{ matrix.legs }}
+
+      # The tests (not the slow ones) with other cultures and without culture data: text that dnlib creates,
+      # parses or compares must not depend on the current culture. The culture is set with LC_ALL, which .NET
+      # doesn't read on Windows.
+      - name: Test with other cultures
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        shell: bash
+        run: tests/test.sh tr-TR sv-SE th-TH invariant
