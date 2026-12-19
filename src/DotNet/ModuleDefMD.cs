@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -157,7 +157,7 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -298,12 +298,19 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
 		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
-			var addr = GetModuleHandle(mod);
-			if (HasImage(addr))
-				return Load(addr, options, imageLayout);
-			if (HasNoFile(mod))
-				throw new InvalidOperationException($"Module {mod} has no HINSTANCE");
-			return Load(mod.FullyQualifiedName, options);
+			IntPtr addr;
+			bool hasImage;
+			try {
+				addr = GetModuleHandle(mod);
+				hasImage = HasImage(addr);
+				if (!hasImage && HasNoFile(mod))
+					throw new InvalidOperationException($"Module {mod} has no HINSTANCE");
+			}
+			catch {
+				DisposePdbData(options);
+				throw;
+			}
+			return hasImage ? Load(addr, options, imageLayout) : Load(mod.FullyQualifiedName, options);
 		}
 
 		/// <summary>
@@ -327,7 +334,7 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
@@ -353,7 +360,7 @@ namespace dnlib.DotNet {
 		/// also if this method throws.</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -371,7 +378,7 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a stream
@@ -404,13 +411,20 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		/// <exception cref="ArgumentNullException">If <paramref name="stream"/> is <c>null</c></exception>
 		public static ModuleDefMD Load(Stream stream, ModuleCreationOptions? options) {
-			if (stream is null)
-				throw new ArgumentNullException(nameof(stream));
-			if (stream.Length > int.MaxValue)
-				throw new ArgumentException("Stream is too big");
-			var data = new byte[(int)stream.Length];
-			stream.Position = 0;
-			StreamUtils.ReadAll(stream, data, 0, data.Length);
+			byte[] data;
+			try {
+				if (stream is null)
+					throw new ArgumentNullException(nameof(stream));
+				if (stream.Length > int.MaxValue)
+					throw new ArgumentException("Stream is too big");
+				data = new byte[(int)stream.Length];
+				stream.Position = 0;
+				StreamUtils.ReadAll(stream, data, 0, data.Length);
+			}
+			catch {
+				DisposePdbData(options);
+				throw;
+			}
 			return Load(data, options);
 		}
 
@@ -421,16 +435,50 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance that now owns <paramref name="metadata"/></returns>
 		internal static ModuleDefMD Load(MetadataBase metadata, ModuleCreationOptions? options) {
+			ModuleDefMD module;
 			try {
-				return new(metadata, options);
+				module = new(metadata, options);
 			}
 			catch {
 				// It owns the metadata (and the metadata owns the PE image): nobody else can dispose it, and a
 				// file would stay memory mapped until the garbage collector finalizes it
 				metadata.Dispose();
+				DisposePdbData(options);
 				throw;
 			}
+			try {
+				// It disposes the PDB data itself if it throws
+				module.InitializePdb(options ?? ModuleCreationOptions.Default);
+			}
+			catch {
+				metadata.Dispose();
+				throw;
+			}
+			return module;
 		}
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from metadata that is created first. The new module owns the
+		/// PDB data in <paramref name="options"/> from the start: it's also disposed if no metadata could be created.
+		/// </summary>
+		static ModuleDefMD Load(Func<MetadataBase> loadMetadata, ModuleCreationOptions? options) {
+			MetadataBase metadata;
+			try {
+				metadata = loadMetadata();
+			}
+			catch {
+				DisposePdbData(options);
+				throw;
+			}
+			return Load(metadata, options);
+		}
+
+		/// <summary>
+		/// Disposes the PDB data of the caller (<see cref="ModuleCreationOptions.PdbFileOrData"/>) if no module could
+		/// be created: the module would have owned it, and nobody else can know that it must be disposed
+		/// </summary>
+		static void DisposePdbData(ModuleCreationOptions? options) =>
+			(options?.PdbFileOrData as DataReaderFactory)?.Dispose();
 
 		/// <summary>
 		/// Creates the metadata of a PE image of the caller. <see cref="Load(IPEImage, ModuleCreationOptions)"/>
@@ -510,14 +558,10 @@ namespace dnlib.DotNet {
 			Cor20HeaderRuntimeVersion = unchecked((uint)(Metadata.ImageCor20Header.MajorRuntimeVersion << 16)) | Metadata.ImageCor20Header.MinorRuntimeVersion;
 			TablesHeaderVersion = Metadata.TablesStream.Version;
 			corLibTypes = new CorLibTypes(this, options.CorLibAssemblyRef ?? FindCorLibAssemblyRef() ?? CreateDefaultCorLibAssemblyRef());
-			InitializePdb(options);
 		}
 
-		void InitializePdb(ModuleCreationOptions? options) {
-			if (options is null)
-				return;
-			LoadPdb(CreateSymbolReader(options));
-		}
+		// Called once, after the constructor
+		void InitializePdb(ModuleCreationOptions options) => LoadPdb(CreateSymbolReader(options));
 
 		SymbolReader? CreateSymbolReader(ModuleCreationOptions options) {
 			if (options.PdbFileOrData is not null) {
