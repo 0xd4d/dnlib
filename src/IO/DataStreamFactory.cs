@@ -42,12 +42,21 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <param name="data">Pointer to data</param>
 		/// <returns></returns>
-		public static DataStream Create(byte* data) {
+		public static DataStream Create(byte* data) => Create(data, owner: null);
+
+		/// <summary>
+		/// Creates a <see cref="DataStream"/> that reads from native memory
+		/// </summary>
+		/// <param name="data">Pointer to data</param>
+		/// <param name="owner">The object that frees the memory when it's finalized, or <c>null</c>. It isn't garbage
+		/// collected while a <see cref="DataReader"/> uses the stream.</param>
+		/// <returns></returns>
+		internal static DataStream Create(byte* data, object? owner) {
 			if (data is null)
 				throw new ArgumentNullException(nameof(data));
 			if (supportsUnalignedAccesses)
-				return new UnalignedNativeMemoryDataStream(data);
-			return new AlignedNativeMemoryDataStream(data);
+				return new UnalignedNativeMemoryDataStream(data, owner);
+			return new AlignedNativeMemoryDataStream(data, owner);
 		}
 
 		/// <summary>

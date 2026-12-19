@@ -168,7 +168,7 @@ namespace dnlib.IO {
 						// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
 						creator.length = (uint)Math.Min(fileSize, uint.MaxValue);
 						creator.osType = OSType.Windows;
-						creator.stream = DataStreamFactory.Create((byte*)creator.data);
+						creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
 					}
 				}
 			}
@@ -240,7 +240,7 @@ namespace dnlib.IO {
 					creator.length = (uint)Math.Min(size, uint.MaxValue);
 					creator.origDataLength = size;
 					creator.osType = OSType.Unix;
-					creator.stream = DataStreamFactory.Create((byte*)creator.data);
+					creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
 				}
 				finally {
 					if (fd >= 0)
@@ -339,7 +339,7 @@ namespace dnlib.IO {
 					// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
 					length = (uint)Math.Min(size, uint.MaxValue),
 				};
-				creator.stream = DataStreamFactory.Create(p);
+				creator.stream = DataStreamFactory.Create(p, creator);
 				return Register(creator);
 			}
 			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException) {
@@ -397,7 +397,7 @@ namespace dnlib.IO {
 			dataAry = newAry;
 			gcHandle = GCHandle.Alloc(dataAry, GCHandleType.Pinned);
 			data = gcHandle.AddrOfPinnedObject();
-			stream = DataStreamFactory.Create((byte*)data);
+			stream = DataStreamFactory.Create((byte*)data, this);
 			DataReaderInvalidated?.Invoke(this, EventArgs.Empty);
 		}
 
