@@ -184,7 +184,7 @@ namespace dnlib.DotNet.Writer {
 				Error("Didn't write all code bytes");
 		}
 
-		IList<TypeSig> GetLocals() {
+		TypeSig[] GetLocals() {
 			var localsSig = new TypeSig[cilBody.Variables.Count];
 			for (int i = 0; i < cilBody.Variables.Count; i++)
 				localsSig[i] = cilBody.Variables[i].Type;

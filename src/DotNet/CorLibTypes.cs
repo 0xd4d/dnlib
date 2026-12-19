@@ -102,7 +102,7 @@ namespace dnlib.DotNet {
 			Object = new CorLibTypeSig(CreateCorLibTypeRef(isCorLib, "Object"), ElementType.Object);
 		}
 
-		AssemblyRef CreateCorLibAssemblyRef() => module.UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR20());
+		AssemblyRefUser CreateCorLibAssemblyRef() => module.UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR20());
 
 		ITypeDefOrRef CreateCorLibTypeRef(bool isCorLib, string name) {
 			var tr = new TypeRefUser(module, "System", name, AssemblyRef);

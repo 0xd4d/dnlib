@@ -1580,7 +1580,7 @@ namespace dnlib.DotNet {
 			UpdateRowId(this);
 		}
 
-		TypeDef CreateModuleType() {
+		TypeDefUser CreateModuleType() {
 			var type = UpdateRowId(new TypeDefUser(UTF8String.Empty, "<Module>", null));
 			type.Attributes = TypeAttributes.NotPublic | TypeAttributes.AutoLayout | TypeAttributes.Class | TypeAttributes.AnsiClass;
 			return type;

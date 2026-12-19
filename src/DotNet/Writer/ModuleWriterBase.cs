@@ -1449,7 +1449,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		static IChunk CreateEmbeddedPortablePdbBlob(MemoryStream portablePdbStream) {
+		static DataReaderChunk CreateEmbeddedPortablePdbBlob(MemoryStream portablePdbStream) {
 			// The PDB can be big (eg. embedded source files), so don't copy it or the compressed data.
 			// The output buffer starts at about the worst case compressed size (zlib's deflateBound())
 			// so it doesn't grow by doubling.

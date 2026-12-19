@@ -292,7 +292,7 @@ namespace dnlib.DotNet.Emit {
 				locals.Add(new Local(sigLocals[i]));
 		}
 
-		MethodDef CreateMethodDef(SR.MethodBase delMethod) {
+		MethodDefUser CreateMethodDef(SR.MethodBase delMethod) {
 			bool isStatic = true;
 			var method = new MethodDefUser();
 

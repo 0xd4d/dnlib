@@ -3259,7 +3259,7 @@ namespace dnlib.DotNet.Writer {
 			classLayoutInfos.Add(type, row);
 		}
 
-		void AddResources(IList<Resource> resources) {
+		void AddResources(ResourceCollection resources) {
 			if (NoDotNetResources)
 				return;
 			if (resources is null)
@@ -4323,7 +4323,7 @@ namespace dnlib.DotNet.Writer {
 			UpdateFieldRvas();
 		}
 
-		IList<IHeap> GetHeaps() {
+		List<IHeap> GetHeaps() {
 			var heaps = new List<IHeap>();
 
 			if (isStandaloneDebugMetadata) {

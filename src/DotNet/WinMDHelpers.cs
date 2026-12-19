@@ -159,7 +159,7 @@ namespace dnlib.DotNet {
 				winMDToCLR.Add(projClass.WinMDClass, projClass);
 		}
 
-		static AssemblyRef CreateAssembly(ModuleDef? module, ClrAssembly clrAsm) {
+		static AssemblyRefUser CreateAssembly(ModuleDef? module, ClrAssembly clrAsm) {
 			var mscorlib = module?.CorLibTypes.AssemblyRef;
 			var asm = new AssemblyRefUser(GetName(clrAsm), contractAsmVersion, new PublicKeyToken(GetPublicKeyToken(clrAsm)), UTF8String.Empty);
 

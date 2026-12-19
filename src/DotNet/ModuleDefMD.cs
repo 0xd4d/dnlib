@@ -727,7 +727,7 @@ namespace dnlib.DotNet {
 		/// Called when no corlib assembly reference was found
 		/// </summary>
 		/// <returns></returns>
-		AssemblyRef CreateDefaultCorLibAssemblyRef() {
+		AssemblyRefUser CreateDefaultCorLibAssemblyRef() {
 			if (IsClr40)
 				return UpdateRowId(AssemblyRefUser.CreateMscorlibReferenceCLR40());
 			if (IsClr20)

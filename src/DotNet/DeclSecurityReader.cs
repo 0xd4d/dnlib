@@ -98,7 +98,7 @@ namespace dnlib.DotNet {
 		/// Reads the new (.NET Framework 2.0+) DeclSecurity blob format
 		/// </summary>
 		/// <returns></returns>
-		IList<SecurityAttribute> ReadBinaryFormat() {
+		List<SecurityAttribute> ReadBinaryFormat() {
 			int numAttrs = (int)reader.ReadCompressedUInt32();
 			// Each attribute needs at least 3 bytes: name length, blob length, number of named args
 			if ((uint)numAttrs > reader.BytesLeft / 3)

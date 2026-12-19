@@ -1290,7 +1290,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="module">The module or <c>null</c> if unknown</param>
 		/// <returns>A list of all search paths to use for this module</returns>
-		IEnumerable<string> GetSearchPaths(ModuleDef? module) {
+		List<string> GetSearchPaths(ModuleDef? module) {
 			var keyModule = module;
 			keyModule ??= nullModule;
 			if (moduleSearchPaths.TryGetValue(keyModule, out var searchPaths))
@@ -1349,7 +1349,7 @@ namespace dnlib.DotNet {
 			return Array2.Empty<string>();
 		}
 
-		static IEnumerable<string> GetPrivatePaths(string baseDir, string configFileName) {
+		static List<string> GetPrivatePaths(string baseDir, string configFileName) {
 			var searchPaths = new List<string>();
 
 			try {

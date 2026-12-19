@@ -465,7 +465,7 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
 		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(skipWhite: true);
 
-		TypeRef ReadTypeRefNoAssembly(bool skipWhite) {
+		TypeRefUser ReadTypeRefNoAssembly(bool skipWhite) {
 			// White space is important here. Any white space before the comma/EOF must be
 			// parsed as part of the name.
 			GetNamespaceAndName(ReadId(false, false, skipWhite), out var ns, out var name);
@@ -733,7 +733,7 @@ namespace dnlib.DotNet {
 			return td is not null && td.Module == ownerModule ? td : null;
 		}
 
-		AssemblyRef? ReadOptionalAssemblyRef() {
+		AssemblyRefUser? ReadOptionalAssemblyRef() {
 			SkipWhite();
 			if (PeekChar() == ',') {
 				ReadChar();
@@ -742,7 +742,7 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		IList<TSpec> ReadTSpecs() {
+		List<TSpec> ReadTSpecs() {
 			var tspecs = new List<TSpec>();
 			while (true) {
 				SkipWhite();
@@ -862,7 +862,7 @@ namespace dnlib.DotNet {
 		bool lastHasNullPublicKeyToken;
 		bool lastHasVersionOrCulture;
 
-		AssemblyRef ReadAssemblyRef() {
+		AssemblyRefUser ReadAssemblyRef() {
 			var asmRef = new AssemblyRefUser();
 			lastAssemblyRef = asmRef;
 			lastHasPublicKeyOrToken = false;

@@ -224,7 +224,7 @@ namespace dnlib.DotNet {
 
 		static string GetCultureName(UTF8String? culture) => IsNeutralCulture(culture) ? string.Empty : UTF8String.ToSystemStringOrEmpty(culture);
 		static string GetKey(string simpleName, string culture) => culture.Length == 0 ? simpleName : simpleName + "\0" + culture;
-		static string GetKey(IAssembly asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
+		static string GetKey(AssemblyDef asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
 
 		/// <inheritdoc/>
 		public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {

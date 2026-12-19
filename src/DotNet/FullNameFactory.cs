@@ -1937,7 +1937,7 @@ namespace dnlib.DotNet {
 			return typeRef.Module;
 		}
 
-		static IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
+		static AssemblyDef? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
 
 		static ModuleDef? GetOwnerModule(TypeDef? typeDef) {
 			if (typeDef is null)

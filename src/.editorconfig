@@ -44,11 +44,6 @@ dotnet_diagnostic.CA1870.severity = none
 # Windows functions use CharSet.Auto.
 dotnet_diagnostic.CA2101.severity = none
 
-# CA1859: Use concrete types when possible for improved performance. It wants private methods that create an
-# object to return the concrete class instead of the base class or interface the callers use (one virtual or
-# interface call less).
-dotnet_diagnostic.CA1859.severity = none
-
 # CA2000: Dispose objects before losing scope. All of its warnings were methods that return the object they
 # created or store it in the object they return (readers, factories, modules, which are disposed in a catch block
 # if creating them fails), and BinaryReader/BinaryWriter objects on a MemoryStream or on the caller's stream.

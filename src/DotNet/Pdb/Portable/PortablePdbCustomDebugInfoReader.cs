@@ -73,7 +73,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return new PdbUnknownCustomDebugInfo(kind, reader.ReadRemainingBytes());
 		}
 
-		PdbCustomDebugInfo? ReadAsyncMethodSteppingInformationBlob() {
+		PdbAsyncMethodSteppingInformationCustomDebugInfo? ReadAsyncMethodSteppingInformationBlob() {
 			if (bodyOpt is null)
 				return null;
 			uint catchHandlerOffset = unchecked(reader.ReadUInt32() - 1);
@@ -117,12 +117,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return asyncInfo;
 		}
 
-		PdbCustomDebugInfo ReadDefaultNamespace() {
+		PdbDefaultNamespaceCustomDebugInfo ReadDefaultNamespace() {
 			var defaultNs = reader.ReadUtf8StringKeepUnpairedSurrogates((int)reader.BytesLeft);
 			return new PdbDefaultNamespaceCustomDebugInfo(defaultNs);
 		}
 
-		PdbCustomDebugInfo? ReadDynamicLocalVariables() {
+		PdbDynamicLocalVariablesCustomDebugInfo? ReadDynamicLocalVariables() {
 			// Each byte is 8 flags, and the array size must fit in an int
 			if (reader.Length > int.MaxValue / 8)
 				return null;
@@ -136,21 +136,21 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return new PdbDynamicLocalVariablesCustomDebugInfo(flags);
 		}
 
-		PdbCustomDebugInfo ReadEmbeddedSource() => new PdbEmbeddedSourceCustomDebugInfo(reader.ReadRemainingBytes());
+		PdbEmbeddedSourceCustomDebugInfo ReadEmbeddedSource() => new PdbEmbeddedSourceCustomDebugInfo(reader.ReadRemainingBytes());
 
-		PdbCustomDebugInfo ReadEncLambdaAndClosureMap(long recPosEnd) {
+		PdbEditAndContinueLambdaMapCustomDebugInfo ReadEncLambdaAndClosureMap(long recPosEnd) {
 			var data = reader.ReadBytes((int)(recPosEnd - reader.Position));
 			return new PdbEditAndContinueLambdaMapCustomDebugInfo(data);
 		}
 
-		PdbCustomDebugInfo ReadEncLocalSlotMap(long recPosEnd) {
+		PdbEditAndContinueLocalSlotMapCustomDebugInfo ReadEncLocalSlotMap(long recPosEnd) {
 			var data = reader.ReadBytes((int)(recPosEnd - reader.Position));
 			return new PdbEditAndContinueLocalSlotMapCustomDebugInfo(data);
 		}
 
-		PdbCustomDebugInfo ReadSourceLink() => new PdbSourceLinkCustomDebugInfo(reader.ReadRemainingBytes());
+		PdbSourceLinkCustomDebugInfo ReadSourceLink() => new PdbSourceLinkCustomDebugInfo(reader.ReadRemainingBytes());
 
-		PdbCustomDebugInfo? ReadStateMachineHoistedLocalScopes() {
+		PdbStateMachineHoistedLocalScopesCustomDebugInfo? ReadStateMachineHoistedLocalScopes() {
 			if (bodyOpt is null)
 				return null;
 			int count = (int)(reader.Length / 8);
@@ -176,7 +176,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return smScope;
 		}
 
-		PdbCustomDebugInfo? ReadTupleElementNames() {
+		PortablePdbTupleElementNamesCustomDebugInfo? ReadTupleElementNames() {
 			var tupleListRec = new PortablePdbTupleElementNamesCustomDebugInfo();
 			while (reader.Position < reader.Length) {
 				var name = ReadUTF8Z(reader.Length);
@@ -195,7 +195,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 		}
 
-		PdbCustomDebugInfo ReadCompilationMetadataReferences() {
+		PdbCompilationMetadataReferencesCustomDebugInfo ReadCompilationMetadataReferences() {
 			var cdi = new PdbCompilationMetadataReferencesCustomDebugInfo();
 
 			while (reader.BytesLeft > 0) {
@@ -225,7 +225,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return cdi;
 		}
 
-		PdbCustomDebugInfo ReadCompilationOptions() {
+		PdbCompilationOptionsCustomDebugInfo ReadCompilationOptions() {
 			var cdi = new PdbCompilationOptionsCustomDebugInfo();
 
 			while (reader.BytesLeft > 0) {
@@ -243,7 +243,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return cdi;
 		}
 
-		PdbCustomDebugInfo ReadTypeDefinitionDocuments() {
+		PdbTypeDefinitionDocumentsDebugInfoMD ReadTypeDefinitionDocuments() {
 			var docList = new List<MDToken>();
 			while (reader.BytesLeft > 0)
 				docList.Add(new MDToken(Table.Document, reader.ReadCompressedUInt32()));
@@ -272,7 +272,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return cdi;
 		}
 
-		PdbCustomDebugInfo ReadPrimaryConstructorInformationBlob() =>
+		PrimaryConstructorInformationBlobDebugInfo ReadPrimaryConstructorInformationBlob() =>
 			new PrimaryConstructorInformationBlobDebugInfo(reader.ReadRemainingBytes());
 
 		Instruction? GetInstruction(uint offset) {

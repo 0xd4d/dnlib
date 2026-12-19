@@ -79,7 +79,7 @@ namespace dnlib.PE {
 		public Win32Resources? Win32Resources {
 			get => win32Resources.Value;
 			set {
-				IDisposable? origValue = null;
+				Win32Resources? origValue = null;
 				if (win32Resources.IsValueInitialized) {
 					origValue = win32Resources.Value;
 					if (origValue == value)
@@ -285,7 +285,7 @@ namespace dnlib.PE {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			IDisposable? id;
+			Win32Resources? id;
 			if (win32Resources.IsValueInitialized && (id = win32Resources.Value) is not null)
 				id.Dispose();
 			DataReaderFactory?.Dispose();

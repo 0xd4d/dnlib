@@ -17,7 +17,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime) {
-			IPEImage? peImage = null;
+			PEImage? peImage = null;
 			try {
 				return Load(peImage = new PEImage(fileName), runtime);
 			}
@@ -28,7 +28,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime) {
-			IPEImage? peImage = null;
+			PEImage? peImage = null;
 			try {
 				return Load(peImage = new PEImage(data), runtime);
 			}
@@ -39,7 +39,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime) {
-			IPEImage? peImage = null;
+			PEImage? peImage = null;
 
 			// We don't know what layout it is. Memory is more common so try that first.
 			try {
@@ -60,7 +60,7 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime) {
-			IPEImage? peImage = null;
+			PEImage? peImage = null;
 			try {
 				return Load(peImage = new PEImage(addr, imageLayout, true), runtime);
 			}

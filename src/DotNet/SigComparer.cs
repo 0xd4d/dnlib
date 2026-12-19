@@ -3289,8 +3289,8 @@ exit:;
 			return false;
 		}
 
-		static bool AreAllMethodGenericParameters(IList<Type> a) {
-			for (int i = 0; i < a.Count; i++) {
+		static bool AreAllMethodGenericParameters(Type[] a) {
+			for (int i = 0; i < a.Length; i++) {
 				if (a[i].GetElementType2() != ElementType.MVar)
 					return false;
 			}
@@ -4335,7 +4335,7 @@ exit:;
 		/// treat <paramref name="a"/> as a generic instance type</param>
 		/// <param name="modifiedA">The .NET 8+ modified types of <paramref name="a"/> or <c>null</c></param>
 		/// <returns>The hash code</returns>
-		int GetHashCode(IList<Type>? a, Type? declaringType, IList<Type>? modifiedA = null) {
+		int GetHashCode(Type[]? a, Type? declaringType, Type[]? modifiedA = null) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -4344,7 +4344,7 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 			uint hash = 0;
-			for (int i = 0; i < a.Count; i++) {
+			for (int i = 0; i < a.Length; i++) {
 				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType, null, modifiedA?[i]));
 				hash = (hash << 13) | (hash >> 19);
 			}
@@ -4399,7 +4399,7 @@ exit:;
 		/// treat <paramref name="b"/> as a generic instance type</param>
 		/// <param name="modifiedB">The .NET 8+ modified types of <paramref name="b"/> or <c>null</c></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig>? a, IList<Type>? b, Type? declaringType, IList<Type>? modifiedB = null) {
+		bool Equals(IList<TypeSig>? a, Type[]? b, Type? declaringType, Type[]? modifiedB = null) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -4408,7 +4408,7 @@ exit:;
 				return false;
 			bool result;
 
-			if (a.Count != b.Count)
+			if (a.Count != b.Length)
 				result = false;
 			else {
 				int i;
@@ -4779,8 +4779,8 @@ exit:;
 		/// <param name="numMethodArgs">Number of generic method args in method #1</param>
 		/// <param name="methodGenArgs">Generic method args in method #2</param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		static bool GenericMethodArgsEquals(int numMethodArgs, IList<Type> methodGenArgs) {
-			if (numMethodArgs != methodGenArgs.Count)
+		static bool GenericMethodArgsEquals(int numMethodArgs, Type[] methodGenArgs) {
+			if (numMethodArgs != methodGenArgs.Length)
 				return false;
 			for (int i = 0; i < numMethodArgs; i++) {
 				if (methodGenArgs[i].GetElementType2() != ElementType.MVar)
@@ -4963,7 +4963,7 @@ exit:;
 		/// <param name="a">The type list</param>
 		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="a"/></param>
 		/// <returns>The hash code</returns>
-		int GetHashCode(IList<ParameterInfo>? a, Type? declaringType) {
+		int GetHashCode(ParameterInfo[]? a, Type? declaringType) {
 			//************************************************************************
 			// IMPORTANT: This code must match any other GetHashCode(IList<SOME_TYPE>)
 			//************************************************************************
@@ -4972,7 +4972,7 @@ exit:;
 			if (!recursionCounter.Increment())
 				return 0;
 			uint hash = 0;
-			for (int i = 0; i < a.Count; i++) {
+			for (int i = 0; i < a.Length; i++) {
 				hash = unchecked(hash + (uint)GetHashCode(a[i], declaringType));
 				hash = (hash << 13) | (hash >> 19);
 			}
@@ -5078,7 +5078,7 @@ exit:;
 		/// <param name="b">Type list #2</param>
 		/// <param name="declaringType">Declaring type of method that owns parameter <paramref name="b"/></param>
 		/// <returns><c>true</c> if same, <c>false</c> otherwise</returns>
-		bool Equals(IList<TypeSig>? a, IList<ParameterInfo>? b, Type? declaringType) {
+		bool Equals(IList<TypeSig>? a, ParameterInfo[]? b, Type? declaringType) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5087,7 +5087,7 @@ exit:;
 				return false;
 			bool result;
 
-			if (a.Count != b.Count)
+			if (a.Count != b.Length)
 				result = false;
 			else {
 				int i;
@@ -5125,7 +5125,7 @@ exit:;
 			return result;
 		}
 
-		bool ModifiersEquals(TypeSig? a, IList<Type> reqMods2, IList<Type> optMods2, out TypeSig? aAfterModifiers) {
+		bool ModifiersEquals(TypeSig? a, Type[] reqMods2, Type[] optMods2, out TypeSig? aAfterModifiers) {
 			// Same as Equals(TypeSig, TypeSig)
 			if (IgnoreModifiers) {
 				aAfterModifiers = a.RemoveModifiers();
@@ -5133,13 +5133,13 @@ exit:;
 			}
 			aAfterModifiers = a;
 			if (a is not ModifierSig)
-				return reqMods2.Count == 0 && optMods2.Count == 0;
+				return reqMods2.Length == 0 && optMods2.Length == 0;
 			if (!recursionCounter.Increment())
 				return false;
 			bool result;
 
-			var reqMods1 = new List<ITypeDefOrRef?>(reqMods2.Count);
-			var optMods1 = new List<ITypeDefOrRef?>(optMods2.Count);
+			var reqMods1 = new List<ITypeDefOrRef?>(reqMods2.Length);
+			var optMods1 = new List<ITypeDefOrRef?>(optMods2.Length);
 			while (true) {
 				if (aAfterModifiers is not ModifierSig modifierSig)
 					break;
@@ -5155,8 +5155,8 @@ exit:;
 			optMods1.Reverse();
 			reqMods1.Reverse();
 
-			result = reqMods1.Count == reqMods2.Count &&
-					optMods1.Count == optMods2.Count &&
+			result = reqMods1.Count == reqMods2.Length &&
+					optMods1.Count == optMods2.Length &&
 					ModifiersEquals(reqMods1, reqMods2) &&
 					ModifiersEquals(optMods1, optMods2);
 
@@ -5164,7 +5164,7 @@ exit:;
 			return result;
 		}
 
-		bool ModifiersEquals(IList<ITypeDefOrRef?>? a, IList<Type>? b) {
+		bool ModifiersEquals(List<ITypeDefOrRef?>? a, Type[]? b) {
 			if ((object?)a == (object?)b)
 				return true;    // both are null
 			if (a is null || b is null)
@@ -5173,15 +5173,15 @@ exit:;
 				return false;
 			bool result;
 
-			if (a.Count != b.Count)
+			if (a.Count != b.Length)
 				result = false;
 			else {
 				int i;
-				for (i = 0; i < b.Count; i++) {
+				for (i = 0; i < b.Length; i++) {
 					if (!Equals(a[i], b[i]))
 						break;
 				}
-				result = i == b.Count;
+				result = i == b.Length;
 			}
 
 			recursionCounter.Decrement();

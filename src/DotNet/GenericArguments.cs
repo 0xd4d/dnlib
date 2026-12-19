@@ -208,7 +208,7 @@ namespace dnlib.DotNet {
 			return CallingConventionSig.CopyInvalid(newSig, sig);
 		}
 
-		IList<TypeSig> Create(IList<TypeSig> sigs) {
+		List<TypeSig> Create(IList<TypeSig> sigs) {
 			var list = new List<TypeSig>(sigs.Count);
 			for (int i = 0; i < sigs.Count; i++)
 				list.Add(Create(sigs[i]));
