@@ -1222,19 +1222,20 @@ namespace dnlib.DotNet {
 		static bool TryParse(string s, [NotNullWhen(true)] out Version? version) {
 			Match m;
 
-			m = Regex.Match(s, @"^(\d+)\.(\d+)$");
+			// Not \d: it's any Unicode digit, and only 0-9 can be parsed
+			m = Regex.Match(s, @"^([0-9]+)\.([0-9]+)$");
 			if (m.Groups.Count == 3) {
 				version = new Version(ParseInt32(m.Groups[1].Value), ParseInt32(m.Groups[2].Value));
 				return true;
 			}
 
-			m = Regex.Match(s, @"^(\d+)\.(\d+)\.(\d+)$");
+			m = Regex.Match(s, @"^([0-9]+)\.([0-9]+)\.([0-9]+)$");
 			if (m.Groups.Count == 4) {
 				version = new Version(ParseInt32(m.Groups[1].Value), ParseInt32(m.Groups[2].Value), ParseInt32(m.Groups[3].Value));
 				return true;
 			}
 
-			m = Regex.Match(s, @"^(\d+)\.(\d+)\.(\d+)\.(\d+)$");
+			m = Regex.Match(s, @"^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$");
 			if (m.Groups.Count == 5) {
 				version = new Version(ParseInt32(m.Groups[1].Value), ParseInt32(m.Groups[2].Value), ParseInt32(m.Groups[3].Value), ParseInt32(m.Groups[4].Value));
 				return true;
