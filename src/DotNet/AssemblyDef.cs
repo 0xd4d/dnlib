@@ -1179,7 +1179,7 @@ namespace dnlib.DotNet {
 			profile = null;
 
 			// See corclr/src/mscorlib/src/System/Runtime/Versioning/BinaryCompatibility.cs
-			var values = attrString.Split(new char[] { ',' });
+			var values = attrString.Split(',');
 			if (values.Length < 2 || values.Length > 3)
 				return false;
 			var frameworkRes = values[0].Trim();

@@ -184,7 +184,7 @@ namespace dnlib.DotNet {
 				if (paths is not null) {
 					foreach (var tmp in paths.Split(Path.PathSeparator)) {
 						var path = tmp.Trim();
-						if (path != string.Empty && Directory.Exists(path))
+						if (path.Length != 0 && Directory.Exists(path))
 							extraMonoPathsList.Add(path);
 					}
 				}
@@ -245,7 +245,7 @@ namespace dnlib.DotNet {
 			if (!String2.IsNullOrEmpty(prefixes)) {
 				foreach (var tmp in prefixes.Split(Path.PathSeparator)) {
 					var prefix = tmp.Trim();
-					if (prefix != string.Empty)
+					if (prefix.Length != 0)
 						yield return prefix;
 				}
 			}
@@ -775,7 +775,7 @@ namespace dnlib.DotNet {
 		/// <see cref="HasProcessorArchitecture"/>) or <c>null</c> if it can be any</param>
 		/// <returns>An <see cref="AssemblyDef"/> instance or <c>null</c> if an exact match
 		/// couldn't be found.</returns>
-		AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleContext? moduleContext, string? architecture = null) {
+		static AssemblyDef? FindExactAssembly(IAssembly assembly, IEnumerable<string>? paths, ModuleContext? moduleContext, string? architecture = null) {
 			if (paths is null)
 				return null;
 			foreach (var path in paths) {
@@ -902,7 +902,7 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		IEnumerable<string> FindAssemblies2(IAssembly assembly, IEnumerable<string>? paths) {
+		static IEnumerable<string> FindAssemblies2(IAssembly assembly, IEnumerable<string>? paths) {
 			if (paths is not null) {
 				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
 				if (!IsFileName(asmSimpleName))
@@ -1085,7 +1085,7 @@ namespace dnlib.DotNet {
 			return FindAssembliesGacAny(assembly, sourceModule);
 		}
 
-		IEnumerable<GacInfo> GetGacInfos(ModuleDef? sourceModule) {
+		static IEnumerable<GacInfo> GetGacInfos(ModuleDef? sourceModule) {
 			int version = sourceModule is null ? int.MinValue : sourceModule.IsClr40 ? 4 : 2;
 			// Try the correct GAC first (eg. GAC4 if it's a .NET Framework 4 assembly)
 			foreach (var gacInfo in gacInfos) {
@@ -1191,7 +1191,7 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		IEnumerable<string> GetDirs(string baseDir) {
+		static IEnumerable<string> GetDirs(string baseDir) {
 			if (!Directory.Exists(baseDir))
 				return Array2.Empty<string>();
 			var dirs = new List<string>();
@@ -1330,7 +1330,7 @@ namespace dnlib.DotNet {
 			string? baseDir = null;
 			try {
 				var imageName = module.Location;
-				if (imageName != string.Empty) {
+				if (imageName.Length != 0) {
 					var directoryInfo = Directory.GetParent(imageName);
 					if (directoryInfo is not null) {
 						baseDir = directoryInfo.FullName;
@@ -1349,7 +1349,7 @@ namespace dnlib.DotNet {
 			return Array2.Empty<string>();
 		}
 
-		IEnumerable<string> GetPrivatePaths(string baseDir, string configFileName) {
+		static IEnumerable<string> GetPrivatePaths(string baseDir, string configFileName) {
 			var searchPaths = new List<string>();
 
 			try {

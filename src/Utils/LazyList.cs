@@ -80,7 +80,7 @@ namespace dnlib.Utils {
 		// yet. It's null if all of them are still at their original index, ie. no element has been
 		// inserted or removed before one of them (almost all lists).
 		private protected int[]? origIndexes;
-		int id = 0;
+		int id;
 		private protected readonly IListListener<TValue>? listener;
 
 		// The lock is this instance and not a NonRecursiveLock instance since that would use two more
@@ -168,7 +168,9 @@ namespace dnlib.Utils {
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
 		internal void EnterLock() {
+#pragma warning disable CA2002 // The list is its own lock: a lock object would be one more allocation per list
 			Monitor.Enter(this);
+#pragma warning restore CA2002
 			if (isLocked) {
 				Monitor.Exit(this);
 				throw new LockException("Recursive locks aren't supported");

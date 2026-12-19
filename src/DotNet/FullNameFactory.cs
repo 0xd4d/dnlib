@@ -1016,7 +1016,7 @@ namespace dnlib.DotNet {
 		/// <param name="exportedType">The <c>ExportedType</c></param>
 		/// <returns>The scope type or <c>null</c> if none found</returns>
 		public static ITypeDefOrRef? ScopeType(ExportedType? exportedType) =>
-			new FullNameFactory().GetScopeType(exportedType);
+			GetScopeType(exportedType);
 
 		/// <summary>
 		/// Gets the scope
@@ -1032,7 +1032,7 @@ namespace dnlib.DotNet {
 		/// <param name="exportedType">The <c>ExportedType</c></param>
 		/// <returns>A <see cref="ModuleDef"/> or <c>null</c> if none found</returns>
 		public static ModuleDef? OwnerModule(ExportedType? exportedType) =>
-			new FullNameFactory().GetOwnerModule(exportedType);
+			GetOwnerModule(exportedType);
 
 		/// <summary>
 		///	Returns the full assembly name of a <see cref="IAssembly"/>
@@ -1461,7 +1461,7 @@ namespace dnlib.DotNet {
 						CreateFullName(((ModifierSig)typeSig).Modifier);
 					else
 						CreateName(((ModifierSig)typeSig).Modifier);
-					sb.Append(")");
+					sb.Append(')');
 				}
 				break;
 
@@ -1473,7 +1473,7 @@ namespace dnlib.DotNet {
 						CreateFullName(((ModifierSig)typeSig).Modifier);
 					else
 						CreateName(((ModifierSig)typeSig).Modifier);
-					sb.Append(")");
+					sb.Append(')');
 				}
 				break;
 
@@ -1931,15 +1931,15 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		readonly ModuleDef? GetOwnerModule(TypeRef? typeRef) {
+		static ModuleDef? GetOwnerModule(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
 			return typeRef.Module;
 		}
 
-		readonly IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
+		static IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
 
-		readonly ModuleDef? GetOwnerModule(TypeDef? typeDef) {
+		static ModuleDef? GetOwnerModule(TypeDef? typeDef) {
 			if (typeDef is null)
 				return null;
 
@@ -2154,7 +2154,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		readonly ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
+		static ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
 
 		IScope? GetScope(ExportedType? exportedType) {
 			if (exportedType is null)
@@ -2192,7 +2192,7 @@ namespace dnlib.DotNet {
 			return new ModuleRefUser(ownerModule, file.Name);
 		}
 
-		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {
+		static ModuleDef? GetOwnerModule(ExportedType? exportedType) {
 			if (exportedType is null)
 				return null;
 			return exportedType.Module;

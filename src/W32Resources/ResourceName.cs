@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Diagnostics.CodeAnalysis;
 
@@ -137,6 +138,6 @@ namespace dnlib.W32Resources {
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => HasId ? id.ToString() : name;
+		public override string ToString() => HasId ? id.ToString(CultureInfo.InvariantCulture) : name;
 	}
 }

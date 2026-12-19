@@ -34,7 +34,9 @@ namespace dnlib.Threading {
 		/// Takes the lock
 		/// </summary>
 		public void Enter() {
+#pragma warning disable CA2002 // The class is internal and nothing else locks on its instances
 			Monitor.Enter(this);
+#pragma warning restore CA2002
 			if (isLocked) {
 				Monitor.Exit(this);
 				throw new LockException("Recursive locks aren't supported");

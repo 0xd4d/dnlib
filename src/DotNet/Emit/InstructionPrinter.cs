@@ -21,7 +21,7 @@ namespace dnlib.DotNet.Emit {
 
 			var sb = new StringBuilder();
 
-			sb.Append($"IL_{instr.Offset:X4}: ");
+			sb.Append("IL_").Append(instr.Offset.ToString("X4", CultureInfo.InvariantCulture)).Append(": ");
 			// An instruction without an opcode is a writer error, and the error message has this string
 			if (instr.OpCode is not null) {
 				sb.Append(instr.OpCode.Name);
@@ -137,7 +137,7 @@ namespace dnlib.DotNet.Emit {
 			if (targetInstr is null)
 				sb.Append("null");
 			else
-				sb.Append($"IL_{targetInstr.Offset:X4}");
+				sb.Append("IL_").Append(targetInstr.Offset.ToString("X4", CultureInfo.InvariantCulture));
 		}
 
 		static void EscapeString(StringBuilder sb, string? s, bool addQuotes) {
@@ -160,7 +160,7 @@ namespace dnlib.DotNet.Emit {
 					case '\t': sb.Append(@"\t"); break;
 					case '\v': sb.Append(@"\v"); break;
 					default:
-						sb.Append($@"\u{(int)c:X4}");
+						sb.Append(@"\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
 						break;
 					}
 				}

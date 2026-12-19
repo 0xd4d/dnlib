@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -284,7 +285,7 @@ namespace dnlib.DotNet.Writer {
 			this.options = options ?? new PEHeadersOptions();
 			SectionAlignment = this.options.SectionAlignment ?? DEFAULT_SECTION_ALIGNMENT;
 			FileAlignment = this.options.FileAlignment ?? DEFAULT_FILE_ALIGNMENT;
-			logError ??= (format, args) => throw new ModuleWriterException(string.Format(format, args));
+			logError ??= (format, args) => throw new ModuleWriterException(string.Format(CultureInfo.InvariantCulture, format, args));
 			if (!IsPowerOfTwo(SectionAlignment) || !IsPowerOfTwo(FileAlignment) || FileAlignment > SectionAlignment) {
 				logError("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two and FileAlignment <= SectionAlignment.",
 					[SectionAlignment, FileAlignment]);

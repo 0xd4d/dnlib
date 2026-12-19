@@ -34,7 +34,7 @@ namespace dnlib.DotNet.Writer {
 		bool Is64Bit => machine.Is64Bit();
 		FileOffset ExportDirOffset => sdataChunk.FileOffset + exportDirOffset;
 		RVA ExportDirRVA => sdataChunk.RVA + exportDirOffset;
-		uint ExportDirSize => 0x28;
+		static uint ExportDirSize => 0x28;
 		internal bool HasExports => vtables.Count != 0;
 		// File offset of IMAGE_EXPORT_DIRECTORY.TimeDateStamp. It's only valid if there are exports.
 		internal FileOffset ExportDirTimeDateStampOffset => ExportDirOffset + 4;
@@ -45,7 +45,8 @@ namespace dnlib.DotNet.Writer {
 			public RVA RVA => owner.ExportDirRVA;
 			public ExportDir(ManagedExportsWriter owner) => this.owner = owner;
 			void IChunk.SetOffset(FileOffset offset, RVA rva) => throw new NotSupportedException();
-			public uint GetFileLength() => owner.ExportDirSize;
+
+			public uint GetFileLength() => ExportDirSize;
 			public uint GetVirtualSize() => GetFileLength();
 			public uint CalculateAlignment() => 0;
 			void IChunk.WriteTo(DataWriter writer) => throw new NotSupportedException();

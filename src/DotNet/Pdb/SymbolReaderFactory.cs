@@ -27,7 +27,7 @@ namespace dnlib.DotNet.Pdb {
 
 			string fileToCheck;
 			try {
-				fileToCheck = assemblyFileName == string.Empty ? pdbFilename : Path.Combine(Path.GetDirectoryName(assemblyFileName)!, pdbFilename);
+				fileToCheck = assemblyFileName.Length == 0 ? pdbFilename : Path.Combine(Path.GetDirectoryName(assemblyFileName)!, pdbFilename);
 				if (!File2.Exists(fileToCheck)) {
 					var ext = Path.GetExtension(pdbFilename);
 					if (String2.IsNullOrEmpty(ext))

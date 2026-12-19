@@ -22,6 +22,10 @@
     <PackageVersion>$(InformationalVersion)</PackageVersion>
     <PackageTags>dotnet;assembly;module;reader;writer;PDB;PortablePdb;WindowsPdb;IL;CIL;MSIL;metadata</PackageTags>
     <AnalysisLevel>latest</AnalysisLevel>
+    <!-- All rules of these categories are on; the rules that are turned off are in src/.editorconfig -->
+    <AnalysisModeReliability>All</AnalysisModeReliability>
+    <AnalysisModeGlobalization>All</AnalysisModeGlobalization>
+    <AnalysisModePerformance>All</AnalysisModePerformance>
     <Features>strict;nullablePublicOnly</Features>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

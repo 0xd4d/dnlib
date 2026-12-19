@@ -244,13 +244,13 @@ namespace dnlib.IO {
 				}
 				finally {
 					if (fd >= 0)
-						close(fd);
+						_ = close(fd);
 				}
 			}
 
 			public static void Dispose(IntPtr addr, long size) {
 				if (addr != IntPtr.Zero)
-					munmap(addr, new IntPtr(size));
+					_ = munmap(addr, new IntPtr(size));
 			}
 		}
 

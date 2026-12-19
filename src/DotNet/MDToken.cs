@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Diagnostics;
 using dnlib.DotNet.MD;
@@ -152,6 +153,6 @@ namespace dnlib.DotNet {
 		public override int GetHashCode() => unchecked((int)token);
 
 		/// <inheritdoc/>
-		public override string ToString() => token.ToString("X8");
+		public override string ToString() => token.ToString("X8", CultureInfo.InvariantCulture);
 	}
 }

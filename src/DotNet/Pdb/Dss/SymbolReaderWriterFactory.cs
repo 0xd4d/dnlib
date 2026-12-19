@@ -73,7 +73,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 				return true;
 			}
 		}
+#if NET
 		const string BuiltInComInteropSwitchName = "System.Runtime.InteropServices.BuiltInComInterop.IsSupported";
+#endif
 
 		const string ComJustification = "Only called if built-in COM interop is enabled. It's disabled by default in trimmed and AOT " +
 			"apps, and the trimmer then removes this code. If an app enables it, KeepComInterfaces() keeps all COM interface members.";

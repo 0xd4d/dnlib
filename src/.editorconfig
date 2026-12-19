@@ -1,0 +1,55 @@
+# Code analysis rules of dnlib's source code. dnlib.csproj turns on every rule of the Reliability, Globalization and
+# Performance categories; the rules below are turned off again.
+
+[*.cs]
+
+# CA1307: Specify StringComparison for clarity. The overloads it reports (IndexOf(char), Contains(string),
+# Replace(string, string), GetHashCode()...) are ordinal. The overloads that use the current culture are reported
+# by CA1309 and CA1310, which are on.
+dotnet_diagnostic.CA1307.severity = none
+
+# CA1308: Normalize strings to uppercase. Lower case is what the compared names are in (culture names, public key
+# tokens, hex strings).
+dotnet_diagnostic.CA1308.severity = none
+
+# CA1810: Initialize static fields inline. Removing a static constructor changes when the fields are initialized.
+dotnet_diagnostic.CA1810.severity = none
+
+# CA1815: Override Equals and operator equals on value types. Most structs are readers, writers, enumerators and
+# table rows that are never compared.
+dotnet_diagnostic.CA1815.severity = none
+
+# CA1819: Properties should not return arrays. Public API.
+dotnet_diagnostic.CA1819.severity = none
+
+# CA1822: Mark members as static. Not in the public API: that would be a breaking change.
+dotnet_code_quality.CA1822.api_surface = private, internal
+
+# CA1877: Use the Path.Combine overloads with more arguments. net35 only has the overload with two paths.
+dotnet_diagnostic.CA1877.severity = none
+
+# These rules want an API that only the newest target framework has:
+# CA1845: Use span-based string.Concat
+dotnet_diagnostic.CA1845.severity = none
+# CA1850: Prefer static HashData method over ComputeHash
+dotnet_diagnostic.CA1850.severity = none
+# CA1864: Prefer the Dictionary.TryAdd(TKey, TValue) method
+dotnet_diagnostic.CA1864.severity = none
+# CA1867: Use string.StartsWith(char)
+dotnet_diagnostic.CA1867.severity = none
+# CA1870: Use a cached SearchValues instance
+dotnet_diagnostic.CA1870.severity = none
+
+# CA2101: Specify marshaling for P/Invoke string arguments. The libc functions need the default (UTF-8 on Unix), the
+# Windows functions use CharSet.Auto.
+dotnet_diagnostic.CA2101.severity = none
+
+# CA1859: Use concrete types when possible for improved performance. It wants private methods that create an
+# object to return the concrete class instead of the base class or interface the callers use (one virtual or
+# interface call less).
+dotnet_diagnostic.CA1859.severity = none
+
+# CA2000: Dispose objects before losing scope. All of its warnings were methods that return the object they
+# created or store it in the object they return (readers, factories, modules, which are disposed in a catch block
+# if creating them fails), and BinaryReader/BinaryWriter objects on a MemoryStream or on the caller's stream.
+dotnet_diagnostic.CA2000.severity = none

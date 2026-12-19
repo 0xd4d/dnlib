@@ -146,11 +146,11 @@ namespace dnlib.DotNet.Pdb.Dss {
 				return Marshal.GetObjectForNativeVariant((IntPtr)variant);
 			}
 			finally {
-				VariantClear((IntPtr)variant);
+				_ = VariantClear((IntPtr)variant);
 			}
 		}
 
-		string GetName(ISymUnmanagedConstant unc) {
+		static string GetName(ISymUnmanagedConstant unc) {
 			unc.GetName(0, out uint count, null);
 			var chars = new char[count];
 			unc.GetName((uint)chars.Length, out _, chars);
@@ -159,7 +159,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			return new string(chars, 0, chars.Length - 1);
 		}
 
-		byte[] GetSignatureBytes(ISymUnmanagedConstant unc) {
+		static byte[] GetSignatureBytes(ISymUnmanagedConstant unc) {
 			const int E_FAIL = unchecked((int)0x80004005);
 			const int E_NOTIMPL = unchecked((int)0x80004001);
 			int hr = unc.GetSignature(0, out uint bufSize, null);

@@ -487,7 +487,9 @@ namespace dnlib.DotNet {
 				var path = Combine(Combine(parentDir, cultureName), simpleName + ".dll");
 				if (path is not null && File2.Exists(path))
 					yield return path;
+#pragma warning disable CA1862 // Not a case-insensitive comparison: it checks whether the name has an upper case char
 				else if (!isCaseInsensitiveFileSystem && cultureName.ToLowerInvariant() != cultureName) {
+#pragma warning restore CA1862
 					path = Combine(Combine(parentDir, cultureName.ToLowerInvariant()), simpleName + ".dll");
 					if (path is not null && File2.Exists(path))
 						yield return path;

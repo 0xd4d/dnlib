@@ -487,7 +487,7 @@ namespace dnlib.DotNet.Writer {
 			InitializeMethodSpecTableRows();
 		}
 
-		bool initdTypeRef = false;
+		bool initdTypeRef;
 		void InitializeTypeRefTableRows() {
 			if (!PreserveTypeRefRids || initdTypeRef)
 				return;
@@ -499,7 +499,7 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.TypeRefTable.ReAddRows();
 		}
 
-		bool initdMemberRef = false;
+		bool initdMemberRef;
 		void InitializeMemberRefTableRows() {
 			if (!PreserveMemberRefRids || initdMemberRef)
 				return;
@@ -514,7 +514,7 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.MemberRefTable.ReAddRows();
 		}
 
-		bool initdStandAloneSig = false;
+		bool initdStandAloneSig;
 		void InitializeStandAloneSigTableRows() {
 			if (!PreserveStandAloneSigRids || initdStandAloneSig)
 				return;
@@ -529,7 +529,7 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.StandAloneSigTable.ReAddRows();
 		}
 
-		bool initdTypeSpec = false;
+		bool initdTypeSpec;
 		void InitializeTypeSpecTableRows() {
 			if (!PreserveTypeSpecRids || initdTypeSpec)
 				return;
@@ -544,7 +544,7 @@ namespace dnlib.DotNet.Writer {
 			tablesHeap.TypeSpecTable.ReAddRows();
 		}
 
-		bool initdMethodSpec = false;
+		bool initdMethodSpec;
 		void InitializeMethodSpecTableRows() {
 			if (!PreserveMethodSpecRids || initdMethodSpec)
 				return;
