@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A program that reads and writes modules with dnlib and prints hashes of the results. It's run on this
+       machine and on a big-endian CPU, and the two outputs must be the same. See ../test-big-endian.sh. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- It must run on the .NET 10 of a Linux distribution, which can be older than the SDK's .NET 10 -->
+    <RollForward>LatestMinor</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\dnlib.TestUtils\dnlib.TestUtils.csproj" />
+  </ItemGroup>
+
+</Project>

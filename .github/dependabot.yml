@@ -14,9 +14,11 @@ updates:
         patterns:
           - '*'
 
-  # The base image of the Mono container of the coverage job
+  # The base images of the Mono container of the coverage job and of the s390x container of the big-endian test
   - package-ecosystem: docker
-    directory: /tests/mono-docker
+    directories:
+      - /tests/mono-docker
+      - /tests/big-endian
     schedule:
       interval: weekly
     cooldown:
@@ -34,6 +36,7 @@ updates:
       - /tests/dnlib.Tests
       - /tests/dnlib.TestUtils
       - /tests/dnlib.AotTests
+      - /tests/dnlib.BigEndianTests
       - /tests/dnlib.Net35Tests
       - /tests/coverage-highlighter
     schedule:
