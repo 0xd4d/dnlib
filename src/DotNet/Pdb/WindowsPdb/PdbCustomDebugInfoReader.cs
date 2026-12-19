@@ -78,6 +78,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 				if (recVersion == CustomDebugInfoConstants.RecordVersion) {
 					ulong recPosEnd = (ulong)reader.Position - 8 + (uint)recSize - (uint)alignmentSize;
+					// The padding can't be bigger than the record's data
+					if (recPosEnd < reader.Position)
+						return;
 					var cdi = ReadRecord(recKind, recPosEnd);
 					Debug2.AssertInput(cdi is not null);
 					Debug2.AssertInput(reader.Position <= recPosEnd);
