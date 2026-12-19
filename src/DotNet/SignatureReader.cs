@@ -642,6 +642,19 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// Reads the address of a runtime type (<see cref="ElementType.Internal"/>, <see cref="ElementType.CModInternal"/>).
+		/// It's not data of a file: the runtime wrote a pointer, so it has the size and the byte order of this process.
+		/// </summary>
+		IntPtr ReadAddress() {
+			if (BitConverter.IsLittleEndian)
+				return IntPtr.Size == 4 ? new IntPtr(reader.ReadInt32()) : new IntPtr(reader.ReadInt64());
+			ulong value = 0;
+			for (int i = 0; i < IntPtr.Size; i++)
+				value = (value << 8) | reader.ReadByte();
+			return IntPtr.Size == 4 ? new IntPtr(unchecked((int)value)) : new IntPtr(unchecked((long)value));
+		}
+
+		/// <summary>
 		/// Reads the next type
 		/// </summary>
 		/// <param name="allowTypeSpec"><c>true</c> if a <c>TypeSpec</c> is allowed if the next type is a class/value-type</param>
@@ -788,21 +801,14 @@ namespace dnlib.DotNet {
 				break;
 
 			case ElementType.Internal:
-				IntPtr address;
-				if (IntPtr.Size == 4)
-					address = new IntPtr(reader.ReadInt32());
-				else
-					address = new IntPtr(reader.ReadInt64());
+				var address = ReadAddress();
 				result = helper.ConvertRTInternalAddress(address);
 				break;
 
 			case ElementType.CModInternal:
 				// The CLR allows this even in metadata signatures
 				bool isRequired = reader.ReadByte() != 0;
-				if (IntPtr.Size == 4)
-					address = new IntPtr(reader.ReadInt32());
-				else
-					address = new IntPtr(reader.ReadInt64());
+				address = ReadAddress();
 				var modifier = helper.ConvertRTInternalAddress(address).ToTypeDefOrRef();
 				nextType = ReadType();
 				// If the address can't be converted (always the case when reading a file), ignore the

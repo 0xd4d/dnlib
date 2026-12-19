@@ -617,6 +617,7 @@ namespace dnlib.Tests.Signatures {
 			public TypeSig? ConvertRTInternalAddress(IntPtr address) => address == new IntPtr(0x1234) ? module.CorLibTypes.Int64 : null;
 		}
 
+		// The runtime writes the address as a pointer: it has the byte order of the CPU, unlike the rest of a signature
 		static byte[] Address(int value) => IntPtr.Size == 4 ? BitConverter.GetBytes(value) : BitConverter.GetBytes((long)value);
 
 		// The runtime's own signatures can have the address of a type. A helper that knows the runtime converts it.
