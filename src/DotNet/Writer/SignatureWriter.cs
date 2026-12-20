@@ -314,20 +314,10 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void Write(FieldSig? sig) {
-			if (sig is null) {
-				helper.Error("sig is null");
-				return;
-			}
-			if (sig.IsInvalid) {
-				// It couldn't be read (invalid metadata) or the user passed in null
-				helper.Error("sig is invalid");
-				return;
-			}
-			if (!recursionCounter.Increment()) {
-				helper.Error("Infinite recursion");
-				return;
-			}
+		// Only called by Write(CallingConventionSig): sig is valid and it's not in another signature, but it's counted
+		// like the reader counts it
+		void Write(FieldSig sig) {
+			recursionCounter.Increment();
 
 			writer.WriteByte((byte)sig.GetCallingConvention());
 			Write(sig.Type);
@@ -335,20 +325,10 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void Write(LocalSig? sig) {
-			if (sig is null) {
-				helper.Error("sig is null");
-				return;
-			}
-			if (sig.IsInvalid) {
-				// It couldn't be read (invalid metadata) or the user passed in null
-				helper.Error("sig is invalid");
-				return;
-			}
-			if (!recursionCounter.Increment()) {
-				helper.Error("Infinite recursion");
-				return;
-			}
+		// Only called by Write(CallingConventionSig): sig is valid and it's not in another signature, but it's counted
+		// like the reader counts it
+		void Write(LocalSig sig) {
+			recursionCounter.Increment();
 
 			writer.WriteByte((byte)sig.GetCallingConvention());
 			uint count = WriteCompressedUInt32((uint)sig.Locals.Count);
@@ -362,20 +342,10 @@ namespace dnlib.DotNet.Writer {
 			recursionCounter.Decrement();
 		}
 
-		void Write(GenericInstMethodSig? sig) {
-			if (sig is null) {
-				helper.Error("sig is null");
-				return;
-			}
-			if (sig.IsInvalid) {
-				// It couldn't be read (invalid metadata) or the user passed in null
-				helper.Error("sig is invalid");
-				return;
-			}
-			if (!recursionCounter.Increment()) {
-				helper.Error("Infinite recursion");
-				return;
-			}
+		// Only called by Write(CallingConventionSig): sig is valid and it's not in another signature, but it's counted
+		// like the reader counts it
+		void Write(GenericInstMethodSig sig) {
+			recursionCounter.Increment();
 
 			writer.WriteByte((byte)sig.GetCallingConvention());
 			uint count = WriteCompressedUInt32((uint)sig.GenericArguments.Count);
