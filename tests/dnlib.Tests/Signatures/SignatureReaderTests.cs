@@ -427,6 +427,125 @@ namespace dnlib.Tests.Signatures {
 		public void MethodSignatureWithMoreThan65535ParametersIsNull() =>
 			Assert.Null(ReadSig(DefaultCall, 0xC0, 0x01, 0x00, 0x00, Void));
 
+		// Found by mutation testing: 0xFFFF elements is the most a signature can have, also if the signature has the
+		// bytes of more elements. Counts are compressed integers: C0 00 FF FF is 0xFFFF and C0 01 00 00 is 0x10000.
+		[Theory]
+		[InlineData(DefaultCall, true)]
+		[InlineData(PropertyCall, true)]
+		[InlineData(LocalCall, false)]
+		[InlineData(GenericInstCall, false)]
+		public void SignatureCanHaveUpTo65535Elements(byte callingConvention, bool hasReturnType) {
+			byte[] Sig(int count, params byte[] compressedCount) {
+				var signature = new List<byte> { callingConvention };
+				signature.AddRange(compressedCount);
+				if (hasReturnType)
+					signature.Add(Void);
+				signature.AddRange(Enumerable.Repeat(I4, count));
+				return signature.ToArray();
+			}
+			static IList<TypeSig> GetElements(CallingConventionSig? signature) => signature switch {
+				MethodBaseSig methodBaseSig => methodBaseSig.Params,
+				LocalSig localSig => localSig.Locals,
+				GenericInstMethodSig genericInstMethodSig => genericInstMethodSig.GenericArguments,
+				_ => throw new InvalidOperationException(),
+			};
+
+			var elements = GetElements(ReadSig(Sig(0xFFFF, 0xC0, 0x00, 0xFF, 0xFF)));
+			Assert.Equal(0xFFFF, elements.Count);
+			Assert.All(elements, a => Assert.Equal(ElementType.I4, a.ElementType));
+			// All 0x10000 elements are there, but it's more than the CLR allows
+			Assert.Null(ReadSig(Sig(0x10000, 0xC0, 0x01, 0x00, 0x00)));
+		}
+
+		// Found by mutation testing: nothing checked a sentinel after the last parameter. There are no parameters
+		// after it, but the list isn't null so the sentinel is written again.
+		[Fact]
+		public void SentinelAfterTheLastParameterIsAnEmptyList() {
+			var signature = Assert.IsType<MethodSig>(ReadSig(VarArgCall, 1, Void, I4, Sentinel));
+
+			Assert.Equal("System.Int32", Assert.Single(signature.Params)?.FullName);
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Empty(signature.ParamsAfterSentinel);
+			Assert.Null(signature.ExtraData);
+		}
+
+		// The signature of a function pointer ends after its last parameter (the CLR's SigParser::SkipSignature()),
+		// so a sentinel after it is the sentinel of the signature that has the function pointer
+		[Fact]
+		public void SentinelAfterAFunctionPointerBelongsToTheOuterSignature() {
+			// vararg void(method void *(), ..., int32)
+			var signature = Assert.IsType<MethodSig>(ReadSig(VarArgCall, 2, Void, FnPtr, DefaultCall, 0, Void, Sentinel, I4));
+
+			var fnPtr = Assert.IsType<FnPtrSig>(Assert.Single(signature.Params));
+			Assert.Null(fnPtr.MethodSig.ParamsAfterSentinel);
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Equal("System.Int32", Assert.Single(signature.ParamsAfterSentinel)?.FullName);
+		}
+
+		// Found by mutation testing: the signature of a calli instruction is always a method signature. A method's
+		// calling convention is kept with its flags (0x20 = has this, 0x40 = explicit this). Any other one (a field,
+		// locals, a property, a generic method instantiation, 0x0D-0x0F) is the default calling convention with the
+		// same flags. DynamicMethodBodyReader reads its calli signatures this way.
+		[Theory]
+		[InlineData(0x00, 0x00)]
+		[InlineData(0x01, 0x01)]
+		[InlineData(0x02, 0x02)]
+		[InlineData(0x03, 0x03)]
+		[InlineData(0x04, 0x04)]
+		[InlineData(0x05, 0x05)]
+		[InlineData(0x09, 0x09)]
+		[InlineData(0x0B, 0x0B)]
+		[InlineData(0x0C, 0x0C)]
+		[InlineData(0x22, 0x22)]
+		[InlineData(0x63, 0x63)]
+		[InlineData(0x06, 0x00)]
+		[InlineData(0x07, 0x00)]
+		[InlineData(0x08, 0x00)]
+		[InlineData(0x0A, 0x00)]
+		[InlineData(0x0D, 0x00)]
+		[InlineData(0x0E, 0x00)]
+		[InlineData(0x0F, 0x00)]
+		[InlineData(0x28, 0x20)]
+		[InlineData(0x66, 0x60)]
+		public void CalliSignatureKeepsTheCallingConventionOfAMethod(byte callingConvention, byte expected) {
+			var signature = SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { callingConvention, 2, Void, I4, String }, new GenericParamContext());
+
+			Assert.NotNull(signature);
+			Assert.Equal((CallingConvention)expected, signature.CallingConvention);
+			Assert.Equal(ElementType.Void, signature.RetType.ElementType);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.Params.Select(a => a.FullName).ToArray());
+			Assert.Null(signature.ExtraData);
+		}
+
+		[Fact]
+		public void EmptyOrTruncatedCalliSignatureIsNull() {
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[0], new GenericParamContext()));
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { DefaultCall }, new GenericParamContext()));
+		}
+
+		// Found by mutation testing: a property whose signature is a field signature. Like the CLR, any other calling
+		// convention is read as a property signature, but a field signature is read as what it is (from its first
+		// byte), so the property has no valid signature.
+		[Fact]
+		public void PropertyWithAFieldSignatureHasNoValidSignature() {
+			var image = CSharpCompiler.Compile("public class C { public int this[int a] => 0; }").Image;
+			var patcher = new MetadataPatcher(image);
+			uint rid = patcher.FindRow(Table.Property, "Name", "Item");
+			uint blobOffset = patcher.GetCell(Table.Property, rid, "Type");
+			long fileOffset = patcher.GetStreamFileOffset("#Blob") + blobOffset;
+			// The length, then: instance property, 1 parameter, int32, int32
+			Assert.Equal(new byte[] { 4, PropertyCall | HasThisFlag, 1, I4, I4 }, image.Skip((int)fileOffset).Take(5).ToArray());
+			// A field of type int32. The 2 bytes after it would be the signature 'property int32()'.
+			patcher.SetBytes(fileOffset + 1, FieldCall, I4, 0, I4);
+			using var patched = ModuleDefMD.Load(patcher.ToArray());
+
+			var field = Assert.IsType<FieldSig>(SignatureReader.ReadPropertySig(patched, blobOffset, new GenericParamContext()));
+			Assert.Equal("System.Int32", field.Type?.FullName);
+			Assert.Equal(new byte[] { 0, I4 }, field.ExtraData);
+			var property = patched.Find("C", isReflectionName: true)!.Properties.Single();
+			Assert.True(property.PropertySig.IsInvalid);
+		}
+
 		[Theory]
 		[InlineData(new byte[0])]
 		[InlineData(new byte[] { DefaultCall })]

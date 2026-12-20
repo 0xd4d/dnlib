@@ -279,6 +279,55 @@ namespace dnlib.Tests.Emit {
 			}
 		}
 
+		// Found by mutation testing: nothing checked the calling convention of a calli signature. A method's calling
+		// convention is kept, with its flags (0x20 = has this, 0x40 = explicit this). Any other one (a field, locals,
+		// a property, a generic method instantiation, 0x0D-0x0F) is the default calling convention with the same flags.
+		[Theory]
+		[InlineData(0x00, 0x00)]
+		[InlineData(0x01, 0x01)]
+		[InlineData(0x02, 0x02)]
+		[InlineData(0x03, 0x03)]
+		[InlineData(0x04, 0x04)]
+		[InlineData(0x05, 0x05)]
+		[InlineData(0x09, 0x09)]
+		[InlineData(0x0B, 0x0B)]
+		[InlineData(0x0C, 0x0C)]
+		[InlineData(0x22, 0x22)]
+		[InlineData(0x63, 0x63)]
+		[InlineData(0x06, 0x00)]
+		[InlineData(0x07, 0x00)]
+		[InlineData(0x08, 0x00)]
+		[InlineData(0x0A, 0x00)]
+		[InlineData(0x0D, 0x00)]
+		[InlineData(0x0E, 0x00)]
+		[InlineData(0x0F, 0x00)]
+		[InlineData(0x28, 0x20)]
+		[InlineData(0x66, 0x60)]
+		public void CalliSignatureKeepsTheCallingConventionOfAMethod(byte callingConvention, byte expected) {
+			var created = new CreatedModule();
+			var int64 = created.Module.CorLibTypes.Int64;
+			created.AddMethod("Method",
+				OpCodes.Ldc_I8.ToInstruction(1L),
+				OpCodes.Ldc_I8.ToInstruction(2L),
+				OpCodes.Ldc_I8.ToInstruction(3L),
+				OpCodes.Ldc_I4_0.ToInstruction(),
+				OpCodes.Conv_I.ToInstruction(),
+				OpCodes.Calli.ToInstruction(MethodSig.CreateStatic(int64, int64, int64, int64)),
+				OpCodes.Pop.ToInstruction(),
+				OpCodes.Ret.ToInstruction());
+			var image = created.Write();
+			// The length, the calling convention, 3 parameters, the return type and the parameter types (int64)
+			int offset = FindOnlyMatch(image, new byte[] { 6, 0, 3, 0x0A, 0x0A, 0x0A, 0x0A });
+			image[offset + 1] = callingConvention;
+
+			using var module = ModuleDefMD.Load(image);
+			var method = CreatedModule.GetType(module).FindMethod("Method")!;
+			var operand = Assert.IsType<MethodSig>(method.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli).Operand);
+			Assert.Equal((CallingConvention)expected, operand.CallingConvention);
+			Assert.Equal(3, operand.Params.Count);
+			Assert.Null(operand.ExtraData);
+		}
+
 		static int FindOnlyMatch(byte[] data, byte[] pattern) {
 			var matches = new List<int>();
 			for (int i = 0; i + pattern.Length <= data.Length; i++) {
