@@ -36,7 +36,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		uint Age { get; set; }
 		Guid Guid { get; set; }
 
-		internal bool MatchesModule => expectedGuid == Guid && expectedAge == Age;
+		internal bool MatchesModule { get; private set; }
 		readonly Guid expectedGuid;
 		readonly uint expectedAge;
 
@@ -114,6 +114,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ReadRootDirectory(new MsfStream(rootPages, rootSize), pages, pageSize);
 
 			ReadNames();
+			MatchesModule = IsMatch();
 			if (!MatchesModule)
 				return;
 			ReadStringTable();
@@ -142,6 +143,21 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			sourcelinkData = TryGetRawFileData("sourcelink");
 			srcsrvData = TryGetRawFileData("srcsrv");
+		}
+
+		// The age of the PDB info stream is incremented every time the PDB is opened for writing (eg. to add a
+		// srcsrv stream), but the age of the DBI stream is only changed by the linker or compiler. The module has
+		// the DBI age. The DBI age must match unless it's 0 (old PDBs) or there's no DBI stream data.
+		// See microsoft-pdb: PDB/dbi/pdb.cpp / PDB1::OpenValidate4()
+		bool IsMatch() {
+			if (expectedGuid != Guid || expectedAge > Age)
+				return false;
+			ref var stream = ref GetStreamContent(STREAM_DBI);
+			if (stream.Length == 0)
+				return true;
+			stream.Position = 8;
+			uint dbiAge = stream.ReadUInt32();
+			return dbiAge == 0 || dbiAge == expectedAge;
 		}
 
 		byte[]? TryGetRawFileData(string name) {
