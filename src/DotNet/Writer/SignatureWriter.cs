@@ -333,7 +333,8 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteByte((byte)sig.GetCallingConvention());
 			uint count = WriteCompressedUInt32((uint)sig.Locals.Count);
 			if (count >= 0x10000) {
-				// ldloc 0xFFFF is invalid, see the ldloc documentation
+				// The CLR throws if the count doesn't fit in 16 bits (so ldloc 0xFFFF is always invalid, see the
+				// ldloc documentation)
 				helper.Error("Too many locals, max number of locals is 65535 (0xFFFF)");
 			}
 			for (uint i = 0; i < count; i++)
