@@ -304,7 +304,7 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public override RidList GetFieldRidList(uint typeDefRid) {
-			var list = GetRidList(tablesStream.TypeDefTable, typeDefRid, 4, tablesStream.FieldTable);
+			var list = GetRidList(tablesStream.TypeDefTable, typeDefRid, 4, tablesStream.FieldTable, ptrTable: hasFieldPtr ? tablesStream.FieldPtrTable : null);
 			if (list.Count == 0 || (!hasFieldPtr && !hasDeletedFields))
 				return list;
 
@@ -347,7 +347,7 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public override RidList GetMethodRidList(uint typeDefRid) {
-			var list = GetRidList(tablesStream.TypeDefTable, typeDefRid, 5, tablesStream.MethodTable);
+			var list = GetRidList(tablesStream.TypeDefTable, typeDefRid, 5, tablesStream.MethodTable, ptrTable: hasMethodPtr ? tablesStream.MethodPtrTable : null);
 			if (list.Count == 0 || (!hasMethodPtr && !hasDeletedNonFields))
 				return list;
 
@@ -378,7 +378,7 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public override RidList GetParamRidList(uint methodRid) {
-			var list = GetRidList(tablesStream.MethodTable, methodRid, 5, tablesStream.ParamTable);
+			var list = GetRidList(tablesStream.MethodTable, methodRid, 5, tablesStream.ParamTable, ptrTable: hasParamPtr ? tablesStream.ParamPtrTable : null);
 			if (list.Count == 0 || !hasParamPtr)
 				return list;
 
@@ -473,8 +473,10 @@ namespace dnlib.DotNet.MD {
 		/// <param name="colIndex">Column index in <paramref name="tableSource"/>, eg. 4 for <c>TypeDef.FieldList</c></param>
 		/// <param name="tableDest">Destination table, eg. <c>Field</c></param>
 		/// <param name="isEventOrPropertyList"><c>true</c> if it's an event or property list</param>
+		/// <param name="ptrTable">The pointer table of <paramref name="tableDest"/>, eg. <c>FieldPtr</c>, or <c>null</c>
+		/// if it has none or if it's an event or property list (they always end at the last row of <paramref name="tableDest"/>)</param>
 		/// <returns>A new <see cref="RidList"/> instance</returns>
-		RidList GetRidList(MDTable tableSource, uint tableSourceRid, int colIndex, MDTable tableDest, bool isEventOrPropertyList = false) {
+		RidList GetRidList(MDTable tableSource, uint tableSourceRid, int colIndex, MDTable tableDest, bool isEventOrPropertyList = false, MDTable? ptrTable = null) {
 			var column = tableSource.TableInfo.Columns[colIndex];
 			if (!tablesStream.TryReadColumn24(tableSource, tableSourceRid, column, out uint startRid))
 				return RidList.Empty;
@@ -486,13 +488,23 @@ namespace dnlib.DotNet.MD {
 			// md/enc/metamodelrw.cpp / CMiniMdRW::Impl_GetEndRidForColumn()
 			if (startRid == 0 && isEventOrPropertyList && runtime == CLRRuntimeReaderKind.CLR && hasNext && nextListRid != 0)
 				startRid = 1;
-			if (startRid == 0 || startRid >= lastRid)
+			// If there's a pointer table, the list has rows of the pointer table, which can have more rows than
+			// tableDest. The CLR reads all pointer rows up to the next row's list. Only the list of the last row (or
+			// of a row before an END_OF_TABLE list) ends after the last row of tableDest, see
+			// Impl_GetEndRidForColumn(). The CLR fails if the next row's list is after the last pointer row, we
+			// return the rows that exist.
+			// Event and property lists have no ptrTable here: MDInternalRW::EnumInit() ends them at the last row of
+			// the Event/Property table (ulMax), also if there's a pointer table.
+			uint maxRid = lastRid;
+			if (ptrTable is not null && runtime == CLRRuntimeReaderKind.CLR && ptrTable.Rows + 1 > maxRid)
+				maxRid = ptrTable.Rows + 1;
+			if (startRid == 0 || startRid >= maxRid)
 				return RidList.Empty;
 			uint endRid = hasNext && nextListRid != 0 ? nextListRid : lastRid;
 			if (endRid < startRid)
 				endRid = startRid;
-			if (endRid > lastRid)
-				endRid = lastRid;
+			if (endRid > maxRid)
+				endRid = maxRid;
 			return RidList.Create(startRid, endRid - startRid);
 		}
 
