@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,7 +48,7 @@ public class Marker<T> : I where T : IDisposable {
 					"P" => type.FindProperty("P")!.Rid,
 					"E" => type.FindEvent("E")!.Rid,
 					"T" => type.GenericParameters.Single().Rid,
-					_ => uint.Parse(row),
+					_ => uint.Parse(row, CultureInfo.InvariantCulture),
 				};
 				patcher.SetCell(Table.CustomAttribute, attributeRow, "Parent", (rid << 5) | kind);
 			}

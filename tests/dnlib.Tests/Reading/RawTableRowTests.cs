@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -100,7 +101,7 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(mdTable.Columns.Count, parameters.Length);
 
 				// Create a row whose column values are 1, 2, 3, ... and read them through the indexer
-				var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1, a.ParameterType)).ToArray();
+				var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1, a.ParameterType, CultureInfo.InvariantCulture)).ToArray();
 				var row = constructor.Invoke(arguments);
 				for (int column = 0; column < parameters.Length; column++) {
 					Assert.Equal((uint)column + 1, GetColumn(row, column));
@@ -131,7 +132,7 @@ namespace dnlib.Tests.Reading {
 				var parameters = constructor.GetParameters();
 
 				object CreateRow(int changedColumn) {
-					var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1 + (index == changedColumn ? 100 : 0), a.ParameterType)).ToArray();
+					var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1 + (index == changedColumn ? 100 : 0), a.ParameterType, CultureInfo.InvariantCulture)).ToArray();
 					return constructor.Invoke(arguments);
 				}
 

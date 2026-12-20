@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -62,8 +63,8 @@ public class Marker : Base, I1, I2 {
 				var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
 				Assert.Equal(5, parts.Length);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
-				uint value = parts[4] == "Object" ? objectRid * 4 + 1 : uint.Parse(parts[4]);
-				patcher.SetCell(table, uint.Parse(parts[3]), parts[1], value);
+				uint value = parts[4] == "Object" ? objectRid * 4 + 1 : uint.Parse(parts[4], CultureInfo.InvariantCulture);
+				patcher.SetCell(table, uint.Parse(parts[3], CultureInfo.InvariantCulture), parts[1], value);
 			}
 			return patcher.ToArray();
 		}

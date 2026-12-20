@@ -10,6 +10,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.TestUtils;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Reading {
 	/// <summary>
@@ -83,7 +84,7 @@ public class Marker { }
 				if (c >= 0x20 && c < 0x7F)
 					sb.Append(c);
 				else
-					sb.Append($"\\u{(int)c:X4}");
+					sb.Append(Invariant($"\\u{(int)c:X4}"));
 			}
 			return sb.Append('\'').ToString();
 		}

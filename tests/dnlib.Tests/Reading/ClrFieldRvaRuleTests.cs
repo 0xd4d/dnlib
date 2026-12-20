@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -25,7 +26,7 @@ public class C {
 		static readonly byte[] baseImage = CSharpCompiler.Compile(Source).Image;
 
 		static string Describe(byte[]? data) => data is null ? "null" :
-			string.Join(" ", Enumerable.Range(0, data.Length / 4).Select(a => LittleEndian.ToInt32(data, a * 4).ToString("X")));
+			string.Join(" ", Enumerable.Range(0, data.Length / 4).Select(a => LittleEndian.ToInt32(data, a * 4).ToString("X", CultureInfo.InvariantCulture)));
 
 		// The compiler's fields with the data of A and B
 		static FieldDef[] GetDataFields(ModuleDefMD module) {
@@ -52,12 +53,12 @@ public class C {
 				string what = parts[0], value = parts[1];
 				if (what == "Flags") {
 					uint flags = patcher.GetCell(Table.Field, fieldA, "Flags");
-					patcher.SetCell(Table.Field, fieldA, "Flags", value == "-rva" ? flags & ~(uint)FieldAttributes.HasFieldRVA : uint.Parse(value));
+					patcher.SetCell(Table.Field, fieldA, "Flags", value == "-rva" ? flags & ~(uint)FieldAttributes.HasFieldRVA : uint.Parse(value, CultureInfo.InvariantCulture));
 					continue;
 				}
 				uint original = patcher.GetCell(Table.FieldRVA, rowA, what);
 				uint newValue = value == "B" ? patcher.GetCell(Table.FieldRVA, rowB, what) :
-					value.StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(value.Substring(1)) : uint.Parse(value);
+					value.StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(value.Substring(1), CultureInfo.InvariantCulture) : uint.Parse(value, CultureInfo.InvariantCulture);
 				patcher.SetCell(Table.FieldRVA, rowA, what, newValue);
 			}
 			return patcher.ToArray();
@@ -103,7 +104,7 @@ public class C {
 					var type = loaded.Assembly.GetType("C")!;
 					var a = (int[])type.GetField("A")!.GetValue(null)!;
 					var b = (int[])type.GetField("B")!.GetValue(null)!;
-					return string.Join(" ", a.Select(x => x.ToString("X"))) + " / " + string.Join(" ", b.Select(x => x.ToString("X")));
+					return string.Join(" ", a.Select(x => x.ToString("X", CultureInfo.InvariantCulture))) + " / " + string.Join(" ", b.Select(x => x.ToString("X", CultureInfo.InvariantCulture)));
 				}
 			};
 			// .NET reads the memory at the address also if it isn't in the file: a fatal error stops the process if

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using dnlib.DotNet;
 using dnlib.TestUtils;
@@ -86,7 +87,7 @@ namespace Interop {{
 		}
 
 		static ModuleDefMD Compile(string assemblyName, string assemblyAttributes) =>
-			ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(SourceFormat, assemblyAttributes), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
+			ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(CultureInfo.InvariantCulture, SourceFormat, assemblyAttributes), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
 
 		public void Dispose() {
 			first.Dispose();

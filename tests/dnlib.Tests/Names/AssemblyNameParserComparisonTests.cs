@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.TestUtils;
@@ -29,7 +30,7 @@ namespace dnlib.Tests.Names {
 				name ?? "null",
 				version?.ToString() ?? "null",
 				culture ?? "null",
-				publicKeyOrToken is null ? "null" : (isPublicKey ? "key:" : "") + string.Concat(publicKeyOrToken.Select(a => a.ToString("x2"))),
+				publicKeyOrToken is null ? "null" : (isPublicKey ? "key:" : "") + string.Concat(publicKeyOrToken.Select(a => a.ToString("x2", CultureInfo.InvariantCulture))),
 				isRetargetable ? "retargetable" : null,
 				isWindowsRuntime ? "winrt" : null,
 			}.Where(a => a is not null));

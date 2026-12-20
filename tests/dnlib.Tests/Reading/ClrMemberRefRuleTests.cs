@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -51,7 +52,7 @@ public class C {
 					bool isMethodSpec = column == "Method" || column == "Instantiation";
 					uint cell;
 					if (char.IsDigit(value[0]))
-						cell = uint.Parse(value);
+						cell = uint.Parse(value, CultureInfo.InvariantCulture);
 					// The class of a MemberRef is a coded token: the row number and 0 = TypeDef, 1 = TypeRef,
 					// 2 = ModuleRef, 3 = MethodDef, 4 = TypeSpec
 					else if (value == "TypeDef C")

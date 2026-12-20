@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,7 +33,7 @@ namespace dnlib.Tests.Reading {
 			/// Creates a new directory for a test
 			/// </summary>
 			public string CreateDirectory() {
-				var path = Directory.GetPath((++directories).ToString());
+				var path = Directory.GetPath((++directories).ToString(CultureInfo.InvariantCulture));
 				System.IO.Directory.CreateDirectory(path);
 				return path;
 			}
@@ -151,7 +152,7 @@ public class InMain {
 				else if (parts[1].StartsWith("file ", StringComparison.Ordinal))
 					value = original.FindRow(Table.File, "Name", parts[1].Substring(5)) << 2;
 				else
-					value = uint.Parse(parts[1]);
+					value = uint.Parse(parts[1], CultureInfo.InvariantCulture);
 				cells.Add((cell.table, cell.rid, cell.column, value));
 			}
 			var patcher = new MetadataPatcher(image);

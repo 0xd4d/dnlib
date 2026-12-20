@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -45,7 +46,7 @@ namespace dnlib.Tests.Reading {
 					newBlobs.AddRange(bytes);
 				}
 				else
-					cell = uint.Parse(value);
+					cell = uint.Parse(value, CultureInfo.InvariantCulture);
 				patcher.SetCell(table, 1, column, cell);
 			}
 			var block = new MetadataBlock(patcher.ToArray());

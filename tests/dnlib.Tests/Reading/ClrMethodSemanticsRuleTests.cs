@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -70,7 +71,7 @@ public static class Second {
 				return patcher.ToArray();
 			var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
 			Assert.Equal(5, parts.Length);
-			patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3]), parts[1], uint.Parse(parts[4]));
+			patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3], CultureInfo.InvariantCulture), parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			return patcher.ToArray();
 		}
 
@@ -222,12 +223,12 @@ public static class Second {
 			var methodSig = MethodSig.CreateStatic(module.CorLibTypes.Void);
 			const DotNet.MethodAttributes attributes = DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static | DotNet.MethodAttributes.Abstract;
 			for (int i = 0; i < count; i++) {
-				var getter = new MethodDefUser("get_P" + i.ToString(), getterSig, attributes | DotNet.MethodAttributes.SpecialName);
+				var getter = new MethodDefUser("get_P" + i.ToString(CultureInfo.InvariantCulture), getterSig, attributes | DotNet.MethodAttributes.SpecialName);
 				type.Methods.Add(getter);
-				var property = new PropertyDefUser("P" + i.ToString(), PropertySig.CreateStatic(module.CorLibTypes.Int32));
+				var property = new PropertyDefUser("P" + i.ToString(CultureInfo.InvariantCulture), PropertySig.CreateStatic(module.CorLibTypes.Int32));
 				property.GetMethods.Add(getter);
 				type.Properties.Add(property);
-				type.Methods.Add(new MethodDefUser("M" + i.ToString(), methodSig, attributes));
+				type.Methods.Add(new MethodDefUser("M" + i.ToString(CultureInfo.InvariantCulture), methodSig, attributes));
 			}
 			var stream = new MemoryStream();
 			module.Write(stream);

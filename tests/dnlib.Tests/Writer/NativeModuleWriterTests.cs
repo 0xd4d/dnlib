@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -494,7 +495,7 @@ namespace dnlib.Tests.Writer {
 			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					errors.Add(string.Format(format, args));
+					errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

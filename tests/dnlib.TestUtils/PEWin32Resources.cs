@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
@@ -81,7 +82,7 @@ namespace dnlib.TestUtils {
 				uint nameOrId = reader.ReadUInt32();
 				uint offset = reader.ReadUInt32();
 				const uint highBit = 0x80000000;
-				string name = (nameOrId & highBit) != 0 ? "\"" + ReadName(peReader, resourcesRva, (int)(nameOrId & ~highBit)) + "\"" : nameOrId.ToString();
+				string name = (nameOrId & highBit) != 0 ? "\"" + ReadName(peReader, resourcesRva, (int)(nameOrId & ~highBit)) + "\"" : nameOrId.ToString(CultureInfo.InvariantCulture);
 				string entryPath = path.Length == 0 ? name : path + "/" + name;
 				if ((offset & highBit) != 0)
 					ReadDirectory(peReader, resourcesRva, (int)(offset & ~highBit), entryPath, depth + 1, resources);

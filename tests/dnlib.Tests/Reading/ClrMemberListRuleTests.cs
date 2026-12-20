@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -94,7 +95,7 @@ public static class C {
 				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
 				if (!uint.TryParse(parts[3], out uint rid))
 					rid = patcher.FindRow(table, "Name", parts[3]);
-				patcher.SetCell(table, rid, parts[1], uint.Parse(parts[4]));
+				patcher.SetCell(table, rid, parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			}
 			return patcher.ToArray();
 		}

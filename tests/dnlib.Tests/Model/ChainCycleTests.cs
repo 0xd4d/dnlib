@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -49,7 +50,7 @@ namespace dnlib.Tests.Model {
 			var typeRefs = new TypeRef[count];
 			typeRefs[0] = new TypeRefUser(module, "Ns", "T0", module.CorLibTypes.AssemblyRef);
 			for (int i = 1; i < count; i++)
-				typeRefs[i] = new TypeRefUser(module, "", "T" + i.ToString(), typeRefs[i - 1]);
+				typeRefs[i] = new TypeRefUser(module, "", "T" + i.ToString(CultureInfo.InvariantCulture), typeRefs[i - 1]);
 			return typeRefs;
 		}
 
@@ -81,7 +82,7 @@ namespace dnlib.Tests.Model {
 		// which returns null after 1000 TypeRefs, and then it threw a NullReferenceException.
 		[Fact]
 		public void TypeNameWithMoreThan1000NestedTypes() {
-			var name = "Ns.T0" + string.Concat(Enumerable.Range(1, 1500).Select(a => "+T" + a.ToString())) + ", Lib";
+			var name = "Ns.T0" + string.Concat(Enumerable.Range(1, 1500).Select(a => "+T" + a.ToString(CultureInfo.InvariantCulture))) + ", Lib";
 
 			var typeRef = Assert.IsType<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, name, null), exactMatch: false);
 
@@ -123,7 +124,7 @@ namespace dnlib.Tests.Model {
 			TypeDef type = new TypeDefUser("Ns", "I0") { Attributes = TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Import };
 			module.Types.Add(type);
 			for (int i = 1; i < 1500; i++) {
-				var nested = new TypeDefUser("", "I" + i.ToString()) { Attributes = TypeAttributes.NestedPublic | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Import };
+				var nested = new TypeDefUser("", "I" + i.ToString(CultureInfo.InvariantCulture)) { Attributes = TypeAttributes.NestedPublic | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Import };
 				nested.CustomAttributes.Add(Attribute(module, "System.Runtime.InteropServices", "GuidAttribute", Guid.NewGuid().ToString()));
 				type.NestedTypes.Add(nested);
 				type = nested;
@@ -136,7 +137,7 @@ namespace dnlib.Tests.Model {
 			var exportedTypes = new ExportedType[count];
 			exportedTypes[0] = new ExportedTypeUser(module, 0, "Ns", "T0", TypeAttributes.Public | TypeAttributes.Forwarder, module.CorLibTypes.AssemblyRef);
 			for (int i = 1; i < count; i++)
-				exportedTypes[i] = new ExportedTypeUser(module, 0, "", "T" + i.ToString(), TypeAttributes.NestedPublic, exportedTypes[i - 1]);
+				exportedTypes[i] = new ExportedTypeUser(module, 0, "", "T" + i.ToString(CultureInfo.InvariantCulture), TypeAttributes.NestedPublic, exportedTypes[i - 1]);
 			return exportedTypes;
 		}
 

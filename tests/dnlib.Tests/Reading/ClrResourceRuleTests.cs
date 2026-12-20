@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -47,7 +48,7 @@ namespace dnlib.Tests.Reading {
 				uint original = what == "Length" ? LittleEndian.ToUInt32(baseImage, (int)lengthOffset) :
 					what == "Size" ? LittleEndian.ToUInt32(baseImage, (int)sizeOffset) :
 					patcher.GetCell(Table.ManifestResource, 1, what);
-				uint value = parts[1].StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(parts[1].Substring(1)) : uint.Parse(parts[1]);
+				uint value = parts[1].StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(parts[1].Substring(1), CultureInfo.InvariantCulture) : uint.Parse(parts[1], CultureInfo.InvariantCulture);
 				if (what == "Length")
 					patcher.SetBytes(lengthOffset, LittleEndian.GetBytes(value));
 				else if (what == "Size")
@@ -59,7 +60,7 @@ namespace dnlib.Tests.Reading {
 		}
 
 		static string Describe(byte[] bytes) => bytes.Length == 0 ? "empty" :
-			string.Join(" ", bytes.Take(8).Select(a => a.ToString("X2"))) + (bytes.Length > 8 ? " ... (" + bytes.Length + " bytes)" : "");
+			string.Join(" ", bytes.Take(8).Select(a => a.ToString("X2", CultureInfo.InvariantCulture))) + (bytes.Length > 8 ? " ... (" + bytes.Length + " bytes)" : "");
 
 		[Theory]
 		[InlineData("", "11 12 13 14", "11 12 13 14")]

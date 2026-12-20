@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text;
+using static System.FormattableString;
 
 namespace dnlib.TestUtils.Dumping {
 	/// <summary>
@@ -50,7 +51,7 @@ namespace dnlib.TestUtils.Dumping {
 		}
 
 		string Dump() {
-			text.AppendLine($"Entry point: {RowText(reader.DebugMetadataHeader!.EntryPoint)}");
+			text.AppendLine(Invariant($"Entry point: {RowText(reader.DebugMetadataHeader!.EntryPoint)}"));
 			DumpDocuments();
 			DumpMethodDebugInformation();
 			DumpLocalScopes();
@@ -58,7 +59,7 @@ namespace dnlib.TestUtils.Dumping {
 			DumpLocalConstants();
 			DumpImportScopes();
 			// Every row of the StateMachineMethod table is a 'state machine kickoff method' line above
-			text.AppendLine($"StateMachineMethod rows: {reader.GetTableRowCount(TableIndex.StateMachineMethod)}");
+			text.AppendLine(Invariant($"StateMachineMethod rows: {reader.GetTableRowCount(TableIndex.StateMachineMethod)}"));
 			DumpCustomDebugInformation();
 			return text.ToString();
 		}
@@ -84,29 +85,29 @@ namespace dnlib.TestUtils.Dumping {
 		void DumpDocuments() {
 			foreach (var handle in reader.Documents) {
 				var document = reader.GetDocument(handle);
-				text.AppendLine($"Document {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(document.Name)}");
+				text.AppendLine(Invariant($"Document {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(document.Name)}"));
 				// A name is stored as a separator and the parts between the separators
 				var nameBlob = reader.GetBlobBytes(document.Name);
-				text.AppendLine($"  separator: 0x{nameBlob[0]:X2}");
-				text.AppendLine($"  language: {GuidText(document.Language)}");
-				text.AppendLine($"  hash algorithm: {GuidText(document.HashAlgorithm)}");
-				text.AppendLine($"  hash: {BlobText(document.Hash)}");
+				text.AppendLine(Invariant($"  separator: 0x{nameBlob[0]:X2}"));
+				text.AppendLine(Invariant($"  language: {GuidText(document.Language)}"));
+				text.AppendLine(Invariant($"  hash algorithm: {GuidText(document.HashAlgorithm)}"));
+				text.AppendLine(Invariant($"  hash: {BlobText(document.Hash)}"));
 			}
 		}
 
 		void DumpMethodDebugInformation() {
 			foreach (var handle in reader.MethodDebugInformation) {
 				var info = reader.GetMethodDebugInformation(handle);
-				text.AppendLine($"MethodDebugInformation {MetadataTokens.GetRowNumber(handle)}:");
-				text.AppendLine($"  document: {RowText(info.Document)}");
-				text.AppendLine($"  local signature: {RowText(info.LocalSignature)}");
-				text.AppendLine($"  state machine kickoff method: {RowText(info.GetStateMachineKickoffMethod())}");
+				text.AppendLine(Invariant($"MethodDebugInformation {MetadataTokens.GetRowNumber(handle)}:"));
+				text.AppendLine(Invariant($"  document: {RowText(info.Document)}"));
+				text.AppendLine(Invariant($"  local signature: {RowText(info.LocalSignature)}"));
+				text.AppendLine(Invariant($"  state machine kickoff method: {RowText(info.GetStateMachineKickoffMethod())}"));
 				if (info.SequencePointsBlob.IsNil)
 					continue;
 				foreach (var sequencePoint in info.GetSequencePoints()) {
 					var where = sequencePoint.IsHidden ? "hidden" :
 						$"{sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}";
-					text.AppendLine($"  IL_{sequencePoint.Offset:X4}: {RowText(sequencePoint.Document)} {where}");
+					text.AppendLine(Invariant($"  IL_{sequencePoint.Offset:X4}: {RowText(sequencePoint.Document)} {where}"));
 				}
 			}
 		}
@@ -116,45 +117,45 @@ namespace dnlib.TestUtils.Dumping {
 				var scope = reader.GetLocalScope(handle);
 				if (localScopeNumbers[MetadataTokens.GetRowNumber(handle) - 1] == 0)
 					continue;
-				text.AppendLine($"{RowText(handle)}: {RowText(scope.Method)} IL_{scope.StartOffset:X4}-IL_{scope.EndOffset:X4}");
-				text.AppendLine($"  import scope: {RowText(scope.ImportScope)}");
+				text.AppendLine(Invariant($"{RowText(handle)}: {RowText(scope.Method)} IL_{scope.StartOffset:X4}-IL_{scope.EndOffset:X4}"));
+				text.AppendLine(Invariant($"  import scope: {RowText(scope.ImportScope)}"));
 				foreach (var variable in scope.GetLocalVariables())
-					text.AppendLine($"  {RowText(variable)}");
+					text.AppendLine(Invariant($"  {RowText(variable)}"));
 				foreach (var constant in scope.GetLocalConstants())
-					text.AppendLine($"  {RowText(constant)}");
+					text.AppendLine(Invariant($"  {RowText(constant)}"));
 			}
 		}
 
 		void DumpLocalVariables() {
 			foreach (var handle in reader.LocalVariables) {
 				var variable = reader.GetLocalVariable(handle);
-				text.AppendLine($"LocalVariable {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(variable.Name)}, index {variable.Index}, {variable.Attributes}");
+				text.AppendLine(Invariant($"LocalVariable {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(variable.Name)}, index {variable.Index}, {variable.Attributes}"));
 			}
 		}
 
 		void DumpLocalConstants() {
 			foreach (var handle in reader.LocalConstants) {
 				var constant = reader.GetLocalConstant(handle);
-				text.AppendLine($"LocalConstant {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(constant.Name)}, signature {BlobText(constant.Signature)}");
+				text.AppendLine(Invariant($"LocalConstant {MetadataTokens.GetRowNumber(handle)}: {reader.GetString(constant.Name)}, signature {BlobText(constant.Signature)}"));
 			}
 		}
 
 		void DumpImportScopes() {
 			foreach (var handle in reader.ImportScopes) {
 				var scope = reader.GetImportScope(handle);
-				text.AppendLine($"ImportScope {MetadataTokens.GetRowNumber(handle)}: parent {RowText(scope.Parent)}");
+				text.AppendLine(Invariant($"ImportScope {MetadataTokens.GetRowNumber(handle)}: parent {RowText(scope.Parent)}"));
 				foreach (var import in scope.GetImports()) {
-					text.Append($"  {import.Kind}");
+					text.Append(Invariant($"  {import.Kind}"));
 					if (!import.Alias.IsNil)
-						text.Append($", alias {Utf8Text(import.Alias)}");
+						text.Append(Invariant($", alias {Utf8Text(import.Alias)}"));
 					if (!import.TargetAssembly.IsNil)
-						text.Append($", assembly {RowText(import.TargetAssembly)}");
+						text.Append(Invariant($", assembly {RowText(import.TargetAssembly)}"));
 					// An import has a namespace or a type, and reading the wrong one throws
 					bool hasType = import.Kind == ImportDefinitionKind.ImportType || import.Kind == ImportDefinitionKind.AliasType;
 					if (hasType)
-						text.Append($", type {RowText(import.TargetType)}");
+						text.Append(Invariant($", type {RowText(import.TargetType)}"));
 					else if (!import.TargetNamespace.IsNil)
-						text.Append($", namespace {Utf8Text(import.TargetNamespace)}");
+						text.Append(Invariant($", namespace {Utf8Text(import.TargetNamespace)}"));
 					text.AppendLine();
 				}
 			}

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -49,14 +50,14 @@ public class C {
 				string what = parts[0], value = parts[1];
 				if (what == "Flags") {
 					uint flags = patcher.GetCell(Table.Method, ridM, "Flags");
-					patcher.SetCell(Table.Method, ridM, "Flags", value == "-pinvoke" ? flags & ~(uint)MethodAttributes.PinvokeImpl : uint.Parse(value));
+					patcher.SetCell(Table.Method, ridM, "Flags", value == "-pinvoke" ? flags & ~(uint)MethodAttributes.PinvokeImpl : uint.Parse(value, CultureInfo.InvariantCulture));
 					continue;
 				}
 				uint newValue = value == "name of M" ? patcher.GetCell(Table.Method, ridM, "Name") :
 					value == "name of Other" ? patcher.GetCell(Table.Method, ridOther, "Name") :
 					value == "other" ? patcher.GetCell(Table.ImplMap, rowOfOther, "ImportScope") :
 					value == "Normal" ? (ridNormal << 1) | 1 :
-					uint.Parse(value);
+					uint.Parse(value, CultureInfo.InvariantCulture);
 				patcher.SetCell(Table.ImplMap, row, what, newValue);
 			}
 			return patcher.ToArray();

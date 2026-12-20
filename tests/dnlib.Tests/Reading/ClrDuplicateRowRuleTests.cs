@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -101,7 +102,7 @@ namespace dnlib.Tests.Reading {
 			using (var module = ModuleDefMD.Load(image)) {
 				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
 					var type = module.Find("S" + a, isReflectionName: true)!;
-					return type.ClassLayout is null ? "-" : type.ClassLayout.ClassSize.ToString();
+					return type.ClassLayout is null ? "-" : type.ClassLayout.ClassSize.ToString(CultureInfo.InvariantCulture);
 				}));
 			}
 		}
@@ -112,7 +113,7 @@ namespace dnlib.Tests.Reading {
 					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
 						// A struct without a row has the size 0
 						int size = loaded.Assembly.GetType("S" + a, throwOnError: true)!.StructLayoutAttribute!.Size;
-						return size == 0 ? "-" : size.ToString();
+						return size == 0 ? "-" : size.ToString(CultureInfo.InvariantCulture);
 					}));
 				}
 			}
@@ -171,7 +172,7 @@ namespace dnlib.Tests.Reading {
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image)) {
 				var type = module.Find("Marker", isReflectionName: true)!;
-				dnlib = string.Join(" ", Enumerable.Range(1, count).Select(a => type.FindField("F" + a)!.MarshalType is MarshalType marshalType ? ((int)marshalType.NativeType).ToString() : "-"));
+				dnlib = string.Join(" ", Enumerable.Range(1, count).Select(a => type.FindField("F" + a)!.MarshalType is MarshalType marshalType ? ((int)marshalType.NativeType).ToString(CultureInfo.InvariantCulture) : "-"));
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
@@ -179,7 +180,7 @@ namespace dnlib.Tests.Reading {
 					var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
 					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
 						var attribute = (System.Runtime.InteropServices.MarshalAsAttribute?)type.GetField("F" + a)!.GetCustomAttributes(typeof(System.Runtime.InteropServices.MarshalAsAttribute), false).FirstOrDefault();
-						return attribute is null ? "-" : ((int)attribute.Value).ToString();
+						return attribute is null ? "-" : ((int)attribute.Value).ToString(CultureInfo.InvariantCulture);
 					}));
 				}
 			});

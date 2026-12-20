@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -82,7 +83,7 @@ namespace Ns {
 			module.Types.Add(type);
 			var all = new List<TypeDef> { module.GlobalTypeOrThrow, type };
 			for (int i = 1; i < count; i++) {
-				var nested = new TypeDefUser("T" + i.ToString());
+				var nested = new TypeDefUser("T" + i.ToString(CultureInfo.InvariantCulture));
 				type.NestedTypes.Add(nested);
 				all.Add(nested);
 				type = nested;

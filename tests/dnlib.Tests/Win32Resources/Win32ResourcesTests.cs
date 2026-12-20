@@ -554,7 +554,7 @@ namespace dnlib.Tests.Win32Resources {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

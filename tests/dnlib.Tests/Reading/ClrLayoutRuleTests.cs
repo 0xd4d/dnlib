@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -56,7 +57,7 @@ public class A {
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0].Split('.')[0]);
 				string column = parts[0].Split('.')[1];
-				uint value = char.IsDigit(parts[1][0]) ? uint.Parse(parts[1]) : GetRid(parts[1]);
+				uint value = char.IsDigit(parts[1][0]) ? uint.Parse(parts[1], CultureInfo.InvariantCulture) : GetRid(parts[1]);
 				patcher.SetCell(table, table == Table.TypeDef ? typeRow : table == Table.ClassLayout ? classLayoutRow : fieldLayoutRow, column, value);
 			}
 			return patcher.ToArray();
@@ -65,7 +66,7 @@ public class A {
 		static string DescribeWithDnlib(TypeDef type) {
 			string kind = type.IsExplicitLayout ? "Explicit" : type.IsSequentialLayout ? "Sequential" : type.IsAutoLayout ? "Auto" : "?";
 			string layout = type.ClassLayout is null ? "" : $" pack={type.PackingSize} size={type.ClassSize}";
-			return kind + layout + string.Concat(type.Fields.Select(a => $" {a.Name}@{(a.FieldOffset is null ? "-" : a.FieldOffset.ToString())}"));
+			return kind + layout + string.Concat(type.Fields.Select(a => $" {a.Name}@{(a.FieldOffset is null ? "-" : a.FieldOffset.Value.ToString(CultureInfo.InvariantCulture))}"));
 		}
 
 		static string DescribeWithTheRuntime(Type type) {
@@ -74,7 +75,7 @@ public class A {
 				.OrderBy(a => a.MetadataToken);
 			return $"{layout.Value} pack={layout.Pack} size={layout.Size}" + string.Concat(fields.Select(a => {
 				var offset = (FieldOffsetAttribute?)a.GetCustomAttributes(typeof(FieldOffsetAttribute), false).FirstOrDefault();
-				return $" {a.Name}@{(offset is null ? "-" : offset.Value.ToString())}";
+				return $" {a.Name}@{(offset is null ? "-" : offset.Value.ToString(CultureInfo.InvariantCulture))}";
 			}));
 		}
 

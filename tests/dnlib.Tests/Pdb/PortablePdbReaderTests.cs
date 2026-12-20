@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -349,7 +350,7 @@ namespace dnlib.Tests.Pdb {
 			for (int i = 0; i < documents; i++) {
 				var name = new BlobBuilder();
 				name.WriteByte((byte)'/');
-				name.WriteCompressedInteger(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlobUTF8(i.ToString())));
+				name.WriteCompressedInteger(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlobUTF8(i.ToString(CultureInfo.InvariantCulture))));
 				name.WriteCompressedInteger(part);
 				name.WriteCompressedInteger(part);
 				var document = metadata.AddDocument(MetadataTokens.DocumentNameBlobHandle(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(name))), default, default, default);

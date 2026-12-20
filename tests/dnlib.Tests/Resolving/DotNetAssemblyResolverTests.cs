@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -408,7 +409,7 @@ namespace dnlib.Tests.Resolving {
 				Assert.Null(r.Resolve(new AssemblyRefUser("Missing" + i + ".resources", new Version(1, 0, 0, 0), null, "de"), null));
 			Assert.Null(r.Resolve(new AssemblyRefUser("Missing.resources", new Version(1, 0, 0, 0), null, "it"), null));
 			// 2 roots with de/ (and 2 with fr/ or FR/)
-			Assert.True(r.ResourceRootChecks - checks <= 100 * 2, (r.ResourceRootChecks - checks).ToString());
+			Assert.True(r.ResourceRootChecks - checks <= 100 * 2, (r.ResourceRootChecks - checks).ToString(CultureInfo.InvariantCulture));
 
 			// Clear() lists the roots again
 			WriteAssembly(Path.Combine(AppDir, "r20", "it", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "it");

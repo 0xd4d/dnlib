@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -51,7 +52,7 @@ public static class Marker {
 		static string GetCodedToken(ITypeDefOrRef type) {
 			uint token = type.Rid << 2 | (type is TypeDef ? 0U : 1);
 			Assert.True(token < 0x80);
-			return token.ToString("X2");
+			return token.ToString("X2", CultureInfo.InvariantCulture);
 		}
 
 		// The bytes as hex numbers. {Object}, {List}, {DateTime}, {Nullable} and {Marker} are the tokens of these types,

@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -13,6 +14,7 @@ using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -56,10 +58,10 @@ namespace dnlib.Tests.Pdb {
 					indexes[body.Instructions[i]] = i;
 					var sequencePoint = body.GetSequencePoint(body.Instructions[i]);
 					if (sequencePoint is not null)
-						text.AppendLine($"  #{i}: {Path.GetFileName(sequencePoint.Document.Url)} {sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}");
+						text.AppendLine(Invariant($"  #{i}: {Path.GetFileName(sequencePoint.Document.Url)} {sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}"));
 				}
 				foreach (var local in body.Variables.Where(a => a.Name is not null).OrderBy(a => a.Index))
-					text.AppendLine($"  local {local.Index} {local.Name}");
+					text.AppendLine(Invariant($"  local {local.Index} {local.Name}"));
 				if (body.PdbMethod?.Scope is PdbScope rootScope)
 					AppendScope(text, rootScope, indexes, "  ");
 			}
@@ -71,11 +73,11 @@ namespace dnlib.Tests.Pdb {
 			// A scope without locals and constants isn't written, and the scopes aren't indented by their depth:
 			// a Windows PDB has one more scope around a method's scopes than a portable PDB
 			if (scope.Variables.Count != 0 || scope.Constants.Count != 0) {
-				text.AppendLine($"{indent}scope {Index(scope.Start)}-{Index(scope.End)}");
+				text.AppendLine(Invariant($"{indent}scope {Index(scope.Start)}-{Index(scope.End)}"));
 				foreach (var local in scope.Variables.OrderBy(a => a.Index))
-					text.AppendLine($"{indent}  local {local.Index} {local.Name}");
+					text.AppendLine(Invariant($"{indent}  local {local.Index} {local.Name}"));
 				foreach (var constant in scope.Constants.OrderBy(a => a.Name))
-					text.AppendLine($"{indent}  constant {constant.Name} = {constant.Value ?? "null"} ({constant.Value?.GetType().Name})");
+					text.AppendLine(Invariant($"{indent}  constant {constant.Name} = {constant.Value ?? "null"} ({constant.Value?.GetType().Name})"));
 			}
 			foreach (var child in scope.Scopes)
 				AppendScope(text, child, indexes, indent);
@@ -659,7 +661,7 @@ namespace dnlib.Tests.Pdb {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
@@ -1009,7 +1011,7 @@ public static class StateMachines {
 					scopes.Push(rootScope);
 					while (scopes.Count != 0) {
 						var scope = scopes.Pop();
-						text.Append($" {scope.StartOffset}-{scope.EndOffset}");
+						text.Append(Invariant($" {scope.StartOffset}-{scope.EndOffset}"));
 						foreach (var child in scope.Children.Reverse())
 							scopes.Push(child);
 					}
@@ -1034,7 +1036,7 @@ public static class StateMachines {
 			SkipUnlessWindows();
 			string OneLess(string scope) {
 				var offsets = scope.Split('-');
-				return offsets[0] + "-" + (int.Parse(offsets[1]) - 1);
+				return offsets[0] + "-" + (int.Parse(offsets[1], CultureInfo.InvariantCulture) - 1);
 			}
 
 			var visualBasicScopes = GetInnerScopes(vbWithPortablePdb.Value, "VbFeatures.Program::Main");

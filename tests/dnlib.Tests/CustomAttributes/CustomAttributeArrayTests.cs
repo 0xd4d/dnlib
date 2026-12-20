@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -133,7 +134,7 @@ namespace dnlib.Tests.CustomAttributes {
 				blob.Int32(i);
 			blob.Int32(Count);
 			for (int i = 0; i < Count; i++)
-				blob.String("s" + i.ToString());
+				blob.String("s" + i.ToString(CultureInfo.InvariantCulture));
 			// object: new object[] { new object[] { 0 }, new object[] { 1 }, ... }
 			blob.Byte(SzArray).Byte(BoxedObject).Int32(Count);
 			for (int i = 0; i < Count; i++)
@@ -145,7 +146,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var ints = (IList<CAArgument>)ca.ConstructorArguments[0].Value!;
 			Assert.Equal(Enumerable.Range(0, Count).Cast<object>(), ints.Select(a => a.Value));
 			var strings = (IList<CAArgument>)ca.ConstructorArguments[1].Value!;
-			Assert.Equal(Enumerable.Range(0, Count).Select(i => "s" + i.ToString()), strings.Select(a => ((UTF8String)a.Value!).String));
+			Assert.Equal(Enumerable.Range(0, Count).Select(i => "s" + i.ToString(CultureInfo.InvariantCulture)), strings.Select(a => ((UTF8String)a.Value!).String));
 			var outer = (IList<CAArgument>)ca.ConstructorArguments[2].Value!;
 			Assert.Equal(Count, outer.Count);
 			for (int i = 0; i < Count; i++) {

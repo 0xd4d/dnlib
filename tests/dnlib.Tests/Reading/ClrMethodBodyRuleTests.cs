@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -68,7 +69,7 @@ public static class Marker {
 		static byte[] FatHeader(int flags, int maxStack, uint codeSize, uint localVarSigToken = 0) =>
 			Concat(Int16(flags), Int16(maxStack), Int32(codeSize), Int32(localVarSigToken));
 
-		static string Hex(object? value) => value is int number ? "returns 0x" + number.ToString("X") : "returns " + value;
+		static string Hex(object? value) => value is int number ? "returns 0x" + number.ToString("X", CultureInfo.InvariantCulture) : "returns " + value;
 
 		// What the method returns if it is 'ldc.i4 X; ret' with any number of nops before it
 		static string ReadWithDnlib(byte[] image) {

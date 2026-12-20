@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -110,7 +111,7 @@ public class NamedArgument { }
 				object? GetValue(object attribute) => attribute.GetType().GetField("Value")!.GetValue(attribute);
 				void Check(object? enumValue) {
 					Assert.Equal("E", enumValue!.GetType().FullName);
-					Assert.Equal(Convert.ToDouble(value), Convert.ToDouble(enumValue));
+					Assert.Equal(Convert.ToDouble(value, CultureInfo.InvariantCulture), Convert.ToDouble(enumValue, CultureInfo.InvariantCulture));
 				}
 
 				Check(GetValue(Create("Argument")));

@@ -11,6 +11,7 @@ using dnlib.DotNet.Writer;
 using dnlib.PE;
 using dnlib.TestUtils;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -54,15 +55,15 @@ namespace dnlib.Tests.Pdb {
 				foreach (var instr in body.Instructions) {
 					var sp = body.GetSequencePoint(instr);
 					if (sp is not null)
-						text.AppendLine($"  IL_{instr.Offset:X4} {sp.StartLine},{sp.StartColumn}-{sp.EndLine},{sp.EndColumn} {sp.Document.Url}");
+						text.AppendLine(Invariant($"  IL_{instr.Offset:X4} {sp.StartLine},{sp.StartColumn}-{sp.EndLine},{sp.EndColumn} {sp.Document.Url}"));
 				}
 				var scope = body.PdbMethod?.Scope;
 				if (scope is not null) {
 					foreach (var s in DebugInfoSource.GetScopes(scope)) {
 						foreach (var local in s.Variables)
-							text.AppendLine($"  local {local.Name} {local.Index}");
+							text.AppendLine(Invariant($"  local {local.Name} {local.Index}"));
 						foreach (var constant in s.Constants)
-							text.AppendLine($"  const {constant.Name}");
+							text.AppendLine(Invariant($"  const {constant.Name}"));
 					}
 				}
 			}

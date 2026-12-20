@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System;
@@ -29,9 +30,9 @@ public static unsafe class C {
 
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					throw new ModuleWriterException(string.Format(format, args));
+					throw new ModuleWriterException(string.Format(CultureInfo.InvariantCulture, format, args));
 				if (loggerEvent == LoggerEvent.Warning)
-					Warnings.Add(string.Format(format, args));
+					Warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;

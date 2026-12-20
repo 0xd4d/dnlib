@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -32,7 +33,7 @@ public class Marker {
 				// bits) the table (0: TypeDef, 1: TypeRef, 2: TypeSpec)
 				uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
 				Assert.True(token < 0x80);
-				objectToken = token.ToString("X2");
+				objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
 				actionToken = module.GetTypeRefs().Single(a => a.FullName == "System.Action").Rid << 2 | 1;
 				markerToken = module.Find("Marker", isReflectionName: true)!.Rid << 2;
 			}

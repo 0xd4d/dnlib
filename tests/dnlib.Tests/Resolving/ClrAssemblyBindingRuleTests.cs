@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -149,7 +150,7 @@ public class Program {
 				else if (parts[1] == "the public key")
 					value = AddBlob(ref image, key.PublicKey);
 				else
-					value = uint.Parse(parts[1]);
+					value = uint.Parse(parts[1], CultureInfo.InvariantCulture);
 				cells.Add((parts[0], value));
 			}
 			var patcher = new MetadataPatcher(image);

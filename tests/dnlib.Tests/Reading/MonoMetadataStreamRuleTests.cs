@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using dnlib.DotNet;
@@ -246,7 +247,7 @@ public static class Second {
 			var image = baseImage;
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 				var parts = change.Split(new[] { " |= ", " = " }, StringSplitOptions.None);
-				uint value = parts.Length == 2 ? (parts[1].StartsWith("0x", StringComparison.Ordinal) ? Convert.ToUInt32(parts[1], 16) : uint.Parse(parts[1])) : 0;
+				uint value = parts.Length == 2 ? (parts[1].StartsWith("0x", StringComparison.Ordinal) ? Convert.ToUInt32(parts[1], 16) : uint.Parse(parts[1], CultureInfo.InvariantCulture)) : 0;
 				var patcher = new MetadataPatcher(image);
 				if (parts[0].StartsWith("size of ", StringComparison.Ordinal))
 					image = patcher.SetStreamSize(parts[0].Substring(8), value).ToArray();

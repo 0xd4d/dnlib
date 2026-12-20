@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -355,7 +356,7 @@ namespace dnlib.Tests.Names {
 		[Fact]
 		public void AssemblyNameWithAPublicKeyAndFlags() {
 			var publicKey = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-			string publicKeyText = string.Concat(publicKey.Select(a => a.ToString("X2")));
+			string publicKeyText = string.Concat(publicKey.Select(a => a.ToString("X2", CultureInfo.InvariantCulture)));
 
 			var assembly = GetAssembly(ParseTypeRef($"Ns.T, Lib, Version=1.2.3.4, Culture=en-US, PublicKey={publicKeyText}, Retargetable=Yes, ContentType=WindowsRuntime"));
 

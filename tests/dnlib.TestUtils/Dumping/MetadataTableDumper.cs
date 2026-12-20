@@ -6,6 +6,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using static System.FormattableString;
 
 namespace dnlib.TestUtils.Dumping {
 	/// <summary>
@@ -59,14 +60,14 @@ namespace dnlib.TestUtils.Dumping {
 		string Guid(GuidHandle handle) => handle.IsNil ? "nil" : reader.GetGuid(handle).ToString();
 		static string Hex(byte[] bytes) => bytes.Length == 0 ? "empty" : BitConverter.ToString(bytes);
 
-		void Line(string table, Handle handle, string values) => text.AppendLine($"{table} {MetadataTokens.GetToken(reader, handle) & 0x00FFFFFF}: {values}");
+		void Line(string table, Handle handle, string values) => text.AppendLine(Invariant($"{table} {MetadataTokens.GetToken(reader, handle) & 0x00FFFFFF}: {values}"));
 
 		string Dump() {
 			var module = reader.GetModuleDefinition();
-			text.AppendLine($"Module: {Text(module.Name)}, mvid {Guid(module.Mvid)}, generation {module.Generation}");
+			text.AppendLine(Invariant($"Module: {Text(module.Name)}, mvid {Guid(module.Mvid)}, generation {module.Generation}"));
 			if (reader.IsAssembly) {
 				var assembly = reader.GetAssemblyDefinition();
-				text.AppendLine($"Assembly: {Text(assembly.Name)}, {assembly.Version}, culture {Text(assembly.Culture)}, {assembly.Flags}, {assembly.HashAlgorithm}, public key {Blob(assembly.PublicKey)}");
+				text.AppendLine(Invariant($"Assembly: {Text(assembly.Name)}, {assembly.Version}, culture {Text(assembly.Culture)}, {assembly.Flags}, {assembly.HashAlgorithm}, public key {Blob(assembly.PublicKey)}"));
 			}
 			// The references are added after the other rows: only the referenced ones (see Row()), sorted by name
 			int referencesPosition = text.Length;
@@ -162,18 +163,18 @@ namespace dnlib.TestUtils.Dumping {
 				var layout = row.GetLayout();
 				Line("TypeDef", handle, $"{Text(row.Namespace)} {Text(row.Name)}, {row.Attributes}, extends {Row(row.BaseType)}, declaring type {Row(row.GetDeclaringType())}, packing {layout.PackingSize}, size {layout.Size}");
 				foreach (var field in row.GetFields())
-					text.AppendLine($"  {Row(field)}");
+					text.AppendLine(Invariant($"  {Row(field)}"));
 				foreach (var method in row.GetMethods())
-					text.AppendLine($"  {Row(method)}");
+					text.AppendLine(Invariant($"  {Row(method)}"));
 				foreach (var property in row.GetProperties())
-					text.AppendLine($"  {Row(property)}");
+					text.AppendLine(Invariant($"  {Row(property)}"));
 				foreach (var @event in row.GetEvents())
-					text.AppendLine($"  {Row(@event)}");
+					text.AppendLine(Invariant($"  {Row(@event)}"));
 				foreach (var interfaceHandle in row.GetInterfaceImplementations())
-					text.AppendLine($"  implements {Row(reader.GetInterfaceImplementation(interfaceHandle).Interface)} ({Row(interfaceHandle)})");
+					text.AppendLine(Invariant($"  implements {Row(reader.GetInterfaceImplementation(interfaceHandle).Interface)} ({Row(interfaceHandle)})"));
 				foreach (var implHandle in row.GetMethodImplementations()) {
 					var impl = reader.GetMethodImplementation(implHandle);
-					text.AppendLine($"  method impl: body {Row(impl.MethodBody)}, declaration {Row(impl.MethodDeclaration)}");
+					text.AppendLine(Invariant($"  method impl: body {Row(impl.MethodBody)}, declaration {Row(impl.MethodDeclaration)}"));
 				}
 				DumpGenericParameters(row.GetGenericParameters());
 			}
@@ -185,11 +186,11 @@ namespace dnlib.TestUtils.Dumping {
 				Line("Method", handle, $"{Text(row.Name)}, {row.Attributes}, {row.ImplAttributes}, signature {Blob(row.Signature)}, has body {row.RelativeVirtualAddress != 0}");
 				foreach (var parameterHandle in row.GetParameters()) {
 					var parameter = reader.GetParameter(parameterHandle);
-					text.AppendLine($"  {Row(parameterHandle)}: {Text(parameter.Name)}, sequence {parameter.SequenceNumber}, {parameter.Attributes}, marshal {Blob(parameter.GetMarshallingDescriptor())}, constant {Row(parameter.GetDefaultValue())}");
+					text.AppendLine(Invariant($"  {Row(parameterHandle)}: {Text(parameter.Name)}, sequence {parameter.SequenceNumber}, {parameter.Attributes}, marshal {Blob(parameter.GetMarshallingDescriptor())}, constant {Row(parameter.GetDefaultValue())}"));
 				}
 				var import = row.GetImport();
 				if (!import.Module.IsNil)
-					text.AppendLine($"  pinvoke: {Text(import.Name)}, {import.Attributes}, module {Row(import.Module)}");
+					text.AppendLine(Invariant($"  pinvoke: {Text(import.Name)}, {import.Attributes}, module {Row(import.Module)}"));
 				DumpGenericParameters(row.GetGenericParameters());
 			}
 		}
@@ -197,9 +198,9 @@ namespace dnlib.TestUtils.Dumping {
 		void DumpGenericParameters(GenericParameterHandleCollection parameters) {
 			foreach (var handle in parameters) {
 				var parameter = reader.GetGenericParameter(handle);
-				text.AppendLine($"  {Row(handle)}: {Text(parameter.Name)}, index {parameter.Index}, {parameter.Attributes}");
+				text.AppendLine(Invariant($"  {Row(handle)}: {Text(parameter.Name)}, index {parameter.Index}, {parameter.Attributes}"));
 				foreach (var constraintHandle in parameter.GetConstraints())
-					text.AppendLine($"    constraint {Row(reader.GetGenericParameterConstraint(constraintHandle).Type)} ({Row(constraintHandle)})");
+					text.AppendLine(Invariant($"    constraint {Row(reader.GetGenericParameterConstraint(constraintHandle).Type)} ({Row(constraintHandle)})"));
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,12 +45,12 @@ namespace dnlib.Tests.Reading {
 
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image))
-				dnlib = ((EmbeddedResource)module.Resources.Find(name)!).CreateReader().ReadByte().ToString();
+				dnlib = ((EmbeddedResource)module.Resources.Find(name)!).CreateReader().ReadByte().ToString(CultureInfo.InvariantCulture);
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
 				using (var loaded = new LoadedAssembly(image))
 				using (var stream = loaded.Assembly.GetManifestResourceStream(name)!)
-					return stream.ReadByte().ToString();
+					return stream.ReadByte().ToString(CultureInfo.InvariantCulture);
 			});
 		}
 
@@ -234,7 +235,7 @@ public static class Marker {
 				var reference = (MemberRef)method.Body!.Instructions[0].Operand!;
 				Assert.Equal(prefix + name, reference.Name);
 				var resolved = table == Table.Method ? (IMemberDef?)reference.ResolveMethod() : reference.ResolveField();
-				dnlib = resolved is null ? "not found" : numbers[resolved.Rid].ToString();
+				dnlib = resolved is null ? "not found" : numbers[resolved.Rid].ToString(CultureInfo.InvariantCulture);
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {

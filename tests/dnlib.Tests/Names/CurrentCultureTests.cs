@@ -23,7 +23,7 @@ namespace dnlib.Tests.Names {
 			var oldCulture = thread.CurrentCulture;
 			thread.CurrentCulture = culture;
 			try {
-				Assert.Equal("\u22121,5", (-1.5).ToString());
+				Assert.Equal("\u22121,5", (-1.5).ToString(CultureInfo.CurrentCulture));
 				return func();
 			}
 			finally {

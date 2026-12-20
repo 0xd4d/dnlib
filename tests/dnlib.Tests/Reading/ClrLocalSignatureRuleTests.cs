@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -48,7 +49,7 @@ public static class Marker {
 				// The token of a type in a signature: the row and (in the 2 low bits) the table
 				uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
 				Assert.True(token < 0x80);
-				objectToken = token.ToString("X2");
+				objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
 
 				// It has variables, so it has a fat header (12 bytes) with the size of the code at offset 4
 				int bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
