@@ -143,7 +143,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
 					func.reader = this;
-					functions.Add(func.Token, func);
+					// The first function with a token is the method's function
+					if (!functions.ContainsKey(func.Token))
+						functions.Add(func.Token, func);
 				}
 			}
 
@@ -502,18 +504,20 @@ namespace dnlib.DotNet.Pdb.Managed {
 				map[i] = reader.ReadUInt32();
 
 			foreach (var module in modules) {
-				foreach (var func in module.Functions) {
-					var rid = unchecked((uint)func.Token) & 0x00ffffff;
-					rid = map[rid];
-					func.token = unchecked((int)(((uint)func.Token & 0xff000000) | rid));
-				}
+				foreach (var func in module.Functions)
+					func.token = unchecked((int)MapToken(map, (uint)func.Token));
 			}
 
-			if (entryPt != 0) {
-				var rid = entryPt & 0x00ffffff;
-				rid = map[rid];
-				entryPt = (entryPt & 0xff000000) | rid;
-			}
+			if (entryPt != 0)
+				entryPt = MapToken(map, entryPt);
+		}
+
+		// A token whose row isn't in the map isn't changed
+		static uint MapToken(uint[] map, uint token) {
+			uint rid = token & 0x00ffffff;
+			if (rid >= (uint)map.Length)
+				return token;
+			return (token & 0xff000000) | map[rid];
 		}
 
 		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8String() ?? string.Empty;

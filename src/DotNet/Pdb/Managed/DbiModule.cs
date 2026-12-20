@@ -59,8 +59,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void ReadFunctions(DataReader reader) {
+			// Only C13 symbols (CV_SIGNATURE_C13) are read. A module with older symbols (written by old tools)
+			// or with an unknown signature has no methods, the other modules are still read.
 			if (reader.ReadUInt32() != 4)
-				throw new PdbException("Invalid signature");
+				return;
 
 			while (reader.Position < reader.Length) {
 				var size = reader.ReadUInt16();
@@ -137,8 +139,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var len = reader.ReadByte();
 				/*var type = */
 				reader.ReadByte();
-				var doc = pdbReader.GetDocument(nameId);
-				documents.Add(id, doc);
+				// A module has one file info subsection. If there are more, the first one's files are used.
+				if (!documents.ContainsKey(id))
+					documents.Add(id, pdbReader.GetDocument(nameId));
 
 				reader.Position += len;
 				reader.Position = (reader.Position + 3) & (~3U);
