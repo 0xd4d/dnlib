@@ -112,8 +112,8 @@ namespace dnlib.Tests.Writer {
 
 				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
 					var headers = peReader.PEHeaders;
-					Assert.True((headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll) != 0);
-					Assert.True((headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine) != 0);
+					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll);
+					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine);
 					Assert.Equal(System.Reflection.PortableExecutable.Subsystem.WindowsCui, headers.PEHeader!.Subsystem);
 					Assert.Equal(0, headers.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
 				}

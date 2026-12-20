@@ -24,7 +24,7 @@ namespace dnlib.Tests.Reading {
 		[Fact]
 		public void EmbeddedResourceIsRead() {
 			using (var module = ModuleDefMD.Load(CompileWithResource())) {
-				var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 
 				Assert.Equal("My.Resource", resource.Name);
 				Assert.Equal(resourceContent, resource.CreateReader().ToArray());
@@ -40,7 +40,7 @@ namespace dnlib.Tests.Reading {
 			var image = new MetadataPatcher(CompileWithResource()).SetCell(Table.ManifestResource, 1, "Implementation", 3).ToArray();
 
 			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 
 				Assert.Equal("My.Resource", resource.Name);
 				Assert.Equal(resourceContent, resource.CreateReader().ToArray());
@@ -55,7 +55,7 @@ namespace dnlib.Tests.Reading {
 			var image = new MetadataPatcher(validImage).SetCell(Table.ManifestResource, 1, "Implementation", implementation).ToArray();
 
 			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsAssignableFrom<AssemblyLinkedResource>(Assert.Single(module.Resources));
+				var resource = Assert.IsType<AssemblyLinkedResource>(Assert.Single(module.Resources), exactMatch: false);
 
 				Assert.Equal("My.Resource", resource.Name);
 				Assert.Same(module.ResolveAssemblyRef(1), resource.Assembly);

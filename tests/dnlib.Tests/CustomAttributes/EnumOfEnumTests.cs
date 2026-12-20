@@ -96,7 +96,7 @@ public class NamedArgument { }
 				}
 
 				Check(Read("Argument").ConstructorArguments.Single());
-				var elements = Assert.IsAssignableFrom<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value);
+				var elements = Assert.IsType<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
 				Assert.Equal(2, elements.Count);
 				Assert.All(elements, Check);
 				Check(Read("BoxedArgument").ConstructorArguments.Single());
@@ -124,7 +124,7 @@ public class NamedArgument { }
 					}
 
 					Check(Read("Argument").ConstructorArguments.Single());
-					var elements = Assert.IsAssignableFrom<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value);
+					var elements = Assert.IsType<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
 					Assert.Equal(2, elements.Count);
 					Assert.All(elements, Check);
 					Check(Read("BoxedArgument").ConstructorArguments.Single());

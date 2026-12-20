@@ -129,9 +129,9 @@ namespace dnlib.Tests.Model {
 
 			Assert.Equal("Ns.Type/Nested", typeRef.FullName);
 			Assert.Same(facade, typeRef.Module);
-			var outerRef = Assert.IsAssignableFrom<TypeRef>(typeRef.ResolutionScope);
+			var outerRef = Assert.IsType<TypeRef>(typeRef.ResolutionScope, exactMatch: false);
 			Assert.Equal("Ns.Type", outerRef.FullName);
-			Assert.Equal("Middle", Assert.IsAssignableFrom<AssemblyRef>(outerRef.ResolutionScope).Name);
+			Assert.Equal("Middle", Assert.IsType<AssemblyRef>(outerRef.ResolutionScope, exactMatch: false).Name);
 		}
 
 		// A type in another file of the same assembly: the TypeRef's scope is that module, if it's loaded
@@ -171,8 +171,8 @@ namespace dnlib.Tests.Model {
 			new AssemblyDefUser("Main").Modules.Add(module);
 			var exportedType = new ExportedTypeUser(module, 0, "Ns", "InOther", TypeAttributes.Public, new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, null));
 
-			var scope = Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
-			Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
+			var scope = Assert.IsType<ModuleRef>(exportedType.Scope, exactMatch: false);
+			Assert.IsType<ModuleRef>(exportedType.Scope, exactMatch: false);
 
 			Assert.Equal("Other.netmodule", scope.Name);
 			Assert.Equal(0U, scope.Rid);

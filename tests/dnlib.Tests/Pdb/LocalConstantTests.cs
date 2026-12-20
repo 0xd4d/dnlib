@@ -177,7 +177,7 @@ namespace dnlib.Tests.Pdb {
 				void Check(Dictionary<string, PdbConstant> constants) {
 					foreach (var name in names) {
 						Assert.Equal("System." + name, constants[name].Type!.FullName);
-						Assert.IsAssignableFrom<CorLibTypeSig>(constants[name].Type);
+						Assert.IsType<CorLibTypeSig>(constants[name].Type, exactMatch: false);
 						Assert.Null(constants[name].Value);
 					}
 					foreach (var (name, type) in new[] {

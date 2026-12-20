@@ -279,7 +279,7 @@ namespace dnlib.Tests.Comparing {
 			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<int>.Method))!
 				.MakeGenericMethod(callerArguments[1], callerArguments[0]);
 			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module)) {
-				var methodSpec = Assert.IsAssignableFrom<MethodSpec>(new Importer(module).Import(reflectionMethod));
+				var methodSpec = Assert.IsType<MethodSpec>(new Importer(module).Import(reflectionMethod), exactMatch: false);
 				Assert.Equal("System.Void dnlib.Tests.Comparing.SigComparerTests/GenericOwner`1<!!0>::Method<!!1,!!0>(!!1,!!0,!!0)", methodSpec.FullName);
 				var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
 

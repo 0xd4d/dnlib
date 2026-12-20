@@ -94,7 +94,7 @@ public class NamedArgument { }
 				}
 
 				Check(Read("Argument").ConstructorArguments.Single());
-				var elements = Assert.IsAssignableFrom<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value);
+				var elements = Assert.IsType<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
 				Assert.Equal(2, elements.Count);
 				Assert.All(elements, Check);
 				Check(Read("BoxedArgument").ConstructorArguments.Single());
@@ -115,7 +115,7 @@ public class NamedArgument { }
 				}
 
 				Check(GetValue(Create("Argument")));
-				var elements = Assert.IsAssignableFrom<Array>(GetValue(Create("ArrayArgument")));
+				var elements = Assert.IsType<Array>(GetValue(Create("ArrayArgument")), exactMatch: false);
 				Assert.Equal(2, elements.Length);
 				foreach (var element in elements)
 					Check(element);

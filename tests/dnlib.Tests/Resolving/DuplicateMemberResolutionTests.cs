@@ -102,7 +102,7 @@ namespace dnlib.Tests.Resolving {
 				if (member is FieldDef field)
 					numberInDnlib = field.DeclaringType!.Fields.IndexOf(field) + 1;
 				else {
-					var method = Assert.IsAssignableFrom<MethodDef>(member);
+					var method = Assert.IsType<MethodDef>(member, exactMatch: false);
 					numberInDnlib = method.DeclaringType!.Methods.IndexOf(method) + 1;
 				}
 				Assert.Equal(numberInTheRuntime, numberInDnlib);

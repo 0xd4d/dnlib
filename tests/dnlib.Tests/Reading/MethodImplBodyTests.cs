@@ -57,8 +57,8 @@ namespace dnlib.Tests.Reading {
 		public void BodyIsAMemberRefOfATypeSpecWithAClassSignature() {
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.True(module.TablesStream.TryReadMethodImplRow(1, out var row));
-				var body = Assert.IsAssignableFrom<MemberRef>(module.ResolveToken(new MDToken(dnlib.DotNet.MD.CodedToken.MethodDefOrRef.Decode(row.MethodBody))));
-				Assert.IsType<ClassSig>(Assert.IsAssignableFrom<TypeSpec>(body.Class).TypeSig);
+				var body = Assert.IsType<MemberRef>(module.ResolveToken(new MDToken(dnlib.DotNet.MD.CodedToken.MethodDefOrRef.Decode(row.MethodBody))), exactMatch: false);
+				Assert.IsType<ClassSig>(Assert.IsType<TypeSpec>(body.Class, exactMatch: false).TypeSig);
 			}
 		}
 

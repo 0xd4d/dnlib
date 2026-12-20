@@ -235,7 +235,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(stream.ToArray())) {
 				Assert.Equal(entryPoint, module.Metadata.ImageCor20Header.EntryPointToken_or_RVA);
 				if (otherMethod)
-					Assert.Equal("Method", Assert.IsAssignableFrom<MethodDef>(module.ManagedEntryPoint).Name);
+					Assert.Equal("Method", Assert.IsType<MethodDef>(module.ManagedEntryPoint, exactMatch: false).Name);
 				else
 					Assert.Null(module.ManagedEntryPoint);
 			}

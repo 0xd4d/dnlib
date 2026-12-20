@@ -248,13 +248,13 @@ namespace dnlib.Tests.Writer {
 
 			using (var module = created.WriteAndRead()) {
 				Assert.Equal(3, module.Resources.Count);
-				var embedded = Assert.IsAssignableFrom<EmbeddedResource>(module.Resources.Find("Embedded"));
+				var embedded = Assert.IsType<EmbeddedResource>(module.Resources.Find("Embedded"), exactMatch: false);
 				Assert.Equal(new byte[] { 4, 5, 6 }, embedded.CreateReader().ToArray());
 				Assert.True(embedded.IsPrivate);
-				var inAssembly = Assert.IsAssignableFrom<AssemblyLinkedResource>(module.Resources.Find("InAnotherAssembly"));
+				var inAssembly = Assert.IsType<AssemblyLinkedResource>(module.Resources.Find("InAnotherAssembly"), exactMatch: false);
 				Assert.Equal("ResourceLibrary", inAssembly.Assembly.Name);
 				Assert.True(inAssembly.IsPublic);
-				var inFile = Assert.IsAssignableFrom<LinkedResource>(module.Resources.Find("InAFile"));
+				var inFile = Assert.IsType<LinkedResource>(module.Resources.Find("InAFile"), exactMatch: false);
 				Assert.Equal("resources.bin", inFile.FileName);
 				Assert.Equal(new byte[] { 1, 2, 3 }, inFile.Hash);
 				Assert.False(inFile.File.ContainsMetadata);

@@ -97,7 +97,7 @@ namespace dnlib.Tests.Comparing {
 			var projected = WinMDHelpers.ToCLR(module, exported);
 
 			Assert.Equal("System.Uri", projected!.FullName);
-			Assert.Equal("System.Runtime", Assert.IsAssignableFrom<AssemblyRef>(projected.Implementation).Name);
+			Assert.Equal("System.Runtime", Assert.IsType<AssemblyRef>(projected.Implementation, exactMatch: false).Name);
 			Assert.Null(WinMDHelpers.ToCLR(module, notProjected));
 			Assert.Null(WinMDHelpers.ToCLR(module, (ExportedType?)null));
 		}

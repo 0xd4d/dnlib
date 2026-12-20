@@ -87,11 +87,11 @@ namespace dnlib.Tests.Emit {
 			var instructions = method.Body!.Instructions;
 
 			Assert.Equal(new[] { "System.Int32", "System.String[]" }, method.Body.Variables.Select(a => a.Type.FullName));
-			var field = Assert.IsAssignableFrom<IField>(instructions[0].Operand);
+			var field = Assert.IsType<IField>(instructions[0].Operand, exactMatch: false);
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", field.FullName);
-			var calledMethod = Assert.IsAssignableFrom<IMethod>(instructions[1].Operand);
+			var calledMethod = Assert.IsType<IMethod>(instructions[1].Operand, exactMatch: false);
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", calledMethod.FullName);
-			var elementType = Assert.IsAssignableFrom<ITypeDefOrRef>(instructions.Single(a => a.OpCode == OpCodes.Newarr).Operand);
+			var elementType = Assert.IsType<ITypeDefOrRef>(instructions.Single(a => a.OpCode == OpCodes.Newarr).Operand, exactMatch: false);
 			Assert.Equal("System.String", elementType.FullName);
 			Assert.Equal("text", instructions.Single(a => a.OpCode == OpCodes.Ldstr).Operand);
 			Assert.Same(method.Body.Variables[0], instructions.Single(a => a.OpCode == OpCodes.Ldloca_S).Operand);
@@ -255,12 +255,12 @@ namespace dnlib.Tests.Emit {
 			var instructions = Read(generic).Body!.Instructions;
 
 			const string holder = "dnlib.Tests.Emit.DynamicMethodBodyReaderTests/GenericHolder`1<System.Int32>";
-			var field = Assert.IsAssignableFrom<MemberRef>(instructions[1].Operand);
+			var field = Assert.IsType<MemberRef>(instructions[1].Operand, exactMatch: false);
 			Assert.Equal(holder, field.DeclaringType!.FullName);
 			Assert.Equal("Value", field.Name);
 			// The signature is the one of the definition: the field's type is the generic parameter T
 			Assert.Equal(ElementType.Var, field.FieldSig!.Type.ElementType);
-			var calledMethod = Assert.IsAssignableFrom<MemberRef>(instructions[3].Operand);
+			var calledMethod = Assert.IsType<MemberRef>(instructions[3].Operand, exactMatch: false);
 			Assert.Equal(holder, calledMethod.DeclaringType!.FullName);
 			Assert.Equal("Echo", calledMethod.Name);
 			Assert.Equal(ElementType.Var, calledMethod.MethodSig!.RetType.ElementType);
@@ -284,10 +284,10 @@ namespace dnlib.Tests.Emit {
 
 			var instructions = Read(tokens).Body!.Instructions;
 
-			Assert.Equal("System.Guid", Assert.IsAssignableFrom<ITypeDefOrRef>(instructions[0].Operand).FullName);
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsAssignableFrom<IMethod>(instructions[2].Operand).FullName);
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsAssignableFrom<IField>(instructions[4].Operand).FullName);
-			var emptyArray = Assert.IsAssignableFrom<MethodSpec>(instructions[6].Operand);
+			Assert.Equal("System.Guid", Assert.IsType<ITypeDefOrRef>(instructions[0].Operand, exactMatch: false).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsType<IMethod>(instructions[2].Operand, exactMatch: false).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsType<IField>(instructions[4].Operand, exactMatch: false).FullName);
+			var emptyArray = Assert.IsType<MethodSpec>(instructions[6].Operand, exactMatch: false);
 			Assert.Equal("System.Array", emptyArray.DeclaringType!.FullName);
 			Assert.Equal("System.Int32", Assert.Single(emptyArray.GenericInstMethodSig.GenericArguments).FullName);
 		}
@@ -436,8 +436,8 @@ namespace dnlib.Tests.Emit {
 			Assert.True(reader.Read());
 			var instructions = reader.GetMethod().Body!.Instructions;
 
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsAssignableFrom<IField>(instructions[0].Operand).FullName);
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsAssignableFrom<IMethod>(instructions[1].Operand).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsType<IField>(instructions[0].Operand, exactMatch: false).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsType<IMethod>(instructions[1].Operand, exactMatch: false).FullName);
 		}
 
 		// The constructor with an importer, and RestoreMethod() that puts the code into a method of a module
@@ -535,7 +535,7 @@ namespace dnlib.Tests.Emit {
 
 			var call = Read(callVarArgs).Body!.Instructions.Single(a => a.OpCode.Code == Code.Call);
 
-			var method = Assert.IsAssignableFrom<MemberRef>(call.Operand);
+			var method = Assert.IsType<MemberRef>(call.Operand, exactMatch: false);
 			Assert.Equal("VarArgs", method.Name);
 			Assert.Equal("dnlib.Tests.Emit.DynamicMethodBodyReaderTests", method.DeclaringType!.FullName);
 			Assert.Empty(method.MethodSig!.Params);
@@ -645,8 +645,8 @@ namespace dnlib.Tests.Emit {
 			Assert.True(reader.Read());
 			var instructions = reader.GetMethod().Body!.Instructions;
 
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsAssignableFrom<IField>(instructions[0].Operand).FullName);
-			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsAssignableFrom<IMethod>(instructions[1].Operand).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsType<IField>(instructions[0].Operand, exactMatch: false).FullName);
+			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsType<IMethod>(instructions[1].Operand, exactMatch: false).FullName);
 		}
 
 		// The operand of calli is read as a method signature even if its calling convention isn't a method's (the

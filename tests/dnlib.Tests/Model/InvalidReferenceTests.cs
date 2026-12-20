@@ -450,7 +450,7 @@ public class C {
 				var readFile = readModule.ResolveFile(1)!;
 				Assert.NotNull(readFile.HashValue);
 				Assert.Empty(readFile.HashValue);
-				var linked = Assert.IsAssignableFrom<LinkedResource>(readModule.Resources.Single(a => a.Name == "Linked"));
+				var linked = Assert.IsType<LinkedResource>(readModule.Resources.Single(a => a.Name == "Linked"), exactMatch: false);
 				Assert.Empty(linked.Hash);
 				// It's written as no hash
 				var stream = new System.IO.MemoryStream();

@@ -61,7 +61,7 @@ namespace dnlib.Tests.StrongNames {
 			using (var module = ModuleDefMD.Load(signed)) {
 				Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
 				Assert.True(module.Assembly.HasPublicKey);
-				Assert.True((module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned) != 0);
+				Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 			}
 		}
 

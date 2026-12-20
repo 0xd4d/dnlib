@@ -24,7 +24,7 @@ namespace dnlib.Tests.Writer {
 		static void AssertTheEntryPointIsTheFile(byte[] image) {
 			using var module = ModuleDefMD.Load(image);
 			Assert.Equal(0x26000001U, module.Metadata.ImageCor20Header.EntryPointToken_or_RVA);
-			var file = Assert.IsAssignableFrom<FileDef>(module.ManagedEntryPoint);
+			var file = Assert.IsType<FileDef>(module.ManagedEntryPoint, exactMatch: false);
 			Assert.Equal("Other.netmodule", file.Name);
 			Assert.Equal(1U, module.TablesStream.FileTable.Rows);
 		}

@@ -70,7 +70,7 @@ namespace dnlib.Tests.Writer {
 				foreach (var item in expected) {
 					var parts = item.Key.Split(' ');
 					var table = (Table)Enum.Parse(typeof(Table), parts[0]);
-					var resolved = Assert.IsAssignableFrom<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1]))));
+					var resolved = Assert.IsType<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1]))), exactMatch: false);
 					Assert.Equal(item.Value, resolved.FullName);
 				}
 			}

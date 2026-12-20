@@ -4,6 +4,7 @@ using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
+using dnlib.PE;
 using Metadata = dnlib.DotNet.MD.Metadata;
 using Xunit;
 
@@ -133,7 +134,7 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(((uint)Metadata.MetadataHeader.MajorVersion << 16) | Metadata.MetadataHeader.MinorVersion, Metadata.Version);
 			Assert.False(Metadata.IsStandalonePortablePdb);
 			Assert.Same(Metadata.ImageCor20Header, Metadata.ImageCor20Header);
-			Assert.True(Metadata.ImageCor20Header.Metadata.VirtualAddress != 0);
+			Assert.NotEqual((RVA)0, Metadata.ImageCor20Header.Metadata.VirtualAddress);
 		}
 
 		// The forms of encoding and decoding a coded token

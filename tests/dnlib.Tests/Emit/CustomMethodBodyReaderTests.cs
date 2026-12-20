@@ -117,7 +117,7 @@ namespace dnlib.Tests.Emit {
 			var instructions = reader.Instructions;
 			Assert.Equal(new[] { OpCodes.Ldarg_0, experimentalSwitch, OpCodes.Nop, OpCodes.Ret }, instructions.Select(a => a.OpCode));
 			Assert.Equal(new uint[] { 0, 1, 15, 16 }, instructions.Select(a => a.Offset));
-			Assert.Equal(new[] { instructions[2], instructions[3] }, Assert.IsAssignableFrom<IList<Instruction?>>(instructions[1].Operand));
+			Assert.Equal(new[] { instructions[2], instructions[3] }, Assert.IsType<IList<Instruction?>>(instructions[1].Operand, exactMatch: false));
 			// Its targets have the stack height of the switch: max stack is 1
 			Assert.True(MaxStackCalculator.GetMaxStack(instructions, Array.Empty<ExceptionHandler>(), out uint maxStack));
 			Assert.Equal(1U, maxStack);

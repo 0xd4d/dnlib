@@ -126,7 +126,7 @@ namespace dnlib.Tests.Model {
 
 				var written = Write(module);
 
-				Assert.True((ReadHeaders(written, a => a.CoffHeader.Characteristics) & System.Reflection.PortableExecutable.Characteristics.LargeAddressAware) != 0);
+				Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, ReadHeaders(written, a => a.CoffHeader.Characteristics) & System.Reflection.PortableExecutable.Characteristics.LargeAddressAware);
 				Assert.Equal(
 					DllCharacteristics.DynamicBase | DllCharacteristics.NxCompat | DllCharacteristics.HighEntropyVA,
 					(DllCharacteristics)ReadHeaders(written, a => a.PEHeader!.DllCharacteristics));
@@ -195,11 +195,11 @@ namespace dnlib.Tests.Model {
 				Assert.True(module.IsNativeEntryPointValid);
 				Assert.Null(module.ManagedEntryPoint);
 				Assert.Null(module.EntryPoint);
-				Assert.True((module.Cor20HeaderFlags & ComImageFlags.NativeEntryPoint) != 0);
+				Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.NativeEntryPoint);
 
 				var written = Write(module);
 				Assert.Equal(0x2000, ReadHeaders(written, a => a.CorHeader!.EntryPointTokenOrRelativeVirtualAddress));
-				Assert.True((ReadHeaders(written, a => a.CorHeader!.Flags) & CorFlags.NativeEntryPoint) != 0);
+				Assert.NotEqual((CorFlags)0, ReadHeaders(written, a => a.CorHeader!.Flags) & CorFlags.NativeEntryPoint);
 
 				module.EntryPoint = module.Find("Program", isReflectionName: true)!.FindMethod("Main");
 				Assert.False(module.HasNativeEntryPoint);

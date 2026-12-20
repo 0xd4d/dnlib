@@ -29,8 +29,7 @@ namespace dnlib.Tests.Infrastructure {
 				var ex = Assert.Throws<System.Reflection.TargetInvocationException>(() => alignUp.Invoke(null, [-1, 4U]));
 				Assert.IsType<System.OverflowException>(ex.InnerException);
 			});
-			Assert.Single(overflows);
-			Assert.Contains("AlignUp", overflows[0]);
+			Assert.Contains("AlignUp", Assert.Single(overflows));
 		}
 	}
 }

@@ -39,11 +39,11 @@ namespace dnlib.Tests.Importing {
 			CreateSourceModule(out var type, out _, out _);
 			var target = CreateModule("Target");
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(target).ImportOrNull(type));
+			var imported = Assert.IsType<TypeRef>(new Importer(target).ImportOrNull(type), exactMatch: false);
 
 			Assert.Equal("Ns.Source", imported.FullName);
 			Assert.Same(target, imported.Module);
-			var scope = Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope);
+			var scope = Assert.IsType<AssemblyRef>(imported.ResolutionScope, exactMatch: false);
 			Assert.Equal("Source", scope.Name);
 			Assert.Equal(new Version(1, 2, 3, 4), scope.Version);
 		}
@@ -54,12 +54,12 @@ namespace dnlib.Tests.Importing {
 			var nested = new TypeDefUser("Nested");
 			type.NestedTypes.Add(nested);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(nested));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(nested), exactMatch: false);
 
 			Assert.Equal("Nested", imported.Name);
-			var declaringType = Assert.IsAssignableFrom<TypeRef>(imported.ResolutionScope);
+			var declaringType = Assert.IsType<TypeRef>(imported.ResolutionScope, exactMatch: false);
 			Assert.Equal("Ns.Source", declaringType.FullName);
-			Assert.IsAssignableFrom<AssemblyRef>(declaringType.ResolutionScope);
+			Assert.IsType<AssemblyRef>(declaringType.ResolutionScope, exactMatch: false);
 		}
 
 		// AUD-20: nested types are imported without recursion. The recursion limit (100) stopped at a deep declaring
@@ -79,10 +79,10 @@ namespace dnlib.Tests.Importing {
 
 		// Returns the outermost type of the TypeRef chain and checks the names on the way
 		static TypeRef GetOutermostTypeRef(ITypeDefOrRef? imported) {
-			var typeRef = Assert.IsAssignableFrom<TypeRef>(imported);
+			var typeRef = Assert.IsType<TypeRef>(imported, exactMatch: false);
 			for (int i = DeepNesting - 1; i >= 0; i--) {
 				Assert.Equal("Nested" + i, typeRef.Name);
-				typeRef = Assert.IsAssignableFrom<TypeRef>(typeRef.ResolutionScope);
+				typeRef = Assert.IsType<TypeRef>(typeRef.ResolutionScope, exactMatch: false);
 			}
 			Assert.Equal("Ns.Outer", typeRef.FullName);
 			return typeRef;
@@ -95,7 +95,7 @@ namespace dnlib.Tests.Importing {
 
 			var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).ImportOrNull(nested));
 
-			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+			Assert.Equal("Source", Assert.IsType<AssemblyRef>(outer.ResolutionScope, exactMatch: false).Name);
 		}
 
 		[Fact]
@@ -108,7 +108,7 @@ namespace dnlib.Tests.Importing {
 
 			var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).ImportOrNull(typeRef));
 
-			Assert.Equal("Lib", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+			Assert.Equal("Lib", Assert.IsType<AssemblyRef>(outer.ResolutionScope, exactMatch: false).Name);
 		}
 
 		[Fact]
@@ -125,7 +125,7 @@ namespace dnlib.Tests.Importing {
 
 				var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).Import(type));
 
-				Assert.Equal("DeepLib", Assert.IsAssignableFrom<AssemblyRef>(outer.ResolutionScope).Name);
+				Assert.Equal("DeepLib", Assert.IsType<AssemblyRef>(outer.ResolutionScope, exactMatch: false).Name);
 			}
 		}
 
@@ -164,19 +164,19 @@ namespace dnlib.Tests.Importing {
 		public void MethodDefBecomesAMemberRef() {
 			CreateSourceModule(out _, out var method, out _);
 
-			var imported = Assert.IsAssignableFrom<MemberRef>(new Importer(CreateModule("Target")).ImportOrNull(method));
+			var imported = Assert.IsType<MemberRef>(new Importer(CreateModule("Target")).ImportOrNull(method), exactMatch: false);
 
 			Assert.Equal("Method", imported.Name);
 			Assert.True(imported.IsMethodRef);
 			Assert.Equal("System.Int32 Ns.Source::Method(System.String)", imported.FullName);
-			Assert.IsAssignableFrom<TypeRef>(imported.Class);
+			Assert.IsType<TypeRef>(imported.Class, exactMatch: false);
 		}
 
 		[Fact]
 		public void FieldDefBecomesAMemberRef() {
 			CreateSourceModule(out _, out _, out var field);
 
-			var imported = Assert.IsAssignableFrom<MemberRef>(new Importer(CreateModule("Target")).ImportOrNull(field));
+			var imported = Assert.IsType<MemberRef>(new Importer(CreateModule("Target")).ImportOrNull(field), exactMatch: false);
 
 			Assert.True(imported.IsFieldRef);
 			Assert.Equal("System.Int64 Ns.Source::Field", imported.FullName);
@@ -244,7 +244,7 @@ namespace dnlib.Tests.Importing {
 			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
 
 			foreach (var parent in new IMemberRefParent[] { typeRef, type }) {
-				var imported = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)new MemberRefUser(user, "Vararg", callSiteSig, parent)));
+				var imported = Assert.IsType<MemberRef>(importer.ImportOrNull((IMethod)new MemberRefUser(user, "Vararg", callSiteSig, parent)), exactMatch: false);
 				Assert.Equal(new[] { "System.String", "System.Int64" }, imported.MethodSig!.ParamsAfterSentinel!.Select(a => a.FullName));
 			}
 			// A call without extra arguments can use the definition
@@ -270,11 +270,11 @@ namespace dnlib.Tests.Importing {
 
 			var importer = new Importer(module);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(importer.ImportOrNull(typeRef));
+			var imported = Assert.IsType<TypeRef>(importer.ImportOrNull(typeRef), exactMatch: false);
 			// The reference is to the module itself
 			Assert.Same(module, imported.ResolutionScope);
-			Assert.IsAssignableFrom<TypeRef>(Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)methodRef)).Class);
-			Assert.IsAssignableFrom<TypeRef>(Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IField)fieldRef)).Class);
+			Assert.IsType<TypeRef>(Assert.IsType<MemberRef>(importer.ImportOrNull((IMethod)methodRef), exactMatch: false).Class, exactMatch: false);
+			Assert.IsType<TypeRef>(Assert.IsType<MemberRef>(importer.ImportOrNull((IField)fieldRef), exactMatch: false).Class, exactMatch: false);
 		}
 
 		// Each option is for one kind of definition. Q11 of the test notes: a MemberRef wasn't replaced at
@@ -303,9 +303,9 @@ namespace dnlib.Tests.Importing {
 
 			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
 
-			var importedMethod = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)otherSignature));
+			var importedMethod = Assert.IsType<MemberRef>(importer.ImportOrNull((IMethod)otherSignature), exactMatch: false);
 			Assert.Same(type, importedMethod.Class);
-			Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IField)otherName));
+			Assert.IsType<MemberRef>(importer.ImportOrNull((IField)otherName), exactMatch: false);
 		}
 
 		// A reference through a derived type to a method of its base type isn't replaced by the method of
@@ -321,7 +321,7 @@ namespace dnlib.Tests.Importing {
 
 			var imported = new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)throughDerived);
 
-			Assert.Same(derived, Assert.IsAssignableFrom<MemberRef>(imported).Class);
+			Assert.Same(derived, Assert.IsType<MemberRef>(imported, exactMatch: false).Class);
 		}
 
 		// A member of an instantiated generic type must stay a MemberRef: a definition has no generic arguments
@@ -335,9 +335,9 @@ namespace dnlib.Tests.Importing {
 			var instance = new TypeSpecUser(new GenericInstSig(new ClassSig(typeRef), user.CorLibTypes.Int32));
 			var methodRef = new MemberRefUser(user, "Method", MethodSig.CreateStatic(user.CorLibTypes.Int32, user.CorLibTypes.String), instance);
 
-			var imported = Assert.IsAssignableFrom<MemberRef>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodRef));
+			var imported = Assert.IsType<MemberRef>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodRef), exactMatch: false);
 
-			var importedInstance = Assert.IsType<GenericInstSig>(Assert.IsAssignableFrom<TypeSpec>(imported.Class).TypeSig);
+			var importedInstance = Assert.IsType<GenericInstSig>(Assert.IsType<TypeSpec>(imported.Class, exactMatch: false).TypeSig);
 			Assert.Same(type, importedInstance.GenericType.TypeDefOrRef);
 		}
 
@@ -353,7 +353,7 @@ namespace dnlib.Tests.Importing {
 			var reference = new MemberRefUser(user, "Generic", MethodSig.CreateStaticGeneric(1, user.CorLibTypes.Void, new GenericMVar(0)), typeRef);
 			var methodSpec = new MethodSpecUser(reference, new GenericInstMethodSig(user.CorLibTypes.Int32));
 
-			var imported = Assert.IsAssignableFrom<MethodSpec>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodSpec));
+			var imported = Assert.IsType<MethodSpec>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull((IMethod)methodSpec), exactMatch: false);
 
 			Assert.Same(genericMethod, imported.Method);
 			Assert.Equal("System.Int32", Assert.Single(imported.GenericInstMethodSig.GenericArguments).FullName);
@@ -374,8 +374,8 @@ namespace dnlib.Tests.Importing {
 			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
 
 			Assert.Same(globalMethod, importer.ImportOrNull((IMethod)reference));
-			var imported = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)toAnotherModule));
-			Assert.Equal("Third.netmodule", Assert.IsAssignableFrom<ModuleRef>(imported.Class).Name);
+			var imported = Assert.IsType<MemberRef>(importer.ImportOrNull((IMethod)toAnotherModule), exactMatch: false);
+			Assert.Equal("Third.netmodule", Assert.IsType<ModuleRef>(imported.Class, exactMatch: false).Name);
 		}
 
 		// Fixed in this commit: the name of the ModuleRef was compared case sensitively with the target module's
@@ -415,7 +415,7 @@ namespace dnlib.Tests.Importing {
 			var module = CreateSourceModule(out _, out _, out _);
 			CreateReferencesToTheSourceModule(new Version(1, 2, 3, 4), out var typeRef, out _, out _);
 
-			Assert.IsAssignableFrom<TypeRef>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull(typeRef));
+			Assert.IsType<TypeRef>(new Importer(module, ImporterOptions.TryToUseDefs).ImportOrNull(typeRef), exactMatch: false);
 		}
 
 		[Fact]
@@ -469,13 +469,13 @@ namespace dnlib.Tests.Importing {
 			var importer = new Importer(target);
 
 			var inModuleRef = importer.ImportOrNull(new MemberRefUser(source, "Global", signature, new ModuleRefUser(source, "Other.netmodule")));
-			var moduleRef = Assert.IsAssignableFrom<ModuleRef>(inModuleRef!.Class);
+			var moduleRef = Assert.IsType<ModuleRef>(inModuleRef!.Class, exactMatch: false);
 			Assert.Equal("Other.netmodule", moduleRef.Name);
 			Assert.Same(target, moduleRef.Module);
 
 			// A global method of the source module, through the module's global type
 			var inGlobalType = importer.ImportOrNull(new MemberRefUser(source, "Global", signature, source.GlobalType));
-			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(inGlobalType!.Class).Name);
+			Assert.Equal("Source.dll", Assert.IsType<ModuleRef>(inGlobalType!.Class, exactMatch: false).Name);
 
 			var inMethodOfTheTarget = importer.ImportOrNull(new MemberRefUser(target, "Method", signature, targetMethod));
 			Assert.Same(targetMethod, inMethodOfTheTarget!.Class);
@@ -518,9 +518,9 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var typeRef = new TypeRefUser(source, "Ns", "Type", new AssemblyRefUser("Other", new Version(5, 6, 7, 8)));
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(typeRef));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(typeRef), exactMatch: false);
 
-			var scope = Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope);
+			var scope = Assert.IsType<AssemblyRef>(imported.ResolutionScope, exactMatch: false);
 			Assert.Equal("Other", scope.Name);
 			Assert.Equal(new Version(5, 6, 7, 8), scope.Version);
 		}
@@ -534,9 +534,9 @@ namespace dnlib.Tests.Importing {
 			var target = new ModuleDefUser("target.netmodule");
 			source.Assembly!.Modules.Add(target);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(target).ImportOrNull(typeRef));
+			var imported = Assert.IsType<TypeRef>(new Importer(target).ImportOrNull(typeRef), exactMatch: false);
 
-			var scope = Assert.IsAssignableFrom<ModuleRef>(imported.ResolutionScope);
+			var scope = Assert.IsType<ModuleRef>(imported.ResolutionScope, exactMatch: false);
 			Assert.Equal("other.netmodule", scope.Name);
 		}
 
@@ -545,9 +545,9 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var typeRef = new TypeRefUser(source, "Ns", "Type", new ModuleRefUser(source, "other.netmodule"));
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(typeRef));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).ImportOrNull(typeRef), exactMatch: false);
 
-			var scope = Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope);
+			var scope = Assert.IsType<AssemblyRef>(imported.ResolutionScope, exactMatch: false);
 			Assert.Equal("Source", scope.Name);
 		}
 
@@ -589,7 +589,7 @@ namespace dnlib.Tests.Importing {
 			var ownerParameter = typeof(GenericOwner<>).GetGenericArguments()[0];
 			var method = typeof(GenericMethods).GetMethod(nameof(GenericMethods.Create))!.MakeGenericMethod(ownerParameter);
 
-			var imported = Assert.IsAssignableFrom<MethodSpec>(new Importer(CreateModule("Target")).ImportOrNull(method));
+			var imported = Assert.IsType<MethodSpec>(new Importer(CreateModule("Target")).ImportOrNull(method), exactMatch: false);
 
 			var argument = Assert.Single(imported.GenericInstMethodSig.GenericArguments);
 			Assert.IsType<GenericVar>(argument);
@@ -602,7 +602,7 @@ namespace dnlib.Tests.Importing {
 
 			var imported = new Importer(CreateModule("Target")).ImportOrNull(method);
 
-			Assert.IsAssignableFrom<MemberRef>(imported);
+			Assert.IsType<MemberRef>(imported, exactMatch: false);
 		}
 
 		// A mapper that doesn't replace anything: the base class's methods return null, so everything is imported
@@ -667,9 +667,9 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var typeRef = new TypeRefUser(source, "Ns", "InSource", source);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef), exactMatch: false);
 
-			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope).Name);
+			Assert.Equal("Source", Assert.IsType<AssemblyRef>(imported.ResolutionScope, exactMatch: false).Name);
 		}
 
 		// A field or a method that isn't in a type has no parent. A global method (in <Module>) of another module
@@ -683,19 +683,19 @@ namespace dnlib.Tests.Importing {
 			source.GlobalType!.Methods.Add(globalMethod);
 			var importer = new Importer(CreateModule("Target"));
 
-			var field = Assert.IsAssignableFrom<MemberRef>(importer.Import(looseField));
+			var field = Assert.IsType<MemberRef>(importer.Import(looseField), exactMatch: false);
 			Assert.Equal("Loose", field.Name);
 			// No class: it's the invalid type reference
 			Assert.True(field.Class.IsInvalid());
-			Assert.True(Assert.IsAssignableFrom<MemberRef>(importer.Import(looseMethod)).Class.IsInvalid());
-			var global = Assert.IsAssignableFrom<MemberRef>(importer.Import(globalMethod));
-			Assert.Equal("Source.dll", Assert.IsAssignableFrom<ModuleRef>(global.Class).Name);
+			Assert.True(Assert.IsType<MemberRef>(importer.Import(looseMethod), exactMatch: false).Class.IsInvalid());
+			var global = Assert.IsType<MemberRef>(importer.Import(globalMethod), exactMatch: false);
+			Assert.Equal("Source.dll", Assert.IsType<ModuleRef>(global.Class, exactMatch: false).Name);
 		}
 
 		// A type that isn't in a module isn't in an assembly: its reference has no scope
 		[Fact]
 		public void TypeDefThatIsNotInAModuleBecomesATypeRefWithoutAScope() {
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(new TypeDefUser("Ns", "Loose")));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).Import(new TypeDefUser("Ns", "Loose")), exactMatch: false);
 
 			Assert.Equal("Ns.Loose", imported.FullName);
 			Assert.Null(imported.ResolutionScope);
@@ -712,9 +712,9 @@ namespace dnlib.Tests.Importing {
 			var type = new TypeDefUser("Ns", "InSource", source.CorLibTypes.Object.TypeDefOrRef);
 			source.Types.Add(type);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(target, ImporterOptions.TryToUseExistingAssemblyRefs).Import(type));
+			var imported = Assert.IsType<TypeRef>(new Importer(target, ImporterOptions.TryToUseExistingAssemblyRefs).Import(type), exactMatch: false);
 			Assert.Same(existing, imported.ResolutionScope);
-			var withoutTheOption = Assert.IsAssignableFrom<TypeRef>(new Importer(target).Import(type));
+			var withoutTheOption = Assert.IsType<TypeRef>(new Importer(target).Import(type), exactMatch: false);
 			Assert.NotSame(existing, withoutTheOption.ResolutionScope);
 			Assert.Equal(new Version(1, 2, 3, 4), ((AssemblyRef)withoutTheOption.ResolutionScope!).Version);
 		}
@@ -728,15 +728,15 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var typeRef = new TypeRefUser(source, "Ns", "NoScope", null);
 
-			var imported = Assert.IsAssignableFrom<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef));
+			var imported = Assert.IsType<TypeRef>(new Importer(CreateModule("Target")).Import(typeRef), exactMatch: false);
 
-			Assert.Equal("Source", Assert.IsAssignableFrom<AssemblyRef>(imported.ResolutionScope).Name);
+			Assert.Equal("Source", Assert.IsType<AssemblyRef>(imported.ResolutionScope, exactMatch: false).Name);
 			var sameAssembly = new ModuleDefUser("Second.netmodule");
 			source.Assembly!.Modules.Add(sameAssembly);
-			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(typeRef)).ResolutionScope);
-			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(source).Import(typeRef)).ResolutionScope);
+			Assert.Null(Assert.IsType<TypeRef>(new Importer(sameAssembly).Import(typeRef), exactMatch: false).ResolutionScope);
+			Assert.Null(Assert.IsType<TypeRef>(new Importer(source).Import(typeRef), exactMatch: false).ResolutionScope);
 			// A TypeRef that isn't in a module stays without a scope
-			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(sameAssembly).Import(new TypeRefUser(null, "Ns", "NoScope", null))).ResolutionScope);
+			Assert.Null(Assert.IsType<TypeRef>(new Importer(sameAssembly).Import(new TypeRefUser(null, "Ns", "NoScope", null)), exactMatch: false).ResolutionScope);
 		}
 
 		// A TypeRef without a scope to a type of the target module becomes the TypeDef with TryToUseTypeDefs, like a
@@ -802,8 +802,8 @@ namespace dnlib.Tests.Importing {
 			var fieldWithAMethodSig = new MemberRefUser(fieldRef.Module, "Field", MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.String), typeRef);
 			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
 
-			var importedMethod = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IMethod)methodWithAFieldSig));
-			var importedField = Assert.IsAssignableFrom<MemberRef>(importer.ImportOrNull((IField)fieldWithAMethodSig));
+			var importedMethod = Assert.IsType<MemberRef>(importer.ImportOrNull((IMethod)methodWithAFieldSig), exactMatch: false);
+			var importedField = Assert.IsType<MemberRef>(importer.ImportOrNull((IField)fieldWithAMethodSig), exactMatch: false);
 
 			Assert.True(importedMethod.IsFieldRef);
 			Assert.True(importedField.IsMethodRef);

@@ -327,7 +327,7 @@ namespace dnlib.Tests.Win32Resources {
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var peImage = module.Metadata.PEImage;
 				var version = peImage.Win32Resources!.Find(versionType)!;
-				var name = Assert.IsAssignableFrom<ResourceDirectory>(version.Directories[0]);
+				var name = Assert.IsType<ResourceDirectory>(version.Directories[0], exactMatch: false);
 				var data = name.Data[0];
 
 				Assert.Same(data, peImage.FindWin32ResourceData(versionType, name.Name, data.Name));

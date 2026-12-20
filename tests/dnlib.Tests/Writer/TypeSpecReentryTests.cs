@@ -34,7 +34,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(image)) {
 				// One TypeSpec row: the base type and the declaring type of the attribute's constructor
 				Assert.Equal(1U, module.TablesStream.TypeSpecTable.Rows);
-				var baseType = Assert.IsAssignableFrom<TypeSpec>(module.Find("Ns.Derived", isReflectionName: true)!.BaseType);
+				var baseType = Assert.IsType<TypeSpec>(module.Find("Ns.Derived", isReflectionName: true)!.BaseType, exactMatch: false);
 				Assert.Equal("Ns.Base`1<System.Int32>", baseType.FullName);
 				var baseRef = module.GetTypeRefs().Single(a => a.Name == "Base`1");
 				var attribute = Assert.Single(baseRef.CustomAttributes);
@@ -109,7 +109,7 @@ namespace dnlib.Tests.Writer {
 
 			using (var read = ModuleDefMD.Load(image)) {
 				Assert.Equal(1U, read.TablesStream.TypeSpecTable.Rows);
-				var baseType = Assert.IsAssignableFrom<TypeSpec>(read.Find("Ns.Derived", isReflectionName: true)!.BaseType);
+				var baseType = Assert.IsType<TypeSpec>(read.Find("Ns.Derived", isReflectionName: true)!.BaseType, exactMatch: false);
 				Assert.Equal("Ns.Base`2<Ns.X,Ns.Y>", baseType.FullName);
 				foreach (var name in new[] { "X", "Y" }) {
 					var attribute = Assert.Single(read.GetTypeRefs().Single(a => a.Name == name).CustomAttributes);

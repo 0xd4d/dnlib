@@ -93,15 +93,15 @@ namespace dnlib.Tests.Model {
 		public void ImportedGlobalMembersHaveAModuleRefWithTheFileName() {
 			var importer = new Importer(main);
 
-			var methodRef = Assert.IsAssignableFrom<MemberRef>(importer.Import(globalMethod));
-			Assert.Equal("New.netmodule", Assert.IsAssignableFrom<ModuleRef>(methodRef.Class).Name);
+			var methodRef = Assert.IsType<MemberRef>(importer.Import(globalMethod), exactMatch: false);
+			Assert.Equal("New.netmodule", Assert.IsType<ModuleRef>(methodRef.Class, exactMatch: false).Name);
 
 			var imported = importer.Import(GlobalMethodRef(renamed, renamed.GlobalType!))!;
-			Assert.Equal("New.netmodule", Assert.IsAssignableFrom<ModuleRef>(imported.Class).Name);
+			Assert.Equal("New.netmodule", Assert.IsType<ModuleRef>(imported.Class, exactMatch: false).Name);
 
 			// The manifest module's ModuleRef has the name in its metadata
-			var mainMethodRef = Assert.IsAssignableFrom<MemberRef>(new Importer(renamed).Import(mainGlobalMethod));
-			Assert.Equal("Lib.dll", Assert.IsAssignableFrom<ModuleRef>(mainMethodRef.Class).Name);
+			var mainMethodRef = Assert.IsType<MemberRef>(new Importer(renamed).Import(mainGlobalMethod), exactMatch: false);
+			Assert.Equal("Lib.dll", Assert.IsType<ModuleRef>(mainMethodRef.Class, exactMatch: false).Name);
 		}
 
 		// A reference to a global member with a ModuleRef parent is a member of the module the importer imports to
@@ -111,11 +111,11 @@ namespace dnlib.Tests.Model {
 			var importer = new Importer(renamed, ImporterOptions.TryToUseDefs);
 
 			Assert.Same(globalMethod, importer.Import((IMethod)GlobalMethodRef(main, new ModuleRefUser(main, "New.netmodule"))));
-			Assert.IsAssignableFrom<MemberRef>(importer.Import((IMethod)GlobalMethodRef(main, new ModuleRefUser(main, "Old.netmodule"))));
+			Assert.IsType<MemberRef>(importer.Import((IMethod)GlobalMethodRef(main, new ModuleRefUser(main, "Old.netmodule"))), exactMatch: false);
 
 			var mainImporter = new Importer(main, ImporterOptions.TryToUseDefs);
 			Assert.Same(mainGlobalMethod, mainImporter.Import((IMethod)GlobalMethodRef(renamed, new ModuleRefUser(renamed, "Lib.dll"))));
-			Assert.IsAssignableFrom<MemberRef>(mainImporter.Import((IMethod)GlobalMethodRef(renamed, new ModuleRefUser(renamed, "MainFile.dll"))));
+			Assert.IsType<MemberRef>(mainImporter.Import((IMethod)GlobalMethodRef(renamed, new ModuleRefUser(renamed, "MainFile.dll"))), exactMatch: false);
 		}
 
 		// A type of another module of the assembly gets a ModuleRef with the name of the module: its file name, or the
@@ -123,19 +123,19 @@ namespace dnlib.Tests.Model {
 		[Fact]
 		public void ImportedTypeOfAnotherModuleHasAModuleRefWithTheNameOfTheModule() {
 			string ModuleRefName(ITypeDefOrRef? imported) =>
-				Assert.IsAssignableFrom<ModuleRef>(Assert.IsAssignableFrom<TypeRef>(imported).ResolutionScope).Name;
+				Assert.IsType<ModuleRef>(Assert.IsType<TypeRef>(imported, exactMatch: false).ResolutionScope, exactMatch: false).Name;
 
 			Assert.Equal("New.netmodule", ModuleRefName(new Importer(main).Import(type)));
 			Assert.Equal("Lib.dll", ModuleRefName(new Importer(renamed).Import(mainType)));
-			Assert.Same(renamed, Assert.IsAssignableFrom<TypeRef>(new Importer(renamed).Import(type)).ResolutionScope);
-			Assert.Same(main, Assert.IsAssignableFrom<TypeRef>(new Importer(main).Import(mainType)).ResolutionScope);
+			Assert.Same(renamed, Assert.IsType<TypeRef>(new Importer(renamed).Import(type), exactMatch: false).ResolutionScope);
+			Assert.Same(main, Assert.IsType<TypeRef>(new Importer(main).Import(mainType), exactMatch: false).ResolutionScope);
 
 			// TypeRefs with the module as their scope. One with no scope is a type of any module of its assembly, so it
 			// stays without a scope.
 			Assert.Equal("New.netmodule", ModuleRefName(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type", renamed))));
-			Assert.Null(Assert.IsAssignableFrom<TypeRef>(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type"))).ResolutionScope);
+			Assert.Null(Assert.IsType<TypeRef>(new Importer(main).Import(new TypeRefUser(renamed, "Ns", "Type")), exactMatch: false).ResolutionScope);
 			Assert.Equal("Lib.dll", ModuleRefName(new Importer(renamed).Import(new TypeRefUser(main, "Ns", "Main", main))));
-			Assert.Same(renamed, Assert.IsAssignableFrom<TypeRef>(new Importer(renamed).Import(new TypeRefUser(renamed, "Ns", "Type", renamed))).ResolutionScope);
+			Assert.Same(renamed, Assert.IsType<TypeRef>(new Importer(renamed).Import(new TypeRefUser(renamed, "Ns", "Type", renamed)), exactMatch: false).ResolutionScope);
 		}
 
 		// A type of another module of the assembly gets a ModuleRef with the reflection module's file name
@@ -148,13 +148,13 @@ namespace dnlib.Tests.Model {
 			var target = new ModuleDefUser("Other.netmodule");
 			new AssemblyDefUser(asmName, new Version(1, 0, 0, 0)).Modules.Add(target);
 			string ModuleRefName(Type type) =>
-				Assert.IsAssignableFrom<ModuleRef>(Assert.IsAssignableFrom<TypeRef>(new Importer(target).Import(type)).ResolutionScope).Name;
+				Assert.IsType<ModuleRef>(Assert.IsType<TypeRef>(new Importer(target).Import(type), exactMatch: false).ResolutionScope, exactMatch: false).Name;
 
 			// A global member's parent is a ModuleRef. On Mono, its declaring type is the type <Module>, not null, so it
 			// gets a TypeRef parent.
 			bool isMono = TestRuntime.IsMono;
 			string GlobalParentName(System.Reflection.Module reflectionModule) =>
-				Assert.IsAssignableFrom<ModuleRef>(Assert.IsAssignableFrom<MemberRef>(new Importer(target).Import(reflectionModule.GetMethod("GlobalGet")!)).Class).Name;
+				Assert.IsType<ModuleRef>(Assert.IsType<MemberRef>(new Importer(target).Import(reflectionModule.GetMethod("GlobalGet")!), exactMatch: false).Class, exactMatch: false).Name;
 
 			Assert.Equal("MainMeta.dll", ModuleRefName(asm.GetType("Ns.Main", throwOnError: true)!));
 			if (!isMono)

@@ -83,14 +83,14 @@ namespace dnlib.Tests.Model {
 		public void TypeNameWithMoreThan1000NestedTypes() {
 			var name = "Ns.T0" + string.Concat(Enumerable.Range(1, 1500).Select(a => "+T" + a.ToString())) + ", Lib";
 
-			var typeRef = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, name, null));
+			var typeRef = Assert.IsType<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, name, null), exactMatch: false);
 
 			Assert.Equal("T1500", typeRef.Name);
 			var nonNested = typeRef;
 			for (int i = 0; i < 1500; i++)
-				nonNested = Assert.IsAssignableFrom<TypeRef>(nonNested.ResolutionScope);
+				nonNested = Assert.IsType<TypeRef>(nonNested.ResolutionScope, exactMatch: false);
 			Assert.Equal("T0", nonNested.Name);
-			Assert.Equal("Lib", Assert.IsAssignableFrom<AssemblyRef>(nonNested.ResolutionScope).Name);
+			Assert.Equal("Lib", Assert.IsType<AssemblyRef>(nonNested.ResolutionScope, exactMatch: false).Name);
 		}
 
 		[Theory]
@@ -151,7 +151,7 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("T99", typeRef.Name);
 			var nonNested = typeRef;
 			for (int i = 0; i < 99; i++)
-				nonNested = Assert.IsAssignableFrom<TypeRef>(nonNested.ResolutionScope);
+				nonNested = Assert.IsType<TypeRef>(nonNested.ResolutionScope, exactMatch: false);
 			Assert.Equal("T0", nonNested.Name);
 			Assert.Same(module.CorLibTypes.AssemblyRef, nonNested.ResolutionScope);
 		}

@@ -390,7 +390,7 @@ namespace dnlib.Tests.Writer {
 			for (uint rid = 1; rid <= rows; rid++) {
 				Assert.True(module.TablesStream.TryReadFieldMarshalRow(rid, out var row));
 				Assert.True(CodedToken.HasFieldMarshal.Decode(row.Parent, out MDToken parent));
-				var owner = Assert.IsAssignableFrom<IHasFieldMarshal>(module.ResolveToken(parent));
+				var owner = Assert.IsType<IHasFieldMarshal>(module.ResolveToken(parent), exactMatch: false);
 				Assert.NotNull(owner.MarshalType);
 				var helper = new Helper();
 

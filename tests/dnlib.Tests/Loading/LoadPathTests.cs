@@ -505,7 +505,7 @@ namespace dnlib.Tests.Loading {
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
 				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
-					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+					var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 					Assert.Equal(moveResourcesOutOfTheSections ? new byte[0] : data, resource.CreateReader().ToArray());
 				}
 			}
@@ -543,7 +543,7 @@ namespace dnlib.Tests.Loading {
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
 				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
-					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+					var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 					Assert.Equal(data, resource.CreateReader().ToArray());
 				}
 			}

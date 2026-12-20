@@ -314,8 +314,8 @@ namespace dnlib.Tests.Signatures {
 			type.Methods.Add(method);
 			var importer = new Importer(new ModuleDefUser("Target.dll"));
 
-			var fieldRef = Assert.IsAssignableFrom<MemberRef>(importer.Import(field));
-			var methodRef = Assert.IsAssignableFrom<MemberRef>(importer.Import(method));
+			var fieldRef = Assert.IsType<MemberRef>(importer.Import(field), exactMatch: false);
+			var methodRef = Assert.IsType<MemberRef>(importer.Import(method), exactMatch: false);
 
 			Assert.True(fieldRef.IsFieldRef);
 			Assert.True(fieldRef.Signature.IsInvalid);

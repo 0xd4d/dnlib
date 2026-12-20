@@ -37,7 +37,7 @@ namespace dnlib.Tests.Reading {
 
 		static byte[] ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 				Assert.Equal(ResourceName, resource.Name);
 				Assert.Equal(resource.CreateReader().ToArray().Length, (int)resource.Length);
 				return resource.CreateReader().ToArray();
@@ -115,12 +115,12 @@ namespace dnlib.Tests.Reading {
 			var image = CSharpCompiler.Compile("public class C { }", options).Image;
 
 			using (var module = ModuleDefMD.Load(image)) {
-				var small = Assert.IsAssignableFrom<EmbeddedResource>(module.Resources.Find("Small"));
+				var small = Assert.IsType<EmbeddedResource>(module.Resources.Find("Small"), exactMatch: false);
 				uint blockFileOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Resources.VirtualAddress);
 				Assert.True(module.TablesStream.TryReadManifestResourceRow(small.Rid, out var row));
 				Assert.True(row.Offset > blockFileOffset);
 				Assert.Equal(resourceContent, small.CreateReader().ToArray());
-				Assert.Equal(big, Assert.IsAssignableFrom<EmbeddedResource>(module.Resources.Find("Big")).CreateReader().ToArray());
+				Assert.Equal(big, Assert.IsType<EmbeddedResource>(module.Resources.Find("Big"), exactMatch: false).CreateReader().ToArray());
 			}
 		}
 

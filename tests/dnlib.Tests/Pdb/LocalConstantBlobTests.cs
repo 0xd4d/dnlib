@@ -272,7 +272,7 @@ public static class Code {
 			image[position + 1] = 0x7E;
 
 			Read(image, "Generic", (module, constants) => {
-				var typeSpec = Assert.IsAssignableFrom<TypeSpec>(module.ResolveToken(0x1B000000 + (uint)(types.Value["!!1"] >> 2)));
+				var typeSpec = Assert.IsType<TypeSpec>(module.ResolveToken(0x1B000000 + (uint)(types.Value["!!1"] >> 2)), exactMatch: false);
 				Assert.True(typeSpec.TypeSig.IsInvalid);
 
 				Assert.Null(constants["Enum"].Type);

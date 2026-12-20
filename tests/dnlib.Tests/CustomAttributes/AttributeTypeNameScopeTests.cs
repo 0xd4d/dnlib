@@ -62,7 +62,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var attribute = CustomAttributeReader.Read(module, blob.ToArray(), constructor);
 
 			Assert.False(attribute.IsRawBlob);
-			var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments.Single().Value);
+			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
 			Assert.Equal(typeName, type.FullName);
 			return type;
 		}
@@ -118,7 +118,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// type name changed when the module was written again.
 		[Fact]
 		public void ReferenceToTheAttributesUnsignedAssemblyHasNoPublicKeyFlag() {
-			var assembly = Assert.IsAssignableFrom<AssemblyRef>(ReadTypeArgument("No.Such").DefinitionAssembly);
+			var assembly = Assert.IsType<AssemblyRef>(ReadTypeArgument("No.Such").DefinitionAssembly, exactMatch: false);
 
 			Assert.Equal("Test", assembly.Name);
 			Assert.False(assembly.HasPublicKey);
@@ -135,7 +135,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var attribute = CustomAttributeReader.Read(module, blob, constructor);
 
-			var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments.Single().Value);
+			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
 			Assert.Equal("Other", type.DefinitionAssembly!.Name);
 		}
 

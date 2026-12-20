@@ -550,7 +550,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadWritten(written)) {
 				var info = GetInfo<PdbForwardMethodInfoCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Sum"));
-				Assert.Equal(methodName, Assert.IsAssignableFrom<MemberRef>(info.Method).FullName);
+				Assert.Equal(methodName, Assert.IsType<MemberRef>(info.Method, exactMatch: false).FullName);
 			}
 		}
 
