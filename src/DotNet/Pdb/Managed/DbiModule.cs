@@ -94,8 +94,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var begin = reader.Position;
 				var end = GetEnd(ref reader, begin, size);
 
-				if (sig == ModuleStreamType.FileInfo)
+				// A module has one file info subsection. If there are more, only the first one is read.
+				if (sig == ModuleStreamType.FileInfo) {
 					ReadFiles(pdbReader, docs, ref reader, end);
+					break;
+				}
 
 				reader.Position = GetNextSubsection(ref reader, end);
 			}
@@ -139,9 +142,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var len = reader.ReadByte();
 				/*var type = */
 				reader.ReadByte();
-				// A module has one file info subsection. If there are more, the first one's files are used.
-				if (!documents.ContainsKey(id))
-					documents.Add(id, pdbReader.GetDocument(nameId));
+				var doc = pdbReader.GetDocument(nameId);
+				documents.Add(id, doc);
 
 				reader.Position += len;
 				reader.Position = (reader.Position + 3) & (~3U);

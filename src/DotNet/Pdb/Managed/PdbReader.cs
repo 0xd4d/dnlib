@@ -21,6 +21,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Dictionary<uint, string> strings = null!;
 		DataReader stringData;
 		uint totalStringSize;
+		bool stringsAreTooBig;
 		List<DbiModule> modules = null!;
 
 		const int STREAM_NAMES = 1;
@@ -291,18 +292,29 @@ namespace dnlib.DotNet.Pdb.Managed {
 			stringData = stream.Slice(stream.Position, strSize);
 			strings = [];
 			totalStringSize = 0;
+			stringsAreTooBig = false;
 		}
 
 		// A name id is the position of the string in the string table. The hash table that follows the strings
 		// is only needed to find the id of a string, so it's not read and the strings are read when they're used.
 		// See microsoft-pdb: PDB/include/nmt.h / NMT::isValidNi(), NMT::szForNi()
+		// Id 0 (niNil) is no string, and the native reader has no string for it either (NMT::szForNiInternal()).
+		// Writers don't make strings share bytes so the total size of all strings that are read is limited to
+		// the size of the table, see ReadCString(). Once they're bigger, no other string is read.
 		bool TryGetString(uint nameId, [NotNullWhen(true)] out string? value) {
 			if (strings.TryGetValue(nameId, out value))
 				return true;
-			if (nameId >= stringData.Length)
+			if (nameId == 0 || nameId >= stringData.Length || stringsAreTooBig)
 				return false;
-			value = ReadCString(ref stringData, nameId, ref totalStringSize);
-			strings.Add(nameId, value);
+			stringData.Position = nameId;
+			var s = ReadCString(ref stringData);
+			uint size = stringData.Position - nameId;
+			if (size > stringData.Length - totalStringSize) {
+				stringsAreTooBig = true;
+				return false;
+			}
+			totalStringSize += size;
+			strings.Add(nameId, value = s);
 			return true;
 		}
 
@@ -377,8 +389,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (nameId == prevNameId)
 					continue;
 				prevNameId = nameId;
-				// Id 0 is the empty string: no file
-				if (nameId == 0 || !TryGetString(nameId, out var name))
+				// Id 0 is no file. An id that isn't in the string table is ignored, and so is a string that
+				// would make the strings bigger than the table: the header can't make the PDB invalid.
+				if (!TryGetString(nameId, out var name))
 					continue;
 				var doc = GetDocument(name, throwIfStreamIsShared: false);
 				if (doc is not null && added.Add(doc))

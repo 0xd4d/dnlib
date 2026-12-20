@@ -1,7 +1,9 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.IO;
+using System.Linq;
 using System.Text;
+using dnlib.DotNet.Pdb.Managed;
 using dnlib.TestUtils;
 using Xunit;
 using static dnlib.Tests.Pdb.CraftedWindowsPdb;
@@ -103,13 +105,75 @@ namespace dnlib.Tests.Pdb {
 				Assert.Null(GetOneMethodSequencePoint(module));
 		}
 
-		// A module has one file info subsection. The files of the first one are used if there are more.
+		// A module has one file info subsection. If there are more, only the first one is read: a file id is the
+		// offset of the file in its subsection.
 		[Fact]
-		public void FirstFileInfoSubsectionIsUsed() =>
-			AssertSequencePointIsRead(CreateWithOneMethod(strings => {
+		public void OnlyTheFirstFileInfoSubsectionIsRead() {
+			byte[] CreatePdb(uint fileId) => CreateWithOneMethod(strings => {
 				uint a = strings.Add("a.cs");
 				uint b = strings.Add("b.cs");
-				return Concat(FileInfo(new[] { a }), FileInfo(new[] { b, a }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
-			}));
+				return Concat(FileInfo(new[] { a }), FileInfo(new[] { b, b }), Lines(0, 2, new[] { (fileId, 0U, (uint)OneMethodLine) }));
+			});
+			AssertSequencePointIsRead(CreatePdb(0));
+			// The second file of the second subsection isn't a file
+			Assert.Throws<PdbException>(() => Read(CreatePdb(8)));
+		}
+
+		// Name id 0 is no string (niNil), so it's not the name of a file with sequence points
+		[Fact]
+		public void NameIdZeroIsNotAFileName() {
+			var pdb = CreateWithOneMethod(strings => {
+				strings.Add("a.cs");
+				return Concat(FileInfo(new[] { 0U }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+			});
+			Assert.Throws<PdbException>(() => Read(pdb));
+		}
+
+		// A "/src/headerblock" stream: a 64-byte header and a map whose values (SrcHeaderOut, 40 bytes) have the
+		// name ids of all files
+		static byte[] SourceHeader(uint[] nameIds) {
+			var ms = new MemoryStream();
+			var writer = new BinaryWriter(ms);
+			writer.Write(new byte[64]);
+			writer.Write(nameIds.Length);       // count
+			writer.Write(nameIds.Length);       // capacity
+			int words = (nameIds.Length + 31) / 32;
+			writer.Write(words);
+			var present = new byte[words * 4];
+			for (int i = 0; i < nameIds.Length; i++)
+				present[i >> 3] |= (byte)(1 << (i & 7));
+			writer.Write(present);
+			writer.Write(0);                    // deleted words
+			foreach (uint nameId in nameIds) {
+				writer.Write(nameId);           // key
+				writer.Write(40);               // size
+				writer.Write(new byte[12]);
+				writer.Write(nameId);           // file
+				writer.Write(new byte[20]);
+			}
+			return ms.ToArray();
+		}
+
+		// The source header has the name ids of all files, also those without sequence points. It's optional, so
+		// invalid data in it is ignored. The strings that are read can't be bigger than the string table (every id
+		// could be a position in the same long string): a header id whose string doesn't fit is ignored too.
+		[Fact]
+		public void SourceHeaderNameIdsWhoseStringsAreTooBigAreIgnored() {
+			const int length = 1000;
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			uint longId = strings.Add(new string('b', length));
+			var nameData = Encoding.ASCII.GetBytes("/names\0/src/headerblock\0");
+			var names = new[] { new NamedStream(0, StringTableStream), new NamedStream(7, ModuleStream + 1) };
+			// Name id 0 is no file, the next ones are in the long string, and the last one isn't in the table
+			var nameIds = new uint[] { 0 }.Concat(Enumerable.Range(1, 20).Select(i => longId + (uint)i)).Concat(new[] { 0x10000000U }).ToArray();
+			var pdb = Create(nameData, names, strings.ToTable(), Function(MethodToken, 0, 2, 4), lines, SourceHeader(nameIds));
+
+			using (var module = LoadOneMethodModule(pdb)) {
+				Assert.Equal("a.cs", GetOneMethodSequencePoint(module)!.Document.Url);
+				// Only the first string in the long string fits
+				Assert.Equal(new[] { new string('b', length - 1), "a.cs" }, module.PdbState!.Documents.Select(a => a.Url).ToArray());
+			}
+		}
 	}
 }
