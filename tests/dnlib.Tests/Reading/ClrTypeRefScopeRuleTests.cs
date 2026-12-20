@@ -53,7 +53,7 @@ public class C {
 					cell = 1 << 2;
 				else if (value == "TypeRef itself")
 					cell = (row << 2) | 3;
-				else if (value.StartsWith("TypeRef "))
+				else if (value.StartsWith("TypeRef ", StringComparison.Ordinal))
 					cell = (original.FindRow(Table.TypeRef, "Name", value.Substring(8)) << 2) | 3;
 				else if (value == "name of Encoder" || value == "namespace of Encoder")
 					cell = original.GetCell(Table.ExportedType, 1, column == "Name" ? "TypeName" : "TypeNamespace");

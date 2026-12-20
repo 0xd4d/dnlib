@@ -59,7 +59,7 @@ public class Marker { }
 		// "_" in the text is a space.
 		static byte[] ParseBytes(string bytes) =>
 			bytes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
-				if (!a.StartsWith("S:"))
+				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2).Replace('_', ' '));
 				return new[] { (byte)text.Length }.Concat(text);

@@ -86,7 +86,7 @@ public class After {
 		}
 
 		static int CountUnused(ModuleDef module, Table table) =>
-			GetMemberTokens(module, "Program").Keys.Count(name => name.StartsWith(table + " ") && name.Contains("Unused"));
+			GetMemberTokens(module, "Program").Keys.Count(name => name.StartsWith(table + " ", StringComparison.Ordinal) && name.Contains("Unused"));
 
 		static void RunUnlessMono(byte[] image) {
 			// Mono doesn't load metadata with pointer tables

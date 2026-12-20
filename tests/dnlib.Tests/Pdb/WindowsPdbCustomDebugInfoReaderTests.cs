@@ -404,7 +404,7 @@ public static class StateMachines {
 
 			using (var module = Load(new CompiledAssembly(DebugInfoSource.CompiledWithWindowsPdb.Image, pdb), readerOptions)) {
 				var infos = GetMoveNext(module).CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>().ToList();
-				if (what.StartsWith("kickoff"))
+				if (what.StartsWith("kickoff", StringComparison.Ordinal))
 					Assert.Empty(infos);
 				else {
 					var step = Assert.Single(Assert.Single(infos).StepInfos);

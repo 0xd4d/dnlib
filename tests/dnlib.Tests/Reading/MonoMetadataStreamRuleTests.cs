@@ -246,11 +246,11 @@ public static class Second {
 			var image = baseImage;
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 				var parts = change.Split(new[] { " |= ", " = " }, StringSplitOptions.None);
-				uint value = parts.Length == 2 ? (parts[1].StartsWith("0x") ? Convert.ToUInt32(parts[1], 16) : uint.Parse(parts[1])) : 0;
+				uint value = parts.Length == 2 ? (parts[1].StartsWith("0x", StringComparison.Ordinal) ? Convert.ToUInt32(parts[1], 16) : uint.Parse(parts[1])) : 0;
 				var patcher = new MetadataPatcher(image);
-				if (parts[0].StartsWith("size of "))
+				if (parts[0].StartsWith("size of ", StringComparison.Ordinal))
 					image = patcher.SetStreamSize(parts[0].Substring(8), value).ToArray();
-				else if (parts[0].StartsWith("rows of ")) {
+				else if (parts[0].StartsWith("rows of ", StringComparison.Ordinal)) {
 					var table = (DotNet.MD.Table)Enum.Parse(typeof(DotNet.MD.Table), parts[0].Substring(8));
 					image = patcher.SetRowCount(table, patcher.GetRowCount(table) | value).ToArray();
 				}

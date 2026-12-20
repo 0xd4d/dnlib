@@ -83,13 +83,13 @@ public class Second { }
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName)));
 				else if (word == "FLAGS")
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName.Replace("SecurityPermissionAttribute", "SecurityPermissionFlag"))));
-				else if (word.StartsWith("TYPE:"))
+				else if (word.StartsWith("TYPE:", StringComparison.Ordinal))
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName.Replace("SecurityPermissionAttribute", word.Substring(5)))));
-				else if (word.StartsWith("S:"))
+				else if (word.StartsWith("S:", StringComparison.Ordinal))
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(word.Substring(2))));
 				else if (word == "XML")
 					bytes.AddRange(Encoding.Unicode.GetBytes(PermissionSetXml));
-				else if (word.StartsWith("UTF16:"))
+				else if (word.StartsWith("UTF16:", StringComparison.Ordinal))
 					bytes.AddRange(Encoding.Unicode.GetBytes(word.Substring(6)));
 				else
 					bytes.Add(Convert.ToByte(word, 16));

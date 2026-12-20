@@ -3,6 +3,7 @@
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System;
 using dnlib.DotNet;
 using Xunit;
 
@@ -16,7 +17,7 @@ namespace dnlib.Tests.Threading {
 	/// </summary>
 	public class LazyInitFlagTests {
 		static bool IsLazyInitFlag(FieldInfo field) =>
-			field.FieldType == typeof(bool) && (field.Name.EndsWith("_isInitialized") || field.Name.EndsWith("_initialized"));
+			field.FieldType == typeof(bool) && (field.Name.EndsWith("_isInitialized", StringComparison.Ordinal) || field.Name.EndsWith("_initialized", StringComparison.Ordinal));
 
 		[Fact]
 		public void EveryLazyInitFlagIsVolatile() {

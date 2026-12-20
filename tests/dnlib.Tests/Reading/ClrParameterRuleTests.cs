@@ -33,7 +33,7 @@ public class C {
 			var type = module.Find("C", false)!;
 			if (name == "nothing")
 				return 0;
-			if (name.StartsWith("tag 3 "))
+			if (name.StartsWith("tag 3 ", StringComparison.Ordinal))
 				return (uint.Parse(name.Substring(6)) << 2) | 3;
 			if (name.Length == 1 && char.IsLower(name[0]))
 				return (type.FindMethod("M")!.ParamDefs.Single(a => a.Name == name).Rid << 2) | 1;

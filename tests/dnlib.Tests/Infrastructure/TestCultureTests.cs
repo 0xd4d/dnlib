@@ -27,7 +27,7 @@ namespace dnlib.Tests.Infrastructure {
 			Assert.Equal(expected, CultureInfo.CurrentCulture.Name);
 			// The culture's data is there
 			switch (expected) {
-			case "tr-TR": Assert.Equal("\u0130", "i".ToUpper()); break;
+			case "tr-TR": Assert.Equal("\u0130", "i".ToUpper(CultureInfo.CurrentCulture)); break;
 			case "sv-SE": Assert.Equal("\u22121,5", (-1.5).ToString()); break;
 			case "th-TH": Assert.Equal("\u0E3F", CultureInfo.CurrentCulture.NumberFormat.CurrencySymbol); break;
 			default: Assert.Fail("Unknown culture: " + expected); break;

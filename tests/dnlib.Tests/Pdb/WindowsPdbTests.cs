@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System;
 using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Symbols;
@@ -976,7 +977,7 @@ public static class StateMachines {
 		// The locals of a Visual Basic iterator method are fields of a class that the compiler creates. A Windows
 		// PDB has them as locals with a special name ($VB$ResumableLocal_...) in a scope of that class's MoveNext
 		// method, a portable PDB stores them in another way.
-		static bool IsNotAnIteratorClassMethod(MethodDef method) => !method.DeclaringType!.Name.String.StartsWith("VB$StateMachine");
+		static bool IsNotAnIteratorClassMethod(MethodDef method) => !method.DeclaringType!.Name.String.StartsWith("VB$StateMachine", StringComparison.Ordinal);
 
 		// In a Windows PDB that the Visual Basic compiler writes, a scope ends at its last instruction. In every
 		// other PDB (C#, or a portable PDB), it ends at the first instruction after the scope. dnlib's scopes
@@ -1023,7 +1024,7 @@ public static class StateMachines {
 		static string[] GetInnerScopes(CompiledAssembly assembly, string method) {
 			var line = GetScopeOffsetsInThePdbFile(assembly).Split('\n').Single(a => a.Contains(" " + method + "(")).Trim();
 			var scopes = line.Substring(line.LastIndexOf("):", System.StringComparison.Ordinal) + 2).Trim().Split(' ');
-			return scopes.Where(a => !a.StartsWith("0-")).ToArray();
+			return scopes.Where(a => !a.StartsWith("0-", StringComparison.Ordinal)).ToArray();
 		}
 
 		// What the tests above are about: in the Windows PDB, the scopes inside a method end one byte earlier

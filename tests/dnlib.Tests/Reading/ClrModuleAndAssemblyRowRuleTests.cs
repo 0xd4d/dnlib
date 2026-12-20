@@ -39,7 +39,7 @@ public class C { }
 		static byte[] CreateImage(string changes) {
 			var image = baseImage;
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				if (change.EndsWith("+")) {
+				if (change.EndsWith("+", StringComparison.Ordinal)) {
 					image = MetadataPatcher.AddCopyOfRow(image, (Table)Enum.Parse(typeof(Table), change.TrimEnd('+')), 1, ClrReaderComparison.PaddingStreamName);
 					continue;
 				}
@@ -47,7 +47,7 @@ public class C { }
 				int open = parts[0].IndexOf('('), close = parts[0].IndexOf(").", StringComparison.Ordinal);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0].Substring(0, open));
 				uint rid = uint.Parse(parts[0].Substring(open + 1, close - open - 1));
-				uint value = parts[1].StartsWith("'") ? AddString(ref image, parts[1].Trim('\'')) : uint.Parse(parts[1]);
+				uint value = parts[1].StartsWith("'", StringComparison.Ordinal) ? AddString(ref image, parts[1].Trim('\'')) : uint.Parse(parts[1]);
 				image = new MetadataPatcher(image).SetCell(table, rid, parts[0].Substring(close + 2), value).ToArray();
 			}
 			return image;

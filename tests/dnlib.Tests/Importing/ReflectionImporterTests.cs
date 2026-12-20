@@ -511,7 +511,7 @@ namespace dnlib.Tests.Importing {
 			var nested = new TypeDefUser("InnerNs", "Inner", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
 			created.Type.NestedTypes.Add(nested);
 			using (var loaded = new LoadedAssembly(created.Write())) {
-				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A"));
+				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A", StringComparison.Ordinal));
 				var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
 				// Mono doesn't escape the name
 				Assert.Equal(!TestRuntime.IsMono ? "A\\,B" : "A,B", reflectionWithComma.Name);

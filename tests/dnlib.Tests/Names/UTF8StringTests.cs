@@ -148,8 +148,11 @@ namespace dnlib.Tests.Names {
 			var oldCulture = thread.CurrentCulture;
 			thread.CurrentCulture = new CultureInfo("tr-TR");
 			try {
+				// The overloads without a culture are tested: they use the invariant culture
+#pragma warning disable CA1304 // Specify CultureInfo
 				Assert.Equal("I", new UTF8String("i").ToUpper().String);
 				Assert.Equal("i", new UTF8String("I").ToLower().String);
+#pragma warning restore CA1304
 			}
 			finally {
 				thread.CurrentCulture = oldCulture;
@@ -237,10 +240,14 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(" Help ", name.Replace("lo", "p").String);
 			Assert.Equal("llo ", name.Substring(3).String);
 			Assert.Equal("ll", name.Substring(3, 2).String);
+#pragma warning disable CA1304 // Specify CultureInfo: the overload without a culture is tested
 			Assert.Equal(" hello ", name.ToLower().String);
+#pragma warning restore CA1304
 			Assert.Equal(" hello ", name.ToLower(CultureInfo.InvariantCulture).String);
 			Assert.Equal(" hello ", name.ToLowerInvariant().String);
+#pragma warning disable CA1304 // Specify CultureInfo: the overload without a culture is tested
 			Assert.Equal(" HELLO ", name.ToUpper().String);
+#pragma warning restore CA1304
 			Assert.Equal(" HELLO ", name.ToUpper(CultureInfo.InvariantCulture).String);
 			Assert.Equal(" HELLO ", name.ToUpperInvariant().String);
 			// The original isn't changed

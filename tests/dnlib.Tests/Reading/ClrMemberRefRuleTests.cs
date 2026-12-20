@@ -60,9 +60,9 @@ public class C {
 						cell = patcher.GetCell(Table.MemberRef, GetCalledToken(module, "CallsAbs").Rid, "Class");
 					else if (column == "Class")
 						cell = (MethodRid(value) << 3) | 3;
-					else if (value.StartsWith("name of "))
+					else if (value.StartsWith("name of ", StringComparison.Ordinal))
 						cell = patcher.GetCell(Table.Method, MethodRid(value), "Name");
-					else if (value.StartsWith("signature of "))
+					else if (value.StartsWith("signature of ", StringComparison.Ordinal))
 						cell = patcher.GetCell(Table.Method, MethodRid(value), "Signature");
 					// The method of a MethodSpec is a coded token: the row number and 0 = MethodDef, 1 = MemberRef
 					else if (value == "MemberRef of Concat")

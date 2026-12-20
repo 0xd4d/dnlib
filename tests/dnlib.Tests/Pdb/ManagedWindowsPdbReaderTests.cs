@@ -259,7 +259,7 @@ public static class Program {
 			using (var module = Load(Compiled.Pdb!)) {
 				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(sourceLink));
 				module.CustomDebugInfos.Add(new PdbSourceServerCustomDebugInfo(sourceServer));
-				module.PdbState!.Documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
+				module.PdbState!.Documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal)).CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
 				written = Write(module);
 			}
 
@@ -267,8 +267,8 @@ public static class Program {
 				Assert.Equal(sourceLink, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
 				Assert.Equal(sourceServer, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceServerCustomDebugInfo>()).FileBlob);
 				var documents = module.PdbState!.Documents.ToList();
-				Assert.Equal(sourceCode, Assert.Single(documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
-				Assert.Empty(documents.Single(a => a.Url.EndsWith("first.cs")).CustomDebugInfos);
+				Assert.Equal(sourceCode, Assert.Single(documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal)).CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
+				Assert.Empty(documents.Single(a => a.Url.EndsWith("first.cs", StringComparison.Ordinal)).CustomDebugInfos);
 			}
 
 			var withoutSourceLink = Change(written.Pdb!, file => file.Streams[file.GetNamedStream("sourcelink")] = null);
@@ -576,7 +576,7 @@ public static class Program {
 			SkipUnlessWindows();
 			List<string> original;
 			using (var module = Load(Compiled.Pdb!))
-				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ")).ToList();
+				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ", StringComparison.Ordinal)).ToList();
 
 			using (var module = Load(AddFunctionWithNestedScopes(depth))) {
 				Assert.NotNull(module.PdbState);
@@ -643,7 +643,7 @@ public static class Program {
 
 			List<string> expected;
 			using (var module = Load(pdb))
-				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ") && !a.StartsWith("TwoFiles 0009 ")).ToList();
+				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal) && !a.StartsWith("TwoFiles 0009 ", StringComparison.Ordinal)).ToList();
 			Assert.Equal(6, expected.Count);
 			Assert.Contains("TwoFiles 0005 second.cs 100", expected);
 
@@ -651,7 +651,7 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				module.MethodDecrypter = new MethodDecrypter(source, TwoFilesToken & 0x00FFFFFF);
 				var method = GetMethod(module, "TwoFiles");
-				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ")).ToList());
+				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal)).ToList());
 				var scope = method.Body!.PdbMethod!.Scope!;
 				Assert.Same(method.Body.Instructions[0], scope.Start);
 				Assert.Null(scope.End);
@@ -699,10 +699,10 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				Assert.Equal(original, GetSequencePoints(module));
 				var documents = module.PdbState!.Documents.ToList();
-				var first = documents.Single(a => a.Url.EndsWith("first.cs"));
+				var first = documents.Single(a => a.Url.EndsWith("first.cs", StringComparison.Ordinal));
 				Assert.Equal(PdbDocumentConstants.LanguageCSharp, first.Language);
 				Assert.NotEmpty(first.CheckSum);
-				var second = documents.Single(a => a.Url.EndsWith("second.cs"));
+				var second = documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal));
 				Assert.Equal(Guid.Empty, second.Language);
 				Assert.Equal(Guid.Empty, second.CheckSumAlgorithmId);
 				Assert.Empty(second.CheckSum);

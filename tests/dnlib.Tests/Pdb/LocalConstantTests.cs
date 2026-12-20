@@ -124,7 +124,7 @@ namespace dnlib.Tests.Pdb {
 			}, out var writtenModule);
 
 			using (writtenModule) {
-				Assert.All(constants.Where(a => a.Key.StartsWith("Null")), a => Assert.Null(a.Value.Value));
+				Assert.All(constants.Where(a => a.Key.StartsWith("Null", StringComparison.Ordinal)), a => Assert.Null(a.Value.Value));
 				Assert.Equal("System.String", constants["NullText"].Type!.FullName);
 				Assert.Equal("System.Object", constants["NullObject"].Type!.FullName);
 				Assert.Equal("System.Exception", constants["NullClass"].Type!.FullName);

@@ -47,7 +47,7 @@ namespace dnlib.Tests.Reading {
 				uint original = what == "Length" ? LittleEndian.ToUInt32(baseImage, (int)lengthOffset) :
 					what == "Size" ? LittleEndian.ToUInt32(baseImage, (int)sizeOffset) :
 					patcher.GetCell(Table.ManifestResource, 1, what);
-				uint value = parts[1].StartsWith("+") ? original + uint.Parse(parts[1].Substring(1)) : uint.Parse(parts[1]);
+				uint value = parts[1].StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(parts[1].Substring(1)) : uint.Parse(parts[1]);
 				if (what == "Length")
 					patcher.SetBytes(lengthOffset, LittleEndian.GetBytes(value));
 				else if (what == "Size")

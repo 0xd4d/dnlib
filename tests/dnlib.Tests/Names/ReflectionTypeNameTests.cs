@@ -184,7 +184,7 @@ namespace Ns {
 			using (var module = ModuleDefMD.Load(image)) {
 				int checkedFields = 0;
 				// Not the attributes that the compiler adds if the core library doesn't have them (eg. Mono's)
-				foreach (var type in module.GetTypes().Where(a => a.ReflectionFullName.StartsWith("Ns."))) {
+				foreach (var type in module.GetTypes().Where(a => a.ReflectionFullName.StartsWith("Ns.", StringComparison.Ordinal))) {
 					foreach (var field in type.Fields) {
 						var reflectionType = assembly.GetType(type.ReflectionFullName, true)!.GetField(field.Name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.FieldType;
 						var sig = field.FieldSig!.Type;

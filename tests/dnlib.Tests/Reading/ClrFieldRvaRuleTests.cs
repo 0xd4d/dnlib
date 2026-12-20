@@ -57,7 +57,7 @@ public class C {
 				}
 				uint original = patcher.GetCell(Table.FieldRVA, rowA, what);
 				uint newValue = value == "B" ? patcher.GetCell(Table.FieldRVA, rowB, what) :
-					value.StartsWith("+") ? original + uint.Parse(value.Substring(1)) : uint.Parse(value);
+					value.StartsWith("+", StringComparison.Ordinal) ? original + uint.Parse(value.Substring(1)) : uint.Parse(value);
 				patcher.SetCell(Table.FieldRVA, rowA, what, newValue);
 			}
 			return patcher.ToArray();

@@ -32,12 +32,12 @@ namespace dnlib.Tests.Reading {
 				int index = change.IndexOf(" = ", StringComparison.Ordinal);
 				string column = change.Substring(0, index), value = change.Substring(index + 3);
 				uint cell;
-				if (value.StartsWith("'")) {
+				if (value.StartsWith("'", StringComparison.Ordinal)) {
 					cell = (uint)newStrings.Count;
 					newStrings.AddRange(Encoding.UTF8.GetBytes(value.Trim('\'')));
 					newStrings.Add(0);
 				}
-				else if (value.StartsWith("[")) {
+				else if (value.StartsWith("[", StringComparison.Ordinal)) {
 					var bytes = value.Trim('[', ']').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 					Assert.True(bytes.Length < 0x80);
 					cell = (uint)newBlobs.Count;

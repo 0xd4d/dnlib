@@ -97,7 +97,7 @@ public class Program {
 			foreach (var relativePath in new[] { "app", "app/Lib", "app/sub", "app/de", "app/de/Lib", "" }) {
 				var path = directory.GetPath(relativePath.Replace('/', Path.DirectorySeparatorChar));
 				Directory.CreateDirectory(path);
-				File.WriteAllBytes(Path.Combine(path, "Lib.dll"), relativePath.StartsWith("app/de") ? (signed ? signedGermanLibraryImage : germanLibraryImage) : (signed ? signedLibraryImage : libraryImage));
+				File.WriteAllBytes(Path.Combine(path, "Lib.dll"), relativePath.StartsWith("app/de", StringComparison.Ordinal) ? (signed ? signedGermanLibraryImage : germanLibraryImage) : (signed ? signedLibraryImage : libraryImage));
 			}
 			var mainFile = Path.Combine(directory.GetPath("app"), "Main.dll");
 			File.WriteAllBytes(mainFile, mainImage);
@@ -142,9 +142,9 @@ public class Program {
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 				uint value;
-				if (parts[1].StartsWith("'"))
+				if (parts[1].StartsWith("'", StringComparison.Ordinal))
 					value = AddString(ref image, parts[1].Substring(1, parts[1].Length - 2).Replace("{dir}", directory.GetPath("app")));
-				else if (parts[1].StartsWith("["))
+				else if (parts[1].StartsWith("[", StringComparison.Ordinal))
 					value = AddBlob(ref image, parts[1].Trim('[', ']').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray());
 				else if (parts[1] == "the public key")
 					value = AddBlob(ref image, key.PublicKey);
@@ -189,7 +189,7 @@ public class Program {
 				// The object stays in the AppDomain
 				domain.CreateInstance("Main", "Program");
 				var result = (string)domain.GetData("result");
-				return result.StartsWith("throws ") ? result : ToRelativePath(result, directory.Path);
+				return result.StartsWith("throws ", StringComparison.Ordinal) ? result : ToRelativePath(result, directory.Path);
 			}
 			finally {
 				AppDomain.Unload(domain);
@@ -443,7 +443,7 @@ public class Program {
 			catch (Exception ex) {
 				runtime = "throws " + ex.GetType().Name;
 			}
-			Assert.True((runtime == loaded) == (expectedNetFramework == loaded) && runtime.StartsWith("throws "), $".NET Framework reads '{runtime}', expected '{expectedNetFramework}'");
+			Assert.True((runtime == loaded) == (expectedNetFramework == loaded) && runtime.StartsWith("throws ", StringComparison.Ordinal), $".NET Framework reads '{runtime}', expected '{expectedNetFramework}'");
 		}
 	}
 }

@@ -142,13 +142,13 @@ public class InMain {
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 				var cell = ParseCell(original, parts[0]);
 				uint value;
-				if (parts[1].StartsWith("'"))
+				if (parts[1].StartsWith("'", StringComparison.Ordinal))
 					value = AddString(ref image, parts[1].Trim('\'').Replace("{dir}", GetPath("app")));
-				else if (parts[1].StartsWith("of ")) {
+				else if (parts[1].StartsWith("of ", StringComparison.Ordinal)) {
 					var other = ParseCell(original, parts[1].Substring(3));
 					value = original.GetCell(other.table, other.rid, other.column);
 				}
-				else if (parts[1].StartsWith("file "))
+				else if (parts[1].StartsWith("file ", StringComparison.Ordinal))
 					value = original.FindRow(Table.File, "Name", parts[1].Substring(5)) << 2;
 				else
 					value = uint.Parse(parts[1]);
@@ -233,9 +233,9 @@ public class InMain {
 					using (var stream = assembly.GetManifestResourceStream(name)) {
 						if (stream is null)
 							return where + " null";
-						var data = new byte[stream.Length];
-						stream.Read(data, 0, data.Length);
-						return where + " '" + ToText(data) + "'";
+						var data = new MemoryStream();
+						stream.CopyTo(data);
+						return where + " '" + ToText(data.ToArray()) + "'";
 					}
 				}))));
 				return $"types: {types}; modules: {modules}; resources: {resources}";

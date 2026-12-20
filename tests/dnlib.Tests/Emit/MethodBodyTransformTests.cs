@@ -295,7 +295,7 @@ namespace dnlib.Tests.Emit {
 						Assert.NotEqual(OperandType.ShortInlineVar, instruction.OpCode.OperandType);
 						// Instructions like ldarg.0 and ldc.i4.5 have no operand, the value is a part of the opcode
 						var name = instruction.OpCode.Name;
-						Assert.False(name.StartsWith("ldarg.") || name.StartsWith("ldloc.") || name.StartsWith("stloc.") || name.StartsWith("ldc.i4."), $"{name} wasn't simplified");
+						Assert.False(name.StartsWith("ldarg.", StringComparison.Ordinal) || name.StartsWith("ldloc.", StringComparison.Ordinal) || name.StartsWith("stloc.", StringComparison.Ordinal) || name.StartsWith("ldc.i4.", StringComparison.Ordinal), $"{name} wasn't simplified");
 					}
 				}
 			}
