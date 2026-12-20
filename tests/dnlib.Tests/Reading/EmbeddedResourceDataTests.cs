@@ -102,6 +102,67 @@ namespace dnlib.Tests.Reading {
 			AssertHasNoData(image);
 		}
 
+		// Found by mutation testing: an offset in the block can be bigger than the block's offset in the file (a
+		// resource after 64 KB of other resources)
+		[Fact]
+		public void ResourceWhoseOffsetIsBiggerThanTheFileOffsetOfTheBlockIsRead() {
+			var options = new CSharpCompilerOptions();
+			var big = new byte[0x10000];
+			for (int i = 0; i < big.Length; i++)
+				big[i] = (byte)(i * 7);
+			options.Resources.Add("Big", big);
+			options.Resources.Add("Small", resourceContent);
+			var image = CSharpCompiler.Compile("public class C { }", options).Image;
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var small = Assert.IsAssignableFrom<EmbeddedResource>(module.Resources.Find("Small"));
+				uint blockFileOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Resources.VirtualAddress);
+				Assert.True(module.TablesStream.TryReadManifestResourceRow(small.Rid, out var row));
+				Assert.True(row.Offset > blockFileOffset);
+				Assert.Equal(resourceContent, small.CreateReader().ToArray());
+				Assert.Equal(big, Assert.IsAssignableFrom<EmbeddedResource>(module.Resources.Find("Big")).CreateReader().ToArray());
+			}
+		}
+
+		// Sets the address (RVA) and the size of the block with all resources in the .NET header
+		static byte[] WithResourcesDirectory(byte[] image, uint? rva, uint size) {
+			image = (byte[])image.Clone();
+			int cor20Header;
+			using (var peReader = new System.Reflection.PortableExecutable.PEReader(System.Collections.Immutable.ImmutableArray.Create(image)))
+				cor20Header = peReader.PEHeaders.CorHeaderStartOffset;
+			// IMAGE_COR20_HEADER.Resources
+			if (rva is not null)
+				LittleEndian.GetBytes(rva.Value).CopyTo(image, cor20Header + 24);
+			LittleEndian.GetBytes(size).CopyTo(image, cor20Header + 28);
+			return image;
+		}
+
+		// Found by mutation testing: the block's address isn't an address of the file, so no offset is in the block.
+		// The offset of the resource is where the resource is in the file: it's not read as a file offset.
+		[Fact]
+		public void ResourceHasNoDataIfTheAddressOfTheBlockIsNotInTheFile() {
+			GetResourcesBlock(out uint fileOffset, out _);
+			var image = WithResourcesDirectory(validImage, rva: 0x7FFF0000, size: (uint)validImage.Length);
+			image = new MetadataPatcher(image).SetCell(Table.ManifestResource, 1, "Offset", fileOffset).ToArray();
+
+			Assert.Empty(ReadWithDnlib(image));
+		}
+
+		// Found by mutation testing: the block's size says that it ends after the end of the file. A resource
+		// in the file is read, one whose length or data is after the end of the file has no data.
+		[Fact]
+		public void ResourceAfterTheEndOfTheFileHasNoDataIfTheBlockIsBiggerThanTheFile() {
+			GetResourcesBlock(out uint fileOffset, out _);
+			var image = WithResourcesDirectory(validImage, rva: null, size: 0x10000000);
+			uint endOfFile = (uint)image.Length - fileOffset;
+
+			Assert.Equal(resourceContent, ReadWithDnlib(image));
+			foreach (uint offset in new[] { endOfFile - 4, endOfFile - 3, endOfFile, endOfFile + 0x1000 }) {
+				var patched = new MetadataPatcher(image).SetCell(Table.ManifestResource, 1, "Offset", offset).ToArray();
+				Assert.Empty(ReadWithDnlib(patched));
+			}
+		}
+
 		static byte[] WithLength(uint length) {
 			GetResourcesBlock(out uint fileOffset, out _);
 			var image = (byte[])validImage.Clone();

@@ -167,6 +167,24 @@ namespace dnlib.Tests.Model {
 				Assert.Equal("New.netmodule", GlobalParentName(netType.Module));
 #endif
 		}
+
+		// Found by mutation testing: the file name of a reflection module is the name of its file (Module.Name), or
+		// the name in its metadata (Module.ScopeName) if it has no file, eg. it was loaded from a byte array
+		[Fact]
+		public void FileNameOfAReflectionModuleIsTheNameOfItsFileIfItHasOne() {
+			using var dir = new TempDirectory();
+			var mainFile = MultiModuleAssembly.Write(dir, "ModuleFileNameTest" + Guid.NewGuid().ToString("N"));
+
+			var fromFile = System.Reflection.Assembly.LoadFile(mainFile).ManifestModule;
+			Assert.Equal("MainMeta.dll", fromFile.ScopeName);
+			Assert.Equal("Main.dll", ModuleDefMD.GetFileName(fromFile));
+
+			using (var loaded = new LoadedAssembly(File.ReadAllBytes(mainFile))) {
+				var fromBytes = loaded.Assembly.ManifestModule;
+				Assert.NotEqual("MainMeta.dll", fromBytes.Name);
+				Assert.Equal("MainMeta.dll", ModuleDefMD.GetFileName(fromBytes));
+			}
+		}
 	}
 
 	/// <summary>

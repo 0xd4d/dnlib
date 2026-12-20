@@ -63,6 +63,32 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Found by mutation testing: the file of a File row can be an assembly (it has an Assembly row). It's then
+		// a module of the assembly with the File row, not of its own assembly.
+		[Fact]
+		public void FileThatIsAnAssemblyIsAModuleOfTheAssemblyWithTheFileRow() {
+			var mainFile = WriteAssembly();
+			var written = new ModuleDefUser("Library.dll");
+			new AssemblyDefUser("Library", new Version(1, 0, 0, 0)).Modules.Add(written);
+			written.Types.Add(new TypeDefUser("Ns", "InOther", written.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			written.Write(directory.GetPath("Other.netmodule"));
+
+			var assembly = AssemblyDef.Load(mainFile);
+			try {
+				Assert.Equal(new[] { "Main.dll", "Library.dll" }, assembly.Modules.Select(a => a.Name.String));
+				var other = assembly.Modules[1];
+				Assert.Same(assembly, other.Assembly);
+				Assert.Same(other, assembly.Find("Ns.InOther", isReflectionName: true)!.Module);
+				// The assembly of its own Assembly row doesn't have the module anymore
+				var library = ((ModuleDefMD)other).ResolveAssembly(1)!;
+				Assert.Equal("Library", library.Name);
+				Assert.Empty(library.Modules);
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
 		// The main module's Location names its file another way (it has a setter, and it's not a full path if the file
 		// wasn't memory mapped). Fixed in this commit: the other module wasn't found (the path made from the main
 		// module's directory had to be a full path).

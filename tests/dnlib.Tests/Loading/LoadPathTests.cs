@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.PE;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
@@ -185,6 +186,19 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Found by mutation testing: a file without an Assembly row is a netmodule, whatever its PE header says
+		[Fact]
+		public void ModuleWithoutAnAssemblyIsANetModule() {
+			var netModule = CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+
+			using (var module = ModuleDefMD.Load(netModule)) {
+				Assert.Equal(0U, module.TablesStream.AssemblyTable.Rows);
+				Assert.Equal(ModuleKind.NetModule, module.Kind);
+			}
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image))
+				Assert.Equal(ModuleKind.Dll, module.Kind);
+		}
+
 		// A module that the runtime has loaded is read from the runtime's memory
 		[Fact]
 		public void ModuleOfTheRunningProgram() {
@@ -194,6 +208,18 @@ namespace dnlib.Tests.Loading {
 			using (var fromFile = ModuleDefMD.Load(File.ReadAllBytes(runtimeModule.FullyQualifiedName))) {
 				ModuleComparer.AssertEqual(fromFile, fromRuntime, new ModuleDumpOptions { MaxStack = true });
 			}
+		}
+
+		// Found by mutation testing: the module is read from the runtime's memory if the runtime has its address
+		// (it then has no location), and only else from its file
+		[Fact]
+		public void ModuleOfTheRunningProgramIsReadFromMemoryIfTheRuntimeHasItsAddress() {
+			var runtimeModule = typeof(LoadPathTests).Module;
+			var handle = Marshal.GetHINSTANCE(runtimeModule);
+			bool hasAddress = handle != IntPtr.Zero && handle != new IntPtr(-1);
+
+			using (var fromRuntime = ModuleDefMD.Load(runtimeModule))
+				Assert.Equal(hasAddress ? string.Empty : runtimeModule.FullyQualifiedName, fromRuntime.Location);
 		}
 
 		[Fact]
@@ -237,6 +263,35 @@ namespace dnlib.Tests.Loading {
 				}
 				using (var module = ModuleDefMD.Load(new PEImage(Image)))
 					AssertIsTheExpectedModule(module);
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		static int CountPropertiesOfC(ModuleDefMD module) {
+			using (module)
+				return module.Find("C", isReflectionName: true)!.Properties.Count;
+		}
+
+		// Found by mutation testing: the overloads with options read the metadata like the runtime of the options
+		// does. The input has a property list that starts at row 0: the CLR reads it as if it started at row 1,
+		// Mono reads no property.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR, 1)]
+		[InlineData(CLRRuntimeReaderKind.Mono, 0)]
+		public void TheOverloadsWithOptionsReadTheMetadataLikeTheRuntimeOfTheOptions(CLRRuntimeReaderKind runtime, int expectedProperties) {
+			var compiled = CSharpCompiler.Compile("public class C { public int Property { get; set; } }").Image;
+			var image = new MetadataPatcher(compiled).SetCell(Table.PropertyMap, 1, "PropertyList", 0).ToArray();
+			var memoryImage = CreateMemoryLayout(image);
+			var memory = Marshal.AllocHGlobal(memoryImage.Length);
+			try {
+				Marshal.Copy(memoryImage, 0, memory, memoryImage.Length);
+
+				Assert.Equal(expectedProperties, CountPropertiesOfC(ModuleDefMD.Load(image, new ModuleCreationOptions { Runtime = runtime })));
+				Assert.Equal(expectedProperties, CountPropertiesOfC(ModuleDefMD.Load(new PEImage(image), new ModuleCreationOptions { Runtime = runtime })));
+				Assert.Equal(expectedProperties, CountPropertiesOfC(ModuleDefMD.Load(memory, new ModuleCreationOptions { Runtime = runtime })));
+				Assert.Equal(expectedProperties, CountPropertiesOfC(ModuleDefMD.Load(memory, new ModuleCreationOptions { Runtime = runtime }, ImageLayout.Memory)));
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -362,6 +417,23 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Found by mutation testing: the PE headers are verified when the layout is found. This file doesn't start
+		// with "MZ", so it's not an image with the file layout: the result is the default, the memory layout.
+		[Fact]
+		public void TheLayoutOfAnImageWithAnInvalidPEHeaderIsTheMemoryLayout() {
+			var image = (byte[])Image.Clone();
+			image[0] = (byte)'Z';
+			image[1] = (byte)'M';
+			var memory = Marshal.AllocHGlobal(image.Length);
+			try {
+				Marshal.Copy(image, 0, memory, image.Length);
+				Assert.Equal(ImageLayout.Memory, ModuleDefMD.GetImageLayout(memory));
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
 		// Sets IMAGE_SCN_MEM_WRITE of the .rsrc section (the loader rejects a writable .text or .reloc section)
 		static byte[] WithAWritableSection(byte[] image) {
 			image = (byte[])image.Clone();
@@ -435,6 +507,44 @@ namespace dnlib.Tests.Loading {
 				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
 					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
 					Assert.Equal(moveResourcesOutOfTheSections ? new byte[0] : data, resource.CreateReader().ToArray());
+				}
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// Found by mutation testing: the resources start exactly where a section ends in memory, so they're in the
+		// next section. The section with the resources is split into two sections for this test: the first one ends
+		// where the resources start.
+		[Fact]
+		public void ResourcesOfAnImageInMemoryCanStartWhereAnotherSectionEnds() {
+			var data = new byte[] { 1, 2, 3, 4, 5 };
+			var options = new CSharpCompilerOptions { AssemblyName = "WithAResource" };
+			options.Resources.Add("Resource", data);
+			var image = CreateMemoryLayout(CSharpCompiler.Compile("public class C { }", options).Image);
+			using (var peReader = new PEReader(new MemoryStream((byte[])image.Clone()), PEStreamOptions.IsLoadedImage)) {
+				var headers = peReader.PEHeaders;
+				// .text and .reloc, which isn't needed
+				Assert.Equal(2, headers.SectionHeaders.Length);
+				var text = headers.SectionHeaders[0];
+				int resourcesRva = headers.CorHeader!.ResourcesDirectory.RelativeVirtualAddress;
+				Assert.InRange(resourcesRva, text.VirtualAddress + 1, text.VirtualAddress + text.VirtualSize - 1);
+				const int sectionHeaderSize = 40, virtualSizeOffset = 8, virtualAddressOffset = 12;
+				int firstHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				int secondHeader = firstHeader + sectionHeaderSize;
+				Array.Copy(image, firstHeader, image, secondHeader, sectionHeaderSize);
+				int firstSize = resourcesRva - text.VirtualAddress;
+				LittleEndian.GetBytes(firstSize).CopyTo(image, firstHeader + virtualSizeOffset);
+				LittleEndian.GetBytes(text.VirtualSize - firstSize).CopyTo(image, secondHeader + virtualSizeOffset);
+				LittleEndian.GetBytes(resourcesRva).CopyTo(image, secondHeader + virtualAddressOffset);
+			}
+			var memory = Marshal.AllocHGlobal(image.Length);
+			try {
+				Marshal.Copy(image, 0, memory, image.Length);
+				using (var module = ModuleDefMD.Load(memory, (ModuleContext?)null, ImageLayout.Memory)) {
+					var resource = Assert.IsAssignableFrom<EmbeddedResource>(Assert.Single(module.Resources));
+					Assert.Equal(data, resource.CreateReader().ToArray());
 				}
 			}
 			finally {

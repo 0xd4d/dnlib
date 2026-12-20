@@ -68,6 +68,58 @@ namespace dnlib.Tests.Loading {
 				Assert.Equal("System.Runtime 8.0.0.0", GetCoreLibrary(module));
 		}
 
+		// Found by mutation testing: a netstandard reference comes before an mscorlib that isn't a known one
+		[Fact]
+		public void NetstandardIsPreferredToAnUnknownMscorlib() {
+			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("mscorlib", "9.9.9.9", new PublicKeyToken("0102030405060708")), Reference("netstandard", "2.0.0.0", new PublicKeyToken("cc7b13ffcd2ddd51"))))
+				Assert.Equal("netstandard 2.0.0.0", GetCoreLibrary(module));
+		}
+
+		const string silverlightToken = "7cec85d7bea7798e";
+		const string zuneToken = "e92a8b81eba7ceb7";
+		const string compactFrameworkToken = "969db8053d3322ac";
+
+		// Found by mutation testing: the known mscorlibs (.NET Framework, Silverlight, Zune, Compact Framework) have
+		// a priority. The reference with the highest priority is the core library, wherever it is in the table
+		// and whatever its version is.
+		[Theory]
+		[InlineData("2.0.0.0", compactFrameworkToken, "1.0.5000.0", "b77a5c561934e089", "mscorlib 1.0.5000.0")]
+		[InlineData("3.5.0.0", zuneToken, "2.0.5.0", silverlightToken, "mscorlib 2.0.5.0")]
+		[InlineData("2.0.0.0", compactFrameworkToken, "3.5.0.0", zuneToken, "mscorlib 3.5.0.0")]
+		[InlineData("1.0.3300.0", "b77a5c561934e089", "3.5.0.0", compactFrameworkToken, "mscorlib 3.5.0.0")]
+		public void KnownMscorlibWithTheHighestPriorityIsTheCoreLibrary(string version1, string token1, string version2, string token2, string expected) {
+			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_20,
+					Reference("mscorlib", version1, new PublicKeyToken(token1)), Reference("mscorlib", version2, new PublicKeyToken(token2))))
+				Assert.Equal(expected, GetCoreLibrary(module));
+		}
+
+		// Found by mutation testing: .NET Framework 1.0's mscorlib and the Compact Framework's 2.0.0.0 have the same
+		// priority, so it's the first one
+		[Fact]
+		public void FirstOfTwoKnownMscorlibsWithTheSamePriorityIsTheCoreLibrary() {
+			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_10,
+					Reference("mscorlib", "1.0.3300.0", frameworkToken), Reference("mscorlib", "2.0.0.0", new PublicKeyToken(compactFrameworkToken))))
+				Assert.Equal("mscorlib 1.0.3300.0", GetCoreLibrary(module));
+		}
+
+		// Found by mutation testing: the caller can say which reference is the core library
+		[Fact]
+		public void CoreLibraryOfTheOptionsIsUsed() {
+			byte[] image;
+			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40, Reference("mscorlib", "4.0.0.0", frameworkToken))) {
+				var stream = new MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			var myCoreLibrary = Reference("MyCoreLibrary", "1.2.3.4", frameworkToken);
+
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { CorLibAssemblyRef = myCoreLibrary })) {
+				Assert.Same(myCoreLibrary, module.CorLibTypes.AssemblyRef);
+				Assert.Equal("MyCoreLibrary", module.CorLibTypes.Int32.DefinitionAssembly!.Name);
+			}
+		}
+
 		// Without any reference to a core library, it's the mscorlib of the runtime version in the file
 		[Theory]
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_10, "mscorlib 1.0.3300.0")]

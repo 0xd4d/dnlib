@@ -79,6 +79,24 @@ namespace dnlib.Tests.Reading {
 			});
 		}
 
+		// Found by mutation testing: three types with the same name (T3, T4 and T5, the last three rows of the
+		// table): it's still the last one
+		[Fact]
+		public void TypeWithANameThatThreeTypesHave() {
+			var source = string.Join("\n", Enumerable.Range(1, 5).Select(a => $"namespace Ns {{ public static class T{a} {{ public const int Number = {a}; }} }}"));
+			var image = CompileOnlyNamespaceNs(source);
+			Assert.Equal(6U, new MetadataPatcher(image).GetRowCount(Table.TypeDef));
+			image = SetSameName(image, Table.TypeDef, 5, 4);
+			image = SetSameName(image, Table.TypeDef, 6, 4);
+
+			string dnlib = FindWithEveryWay(image, "Ns.T3");
+
+			ClrReaderComparison.AssertRead("5", dnlib, "5", () => {
+				using (var loaded = new LoadedAssembly(image))
+					return loaded.Assembly.GetType("Ns.T3", throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+			});
+		}
+
 		// Nested classes Outer.N1 .. Outer.N5 with a constant that is their number. N'renamed' gets the name of
 		// N'name'. The CLR finds the last nested type with the name too.
 		[Theory]
