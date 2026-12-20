@@ -1,0 +1,145 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Linq;
+using System.Text;
+using dnlib.DotNet.Pdb.Managed;
+using dnlib.IO;
+using dnlib.TestUtils;
+using Xunit;
+using static dnlib.Tests.Pdb.CraftedWindowsPdb;
+
+namespace dnlib.Tests.Pdb {
+	/// <summary>
+	/// Windows PDBs that the native reader (microsoft-pdb) reads.
+	/// Fixed in this commit: dnlib's managed reader didn't read them, or ignored the constant.
+	/// </summary>
+	public class WindowsPdbLenientReaderTests {
+		static void AssertSequencePointIsRead(byte[] pdb) {
+			using (var module = LoadOneMethodModule(pdb)) {
+				var sequencePoint = GetOneMethodSequencePoint(module)!;
+				Assert.Equal(OneMethodLine, sequencePoint.StartLine);
+				Assert.Equal("a.cs", sequencePoint.Document.Url);
+			}
+		}
+
+		// A name id is the position of the string in the string table (NMT::szForNi()). The hash table after
+		// the strings is only used to find the id of a string.
+		[Fact]
+		public void NameIdDoesNotNeedToBeInTheHashTableOfTheStringTable() =>
+			AssertSequencePointIsRead(CreateWithOneMethod(hashTable: false));
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void NameIdThatIsNotInTheStringTableIsInvalid(bool hashTable) {
+			// The strings are "\0a.cs\0": 6 bytes
+			foreach (uint nameId in new uint[] { 6, 7, 0x10000000, uint.MaxValue }) {
+				var pdb = CreateWithOneMethod(strings => {
+					strings.Add("a.cs");
+					return Concat(FileInfo(new[] { nameId }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+				}, hashTable);
+				Assert.Throws<PdbException>(() => Read(pdb));
+			}
+		}
+
+		// Every name id can be a position in the same long string, and every document would get its own copy of
+		// the rest of that string. The strings that are read can't be bigger than the string table.
+		[Fact]
+		public void StringsThatAreReadCanNotBeBiggerThanTheStringTable() {
+			const int length = 1000;
+			byte[] CreatePdb(int documents) => CreateWithOneMethod(strings => {
+				uint id = strings.Add(new string('a', length));
+				var fileInfo = FileInfo(Enumerable.Range(0, documents).Select(i => id + (uint)i));
+				return Concat(fileInfo, Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+			});
+
+			using (var module = LoadOneMethodModule(CreatePdb(1)))
+				Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
+			Assert.Throws<PdbException>(() => Read(CreatePdb(2)));
+			Assert.Throws<PdbException>(() => Read(CreatePdb(length)));
+		}
+
+		// The debug header at the end of the DBI stream is an array of stream indexes. The token map stream is at
+		// index 6, and a shorter header has no token map (DBI1::fInit() reads the indexes that are there).
+		[Theory]
+		[InlineData(2)]
+		[InlineData(12)]
+		[InlineData(13)]
+		public void DebugHeaderCanBeTooShortForATokenMapStream(int size) {
+			const int DebugHeaderSizeOffset = 48;
+			var file = new WindowsPdbFile(CreateWithOneMethod());
+			var dbi = Concat(file.Streams[WindowsPdbFile.DbiStream]!, Enumerable.Repeat((byte)0xFF, size).ToArray());
+			WindowsPdbFile.WriteUInt32(dbi, DebugHeaderSizeOffset, (uint)size);
+			file.Streams[WindowsPdbFile.DbiStream] = dbi;
+			AssertSequencePointIsRead(file.ToArray());
+		}
+
+		// A module's symbols start with a signature, but a module can have a stream and no symbols at all
+		[Fact]
+		public void ModuleWithAStreamAndNoSymbolsHasNoMethods() {
+			// The module infos follow the DBI header (64 bytes), the size of the symbols is at offset 36
+			const int SymbolsSizeOffset = 64 + 36;
+			var file = new WindowsPdbFile(CreateWithOneMethod());
+			var dbi = file.Streams[WindowsPdbFile.DbiStream]!;
+			Assert.Equal(4 + 43U, WindowsPdbFile.ReadUInt32(dbi, SymbolsSizeOffset));
+			WindowsPdbFile.WriteUInt32(dbi, SymbolsSizeOffset, 0);
+			using (var module = LoadOneMethodModule(file.ToArray())) {
+				Assert.NotNull(module.PdbState);
+				Assert.Null(GetOneMethodSequencePoint(module));
+			}
+		}
+
+		// The file has a page count, and the native reader doesn't compare it with the size of the file
+		[Theory]
+		[InlineData(1)]
+		[InlineData(4096)]
+		[InlineData(10000)]
+		public void DataAfterTheLastPageIsIgnored(int size) =>
+			AssertSequencePointIsRead(Concat(CreateWithOneMethod(), Enumerable.Repeat((byte)0xFF, size).ToArray()));
+
+		[Fact]
+		public void FileWithoutItsLastPageIsInvalid() {
+			var pdb = CreateWithOneMethod();
+			Assert.Throws<PdbException>(() => Read(pdb.Take(pdb.Length - 1).ToArray()));
+			Assert.Throws<PdbException>(() => Read(pdb.Take(pdb.Length - 4096).ToArray()));
+		}
+
+		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
+		[Fact]
+		public void Utf8StringConstantIsRead() {
+			var value = Encoding.UTF8.GetBytes("h\u00E4l\0");
+			var data = Concat(LittleEndian.GetBytes((ushort)0x801B), value, Encoding.ASCII.GetBytes("name\0"));
+			var reader = ByteArrayDataReaderFactory.CreateReader(data);
+			Assert.True(NumericReader.TryReadNumeric(ref reader, (ulong)data.Length, out var result));
+			Assert.Equal("h\u00E4l", result);
+			// The constant's name is next
+			Assert.Equal(2U + (uint)value.Length, reader.Position);
+
+			reader = ByteArrayDataReaderFactory.CreateReader(Concat(LittleEndian.GetBytes((ushort)0x801B), new byte[] { 0 }));
+			Assert.True(NumericReader.TryReadNumeric(ref reader, 3, out result));
+			Assert.Equal("", result);
+			Assert.Equal(3U, reader.Position);
+		}
+
+		// The string must end in the record (at 'end'), or the constant is ignored
+		[Theory]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(6)]
+		public void Utf8StringConstantWithoutItsEndIsIgnored(int end) {
+			var data = Concat(LittleEndian.GetBytes((ushort)0x801B), Encoding.ASCII.GetBytes("abcd\0"));
+			var reader = ByteArrayDataReaderFactory.CreateReader(data);
+			Assert.False(NumericReader.TryReadNumeric(ref reader, (ulong)end, out var result));
+			Assert.Null(result);
+		}
+
+		// 'end' can be after the end of the data if the record's size is invalid
+		[Fact]
+		public void Utf8StringConstantIsNotReadPastTheEndOfTheData() {
+			var data = Concat(LittleEndian.GetBytes((ushort)0x801B), Encoding.ASCII.GetBytes("abcd"));
+			var reader = ByteArrayDataReaderFactory.CreateReader(data);
+			Assert.False(NumericReader.TryReadNumeric(ref reader, 100, out _));
+		}
+	}
+}

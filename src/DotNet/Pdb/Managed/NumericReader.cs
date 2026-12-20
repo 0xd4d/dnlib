@@ -90,7 +90,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 					value = null;
 				return true;
 
-			case NumericLeaf.LF_VARIANT:
+			case NumericLeaf.LF_UTF8STRING:
+				// A zero terminated string
+				var strReader = reader.Slice((uint)position, (uint)(System.Math.Min(end, reader.Length) - position));
+				var str = strReader.TryReadZeroTerminatedUtf8String();
+				if (str is null)
+					return false;
+				reader.Position += strReader.Position;
+				value = str;
+				return true;
+
+			case NumericLeaf.LF_DECIMAL:
 				if (position + 0x10 > end)
 					return false;
 				int v0 = reader.ReadInt32();

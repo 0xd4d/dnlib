@@ -305,7 +305,7 @@ namespace dnlib.Tests.Pdb {
 			case 0x8003: case 0x8004: case 0x8005: return 6;// LF_LONG, LF_ULONG, LF_REAL32
 			case 0x8006: case 0x8009: case 0x800A: case 0x801A: return 10;// LF_REAL64, LF_QUADWORD, LF_UQUADWORD, LF_DATE
 			case 0x8010: return 4 + ReadUInt16(data, offset + 2);// LF_VARSTRING
-			case 0x8019: return 18;// LF_VARIANT
+			case 0x8019: return 18;// LF_DECIMAL
 			default: throw new InvalidOperationException($"Unknown numeric leaf 0x{leaf:X4}");
 			}
 		}

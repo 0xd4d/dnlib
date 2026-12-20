@@ -47,6 +47,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public void LoadFunctions(PdbReader pdbReader, ref DataReader reader) {
 			reader.Position = 0;
+			// A module can have no symbols, not even the signature
+			if (cbSyms == 0)
+				return;
 			ReadFunctions(reader.Slice(reader.Position, cbSyms));
 
 			if (Functions.Count > 0) {
