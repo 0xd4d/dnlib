@@ -796,7 +796,7 @@ public static class Program {
 		[InlineData("string table count too big")]
 		[InlineData("strings bigger than the table")]
 		[InlineData("name map bit vector too big")]
-		[InlineData("name map has deleted entries")]
+		[InlineData("name map deleted bit vector too big")]
 		[InlineData("too many streams")]
 		[InlineData("documents share a stream")]
 		public void InvalidPdbIsNotUsed(string change) {
@@ -844,11 +844,11 @@ public static class Program {
 					case "name map bit vector too big":
 						WindowsPdbFile.WriteUInt32(info, file.GetPresentWordsOffset(), 0x10000000);
 						break;
-					case "name map has deleted entries": {
+					case "name map deleted bit vector too big": {
 						int pos = file.GetPresentWordsOffset();
 						pos += 4 + (int)WindowsPdbFile.ReadUInt32(info, pos) * 4;
 						Assert.Equal(0U, WindowsPdbFile.ReadUInt32(info, pos));
-						WindowsPdbFile.WriteUInt32(info, pos, 1);
+						WindowsPdbFile.WriteUInt32(info, pos, 0x10000000);
 						break;
 					}
 					case "documents share a stream":

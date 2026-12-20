@@ -224,8 +224,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (unchecked((uint)entryOkWords) > stream.BytesLeft / 4)
 				throw new PdbException("Invalid bit vector size");
 			var entryOk = new BitArray(stream.ReadBytes(entryOkWords * 4));
-			if (stream.ReadUInt32() != 0)
-				throw new NotSupportedException();
+			// The bits of the deleted entries (set if a named stream has been removed). Only the present
+			// entries are stored.
+			uint deletedWords = stream.ReadUInt32();
+			if (deletedWords > stream.BytesLeft / 4)
+				throw new PdbException("Invalid bit vector size");
+			stream.Position += deletedWords * 4;
 
 			// Many entries can use the same long name, so names isn't updated per entry: hashing the
 			// name every time would take quadratic time. Every name is read and hashed once. The last
