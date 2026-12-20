@@ -95,6 +95,90 @@ public class _DeletedType { }
 			}
 		}
 
+		// Found by mutation testing: the last row of the ExportedType table was only tested as a deleted row
+		[Fact]
+		public void LastExportedTypeIsInTheListIfItIsNotDeleted() {
+			var image = CreateImage(hasDeletedRows: true, kept => {
+				var module = kept.Module!;
+				var other = new AssemblyRefUser("Other", new Version(1, 0, 0, 0));
+				module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "_DeletedExported", dnlib.DotNet.TypeAttributes.Public, other));
+				module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "LastExported", dnlib.DotNet.TypeAttributes.Public, other));
+			});
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(2U, module.TablesStream.ExportedTypeTable.Rows);
+				Assert.Equal(new[] { "LastExported" }, module.ExportedTypes.Select(a => a.TypeName.String));
+			}
+		}
+
+		// The Field table has the rows 1 f1, 2 f2, 3 s1, 4 s2 but the class Second is written first, so there's a
+		// FieldPtr table: its rows 1-2 are the fields of Second (Field rows 3-4) and its rows 3-4 the fields of
+		// First (Field rows 1-2). The field f1 (Field row 1) is renamed to a deleted field.
+		static byte[] CreateImageWithFieldPtrTableAndDeletedField() {
+			const string source = @"
+public class First { public int f1, f2; }
+public class Second { public int s1, s2; }
+";
+			// The compiler can add types with fields (attributes that the target framework doesn't have)
+			var withoutOtherTypes = new MemoryStream();
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
+				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Name != "First" && a.Name != "Second").ToArray())
+					module.Types.Remove(type);
+				module.CustomAttributes.Clear();
+				module.Write(withoutOtherTypes);
+			}
+			using (var module = ModuleDefMD.Load(withoutOtherTypes.ToArray())) {
+				var first = module.Find("First", isReflectionName: true)!;
+				var second = module.Find("Second", isReflectionName: true)!;
+				Assert.Equal(new uint[] { 1, 2, 3, 4 }, first.Fields.Concat(second.Fields).Select(a => a.Rid));
+				module.Types.Remove(second);
+				module.Types.Insert(1, second);
+				var deleted = first.FindField("f1")!;
+				deleted.Name = "_Deleted";
+				deleted.Attributes |= FieldAttributes.SpecialName | FieldAttributes.RTSpecialName;
+
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveFieldRids;
+				options.MetadataOptions.TablesHeapOptions.UseENC = true;
+				options.MetadataOptions.TablesHeapOptions.HasDeletedRows = true;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				return stream.ToArray();
+			}
+		}
+
+		static string GetFieldNames(ModuleDef module, string typeName) =>
+			string.Join(" ", module.Find(typeName, isReflectionName: true)!.Fields.Select(a => a.Name.String));
+
+		// Found by mutation testing: if there's a FieldPtr table, the CLR doesn't look at the Field row that the
+		// FieldPtr row points to when it checks whether a field is deleted. It looks at the Field row with the number
+		// of the FieldPtr row. Here that's the first field of the other class. Mono looks at the field itself.
+		[Fact]
+		public void DeletedFieldCheckWithAFieldPtrTable() {
+			var image = CreateImageWithFieldPtrTableAndDeletedField();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var tables = module.TablesStream;
+				Assert.Equal(new uint[] { 3, 4, 1, 2 }, Enumerable.Range(1, 4).Select(a => { Assert.True(tables.TryReadFieldPtrRow((uint)a, out var row)); return row.Field; }));
+				Assert.Equal("s2", GetFieldNames(module, "Second"));
+				Assert.Equal("_Deleted f2", GetFieldNames(module, "First"));
+			}
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono))) {
+				Assert.Equal("s1 s2", GetFieldNames(module, "Second"));
+				Assert.Equal("f2", GetFieldNames(module, "First"));
+			}
+
+			// The runtime skips the same field. Only up to .NET 11: .NET 12 no longer skips deleted members at all
+			// (dotnet/runtime PR 137789, which isn't in .NET 10 or 11), so it has all fields of both classes.
+			if (Type.GetType("Mono.Runtime") is null && Environment.Version.Major < 12) {
+				using (var loaded = new LoadedAssembly(image)) {
+					const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+					Assert.Equal(new[] { "s2" }, loaded.Assembly.GetType("Second", throwOnError: true)!.GetFields(declared).Select(a => a.Name));
+					Assert.Equal(new[] { "_Deleted", "f2" }, loaded.Assembly.GetType("First", throwOnError: true)!.GetFields(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+				}
+			}
+		}
+
 		// The rows are still there and can be read by their tokens
 		[Fact]
 		public void DeletedRowsAreStillResolvedByToken() {

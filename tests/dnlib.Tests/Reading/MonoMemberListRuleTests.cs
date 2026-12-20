@@ -210,5 +210,25 @@ static class Program {
 			if (IsMonoAsked)
 				Assert.Contains(ReadWithMono(kind, image), expectedMono.Split('|'));
 		}
+
+		// Found by mutation testing: the same with "uncompressed" metadata (the tables stream is called #-), which
+		// dnlib reads with other code. Mono has the same rules for it as for normal metadata: a list that starts at
+		// row 0 is empty, and the row of a class in the PropertyMap and the EventMap table is found with a binary
+		// search (see ClrMemberListRuleTests for what the CLR reads).
+		[Theory]
+		[InlineData("members", "nothing", "normal", "normal")]
+		[InlineData("properties", "nothing", "normal", "normal")]
+		[InlineData("properties", "PropertyMap.PropertyList of 1 = 0", "A[; EA1 EA2]", "A[; EA1 EA2]")]
+		[InlineData("properties", "EventMap.EventList of 1 = 0", "A[PA1 PA2; ]", "stops the process")]
+		[InlineData("properties", "PropertyMap.Parent of 1 = 3", "A[; EA1 EA2]", "A[; EA1 EA2]")]
+		[InlineData("properties", "EventMap.Parent of 1 = 3", "A[PA1 PA2; ]", "A[PA1 PA2; ]")]
+		public void MembersInUncompressedMetadataAreTheOnesThatMonoReads(string kind, string changes, string expectedDnlib, string expectedMono) {
+			var image = ClrMemberListRuleTests.CreateUncompressedImage(kind, changes);
+			string dnlib = ReadWithDnlib(kind, image);
+
+			Assert.Equal(expectedDnlib, dnlib);
+			if (IsMonoAsked)
+				Assert.Contains(ReadWithMono(kind, image), expectedMono.Split('|'));
+		}
 	}
 }

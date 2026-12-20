@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -220,6 +221,51 @@ namespace dnlib.Tests.Reading {
 					var image = new MetadataPatcher(valid).SetCell(table, rid, column, value).ToArray();
 					InvalidFileChecker.ReadAndWrite(valid, image, $"{table} row {rid}: {column} = {value}");
 				}
+			}
+		}
+
+		// Every row number in the lists of all methods (ParamPtr), or of all rows of the EventMap or the PropertyMap
+		// table
+		static List<uint> GetAllListedRids(dnlib.DotNet.MD.Metadata metadata, Table pointerTable) {
+			var tables = metadata.TablesStream;
+			var rids = new List<uint>();
+			switch (pointerTable) {
+			case Table.ParamPtr:
+				for (uint rid = 1; rid <= tables.MethodTable.Rows; rid++)
+					rids.AddRange(metadata.GetParamRidList(rid));
+				break;
+			case Table.EventPtr:
+				for (uint rid = 1; rid <= tables.EventMapTable.Rows; rid++)
+					rids.AddRange(metadata.GetEventRidList(rid));
+				break;
+			case Table.PropertyPtr:
+				for (uint rid = 1; rid <= tables.PropertyMapTable.Rows; rid++)
+					rids.AddRange(metadata.GetPropertyRidList(rid));
+				break;
+			default:
+				throw new ArgumentException(pointerTable.ToString());
+			}
+			return rids;
+		}
+
+		// Found by mutation testing: a row of the ParamPtr, EventPtr or PropertyPtr table that points to row 0 or to
+		// a row that doesn't exist. Its owner then has one member less: the list has no invalid row number.
+		[Theory]
+		[InlineData(Table.ParamPtr, "Param", false)]
+		[InlineData(Table.ParamPtr, "Param", true)]
+		[InlineData(Table.EventPtr, "Event", false)]
+		[InlineData(Table.EventPtr, "Event", true)]
+		[InlineData(Table.PropertyPtr, "Property", false)]
+		[InlineData(Table.PropertyPtr, "Property", true)]
+		public void PointerRowThatPointsToNoRowIsNotInTheListOfItsOwner(Table table, string column, bool pointsAfterLastRow) {
+			var patcher = new MetadataPatcher(imageWithOtherPointerTables.Value);
+			uint rows = patcher.GetRowCount(table);
+			uint member = patcher.GetCell(table, 1, column);
+			var image = patcher.SetCell(table, 1, column, pointsAfterLastRow ? rows + 1 : 0).ToArray();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var expected = Enumerable.Range(1, (int)rows).Select(a => (uint)a).Where(a => a != member);
+				Assert.Equal(expected, GetAllListedRids(module.Metadata, table).OrderBy(a => a));
 			}
 		}
 

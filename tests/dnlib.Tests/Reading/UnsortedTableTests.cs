@@ -1,9 +1,12 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.IO;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
+using dnlib.IO;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
 using Xunit;
@@ -50,8 +53,10 @@ namespace dnlib.Tests.Reading {
 			return patcher.SetBytes(sortedBitsOffset, LittleEndian.GetBytes(sortedBits)).ToArray();
 		}
 
-		static byte[] CreateImageWithReversedTable(Table table) {
-			var image = UncompressedImage;
+		static byte[] CreateImageWithReversedTable(Table table) => ClearSortedBit(ReverseRows(UncompressedImage, table), table);
+
+		// Writes the rows of a table in the opposite order
+		static byte[] ReverseRows(byte[] image, Table table) {
 			var original = new MetadataPatcher(image);
 			var patcher = new MetadataPatcher(image);
 			uint rows = original.GetRowCount(table);
@@ -60,7 +65,7 @@ namespace dnlib.Tests.Reading {
 				for (uint rid = 1; rid <= rows; rid++)
 					patcher.SetCell(table, rid, column, original.GetCell(table, rows + 1 - rid, column));
 			}
-			return ClearSortedBit(patcher.ToArray(), table);
+			return patcher.ToArray();
 		}
 
 		// The reader can't use a binary search anymore, but it finds the same rows
@@ -173,6 +178,152 @@ namespace dnlib.Tests.Reading {
 			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image))
 					Assert.Equal(expectedValue, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
+			}
+		}
+
+		static int[] GetGenericParameterCounts(byte[] image) {
+			using (var module = ModuleDefMD.Load(image))
+				return module.Types.Where(a => a.Name.StartsWith("G")).OrderBy(a => a.Name.String, StringComparer.Ordinal).Select(a => a.GenericParameters.Count).ToArray();
+		}
+
+		// Found by mutation testing: if the header says that a table is sorted, the reader believes it and does a
+		// binary search, also in uncompressed metadata. Here the GenericParam table has its 7 rows in the opposite
+		// order: the search only finds the row in the middle. Without the bit all rows are found.
+		[Fact]
+		public void TableThatIsMarkedAsSortedIsSearchedWithABinarySearch() {
+			var source = string.Join(" ", Enumerable.Range(1, 7).Select(i => $"public class G{i}<T> {{ }}"));
+			var image = new MetadataPatcher(CSharpCompiler.Compile(source).Image).RenameStream("#~", "#-").ToArray();
+			Assert.Equal(7U, new MetadataPatcher(image).GetRowCount(Table.GenericParam));
+			image = ReverseRows(image, Table.GenericParam);
+
+			Assert.Equal(new[] { 0, 0, 0, 1, 0, 0, 0 }, GetGenericParameterCounts(image));
+			Assert.Equal(new[] { 1, 1, 1, 1, 1, 1, 1 }, GetGenericParameterCounts(ClearSortedBit(image, Table.GenericParam)));
+		}
+
+		// Found by mutation testing: the hash table with the last matching row is only used for some tables (see
+		// RowThatTheClrFindsIsUsedIfTwoRowsHaveTheSameOwner), not for the NestedClass table. If a nested type has two
+		// rows, the first one is used, with any number of rows. Here the type N0 has its own row (it's nested in
+		// Outer) and the last row of the table, which says that it's nested in Other.
+		[Theory]
+		[InlineData(24)]
+		[InlineData(25)]
+		[InlineData(60)]
+		public void FirstRowIsUsedIfANestedTypeHasTwoRowsInAnUnsortedTable(int rowCount) {
+			var nestedTypes = string.Join(" ", Enumerable.Range(0, rowCount - 1).Select(i => $"public class N{i} {{ }}"));
+			var compiled = CSharpCompiler.Compile("public class Outer { " + nestedTypes + " } public class Other { public class Last { } }").Image;
+			var patcher = new MetadataPatcher(new MetadataPatcher(compiled).RenameStream("#~", "#-").ToArray());
+			uint rows = patcher.GetRowCount(Table.NestedClass);
+			Assert.Equal((uint)rowCount, rows);
+			uint n0 = patcher.FindRow(Table.TypeDef, "Name", "N0");
+			Assert.Equal(patcher.FindRow(Table.TypeDef, "Name", "Last"), patcher.GetCell(Table.NestedClass, rows, "NestedClass"));
+			Assert.Equal(n0, patcher.GetCell(Table.NestedClass, 1, "NestedClass"));
+			patcher.SetCell(Table.NestedClass, rows, "NestedClass", n0);
+			var image = ClearSortedBit(patcher.ToArray(), Table.NestedClass);
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal("Outer", module.ResolveTypeDef(n0)!.DeclaringType!.Name);
+
+			if (Type.GetType("Mono.Runtime") is null) {
+				using (var loaded = new LoadedAssembly(image))
+					Assert.Equal("Outer", loaded.Assembly.GetType("Outer+N0", throwOnError: true)!.DeclaringType!.Name);
+			}
+		}
+
+		// Found by mutation testing: the owner of a constant is a row number and a tag that says which table it is
+		// (0-2: Field, Param, Property). A row with the tag 3 is the constant of nothing, and the other rows of the
+		// unsorted table are still found.
+		[Fact]
+		public void ConstantRowWhoseOwnerHasAnInvalidTagIsNotUsed() {
+			var patcher = new MetadataPatcher(new MetadataPatcher(CompileConstants(3)).RenameStream("#~", "#-").ToArray());
+			uint parent = patcher.GetCell(Table.Constant, 3, "Parent");
+			Assert.Equal(0U, parent & 3);
+			patcher.SetCell(Table.Constant, 3, "Parent", parent | 3);
+			var image = ClearSortedBit(patcher.ToArray(), Table.Constant);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var constants = module.Find("Constants", isReflectionName: true)!;
+				Assert.Equal(100, constants.FindField("C0")!.Constant!.Value);
+				Assert.Equal(101, constants.FindField("C1")!.Constant!.Value);
+				Assert.Null(constants.FindField("C2")!.Constant);
+			}
+
+			if (Type.GetType("Mono.Runtime") is null) {
+				using (var loaded = new LoadedAssembly(image))
+					Assert.Equal(101, loaded.Assembly.GetType("Constants")!.GetField("C1")!.GetRawConstantValue());
+			}
+		}
+
+		const string BigColumnsSource = @"
+using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Explicit)]
+public struct Layout {
+	[FieldOffset(4)] public int F4;
+	[FieldOffset(8)] public int F8;
+}
+public class Constants {
+	public const int C0 = 100;
+	public const int C1 = 101;
+	public const int C2 = 102;
+}
+";
+
+		// Uncompressed metadata with a #JTD stream: every row number in the tables is 4 bytes
+		static byte[] CreateImageWithBigColumns(string source) {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.TablesHeapOptions.UseENC = true;
+				options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
+				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				return stream.ToArray();
+			}
+		}
+
+		// The first row of a table with a certain value in a column
+		static uint FindRow(MetadataPatcher patcher, Table table, string column, uint value) {
+			for (uint rid = 1; rid <= patcher.GetRowCount(table); rid++) {
+				if (patcher.GetCell(table, rid, column) == value)
+					return rid;
+			}
+			throw new ArgumentException($"No {table} row has {column} == {value}");
+		}
+
+		// Found by mutation testing: when the CLR searches an unsorted table, it doesn't compare the owner column of
+		// a row with the owner it's looking for. It converts both to a token (the table in the top 8 bits and the
+		// row number) and doesn't remove the high bits of a row number first, they are ORed with the table. So a row
+		// number with extra bits that the table of the token has too is the same owner: 0x04000000 for a field
+		// (the Field table is table 4). With other bits it's another owner.
+		[Fact]
+		public void HighBitsOfAnOwnerThatAreBitsOfItsTableAreIgnoredIfTheTableIsNotSorted() {
+			var patcher = new MetadataPatcher(CreateImageWithBigColumns(BigColumnsSource));
+			uint f4 = patcher.FindRow(Table.Field, "Name", "F4");
+			uint c0 = patcher.FindRow(Table.Field, "Name", "C0");
+			uint c1 = patcher.FindRow(Table.Field, "Name", "C1");
+			// FieldLayout.Field is a row number
+			patcher.SetCell(Table.FieldLayout, FindRow(patcher, Table.FieldLayout, "Field", f4), "Field", 0x04000000 | f4);
+			// Constant.Parent is a row number and a tag in the low 2 bits (0 is a field)
+			patcher.SetCell(Table.Constant, FindRow(patcher, Table.Constant, "Parent", c0 << 2), "Parent", (0x04000000 | c0) << 2);
+			patcher.SetCell(Table.Constant, FindRow(patcher, Table.Constant, "Parent", c1 << 2), "Parent", (0x01000000 | c1) << 2);
+			var image = ClearSortedBit(ClearSortedBit(patcher.ToArray(), Table.FieldLayout), Table.Constant);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var layout = module.Find("Layout", isReflectionName: true)!;
+				Assert.Equal(4U, layout.FindField("F4")!.FieldOffset);
+				Assert.Equal(8U, layout.FindField("F8")!.FieldOffset);
+				var constants = module.Find("Constants", isReflectionName: true)!;
+				Assert.Equal(100, constants.FindField("C0")!.Constant!.Value);
+				Assert.Null(constants.FindField("C1")!.Constant);
+				Assert.Equal(102, constants.FindField("C2")!.Constant!.Value);
+			}
+
+			// The runtime finds the same rows
+			if (Type.GetType("Mono.Runtime") is null) {
+				using (var loaded = new LoadedAssembly(image)) {
+					var layout = loaded.Assembly.GetType("Layout", throwOnError: true)!;
+					Assert.Equal(4, System.Runtime.InteropServices.Marshal.OffsetOf(layout, "F4").ToInt32());
+					Assert.Equal(100, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
+				}
 			}
 		}
 	}

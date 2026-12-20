@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
@@ -139,6 +140,64 @@ namespace dnlib.Tests.Reading {
 				Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));
 				Assert.Equal("twice", Pdb.DebugInfoSource.GetLocal(module, "Sum", "twice").Name);
 				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { Pdb = true });
+			}
+		}
+
+		static void AssertHasEveryStream(dnlib.DotNet.MD.Metadata metadata) {
+			Assert.Equal(metadata.MetadataHeader.StreamHeaders.Select(a => a.Name), metadata.AllStreams.Select(a => a.Name));
+			Assert.Contains(metadata.StringsStream, metadata.AllStreams);
+			Assert.Contains(metadata.USStream, metadata.AllStreams);
+			Assert.Contains(metadata.BlobStream, metadata.AllStreams);
+			Assert.Contains(metadata.GuidStream, metadata.AllStreams);
+			Assert.Contains(metadata.TablesStream, metadata.AllStreams);
+		}
+
+		// Found by mutation testing: the list of all streams has the heaps and the tables stream too, in the order
+		// of their headers, also when the file is read like Mono reads it
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR)]
+		[InlineData(CLRRuntimeReaderKind.Mono)]
+		public void AllStreamsOfUncompressedMetadataAreListed(CLRRuntimeReaderKind runtime) {
+			using (var module = ModuleDefMD.Load(CreateUncompressedImage(), new ModuleCreationOptions(runtime))) {
+				Assert.False(module.Metadata.IsCompressed);
+				Assert.Equal(5, module.Metadata.AllStreams.Count);
+				AssertHasEveryStream(module.Metadata);
+			}
+		}
+
+		// Found by mutation testing: a portable PDB file also has a #Pdb stream, which is one of its streams
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AllStreamsOfAPortablePdbAreListed(bool uncompressed) {
+			var pdb = (byte[])Pdb.DebugInfoSource.Compiled.Pdb!.Clone();
+			if (uncompressed)
+				pdb[IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 }) + 1] = (byte)'-';
+
+			using (var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true)) {
+				Assert.Equal(!uncompressed, metadata.IsCompressed);
+				Assert.NotNull(metadata.PdbStream);
+				Assert.Contains(metadata.PdbStream, metadata.AllStreams);
+				AssertHasEveryStream(metadata);
+			}
+		}
+
+		// Found by mutation testing: a #Pdb stream in a module isn't the #Pdb stream of a portable PDB file, it's
+		// a stream like any other unknown stream. Also when the file is read like Mono reads it.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR)]
+		[InlineData(CLRRuntimeReaderKind.Mono)]
+		public void PdbStreamOfAModuleIsAnUnknownStream(CLRRuntimeReaderKind runtime) {
+			var block = new MetadataBlock(ClrReaderComparison.CreateBaseImage("public class C { }"));
+			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
+			block.GetStream("#~").Name = "#-";
+			block.Streams.Add(new MetadataBlockStream("#Pdb", new byte[4]));
+
+			using (var module = ModuleDefMD.Load(block.Write(), new ModuleCreationOptions(runtime))) {
+				Assert.False(module.Metadata.IsCompressed);
+				Assert.Null(module.Metadata.PdbStream);
+				Assert.IsType<CustomDotNetStream>(module.Metadata.AllStreams.Single(a => a.Name == "#Pdb"));
+				Assert.NotNull(module.Find("C", isReflectionName: true));
 			}
 		}
 
