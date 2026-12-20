@@ -91,6 +91,43 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
+		// Found by mutation testing: the row after the last row of a table has no owner either. It's the first row
+		// number that isn't in the lists of the owners.
+		[Fact]
+		public void TheRowAfterTheLastOneHasNoOwner() {
+			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
+				var metadata = (MetadataBase)module.Metadata;
+				var tables = metadata.TablesStream;
+
+				Assert.Equal(0U, metadata.GetOwnerTypeOfField(tables.FieldTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerTypeOfMethod(tables.MethodTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerTypeOfEvent(tables.EventTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerTypeOfProperty(tables.PropertyTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerOfParam(tables.ParamTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerOfGenericParam(tables.GenericParamTable.Rows + 1));
+				Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(tables.GenericParamConstraintTable.Rows + 1));
+				// The last generic parameter is a parameter of its owner, the row after it isn't
+				Assert.True(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows, out _));
+				Assert.False(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows + 1, out ushort index));
+				Assert.Equal(0, index);
+			}
+		}
+
+		// Found by mutation testing: the metadata can be disposed more than once, and a table of disposed metadata
+		// has no rows that could be read
+		[Fact]
+		public void DisposedMetadataHasNoRowsAndCanBeDisposedAgain() {
+			var metadata = MetadataFactory.CreateMetadata(new dnlib.PE.PEImage(Fixtures.Fixtures.Features.Image));
+			var typeDefTable = metadata.TablesStream.TypeDefTable;
+			Assert.True(typeDefTable.IsValidRID(1));
+
+			metadata.Dispose();
+
+			Assert.Equal(0U, typeDefTable.Rows);
+			Assert.False(typeDefTable.IsValidRID(1));
+			metadata.Dispose();
+		}
+
 		[Fact]
 		public void TheMetadataHasTheValuesOfItsHeaders() {
 			Assert.Equal(((uint)Metadata.MetadataHeader.MajorVersion << 16) | Metadata.MetadataHeader.MinorVersion, Metadata.Version);
@@ -168,6 +205,72 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(8, nestedClass.RowSize);
 			// Name is a #Strings offset
 			Assert.Equal(4, typeDef.Columns[1].Size);
+		}
+
+		// Found by mutation testing: there are two lists of row counts. The tables of a module get their column sizes
+		// from the first one, the debug tables (the tables of a portable PDB) from the second one: a PDB file has
+		// no rows in the tables of the module, but its debug tables have columns with rows of the module's tables.
+		[Fact]
+		public void TheTablesOfAModuleAndTheDebugTablesHaveTheirOwnRowCounts() {
+			var sizes = new DotNetTableSizes();
+			var tables = sizes.CreateTables(2, 0);
+			var methodListOfTypeDef = tables[(int)Table.TypeDef].Columns[5];
+			var methodOfLocalScope = tables[(int)Table.LocalScope].Columns[0];
+			var noRows = new uint[64];
+			var manyMethods = new uint[64];
+			manyMethods[(int)Table.Method] = 0x10000;
+
+			sizes.InitializeSizes(false, false, false, systemRowCounts: noRows, debugRowCounts: manyMethods);
+			Assert.Equal(2, methodListOfTypeDef.Size);
+			Assert.Equal(4, methodOfLocalScope.Size);
+
+			sizes.InitializeSizes(false, false, false, systemRowCounts: manyMethods, debugRowCounts: noRows);
+			Assert.Equal(4, methodListOfTypeDef.Size);
+			Assert.Equal(2, methodOfLocalScope.Size);
+		}
+
+		// Found by mutation testing: the list of row counts can have fewer elements than there are tables (eg. no
+		// debug tables). The tables that aren't in the list have no rows.
+		[Fact]
+		public void ATableThatIsNotInTheListOfRowCountsHasNoRows() {
+			var expectedSizes = new DotNetTableSizes();
+			var expected = expectedSizes.CreateTables(2, 0);
+			expectedSizes.InitializeSizes(false, false, false, new uint[64], new uint[64]);
+
+			for (int count = 0; count < 64; count++) {
+				var sizes = new DotNetTableSizes();
+				var tables = sizes.CreateTables(2, 0);
+				sizes.InitializeSizes(false, false, false, new uint[count], new uint[count]);
+				Assert.Equal(expected.Select(a => a.RowSize), tables.Select(a => a.RowSize));
+			}
+		}
+
+		// Found by mutation testing: version 1.1 of the tables (a beta version of .NET Framework 2.0) is the only
+		// one whose GenericParam table has a Kind column
+		[Fact]
+		public void GenericParamHasAKindColumnOnlyInVersion1_1OfTheTables() {
+			var table = new DotNetTableSizes().CreateTables(1, 1)[(int)Table.GenericParam];
+			Assert.Equal("GenericParam", table.Name);
+			Assert.Equal(Table.GenericParam, table.Table);
+			Assert.Equal(new[] { "Number", "Flags", "Owner", "Name", "Kind" }, table.Columns.Select(a => a.Name));
+
+			foreach (var version in new[] { new byte[] { 1, 0 }, new byte[] { 2, 0 }, new byte[] { 2, 1 } }) {
+				table = new DotNetTableSizes().CreateTables(version[0], version[1])[(int)Table.GenericParam];
+				Assert.Equal("GenericParam", table.Name);
+				Assert.Equal(new[] { "Number", "Flags", "Owner", "Name" }, table.Columns.Select(a => a.Name));
+			}
+		}
+
+		// Found by mutation testing: the three table numbers between the tables of a module and the debug tables
+		// are no tables. They have no name and no columns.
+		[Fact]
+		public void TheTableNumbersThatAreNotUsedHaveNoNameAndNoColumns() {
+			var tables = new DotNetTableSizes().CreateTables(2, 0);
+			foreach (int number in new[] { 0x2D, 0x2E, 0x2F }) {
+				Assert.Equal((Table)number, tables[number].Table);
+				Assert.Equal(string.Empty, tables[number].Name);
+				Assert.Empty(tables[number].Columns);
+			}
 		}
 
 		// A table's row size can be given to the constructor

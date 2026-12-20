@@ -156,6 +156,45 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(imageWithOtherPointerTables.Value));
 		}
 
+		// Found by mutation testing: every row of every pointer table is read, not only the first one. The method
+		// that reads a row of one table returns the value that the method that reads any column of any table returns.
+		[Fact]
+		public void EveryRowOfAPointerTableIsRead() {
+			using (var module = ModuleDefMD.Load(imageWithPointerTables.Value))
+			using (var otherModule = ModuleDefMD.Load(imageWithOtherPointerTables.Value)) {
+				var tables = module.TablesStream;
+				var otherTables = otherModule.TablesStream;
+				uint Expected(TablesStream stream, MDTable table, uint rid) {
+					Assert.True(stream.TryReadColumn(table, rid, 0, out uint value));
+					return value;
+				}
+
+				for (uint rid = 1; rid <= tables.FieldPtrTable.Rows; rid++) {
+					Assert.True(tables.TryReadFieldPtrRow(rid, out var row));
+					Assert.Equal(Expected(tables, tables.FieldPtrTable, rid), row.Field);
+				}
+				for (uint rid = 1; rid <= tables.MethodPtrTable.Rows; rid++) {
+					Assert.True(tables.TryReadMethodPtrRow(rid, out var row));
+					Assert.Equal(Expected(tables, tables.MethodPtrTable, rid), row.Method);
+				}
+				for (uint rid = 1; rid <= otherTables.ParamPtrTable.Rows; rid++) {
+					Assert.True(otherTables.TryReadParamPtrRow(rid, out var row));
+					Assert.Equal(Expected(otherTables, otherTables.ParamPtrTable, rid), row.Param);
+				}
+				for (uint rid = 1; rid <= otherTables.EventPtrTable.Rows; rid++) {
+					Assert.True(otherTables.TryReadEventPtrRow(rid, out var row));
+					Assert.Equal(Expected(otherTables, otherTables.EventPtrTable, rid), row.Event);
+				}
+				for (uint rid = 1; rid <= otherTables.PropertyPtrTable.Rows; rid++) {
+					Assert.True(otherTables.TryReadPropertyPtrRow(rid, out var row));
+					Assert.Equal(Expected(otherTables, otherTables.PropertyPtrTable, rid), row.Property);
+				}
+				// The pointers aren't just the numbers of their own rows, or the test would show nothing
+				Assert.Contains(Enumerable.Range(1, (int)tables.FieldPtrTable.Rows), rid => Expected(tables, tables.FieldPtrTable, (uint)rid) != rid);
+				Assert.Contains(Enumerable.Range(1, (int)otherTables.ParamPtrTable.Rows), rid => Expected(otherTables, otherTables.ParamPtrTable, (uint)rid) != rid);
+			}
+		}
+
 		// The CLR loads a file with pointer tables. Mono doesn't.
 		[Fact]
 		public void ProgramWithPointerTablesRuns() {
@@ -197,6 +236,49 @@ namespace dnlib.Tests.Reading {
 				var methods = module.GetTypes().SelectMany(a => a.Methods).ToList();
 				Assert.Equal(methods.Count, methods.Distinct().Count());
 				Assert.All(methods, a => Assert.Contains(a, a.DeclaringType!.Methods));
+			}
+		}
+
+		// Found by mutation testing: a method or an event that the pointer rows of two types use is a member of
+		// the first of the two types, the one it's a member of without the second pointer
+		[Fact]
+		public void MemberThatPointerRowsOfTwoTypesUseIsInTheFirstType() {
+			// The last method pointer, a method of the last type with methods, now points at the first method
+			var valid = imageWithPointerTables.Value;
+			var patcher = new MetadataPatcher(valid);
+			uint firstMethod = patcher.GetCell(Table.MethodPtr, 1, "Method");
+			uint lastMethod = patcher.GetCell(Table.MethodPtr, patcher.GetRowCount(Table.MethodPtr), "Method");
+			uint methodOwner;
+			using (var module = ModuleDefMD.Load(valid)) {
+				methodOwner = module.ResolveMethod(firstMethod)!.DeclaringType!.Rid;
+				Assert.True(methodOwner < module.ResolveMethod(lastMethod)!.DeclaringType!.Rid);
+			}
+			var image = patcher.SetCell(Table.MethodPtr, patcher.GetRowCount(Table.MethodPtr), "Method", firstMethod).ToArray();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(methodOwner, module.Metadata.GetOwnerTypeOfMethod(firstMethod));
+				Assert.Equal(methodOwner, module.ResolveMethod(firstMethod)!.DeclaringType!.Rid);
+			}
+
+			// The same with the first event of the first type with events and the last type with events
+			valid = imageWithOtherPointerTables.Value;
+			patcher = new MetadataPatcher(valid);
+			uint firstEvent, lastEvent, eventOwner;
+			using (var module = ModuleDefMD.Load(valid)) {
+				var typesWithEvents = module.GetTypes().Where(a => a.Events.Count > 0).OrderBy(a => a.Rid).ToList();
+				var firstType = typesWithEvents[0];
+				var lastType = typesWithEvents[typesWithEvents.Count - 1];
+				Assert.NotSame(firstType, lastType);
+				firstEvent = firstType.Events[0].Rid;
+				lastEvent = lastType.Events[0].Rid;
+				eventOwner = firstType.Rid;
+			}
+			uint lastEventPointer = Enumerable.Range(1, (int)patcher.GetRowCount(Table.EventPtr)).Select(a => (uint)a).First(a => patcher.GetCell(Table.EventPtr, a, "Event") == lastEvent);
+			image = patcher.SetCell(Table.EventPtr, lastEventPointer, "Event", firstEvent).ToArray();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(eventOwner, module.Metadata.GetOwnerTypeOfEvent(firstEvent));
+				Assert.Equal(eventOwner, module.ResolveEvent(firstEvent)!.DeclaringType!.Rid);
 			}
 		}
 	}

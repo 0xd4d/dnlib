@@ -77,6 +77,23 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 
+		// Found by mutation testing: a table that isn't marked as sorted and has no rows. Nothing has a row in it.
+		// MethodSemantics has the methods of the properties and events, and the class has none.
+		[Fact]
+		public void TableWithoutRowsThatIsNotMarkedAsSortedIsRead() {
+			var compiled = CSharpCompiler.Compile("public class C { public void M() { } }").Image;
+			var image = ClearSortedBit(new MetadataPatcher(compiled).RenameStream("#~", "#-").ToArray(), Table.MethodSemantics);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var table = module.TablesStream.MethodSemanticsTable;
+				Assert.Equal(0U, table.Rows);
+				Assert.False(module.TablesStream.IsSorted(table));
+				Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Property, 1).Count);
+				Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Event, 1).Count);
+				Assert.Equal("M", module.Find("C", isReflectionName: true)!.Methods.Single(a => !a.IsConstructor).Name);
+			}
+		}
+
 		// Mono ignores the bits: it always does a binary search. dnlib can read a file like Mono does, and finds
 		// the same rows if the table is in fact sorted.
 		[Theory, MemberData(nameof(SortedTables))]

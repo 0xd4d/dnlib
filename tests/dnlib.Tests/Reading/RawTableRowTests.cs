@@ -182,6 +182,27 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
+		// Found by mutation testing: a file has one Module row, so only the first row of that table was ever read.
+		// The file gets a second one: a copy of the first row with another generation number.
+		[Fact]
+		public void SecondModuleRowIsRead() {
+			var image = ClrReaderComparison.CreateBaseImage("public class C { }");
+			image = dnlib.TestUtils.MetadataPatcher.AddCopyOfRow(image, Table.Module, 1, ClrReaderComparison.PaddingStreamName);
+			image = new dnlib.TestUtils.MetadataPatcher(image).SetCell(Table.Module, 2, "Generation", 0x1234).ToArray();
+
+			using (var metadata = MetadataFactory.CreateMetadata(new dnlib.PE.PEImage(image))) {
+				var tables = metadata.TablesStream;
+				Assert.Equal(2U, tables.ModuleTable.Rows);
+				Assert.True(tables.TryReadModuleRow(1, out var first));
+				Assert.True(tables.TryReadModuleRow(2, out var second));
+				Assert.Equal(0U, first.Generation);
+				Assert.Equal(0x1234U, second.Generation);
+				Assert.NotEqual(0U, second.Name);
+				Assert.Equal(new[] { first.Name, first.Mvid, first.EncId, first.EncBaseId }, new[] { second.Name, second.Mvid, second.EncId, second.EncBaseId });
+				Assert.False(tables.TryReadModuleRow(3, out _));
+			}
+		}
+
 		// Six tables that no compiler writes rows to: the two edit-and-continue tables, and four tables for
 		// the processors and operating systems of an assembly that the runtime ignores. A listener of the
 		// writer's events can add rows to any table, which is how the test gets a file that has them.
