@@ -84,6 +84,30 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal(blob, ca.RawData);
 		}
 
+		// Found by mutation testing: nothing checked that an array of a primitive type isn't allocated if its elements
+		// can't all be there. The list of such an array is created with its final size.
+		[Theory]
+		[InlineData(0x10000000)]
+		[InlineData(int.MaxValue)]
+		[InlineData(-2)]
+		[InlineData(int.MinValue)]
+		public void ArrayOfIntsWithACountThatIsTooBigIsNotAllocated(int count) {
+			var blob = new BlobBuilder().Int32(count).Int32(10).Int32(20).ToArray();
+			var ctor = Ctor(new SZArraySig(module.CorLibTypes.Int32));
+
+#if NET
+			long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+			var ca = Read(blob, ctor);
+#if NET
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+			Assert.InRange(allocated, 0, 1024 * 1024);
+#endif
+
+			Assert.True(ca.IsRawBlob);
+			Assert.Equal(blob, ca.RawData);
+		}
+
 		// An int[] with more elements than there are bytes for 4 bytes each can't be read
 		[Theory]
 		[InlineData(2, false)]

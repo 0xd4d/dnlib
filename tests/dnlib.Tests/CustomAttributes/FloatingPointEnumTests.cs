@@ -11,8 +11,8 @@ using Xunit;
 
 namespace dnlib.Tests.CustomAttributes {
 	/// <summary>
-	/// An enum whose underlying type is <c>float</c> or <c>double</c>. C# doesn't have such enums, but the runtime
-	/// loads them and creates attributes with their values.
+	/// An enum whose underlying type is <c>float</c> or <c>double</c> (or <c>bool</c> or <c>char</c>). C# doesn't
+	/// have such enums, but the runtime loads them and creates attributes with their values.
 	/// </summary>
 	public class FloatingPointEnumTests {
 		const string Source = @"
@@ -37,11 +37,25 @@ public class NamedArgument { }
 			new object[] { -2.25 },
 		};
 
+		// Found by mutation testing: nothing read an enum whose underlying type is bool, the first of the primitive
+		// types that are allowed. char is the other one that C# doesn't have.
+		public static IEnumerable<object[]> ValuesOfTypesThatCSharpDoesNotAllow() => Values().Concat(new[] {
+			new object[] { true },
+			new object[] { 'x' },
+		});
+
+		static CorLibTypeSig GetUnderlyingType(ModuleDef module, object value) => value switch {
+			bool => module.CorLibTypes.Boolean,
+			char => module.CorLibTypes.Char,
+			float => module.CorLibTypes.Single,
+			_ => module.CorLibTypes.Double,
+		};
+
 		// Every class gets an attribute with the value: as an argument, in an array, boxed and as a named argument
 		static byte[] CreateImage(object value) {
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				var enumDef = module.Find("E", isReflectionName: true)!;
-				enumDef.Fields.Single(a => !a.IsStatic).FieldSig!.Type = value is float ? module.CorLibTypes.Single : module.CorLibTypes.Double;
+				enumDef.Fields.Single(a => !a.IsStatic).FieldSig!.Type = GetUnderlyingType(module, value);
 				var enumType = enumDef.ToTypeSig();
 				var attributeType = module.Find("A", isReflectionName: true)!;
 				var enumValue = new CAArgument(enumType, value);
@@ -66,7 +80,7 @@ public class NamedArgument { }
 		}
 
 		[Theory]
-		[MemberData(nameof(Values))]
+		[MemberData(nameof(ValuesOfTypesThatCSharpDoesNotAllow))]
 		public void ValuesAreRead(object value) {
 			using (var module = ModuleDefMD.Load(CreateImage(value))) {
 				CustomAttribute Read(string typeName) {
