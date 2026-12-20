@@ -1,6 +1,5 @@
 // dnlib: See LICENSE.txt for more info
 
-using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.Tests.Writer;
@@ -14,20 +13,20 @@ namespace dnlib.Tests.CustomAttributes {
 	/// the reader can't read the arguments: the attribute only has its bytes.
 	/// </summary>
 	public class UnresolvedEnumArgumentTests {
-		public static IEnumerable<object[]> ValuesOfEveryUnderlyingType() => new[] {
-			new object[] { true, new byte[] { 1 } },
-			new object[] { 'A', new byte[] { 0x41, 0 } },
-			new object[] { (sbyte)-2, new byte[] { 0xFE } },
-			new object[] { (byte)0x12, new byte[] { 0x12 } },
-			new object[] { (short)-2, new byte[] { 0xFE, 0xFF } },
-			new object[] { (ushort)0x1234, new byte[] { 0x34, 0x12 } },
-			new object[] { -2, new byte[] { 0xFE, 0xFF, 0xFF, 0xFF } },
-			new object[] { 0x12345678U, new byte[] { 0x78, 0x56, 0x34, 0x12 } },
-			new object[] { -2L, new byte[] { 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF } },
-			new object[] { 0x123456789ABCDEF0UL, new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 } },
+		public static TheoryData<object, byte[]> ValuesOfEveryUnderlyingType() => new TheoryData<object, byte[]> {
+			{ true, new byte[] { 1 } },
+			{ 'A', new byte[] { 0x41, 0 } },
+			{ (sbyte)-2, new byte[] { 0xFE } },
+			{ (byte)0x12, new byte[] { 0x12 } },
+			{ (short)-2, new byte[] { 0xFE, 0xFF } },
+			{ (ushort)0x1234, new byte[] { 0x34, 0x12 } },
+			{ -2, new byte[] { 0xFE, 0xFF, 0xFF, 0xFF } },
+			{ 0x12345678U, new byte[] { 0x78, 0x56, 0x34, 0x12 } },
+			{ -2L, new byte[] { 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF } },
+			{ 0x123456789ABCDEF0UL, new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 } },
 			// The CLR also allows enums with these types
-			new object[] { 1.5f, new byte[] { 0, 0, 0xC0, 0x3F } },
-			new object[] { -2.25, new byte[] { 0, 0, 0, 0, 0, 0, 2, 0xC0 } },
+			{ 1.5f, new byte[] { 0, 0, 0xC0, 0x3F } },
+			{ -2.25, new byte[] { 0, 0, 0, 0, 0, 0, 2, 0xC0 } },
 		};
 
 		// Writes a module with an attribute that has one argument: 'value' as an enum of an assembly that

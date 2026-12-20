@@ -6,6 +6,10 @@
 dotnet_diagnostic.xUnit1004.severity = warning
 # xUnit1033: A test class with a fixture should have a constructor parameter of the fixture's type
 dotnet_diagnostic.xUnit1033.severity = warning
+# xUnit1042: The member referenced by the MemberData attribute returns untyped data rows (use TheoryData<...>)
+dotnet_diagnostic.xUnit1042.severity = warning
+# xUnit1050: The class referenced by the ClassData attribute returns untyped data rows
+dotnet_diagnostic.xUnit1050.severity = warning
 # xUnit2001: Do not use invalid equality check (Assert.Equals, Assert.ReferenceEquals)
 dotnet_diagnostic.xUnit2001.severity = warning
 # xUnit2022: Boolean assertions should not be negated

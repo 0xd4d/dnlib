@@ -32,17 +32,16 @@ public class NamedArgument { }
 ";
 		static readonly byte[] baseImage = ClrReaderComparison.CreateBaseImage(Source);
 
-		public static IEnumerable<object[]> Values() => new[] {
-			new object[] { 1.5f },
-			new object[] { -2.25 },
-		};
+		public static TheoryData<object> Values() => new TheoryData<object> { 1.5f, -2.25 };
 
 		// Found by mutation testing: nothing read an enum whose underlying type is bool, the first of the primitive
 		// types that are allowed. char is the other one that C# doesn't have.
-		public static IEnumerable<object[]> ValuesOfTypesThatCSharpDoesNotAllow() => Values().Concat(new[] {
-			new object[] { true },
-			new object[] { 'x' },
-		});
+		public static TheoryData<object> ValuesOfTypesThatCSharpDoesNotAllow() {
+			var data = Values();
+			data.Add(true);
+			data.Add('x');
+			return data;
+		}
 
 		static CorLibTypeSig GetUnderlyingType(ModuleDef module, object value) => value switch {
 			bool => module.CorLibTypes.Boolean,

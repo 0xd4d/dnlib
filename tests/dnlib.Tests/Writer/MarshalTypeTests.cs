@@ -20,30 +20,31 @@ namespace dnlib.Tests.Writer {
 	public class MarshalTypeTests {
 		// Marshal types with every combination of optional values that can be stored: a value can only be
 		// there if all values before it are there. The text is what ToString() returns.
-		public static IEnumerable<object[]> MarshalTypes() {
-			object[] Row(MarshalType marshalType, string text) => new object[] { marshalType, text };
-			yield return Row(new MarshalType(NativeType.Boolean), "Boolean");
-			yield return Row(new MarshalType(NativeType.LPWStr), "LPWStr");
-			yield return Row(new FixedSysStringMarshalType(), "FixedSysString (<no size>)");
-			yield return Row(new FixedSysStringMarshalType(16), "FixedSysString (16)");
-			yield return Row(new SafeArrayMarshalType(), "SafeArray (NotInitialized)");
-			yield return Row(new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)");
-			yield return Row(new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)");
-			yield return Row(new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)");
-			yield return Row(new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)");
-			yield return Row(new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)");
+		public static TheoryData<MarshalType, string> MarshalTypes() {
+			var data = new TheoryData<MarshalType, string>();
+			data.Add(new MarshalType(NativeType.Boolean), "Boolean");
+			data.Add(new MarshalType(NativeType.LPWStr), "LPWStr");
+			data.Add(new FixedSysStringMarshalType(), "FixedSysString (<no size>)");
+			data.Add(new FixedSysStringMarshalType(16), "FixedSysString (16)");
+			data.Add(new SafeArrayMarshalType(), "SafeArray (NotInitialized)");
+			data.Add(new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)");
+			data.Add(new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)");
+			data.Add(new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)");
+			data.Add(new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)");
+			data.Add(new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)");
 			// The marshaler is a class: the runtime loads it, so it must exist
-			yield return Row(new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
+			data.Add(new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
 				"CustomMarshaler (guid, native type, " + typeof(Uri).AssemblyQualifiedName + ", cookie)");
-			yield return Row(new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)");
-			yield return Row(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
-			yield return Row(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
+			data.Add(new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)");
+			data.Add(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
+			data.Add(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
 			// Bytes that are written as they are. These can't be read: a string with a size that ends too early.
-			yield return Row(new RawMarshalType(new byte[] { (byte)NativeType.FixedSysString, 0xFF }), "RawBlob");
+			data.Add(new RawMarshalType(new byte[] { (byte)NativeType.FixedSysString, 0xFF }), "RawBlob");
+			return data;
 		}
 
 		[Theory]

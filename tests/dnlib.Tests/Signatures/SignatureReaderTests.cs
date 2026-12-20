@@ -215,35 +215,37 @@ namespace dnlib.Tests.Signatures {
 		}
 
 		// The types that can be at the end of the too deeply nested type of the next test
-		public static IEnumerable<object[]> InnermostTypes() {
+		public static TheoryData<string, byte[]> InnermostTypes() {
+			var data = new TheoryData<string, byte[]>();
 			const byte classToken = 0x08;   // TypeDef 2 as a coded token
-			yield return new object[] { "int", new byte[] { I4 } };
-			yield return new object[] { "class", new byte[] { Class, classToken } };
-			yield return new object[] { "generic instance", new byte[] { GenericInst, Class, classToken, 2, I4, String } };
+			data.Add("int", new byte[] { I4 });
+			data.Add("class", new byte[] { Class, classToken });
+			data.Add("generic instance", new byte[] { GenericInst, Class, classToken, 2, I4, String });
 			// int[,] with one size (3) and one lower bound (0)
-			yield return new object[] { "array", new byte[] { Array, I4, 2, 1, 3, 1, 0 } };
+			data.Add("array", new byte[] { Array, I4, 2, 1, 3, 1, 0 });
 			// static void(int, string)
-			yield return new object[] { "function pointer", new byte[] { FnPtr, DefaultCall, 2, Void, I4, String } };
+			data.Add("function pointer", new byte[] { FnPtr, DefaultCall, 2, Void, I4, String });
 			// A generic function pointer has the number of generic parameters before the number of parameters
-			yield return new object[] { "generic function pointer", new byte[] { FnPtr, GenericFlag, 1, 1, Void, I4 } };
-			yield return new object[] { "modifier", new byte[] { CModOpt, classToken, CModReqd, classToken, I4 } };
-			yield return new object[] { "pointer", new byte[] { Ptr, Void } };
-			yield return new object[] { "by reference", new byte[] { ByRef, I4 } };
-			yield return new object[] { "generic parameters", new byte[] { GenericInst, Class, classToken, 2, Var, 0, MVar, 1 } };
-			yield return new object[] { "pinned", new byte[] { Pinned, I4 } };
+			data.Add("generic function pointer", new byte[] { FnPtr, GenericFlag, 1, 1, Void, I4 });
+			data.Add("modifier", new byte[] { CModOpt, classToken, CModReqd, classToken, I4 });
+			data.Add("pointer", new byte[] { Ptr, Void });
+			data.Add("by reference", new byte[] { ByRef, I4 });
+			data.Add("generic parameters", new byte[] { GenericInst, Class, classToken, 2, Var, 0, MVar, 1 });
+			data.Add("pinned", new byte[] { Pinned, I4 });
 			// The types that only the runtime uses: a fixed size array (type, size), a type of another module
 			// (module number, type), and a type or a modifier that's the address of the runtime's own type
-			yield return new object[] { "value array", new byte[] { ValueArray, I4, 0x81, 0x00 } };
-			yield return new object[] { "module", new byte[] { Module, 0x81, 0x00, I4 } };
+			data.Add("value array", new byte[] { ValueArray, I4, 0x81, 0x00 });
+			data.Add("module", new byte[] { Module, 0x81, 0x00, I4 });
 			// A generic parameter by the rid of its row, the native view of a type, System.__Canon
-			yield return new object[] { "generic parameter row", new byte[] { VarZapSig, 0x81, 0x00 } };
-			yield return new object[] { "native view", new byte[] { NativeValueTypeZapSig, I4 } };
-			yield return new object[] { "canonical type", new byte[] { CanonZapSig } };
-			yield return new object[] { "internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray() };
-			yield return new object[] { "internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray() };
+			data.Add("generic parameter row", new byte[] { VarZapSig, 0x81, 0x00 });
+			data.Add("native view", new byte[] { NativeValueTypeZapSig, I4 });
+			data.Add("canonical type", new byte[] { CanonZapSig });
+			data.Add("internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray());
+			data.Add("internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray());
 			// The byte before the generic type's token isn't CLASS or VALUETYPE (the CLR ignores it)
-			yield return new object[] { "generic instance of an int", new byte[] { GenericInst, I4, classToken, 1, I4 } };
-			yield return new object[] { "array without dimensions", new byte[] { Array, I4, 0 } };
+			data.Add("generic instance of an int", new byte[] { GenericInst, I4, classToken, 1, I4 });
+			data.Add("array without dimensions", new byte[] { Array, I4, 0 });
+			return data;
 		}
 
 		// A type that's nested too deeply isn't read, but the reader must still know where it ends: the types

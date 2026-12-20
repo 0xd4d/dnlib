@@ -37,7 +37,7 @@ namespace dnlib.Tests.Model {
 			yield return new FileDefUser("File", 0, null);
 		}
 
-		public static IEnumerable<object[]> ObjectTypes() => CreateObjects().Select(a => new object[] { a.GetType() });
+		public static TheoryData<Type> ObjectTypes() => new TheoryData<Type>(CreateObjects().Select(a => a.GetType()));
 
 		// Every bool property that can be set
 		static List<PropertyInfo> GetFlagProperties(Type type) =>

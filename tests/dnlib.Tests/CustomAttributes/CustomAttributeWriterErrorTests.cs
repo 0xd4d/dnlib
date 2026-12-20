@@ -254,11 +254,16 @@ namespace dnlib.Tests.CustomAttributes {
 			type == typeof(bool) ? true : type == typeof(char) ? 'A' : Convert.ChangeType(65, type);
 
 		// Every pair of different primitive types
-		public static IEnumerable<object[]> PrimitiveTypePairs() =>
-			from declared in primitiveTypes
-			from actual in primitiveTypes
-			where declared != actual
-			select new object[] { declared, actual };
+		public static TheoryData<Type, Type> PrimitiveTypePairs() {
+			var data = new TheoryData<Type, Type>();
+			foreach (var declared in primitiveTypes) {
+				foreach (var actual in primitiveTypes) {
+					if (declared != actual)
+						data.Add(declared, actual);
+				}
+			}
+			return data;
+		}
 
 		// The value of an argument is boxed, so it can be a value of another type than the argument's type.
 		// That's an error. If the error is ignored, the number is written as a value of the argument's type.

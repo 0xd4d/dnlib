@@ -208,23 +208,23 @@ namespace dnlib.Tests.Pdb {
 			Assert.Contains($"Expected a {name} constant", exception.Message);
 		}
 
-		public static IEnumerable<object?[]> ValuesOfEveryConstantType() => new[] {
-			new object?[] { true, "System.Boolean" },
-			new object?[] { 'c', "System.Char" },
-			new object?[] { (sbyte)-1, "System.SByte" },
-			new object?[] { (byte)1, "System.Byte" },
-			new object?[] { (short)-2, "System.Int16" },
-			new object?[] { (ushort)2, "System.UInt16" },
-			new object?[] { -3, "System.Int32" },
-			new object?[] { 3U, "System.UInt32" },
-			new object?[] { -4L, "System.Int64" },
-			new object?[] { 4UL, "System.UInt64" },
-			new object?[] { 1.5f, "System.Single" },
-			new object?[] { 2.5, "System.Double" },
-			new object?[] { "text", "System.String" },
-			new object?[] { 12.34m, "System.Decimal" },
-			new object?[] { new DateTime(2001, 2, 3, 4, 5, 6), "System.DateTime" },
-			new object?[] { null, "System.Object" },
+		public static TheoryData<object?, string> ValuesOfEveryConstantType() => new TheoryData<object?, string> {
+			{ true, "System.Boolean" },
+			{ 'c', "System.Char" },
+			{ (sbyte)-1, "System.SByte" },
+			{ (byte)1, "System.Byte" },
+			{ (short)-2, "System.Int16" },
+			{ (ushort)2, "System.UInt16" },
+			{ -3, "System.Int32" },
+			{ 3U, "System.UInt32" },
+			{ -4L, "System.Int64" },
+			{ 4UL, "System.UInt64" },
+			{ 1.5f, "System.Single" },
+			{ 2.5, "System.Double" },
+			{ "text", "System.String" },
+			{ 12.34m, "System.Decimal" },
+			{ new DateTime(2001, 2, 3, 4, 5, 6), "System.DateTime" },
+			{ null, "System.Object" },
 		};
 
 		// A constant from a Windows PDB can have no type. A portable PDB needs one: the type of the value.
@@ -279,21 +279,21 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		public static IEnumerable<object?[]> ValuesOfTheWrongType() => new[] {
-			new object?[] { "Int32", "text", "Expected an Int32 constant" },
-			new object?[] { "Boolean", 1, "Expected a Boolean constant" },
-			new object?[] { "Single", 1.5, "Expected a Single constant" },
-			new object?[] { "Double", 1.5f, "Expected a Double constant" },
-			new object?[] { "String", 5, "Expected a String constant" },
-			new object?[] { "Object", 5, "Expected a null constant" },
-			new object?[] { "Char", 5, "Expected a Char constant" },
-			new object?[] { "SByte", 5, "Expected a SByte constant" },
-			new object?[] { "Byte", 5, "Expected a Byte constant" },
-			new object?[] { "Int16", 5, "Expected an Int16 constant" },
-			new object?[] { "UInt16", 5, "Expected a UInt16 constant" },
-			new object?[] { "UInt32", 5, "Expected a UInt32 constant" },
-			new object?[] { "Int64", 5, "Expected an Int64 constant" },
-			new object?[] { "UInt64", 5, "Expected a UInt64 constant" },
+		public static TheoryData<string, object, string> ValuesOfTheWrongType() => new TheoryData<string, object, string> {
+			{ "Int32", "text", "Expected an Int32 constant" },
+			{ "Boolean", 1, "Expected a Boolean constant" },
+			{ "Single", 1.5, "Expected a Single constant" },
+			{ "Double", 1.5f, "Expected a Double constant" },
+			{ "String", 5, "Expected a String constant" },
+			{ "Object", 5, "Expected a null constant" },
+			{ "Char", 5, "Expected a Char constant" },
+			{ "SByte", 5, "Expected a SByte constant" },
+			{ "Byte", 5, "Expected a Byte constant" },
+			{ "Int16", 5, "Expected an Int16 constant" },
+			{ "UInt16", 5, "Expected a UInt16 constant" },
+			{ "UInt32", 5, "Expected a UInt32 constant" },
+			{ "Int64", 5, "Expected an Int64 constant" },
+			{ "UInt64", 5, "Expected a UInt64 constant" },
 		};
 
 		// A value that doesn't have the constant's type is an error. If the logger ignores it, the PDB is

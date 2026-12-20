@@ -1,7 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -61,13 +60,15 @@ namespace dnlib.Tests.Reading {
 
 		// The rows first..last of the table get the owner of row 'first'. What is read is the value of every
 		// field or type ("-": it has no row).
-		public static IEnumerable<object[]> Cases() {
+		public static TheoryData<int, int, int> Cases() {
+			var data = new TheoryData<int, int, int>();
 			foreach (int count in new[] { 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17 }) {
 				for (int first = 1; first < count; first++) {
 					for (int last = first + 1; last <= count && last <= first + 3; last++)
-						yield return new object[] { count, first, last };
+						data.Add(count, first, last);
 				}
 			}
+			return data;
 		}
 
 		[Theory]
@@ -225,14 +226,16 @@ public class A7 : Attribute { } public class A8 : Attribute { } public class A9 
 ", name => name.Length == 2);
 
 		// Row 'row' gets the owner of row 'ownerOfRow' (0: no owner), and so does row 'secondRow' if it isn't 0
-		public static IEnumerable<object[]> AttributeCases() {
+		public static TheoryData<int, int, int> AttributeCases() {
+			var data = new TheoryData<int, int, int>();
 			for (int row = 1; row <= 9; row++) {
 				foreach (int ownerOfRow in new[] { 0, 1, 4, 7 }) {
-					yield return new object[] { row, 0, ownerOfRow };
+					data.Add(row, 0, ownerOfRow);
 					if (row <= 7)
-						yield return new object[] { row, row + 2, ownerOfRow };
+						data.Add(row, row + 2, ownerOfRow);
 				}
 			}
+			return data;
 		}
 
 		[Theory]
