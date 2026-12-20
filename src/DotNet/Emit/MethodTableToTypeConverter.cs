@@ -127,33 +127,18 @@ namespace dnlib.DotNet.Emit {
 		static string GetNextTypeName() => $"Type{numNewTypes++}";
 
 		static byte[] GetLocalSignature(IntPtr mtAddr) {
-			ulong mtValue = (ulong)mtAddr.ToInt64();
-			if (IntPtr.Size == 4) {
-				return [
-					0x07,
-					0x01,
-					(byte)ElementType.Internal,
-					unchecked((byte)mtValue),
-					unchecked((byte)(mtValue >> 8)),
-					unchecked((byte)(mtValue >> 16)),
-					unchecked((byte)(mtValue >> 24)),
-				];
+			// The address isn't data of a file: the runtime reads a pointer, so it has the size and the byte order of
+			// this process (see also SignatureReader.ReadAddress())
+			ulong mtValue = unchecked((ulong)mtAddr.ToInt64());
+			var sig = new byte[3 + IntPtr.Size];
+			sig[0] = 0x07;
+			sig[1] = 0x01;
+			sig[2] = (byte)ElementType.Internal;
+			for (int i = 0; i < IntPtr.Size; i++) {
+				int shift = (BitConverter.IsLittleEndian ? i : IntPtr.Size - 1 - i) * 8;
+				sig[3 + i] = unchecked((byte)(mtValue >> shift));
 			}
-			else {
-				return [
-					0x07,
-					0x01,
-					(byte)ElementType.Internal,
-					unchecked((byte)mtValue),
-					unchecked((byte)(mtValue >> 8)),
-					unchecked((byte)(mtValue >> 16)),
-					unchecked((byte)(mtValue >> 24)),
-					unchecked((byte)(mtValue >> 32)),
-					unchecked((byte)(mtValue >> 40)),
-					unchecked((byte)(mtValue >> 48)),
-					unchecked((byte)(mtValue >> 56)),
-				];
-			}
+			return sig;
 		}
 	}
 }
