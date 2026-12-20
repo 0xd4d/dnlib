@@ -284,7 +284,7 @@ namespace dnlib.DotNet.Writer {
 					timeDateStampOffsets.Add(destStreamBaseOffset + (long)managedExportsWriter.ExportDirTimeDateStampOffset);
 				WriteDeterministicTimeDateStamp(writer, imageLength, timeDateStampOffsets);
 			}
-			if (Options.StrongNameKey is not null)
+			if (Options.StrongNameKey is not null && CanHaveStrongNameSignature)
 				StrongNameSign((long)strongNameSignature!.FileOffset);
 			OnWriterEvent(ModuleWriterEvent.EndStrongNameSign);
 

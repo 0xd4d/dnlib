@@ -865,17 +865,26 @@ namespace dnlib.DotNet.Writer {
 		protected abstract long WriteImpl();
 
 		/// <summary>
+		/// <c>false</c> if it's a module of an assembly but not its manifest module. It has no <c>Assembly</c> row so
+		/// it has no strong name signature, only the manifest module is signed.
+		/// </summary>
+		internal bool CanHaveStrongNameSignature => Module.Assembly is null || Module.IsManifestModule;
+
+		/// <summary>
 		/// Updates the <see cref="ComImageFlags.StrongNameSigned"/> bit. It's only set if the assembly
 		/// is signed (<see cref="ModuleWriterOptionsBase.StrongNameKey"/>) and cleared if it's delay
 		/// signed. Otherwise the flags aren't changed, eg. if the assembly has a public key but
 		/// isn't signed, the bit isn't set since the signature would be all zeros.
 		/// The key takes precedence over <see cref="ModuleWriterOptionsBase.DelaySign"/> since the
 		/// assembly is signed if there's a key (it's an error but the logger can ignore it).
+		/// It's also cleared if it's not the manifest module of its assembly since it's never signed.
 		/// The options aren't updated since they can be used to write the module again.
 		/// </summary>
 		/// <param name="flags">Flags</param>
 		/// <returns></returns>
 		protected ComImageFlags UpdateStrongNameSignedFlag(ComImageFlags flags) {
+			if (!CanHaveStrongNameSignature)
+				return flags & ~ComImageFlags.StrongNameSigned;
 			if (TheOptions.StrongNameKey is not null)
 				return flags | ComImageFlags.StrongNameSigned;
 			if (TheOptions.DelaySign)
@@ -885,9 +894,11 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>
 		/// Creates the strong name signature if the module has one of the strong name flags
-		/// set or wants to sign the assembly.
+		/// set or wants to sign the assembly. Only the manifest module of an assembly has a signature.
 		/// </summary>
 		protected void CreateStrongNameSignature() {
+			if (!CanHaveStrongNameSignature)
+				return;
 			// The key is checked first since the assembly is signed if there's a key, even if DelaySign is true
 			if (TheOptions.StrongNameKey is not null)
 				strongNameSignature = new StrongNameSignature(TheOptions.StrongNameKey.SignatureSize);

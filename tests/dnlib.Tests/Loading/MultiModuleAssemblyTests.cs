@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -60,6 +62,58 @@ namespace dnlib.Tests.Loading {
 			}
 			finally {
 				DisposeModules(assembly);
+			}
+		}
+
+		// Fixed in this commit: the writer added an Assembly row to every module that's in an assembly. Only the
+		// manifest module (the first module of the assembly) has one, like a module that a compiler creates
+		// (/target:module): the other module was read as a DLL with its own assembly "Main".
+		[Fact]
+		public void OnlyTheManifestModuleIsWrittenWithAnAssemblyRow() {
+			var mainFile = WriteAssembly();
+
+			using (var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile)))
+			using (var other = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("Other.netmodule")))) {
+				Assert.Equal(1U, main.TablesStream.AssemblyTable.Rows);
+				Assert.Equal("Main", main.Assembly!.Name);
+
+				Assert.Equal(0U, other.TablesStream.AssemblyTable.Rows);
+				Assert.Null(other.Assembly);
+				Assert.Equal(ModuleKind.NetModule, other.Kind);
+				Assert.Equal("Other.netmodule", other.Name);
+				Assert.NotNull(other.Find("Ns.InOther", isReflectionName: true));
+			}
+		}
+
+		// Fixed in this commit: a module without an Assembly row had space for a strong name signature if its assembly
+		// has a public key, and it was signed if there was a key. Only the manifest module is signed.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void OnlyTheManifestModuleHasAStrongNameSignature(bool sign) {
+			var key = new StrongNameKey(StrongNames.StrongNameTests.CreateKeyPair());
+			var main = new ModuleDefUser("Main.dll");
+			var other = new ModuleDefUser("Other.netmodule") { Kind = ModuleKind.NetModule };
+			var assembly = new AssemblyDefUser("Main", new Version(1, 0, 0, 0), new PublicKey(key.PublicKey));
+			assembly.Modules.Add(main);
+			assembly.Modules.Add(other);
+
+			foreach (var module in new[] { main, other }) {
+				bool isMain = module == main;
+				var options = new ModuleWriterOptions(module);
+				if (sign)
+					options.StrongNameKey = key;
+				else if (!isMain)
+					options.Cor20HeaderOptions.Flags = ComImageFlags.ILOnly | ComImageFlags.StrongNameSigned;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					var header = written.Metadata.ImageCor20Header;
+					Assert.Equal(isMain, header.StrongNameSignature.VirtualAddress != 0);
+					Assert.Equal(isMain, header.StrongNameSignature.Size != 0);
+					Assert.Equal(isMain && sign, (header.Flags & ComImageFlags.StrongNameSigned) != 0);
+				}
 			}
 		}
 

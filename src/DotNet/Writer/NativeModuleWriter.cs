@@ -687,7 +687,7 @@ namespace dnlib.DotNet.Writer {
 			// updated. The original sections (eg. an export directory) are input data.
 			if (IsDeterministic)
 				WriteDeterministicTimeDateStamp(writer, imageLength, [timeDateStampOffset]);
-			if (Options.StrongNameKey is not null)
+			if (Options.StrongNameKey is not null && CanHaveStrongNameSignature)
 				StrongNameSign((long)strongNameSignature!.FileOffset);
 			OnWriterEvent(ModuleWriterEvent.EndStrongNameSign);
 

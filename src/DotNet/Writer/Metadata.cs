@@ -1512,7 +1512,8 @@ namespace dnlib.DotNet.Writer {
 
 			AddExportedTypes();
 			InitializeEntryPoint();
-			if (module.Assembly is not null)
+			// Only the manifest module has the Assembly row, the other modules of the assembly are its files
+			if (module.IsManifestModule)
 				AddAssembly(module.Assembly, AssemblyPublicKey);
 
 			OnMetadataEvent(Writer.MetadataEvent.BeforeSortTables);
