@@ -261,6 +261,29 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Found by mutation testing: the PE headers are verified when the address is read as a loaded image and
+		// also when it's then read as a file. This file doesn't start with "MZ".
+		[Fact]
+		public void AnAddressWithAFileThatHasAnInvalidPEHeaderIsRejected() {
+			var image = (byte[])Image.Clone();
+			image[0] = (byte)'Z';
+			image[1] = (byte)'M';
+			// Without verification, the file can be read
+			using (var module = ModuleDefMD.Load(new PEImage(image, verify: false)))
+				AssertIsTheExpectedModule(module);
+			int size = Math.Max(CreateMemoryLayout(Image).Length, image.Length);
+			var memory = Marshal.AllocHGlobal(size);
+			try {
+				Marshal.Copy(new byte[size], 0, memory, size);
+				Marshal.Copy(image, 0, memory, image.Length);
+
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(memory));
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
 		// A PE file with .NET metadata that has no tables stream (it was renamed)
 		static byte[] ImageWithoutTablesStream => new MetadataPatcher(Image).RenameStream("#~", "#X").ToArray();
 
