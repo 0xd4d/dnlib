@@ -308,6 +308,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		SymbolScopeImpl ReadScope(uint methodRid, GenericParamContext gpContext) {
 			var scopesRidList = pdbMetadata.GetLocalScopeRidList(methodRid);
+			// The code below needs the order that the table must have. If the table isn't marked as sorted, the
+			// rows of the method can be in any order.
+			if (scopesRidList.Count > 1 && !pdbMetadata.TablesStream.IsSorted(pdbMetadata.TablesStream.LocalScopeTable))
+				scopesRidList = SortScopes(scopesRidList);
 			SymbolScopeImpl? rootScopeOrNull = null;
 			if (scopesRidList.Count != 0) {
 				var custInfos = ListCache<PdbCustomDebugInfo>.AllocList();
@@ -359,6 +363,33 @@ namespace dnlib.DotNet.Pdb.Portable {
 				ListCache<PdbCustomDebugInfo>.Free(ref custInfos);
 			}
 			return rootScopeOrNull ?? new SymbolScopeImpl(this, null, 0, int.MaxValue, Array2.Empty<PdbCustomDebugInfo>());
+		}
+
+		// Sorts the scopes of a method by start offset and then by length, longest first. Scopes with the same
+		// range keep their order.
+		RidList SortScopes(RidList scopesRidList) {
+			int count = scopesRidList.Count;
+			var rids = new uint[count];
+			var startOffsets = new uint[count];
+			var lengths = new uint[count];
+			var order = new int[count];
+			for (int i = 0; i < count; i++) {
+				rids[i] = scopesRidList[i];
+				pdbMetadata.TablesStream.TryReadLocalScopeRow(rids[i], out var row);
+				startOffsets[i] = row.StartOffset;
+				lengths[i] = row.Length;
+				order[i] = i;
+			}
+			Array.Sort(order, (a, b) => {
+				int c = startOffsets[a].CompareTo(startOffsets[b]);
+				if (c == 0)
+					c = lengths[b].CompareTo(lengths[a]);
+				return c != 0 ? c : a.CompareTo(b);
+			});
+			var sorted = new List<uint>(count);
+			foreach (int index in order)
+				sorted.Add(rids[index]);
+			return RidList.Create(sorted);
 		}
 
 		bool NeedsRootScope(RidList scopesRidList, out uint rootEnd, out uint rootImportScope) {

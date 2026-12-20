@@ -793,17 +793,20 @@ namespace dnlib.DotNet.MD {
 			return list.Value;
 		}
 
-		public override RidList GetLocalScopeRidList(uint methodRid) => FindAllRows(tablesStream.LocalScopeTable, 0, methodRid);
+		// The tables of a portable PDB aren't read by the CLR. System.Reflection.Metadata doesn't read a PDB whose
+		// LocalScope, StateMachineMethod or CustomDebugInformation table has rows and isn't marked as sorted. We find
+		// all rows of such a table (in the #- stream), like in the other tables that can be unsorted.
+		public override RidList GetLocalScopeRidList(uint methodRid) => FindAllRowsUnsorted(tablesStream.LocalScopeTable, 0, methodRid);
 
 		public override uint GetStateMachineMethodRid(uint methodRid) {
-			var list = FindAllRows(tablesStream.StateMachineMethodTable, 0, methodRid);
+			var list = FindAllRowsUnsorted(tablesStream.StateMachineMethodTable, 0, methodRid);
 			return list.Count == 0 ? 0 : list[0];
 		}
 
 		public override RidList GetCustomDebugInformationRidList(Table table, uint rid) {
 			if (!CodedToken.HasCustomDebugInformation.Encode(new MDToken(table, rid), out uint codedToken))
 				return RidList.Empty;
-			return FindAllRows(tablesStream.CustomDebugInformationTable, 0, codedToken);
+			return FindAllRowsUnsorted(tablesStream.CustomDebugInformationTable, 0, codedToken);
 		}
 
 		public override void Dispose() {
