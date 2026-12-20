@@ -26,9 +26,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override void GetTypeRefProps(uint tr, uint* ptkResolutionScope, ushort* szName, uint cchName, uint* pchName) {
 			var token = new MDToken(tr);
 			if (token.Table != Table.TypeRef)
-				throw new ArgumentException();
+				throw new ArgumentException("Not a TypeRef token", nameof(tr));
 			if (!metadata.TablesStream.TryReadTypeRefRow(token.Rid, out var row))
-				throw new ArgumentException();
+				throw new ArgumentException("Invalid TypeRef row", nameof(tr));
 			if (ptkResolutionScope is not null)
 				*ptkResolutionScope = row.ResolutionScope;
 			if (szName is not null || pchName is not null) {
@@ -41,9 +41,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override void GetTypeDefProps(uint td, ushort* szTypeDef, uint cchTypeDef, uint* pchTypeDef, uint* pdwTypeDefFlags, uint* ptkExtends) {
 			var token = new MDToken(td);
 			if (token.Table != Table.TypeDef)
-				throw new ArgumentException();
+				throw new ArgumentException("Not a TypeDef token", nameof(td));
 			if (!metadata.TablesStream.TryReadTypeDefRow(token.Rid, out var row))
-				throw new ArgumentException();
+				throw new ArgumentException("Invalid TypeDef row", nameof(td));
 			if (pdwTypeDefFlags is not null)
 				*pdwTypeDefFlags = row.Flags;
 			if (ptkExtends is not null)
@@ -58,11 +58,11 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override void GetSigFromToken(uint mdSig, byte** ppvSig, uint* pcbSig) {
 			var token = new MDToken(mdSig);
 			if (token.Table != Table.StandAloneSig)
-				throw new ArgumentException();
+				throw new ArgumentException("Not a StandAloneSig token", nameof(mdSig));
 			if (!metadata.TablesStream.TryReadStandAloneSigRow(token.Rid, out var row))
-				throw new ArgumentException();
+				throw new ArgumentException("Invalid StandAloneSig row", nameof(mdSig));
 			if (!metadata.BlobStream.TryCreateReader(row.Signature, out var reader))
-				throw new ArgumentException();
+				throw new ArgumentException("Invalid signature blob offset", nameof(mdSig));
 			if (ppvSig is not null)
 				*ppvSig = blobPtr + (reader.StartOffset - (uint)metadata.BlobStream.StartOffset);
 			if (pcbSig is not null)

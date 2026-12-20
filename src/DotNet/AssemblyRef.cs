@@ -424,7 +424,7 @@ namespace dnlib.DotNet {
 		/// <param name="assembly">Assembly. A missing version becomes 65535.65535.65535.65535: no version, a reference to any version of the assembly.</param>
 		public AssemblyRefUser(IAssembly assembly) {
 			if (assembly is null)
-				throw new ArgumentNullException("asmName");
+				throw new ArgumentNullException(nameof(assembly));
 
 			version = assembly.Version;
 			publicKeyOrToken = NoEmptyPublicKey(assembly.PublicKeyOrToken);

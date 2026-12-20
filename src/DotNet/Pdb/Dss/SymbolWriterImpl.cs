@@ -100,7 +100,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			if (asyncMethodWriter is null)
 				throw new InvalidOperationException();
 			if (yieldOffsets.Length != breakpointOffset.Length || yieldOffsets.Length != breakpointMethod.Length)
-				throw new ArgumentException();
+				throw new ArgumentException("The arrays must have the same length", nameof(breakpointOffset));
 			asyncMethodWriter.DefineAsyncStepInfo((uint)yieldOffsets.Length, yieldOffsets, breakpointOffset, breakpointMethod);
 		}
 

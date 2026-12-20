@@ -48,3 +48,8 @@ dotnet_diagnostic.CA2101.severity = none
 # created or store it in the object they return (readers, factories, modules, which are disposed in a catch block
 # if creating them fails), and BinaryReader/BinaryWriter objects on a MemoryStream or on the caller's stream.
 dotnet_diagnostic.CA2000.severity = none
+
+# Rules of other categories that are on
+
+# CA2208: Instantiate argument exceptions correctly
+dotnet_diagnostic.CA2208.severity = warning

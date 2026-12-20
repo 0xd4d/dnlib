@@ -136,17 +136,17 @@ namespace dnlib.DotNet {
 	sealed class X86CpuArch : CpuArch {
 		public override uint GetStubAlignment(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 4,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubSize(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 2/*padding*/ + 6,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubCodeOffset(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 2/*padding*/,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		protected override bool TryGetExportedRvaFromStubCore(ref DataReader reader, IPEImage peImage, out uint funcRva) {
@@ -168,7 +168,7 @@ namespace dnlib.DotNet {
 				relocDirectory.Add(chunk, stubOffset + 4);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 
@@ -181,7 +181,7 @@ namespace dnlib.DotNet {
 				writer.WriteUInt32(unchecked((uint)imageBase + managedFuncRva));
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 	}
@@ -189,17 +189,17 @@ namespace dnlib.DotNet {
 	sealed class X64CpuArch : CpuArch {
 		public override uint GetStubAlignment(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 4,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubSize(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 2/*padding*/ + 12,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubCodeOffset(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 2/*padding*/,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		protected override bool TryGetExportedRvaFromStubCore(ref DataReader reader, IPEImage peImage, out uint funcRva) {
@@ -261,7 +261,7 @@ namespace dnlib.DotNet {
 				relocDirectory.Add(chunk, stubOffset + 4);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 
@@ -275,7 +275,7 @@ namespace dnlib.DotNet {
 				writer.WriteUInt16(0xE0FF);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 	}
@@ -283,17 +283,17 @@ namespace dnlib.DotNet {
 	sealed class ItaniumCpuArch : CpuArch {
 		public override uint GetStubAlignment(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 16,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubSize(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 0x30,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubCodeOffset(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 0x20,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		protected override bool TryGetExportedRvaFromStubCore(ref DataReader reader, IPEImage peImage, out uint funcRva) {
@@ -349,7 +349,7 @@ namespace dnlib.DotNet {
 				relocDirectory.Add(chunk, stubOffset + 0x28);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 
@@ -365,7 +365,7 @@ namespace dnlib.DotNet {
 				writer.WriteUInt64(imageBase + managedFuncRva);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 	}
@@ -373,17 +373,17 @@ namespace dnlib.DotNet {
 	sealed class ArmCpuArch : CpuArch {
 		public override uint GetStubAlignment(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 4,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubSize(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 8,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubCodeOffset(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 0,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		protected override bool TryGetExportedRvaFromStubCore(ref DataReader reader, IPEImage peImage, out uint funcRva) {
@@ -406,7 +406,7 @@ namespace dnlib.DotNet {
 				relocDirectory.Add(chunk, stubOffset + 4);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 
@@ -418,7 +418,7 @@ namespace dnlib.DotNet {
 				writer.WriteUInt32(unchecked((uint)imageBase + managedFuncRva));
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 	}
@@ -435,17 +435,17 @@ namespace dnlib.DotNet {
 
 		public override uint GetStubAlignment(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 4,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubSize(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 12,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		public override uint GetStubCodeOffset(StubType stubType) => stubType switch {
 			StubType.Export or StubType.EntryPoint => 0,
-			_ => throw new ArgumentOutOfRangeException(),
+			_ => throw new ArgumentOutOfRangeException(nameof(stubType)),
 		};
 
 		protected override bool TryGetExportedRvaFromStubCore(ref DataReader reader, IPEImage peImage, out uint funcRva) {
@@ -499,7 +499,7 @@ namespace dnlib.DotNet {
 				// The stub has no absolute address
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 
@@ -517,7 +517,7 @@ namespace dnlib.DotNet {
 				writer.WriteUInt32(BrX9);
 				break;
 			default:
-				throw new ArgumentOutOfRangeException();
+				throw new ArgumentOutOfRangeException(nameof(stubType));
 			}
 		}
 	}

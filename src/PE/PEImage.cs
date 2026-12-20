@@ -131,7 +131,7 @@ namespace dnlib.PE {
 			imageLayout switch {
 				ImageLayout.File => FileLayout,
 				ImageLayout.Memory => MemoryLayout,
-				_ => throw new ArgumentException("imageLayout"),
+				_ => throw new ArgumentOutOfRangeException(nameof(imageLayout)),
 			};
 
 		/// <summary>
