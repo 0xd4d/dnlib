@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet.Pdb.Symbols;
@@ -86,12 +87,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var sig = (ModuleStreamType)reader.ReadUInt32();
 				var size = reader.ReadUInt32();
 				var begin = reader.Position;
-				var end = GetEnd(ref reader, begin, size, align: true);
+				var end = GetEnd(ref reader, begin, size);
 
 				if (sig == ModuleStreamType.FileInfo)
 					ReadFiles(pdbReader, docs, ref reader, end);
 
-				reader.Position = end;
+				reader.Position = GetNextSubsection(ref reader, end);
 			}
 
 			// A stable sort (Array.Sort() isn't): functions with the same address keep the order of the symbols
@@ -103,24 +104,26 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var sig = (ModuleStreamType)reader.ReadUInt32();
 				var size = reader.ReadUInt32();
 				var begin = reader.Position;
-				var end = GetEnd(ref reader, begin, size, align: false);
+				var end = GetEnd(ref reader, begin, size);
 
 				if (sig == ModuleStreamType.Lines)
 					ReadLines(sortedFuncs, ref nextFuncs, docs, ref reader, end);
 
-				reader.Position = end;
+				reader.Position = GetNextSubsection(ref reader, end);
 			}
 		}
 
 		// A big size could wrap around to an earlier position and the caller would loop forever
-		static uint GetEnd(ref DataReader reader, uint begin, uint size, bool align) {
+		static uint GetEnd(ref DataReader reader, uint begin, uint size) {
 			ulong end = (ulong)begin + size;
-			if (align)
-				end = (end + 3) & ~3UL;
 			if (end > reader.Length)
 				throw new PdbException("Invalid size");
 			return (uint)end;
 		}
+
+		// A subsection's size doesn't include the padding that aligns the next subsection
+		static uint GetNextSubsection(ref DataReader reader, uint end) =>
+			(uint)Math.Min(((ulong)end + 3) & ~3UL, reader.Length);
 
 		static void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var begin = reader.Position;
