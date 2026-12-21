@@ -165,7 +165,7 @@ namespace dnlib.DotNet {
 				return false;
 			// All names start with "System", "Microsoft." or "mscorlib"
 			char first = name.String[0];
-			if (first != 'S' && first != 's' && first != 'M' && first != 'm')
+			if (first is not 'S' and not 's' and not 'M' and not 'm')
 				return false;
 			// A public key isn't checked here (its token must be calculated): Apply() checks it
 			var tokenData = (assembly.PublicKeyOrToken as PublicKeyToken)?.Data;

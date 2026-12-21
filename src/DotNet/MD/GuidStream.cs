@@ -46,7 +46,7 @@ namespace dnlib.DotNet.MD {
 		/// <param name="index">Index into this stream</param>
 		/// <returns>A <see cref="Guid"/> or <c>null</c> if <paramref name="index"/> is 0 or invalid</returns>
 		public Guid? Read(uint index) {
-			if (index == 0 || index > 0x10000000)
+			if (index is 0 or > 0x10000000)
 				return null;
 			uint offset = (index - 1) * 16;
 			if (IsValidOffset(offset, 16)) {

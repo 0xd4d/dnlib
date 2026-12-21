@@ -106,6 +106,10 @@ csharp_style_inlined_variable_declaration = true:suggestion
 csharp_style_pattern_local_over_anonymous_function = true:suggestion
 csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
 csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+# IDE0078: patterns (x is A or B, x is >= a and <= b) instead of x == A || x == B etc. A warning, the build
+# checks it (EnforceCodeStyleInBuild).
+csharp_style_prefer_pattern_matching = true:warning
+dotnet_diagnostic.IDE0078.severity = warning
 csharp_style_throw_expression = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
 csharp_style_var_for_built_in_types = false:none

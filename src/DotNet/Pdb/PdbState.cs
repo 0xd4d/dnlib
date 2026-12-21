@@ -639,7 +639,7 @@ recursive_call:
 								constant.Value ??= string.Empty;
 						}
 						else
-							Debug2.Assert(originalPdbFileKind == PdbFileKind.PortablePDB || originalPdbFileKind == PdbFileKind.EmbeddedPortablePDB);
+							Debug2.Assert(originalPdbFileKind is PdbFileKind.PortablePDB or PdbFileKind.EmbeddedPortablePDB);
 						break;
 					case ElementType.Object:
 					case ElementType.Class:

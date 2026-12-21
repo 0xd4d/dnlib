@@ -56,7 +56,7 @@ namespace dnlib.Tests.Reading {
 						return data.ToArray();
 					}
 				}
-				catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is ArgumentException || ex is NotSupportedException) {
+				catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException or NotSupportedException) {
 					return null;
 				}
 			}

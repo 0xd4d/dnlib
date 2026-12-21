@@ -33,7 +33,7 @@ namespace dnlib.Tests.Names {
 			try {
 				return Type.GetType(text, throwOnError: false)?.ToString() ?? "invalid";
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is System.IO.IOException || ex is TypeLoadException) {
+			catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.IO.IOException or TypeLoadException) {
 				return "invalid";
 			}
 		}

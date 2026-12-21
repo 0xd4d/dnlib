@@ -71,7 +71,7 @@ namespace dnlib.Tests.InvalidMetadata {
 							Assert.True(dataLength <= 100L * image.Length, $"{dataLength} bytes of resource data were read ({description})");
 						}
 					}
-					catch (Exception ex) when (!(ex is Xunit.Sdk.XunitException)) {
+					catch (Exception ex) when (ex is not Xunit.Sdk.XunitException) {
 						throw new InvalidOperationException($"Reading the Win32 resources threw {ex.GetType().Name} ({description})", ex);
 					}
 					InvalidFileChecker.ReadAndWrite(valid, image, description);

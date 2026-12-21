@@ -133,7 +133,7 @@ namespace dnlib.DotNet {
 			try {
 				return Path.GetFullPath(path);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -284,7 +284,7 @@ namespace dnlib.DotNet {
 
 		// The non-ASCII chars whose uppercase is an ASCII letter are U+0131 (I) and U+017F (S)
 		static char ToUpper(char c, bool invariantUpper) {
-			if (c >= 'a' && c <= 'z')
+			if (c is >= 'a' and <= 'z')
 				return (char)(c - 0x20);
 			if (invariantUpper) {
 				if (c == '\u0131')
@@ -541,7 +541,7 @@ namespace dnlib.DotNet {
 				try {
 					paths = Directory.GetFileSystemEntries(roots[i]);
 				}
-				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException || ex is NotSupportedException) {
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException or NotSupportedException) {
 					// No permission to list it (a missing root or a file is ignored)
 					if (unlisted.Count < MaxUnlistedResourceRoots && Directory.Exists(roots[i]))
 						unlisted.Add(i);
@@ -578,7 +578,7 @@ namespace dnlib.DotNet {
 		static readonly string[] extensions = [".dll", ".exe"];
 
 		// Windows and macOS (by default) don't compare names case sensitively (the runtime's PathInternal.IsCaseSensitive)
-		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) == HostOS.Windows || HostEnvironment.GetOS(null) == HostOS.MacOS;
+		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) is HostOS.Windows or HostOS.MacOS;
 		// After isCaseInsensitiveFileSystem: static fields are initialized in the order they're declared
 		internal static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 		internal static readonly StringComparer pathComparer = isCaseInsensitiveFileSystem ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -611,7 +611,7 @@ namespace dnlib.DotNet {
 
 		static bool IsAsciiLetters(string s) {
 			foreach (var c in s) {
-				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
+				if (c is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z'))
 					return false;
 			}
 			return true;
@@ -624,7 +624,7 @@ namespace dnlib.DotNet {
 				var dir = Path.GetDirectoryName(path);
 				return String2.IsNullOrEmpty(dir) ? null : dir;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException) {
+			catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
 				return null;
 			}
 		}
@@ -683,7 +683,7 @@ namespace dnlib.DotNet {
 			}
 			return true;
 		}
-		static bool IsUnspecified(int value) => value < 0 || value == ushort.MaxValue;
+		static bool IsUnspecified(int value) => value is < 0 or ushort.MaxValue;
 
 		/// <summary>
 		/// Adds a module's assembly to the cache

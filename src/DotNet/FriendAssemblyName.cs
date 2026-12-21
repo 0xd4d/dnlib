@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 
 				var sb = new StringBuilder();
 				char quoteChar = '\0';
-				if (c == '\'' || c == '"') {
+				if (c is '\'' or '"') {
 					quoteChar = c;
 					c = GetNextChar();
 				}
@@ -249,7 +249,7 @@ namespace dnlib.DotNet {
 				return true;
 			}
 
-			static bool IsWhiteSpace(char c) => c == '\n' || c == '\r' || c == ' ' || c == '\t';
+			static bool IsWhiteSpace(char c) => c is '\n' or '\r' or ' ' or '\t';
 		}
 	}
 }

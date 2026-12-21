@@ -60,7 +60,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="sig">A signature or <c>null</c></param>
 		internal static CallingConventionSig? GetValidSignature(CallingConventionSig? sig) =>
-			sig is dnlib.DotNet.LocalSig || sig is dnlib.DotNet.MethodSig || sig is dnlib.DotNet.FieldSig ? sig : null;
+			sig is dnlib.DotNet.LocalSig or dnlib.DotNet.MethodSig or dnlib.DotNet.FieldSig ? sig : null;
 
 		/// <summary>The signature (a locals, a method or a field signature) or <c>null</c> if there's no valid signature: the property then creates an invalid locals signature</summary>
 		protected CallingConventionSig? signature;

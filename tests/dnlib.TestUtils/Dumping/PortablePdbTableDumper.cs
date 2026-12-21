@@ -151,7 +151,7 @@ namespace dnlib.TestUtils.Dumping {
 					if (!import.TargetAssembly.IsNil)
 						text.Append(Invariant($", assembly {RowText(import.TargetAssembly)}"));
 					// An import has a namespace or a type, and reading the wrong one throws
-					bool hasType = import.Kind == ImportDefinitionKind.ImportType || import.Kind == ImportDefinitionKind.AliasType;
+					bool hasType = import.Kind is ImportDefinitionKind.ImportType or ImportDefinitionKind.AliasType;
 					if (hasType)
 						text.Append(Invariant($", type {RowText(import.TargetType)}"));
 					else if (!import.TargetNamespace.IsNil)

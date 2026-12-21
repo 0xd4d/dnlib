@@ -1723,7 +1723,7 @@ namespace dnlib.DotNet {
 		}
 		static readonly char[] assemblyNameQuotes = ['"', '\''];
 
-		static bool IsAssemblyNameWhiteSpace(char c) => c == ' ' || c == '\t' || c == '\r' || c == '\n';
+		static bool IsAssemblyNameWhiteSpace(char c) => c is ' ' or '\t' or '\r' or '\n';
 
 		// Same as System.Reflection.AssemblyName.FullName: 65535 and -1 (a System.Version without that part)
 		// are "no value", and the version ends before the first part that has no value
@@ -1790,7 +1790,7 @@ namespace dnlib.DotNet {
 				publicKey = PublicKeyBase.ToPublicKeyToken(publicKey);
 
 			sb.Append(", ");
-			sb.Append(publicKey is null || publicKey is PublicKeyToken ? "PublicKeyToken=" : "PublicKey=");
+			sb.Append(publicKey is null or PublicKeyToken ? "PublicKeyToken=" : "PublicKey=");
 			sb.Append(publicKey is null ? "null" : publicKey.ToString());
 
 			if (assembly.IsRetargetable)

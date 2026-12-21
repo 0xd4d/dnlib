@@ -186,7 +186,7 @@ namespace dnlib.DotNet.DotNetHost {
 						var version = line.Substring(11);
 						bool valid = version.Length != 0;
 						foreach (var c in version) {
-							if (!((c >= '0' && c <= '9') || c == '.' || c == '"' || c == '\''))
+							if (c is not (>= '0' and <= '9' or '.' or '"' or '\''))
 								valid = false;
 						}
 						if (valid)
@@ -196,7 +196,7 @@ namespace dnlib.DotNet.DotNetHost {
 						break;
 				}
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				return string.Empty;
 			}
 			var rid = (id ?? string.Empty) + (versionId is null ? string.Empty : "." + versionId);
@@ -279,7 +279,7 @@ namespace dnlib.DotNet.DotNetHost {
 					}
 				}
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
 			}
 			return false;
 		}
@@ -326,7 +326,7 @@ namespace dnlib.DotNet.DotNetHost {
 				}
 			}
 			// IsWow64Process2() is Windows 10 1709 and later
-			catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
+			catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) {
 			}
 			return null;
 		}
@@ -356,7 +356,7 @@ namespace dnlib.DotNet.DotNetHost {
 				case "Armv6": return "armv6";
 				}
 			}
-			catch (Exception ex) when (ex is System.Reflection.TargetInvocationException || ex is TypeLoadException || ex is IOException || ex is System.Security.SecurityException || ex is NotSupportedException || ex is DllNotFoundException) {
+			catch (Exception ex) when (ex is System.Reflection.TargetInvocationException or TypeLoadException or IOException or System.Security.SecurityException or NotSupportedException or DllNotFoundException) {
 			}
 			return null;
 		}
@@ -428,7 +428,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (Directory.Exists(Path.Combine(full, "shared")))
 						return full;
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException || ex is UnauthorizedAccessException) {
+				catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException or UnauthorizedAccessException) {
 				}
 			}
 			return null;
@@ -442,7 +442,7 @@ namespace dnlib.DotNet.DotNetHost {
 			var appArch = rid.Architecture.Length == 0 ? osArch : rid.Architecture;
 			var os = GetOS(settings);
 			bool isWindows = os == HostOS.Windows;
-			bool osIs64Bit = osArch != "x86" && osArch != "arm";
+			bool osIs64Bit = osArch is not "x86" and not "arm";
 
 			// The host (utils_get_dotnet_root_from_env()): DOTNET_ROOT_<ARCH>, DOTNET_ROOT(x86), DOTNET_ROOT
 			yield return settings.GetEnvironmentVariable("DOTNET_ROOT_" + appArch.ToUpperInvariant());
@@ -491,7 +491,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return line.Length == 0 ? null : line;
 				}
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
 			}
 			return null;
 		}
@@ -515,7 +515,7 @@ namespace dnlib.DotNet.DotNetHost {
 				int length = Array.IndexOf(buffer, '\0');
 				return new string(buffer, 0, length < 0 ? buffer.Length : length);
 			}
-			catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException) {
+			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
 				return null;
 			}
 #else
@@ -538,7 +538,7 @@ namespace dnlib.DotNet.DotNetHost {
 				}
 #endif
 			}
-			catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is IOException || ex is PlatformNotSupportedException) {
+			catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or PlatformNotSupportedException) {
 				return null;
 			}
 #endif
@@ -601,7 +601,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return null;
 				return Path.GetDirectoryName(sharedDir);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException || ex is NotSupportedException) {
+			catch (Exception ex) when (ex is ArgumentException or PathTooLongException or NotSupportedException) {
 				return null;
 			}
 #else
@@ -652,7 +652,7 @@ namespace dnlib.DotNet.DotNetHost {
 					if (!String2.IsNullOrEmpty(root) && Directory.Exists(Path.Combine(root, "shared")))
 						return root;
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException || ex is NotSupportedException) {
+				catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException) {
 				}
 			}
 			return null;

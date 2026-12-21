@@ -1319,7 +1319,7 @@ namespace dnlib.DotNet {
 		[MethodImpl(AggressiveOptimization)]
 		static bool IsValueTypeFast(TypeDef td) {
 			var baseType = td.BaseType;
-			if (baseType is not TypeRef && baseType is not TypeDef)
+			if (baseType is not TypeRef and not TypeDef)
 				return false;
 			var baseName = baseType is TypeRef tr ? tr.Name : ((TypeDef)baseType).Name;
 			if (baseName != valueTypeString && baseName != enumString)

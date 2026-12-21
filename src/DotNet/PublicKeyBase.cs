@@ -49,7 +49,7 @@ namespace dnlib.DotNet {
 		protected PublicKeyBase(string? hexString) => data = Parse(hexString);
 
 		static byte[]? Parse(string? hexString) {
-			if (hexString is null || hexString == "null")
+			if (hexString is null or "null")
 				return null;
 			return Utils.ParseBytes(hexString);
 		}

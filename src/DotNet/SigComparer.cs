@@ -1389,7 +1389,7 @@ exit:;
 			//*************************************************************
 			if (b is TypeDefOrRefSig b2)
 				result = Equals(a, (IType?)b2.TypeDefOrRef);
-			else if (b is ModifierSig || b is PinnedSig)
+			else if (b is ModifierSig or PinnedSig)
 				result = Equals(a, b.Next);
 			else
 				result = false;
@@ -1483,7 +1483,7 @@ exit:;
 			//*************************************************************
 			if (b is TypeDefOrRefSig b2)
 				result = Equals(a, (IType?)b2.TypeDefOrRef);
-			else if (b is ModifierSig || b is PinnedSig)
+			else if (b is ModifierSig or PinnedSig)
 				result = Equals(a, b.Next);
 			else
 				result = false;
@@ -1565,7 +1565,7 @@ exit:;
 			//*************************************************************
 			if (a is TypeDefOrRefSig a2)
 				result = Equals(a2.TypeDefOrRef, b);
-			else if (a is ModifierSig || a is PinnedSig)
+			else if (a is ModifierSig or PinnedSig)
 				result = Equals(a.Next, b);
 			else
 				result = false;
@@ -5008,12 +5008,12 @@ exit:;
 			var cca = a & CallingConvention.Mask;
 			switch (bc & CallingConventions.Any) {
 			case CallingConventions.Standard:
-				if (cca == CallingConvention.VarArg || cca == CallingConvention.NativeVarArg)
+				if (cca is CallingConvention.VarArg or CallingConvention.NativeVarArg)
 					return false;
 				break;
 
 			case CallingConventions.VarArgs:
-				if (cca != CallingConvention.VarArg && cca != CallingConvention.NativeVarArg)
+				if (cca is not CallingConvention.VarArg and not CallingConvention.NativeVarArg)
 					return false;
 				break;
 

@@ -529,7 +529,7 @@ namespace dnlib.DotNet {
 		}
 
 		// Not char.IsDigit(): it's any Unicode digit, and only 0-9 are digits of an array bound
-		internal static bool IsDigit(int c) => c >= '0' && c <= '9';
+		internal static bool IsDigit(int c) => c is >= '0' and <= '9';
 
 		internal uint ReadUInt32() {
 			SkipWhite();
@@ -766,7 +766,7 @@ namespace dnlib.DotNet {
 							int c = PeekChar();
 							if (c == '*')
 								ReadChar();
-							else if (c == ',' || c == ']') {
+							else if (c is ',' or ']') {
 							}
 							else if (c == '-' || IsDigit(c)) {
 								int lower = ReadInt32();
@@ -784,12 +784,12 @@ namespace dnlib.DotNet {
 										int upper = ReadInt32();
 										Verify(upper >= lower, "upper < lower");
 										size = unchecked((uint)(upper - lower + 1));
-										Verify(size.Value != 0 && size.Value <= 0x1FFFFFFF, "Invalid size");
+										Verify(size.Value is not 0 and <= 0x1FFFFFFF, "Invalid size");
 									}
 									else {
 										uint upper = ReadUInt32();
 										long lsize = (long)upper - (long)lower + 1;
-										Verify(lsize > 0 && lsize <= 0x1FFFFFFF, "Invalid size");
+										Verify(lsize is > 0 and <= 0x1FFFFFFF, "Invalid size");
 										size = (uint)lsize;
 									}
 								}
@@ -968,7 +968,7 @@ namespace dnlib.DotNet {
 		void SkipAsmNameWhite() {
 			while (true) {
 				int next = PeekChar();
-				if (next != ' ' && next != '\t' && next != '\r' && next != '\n')
+				if (next is not ' ' and not '\t' and not '\r' and not '\n')
 					break;
 				ReadChar();
 			}
@@ -993,7 +993,7 @@ namespace dnlib.DotNet {
 			SkipAsmNameWhite();
 			sb.Length = 0;
 			c = PeekChar();
-			if (c == '"' || c == '\'') {
+			if (c is '"' or '\'') {
 				ReadQuotedAsmNameText(sb);
 				value = sb.ToString();
 				// Ignore what's between the quote and the end of the attribute
@@ -1027,7 +1027,7 @@ namespace dnlib.DotNet {
 			var sb = new StringBuilder();
 			int c = PeekChar();
 			string name;
-			if (c == '"' || c == '\'') {
+			if (c is '"' or '\'') {
 				// A name in quotes (it has a quote, or white space at its start or end, see
 				// FullNameFactory.AssemblyFullName()): it ends at the same quote, and it isn't trimmed
 				ReadQuotedAsmNameText(sb);

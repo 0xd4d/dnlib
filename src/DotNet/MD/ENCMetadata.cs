@@ -619,7 +619,7 @@ namespace dnlib.DotNet.MD {
 		// Converts a column value to a token like coreclr: md/enc/metamodelrw.cpp / CMiniMdRW::GetToken().
 		// The rid isn't masked so its high bits are ORed with the table bits.
 		static uint GetClrToken(ColumnSize columnSize, uint value) {
-			if (ColumnSize.Module <= columnSize && columnSize <= ColumnSize.CustomDebugInformation)
+			if (columnSize is >= ColumnSize.Module and <= ColumnSize.CustomDebugInformation)
 				return value | ((uint)(columnSize - ColumnSize.Module) << 24);
 			var codedToken = columnSize switch {
 				ColumnSize.HasConstant => CodedToken.HasConstant,

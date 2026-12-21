@@ -11,6 +11,8 @@
          The rules that are on are in .editorconfig. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
+    <!-- The code style rules (IDExxxx) in .editorconfig with a severity of warning or error are checked by the build -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
     <!-- dnlib has [InternalsVisibleTo] for the test assemblies, so they must be signed with dnlib's key -->
     <SignAssembly>true</SignAssembly>

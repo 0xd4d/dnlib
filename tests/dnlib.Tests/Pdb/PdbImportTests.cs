@@ -103,7 +103,7 @@ namespace dnlib.Tests.Pdb {
 				var texts = new List<string>();
 				foreach (var import in scope.GetImports()) {
 					string alias = import.Alias.IsNil ? "" : Encoding.UTF8.GetString(reader.GetBlobBytes(import.Alias));
-					bool hasType = import.Kind == ImportDefinitionKind.ImportType || import.Kind == ImportDefinitionKind.AliasType;
+					bool hasType = import.Kind is ImportDefinitionKind.ImportType or ImportDefinitionKind.AliasType;
 					// Reading a property that the kind of import doesn't have throws
 					bool hasNamespace = import.Kind.ToString().EndsWith("Namespace", StringComparison.Ordinal);
 					string target = hasNamespace ? Encoding.UTF8.GetString(reader.GetBlobBytes(import.TargetNamespace)) : "";

@@ -704,10 +704,10 @@ namespace dnlib.DotNet {
 		/// <c>true</c> if <see cref="RuntimeVersion"/> is the CLR v1.0 string
 		/// </summary>
 		public bool IsClr10Exactly =>
-			RuntimeVersion == MDHeaderRuntimeVersion.MS_CLR_10 ||
-			RuntimeVersion == MDHeaderRuntimeVersion.MS_CLR_10_X86RETAIL ||
-			RuntimeVersion == MDHeaderRuntimeVersion.MS_CLR_10_RETAIL ||
-			RuntimeVersion == MDHeaderRuntimeVersion.MS_CLR_10_COMPLUS;
+			RuntimeVersion is MDHeaderRuntimeVersion.MS_CLR_10 or
+			MDHeaderRuntimeVersion.MS_CLR_10_X86RETAIL or
+			MDHeaderRuntimeVersion.MS_CLR_10_RETAIL or
+			MDHeaderRuntimeVersion.MS_CLR_10_COMPLUS;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="RuntimeVersion"/> is the CLR v1.1 string (only the major

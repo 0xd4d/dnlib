@@ -44,7 +44,7 @@ namespace dnlib.Tests.Emit {
 			int count = 0;
 			foreach (var opCode in GetAllOpCodes()) {
 				// A switch has a variable size, see below
-				if (opCode.OperandType == OperandType.InlineSwitch || opCode.OperandType == OperandType.InlinePhi)
+				if (opCode.OperandType is OperandType.InlineSwitch or OperandType.InlinePhi)
 					continue;
 				var instruction = new Instruction(opCode);
 

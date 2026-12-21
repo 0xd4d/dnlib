@@ -41,7 +41,7 @@ namespace dnlib.DotNet.Resources {
 			new ResourceWriter(typeCreator, stream, resources).Write();
 
 		void Write() {
-			if (resources.FormatVersion != 1 && resources.FormatVersion != 2)
+			if (resources.FormatVersion is not 1 and not 2)
 				throw new ArgumentException($"Invalid format version: {resources.FormatVersion}", nameof(resources));
 
 			InitializeUserTypes(resources.FormatVersion);

@@ -544,7 +544,7 @@ public static class Marker {
 		[InlineData("#~", "", "????", "rejected")]
 		public void TablesWithBigColumnsNeedAJtdStream(string tablesName, string otherStreams, string expectedDnlib, string expectedRuntime) {
 			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
-			Assert.Equal("#-", block.Streams.Single(a => a.Name == "#-" || a.Name == "#~").Name);
+			Assert.Equal("#-", block.Streams.Single(a => a.Name is "#-" or "#~").Name);
 			block.GetStream("#-").Name = tablesName;
 			foreach (var name in otherStreams.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
 				block.Streams.Add(new MetadataBlockStream(name, new byte[4]));

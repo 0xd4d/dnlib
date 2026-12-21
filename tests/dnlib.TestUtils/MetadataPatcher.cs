@@ -235,7 +235,7 @@ namespace dnlib.TestUtils {
 			var block = new MetadataBlock(patcher.SetRowCount(table, (uint)rows + 1).ToArray());
 			if (streamToRemove is not null && block.Streams.Any(a => a.Name == streamToRemove))
 				block.RemoveStream(streamToRemove);
-			var stream = block.Streams.First(a => a.Name == "#~" || a.Name == "#-");
+			var stream = block.Streams.First(a => a.Name is "#~" or "#-");
 			var data = stream.Data.ToList();
 			data.InsertRange(tableOffset + rows * rowSize, stream.Data.Skip(tableOffset + ((int)rid - 1) * rowSize).Take(rowSize));
 			stream.Data = data.ToArray();

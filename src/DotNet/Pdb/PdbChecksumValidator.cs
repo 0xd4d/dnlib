@@ -138,7 +138,7 @@ namespace dnlib.DotNet.Pdb {
 				checksum = new PdbChecksum(algorithm, reader.ReadRemainingBytes());
 				return true;
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException) {
 			}
 			return false;
 		}
@@ -248,7 +248,7 @@ namespace dnlib.DotNet.Pdb {
 				if (!TryReadRootUInt32(ref reader, 4 + STREAM_PDB_INFO * 4, out uint infoStreamSize))
 					return false;
 				// The info stream is at least 28 bytes so all of version, timestamp, age and GUID are in its first page
-				if (infoStreamSize == uint.MaxValue || infoStreamSize < 28)
+				if (infoStreamSize is uint.MaxValue or < 28)
 					return false;
 				uint stream0Pages = stream0Size == uint.MaxValue ? 0 : (uint)(((ulong)stream0Size + pageSize - 1) / pageSize);
 				ulong infoPageRootOffset = 4 + (ulong)streamCount * 4 + (ulong)stream0Pages * 4;
@@ -262,7 +262,7 @@ namespace dnlib.DotNet.Pdb {
 				timestamp = reader.ReadUInt32();
 				return true;
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException) {
 			}
 			return false;
 		}

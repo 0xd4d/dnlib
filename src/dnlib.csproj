@@ -22,6 +22,8 @@
     <PackageVersion>$(InformationalVersion)</PackageVersion>
     <PackageTags>dotnet;assembly;module;reader;writer;PDB;PortablePdb;WindowsPdb;IL;CIL;MSIL;metadata</PackageTags>
     <AnalysisLevel>latest</AnalysisLevel>
+    <!-- The code style rules (IDExxxx) in .editorconfig with a severity of warning or error are checked by the build -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- All rules of these categories are on; the rules that are turned off are in src/.editorconfig -->
     <AnalysisModeReliability>All</AnalysisModeReliability>
     <AnalysisModeGlobalization>All</AnalysisModeGlobalization>

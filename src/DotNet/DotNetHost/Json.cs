@@ -52,7 +52,7 @@ namespace dnlib.DotNet.DotNetHost {
 		public bool IsArray => Kind == JsonKind.Array;
 		[MemberNotNullWhen(true, nameof(String))]
 		public bool IsString => Kind == JsonKind.String;
-		public bool IsBool => Kind == JsonKind.True || Kind == JsonKind.False;
+		public bool IsBool => Kind is JsonKind.True or JsonKind.False;
 
 		/// <summary>
 		/// The string or <c>null</c> if it's not a string. Like the host (it uses the C string), it ends at the
@@ -213,7 +213,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				fullPath = Path.GetFullPath(path);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			if (!StringComparer.Ordinal.Equals(fullPath, lastPath)) {
@@ -300,7 +300,7 @@ namespace dnlib.DotNet.DotNetHost {
 				}
 			}
 			// ArgumentException: invalid path chars, NotSupportedException: eg. a ':' in the path on .NET Framework
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			return TryParse(data);
@@ -370,7 +370,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var d = data;
 				while (pos < d.Length) {
 					byte b = d[pos];
-					if (b == ' ' || b == '\t' || b == '\n' || b == '\r') {
+					if (b is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\r') {
 						pos++;
 						continue;
 					}
@@ -515,7 +515,7 @@ namespace dnlib.DotNet.DotNetHost {
 				int intStart = i;
 				if (d[i] == '0')
 					i++;
-				else if (d[i] >= '1' && d[i] <= '9') {
+				else if (d[i] is >= (byte)'1' and <= (byte)'9') {
 					while (i < d.Length && IsDigit(d[i]))
 						i++;
 				}
@@ -561,7 +561,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return Share(ref sharedNumbers, text, JsonValue.CreateNumber);
 			}
 
-			static bool IsDigit(byte b) => b >= '0' && b <= '9';
+			static bool IsDigit(byte b) => b is >= (byte)'0' and <= (byte)'9';
 
 			static double ParseDouble(byte[] d, int start, int length) {
 				double.TryParse(Encoding.ASCII.GetString(d, start, length), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value);
@@ -633,7 +633,7 @@ namespace dnlib.DotNet.DotNetHost {
 							return null;
 						i += 4;
 						FlushBytes(result, buf, ref bufLen);
-						if (cp >= 0xD800 && cp <= 0xDBFF) {
+						if (cp is >= 0xD800 and <= 0xDBFF) {
 							// A high surrogate must be followed by \u and a low surrogate
 							if (i + 6 > d.Length || d[i] != '\\' || d[i + 1] != 'u' || !TryReadHex4(d, i + 2, out int low) || low < 0xDC00 || low > 0xDFFF)
 								return null;
@@ -641,7 +641,7 @@ namespace dnlib.DotNet.DotNetHost {
 							result.Append((char)cp);
 							result.Append((char)low);
 						}
-						else if (cp >= 0xDC00 && cp <= 0xDFFF)
+						else if (cp is >= 0xDC00 and <= 0xDFFF)
 							return null;
 						else
 							result.Append((char)cp);
@@ -662,11 +662,11 @@ namespace dnlib.DotNet.DotNetHost {
 				for (int j = 0; j < 4; j++) {
 					int b = d[i + j];
 					int v;
-					if (b >= '0' && b <= '9')
+					if (b is >= '0' and <= '9')
 						v = b - '0';
-					else if (b >= 'a' && b <= 'f')
+					else if (b is >= 'a' and <= 'f')
 						v = b - 'a' + 10;
-					else if (b >= 'A' && b <= 'F')
+					else if (b is >= 'A' and <= 'F')
 						v = b - 'A' + 10;
 					else
 						return false;

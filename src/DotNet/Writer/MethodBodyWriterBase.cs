@@ -259,7 +259,7 @@ namespace dnlib.DotNet.Writer {
 			var hi = (ushort)code >> 8;
 			if ((ushort)code <= 0xFF)
 				writer.WriteByte(unchecked((byte)code));
-			else if (hi == 0xFE || (hi >= 0xF0 && hi <= 0xFB)) {
+			else if (hi is 0xFE or >= 0xF0 and <= 0xFB) {
 				writer.WriteByte(unchecked((byte)((ushort)code >> 8)));
 				writer.WriteByte(unchecked((byte)code));
 			}
@@ -445,7 +445,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			else {
 				int index = variable.Index;
-				if (ushort.MinValue <= index && index <= ushort.MaxValue)
+				if (index is >= ushort.MinValue and <= ushort.MaxValue)
 					writer.WriteUInt16((ushort)index);
 				else {
 					Error("Local/arg index doesn't fit in a UInt16");
@@ -461,7 +461,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineBrTarget(ref ArrayWriter writer, Instruction instr) {
 			int displ = unchecked((int)(GetOffset(instr.Operand as Instruction) - (ToInstructionOffset(ref writer) + 1)));
-			if (sbyte.MinValue <= displ && displ <= sbyte.MaxValue)
+			if (displ is >= sbyte.MinValue and <= sbyte.MaxValue)
 				writer.WriteSByte((sbyte)displ);
 			else {
 				Error("Target instruction is too far away for a short branch. Use the long branch or call CilBody.SimplifyBranches() and CilBody.OptimizeBranches()");
@@ -511,7 +511,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			else {
 				int index = variable.Index;
-				if (byte.MinValue <= index && index <= byte.MaxValue)
+				if (index is >= byte.MinValue and <= byte.MaxValue)
 					writer.WriteByte((byte)index);
 				else {
 					Error("Local/arg index doesn't fit in a Byte. Use the longer ldloc/ldarg/stloc/starg instruction.");

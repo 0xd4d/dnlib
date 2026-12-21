@@ -62,7 +62,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Writer</param>
 		/// <param name="progress">Progress, 0.0 - 1.0</param>
 		public ModuleWriterProgressEventArgs(ModuleWriterBase writer, double progress) {
-			if (progress < 0 || progress > 1)
+			if (progress is < 0 or > 1)
 				throw new ArgumentOutOfRangeException(nameof(progress));
 			Writer = writer ?? throw new ArgumentNullException(nameof(writer));
 			Progress = progress;
@@ -284,7 +284,7 @@ namespace dnlib.DotNet.Writer {
 		/// <c>true</c> if it should be written as an EXE file, <c>false</c> if it should be
 		/// written as a DLL file.
 		/// </summary>
-		public bool IsExeFile => ModuleKind != ModuleKind.Dll && ModuleKind != ModuleKind.NetModule;
+		public bool IsExeFile => ModuleKind is not ModuleKind.Dll and not ModuleKind.NetModule;
 
 		/// <summary>
 		/// Set it to <c>true</c> to enable writing a PDB file. Default is <c>false</c> (a PDB file
@@ -468,7 +468,7 @@ namespace dnlib.DotNet.Writer {
 				if (Hasher.TryGetChecksumAlgorithm(checksumName, out pdbChecksumAlgorithm, out int checksumSize) && (uint)checksumSize == reader.BytesLeft)
 					return true;
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException) {
 			}
 
 			pdbChecksumAlgorithm = DefaultPdbChecksumAlgorithm;
@@ -702,7 +702,7 @@ namespace dnlib.DotNet.Writer {
 				fileName = GetFullPathOfFile(fileName);
 				return File2.Exists(fileName) ? fileName : null;
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -714,7 +714,7 @@ namespace dnlib.DotNet.Writer {
 				// other case requires two files whose names only differ in case.
 				return StringComparer.OrdinalIgnoreCase.Equals(GetFullPathOfFile(mappedFileName), fullName);
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -732,7 +732,7 @@ namespace dnlib.DotNet.Writer {
 				if (File.ResolveLinkTarget(fileName, returnFinalTarget: true) is FileSystemInfo target)
 					fileName = Path.GetFullPath(target.FullName);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 			}
 #endif
 			return fileName;
@@ -755,7 +755,7 @@ namespace dnlib.DotNet.Writer {
 				try {
 					return Get(fileName);
 				}
-				catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException) {
+				catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
 				}
 				return null;
 			}

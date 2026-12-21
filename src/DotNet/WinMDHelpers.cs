@@ -326,7 +326,7 @@ namespace dnlib.DotNet {
 			if (ts is null)
 				return null;
 			var et = ts.ElementType;
-			if (et != ElementType.Class && et != ElementType.ValueType)
+			if (et is not ElementType.Class and not ElementType.ValueType)
 				return null;
 
 			var tdr = ((ClassOrValueTypeSig)ts).TypeDefOrRef;

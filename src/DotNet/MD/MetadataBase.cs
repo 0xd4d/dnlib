@@ -125,7 +125,7 @@ namespace dnlib.DotNet.MD {
 
 			void InitializeKeys(MDTable mdTable, int keyColIndex) {
 				var keyColumn = mdTable.TableInfo.Columns[keyColIndex];
-				Debug2.Assert(keyColumn.Size == 2 || keyColumn.Size == 4);
+				Debug2.Assert(keyColumn.Size is 2 or 4);
 				rows = new RowInfo[mdTable.Rows + 1];
 				if (mdTable.Rows == 0)
 					return;

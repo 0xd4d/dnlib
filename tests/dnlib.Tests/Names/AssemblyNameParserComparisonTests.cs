@@ -49,7 +49,7 @@ namespace dnlib.Tests.Names {
 			try {
 				name = new AssemblyName(text);
 			}
-			catch (Exception ex) when (ex is System.IO.FileLoadException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is System.IO.FileLoadException or ArgumentException) {
 				return "invalid";
 			}
 			bool isPublicKey = (name.Flags & AssemblyNameFlags.PublicKey) != 0;

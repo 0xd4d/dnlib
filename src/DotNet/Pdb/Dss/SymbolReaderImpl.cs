@@ -38,8 +38,8 @@ namespace dnlib.DotNet.Pdb.Dss {
 		/// <see cref="SEHException"/>
 		/// </summary>
 		internal static bool IsComReaderError(Exception ex) =>
-			ex is ExternalException || ex is ArgumentException || ex is OutOfMemoryException || ex is NotImplementedException ||
-			ex is InvalidCastException || ex is System.IO.IOException;
+			ex is ExternalException or ArgumentException or OutOfMemoryException or NotImplementedException or
+			InvalidCastException or System.IO.IOException;
 
 		public override int UserEntryPoint {
 			get {

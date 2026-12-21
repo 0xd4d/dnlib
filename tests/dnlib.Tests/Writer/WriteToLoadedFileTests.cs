@@ -134,7 +134,7 @@ namespace dnlib.Tests.Writer {
 			try {
 				File.CreateSymbolicLink(link, target);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 				return false;
 			}
 #else

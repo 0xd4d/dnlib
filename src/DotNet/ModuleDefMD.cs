@@ -231,7 +231,7 @@ namespace dnlib.DotNet {
 					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
 				}
 			}
-			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is ArgumentException) {
+			catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException) {
 				// Not valid at the file offsets
 				return ImageLayout.Memory;
 			}
@@ -1916,7 +1916,7 @@ namespace dnlib.DotNet {
 				// Location can be a relative path or have "." or ".." (eg. it has a setter)
 				return Path.GetDirectoryName(Path.GetFullPath(imageFileName));
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 			}
 			return null;
 		}

@@ -462,9 +462,9 @@ namespace dnlib.DotNet {
 		/// <param name="iidParamIndex">IID parameter index</param>
 		public InterfaceMarshalType(NativeType nativeType, int iidParamIndex)
 			: base(nativeType) {
-			if (nativeType != NativeType.IUnknown &&
-				nativeType != NativeType.IDispatch &&
-				nativeType != NativeType.IntF)
+			if (nativeType is not NativeType.IUnknown and
+				not NativeType.IDispatch and
+				not NativeType.IntF)
 				throw new ArgumentException("Invalid nativeType");
 			IidParamIndex = iidParamIndex;
 		}

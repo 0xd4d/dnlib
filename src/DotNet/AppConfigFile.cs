@@ -232,8 +232,8 @@ namespace dnlib.DotNet {
 				}
 				return config;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is XmlException || ex is UnauthorizedAccessException ||
-				ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or XmlException or UnauthorizedAccessException or
+				NotSupportedException or System.Security.SecurityException) {
 				return Empty;
 			}
 		}
@@ -369,7 +369,7 @@ namespace dnlib.DotNet {
 			var architecture = reader.GetAttribute("processorArchitecture")?.ToLowerInvariant();
 			if (String2.IsNullOrEmpty(architecture))
 				architecture = null;
-			else if (architecture != Msil && architecture != Amd64 && architecture != X86)
+			else if (architecture is not Msil and not Amd64 and not X86)
 				return;
 			PublicKeyToken? publicKeyToken = null;
 			var token = reader.GetAttribute("publicKeyToken");

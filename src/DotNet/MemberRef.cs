@@ -95,7 +95,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="sig">A signature or <c>null</c></param>
 		internal static CallingConventionSig? GetValidSignature(CallingConventionSig? sig) =>
-			sig is dnlib.DotNet.MethodSig || sig is dnlib.DotNet.FieldSig ? sig : null;
+			sig is dnlib.DotNet.MethodSig or dnlib.DotNet.FieldSig ? sig : null;
 
 		/// <summary>The signature (a method or a field signature) or <c>null</c> if there's no valid signature: the property then creates an invalid method signature</summary>
 		protected CallingConventionSig? signature;
@@ -343,7 +343,7 @@ namespace dnlib.DotNet {
 		public string? GetDeclaringTypeFullName() => GetDeclaringTypeFullName(@class);
 
 		static string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
-			if (parent is null || parent is InvalidTypeDefOrRef)
+			if (parent is null or InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).FullName;
@@ -363,7 +363,7 @@ namespace dnlib.DotNet {
 		internal string? GetDeclaringTypeName() => GetDeclaringTypeName(@class);
 
 		static string? GetDeclaringTypeName(IMemberRefParent? parent) {
-			if (parent is null || parent is InvalidTypeDefOrRef)
+			if (parent is null or InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
 				return ((ITypeDefOrRef)parent).Name;

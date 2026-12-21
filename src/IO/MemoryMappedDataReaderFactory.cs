@@ -271,7 +271,7 @@ namespace dnlib.IO {
 				Debug.WriteLine($"Memory mapped I/O didn't work: {ex.Message}");
 				return null;
 			}
-			catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
+			catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) {
 			}
 			canTryWindows = false;
 			return null;
@@ -291,7 +291,7 @@ namespace dnlib.IO {
 				Debug.WriteLine($"mmap'd IO didn't work: {ex.Message}");
 				return null;
 			}
-			catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
+			catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) {
 			}
 			canTryUnix = false;
 			return null;
@@ -342,7 +342,7 @@ namespace dnlib.IO {
 				creator.stream = DataStreamFactory.Create(p, creator);
 				return Register(creator);
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is NotSupportedException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException) {
 				// Only this file can't be mapped, the caller reads it into memory instead
 				Debug.WriteLine($"Memory mapped I/O didn't work: {ex.Message}");
 				return null;

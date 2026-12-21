@@ -248,7 +248,7 @@ namespace dnlib.DotNet.Emit {
 		public static bool IsExperimental(this Code code) {
 			byte hi = (byte)((ushort)code >> 8);
 
-			return hi >= 0xF0 && hi <= 0xFB;
+			return hi is >= 0xF0 and <= 0xFB;
 		}
 
 		/// <summary>

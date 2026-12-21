@@ -439,7 +439,7 @@ namespace dnlib.DotNet {
 					}
 				}
 			}
-			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException) {
+			catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
 			}
 			SetApplication(appFilename, is64Bit, runtimeVersion);
 		}
@@ -467,7 +467,7 @@ namespace dnlib.DotNet {
 					var fullPath = Path.GetFullPath(appFilename);
 					SetApplicationCore(Path.GetDirectoryName(fullPath), fullPath + ".config", runtimeVersion);
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				}
 			}
 			Is64BitProcess = is64Bit;
@@ -480,7 +480,7 @@ namespace dnlib.DotNet {
 			try {
 				return Path.GetFullPath(path);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -1052,7 +1052,7 @@ namespace dnlib.DotNet {
 					return null;
 				return path;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is UriFormatException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UriFormatException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -1060,7 +1060,7 @@ namespace dnlib.DotNet {
 		// \\server\share, \\?\C:\, \\.\pipe\name, \??\UNC\server\share (an NT path, Windows passes it on as it is)
 		// (also with '/')
 		static bool IsNetworkOrDevicePath(string path) {
-			static bool IsSeparator(char c) => c == '\\' || c == '/';
+			static bool IsSeparator(char c) => c is '\\' or '/';
 			if (path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))
 				return true;
 			return path.Length >= 4 && IsSeparator(path[0]) && path[1] == '?' && path[2] == '?' && IsSeparator(path[3]);
@@ -1229,7 +1229,7 @@ namespace dnlib.DotNet {
 			if (culture.Length == 0 || culture.Equals("neutral", StringComparison.OrdinalIgnoreCase))
 				return null;
 			foreach (char c in culture) {
-				if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '-' && c != '_')
+				if (c is not (>= 'a' and <= 'z') and not (>= 'A' and <= 'Z') and not (>= '0' and <= '9') and not '-' and not '_')
 					return null;
 			}
 			return culture;
@@ -1359,7 +1359,7 @@ namespace dnlib.DotNet {
 				var config = AppConfigFile.Load(configFileName, MDHeaderRuntimeVersion.MS_CLR_40);
 				AddPrivatePaths(searchPaths, new HashSet<string>(StringComparer.Ordinal) { dirName }, dirName, baseDir, config);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException) {
 			}
 
 			return searchPaths;
@@ -1376,7 +1376,7 @@ namespace dnlib.DotNet {
 						searchPaths.Add(newPath);
 					}
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException) {
+				catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) {
 				}
 			}
 		}

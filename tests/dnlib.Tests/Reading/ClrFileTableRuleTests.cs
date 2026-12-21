@@ -168,7 +168,7 @@ public class InMain {
 			return path!.StartsWith(testDirectory, StringComparison.OrdinalIgnoreCase) ? path.Substring(testDirectory.Length + 1).Replace('\\', '/') : "another directory";
 		}
 
-		static string ToText(byte[] data) => string.Concat(Encoding.ASCII.GetString(data).Select(a => a >= 0x20 && a <= 0x7E ? a.ToString() : "?"));
+		static string ToText(byte[] data) => string.Concat(Encoding.ASCII.GetString(data).Select(a => a is >= (char)0x20 and <= (char)0x7E ? a.ToString() : "?"));
 
 		// modules: the files of all modules of the assembly
 		// types: the types that are found by their name, and the file of their module

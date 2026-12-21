@@ -252,7 +252,7 @@ namespace dnlib.DotNet.Resources {
 							ReadString(ref reader, decoder);
 						if (recordType >= 4 && !SkipMemberTypeInfo(ref reader, decoder, memberCount))
 							return false;
-						if (recordType == 2 || recordType == 4) {
+						if (recordType is 2 or 4) {
 							assemblyName = SystemAssemblyName;
 							typeName = name;
 							return true;
@@ -298,7 +298,7 @@ namespace dnlib.DotNet.Resources {
 					}
 				}
 			}
-			catch (Exception ex) when (ex is DataReaderException || ex is DecoderFallbackException) {
+			catch (Exception ex) when (ex is DataReaderException or DecoderFallbackException) {
 			}
 			assemblyName = null;
 			typeName = null;
@@ -402,7 +402,7 @@ namespace dnlib.DotNet.Resources {
 			// BinaryFormatter creates a single or jagged array with lower bound 0 as an SZ array: it only uses the first
 			// length. Else it calls Array.CreateInstance() with all lengths, and with the lower bounds if one of them
 			// isn't 0. Rank 1 with a lower bound that isn't 0 is "[*]".
-			bool isSingleOrJagged = arrayType != 2 && arrayType != 5;
+			bool isSingleOrJagged = arrayType is not 2 and not 5;
 			string arraySuffix;
 			if (isSingleOrJagged && lowerBounds[0] == 0) {
 				if (lengths[0] < 0)

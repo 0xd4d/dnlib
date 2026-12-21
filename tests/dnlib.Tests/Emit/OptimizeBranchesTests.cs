@@ -32,7 +32,7 @@ namespace dnlib.Tests.Emit {
 					var shortOpCode = ShortBranch(longBranches[index]);
 					int afterShortInstr = target.Offset >= instr.Offset ? (int)instr.Offset + instr.GetSize() : (int)instr.Offset + shortOpCode.Size + 1;
 					int displ = (int)target.Offset - afterShortInstr;
-					if (sbyte.MinValue <= displ && displ <= sbyte.MaxValue) {
+					if (displ is >= sbyte.MinValue and <= sbyte.MaxValue) {
 						instr.OpCode = shortOpCode;
 						modified = true;
 					}

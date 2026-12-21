@@ -60,7 +60,7 @@ namespace dnlib.Tests.Loading {
 			using (var peReader = new PEReader(new MemoryStream(image))) {
 				var expected = peReader.PEHeaders.PEHeader!;
 				var header = peImage.ImageNTHeaders.OptionalHeader;
-				bool is64Bit = platform == Platform.X64 || platform == Platform.Arm64;
+				bool is64Bit = platform is Platform.X64 or Platform.Arm64;
 
 				if (is64Bit)
 					Assert.IsType<ImageOptionalHeader64>(header);

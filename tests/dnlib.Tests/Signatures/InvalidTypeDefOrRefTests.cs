@@ -42,7 +42,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.True(invalid.IsInvalid());
 			Assert.Same(invalid, Invalid);
 			Assert.Same(invalid, new ValueTypeSig(null).TypeDefOrRef);
-			Assert.False(invalid is TypeDef || invalid is TypeRef || invalid is TypeSpec);
+			Assert.False(invalid is TypeDef or TypeRef or TypeSpec);
 			Assert.False(invalid.IsTypeDef || invalid.IsTypeRef || invalid.IsTypeSpec);
 			Assert.True(invalid.IsType);
 			Assert.False(invalid.IsMethod || invalid.IsField || invalid.IsMemberRef);

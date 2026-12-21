@@ -1544,7 +1544,7 @@ namespace dnlib.Tests.Resolving {
 					machine = process.StandardOutput.ReadToEnd().Trim();
 					process.WaitForExit();
 				}
-				expected = machine == "x86_64" || machine == "amd64" ? "x64" : machine == "aarch64" || machine == "arm64" ? "arm64" : machine;
+				expected = machine is "x86_64" or "amd64" ? "x64" : machine is "aarch64" or "arm64" ? "arm64" : machine;
 			}
 			Assert.Equal(expected, dnlib.DotNet.DotNetHost.HostEnvironment.GetOSArchitecture(null));
 		}

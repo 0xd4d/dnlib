@@ -234,7 +234,7 @@ namespace dnlib.DotNet {
 				if (++depth > RecursionCounter.MAX_RECURSION_COUNT)
 					return false;
 				// A VarZapSig is a generic parameter too, the CLR loads the same type for it
-				if (type is GenericSig || type is VarZapSig)
+				if (type is GenericSig or VarZapSig)
 					return true;
 				if (type is GenericInstSig gis) {
 					var args = gis.GenericArguments;
@@ -306,7 +306,7 @@ namespace dnlib.DotNet {
 		/// <see cref="GenericMVar"/>), or a <see cref="VarZapSig"/> (<see cref="System.Type.IsGenericParameter"/> is
 		/// <c>true</c> for the type that the CLR loads for it)
 		/// </summary>
-		public bool IsGenericParameter => this is GenericSig || this is VarZapSig;
+		public bool IsGenericParameter => this is GenericSig or VarZapSig;
 
 		/// <summary>
 		/// <c>true</c> if it's a generic parameter of a type: a <see cref="GenericVar"/>, or a <see cref="VarZapSig"/>
@@ -720,7 +720,7 @@ namespace dnlib.DotNet {
 		/// type</exception>
 		public CorLibTypeSig(ITypeDefOrRef corType, ElementType elementType)
 			: base(corType) {
-			if (corType is not DotNet.TypeRef && corType is not DotNet.TypeDef)
+			if (corType is not DotNet.TypeRef and not DotNet.TypeDef)
 				throw new ArgumentException("corType must be a TypeDef or a TypeRef. null and TypeSpec are invalid inputs.");
 			// Every other element type is the element type of another TypeSig class (eg. Array: ArraySig), and code
 			// that reads or writes signatures casts the TypeSig to that class
@@ -1108,7 +1108,7 @@ namespace dnlib.DotNet {
 		/// (see <see cref="CallingConventionSig.IsInvalid"/>).</param>
 		/// <exception cref="ArgumentException"><paramref name="signature"/> isn't a <see cref="dnlib.DotNet.MethodSig"/></exception>
 		public FnPtrSig(CallingConventionSig? signature) {
-			if (signature is not null && signature is not dnlib.DotNet.MethodSig)
+			if (signature is not null and not dnlib.DotNet.MethodSig)
 				throw new ArgumentException("The signature of a function pointer must be a MethodSig", nameof(signature));
 			MethodSig = (MethodSig?)signature ?? MethodSig.CreateInvalid();
 		}

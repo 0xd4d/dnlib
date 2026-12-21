@@ -313,8 +313,8 @@ namespace dnlib.DotNet.Writer {
 					var stream = mod.Metadata.AllStreams[i];
 					if (stream.StartOffset == 0)
 						continue;
-					bool isKnownStream = stream is BlobStream || stream is GuidStream ||
-						stream is PdbStream || stream is StringsStream || stream is TablesStream || stream is USStream;
+					bool isKnownStream = stream is BlobStream or GuidStream or
+						PdbStream or StringsStream or TablesStream or USStream;
 					if (!nameToOrder.ContainsKey(stream.Name) || isKnownStream)
 						nameToOrder[stream.Name] = order;
 					order++;
@@ -329,7 +329,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		static bool IsKnownHeapName(string name) =>
-			name == "#~" || name == "#-" || name == "#Schema" || name == "#Strings" || name == "#US" || name == "#Blob" || name == "#GUID";
+			name is "#~" or "#-" or "#Schema" or "#Strings" or "#US" or "#Blob" or "#GUID";
 
 		static int GetOrder(Dictionary<DotNetStream, int> streamToOrder, Dictionary<string, int> nameToOrder, IHeap heap) {
 			if (heap is DataReaderHeap drHeap && drHeap.OptionalOriginalStream is DotNetStream dnHeap && streamToOrder.TryGetValue(dnHeap, out int order))
@@ -440,7 +440,7 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="metadata">Writer</param>
 		/// <param name="progress">Progress, 0.0 - 1.0</param>
 		public MetadataProgressEventArgs(Metadata metadata, double progress) {
-			if (progress < 0 || progress > 1)
+			if (progress is < 0 or > 1)
 				throw new ArgumentOutOfRangeException(nameof(progress));
 			Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
 			Progress = progress;
@@ -3529,7 +3529,7 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		/// <param name="obj">Object</param>
 		static bool IsSharedRowInstance(object obj) =>
-			obj is TypeSpecMD || obj is MemberRefMD || obj is MethodSpecMD || obj is StandAloneSigMD;
+			obj is TypeSpecMD or MemberRefMD or MethodSpecMD or StandAloneSigMD;
 
 		/// <summary>
 		/// Records that <paramref name="data"/> (shared row data) is added to new owner row <paramref name="rid"/>
@@ -3695,7 +3695,7 @@ namespace dnlib.DotNet.Writer {
 			Free(ref bwctx);
 		}
 
-		static bool IsCompressedInt32(int value) => -0x10000000 <= value && value <= 0x0FFFFFFF;
+		static bool IsCompressedInt32(int value) => value is >= -0x10000000 and <= 0x0FFFFFFF;
 
 		/// <summary>
 		/// Gets the lines and columns of a non-hidden sequence point, changed to values that can be written to a

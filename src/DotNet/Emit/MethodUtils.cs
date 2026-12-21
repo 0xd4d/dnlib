@@ -271,7 +271,7 @@ namespace dnlib.DotNet.Emit {
 						instr.OpCode = OpCodes.Ldarg_3;
 						instr.Operand = null;
 					}
-					else if (byte.MinValue <= arg.Index && arg.Index <= byte.MaxValue)
+					else if (arg.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Ldarg_S;
 					break;
 
@@ -279,7 +279,7 @@ namespace dnlib.DotNet.Emit {
 					arg = instr.Operand as Parameter;
 					if (arg is null)
 						break;
-					if (byte.MinValue <= arg.Index && arg.Index <= byte.MaxValue)
+					if (arg.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Ldarga_S;
 					break;
 
@@ -346,7 +346,7 @@ namespace dnlib.DotNet.Emit {
 						break;
 
 					default:
-						if (sbyte.MinValue <= i4 && i4 <= sbyte.MaxValue) {
+						if (i4 is >= sbyte.MinValue and <= sbyte.MaxValue) {
 							instr.OpCode = OpCodes.Ldc_I4_S;
 							instr.Operand = (sbyte)i4;
 						}
@@ -375,7 +375,7 @@ namespace dnlib.DotNet.Emit {
 						instr.OpCode = OpCodes.Ldloc_3;
 						instr.Operand = null;
 					}
-					else if (byte.MinValue <= local.Index && local.Index <= byte.MaxValue)
+					else if (local.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Ldloc_S;
 					break;
 
@@ -383,7 +383,7 @@ namespace dnlib.DotNet.Emit {
 					local = instr.Operand as Local;
 					if (local is null)
 						break;
-					if (byte.MinValue <= local.Index && local.Index <= byte.MaxValue)
+					if (local.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Ldloca_S;
 					break;
 
@@ -391,7 +391,7 @@ namespace dnlib.DotNet.Emit {
 					arg = instr.Operand as Parameter;
 					if (arg is null)
 						break;
-					if (byte.MinValue <= arg.Index && arg.Index <= byte.MaxValue)
+					if (arg.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Starg_S;
 					break;
 
@@ -416,7 +416,7 @@ namespace dnlib.DotNet.Emit {
 						instr.OpCode = OpCodes.Stloc_3;
 						instr.Operand = null;
 					}
-					else if (byte.MinValue <= local.Index && local.Index <= byte.MaxValue)
+					else if (local.Index is >= byte.MinValue and <= byte.MaxValue)
 						instr.OpCode = OpCodes.Stloc_S;
 					break;
 				}
@@ -591,7 +591,7 @@ namespace dnlib.DotNet.Emit {
 					}
 
 					int displ = (int)targetInstr.Offset - afterShortInstr;
-					if (sbyte.MinValue <= displ && displ <= sbyte.MaxValue) {
+					if (displ is >= sbyte.MinValue and <= sbyte.MaxValue) {
 						instr.OpCode = shortOpCode;
 						modified = true;
 					}

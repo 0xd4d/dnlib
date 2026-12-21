@@ -591,7 +591,7 @@ namespace dnlib.Tests.Pdb {
 			}
 
 			using (var module = LoadWritten(written)) {
-				Assert.DoesNotContain(module.CustomDebugInfos, a => a is PdbSourceLinkCustomDebugInfo || a is PdbSourceServerCustomDebugInfo);
+				Assert.DoesNotContain(module.CustomDebugInfos, a => a is PdbSourceLinkCustomDebugInfo or PdbSourceServerCustomDebugInfo);
 				Assert.NotEqual(string.Empty, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
 			}
 		}

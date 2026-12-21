@@ -658,7 +658,7 @@ namespace dnlib.DotNet {
 					continue;
 				var implementation = GetImplementation(exportedType);
 				// A row without a file or an assembly is ignored
-				if (implementation is not FileDef && implementation is not AssemblyRef)
+				if (implementation is not FileDef and not AssemblyRef)
 					continue;
 				if (!hasTheName(exportedType))
 					continue;
@@ -1180,7 +1180,7 @@ namespace dnlib.DotNet {
 
 			// See corclr/src/mscorlib/src/System/Runtime/Versioning/BinaryCompatibility.cs
 			var values = attrString.Split(',');
-			if (values.Length < 2 || values.Length > 3)
+			if (values.Length is < 2 or > 3)
 				return false;
 			var frameworkRes = values[0].Trim();
 			if (frameworkRes.Length == 0)

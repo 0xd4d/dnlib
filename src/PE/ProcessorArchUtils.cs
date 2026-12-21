@@ -177,7 +177,7 @@ namespace dnlib.PE {
 							break;
 						}
 					}
-					catch (Exception ex) when (ex is EntryPointNotFoundException || ex is DllNotFoundException) {
+					catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) {
 						canTryGetSystemInfo = false;
 					}
 				}

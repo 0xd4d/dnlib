@@ -21,7 +21,7 @@ namespace dnlib.TestUtils.Dumping {
 			var sb = new StringBuilder(value.Length + 2);
 			sb.Append('"');
 			foreach (var c in value) {
-				if (c < 0x20 || c >= 0x7F || c == '"' || c == '\\')
+				if (c is < (char)0x20 or >= (char)0x7F or '"' or '\\')
 					sb.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
 				else
 					sb.Append(c);

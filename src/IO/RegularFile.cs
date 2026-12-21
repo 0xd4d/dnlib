@@ -38,7 +38,7 @@ namespace dnlib.IO {
 				}
 				return info.Length == 0;
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -66,7 +66,7 @@ namespace dnlib.IO {
 					return true;
 				return info.Exists && info.Length != 0;
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -84,7 +84,7 @@ namespace dnlib.IO {
 			try {
 				path = Path.GetFullPath(path);
 			}
-			catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			return isWindows ? path : RealPath(path);
@@ -102,7 +102,7 @@ namespace dnlib.IO {
 					free(resolved);
 				}
 			}
-			catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException) {
+			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) {
 				return null;
 			}
 		}

@@ -49,7 +49,7 @@ public class C {
 				foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 					var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 					string column = parts[0], value = parts[1];
-					bool isMethodSpec = column == "Method" || column == "Instantiation";
+					bool isMethodSpec = column is "Method" or "Instantiation";
 					uint cell;
 					if (char.IsDigit(value[0]))
 						cell = uint.Parse(value, CultureInfo.InvariantCulture);

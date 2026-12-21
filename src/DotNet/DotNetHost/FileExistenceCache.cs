@@ -41,7 +41,7 @@ namespace dnlib.DotNet.DotNetHost {
 		public FileExistenceCache() {
 			// Windows and macOS (by default) don't compare names case sensitively
 			var os = HostEnvironment.GetOS(null);
-			bool ignoreCase = os == HostOS.Windows || os == HostOS.MacOS;
+			bool ignoreCase = os is HostOS.Windows or HostOS.MacOS;
 			nameComparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 			nameComparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 			listings = new Dictionary<string, HashSet<string>>(nameComparer);
@@ -57,7 +57,7 @@ namespace dnlib.DotNet.DotNetHost {
 				try {
 					full = Path.GetPathRoot(Path.GetFullPath(dir));
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+				catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 					full = null;
 				}
 			}
@@ -75,7 +75,7 @@ namespace dnlib.DotNet.DotNetHost {
 				// GetFullPath() removes "." and ".." and repeated separators (eg. from a joined deps.json path)
 				return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -217,7 +217,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return unlistable;
 				names = list;
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException || ex is NotSupportedException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException or NotSupportedException) {
 				// No permission, or it's a file (or it was removed): it's cached (only a name in a listing or a root
 				// gets here, a lookup would throw again), and File.Exists() answers
 				names = unlistable;

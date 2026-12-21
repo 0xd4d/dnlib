@@ -97,7 +97,7 @@ public static class Marker {
 		static string ReadWithTheRuntime(System.Reflection.Module module, uint token) {
 			try {
 				var table = (Table)(token >> 24);
-				if (table == Table.TypeDef || table == Table.TypeRef || table == Table.TypeSpec)
+				if (table is Table.TypeDef or Table.TypeRef or Table.TypeSpec)
 					return "type " + DescribeType(module.ResolveType((int)token));
 				var member = module.ResolveMember((int)token);
 				switch (member) {

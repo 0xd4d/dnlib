@@ -309,7 +309,7 @@ namespace dnlib.Tests.Loading {
 			Array.Copy(Image, image, length);
 
 			var exception = Record.Exception(() => new PEImage(image));
-			Assert.True(exception is BadImageFormatException || exception is System.IO.IOException, exception?.ToString());
+			Assert.True(exception is BadImageFormatException or System.IO.IOException, exception?.ToString());
 		}
 
 		// An image without sections only has its headers: a file offset is the same RVA, and an image in memory

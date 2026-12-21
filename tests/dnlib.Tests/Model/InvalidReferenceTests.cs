@@ -95,7 +95,7 @@ public class C {
 		public void InvalidMethodReferenceIsNotAMethodDefOrAMemberRef() {
 			var invalid = new MethodSpecUser().Method;
 
-			Assert.False(invalid is MethodDef || invalid is MemberRef);
+			Assert.False(invalid is MethodDef or MemberRef);
 			Assert.True(invalid.IsMethod);
 			Assert.False(invalid.IsMethodDef || invalid.IsMemberRef || invalid.IsMethodSpec || invalid.IsType || invalid.IsField);
 			Assert.Equal("<<<NULL>>>", invalid.FullName);
@@ -150,7 +150,7 @@ public class C {
 			Assert.True(implementation.MDToken.IsNull);
 			Assert.False(CodedToken.Implementation.Encode(implementation.MDToken, out _));
 			Assert.Equal(-1, implementation.ImplementationTag);
-			Assert.False(implementation is FileDef || implementation is AssemblyRef || implementation is ExportedType);
+			Assert.False(implementation is FileDef or AssemblyRef or ExportedType);
 			Assert.Equal(-1, implementation.HasCustomAttributeTag);
 			Assert.False(implementation.HasCustomAttributes);
 			Assert.Equal("<<<NULL>>>", implementation.ToString());

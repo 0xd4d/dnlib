@@ -33,10 +33,10 @@ namespace dnlib.Tests.Reading {
 		// The tables of the specification, without the ones that only uncompressed metadata (#-) has
 		static readonly Table[] typeSystemTables = Enumerable.Range(0, FirstDebugTable).Select(a => (Table)a)
 			.Where(a => Enum.IsDefined(typeof(Table), a))
-			.Where(a => a != Table.FieldPtr && a != Table.MethodPtr && a != Table.ParamPtr && a != Table.EventPtr && a != Table.PropertyPtr)
-			.Where(a => a != Table.ENCLog && a != Table.ENCMap)
+			.Where(a => a is not Table.FieldPtr and not Table.MethodPtr and not Table.ParamPtr and not Table.EventPtr and not Table.PropertyPtr)
+			.Where(a => a is not Table.ENCLog and not Table.ENCMap)
 			// No compiler writes these tables, and System.Reflection.Metadata rejects a file that has them
-			.Where(a => a != Table.AssemblyProcessor && a != Table.AssemblyOS && a != Table.AssemblyRefProcessor && a != Table.AssemblyRefOS)
+			.Where(a => a is not Table.AssemblyProcessor and not Table.AssemblyOS and not Table.AssemblyRefProcessor and not Table.AssemblyRefOS)
 			.ToArray();
 
 		static readonly Table[] debugTables = Enumerable.Range(FirstDebugTable, (int)Table.CustomDebugInformation + 1 - FirstDebugTable).Select(a => (Table)a).ToArray();

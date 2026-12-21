@@ -20,7 +20,7 @@ namespace dnlib.Tests.Reading {
 		// Gives the row 'row' of the table the name (and the namespace, if the table has one) of row 'nameOfRow'
 		static byte[] SetSameName(byte[] image, Table table, uint row, uint nameOfRow) {
 			var patcher = new MetadataPatcher(image);
-			foreach (var column in patcher.GetColumnNames(table).Where(a => a == "Name" || a == "Namespace" || a == "TypeName" || a == "TypeNamespace"))
+			foreach (var column in patcher.GetColumnNames(table).Where(a => a is "Name" or "Namespace" or "TypeName" or "TypeNamespace"))
 				patcher.SetCell(table, row, column, patcher.GetCell(table, nameOfRow, column));
 			return patcher.ToArray();
 		}

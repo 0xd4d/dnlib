@@ -247,7 +247,7 @@ namespace dnlib.Tests.Loading {
 				File.CreateSymbolicLink(fileLink, file);
 				File.CreateSymbolicLink(pdbLink, pdb);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
 				Assert.Skip("A symbolic link can't be created: " + ex.Message);
 			}
 

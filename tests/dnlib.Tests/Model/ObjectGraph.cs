@@ -93,7 +93,7 @@ namespace dnlib.Tests.Model {
 
 		// The value itself, or its elements if it's a list
 		static IEnumerable<object> GetModelObjects(object? value) {
-			if (value is null || value is string)
+			if (value is null or string)
 				yield break;
 			if (IsModelObject(value))
 				yield return value;

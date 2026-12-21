@@ -149,7 +149,7 @@ public class Second { }
 		static string ToText(object? value) => value switch {
 			null => "null",
 			bool boolean => boolean ? "true" : "false",
-			_ => string.Concat(Convert.ToString(value, CultureInfo.InvariantCulture)!.Select(a => a >= 0x20 && a <= 0x7E ? a.ToString() : "{" + ((int)a).ToString("X4", CultureInfo.InvariantCulture) + "}")),
+			_ => string.Concat(Convert.ToString(value, CultureInfo.InvariantCulture)!.Select(a => a is >= (char)0x20 and <= (char)0x7E ? a.ToString() : "{" + ((int)a).ToString("X4", CultureInfo.InvariantCulture) + "}")),
 		};
 
 		// "who: attributes" of the assembly, the types and the methods that have a security attribute. An
@@ -214,7 +214,7 @@ public class Second { }
 		static string Describe(ICustomAttributeProvider owner) {
 			try {
 				return string.Join(", ", owner.GetCustomAttributes(false).OfType<System.Security.Permissions.SecurityAttribute>().Select(attribute => {
-					var properties = attribute.GetType().GetProperties().Where(a => a.Name != nameof(System.Security.Permissions.SecurityAttribute.Action) && a.Name != nameof(Attribute.TypeId)).OrderBy(a => a.Name, StringComparer.Ordinal)
+					var properties = attribute.GetType().GetProperties().Where(a => a.Name is not nameof(System.Security.Permissions.SecurityAttribute.Action) and not nameof(Attribute.TypeId)).OrderBy(a => a.Name, StringComparer.Ordinal)
 						.Select(a => (a.Name, value: a.GetValue(attribute, null)))
 						.Where(a => a.value is not null && !a.value.Equals(false) && Convert.ToInt64(a.value is Enum or int ? a.value : 1, CultureInfo.InvariantCulture) != 0)
 						.Select(a => a.Name + "=" + ToText(a.value));

@@ -217,16 +217,16 @@ namespace dnlib.DotNet.Writer {
 			// recode value so the sign bit is in bit 0. Then we compress it the same
 			// way a UInt32 is compressed.
 			uint sign = unchecked((uint)value) >> 31;
-			if (-0x40 <= value && value <= 0x3F) {
+			if (value is >= -0x40 and <= 0x3F) {
 				uint v = (uint)((value & 0x3F) << 1) | sign;
 				stream.WriteByte(unchecked((byte)v));
 			}
-			else if (-0x2000 <= value && value <= 0x1FFF) {
+			else if (value is >= -0x2000 and <= 0x1FFF) {
 				uint v = ((uint)(value & 0x1FFF) << 1) | sign;
 				stream.WriteByte(unchecked((byte)((v >> 8) | 0x80)));
 				stream.WriteByte(unchecked((byte)v));
 			}
-			else if (-0x10000000 <= value && value <= 0x0FFFFFFF) {
+			else if (value is >= -0x10000000 and <= 0x0FFFFFFF) {
 				uint v = ((uint)(value & 0x0FFFFFFF) << 1) | sign;
 				var buffer = this.buffer;
 				buffer[0] = unchecked((byte)((v >> 24) | 0xC0));

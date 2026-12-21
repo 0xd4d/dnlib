@@ -177,7 +177,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="target">Target instruction</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, Instruction target) {
-			if (opCode.OperandType != OperandType.ShortInlineBrTarget && opCode.OperandType != OperandType.InlineBrTarget)
+			if (opCode.OperandType is not OperandType.ShortInlineBrTarget and not OperandType.InlineBrTarget)
 				throw new ArgumentException("Opcode does not have an instruction operand", nameof(opCode));
 			return new Instruction(opCode, target);
 		}
@@ -201,7 +201,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="type">The type</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, ITypeDefOrRef type) {
-			if (opCode.OperandType != OperandType.InlineType && opCode.OperandType != OperandType.InlineTok)
+			if (opCode.OperandType is not OperandType.InlineType and not OperandType.InlineTok)
 				throw new ArgumentException("Opcode does not have a type operand", nameof(opCode));
 			return new Instruction(opCode, type);
 		}
@@ -221,7 +221,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="mr">The method/field</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, MemberRef mr) {
-			if (opCode.OperandType != OperandType.InlineField && opCode.OperandType != OperandType.InlineMethod && opCode.OperandType != OperandType.InlineTok)
+			if (opCode.OperandType is not OperandType.InlineField and not OperandType.InlineMethod and not OperandType.InlineTok)
 				throw new ArgumentException("Opcode does not have a field operand", nameof(opCode));
 			return new Instruction(opCode, mr);
 		}
@@ -233,7 +233,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="field">The field</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, IField field) {
-			if (opCode.OperandType != OperandType.InlineField && opCode.OperandType != OperandType.InlineTok)
+			if (opCode.OperandType is not OperandType.InlineField and not OperandType.InlineTok)
 				throw new ArgumentException("Opcode does not have a field operand", nameof(opCode));
 			return new Instruction(opCode, field);
 		}
@@ -245,7 +245,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="method">The method</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, IMethod method) {
-			if (opCode.OperandType != OperandType.InlineMethod && opCode.OperandType != OperandType.InlineTok)
+			if (opCode.OperandType is not OperandType.InlineMethod and not OperandType.InlineTok)
 				throw new ArgumentException("Opcode does not have a method operand", nameof(opCode));
 			return new Instruction(opCode, method);
 		}
@@ -281,7 +281,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="parameter">The method parameter</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, Parameter parameter) {
-			if (opCode.OperandType != OperandType.ShortInlineVar && opCode.OperandType != OperandType.InlineVar)
+			if (opCode.OperandType is not OperandType.ShortInlineVar and not OperandType.InlineVar)
 				throw new ArgumentException("Opcode does not have a method parameter operand", nameof(opCode));
 			return new Instruction(opCode, parameter);
 		}
@@ -293,7 +293,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="local">The method local</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, Local local) {
-			if (opCode.OperandType != OperandType.ShortInlineVar && opCode.OperandType != OperandType.InlineVar)
+			if (opCode.OperandType is not OperandType.ShortInlineVar and not OperandType.InlineVar)
 				throw new ArgumentException("Opcode does not have a method local operand", nameof(opCode));
 			return new Instruction(opCode, local);
 		}
@@ -316,7 +316,7 @@ namespace dnlib.DotNet.Emit {
 			case 7: return OpCodes.Ldc_I4_7.ToInstruction();
 			case 8: return OpCodes.Ldc_I4_8.ToInstruction();
 			}
-			if (sbyte.MinValue <= value && value <= sbyte.MaxValue)
+			if (value is >= sbyte.MinValue and <= sbyte.MaxValue)
 				return new Instruction(OpCodes.Ldc_I4_S, (sbyte)value);
 			return new Instruction(OpCodes.Ldc_I4, value);
 		}

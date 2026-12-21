@@ -197,7 +197,7 @@ public static class Code {
 			void Add(string name, Action<BlobBuilder> write) => cores.Add((name, Blob((b, t) => write(b))));
 			for (byte code = 0x02; code <= 0x0D; code++) {
 				byte typeCode = code;
-				int size = code <= 0x05 && code != 0x03 ? 1 : code <= 0x07 ? 2 : code <= 0x09 || code == 0x0C ? 4 : 8;
+				int size = code is <= 0x05 and not 0x03 ? 1 : code <= 0x07 ? 2 : code is <= 0x09 or 0x0C ? 4 : 8;
 				var value = Enumerable.Range(0, size).Select(i => i == 0 ? (byte)1 : (byte)0).ToArray();
 				Add($"{code:X2}", b => { b.WriteByte(typeCode); b.WriteBytes(value); });
 				// The types after a floating point value are ignored

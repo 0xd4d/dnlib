@@ -111,7 +111,7 @@ namespace dnlib.W32Resources {
 			return true;
 		}
 
-		static char ToUpperAscii(char c) => c >= 'a' && c <= 'z' ? (char)(c - ('a' - 'A')) : c;
+		static char ToUpperAscii(char c) => c is >= 'a' and <= 'z' ? (char)(c - ('a' - 'A')) : c;
 
 		/// <inheritdoc/>
 		public bool Equals(ResourceName other) => CompareTo(other) == 0;

@@ -147,7 +147,7 @@ namespace dnlib.DotNet.DotNetHost {
 			var chars = s.ToCharArray();
 			for (int i = 0; i < chars.Length; i++) {
 				char c = chars[i];
-				if (c >= 'A' && c <= 'Z')
+				if (c is >= 'A' and <= 'Z')
 					chars[i] = (char)(c + 0x20);
 				else if (isWindows && c == '\u0130')
 					chars[i] = 'i';

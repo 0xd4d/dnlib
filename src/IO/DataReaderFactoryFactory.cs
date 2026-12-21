@@ -11,7 +11,7 @@ namespace dnlib.IO {
 		static DataReaderFactoryFactory() {
 			// See http://mono-project.com/FAQ:_Technical#Mono_Platforms for platform detection.
 			int p = (int)Environment.OSVersion.Platform;
-			if (p == 4 || p == 6 || p == 128)
+			if (p is 4 or 6 or 128)
 				isUnix = true;
 		}
 #endif

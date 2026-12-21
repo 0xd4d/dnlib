@@ -34,9 +34,9 @@ namespace dnlib.DotNet {
 					return false;
 				for (int i = 0; i < da.Length; i++) {
 					byte ba = da[i], bb = db[i];
-					if ((byte)'A' <= ba && ba <= (byte)'Z')
+					if (ba is >= (byte)'A' and <= (byte)'Z')
 						ba = (byte)(ba - 'A' + 'a');
-					if ((byte)'A' <= bb && bb <= (byte)'Z')
+					if (bb is >= (byte)'A' and <= (byte)'Z')
 						bb = (byte)(bb - 'A' + 'a');
 					if (ba != bb)
 						return false;

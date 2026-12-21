@@ -142,7 +142,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < s.Length; i++) {
 				ushort c = (ushort)s[i];
 				writer.WriteUInt16(c);
-				if (c > 0xFF || (1 <= c && c <= 8) || (0x0E <= c && c <= 0x1F) || c == 0x27 || c == 0x2D || c == 0x7F)
+				if (c is > 0xFF or >= 1 and <= 8 or >= 0x0E and <= 0x1F or 0x27 or 0x2D or 0x7F)
 					last = 1;
 			}
 			writer.WriteByte(last);

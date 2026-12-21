@@ -68,7 +68,7 @@ public static class Marker {
 			case string text:
 				var sb = new StringBuilder("'");
 				foreach (char c in text) {
-					if (c >= 0x20 && c < 0x7F)
+					if (c is >= (char)0x20 and < (char)0x7F)
 						sb.Append(c);
 					else
 						sb.Append(Invariant($"\\u{(int)c:X4}"));

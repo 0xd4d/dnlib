@@ -164,7 +164,7 @@ namespace dnlib.DotNet.Emit {
 						break;
 					}
 				}
-				else if (c == '\\' || c == '"') {
+				else if (c is '\\' or '"') {
 					sb.Append('\\');
 					sb.Append(c);
 				}

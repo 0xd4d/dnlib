@@ -55,12 +55,12 @@ namespace dnlib.DotNet.MD {
 		}
 
 		int GetSize(ColumnSize columnSize, IList<uint> rowCounts) {
-			if (ColumnSize.Module <= columnSize && columnSize <= ColumnSize.CustomDebugInformation) {
+			if (columnSize is >= ColumnSize.Module and <= ColumnSize.CustomDebugInformation) {
 				int table = (int)(columnSize - ColumnSize.Module);
 				uint count = table >= rowCounts.Count ? 0 : rowCounts[table];
 				return forceAllBig || count > 0xFFFF ? 4 : 2;
 			}
-			else if (ColumnSize.TypeDefOrRef <= columnSize && columnSize <= ColumnSize.HasCustomDebugInformation) {
+			else if (columnSize is >= ColumnSize.TypeDefOrRef and <= ColumnSize.HasCustomDebugInformation) {
 				var info = columnSize switch {
 					ColumnSize.TypeDefOrRef => CodedToken.TypeDefOrRef,
 					ColumnSize.HasConstant => CodedToken.HasConstant,

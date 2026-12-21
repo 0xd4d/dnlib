@@ -309,7 +309,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(runtimeVersion, module.RuntimeVersion);
 				Assert.Equal(expectedRuntimeVersion, module.Cor20HeaderRuntimeVersion);
 				Assert.Equal((ushort)expectedTablesVersion, module.TablesHeaderVersion);
-				Assert.Equal(runtimeVersion == MDHeaderRuntimeVersion.MS_CLR_10 || runtimeVersion == MDHeaderRuntimeVersion.MS_CLR_11, module.IsClr1x);
+				Assert.Equal(runtimeVersion is MDHeaderRuntimeVersion.MS_CLR_10 or MDHeaderRuntimeVersion.MS_CLR_11, module.IsClr1x);
 			}
 
 			// The versions of the module are used if it has them

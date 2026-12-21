@@ -37,7 +37,7 @@ namespace dnlib.DotNet.DotNetHost {
 				fullPath = RegularFile.GetRealPath(appHostPath) ?? Path.GetFullPath(appHostPath);
 				dir = Path.GetDirectoryName(fullPath) ?? string.Empty;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			if (dir.Length == 0)
@@ -91,7 +91,7 @@ namespace dnlib.DotNet.DotNetHost {
 				fullPath = RegularFile.GetRealPath(appHostPath) ?? Path.GetFullPath(appHostPath);
 				dir = Path.GetFullPath(appDir);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			var data = ReadFile(fullPath);
@@ -160,7 +160,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return null;
 				return Directory.Exists(Path.Combine(full, "shared")) ? full : null;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -177,7 +177,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return null;
 			try {
 				using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-					if (stream.Length > MaxFileSize || stream.Length < 64)
+					if (stream.Length is > MaxFileSize or < 64)
 						return null;
 					var data = new byte[stream.Length];
 					int offset = 0;
@@ -190,7 +190,7 @@ namespace dnlib.DotNet.DotNetHost {
 					return data;
 				}
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -204,7 +204,7 @@ namespace dnlib.DotNet.DotNetHost {
 			if (data[0] == 0x7F && data[1] == 'E' && data[2] == 'L' && data[3] == 'F')
 				return true;
 			uint magic = unchecked((uint)(data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24));
-			return magic == 0xFEEDFACE || magic == 0xFEEDFACF || magic == 0xCEFAEDFE || magic == 0xCFFAEDFE || magic == 0xBEBAFECA;
+			return magic is 0xFEEDFACE or 0xFEEDFACF or 0xCEFAEDFE or 0xCFFAEDFE or 0xBEBAFECA;
 		}
 
 		// The index of the next ".dll" that a NUL byte follows
@@ -247,7 +247,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var config = Path.Combine(Path.GetDirectoryName(appPath)!, AppContextBuilder.GetAppBaseName(appPath) + ".runtimeconfig.json");
 				return File2.Exists(config) ? appPath : null;
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 		}

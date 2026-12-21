@@ -56,9 +56,9 @@ public class C {
 					cell = (row << 2) | 3;
 				else if (value.StartsWith("TypeRef ", StringComparison.Ordinal))
 					cell = (original.FindRow(Table.TypeRef, "Name", value.Substring(8)) << 2) | 3;
-				else if (value == "name of Encoder" || value == "namespace of Encoder")
+				else if (value is "name of Encoder" or "namespace of Encoder")
 					cell = original.GetCell(Table.ExportedType, 1, column == "Name" ? "TypeName" : "TypeNamespace");
-				else if (value == "name of SpecialFolder" || value == "name of Decoder" || value == "namespace of Decoder")
+				else if (value is "name of SpecialFolder" or "name of Decoder" or "namespace of Decoder")
 					cell = original.GetCell(Table.TypeRef, original.FindRow(Table.TypeRef, "Name", value.Substring(value.LastIndexOf(' ') + 1)), column);
 				else
 					cell = original.GetCell(Table.TypeDef, original.FindRow(Table.TypeDef, "Name", value.Substring(value.LastIndexOf(' ') + 1)), column);

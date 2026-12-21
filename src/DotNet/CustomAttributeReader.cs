@@ -128,7 +128,7 @@ namespace dnlib.DotNet {
 					return caReader.CreateRaw(ctor);
 				return caReader.Read(ctor);
 			}
-			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+			catch (Exception ex) when (ex is CABlobParserException or IOException) {
 				return caReader.CreateRaw(ctor);
 			}
 		}
@@ -194,7 +194,7 @@ namespace dnlib.DotNet {
 				else
 					ca = caReader.Read(ctor);
 			}
-			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+			catch (Exception ex) when (ex is CABlobParserException or IOException) {
 				ca = caReader.CreateRaw(ctor);
 			}
 			return ca;
@@ -220,7 +220,7 @@ namespace dnlib.DotNet {
 				reader.CurrentOffset = caReader.reader.CurrentOffset;
 				return namedArgs;
 			}
-			catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+			catch (Exception ex) when (ex is CABlobParserException or IOException) {
 				return null;
 			}
 		}
@@ -284,7 +284,7 @@ namespace dnlib.DotNet {
 				try {
 					namedArgs = ReadNamedArguments(numNamedArgs);
 				}
-				catch (Exception ex) when (ex is CABlobParserException || ex is IOException) {
+				catch (Exception ex) when (ex is CABlobParserException or IOException) {
 					reader.Position = namedArgsPosition;
 					verifyReadAllBytes = oldVerifyReadAllBytes;
 					namedArgs = [];
@@ -531,7 +531,7 @@ namespace dnlib.DotNet {
 		object? ReadEnumValue(TypeSig? underlyingType) {
 			if (underlyingType is not null) {
 				// C# doesn't allow a floating point type but the CLR does, and it also reads the values
-				if (underlyingType.ElementType < ElementType.Boolean || underlyingType.ElementType > ElementType.R8)
+				if (underlyingType.ElementType is < ElementType.Boolean or > ElementType.R8)
 					throw new CABlobParserException("Invalid enum underlying type");
 				return ReadValue((SerializationType)underlyingType.ElementType, underlyingType, out _);
 			}
@@ -660,7 +660,7 @@ namespace dnlib.DotNet {
 		// true if an element of this type has a fixed size and can't contain an array
 		static bool IsFixedSizeElement(TypeSig? elementType) {
 			var etype = elementType?.ElementType;
-			return etype >= ElementType.Boolean && etype <= ElementType.R8;
+			return etype is >= ElementType.Boolean and <= ElementType.R8;
 		}
 
 		CANamedArgument ReadNamedArgument() {

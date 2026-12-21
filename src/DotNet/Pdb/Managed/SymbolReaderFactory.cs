@@ -32,7 +32,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					return pdbReader;
 				return null;
 			}
-			catch (Exception ex) when (ex is PdbException || ex is IOException) {
+			catch (Exception ex) when (ex is PdbException or IOException) {
 			}
 			finally {
 				pdbStream?.Dispose();

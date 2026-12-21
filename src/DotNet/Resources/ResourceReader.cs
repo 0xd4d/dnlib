@@ -107,7 +107,7 @@ namespace dnlib.DotNet.Resources {
 				throw new ResourceReaderException($"Invalid resource sig: {sig:X8}");
 			var resources = ReadHeader() ?? throw new ResourceReaderException("Invalid resource reader");
 			resources.FormatVersion = reader.ReadInt32();
-			if (resources.FormatVersion != 2 && resources.FormatVersion != 1)
+			if (resources.FormatVersion is not 2 and not 1)
 				throw new ResourceReaderException($"Invalid resource version: {resources.FormatVersion}");
 			int numResources = reader.ReadInt32();
 			if (numResources < 0)
@@ -323,7 +323,7 @@ namespace dnlib.DotNet.Resources {
 				return res ?? resourceDataFactory.CreateSerialized(serializedData, SerializationFormat.BinaryFormatter, type);
 			case ResourceReaderType.DeserializingResourceReader: {
 				var format = (SerializationFormat)reader.Read7BitEncodedInt32();
-				if (format < SerializationFormat.BinaryFormatter || format > SerializationFormat.ActivatorStream)
+				if (format is < SerializationFormat.BinaryFormatter or > SerializationFormat.ActivatorStream)
 					throw new ResourceReaderException($"Invalid serialization format: {format}");
 				int length = reader.Read7BitEncodedInt32();
 				Debug2.AssertInput(length == dataOffsets.GetEndOfData(reader.Position) - reader.Position);

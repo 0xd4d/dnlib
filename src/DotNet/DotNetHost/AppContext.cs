@@ -64,7 +64,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				return ModuleDefMD.Load(path, AssemblyResolverFactory.NoPdbOptions);
 			}
-			catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException) {
+			catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
 				return null;
 			}
 		}
@@ -99,7 +99,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var dir = Path.GetDirectoryName(appPath);
 				return String2.IsNullOrEmpty(dir) ? GetAppBaseName(appPath) + ".dll" : Path.Combine(dir, GetAppBaseName(appPath) + ".dll");
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException) {
+			catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
 				return null;
 			}
 		}
@@ -125,7 +125,7 @@ namespace dnlib.DotNet.DotNetHost {
 				var dir = Path.GetDirectoryName(Path.GetFullPath(path));
 				return !String2.IsNullOrEmpty(dir) && File2.Exists(Path.Combine(dir, GetAppBaseName(path) + ".runtimeconfig.json"));
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -145,7 +145,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				return Path.GetFullPath(path);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 			}
 			return null;
 		}
@@ -187,7 +187,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				dir = Path.GetDirectoryName(appPath);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException) {
+			catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
 				yield break;
 			}
 			if (String2.IsNullOrEmpty(dir))
@@ -459,7 +459,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				return full is not null && Directory.Exists(full) ? full : null;
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				return null;
 			}
 		}
@@ -530,7 +530,7 @@ namespace dnlib.DotNet.DotNetHost {
 					foreach (var file in Directory.GetFiles(dir, "*.dll"))
 						names.Add(Path.GetFileNameWithoutExtension(file));
 				}
-				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				}
 			}
 			return names;
@@ -766,7 +766,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				files = Directory.GetFiles(refDir, "*.dll");
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				return;
 			}
 			Array.Sort(files, StringComparer.Ordinal);
@@ -816,7 +816,7 @@ namespace dnlib.DotNet.DotNetHost {
 					result[fileName] = new KeyValuePair<DepsVersion, DepsVersion>(DepsVersion.Parse(reader.GetAttribute("AssemblyVersion")), DepsVersion.Parse(reader.GetAttribute("FileVersion")));
 				}
 			}
-			catch (Exception ex) when (ex is XmlException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is XmlException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 			}
 			return result;
 		}
@@ -850,7 +850,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				files = Directory.GetFiles(dir);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				return;
 			}
 			Array.Sort(files, StringComparer.Ordinal);
@@ -981,7 +981,7 @@ namespace dnlib.DotNet.DotNetHost {
 
 		static char ToUpper(char c) {
 			if (c < 0x80)
-				return c >= 'a' && c <= 'z' ? (char)(c - 0x20) : c;
+				return c is >= 'a' and <= 'z' ? (char)(c - 0x20) : c;
 			if (c == '\u0131')
 				return 'I';
 			if (c == '\u017F')

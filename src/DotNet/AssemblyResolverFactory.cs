@@ -153,7 +153,7 @@ namespace dnlib.DotNet {
 						try {
 							module = loaded = ModuleDefMD.Load(filename, NoPdbOptions);
 						}
-						catch (Exception ex) when (ex is BadImageFormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException) {
+						catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
 						}
 					}
 					return module;
@@ -206,7 +206,7 @@ namespace dnlib.DotNet {
 				appDir = Path.GetDirectoryName(Path.GetFullPath(app))!;
 				depsPath = Path.Combine(appDir, AppContextBuilder.GetAppBaseName(app) + ".deps.json");
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 			if (!File2.Exists(depsPath))
@@ -233,7 +233,7 @@ namespace dnlib.DotNet {
 				return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), DotNetAssemblyResolver.pathComparison) ||
 					(RegularFile.GetRealPath(a) is string realA && string.Equals(realA, RegularFile.GetRealPath(b), DotNetAssemblyResolver.pathComparison));
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -246,7 +246,7 @@ namespace dnlib.DotNet {
 				var dir = Path.GetDirectoryName(Path.GetFullPath(filename));
 				return !String2.IsNullOrEmpty(dir) && File2.Exists(Path.Combine(dir, "mscorlib.dll"));
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -256,7 +256,7 @@ namespace dnlib.DotNet {
 				var dir = Path.GetDirectoryName(Path.GetFullPath(filename));
 				return !String2.IsNullOrEmpty(dir) && File2.Exists(Path.Combine(dir, "System.Private.CoreLib.dll"));
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return false;
 			}
 		}
@@ -288,7 +288,7 @@ namespace dnlib.DotNet {
 				fullPath = Path.GetFullPath(filename);
 				dir = Path.GetDirectoryName(fullPath);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 				return null;
 			}
 			if (String2.IsNullOrEmpty(dir))
@@ -330,7 +330,7 @@ namespace dnlib.DotNet {
 					parent = Path.GetDirectoryName(current);
 					name = Path.GetFileName(current);
 				}
-				catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException) {
+				catch (Exception ex) when (ex is ArgumentException or PathTooLongException) {
 					return null;
 				}
 				if (String2.IsNullOrEmpty(parent))
@@ -357,7 +357,7 @@ namespace dnlib.DotNet {
 			try {
 				configs = Directory.GetFiles(dir, "*" + configSuffix);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 				return apps;
 			}
 			Array.Sort(configs, StringComparer.Ordinal);

@@ -42,7 +42,7 @@ public class Third { }
 		static string[] GetDummyTypeNames(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				// The name of the dummy ptr type's namespace is "dummy_ptr"
-				return module.Types.Where(a => a.Namespace == "dummy" || a.Namespace == "dummy_ptr").Select(a => a.Name.String).ToArray();
+				return module.Types.Where(a => UTF8String.ToSystemString(a.Namespace) is "dummy" or "dummy_ptr").Select(a => a.Name.String).ToArray();
 			}
 		}
 

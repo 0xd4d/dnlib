@@ -93,7 +93,7 @@ public static class Marker {
 					return "no signature";
 				var type = field.FieldSig.Type;
 				// The reflection name of a function pointer doesn't show its signature
-				if (type is FnPtrSig || type is VarZapSig)
+				if (type is FnPtrSig or VarZapSig)
 					return type.FullName;
 				return type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
 			}
@@ -234,7 +234,7 @@ public static class Marker {
 				if (sig.IsInvalid)
 					return "no signature";
 				// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
-				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig || type is VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
+				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig or VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
 				var parameters = sig.Params.Select(Name);
 				if (sig.ParamsAfterSentinel is not null)
 					parameters = parameters.Concat(new[] { "..." }).Concat(sig.ParamsAfterSentinel.Select(Name));
@@ -445,7 +445,7 @@ public static class Marker {
 					return "no type";
 				// The reflection name of a function pointer doesn't show its signature, and the reflection full
 				// name of a generic parameter with a rid is an empty string
-				if (type is FnPtrSig || type is VarZapSig)
+				if (type is FnPtrSig or VarZapSig)
 					return type.FullName;
 				return WithoutAssemblyNames(type.ReflectionFullName);
 			}

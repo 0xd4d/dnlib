@@ -366,7 +366,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				minOffset = Math.Min(minOffset, state.SyntaxOffset);
 				maxOffset = Math.Max(maxOffset, state.SyntaxOffset);
 				int stateValue = (int)state.State;
-				if (stateValue < -0x10000000 || stateValue > 0x0FFFFFFF)
+				if (stateValue is < -0x10000000 or > 0x0FFFFFFF)
 					badState = true;
 			}
 			long syntaxOffsetBaseline = Math.Min(minOffset, 0);

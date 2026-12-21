@@ -103,12 +103,14 @@ namespace dnlib.Tests.Names {
 			Assert.True(a != b && !(a == b));
 			Assert.True(a < b && a <= b && b > a && b >= a && a <= sameA && a >= sameA);
 			Assert.False(a > b || b < a);
-			// With a string on either side
+			// With a string on either side. The test is for these operators: a pattern (IDE0078) wouldn't call them.
+#pragma warning disable IDE0078
 			Assert.True(a == "a" && "a" == a && a != "b" && "b" != a);
 			Assert.False(a == "b" || "b" == a || a != "a" || "a" != a);
 			// null is less than every string, and equal to null
 			Assert.True(none == (UTF8String?)null && none < a && a > none && none != a);
 			Assert.True(none == (string?)null && (string?)null == none);
+#pragma warning restore IDE0078
 
 			Assert.True(a.Equals((object)sameA));
 			Assert.False(a.Equals((object)b));

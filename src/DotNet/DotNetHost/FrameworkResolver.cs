@@ -202,7 +202,7 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				dir = Path.GetFullPath(dir);
 			}
-			catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or System.Security.SecurityException) {
 			}
 			return dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 		}
@@ -352,7 +352,7 @@ namespace dnlib.DotNet.DotNetHost {
 				foreach (var d in new DirectoryInfo(dir).GetDirectories())
 					list.Add(d.Name);
 			}
-			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) {
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) {
 			}
 			return list;
 		}

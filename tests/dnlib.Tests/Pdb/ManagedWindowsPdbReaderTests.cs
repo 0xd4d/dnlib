@@ -774,7 +774,7 @@ public static class Program {
 				var urls = module.PdbState!.Documents.Select(a => Path.GetFileName(a.Url)).ToList();
 				Assert.Contains("first.cs", urls);
 				Assert.Contains("second.cs", urls);
-				Assert.True(urls.Count == 2 || urls.Count == 3, $"{urls.Count} documents");
+				Assert.True(urls.Count is 2 or 3, $"{urls.Count} documents");
 			}
 		}
 

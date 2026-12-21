@@ -76,7 +76,7 @@ namespace dnlib.DotNet.DotNetHost {
 		// Returns the index of the first char outside [0-9] or -1
 		static int IndexOfNonNumeric(string s, int start, int len) {
 			for (int i = start; i - start < len && i < s.Length; i++) {
-				if (s[i] < '0' || s[i] > '9')
+				if (s[i] is < '0' or > '9')
 					return i;
 			}
 			return -1;
@@ -90,7 +90,7 @@ namespace dnlib.DotNet.DotNetHost {
 			long v = 0;
 			for (int i = start; i < start + len; i++) {
 				char c = s[i];
-				if (c < '0' || c > '9')
+				if (c is < '0' or > '9')
 					return false;
 				v = v * 10 + (c - '0');
 				if (v > int.MaxValue)
@@ -104,11 +104,11 @@ namespace dnlib.DotNet.DotNetHost {
 			for (int i = 0; i < len; i++) {
 				char c = s[start + i];
 				if (c >= 'A') {
-					if ((c > 'Z' && c < 'a') || c > 'z')
+					if (c is > 'Z' and < 'a' or > 'z')
 						return false;
 				}
 				else {
-					if ((c < '0' && c != '-') || c > '9')
+					if (c is < '0' and not '-' or > '9')
 						return false;
 				}
 			}
@@ -264,7 +264,7 @@ namespace dnlib.DotNet.DotNetHost {
 			ulong v = 0;
 			for (int i = start; i < start + len; i++) {
 				char c = s[i];
-				if (c < '0' || c > '9')
+				if (c is < '0' or > '9')
 					return false;
 				v = v * 10 + (uint)(c - '0');
 				if (v > int.MaxValue)

@@ -105,6 +105,6 @@ namespace dnlib.DotNet {
 			return experimentalOpCodes[high - 0xF0]?[low];
 		}
 
-		static bool IsExperimental(byte high) => high >= 0xF0 && high <= 0xFB;
+		static bool IsExperimental(byte high) => high is >= 0xF0 and <= 0xFB;
 	}
 }

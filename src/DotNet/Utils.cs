@@ -40,7 +40,7 @@ namespace dnlib.DotNet {
 		}
 
 		static char ToHexChar(int val, bool upper) {
-			if (0 <= val && val <= 9)
+			if (val is >= 0 and <= 9)
 				return (char)(val + (int)'0');
 			return (char)(val - 10 + (upper ? (int)'A' : (int)'a'));
 		}
@@ -77,11 +77,11 @@ namespace dnlib.DotNet {
 		/// <returns><c>0x00</c>-<c>0x0F</c> if successful, <c>-1</c> if <paramref name="c"/> is not
 		/// a valid hex digit</returns>
 		static int TryParseHexChar(char c) {
-			if ('0' <= c && c <= '9')
+			if (c is >= '0' and <= '9')
 				return (ushort)c - (ushort)'0';
-			if ('a' <= c && c <= 'f')
+			if (c is >= 'a' and <= 'f')
 				return 10 + (ushort)c - (ushort)'a';
-			if ('A' <= c && c <= 'F')
+			if (c is >= 'A' and <= 'F')
 				return 10 + (ushort)c - (ushort)'A';
 			return -1;
 		}
@@ -299,7 +299,7 @@ namespace dnlib.DotNet {
 		/// is an invalid version</returns>
 		internal static Version? ParseVersion(string versionString) {
 			var parts = versionString.Split('.');
-			if (parts.Length < 2 || parts.Length > 4)
+			if (parts.Length is < 2 or > 4)
 				return null;
 			var numbers = new ushort[] { ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue };
 			for (int i = 0; i < parts.Length; i++) {

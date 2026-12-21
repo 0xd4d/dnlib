@@ -247,7 +247,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(fixture.Image)) {
 				var operands = module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
 					.SelectMany(a => a.Body!.Instructions).Select(a => a.Operand).OfType<IMDTokenProvider>()
-					.Where(a => a is TypeRef || a is MemberRef || a is TypeSpec || a is MethodSpec).Distinct().ToList();
+					.Where(a => a is TypeRef or MemberRef or TypeSpec or MethodSpec).Distinct().ToList();
 				var options = new ModuleWriterOptions(module);
 				if (preserveTokens)
 					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;

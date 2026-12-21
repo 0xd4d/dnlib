@@ -73,7 +73,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				return null;
 			// The COM writer can't calculate it, so it's calculated from the file it wrote
 			long length = pdbIStream.Length;
-			if (length <= 0 || length > int.MaxValue)
+			if (length is <= 0 or > int.MaxValue)
 				return null;
 			var pdbData = new byte[(int)length];
 			var oldPos = pdbStream.Position;
