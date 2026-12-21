@@ -4096,19 +4096,25 @@ exit:;
 				if (aCC != cc.Value && (ccAlt is null || aCC != ccAlt.Value))
 					return false;
 			}
-			// Reflection doesn't return the vararg params
-			if (a.ParamsAfterSentinel is not null && a.ParamsAfterSentinel.Count != 0)
-				return false;
+			// The CLR ignores a sentinel in the signature of a function pointer (SigParser::SkipAnyVASentinel()):
+			// the params after it are params of the function pointer type
+			var aParams = a.Params;
+			if (a.ParamsAfterSentinel is { Count: > 0 } aParamsAfterSentinel) {
+				var allParams = new List<TypeSig>(aParams.Count + aParamsAfterSentinel.Count);
+				allParams.AddRange(aParams);
+				allParams.AddRange(aParamsAfterSentinel);
+				aParams = allParams;
+			}
 			var bParams = b.GetFunctionPointerParameterTypes2();
 			var modBParams = modifiedB?.GetFunctionPointerParameterTypes2();
 			if (modBParams is not null && modBParams.Length != bParams.Length)
 				modBParams = null;
 			if (!FnPtrPartEquals(a.RetType, b.GetFunctionPointerReturnType2(), modBParams is null ? null : modifiedB!.GetFunctionPointerReturnType2(), declaringType))
 				return false;
-			if (a.Params.Count != bParams.Length)
+			if (aParams.Count != bParams.Length)
 				return false;
 			for (int i = 0; i < bParams.Length; i++) {
-				if (!FnPtrPartEquals(a.Params[i], bParams[i], modBParams?[i], declaringType))
+				if (!FnPtrPartEquals(aParams[i], bParams[i], modBParams?[i], declaringType))
 					return false;
 			}
 			return true;

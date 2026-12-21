@@ -423,6 +423,36 @@ public static class Marker {
 			}
 		}
 
+		// Fixed in this commit: the runtime ignores a sentinel when it creates the type of a function pointer, so
+		// the type has all the parameters. SigComparer said that a signature with parameters after a sentinel is
+		// never equal to a System.Type. dnlib still reads and writes the sentinel: the runtime compares it when
+		// it compares two signatures (MetaSig::CompareElementType()).
+		[Theory]
+		[InlineData("00 01 01 1B 00 02 01 08 41 0E", "System.Void (System.Int32,...,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 00 02 01 41 08 0E", "System.Void (...,System.Int32,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 00 02 01 41 08 41 0E", "System.Void (...,System.Int32,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 05 02 01 08 41 0E", "System.Void (System.Int32,...,System.String)", "System.Void(System.Void(System.Int32, System.String, ...))")]
+		public void FunctionPointerWithASentinelIsEqualToTheTypeOfTheRuntime(string signature, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(signature, Table.Method);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var fnPtr = module.ResolveMethod(methodRid)!.MethodSig.Params[0];
+				Assert.Equal(expectedDnlib, fnPtr.FullName);
+				Assert.Equal(new[] { "System.Int32", "System.String" }, ((FnPtrSig)fnPtr).MethodSig.Params.Concat(((FnPtrSig)fnPtr).MethodSig.ParamsAfterSentinel!).Select(a => a.FullName));
+
+				ClrReaderComparison.AssertRead("System.Void((fnptr))", ReadMethodWithDnlib(image), expectedRuntime, () => ReadMethodWithTheRuntime(image));
+				// Only .NET 8+ has function pointer types (it's an IntPtr in .NET Framework)
+				if (!TestRuntime.IsCoreClr || ClrReaderComparison.IsRuntimeNotAsked)
+					return;
+				using (var loaded = new LoadedAssembly(image)) {
+					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+					var type = method.GetParameters()[0].ParameterType;
+					Assert.True(new SigComparer().Equals(fnPtr, type));
+					Assert.True(new SigComparer().Equals(type, fnPtr));
+				}
+			}
+		}
+
 		// The signature is then the one of the first row of the TypeSpec table
 		static byte[] CreateImageWithTypeSpec(string signature) {
 			var bytes = ParseSignature(signature);

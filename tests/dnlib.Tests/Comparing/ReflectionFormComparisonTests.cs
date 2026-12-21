@@ -480,8 +480,8 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// The type of a field has a modified type (.NET 8) with the calling convention of an unmanaged function
-		// pointer. It's compared, unless modifiers are ignored. A managed function pointer or one with vararg
-		// params isn't the reflection type.
+		// pointer. It's compared, unless modifiers are ignored. A managed function pointer or one with
+		// other params isn't the reflection type.
 		[Fact]
 		public void CallingConventionOfAnUnmanagedFunctionPointerFieldIsCompared() {
 			var int32 = module.CorLibTypes.Int32;
@@ -505,6 +505,13 @@ namespace dnlib.Tests.Comparing {
 			var varArg = FieldRef(cdecl.Name, CallingConvention.C, int32);
 			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
 			Assert.False(comparer.Equals(varArg, cdecl));
+			Assert.False(comparer.Equals(varArg, cdecl));
+
+			// Fixed in this commit: the CLR ignores a sentinel in the signature of a function pointer, so the params
+			// after it are params of the type it creates. A signature with params after a sentinel was never equal.
+			var sentinel = FieldRef(cdecl.Name, CallingConvention.C);
+			((FnPtrSig)((FieldSig)sentinel.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
+			Assert.True(comparer.Equals(sentinel, cdecl));
 		}
 #endif
 
