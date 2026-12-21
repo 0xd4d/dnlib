@@ -223,7 +223,7 @@ namespace dnlib.Tests.Reading {
 			using (var module = ModuleDefMD.Load(image))
 				Assert.Equal("Outer", module.ResolveTypeDef(n0)!.DeclaringType!.Name);
 
-			if (Type.GetType("Mono.Runtime") is null) {
+			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image))
 					Assert.Equal("Outer", loaded.Assembly.GetType("Outer+N0", throwOnError: true)!.DeclaringType!.Name);
 			}
@@ -247,7 +247,7 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(constants.FindField("C2")!.Constant);
 			}
 
-			if (Type.GetType("Mono.Runtime") is null) {
+			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image))
 					Assert.Equal(101, loaded.Assembly.GetType("Constants")!.GetField("C1")!.GetRawConstantValue());
 			}
@@ -318,7 +318,7 @@ public class Constants {
 			}
 
 			// The runtime finds the same rows
-			if (Type.GetType("Mono.Runtime") is null) {
+			if (!TestRuntime.IsMono) {
 				using (var loaded = new LoadedAssembly(image)) {
 					var layout = loaded.Assembly.GetType("Layout", throwOnError: true)!;
 					Assert.Equal(4, System.Runtime.InteropServices.Marshal.OffsetOf(layout, "F4").ToInt32());
