@@ -24,7 +24,7 @@
 # machine with 4 CPUs (together with "taskset -c 0-3 tests/test-big-endian.sh").
 #
 # Needs Docker and QEMU's user-mode emulation of s390x (binfmt_misc; in a GitHub workflow:
-# docker/setup-qemu-action).
+# tests/big-endian/install-qemu.sh). QEMU 10.x stops the Mono VM when it computes the remainder of two doubles.
 set -euo pipefail
 
 cd "$(dirname "$0")"

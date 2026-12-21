@@ -102,9 +102,9 @@ jobs:
           # The tests run on .NET 10, the SDK in global.json only has its own runtime
           dotnet-version: 10.0.x
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: s390x
+      # QEMU's user-mode emulation of s390x (the script says why it's not docker/setup-qemu-action)
+      - name: Install QEMU
+        run: tests/big-endian/install-qemu.sh
 
       - name: Test
         shell: bash
