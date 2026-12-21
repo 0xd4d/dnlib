@@ -30,10 +30,17 @@ jobs:
           - name: Slow tests (ubuntu-latest)
             os: ubuntu-latest
             args: --slow net10.0 netstandard2.0 checked
-          # The .NET Framework builds (net45, net35) are tested on Windows
-          - name: Slow tests (windows-latest)
+          # The .NET Framework builds (net45, net35) are tested on Windows. One job per leg: they run in parallel, and
+          # GitHub's Windows runners are slow (the three legs in one job took 1.5 to over 2 hours, past the time limit).
+          - name: Slow tests (windows-latest, net10.0)
             os: windows-latest
-            args: --slow net10.0 net45 net35
+            args: --slow net10.0
+          - name: Slow tests (windows-latest, net45)
+            os: windows-latest
+            args: --slow net45
+          - name: Slow tests (windows-latest, net35)
+            os: windows-latest
+            args: --slow net35
           # A 32-bit process: IntPtr and nint are 32 bits, and a big allocation fails sooner. The x86 SDK builds
           # and runs the tests. The .NET Framework tests are a 64-bit process (AnyCPU), so they're not run here.
           - name: Tests (Windows x86)
