@@ -185,6 +185,10 @@ public static class Marker {
 		[InlineData("RVA that isn't in the file", "empty body", "throws BadImageFormatException")]
 		public void Header(string header, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImageWithHeader(header);
+			// Only a 64-bit runtime checks the alignment, a 32-bit one only asserts it (debug builds) and reads the
+			// header. See coreclr: inc/corhlpr.cpp / DecoderInit()
+			if (header == "fat, address isn't a multiple of 4" && !Environment.Is64BitProcess)
+				expectedRuntime = expectedDnlib;
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => CallWithTheRuntime(image));
 		}

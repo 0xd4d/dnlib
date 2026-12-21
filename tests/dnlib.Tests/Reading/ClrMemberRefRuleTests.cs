@@ -157,9 +157,14 @@ public class C {
 			var image = CreateImage(changes);
 
 			// .NET Framework isn't asked for a MemberRef without a signature: its Module.ResolveMethod() then stops
-			// the process with an AccessViolationException
+			// the process with an AccessViolationException. .NET in a 32-bit process isn't asked either, it sometimes
+			// stops the process too: the signature is empty, and Module.ResolveMethod() reads its first byte and more
+			// without checking its size.
 			if (changes == "Signature = 0") {
-				ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+				if (ClrReaderComparison.IsDotNet && !Environment.Is64BitProcess)
+					Assert.Equal(expectedDnlib, ReadWithDnlib(image));
+				else
+					ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
 				ClrReaderComparison.AssertRuntimeStopsTheProcess(stopsNetFramework: true, () => ReadWithTheRuntime(image));
 			}
 			else
