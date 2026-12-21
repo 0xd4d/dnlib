@@ -505,7 +505,6 @@ namespace dnlib.Tests.Comparing {
 			var varArg = FieldRef(cdecl.Name, CallingConvention.C, int32);
 			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
 			Assert.False(comparer.Equals(varArg, cdecl));
-			Assert.False(comparer.Equals(varArg, cdecl));
 
 			// Fixed in this commit: the CLR ignores a sentinel in the signature of a function pointer, so the params
 			// after it are params of the type it creates. A signature with params after a sentinel was never equal.
