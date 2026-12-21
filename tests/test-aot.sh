@@ -64,6 +64,6 @@ for mode in "${modes[@]}"; do
 	# The mode is an environment variable and not a -p: option: an option would also be used for the dnlib
 	# project, and would break its other target frameworks
 	DNLIB_AOT_TEST_MODE=$mode dotnet publish "$project" -v:m -nologo -c Release -r "$rid" -o "$out"
-	"${run[@]}" "$out/$exe"
+	${run[@]+"${run[@]}"} "$out/$exe"
 done
 echo "=== All passed: ${modes[*]} ($rid)"
