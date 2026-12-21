@@ -425,8 +425,8 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("Second", OpCodes.Br.ToInstruction(otherMethodsNop), OpCodes.Ret.ToInstruction());
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Found some other method's instruction or a removed instruction", exception.Message);
-			Assert.Contains("Second", exception.Message);
+			Assert.Contains("Found some other method's instruction or a removed instruction", exception.Message, StringComparison.Ordinal);
+			Assert.Contains("Second", exception.Message, StringComparison.Ordinal);
 		}
 
 		// The instructions of a method that can't be written: the operand isn't what the instruction needs
