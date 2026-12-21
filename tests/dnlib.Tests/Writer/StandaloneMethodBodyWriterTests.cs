@@ -159,5 +159,123 @@ namespace dnlib.Tests.Writer {
 
 			Assert.Contains(tokens.Errors, a => a.Contains("Missing"));
 		}
+
+		/// <summary>
+		/// Gives every operand token 0x70000001 and calls a callback when a token is asked for, so a test can
+		/// change the method while it's written
+		/// </summary>
+		sealed class CallbackTokens : ITokenProvider {
+			public readonly List<string> Errors = new List<string>();
+			public Action? OnGetToken;
+
+			public MDToken GetToken(object? o) {
+				OnGetToken?.Invoke();
+				return new MDToken(0x70000001);
+			}
+
+			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new MDToken(origToken);
+
+			public void Error(string message) => Errors.Add(message);
+		}
+
+		public enum OffsetKind {
+			// New instructions: all offsets are 0, the writer finds the offsets in a dictionary
+			NoOffsets,
+			// Like a method that was read from a file: the writer finds an instruction with a binary search
+			ValidOffsets,
+		}
+
+		public static TheoryData<OffsetKind> OffsetKinds => new TheoryData<OffsetKind> { OffsetKind.NoOffsets, OffsetKind.ValidOffsets };
+
+		// Found by mutation testing: the instructions of a body that aren't a List<T> (here an array) weren't
+		// tested, and neither was ErrorDetected of a body that has no error.
+		[Theory, MemberData(nameof(OffsetKinds))]
+		public void InstructionsThatAreNotAListAreWritten(OffsetKind kind) {
+			// br L; nop; L: ret
+			var ret = OpCodes.Ret.ToInstruction();
+			var instructions = new[] { OpCodes.Br.ToInstruction(ret), OpCodes.Nop.ToInstruction(), ret };
+			if (kind == OffsetKind.ValidOffsets) {
+				instructions[1].Offset = 5;
+				instructions[2].Offset = 6;
+			}
+			var body = new CilBody(true, instructions, new List<ExceptionHandler>(), new List<Local>());
+			var tokens = new CallbackTokens();
+			var writer = new MethodBodyWriter(tokens, body);
+
+			writer.Write();
+
+			Assert.Empty(tokens.Errors);
+			Assert.False(writer.ErrorDetected);
+			// Tiny header with 7 bytes of code, br +1, nop, ret
+			Assert.Equal(new byte[] { (7 << 2) | 2, 0x38, 1, 0, 0, 0, 0x00, 0x2A }, writer.Code);
+		}
+
+		// Found by mutation testing: ErrorDetected wasn't tested
+		[Fact]
+		public void ErrorDetectedIsTrueAfterAnError() {
+			var body = new CilBody();
+			body.Instructions.Add(OpCodes.Br.ToInstruction(OpCodes.Nop.ToInstruction()));
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			var tokens = new CallbackTokens();
+			var writer = new MethodBodyWriter(tokens, body);
+
+			writer.Write();
+
+			Assert.True(writer.ErrorDetected);
+			Assert.Contains(tokens.Errors, a => a.Contains("Found some other method's instruction or a removed instruction"));
+		}
+
+		// Found by mutation testing: the error "Didn't write all code bytes" wasn't tested. The size of the code is
+		// calculated before the instructions are written: here the token provider removes the last instruction
+		// while the method is written. The rest of the code array is zeros.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void InstructionsThatAreRemovedWhileTheyAreWrittenIsAnError(bool fatHeader) {
+			var body = new CilBody();
+			body.Instructions.Add(OpCodes.Ldstr.ToInstruction("text"));
+			body.Instructions.Add(OpCodes.Pop.ToInstruction());
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			// A max stack value that's bigger than 8 needs a fat header
+			body.MaxStack = (ushort)(fatHeader ? 100 : 1);
+			var tokens = new CallbackTokens();
+			tokens.OnGetToken = () => {
+				body.Instructions.RemoveAt(body.Instructions.Count - 1);
+				tokens.OnGetToken = null;
+			};
+			var writer = new MethodBodyWriter(tokens, body, keepMaxStack: true);
+
+			writer.Write();
+
+			Assert.Equal(new[] { "Didn't write all code bytes" }, tokens.Errors);
+			Assert.True(writer.ErrorDetected);
+			int headerSize = fatHeader ? 12 : 1;
+			Assert.Equal(new byte[] { 0x72, 1, 0, 0, 0x70, 0x26, 0x2A, 0 }, writer.Code.Skip(headerSize).ToArray());
+		}
+
+		// Found by mutation testing: the last first byte of an experimental opcode (0xFB) wasn't tested. 0xFC is
+		// not an opcode: it's an error and two nops are written.
+		[Theory]
+		[InlineData(0xF0, false, new byte[] { 0xF0, 0x12 })]
+		[InlineData(0xFB, false, new byte[] { 0xFB, 0x12 })]
+		[InlineData(0xFC, true, new byte[] { 0x00, 0x00 })]
+		public void ExperimentalOpcodeIsWritten(byte first, bool isError, byte[] expectedBytes) {
+			var opCode = new OpCode("experimental", first, 0x12, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
+			var body = new CilBody();
+			body.Instructions.Add(new Instruction(opCode));
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			var tokens = new CallbackTokens();
+			var writer = new MethodBodyWriter(tokens, body);
+
+			writer.Write();
+
+			Assert.Equal(isError, writer.ErrorDetected);
+			if (isError)
+				Assert.Equal(new[] { "Unknown instruction" }, tokens.Errors);
+			else
+				Assert.Empty(tokens.Errors);
+			Assert.Equal(new byte[] { (3 << 2) | 2 }.Concat(expectedBytes).Concat(new byte[] { 0x2A }).ToArray(), writer.Code);
+		}
 	}
 }

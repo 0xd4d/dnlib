@@ -414,6 +414,21 @@ namespace dnlib.Tests.Writer {
 			Assert.Throws<ModuleWriterException>(() => created.Write());
 		}
 
+		// Found by mutation testing: a branch to an instruction of a method that was written before (by the same
+		// writer) wasn't tested; the offsets of the other method must be forgotten. The new instructions all
+		// have offset 0, so the writer finds the offsets in a dictionary.
+		[Fact]
+		public void BranchToAnInstructionOfAMethodThatWasWrittenBeforeIsAnError() {
+			var created = new CreatedModule();
+			var otherMethodsNop = OpCodes.Nop.ToInstruction();
+			created.AddMethod("First", OpCodes.Nop.ToInstruction(), otherMethodsNop, OpCodes.Ret.ToInstruction());
+			created.AddMethod("Second", OpCodes.Br.ToInstruction(otherMethodsNop), OpCodes.Ret.ToInstruction());
+
+			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
+			Assert.Contains("Found some other method's instruction or a removed instruction", exception.Message);
+			Assert.Contains("Second", exception.Message);
+		}
+
 		// The instructions of a method that can't be written: the operand isn't what the instruction needs
 		static Instruction[] CreateInvalidInstructions(ModuleDef module, string what) {
 			var ret = OpCodes.Ret.ToInstruction();
