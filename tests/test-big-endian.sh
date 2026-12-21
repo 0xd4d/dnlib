@@ -118,7 +118,7 @@ test_tests() {
 	mkdir -p "$results"
 
 	echo "=== Tests on this machine"
-	dotnet "$out/dnlib.Tests.dll" "${filters[@]}" -xml "$results/this-machine.xml"
+	dotnet "$out/dnlib.Tests.dll" "${filters[@]}" -result-xml "$results/this-machine.xml"
 
 	# One process per CPU (at most 8: every process has its own young generation, see below)
 	local processes
@@ -179,7 +179,7 @@ test_tests() {
 		# The time limit is for a test that hangs.
 		run_s390x -e DNLIB_TEST_ILASM_CACHE -e MONO_GC_PARAMS=nursery-size=256m -- \
 			timeout -s KILL 3000 dotnet "$out/dnlib.Tests.dll" -noColor "${filters[@]}" -trait- "Category=SlowOnEmulatedCpu" \
-			-xml "$results/$i.xml" "${class_filters[@]}" > "$results/$i.log" 2>&1 &
+			-result-xml "$results/$i.xml" "${class_filters[@]}" > "$results/$i.log" 2>&1 &
 		pids+=($!)
 	done
 	local failed=false
