@@ -5,7 +5,7 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net48</TargetFrameworks>
     <!-- Dependabot updates this version: see the Microsoft.NETCore.ILAsm reference below -->
-    <IlasmVersion>10.0.16</IlasmVersion>
+    <IlasmVersion>11.0.1</IlasmVersion>
     <IlasmRid Condition=" '$(IlasmRid)' == '' ">$(NETCoreSdkPortableRuntimeIdentifier)</IlasmRid>
     <IlasmExe>ilasm</IlasmExe>
     <IlasmExe Condition=" $(IlasmRid.StartsWith('win')) ">ilasm.exe</IlasmExe>
