@@ -140,6 +140,14 @@ public static class Marker {
 		[InlineData("06 1A", "no type", "throws COMException")]
 		[InlineData("06 21", "no signature", "throws COMException")]
 		[InlineData("06 41", "no signature", "throws COMException")]
+		// A sentinel (41): dnlib ignores one before a type, the runtime doesn't read a field signature that has one
+		[InlineData("06 41 08", "System.Int32", "throws COMException")]
+		[InlineData("06 1D 41 08", "System.Int32[]", "throws COMException")]
+		[InlineData("06 0F 41 08", "System.Int32*", "throws COMException")]
+		[InlineData("06 41 1D 08", "System.Int32[]", "throws COMException")]
+		[InlineData("06 15 12 {List} 01 41 08", "System.Collections.Generic.List`1[[System.Int32]]", "throws COMException")]
+		[InlineData("06 41 15 12 {List} 01 08", "System.Collections.Generic.List`1[[System.Int32]]", "throws COMException")]
+		[InlineData("06 15 41 12 {List} 01 08", "no type", "throws COMException")]
 		[InlineData("06 FF", "no type", "throws COMException")]
 		// Pointers, references, arrays
 		[InlineData("06 0F 08", "System.Int32*", "System.Int32*")]
@@ -315,6 +323,9 @@ public static class Marker {
 		[InlineData("00 02 01 08 41 1D 41 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
 		[InlineData("00 02 01 08 41 1D 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
 		[InlineData("00 02 01 08 1D 41 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
+		// A sentinel in a type of the signature (before a type argument, before the type of a pointer)
+		[InlineData("00 01 01 15 12 {List} 01 41 08", "System.Void(System.Collections.Generic.List`1[[System.Int32]])", "System.Void(System.Collections.Generic.List`1[[System.Int32]])")]
+		[InlineData("00 01 01 0F 41 08", "System.Void(System.Int32*)", "System.Void(System.Int32*)")]
 		[InlineData("00 01 41 08 41 0E", "System.Int32(System.String)", "throws TypeLoadException")]
 		[InlineData("00 01 41 08 0E", "System.Int32(System.String)", "throws TypeLoadException")]
 		[InlineData("00 00 41 08", "System.Int32()", "System.Int32()")]
@@ -609,6 +620,11 @@ public static class Marker {
 		[InlineData("20 {Object} 08", "System.Int32", "System.Int32")]
 		[InlineData("45 08", "System.Int32", "System.Int32")]
 		[InlineData("41 08", "System.Int32", "System.Int32")]
+		// A sentinel in the type or before it
+		[InlineData("15 12 {List} 01 41 08", "System.Collections.Generic.List`1[[System.Int32]]", "System.Collections.Generic.List`1[[System.Int32]]")]
+		[InlineData("1D 41 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("41 1D 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("41 15 12 {List} 01 08", "System.Collections.Generic.List`1[[System.Int32]]", "System.Collections.Generic.List`1[[System.Int32]]")]
 		[InlineData("06 08", "System.Int16", "System.Int16")]
 		[InlineData("00", "no type", "throws ArgumentException")]
 		[InlineData("FF", "no type", "throws ArgumentException")]

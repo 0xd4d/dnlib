@@ -142,7 +142,14 @@ public static class Marker {
 		[InlineData("07 02 01 0E", "System.Void, System.String", "throws VerificationException")]
 		[InlineData("07 02 16 0E", "System.TypedReference, System.String", "System.TypedReference, System.String")]
 		[InlineData("07 02 10 16 0E", "System.TypedReference&, System.String", "System.TypedReference&, System.String")]
+		// A sentinel (41): dnlib ignores one before a type. The runtime too, but not before the type of a variable
+		// that isn't the last one.
 		[InlineData("07 02 41 08 0E", "System.Int32, System.String", "throws VerificationException")]
+		[InlineData("07 02 08 41 0E", "System.Int32, System.String", "System.Int32, System.String")]
+		[InlineData("07 01 41 08", "System.Int32", "System.Int32")]
+		[InlineData("07 01 1D 41 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("07 02 08 1D 41 0E", "System.Int32, System.String[]", "System.Int32, System.String[]")]
+		[InlineData("07 02 08 0E 41", "System.Int32, System.String", "System.Int32, System.String")]
 		[InlineData("07 02 00 0E", "no type, System.String", "throws VerificationException")]
 		[InlineData("07 02 FF 0E", "no type, System.String", "throws BadImageFormatException")]
 		[InlineData("07 02 13 00 0E", ", System.String", "throws BadImageFormatException")]
