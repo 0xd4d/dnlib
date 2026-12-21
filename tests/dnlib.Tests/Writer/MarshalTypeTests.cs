@@ -155,6 +155,81 @@ namespace dnlib.Tests.Writer {
 			Assert.Empty(errors);
 		}
 
+		// Found by mutation testing: the limit of a native type wasn't tested. It's a byte: 0xFF is written without
+		// an error, a bigger value is an error and only its low byte is written.
+		[Theory]
+		[InlineData(0xFFU, (byte)0xFF, null)]
+		[InlineData(0x100U, (byte)0x00, "Invalid MarshalType.NativeType")]
+		public void NativeTypeIsAByte(uint nativeType, byte expected, string? expectedError) {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+
+			var blob = MarshalBlobWriter.Write(module, new MarshalType((NativeType)nativeType), new ErrorList(errors));
+
+			Assert.Equal(new[] { expected }, blob);
+			if (expectedError is null)
+				Assert.Empty(errors);
+			else
+				Assert.Equal(new[] { expectedError }, errors);
+		}
+
+		// Found by mutation testing: the error of every value that's there after a value that isn't there wasn't
+		// checked. Every such value is an error that names it, and nothing is written after the missing value.
+		[Fact]
+		public void EveryValueAfterAMissingValueIsAnError() {
+			var module = new CreatedModule().Module;
+			string Error(string field) => $"MarshalType field {field} is valid even though a previous field was invalid.";
+			var errors = new List<string>();
+
+			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType { UserDefinedSubTypeName = "Ns.Record" }, new ErrorList(errors));
+			Assert.Equal(new[] { Error("UserDefinedSubTypeName") }, errors);
+			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);
+
+			errors.Clear();
+			blob = MarshalBlobWriter.Write(module, new FixedArrayMarshalType(-1, NativeType.I4), new ErrorList(errors));
+			Assert.Equal(new[] { Error("ElementType") }, errors);
+			Assert.Equal(new byte[] { (byte)NativeType.FixedArray }, blob);
+
+			errors.Clear();
+			blob = MarshalBlobWriter.Write(module, new ArrayMarshalType(NativeType.NotInitialized, 1, 2, 3), new ErrorList(errors));
+			Assert.Equal(new[] { Error("ParamNumber"), Error("Size"), Error("Flags") }, errors);
+			Assert.Equal(new byte[] { (byte)NativeType.Array }, blob);
+		}
+
+		// Found by mutation testing: a safe array's type whose name can't be written wasn't tested
+		[Fact]
+		public void SafeArrayTypeNestedTooDeeplyIsAnError() {
+			var module = new CreatedModule().Module;
+			TypeSig deep = module.CorLibTypes.Int32;
+			for (int i = 0; i < 200; i++)
+				deep = new SZArraySig(deep);
+			var errors = new List<string>();
+
+			MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.Record, new TypeSpecUser(deep)), new ErrorList(errors));
+
+			Assert.Equal(new[] { "Marshal type: UserDefinedSubType has a null value or is too deeply nested" }, errors);
+		}
+
+		// Found by mutation testing: the default of OptimizeCustomAttributeSerializedTypeNames in MarshalBlobWriter
+		// wasn't tested. By default, the name of a core library type (a custom marshaler) has its assembly.
+		[Fact]
+		public void CustomMarshalerOfTheCoreLibraryHasItsAssemblyByDefault() {
+			var module = new CreatedModule().Module;
+			var marshaler = module.CorLibTypes.GetTypeRef("System", "Object");
+			var marshalType = new CustomMarshalType("guid", "native type", marshaler, "cookie");
+			string coreLibrary = module.CorLibTypes.AssemblyRef.FullName;
+			var errors = new List<string>();
+
+			var byDefault = MarshalBlobWriter.Write(module, marshalType, new ErrorList(errors));
+			var notOptimized = MarshalBlobWriter.Write(module, marshalType, new ErrorList(errors), false);
+			var optimized = MarshalBlobWriter.Write(module, marshalType, new ErrorList(errors), true);
+
+			Assert.Empty(errors);
+			Assert.Equal(notOptimized, byDefault);
+			Assert.Contains("System.Object, " + coreLibrary, Encoding.UTF8.GetString(byDefault));
+			Assert.DoesNotContain("System.Object, ", Encoding.UTF8.GetString(optimized));
+		}
+
 		sealed class ErrorList : IWriterError {
 			readonly List<string> errors;
 			public ErrorList(List<string> errors) => this.errors = errors;
