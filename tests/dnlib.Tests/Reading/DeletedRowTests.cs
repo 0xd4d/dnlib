@@ -170,7 +170,7 @@ public class Second { public int s1, s2; }
 
 			// The runtime skips the same field. Only up to .NET 11: .NET 12 no longer skips deleted members at all
 			// (dotnet/runtime PR 137789, which isn't in .NET 10 or 11), so it has all fields of both classes.
-			if (Type.GetType("Mono.Runtime") is null && Environment.Version.Major < 12) {
+			if (!TestRuntime.IsMono && Environment.Version.Major < 12) {
 				using (var loaded = new LoadedAssembly(image)) {
 					const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 					Assert.Equal(new[] { "s2" }, loaded.Assembly.GetType("Second", throwOnError: true)!.GetFields(declared).Select(a => a.Name));

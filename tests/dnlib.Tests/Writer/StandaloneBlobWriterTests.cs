@@ -6,6 +6,7 @@ using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Writer {
@@ -526,12 +527,12 @@ namespace dnlib.Tests.Writer {
 
 			var helper = new Helper();
 			var written = CustomAttributeWriter.Write(helper, CreateAttribute(types.Int32, new CAArgument(types.Int32, value)));
-			Assert.Equal(Concat(prolog, BitConverter.GetBytes(expected), noNamedArguments), written);
+			Assert.Equal(Concat(prolog, LittleEndian.GetBytes(expected), noNamedArguments), written);
 			Assert.Equal(new[] { "Custom attribute value.Value's type != value.Type" }, helper.Errors);
 
 			helper = new Helper();
 			written = CustomAttributeWriter.Write(helper, CreateAttribute(types.Double, new CAArgument(types.Double, value)));
-			Assert.Equal(Concat(prolog, BitConverter.GetBytes((double)expected), noNamedArguments), written);
+			Assert.Equal(Concat(prolog, LittleEndian.GetBytes((double)expected), noNamedArguments), written);
 			Assert.Equal(new[] { "Custom attribute value.Value's type != value.Type" }, helper.Errors);
 		}
 
