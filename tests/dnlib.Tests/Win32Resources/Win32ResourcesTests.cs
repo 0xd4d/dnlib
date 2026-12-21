@@ -63,7 +63,7 @@ namespace dnlib.Tests.Win32Resources {
 				Assert.Equal(expected[0].Data, version.CreateReader().ToArray());
 				var manifest = module.FindWin32ResourceData(manifestType, 1, 0)!;
 				Assert.Equal(expected[1].Data, manifest.CreateReader().ToArray());
-				Assert.Contains("<assembly", System.Text.Encoding.UTF8.GetString(manifest.CreateReader().ToArray()));
+				Assert.Contains("<assembly", System.Text.Encoding.UTF8.GetString(manifest.CreateReader().ToArray()), StringComparison.Ordinal);
 
 				Assert.Null(resources.Find(3));
 				Assert.Null(resources.Find(versionType, 2));
@@ -496,11 +496,11 @@ namespace dnlib.Tests.Win32Resources {
 				using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 					Action<ModuleWriterOptionsBase> setResources = options => options.Win32Resources = resources;
 					var exception = Assert.Throws<ModuleWriterException>(() => WriteAny(module, native, setResources, null));
-					Assert.Contains(expectedError, exception.Message);
+					Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 					var logger = new ErrorCollector();
 					var image = WriteAny(module, native, setResources, logger);
-					Assert.Contains(expectedError, Assert.Single(logger.Errors));
+					Assert.Contains(expectedError, Assert.Single(logger.Errors), StringComparison.Ordinal);
 					var paths = GetPaths(image);
 					switch (what) {
 					case "no root directory":
@@ -565,7 +565,7 @@ namespace dnlib.Tests.Win32Resources {
 		public void ResourcesMustBe4ByteAligned() {
 			var chunk = new Win32ResourcesChunk(new Win32ResourcesUser());
 			var exception = Assert.Throws<ModuleWriterException>(() => chunk.SetOffset((FileOffset)0x200, (RVA)0x2002));
-			Assert.Contains("Win32 resources section isn't 4-byte aligned", exception.Message);
+			Assert.Contains("Win32 resources section isn't 4-byte aligned", exception.Message, StringComparison.Ordinal);
 
 			var unalignedFileOffset = new Win32ResourcesChunk(new Win32ResourcesUser());
 			unalignedFileOffset.SetOffset((FileOffset)0x202, (RVA)0x2000);

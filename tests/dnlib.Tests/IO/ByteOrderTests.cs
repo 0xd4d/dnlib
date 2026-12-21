@@ -101,7 +101,7 @@ namespace dnlib.Tests.IO {
 			var stream = DataStreamFactory.Create(bytes);
 
 			if (!BitConverter.IsLittleEndian)
-				Assert.StartsWith("Aligned", stream.GetType().Name);
+				Assert.StartsWith("Aligned", stream.GetType().Name, StringComparison.Ordinal);
 			Assert.Equal(0x0201, stream.ReadUInt16(1));
 			Assert.Equal(0x04030201U, stream.ReadUInt32(1));
 			Assert.Equal(0x0807060504030201UL, stream.ReadUInt64(1));
@@ -110,7 +110,7 @@ namespace dnlib.Tests.IO {
 			fixed (byte* p = bytes) {
 				var nativeStream = DataStreamFactory.Create(p);
 				if (!BitConverter.IsLittleEndian)
-					Assert.StartsWith("Aligned", nativeStream.GetType().Name);
+					Assert.StartsWith("Aligned", nativeStream.GetType().Name, StringComparison.Ordinal);
 				Assert.Equal(0x04030201U, nativeStream.ReadUInt32(1));
 				Assert.Equal(0x0807060504030201UL, nativeStream.ReadUInt64(1));
 				Assert.Equal("AB", nativeStream.ReadUtf16String(9, 2));

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -29,7 +30,7 @@ namespace dnlib.Tests.Infrastructure {
 				var ex = Assert.Throws<System.Reflection.TargetInvocationException>(() => alignUp.Invoke(null, [-1, 4U]));
 				Assert.IsType<System.OverflowException>(ex.InnerException);
 			});
-			Assert.Contains("AlignUp", Assert.Single(overflows));
+			Assert.Contains("AlignUp", Assert.Single(overflows), StringComparison.Ordinal);
 		}
 	}
 }

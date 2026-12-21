@@ -182,7 +182,7 @@ namespace dnlib.Tests.Writer {
 			MakeInvalid(what);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			// With a logger that doesn't throw, a file is written and can be read
 			var stream = new MemoryStream();
@@ -261,7 +261,7 @@ namespace dnlib.Tests.Writer {
 			if (expectedError is null)
 				created.Write();
 			else
-				Assert.Contains(expectedError, Assert.Throws<ModuleWriterException>(() => created.Write()).Message);
+				Assert.Contains(expectedError, Assert.Throws<ModuleWriterException>(() => created.Write()).Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			module.Write(stream, new ModuleWriterOptions(module) { Logger = DummyLogger.NoThrowInstance });
@@ -308,7 +308,7 @@ namespace dnlib.Tests.Writer {
 				}
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
-				Assert.Contains("Missing global <Module> type", exception.Message);
+				Assert.Contains("Missing global <Module> type", exception.Message, StringComparison.Ordinal);
 
 				var stream = new MemoryStream();
 				module.Write(stream, CreateOptions(DummyLogger.NoThrowInstance));
@@ -334,7 +334,7 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("Method", instructions.ToArray());
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("#US heap is too big", exception.Message);
+			Assert.Contains("#US heap is too big", exception.Message, StringComparison.Ordinal);
 
 			var errors = new System.Collections.Generic.List<string>();
 			var logger = new ErrorCollector(errors);
@@ -368,8 +368,8 @@ namespace dnlib.Tests.Writer {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
-			Assert.Contains("Custom attribute System.ObsoleteAttribute of row 0x01", exception.Message);
-			Assert.Contains("the CustomAttribute table has already been created", exception.Message);
+			Assert.Contains("Custom attribute System.ObsoleteAttribute of row 0x01", exception.Message, StringComparison.Ordinal);
+			Assert.Contains("the CustomAttribute table has already been created", exception.Message, StringComparison.Ordinal);
 
 			var errors = new System.Collections.Generic.List<string>();
 			var stream = new MemoryStream();
@@ -394,7 +394,7 @@ namespace dnlib.Tests.Writer {
 				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-				Assert.Contains("infinite ResolutionScope loop", exception.Message);
+				Assert.Contains("infinite ResolutionScope loop", exception.Message, StringComparison.Ordinal);
 
 				options.Logger = DummyLogger.NoThrowInstance;
 				var stream = new MemoryStream();

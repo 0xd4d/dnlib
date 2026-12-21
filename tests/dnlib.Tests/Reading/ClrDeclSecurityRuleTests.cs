@@ -380,7 +380,7 @@ public class Second { }
 				declSecurity.SecurityAttributes.Add(new SecurityAttribute(module.CorLibTypes.Object.TypeDefOrRef));
 
 				var exception = Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new MemoryStream()));
-				Assert.Contains("Raw DeclSecurity blob contains security attributes", exception.Message);
+				Assert.Contains("Raw DeclSecurity blob contains security attributes", exception.Message, StringComparison.Ordinal);
 			}
 		}
 

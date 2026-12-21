@@ -545,7 +545,7 @@ namespace dnlib.Tests.Importing {
 			}
 
 			Assert.Equal("System.Int32[][][]", importer.ImportAsTypeSigOrNull(Arrays(3))!.FullName);
-			Assert.StartsWith("<<<NULL>>>[][]", importer.ImportAsTypeSigOrNull(Arrays(RecursionCounter.MAX_RECURSION_COUNT + 5))!.FullName);
+			Assert.StartsWith("<<<NULL>>>[][]", importer.ImportAsTypeSigOrNull(Arrays(RecursionCounter.MAX_RECURSION_COUNT + 5))!.FullName, StringComparison.Ordinal);
 			Assert.Null(importer.ImportAsTypeSigOrNull(null));
 		}
 

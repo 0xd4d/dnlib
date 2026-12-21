@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
@@ -481,7 +482,7 @@ public class C {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("CallingConventionSig is invalid", exception.Message);
+			Assert.Contains("CallingConventionSig is invalid", exception.Message, StringComparison.Ordinal);
 		}
 
 		// The names that the properties had before they had the type of their signature still exist. They're

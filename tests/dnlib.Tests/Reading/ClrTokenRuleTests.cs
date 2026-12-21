@@ -137,9 +137,9 @@ public static class Marker {
 				foreach (uint token in tokens)
 					dnlib.Add($"{token:X8} {ReadWithDnlib(module, token)}");
 				// A row that doesn't exist is nothing
-				Assert.EndsWith(" none", dnlib[0]);
-				Assert.EndsWith(" none", dnlib[dnlib.Count - 1]);
-				Assert.EndsWith(" none", dnlib[dnlib.Count - 2]);
+				Assert.EndsWith(" none", dnlib[0], StringComparison.Ordinal);
+				Assert.EndsWith(" none", dnlib[dnlib.Count - 1], StringComparison.Ordinal);
+				Assert.EndsWith(" none", dnlib[dnlib.Count - 2], StringComparison.Ordinal);
 			}
 
 			// The runtime has nothing for some tokens that dnlib resolves (the type <Module>, and a type or a member

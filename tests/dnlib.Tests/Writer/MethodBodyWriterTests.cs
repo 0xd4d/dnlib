@@ -175,7 +175,7 @@ namespace dnlib.Tests.Writer {
 			var method = AddMethodWithHandler(created, out _);
 			method.Body!.ExceptionHandlers.Insert(0, null!);
 
-			Assert.Contains("Exception handler is null", Assert.Throws<ModuleWriterException>(() => created.Write()).Message);
+			Assert.Contains("Exception handler is null", Assert.Throws<ModuleWriterException>(() => created.Write()).Message, StringComparison.Ordinal);
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using (var module = ModuleDefMD.Load(stream.ToArray())) {
@@ -194,7 +194,7 @@ namespace dnlib.Tests.Writer {
 			for (int i = 0; i < ushort.MaxValue; i++)
 				method.Body!.ExceptionHandlers.Add(handler);
 
-			Assert.Contains("Too many exception handlers", Assert.Throws<ModuleWriterException>(() => created.Write()).Message);
+			Assert.Contains("Too many exception handlers", Assert.Throws<ModuleWriterException>(() => created.Write()).Message, StringComparison.Ordinal);
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using (var module = ModuleDefMD.Load(stream.ToArray()))
@@ -469,7 +469,7 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("M", CreateInvalidInstructions(created.Module, what));
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			// With a logger that doesn't throw, the method is written with some other operand
 			var stream = new MemoryStream();
@@ -503,7 +503,7 @@ namespace dnlib.Tests.Writer {
 			var bad = new OpCode("bad", 0xFD, 0x00, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
 			created.AddMethod("M", new Instruction(bad), OpCodes.Ret.ToInstruction());
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Unknown instruction", exception.Message);
+			Assert.Contains("Unknown instruction", exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
@@ -525,7 +525,7 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("M", instructions.ToArray());
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("MaxStack is too big", exception.Message);
+			Assert.Contains("MaxStack is too big", exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
@@ -546,7 +546,7 @@ namespace dnlib.Tests.Writer {
 				(handler.TryStart, handler.TryEnd) = (handler.TryEnd, handler.TryStart);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 		}
 
 		// A filter must start somewhere: a null FilterStart would be written as the end of the method
@@ -558,7 +558,7 @@ namespace dnlib.Tests.Writer {
 			handler.FilterStart = null;
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Exception handler: FilterStart is null", exception.Message);
+			Assert.Contains("Exception handler: FilterStart is null", exception.Message, StringComparison.Ordinal);
 		}
 
 		// The operand of an instruction can be a signature: it's written as a row of the StandAloneSig table.

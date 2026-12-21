@@ -265,7 +265,7 @@ public class C {
 				unsorted = DumpScopes(module);
 
 			// A has two scopes next to each other and scopes in scopes: 3 levels with the scope of the method
-			Assert.Contains("][", expected);
+			Assert.Contains("][", expected, StringComparison.Ordinal);
 			int depth = 0, maxDepth = 0;
 			foreach (char c in expected) {
 				if (c == '[')

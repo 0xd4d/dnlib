@@ -160,7 +160,7 @@ namespace dnlib.Tests.Writer {
 			};
 
 			var exception = Assert.Throws<InvalidOperationException>(() => created.Module.Write(new MemoryStream(), options));
-			Assert.Contains("Reloc section must be the last section", exception.Message);
+			Assert.Contains("Reloc section must be the last section", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Is64Bit is true if the machine in the PE options is a 64-bit machine. Without a machine, it's false.

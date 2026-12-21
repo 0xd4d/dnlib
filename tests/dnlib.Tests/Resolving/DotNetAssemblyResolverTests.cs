@@ -1120,7 +1120,7 @@ namespace dnlib.Tests.Resolving {
 			var r = Create(WriteRuntimeConfig(json));
 			Assert.True(r.IsTargetFrameworkGuess);
 			// App.dll has no TargetFrameworkAttribute, its core library's version is the target (eg. 10.0 when the tests run on .NET 10)
-			Assert.StartsWith("Microsoft.NETCore.App 8.0.1", Fx(r));
+			Assert.StartsWith("Microsoft.NETCore.App 8.0.1", Fx(r), StringComparison.Ordinal);
 		}
 
 		[Theory]

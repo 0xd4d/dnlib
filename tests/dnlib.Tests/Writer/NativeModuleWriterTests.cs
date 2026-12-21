@@ -222,7 +222,7 @@ namespace dnlib.Tests.Writer {
 						return;
 					var nativeWriter = Assert.IsType<NativeModuleWriter>(e.Writer);
 					Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Count, nativeWriter.OrigSections.Count);
-					Assert.All(nativeWriter.OrigSections, a => Assert.Contains("FO:", a.ToString()));
+					Assert.All(nativeWriter.OrigSections, a => Assert.Contains("FO:", a.ToString(), StringComparison.Ordinal));
 					// Sections has the sections that the writer adds to the original ones
 					Assert.NotNull(nativeWriter.Sections);
 					Assert.NotNull(nativeWriter.TextSection);
@@ -396,7 +396,7 @@ namespace dnlib.Tests.Writer {
 
 			using (var module = ModuleDefMD.Load(image)) {
 				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
-				Assert.Contains("Invalid PE alignment", exception.Message);
+				Assert.Contains("Invalid PE alignment", exception.Message, StringComparison.Ordinal);
 
 				var stream = new MemoryStream();
 				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
@@ -484,8 +484,8 @@ namespace dnlib.Tests.Writer {
 				module.NativeWrite(stream, options);
 
 				Assert.Equal(2, errors.Count);
-				Assert.Contains("Section .sdata (RVA ", errors[0]);
-				Assert.Contains("Section .reloc (RVA ", errors[1]);
+				Assert.Contains("Section .sdata (RVA ", errors[0], StringComparison.Ordinal);
+				Assert.Contains("Section .reloc (RVA ", errors[1], StringComparison.Ordinal);
 				Assert.Equal(GetSectionRvas(image), GetSectionRvas(stream.ToArray()).Take(3));
 			}
 		}
@@ -509,8 +509,8 @@ namespace dnlib.Tests.Writer {
 			var image = CreateImageWithSectionVirtualSize(sectionIndex, 0x10000);
 			using (var module = ModuleDefMD.Load(image)) {
 				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
-				Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message);
-				Assert.Contains("overlaps the headers or another section in memory", exception.Message);
+				Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message, StringComparison.Ordinal);
+				Assert.Contains("overlaps the headers or another section in memory", exception.Message, StringComparison.Ordinal);
 
 				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance };
 				var stream = new MemoryStream();
@@ -546,7 +546,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(image)) {
 				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
 				// VirtualSize 0 means SizeOfRawData
-				Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message);
+				Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message, StringComparison.Ordinal);
 
 				var stream = new MemoryStream();
 				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });

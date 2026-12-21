@@ -47,7 +47,7 @@ namespace dnlib.Tests.Pdb {
 
 		static void AssertIsAnError(Action<MethodDef> addInfo, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => Write(addInfo));
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			// If the error is ignored, the rest of the PDB is written
 			var written = Write(addInfo, DummyLogger.NoThrowInstance);

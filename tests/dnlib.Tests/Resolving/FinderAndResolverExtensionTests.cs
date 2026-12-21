@@ -77,11 +77,11 @@ namespace Ns {
 		public void TypeThatIsNotFoundIsATypeResolveException(bool assembly) {
 			var finder = GetFinder(assembly);
 
-			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindNormalOrThrow("Ns.DoesNotExist")).Message);
-			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindReflectionOrThrow("Ns.DoesNotExist")).Message);
+			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindNormalOrThrow("Ns.DoesNotExist")).Message, StringComparison.Ordinal);
+			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindReflectionOrThrow("Ns.DoesNotExist")).Message, StringComparison.Ordinal);
 			Assert.Throws<TypeResolveException>(() => finder.FindOrThrow("Ns.Outer+Nested", isReflectionName: false));
 			Assert.Throws<TypeResolveException>(() => finder.FindOrThrow("Ns.Outer/Nested", isReflectionName: true));
-			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindOrThrow(new TypeRefUser(module, "Ns", "DoesNotExist", module))).Message);
+			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => finder.FindOrThrow(new TypeRefUser(module, "Ns", "DoesNotExist", module))).Message, StringComparison.Ordinal);
 			Assert.Throws<TypeResolveException>(() => finder.FindOrThrow((TypeRef?)null));
 		}
 
@@ -105,7 +105,7 @@ namespace Ns {
 			Assert.Same(outer, resolver.ResolveOrThrow(outerRef));
 			Assert.Same(outer, resolver.ResolveOrThrow(outerRef, module));
 			Assert.Null(resolver.Resolve(missingRef));
-			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => resolver.ResolveOrThrow(missingRef)).Message);
+			Assert.Contains("Ns.DoesNotExist", Assert.Throws<TypeResolveException>(() => resolver.ResolveOrThrow(missingRef)).Message, StringComparison.Ordinal);
 			Assert.Throws<TypeResolveException>(() => resolver.ResolveOrThrow(missingRef, module));
 			Assert.Throws<TypeResolveException>(() => resolver.ResolveOrThrow((TypeRef?)null));
 		}
@@ -129,8 +129,8 @@ namespace Ns {
 			// A field isn't a method
 			Assert.Null(resolver.ResolveMethod(fieldRef));
 			Assert.Null(resolver.ResolveField(methodRef));
-			Assert.Contains("Field", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveMethodOrThrow(fieldRef)).Message);
-			Assert.Contains("Method", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveFieldOrThrow(methodRef)).Message);
+			Assert.Contains("Field", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveMethodOrThrow(fieldRef)).Message, StringComparison.Ordinal);
+			Assert.Contains("Method", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveFieldOrThrow(methodRef)).Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -142,7 +142,7 @@ namespace Ns {
 
 			Assert.Null(resolver.ResolveField(missingField));
 			Assert.Null(resolver.ResolveMethod(missingMethod));
-			Assert.Contains("DoesNotExist", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveOrThrow(missingField)).Message);
+			Assert.Contains("DoesNotExist", Assert.Throws<MemberRefResolveException>(() => resolver.ResolveOrThrow(missingField)).Message, StringComparison.Ordinal);
 			Assert.Throws<MemberRefResolveException>(() => resolver.ResolveFieldOrThrow(missingField));
 			Assert.Throws<MemberRefResolveException>(() => resolver.ResolveMethodOrThrow(missingMethod));
 			Assert.Throws<MemberRefResolveException>(() => resolver.ResolveOrThrow((MemberRef?)null));

@@ -66,7 +66,7 @@ namespace Ns {
 			assembly.Culture = "de-DE";
 			assembly.PublicKey = new PublicKey(new byte[] { 1, 2, 3 });
 			Assert.Equal("Library, Version=1.2.3.4, Culture=de-DE, PublicKey=010203", assembly.GetFullNameWithPublicKey());
-			Assert.EndsWith("PublicKeyToken=" + assembly.PublicKeyToken, assembly.FullName);
+			Assert.EndsWith("PublicKeyToken=" + assembly.PublicKeyToken, assembly.FullName, StringComparison.Ordinal);
 			Assert.Equal(16, assembly.PublicKeyToken!.ToString().Length);
 		}
 

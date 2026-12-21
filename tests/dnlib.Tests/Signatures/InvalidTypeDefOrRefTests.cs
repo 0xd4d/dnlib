@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
@@ -283,7 +284,7 @@ public class C : Base { public event System.Action E; }");
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("TypeDefOrRef is invalid", exception.Message);
+			Assert.Contains("TypeDefOrRef is invalid", exception.Message, StringComparison.Ordinal);
 			// With a logger that doesn't throw, the module is written and can be read
 			var stream = new System.IO.MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });

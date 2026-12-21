@@ -56,7 +56,7 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void AChunkThatWritesFewerBytesThanItsLengthIsAnError() {
 			var ex = Assert.Throws<IOException>(() => WriteChunk(new ShortChunk()));
-			Assert.Contains(nameof(ShortChunk), ex.Message);
+			Assert.Contains(nameof(ShortChunk), ex.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -191,7 +191,7 @@ namespace dnlib.Tests.Writer {
 		[InlineData(0x200U, 0x1000U)]
 		public void InvalidPEAlignmentIsAnError(uint sectionAlignment, uint fileAlignment) {
 			var ex = Assert.Throws<ModuleWriterException>(() => new PEHeaders(new PEHeadersOptions { SectionAlignment = sectionAlignment, FileAlignment = fileAlignment }));
-			Assert.Contains("Invalid PE alignment", ex.Message);
+			Assert.Contains("Invalid PE alignment", ex.Message, StringComparison.Ordinal);
 		}
 
 		// The default PE headers have the default alignments

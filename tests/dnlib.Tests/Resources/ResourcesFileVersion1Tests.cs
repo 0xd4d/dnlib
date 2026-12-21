@@ -200,7 +200,7 @@ namespace dnlib.Tests.Resources {
 			file[file.Length - 5] = 1;
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource type index", exception.Message);
+			Assert.Contains("Invalid resource type index", exception.Message, StringComparison.Ordinal);
 		}
 
 		// A version 1 file stores a DateTime as its ticks. A value that's too big for a DateTime is an error.
@@ -212,7 +212,7 @@ namespace dnlib.Tests.Resources {
 			Array.Copy(LittleEndian.GetBytes(long.MaxValue), 0, file, file.Length - 8, 8);
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid DateTime value", exception.Message);
+			Assert.Contains("Invalid DateTime value", exception.Message, StringComparison.Ordinal);
 		}
 
 		[Theory, InlineData(0), InlineData(3)]
@@ -220,7 +220,7 @@ namespace dnlib.Tests.Resources {
 			var file = CreateVersion1File(values, formatVersion: formatVersion);
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource version", exception.Message);
+			Assert.Contains("Invalid resource version", exception.Message, StringComparison.Ordinal);
 		}
 
 		static Dictionary<string, object?> ReadWithDotNet(byte[] file) {
@@ -288,7 +288,7 @@ namespace dnlib.Tests.Resources {
 
 			var exception = Assert.Throws<NotSupportedException>(() => ResourceWriter.Write(module, new MemoryStream(), set));
 
-			Assert.Contains(type, exception.Message);
+			Assert.Contains(type, exception.Message, StringComparison.Ordinal);
 		}
 
 		[Theory, InlineData(0), InlineData(3)]

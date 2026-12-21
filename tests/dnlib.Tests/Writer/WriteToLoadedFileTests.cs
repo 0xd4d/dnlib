@@ -36,7 +36,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(fileName)) {
 				var exception = Assert.Throws<IOException>(() => module.Write(fileName));
 
-				Assert.Contains("memory mapped", exception.Message);
+				Assert.Contains("memory mapped", exception.Message, StringComparison.Ordinal);
 				// The module can still be used
 				Assert.Contains(module.GetTypes(), a => a.Methods.Count != 0);
 			}
@@ -69,7 +69,7 @@ namespace dnlib.Tests.Writer {
 				other.Types.Add(type);
 
 				var exception = Assert.Throws<IOException>(() => other.Write(fileName));
-				Assert.Contains("memory mapped", exception.Message);
+				Assert.Contains("memory mapped", exception.Message, StringComparison.Ordinal);
 				// Also a module that uses nothing of the loaded module
 				Assert.Throws<IOException>(() => new ModuleDefUser("Unrelated.dll").Write(fileName));
 			}

@@ -127,7 +127,7 @@ public static class Marker {
 			case "heap with 0 bytes": heap.Data = new byte[0]; break;
 			case "no #US stream": block.RemoveStream("#US"); break;
 			default:
-				Assert.StartsWith("ldstr", change);
+				Assert.StartsWith("ldstr", change, StringComparison.Ordinal);
 				break;
 			}
 			return block.Write();
@@ -378,7 +378,7 @@ public static class Marker {
 			case "heap with 0 bytes": heap.Data = new byte[0]; break;
 			case "no #Strings stream": block.RemoveStream("#Strings"); break;
 			default:
-				Assert.StartsWith("offset", change);
+				Assert.StartsWith("offset", change, StringComparison.Ordinal);
 				break;
 			}
 			return block.Write();

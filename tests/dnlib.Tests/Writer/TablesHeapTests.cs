@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.IO;
 using System.Text;
 using dnlib.DotNet;
@@ -86,7 +87,7 @@ namespace dnlib.Tests.Writer {
 		public void TablesWithoutGenericsCantHaveGenericRows(GenericRows genericRows, byte major, byte minor) {
 			var created = CreateModule(genericRows);
 			var e = Assert.Throws<ModuleWriterException>(() => Write(created.Module, major, minor));
-			Assert.Contains("generic", e.Message);
+			Assert.Contains("generic", e.Message, StringComparison.Ordinal);
 		}
 
 		// Generics are supported since v1.1

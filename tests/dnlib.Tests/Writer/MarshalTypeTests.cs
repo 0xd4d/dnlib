@@ -226,8 +226,8 @@ namespace dnlib.Tests.Writer {
 
 			Assert.Empty(errors);
 			Assert.Equal(notOptimized, byDefault);
-			Assert.Contains("System.Object, " + coreLibrary, Encoding.UTF8.GetString(byDefault));
-			Assert.DoesNotContain("System.Object, ", Encoding.UTF8.GetString(optimized));
+			Assert.Contains("System.Object, " + coreLibrary, Encoding.UTF8.GetString(byDefault), StringComparison.Ordinal);
+			Assert.DoesNotContain("System.Object, ", Encoding.UTF8.GetString(optimized), StringComparison.Ordinal);
 		}
 
 		sealed class ErrorList : IWriterError {

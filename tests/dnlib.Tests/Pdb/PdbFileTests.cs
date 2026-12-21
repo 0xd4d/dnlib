@@ -144,7 +144,7 @@ namespace dnlib.Tests.Pdb {
 				var options = CreateOptions(module);
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-				Assert.Contains("it's not possible to guess the default PDB file name", exception.Message);
+				Assert.Contains("it's not possible to guess the default PDB file name", exception.Message, StringComparison.Ordinal);
 
 				// Fixed in this commit: if the error was ignored, the writer threw anyway. Now the module is written
 				// without a PDB, like when a PDB can't be written. A deterministic module keeps its Reproducible entry.
@@ -154,7 +154,7 @@ namespace dnlib.Tests.Pdb {
 					options.PdbOptions = deterministic ? PdbWriterOptions.Deterministic : PdbWriterOptions.None;
 					var stream = new MemoryStream();
 					module.Write(stream, options);
-					Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors));
+					Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors), StringComparison.Ordinal);
 					AssertNoPdbDebugDirectoryEntries(stream, deterministic);
 				}
 			}
@@ -171,13 +171,13 @@ namespace dnlib.Tests.Pdb {
 				options.PdbStream = new MemoryStream();
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-				Assert.Contains("it's not possible to guess the default PDB file name", exception.Message);
+				Assert.Contains("it's not possible to guess the default PDB file name", exception.Message, StringComparison.Ordinal);
 
 				var logger = new ErrorCollector();
 				options.Logger = logger;
 				var stream = new MemoryStream();
 				module.Write(stream, options);
-				Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors));
+				Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors), StringComparison.Ordinal);
 				Assert.Equal(0, options.PdbStream.Length);
 				AssertNoPdbDebugDirectoryEntries(stream, deterministic: false);
 			}
@@ -287,7 +287,7 @@ namespace dnlib.Tests.Pdb {
 			var stream = new MemoryStream();
 			module.Write(stream, options);
 
-			Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors));
+			Assert.Contains("it's not possible to guess the default PDB file name", Assert.Single(logger.Errors), StringComparison.Ordinal);
 			if (usePdbStream)
 				Assert.Equal(0, options.PdbStream!.Length);
 			AssertNoPdbDebugDirectoryEntries(stream, deterministic: false);
@@ -324,7 +324,7 @@ namespace dnlib.Tests.Pdb {
 				options.PdbFileName = directory.GetPath("written.pdb");
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-				Assert.Contains("Could not create a PDB symbol writer", exception.Message);
+				Assert.Contains("Could not create a PDB symbol writer", exception.Message, StringComparison.Ordinal);
 
 				// If the error is ignored, the module is written without a PDB
 				options.Logger = DummyLogger.NoThrowInstance;
@@ -346,7 +346,7 @@ namespace dnlib.Tests.Pdb {
 			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
 
 			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-			Assert.Contains("Invalid PDB file kind", exception.Message);
+			Assert.Contains("Invalid PDB file kind", exception.Message, StringComparison.Ordinal);
 
 			options.Logger = DummyLogger.NoThrowInstance;
 			var stream = new MemoryStream();

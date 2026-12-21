@@ -151,7 +151,7 @@ namespace dnlib.Tests.Writer {
 				all[vtableIndex].Methods.Add(module.Find("Functions", isReflectionName: true)!.FindMethod("NotInAVTable"));
 			}));
 
-			Assert.Contains("doesn't fit in an original vtable location", exception.Message);
+			Assert.Contains("doesn't fit in an original vtable location", exception.Message, StringComparison.Ordinal);
 		}
 	}
 }

@@ -95,7 +95,7 @@ namespace dnlib.Tests.Writer {
 			var us = new USHeap();
 			Assert.Equal(1U, us.Add(new string('a', 0x800000)));
 			var exception = Assert.Throws<ModuleWriterException>(() => us.Add("b"));
-			Assert.Contains("#US heap is too big", exception.Message);
+			Assert.Contains("#US heap is too big", exception.Message, StringComparison.Ordinal);
 		}
 
 		// The #Pdb stream has the PDB ID (20 bytes), the entry point and the rows of the referenced tables of the
@@ -185,7 +185,7 @@ namespace dnlib.Tests.Writer {
 
 			if (!canBeWritten) {
 				var exception = Assert.Throws<ModuleWriterException>(() => created.Module.Write(stream, options));
-				Assert.Contains("has more than 31 bytes", exception.Message);
+				Assert.Contains("has more than 31 bytes", exception.Message, StringComparison.Ordinal);
 				Assert.Equal(0, stream.Length);
 				options.Logger = DummyLogger.NoThrowInstance;
 				created.Module.Write(stream, options);
@@ -249,7 +249,7 @@ namespace dnlib.Tests.Writer {
 			var options = new ModuleWriterOptions(created.Module);
 			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#\u0100x", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Module.Write(new MemoryStream(), options));
-			Assert.Contains("char > 0xFF", exception.Message);
+			Assert.Contains("char > 0xFF", exception.Message, StringComparison.Ordinal);
 
 			options.Logger = DummyLogger.NoThrowInstance;
 			var stream = new MemoryStream();
@@ -410,8 +410,8 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			created.AddField("Name\0Rest", created.Module.CorLibTypes.Int32);
 			var ex = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("contains a NUL byte", ex.Message);
-			Assert.Contains("Name\\0Rest", ex.Message);
+			Assert.Contains("contains a NUL byte", ex.Message, StringComparison.Ordinal);
+			Assert.Contains("Name\\0Rest", ex.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });

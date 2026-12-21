@@ -61,7 +61,7 @@ namespace dnlib.Tests.Model {
 				Assert.Equal(ResourceType.AssemblyLinked, inAssembly.ResourceType);
 				Assert.Equal("Other", inAssembly.Assembly.Name);
 				Assert.Equal(new Version(2, 0, 0, 0), inAssembly.Assembly.Version);
-				Assert.StartsWith("InAnAssembly - assembly: Other, Version=2.0.0.0", inAssembly.ToString());
+				Assert.StartsWith("InAnAssembly - assembly: Other, Version=2.0.0.0", inAssembly.ToString(), StringComparison.Ordinal);
 				Assert.True(inAssembly.IsPrivate);
 			}
 		}

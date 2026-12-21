@@ -100,9 +100,9 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void TypeThatCanNotBeThrownIsRejected() {
 			var notAnException = Assert.Throws<ArgumentException>(() => new DummyLogger(typeof(string)));
-			Assert.Contains("System.String", notAnException.Message);
+			Assert.Contains("System.String", notAnException.Message, StringComparison.Ordinal);
 			var noConstructor = Assert.Throws<ArgumentException>(() => new DummyLogger(typeof(ExceptionWithoutAMessageConstructor)));
-			Assert.Contains(nameof(ExceptionWithoutAMessageConstructor), noConstructor.Message);
+			Assert.Contains(nameof(ExceptionWithoutAMessageConstructor), noConstructor.Message, StringComparison.Ordinal);
 		}
 	}
 }

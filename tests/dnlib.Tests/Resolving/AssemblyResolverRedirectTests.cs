@@ -336,9 +336,9 @@ namespace dnlib.Tests.Resolving {
 			var e2 = Assert.Throws<AssemblyResolveException>(() => resolver.ResolveOrThrow(new System.Reflection.AssemblyName("DnlibTestMissing"), null));
 			var e3 = Assert.Throws<AssemblyResolveException>(() => resolver.ResolveOrThrow("DnlibTestMissing", null));
 
-			Assert.Contains("DnlibTestMissing", e1.Message);
-			Assert.Contains("DnlibTestMissing", e2.Message);
-			Assert.Contains("DnlibTestMissing", e3.Message);
+			Assert.Contains("DnlibTestMissing", e1.Message, StringComparison.Ordinal);
+			Assert.Contains("DnlibTestMissing", e2.Message, StringComparison.Ordinal);
+			Assert.Contains("DnlibTestMissing", e3.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]

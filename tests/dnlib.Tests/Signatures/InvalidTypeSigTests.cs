@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
@@ -270,7 +271,7 @@ namespace dnlib.Tests.Signatures {
 			created.AddField("Field", null!);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("TypeSig is invalid", exception.Message);
+			Assert.Contains("TypeSig is invalid", exception.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -280,7 +281,7 @@ namespace dnlib.Tests.Signatures {
 			method.Body!.Variables.Add(new Local(null));
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("TypeSig is invalid", exception.Message);
+			Assert.Contains("TypeSig is invalid", exception.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -290,7 +291,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.NotNull(method);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("TypeSig is invalid", exception.Message);
+			Assert.Contains("TypeSig is invalid", exception.Message, StringComparison.Ordinal);
 		}
 
 		// 'this' of a method of a type that has no valid signature isn't known

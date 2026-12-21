@@ -76,7 +76,7 @@ namespace dnlib.Tests.Writer {
 			created.AddField("Field", created.Module.CorLibTypes.Int32).Constant = new ConstantUser(1, ElementType.Void);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Constant value's type is the wrong type", exception.Message);
+			Assert.Contains("Constant value's type is the wrong type", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Fixed in 3360fab9: the writer cast the MarshalType to the class that has the native type's optional
@@ -178,7 +178,7 @@ namespace dnlib.Tests.Writer {
 			created.Type.CustomAttributes.Add(attribute);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("null value", exception.Message);
+			Assert.Contains("null value", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Fixed in b060c3b5
@@ -194,7 +194,7 @@ namespace dnlib.Tests.Writer {
 			};
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("null value", exception.Message);
+			Assert.Contains("null value", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Fixed in 70e70fac: the writer adds a TypeRef's scope (the AssemblyRef) and the scope's custom attributes

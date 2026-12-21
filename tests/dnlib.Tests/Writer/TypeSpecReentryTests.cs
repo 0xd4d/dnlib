@@ -129,7 +129,7 @@ namespace dnlib.Tests.Writer {
 
 			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream()));
 
-			Assert.Contains("can't have a TypeSpec", exception.Message);
+			Assert.Contains("can't have a TypeSpec", exception.Message, StringComparison.Ordinal);
 		}
 
 		sealed class ErrorCollector : ILogger {

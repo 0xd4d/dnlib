@@ -194,7 +194,7 @@ public class After {
 				options.MetadataOptions.Flags |= flags;
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
 
-				Assert.Contains("is not defined in this module", exception.Message);
+				Assert.Contains("is not defined in this module", exception.Message, StringComparison.Ordinal);
 			}
 		}
 	}

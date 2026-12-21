@@ -190,8 +190,8 @@ namespace dnlib.Tests.Pdb {
 			var property = typeof(Instruction).GetProperty("SequencePoint")!;
 			var obsolete = (ObsoleteAttribute)property.GetCustomAttributes(typeof(ObsoleteAttribute), false).Single();
 			Assert.True(obsolete.IsError);
-			Assert.Contains("body.GetSequencePoint(instr)", obsolete.Message);
-			Assert.Contains("body.SetSequencePoint(instr, sequencePoint)", obsolete.Message);
+			Assert.Contains("body.GetSequencePoint(instr)", obsolete.Message, StringComparison.Ordinal);
+			Assert.Contains("body.SetSequencePoint(instr, sequencePoint)", obsolete.Message, StringComparison.Ordinal);
 			var ex = Assert.Throws<System.Reflection.TargetInvocationException>(() => property.GetValue(OpCodes.Nop.ToInstruction(), null));
 			Assert.IsType<NotSupportedException>(ex.InnerException);
 		}

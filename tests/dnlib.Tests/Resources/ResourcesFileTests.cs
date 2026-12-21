@@ -389,7 +389,7 @@ namespace dnlib.Tests.Resources {
 			Array.Copy(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 }, 0, file, lengthOffset, 5);
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource name length", exception.Message);
+			Assert.Contains("Invalid resource name length", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Fixed in this commit: these offsets weren't checked, and a negative one could wrap around to some other
@@ -426,7 +426,7 @@ namespace dnlib.Tests.Resources {
 			LittleEndian.GetBytes(value).CopyTo(file, fieldOffset);
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains(expectedMessage, exception.Message);
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 			var systemException = Record.Exception(() => ReadWithSystemReader(file));
 			Assert.True(systemException is FormatException or BadImageFormatException, $".NET's reader: {systemException}");
 		}
@@ -442,7 +442,7 @@ namespace dnlib.Tests.Resources {
 				Array.Copy(file, firstOffsetField, file, FindDataOffsetField(file, name), 4);
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("use more bytes than the file has", exception.Message);
+			Assert.Contains("use more bytes than the file has", exception.Message, StringComparison.Ordinal);
 		}
 
 		// A DeserializingResourceReader file stores how a value was serialized. An unknown format is an error.
@@ -463,7 +463,7 @@ namespace dnlib.Tests.Resources {
 			file[dataOffset - 2] = 0x7F;
 
 			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid serialization format", exception.Message);
+			Assert.Contains("Invalid serialization format", exception.Message, StringComparison.Ordinal);
 		}
 
 		static byte[] WriteStrings(params (string name, string value)[] resources) {
@@ -540,7 +540,7 @@ namespace dnlib.Tests.Resources {
 			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
 
 			Assert.Equal(ResourceReaderType.ResourceReader, set.ReaderType);
-			Assert.StartsWith("System.Resources.ResourceReader, mscorlib", set.ResourceReaderTypeName);
+			Assert.StartsWith("System.Resources.ResourceReader, mscorlib", set.ResourceReaderTypeName, StringComparison.Ordinal);
 			Assert.Equal("value", Assert.IsType<BuiltInResourceData>(Assert.Single(set.ResourceElements).ResourceData).Data);
 			// A size past the end of the file
 			Array.Copy(LittleEndian.GetBytes(file.Length), 0, file, 8, 4);

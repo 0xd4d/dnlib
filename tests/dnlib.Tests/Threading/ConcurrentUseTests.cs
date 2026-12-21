@@ -120,8 +120,8 @@ public static class User {
 					});
 
 					expected ??= results[0];
-					Assert.Contains("Library.Shape -> Library.Shape in ThreadLibrary.dll", expected);
-					Assert.Contains("Library.Shape::Name()", expected);
+					Assert.Contains("Library.Shape -> Library.Shape in ThreadLibrary.dll", expected, StringComparison.Ordinal);
+					Assert.Contains("Library.Shape::Name()", expected, StringComparison.Ordinal);
 					Assert.All(results, a => Assert.Equal(expected, a));
 				}
 			}

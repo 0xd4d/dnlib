@@ -43,34 +43,34 @@ namespace dnlib.Tests.Dumping {
 		public void MessageShowsWhereTheDifferenceIs() {
 			var message = GetDifference(module => FindMethod(module, "Features.Code", "Lambdas").Body!.Instructions[0].OpCode = OpCodes.Break);
 
-			Assert.Contains("Features.Code", message);
-			Assert.Contains("method \"Lambdas\"", message);
-			Assert.Contains("actual:   break", message);
+			Assert.Contains("Features.Code", message, StringComparison.Ordinal);
+			Assert.Contains("method \"Lambdas\"", message, StringComparison.Ordinal);
+			Assert.Contains("actual:   break", message, StringComparison.Ordinal);
 		}
 
 		[Fact]
 		public void ModulePropertyIsCompared() =>
-			Assert.Contains("module header", GetDifference(module => module.Mvid = Guid.NewGuid()));
+			Assert.Contains("module header", GetDifference(module => module.Mvid = Guid.NewGuid()), StringComparison.Ordinal);
 
 		[Fact]
 		public void AssemblyPropertyIsCompared() =>
-			Assert.Contains("module header", GetDifference(module => module.Assembly!.Version = new Version(9, 8, 7, 6)));
+			Assert.Contains("module header", GetDifference(module => module.Assembly!.Version = new Version(9, 8, 7, 6)), StringComparison.Ordinal);
 
 		[Fact]
 		public void AssemblyCustomAttributeIsCompared() =>
-			Assert.Contains("module header", GetDifference(module => module.Assembly!.CustomAttributes.RemoveAt(0)));
+			Assert.Contains("module header", GetDifference(module => module.Assembly!.CustomAttributes.RemoveAt(0)), StringComparison.Ordinal);
 
 		[Fact]
 		public void EntryPointIsCompared() =>
-			Assert.Contains("entrypoint", GetDifference(module => module.EntryPoint = null));
+			Assert.Contains("entrypoint", GetDifference(module => module.EntryPoint = null), StringComparison.Ordinal);
 
 		[Fact]
 		public void RemovedTypeIsReported() =>
-			Assert.Contains("Missing type", GetDifference(module => module.Types.RemoveAt(module.Types.Count - 1)));
+			Assert.Contains("Missing type", GetDifference(module => module.Types.RemoveAt(module.Types.Count - 1)), StringComparison.Ordinal);
 
 		[Fact]
 		public void AddedTypeIsReported() =>
-			Assert.Contains("Extra type: NewType", GetDifference(module => module.Types.Add(new TypeDefUser("NewType"))));
+			Assert.Contains("Extra type: NewType", GetDifference(module => module.Types.Add(new TypeDefUser("NewType"))), StringComparison.Ordinal);
 
 		[Fact]
 		public void TypeNameIsCompared() =>
@@ -78,73 +78,73 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void TypeFlagsAreCompared() =>
-			Assert.Contains("flags=", GetDifference(module => FindType(module, "Features.Square").Attributes ^= TypeAttributes.Sealed));
+			Assert.Contains("flags=", GetDifference(module => FindType(module, "Features.Square").Attributes ^= TypeAttributes.Sealed), StringComparison.Ordinal);
 
 		[Fact]
 		public void BaseTypeIsCompared() =>
-			Assert.Contains("base=", GetDifference(module => FindType(module, "Features.Square").BaseType = module.CorLibTypes.Object.TypeDefOrRef));
+			Assert.Contains("base=", GetDifference(module => FindType(module, "Features.Square").BaseType = module.CorLibTypes.Object.TypeDefOrRef), StringComparison.Ordinal);
 
 		[Fact]
 		public void InterfaceIsCompared() =>
-			Assert.Contains("interface", GetDifference(module => FindType(module, "Features.Shape").Interfaces.Clear()));
+			Assert.Contains("interface", GetDifference(module => FindType(module, "Features.Shape").Interfaces.Clear()), StringComparison.Ordinal);
 
 		[Fact]
 		public void ClassLayoutIsCompared() =>
-			Assert.Contains("layout=", GetDifference(module => FindType(module, "Features.Union").ClassSize = 32));
+			Assert.Contains("layout=", GetDifference(module => FindType(module, "Features.Union").ClassSize = 32), StringComparison.Ordinal);
 
 		[Fact]
 		public void GenericParameterConstraintIsCompared() =>
-			Assert.Contains("constraint", GetDifference(module => FindType(module, "Features.Outer`1").GenericParameters[0].GenericParamConstraints.Clear()));
+			Assert.Contains("constraint", GetDifference(module => FindType(module, "Features.Outer`1").GenericParameters[0].GenericParamConstraints.Clear()), StringComparison.Ordinal);
 
 		[Fact]
 		public void FieldTypeIsCompared() =>
-			Assert.Contains("field \"sides\"", GetDifference(module => FindType(module, "Features.Shape").FindField("sides")!.FieldType = module.CorLibTypes.Int64));
+			Assert.Contains("field \"sides\"", GetDifference(module => FindType(module, "Features.Shape").FindField("sides")!.FieldType = module.CorLibTypes.Int64), StringComparison.Ordinal);
 
 		[Fact]
 		public void FieldOffsetIsCompared() =>
-			Assert.Contains("offset=", GetDifference(module => FindType(module, "Features.Union").FindField("High")!.FieldOffset = 5));
+			Assert.Contains("offset=", GetDifference(module => FindType(module, "Features.Union").FindField("High")!.FieldOffset = 5), StringComparison.Ordinal);
 
 		[Fact]
 		public void FieldConstantIsCompared() =>
-			Assert.Contains("constant", GetDifference(module => FindType(module, "Features.Shape").FindField("MaxSides")!.Constant!.Value = 5));
+			Assert.Contains("constant", GetDifference(module => FindType(module, "Features.Shape").FindField("MaxSides")!.Constant!.Value = 5), StringComparison.Ordinal);
 
 		[Fact]
 		public void FieldInitialValueIsCompared() =>
 			Assert.Contains("initialvalue=", GetDifference(module => {
 				var field = module.GetTypes().SelectMany(type => type.Fields).First(a => a.InitialValue is not null);
 				field.InitialValue![0] ^= 0xFF;
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void FieldMarshalTypeIsCompared() =>
-			Assert.Contains("marshal", GetDifference(module => ((FixedSysStringMarshalType)FindType(module, "Features.NativeData").FindField("Text")!.MarshalType!).Size = 17));
+			Assert.Contains("marshal", GetDifference(module => ((FixedSysStringMarshalType)FindType(module, "Features.NativeData").FindField("Text")!.MarshalType!).Size = 17), StringComparison.Ordinal);
 
 		[Fact]
 		public void MethodSignatureIsCompared() =>
-			Assert.Contains("method \"Add\"", GetDifference(module => FindMethod(module, "Features.Native", "Add").MethodSig.Params[0] = module.CorLibTypes.UInt32));
+			Assert.Contains("method \"Add\"", GetDifference(module => FindMethod(module, "Features.Native", "Add").MethodSig.Params[0] = module.CorLibTypes.UInt32), StringComparison.Ordinal);
 
 		[Fact]
 		public void MethodFlagsAreCompared() =>
-			Assert.Contains("implflags=", GetDifference(module => FindMethod(module, "Features.Native", "Add").ImplAttributes |= MethodImplAttributes.NoInlining));
+			Assert.Contains("implflags=", GetDifference(module => FindMethod(module, "Features.Native", "Add").ImplAttributes |= MethodImplAttributes.NoInlining), StringComparison.Ordinal);
 
 		[Fact]
 		public void ParameterNameIsCompared() =>
-			Assert.Contains("param 1", GetDifference(module => FindMethod(module, "Features.Native", "Add").ParamDefs[0].Name = "renamed"));
+			Assert.Contains("param 1", GetDifference(module => FindMethod(module, "Features.Native", "Add").ParamDefs[0].Name = "renamed"), StringComparison.Ordinal);
 
 		[Fact]
 		public void PInvokeInfoIsCompared() =>
-			Assert.Contains("implmap", GetDifference(module => FindMethod(module, "Features.Native", "GetTicks").ImplMap!.Name = "Other"));
+			Assert.Contains("implmap", GetDifference(module => FindMethod(module, "Features.Native", "GetTicks").ImplMap!.Name = "Other"), StringComparison.Ordinal);
 
 		[Fact]
 		public void MethodOverrideIsCompared() =>
-			Assert.Contains("override", GetDifference(module => FindType(module, "Features.Shape").Methods.First(a => a.HasOverrides).Overrides.Clear()));
+			Assert.Contains("override", GetDifference(module => FindType(module, "Features.Shape").Methods.First(a => a.HasOverrides).Overrides.Clear()), StringComparison.Ordinal);
 
 		[Fact]
 		public void InstructionOperandIsCompared() =>
 			Assert.Contains("ldstr", GetDifference(module => {
 				var instruction = FindMethod(module, "Features.Code", "Switch").Body!.Instructions.First(a => a.OpCode.Code == Code.Ldstr);
 				instruction.Operand = "changed";
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void BranchTargetIsCompared() =>
@@ -156,27 +156,27 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void LocalTypeIsCompared() =>
-			Assert.Contains("local 0", GetDifference(module => FindMethod(module, "Features.Code", "Locals").Body!.Variables[0].Type = module.CorLibTypes.Object));
+			Assert.Contains("local 0", GetDifference(module => FindMethod(module, "Features.Code", "Locals").Body!.Variables[0].Type = module.CorLibTypes.Object), StringComparison.Ordinal);
 
 		[Fact]
 		public void InitLocalsIsCompared() =>
 			Assert.Contains("initlocals=", GetDifference(module => {
 				var body = FindMethod(module, "Features.Code", "Locals").Body!;
 				body.InitLocals = !body.InitLocals;
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void ExceptionHandlerIsCompared() =>
 			Assert.Contains("exceptionhandler", GetDifference(module => {
 				var handler = FindMethod(module, "Features.Code", "Exceptions").Body!.ExceptionHandlers[0];
 				handler.TryEnd = handler.TryStart;
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void MaxStackIsOnlyComparedIfTheOptionIsSet() {
 			Action<ModuleDefMD> change = module => FindMethod(module, "Features.Code", "Locals").Body!.MaxStack = 100;
 
-			Assert.Contains("maxstack=100", GetDifference(change, new ModuleDumpOptions { MaxStack = true }));
+			Assert.Contains("maxstack=100", GetDifference(change, new ModuleDumpOptions { MaxStack = true }), StringComparison.Ordinal);
 			using (var original = LoadFeatures())
 			using (var changed = LoadFeatures()) {
 				change(changed);
@@ -189,7 +189,7 @@ namespace dnlib.Tests.Dumping {
 			Assert.Contains("argument", GetDifference(module => {
 				var attribute = FindType(module, "Features.Shape").CustomAttributes.First(a => a.ConstructorArguments.Count == 12);
 				attribute.ConstructorArguments[6] = new CAArgument(module.CorLibTypes.Int32, 12345);
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void CustomAttributeNamedArgumentIsCompared() =>
@@ -197,14 +197,14 @@ namespace dnlib.Tests.Dumping {
 				var attribute = FindType(module, "Features.Shape").CustomAttributes.First(a => a.NamedArguments.Count != 0);
 				var number = attribute.NamedArguments.First(a => a.Name == "Number");
 				number.Argument = new CAArgument(module.CorLibTypes.Int32, 12345);
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void PropertyAccessorIsCompared() =>
-			Assert.Contains("property \"Name\"", GetDifference(module => FindType(module, "Features.Shape").FindProperty("Name")!.SetMethod = null));
+			Assert.Contains("property \"Name\"", GetDifference(module => FindType(module, "Features.Shape").FindProperty("Name")!.SetMethod = null), StringComparison.Ordinal);
 
 		[Fact]
 		public void EventAccessorIsCompared() =>
-			Assert.Contains("event \"Changed\"", GetDifference(module => FindType(module, "Features.Shape").FindEvent("Changed")!.RemoveMethod = null));
+			Assert.Contains("event \"Changed\"", GetDifference(module => FindType(module, "Features.Shape").FindEvent("Changed")!.RemoveMethod = null), StringComparison.Ordinal);
 	}
 }

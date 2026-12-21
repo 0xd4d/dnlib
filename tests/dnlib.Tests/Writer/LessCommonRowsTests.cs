@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -167,7 +168,7 @@ namespace dnlib.Tests.Writer {
 			}
 			else {
 				var exception = Assert.Throws<ModuleWriterException>(() => read.Write(stream));
-				Assert.Contains("has an RVA but no initial value", exception.Message);
+				Assert.Contains("has an RVA but no initial value", exception.Message, StringComparison.Ordinal);
 			}
 		}
 
@@ -270,8 +271,8 @@ namespace dnlib.Tests.Writer {
 			created.Module.Resources.Add(new UnknownResource());
 			created.Module.Resources.Add(new EmbeddedResource("Known", new byte[] { 1, 2, 3 }));
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Invalid resource type", exception.Message);
-			Assert.Contains(nameof(UnknownResource), exception.Message);
+			Assert.Contains("Invalid resource type", exception.Message, StringComparison.Ordinal);
+			Assert.Contains(nameof(UnknownResource), exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });

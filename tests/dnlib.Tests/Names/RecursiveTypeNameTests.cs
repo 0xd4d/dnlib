@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using dnlib.DotNet;
 using Xunit;
 
@@ -24,10 +25,10 @@ namespace dnlib.Tests.Names {
 			var typeRef = new TypeRefUser(CreateModule(), "Ns", "Self");
 			typeRef.ResolutionScope = typeRef;
 
-			Assert.StartsWith(RecursionError + "/Ns.Self/Ns.Self", typeRef.FullName);
-			Assert.EndsWith("/Ns.Self", typeRef.FullName);
-			Assert.StartsWith(RecursionError + "+Ns.Self+Ns.Self", typeRef.ReflectionFullName);
-			Assert.Contains(RecursionError, typeRef.AssemblyQualifiedName);
+			Assert.StartsWith(RecursionError + "/Ns.Self/Ns.Self", typeRef.FullName, StringComparison.Ordinal);
+			Assert.EndsWith("/Ns.Self", typeRef.FullName, StringComparison.Ordinal);
+			Assert.StartsWith(RecursionError + "+Ns.Self+Ns.Self", typeRef.ReflectionFullName, StringComparison.Ordinal);
+			Assert.Contains(RecursionError, typeRef.AssemblyQualifiedName, StringComparison.Ordinal);
 			Assert.Equal("Self", typeRef.Name);
 			// It has no assembly: there's no type at the end of the chain that says where it is
 			Assert.Null(typeRef.DefinitionAssembly);
@@ -44,9 +45,9 @@ namespace dnlib.Tests.Names {
 			var second = new TypeRefUser(module, "Ns", "Second", first);
 			first.ResolutionScope = second;
 
-			Assert.StartsWith(RecursionError + "/Ns.Second/Ns.First/Ns.Second", first.FullName);
-			Assert.EndsWith("/Ns.Second/Ns.First", first.FullName);
-			Assert.EndsWith("/Ns.First/Ns.Second", second.FullName);
+			Assert.StartsWith(RecursionError + "/Ns.Second/Ns.First/Ns.Second", first.FullName, StringComparison.Ordinal);
+			Assert.EndsWith("/Ns.Second/Ns.First", first.FullName, StringComparison.Ordinal);
+			Assert.EndsWith("/Ns.First/Ns.Second", second.FullName, StringComparison.Ordinal);
 			Assert.Null(first.DefinitionAssembly);
 			Assert.Null(first.Resolve());
 			Assert.Null(second.Resolve());
@@ -60,8 +61,8 @@ namespace dnlib.Tests.Names {
 			var exportedType = new ExportedTypeUser(CreateModule(), 0, "Ns", "Self", TypeAttributes.NestedPublic, null);
 			exportedType.Implementation = exportedType;
 
-			Assert.StartsWith(RecursionError + "/Ns.Self/Ns.Self", exportedType.FullName);
-			Assert.StartsWith(RecursionError + "+Ns.Self+Ns.Self", exportedType.ReflectionFullName);
+			Assert.StartsWith(RecursionError + "/Ns.Self/Ns.Self", exportedType.FullName, StringComparison.Ordinal);
+			Assert.StartsWith(RecursionError + "+Ns.Self+Ns.Self", exportedType.ReflectionFullName, StringComparison.Ordinal);
 			Assert.Null(exportedType.DefinitionAssembly);
 			Assert.Same(exportedType, exportedType.DeclaringType);
 			Assert.Null(exportedType.Resolve());
@@ -74,9 +75,9 @@ namespace dnlib.Tests.Names {
 			var instance = new GenericInstSig(new ClassSig(genericType));
 			instance.GenericArguments.Add(instance);
 
-			Assert.StartsWith("Ns.Generic`1<Ns.Generic`1<Ns.Generic`1<", instance.FullName);
-			Assert.EndsWith(">>>", instance.FullName);
-			Assert.StartsWith("Ns.Generic`1[[Ns.Generic`1[[", instance.AssemblyQualifiedName);
+			Assert.StartsWith("Ns.Generic`1<Ns.Generic`1<Ns.Generic`1<", instance.FullName, StringComparison.Ordinal);
+			Assert.EndsWith(">>>", instance.FullName, StringComparison.Ordinal);
+			Assert.StartsWith("Ns.Generic`1[[Ns.Generic`1[[", instance.AssemblyQualifiedName, StringComparison.Ordinal);
 			Assert.Equal("Generic`1", instance.TypeName);
 			Assert.Same(module.CorLibTypes.AssemblyRef, instance.DefinitionAssembly);
 			Assert.False(instance.ContainsGenericParameter);
@@ -92,20 +93,20 @@ namespace dnlib.Tests.Names {
 			for (int i = 0; i < 300; i++)
 				array = new SZArraySig(array);
 
-			Assert.StartsWith(RecursionError + "[][][]", array.FullName);
-			Assert.StartsWith(RecursionError + "[][][]", array.ReflectionFullName);
-			Assert.DoesNotContain("Int32", array.FullName);
+			Assert.StartsWith(RecursionError + "[][][]", array.FullName, StringComparison.Ordinal);
+			Assert.StartsWith(RecursionError + "[][][]", array.ReflectionFullName, StringComparison.Ordinal);
+			Assert.DoesNotContain("Int32", array.FullName, StringComparison.Ordinal);
 			Assert.Null(array.DefinitionAssembly);
 			Assert.Null(array.ScopeType);
 			Assert.Equal(ElementType.SZArray, array.ElementType);
-			Assert.StartsWith(RecursionError, new TypeSpecUser(array).FullName);
-			Assert.Contains(RecursionError, FullNameFactory.MethodFullName("Type", "Method", MethodSig.CreateStatic(array, array)));
+			Assert.StartsWith(RecursionError, new TypeSpecUser(array).FullName, StringComparison.Ordinal);
+			Assert.Contains(RecursionError, FullNameFactory.MethodFullName("Type", "Method", MethodSig.CreateStatic(array, array)), StringComparison.Ordinal);
 
 			// 50 arrays aren't too deep
 			TypeSig smallArray = module.CorLibTypes.Int32;
 			for (int i = 0; i < 50; i++)
 				smallArray = new SZArraySig(smallArray);
-			Assert.StartsWith("System.Int32[][][]", smallArray.FullName);
+			Assert.StartsWith("System.Int32[][][]", smallArray.FullName, StringComparison.Ordinal);
 			Assert.Same(module.CorLibTypes.AssemblyRef, smallArray.DefinitionAssembly);
 		}
 	}

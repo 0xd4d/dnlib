@@ -302,7 +302,7 @@ namespace dnlib.Tests.Resolving {
 			new AssemblyDefUser("App").Modules.Add(module);
 			module.Write(path);
 			var r = Create(path, Options(rid: null));
-			Assert.EndsWith("-" + arch, r.RuntimeIdentifier);
+			Assert.EndsWith("-" + arch, r.RuntimeIdentifier, StringComparison.Ordinal);
 		}
 	}
 }

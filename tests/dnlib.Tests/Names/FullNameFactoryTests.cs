@@ -85,10 +85,10 @@ namespace dnlib.Tests.Names {
 
 			foreach (var type in new IType[] { array, new TypeSpecUser(array) }) {
 				Assert.Equal("Ns.Outer`1/Nested<System.Int32>[]", FullNameFactory.FullName(type, isReflection: false, helper: null, sb: null));
-				Assert.StartsWith("Ns.Outer`1+Nested[[System.Int32, ", FullNameFactory.FullName(type, isReflection: true, helper: null, sb: null));
+				Assert.StartsWith("Ns.Outer`1+Nested[[System.Int32, ", FullNameFactory.FullName(type, isReflection: true, helper: null, sb: null), StringComparison.Ordinal);
 				Assert.Equal("Nested[]", FullNameFactory.Name(type, isReflection: true, sb: null));
 				Assert.Equal("Ns", FullNameFactory.Namespace(type, isReflection: true, sb: null));
-				Assert.EndsWith("]][], " + LibraryName, FullNameFactory.AssemblyQualifiedName(type));
+				Assert.EndsWith("]][], " + LibraryName, FullNameFactory.AssemblyQualifiedName(type), StringComparison.Ordinal);
 			}
 		}
 
@@ -333,7 +333,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("System.Int32[]", FullNameFactory.FullName(withTypeSpec, false));
 			Assert.Equal("Int32[]", FullNameFactory.Name(withTypeSpec, false));
 			Assert.Equal("System", FullNameFactory.Namespace(withTypeSpec, false));
-			Assert.StartsWith("System.Int32[], ", FullNameFactory.AssemblyQualifiedName(withTypeSpec));
+			Assert.StartsWith("System.Int32[], ", FullNameFactory.AssemblyQualifiedName(withTypeSpec), StringComparison.Ordinal);
 			Assert.Equal(Null, FullNameFactory.FullName(withNull, false));
 			Assert.Equal(Null, FullNameFactory.Name(withNull, false));
 			// A type that doesn't exist has no namespace: only its name says that it doesn't exist
@@ -407,7 +407,7 @@ namespace dnlib.Tests.Names {
 
 			var name = FullNameFactory.AssemblyQualifiedName(sig);
 
-			Assert.Contains("[Ns.Other, Odd\\]Name, Version=1.0.0.0", name);
+			Assert.Contains("[Ns.Other, Odd\\]Name, Version=1.0.0.0", name, StringComparison.Ordinal);
 		}
 
 		// A signature without a type, a TypeSpec that's null and an exported type that's null have no scope,
@@ -476,8 +476,8 @@ namespace dnlib.Tests.Names {
 
 			var name = FullNameFactory.MethodFullName("Ns.Type", "Method", signature);
 
-			Assert.StartsWith("System.Void Ns.Type::Method<!!0,!!1,", name);
-			Assert.EndsWith(",!!198,!!199>()", name);
+			Assert.StartsWith("System.Void Ns.Type::Method<!!0,!!1,", name, StringComparison.Ordinal);
+			Assert.EndsWith(",!!198,!!199>()", name, StringComparison.Ordinal);
 		}
 
 		// Says that every type needs the assembly name, and remembers the types it was asked about

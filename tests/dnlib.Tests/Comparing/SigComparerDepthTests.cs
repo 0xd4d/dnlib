@@ -237,8 +237,8 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(tooDeepRef, tooDeepRef2));
 			Assert.False(comparer.Equals(tooDeepRef, tooDeepExported2));
 			Assert.False(comparer.Equals(tooDeepExported, tooDeepExported2));
-			Assert.Contains("<<<INFRECURSION>>>", tooDeepDef.FullName);
-			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName);
+			Assert.Contains("<<<INFRECURSION>>>", tooDeepDef.FullName, StringComparison.Ordinal);
+			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName, StringComparison.Ordinal);
 		}
 
 		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module));

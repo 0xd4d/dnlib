@@ -107,7 +107,7 @@ namespace dnlib.Tests.Pdb {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains("Invalid sequence point", exception.Message);
+			Assert.Contains("Invalid sequence point", exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			AssertFirstSequencePointOfSum(written, writtenStartLine, writtenStartColumn, writtenEndLine, writtenEndColumn);
@@ -162,7 +162,7 @@ namespace dnlib.Tests.Pdb {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains("can't be encoded", exception.Message);
+			Assert.Contains("can't be encoded", exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
@@ -449,7 +449,7 @@ public enum CharEnum : ushort { }
 				originalScopeCount = CountScopes(DebugInfoSource.GetRootScope(module, "Sum"));
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
@@ -559,7 +559,7 @@ public enum CharEnum : ushort { }
 		[InlineData("hoisted local scope with an instruction that isn't in the method", "Couldn't find an instruction")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakePdbInfoInvalid(module, what)));
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			// If the error is ignored, the PDB is written and can be read
 			var written = ChangeAndWrite(module => MakePdbInfoInvalid(module, what), options => options.Logger = DummyLogger.NoThrowInstance);
@@ -719,7 +719,7 @@ public enum CharEnum : ushort { }
 
 			if (expectedError is not null) {
 				var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-				Assert.Contains(expectedError, exception.Message);
+				Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 			}
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			Assert.Equal(expectedScopes, GetScopeRangesOfSum(written.Pdb!).Length);
@@ -753,7 +753,7 @@ public enum CharEnum : ushort { }
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
 			// Changed in this commit: a scope that isn't inside its parent is reported first
-			Assert.Contains(what == "scope that ends after its parent scope" ? "PDB scope isn't inside its parent scope" : "PDB scope overlaps another scope", exception.Message);
+			Assert.Contains(what == "scope that ends after its parent scope" ? "PDB scope isn't inside its parent scope" : "PDB scope overlaps another scope", exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			Assert.Equal(new[] { (0, GetCodeSizeOfSum()), (firstStart, firstEnd - firstStart), (secondStart, firstEnd - secondStart) },
@@ -775,7 +775,7 @@ public enum CharEnum : ushort { }
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message);
+			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			Assert.Equal(3, GetScopeRangesOfSum(written.Pdb!).Length);
@@ -793,7 +793,7 @@ public enum CharEnum : ushort { }
 				parent.Scopes.Add(new PdbScope { Start = instructions[1], End = instructions[4] });
 				root.Scopes.Add(parent);
 			}));
-			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message);
+			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message, StringComparison.Ordinal);
 		}
 
 		// The attributes of a local are 16 bits, and only one of them has a meaning now. The others are kept.
@@ -849,8 +849,8 @@ public enum CharEnum : ushort { }
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains(expectedMessage, exception.Message);
-			Assert.Contains("'sum'", exception.Message);
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			Assert.Contains("'sum'", exception.Message, StringComparison.Ordinal);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
@@ -1111,8 +1111,8 @@ public enum CharEnum : ushort { }
 				});
 
 			var exception = Assert.Throws<ModuleWriterException>(() => Write(null));
-			Assert.Contains("Custom debug info of row 0x01", exception.Message);
-			Assert.Contains("the CustomDebugInformation table has already been created", exception.Message);
+			Assert.Contains("Custom debug info of row 0x01", exception.Message, StringComparison.Ordinal);
+			Assert.Contains("the CustomDebugInformation table has already been created", exception.Message, StringComparison.Ordinal);
 
 			var written = Write(new ErrorCollector(errors));
 			Assert.Single(errors);

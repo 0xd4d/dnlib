@@ -284,7 +284,7 @@ namespace dnlib.Tests.Pdb {
 		public void WindowsPdbOnlyKindIsAnErrorInAPortablePdb() {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module =>
 				DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbUsingGroupsCustomDebugInfo())));
-			Assert.Contains("UsingGroups", exception.Message);
+			Assert.Contains("UsingGroups", exception.Message, StringComparison.Ordinal);
 
 			// If the error is ignored, the rest is written
 			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbUsingGroupsCustomDebugInfo()),
@@ -302,7 +302,7 @@ namespace dnlib.Tests.Pdb {
 				module.CustomDebugInfos.Clear();
 				module.CustomDebugInfos.Add(references);
 			}));
-			Assert.Contains("NUL", exception.Message);
+			Assert.Contains("NUL", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Custom debug info that the API accepts but that can't be written: something is null, or an instruction
@@ -434,7 +434,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("state machine state that can't be compressed", "state or syntax offset that can't be encoded")]
 		public void InfoThatCanNotBeWrittenIsAnError(string what, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => AddInvalidInfo(module, what)));
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			// If the error is ignored, the module and the rest of the PDB are written
 			var written = ChangeAndWrite(module => AddInvalidInfo(module, what), options => options.Logger = DummyLogger.NoThrowInstance);

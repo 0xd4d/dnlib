@@ -106,7 +106,7 @@ namespace dnlib.Tests.Writer {
 				// Something the module doesn't have: for a type or a member, that's an error
 				Assert.Equal(0U, metadata.GetRid(new AssemblyRefUser("NotInTheModule")));
 				var exception = Assert.Throws<ModuleWriterException>(() => metadata.GetRid(new TypeDefUser("NotInTheModule")));
-				Assert.Contains("is not defined in this module", exception.Message);
+				Assert.Contains("is not defined in this module", exception.Message, StringComparison.Ordinal);
 			});
 
 			Assert.True(interfaces > 0 && constraints > 0);
@@ -523,10 +523,10 @@ namespace dnlib.Tests.Writer {
 			Assert.All(rids, a => Assert.Equal(0U, a));
 			var nullErrors = new[] { "TypeDef is null.", "Field is null.", "Method is null.", "Param is null.", "Event is null.", "Property is null." };
 			for (int i = 0; i < nullErrors.Length; i++)
-				Assert.StartsWith(nullErrors[i], errors.Errors[i]);
+				Assert.StartsWith(nullErrors[i], errors.Errors[i], StringComparison.Ordinal);
 			Assert.Equal(12, errors.Errors.Count);
-			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("emoved", a));
-			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("is not defined in this module", a));
+			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("emoved", a, StringComparison.Ordinal));
+			Assert.All(errors.Errors.Skip(6), a => Assert.Contains("is not defined in this module", a, StringComparison.Ordinal));
 		}
 
 		// The metadata's chunks are the ones of the writer, its logger is the writer (it uses the writer's logger)

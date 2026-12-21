@@ -180,7 +180,7 @@ namespace dnlib.Tests.Resolving {
 			var corLib = Resolve(new AssemblyResolver(), new AssemblyNameInfo("System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"));
 
 			Assert.NotNull(corLib);
-			Assert.DoesNotContain(Root, corLib);
+			Assert.DoesNotContain(Root, corLib, StringComparison.Ordinal);
 		}
 
 		[Fact]

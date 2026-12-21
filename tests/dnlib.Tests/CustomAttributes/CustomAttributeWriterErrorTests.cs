@@ -30,7 +30,7 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Type.CustomAttributes.Add(attribute);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains(expectedMessage, exception.Message);
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 
 			// With a logger that doesn't throw, the module is written and can be read
 			var options = new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance };
@@ -277,7 +277,7 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Type.CustomAttributes.Add(attribute);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("value.Value's type != value.Type", exception.Message);
+			Assert.Contains("value.Value's type != value.Type", exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
@@ -522,7 +522,7 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Type.CustomAttributes.Add(attribute);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("value.Value's type != value.Type", exception.Message);
+			Assert.Contains("value.Value's type != value.Type", exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
@@ -550,7 +550,7 @@ namespace dnlib.Tests.CustomAttributes {
 			attribute.ConstructorArguments.Add(new CAArgument(Types.String, 5));
 			created.Type.CustomAttributes.Add(attribute);
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("value.Value's type != value.Type", exception.Message);
+			Assert.Contains("value.Value's type != value.Type", exception.Message, StringComparison.Ordinal);
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });

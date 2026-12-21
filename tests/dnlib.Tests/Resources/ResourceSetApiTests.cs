@@ -42,7 +42,7 @@ namespace dnlib.Tests.Resources {
 			var read = WriteAndRead(module, set, factory);
 
 			Assert.Equal(ResourceReaderType.DeserializingResourceReader, read.ReaderType);
-			Assert.StartsWith("System.Resources.Extensions.DeserializingResourceReader, System.Resources.Extensions, Version=8.0.0.0", read.ResourceReaderTypeName);
+			Assert.StartsWith("System.Resources.Extensions.DeserializingResourceReader, System.Resources.Extensions, Version=8.0.0.0", read.ResourceReaderTypeName, StringComparison.Ordinal);
 			var value = Assert.IsType<BinaryResourceData>(read.ResourceElements.Single(a => a.Name == "value").ResourceData);
 			Assert.Equal(format, value.Format);
 			Assert.Equal(new byte[] { 1, 2, 3 }, value.Data);
@@ -71,7 +71,7 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(ResourceReaderType.ResourceReader, set.ReaderType);
 			// A module whose core library isn't mscorlib gets the mscorlib of .NET Framework 4
 			var coreModule = new ModuleDefUser("Test.dll", null, new AssemblyRefUser("System.Private.CoreLib", new Version(8, 0, 0, 0)));
-			Assert.Contains("mscorlib, Version=4.0.0.0", ResourceElementSet.CreateForResourceReader(coreModule).ResourceReaderTypeName);
+			Assert.Contains("mscorlib, Version=4.0.0.0", ResourceElementSet.CreateForResourceReader(coreModule).ResourceReaderTypeName, StringComparison.Ordinal);
 		}
 
 		// A clone has the same reader and format, but not the resources
@@ -162,7 +162,7 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(SerializationFormat.BinaryFormatter, data.Format);
 
 			data = factory.CreateBinaryFormatterSerialized(HexToBytes(SerializedVersion));
-			Assert.StartsWith("System.Version, mscorlib", data.TypeName);
+			Assert.StartsWith("System.Version, mscorlib", data.TypeName, StringComparison.Ordinal);
 		}
 
 		// Like BinaryFormatter, only a major version > 1 is rejected, and the header's record type isn't checked
@@ -176,7 +176,7 @@ namespace dnlib.Tests.Resources {
 			bytes[offset] = (byte)value;
 			var factory = new ResourceDataFactory(CreateModule());
 			if (ok)
-				Assert.StartsWith("MyNamespace.MyType, MyAssembly", factory.CreateBinaryFormatterSerialized(bytes).TypeName);
+				Assert.StartsWith("MyNamespace.MyType, MyAssembly", factory.CreateBinaryFormatterSerialized(bytes).TypeName, StringComparison.Ordinal);
 			else
 				Assert.Throws<ApplicationException>(() => factory.CreateBinaryFormatterSerialized(bytes));
 		}
@@ -208,7 +208,7 @@ namespace dnlib.Tests.Resources {
 		public void TheRootObjectCanBeAStringOrAnArray(string records, string expectedTypeName) {
 			var factory = new ResourceDataFactory(CreateModule());
 			var data = factory.CreateBinaryFormatterSerialized(HexToBytes(SerializedHeader + records));
-			Assert.StartsWith(expectedTypeName + ",", data.TypeName + ",");
+			Assert.StartsWith(expectedTypeName + ",", data.TypeName + ",", StringComparison.Ordinal);
 		}
 
 		// The header's root id must be the id of the first object record. BinaryFormatter maps an object's id (but not
@@ -230,7 +230,7 @@ namespace dnlib.Tests.Resources {
 			LittleEndian.GetBytes(objectId).CopyTo(bytes, 18);
 			var factory = new ResourceDataFactory(CreateModule());
 			if (ok)
-				Assert.StartsWith("System.String, mscorlib", factory.CreateBinaryFormatterSerialized(bytes).TypeName);
+				Assert.StartsWith("System.String, mscorlib", factory.CreateBinaryFormatterSerialized(bytes).TypeName, StringComparison.Ordinal);
 			else
 				Assert.Throws<ApplicationException>(() => factory.CreateBinaryFormatterSerialized(bytes));
 		}
@@ -268,7 +268,7 @@ namespace dnlib.Tests.Resources {
 			var bytes = HexToBytes(SerializedHeader + "0701000000" + arrayInfo + elementTypeAndItems + "0B");
 			var factory = new ResourceDataFactory(CreateModule());
 			if (expectedTypeName is not null)
-				Assert.StartsWith(expectedTypeName + ", mscorlib", factory.CreateBinaryFormatterSerialized(bytes).TypeName);
+				Assert.StartsWith(expectedTypeName + ", mscorlib", factory.CreateBinaryFormatterSerialized(bytes).TypeName, StringComparison.Ordinal);
 			else
 				Assert.Throws<ApplicationException>(() => factory.CreateBinaryFormatterSerialized(bytes));
 		}

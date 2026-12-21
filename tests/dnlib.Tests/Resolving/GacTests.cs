@@ -49,7 +49,7 @@ namespace dnlib.Tests.Resolving {
 
 			Assert.True(IsInTheGac(file), file);
 			// The directory has the version and the public key token
-			Assert.Contains("4.0.0.0__b03f5f7f11d50a3a", file);
+			Assert.Contains("4.0.0.0__b03f5f7f11d50a3a", file, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -109,22 +109,22 @@ namespace dnlib.Tests.Resolving {
 			const string mscorlib = "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
 
 			// The application's process architecture
-			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, sourceModule: null));
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, sourceModule: null), StringComparison.Ordinal);
 
 			// It's not known: the module with the reference decides (a module for any CPU is used by a 64-bit process)
 			var module = new ModuleDefUser("x.dll") { RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 };
 			if (!is64BitProcess)
 				module.Is32BitRequired = true;
-			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver(), mscorlib, module));
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver(), mscorlib, module), StringComparison.Ordinal);
 			// The application's architecture is used if it's known
-			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, new ModuleDefUser("y.dll") { Is32BitRequired = is64BitProcess }));
+			Assert.Contains("\\" + expectedDirectory + "\\", ResolveFile(new AssemblyResolver { Is64BitProcess = is64BitProcess }, mscorlib, new ModuleDefUser("y.dll") { Is32BitRequired = is64BitProcess }), StringComparison.Ordinal);
 		}
 
 		[Fact, Trait(TestCategories.Name, TestCategories.WindowsOnly)]
 		public void AssemblyIsFoundInTheGacOfA64BitProcessIfThereIsNoModule() {
 			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && Environment.Is64BitOperatingSystem, "Only 64-bit Windows has both directories");
 
-			Assert.Contains("\\GAC_64\\", ResolveFile(new AssemblyResolver(), "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", sourceModule: null));
+			Assert.Contains("\\GAC_64\\", ResolveFile(new AssemblyResolver(), "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", sourceModule: null), StringComparison.Ordinal);
 		}
 
 		// An EXE file can be in the GAC too, eg. MSBuild.exe of .NET Framework.

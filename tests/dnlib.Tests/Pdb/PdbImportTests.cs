@@ -159,7 +159,7 @@ namespace dnlib.Tests.Pdb {
 			using (var module = DebugInfoSource.Load()) {
 				addImport(module);
 				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
-				Assert.Contains(expectedError, exception.Message);
+				Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 			}
 			using (var module = DebugInfoSource.Load()) {
 				addImport(module);

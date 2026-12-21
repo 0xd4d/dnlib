@@ -88,7 +88,7 @@ namespace dnlib.Tests.Pdb {
 			SkipUnlessWindows();
 
 			// A Windows PDB is an MSF file
-			Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(Windows.Pdb!, 0, 30));
+			Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(Windows.Pdb!, 0, 30), StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -129,7 +129,7 @@ namespace dnlib.Tests.Pdb {
 			using (var original = Load(Windows)) {
 				var written = Write(original, PdbFileKind.WindowsPDB);
 
-				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30));
+				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
 				using (var reloaded = Load(written))
 					ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { Pdb = true });
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written.Image));
@@ -283,7 +283,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(dataBeforePdb, all.Take(dataBeforePdb.Length));
 				Assert.Equal(stream.Length, stream.Position);
 				var written = new CompiledAssembly(image.ToArray(), all.Skip(dataBeforePdb.Length).ToArray());
-				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30));
+				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
 				using (var reloaded = Load(written))
 					Assert.Equal(GetSourceLevelDebugInfo(module), GetSourceLevelDebugInfo(reloaded));
 			}
@@ -693,7 +693,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
 				AddConstants(module, tooLong: true);
-				Assert.Contains("String constant c is too long for a Windows PDB: 2033 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+				Assert.Contains("String constant c is too long for a Windows PDB: 2033 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message, StringComparison.Ordinal);
 			}
 			CompiledAssembly written;
 			var errors = new ErrorCollector();
@@ -735,7 +735,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
 				Change(module);
-				Assert.Contains("name is too long for a Windows PDB", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+				Assert.Contains("name is too long for a Windows PDB", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message, StringComparison.Ordinal);
 			}
 			CompiledAssembly written;
 			var errors = new ErrorCollector();
@@ -772,7 +772,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
 				DebugInfoSource.GetRootScope(module, "Sum").Namespaces.Add(tooLong);
-				Assert.Contains("Namespace (using) is too long for a Windows PDB: 2701 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message);
+				Assert.Contains("Namespace (using) is too long for a Windows PDB: 2701 bytes", Assert.Throws<ModuleWriterException>(() => Write(module, PdbFileKind.WindowsPDB)).Message, StringComparison.Ordinal);
 			}
 			CompiledAssembly written;
 			var errors = new ErrorCollector();
@@ -963,7 +963,7 @@ public static class StateMachines {
 				written = Write(module, PdbFileKind.PortablePDB, errors);
 			// Only infos that a portable PDB can't store, eg. C#'s using groups and forwarded method infos
 			Assert.NotEmpty(errors.Errors);
-			Assert.All(errors.Errors, a => Assert.StartsWith("Unsupported custom debug info", a));
+			Assert.All(errors.Errors, a => Assert.StartsWith("Unsupported custom debug info", a, StringComparison.Ordinal));
 			Assert.DoesNotContain(errors.Errors, a => a.Contains("StateMachineTypeName"));
 			using (var module = Load(written))
 				Assert.Equal(expected, GetKickoffMethods(module));
@@ -992,7 +992,7 @@ public static class StateMachines {
 			using (var windows = Load(vbWithWindowsPdb.Value)) {
 				Assert.Equal(PdbFileKind.WindowsPDB, windows.PdbState!.PdbFileKind);
 				var expected = GetSourceLevelDebugInfo(portable, IsNotAnIteratorClassMethod);
-				Assert.Contains("scope #", expected);
+				Assert.Contains("scope #", expected, StringComparison.Ordinal);
 				Assert.Equal(expected, GetSourceLevelDebugInfo(windows, IsNotAnIteratorClassMethod));
 			}
 		}
@@ -1096,7 +1096,7 @@ public class Program {
 			using (var windows = Load(withWindowsPdb)) {
 				Assert.Contains(windows.GetAssemblyRefs(), a => a.Name == "Microsoft.VisualBasic");
 				var expected = GetSourceLevelDebugInfo(portable);
-				Assert.Contains("local 2 twice", expected);
+				Assert.Contains("local 2 twice", expected, StringComparison.Ordinal);
 				Assert.Equal(expected, GetSourceLevelDebugInfo(windows));
 
 				var written = Write(windows, PdbFileKind.WindowsPDB);
@@ -1263,7 +1263,7 @@ public class Program {
 
 				if (!isWritten) {
 					var exception = Assert.Throws<ModuleWriterException>(() => module.Write(written, options));
-					Assert.Contains("same yield instruction", exception.Message);
+					Assert.Contains("same yield instruction", exception.Message, StringComparison.Ordinal);
 					return;
 				}
 				module.Write(written, options);
@@ -1364,7 +1364,7 @@ public class Program {
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
 
-				Assert.Contains(expectedMessage, exception.Message);
+				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 			}
 		}
 
@@ -1452,7 +1452,7 @@ public class Program {
 
 				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
 
-				Assert.Contains(expectedMessage, exception.Message);
+				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 			}
 		}
 

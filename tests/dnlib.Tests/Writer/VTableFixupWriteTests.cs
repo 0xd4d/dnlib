@@ -249,7 +249,7 @@ namespace dnlib.Tests.Writer {
 		public void VTablesThatNeedMoreSpaceAreAnError(string change, string expectedError) {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => MakeChangeThatDoesNotFit(module, change)));
 
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 		}
 
 		// If the errors are ignored, the file keeps all its original vtables: half of the new ones would be worse

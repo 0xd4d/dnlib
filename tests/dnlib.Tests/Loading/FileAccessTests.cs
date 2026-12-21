@@ -359,7 +359,7 @@ namespace dnlib.Tests.Loading {
 		[Fact]
 		public void RealPathOfAnInvalidPathIsNull() {
 			var file = WriteFile(image);
-			Assert.EndsWith("File.dll", RegularFile.GetRealPath(file));
+			Assert.EndsWith("File.dll", RegularFile.GetRealPath(file), StringComparison.Ordinal);
 			Assert.Null(RegularFile.GetRealPath(""));
 			Assert.Null(RegularFile.GetRealPath("a\0b"));
 		}

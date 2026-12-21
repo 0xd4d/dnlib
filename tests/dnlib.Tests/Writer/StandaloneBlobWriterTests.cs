@@ -353,9 +353,9 @@ namespace dnlib.Tests.Writer {
 			string withAssembly = System.Text.Encoding.UTF8.GetString(CustomAttributeWriter.Write(new Helper(), attribute));
 			string withoutAssembly = System.Text.Encoding.UTF8.GetString(CustomAttributeWriter.Write(new Helper { ShortNamesOfCoreLibraryTypes = true }, attribute));
 
-			Assert.Contains("System.Collections.Generic.List`1, " + coreLibrary, withAssembly);
-			Assert.Contains("System.Collections.Generic.List`1", withoutAssembly);
-			Assert.DoesNotContain(coreLibrary, withoutAssembly);
+			Assert.Contains("System.Collections.Generic.List`1, " + coreLibrary, withAssembly, StringComparison.Ordinal);
+			Assert.Contains("System.Collections.Generic.List`1", withoutAssembly, StringComparison.Ordinal);
+			Assert.DoesNotContain(coreLibrary, withoutAssembly, StringComparison.Ordinal);
 		}
 
 		// A string argument that's a System.String is UTF-8, but half a surrogate pair is kept (3 bytes) as the
@@ -741,8 +741,8 @@ namespace dnlib.Tests.Writer {
 
 			Assert.Empty(helper.Errors);
 			Assert.Equal(notOptimized, byDefault);
-			Assert.Contains("System.Int32, " + coreLibrary, System.Text.Encoding.UTF8.GetString(byDefault));
-			Assert.DoesNotContain("System.Int32, ", System.Text.Encoding.UTF8.GetString(optimized));
+			Assert.Contains("System.Int32, " + coreLibrary, System.Text.Encoding.UTF8.GetString(byDefault), StringComparison.Ordinal);
+			Assert.DoesNotContain("System.Int32, ", System.Text.Encoding.UTF8.GetString(optimized), StringComparison.Ordinal);
 		}
 	}
 }

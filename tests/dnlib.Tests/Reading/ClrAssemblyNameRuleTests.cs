@@ -196,8 +196,8 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(new Version(expectedInTheFile), module.Assembly!.Version);
 				Assert.Equal(new Version(expectedInTheFile), module.ResolveAssemblyRef(1)!.Version);
 				// A full name ends before the first number that has no value
-				Assert.StartsWith("TestAssembly, Version=" + version + ", Culture=", module.Assembly.FullName);
-				Assert.Contains(", Version=" + version + ", Culture=", module.ResolveAssemblyRef(1)!.FullName);
+				Assert.StartsWith("TestAssembly, Version=" + version + ", Culture=", module.Assembly.FullName, StringComparison.Ordinal);
+				Assert.Contains(", Version=" + version + ", Culture=", module.ResolveAssemblyRef(1)!.FullName, StringComparison.Ordinal);
 			}
 
 			// The version of the reference is the System.Version that dnlib got

@@ -213,7 +213,7 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void InvalidAlignmentIsAnErrorAndTheDefaultsAreUsedIfItIsIgnored() {
 			var exception = Assert.Throws<ModuleWriterException>(() => Write(options => options.PEHeadersOptions.FileAlignment = 0x300));
-			Assert.Contains("Invalid PE alignment", exception.Message);
+			Assert.Contains("Invalid PE alignment", exception.Message, StringComparison.Ordinal);
 
 			var written = Write(options => {
 				options.PEHeadersOptions.FileAlignment = 0x300;

@@ -367,7 +367,7 @@ public class InMain {
 					catch (Exception ex) {
 						runtime = "throws " + ex.GetType().Name;
 					}
-					Assert.DoesNotContain("InModule", runtime);
+					Assert.DoesNotContain("InModule", runtime, StringComparison.Ordinal);
 				}
 				return;
 			}

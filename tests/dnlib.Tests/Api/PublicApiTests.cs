@@ -82,10 +82,10 @@ namespace dnlib.Tests.Api {
 		public void BaselineHasTheMainTypes() {
 			var api = GeneratePublicApi();
 
-			Assert.Contains("namespace dnlib.DotNet", api);
-			Assert.Contains("public abstract class ModuleDef", api);
-			Assert.Contains("public sealed class ModuleDefMD : ", api);
-			Assert.Contains("namespace dnlib.DotNet.Writer", api);
+			Assert.Contains("namespace dnlib.DotNet", api, StringComparison.Ordinal);
+			Assert.Contains("public abstract class ModuleDef", api, StringComparison.Ordinal);
+			Assert.Contains("public sealed class ModuleDefMD : ", api, StringComparison.Ordinal);
+			Assert.Contains("namespace dnlib.DotNet.Writer", api, StringComparison.Ordinal);
 			Assert.True(api.Split('\n').Length > 5000);
 		}
 	}

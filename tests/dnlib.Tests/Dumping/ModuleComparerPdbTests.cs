@@ -43,11 +43,11 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void DocumentIsCompared() =>
-			Assert.Contains("document", GetDifference(module => module.PdbState!.Documents.First().Url = "Other.cs"));
+			Assert.Contains("document", GetDifference(module => module.PdbState!.Documents.First().Url = "Other.cs"), StringComparison.Ordinal);
 
 		[Fact]
 		public void SequencePointIsCompared() =>
-			Assert.Contains(" @ ", GetDifference(module => FindMethod(module, "Locals").Body!.GetSequencePointOfEveryInstruction().First(a => a is not null)!.StartLine++));
+			Assert.Contains(" @ ", GetDifference(module => FindMethod(module, "Locals").Body!.GetSequencePointOfEveryInstruction().First(a => a is not null)!.StartLine++), StringComparison.Ordinal);
 
 		[Fact]
 		public void RemovedSequencePointIsReported() =>
@@ -58,14 +58,14 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void LocalNameIsCompared() =>
-			Assert.Contains("\"renamed\"", GetDifference(module => FindMethod(module, "Locals").Body!.Variables.First(a => a.Name == "buffer").Name = "renamed"));
+			Assert.Contains("\"renamed\"", GetDifference(module => FindMethod(module, "Locals").Body!.Variables.First(a => a.Name == "buffer").Name = "renamed"), StringComparison.Ordinal);
 
 		[Fact]
 		public void ScopeRangeIsCompared() =>
 			Assert.Contains("scope", GetDifference(module => {
 				var scope = GetRootScope(module, "Locals").Scopes[0];
 				scope.Start = FindMethod(module, "Locals").Body!.Instructions[0];
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void RemovedScopeIsReported() =>
@@ -73,7 +73,7 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void ConstantValueIsCompared() =>
-			Assert.Contains("constant \"Factor\"", GetDifference(module => GetRootScope(module, "Locals").Constants.First(a => a.Name == "Factor").Value = 4));
+			Assert.Contains("constant \"Factor\"", GetDifference(module => GetRootScope(module, "Locals").Constants.First(a => a.Name == "Factor").Value = 4), StringComparison.Ordinal);
 
 		[Fact]
 		public void ImportScopeIsCompared() =>
@@ -83,13 +83,13 @@ namespace dnlib.Tests.Dumping {
 				while (importScope!.Imports.Count == 0)
 					importScope = importScope.Parent;
 				importScope.Imports.RemoveAt(0);
-			}));
+			}), StringComparison.Ordinal);
 
 		[Fact]
 		public void CustomDebugInfoIsCompared() =>
 			Assert.Contains("customdebuginfo", GetDifference(module => {
 				var method = module.GetTypes().SelectMany(a => a.Methods).First(a => a.CustomDebugInfos.Any(b => b is PdbAsyncMethodCustomDebugInfo));
 				method.CustomDebugInfos.Clear();
-			}));
+			}), StringComparison.Ordinal);
 	}
 }

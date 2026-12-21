@@ -177,7 +177,7 @@ namespace dnlib.Tests.Loading {
 				Marshal.Copy(memoryImage, 0, memory, memoryImage.Length);
 
 				var exception = Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(memory));
-				Assert.Contains("only a .NET module", exception.Message);
+				Assert.Contains("only a .NET module", exception.Message, StringComparison.Ordinal);
 				using (var module = ModuleDefMD.Load(memory))
 					Assert.Null(module.Assembly);
 			}

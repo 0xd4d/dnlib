@@ -33,4 +33,13 @@
     <PackageReference Include="PublicApiGenerator" Version="11.5.4" />
   </ItemGroup>
 
+  <!-- xunit's string asserts without a StringComparison (Assert.Contains(string, string) etc.) compare with the
+       current culture. The culture legs of tests/test.sh change it, and then only dnlib may behave differently, not
+       the tests (eg. th-TH ignores ", " so "A, " was found in "AB"). The test code's own culture-sensitive calls are
+       found by CA1304, CA1305, CA1310 and CA1311 (.editorconfig). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="All" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
 </Project>

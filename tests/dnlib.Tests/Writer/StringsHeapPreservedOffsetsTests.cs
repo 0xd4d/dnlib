@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -28,7 +29,7 @@ namespace dnlib.Tests.Writer {
 
 		static string AtOffset0(ModuleDefMD module) {
 			string text = module.StringsStream.ReadNoNull(0);
-			Assert.StartsWith("A", text);
+			Assert.StartsWith("A", text, StringComparison.Ordinal);
 			return text;
 		}
 

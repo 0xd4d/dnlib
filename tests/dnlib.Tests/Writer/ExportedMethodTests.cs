@@ -120,7 +120,7 @@ public static class Functions {
 		public void TwoExportsWithTheSameOrdinalAreAWriterError() {
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, ExportTwoMethodsWithTheSameOrdinal));
 
-			Assert.Contains("ordinal 4", exception.Message);
+			Assert.Contains("ordinal 4", exception.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -157,7 +157,7 @@ public static class Functions {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
 			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
 			Assert.Equal(new[] { "Exported" }, PEExports.GetNames(written));
@@ -175,7 +175,7 @@ public static class Functions {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
-			Assert.Contains("Exported function array is too big", exception.Message);
+			Assert.Contains("Exported function array is too big", exception.Message, StringComparison.Ordinal);
 
 			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
 			Assert.Empty(PEExports.GetNames(written));
@@ -192,7 +192,7 @@ public static class Functions {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
-			Assert.Contains("Exported function ordinal is greater than 65535", exception.Message);
+			Assert.Contains("Exported function ordinal is greater than 65535", exception.Message, StringComparison.Ordinal);
 
 			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
 			Assert.Empty(PEExports.GetNames(written));
@@ -359,7 +359,7 @@ public static class Functions {
 		[Fact]
 		public void ExportedMethodForAProcessorWithoutNativeStubIsAnError() {
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.RISCV64));
-			Assert.Contains("the CPU architecture isn't supported", exception.Message);
+			Assert.Contains("the CPU architecture isn't supported", exception.Message, StringComparison.Ordinal);
 
 			// If the error is ignored, the file has no export directory, but it's the same module
 			var written = WriteWithExports(Machine.RISCV64, functions => functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("ExportedFirst"),

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
@@ -266,7 +267,7 @@ public class C {
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains(expectedError, exception.Message);
+			Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 			// With a logger that doesn't throw, the module is written and can be read
 			var stream = new System.IO.MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
@@ -309,7 +310,7 @@ public class C {
 			method.Overrides.Add(new MethodOverride(method, null));
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("MethodDefOrRef is invalid", exception.Message);
+			Assert.Contains("MethodDefOrRef is invalid", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Other libraries have their own subclasses that write the protected fields (eg. a debugger that reads

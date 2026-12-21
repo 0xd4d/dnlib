@@ -43,8 +43,8 @@ namespace dnlib.Tests.Examples {
 			Example1.Run();
 
 			var output = consoleOutput.ToString();
-			Assert.Contains("Type: System.Object", output);
-			Assert.Contains("Total number of types: ", output);
+			Assert.Contains("Type: System.Object", output, StringComparison.Ordinal);
+			Assert.Contains("Total number of types: ", output, StringComparison.Ordinal);
 		}
 
 		// Example2 adds custom attributes and a resource to its own module and saves it
@@ -87,7 +87,7 @@ namespace dnlib.Tests.Examples {
 			Example5.Run();
 
 			Assert.NotEmpty(Directory.GetFiles(directory.Path, "section*.bin"));
-			Assert.Contains("Dumping all sections", consoleOutput.ToString());
+			Assert.Contains("Dumping all sections", consoleOutput.ToString(), StringComparison.Ordinal);
 		}
 
 		// Example6 adds a metadata heap and a PE section when it writes its own module

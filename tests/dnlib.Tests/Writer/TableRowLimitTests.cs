@@ -47,7 +47,7 @@ namespace dnlib.Tests.Writer {
 		public void TableWithMoreRowsIsAnError() {
 			var created = new CreatedModule();
 			var e = Assert.Throws<ModuleWriterException>(() => created.Module.Write(new MemoryStream(), CreateOptions(created.Module, AddModuleRefRow, MaxRows + 1)));
-			Assert.Contains("Table ModuleRef has too many rows", e.Message);
+			Assert.Contains("Table ModuleRef has too many rows", e.Message, StringComparison.Ordinal);
 		}
 
 		[Fact]
@@ -62,7 +62,7 @@ namespace dnlib.Tests.Writer {
 			options.PdbFileName = "a.pdb";
 			options.PdbStream = new MemoryStream();
 			var e = Assert.Throws<ModuleWriterException>(() => created.Module.Write(new MemoryStream(), options));
-			Assert.Contains("Table LocalVariable has too many rows", e.Message);
+			Assert.Contains("Table LocalVariable has too many rows", e.Message, StringComparison.Ordinal);
 		}
 	}
 }

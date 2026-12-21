@@ -48,7 +48,7 @@ namespace dnlib.Tests.Writer {
 		public void AssemblyRefWithATooBigNumberIsAnError(Version version) {
 			var created = CreateModuleWithAssemblyRef(version);
 			var e = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("AssemblyRef 'Other' has a version number that is bigger than 65535: " + version + ".", e.Message);
+			Assert.Contains("AssemblyRef 'Other' has a version number that is bigger than 65535: " + version + ".", e.Message, StringComparison.Ordinal);
 		}
 
 		[Theory]
@@ -57,7 +57,7 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			created.Module.Assembly!.Version = version;
 			var e = Assert.Throws<ModuleWriterException>(() => created.Write());
-			Assert.Contains("Assembly 'Created' has a version number that is bigger than 65535: " + version + ".", e.Message);
+			Assert.Contains("Assembly 'Created' has a version number that is bigger than 65535: " + version + ".", e.Message, StringComparison.Ordinal);
 		}
 
 		// If the logger doesn't throw, the low 16 bits are written, like System.Reflection.Metadata does
