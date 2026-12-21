@@ -519,6 +519,7 @@ namespace dnlib.Tests.Resolving {
 		public void PathsAreComparedWithoutCaseOnWindowsAndMacOS() {
 			bool ignoreCase = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 			Assert.Equal(ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal, DotNetAssemblyResolver.pathComparison);
+			Assert.Same(ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, DotNetAssemblyResolver.pathComparer);
 		}
 
 		// The satellite assembly's Location names the file another way (it has a setter, and it's not a full path if

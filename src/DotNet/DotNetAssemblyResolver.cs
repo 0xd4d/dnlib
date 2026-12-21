@@ -581,6 +581,7 @@ namespace dnlib.DotNet {
 		static readonly bool isCaseInsensitiveFileSystem = HostEnvironment.GetOS(null) == HostOS.Windows || HostEnvironment.GetOS(null) == HostOS.MacOS;
 		// After isCaseInsensitiveFileSystem: static fields are initialized in the order they're declared
 		internal static readonly StringComparison pathComparison = isCaseInsensitiveFileSystem ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+		internal static readonly StringComparer pathComparer = isCaseInsensitiveFileSystem ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
 		// The casing of a culture's name (CultureInfo.Name, eg. DE-de is de-DE): BCP-47 rules, a lowercase language,
 		// a title-case 4-letter script and an uppercase 2-letter region; after a 1-letter subtag (an extension, eg.
