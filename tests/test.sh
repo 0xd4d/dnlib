@@ -44,7 +44,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 if ! $slow; then
-	test_args=(-trait- "Category=Slow" "${test_args[@]}")
+	test_args=(-trait- "Category=Slow" ${test_args[@]+"${test_args[@]}"})
 fi
 if [ ${#legs[@]} -eq 0 ]; then
 	legs=(net10.0 netstandard2.0 net45 net35 checked)
@@ -68,9 +68,9 @@ run_leg() {
 	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
 	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
 	if [ "$tfm" = net10.0 ]; then
-		env ${test_env[@]+"${test_env[@]}"} dotnet "$out/dnlib.Tests.dll" "${test_args[@]}"
+		env ${test_env[@]+"${test_env[@]}"} dotnet "$out/dnlib.Tests.dll" ${test_args[@]+"${test_args[@]}"}
 	elif $is_windows; then
-		"$out/dnlib.Tests.exe" "${test_args[@]}"
+		"$out/dnlib.Tests.exe" ${test_args[@]+"${test_args[@]}"}
 	elif command -v "$mono" >/dev/null; then
 		# Mono 6.12 can crash when the process exits, after all tests have run and the summary was printed.
 		# The exit code is then wrong, so the summary line decides.
@@ -78,7 +78,7 @@ run_leg() {
 		# (ignored by git) and delete them.
 		# Mono's crash report is long, so it's only shown if the tests didn't pass.
 		local log=$out/test-output.log
-		(cd "$out" && "$mono" dnlib.Tests.exe "${test_args[@]}" >test-output.log 2>&1 || true)
+		(cd "$out" && "$mono" dnlib.Tests.exe ${test_args[@]+"${test_args[@]}"} >test-output.log 2>&1 || true)
 		rm -f "$out"/mono_crash.*
 		if grep -q "Errors: 0, Failed: 0" "$log"; then
 			sed '/Errors: 0, Failed: 0/q' "$log"
