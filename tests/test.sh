@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Builds and runs the tests against one or more builds of dnlib.
 #
-# usage: tests/test.sh [--slow] [leg...]
+# usage: tests/test.sh [--slow] [--parallel] [leg...]
 #
 # --slow also runs the slow tests (trait Category=Slow), eg. the tests that use every assembly of the runtime.
+#
+# --parallel builds the legs one after the other (they share obj directories) and then runs the tests of two legs
+# at a time. The output of a leg is shown when its tests have finished.
 #
 # Legs (default: the first five):
 #   net10.0          dnlib's net10.0 build
@@ -29,9 +32,15 @@ project=dnlib.Tests/dnlib.Tests.csproj
 legs=()
 test_args=()
 slow=false
+parallel=false
 while [ $# -gt 0 ]; do
 	if [ "$1" = "--slow" ]; then
 		slow=true
+		shift
+		continue
+	fi
+	if [ "$1" = "--parallel" ]; then
+		parallel=true
 		shift
 		continue
 	fi
@@ -57,16 +66,26 @@ case "$(uname -s)" in
 	MINGW*|MSYS*|CYGWIN*) is_windows=true ;;
 esac
 
+# What run_leg does: "all" (builds and runs the tests), "build" or "test"
+phase=all
+
 # run_leg <name> <test target framework> <output directory in bin/Release> <msbuild properties...>
 # The output directory is set in Directory.Build.props: every variant of dnlib has its own.
 run_leg() {
 	local name=$1 tfm=$2 out=dnlib.Tests/bin/$configuration/$3
 	shift 3
-	echo "=== $name"
+	if [ "$phase" != test ]; then
+		echo "=== $name"
+	fi
 	# No "set -e" in here: the caller checks the result
 	# -warnaserror alone fails the build but the compiler still writes the test assembly, and the next build
 	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
-	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
+	if [ "$phase" != test ]; then
+		dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
+	fi
+	if [ "$phase" = build ]; then
+		return 0
+	fi
 	if [ "$tfm" = net10.0 ]; then
 		env ${test_env[@]+"${test_env[@]}"} dotnet "$out/dnlib.Tests.dll" ${test_args[@]+"${test_args[@]}"}
 	elif $is_windows; then
@@ -91,11 +110,8 @@ run_leg() {
 	fi
 }
 
-# Every leg is run, also after a leg has failed: a failure in one leg (eg. only on .NET Framework) shouldn't
-# hide the failures of the next ones
-failed_legs=()
-for leg in "${legs[@]}"; do
-	result=0
+run_named_leg() {
+	local leg=$1 result=0
 	# Environment variables of the test program of this leg (.NET only)
 	test_env=()
 	case "$leg" in
@@ -119,10 +135,50 @@ for leg in "${legs[@]}"; do
 		invariant)      test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0 DNLIB_TEST_CULTURE=invariant); run_leg "$leg" net10.0 net10.0 || result=$? ;;
 		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
 	esac
-	if [ $result -ne 0 ]; then
-		failed_legs+=("$leg")
-	fi
-done
+	return $result
+}
+
+# Every leg is run, also after a leg has failed: a failure in one leg (eg. only on .NET Framework) shouldn't
+# hide the failures of the next ones
+failed_legs=()
+if $parallel; then
+	phase=build
+	built_legs=()
+	for leg in "${legs[@]}"; do
+		if run_named_leg "$leg"; then
+			built_legs+=("$leg")
+		else
+			failed_legs+=("$leg")
+		fi
+	done
+
+	phase=test
+	logs=$(mktemp -d)
+	trap 'rm -rf "$logs"' EXIT
+	# Background jobs ignore Ctrl+C
+	trap 'trap - TERM; kill 0' INT
+	# Pairs and not "wait -n": macOS has bash 3.2
+	for ((i = 0; i < ${#built_legs[@]}; i += 2)); do
+		pids=()
+		for ((j = i; j < i + 2 && j < ${#built_legs[@]}; j++)); do
+			run_named_leg "${built_legs[j]}" >"$logs/$j" 2>&1 &
+			pids+=($!)
+		done
+		for ((j = i; j < i + ${#pids[@]}; j++)); do
+			result=0
+			wait "${pids[j - i]}" || result=$?
+			echo "=== ${built_legs[j]} tests"
+			cat "$logs/$j"
+			if [ $result -ne 0 ]; then
+				failed_legs+=("${built_legs[j]}")
+			fi
+		done
+	done
+else
+	for leg in "${legs[@]}"; do
+		run_named_leg "$leg" || failed_legs+=("$leg")
+	done
+fi
 if [ ${#failed_legs[@]} -ne 0 ]; then
 	echo "=== Failed legs: ${failed_legs[*]}" >&2
 	exit 1
