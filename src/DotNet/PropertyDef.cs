@@ -541,6 +541,13 @@ namespace dnlib.DotNet {
 			declaringType2 = readerModule.GetOwnerType(this);
 			// null if it can't be read or if it's a field signature: it's then an invalid signature
 			type = SignatureReader.ReadPropertySig(readerModule, row.Type, new GenericParamContext(declaringType2)) as PropertySig;
+			// A sentinel has no meaning in the signature of a property: the CLR ignores one sentinel before any type
+			// (SigParser::SkipAnyVASentinel()), so the property has all the params
+			if (type is { ParamsAfterSentinel: { } paramsAfterSentinel } propertySig) {
+				foreach (var param in paramsAfterSentinel)
+					propertySig.Params.Add(param);
+				propertySig.ParamsAfterSentinel = null;
+			}
 		}
 
 		internal PropertyDefMD InitializeAll() {

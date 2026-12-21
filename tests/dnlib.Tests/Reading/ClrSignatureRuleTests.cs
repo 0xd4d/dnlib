@@ -20,6 +20,9 @@ namespace dnlib.Tests.Reading {
 	public class ClrSignatureRuleTests {
 		// Other.Method has the only row of the TypeSpec table (the type List<long>), Marker.Method is the last method
 		const string Source = @"
+public class Indexed {
+	public int this[int a, string b] => 0;
+}
 public static class Other {
 	public static System.Type Method() => typeof(System.Collections.Generic.List<long>);
 }
@@ -451,6 +454,70 @@ public static class Marker {
 					Assert.True(new SigComparer().Equals(type, fnPtr));
 				}
 			}
+		}
+
+		// The signature of the property (the indexer of Indexed) is then the bytes
+		static byte[] CreateImageWithProperty(string signature) {
+			var bytes = ParseSignature(signature);
+			Assert.True(bytes.Length < 0x80);
+			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
+			var patcher = new MetadataPatcher(baseImage);
+			Assert.Equal(1U, patcher.GetRowCount(Table.Property));
+			patcher.SetCell(Table.Property, 1, "Type", (uint)heapLength);
+			var block = new MetadataBlock(patcher.ToArray());
+			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
+			var heap = block.GetStream("#Blob");
+			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			return block.Write();
+		}
+
+		// "type [parameter type,parameter type]"
+		static string ReadPropertyWithDnlib(byte[] image) {
+			using (var module = ModuleDefMD.Load(image)) {
+				var sig = module.ResolveProperty(1)!.PropertySig;
+				if (sig.IsInvalid)
+					return "no signature";
+				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
+				return $"{Name(sig.RetType)} [{string.Join(",", sig.Params.Select(Name))}]";
+			}
+		}
+
+		// System.Reflection reads the types of the parameters of the signature for PropertyInfo.ToString()
+		static string ReadPropertyWithTheRuntime(byte[] image) {
+			try {
+				using (var loaded = new LoadedAssembly(image)) {
+					var property = loaded.Assembly.GetType("Indexed")!.GetProperties().Single();
+					return property.ToString()!;
+				}
+			}
+			catch (Exception ex) {
+				return "throws " + ex.GetType().Name;
+			}
+		}
+
+		// A property signature: the calling convention (08: a property, 20: has a this parameter), the number of
+		// parameters, the type of the property and the types of the parameters.
+		//
+		// Fixed in this commit: byte 41 (a sentinel) has no meaning in the signature of a property, the runtime
+		// ignores one before every type. The parameters after it were in PropertySig.ParamsAfterSentinel, so the
+		// property had fewer parameters than the property the runtime loads.
+		[Theory]
+		[InlineData("28 02 08 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 41 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 41 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 41 08 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 08 0E 41", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 00 41 08", "System.Int32 []", "Int32 Item")]
+		[InlineData("08 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		// The vararg calling convention: dnlib reads it as a property signature too
+		[InlineData("25 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String, ...]")]
+		public void PropertySignature(string signature, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImageWithProperty(signature);
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ResolveProperty(1)!.PropertySig.ParamsAfterSentinel);
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadPropertyWithDnlib(image), expectedRuntime, () => ReadPropertyWithTheRuntime(image));
 		}
 
 		// The signature is then the one of the first row of the TypeSpec table
