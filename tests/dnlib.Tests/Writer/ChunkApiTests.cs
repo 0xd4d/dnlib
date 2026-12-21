@@ -137,6 +137,11 @@ namespace dnlib.Tests.Writer {
 			Assert.True(chunks.Remove(removed));
 			Assert.False(chunks.Remove(removed));
 			Assert.Throws<ArgumentNullException>(() => chunks.Remove(null!));
+			// Found by mutation testing: removing a fat body wasn't tested
+			var removedFat = new MethodBody(new byte[] { 0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, null);
+			Assert.Same(removedFat, chunks.Add(removedFat));
+			Assert.True(chunks.Remove(removedFat));
+			Assert.False(chunks.Remove(removedFat));
 
 			chunks.SetOffset((FileOffset)0x200, (RVA)0x2000);
 			Assert.Equal((FileOffset)0x200, chunks.FileOffset);

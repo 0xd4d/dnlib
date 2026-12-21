@@ -343,6 +343,15 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal((true, 1U), Calculate(kind, new[] { push, OpCodes.Brtrue.ToInstruction(end), end, push, pop, end }));
 		}
 
+		// Found by mutation testing: a branch to an instruction that is in the list twice, where the code after the
+		// two copies is different, wasn't tested. The branch goes to the last one, like the writer's offset.
+		[Theory, MemberData(nameof(Kinds))]
+		public void BranchToTheSameInstructionMoreThanOnceGoesToTheLastOne(Kind kind) {
+			// br L; L: nop; ret; L: nop; ldnull; ldnull; pop; pop; ret
+			var label = Op(OpCodes.Nop);
+			Assert.Equal((true, 2U), Calculate(kind, new[] { OpCodes.Br.ToInstruction(label), label, Ret(), label, Push(), Push(), Pop(), Pop(), Ret() }));
+		}
+
 		// Many branches: the pending list and the hash table must grow
 		[Theory, MemberData(nameof(Kinds))]
 		public void BigMethodWithManyBranchTargets(Kind kind) {

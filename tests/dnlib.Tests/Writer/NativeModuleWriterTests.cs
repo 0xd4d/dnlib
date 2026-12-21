@@ -311,6 +311,183 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
+		// Fat bodies (they have a local) of 20 bytes, so every other one is at an RVA that's 4 more than a multiple of 8,
+		// two methods with the same tiny body, and a method with a catch handler and a fat body after it
+		const string ReusedBodiesSource = @"
+.assembly extern mscorlib { }
+.assembly Reused { }
+.class public abstract sealed auto ansi Functions extends [mscorlib]System.Object {
+	.method public static int32 Fat1() cil managed { .locals init (int32 V) ldc.i4 1001 stloc.0 ldloc.0 ret }
+	.method public static int32 Fat2() cil managed { .locals init (int32 V) ldc.i4 1002 stloc.0 ldloc.0 ret }
+	.method public static int32 Fat3() cil managed { .locals init (int32 V) ldc.i4 1003 stloc.0 ldloc.0 ret }
+	.method public static int32 Fat4() cil managed { .locals init (int32 V) ldc.i4 1004 stloc.0 ldloc.0 ret }
+	.method public static int32 Number() cil managed { ldc.i4 1000 ret }
+	.method public static int32 Same() cil managed { ldc.i4 1000 ret }
+	.method public static void Handler() cil managed {
+		.try {
+			nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop nop
+			leave.s END
+		}
+		catch [mscorlib]System.Exception {
+			pop
+			leave.s END
+		}
+	END:
+		ret
+	}
+	.method public static int32 AfterHandler() cil managed { .locals init (int32 V) ldc.i4 1234 stloc.0 ldloc.0 ret }
+}";
+
+		static TypeDef GetFunctions(ModuleDef module) => module.Find("Functions", isReflectionName: true)!;
+
+		static uint GetRva(ModuleDef module, string name) => (uint)GetFunctions(module).FindMethod(name)!.RVA;
+
+		// The operand of the first ldc.i4 instruction of the method
+		static int GetNumber(ModuleDef module, string name) => (int)GetFunctions(module).FindMethod(name)!.Body!.Instructions.First(a => a.OpCode.Code == dnlib.DotNet.Emit.Code.Ldc_I4).Operand!;
+
+		static readonly string[] fatMethods = { "Fat1", "Fat2", "Fat3", "Fat4", "AfterHandler" };
+
+		// Found by mutation testing: that a fat body is written where it was if its RVA is a multiple of 4 (but not
+		// of 8) wasn't tested
+		[Fact]
+		public void FatBodiesAreWrittenWhereTheyWere() {
+			var image = IlAssembler.Assemble(ReusedBodiesSource).Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
+				Assert.Contains(fatMethods, a => GetRva(module, a) % 8 == 4);
+				var written = NativeWrite(module, optimizeImageSize: true);
+
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					foreach (var name in fatMethods)
+						Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
+					Assert.Equal(new[] { 1001, 1002, 1003, 1004 }, new[] { "Fat1", "Fat2", "Fat3", "Fat4" }.Select(a => GetNumber(writtenModule, a)));
+				}
+			}
+		}
+
+		// Two methods whose bodies have the same RVA in the original file
+		static byte[] CreateImageWithASharedBody(out uint rva) {
+			var patcher = new MetadataPatcher(IlAssembler.Assemble(ReusedBodiesSource).Image);
+			uint number = patcher.FindRow(dnlib.DotNet.MD.Table.Method, "Name", "Number");
+			uint same = patcher.FindRow(dnlib.DotNet.MD.Table.Method, "Name", "Same");
+			rva = patcher.GetCell(dnlib.DotNet.MD.Table.Method, number, "RVA");
+			patcher.SetCell(dnlib.DotNet.MD.Table.Method, same, "RVA", rva);
+			return patcher.ToArray();
+		}
+
+		// Found by mutation testing: two methods with the same body location in the original file weren't tested.
+		// If their bodies are still the same they keep it; if one of them was changed it gets a new location.
+		[Theory, InlineData(false), InlineData(true)]
+		public void MethodsThatHadTheSameBodyLocation(bool changeOne) {
+			var image = CreateImageWithASharedBody(out uint rva);
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				if (changeOne)
+					GetFunctions(module).FindMethod("Same")!.Body!.Instructions[0].Operand = 2000;
+				written = NativeWrite(module, optimizeImageSize: true);
+			}
+
+			using (var module = ModuleDefMD.Load(written)) {
+				Assert.Equal(rva, GetRva(module, "Number"));
+				if (changeOne)
+					Assert.NotEqual(rva, GetRva(module, "Same"));
+				else
+					Assert.Equal(rva, GetRva(module, "Same"));
+				Assert.Equal(1000, GetNumber(module, "Number"));
+				Assert.Equal(changeOne ? 2000 : 1000, GetNumber(module, "Same"));
+			}
+		}
+
+		// Found by mutation testing: a body whose exception handlers no longer fit where the body was wasn't
+		// tested. The code is the same, there are more handlers: it's written somewhere else, and the next body is
+		// still the same.
+		[Theory, InlineData(false), InlineData(true)]
+		public void BodyWithMoreExceptionHandlersIsMoved(bool addHandlers) {
+			var image = IlAssembler.Assemble(ReusedBodiesSource).Image;
+			byte[] written;
+			uint rva;
+			using (var module = ModuleDefMD.Load(image)) {
+				rva = GetRva(module, "Handler");
+				var body = GetFunctions(module).FindMethod("Handler")!.Body!;
+				var handler = Assert.Single(body.ExceptionHandlers);
+				if (addHandlers) {
+					for (int i = 0; i < 2; i++) {
+						body.ExceptionHandlers.Add(new dnlib.DotNet.Emit.ExceptionHandler(dnlib.DotNet.Emit.ExceptionHandlerType.Catch) {
+							TryStart = handler.TryStart,
+							TryEnd = handler.TryEnd,
+							HandlerStart = handler.HandlerStart,
+							HandlerEnd = handler.HandlerEnd,
+							CatchType = handler.CatchType,
+						});
+					}
+				}
+				written = NativeWrite(module, optimizeImageSize: true);
+			}
+
+			using (var module = ModuleDefMD.Load(written)) {
+				if (addHandlers)
+					Assert.NotEqual(rva, GetRva(module, "Handler"));
+				else
+					Assert.Equal(rva, GetRva(module, "Handler"));
+				Assert.Equal(addHandlers ? 3 : 1, GetFunctions(module).FindMethod("Handler")!.Body!.ExceptionHandlers.Count);
+				Assert.Equal(1234, GetNumber(module, "AfterHandler"));
+			}
+		}
+
+		// Found by mutation testing: reused bodies in a file where nothing else is written where it was weren't
+		// tested. The .NET header's data directory says it's smaller than the header (dnlib and Mono don't check
+		// it), so the new header doesn't fit, and the metadata is bigger (a new type).
+		[Fact]
+		public void BodiesAreWrittenWhereTheyWereIfNothingElseIs() {
+			var image = IlAssembler.Assemble(ReusedBodiesSource).Image;
+			// The size of data directory 14 (.NET header)
+			LittleEndian.GetBytes(0x40U).CopyTo(image, GetOptionalHeaderOffset(image) + 96 + 14 * 8 + 4);
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Types.Add(new TypeDefUser("Ns", "AddedTypeWithAVeryLongNameSoThatTheMetadataDoesNotFitWhereItWas", module.CorLibTypes.Object.TypeDefOrRef));
+				Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
+				written = NativeWrite(module, optimizeImageSize: true);
+
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+					foreach (var name in fatMethods)
+						Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
+					Assert.Equal(1234, GetNumber(writtenModule, "AfterHandler"));
+				}
+			}
+		}
+
+		// Found by mutation testing: MethodBodyChunks.Remove() while bodies are written where they were wasn't
+		// tested. It's an error: the body could be at its old location.
+		[Theory, InlineData(false), InlineData(true)]
+		public void MethodBodyCanOnlyBeRemovedIfBodiesAreNotWrittenWhereTheyWere(bool optimizeImageSize) {
+			using (var module = ModuleDefMD.Load(IlAssembler.Assemble(ReusedBodiesSource).Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize);
+				Exception? exception = null;
+				bool? removed = null;
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.ChunksCreated)
+						return;
+					try {
+						removed = e.Writer.MethodBodies.Remove(new MethodBody(new byte[] { 0x0A, 0x2A }));
+					}
+					catch (InvalidOperationException ex) {
+						exception = ex;
+					}
+				};
+				module.NativeWrite(new MemoryStream(), options);
+
+				if (optimizeImageSize) {
+					Assert.Null(removed);
+					Assert.Equal("Reusing old body locations is enabled. Can't remove bodies.", exception?.Message);
+				}
+				else {
+					Assert.Null(exception);
+					Assert.False(removed);
+				}
+			}
+		}
+
 		// NativeWrite() to a file and to a stream with the default options
 		[Fact]
 		public void NativeWriteToAFileOrAStream() {
