@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -33,8 +34,8 @@ public static class Generic<T> {
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				var type = module.Find("Generic`1", isReflectionName: true)!;
 				methodRid = type.FindMethod("Method")!.Rid;
-				typeParamRid = type.GenericParameters[0].Rid.ToString("X2");
-				methodParamRid = type.FindMethod("Other")!.GenericParameters[0].Rid.ToString("X2");
+				typeParamRid = type.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
+				methodParamRid = type.FindMethod("Other")!.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
 			}
 		}
 

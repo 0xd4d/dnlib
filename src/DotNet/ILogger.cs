@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -423,7 +424,7 @@ namespace dnlib.DotNet {
 		/// <inheritdoc/>
 		public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 			if (loggerEvent == LoggerEvent.Error && ctor is not null)
-				throw (Exception)ctor.Invoke([string.Format(format, args)]);
+				throw (Exception)ctor.Invoke([string.Format(CultureInfo.InvariantCulture, format, args)]);
 		}
 
 		/// <inheritdoc/>

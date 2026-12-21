@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -30,7 +31,7 @@ public class Marker {
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
 		static byte[] ParseBytes(string bytes) =>
 			bytes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
-				if (!a.StartsWith("S:"))
+				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2));
 				return new[] { (byte)text.Length }.Concat(text);
@@ -50,7 +51,7 @@ public class Marker {
 		// The native type as a hex number, and then the values that aren't 0 or empty
 		static string Describe(int nativeType, params (string name, object? value)[] values) {
 			var parts = values.Where(a => a.value is not null && !Equals(a.value, 0) && !Equals(a.value, "")).Select(a => $"{a.name}={a.value}");
-			return string.Join(" ", new[] { nativeType.ToString("X2") }.Concat(parts));
+			return string.Join(" ", new[] { nativeType.ToString("X2", CultureInfo.InvariantCulture) }.Concat(parts));
 		}
 
 		static string ReadWithDnlib(byte[] image) {
@@ -66,9 +67,9 @@ public class Marker {
 				case FixedSysStringMarshalType type:
 					return Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0));
 				case FixedArrayMarshalType type:
-					return Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0), ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2") : null));
+					return Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0), ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null));
 				case ArrayMarshalType type:
-					return Describe(nativeType, ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2") : null),
+					return Describe(nativeType, ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null),
 						("parameter", type.IsParamNumberValid ? type.ParamNumber : 0), ("size", type.IsSizeValid ? type.Size : 0));
 				case SafeArrayMarshalType type:
 					return Describe(nativeType, ("variant", type.IsVariantTypeValid ? (int)type.VariantType : 0), ("type", type.UserDefinedSubType?.FullName));
@@ -94,9 +95,9 @@ public class Marker {
 					case UnmanagedType.ByValTStr:
 						return Describe(nativeType, ("size", attribute.SizeConst));
 					case UnmanagedType.ByValArray:
-						return Describe(nativeType, ("size", attribute.SizeConst), ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2")));
+						return Describe(nativeType, ("size", attribute.SizeConst), ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture)));
 					case UnmanagedType.LPArray:
-						return Describe(nativeType, ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2")),
+						return Describe(nativeType, ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture)),
 							("parameter", (int)attribute.SizeParamIndex), ("size", attribute.SizeConst));
 					case UnmanagedType.SafeArray:
 						return Describe(nativeType, ("variant", (int)attribute.SafeArraySubType), ("type", attribute.SafeArrayUserDefinedSubType?.FullName));

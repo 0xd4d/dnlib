@@ -39,7 +39,7 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void ModuleFromADeterministicFileIsWrittenAsADeterministicFile() {
 			using (var module = ModuleDefMD.Load(compiledImage.Value))
-				Assert.True((new ModuleWriterOptions(module).PdbOptions & PdbWriterOptions.Deterministic) != 0);
+				Assert.NotEqual((PdbWriterOptions)0, new ModuleWriterOptions(module).PdbOptions & PdbWriterOptions.Deterministic);
 		}
 
 		[Fact]

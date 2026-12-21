@@ -1,7 +1,9 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 using AssemblyName = System.Reflection.AssemblyName;
@@ -28,7 +30,7 @@ namespace dnlib.Tests.Names {
 				name ?? "null",
 				version?.ToString() ?? "null",
 				culture ?? "null",
-				publicKeyOrToken is null ? "null" : (isPublicKey ? "key:" : "") + string.Concat(publicKeyOrToken.Select(a => a.ToString("x2"))),
+				publicKeyOrToken is null ? "null" : (isPublicKey ? "key:" : "") + string.Concat(publicKeyOrToken.Select(a => a.ToString("x2", CultureInfo.InvariantCulture))),
 				isRetargetable ? "retargetable" : null,
 				isWindowsRuntime ? "winrt" : null,
 			}.Where(a => a is not null));
@@ -129,7 +131,7 @@ namespace dnlib.Tests.Names {
 		public void NameIsParsed(string text, string expectedDnlib, string expectedSystemReflection) {
 			Assert.Equal(expectedDnlib, ParseWithDnlib(text));
 			// .NET Framework and Mono have other parsers
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib")
+			if (TestRuntime.IsCoreClr)
 				Assert.Equal(expectedSystemReflection, ParseWithSystemReflection(text));
 		}
 	}

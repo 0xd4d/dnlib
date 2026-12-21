@@ -56,7 +56,7 @@ public class Original {
 		public void WithoutAMapperTheOriginalsAreReferenced() {
 			var importer = new Importer(target);
 
-			Assert.Equal("Original", Assert.IsAssignableFrom<TypeRef>(importer.Import(Original)).FullName);
+			Assert.Equal("Original", Assert.IsType<TypeRef>(importer.Import(Original), exactMatch: false).FullName);
 			Assert.Equal("Field", importer.Import(Original.FindField("Field")!).Name);
 			Assert.Equal("Method", importer.Import(Original.FindMethod("Method")!).Name);
 		}
@@ -69,7 +69,7 @@ public class Original {
 			Assert.Same(replacementField, importer.Import(Original.FindField("Field")));
 			Assert.Same(replacementMethod, importer.Import(Original.FindMethod("Method")));
 			// The method isn't mapped, but its class is
-			var generic = Assert.IsAssignableFrom<MemberRef>(importer.Import(Original.FindMethod("Generic")));
+			var generic = Assert.IsType<MemberRef>(importer.Import(Original.FindMethod("Generic")), exactMatch: false);
 			Assert.Same(replacement, generic.Class);
 		}
 
@@ -103,7 +103,7 @@ public class Original {
 
 			Assert.Same(replacement, importer.Import(originalRef));
 			Assert.Same(replacement, importer.Import(new ClassSig(originalRef)).ToTypeDefOrRef());
-			var imported = Assert.IsAssignableFrom<TypeRef>(importer.Import(anotherRef));
+			var imported = Assert.IsType<TypeRef>(importer.Import(anotherRef), exactMatch: false);
 			Assert.Equal("Another", imported.Name);
 			Assert.Same(target, imported.Module);
 		}

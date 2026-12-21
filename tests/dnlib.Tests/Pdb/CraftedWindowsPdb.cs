@@ -5,8 +5,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
+using dnlib.DotNet;
+using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
+using dnlib.Tests.Writer;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -52,7 +57,7 @@ namespace dnlib.Tests.Pdb {
 			var module = Array.Empty<byte>();
 			if (moduleSymbols is not null) {
 				var lines = moduleLines ?? Array.Empty<byte>();
-				var symbols = Concat(BitConverter.GetBytes(4), moduleSymbols);
+				var symbols = Concat(LittleEndian.GetBytes(4), moduleSymbols);
 				module = Concat(symbols, lines);
 				dbi = CreateDbi(ModuleStream, symbols.Length, lines.Length);
 			}
@@ -66,6 +71,55 @@ namespace dnlib.Tests.Pdb {
 			};
 			streams.AddRange(extraStreams);
 			return CreateMsf(streams);
+		}
+
+		/// <summary>
+		/// The line of the only sequence point of <see cref="CreateWithOneMethod"/>'s method
+		/// </summary>
+		public const int OneMethodLine = 7;
+
+		/// <summary>
+		/// Creates a PDB with one method (token 0x06000001, 'nop; ret') that has one sequence point: line
+		/// <see cref="OneMethodLine"/> of a.cs. The string table is the only named stream.
+		/// </summary>
+		/// <param name="createLines">Creates the line subsections, or null to use <see cref="OneMethodLines"/>.
+		/// It can add more strings.</param>
+		/// <param name="hashTable">false if the string table's hash table is empty</param>
+		public static byte[] CreateWithOneMethod(Func<Strings, byte[]>? createLines = null, bool hashTable = true) {
+			var strings = new Strings();
+			var lines = (createLines ?? OneMethodLines)(strings);
+			var table = strings.ToTable();
+			if (!hashTable)
+				table = (table.data, Array.Empty<uint>());
+			var names = new[] { new NamedStream(0, StringTableStream) };
+			return Create(Encoding.ASCII.GetBytes("/names\0"), names, table, Function(0x06000001, 0, 2, 4), lines);
+		}
+
+		/// <summary>
+		/// The line subsections of <see cref="CreateWithOneMethod"/>: a file info subsection with a.cs and
+		/// a lines subsection
+		/// </summary>
+		public static byte[] OneMethodLines(Strings strings) =>
+			Concat(FileInfo(new[] { strings.Add("a.cs") }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+
+		/// <summary>
+		/// Loads a module with one method ('nop; ret') and <paramref name="pdb"/>
+		/// </summary>
+		public static ModuleDefMD LoadOneMethodModule(byte[] pdb) {
+			var created = new CreatedModule();
+			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			var module = ModuleDefMD.Load(created.Write());
+			module.LoadPdb(Read(pdb));
+			return module;
+		}
+
+		/// <summary>
+		/// The sequence point of the first instruction of the method of <see cref="LoadOneMethodModule"/>,
+		/// or null if it has none
+		/// </summary>
+		public static SequencePoint? GetOneMethodSequencePoint(ModuleDef module) {
+			var body = CreatedModule.GetType(module).FindMethod("M1")!.Body!;
+			return body.GetSequencePoint(body.Instructions[0]);
 		}
 
 		public static PdbReader Read(byte[] pdb) {

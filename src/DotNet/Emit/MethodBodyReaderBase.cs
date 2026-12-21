@@ -298,7 +298,7 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <param name="instr">The current instruction</param>
 		/// <returns>The operand</returns>
-		protected virtual uint ReadInlineBrTarget(Instruction instr) => instr.Offset + (uint)instr.GetSize() + reader.ReadUInt32();
+		protected virtual uint ReadInlineBrTarget(Instruction instr) => unchecked(instr.Offset + (uint)instr.GetSize() + reader.ReadUInt32());
 
 		/// <summary>
 		/// Reads a <see cref="OperandType.InlineField"/> operand
@@ -379,7 +379,7 @@ namespace dnlib.DotNet.Emit {
 			var targets = new uint[num];
 			uint offset = (uint)offsetAfterInstr;
 			for (int i = 0; i < targets.Length; i++)
-				targets[i] = offset + reader.ReadUInt32();
+				targets[i] = unchecked(offset + reader.ReadUInt32());
 			return targets;
 		}
 
@@ -427,7 +427,7 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		/// <param name="instr">The current instruction</param>
 		/// <returns>The operand</returns>
-		protected virtual uint ReadShortInlineBrTarget(Instruction instr) => instr.Offset + (uint)instr.GetSize() + (uint)reader.ReadSByte();
+		protected virtual uint ReadShortInlineBrTarget(Instruction instr) => unchecked(instr.Offset + (uint)instr.GetSize() + (uint)reader.ReadSByte());
 
 		/// <summary>
 		/// Reads a <see cref="OperandType.ShortInlineI"/> operand
@@ -488,7 +488,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>A <see cref="Parameter"/> or <c>null</c> if <paramref name="index"/> is invalid</returns>
 		protected Parameter? GetParameter(int index) {
 			var parameters = this.parameters;
-			if ((uint)index < (uint)parameters.Count)
+			if (unchecked((uint)index) < (uint)parameters.Count)
 				return parameters[index];
 			return null;
 		}
@@ -500,7 +500,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>A <see cref="Local"/> or <c>null</c> if <paramref name="index"/> is invalid</returns>
 		protected Local? GetLocal(int index) {
 			var locals = this.locals;
-			if ((uint)index < (uint)locals.Count)
+			if (unchecked((uint)index) < (uint)locals.Count)
 				return locals[index];
 			return null;
 		}

@@ -549,7 +549,7 @@ recursive_call:
 			for (int i = 0; i < count; i++) {
 				var symLocal = locals[i];
 				int localIndex = symLocal.Index;
-				if ((uint)localIndex >= (uint)body.Variables.Count) {
+				if (unchecked((uint)localIndex) >= (uint)body.Variables.Count) {
 					// VB sometimes creates a PDB local without a metadata local
 					continue;
 				}
@@ -589,11 +589,11 @@ recursive_call:
 						break;
 					case ElementType.I1:
 						if (constant.Value is short)
-							constant.Value = (sbyte)(short)constant.Value;
+							constant.Value = unchecked((sbyte)(short)constant.Value);
 						break;
 					case ElementType.U1:
 						if (constant.Value is short)
-							constant.Value = (byte)(short)constant.Value;
+							constant.Value = unchecked((byte)(short)constant.Value);
 						break;
 					case ElementType.I2:
 					case ElementType.U2:
@@ -621,7 +621,7 @@ recursive_call:
 						// the tick count (written by Roslyn). Our COM reader returns those bytes as a double.
 						if (constant.Value is double && IsSystemDateTime(((ValueTypeSig)type).TypeDefOrRef)) {
 							long ticks = BitConverter.DoubleToInt64Bits((double)constant.Value);
-							if ((ulong)ticks <= (ulong)DateTime.MaxValue.Ticks)
+							if (unchecked((ulong)ticks) <= (ulong)DateTime.MaxValue.Ticks)
 								constant.Value = new DateTime(ticks);
 						}
 						// An enum constant is stored like a constant of its underlying type. Only an enum in
@@ -705,6 +705,10 @@ do_return:
 		}
 
 		static Instruction? GetInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
+			// No instruction has a negative offset
+			if (offset < 0)
+				return null;
+			uint instrOffset = (uint)offset;
 			// A body read from the file has sorted offsets, but a body from an IMethodDecrypter might not.
 			// Use a binary search when they're sorted so a method with many scopes or out of order
 			// sequence points doesn't scan the whole body for each one.
@@ -713,9 +717,9 @@ do_return:
 				while (lo <= hi) {
 					int i = lo + (hi - lo) / 2;
 					var instr = instrs[i];
-					if (instr.Offset == offset)
+					if (instr.Offset == instrOffset)
 						return instr;
-					if (offset < instr.Offset)
+					if (instrOffset < instr.Offset)
 						hi = i - 1;
 					else
 						lo = i + 1;
@@ -726,10 +730,10 @@ do_return:
 			// The offsets aren't sorted: check every instruction, starting with the last one that was found (the next
 			// offset is usually after it), and then from the start
 			int count = instrs.Count;
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				index = 0;
 			for (int n = 0, i = index; n < count; n++, i = i + 1 == count ? 0 : i + 1) {
-				if (instrs[i].Offset == offset) {
+				if (instrs[i].Offset == instrOffset) {
 					index = i;
 					return instrs[i];
 				}
@@ -752,6 +756,8 @@ do_return:
 		}
 
 		internal void Dispose() => reader?.Dispose();
+
+		internal bool IsReader(SymbolReader symbolReader) => ReferenceEquals(reader, symbolReader);
 
 		// A Windows PDB stores a Boolean, Char, SByte or Byte constant as an Int16 or UInt16
 		static object? FixWindowsPdbEnumValue(TypeDef enumType, object? value) {

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
@@ -19,30 +20,31 @@ namespace dnlib.Tests.Writer {
 	public class MarshalTypeTests {
 		// Marshal types with every combination of optional values that can be stored: a value can only be
 		// there if all values before it are there. The text is what ToString() returns.
-		public static IEnumerable<object[]> MarshalTypes() {
-			object[] Row(MarshalType marshalType, string text) => new object[] { marshalType, text };
-			yield return Row(new MarshalType(NativeType.Boolean), "Boolean");
-			yield return Row(new MarshalType(NativeType.LPWStr), "LPWStr");
-			yield return Row(new FixedSysStringMarshalType(), "FixedSysString (<no size>)");
-			yield return Row(new FixedSysStringMarshalType(16), "FixedSysString (16)");
-			yield return Row(new SafeArrayMarshalType(), "SafeArray (NotInitialized)");
-			yield return Row(new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)");
-			yield return Row(new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)");
-			yield return Row(new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)");
-			yield return Row(new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)");
-			yield return Row(new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)");
-			yield return Row(new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)");
+		public static TheoryData<MarshalType, string> MarshalTypes() {
+			var data = new TheoryData<MarshalType, string>();
+			data.Add(new MarshalType(NativeType.Boolean), "Boolean");
+			data.Add(new MarshalType(NativeType.LPWStr), "LPWStr");
+			data.Add(new FixedSysStringMarshalType(), "FixedSysString (<no size>)");
+			data.Add(new FixedSysStringMarshalType(16), "FixedSysString (16)");
+			data.Add(new SafeArrayMarshalType(), "SafeArray (NotInitialized)");
+			data.Add(new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)");
+			data.Add(new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)");
+			data.Add(new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)");
+			data.Add(new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)");
+			data.Add(new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)");
+			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)");
 			// The marshaler is a class: the runtime loads it, so it must exist
-			yield return Row(new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
+			data.Add(new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
 				"CustomMarshaler (guid, native type, " + typeof(Uri).AssemblyQualifiedName + ", cookie)");
-			yield return Row(new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)");
-			yield return Row(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
-			yield return Row(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
+			data.Add(new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)");
+			data.Add(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
+			data.Add(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
 			// Bytes that are written as they are. These can't be read: a string with a size that ends too early.
-			yield return Row(new RawMarshalType(new byte[] { (byte)NativeType.FixedSysString, 0xFF }), "RawBlob");
+			data.Add(new RawMarshalType(new byte[] { (byte)NativeType.FixedSysString, 0xFF }), "RawBlob");
+			return data;
 		}
 
 		[Theory]
@@ -126,6 +128,33 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { (byte)NativeType.SafeArray }, blob);
 		}
 
+		// Fixed in this commit: the name of a safe array's user-defined type was lost if it couldn't be parsed. It's
+		// kept as a string (like the name of a custom marshaler) and is written again.
+		[Theory]
+		[InlineData("Bad[")]
+		[InlineData("")]
+		public void NameOfASafeArraysTypeThatCannotBeParsedIsWrittenAgain(string name) {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+			var blob = new byte[] { (byte)NativeType.SafeArray, (byte)VariantType.Record, (byte)name.Length }.Concat(Encoding.UTF8.GetBytes(name)).ToArray();
+
+			var safeArray = Assert.IsType<SafeArrayMarshalType>(MarshalBlobReader.Read(module, blob));
+
+			Assert.Null(safeArray.UserDefinedSubType);
+			Assert.Equal(name, safeArray.UserDefinedSubTypeName);
+			Assert.Equal($"SafeArray (Record, {name})", safeArray.ToString());
+			Assert.Equal(blob, MarshalBlobWriter.Write(module, safeArray, new ErrorList(errors)));
+			Assert.Empty(errors);
+
+			// The type is used if there is one
+			safeArray.UserDefinedSubType = new TypeRefUser(module, "Ns", "Record", new AssemblyRefUser("Other"));
+			var read = Assert.IsType<SafeArrayMarshalType>(MarshalBlobReader.Read(module, MarshalBlobWriter.Write(module, safeArray, new ErrorList(errors))));
+			Assert.Equal("Ns.Record", read.UserDefinedSubType!.FullName);
+			// The name isn't needed: without the type, nothing would be written
+			Assert.Null(read.UserDefinedSubTypeName);
+			Assert.Empty(errors);
+		}
+
 		sealed class ErrorList : IWriterError {
 			readonly List<string> errors;
 			public ErrorList(List<string> errors) => this.errors = errors;
@@ -137,7 +166,7 @@ namespace dnlib.Tests.Writer {
 		[Theory]
 		[MemberData(nameof(MarshalTypes))]
 		public void RuntimeReadsTheWrittenNativeType(MarshalType marshalType, string text) {
-			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib", "Mono and .NET Framework read the marshalling info in other ways");
+			Assert.SkipUnless(TestRuntime.IsCoreClr, "Mono and .NET Framework read the marshalling info in other ways");
 			Assert.SkipWhen(marshalType is RawMarshalType, "The bytes of this test aren't valid marshalling info");
 			Assert.NotEmpty(text);
 			var created = new CreatedModule();

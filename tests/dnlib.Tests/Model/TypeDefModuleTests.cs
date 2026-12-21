@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
@@ -21,7 +22,7 @@ namespace dnlib.Tests.Model {
 			TypeDef type = new TypeDefUser("Ns", "T0");
 			module.Types.Add(type);
 			for (int i = 1; i <= 1000; i++) {
-				var nested = new TypeDefUser("T" + i.ToString());
+				var nested = new TypeDefUser("T" + i.ToString(CultureInfo.InvariantCulture));
 				type.NestedTypes.Add(nested);
 				type = nested;
 			}

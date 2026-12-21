@@ -44,7 +44,7 @@ namespace dnlib.DotNet.Writer {
 				typeSystemTablesCount = 0;
 				ulong l = value;
 				while (l != 0) {
-					if (((int)l & 1) != 0)
+					if ((unchecked((int)l) & 1) != 0)
 						typeSystemTablesCount++;
 					l >>= 1;
 				}
@@ -83,7 +83,7 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt64(referencedTypeSystemTables);
 			ulong t = referencedTypeSystemTables;
 			for (int i = 0; i < TypeSystemTableRows.Length; i++, t >>= 1) {
-				if (((int)t & 1) != 0)
+				if ((unchecked((int)t) & 1) != 0)
 					writer.WriteUInt32(TypeSystemTableRows[i]);
 			}
 		}

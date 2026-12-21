@@ -149,7 +149,7 @@ public static class Marker {
 				using (var loaded = new LoadedAssembly(image)) {
 					return string.Join("\n", tokens.Select((a, i) => {
 						string runtime = $"{a:X8} {ReadWithTheRuntime(loaded.Assembly.ManifestModule, a)}";
-						return runtime.EndsWith(" none") ? dnlib[i] : runtime;
+						return runtime.EndsWith(" none", StringComparison.Ordinal) ? dnlib[i] : runtime;
 					}));
 				}
 			});

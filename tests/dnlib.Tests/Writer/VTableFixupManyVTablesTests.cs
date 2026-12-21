@@ -8,6 +8,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Writer {
 	/// <summary>
@@ -26,15 +27,15 @@ namespace dnlib.Tests.Writer {
 			// 32BITREQUIRED, and not ILONLY
 			source.AppendLine(".corflags 0x00000002");
 			for (int i = 1; i <= Count; i++)
-				source.AppendLine($".vtfixup [1] int32 fromunmanaged at VTable{i}");
+				source.AppendLine(Invariant($".vtfixup [1] int32 fromunmanaged at VTable{i}"));
 			for (int i = 1; i <= Count; i++)
-				source.AppendLine($".data VTable{i} = int32(0)");
+				source.AppendLine(Invariant($".data VTable{i} = int32(0)"));
 			source.AppendLine(".data DataAfterTheVTables = bytearray (DE AD BE EF 01 02 03 04)");
 			source.AppendLine(".class public abstract sealed auto ansi Functions extends [mscorlib]System.Object {");
 			source.AppendLine("	.field public static int64 Data at DataAfterTheVTables");
 			// .vtentry: the number of the vtable and of the slot in it
 			for (int i = 1; i <= Count; i++)
-				source.AppendLine($"	.method public static int32 Method{i}() cil managed {{ .vtentry {i} : 1 ldc.i4.1 ret }}");
+				source.AppendLine(Invariant($"	.method public static int32 Method{i}() cil managed {{ .vtentry {i} : 1 ldc.i4.1 ret }}"));
 			source.AppendLine("	.method public static int32 NotInAVTable() cil managed { ldc.i4.0 ret }");
 			source.AppendLine("}");
 			return source.ToString();

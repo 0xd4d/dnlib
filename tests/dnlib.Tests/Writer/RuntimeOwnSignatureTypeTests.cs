@@ -74,7 +74,7 @@ namespace dnlib.Tests.Writer {
 
 				Assert.Equal("native System.Int32", type.FindField("Field")!.FieldType.FullName);
 				Assert.Equal(2U, Assert.IsType<VarZapSig>(readMethod.Body!.Variables[0].Type).GenericParamRid);
-				var readTypeSpec = Assert.IsAssignableFrom<TypeSpec>(readMethod.Body.Instructions[0].Operand);
+				var readTypeSpec = Assert.IsType<TypeSpec>(readMethod.Body.Instructions[0].Operand, exactMatch: false);
 				Assert.IsType<CanonZapSig>(Assert.IsType<SZArraySig>(readTypeSpec.TypeSig).Next);
 			}
 		}

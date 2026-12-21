@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -70,7 +71,7 @@ namespace dnlib.Tests.Writer {
 				foreach (var item in expected) {
 					var parts = item.Key.Split(' ');
 					var table = (Table)Enum.Parse(typeof(Table), parts[0]);
-					var resolved = Assert.IsAssignableFrom<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1]))));
+					var resolved = Assert.IsType<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1], CultureInfo.InvariantCulture))), exactMatch: false);
 					Assert.Equal(item.Value, resolved.FullName);
 				}
 			}
@@ -480,7 +481,7 @@ namespace dnlib.Tests.Writer {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

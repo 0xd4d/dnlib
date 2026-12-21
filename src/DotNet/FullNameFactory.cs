@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using dnlib.Utils;
 
@@ -1015,7 +1016,7 @@ namespace dnlib.DotNet {
 		/// <param name="exportedType">The <c>ExportedType</c></param>
 		/// <returns>The scope type or <c>null</c> if none found</returns>
 		public static ITypeDefOrRef? ScopeType(ExportedType? exportedType) =>
-			new FullNameFactory().GetScopeType(exportedType);
+			GetScopeType(exportedType);
 
 		/// <summary>
 		/// Gets the scope
@@ -1031,7 +1032,7 @@ namespace dnlib.DotNet {
 		/// <param name="exportedType">The <c>ExportedType</c></param>
 		/// <returns>A <see cref="ModuleDef"/> or <c>null</c> if none found</returns>
 		public static ModuleDef? OwnerModule(ExportedType? exportedType) =>
-			new FullNameFactory().GetOwnerModule(exportedType);
+			GetOwnerModule(exportedType);
 
 		/// <summary>
 		///	Returns the full assembly name of a <see cref="IAssembly"/>
@@ -1431,10 +1432,11 @@ namespace dnlib.DotNet {
 								int lower = i < arraySig.LowerBounds.Count ? arraySig.LowerBounds[i] : NO_LOWER;
 								uint size = i < arraySig.Sizes.Count ? arraySig.Sizes[i] : NO_SIZE;
 								if (lower != NO_LOWER) {
-									sb.Append(lower);
+									// Not the current culture: its negative sign isn't always '-'
+									sb.Append(lower.ToString(CultureInfo.InvariantCulture));
 									sb.Append("..");
 									if (size != NO_SIZE)
-										sb.Append(lower + (int)size - 1);
+										sb.Append((lower + (int)size - 1).ToString(CultureInfo.InvariantCulture));
 									else
 										sb.Append('.');
 								}
@@ -1459,7 +1461,7 @@ namespace dnlib.DotNet {
 						CreateFullName(((ModifierSig)typeSig).Modifier);
 					else
 						CreateName(((ModifierSig)typeSig).Modifier);
-					sb.Append(")");
+					sb.Append(')');
 				}
 				break;
 
@@ -1471,7 +1473,7 @@ namespace dnlib.DotNet {
 						CreateFullName(((ModifierSig)typeSig).Modifier);
 					else
 						CreateName(((ModifierSig)typeSig).Modifier);
-					sb.Append(")");
+					sb.Append(')');
 				}
 				break;
 
@@ -1728,7 +1730,7 @@ namespace dnlib.DotNet {
 		readonly void AddAssemblyVersion(System.Version version) {
 			var parts = new int[] { version.Major, version.Minor, version.Build, version.Revision };
 			for (int i = 0; i < parts.Length; i++) {
-				if ((ushort)parts[i] == ushort.MaxValue)
+				if (unchecked((ushort)parts[i]) == ushort.MaxValue)
 					break;
 				sb.Append(i == 0 ? ", Version=" : ".");
 				sb.Append((ushort)parts[i]);
@@ -1929,15 +1931,15 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		readonly ModuleDef? GetOwnerModule(TypeRef? typeRef) {
+		static ModuleDef? GetOwnerModule(TypeRef? typeRef) {
 			if (typeRef is null)
 				return null;
 			return typeRef.Module;
 		}
 
-		readonly IAssembly? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
+		static AssemblyDef? GetDefinitionAssembly(TypeDef? typeDef) => GetOwnerModule(typeDef)?.Assembly;
 
-		readonly ModuleDef? GetOwnerModule(TypeDef? typeDef) {
+		static ModuleDef? GetOwnerModule(TypeDef? typeDef) {
 			if (typeDef is null)
 				return null;
 
@@ -2152,7 +2154,7 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
-		readonly ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
+		static ITypeDefOrRef? GetScopeType(ExportedType? exportedType) => null;
 
 		IScope? GetScope(ExportedType? exportedType) {
 			if (exportedType is null)
@@ -2190,7 +2192,7 @@ namespace dnlib.DotNet {
 			return new ModuleRefUser(ownerModule, file.Name);
 		}
 
-		readonly ModuleDef? GetOwnerModule(ExportedType? exportedType) {
+		static ModuleDef? GetOwnerModule(ExportedType? exportedType) {
 			if (exportedType is null)
 				return null;
 			return exportedType.Module;

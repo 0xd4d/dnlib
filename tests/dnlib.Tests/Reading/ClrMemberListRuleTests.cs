@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -94,7 +95,7 @@ public static class C {
 				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
 				if (!uint.TryParse(parts[3], out uint rid))
 					rid = patcher.FindRow(table, "Name", parts[3]);
-				patcher.SetCell(table, rid, parts[1], uint.Parse(parts[4]));
+				patcher.SetCell(table, rid, parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			}
 			return patcher.ToArray();
 		}
@@ -325,6 +326,46 @@ public static class C {
 			var image = CreateImage(propertyImage, changes);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadPropertiesWithDnlib(image), normalProperties), expectedRuntime, () => OnlyChanges(ReadPropertiesWithTheRuntime(image), normalProperties));
+		}
+
+		// The same file with a tables stream that's called #- ("uncompressed" metadata)
+		internal static byte[] CreateUncompressedImage(string kind, string changes) =>
+			new MetadataPatcher(CreateImage(kind == "properties" ? propertyImage : baseImage, changes)).RenameStream("#~", "#-").ToArray();
+
+		// Found by mutation testing: the CLR reads "uncompressed" metadata (the tables stream is called #-) with
+		// another reader that has its own rules for lists that start at row 0, and only those rules differ: a
+		// list ends at the last row if the list of the next type starts at row 0, and a list of properties or
+		// events that starts at row 0 has the rows from row 1 to the next list, unless it's the last list.
+		[Theory]
+		[InlineData("members", "nothing", "normal", "normal")]
+		[InlineData("members", "TypeDef.MethodList of C = 0", "B[b1 b2; MB1 MB2 MC1 MC2] C[c1 c2; ]", "B[b1 b2; MB1 MB2 MC1 MC2] C[c1 c2; ]")]
+		[InlineData("members", "TypeDef.FieldList of C = 0", "B[b1 b2 c1 c2; MB1 MB2] C[; MC1 MC2]", "B[b1 b2 c1 c2; MB1 MB2] C[; MC1 MC2]")]
+		[InlineData("members", "TypeDef.MethodList of B = 0", "A[a1 a2; MA1 MA2 MB1 MB2 MC1 MC2] B[b1 b2; ]", "A[a1 a2; MA1 MA2 MB1 MB2 MC1 MC2] B[throws TypeLoadException]")]
+		[InlineData("parameters", "Method.ParamList of MC2 = 0", "MC2(,)", "MC1(throws) MC2(,)")]
+		[InlineData("properties", "nothing", "normal", "normal")]
+		[InlineData("properties", "PropertyMap.PropertyList of 1 = 0", "normal", "normal")]
+		[InlineData("properties", "PropertyMap.PropertyList of 2 = 0", "A[PA1 PA2 PB1 PB2 PC1 PC2; EA1 EA2] B[PA1 PA2 PB1 PB2; EB1 EB2]", "A[throws ArgumentException; EA1 EA2] B[throws ArgumentException; EB1 EB2]")]
+		[InlineData("properties", "PropertyMap.PropertyList of 3 = 0", "B[PB1 PB2 PC1 PC2; EB1 EB2] C[; EC1 EC2]", "B[throws ArgumentException; EB1 EB2] C[; EC1 EC2]")]
+		[InlineData("properties", "EventMap.EventList of 1 = 0", "normal", "normal")]
+		[InlineData("properties", "EventMap.EventList of 2 = 0", "A[PA1 PA2; EA1 EA2 EB1 EB2 EC1 EC2] B[PB1 PB2; EA1 EA2 EB1 EB2]", "A[PA1 PA2; throws ArgumentException] B[PB1 PB2; throws ArgumentException]")]
+		[InlineData("properties", "EventMap.EventList of 3 = 0", "B[PB1 PB2; EB1 EB2 EC1 EC2] C[PC1 PC2; ]", "B[PB1 PB2; throws ArgumentException] C[PC1 PC2; ]")]
+		// The first row of a class in the PropertyMap or the EventMap table is used, also if the table isn't sorted
+		[InlineData("properties", "PropertyMap.Parent of 1 = 3", "A[; EA1 EA2] B[PA1 PA2; EB1 EB2]", "A[; EA1 EA2] B[throws ArgumentException; EB1 EB2]")]
+		[InlineData("properties", "EventMap.Parent of 1 = 3", "A[PA1 PA2; ] B[PB1 PB2; EA1 EA2]", "A[PA1 PA2; ] B[PB1 PB2; throws ArgumentException]")]
+		public void MembersInUncompressedMetadataAreTheOnesThatTheClrReads(string kind, string changes, string expectedDnlib, string expectedRuntime) {
+			var image = CreateUncompressedImage(kind, changes);
+
+			switch (kind) {
+			case "members":
+				ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadMembersWithDnlib(image), normalMembers), expectedRuntime, () => OnlyChanges(ReadMembersWithTheRuntime(image), normalMembers));
+				break;
+			case "parameters":
+				ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadParametersWithDnlib(image), normalParameters), expectedRuntime, () => OnlyChanges(ReadParametersWithTheRuntime(image), normalParameters));
+				break;
+			default:
+				ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadPropertiesWithDnlib(image), normalProperties), expectedRuntime, () => OnlyChanges(ReadPropertiesWithTheRuntime(image), normalProperties));
+				break;
+			}
 		}
 	}
 }

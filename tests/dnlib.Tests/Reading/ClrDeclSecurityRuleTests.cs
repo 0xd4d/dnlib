@@ -83,13 +83,13 @@ public class Second { }
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName)));
 				else if (word == "FLAGS")
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName.Replace("SecurityPermissionAttribute", "SecurityPermissionFlag"))));
-				else if (word.StartsWith("TYPE:"))
+				else if (word.StartsWith("TYPE:", StringComparison.Ordinal))
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(attributeTypeName.Replace("SecurityPermissionAttribute", word.Substring(5)))));
-				else if (word.StartsWith("S:"))
+				else if (word.StartsWith("S:", StringComparison.Ordinal))
 					bytes.AddRange(WithLength(Encoding.UTF8.GetBytes(word.Substring(2))));
 				else if (word == "XML")
 					bytes.AddRange(Encoding.Unicode.GetBytes(PermissionSetXml));
-				else if (word.StartsWith("UTF16:"))
+				else if (word.StartsWith("UTF16:", StringComparison.Ordinal))
 					bytes.AddRange(Encoding.Unicode.GetBytes(word.Substring(6)));
 				else
 					bytes.Add(Convert.ToByte(word, 16));
@@ -119,14 +119,14 @@ public class Second { }
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 				if (parts[0] == "Method.Flags") {
-					patcher.SetCell(Table.Method, patcher.FindRow(Table.Method, "Name", "Method"), "Flags", uint.Parse(parts[1]));
+					patcher.SetCell(Table.Method, patcher.FindRow(Table.Method, "Name", "Method"), "Flags", uint.Parse(parts[1], CultureInfo.InvariantCulture));
 					continue;
 				}
 				patcher.SetCell(Table.DeclSecurity, row, parts[0], parts[1] == "of Second" ? patcher.GetCell(Table.DeclSecurity, rowOfSecond, parts[0]) :
 					parts[1] == "type Marker" ? patcher.FindRow(Table.TypeDef, "Name", "Marker") << 2 :
 					parts[1] == "method Other" ? (patcher.FindRow(Table.Method, "Name", "Other") << 2) | 1 :
 					parts[1] == "the assembly" ? (1 << 2) | 2 :
-					uint.Parse(parts[1]));
+					uint.Parse(parts[1], CultureInfo.InvariantCulture));
 			}
 			patcher.SortRows(Table.DeclSecurity, "Parent");
 			return patcher.ToArray();
@@ -149,7 +149,7 @@ public class Second { }
 		static string ToText(object? value) => value switch {
 			null => "null",
 			bool boolean => boolean ? "true" : "false",
-			_ => string.Concat(Convert.ToString(value, CultureInfo.InvariantCulture)!.Select(a => a >= 0x20 && a <= 0x7E ? a.ToString() : "{" + ((int)a).ToString("X4") + "}")),
+			_ => string.Concat(Convert.ToString(value, CultureInfo.InvariantCulture)!.Select(a => a >= 0x20 && a <= 0x7E ? a.ToString() : "{" + ((int)a).ToString("X4", CultureInfo.InvariantCulture) + "}")),
 		};
 
 		// "who: attributes" of the assembly, the types and the methods that have a security attribute. An
@@ -174,7 +174,8 @@ public class Second { }
 
 		static string Describe(IHasDeclSecurity owner) =>
 			string.Join(", ", owner.DeclSecurities.SelectMany(declSecurity => {
-				int action = (int)declSecurity.Action;
+				// Not the current culture: a negative number doesn't always start with '-'
+				string action = ((int)declSecurity.Action).ToString(System.Globalization.CultureInfo.InvariantCulture);
 				// A blob that couldn't be read is written as it is
 				if (declSecurity.IsRawBlob)
 					return new[] { action + " raw blob" };
@@ -215,9 +216,9 @@ public class Second { }
 				return string.Join(", ", owner.GetCustomAttributes(false).OfType<System.Security.Permissions.SecurityAttribute>().Select(attribute => {
 					var properties = attribute.GetType().GetProperties().Where(a => a.Name != nameof(System.Security.Permissions.SecurityAttribute.Action) && a.Name != nameof(Attribute.TypeId)).OrderBy(a => a.Name, StringComparer.Ordinal)
 						.Select(a => (a.Name, value: a.GetValue(attribute, null)))
-						.Where(a => a.value is not null && !a.value.Equals(false) && Convert.ToInt64(a.value is Enum or int ? a.value : 1) != 0)
+						.Where(a => a.value is not null && !a.value.Equals(false) && Convert.ToInt64(a.value is Enum or int ? a.value : 1, CultureInfo.InvariantCulture) != 0)
 						.Select(a => a.Name + "=" + ToText(a.value));
-					return $"{(int)attribute.Action} {attribute.GetType().Name}({string.Join(" ", properties)})";
+					return $"{((int)attribute.Action).ToString(System.Globalization.CultureInfo.InvariantCulture)} {attribute.GetType().Name}({string.Join(" ", properties)})";
 				}).OrderBy(a => a, StringComparer.Ordinal));
 			}
 			catch (Exception ex) {

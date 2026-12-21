@@ -1,10 +1,12 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 
@@ -62,7 +64,7 @@ namespace dnlib.Tests.CustomAttributes {
 			for (int level = 0; level < 200 && pos + 6 < Size; level++) {
 				blob[pos++] = SzArray;
 				blob[pos++] = BoxedObject;
-				BitConverter.GetBytes(Size - (pos + 4)).CopyTo(blob, pos);
+				LittleEndian.GetBytes(Size - (pos + 4)).CopyTo(blob, pos);
 				pos += 4;
 			}
 			for (; pos < Size; pos++)
@@ -77,6 +79,30 @@ namespace dnlib.Tests.CustomAttributes {
 			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 			// The old code allocated about 460 times the size of the blob. The raw blob is copied once.
 			Assert.InRange(allocated, 0, 4L * Size);
+#endif
+
+			Assert.True(ca.IsRawBlob);
+			Assert.Equal(blob, ca.RawData);
+		}
+
+		// Found by mutation testing: nothing checked that an array of a primitive type isn't allocated if its elements
+		// can't all be there. The list of such an array is created with its final size.
+		[Theory]
+		[InlineData(0x10000000)]
+		[InlineData(int.MaxValue)]
+		[InlineData(-2)]
+		[InlineData(int.MinValue)]
+		public void ArrayOfIntsWithACountThatIsTooBigIsNotAllocated(int count) {
+			var blob = new BlobBuilder().Int32(count).Int32(10).Int32(20).ToArray();
+			var ctor = Ctor(new SZArraySig(module.CorLibTypes.Int32));
+
+#if NET
+			long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+			var ca = Read(blob, ctor);
+#if NET
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+			Assert.InRange(allocated, 0, 1024 * 1024);
 #endif
 
 			Assert.True(ca.IsRawBlob);
@@ -108,7 +134,7 @@ namespace dnlib.Tests.CustomAttributes {
 				blob.Int32(i);
 			blob.Int32(Count);
 			for (int i = 0; i < Count; i++)
-				blob.String("s" + i.ToString());
+				blob.String("s" + i.ToString(CultureInfo.InvariantCulture));
 			// object: new object[] { new object[] { 0 }, new object[] { 1 }, ... }
 			blob.Byte(SzArray).Byte(BoxedObject).Int32(Count);
 			for (int i = 0; i < Count; i++)
@@ -120,7 +146,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var ints = (IList<CAArgument>)ca.ConstructorArguments[0].Value!;
 			Assert.Equal(Enumerable.Range(0, Count).Cast<object>(), ints.Select(a => a.Value));
 			var strings = (IList<CAArgument>)ca.ConstructorArguments[1].Value!;
-			Assert.Equal(Enumerable.Range(0, Count).Select(i => "s" + i.ToString()), strings.Select(a => ((UTF8String)a.Value!).String));
+			Assert.Equal(Enumerable.Range(0, Count).Select(i => "s" + i.ToString(CultureInfo.InvariantCulture)), strings.Select(a => ((UTF8String)a.Value!).String));
 			var outer = (IList<CAArgument>)ca.ConstructorArguments[2].Value!;
 			Assert.Equal(Count, outer.Count);
 			for (int i = 0; i < Count; i++) {

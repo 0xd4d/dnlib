@@ -215,35 +215,37 @@ namespace dnlib.Tests.Signatures {
 		}
 
 		// The types that can be at the end of the too deeply nested type of the next test
-		public static IEnumerable<object[]> InnermostTypes() {
+		public static TheoryData<string, byte[]> InnermostTypes() {
+			var data = new TheoryData<string, byte[]>();
 			const byte classToken = 0x08;   // TypeDef 2 as a coded token
-			yield return new object[] { "int", new byte[] { I4 } };
-			yield return new object[] { "class", new byte[] { Class, classToken } };
-			yield return new object[] { "generic instance", new byte[] { GenericInst, Class, classToken, 2, I4, String } };
+			data.Add("int", new byte[] { I4 });
+			data.Add("class", new byte[] { Class, classToken });
+			data.Add("generic instance", new byte[] { GenericInst, Class, classToken, 2, I4, String });
 			// int[,] with one size (3) and one lower bound (0)
-			yield return new object[] { "array", new byte[] { Array, I4, 2, 1, 3, 1, 0 } };
+			data.Add("array", new byte[] { Array, I4, 2, 1, 3, 1, 0 });
 			// static void(int, string)
-			yield return new object[] { "function pointer", new byte[] { FnPtr, DefaultCall, 2, Void, I4, String } };
+			data.Add("function pointer", new byte[] { FnPtr, DefaultCall, 2, Void, I4, String });
 			// A generic function pointer has the number of generic parameters before the number of parameters
-			yield return new object[] { "generic function pointer", new byte[] { FnPtr, GenericFlag, 1, 1, Void, I4 } };
-			yield return new object[] { "modifier", new byte[] { CModOpt, classToken, CModReqd, classToken, I4 } };
-			yield return new object[] { "pointer", new byte[] { Ptr, Void } };
-			yield return new object[] { "by reference", new byte[] { ByRef, I4 } };
-			yield return new object[] { "generic parameters", new byte[] { GenericInst, Class, classToken, 2, Var, 0, MVar, 1 } };
-			yield return new object[] { "pinned", new byte[] { Pinned, I4 } };
+			data.Add("generic function pointer", new byte[] { FnPtr, GenericFlag, 1, 1, Void, I4 });
+			data.Add("modifier", new byte[] { CModOpt, classToken, CModReqd, classToken, I4 });
+			data.Add("pointer", new byte[] { Ptr, Void });
+			data.Add("by reference", new byte[] { ByRef, I4 });
+			data.Add("generic parameters", new byte[] { GenericInst, Class, classToken, 2, Var, 0, MVar, 1 });
+			data.Add("pinned", new byte[] { Pinned, I4 });
 			// The types that only the runtime uses: a fixed size array (type, size), a type of another module
 			// (module number, type), and a type or a modifier that's the address of the runtime's own type
-			yield return new object[] { "value array", new byte[] { ValueArray, I4, 0x81, 0x00 } };
-			yield return new object[] { "module", new byte[] { Module, 0x81, 0x00, I4 } };
+			data.Add("value array", new byte[] { ValueArray, I4, 0x81, 0x00 });
+			data.Add("module", new byte[] { Module, 0x81, 0x00, I4 });
 			// A generic parameter by the rid of its row, the native view of a type, System.__Canon
-			yield return new object[] { "generic parameter row", new byte[] { VarZapSig, 0x81, 0x00 } };
-			yield return new object[] { "native view", new byte[] { NativeValueTypeZapSig, I4 } };
-			yield return new object[] { "canonical type", new byte[] { CanonZapSig } };
-			yield return new object[] { "internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray() };
-			yield return new object[] { "internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray() };
+			data.Add("generic parameter row", new byte[] { VarZapSig, 0x81, 0x00 });
+			data.Add("native view", new byte[] { NativeValueTypeZapSig, I4 });
+			data.Add("canonical type", new byte[] { CanonZapSig });
+			data.Add("internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray());
+			data.Add("internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray());
 			// The byte before the generic type's token isn't CLASS or VALUETYPE (the CLR ignores it)
-			yield return new object[] { "generic instance of an int", new byte[] { GenericInst, I4, classToken, 1, I4 } };
-			yield return new object[] { "array without dimensions", new byte[] { Array, I4, 0 } };
+			data.Add("generic instance of an int", new byte[] { GenericInst, I4, classToken, 1, I4 });
+			data.Add("array without dimensions", new byte[] { Array, I4, 0 });
+			return data;
 		}
 
 		// A type that's nested too deeply isn't read, but the reader must still know where it ends: the types
@@ -401,10 +403,150 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.GenericArguments.Select(a => a?.FullName).ToArray());
 		}
 
+		// Fixed in this commit: the signature couldn't be read if its generic parameter count was bigger than 0xFFFF.
+		// The CLR ignores the count (see GenericParameterCountTests). 0x1FFFFFFF is the biggest compressed integer.
+		[Theory]
+		[InlineData(new byte[] { 0xC0, 0x00, 0xFF, 0xFF }, 0xFFFF)]
+		[InlineData(new byte[] { 0xC0, 0x01, 0x00, 0x00 }, 0x10000)]
+		[InlineData(new byte[] { 0xDF, 0xFF, 0xFF, 0xFF }, 0x1FFFFFFF)]
+		public void SignatureCanHaveAnyGenericParameterCount(byte[] compressedCount, int count) {
+			byte[] Sig(byte callingConvention) => new[] { (byte)(callingConvention | GenericFlag) }.Concat(compressedCount).Concat(new byte[] { 1, I4, String }).ToArray();
+			void Check(MethodBaseSig? signature) {
+				Assert.NotNull(signature);
+				Assert.Equal((uint)count, signature.GenParamCount);
+				Assert.Equal("System.Int32", signature.RetType!.FullName);
+				Assert.Equal("System.String", Assert.Single(signature.Params).FullName);
+			}
+
+			Check(ReadSig(Sig(DefaultCall)) as MethodSig);
+			Check(ReadSig(Sig(PropertyCall)) as PropertySig);
+			var fnPtr = Assert.IsType<FnPtrSig>(ReadType(new[] { FnPtr }.Concat(Sig(DefaultCall)).ToArray()));
+			Check(fnPtr.MethodSig);
+		}
+
 		// Fixed in 6c76fd18: the CLR's limit. The count is the compressed integer 0x10000.
 		[Fact]
 		public void MethodSignatureWithMoreThan65535ParametersIsNull() =>
 			Assert.Null(ReadSig(DefaultCall, 0xC0, 0x01, 0x00, 0x00, Void));
+
+		// Found by mutation testing: 0xFFFF elements is the most a signature can have, also if the signature has the
+		// bytes of more elements. Counts are compressed integers: C0 00 FF FF is 0xFFFF and C0 01 00 00 is 0x10000.
+		[Theory]
+		[InlineData(DefaultCall, true)]
+		[InlineData(PropertyCall, true)]
+		[InlineData(LocalCall, false)]
+		[InlineData(GenericInstCall, false)]
+		public void SignatureCanHaveUpTo65535Elements(byte callingConvention, bool hasReturnType) {
+			byte[] Sig(int count, params byte[] compressedCount) {
+				var signature = new List<byte> { callingConvention };
+				signature.AddRange(compressedCount);
+				if (hasReturnType)
+					signature.Add(Void);
+				signature.AddRange(Enumerable.Repeat(I4, count));
+				return signature.ToArray();
+			}
+			static IList<TypeSig> GetElements(CallingConventionSig? signature) => signature switch {
+				MethodBaseSig methodBaseSig => methodBaseSig.Params,
+				LocalSig localSig => localSig.Locals,
+				GenericInstMethodSig genericInstMethodSig => genericInstMethodSig.GenericArguments,
+				_ => throw new InvalidOperationException(),
+			};
+
+			var elements = GetElements(ReadSig(Sig(0xFFFF, 0xC0, 0x00, 0xFF, 0xFF)));
+			Assert.Equal(0xFFFF, elements.Count);
+			Assert.All(elements, a => Assert.Equal(ElementType.I4, a.ElementType));
+			// All 0x10000 elements are there, but it's more than the CLR allows
+			Assert.Null(ReadSig(Sig(0x10000, 0xC0, 0x01, 0x00, 0x00)));
+		}
+
+		// Found by mutation testing: nothing checked a sentinel after the last parameter. There are no parameters
+		// after it, but the list isn't null so the sentinel is written again.
+		[Fact]
+		public void SentinelAfterTheLastParameterIsAnEmptyList() {
+			var signature = Assert.IsType<MethodSig>(ReadSig(VarArgCall, 1, Void, I4, Sentinel));
+
+			Assert.Equal("System.Int32", Assert.Single(signature.Params)?.FullName);
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Empty(signature.ParamsAfterSentinel);
+			Assert.Null(signature.ExtraData);
+		}
+
+		// The signature of a function pointer ends after its last parameter (the CLR's SigParser::SkipSignature()),
+		// so a sentinel after it is the sentinel of the signature that has the function pointer
+		[Fact]
+		public void SentinelAfterAFunctionPointerBelongsToTheOuterSignature() {
+			// vararg void(method void *(), ..., int32)
+			var signature = Assert.IsType<MethodSig>(ReadSig(VarArgCall, 2, Void, FnPtr, DefaultCall, 0, Void, Sentinel, I4));
+
+			var fnPtr = Assert.IsType<FnPtrSig>(Assert.Single(signature.Params));
+			Assert.Null(fnPtr.MethodSig.ParamsAfterSentinel);
+			Assert.NotNull(signature.ParamsAfterSentinel);
+			Assert.Equal("System.Int32", Assert.Single(signature.ParamsAfterSentinel)?.FullName);
+		}
+
+		// Found by mutation testing: the signature of a calli instruction is always a method signature. A method's
+		// calling convention is kept with its flags (0x20 = has this, 0x40 = explicit this). Any other one (a field,
+		// locals, a property, a generic method instantiation, 0x0D-0x0F) is the default calling convention with the
+		// same flags. DynamicMethodBodyReader reads its calli signatures this way.
+		[Theory]
+		[InlineData(0x00, 0x00)]
+		[InlineData(0x01, 0x01)]
+		[InlineData(0x02, 0x02)]
+		[InlineData(0x03, 0x03)]
+		[InlineData(0x04, 0x04)]
+		[InlineData(0x05, 0x05)]
+		[InlineData(0x09, 0x09)]
+		[InlineData(0x0B, 0x0B)]
+		[InlineData(0x0C, 0x0C)]
+		[InlineData(0x22, 0x22)]
+		[InlineData(0x63, 0x63)]
+		[InlineData(0x06, 0x00)]
+		[InlineData(0x07, 0x00)]
+		[InlineData(0x08, 0x00)]
+		[InlineData(0x0A, 0x00)]
+		[InlineData(0x0D, 0x00)]
+		[InlineData(0x0E, 0x00)]
+		[InlineData(0x0F, 0x00)]
+		[InlineData(0x28, 0x20)]
+		[InlineData(0x66, 0x60)]
+		public void CalliSignatureKeepsTheCallingConventionOfAMethod(byte callingConvention, byte expected) {
+			var signature = SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { callingConvention, 2, Void, I4, String }, new GenericParamContext());
+
+			Assert.NotNull(signature);
+			Assert.Equal((CallingConvention)expected, signature.CallingConvention);
+			Assert.Equal(ElementType.Void, signature.RetType.ElementType);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, signature.Params.Select(a => a.FullName).ToArray());
+			Assert.Null(signature.ExtraData);
+		}
+
+		[Fact]
+		public void EmptyOrTruncatedCalliSignatureIsNull() {
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[0], new GenericParamContext()));
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { DefaultCall }, new GenericParamContext()));
+		}
+
+		// Found by mutation testing: a property whose signature is a field signature. Like the CLR, any other calling
+		// convention is read as a property signature, but a field signature is read as what it is (from its first
+		// byte), so the property has no valid signature.
+		[Fact]
+		public void PropertyWithAFieldSignatureHasNoValidSignature() {
+			var image = CSharpCompiler.Compile("public class C { public int this[int a] => 0; }").Image;
+			var patcher = new MetadataPatcher(image);
+			uint rid = patcher.FindRow(Table.Property, "Name", "Item");
+			uint blobOffset = patcher.GetCell(Table.Property, rid, "Type");
+			long fileOffset = patcher.GetStreamFileOffset("#Blob") + blobOffset;
+			// The length, then: instance property, 1 parameter, int32, int32
+			Assert.Equal(new byte[] { 4, PropertyCall | HasThisFlag, 1, I4, I4 }, image.Skip((int)fileOffset).Take(5).ToArray());
+			// A field of type int32. The 2 bytes after it would be the signature 'property int32()'.
+			patcher.SetBytes(fileOffset + 1, FieldCall, I4, 0, I4);
+			using var patched = ModuleDefMD.Load(patcher.ToArray());
+
+			var field = Assert.IsType<FieldSig>(SignatureReader.ReadPropertySig(patched, blobOffset, new GenericParamContext()));
+			Assert.Equal("System.Int32", field.Type?.FullName);
+			Assert.Equal(new byte[] { 0, I4 }, field.ExtraData);
+			var property = patched.Find("C", isReflectionName: true)!.Properties.Single();
+			Assert.True(property.PropertySig.IsInvalid);
+		}
 
 		[Theory]
 		[InlineData(new byte[0])]
@@ -433,14 +575,18 @@ namespace dnlib.Tests.Signatures {
 		public static TheoryData<string, byte[]> InnermostSignatures => new TheoryData<string, byte[]> {
 			{ "method", new byte[] { DefaultCall, 2, Void, I4, String } },
 			{ "generic method", new byte[] { GenericFlag, 1, 1, Void, MVar, 0 } },
+			{ "generic method with more than 65535 generic parameters", new byte[] { GenericFlag, 0xC0, 0x01, 0x00, 0x00, 1, Void, MVar, 0 } },
 			{ "method with this", new byte[] { HasThisFlag, 0, Void } },
 			{ "vararg method", new byte[] { VarArgCall, 2, Void, I4, Sentinel, String } },
 			{ "field", new byte[] { FieldCall, I4 } },
 			{ "property", new byte[] { PropertyCall, 1, I4, String } },
-			{ "local", new byte[] { LocalCall, 2, I4, String } },
-			// A function pointer with the calling convention of a generic method instance is read as a method signature
+			// A function pointer with the calling convention of a local signature, a generic method instance or an
+			// unknown one (0x0D-0x0F) is read as a method signature, like the CLR (1077720e)
+			{ "local", new byte[] { LocalCall, 2, Void, I4, String } },
 			{ "generic method instance", new byte[] { GenericInstCall, 1, Void, I4 } },
-			{ "unknown calling convention", new byte[] { 0x0F } },
+			{ "unknown calling convention 0x0D", new byte[] { 0x0D, 1, Void, I4 } },
+			{ "unknown calling convention 0x0E", new byte[] { 0x0E, 0, Void } },
+			{ "unknown calling convention 0x0F", new byte[] { 0x0F, 2, I4, String, I4 } },
 		};
 
 		[Theory, MemberData(nameof(InnermostSignatures))]
@@ -592,6 +738,7 @@ namespace dnlib.Tests.Signatures {
 			public TypeSig? ConvertRTInternalAddress(IntPtr address) => address == new IntPtr(0x1234) ? module.CorLibTypes.Int64 : null;
 		}
 
+		// The runtime writes the address as a pointer: it has the byte order of the CPU, unlike the rest of a signature
 		static byte[] Address(int value) => IntPtr.Size == 4 ? BitConverter.GetBytes(value) : BitConverter.GetBytes((long)value);
 
 		// The runtime's own signatures can have the address of a type. A helper that knows the runtime converts it.

@@ -55,12 +55,12 @@ namespace dnlib.DotNet.MD {
 		public uint this[int index] {
 			get {
 				if (rids is not null) {
-					if ((uint)index >= (uint)rids.Count)
+					if (unchecked((uint)index) >= (uint)rids.Count)
 						return 0;
 					return rids[index];
 				}
 				else {
-					if ((uint)index >= length)
+					if (unchecked((uint)index) >= length)
 						return 0;
 					return startRid + (uint)index;
 				}

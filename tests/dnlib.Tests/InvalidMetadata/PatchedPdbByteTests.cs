@@ -25,7 +25,7 @@ namespace dnlib.Tests.InvalidMetadata {
 			}
 		}
 
-		[Fact]
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void EverySeventhByte() =>
 			// 7 doesn't divide the size of anything in the file, so over time every kind of field is changed
 			PatchBytes(7, new byte[] { 0xFF });
@@ -34,7 +34,7 @@ namespace dnlib.Tests.InvalidMetadata {
 		public void EveryByte() =>
 			PatchBytes(1, new byte[] { 0x00, 0xFF });
 
-		[Fact]
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void TruncatedPdb() {
 			for (int length = 0; length < ValidPdb.Length; length += 13) {
 				var pdb = new byte[length];

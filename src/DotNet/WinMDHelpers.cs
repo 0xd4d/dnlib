@@ -159,7 +159,7 @@ namespace dnlib.DotNet {
 				winMDToCLR.Add(projClass.WinMDClass, projClass);
 		}
 
-		static AssemblyRef CreateAssembly(ModuleDef? module, ClrAssembly clrAsm) {
+		static AssemblyRefUser CreateAssembly(ModuleDef? module, ClrAssembly clrAsm) {
 			var mscorlib = module?.CorLibTypes.AssemblyRef;
 			var asm = new AssemblyRefUser(GetName(clrAsm), contractAsmVersion, new PublicKeyToken(GetPublicKeyToken(clrAsm)), UTF8String.Empty);
 
@@ -192,7 +192,7 @@ namespace dnlib.DotNet {
 		static readonly UTF8String mscorlibName = new("mscorlib");
 
 		// Silverlight uses 5.0.5.0
-		static bool IsValidMscorlibVersion(Version? version) => version is not null && (uint)version.Major <= 5;
+		static bool IsValidMscorlibVersion(Version? version) => version is not null && unchecked((uint)version.Major) <= 5;
 
 		static UTF8String GetName(ClrAssembly clrAsm) =>
 			clrAsm switch {

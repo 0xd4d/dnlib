@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -497,6 +498,22 @@ public enum CharEnum : ushort { }
 			case "null instead of a constant":
 				root.Constants.Add(null!);
 				break;
+			case "null instead of an import":
+				root.ImportScope ??= new PdbImportScope();
+				root.ImportScope.Imports.Add(null!);
+				break;
+			case "null instead of a metadata reference": {
+				var info = new PdbCompilationMetadataReferencesCustomDebugInfo();
+				info.References.Add(null!);
+				module.CustomDebugInfos.Add(info);
+				break;
+			}
+			case "null instead of a type's document": {
+				var info = new PdbTypeDefinitionDocumentsDebugInfo();
+				info.Documents.Add(null!);
+				method.DeclaringType!.CustomDebugInfos.Add(info);
+				break;
+			}
 			case "instruction without an opcode":
 				instructions[1].OpCode = null!;
 				break;
@@ -530,6 +547,10 @@ public enum CharEnum : ushort { }
 		[InlineData("sequence point without a document", "PDB document is null")]
 		[InlineData("null instead of a local", "PDB local is null")]
 		[InlineData("null instead of a constant", "PDB constant is null")]
+		// Fixed in this commit: NullReferenceException
+		[InlineData("null instead of an import", "PDB import is null")]
+		[InlineData("null instead of a metadata reference", "Metadata reference is null")]
+		[InlineData("null instead of a type's document", "PDB document is null")]
 		// Fixed in this commit: NullReferenceException (also without a PDB). The instruction isn't written.
 		[InlineData("instruction without an opcode", "Instruction has no opcode")]
 		[InlineData("local with a NUL byte in its name", "String 'na\\0me' contains a NUL byte")]
@@ -731,27 +752,48 @@ public enum CharEnum : ushort { }
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
-			Assert.Contains("PDB scope overlaps another scope", exception.Message);
+			// Changed in this commit: a scope that isn't inside its parent is reported first
+			Assert.Contains(what == "scope that ends after its parent scope" ? "PDB scope isn't inside its parent scope" : "PDB scope overlaps another scope", exception.Message);
 
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			Assert.Equal(new[] { (0, GetCodeSizeOfSum()), (firstStart, firstEnd - firstStart), (secondStart, firstEnd - secondStart) },
 				GetScopeRangesOfSum(written.Pdb!));
 		}
 
-		// A scope that's in the list of another scope, but not inside its range, is not an error: the file has
-		// no tree, only the ranges, and these are valid
+		// A scope that's in the list of another scope, but not inside its range. The file has no tree, only the
+		// ranges, and these are valid: it's written if the error is ignored. Changed in this commit: it's an
+		// error, like in the Windows PDB writer (a reader doesn't make it a child of that scope again).
 		[Fact]
-		public void ScopeThatIsAfterItsParentScopeIsWritten() {
-			var written = ChangeAndWrite(module => {
+		public void ScopeThatIsAfterItsParentScopeIsAnErrorAndIsWritten() {
+			void Change(ModuleDefMD module) {
 				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
 				var root = DebugInfoSource.GetRootScope(module, "Sum");
 				root.Scopes.Clear();
 				var first = new PdbScope { Start = instructions[1], End = instructions[4] };
 				first.Scopes.Add(new PdbScope { Start = instructions[4], End = instructions[6] });
 				root.Scopes.Add(first);
-			});
+			}
 
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message);
+
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
 			Assert.Equal(3, GetScopeRangesOfSum(written.Pdb!).Length);
+		}
+
+		// Fixed in this commit: a scope that starts before its parent and ends after it was written without an
+		// error, and a reader made it the parent of its parent
+		[Fact]
+		public void ScopeThatIsBiggerThanItsParentIsAnError() {
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(module => {
+				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				root.Scopes.Clear();
+				var parent = new PdbScope { Start = instructions[2], End = instructions[3] };
+				parent.Scopes.Add(new PdbScope { Start = instructions[1], End = instructions[4] });
+				root.Scopes.Add(parent);
+			}));
+			Assert.Contains("PDB scope isn't inside its parent scope", exception.Message);
 		}
 
 		// The attributes of a local are 16 bits, and only one of them has a meaning now. The others are kept.
@@ -1083,7 +1125,7 @@ public enum CharEnum : ushort { }
 			public ErrorCollector(List<string> errors) => this.errors = errors;
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					errors.Add(string.Format(format, args));
+					errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

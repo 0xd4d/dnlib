@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -56,7 +57,7 @@ namespace Interop {{
 		}
 
 		static ModuleDefMD Compile(string assemblyName, string memberType) =>
-			ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(SourceFormat, memberType), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
+			ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(CultureInfo.InvariantCulture, SourceFormat, memberType), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
 
 		public void Dispose() {
 			foreach (var module in otherModules)
@@ -269,7 +270,7 @@ namespace Interop {{
 }}";
 
 		ModuleDefMD CompileRecursive(string assemblyName, string leafType) {
-			var module = ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(RecursiveSourceFormat, leafType), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
+			var module = ModuleDefMD.Load(CSharpCompiler.Compile(string.Format(CultureInfo.InvariantCulture, RecursiveSourceFormat, leafType), new CSharpCompilerOptions { AssemblyName = assemblyName }).Image);
 			otherModules.Add(module);
 			return module;
 		}

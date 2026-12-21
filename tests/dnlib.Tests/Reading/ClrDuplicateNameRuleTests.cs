@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,12 +45,12 @@ namespace dnlib.Tests.Reading {
 
 			string dnlib;
 			using (var module = ModuleDefMD.Load(image))
-				dnlib = ((EmbeddedResource)module.Resources.Find(name)!).CreateReader().ReadByte().ToString();
+				dnlib = ((EmbeddedResource)module.Resources.Find(name)!).CreateReader().ReadByte().ToString(CultureInfo.InvariantCulture);
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
 				using (var loaded = new LoadedAssembly(image))
 				using (var stream = loaded.Assembly.GetManifestResourceStream(name)!)
-					return stream.ReadByte().ToString();
+					return stream.ReadByte().ToString(CultureInfo.InvariantCulture);
 			});
 		}
 
@@ -76,6 +77,24 @@ namespace dnlib.Tests.Reading {
 			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
 				using (var loaded = new LoadedAssembly(image))
 					return loaded.Assembly.GetType(name, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+			});
+		}
+
+		// Found by mutation testing: three types with the same name (T3, T4 and T5, the last three rows of the
+		// table): it's still the last one
+		[Fact]
+		public void TypeWithANameThatThreeTypesHave() {
+			var source = string.Join("\n", Enumerable.Range(1, 5).Select(a => $"namespace Ns {{ public static class T{a} {{ public const int Number = {a}; }} }}"));
+			var image = CompileOnlyNamespaceNs(source);
+			Assert.Equal(6U, new MetadataPatcher(image).GetRowCount(Table.TypeDef));
+			image = SetSameName(image, Table.TypeDef, 5, 4);
+			image = SetSameName(image, Table.TypeDef, 6, 4);
+
+			string dnlib = FindWithEveryWay(image, "Ns.T3");
+
+			ClrReaderComparison.AssertRead("5", dnlib, "5", () => {
+				using (var loaded = new LoadedAssembly(image))
+					return loaded.Assembly.GetType("Ns.T3", throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
 			});
 		}
 
@@ -216,7 +235,7 @@ public static class Marker {
 				var reference = (MemberRef)method.Body!.Instructions[0].Operand!;
 				Assert.Equal(prefix + name, reference.Name);
 				var resolved = table == Table.Method ? (IMemberDef?)reference.ResolveMethod() : reference.ResolveField();
-				dnlib = resolved is null ? "not found" : numbers[resolved.Rid].ToString();
+				dnlib = resolved is null ? "not found" : numbers[resolved.Rid].ToString(CultureInfo.InvariantCulture);
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {

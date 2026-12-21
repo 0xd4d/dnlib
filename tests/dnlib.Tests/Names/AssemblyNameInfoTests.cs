@@ -2,6 +2,7 @@
 
 using System;
 using AssemblyName = System.Reflection.AssemblyName;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using Xunit;
 
@@ -192,7 +193,7 @@ namespace dnlib.Tests.Names {
 
 			Assert.Equal(expected, info.FullName);
 			// .NET Framework and Mono write these names in another way
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new System.Reflection.AssemblyName { Name = name, Version = new Version(1, 2, 3, 4), CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
 				reflectionName.SetPublicKeyToken(new byte[0]);
 				Assert.Equal(reflectionName.FullName, info.FullName);
@@ -217,7 +218,7 @@ namespace dnlib.Tests.Names {
 			var info = new AssemblyNameInfo { Name = "Lib", Version = new Version(major, minor, build, revision), Culture = "" };
 
 			Assert.Equal(expected, info.FullName);
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new System.Reflection.AssemblyName { Name = "Lib", Version = new Version(major, minor, build, revision), CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
 				reflectionName.SetPublicKeyToken(new byte[0]);
 				Assert.Equal(reflectionName.FullName, info.FullName);
@@ -275,7 +276,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expected, assemblyRef is null ? "invalid" : assemblyRef.Version.ToString());
 
 			// .NET Framework and Mono parse some of these versions in another way
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+			if (TestRuntime.IsCoreClr) {
 				string reflectionVersion;
 				try {
 					reflectionVersion = new AssemblyName(text).Version!.ToString();
@@ -300,7 +301,7 @@ namespace dnlib.Tests.Names {
 			var info = new AssemblyNameInfo { Name = "Lib", Version = version, Culture = "" };
 
 			Assert.Equal(expected, info.FullName);
-			if (typeof(object).Assembly.GetName().Name == "System.Private.CoreLib") {
+			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new AssemblyName { Name = "Lib", Version = version, CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
 				reflectionName.SetPublicKeyToken(new byte[0]);
 				Assert.Equal(reflectionName.FullName, info.FullName);

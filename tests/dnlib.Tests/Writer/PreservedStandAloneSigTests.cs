@@ -1,8 +1,10 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -28,9 +30,9 @@ public static unsafe class C {
 
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					throw new ModuleWriterException(string.Format(format, args));
+					throw new ModuleWriterException(string.Format(CultureInfo.InvariantCulture, format, args));
 				if (loggerEvent == LoggerEvent.Warning)
-					Warnings.Add(string.Format(format, args));
+					Warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;
@@ -98,7 +100,7 @@ public static unsafe class C {
 			Assert.Equal(notGenericSigToken, CalliToken(GetMethod(written, "NotGeneric")));
 			Assert.Equal(newToken, CalliToken(GetMethod(written, "Other")));
 			Assert.Equal("System.Int32 (System.String)", written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature.ToString());
-			Assert.Contains(logger.Warnings, a => a.StartsWith($"Could not preserve StandAloneSig token 0x{notGenericSigToken:X8}"));
+			Assert.Contains(logger.Warnings, a => a.StartsWith($"Could not preserve StandAloneSig token 0x{notGenericSigToken:X8}", StringComparison.Ordinal));
 		}
 
 		// The StandAloneSig row itself can be an operand (ldtoken, it's only seen in obfuscated code). If it's
@@ -115,7 +117,7 @@ public static unsafe class C {
 			using var written = WritePreservingTokens(module, logger);
 			Assert.Equal(newToken, CalliToken(GetMethod(written, "NotGeneric")));
 			Assert.Equal(written.ResolveStandAloneSig(notGenericSigToken & 0xFFFFFF)!.Signature.ToString(), written.ResolveStandAloneSig(newToken & 0xFFFFFF)!.Signature.ToString());
-			Assert.Contains(logger.Warnings, a => a.StartsWith($"StandAloneSig 0x{notGenericSigToken:X8} already exists"));
+			Assert.Contains(logger.Warnings, a => a.StartsWith($"StandAloneSig 0x{notGenericSigToken:X8} already exists", StringComparison.Ordinal));
 		}
 
 		// A field signature can be an operand too: it gets a new StandAloneSig row

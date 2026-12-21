@@ -716,7 +716,7 @@ namespace dnlib.DotNet {
 			return ImportAsTypeSigOrNull(type, p.GetRequiredCustomModifiers(), p.GetOptionalCustomModifiers(), declaringType, modifiedType);
 		}
 
-		readonly CallingConvention GetCallingConvention(MethodBase mb) {
+		static CallingConvention GetCallingConvention(MethodBase mb) {
 			CallingConvention cc = 0;
 
 			var mbcc = mb.CallingConvention;
@@ -745,7 +745,7 @@ namespace dnlib.DotNet {
 			return gim;
 		}
 
-		readonly IMemberRefParent? GetModuleParent(Module module2) {
+		readonly ModuleRefUser? GetModuleParent(Module module2) {
 			if (!IsThisAssembly(module2))
 				return null;
 			// A module ref has a file name, or if it refers to the manifest module, the name in its metadata
@@ -863,7 +863,7 @@ namespace dnlib.DotNet {
 			return Import2(type);
 		}
 
-		TypeRef? Import2(TypeDef? type) {
+		TypeRefUser? Import2(TypeDef? type) {
 			if (type is null)
 				return null;
 			// Most types aren't nested: no list is needed
@@ -919,7 +919,7 @@ namespace dnlib.DotNet {
 			return TryResolve(Import2(type));
 		}
 
-		TypeRef? Import2(TypeRef? type) {
+		TypeRefUser? Import2(TypeRef? type) {
 			if (type is null)
 				return null;
 			// Most types aren't nested: no list is needed

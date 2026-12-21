@@ -32,7 +32,7 @@ namespace dnlib.Tests.RoundTrips {
 		// the order of their types anymore. The writer then adds a pointer table (FieldPtr, MethodPtr, ParamPtr)
 		// and the metadata is "uncompressed" (#-). The CLR loads that, Mono doesn't.
 		static void RunUnlessMonoCanNotLoadIt(byte[] written) {
-			bool isMono = Type.GetType("Mono.Runtime") is not null;
+			bool isMono = TestRuntime.IsMono;
 			using (var module = ModuleDefMD.Load(written)) {
 				if (isMono && !module.Metadata.IsCompressed)
 					return;

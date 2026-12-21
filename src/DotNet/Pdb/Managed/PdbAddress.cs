@@ -113,7 +113,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		/// Gets the hash code
 		/// </summary>
 		/// <returns>Hash code</returns>
-		public override int GetHashCode() => (Section << 16) ^ (int)Offset;
+		public override int GetHashCode() => (Section << 16) ^ unchecked((int)Offset);
 
 		/// <summary>
 		/// ToString() override

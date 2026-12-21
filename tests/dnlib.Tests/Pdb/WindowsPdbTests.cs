@@ -1,10 +1,12 @@
 // dnlib: See LICENSE.txt for more info
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System;
 using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Symbols;
@@ -12,6 +14,7 @@ using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using dnlib.TestUtils.Dumping;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -55,10 +58,10 @@ namespace dnlib.Tests.Pdb {
 					indexes[body.Instructions[i]] = i;
 					var sequencePoint = body.GetSequencePoint(body.Instructions[i]);
 					if (sequencePoint is not null)
-						text.AppendLine($"  #{i}: {Path.GetFileName(sequencePoint.Document.Url)} {sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}");
+						text.AppendLine(Invariant($"  #{i}: {Path.GetFileName(sequencePoint.Document.Url)} {sequencePoint.StartLine},{sequencePoint.StartColumn}-{sequencePoint.EndLine},{sequencePoint.EndColumn}"));
 				}
 				foreach (var local in body.Variables.Where(a => a.Name is not null).OrderBy(a => a.Index))
-					text.AppendLine($"  local {local.Index} {local.Name}");
+					text.AppendLine(Invariant($"  local {local.Index} {local.Name}"));
 				if (body.PdbMethod?.Scope is PdbScope rootScope)
 					AppendScope(text, rootScope, indexes, "  ");
 			}
@@ -70,11 +73,11 @@ namespace dnlib.Tests.Pdb {
 			// A scope without locals and constants isn't written, and the scopes aren't indented by their depth:
 			// a Windows PDB has one more scope around a method's scopes than a portable PDB
 			if (scope.Variables.Count != 0 || scope.Constants.Count != 0) {
-				text.AppendLine($"{indent}scope {Index(scope.Start)}-{Index(scope.End)}");
+				text.AppendLine(Invariant($"{indent}scope {Index(scope.Start)}-{Index(scope.End)}"));
 				foreach (var local in scope.Variables.OrderBy(a => a.Index))
-					text.AppendLine($"{indent}  local {local.Index} {local.Name}");
+					text.AppendLine(Invariant($"{indent}  local {local.Index} {local.Name}"));
 				foreach (var constant in scope.Constants.OrderBy(a => a.Name))
-					text.AppendLine($"{indent}  constant {constant.Name} = {constant.Value ?? "null"} ({constant.Value?.GetType().Name})");
+					text.AppendLine(Invariant($"{indent}  constant {constant.Name} = {constant.Value ?? "null"} ({constant.Value?.GetType().Name})"));
 			}
 			foreach (var child in scope.Scopes)
 				AppendScope(text, child, indexes, indent);
@@ -164,6 +167,29 @@ namespace dnlib.Tests.Pdb {
 				if (targetKind == PdbFileKind.WindowsPDB)
 					original.GetTypes().SelectMany(a => a.Methods).First(a => a.Body is not null).CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
 				Assert.Throws<ModuleWriterException>(() => Write(original, targetKind));
+			}
+		}
+
+		// Fixed in this commit: a C# 12 primary constructor has a PrimaryConstructorInformationBlob in a portable PDB. A
+		// Windows PDB can't store it and the writer reported an error (it threw with the default logger). Roslyn only
+		// writes it to portable PDBs and pdb2pdb drops it: it's left out without an error now.
+		[Fact]
+		public void PrimaryConstructorInfoIsLeftOutOfAWindowsPdb() {
+			SkipUnlessWindows();
+			const string source = "public class Point(int x, int y) { public int Sum() { return x + y; } }";
+			var portable = CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = "PrimaryConstructor", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly written;
+			using (var module = Load(portable)) {
+				var ctor = module.Find("Point", isReflectionName: true)!.FindInstanceConstructors().Single();
+				Assert.Contains(ctor.CustomDebugInfos, a => a.Kind == PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob);
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				Assert.Equal(PdbFileKind.WindowsPDB, module.PdbState!.PdbFileKind);
+				var type = module.Find("Point", isReflectionName: true)!;
+				Assert.DoesNotContain(type.FindInstanceConstructors().Single().CustomDebugInfos, a => a.Kind == PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob);
+				Assert.NotEmpty(type.FindMethod("Sum")!.Body!.GetSequencePoints());
 			}
 		}
 
@@ -635,7 +661,7 @@ namespace dnlib.Tests.Pdb {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
@@ -868,6 +894,41 @@ public static class StateMachines {
 			}
 		}
 
+		// Fixed in this commit: read from a Windows PDB, the state machine type of an iterator's kickoff method is the
+		// kickoff method's own custom debug info (its MoveNext method has no iterator info). The writer didn't write a
+		// method whose only debug info is its own custom debug info, so it was lost if the kickoff method had no other
+		// debug info. The same for the async info of a MoveNext method without sequence points.
+		[Fact]
+		public void CustomDebugInfoOfAMethodWithoutOtherDebugInfoIsWritten() {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Portable, Optimize = false });
+			CompiledAssembly windows;
+			using (var module = Load(portable))
+				windows = Write(module, PdbFileKind.WindowsPDB);
+			CompiledAssembly written;
+			Dictionary<string, string> kickoffMethods;
+			using (var module = Load(windows)) {
+				kickoffMethods = GetKickoffMethods(module).ToDictionary(a => a.Key, a => a.Value);
+				Assert.NotEmpty(kickoffMethods);
+				foreach (var method in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null && (a.Name == "MoveNext" || StateMachineMethods.Contains(a.Name.String)))) {
+					var body = method.Body!;
+					body.PdbMethod = null;
+					foreach (var local in body.Variables) {
+						local.Name = null;
+						local.Attributes = 0;
+					}
+					body.ClearSequencePoints();
+				}
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written)) {
+				foreach (var methodName in StateMachineMethods)
+					Assert.NotNull(StateMachineTypeName(module, methodName));
+				Assert.Equal(kickoffMethods, GetKickoffMethods(module).ToDictionary(a => a.Key, a => a.Value));
+			}
+		}
+
 		// MoveNext method -> its kickoff method (the iterator and async method infos, a portable PDB's StateMachineMethod table)
 		static SortedDictionary<string, string> GetKickoffMethods(ModuleDefMD module) {
 			var result = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
@@ -918,7 +979,7 @@ public static class StateMachines {
 		// The locals of a Visual Basic iterator method are fields of a class that the compiler creates. A Windows
 		// PDB has them as locals with a special name ($VB$ResumableLocal_...) in a scope of that class's MoveNext
 		// method, a portable PDB stores them in another way.
-		static bool IsNotAnIteratorClassMethod(MethodDef method) => !method.DeclaringType!.Name.String.StartsWith("VB$StateMachine");
+		static bool IsNotAnIteratorClassMethod(MethodDef method) => !method.DeclaringType!.Name.String.StartsWith("VB$StateMachine", StringComparison.Ordinal);
 
 		// In a Windows PDB that the Visual Basic compiler writes, a scope ends at its last instruction. In every
 		// other PDB (C#, or a portable PDB), it ends at the first instruction after the scope. dnlib's scopes
@@ -950,7 +1011,7 @@ public static class StateMachines {
 					scopes.Push(rootScope);
 					while (scopes.Count != 0) {
 						var scope = scopes.Pop();
-						text.Append($" {scope.StartOffset}-{scope.EndOffset}");
+						text.Append(Invariant($" {scope.StartOffset}-{scope.EndOffset}"));
 						foreach (var child in scope.Children.Reverse())
 							scopes.Push(child);
 					}
@@ -964,8 +1025,8 @@ public static class StateMachines {
 		// are in the PDB file
 		static string[] GetInnerScopes(CompiledAssembly assembly, string method) {
 			var line = GetScopeOffsetsInThePdbFile(assembly).Split('\n').Single(a => a.Contains(" " + method + "(")).Trim();
-			var scopes = line.Substring(line.LastIndexOf("):") + 2).Trim().Split(' ');
-			return scopes.Where(a => !a.StartsWith("0-")).ToArray();
+			var scopes = line.Substring(line.LastIndexOf("):", System.StringComparison.Ordinal) + 2).Trim().Split(' ');
+			return scopes.Where(a => !a.StartsWith("0-", StringComparison.Ordinal)).ToArray();
 		}
 
 		// What the tests above are about: in the Windows PDB, the scopes inside a method end one byte earlier
@@ -975,7 +1036,7 @@ public static class StateMachines {
 			SkipUnlessWindows();
 			string OneLess(string scope) {
 				var offsets = scope.Split('-');
-				return offsets[0] + "-" + (int.Parse(offsets[1]) - 1);
+				return offsets[0] + "-" + (int.Parse(offsets[1], CultureInfo.InvariantCulture) - 1);
 			}
 
 			var visualBasicScopes = GetInnerScopes(vbWithPortablePdb.Value, "VbFeatures.Program::Main");

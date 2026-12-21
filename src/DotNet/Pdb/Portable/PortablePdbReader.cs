@@ -120,7 +120,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			for (int i = 0; i < docs.Length; i++) {
 				uint rid = (uint)i + 1;
 				bool b = pdbMetadata.TablesStream.TryReadDocumentRow(rid, out var row);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				// A name is built from parts that can each be shared, so a few bytes can make a name of up to 64K
 				// chars. Rows that use the same name blob share the string, and the total size of all other
 				// names has the same limit as the custom debug info and import blobs.
@@ -151,8 +151,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		bool TryGetSymbolDocument(uint rid, [NotNullWhen(true)] out SymbolDocument? document) {
 			int index = (int)rid - 1;
-			if ((uint)index >= (uint)documents.Length) {
-				Debug.Fail($"Couldn't find document with rid 0x{rid:X6}");
+			if (unchecked((uint)index) >= (uint)documents.Length) {
+				Debug2.FailInput($"Couldn't find document with rid 0x{rid:X6}");
 				document = null;
 				return false;
 			}
@@ -186,7 +186,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				return 0;
 			if (!pdbMetadata.TablesStream.TryReadStateMachineMethodRow(rid, out var row))
 				return 0;
-			return 0x06000000 + (int)row.KickoffMethod;
+			// Not a rid (System.Reflection.Metadata throws a BadImageFormatException): no kickoff method
+			if (row.KickoffMethod > MDToken.RID_MAX)
+				return 0;
+			return new MDToken(Table.Method, row.KickoffMethod).ToInt32();
 		}
 
 		SymbolSequencePoint[]? ReadSequencePoints(uint methodRid) {
@@ -231,7 +234,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				else {
 					// SequencePointRecord
 
-					Debug2.Assert(document is not null);
+					Debug2.AssertInput(document is not null);
 					if (document is null)
 						return null;
 
@@ -242,7 +245,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					if (ilOffset == uint.MaxValue)
 						ilOffset = data;
 					else {
-						Debug2.Assert(data != 0);
+						Debug2.AssertInput(data != 0);
 						if (data == 0)
 							return null;
 						// An offset that doesn't fit in an int is invalid. System.Reflection.Metadata throws.
@@ -292,7 +295,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 				canReadDocumentRecord = true;
 			}
-			Debug2.Assert(seqPointsReader.Position == seqPointsReader.Length);
+			Debug2.AssertInput(seqPointsReader.Position == seqPointsReader.Length);
 
 			return ListCache<SymbolSequencePoint>.FreeAndToArray(ref seqPointsBuilder);
 		}
@@ -300,11 +303,15 @@ namespace dnlib.DotNet.Pdb.Portable {
 		// The same checks as System.Reflection.Metadata: a line is in [0, 0x20000000) and isn't the line of a hidden
 		// sequence point (a reader couldn't tell them apart), a column is in [0, 0x10000). If a value is out of
 		// range, it also reads no sequence point of the method.
-		static bool IsValidLine(int line) => (uint)line <= 0x1FFFFFFF && line != SequencePointConstants.HIDDEN_LINE;
-		static bool IsValidColumn(int column) => (uint)column <= ushort.MaxValue;
+		static bool IsValidLine(int line) => unchecked((uint)line) <= 0x1FFFFFFF && line != SequencePointConstants.HIDDEN_LINE;
+		static bool IsValidColumn(int column) => unchecked((uint)column) <= ushort.MaxValue;
 
 		SymbolScopeImpl ReadScope(uint methodRid, GenericParamContext gpContext) {
 			var scopesRidList = pdbMetadata.GetLocalScopeRidList(methodRid);
+			// The code below needs the order that the table must have. If the table isn't marked as sorted, the
+			// rows of the method can be in any order.
+			if (scopesRidList.Count > 1 && !pdbMetadata.TablesStream.IsSorted(pdbMetadata.TablesStream.LocalScopeTable))
+				scopesRidList = SortScopes(scopesRidList);
 			SymbolScopeImpl? rootScopeOrNull = null;
 			if (scopesRidList.Count != 0) {
 				var custInfos = ListCache<PdbCustomDebugInfo>.AllocList();
@@ -322,7 +329,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					var rid = scopesRidList[i];
 					int token = new MDToken(Table.LocalScope, rid).ToInt32();
 					bool b = pdbMetadata.TablesStream.TryReadLocalScopeRow(rid, out var row);
-					Debug2.Assert(b);
+					Debug2.AssertInput(b);
 					if (!IsValidScopeRange(row.StartOffset, row.Length))
 						continue;
 					uint startOffset = row.StartOffset;
@@ -356,6 +363,33 @@ namespace dnlib.DotNet.Pdb.Portable {
 				ListCache<PdbCustomDebugInfo>.Free(ref custInfos);
 			}
 			return rootScopeOrNull ?? new SymbolScopeImpl(this, null, 0, int.MaxValue, Array2.Empty<PdbCustomDebugInfo>());
+		}
+
+		// Sorts the scopes of a method by start offset and then by length, longest first. Scopes with the same
+		// range keep their order.
+		RidList SortScopes(RidList scopesRidList) {
+			int count = scopesRidList.Count;
+			var rids = new uint[count];
+			var startOffsets = new uint[count];
+			var lengths = new uint[count];
+			var order = new int[count];
+			for (int i = 0; i < count; i++) {
+				rids[i] = scopesRidList[i];
+				pdbMetadata.TablesStream.TryReadLocalScopeRow(rids[i], out var row);
+				startOffsets[i] = row.StartOffset;
+				lengths[i] = row.Length;
+				order[i] = i;
+			}
+			Array.Sort(order, (a, b) => {
+				int c = startOffsets[a].CompareTo(startOffsets[b]);
+				if (c == 0)
+					c = lengths[b].CompareTo(lengths[a]);
+				return c != 0 ? c : a.CompareTo(b);
+			});
+			var sorted = new List<uint>(count);
+			foreach (int index in order)
+				sorted.Add(rids[index]);
+			return RidList.Create(sorted);
 		}
 
 		bool NeedsRootScope(RidList scopesRidList, out uint rootEnd, out uint rootImportScope) {
@@ -491,7 +525,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 					break;
 				path.Add(rid);
 				bool b = pdbMetadata.TablesStream.TryReadImportScopeRow(rid, out var row);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				rid = row.Parent;
 			}
 
@@ -502,7 +536,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			for (int i = path.Count - 1; i >= 0; i--) {
 				uint rid = path[i];
 				bool b = pdbMetadata.TablesStream.TryReadImportScopeRow(rid, out var row);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				var scope = new PdbImportScope();
 				GetCustomDebugInfos(new MDToken(Table.ImportScope, rid).ToInt32(), gpContext, scope.CustomDebugInfos);
 				importScopeBlobReader.Read(row.Imports, scope.Imports);
@@ -524,7 +558,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				GetCustomDebugInfos(token, gpContext, custInfos);
 				var customDebugInfos = custInfos.Count == 0 ? Array2.Empty<PdbCustomDebugInfo>() : [.. custInfos];
 				bool b = pdbMetadata.TablesStream.TryReadLocalVariableRow(rid, out var row);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				var name = pdbMetadata.StringsStream.Read(row.Name);
 				// All bits are kept, also the ones that have no meaning yet, so they're written again
 				scope.localsList.Add(new SymbolVariableImpl(name, (PdbLocalAttributes)row.Attributes, row.Index, customDebugInfos));
@@ -543,19 +577,19 @@ namespace dnlib.DotNet.Pdb.Portable {
 			GetCustomDebugInfos(method.MDToken.ToInt32(), GenericParamContext.Create(method), result, body, out var asyncStepInfo);
 			if (asyncStepInfo is not null) {
 				var asyncMethod = TryCreateAsyncMethod(module, symMethod.KickoffMethod, asyncStepInfo.AsyncStepInfos, asyncStepInfo.CatchHandler);
-				Debug2.Assert(asyncMethod is not null);
+				Debug2.AssertInput(asyncMethod is not null);
 				if (asyncMethod is not null)
 					result.Add(asyncMethod);
 			}
 			else if (symMethod.KickoffMethod != 0) {
 				var iteratorMethod = TryCreateIteratorMethod(module, symMethod.KickoffMethod);
-				Debug2.Assert(iteratorMethod is not null);
+				Debug2.AssertInput(iteratorMethod is not null);
 				if (iteratorMethod is not null)
 					result.Add(iteratorMethod);
 			}
 		}
 
-		PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, int asyncKickoffMethod, IList<PdbAsyncStepInfo> asyncStepInfos, Instruction? asyncCatchHandler) {
+		static PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, int asyncKickoffMethod, IList<PdbAsyncStepInfo> asyncStepInfos, Instruction? asyncCatchHandler) {
 			var kickoffToken = new MDToken(asyncKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
@@ -571,7 +605,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return asyncMethod;
 		}
 
-		PdbIteratorMethodCustomDebugInfo? TryCreateIteratorMethod(ModuleDef module, int iteratorKickoffMethod) {
+		static PdbIteratorMethodCustomDebugInfo? TryCreateIteratorMethod(ModuleDef module, int iteratorKickoffMethod) {
 			var kickoffToken = new MDToken(iteratorKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
@@ -582,7 +616,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
 			GetCustomDebugInfos(token, gpContext, result, null, out var asyncStepInfo);
-			Debug2.Assert(asyncStepInfo is null);
+			Debug2.AssertInput(asyncStepInfo is null);
 		}
 
 		void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result, CilBody? bodyOpt, out PdbAsyncMethodSteppingInformationCustomDebugInfo? asyncStepInfo) {
@@ -598,14 +632,14 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var guid = pdbMetadata.GuidStream.Read(row.Kind);
 				if (!pdbMetadata.BlobStream.TryCreateReader(row.Value, out var reader))
 					continue;
-				Debug2.Assert(guid is not null);
+				Debug2.AssertInput(guid is not null);
 				if (guid is null)
 					continue;
 				var cdi = PortablePdbCustomDebugInfoReader.Read(module, bodyOpt, gpContext, guid.Value, ref reader);
-				Debug2.Assert(cdi is not null);
+				Debug2.AssertInput(cdi is not null);
 				if (cdi is not null) {
 					if (cdi is PdbAsyncMethodSteppingInformationCustomDebugInfo asyncStepInfoTmp) {
-						Debug2.Assert(asyncStepInfo is null);
+						Debug2.AssertInput(asyncStepInfo is null);
 						asyncStepInfo = asyncStepInfoTmp;
 					}
 					else

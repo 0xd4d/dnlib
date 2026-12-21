@@ -136,7 +136,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		void WriteString(DataWriter writer, string s) {
+		static void WriteString(DataWriter writer, string s) {
 			writer.WriteCompressedUInt32((uint)s.Length * 2 + 1);
 			byte last = 0;
 			for (int i = 0; i < s.Length; i++) {

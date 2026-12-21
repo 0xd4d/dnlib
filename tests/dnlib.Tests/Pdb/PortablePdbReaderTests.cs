@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -68,6 +69,46 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(expected, GetSequencePoints(method));
 			}
 		}
+
+		// The async method's MoveNext() has custom debug info with instruction offsets: where it awaits and resumes,
+		// and the scopes of its hoisted locals. Fixed in this commit: those instructions were only looked for with
+		// a binary search, so with unsorted offsets some weren't found and the custom debug info was lost.
+		[Fact]
+		public void CustomDebugInfosOfADecryptedBodyWithUnsortedOffsetsAreFound() {
+			static MethodDef GetMoveNext(ModuleDef module) =>
+				module.Find("Code", isReflectionName: true)!.NestedTypes.Single(a => a.Name.Contains("<Async>")).FindMethod("MoveNext")!;
+			string[] GetOffsets(MethodDef method) {
+				var body = method.Body!;
+				var result = new List<string>();
+				foreach (var info in method.CustomDebugInfos) {
+					if (info is PdbAsyncMethodCustomDebugInfo asyncInfo) {
+						result.Add($"catch {asyncInfo.CatchHandlerInstruction?.Offset:X4}");
+						result.AddRange(asyncInfo.StepInfos.Select(a => $"await {a.YieldInstruction.Offset:X4} {a.BreakpointInstruction.Offset:X4}"));
+					}
+					else if (info is PdbStateMachineHoistedLocalScopesCustomDebugInfo scopes)
+						result.AddRange(scopes.Scopes.Select(a => $"scope {a.Start?.Offset:X4} {a.End?.Offset:X4}"));
+				}
+				return result.ToArray();
+			}
+			string[] expected;
+			uint rid;
+			using (var module = DebugInfoSource.Load()) {
+				var method = GetMoveNext(module);
+				rid = method.Rid;
+				expected = GetOffsets(method);
+			}
+			Assert.Contains(expected, a => a.StartsWith("await ", StringComparison.Ordinal));
+			Assert.Contains(expected, a => a.StartsWith("scope ", StringComparison.Ordinal));
+
+			using (var source = ModuleDefMD.Load(DebugInfoSource.Compiled.Image))
+			using (var module = DebugInfoSource.Load()) {
+				module.MethodDecrypter = new LastInstructionFirstDecrypter(source, rid);
+				var method = GetMoveNext(module);
+				Assert.True(method.Body!.Instructions[0].Offset > method.Body.Instructions[1].Offset);
+				Assert.Equal(expected, GetOffsets(method));
+			}
+		}
+
 		[Fact]
 		public void ConstantsHaveTheirValues() {
 			using (var module = DebugInfoSource.Load()) {
@@ -309,7 +350,7 @@ namespace dnlib.Tests.Pdb {
 			for (int i = 0; i < documents; i++) {
 				var name = new BlobBuilder();
 				name.WriteByte((byte)'/');
-				name.WriteCompressedInteger(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlobUTF8(i.ToString())));
+				name.WriteCompressedInteger(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlobUTF8(i.ToString(CultureInfo.InvariantCulture))));
 				name.WriteCompressedInteger(part);
 				name.WriteCompressedInteger(part);
 				var document = metadata.AddDocument(MetadataTokens.DocumentNameBlobHandle(MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(name))), default, default, default);

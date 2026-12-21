@@ -243,11 +243,11 @@ public class Target { }
 				Assert.Equal(3, read.ConstructorArguments.Count);
 				Assert.Equal((short)1, read.ConstructorArguments[0].Value);
 				Assert.Equal("Level", read.ConstructorArguments[0].Type.FullName);
-				Assert.Equal("System.Int32[]", Assert.IsAssignableFrom<TypeSig>(read.ConstructorArguments[1].Value).FullName);
+				Assert.Equal("System.Int32[]", Assert.IsType<TypeSig>(read.ConstructorArguments[1].Value, exactMatch: false).FullName);
 				// The value in the 'object' has the type of the value
 				var boxedArray = read.ConstructorArguments[2];
 				Assert.Equal("System.Int32[]", boxedArray.Type.FullName);
-				Assert.Equal(new object[] { 1, 2 }, Assert.IsAssignableFrom<IList<CAArgument>>(boxedArray.Value).Select(a => a.Value));
+				Assert.Equal(new object[] { 1, 2 }, Assert.IsType<IList<CAArgument>>(boxedArray.Value, exactMatch: false).Select(a => a.Value));
 				var named = Assert.Single(read.NamedArguments);
 				Assert.True(named.IsProperty);
 				Assert.Equal("StringProperty", named.Name);

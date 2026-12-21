@@ -342,7 +342,7 @@ namespace dnlib.DotNet {
 		/// <returns>Full name or <c>null</c> if there's no declaring type</returns>
 		public string? GetDeclaringTypeFullName() => GetDeclaringTypeFullName(@class);
 
-		string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
+		static string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
 			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
@@ -362,7 +362,7 @@ namespace dnlib.DotNet {
 		/// <returns>Name or <c>null</c> if there's no declaring type</returns>
 		internal string? GetDeclaringTypeName() => GetDeclaringTypeName(@class);
 
-		string? GetDeclaringTypeName(IMemberRefParent? parent) {
+		static string? GetDeclaringTypeName(IMemberRefParent? parent) {
 			if (parent is null || parent is InvalidTypeDefOrRef)
 				return null;
 			if (parent is ITypeDefOrRef)
@@ -588,15 +588,7 @@ namespace dnlib.DotNet {
 		/// <param name="readerModule">The module which contains this <c>MemberRef</c> row</param>
 		/// <param name="rid">Row ID</param>
 		/// <param name="gpContext">Generic parameter context</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public MemberRefMD(ModuleDefMD readerModule, uint rid, GenericParamContext gpContext) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.MemberRefTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"MemberRef rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			ReaderModule = readerModule;

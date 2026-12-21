@@ -44,7 +44,7 @@ namespace dnlib.Tests.Signatures {
 		}
 
 		static readonly string[] conversions = typeof(dnlib.DotNet.Extensions).GetMethods()
-			.Where(a => a.Name.StartsWith("To") && a.Name.EndsWith("Sig")
+			.Where(a => a.Name.StartsWith("To", StringComparison.Ordinal) && a.Name.EndsWith("Sig", StringComparison.Ordinal)
 				|| a.Name == nameof(dnlib.DotNet.Extensions.ToGenericVar) || a.Name == nameof(dnlib.DotNet.Extensions.ToGenericMVar))
 			.Where(a => a.GetParameters().Length == 1 && a.GetParameters()[0].ParameterType == typeof(TypeSig))
 			.Select(a => a.Name).Distinct().OrderBy(a => a, StringComparer.Ordinal).ToArray();

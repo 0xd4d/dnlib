@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -408,7 +409,7 @@ namespace dnlib.Tests.Resolving {
 				Assert.Null(r.Resolve(new AssemblyRefUser("Missing" + i + ".resources", new Version(1, 0, 0, 0), null, "de"), null));
 			Assert.Null(r.Resolve(new AssemblyRefUser("Missing.resources", new Version(1, 0, 0, 0), null, "it"), null));
 			// 2 roots with de/ (and 2 with fr/ or FR/)
-			Assert.True(r.ResourceRootChecks - checks <= 100 * 2, (r.ResourceRootChecks - checks).ToString());
+			Assert.True(r.ResourceRootChecks - checks <= 100 * 2, (r.ResourceRootChecks - checks).ToString(CultureInfo.InvariantCulture));
 
 			// Clear() lists the roots again
 			WriteAssembly(Path.Combine(AppDir, "r20", "it", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "it");
@@ -577,6 +578,33 @@ namespace dnlib.Tests.Resolving {
 			r = Create(app);
 			Assert.Contains(r.AssemblyPaths, a => a.EndsWith("C1.dll", StringComparison.Ordinal));
 			Assert.Equal("de", r.Resolve(new AssemblyRefUser("C1"), null)?.Culture?.String);
+		}
+
+		// Fixed in this commit: a neutral request whose TPA assembly has a culture (the runtime checks it there) and an
+		// AppPaths file with the TPA assembly's name and culture: the runtime uses the TPA assembly (fPartialMatchOnTpa in
+		// assemblybindercommon.cpp), dnlib used the AppPaths file. Another culture in the AppPaths file: it's used.
+		[Theory]
+		[InlineData("de", "2.0.0.0")]
+		[InlineData("DE", "2.0.0.0")]
+		[InlineData("fr", "1.0.0.0")]
+		[InlineData("", "1.0.0.0")]
+		public void APartialMatchInTheTpaListIsUsedIfTheAppPathsFileHasItsNameAndCulture(string appPathsCulture, string expectedVersion) {
+			AddNetCoreApp("8.0.1");
+			WriteAssembly(Path.Combine(AppDir, "sub", "C1.dll"), "C1", "2.0.0.0", "de");
+			WriteAssembly(Path.Combine(AppDir, "C1.dll"), "C1", "1.0.0.0", appPathsCulture);
+			WriteAppDeps(@"""Pkg/2.0.0"": { ""runtime"": { ""lib/net8.0/C1.dll"": { ""localPath"": ""sub/C1.dll"" } } }",
+				@"""Pkg/2.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}},
+				""configProperties"": {{""Microsoft.NETCore.DotNetHostPolicy.SetAppPaths"": true}}}}}}");
+			var r = Create(app);
+			Assert.Contains("app/sub/C1.dll", RelTpa(r));
+			var c1 = r.Resolve(new AssemblyRefUser("C1"), null);
+			Assert.Equal(new Version(expectedVersion), c1?.Version);
+			Assert.Equal(expectedVersion == "2.0.0.0" ? "de" : appPathsCulture, c1?.Culture?.String ?? "");
+
+			// Without SetAppPaths, the TPA assembly isn't used
+			app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}}}}}}");
+			Assert.Null(Create(app).Resolve(new AssemblyRefUser("C1"), null));
 		}
 
 		// .NET 10 and older: X.ni.dll is a native image of X, it's used instead of X.dll (.NET 11 removed it)

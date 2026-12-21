@@ -56,7 +56,7 @@ namespace dnlib.Tests.Model {
 			var method = new MemberRefUser(module, "Global", signature, moduleRef);
 			var field = new MemberRefUser(module, "GlobalField", new FieldSig(module.CorLibTypes.Int32), moduleRef);
 
-			var declaringType = Assert.IsAssignableFrom<TypeRef>(method.DeclaringType);
+			var declaringType = Assert.IsType<TypeRef>(method.DeclaringType, exactMatch: false);
 
 			Assert.Equal("<Module>", declaringType.Name);
 			Assert.Same(moduleRef, declaringType.ResolutionScope);

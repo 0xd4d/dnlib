@@ -1,5 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
+
 namespace dnlib.DotNet.Writer {
 	/// <summary>
 	/// Gets notified of errors. The default handler should normally throw since the written data
@@ -40,7 +42,7 @@ namespace dnlib.DotNet.Writer {
 			if (helper is IWriterError2 helper2)
 				helper2.Error(message, args);
 			else
-				helper.Error(string.Format(message, args));
+				helper.Error(string.Format(CultureInfo.InvariantCulture, message, args));
 		}
 	}
 }

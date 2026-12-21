@@ -533,9 +533,11 @@ namespace dnlib.DotNet {
 
 			var callingConvention = (CallingConvention)reader.ReadByte();
 			var kind = callingConvention & CallingConvention.Mask;
-			// The signature of a function pointer is a method signature: the CLR also reads it if its calling
-			// convention is the one of a property or of a generic method instantiation
-			if (isFnPtr && (kind == CallingConvention.Property || kind == CallingConvention.GenericInst))
+			// The signature of a function pointer is a method signature whatever its calling convention is, except
+			// Field: the CLR reads it if it's the one of a property or of a generic method instantiation, and in a
+			// method's signature also if it's 0x0D-0x0F or LocalSig with other bits set (the method can be called;
+			// the same function pointer as the type of a field isn't loaded, but dnlib may read more than the CLR)
+			if (isFnPtr && kind != CallingConvention.Field)
 				kind = CallingConvention.Default;
 			CallingConventionSig? result = kind switch {
 				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
@@ -575,8 +577,9 @@ namespace dnlib.DotNet {
 
 		T? ReadSig<T>(T methodSig, bool isFnPtr) where T : MethodBaseSig {
 			if (methodSig.Generic) {
-				// The CLR only allows up to 0xFFFF generic parameters
-				if (!reader.TryReadCompressedUInt32(out uint count) || count > 0xFFFF)
+				// Any count is allowed (max 0x1FFFFFFF, a compressed integer). The CLR doesn't check it, it uses the
+				// number of GenericParam rows (max 0xFFFF): a method with another count here can be called.
+				if (!reader.TryReadCompressedUInt32(out uint count))
 					return null;
 				methodSig.GenParamCount = count;
 			}
@@ -636,6 +639,19 @@ namespace dnlib.DotNet {
 			for (uint i = 0; i < count; i++)
 				args.Add(ReadType());
 			return sig;
+		}
+
+		/// <summary>
+		/// Reads the address of a runtime type (<see cref="ElementType.Internal"/>, <see cref="ElementType.CModInternal"/>).
+		/// It's not data of a file: the runtime wrote a pointer, so it has the size and the byte order of this process.
+		/// </summary>
+		IntPtr ReadAddress() {
+			if (BitConverter.IsLittleEndian)
+				return IntPtr.Size == 4 ? new IntPtr(reader.ReadInt32()) : new IntPtr(reader.ReadInt64());
+			ulong value = 0;
+			for (int i = 0; i < IntPtr.Size; i++)
+				value = (value << 8) | reader.ReadByte();
+			return IntPtr.Size == 4 ? new IntPtr(unchecked((int)value)) : new IntPtr(unchecked((long)value));
 		}
 
 		/// <summary>
@@ -785,21 +801,14 @@ namespace dnlib.DotNet {
 				break;
 
 			case ElementType.Internal:
-				IntPtr address;
-				if (IntPtr.Size == 4)
-					address = new IntPtr(reader.ReadInt32());
-				else
-					address = new IntPtr(reader.ReadInt64());
+				var address = ReadAddress();
 				result = helper.ConvertRTInternalAddress(address);
 				break;
 
 			case ElementType.CModInternal:
 				// The CLR allows this even in metadata signatures
 				bool isRequired = reader.ReadByte() != 0;
-				if (IntPtr.Size == 4)
-					address = new IntPtr(reader.ReadInt32());
-				else
-					address = new IntPtr(reader.ReadInt64());
+				address = ReadAddress();
 				var modifier = helper.ConvertRTInternalAddress(address).ToTypeDefOrRef();
 				nextType = ReadType();
 				// If the address can't be converted (always the case when reading a file), ignore the
@@ -1065,7 +1074,7 @@ namespace dnlib.DotNet {
 			uint count;
 			var kind = callingConvention & CallingConvention.Mask;
 			// Like ReadSig(): it's a method signature
-			if (isFnPtr && kind == CallingConvention.GenericInst)
+			if (isFnPtr && kind != CallingConvention.Field)
 				kind = CallingConvention.Default;
 			switch (kind) {
 			case CallingConvention.Default:
@@ -1079,7 +1088,7 @@ namespace dnlib.DotNet {
 			case CallingConvention.Async:
 			case CallingConvention.Property:
 				if ((callingConvention & CallingConvention.Generic) != 0) {
-					if (!reader.TryReadCompressedUInt32(out count) || count > 0xFFFF)
+					if (!reader.TryReadCompressedUInt32(out _))
 						return;
 				}
 				if (!reader.TryReadCompressedUInt32(out count) || count > 0xFFFF || count > reader.BytesLeft)

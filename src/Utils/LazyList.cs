@@ -80,7 +80,7 @@ namespace dnlib.Utils {
 		// yet. It's null if all of them are still at their original index, ie. no element has been
 		// inserted or removed before one of them (almost all lists).
 		private protected int[]? origIndexes;
-		int id = 0;
+		int id;
 		private protected readonly IListListener<TValue>? listener;
 
 		// The lock is this instance and not a NonRecursiveLock instance since that would use two more
@@ -126,7 +126,7 @@ namespace dnlib.Utils {
 		}
 
 		internal TValue Get_NoLock(int index) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			return items[index] ?? ReadLazyValue_NoLock(index);
 		}
@@ -168,7 +168,9 @@ namespace dnlib.Utils {
 		/// <c>_NoLock</c> members can be used and no code that could access this list can be called.
 		/// </summary>
 		internal void EnterLock() {
+#pragma warning disable CA2002 // The list is its own lock: a lock object would be one more allocation per list
 			Monitor.Enter(this);
+#pragma warning restore CA2002
 			if (isLocked) {
 				Monitor.Exit(this);
 				throw new LockException("Recursive locks aren't supported");
@@ -187,7 +189,7 @@ namespace dnlib.Utils {
 		}
 
 		void Set_NoLock(int index, TValue value) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			if (listener is not null) {
 				var oldValue = Get_NoLock(index);
@@ -263,7 +265,7 @@ namespace dnlib.Utils {
 
 		void Insert_NoLock(int index, TValue item) {
 			// Check it before the listener is called, or the item gets an owner without being in the list
-			if ((uint)index > (uint)count)
+			if (unchecked((uint)index) > (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			listener?.OnAdd(index, item);
 			if (index < count)
@@ -292,7 +294,7 @@ namespace dnlib.Utils {
 		}
 
 		void RemoveAt_NoLock(int index) {
-			if ((uint)index >= (uint)count)
+			if (unchecked((uint)index) >= (uint)count)
 				throw new ArgumentOutOfRangeException(nameof(index));
 			if (listener is not null)
 				listener.OnRemove(index, Get_NoLock(index));

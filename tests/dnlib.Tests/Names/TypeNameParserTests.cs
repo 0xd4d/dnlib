@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -22,10 +23,10 @@ namespace dnlib.Tests.Names {
 
 		static TypeRef ParseTypeRef(string name) {
 			var type = TypeNameParser.ParseReflection(CreateModule(), name, null);
-			return Assert.IsAssignableFrom<TypeRef>(type);
+			return Assert.IsType<TypeRef>(type, exactMatch: false);
 		}
 
-		static AssemblyRef GetAssembly(TypeRef type) => Assert.IsAssignableFrom<AssemblyRef>(type.ResolutionScope);
+		static AssemblyRef GetAssembly(TypeRef type) => Assert.IsType<AssemblyRef>(type.ResolutionScope, exactMatch: false);
 
 		[Fact]
 		public void NamespaceAndName() {
@@ -101,7 +102,7 @@ namespace dnlib.Tests.Names {
 			var inner = ParseTypeRef("Ns.Outer+ Inner+  Innermost , MyAssembly");
 
 			Assert.Equal("  Innermost ", inner.Name);
-			Assert.Equal(" Inner", Assert.IsAssignableFrom<TypeRef>(inner.ResolutionScope).Name);
+			Assert.Equal(" Inner", Assert.IsType<TypeRef>(inner.ResolutionScope, exactMatch: false).Name);
 			Assert.Equal("MyAssembly", GetAssembly(TypeRef.GetNonNestedTypeRef(inner)!).Name);
 		}
 
@@ -110,9 +111,9 @@ namespace dnlib.Tests.Names {
 			var innermost = ParseTypeRef("Ns.Outer+Inner+Innermost, MyAssembly");
 
 			Assert.Equal("Innermost", innermost.Name);
-			var inner = Assert.IsAssignableFrom<TypeRef>(innermost.ResolutionScope);
+			var inner = Assert.IsType<TypeRef>(innermost.ResolutionScope, exactMatch: false);
 			Assert.Equal("Inner", inner.Name);
-			var outer = Assert.IsAssignableFrom<TypeRef>(inner.ResolutionScope);
+			var outer = Assert.IsType<TypeRef>(inner.ResolutionScope, exactMatch: false);
 			Assert.Equal("Ns", outer.Namespace);
 			Assert.Equal("Outer", outer.Name);
 			Assert.Equal("MyAssembly", GetAssembly(outer).Name);
@@ -275,7 +276,7 @@ namespace dnlib.Tests.Names {
 			var assembly = new AssemblyRefUser(assemblyName, new Version(1, 2, 3, 4), null, culture);
 			var type = new TypeRefUser(module, "Ns", "MyType", assembly);
 
-			var parsed = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, type.AssemblyQualifiedName, null));
+			var parsed = Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, type.AssemblyQualifiedName, null), exactMatch: false);
 
 			var parsedAssembly = GetAssembly(parsed);
 			Assert.Equal(assemblyName, parsedAssembly.Name);
@@ -299,7 +300,7 @@ namespace dnlib.Tests.Names {
 		public void TypeWithoutAssemblyThatIsNotFoundIsAReferenceToTheModulesAssembly() {
 			var module = CreateModule();
 
-			var type = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.NotInModule", null));
+			var type = Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.NotInModule", null), exactMatch: false);
 
 			Assert.Equal("Test", GetAssembly(type).Name);
 		}
@@ -325,6 +326,20 @@ namespace dnlib.Tests.Names {
 			Assert.Equal("Ns.T", array.Next.FullName);
 		}
 
+		// Only 0-9 are the digits of a bound. Another Unicode digit is the first char of a generic argument's
+		// name, like any other char that isn't ',', '*' or ']' (the runtime's parser reads it like that too).
+		[Theory]
+		[InlineData("Ns.T[\u0663]", "\u0663")]// Arabic-Indic digit 3
+		[InlineData("Ns.T[\uFF13]", "\uFF13")]// Fullwidth digit 3
+		[InlineData("Ns.T[\u0663..\u0665]", "\u0663..\u0665")]
+		public void ADigitThatIsNotAnAsciiDigitIsNotAnArrayBound(string name, string expectedArgumentName) {
+			var instance = Assert.IsType<GenericInstSig>(Parse(name));
+
+			Assert.Equal("Ns.T", instance.GenericType.FullName);
+			var argument = Assert.Single(instance.GenericArguments);
+			Assert.Equal(expectedArgumentName, argument.FullName);
+		}
+
 		[Theory]
 		[InlineData("Ns.T[5..4], A")]               // upper < lower
 		[InlineData("Ns.T[0..99999999999], A")]     // too big for an integer
@@ -341,7 +356,7 @@ namespace dnlib.Tests.Names {
 		[Fact]
 		public void AssemblyNameWithAPublicKeyAndFlags() {
 			var publicKey = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-			string publicKeyText = string.Concat(publicKey.Select(a => a.ToString("X2")));
+			string publicKeyText = string.Concat(publicKey.Select(a => a.ToString("X2", CultureInfo.InvariantCulture)));
 
 			var assembly = GetAssembly(ParseTypeRef($"Ns.T, Lib, Version=1.2.3.4, Culture=en-US, PublicKey={publicKeyText}, Retargetable=Yes, ContentType=WindowsRuntime"));
 
@@ -379,13 +394,13 @@ namespace dnlib.Tests.Names {
 			var module = CreateModule();
 			var finder = new FixedAssemblyFinder();
 
-			var nested = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.Outer+Nested", finder));
+			var nested = Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.Outer+Nested", finder), exactMatch: false);
 
 			Assert.Equal("Ns.Outer", finder.AskedFor!.FullName);
 			Assert.Equal("FoundByTheHelper", nested.DefinitionAssembly!.Name);
 
 			finder.AskedFor = null;
-			var withAssembly = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.Outer, Other", finder));
+			var withAssembly = Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.Outer, Other", finder), exactMatch: false);
 			Assert.Null(finder.AskedFor);
 			Assert.Equal("Other", withAssembly.DefinitionAssembly!.Name);
 		}
@@ -428,7 +443,7 @@ namespace dnlib.Tests.Names {
 			var list = Assert.IsType<GenericInstSig>(TypeNameParser.ParseAsTypeSigReflection(module, "Ns.List`1[[System.String, mscorlib]], A", null, context));
 			Assert.Equal("Ns.List`1<System.String>", list.FullName);
 			var asType = TypeNameParser.ParseReflectionOrThrow(module, "Ns.List`1[[System.String, mscorlib]], A", null, context);
-			Assert.Equal("Ns.List`1<System.String>", Assert.IsAssignableFrom<TypeSpec>(asType).FullName);
+			Assert.Equal("Ns.List`1<System.String>", Assert.IsType<TypeSpec>(asType, exactMatch: false).FullName);
 			Assert.Equal("Ns.T[]", TypeNameParser.ParseAsTypeSigReflectionOrThrow(module, "Ns.T[], A", null, context).FullName);
 		}
 
@@ -482,7 +497,7 @@ namespace dnlib.Tests.Names {
 		public void NameOfAnotherAssemblyIsNotTheTypeOfTheModule(string name) {
 			var module = CreateModuleWithAType(new Version(1, 2, 3, 4));
 
-			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, name, null));
+			Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, name, null), exactMatch: false);
 		}
 
 		// The version of an assembly with a strong name is checked
@@ -499,21 +514,21 @@ namespace dnlib.Tests.Names {
 			if (expectedIsTheType)
 				Assert.Same(module.Types[1], type);
 			else
-				Assert.IsAssignableFrom<TypeRef>(type);
+				Assert.IsType<TypeRef>(type, exactMatch: false);
 			// A name without a public key token is a partial name: like in the CLR, it's the assembly too if the version
 			// is the assembly's. Fixed in this commit: it was a reference to another assembly.
 			var partial = TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}", null);
 			if (expectedIsTheType)
 				Assert.Same(module.Types[1], partial);
 			else
-				Assert.IsAssignableFrom<TypeRef>(partial);
+				Assert.IsType<TypeRef>(partial, exactMatch: false);
 			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test", null));
 			// "No public key token" isn't a partial name if the name has a version or a culture, but it is one
 			// without them (.NET Framework finds the type with such a name)
-			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}, PublicKeyToken=null", null));
-			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, Culture=neutral, PublicKeyToken=null", null));
-			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKey=null", null));
-			Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=0123456789abcdef", null));
+			Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, $"Ns.MyType, Test, Version={version}, PublicKeyToken=null", null), exactMatch: false);
+			Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, Culture=neutral, PublicKeyToken=null", null), exactMatch: false);
+			Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKey=null", null), exactMatch: false);
+			Assert.IsType<TypeRef>(TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=0123456789abcdef", null), exactMatch: false);
 			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, PublicKeyToken=null", null));
 			Assert.Same(module.Types[1], TypeNameParser.ParseReflection(module, "Ns.MyType, Test, publickeytoken=NEUTRAL", null));
 		}
@@ -606,9 +621,9 @@ namespace dnlib.Tests.Names {
 		[Fact]
 		public void ClosingBracketBetweenTheAttributesOfAnAssemblyNameIsIgnored() {
 			var module = CreateModule();
-			var typeRef = Assert.IsAssignableFrom<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type, Asm, ], Version=1.2.3.4", null));
+			var typeRef = Assert.IsType<TypeRef>(TypeNameParser.ParseReflectionOrThrow(module, "Ns.Type, Asm, ], Version=1.2.3.4", null), exactMatch: false);
 
-			var asmRef = Assert.IsAssignableFrom<AssemblyRef>(typeRef.ResolutionScope);
+			var asmRef = Assert.IsType<AssemblyRef>(typeRef.ResolutionScope, exactMatch: false);
 			Assert.Equal("Asm", asmRef.Name);
 			Assert.Equal(new Version(1, 2, 3, 4), asmRef.Version);
 		}
@@ -643,7 +658,7 @@ namespace dnlib.Tests.Names {
 			if (number is null)
 				Assert.Null(sig);
 			else
-				Assert.Equal(number.Value, Assert.IsAssignableFrom<GenericSig>(sig).Number);
+				Assert.Equal(number.Value, Assert.IsType<GenericSig>(sig, exactMatch: false).Number);
 		}
 
 		// A null name is an empty name (an error), not a name

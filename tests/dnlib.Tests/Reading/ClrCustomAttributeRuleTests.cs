@@ -10,6 +10,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.TestUtils;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Reading {
 	/// <summary>
@@ -59,7 +60,7 @@ public class Marker { }
 		// "_" in the text is a space.
 		static byte[] ParseBytes(string bytes) =>
 			bytes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
-				if (!a.StartsWith("S:"))
+				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2).Replace('_', ' '));
 				return new[] { (byte)text.Length }.Concat(text);
@@ -83,14 +84,14 @@ public class Marker { }
 				if (c >= 0x20 && c < 0x7F)
 					sb.Append(c);
 				else
-					sb.Append($"\\u{(int)c:X4}");
+					sb.Append(Invariant($"\\u{(int)c:X4}"));
 			}
 			return sb.Append('\'').ToString();
 		}
 
 		// A number as its type and its value: "Int32:5". A char or an enum value is a number too.
 		static string DescribeNumber(string typeName, object value) =>
-			$"{typeName}:{(value is char c ? (int)c : value is bool b ? (b ? 1 : 0) : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture))}";
+			typeName + ":" + (value is char c ? (int)c : value is bool b ? (b ? 1 : 0) : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 		static string DescribeDnlibValue(object? value) {
 			switch (value) {

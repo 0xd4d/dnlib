@@ -1,6 +1,8 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace dnlib.DotNet.Emit {
@@ -19,9 +21,12 @@ namespace dnlib.DotNet.Emit {
 
 			var sb = new StringBuilder();
 
-			sb.Append($"IL_{instr.Offset:X4}: ");
-			sb.Append(instr.OpCode.Name);
-			AddOperandString(sb, instr, " ");
+			sb.Append("IL_").Append(instr.Offset.ToString("X4", CultureInfo.InvariantCulture)).Append(": ");
+			// An instruction without an opcode is a writer error, and the error message has this string
+			if (instr.OpCode is not null) {
+				sb.Append(instr.OpCode.Name);
+				AddOperandString(sb, instr, " ");
+			}
 
 			return sb.ToString();
 		}
@@ -52,6 +57,8 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="extra">A string that will be added before the operand, if there's
 		/// an operand.</param>
 		public static void AddOperandString(StringBuilder sb, Instruction instr, string extra) {
+			if (instr.OpCode is null)
+				return;
 			var op = instr.Operand;
 			switch (instr.OpCode.OperandType) {
 			case OperandType.InlineBrTarget:
@@ -78,7 +85,12 @@ namespace dnlib.DotNet.Emit {
 			case OperandType.InlineR:
 			case OperandType.ShortInlineI:
 			case OperandType.ShortInlineR:
-				sb.Append($"{extra}{op}");
+				sb.Append(extra);
+				// Not the current culture: its negative sign and decimal separator aren't always '-' and '.'
+				if (op is IFormattable formattable)
+					sb.Append(formattable.ToString(null, CultureInfo.InvariantCulture));
+				else if (op is not null)
+					sb.Append(op.ToString());
 				break;
 
 			case OperandType.InlineSig:
@@ -125,7 +137,7 @@ namespace dnlib.DotNet.Emit {
 			if (targetInstr is null)
 				sb.Append("null");
 			else
-				sb.Append($"IL_{targetInstr.Offset:X4}");
+				sb.Append("IL_").Append(targetInstr.Offset.ToString("X4", CultureInfo.InvariantCulture));
 		}
 
 		static void EscapeString(StringBuilder sb, string? s, bool addQuotes) {
@@ -148,7 +160,7 @@ namespace dnlib.DotNet.Emit {
 					case '\t': sb.Append(@"\t"); break;
 					case '\v': sb.Append(@"\v"); break;
 					default:
-						sb.Append($@"\u{(int)c:X4}");
+						sb.Append(@"\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
 						break;
 					}
 				}

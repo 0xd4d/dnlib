@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
@@ -123,7 +124,7 @@ namespace dnlib.Tests.Reading {
 			type.Events.Add(eventDef);
 			var sig = MethodSig.CreateStatic(module.CorLibTypes.Void);
 			for (int i = 0; i < count; i++) {
-				var method = new MethodDefUser("m" + i.ToString(), sig, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Abstract);
+				var method = new MethodDefUser("m" + i.ToString(CultureInfo.InvariantCulture), sig, MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Abstract);
 				type.Methods.Add(method);
 				property.OtherMethods.Add(method);
 				eventDef.OtherMethods.Add(method);

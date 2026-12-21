@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -284,7 +285,7 @@ namespace dnlib.DotNet.Writer {
 			this.options = options ?? new PEHeadersOptions();
 			SectionAlignment = this.options.SectionAlignment ?? DEFAULT_SECTION_ALIGNMENT;
 			FileAlignment = this.options.FileAlignment ?? DEFAULT_FILE_ALIGNMENT;
-			logError ??= (format, args) => throw new ModuleWriterException(string.Format(format, args));
+			logError ??= (format, args) => throw new ModuleWriterException(string.Format(CultureInfo.InvariantCulture, format, args));
 			if (!IsPowerOfTwo(SectionAlignment) || !IsPowerOfTwo(FileAlignment) || FileAlignment > SectionAlignment) {
 				logError("Invalid PE alignment: SectionAlignment = 0x{0:X}, FileAlignment = 0x{1:X}. Both must be powers of two and FileAlignment <= SectionAlignment.",
 					[SectionAlignment, FileAlignment]);
@@ -308,8 +309,11 @@ namespace dnlib.DotNet.Writer {
 			length += Use32BitOptionalHeader() ? 0xE0U : 0xF0;
 			length += (uint)PESections.Count * 0x28;
 
-			if (Use32BitOptionalHeader())
-				ImageBase = options.ImageBase ?? (IsExeFile ? 0x00400000UL : 0x10000000);
+			if (Use32BitOptionalHeader()) {
+				// The image base of a 64-bit file (the writer options have the original file's image base) doesn't
+				// fit in a 32-bit header when the file is written as a 32-bit file: it gets the default image base
+				ImageBase = options.ImageBase is ulong imageBase && imageBase <= uint.MaxValue ? imageBase : (IsExeFile ? 0x00400000UL : 0x10000000);
+			}
 			else
 				ImageBase = options.ImageBase ?? (IsExeFile ? 0x0000000140000000UL : 0x0000000180000000);
 		}
@@ -355,7 +359,7 @@ namespace dnlib.DotNet.Writer {
 			// Image file header
 			writer.WriteUInt16((ushort)GetMachine());
 			writer.WriteUInt16((ushort)SectionsCount);
-			Debug2.Assert(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
+			Debug2.AssertInput(SectionsCount == PESections.Count, "One or more sections are empty! The PE file could be bigger than it should be. Empty sections should be removed.");
 			TimeDateStampOffset = writer.Position;
 			// The options first: a listener of the writer's events can still set the value
 			writer.WriteUInt32(options.TimeDateStamp ?? TimeDateStamp ?? PEHeadersOptions.CreateNewTimeDateStamp());
@@ -394,10 +398,11 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				writer.WriteUInt32((uint)(options.SizeOfStackReserve ?? 0x00100000));
-				writer.WriteUInt32((uint)(options.SizeOfStackCommit ?? 0x00001000));
-				writer.WriteUInt32((uint)(options.SizeOfHeapReserve ?? 0x00100000));
-				writer.WriteUInt32((uint)(options.SizeOfHeapCommit ?? 0x00001000));
+				// A size that doesn't fit in a 32-bit header is replaced by the default size, like the image base
+				writer.WriteUInt32(GetSize32(options.SizeOfStackReserve, 0x00100000));
+				writer.WriteUInt32(GetSize32(options.SizeOfStackCommit, 0x00001000));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapReserve, 0x00100000));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapCommit, 0x00001000));
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -491,6 +496,8 @@ namespace dnlib.DotNet.Writer {
 		Machine GetMachine() => options.Machine ?? Machine.I386;
 
 		bool Use32BitOptionalHeader() => !GetMachine().Is64Bit();
+
+		static uint GetSize32(ulong? size, uint defaultSize) => size is ulong value && value <= uint.MaxValue ? (uint)value : defaultSize;
 
 		Characteristics GetCharacteristics() {
 			var chr = options.Characteristics ?? GetDefaultCharacteristics();

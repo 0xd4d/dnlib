@@ -28,34 +28,34 @@ namespace dnlib.DotNet {
 		public static void LoadAll(ModuleDef module, ICancellationToken? cancellationToken) =>
 			new ModuleLoader(module, cancellationToken).Load();
 
-		void Add(UTF8String? a) { }
-		void Add(Guid? a) { }
-		void Add(ushort a) { }
-		void Add(AssemblyHashAlgorithm a) { }
-		void Add(Version? a) { }
-		void Add(AssemblyAttributes a) { }
-		void Add(PublicKeyBase? a) { }
-		void Add(RVA a) { }
-		void Add(IManagedEntryPoint? a) { }
-		void Add(string? a) { }
-		void Add(WinMDStatus a) { }
-		void Add(TypeAttributes a) { }
-		void Add(FieldAttributes a) { }
-		void Add(uint? a) { }
-		void Add(byte[]? a) { }
-		void Add(MethodImplAttributes a) { }
-		void Add(MethodAttributes a) { }
-		void Add(MethodSemanticsAttributes a) { }
-		void Add(ParamAttributes a) { }
-		void Add(ElementType a) { }
-		void Add(SecurityAction a) { }
-		void Add(EventAttributes a) { }
-		void Add(PropertyAttributes a) { }
-		void Add(PInvokeAttributes a) { }
-		void Add(FileAttributes a) { }
-		void Add(ManifestResourceAttributes a) { }
-		void Add(GenericParamAttributes a) { }
-		void Add(NativeType a) { }
+		static void Add(UTF8String? a) { }
+		static void Add(Guid? a) { }
+		static void Add(ushort a) { }
+		static void Add(AssemblyHashAlgorithm a) { }
+		static void Add(Version? a) { }
+		static void Add(AssemblyAttributes a) { }
+		static void Add(PublicKeyBase? a) { }
+		static void Add(RVA a) { }
+		static void Add(IManagedEntryPoint? a) { }
+		static void Add(string? a) { }
+		static void Add(WinMDStatus a) { }
+		static void Add(TypeAttributes a) { }
+		static void Add(FieldAttributes a) { }
+		static void Add(uint? a) { }
+		static void Add(byte[]? a) { }
+		static void Add(MethodImplAttributes a) { }
+		static void Add(MethodAttributes a) { }
+		static void Add(MethodSemanticsAttributes a) { }
+		static void Add(ParamAttributes a) { }
+		static void Add(ElementType a) { }
+		static void Add(SecurityAction a) { }
+		static void Add(EventAttributes a) { }
+		static void Add(PropertyAttributes a) { }
+		static void Add(PInvokeAttributes a) { }
+		static void Add(FileAttributes a) { }
+		static void Add(ManifestResourceAttributes a) { }
+		static void Add(GenericParamAttributes a) { }
+		static void Add(NativeType a) { }
 
 		void Load() {
 			LoadAllTables();
@@ -131,7 +131,7 @@ namespace dnlib.DotNet {
 				return;
 			}
 
-			Debug.Fail("Unknown type");
+			Debug2.FailInput("Unknown type");
 		}
 
 		void Load(TypeSig? ts) {
@@ -249,7 +249,7 @@ namespace dnlib.DotNet {
 					break;
 				}
 
-				Debug.Fail("Unknown ManifestResource");
+				Debug2.FailInput("Unknown ManifestResource");
 				break;
 
 			case Table.FieldPtr:
@@ -283,7 +283,7 @@ namespace dnlib.DotNet {
 				break;
 
 			default:
-				Debug.Fail("Unknown type");
+				Debug2.FailInput("Unknown type");
 				break;
 			}
 		}
@@ -408,7 +408,7 @@ namespace dnlib.DotNet {
 			Add(obj.CustomAttributes);
 		}
 
-		void Load(Constant? obj) {
+		static void Load(Constant? obj) {
 			if (obj is null)
 				return;
 			Add(obj.Type);
@@ -424,7 +424,7 @@ namespace dnlib.DotNet {
 			obj.GetBlob();
 		}
 
-		void Load(ClassLayout? obj) {
+		static void Load(ClassLayout? obj) {
 			if (obj is null)
 				return;
 			Add(obj.PackingSize);
@@ -562,7 +562,7 @@ namespace dnlib.DotNet {
 				break;
 
 			default:
-				Debug.Fail("Unknown resource");
+				Debug2.FailInput("Unknown resource");
 				break;
 			}
 		}
@@ -662,7 +662,7 @@ namespace dnlib.DotNet {
 			AddCAValue(obj.Value);
 		}
 
-		void Load(PdbMethod? obj) { }
+		static void Load(PdbMethod? obj) { }
 
 		void Load(ResourceDirectory? obj) {
 			if (obj is null)
@@ -671,7 +671,7 @@ namespace dnlib.DotNet {
 			Add(obj.Data);
 		}
 
-		void Load(ResourceData? obj) { }
+		static void Load(ResourceData? obj) { }
 
 		void AddToStack<T>(T? t) where T : class {
 			if (t is null)
@@ -687,7 +687,7 @@ namespace dnlib.DotNet {
 		void Add(CANamedArgument? obj) => AddToStack(obj);
 		void Add(Parameter? obj) => AddToStack(obj);
 		void Add(IMDTokenProvider? o) => AddToStack(o);
-		void Add(PdbMethod? pdbMethod) { }
+		static void Add(PdbMethod? pdbMethod) { }
 		void Add(TypeSig? ts) => AddToStack(ts);
 		void Add(ResourceDirectory? rd) => AddToStack(rd);
 		void Add(ResourceData? rd) => AddToStack(rd);
@@ -852,7 +852,7 @@ namespace dnlib.DotNet {
 			Add(gsig.GenericArguments);
 		}
 
-		void Add(MarshalType? mt) {
+		static void Add(MarshalType? mt) {
 			if (mt is null)
 				return;
 			Add(mt.NativeType);
@@ -872,7 +872,7 @@ namespace dnlib.DotNet {
 			Debug2.Assert(mb is null, "Unknown method body");
 		}
 
-		void Add(NativeMethodBody? body) {
+		static void Add(NativeMethodBody? body) {
 			if (body is null)
 				return;
 			Add(body.RVA);
@@ -924,7 +924,7 @@ namespace dnlib.DotNet {
 			Add(local.Type);
 		}
 
-		void Add(PdbState? state) {
+		static void Add(PdbState? state) {
 			if (state is null)
 				return;
 			Add(state.UserEntryPoint);

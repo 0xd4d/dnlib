@@ -26,7 +26,8 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Set it to A) the path (string) of the PDB file, B) the data (byte[]) of the PDB file or
 		/// C) to an <see cref="DataReaderFactory"/> of the PDB data. The <see cref="DataReaderFactory"/> will
-		/// be owned by the module. You don't need to initialize <see cref="TryToLoadPdbFromDisk"/>
+		/// be owned by the module: it's disposed when the module is disposed, and also if the module can't be
+		/// created. You don't need to initialize <see cref="TryToLoadPdbFromDisk"/>
 		/// </summary>
 		public object? PdbFileOrData { get; set; }
 

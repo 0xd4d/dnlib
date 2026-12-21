@@ -91,7 +91,7 @@ namespace dnlib.Tests.Reading {
 		public void SectionThatEndsPast4GBInMemoryHasItsData() {
 			var image = (byte[])ValidImage.Clone();
 			int headerOffset = GetLastSectionHeaderOffset(image);
-			BitConverter.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
+			LittleEndian.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
 			using (var peImage = new PEImage(image)) {
 				var section = peImage.ImageSectionHeaders.Last();
 				Assert.Equal(0xFFFFF000, section.VirtualSize);
@@ -100,6 +100,27 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal((FileOffset)section.PointerToRawData + 3, peImage.ToFileOffset(section.VirtualAddress + 3));
 				var reader = peImage.CreateReader(section.VirtualAddress, 4);
 				Assert.Equal(image.Skip((int)section.PointerToRawData).Take(4), reader.ReadBytes(4));
+			}
+		}
+
+		// Fixed in this commit: with a bogus PointerToRawData, the file offset of an RVA in the section could be past
+		// 4 GB. It was wrapped to a small offset, so other data (eg. the headers) was read as the section's data. Such
+		// an RVA has no file offset now (the CLR doesn't load a file with such a section). Found by the fuzzer with
+		// the checked-arithmetic build.
+		[Fact]
+		public void SectionWhoseDataWouldBePast4GBInTheFileHasNoFileOffsetThere() {
+			var image = (byte[])ValidImage.Clone();
+			int headerOffset = GetLastSectionHeaderOffset(image);
+			LittleEndian.GetBytes(0xFFFFFF00).CopyTo(image, headerOffset + pointerToRawDataOffset);
+			using (var peImage = new PEImage(image)) {
+				var section = peImage.ImageSectionHeaders.Last();
+				Assert.Equal(0xFFFFFF00, section.PointerToRawData);
+				Assert.True(section.SizeOfRawData > 0x180, "the section must have more than 0x100 bytes of data");
+
+				// Before 4 GB: the offset is past the end of the file, but it's the section's offset
+				Assert.Equal((FileOffset)0xFFFFFF10, peImage.ToFileOffset(section.VirtualAddress + 0x10));
+				// It used to be 0x80 (in the headers)
+				Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress + 0x180));
 			}
 		}
 	}

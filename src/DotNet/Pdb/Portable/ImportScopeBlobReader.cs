@@ -115,7 +115,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				}
 				result.Add(import);
 			}
-			Debug2.Assert(reader.Position == reader.Length);
+			Debug2.AssertInput(reader.Position == reader.Length);
 		}
 
 		/// <summary>
@@ -182,17 +182,17 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		ITypeDefOrRef? TryReadType(uint codedToken) {
 			bool b = CodedToken.TypeDefOrRef.Decode(codedToken, out uint token);
-			Debug2.Assert(b);
+			Debug2.AssertInput(b);
 			if (!b)
 				return null;
 			var type = module.ResolveToken(token) as ITypeDefOrRef;
-			Debug2.Assert(type is not null);
+			Debug2.AssertInput(type is not null);
 			return type;
 		}
 
 		AssemblyRef? TryReadAssemblyRef(uint rid) {
 			var asmRef = module.ResolveToken(0x23000000 + rid) as AssemblyRef;
-			Debug2.Assert(asmRef is not null);
+			Debug2.AssertInput(asmRef is not null);
 			return asmRef;
 		}
 

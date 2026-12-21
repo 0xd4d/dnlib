@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,7 +36,7 @@ namespace dnlib.Tests.Pdb {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
@@ -92,6 +93,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
 		[InlineData("local that isn't in the body", "isn't a local of the method body")]
 		[InlineData("local of a method without locals", "has no local signature token")]
+		// Fixed in this commit: NullReferenceException
+		[InlineData("null constant", "PDB constant is null")]
 		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
 		[InlineData("forwarded to a null method", "Method is null")]
 		[InlineData("forwarded to a method of another module", "is not defined in this module")]
@@ -199,6 +202,9 @@ namespace dnlib.Tests.Pdb {
 					break;
 				case "null local":
 					root.Variables.Add(null!);
+					break;
+				case "null constant":
+					root.Constants.Add(null!);
 					break;
 				case "local without a local":
 					root.Variables.Add(new PdbLocal(null!, "noLocal", PdbLocalAttributes.None));
@@ -545,7 +551,7 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadWritten(written)) {
 				var info = GetInfo<PdbForwardMethodInfoCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Sum"));
-				Assert.Equal(methodName, Assert.IsAssignableFrom<MemberRef>(info.Method).FullName);
+				Assert.Equal(methodName, Assert.IsType<MemberRef>(info.Method, exactMatch: false).FullName);
 			}
 		}
 

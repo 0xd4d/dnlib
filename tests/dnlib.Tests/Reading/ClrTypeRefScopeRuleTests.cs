@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -46,14 +47,14 @@ public class C {
 				string column = parts[0], value = parts[1];
 				uint cell;
 				if (char.IsDigit(value[0]))
-					cell = uint.Parse(value);
+					cell = uint.Parse(value, CultureInfo.InvariantCulture);
 				// The scope is a coded token: the row number and 0 = Module, 1 = ModuleRef, 2 = AssemblyRef,
 				// 3 = TypeRef
 				else if (value == "module")
 					cell = 1 << 2;
 				else if (value == "TypeRef itself")
 					cell = (row << 2) | 3;
-				else if (value.StartsWith("TypeRef "))
+				else if (value.StartsWith("TypeRef ", StringComparison.Ordinal))
 					cell = (original.FindRow(Table.TypeRef, "Name", value.Substring(8)) << 2) | 3;
 				else if (value == "name of Encoder" || value == "namespace of Encoder")
 					cell = original.GetCell(Table.ExportedType, 1, column == "Name" ? "TypeName" : "TypeNamespace");

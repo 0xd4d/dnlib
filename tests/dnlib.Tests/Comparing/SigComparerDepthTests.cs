@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using dnlib.DotNet;
@@ -187,11 +188,11 @@ namespace dnlib.Tests.Comparing {
 			TypeRef typeRef = new TypeRefUser(module, "Ns", "Type0", asmRef);
 			ExportedType exported = new ExportedTypeUser(module, 0, "Ns", "Type0", TypeAttributes.Public, asmRef);
 			for (int i = 1; i < depth; i++) {
-				var nestedDef = new TypeDefUser("", "Type" + i.ToString(), defModule.CorLibTypes.Object.TypeDefOrRef);
+				var nestedDef = new TypeDefUser("", "Type" + i.ToString(CultureInfo.InvariantCulture), defModule.CorLibTypes.Object.TypeDefOrRef);
 				def.NestedTypes.Add(nestedDef);
 				def = nestedDef;
-				typeRef = new TypeRefUser(module, "", "Type" + i.ToString(), typeRef);
-				exported = new ExportedTypeUser(module, 0, "", "Type" + i.ToString(), TypeAttributes.NestedPublic, exported);
+				typeRef = new TypeRefUser(module, "", "Type" + i.ToString(CultureInfo.InvariantCulture), typeRef);
+				exported = new ExportedTypeUser(module, 0, "", "Type" + i.ToString(CultureInfo.InvariantCulture), TypeAttributes.NestedPublic, exported);
 			}
 			return (def, typeRef, exported);
 		}

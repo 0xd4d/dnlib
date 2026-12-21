@@ -96,5 +96,49 @@ namespace dnlib.Tests.Reading {
 				Assert.Null(module.ReadDataAt((RVA)fieldRva, 0x08000000));
 			}
 		}
+
+		// Found by mutation testing: zeros that are far after the section's data in the file (further than the size of
+		// the file) are read: only the number of zeros that are read is limited
+		[Fact]
+		public void ZerosFarAfterTheDataInTheFileAreRead() {
+			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + (uint)image.Length), 8));
+				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + 0x08000000), 8));
+			}
+		}
+
+		// Found by mutation testing: all the data of the first section in the file and some of the zeros after it.
+		// The section has more data than there is in the file before it.
+		[Fact]
+		public void AllDataOfASectionAndTheZerosAfterItAreRead() {
+			using (var peReader = new PEReader(ImmutableArray.Create(ValidImage))) {
+				var section = peReader.PEHeaders.SectionHeaders[0];
+				Assert.True(section.SizeOfRawData > section.PointerToRawData);
+				Assert.True(section.SizeOfRawData + 8 <= peReader.PEHeaders.PEHeader!.SectionAlignment);
+				var expected = new byte[section.SizeOfRawData + 8];
+				Array.Copy(ValidImage, section.PointerToRawData, expected, 0, section.SizeOfRawData);
+
+				using (var module = ModuleDefMD.Load(ValidImage))
+					Assert.Equal(expected, module.ReadDataAt((RVA)section.VirtualAddress, expected.Length));
+			}
+		}
+
+		// Found by mutation testing: the section's data in the file ends after the end of the file (the file was
+		// truncated, or SizeOfRawData is wrong). Data that should be in the file isn't read, but the zeros after
+		// the section's data are.
+		[Fact]
+		public void ZerosAfterSectionDataThatEndsAfterTheEndOfTheFileAreRead() {
+			uint sectionRva = fieldRva - fieldOffsetInSection;
+			uint sizeOfRawData = (uint)ValidImage.Length + 0x200;
+			var image = CreateImage(sizeOfRawData, virtualSize: sizeOfRawData + 0x200);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(fieldData, module.ReadDataAt((RVA)fieldRva, 8));
+				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(sectionRva + sizeOfRawData), 8));
+				Assert.Null(module.ReadDataAt((RVA)(sectionRva + sizeOfRawData - 4), 8));
+			}
+		}
 	}
 }

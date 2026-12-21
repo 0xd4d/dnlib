@@ -34,6 +34,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 			int count = imports.Count;
 			for (int i = 0; i < count; i++) {
 				var import = imports[i];
+				if (import is null) {
+					helper.Error("PDB import is null");
+					continue;
+				}
 				if (!ImportDefinitionKindUtils.ToImportDefinitionKind(import.Kind, out uint rawKind)) {
 					helper.Error2("Unknown import definition kind: {0}.", import.Kind);
 					return;

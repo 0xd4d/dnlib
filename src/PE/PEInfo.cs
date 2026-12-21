@@ -45,7 +45,7 @@ namespace dnlib.PE {
 				var tempReader = reader;
 				tempReader.Position += 0x14;
 				uint firstSectionOffset = tempReader.ReadUInt32();
-				numSections = Math.Min(numSections, (int)((firstSectionOffset - reader.Position) / 0x28));
+				numSections = Math.Min(numSections, (int)((unchecked(firstSectionOffset - reader.Position)) / 0x28));
 			}
 			ImageSectionHeaders = new ImageSectionHeader[numSections];
 			for (int i = 0; i < ImageSectionHeaders.Length; i++)
@@ -60,7 +60,8 @@ namespace dnlib.PE {
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(FileOffset offset) {
 			foreach (var section in ImageSectionHeaders) {
-				if ((uint)offset >= section.PointerToRawData && (uint)offset < section.PointerToRawData + section.SizeOfRawData)
+				// 64-bit math: a bogus PointerToRawData + SizeOfRawData can be past 4 GB
+				if ((uint)offset >= section.PointerToRawData && (uint)offset < (ulong)section.PointerToRawData + section.SizeOfRawData)
 					return section;
 			}
 			return null;
@@ -76,7 +77,7 @@ namespace dnlib.PE {
 			uint alignment = ImageNTHeaders.OptionalHeader.SectionAlignment;
 			foreach (var section in ImageSectionHeaders) {
 				// 64-bit math: a section can end past 4 GB (eg. a bogus VirtualSize)
-				ulong size = DotNet.Utils.AlignUp(section.LoadedVirtualSize, alignment);
+				ulong size = AlignUpWrap(section.LoadedVirtualSize, alignment);
 				if (size < section.LoadedVirtualSize)
 					size = AlignUp(section.LoadedVirtualSize, alignment);
 				if (rva >= section.VirtualAddress && (uint)rva < (ulong)section.VirtualAddress + size)
@@ -129,8 +130,12 @@ namespace dnlib.PE {
 			if (section is not null) {
 				uint offset = rva - section.VirtualAddress;
 				// Virtual size may be bigger than raw size and there may be no corresponding file offset to rva
-				if (offset < section.SizeOfRawData)
-					return (FileOffset)offset + section.PointerToRawData;
+				if (offset < section.SizeOfRawData) {
+					// A bogus PointerToRawData can put the data past 4 GB (the CLR rejects such a section): no file
+					// offset, it isn't wrapped to a small offset (other data)
+					ulong fileOffset = (ulong)section.PointerToRawData + offset;
+					return fileOffset <= uint.MaxValue ? (FileOffset)fileOffset : 0;
+				}
 				return 0;
 			}
 
@@ -138,7 +143,11 @@ namespace dnlib.PE {
 			return (FileOffset)rva;
 		}
 
-		static ulong AlignUp(ulong val, uint alignment) => (val + alignment - 1) & ~(ulong)(alignment - 1);
+		static ulong AlignUp(ulong val, uint alignment) => unchecked((val + alignment - 1) & ~(ulong)(alignment - 1));
+
+		// Aligns a value that was read from a file: any value and any alignment (also 0), the result wraps around.
+		// The caller checks the result.
+		internal static uint AlignUpWrap(uint val, uint alignment) => unchecked((val + alignment - 1) & ~(alignment - 1));
 
 		/// <summary>
 		/// Returns size of image rounded up to <see cref="IImageOptionalHeader.SectionAlignment"/>

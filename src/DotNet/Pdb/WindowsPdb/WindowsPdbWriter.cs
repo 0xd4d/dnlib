@@ -34,8 +34,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			instrToOffset = [];
 			visitedScopes = [];
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
-			localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments()) ? 1 : 0;
-			writer.Initialize(metadata);
+			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
+			try {
+				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments()) ? 1 : 0;
+				writer.Initialize(metadata);
+			}
+			catch {
+				writer.Dispose();
+				throw;
+			}
 		}
 
 		ISymbolDocumentWriter Add(PdbDocument pdbDoc) {
@@ -104,6 +111,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The state machine type of a kickoff method is written from the info of its MoveNext method
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return true;
+			// Custom debug info of the method itself, eg. the state machine type of an iterator's kickoff method read
+			// from a Windows PDB (its MoveNext method has no iterator info then) or the async info of a MoveNext method
+			if (method.HasCustomDebugInfos) {
+				var cdis = method.CustomDebugInfos;
+				int cdiCount = cdis.Count;
+				for (int i = 0; i < cdiCount; i++) {
+					var cdi = cdis[i];
+					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || unchecked((uint)cdi.Kind) <= byte.MaxValue))
+						return true;
+				}
+			}
 
 			var bodyVariables = body.Variables;
 			int count = bodyVariables.Count;
@@ -410,8 +428,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					// Written as the kickoff method's state machine type, see GetStateMachineTypes()
 					break;
 
+				case PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob:
+					// A Windows PDB can't store it. Roslyn only writes it to portable PDBs and pdb2pdb drops it too:
+					// it's left out without an error so the rest of the PDB is written.
+					break;
+
 				default:
-					if ((uint)cdi.Kind > byte.MaxValue)
+					if (unchecked((uint)cdi.Kind) > byte.MaxValue)
 						Error("Custom debug info {0} isn't supported by Windows PDB files", cdi.Kind);
 					else
 						cdiBuilder.Add(cdi);
@@ -520,7 +543,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return 0;
 		}
 
-		bool IsEmptyRootWithOneScopeCoveringBody(ref CurrentMethod info, PdbScope scope) {
+		static bool IsEmptyRootWithOneScopeCoveringBody(ref CurrentMethod info, PdbScope scope) {
 			if (scope.Namespaces.Count != 0 || scope.Variables.Count != 0 || scope.Constants.Count != 0)
 				return false;
 			var scopes = scope.Scopes;
@@ -581,6 +604,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var sig = new FieldSig();
 				for (int i = 0; i < constants.Count; i++) {
 					var constant = constants[i];
+					if (constant is null) {
+						Error("PDB constant is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
 						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
 							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
@@ -733,10 +760,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			if (writer is not null)
-				Close();
-			writer?.Dispose();
-			writer = null!;
+			var writer = this.writer;
+			if (writer is null)
+				return;
+			this.writer = null!;
+			// The writer (a COM object and perhaps the PDB file) is released even if the PDB can't be closed
+			try {
+				writer.Close();
+			}
+			finally {
+				writer.Dispose();
+			}
 		}
 	}
 }

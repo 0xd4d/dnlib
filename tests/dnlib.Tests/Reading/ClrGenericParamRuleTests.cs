@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -62,7 +63,7 @@ public static class Other<TC> { }
 			foreach (var change in changes.Split(',')) {
 				var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
 				Assert.Equal(5, parts.Length);
-				patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3]), parts[1], uint.Parse(parts[4]));
+				patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3], CultureInfo.InvariantCulture), parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			}
 			return patcher.ToArray();
 		}
@@ -175,7 +176,7 @@ public static class Other<TC> { }
 			module.Types.Add(type);
 			// The writer sorts the rows by owner and number, so the same number keeps the order of the list
 			for (int i = 0; i < count; i++)
-				type.GenericParameters.Add(new GenericParamUser(ushort.MaxValue, 0, "T" + i.ToString()));
+				type.GenericParameters.Add(new GenericParamUser(ushort.MaxValue, 0, "T" + i.ToString(CultureInfo.InvariantCulture)));
 			var stream = new MemoryStream();
 			module.Write(stream);
 
@@ -183,7 +184,7 @@ public static class Other<TC> { }
 				var parameters = read.Types.Single(a => a.Name == "Many").GenericParameters;
 				Assert.Equal(count, parameters.Count);
 				for (int i = 0; i < count; i++) {
-					Assert.Equal("T" + i.ToString(), parameters[i].Name);
+					Assert.Equal("T" + i.ToString(CultureInfo.InvariantCulture), parameters[i].Name);
 					Assert.Equal(i < 0xFFFF ? i : 0xFFFF, parameters[i].Number);
 				}
 			}

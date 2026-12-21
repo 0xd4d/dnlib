@@ -71,13 +71,13 @@ namespace dnlib.DotNet.Pdb.Portable {
 			for (int i = 0; i < res.Length; i++) {
 				uint rid = constantRidList[i];
 				bool b = constantsMetadata.TablesStream.TryReadLocalConstantRow(rid, out var row);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				var name = constantsMetadata.StringsStream.Read(row.Name);
 				if (!constantsMetadata.BlobStream.TryCreateReader(row.Signature, out var reader))
 					continue;
 				var localConstantSigBlobReader = new LocalConstantSigBlobReader(module, ref reader, gpContext);
 				b = localConstantSigBlobReader.Read(out var type, out object? value);
-				Debug2.Assert(b);
+				Debug2.AssertInput(b);
 				if (b) {
 					var pdbConstant = new PdbConstant(name, type, value);
 					int token = new MDToken(Table.LocalConstant, rid).ToInt32();

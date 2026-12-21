@@ -402,7 +402,7 @@ public static class Program {
 		// The runtime uses the embedded PDB that dnlib wrote for the line numbers of a stack trace
 		[Fact]
 		public void RuntimeReadsTheWrittenEmbeddedPdb() {
-			Assert.SkipUnless(typeof(object).Assembly.GetName().Name == "System.Private.CoreLib", "Only .NET reads an embedded PDB of an assembly that's loaded from memory");
+			Assert.SkipUnless(TestRuntime.IsCoreClr, "Only .NET reads an embedded PDB of an assembly that's loaded from memory");
 
 			byte[] written;
 			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb))

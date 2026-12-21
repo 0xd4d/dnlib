@@ -40,24 +40,24 @@ namespace dnlib.Tests.Model {
 				var resources = module.Resources;
 				Assert.Equal(new[] { "Embedded.Public", "Embedded.Private", "InAFile", "InAnAssembly" }, resources.Select(a => a.Name.String));
 
-				var embedded = Assert.IsAssignableFrom<EmbeddedResource>(resources[0]);
+				var embedded = Assert.IsType<EmbeddedResource>(resources[0], exactMatch: false);
 				Assert.Equal(ResourceType.Embedded, embedded.ResourceType);
 				Assert.True(embedded.IsPublic && !embedded.IsPrivate);
 				Assert.Equal(new byte[] { 1, 2, 3 }, embedded.CreateReader().ToArray());
 				Assert.Equal(3U, embedded.Length);
 				Assert.Equal("Embedded.Public - size: 3", embedded.ToString());
-				var privateEmbedded = Assert.IsAssignableFrom<EmbeddedResource>(resources[1]);
+				var privateEmbedded = Assert.IsType<EmbeddedResource>(resources[1], exactMatch: false);
 				Assert.True(privateEmbedded.IsPrivate && !privateEmbedded.IsPublic);
 				Assert.Equal(new byte[] { 4, 5, 6, 7 }, privateEmbedded.CreateReader().ToArray());
 
-				var linked = Assert.IsAssignableFrom<LinkedResource>(resources[2]);
+				var linked = Assert.IsType<LinkedResource>(resources[2], exactMatch: false);
 				Assert.Equal(ResourceType.Linked, linked.ResourceType);
 				Assert.Equal("data.bin", linked.FileName);
 				Assert.Equal(fileHash, linked.Hash);
 				Assert.True(linked.File.ContainsNoMetadata);
 				Assert.Equal("InAFile - file: data.bin", linked.ToString());
 
-				var inAssembly = Assert.IsAssignableFrom<AssemblyLinkedResource>(resources[3]);
+				var inAssembly = Assert.IsType<AssemblyLinkedResource>(resources[3], exactMatch: false);
 				Assert.Equal(ResourceType.AssemblyLinked, inAssembly.ResourceType);
 				Assert.Equal("Other", inAssembly.Assembly.Name);
 				Assert.Equal(new Version(2, 0, 0, 0), inAssembly.Assembly.Version);
@@ -109,8 +109,8 @@ namespace dnlib.Tests.Model {
 				Assert.Null(rows[1].Implementation);
 				Assert.Equal(0U, rows[0].Offset);
 				Assert.Equal(8U, rows[1].Offset);
-				Assert.Equal("data.bin", Assert.IsAssignableFrom<FileDef>(rows[2].Implementation).Name);
-				Assert.Equal("Other", Assert.IsAssignableFrom<AssemblyRef>(rows[3].Implementation).Name);
+				Assert.Equal("data.bin", Assert.IsType<FileDef>(rows[2].Implementation, exactMatch: false).Name);
+				Assert.Equal("Other", Assert.IsType<AssemblyRef>(rows[3].Implementation, exactMatch: false).Name);
 
 				Assert.True(rows[0].IsPublic && !rows[0].IsPrivate);
 				Assert.True(rows[1].IsPrivate && !rows[1].IsPublic);
@@ -131,8 +131,8 @@ namespace dnlib.Tests.Model {
 				Assert.True(CodedToken.HasCustomAttribute.Encode(new MDToken(Table.File, 1), out uint fileToken));
 				Assert.True(CodedToken.HasCustomAttribute.Encode(new MDToken(Table.ManifestResource, 3), out uint resourceToken));
 
-				Assert.Equal("data.bin", Assert.IsAssignableFrom<FileDef>(module.ResolveHasCustomAttribute(fileToken)).Name);
-				Assert.Equal("InAFile", Assert.IsAssignableFrom<ManifestResource>(module.ResolveHasCustomAttribute(resourceToken)).Name);
+				Assert.Equal("data.bin", Assert.IsType<FileDef>(module.ResolveHasCustomAttribute(fileToken), exactMatch: false).Name);
+				Assert.Equal("InAFile", Assert.IsType<ManifestResource>(module.ResolveHasCustomAttribute(resourceToken), exactMatch: false).Name);
 			}
 		}
 
@@ -185,9 +185,9 @@ namespace dnlib.Tests.Model {
 					var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(debugInfoOwner.CustomDebugInfos));
 					Assert.Equal(new byte[] { (byte)value }, info.Data);
 				}
-				Assert.IsAssignableFrom<EmbeddedResource>(read.Resources[0]);
-				Assert.IsAssignableFrom<AssemblyLinkedResource>(read.Resources[1]);
-				var linked = Assert.IsAssignableFrom<LinkedResource>(read.Resources[2]);
+				Assert.IsType<EmbeddedResource>(read.Resources[0], exactMatch: false);
+				Assert.IsType<AssemblyLinkedResource>(read.Resources[1], exactMatch: false);
+				var linked = Assert.IsType<LinkedResource>(read.Resources[2], exactMatch: false);
 				for (int i = 0; i < resources.Length; i++) {
 					Check(read.Resources[i], read.Resources[i], i + 1);
 					var row = read.ResolveManifestResource((uint)i + 1)!;

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,7 +20,7 @@ namespace dnlib.Tests.Writer {
 			public readonly List<string> Errors = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					Errors.Add(string.Format(format, args));
+					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;
 		}
@@ -33,11 +34,13 @@ namespace dnlib.Tests.Writer {
 
 		static Version GetAssemblyRefVersion(ModuleDefMD module) => module.GetAssemblyRefs().Single(a => a.Name == "Other").Version;
 
-		public static IEnumerable<object[]> TooBigVersions() {
-			yield return new object[] { new Version(65536, 0, 0, 0) };
-			yield return new object[] { new Version(1, 70000, 0, 0) };
-			yield return new object[] { new Version(1, 2, 0x10000, 4) };
-			yield return new object[] { new Version(1, 2, 3, int.MaxValue) };
+		public static TheoryData<Version> TooBigVersions() {
+			var data = new TheoryData<Version>();
+			data.Add(new Version(65536, 0, 0, 0));
+			data.Add(new Version(1, 70000, 0, 0));
+			data.Add(new Version(1, 2, 0x10000, 4));
+			data.Add(new Version(1, 2, 3, int.MaxValue));
+			return data;
 		}
 
 		[Theory]

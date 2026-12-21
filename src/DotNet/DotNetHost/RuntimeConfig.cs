@@ -32,7 +32,7 @@ namespace dnlib.DotNet.DotNetHost {
 
 		public void SetVersion(string version) {
 			VersionString = version;
-			FxVersion.TryParse(version, out Version);
+			_ = FxVersion.TryParse(version, out Version);
 		}
 
 		public void SetRollForward(DotNetRollForward value) {

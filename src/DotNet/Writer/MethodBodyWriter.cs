@@ -184,7 +184,7 @@ namespace dnlib.DotNet.Writer {
 				Error("Didn't write all code bytes");
 		}
 
-		IList<TypeSig> GetLocals() {
+		TypeSig[] GetLocals() {
 			var localsSig = new TypeSig[cilBody.Variables.Count];
 			for (int i = 0; i < cilBody.Variables.Count; i++)
 				localsSig[i] = cilBody.Variables[i].Type;
@@ -234,7 +234,7 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 0; i < exceptionHandlers.Count; i++) {
 				var eh = exceptionHandlers[i];
 				// Flags are 16 bits in a small exception clause
-				if ((uint)eh.HandlerType > ushort.MaxValue)
+				if (unchecked((uint)eh.HandlerType) > ushort.MaxValue)
 					return true;
 				if (!FitsInSmallExceptionClause(eh.TryStart, eh.TryEnd))
 					return true;
@@ -284,7 +284,7 @@ namespace dnlib.DotNet.Writer {
 				var eh = exceptionHandlers[i];
 				uint offs1, offs2;
 
-				writer.WriteUInt32((uint)eh.HandlerType);
+				writer.WriteUInt32(unchecked((uint)eh.HandlerType));
 
 				offs1 = GetOffset2(eh.TryStart);
 				offs2 = GetOffset2(eh.TryEnd);

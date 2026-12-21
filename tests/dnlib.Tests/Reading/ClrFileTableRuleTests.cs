@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,7 +33,7 @@ namespace dnlib.Tests.Reading {
 			/// Creates a new directory for a test
 			/// </summary>
 			public string CreateDirectory() {
-				var path = Directory.GetPath((++directories).ToString());
+				var path = Directory.GetPath((++directories).ToString(CultureInfo.InvariantCulture));
 				System.IO.Directory.CreateDirectory(path);
 				return path;
 			}
@@ -109,7 +110,7 @@ public class InMain {
 
 		// "Table(name of the row).Column"
 		static (Table table, uint rid, string column) ParseCell(MetadataPatcher patcher, string text) {
-			int open = text.IndexOf('('), close = text.IndexOf(").");
+			int open = text.IndexOf('('), close = text.IndexOf(").", StringComparison.Ordinal);
 			var table = (Table)Enum.Parse(typeof(Table), text.Substring(0, open));
 			uint rid = patcher.FindRow(table, GetNameColumn(table), text.Substring(open + 1, close - open - 1));
 			return (table, rid, text.Substring(close + 2));
@@ -142,16 +143,16 @@ public class InMain {
 				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 				var cell = ParseCell(original, parts[0]);
 				uint value;
-				if (parts[1].StartsWith("'"))
+				if (parts[1].StartsWith("'", StringComparison.Ordinal))
 					value = AddString(ref image, parts[1].Trim('\'').Replace("{dir}", GetPath("app")));
-				else if (parts[1].StartsWith("of ")) {
+				else if (parts[1].StartsWith("of ", StringComparison.Ordinal)) {
 					var other = ParseCell(original, parts[1].Substring(3));
 					value = original.GetCell(other.table, other.rid, other.column);
 				}
-				else if (parts[1].StartsWith("file "))
+				else if (parts[1].StartsWith("file ", StringComparison.Ordinal))
 					value = original.FindRow(Table.File, "Name", parts[1].Substring(5)) << 2;
 				else
-					value = uint.Parse(parts[1]);
+					value = uint.Parse(parts[1], CultureInfo.InvariantCulture);
 				cells.Add((cell.table, cell.rid, cell.column, value));
 			}
 			var patcher = new MetadataPatcher(image);
@@ -233,9 +234,9 @@ public class InMain {
 					using (var stream = assembly.GetManifestResourceStream(name)) {
 						if (stream is null)
 							return where + " null";
-						var data = new byte[stream.Length];
-						stream.Read(data, 0, data.Length);
-						return where + " '" + ToText(data) + "'";
+						var data = new MemoryStream();
+						stream.CopyTo(data);
+						return where + " '" + ToText(data.ToArray()) + "'";
 					}
 				}))));
 				return $"types: {types}; modules: {modules}; resources: {resources}";

@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.SymbolStore;
 using System.IO;
@@ -24,6 +25,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 		readonly Stream? userPdbStream;
 		readonly bool ownsStream;
 		readonly bool isDeterministic;
+		// The native writer uses its documents when it's closed but doesn't keep them alive, so they must not be
+		// released (by the garbage collector) before the writer
+		readonly List<ISymUnmanagedDocumentWriter> documents = [];
 		StreamIStream? pdbIStream;
 		bool closeCalled;
 
@@ -96,7 +100,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			if (asyncMethodWriter is null)
 				throw new InvalidOperationException();
 			if (yieldOffsets.Length != breakpointOffset.Length || yieldOffsets.Length != breakpointMethod.Length)
-				throw new ArgumentException();
+				throw new ArgumentException("The arrays must have the same length", nameof(breakpointOffset));
 			asyncMethodWriter.DefineAsyncStepInfo((uint)yieldOffsets.Length, yieldOffsets, breakpointOffset, breakpointMethod);
 		}
 
@@ -110,14 +114,22 @@ namespace dnlib.DotNet.Pdb.Dss {
 			// A DateTime constant is a VT_DATE with the tick count (not an OLE Automation date: the marshaler's VT_DATE)
 			if (value is DateTime dateTime)
 				((ISymUnmanagedWriter2Variant)writer).DefineConstant2(name, new VariantStructure(VT_DATE, dateTime.Ticks), sigToken);
+			// A char is a VT_UI2, which is what the marshalers of .NET and .NET Framework make of it. Mono's marshaler
+			// throws an InvalidCastException.
+			else if (value is char c)
+				((ISymUnmanagedWriter2Variant)writer).DefineConstant2(name, new VariantStructure(VT_UI2, c), sigToken);
 			else
 				writer.DefineConstant2(name, value, sigToken);
 		}
 		const ushort VT_DATE = 7;
+		const ushort VT_UI2 = 18;
 
 		public override ISymbolDocumentWriter? DefineDocument(string? url, Guid language, Guid languageVendor, Guid documentType) {
 			writer.DefineDocument(url, ref language, ref languageVendor, ref documentType, out var unDocWriter);
-			return unDocWriter is null ? null : new SymbolDocumentWriter(unDocWriter);
+			if (unDocWriter is null)
+				return null;
+			documents.Add(unDocWriter);
+			return new SymbolDocumentWriter(unDocWriter);
 		}
 
 		public override void DefineKickoffMethod(uint kickoffMethod) {
@@ -217,9 +229,14 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 
 		public override void Dispose() {
-			Marshal.FinalReleaseComObject(writer);
-			if (ownsStream)
-				pdbStream.Dispose();
+			try {
+				Marshal.FinalReleaseComObject(writer);
+				GC.KeepAlive(documents);
+			}
+			finally {
+				if (ownsStream)
+					pdbStream.Dispose();
+			}
 		}
 	}
 }

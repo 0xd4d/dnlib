@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -251,14 +252,19 @@ namespace dnlib.Tests.CustomAttributes {
 
 		// 65 as a value of the type ('A' as a char, true as a bool)
 		static object CreateValue(Type type) =>
-			type == typeof(bool) ? true : type == typeof(char) ? 'A' : Convert.ChangeType(65, type);
+			type == typeof(bool) ? true : type == typeof(char) ? 'A' : Convert.ChangeType(65, type, CultureInfo.InvariantCulture);
 
 		// Every pair of different primitive types
-		public static IEnumerable<object[]> PrimitiveTypePairs() =>
-			from declared in primitiveTypes
-			from actual in primitiveTypes
-			where declared != actual
-			select new object[] { declared, actual };
+		public static TheoryData<Type, Type> PrimitiveTypePairs() {
+			var data = new TheoryData<Type, Type>();
+			foreach (var declared in primitiveTypes) {
+				foreach (var actual in primitiveTypes) {
+					if (declared != actual)
+						data.Add(declared, actual);
+				}
+			}
+			return data;
+		}
 
 		// The value of an argument is boxed, so it can be a value of another type than the argument's type.
 		// That's an error. If the error is ignored, the number is written as a value of the argument's type.
@@ -278,7 +284,7 @@ namespace dnlib.Tests.CustomAttributes {
 			using (var module = ModuleDefMD.Load(stream.ToArray())) {
 				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
 				// A bool is 1 as a number
-				object expected = actual == typeof(bool) ? Convert.ChangeType(1, declared) : CreateValue(declared);
+				object expected = actual == typeof(bool) ? Convert.ChangeType(1, declared, CultureInfo.InvariantCulture) : CreateValue(declared);
 				Assert.Equal(expected, Assert.Single(read.ConstructorArguments).Value);
 			}
 		}
@@ -348,7 +354,7 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData(typeof(float))]
 		public void ABoxedNamedArgumentHasTheTypeOfItsValue(Type type) {
 			var valueType = created.Module.ImportAsTypeSig(type);
-			var value = Convert.ChangeType(3, type);
+			var value = Convert.ChangeType(3, type, CultureInfo.InvariantCulture);
 			var attribute = new CustomAttribute(CreateConstructor());
 			attribute.NamedArguments.Add(new CANamedArgument(true, Types.Object, "Value", new CAArgument(valueType, value)));
 
@@ -522,7 +528,7 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using (var module = ModuleDefMD.Load(stream.ToArray())) {
 				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
-				object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared);
+				object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared, CultureInfo.InvariantCulture);
 				Assert.Equal(expected, read);
 			}
 		}

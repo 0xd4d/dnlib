@@ -159,5 +159,28 @@ namespace dnlib.Tests.Pdb {
 			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb))
 				Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
 		}
+
+		// Two documents: the first name is only a separator of three bytes, the second one has the same separator.
+		// Fixed in this commit: the byte before the last byte of a name was decoded as if it were the last one,
+		// so the first name's separator was U+FFFD (2 bytes), and the second name used it and read the
+		// separator's third byte as the offset of a part.
+		[Fact]
+		public void SeparatorOfSeveralBytesAtTheEndOfANameIsRead() {
+			var metadata = new MetadataBuilder();
+			var partOffset = MetadataTokens.GetHeapOffset(metadata.GetOrAddBlob(Utf8("a")));
+			var onlySeparator = metadata.GetOrAddBlob(Utf8("\u2215"));
+			var name = new BlobBuilder();
+			name.WriteBytes(Utf8("\u2215"));
+			name.WriteCompressedInteger(partOffset);
+			name.WriteCompressedInteger(partOffset);
+			var valid = metadata.GetOrAddBlob(name);
+			var document = metadata.AddDocument(MetadataTokens.DocumentNameBlobHandle(MetadataTokens.GetHeapOffset(onlySeparator)), default, default, default);
+			metadata.AddDocument(MetadataTokens.DocumentNameBlobHandle(MetadataTokens.GetHeapOffset(valid)), default, default, default);
+			metadata.AddMethodDebugInformation(document, default);
+			var pdb = RawPortablePdb.Write(metadata);
+
+			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb))
+				Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
+		}
 	}
 }

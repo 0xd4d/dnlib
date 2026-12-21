@@ -37,7 +37,7 @@ namespace dnlib.PE {
 
 				for (int i = 0; i < len; i += 2) {
 					checkSum += buffer[i] | ((uint)buffer[i + 1] << 8);
-					checkSum = (ushort)(checkSum + (checkSum >> 16));
+					checkSum = unchecked((ushort)(checkSum + (checkSum >> 16)));
 				}
 
 				offset += len;

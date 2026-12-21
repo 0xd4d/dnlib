@@ -259,7 +259,7 @@ public static class Program {
 			using (var module = Load(Compiled.Pdb!)) {
 				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(sourceLink));
 				module.CustomDebugInfos.Add(new PdbSourceServerCustomDebugInfo(sourceServer));
-				module.PdbState!.Documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
+				module.PdbState!.Documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal)).CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
 				written = Write(module);
 			}
 
@@ -267,8 +267,8 @@ public static class Program {
 				Assert.Equal(sourceLink, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
 				Assert.Equal(sourceServer, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceServerCustomDebugInfo>()).FileBlob);
 				var documents = module.PdbState!.Documents.ToList();
-				Assert.Equal(sourceCode, Assert.Single(documents.Single(a => a.Url.EndsWith("second.cs")).CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
-				Assert.Empty(documents.Single(a => a.Url.EndsWith("first.cs")).CustomDebugInfos);
+				Assert.Equal(sourceCode, Assert.Single(documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal)).CustomDebugInfos.OfType<PdbEmbeddedSourceCustomDebugInfo>()).SourceCodeBlob);
+				Assert.Empty(documents.Single(a => a.Url.EndsWith("first.cs", StringComparison.Ordinal)).CustomDebugInfos);
 			}
 
 			var withoutSourceLink = Change(written.Pdb!, file => file.Streams[file.GetNamedStream("sourcelink")] = null);
@@ -424,7 +424,7 @@ public static class Program {
 		[InlineData(0x8006)]// LF_REAL64
 		[InlineData(0x8009)]// LF_QUADWORD
 		[InlineData(0x800A)]// LF_UQUADWORD
-		[InlineData(0x8019)]// LF_VARIANT (a decimal)
+		[InlineData(0x8019)]// LF_DECIMAL
 		[InlineData(0x801A)]// LF_DATE
 		[InlineData(0x8010)]// LF_VARSTRING, no room for the length
 		[InlineData(0x18010)]// LF_VARSTRING, no room for the string
@@ -455,7 +455,7 @@ public static class Program {
 			}
 		}
 
-		// A decimal is stored as a VARIANT. A scale (the number of digits after the point) above 28 isn't
+		// A decimal is stored as a DECIMAL. A scale (the number of digits after the point) above 28 isn't
 		// valid, and the constant has no value.
 		[Fact]
 		public void DecimalConstantWithAnInvalidScaleHasNoValue() {
@@ -464,7 +464,7 @@ public static class Program {
 				var stream = CodeModuleStream(file);
 				var record = file.GetConstant("Price");
 				Assert.Equal(0x8019, WindowsPdbFile.ReadUInt16(stream, record.Offset + 8));
-				// The scale is the 3rd byte of the VARIANT's 1st int
+				// The scale is the 3rd byte of the DECIMAL's 1st int
 				Assert.Equal(1, stream[record.Offset + 12]);
 				stream[record.Offset + 12] = 29;
 			});
@@ -576,7 +576,7 @@ public static class Program {
 			SkipUnlessWindows();
 			List<string> original;
 			using (var module = Load(Compiled.Pdb!))
-				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ")).ToList();
+				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ", StringComparison.Ordinal)).ToList();
 
 			using (var module = Load(AddFunctionWithNestedScopes(depth))) {
 				Assert.NotNull(module.PdbState);
@@ -643,7 +643,7 @@ public static class Program {
 
 			List<string> expected;
 			using (var module = Load(pdb))
-				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ") && !a.StartsWith("TwoFiles 0009 ")).ToList();
+				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal) && !a.StartsWith("TwoFiles 0009 ", StringComparison.Ordinal)).ToList();
 			Assert.Equal(6, expected.Count);
 			Assert.Contains("TwoFiles 0005 second.cs 100", expected);
 
@@ -651,7 +651,7 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				module.MethodDecrypter = new MethodDecrypter(source, TwoFilesToken & 0x00FFFFFF);
 				var method = GetMethod(module, "TwoFiles");
-				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ")).ToList());
+				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal)).ToList());
 				var scope = method.Body!.PdbMethod!.Scope!;
 				Assert.Same(method.Body.Instructions[0], scope.Start);
 				Assert.Null(scope.End);
@@ -659,21 +659,24 @@ public static class Program {
 		}
 
 		// The old line numbers aren't read, and a negative size of them means that there are none. A negative
-		// size of the symbols makes the module's symbols invalid (they start with a signature), and the PDB isn't used.
+		// size of the symbols means that the module has no symbols: its methods have no debug info.
 		[Theory]
 		[InlineData(WindowsPdbFile.DbiModule.OldLinesSizeOffset, true)]
 		[InlineData(WindowsPdbFile.DbiModule.SymbolsSizeOffset, false)]
-		public void NegativeSizeInAModule(int sizeOffset, bool isLoaded) {
+		public void NegativeSizeInAModule(int sizeOffset, bool hasSequencePoints) {
 			SkipUnlessWindows();
 			List<string> original;
 			using (var module = Load(Compiled.Pdb!))
 				original = GetSequencePoints(module);
+			Assert.NotEmpty(original);
 
 			var pdb = Change(file => WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, file.GetCodeModule().EntryOffset + sizeOffset, 0x80000000));
 			using (var module = Load(pdb)) {
-				Assert.Equal(isLoaded, module.PdbState is not null);
-				if (isLoaded)
+				Assert.NotNull(module.PdbState);
+				if (hasSequencePoints)
 					Assert.Equal(original, GetSequencePoints(module));
+				else
+					Assert.Empty(GetSequencePoints(module));
 			}
 		}
 
@@ -696,10 +699,10 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				Assert.Equal(original, GetSequencePoints(module));
 				var documents = module.PdbState!.Documents.ToList();
-				var first = documents.Single(a => a.Url.EndsWith("first.cs"));
+				var first = documents.Single(a => a.Url.EndsWith("first.cs", StringComparison.Ordinal));
 				Assert.Equal(PdbDocumentConstants.LanguageCSharp, first.Language);
 				Assert.NotEmpty(first.CheckSum);
-				var second = documents.Single(a => a.Url.EndsWith("second.cs"));
+				var second = documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal));
 				Assert.Equal(Guid.Empty, second.Language);
 				Assert.Equal(Guid.Empty, second.CheckSumAlgorithmId);
 				Assert.Empty(second.CheckSum);
@@ -788,15 +791,13 @@ public static class Program {
 			}
 		}
 
-		// Invalid PDBs that aren't used: a stream that must exist doesn't, the string table isn't there or is
-		// invalid, the name map can't be read, two documents have the same stream
+		// Invalid PDBs that aren't used: a stream that must exist doesn't, the string table isn't there, the
+		// name map can't be read, two documents have the same stream
 		[Theory]
 		[InlineData("DBI stream deleted")]
 		[InlineData("no string table")]
-		[InlineData("string table count too big")]
-		[InlineData("strings bigger than the table")]
 		[InlineData("name map bit vector too big")]
-		[InlineData("name map has deleted entries")]
+		[InlineData("name map deleted bit vector too big")]
 		[InlineData("too many streams")]
 		[InlineData("documents share a stream")]
 		public void InvalidPdbIsNotUsed(string change) {
@@ -817,38 +818,19 @@ public static class Program {
 						break;
 					case "no string table": {
 						int names = WindowsPdbFile.NamesSizeOffset + 4;
-						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0");
+						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
 						Assert.True(pos >= 0);
 						info[names + pos + 5] = (byte)'z';
-						break;
-					}
-					case "string table count too big": {
-						var table = file.Streams[file.GetNamedStream("/names")]!;
-						// signature, version, size of the strings, the strings, the count
-						WindowsPdbFile.WriteUInt32(table, 12 + (int)WindowsPdbFile.ReadUInt32(table, 8), 0x10000000);
-						break;
-					}
-					case "strings bigger than the table": {
-						// More entries, at every offset of the strings: they're the ends of the strings
-						int index = file.GetNamedStream("/names");
-						var table = file.Streams[index]!;
-						int size = (int)WindowsPdbFile.ReadUInt32(table, 8);
-						var newTable = new byte[12 + size + 4 + size * 4 + 4];
-						Array.Copy(table, newTable, 12 + size);
-						WindowsPdbFile.WriteUInt32(newTable, 12 + size, (uint)size);
-						for (int i = 0; i < size; i++)
-							WindowsPdbFile.WriteUInt32(newTable, 12 + size + 4 + i * 4, (uint)i);
-						file.Streams[index] = newTable;
 						break;
 					}
 					case "name map bit vector too big":
 						WindowsPdbFile.WriteUInt32(info, file.GetPresentWordsOffset(), 0x10000000);
 						break;
-					case "name map has deleted entries": {
+					case "name map deleted bit vector too big": {
 						int pos = file.GetPresentWordsOffset();
 						pos += 4 + (int)WindowsPdbFile.ReadUInt32(info, pos) * 4;
 						Assert.Equal(0U, WindowsPdbFile.ReadUInt32(info, pos));
-						WindowsPdbFile.WriteUInt32(info, pos, 1);
+						WindowsPdbFile.WriteUInt32(info, pos, 0x10000000);
 						break;
 					}
 					case "documents share a stream":

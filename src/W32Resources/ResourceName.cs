@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Diagnostics.CodeAnalysis;
 
@@ -133,10 +134,10 @@ namespace dnlib.W32Resources {
 			uint hash = 2166136261;
 			foreach (char c in upper)
 				hash = unchecked((hash ^ (isAscii ? ToUpperAscii(c) : c)) * 16777619);
-			return (int)hash;
+			return unchecked((int)hash);
 		}
 
 		/// <inheritdoc/>
-		public override string ToString() => HasId ? id.ToString() : name;
+		public override string ToString() => HasId ? id.ToString(CultureInfo.InvariantCulture) : name;
 	}
 }

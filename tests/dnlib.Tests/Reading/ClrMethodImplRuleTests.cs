@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -36,7 +37,7 @@ public class D {
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				// A method is a coded token: the row number and 0 = MethodDef, 1 = MemberRef
 				uint GetValue(string value) =>
-					char.IsDigit(value[0]) ? uint.Parse(value) :
+					char.IsDigit(value[0]) ? uint.Parse(value, CultureInfo.InvariantCulture) :
 					value.Contains("::") ? module.Find(value.Split(new[] { "::" }, StringSplitOptions.None)[0], false)!.FindMethod(value.Split(new[] { "::" }, StringSplitOptions.None)[1])!.Rid << 1 :
 					module.Find(value, false)!.Rid;
 				uint body = GetValue("C::I.A");

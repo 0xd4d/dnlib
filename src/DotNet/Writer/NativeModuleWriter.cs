@@ -311,7 +311,7 @@ namespace dnlib.DotNet.Writer {
 				origSections.Add(newSection);
 				// Sections without file data (SizeOfRawData == 0) get an empty chunk. If PointerToRawData is 0 but
 				// SizeOfRawData isn't, the data starts at file offset 0 (Mono loads such files, the CLR doesn't).
-				uint sectionSize = Utils.AlignUp(peSection.SizeOfRawData, fileAlignment);
+				uint sectionSize = PEInfo.AlignUpWrap(peSection.SizeOfRawData, fileAlignment);
 				var data = peImage.CreateReader(peSection.VirtualAddress, sectionSize);
 				newSection.VirtualSize = peSection.LoadedVirtualSize;
 				// Eg. a bogus VirtualSize (or SizeOfRawData if VirtualSize is 0): nothing can be added after the section.
@@ -334,7 +334,7 @@ namespace dnlib.DotNet.Writer {
 			uint headerLen = afterLastSectHeader;
 			if (firstRawOffset > headerLen)
 				headerLen = firstRawOffset;
-			headerLen = Utils.AlignUp(headerLen, fileAlignment);
+			headerLen = PEInfo.AlignUpWrap(headerLen, fileAlignment);
 			if (headerLen <= sectionAlignment) {
 				uint origHeadersLen = GetOriginalHeadersLength();
 				uint extraLen;
@@ -360,7 +360,7 @@ namespace dnlib.DotNet.Writer {
 			// (RVA - file offset) is a multiple of 64KB (so the image can be mapped with 64KB pages) and this keeps it that way.
 			extraHeaderData = null;
 			uint firstRawDataOffset = GetFirstRawDataFileOffset();
-			if (firstRawDataOffset == uint.MaxValue || GetFirstSectionRva() < (ulong)Utils.AlignUp(headerLen, sectionAlignment))
+			if (firstRawDataOffset == uint.MaxValue || GetFirstSectionRva() < (ulong)PEInfo.AlignUpWrap(headerLen, sectionAlignment))
 				throw new ModuleWriterException("Could not create header");
 			uint headersFileLength = firstRawDataOffset;
 			if (headerLen > firstRawDataOffset) {
@@ -522,7 +522,7 @@ namespace dnlib.DotNet.Writer {
 		/// past the section's aligned virtual size isn't loaded and could overlap the next section's RVAs.
 		/// </summary>
 		uint GetFileDataSize(OrigSection sect) =>
-			Math.Min(sect.Chunk.GetFileLength(), Utils.AlignUp(sect.VirtualSize, sectionAlignment));
+			Math.Min(sect.Chunk.GetFileLength(), PEInfo.AlignUpWrap(sect.VirtualSize, sectionAlignment));
 
 		/// <summary>
 		/// Checks if the whole range is in one section's file data. Only such a range can be reused,
@@ -577,9 +577,8 @@ namespace dnlib.DotNet.Writer {
 
 				var resourceDataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
 				if (win32Resources is not null && resourceDataDir.VirtualAddress != 0 && resourceDataDir.Size != 0) {
-					var win32ResourcesOffset = peImage.ToFileOffset(resourceDataDir.VirtualAddress);
-					if (win32Resources.CheckValidOffset(win32ResourcesOffset)) {
-						win32Resources.SetOffset(win32ResourcesOffset, resourceDataDir.VirtualAddress);
+					if (Win32ResourcesChunk.CheckValidRva(resourceDataDir.VirtualAddress)) {
+						win32Resources.SetOffset(peImage.ToFileOffset(resourceDataDir.VirtualAddress), resourceDataDir.VirtualAddress);
 						ReuseIfPossible(rsrcSection!, win32Resources, resourceDataDir.VirtualAddress, resourceDataDir.Size, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 					}
 				}
@@ -688,7 +687,7 @@ namespace dnlib.DotNet.Writer {
 			// updated. The original sections (eg. an export directory) are input data.
 			if (IsDeterministic)
 				WriteDeterministicTimeDateStamp(writer, imageLength, [timeDateStampOffset]);
-			if (Options.StrongNameKey is not null)
+			if (Options.StrongNameKey is not null && CanHaveStrongNameSignature)
 				StrongNameSign((long)strongNameSignature!.FileOffset);
 			OnWriterEvent(ModuleWriterEvent.EndStrongNameSign);
 
@@ -954,8 +953,9 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(value.Value);
 		}
 
+		// A 64-bit option of a 32-bit header. A value that doesn't fit isn't written: the file keeps its value.
 		static void WriteUInt32(DataWriter writer, ulong? value) {
-			if (value is null)
+			if (value is null || value.Value > uint.MaxValue)
 				writer.Position += 4;
 			else
 				writer.WriteUInt32((uint)value.Value);

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -100,7 +101,7 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(mdTable.Columns.Count, parameters.Length);
 
 				// Create a row whose column values are 1, 2, 3, ... and read them through the indexer
-				var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1, a.ParameterType)).ToArray();
+				var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1, a.ParameterType, CultureInfo.InvariantCulture)).ToArray();
 				var row = constructor.Invoke(arguments);
 				for (int column = 0; column < parameters.Length; column++) {
 					Assert.Equal((uint)column + 1, GetColumn(row, column));
@@ -131,7 +132,7 @@ namespace dnlib.Tests.Reading {
 				var parameters = constructor.GetParameters();
 
 				object CreateRow(int changedColumn) {
-					var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1 + (index == changedColumn ? 100 : 0), a.ParameterType)).ToArray();
+					var arguments = parameters.Select((a, index) => Convert.ChangeType(index + 1 + (index == changedColumn ? 100 : 0), a.ParameterType, CultureInfo.InvariantCulture)).ToArray();
 					return constructor.Invoke(arguments);
 				}
 
@@ -179,6 +180,27 @@ namespace dnlib.Tests.Reading {
 				Assert.True(tables.TryReadColumn(tables.DeclSecurityTable, rid, 0, out uint action));
 				Assert.Equal(0x9B05U, action);
 				Assert.Equal(0x9B05U, row[0]);
+			}
+		}
+
+		// Found by mutation testing: a file has one Module row, so only the first row of that table was ever read.
+		// The file gets a second one: a copy of the first row with another generation number.
+		[Fact]
+		public void SecondModuleRowIsRead() {
+			var image = ClrReaderComparison.CreateBaseImage("public class C { }");
+			image = dnlib.TestUtils.MetadataPatcher.AddCopyOfRow(image, Table.Module, 1, ClrReaderComparison.PaddingStreamName);
+			image = new dnlib.TestUtils.MetadataPatcher(image).SetCell(Table.Module, 2, "Generation", 0x1234).ToArray();
+
+			using (var metadata = MetadataFactory.CreateMetadata(new dnlib.PE.PEImage(image))) {
+				var tables = metadata.TablesStream;
+				Assert.Equal(2U, tables.ModuleTable.Rows);
+				Assert.True(tables.TryReadModuleRow(1, out var first));
+				Assert.True(tables.TryReadModuleRow(2, out var second));
+				Assert.Equal(0U, first.Generation);
+				Assert.Equal(0x1234U, second.Generation);
+				Assert.NotEqual(0U, second.Name);
+				Assert.Equal(new[] { first.Name, first.Mvid, first.EncId, first.EncBaseId }, new[] { second.Name, second.Mvid, second.EncId, second.EncBaseId });
+				Assert.False(tables.TryReadModuleRow(3, out _));
 			}
 		}
 

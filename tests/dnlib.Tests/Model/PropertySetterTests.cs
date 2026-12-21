@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -197,7 +198,7 @@ namespace dnlib.Tests.Model {
 					properties++;
 				}
 			}
-			Assert.True(properties > 100, properties.ToString());
+			Assert.True(properties > 100, properties.ToString(CultureInfo.InvariantCulture));
 		}
 	}
 }

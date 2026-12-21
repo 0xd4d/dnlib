@@ -28,7 +28,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		LF_RESERVED_8016    = 0x8016,
 		LF_OCTWORD          = 0x8017,
 		LF_UOCTWORD         = 0x8018,
-		LF_VARIANT          = 0x8019,
+		LF_DECIMAL          = 0x8019,
 		LF_DATE             = 0x801A,
 		LF_UTF8STRING       = 0x801B,
 		LF_REAL16           = 0x801C,

@@ -142,8 +142,8 @@ namespace dnlib.Tests.CustomAttributes {
 			var clone = argument.Clone();
 			var boxedClone = (CAArgument)((System.ICloneable)argument).Clone();
 
-			var clonedOuter = Assert.IsAssignableFrom<IList<CAArgument>>(clone.Value);
-			var clonedInner = Assert.IsAssignableFrom<IList<CAArgument>>(clonedOuter[0].Value);
+			var clonedOuter = Assert.IsType<IList<CAArgument>>(clone.Value, exactMatch: false);
+			var clonedInner = Assert.IsType<IList<CAArgument>>(clonedOuter[0].Value, exactMatch: false);
 			Assert.NotSame(outer, clonedOuter);
 			Assert.NotSame(inner, clonedInner);
 			Assert.Equal(new object[] { 1, 2 }, clonedInner.Select(a => a.Value));
@@ -168,7 +168,7 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Same(argument.Type, clone.Type);
 			Assert.Equal("System.Int32[]", boxed.Type.FullName);
 			Assert.NotSame(array, boxed.Value);
-			Assert.Equal(new object[] { 1 }, Assert.IsAssignableFrom<IList<CAArgument>>(boxed.Value).Select(a => a.Value));
+			Assert.Equal(new object[] { 1 }, Assert.IsType<IList<CAArgument>>(boxed.Value, exactMatch: false).Select(a => a.Value));
 		}
 
 		[Fact]

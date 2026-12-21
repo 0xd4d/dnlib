@@ -97,6 +97,30 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// A type's documents don't have to be in PdbState.Documents, like the document of a sequence point.
+		// Fixed in this commit: such a document was written as document 0 without an error and the reader
+		// ignored it; a null document threw.
+		[Fact]
+		public void TypeDocumentThatIsNotInThePdbStateIsWritten() {
+			var written = ChangeAndWrite(module => {
+				var documents = new PdbTypeDefinitionDocumentsDebugInfo();
+				documents.Documents.Add(new PdbDocument("/src/Other.cs", PdbDocumentConstants.LanguageCSharp, Guid.Empty, Guid.Empty, Guid.Empty, Array.Empty<byte>()));
+				documents.Documents.Add(module.PdbState!.Documents.Single());
+				var type = module.Find("Code", isReflectionName: true)!;
+				type.CustomDebugInfos.Clear();
+				type.CustomDebugInfos.Add(documents);
+			});
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var type = module.Find("Code", isReflectionName: true)!;
+				var documents = Single<PdbTypeDefinitionDocumentsDebugInfo>(type.CustomDebugInfos).Documents;
+				Assert.Equal(2, documents.Count);
+				Assert.Equal("/src/Other.cs", documents[0].Url);
+				Assert.NotEqual("/src/Other.cs", documents[1].Url);
+				Assert.Equal(2, module.PdbState!.Documents.Count());
+			}
+		}
+
 		// A kind that dnlib doesn't know keeps its GUID and its bytes
 		[Fact]
 		public void UnknownKindKeepsItsGuidAndData() {
@@ -138,7 +162,7 @@ namespace dnlib.Tests.Pdb {
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
 				var states = Single<PdbEditAndContinueStateMachineStateMapDebugInfo>(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos).StateMachineStates;
 				// They're stored in the order of their syntax offsets
-				Assert.Equal(new[] { "-5:-3", "10:0", "300:1" }, states.Select(a => $"{a.SyntaxOffset}:{(int)a.State}"));
+				Assert.Equal(new[] { "-5:-3", "10:0", "300:1" }, states.Select(a => a.SyntaxOffset.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + ((int)a.State).ToString(System.Globalization.CultureInfo.InvariantCulture)));
 			}
 		}
 

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -67,7 +68,7 @@ namespace dnlib.Tests.Writer {
 			var lines = new List<string> { $"max stack {body.MaxStack}, init locals {body.InitLocals}" };
 			lines.AddRange(body.Variables.Select(a => $"local {a.Index}: {a.Type}"));
 			lines.AddRange(body.Instructions.Select(a => a.ToString()));
-			string Offset(Instruction? instruction) => instruction is null ? "end" : instruction.Offset.ToString("X4");
+			string Offset(Instruction? instruction) => instruction is null ? "end" : instruction.Offset.ToString("X4", CultureInfo.InvariantCulture);
 			lines.AddRange(body.ExceptionHandlers.Select(a =>
 				$"{a.HandlerType} try {Offset(a.TryStart)}-{Offset(a.TryEnd)} handler {Offset(a.HandlerStart)}-{Offset(a.HandlerEnd)} filter {Offset(a.FilterStart)} catch {a.CatchType}"));
 			return string.Join("\n", lines);

@@ -30,6 +30,25 @@ namespace dnlib.TestUtils {
 			}
 		}
 
+		/// <summary>
+		/// <see langword="true"/> if the dnlib build that should be tested is the one with checked arithmetic
+		/// (<c>tests/test.sh checked</c>): an integer overflow in dnlib throws an <see cref="OverflowException"/>
+		/// </summary>
+		public static bool ExpectedChecked => GetMetadata("DnlibExpectedChecked") == "true";
+
+		/// <summary>
+		/// <see langword="true"/> if the dnlib assembly that is loaded was built with checked arithmetic
+		/// </summary>
+		public static bool ActualChecked {
+			get {
+				foreach (var attr in typeof(Settings).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()) {
+					if (attr.Key == "DnlibChecked")
+						return attr.Value == "true";
+				}
+				return false;
+			}
+		}
+
 		static string ToShortName(string frameworkName) => frameworkName switch {
 			".NETCoreApp,Version=v10.0" => "net10.0",
 			".NETStandard,Version=v2.0" => "netstandard2.0",

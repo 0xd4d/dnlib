@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Text;
 
@@ -45,7 +46,7 @@ namespace dnlib.DotNet.Writer {
 
 			if (newMessage.Length != 0 && newMessage[newMessage.Length - 1] != '.')
 				newMessage.Append('.');
-			newMessage.AppendFormat(" {0} occurred after metadata event {{{1}}}", errorLevel, ctxArgIndex);
+			newMessage.AppendFormat(CultureInfo.InvariantCulture, " {0} occurred after metadata event {{{1}}}", errorLevel, ctxArgIndex);
 			newArgs[ctxArgIndex] = Event;
 
 			if (tokenSource is not null) {
@@ -57,12 +58,12 @@ namespace dnlib.DotNet.Writer {
 					PropertyDef => "property",
 					_ => "???"
 				};
-				newMessage.AppendFormat(" during writing {0} '{{{1}}}' (0x{{{2}:X8}})", sourceType, ctxArgIndex + 1, ctxArgIndex + 2);
+				newMessage.AppendFormat(CultureInfo.InvariantCulture, " during writing {0} '{{{1}}}' (0x{{{2}:X8}})", sourceType, ctxArgIndex + 1, ctxArgIndex + 2);
 				newArgs[ctxArgIndex + 1] = tokenSource;
 				newArgs[ctxArgIndex + 2] = tokenSource.MDToken.Raw;
 			}
 			else if (stringSource is not null) {
-				newMessage.AppendFormat(" during writing {0}", stringSource);
+				newMessage.AppendFormat(CultureInfo.InvariantCulture, " during writing {0}", stringSource);
 			}
 
 			message = newMessage.Append('.').ToString();

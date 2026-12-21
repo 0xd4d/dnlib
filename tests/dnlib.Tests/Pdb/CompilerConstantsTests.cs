@@ -126,8 +126,8 @@ End Module
 
 		static string Format(object? value) => value switch {
 			null => "null",
-			float f => "Single:" + BitConverter.ToInt32(BitConverter.GetBytes(f), 0).ToString("X8"),
-			double d => "Double:" + BitConverter.DoubleToInt64Bits(d).ToString("X16"),
+			float f => "Single:" + BitConverter.ToInt32(BitConverter.GetBytes(f), 0).ToString("X8", CultureInfo.InvariantCulture),
+			double d => "Double:" + BitConverter.DoubleToInt64Bits(d).ToString("X16", CultureInfo.InvariantCulture),
 			DateTime dt => "DateTime:" + dt.Ticks.ToString(CultureInfo.InvariantCulture),
 			IFormattable f => value.GetType().Name + ":" + f.ToString(null, CultureInfo.InvariantCulture),
 			_ => value.GetType().Name + ":" + value,

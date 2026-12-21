@@ -4,7 +4,8 @@
        dnlib reads and writes. It doesn't reference a test framework. -->
   <PropertyGroup>
     <TargetFrameworks>net10.0;net48</TargetFrameworks>
-    <IlasmVersion>10.0.15</IlasmVersion>
+    <!-- Dependabot updates this version: see the Microsoft.NETCore.ILAsm reference below -->
+    <IlasmVersion>10.0.16</IlasmVersion>
     <IlasmRid Condition=" '$(IlasmRid)' == '' ">$(NETCoreSdkPortableRuntimeIdentifier)</IlasmRid>
     <IlasmExe>ilasm</IlasmExe>
     <IlasmExe Condition=" $(IlasmRid.StartsWith('win')) ">ilasm.exe</IlasmExe>
@@ -18,8 +19,13 @@
     <PackageReference Include="Microsoft.DiaSymReader.Native" Version="1.7.0" GeneratePathProperty="true" />
     <!-- ilasm is a native program. It's only downloaded, the tests start it (see IlAssembler). -->
     <PackageDownload Include="runtime.$(IlasmRid).Microsoft.NETCore.ILAsm" Version="[$(IlasmVersion)]" />
+    <!-- Dependabot doesn't update a PackageDownload, and the name of that package depends on the machine. This
+         package has the same versions and no files that are used (it only has the list of the runtime.*
+         packages): it's referenced so that Dependabot updates IlasmVersion. -->
+    <PackageReference Include="Microsoft.NETCore.ILAsm" Version="$(IlasmVersion)" ExcludeAssets="all" PrivateAssets="all" />
     <AssemblyMetadata Include="IlasmPath" Value="$(NuGetPackageRoot)runtime.$(IlasmRid.ToLowerInvariant()).microsoft.netcore.ilasm/$(IlasmVersion)/runtimes/$(IlasmRid)/native/$(IlasmExe)" />
     <AssemblyMetadata Include="DnlibExpectedTfm" Value="$(DnlibExpectedTfm)" />
+    <AssemblyMetadata Include="DnlibExpectedChecked" Value="$(DnlibChecked)" />
   </ItemGroup>
 
   <!-- .NET finds the native library in the package's runtimes folder, .NET Framework only looks next to the

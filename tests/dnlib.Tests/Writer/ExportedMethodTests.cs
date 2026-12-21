@@ -143,10 +143,17 @@ public static class Functions {
 		[Theory]
 		[InlineData("same name", "Exported method name Exported is used by more than one method")]
 		[InlineData("empty name", "Exported method name is null or empty")]
+		// Fixed in this commit: it was written without an error. The name in the file ends at the NUL char, so it
+		// was read as "Exported", the name of the other export.
+		[InlineData("name with a NUL char", "Exported method name contains a NUL char")]
 		public void InvalidExportNameIsAWriterError(string what, string expectedError) {
 			void SetExportInfo(TypeDef functions) {
 				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
-				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what == "same name" ? "Exported" : string.Empty);
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo(what switch {
+					"same name" => "Exported",
+					"empty name" => string.Empty,
+					_ => "Exported\0Second",
+				});
 			}
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
@@ -169,6 +176,23 @@ public static class Functions {
 
 			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
 			Assert.Contains("Exported function array is too big", exception.Message);
+
+			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
+			Assert.Empty(PEExports.GetNames(written));
+		}
+
+		// An export without an ordinal gets the ordinal after the highest one. Fixed in this commit: if the lowest
+		// ordinal isn't 0, an ordinal greater than 65535 was written without an error. dnlib read it as ordinal 0.
+		[Fact]
+		public void OrdinalGreaterThan65535IsAWriterError() {
+			void SetExportInfo(TypeDef functions) {
+				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0xFFFF);
+				// It gets the next ordinal, 0x10000
+				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second");
+			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteWithExports(Machine.I386, SetExportInfo));
+			Assert.Contains("Exported function ordinal is greater than 65535", exception.Message);
 
 			var written = WriteWithExports(Machine.I386, SetExportInfo, DummyLogger.NoThrowInstance);
 			Assert.Empty(PEExports.GetNames(written));
@@ -381,13 +405,13 @@ public static class Functions {
 					"export directory size" => (uint)exportDirectory.StartOffset + 4,
 					"AddressOfFunctions" => exportOffset + 28,
 					"AddressOfNames" => exportOffset + 32,
-					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)BitConverter.ToUInt32(image, (int)exportOffset + 32)),
+					"first name" => (uint)peImage.ToFileOffset((dnlib.PE.RVA)LittleEndian.ToUInt32(image, (int)exportOffset + 32)),
 					// The vtable fixups directory is at offset 0x30 of the .NET header
 					"vtable fixups RVA" => (uint)module.Metadata.ImageCor20Header.StartOffset + 0x30,
 					_ => throw new ArgumentException(field),
 				};
 			}
-			BitConverter.GetBytes(value).CopyTo(image, (int)offset);
+			LittleEndian.GetBytes(value).CopyTo(image, (int)offset);
 			return image;
 		}
 

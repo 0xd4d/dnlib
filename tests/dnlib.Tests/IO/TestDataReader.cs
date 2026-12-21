@@ -79,8 +79,8 @@ namespace dnlib.Tests.IO {
 			var memory = Marshal.AllocHGlobal(buffer.Length);
 			Marshal.Copy(buffer, 0, memory, buffer.Length);
 			DataStream stream = kind == DataStreamKind.UnalignedNativeMemory ?
-				new UnalignedNativeMemoryDataStream((byte*)memory) :
-				new AlignedNativeMemoryDataStream((byte*)memory);
+				new UnalignedNativeMemoryDataStream((byte*)memory, owner: null) :
+				new AlignedNativeMemoryDataStream((byte*)memory, owner: null);
 			return new TestDataReader(stream, bytes.Length, memory);
 		}
 

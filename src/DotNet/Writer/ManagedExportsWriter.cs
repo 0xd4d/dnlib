@@ -34,7 +34,9 @@ namespace dnlib.DotNet.Writer {
 		bool Is64Bit => machine.Is64Bit();
 		FileOffset ExportDirOffset => sdataChunk.FileOffset + exportDirOffset;
 		RVA ExportDirRVA => sdataChunk.RVA + exportDirOffset;
+#pragma warning disable CA1822 // It's an instance property like the offset and the RVA: making it one again later would change every use
 		uint ExportDirSize => 0x28;
+#pragma warning restore CA1822
 		internal bool HasExports => vtables.Count != 0;
 		// File offset of IMAGE_EXPORT_DIRECTORY.TimeDateStamp. It's only valid if there are exports.
 		internal FileOffset ExportDirTimeDateStampOffset => ExportDirOffset + 4;
@@ -363,6 +365,12 @@ namespace dnlib.DotNet.Writer {
 					logError("Exported method name is null or empty, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
 					continue;
 				}
+				// The name is a zero terminated string in the file: it would end at the NUL char
+				if (name is not null && name.IndexOf('\0') >= 0) {
+					error = true;
+					logError("Exported method name contains a NUL char, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
+					continue;
+				}
 				if (name is not null && usedNames.TryGetValue(name, out var otherNamed)) {
 					error = true;
 					logError("Exported method name {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
@@ -423,6 +431,11 @@ namespace dnlib.DotNet.Writer {
 			int funcSize = lastFuncIndex + 1;
 			if (funcSize > 0x10000) {
 				logError("Exported function array is too big", Array2.Empty<object>());
+				return false;
+			}
+			// An ordinal is 16 bits (eg. the reader, GetProcAddress() and an import by ordinal)
+			if (ordinalBase + funcSize > 0x10000) {
+				logError("Exported function ordinal is greater than 65535", Array2.Empty<object>());
 				return false;
 			}
 

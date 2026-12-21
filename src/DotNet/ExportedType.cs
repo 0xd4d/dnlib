@@ -160,8 +160,8 @@ namespace dnlib.DotNet {
 		/// From column ExportedType.Flags
 		/// </summary>
 		public TypeAttributes Attributes {
-			get => (TypeAttributes)attributes;
-			set => attributes = (int)value;
+			get => unchecked((TypeAttributes)attributes);
+			set => attributes = unchecked((int)value);
 		}
 		/// <summary>Attributes</summary>
 		protected int attributes;
@@ -271,7 +271,7 @@ namespace dnlib.DotNet {
 		/// <param name="andMask">Value to <c>AND</c></param>
 		/// <param name="orMask">Value to OR</param>
 		void ModifyAttributes(TypeAttributes andMask, TypeAttributes orMask) =>
-			attributes = (attributes & (int)andMask) | (int)orMask;
+			attributes = (attributes & unchecked((int)andMask)) | unchecked((int)orMask);
 
 		/// <summary>
 		/// Set or clear flags in <see cref="attributes"/>
@@ -281,92 +281,92 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags to set or clear</param>
 		void ModifyAttributes(bool set, TypeAttributes flags) {
 			if (set)
-				attributes |= (int)flags;
+				attributes |= unchecked((int)flags);
 			else
-				attributes &= ~(int)flags;
+				attributes &= ~unchecked((int)flags);
 		}
 
 		/// <summary>
 		/// Gets/sets the visibility
 		/// </summary>
 		public TypeAttributes Visibility {
-			get => (TypeAttributes)attributes & TypeAttributes.VisibilityMask;
+			get => unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask;
 			set => ModifyAttributes(~TypeAttributes.VisibilityMask, value & TypeAttributes.VisibilityMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NotPublic"/> is set
 		/// </summary>
-		public bool IsNotPublic => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic;
+		public bool IsNotPublic => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.Public"/> is set
 		/// </summary>
-		public bool IsPublic => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public;
+		public bool IsPublic => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.Public;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedPublic"/> is set
 		/// </summary>
-		public bool IsNestedPublic => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPublic;
+		public bool IsNestedPublic => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPublic;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedPrivate"/> is set
 		/// </summary>
-		public bool IsNestedPrivate => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate;
+		public bool IsNestedPrivate => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedFamily"/> is set
 		/// </summary>
-		public bool IsNestedFamily => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamily;
+		public bool IsNestedFamily => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamily;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedAssembly"/> is set
 		/// </summary>
-		public bool IsNestedAssembly => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedAssembly;
+		public bool IsNestedAssembly => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedAssembly;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedFamANDAssem"/> is set
 		/// </summary>
-		public bool IsNestedFamilyAndAssembly => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamANDAssem;
+		public bool IsNestedFamilyAndAssembly => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamANDAssem;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.NestedFamORAssem"/> is set
 		/// </summary>
-		public bool IsNestedFamilyOrAssembly => ((TypeAttributes)attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamORAssem;
+		public bool IsNestedFamilyOrAssembly => (unchecked((TypeAttributes)attributes) & TypeAttributes.VisibilityMask) == TypeAttributes.NestedFamORAssem;
 
 		/// <summary>
 		/// Gets/sets the layout
 		/// </summary>
 		public TypeAttributes Layout {
-			get => (TypeAttributes)attributes & TypeAttributes.LayoutMask;
+			get => unchecked((TypeAttributes)attributes) & TypeAttributes.LayoutMask;
 			set => ModifyAttributes(~TypeAttributes.LayoutMask, value & TypeAttributes.LayoutMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.AutoLayout"/> is set
 		/// </summary>
-		public bool IsAutoLayout => ((TypeAttributes)attributes & TypeAttributes.LayoutMask) == TypeAttributes.AutoLayout;
+		public bool IsAutoLayout => (unchecked((TypeAttributes)attributes) & TypeAttributes.LayoutMask) == TypeAttributes.AutoLayout;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.SequentialLayout"/> is set
 		/// </summary>
-		public bool IsSequentialLayout => ((TypeAttributes)attributes & TypeAttributes.LayoutMask) == TypeAttributes.SequentialLayout;
+		public bool IsSequentialLayout => (unchecked((TypeAttributes)attributes) & TypeAttributes.LayoutMask) == TypeAttributes.SequentialLayout;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.ExplicitLayout"/> is set
 		/// </summary>
-		public bool IsExplicitLayout => ((TypeAttributes)attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout;
+		public bool IsExplicitLayout => (unchecked((TypeAttributes)attributes) & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.ExtendedLayout"/> is set
 		/// </summary>
-		public bool IsExtendedLayout => ((TypeAttributes)attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExtendedLayout;
+		public bool IsExtendedLayout => (unchecked((TypeAttributes)attributes) & TypeAttributes.LayoutMask) == TypeAttributes.ExtendedLayout;
 
 		/// <summary>
 		/// Gets/sets the <see cref="TypeAttributes.Interface"/> bit
 		/// </summary>
 		public bool IsInterface {
-			get => ((TypeAttributes)attributes & TypeAttributes.Interface) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Interface) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Interface);
 		}
 
@@ -374,7 +374,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Class"/> bit
 		/// </summary>
 		public bool IsClass {
-			get => ((TypeAttributes)attributes & TypeAttributes.Interface) == 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Interface) == 0;
 			set => ModifyAttributes(!value, TypeAttributes.Interface);
 		}
 
@@ -382,7 +382,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Abstract"/> bit
 		/// </summary>
 		public bool IsAbstract {
-			get => ((TypeAttributes)attributes & TypeAttributes.Abstract) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Abstract) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Abstract);
 		}
 
@@ -390,7 +390,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Sealed"/> bit
 		/// </summary>
 		public bool IsSealed {
-			get => ((TypeAttributes)attributes & TypeAttributes.Sealed) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Sealed) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Sealed);
 		}
 
@@ -398,7 +398,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.SpecialName"/> bit
 		/// </summary>
 		public bool IsSpecialName {
-			get => ((TypeAttributes)attributes & TypeAttributes.SpecialName) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.SpecialName) != 0;
 			set => ModifyAttributes(value, TypeAttributes.SpecialName);
 		}
 
@@ -406,7 +406,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Import"/> bit
 		/// </summary>
 		public bool IsImport {
-			get => ((TypeAttributes)attributes & TypeAttributes.Import) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Import) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Import);
 		}
 
@@ -414,7 +414,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Serializable"/> bit
 		/// </summary>
 		public bool IsSerializable {
-			get => ((TypeAttributes)attributes & TypeAttributes.Serializable) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Serializable) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Serializable);
 		}
 
@@ -422,7 +422,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.WindowsRuntime"/> bit
 		/// </summary>
 		public bool IsWindowsRuntime {
-			get => ((TypeAttributes)attributes & TypeAttributes.WindowsRuntime) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.WindowsRuntime) != 0;
 			set => ModifyAttributes(value, TypeAttributes.WindowsRuntime);
 		}
 
@@ -430,35 +430,35 @@ namespace dnlib.DotNet {
 		/// Gets/sets the string format
 		/// </summary>
 		public TypeAttributes StringFormat {
-			get => (TypeAttributes)attributes & TypeAttributes.StringFormatMask;
+			get => unchecked((TypeAttributes)attributes) & TypeAttributes.StringFormatMask;
 			set => ModifyAttributes(~TypeAttributes.StringFormatMask, value & TypeAttributes.StringFormatMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.AnsiClass"/> is set
 		/// </summary>
-		public bool IsAnsiClass => ((TypeAttributes)attributes & TypeAttributes.StringFormatMask) == TypeAttributes.AnsiClass;
+		public bool IsAnsiClass => (unchecked((TypeAttributes)attributes) & TypeAttributes.StringFormatMask) == TypeAttributes.AnsiClass;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.UnicodeClass"/> is set
 		/// </summary>
-		public bool IsUnicodeClass => ((TypeAttributes)attributes & TypeAttributes.StringFormatMask) == TypeAttributes.UnicodeClass;
+		public bool IsUnicodeClass => (unchecked((TypeAttributes)attributes) & TypeAttributes.StringFormatMask) == TypeAttributes.UnicodeClass;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.AutoClass"/> is set
 		/// </summary>
-		public bool IsAutoClass => ((TypeAttributes)attributes & TypeAttributes.StringFormatMask) == TypeAttributes.AutoClass;
+		public bool IsAutoClass => (unchecked((TypeAttributes)attributes) & TypeAttributes.StringFormatMask) == TypeAttributes.AutoClass;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="TypeAttributes.CustomFormatClass"/> is set
 		/// </summary>
-		public bool IsCustomFormatClass => ((TypeAttributes)attributes & TypeAttributes.StringFormatMask) == TypeAttributes.CustomFormatClass;
+		public bool IsCustomFormatClass => (unchecked((TypeAttributes)attributes) & TypeAttributes.StringFormatMask) == TypeAttributes.CustomFormatClass;
 
 		/// <summary>
 		/// Gets/sets the <see cref="TypeAttributes.BeforeFieldInit"/> bit
 		/// </summary>
 		public bool IsBeforeFieldInit {
-			get => ((TypeAttributes)attributes & TypeAttributes.BeforeFieldInit) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.BeforeFieldInit) != 0;
 			set => ModifyAttributes(value, TypeAttributes.BeforeFieldInit);
 		}
 
@@ -466,7 +466,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.Forwarder"/> bit. See also <see cref="MovedToAnotherAssembly"/>
 		/// </summary>
 		public bool IsForwarder {
-			get => ((TypeAttributes)attributes & TypeAttributes.Forwarder) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.Forwarder) != 0;
 			set => ModifyAttributes(value, TypeAttributes.Forwarder);
 		}
 
@@ -474,7 +474,7 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.RTSpecialName"/> bit
 		/// </summary>
 		public bool IsRuntimeSpecialName {
-			get => ((TypeAttributes)attributes & TypeAttributes.RTSpecialName) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.RTSpecialName) != 0;
 			set => ModifyAttributes(value, TypeAttributes.RTSpecialName);
 		}
 
@@ -482,14 +482,16 @@ namespace dnlib.DotNet {
 		/// Gets/sets the <see cref="TypeAttributes.HasSecurity"/> bit
 		/// </summary>
 		public bool HasSecurity {
-			get => ((TypeAttributes)attributes & TypeAttributes.HasSecurity) != 0;
+			get => (unchecked((TypeAttributes)attributes) & TypeAttributes.HasSecurity) != 0;
 			set => ModifyAttributes(value, TypeAttributes.HasSecurity);
 		}
 
 		const int MAX_LOOP_ITERS = 50;
 
 		/// <summary>
-		/// <c>true</c> if this type has been moved to another assembly
+		/// <c>true</c> if this type has been moved to another assembly: its <see cref="Implementation"/> (or the one of its
+		/// outermost enclosing exported type) is an <see cref="AssemblyRef"/>. Like the CLR, the
+		/// <see cref="TypeAttributes.Forwarder"/> bit isn't checked.
 		/// </summary>
 		public bool MovedToAnotherAssembly {
 			get {
@@ -498,8 +500,10 @@ namespace dnlib.DotNet {
 				var cycle = new CycleDetector<ExportedType>(et);
 				while (true) {
 					var impl = et.Implementation;
+					// The CLR forwards a type whose Implementation is an AssemblyRef whatever its flags are
+					// (AssemblyNative_GetForwardedType(), the class loader)
 					if (impl is AssemblyRef)
-						return et.IsForwarder;
+						return true;
 					if (impl is not ExportedType next || cycle.IsCycle(next))
 						return false;
 					et = next;
@@ -661,7 +665,7 @@ namespace dnlib.DotNet {
 			this.typeDefId = typeDefId;
 			this.typeName = UTF8String.EmptyIfNull(typeName);
 			this.typeNamespace = UTF8String.EmptyIfNull(typeNamespace);
-			attributes = (int)flags;
+			attributes = unchecked((int)flags);
 			this.implementation = implementation;
 			implementation_isInitialized = true;
 		}
@@ -700,22 +704,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>ExportedType</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public ExportedTypeMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.ExportedTypeTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"ExportedType rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			module = readerModule;
 			bool b = readerModule.TablesStream.TryReadExportedTypeRow(OrigRid, out var row);
 			implementationRid = row.Implementation;
-			attributes = (int)row.Flags;
+			attributes = unchecked((int)row.Flags);
 			typeDefId = row.TypeDefId;
 			typeName = readerModule.StringsStream.ReadNoNull(row.TypeName);
 			typeNamespace = readerModule.StringsStream.ReadNoNull(row.TypeNamespace);

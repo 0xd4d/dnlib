@@ -79,7 +79,7 @@ namespace dnlib.PE {
 		public Win32Resources? Win32Resources {
 			get => win32Resources.Value;
 			set {
-				IDisposable? origValue = null;
+				Win32Resources? origValue = null;
 				if (win32Resources.IsValueInitialized) {
 					origValue = win32Resources.Value;
 					if (origValue == value)
@@ -131,7 +131,7 @@ namespace dnlib.PE {
 			imageLayout switch {
 				ImageLayout.File => FileLayout,
 				ImageLayout.Memory => MemoryLayout,
-				_ => throw new ArgumentException("imageLayout"),
+				_ => throw new ArgumentOutOfRangeException(nameof(imageLayout)),
 			};
 
 		/// <summary>
@@ -285,7 +285,7 @@ namespace dnlib.PE {
 
 		/// <inheritdoc/>
 		public void Dispose() {
-			IDisposable? id;
+			Win32Resources? id;
 			if (win32Resources.IsValueInitialized && (id = win32Resources.Value) is not null)
 				id.Dispose();
 			DataReaderFactory?.Dispose();
@@ -297,7 +297,7 @@ namespace dnlib.PE {
 
 		/// <inheritdoc/>
 		public DataReader CreateReader(FileOffset offset) =>
-			DataReaderFactory.CreateReader((uint)offset, DataReaderFactory.Length - (uint)offset);
+			DataReaderFactory.CreateReader((uint)offset, unchecked(DataReaderFactory.Length - (uint)offset));
 
 		/// <inheritdoc/>
 		public DataReader CreateReader(FileOffset offset, uint length) =>

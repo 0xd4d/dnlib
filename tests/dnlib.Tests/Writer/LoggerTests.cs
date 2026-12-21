@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,7 +22,7 @@ namespace dnlib.Tests.Writer {
 
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				LastSender = sender;
-				Messages.Add(loggerEvent + ": " + string.Format(format, args));
+				Messages.Add(loggerEvent + ": " + string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => false;

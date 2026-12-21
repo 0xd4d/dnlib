@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using dnlib.DotNet.Resources;
 using dnlib.IO;
@@ -225,8 +226,8 @@ namespace dnlib.Tests.Resources {
 		[InlineData(int.MinValue, int.MinValue, false)]
 		public void TheRootIdIsTheFirstObjectsMappedId(int rootId, int objectId, bool ok) {
 			var bytes = HexToBytes(SerializedHeader + "0601000000036162630B");
-			BitConverter.GetBytes(rootId).CopyTo(bytes, 1);
-			BitConverter.GetBytes(objectId).CopyTo(bytes, 18);
+			LittleEndian.GetBytes(rootId).CopyTo(bytes, 1);
+			LittleEndian.GetBytes(objectId).CopyTo(bytes, 18);
 			var factory = new ResourceDataFactory(CreateModule());
 			if (ok)
 				Assert.StartsWith("System.String, mscorlib", factory.CreateBinaryFormatterSerialized(bytes).TypeName);

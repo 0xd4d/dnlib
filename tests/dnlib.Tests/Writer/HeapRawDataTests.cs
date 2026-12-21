@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.TestUtils;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -95,10 +96,10 @@ namespace dnlib.Tests.Writer {
 		public void ABlobIsReplaced() {
 			var image = Write(CreateModule(), metadata => {
 				var heap = metadata.BlobHeap;
-				var value = BitConverter.GetBytes(Number);
+				var value = LittleEndian.GetBytes(Number);
 				Assert.Equal(5, heap.GetRawDataSize(value));
 				var constant = Find(heap, new byte[] { 4 }.Concat(value).ToArray());
-				heap.SetRawData(constant.Key, new byte[] { 4 }.Concat(BitConverter.GetBytes(42)).ToArray());
+				heap.SetRawData(constant.Key, new byte[] { 4 }.Concat(LittleEndian.GetBytes(42)).ToArray());
 			});
 
 			using (var module = ModuleDefMD.Load(image))
@@ -128,7 +129,7 @@ namespace dnlib.Tests.Writer {
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.BlobHeap;
-				heap.SetRawData(Find(heap, new byte[] { 4 }.Concat(BitConverter.GetBytes(Number)).ToArray()).Key, new byte[] { 1, 2 });
+				heap.SetRawData(Find(heap, new byte[] { 4 }.Concat(LittleEndian.GetBytes(Number)).ToArray()).Key, new byte[] { 1, 2 });
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.USHeap;

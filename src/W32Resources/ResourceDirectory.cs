@@ -217,7 +217,7 @@ namespace dnlib.W32Resources {
 			data = new LazyList<ResourceData, object?>(dataInfos.Count, null, (ctx, i) => ReadResourceData(i));
 		}
 
-		ResourceDirectory ReadResourceDirectory(int i) {
+		ResourceDirectoryPE ReadResourceDirectory(int i) {
 			var info = dirInfos![i];
 			var reader = resources.GetResourceReader();
 			reader.Position = Math.Min(reader.Length, info.offset);

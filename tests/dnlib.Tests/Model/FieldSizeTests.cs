@@ -93,7 +93,7 @@ public unsafe class Fields {
 			using (var module = ModuleDefMD.Load(image)) {
 				var sizeOf = loaded.Assembly.GetType("Fields")!.GetMethod("SizeOf")!;
 				int count = 0;
-				bool isDotNet = typeof(object).Assembly.GetName().Name == "System.Private.CoreLib";
+				bool isDotNet = TestRuntime.IsCoreClr;
 				foreach (var field in module.Find("Fields", isReflectionName: true)!.Fields) {
 					int expected = (int)sizeOf.Invoke(null, new object[] { field.Name.String })!;
 					if (expected < 0)

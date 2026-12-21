@@ -115,7 +115,7 @@ namespace dnlib.Tests.Signatures {
 
 			signature.HasThis = false;
 			Assert.Equal(CallingConvention.ExplicitThis | CallingConvention.Generic, signature.CallingConvention);
-			Assert.True(signature.ImplicitThis == false);
+			Assert.False(signature.ImplicitThis);
 
 			signature.ReservedByCLR = true;
 			Assert.True(signature.ReservedByCLR);
@@ -285,7 +285,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.NotNull(new TypeSpecUser(new GenericInstSig(new ClassSig(listRef), Types.Int32)).TryGetGenericInstSig());
 
 			// A signature that isn't a class or value type becomes a new TypeSpec
-			var converted = Assert.IsAssignableFrom<TypeSpec>(arraySignature.ToTypeDefOrRef());
+			var converted = Assert.IsType<TypeSpec>(arraySignature.ToTypeDefOrRef(), exactMatch: false);
 			Assert.Same(arraySignature, converted.TypeSig);
 		}
 

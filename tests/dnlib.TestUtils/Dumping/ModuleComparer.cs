@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using dnlib.DotNet;
+using static System.FormattableString;
 
 namespace dnlib.TestUtils.Dumping {
 	/// <summary>
@@ -56,7 +57,7 @@ namespace dnlib.TestUtils.Dumping {
 				line++;
 
 			var message = new StringBuilder();
-			message.AppendLine($"Difference in {what}, line {line + 1} of its dump:");
+			message.AppendLine(Invariant($"Difference in {what}, line {line + 1} of its dump:"));
 			message.AppendLine("  expected: " + GetLine(expectedLines, line));
 			message.AppendLine("  actual:   " + GetLine(actualLines, line));
 			message.AppendLine("It's in:");

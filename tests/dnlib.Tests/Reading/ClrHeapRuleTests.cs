@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -9,6 +10,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.TestUtils;
 using Xunit;
+using static System.FormattableString;
 
 namespace dnlib.Tests.Reading {
 	/// <summary>
@@ -56,7 +58,7 @@ public static class Marker {
 				if (c >= 0x20 && c < 0x7F)
 					sb.Append(c);
 				else
-					sb.Append($"\\u{(int)c:X4}");
+					sb.Append(Invariant($"\\u{(int)c:X4}"));
 			}
 			return sb.Append('\'').ToString();
 		}
@@ -199,7 +201,7 @@ public static class Marker {
 
 		static byte[] SetConstant(uint? offset, params byte[] blob) => SetBlob(Table.Constant, 1, "Value", offset, blob);
 
-		static string Hex(object? value) => value is int number ? "0x" + number.ToString("X8") : value is null ? "null" : value.GetType().Name;
+		static string Hex(object? value) => value is int number ? "0x" + number.ToString("X8", CultureInfo.InvariantCulture) : value is null ? "null" : value.GetType().Name;
 
 		[Theory]
 		[InlineData("4 bytes", "0x11223344", "0x11223344")]

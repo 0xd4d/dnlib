@@ -57,7 +57,8 @@ namespace dnlib.DotNet {
 		// Paths that aren't assemblies, they're not loaded again
 		readonly HashSet<string> failedPaths = new(StringComparer.Ordinal);
 		// Paths of assemblies whose simple name or culture didn't match, they're only loaded again by the AppPaths (they
-		// don't check the culture of a neutral request) and the satellite fallback (it doesn't check them)
+		// don't check the culture of a neutral request), the TPA list (a partial match, see ResolveLocked) and the
+		// satellite fallback (it doesn't check them)
 		readonly HashSet<string> mismatchedPaths = new(StringComparer.Ordinal);
 		// Simple name + culture of assemblies that weren't found (like AssemblyResolver, they're not searched again,
 		// eg. many TypeRefs to a missing assembly with PreSearchPaths)
@@ -223,7 +224,7 @@ namespace dnlib.DotNet {
 
 		static string GetCultureName(UTF8String? culture) => IsNeutralCulture(culture) ? string.Empty : UTF8String.ToSystemStringOrEmpty(culture);
 		static string GetKey(string simpleName, string culture) => culture.Length == 0 ? simpleName : simpleName + "\0" + culture;
-		static string GetKey(IAssembly asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
+		static string GetKey(AssemblyDef asm) => GetKey(UTF8String.ToSystemStringOrEmpty(asm.Name), GetCultureName(asm.Culture));
 
 		/// <inheritdoc/>
 		public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
@@ -316,6 +317,9 @@ namespace dnlib.DotNet {
 			AssemblyDef? tooOld = null;
 			// The loaded assembly that isn't cached or disposed yet
 			AssemblyDef? asm = null;
+			// The TPA assembly whose name or culture didn't match (the runtime's fPartialMatchOnTpa)
+			AssemblyDef? partialTpaMatch = null;
+			string? partialTpaMatchPath = null;
 			try {
 				bool foundAppPathsCandidate = false;
 				foreach (var probe in GetPaths(simpleName, culture, moduleContext)) {
@@ -323,6 +327,7 @@ namespace dnlib.DotNet {
 					// The runtime only uses the first assembly it finds in the AppPaths (E1.dll, else E1.exe)
 					if (probe.Kind == ProbeKind.AppPaths && foundAppPathsCandidate)
 						continue;
+					// A mismatched TPA file is loaded again, it's needed if an AppPaths file has its name and culture
 					if (failedPaths.Contains(path) || (probe.Kind == ProbeKind.Normal && mismatchedPaths.Contains(path)))
 						continue;
 					asm = TryLoad(path, moduleContext);
@@ -335,9 +340,27 @@ namespace dnlib.DotNet {
 					// The runtime's satellite fallback doesn't check the name, culture or version
 					bool isFallback = probe.Kind == ProbeKind.SatelliteFallback;
 					if (!isFallback && !IsMatch(asm, simpleName, culture, probe.Kind)) {
-						mismatchedPaths.Add(path);
-						DisposeAndClear(ref asm);
+						if (probe.Kind == ProbeKind.Tpa) {
+							partialTpaMatch = asm;
+							partialTpaMatchPath = path;
+							asm = null;
+						}
+						else {
+							mismatchedPaths.Add(path);
+							DisposeAndClear(ref asm);
+						}
 						continue;
+					}
+					// The runtime: the TPA assembly didn't match the reference (eg. a neutral reference and a TPA
+					// assembly with a culture), but the AppPaths assembly has the TPA assembly's name and culture: the
+					// TPA assembly is used
+					if (probe.Kind == ProbeKind.AppPaths && partialTpaMatch is not null && partialTpaMatchPath is not null &&
+						BinderNameComparer.Instance.Equals(UTF8String.ToSystemStringOrEmpty(asm.Name), UTF8String.ToSystemStringOrEmpty(partialTpaMatch.Name)) &&
+						BinderNameComparer.Instance.Equals(GetCultureName(asm.Culture), GetCultureName(partialTpaMatch.Culture))) {
+						DisposeAndClear(ref asm);
+						asm = partialTpaMatch;
+						partialTpaMatch = null;
+						path = partialTpaMatchPath;
 					}
 					bool isOlderFramework = IsInOlderFramework(path);
 					// The runtime fails if the version is lower than the requested version. dnlib tries the other paths (eg. PostSearchPaths).
@@ -373,6 +396,7 @@ namespace dnlib.DotNet {
 				// Something threw: the assemblies that weren't cached are disposed
 				DisposeAndClear(ref asm);
 				DisposeAndClear(ref tooOld);
+				DisposeAndClear(ref partialTpaMatch);
 			}
 		}
 
@@ -405,6 +429,8 @@ namespace dnlib.DotNet {
 
 		enum ProbeKind : byte {
 			Normal,
+			// The runtime's TPA list (a neutral reference)
+			Tpa,
 			// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 			AppPaths,
 			// The runtime's satellite fallback: <parent dir>/<culture>/<name>.dll
@@ -422,7 +448,7 @@ namespace dnlib.DotNet {
 				yield return new ProbePath(path, ProbeKind.Normal);
 			if (culture.Length == 0) {
 				if (tpa.TryGetValue(simpleName, out var tpaPath))
-					yield return new ProbePath(tpaPath, ProbeKind.Normal);
+					yield return new ProbePath(tpaPath, ProbeKind.Tpa);
 				// The runtime's AppPaths (Microsoft.NETCore.DotNetHostPolicy.SetAppPaths)
 				foreach (var path in GetSearchPathFiles(appPaths, simpleName, culture))
 					yield return new ProbePath(path, ProbeKind.AppPaths);
@@ -461,7 +487,9 @@ namespace dnlib.DotNet {
 				var path = Combine(Combine(parentDir, cultureName), simpleName + ".dll");
 				if (path is not null && File2.Exists(path))
 					yield return path;
+#pragma warning disable CA1862 // Not a case-insensitive comparison: it checks whether the name has an upper case char
 				else if (!isCaseInsensitiveFileSystem && cultureName.ToLowerInvariant() != cultureName) {
+#pragma warning restore CA1862
 					path = Combine(Combine(parentDir, cultureName.ToLowerInvariant()), simpleName + ".dll");
 					if (path is not null && File2.Exists(path))
 						yield return path;

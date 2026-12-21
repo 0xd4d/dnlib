@@ -58,7 +58,7 @@ namespace dnlib.DotNet.Writer {
 				chunkComparer.Equals(x.chunk, y.chunk);
 
 			/// <inheritdoc/>
-			public int GetHashCode(Elem obj) => (int)obj.alignment + chunkComparer.GetHashCode(obj.chunk);
+			public int GetHashCode(Elem obj) => unchecked((int)obj.alignment + chunkComparer.GetHashCode(obj.chunk));
 		}
 
 		/// <inheritdoc/>
@@ -75,22 +75,24 @@ namespace dnlib.DotNet.Writer {
 			length = 0;
 			virtualSize = 0;
 			foreach (var elem in chunks) {
-				uint paddingF = (uint)OffsetUtils.AlignUp(offset, elem.alignment) - (uint)offset;
-				uint paddingV = (uint)OffsetUtils.AlignUp(rva, elem.alignment) - (uint)rva;
-				offset += paddingF;
-				rva += paddingV;
+				// The chunks are aligned by RVA and the file offset gets the same padding. The file offset can't be
+				// aligned on its own: if it isn't aligned like the RVA (eg. FileAlignment is 1), the RVA of a chunk
+				// wouldn't be where its data is.
+				uint padding = (uint)OffsetUtils.AlignUp(rva, elem.alignment) - (uint)rva;
+				offset = OffsetUtils.Add(offset, padding);
+				rva = OffsetUtils.Add(rva, padding);
 				elem.chunk.SetOffset(offset, rva);
 				if (elem.chunk.GetVirtualSize() == 0) {
-					offset -= paddingF;
-					rva -= paddingV;
+					offset -= padding;
+					rva -= padding;
 				}
 				else {
 					uint chunkLenF = elem.chunk.GetFileLength();
 					uint chunkLenV = elem.chunk.GetVirtualSize();
 					offset = OffsetUtils.Add(offset, chunkLenF);
 					rva = OffsetUtils.Add(rva, chunkLenV);
-					length = OffsetUtils.Add(length, paddingF, chunkLenF);
-					virtualSize = OffsetUtils.Add(virtualSize, paddingV, chunkLenV);
+					length = OffsetUtils.Add(length, padding, chunkLenF);
+					virtualSize = OffsetUtils.Add(virtualSize, padding, chunkLenV);
 				}
 			}
 		}
@@ -103,15 +105,15 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public void WriteTo(DataWriter writer) {
-			var offset2 = FileOffset;
+			var rva2 = RVA;
 			foreach (var elem in chunks) {
 				if (elem.chunk.GetVirtualSize() == 0)
 					continue;
 				// Must use the same alignment code as SetOffset() (eg. alignment 0)
-				uint paddingF = (uint)OffsetUtils.AlignUp(offset2, elem.alignment) - (uint)offset2;
-				writer.WriteZeros((int)paddingF);
+				uint padding = (uint)OffsetUtils.AlignUp(rva2, elem.alignment) - (uint)rva2;
+				writer.WriteZeros((int)padding);
 				elem.chunk.VerifyWriteTo(writer);
-				offset2 += paddingF + elem.chunk.GetFileLength();
+				rva2 += padding + elem.chunk.GetVirtualSize();
 			}
 		}
 

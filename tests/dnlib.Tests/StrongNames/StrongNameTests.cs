@@ -16,7 +16,7 @@ namespace dnlib.Tests.StrongNames {
 	/// </summary>
 	public class StrongNameTests {
 		// A new key pair in the format of an .snk file
-		static byte[] CreateKeyPair(int bits = 2048) {
+		internal static byte[] CreateKeyPair(int bits = 2048) {
 			using (var rsa = new RSACryptoServiceProvider(bits)) {
 				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
 				// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
@@ -61,7 +61,7 @@ namespace dnlib.Tests.StrongNames {
 			using (var module = ModuleDefMD.Load(signed)) {
 				Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
 				Assert.True(module.Assembly.HasPublicKey);
-				Assert.True((module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned) != 0);
+				Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 			}
 		}
 

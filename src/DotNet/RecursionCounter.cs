@@ -1,5 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
+
 namespace dnlib.DotNet {
 	/// <summary>
 	/// Recursion counter
@@ -49,6 +51,6 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public override readonly string ToString() => counter.ToString();
+		public override readonly string ToString() => counter.ToString(CultureInfo.InvariantCulture);
 	}
 }

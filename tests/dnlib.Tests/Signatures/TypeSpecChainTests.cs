@@ -71,8 +71,8 @@ namespace dnlib.Tests.Signatures {
 
 			using (var module = created.WriteAndRead()) {
 				Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
-				var typeSpec = Assert.IsAssignableFrom<TypeSpec>(
-					Assert.IsType<CModOptSig>(CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type).Modifier);
+				var typeSpec = Assert.IsType<TypeSpec>(
+					Assert.IsType<CModOptSig>(CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type).Modifier, exactMatch: false);
 				int count = 1;
 				while (typeSpec.TypeSig is CModOptSig outer) {
 					Assert.Equal(genericParameter, typeSpec.ContainsGenericParameter);
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Signatures {
 					// Both modifiers are the same TypeSpec, also when it has a generic parameter (such a
 					// TypeSpec isn't cached by the module)
 					Assert.Same(outer.Modifier, inner.Modifier);
-					typeSpec = Assert.IsAssignableFrom<TypeSpec>(outer.Modifier);
+					typeSpec = Assert.IsType<TypeSpec>(outer.Modifier, exactMatch: false);
 					count++;
 				}
 				Assert.Equal(typeSpecCount, count);

@@ -191,8 +191,10 @@ namespace dnlib.Tests.Loading {
 
 		// A layout that isn't a file or a loaded image
 		[Fact]
-		public void AnInvalidLayoutIsRejected() =>
-			Assert.Throws<ArgumentException>(() => new PEImage(Image, (ImageLayout)7, verify: true));
+		public void AnInvalidLayoutIsRejected() {
+			var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new PEImage(Image, (ImageLayout)7, verify: true));
+			Assert.Equal("imageLayout", ex.ParamName);
+		}
 
 		// In a loaded image, everything is at its RVA
 		[Fact]

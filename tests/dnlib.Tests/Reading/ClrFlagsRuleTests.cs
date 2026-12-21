@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -36,7 +37,7 @@ public class E { public event System.EventHandler X; }";
 					"Event.EventFlags" => (uint)module.Find("E", false)!.FindEvent("X")!.Attributes,
 					_ => throw new ArgumentException(column),
 				};
-				return flags.ToString("X");
+				return flags.ToString("X", CultureInfo.InvariantCulture);
 			}
 		}
 
@@ -53,7 +54,7 @@ public class E { public event System.EventHandler X; }";
 					"Event.EventFlags" => (uint)assembly.GetType("E", throwOnError: true)!.GetEvents(All).Single().Attributes,
 					_ => throw new ArgumentException(column),
 				};
-				return flags.ToString("X");
+				return flags.ToString("X", CultureInfo.InvariantCulture);
 			}
 		}
 
@@ -206,7 +207,7 @@ public class E { public event System.EventHandler X; }";
 			var image = patcher.SetCell(table, row, column.Split('.')[1], flags).ToArray();
 
 			// dnlib has the flags of the file
-			ClrReaderComparison.AssertRead(flags.ToString("X"), ReadWithDnlib(image, column), expectedRuntime, () => ReadWithTheRuntime(image, column));
+			ClrReaderComparison.AssertRead(flags.ToString("X", CultureInfo.InvariantCulture), ReadWithDnlib(image, column), expectedRuntime, () => ReadWithTheRuntime(image, column));
 		}
 	}
 }

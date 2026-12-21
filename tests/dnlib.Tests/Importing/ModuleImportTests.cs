@@ -41,23 +41,23 @@ public class Plain {
 
 		[Fact]
 		public void ReflectionTypesAndMembers() {
-			var type = Assert.IsAssignableFrom<TypeRef>(module.Import(typeof(Uri)));
+			var type = Assert.IsType<TypeRef>(module.Import(typeof(Uri)), exactMatch: false);
 			Assert.Equal("System.Uri", type.FullName);
 			Assert.Same(module, type.Module);
 			Assert.Equal(typeof(Uri).Assembly.GetName().Name, type.DefinitionAssembly!.Name);
-			Assert.Equal("System.Collections.Generic.List`1<System.Int32>", Assert.IsAssignableFrom<TypeSpec>(module.Import(typeof(List<int>))).FullName);
+			Assert.Equal("System.Collections.Generic.List`1<System.Int32>", Assert.IsType<TypeSpec>(module.Import(typeof(List<int>)), exactMatch: false).FullName);
 
 			var field = module.Import(typeof(Uri).GetField(nameof(Uri.SchemeDelimiter)))!;
 			Assert.True(field.IsFieldRef);
 			Assert.Equal("System.String System.Uri::SchemeDelimiter", field.FullName);
 			Assert.Same(module, field.Module);
 
-			var method = Assert.IsAssignableFrom<MemberRef>(module.Import(typeof(Uri).GetMethod("get_Host")));
+			var method = Assert.IsType<MemberRef>(module.Import(typeof(Uri).GetMethod("get_Host")), exactMatch: false);
 			Assert.Equal("System.String System.Uri::get_Host()", method.FullName);
 			var constructor = module.Import(typeof(Uri).GetConstructor(new[] { typeof(string) }))!;
 			Assert.Equal("System.Void System.Uri::.ctor(System.String)", constructor.FullName);
 			var genericMethod = typeof(Array).GetMethods().Single(a => a.Name == nameof(Array.Empty)).MakeGenericMethod(typeof(int));
-			Assert.Equal("System.Int32", Assert.IsAssignableFrom<MethodSpec>(module.Import(genericMethod)).GenericInstMethodSig.GenericArguments.Single().FullName);
+			Assert.Equal("System.Int32", Assert.IsType<MethodSpec>(module.Import(genericMethod), exactMatch: false).GenericInstMethodSig.GenericArguments.Single().FullName);
 
 			Assert.Null(module.Import((Type?)null));
 			Assert.Null(module.Import((System.Reflection.FieldInfo?)null));
@@ -87,7 +87,7 @@ public class Plain {
 			var importedSpec = module.Import(new TypeSpecUser(instance));
 			Assert.Equal("Library`1<System.Int32>", importedSpec.FullName);
 			Assert.Equal("Plain", module.Import((IType)Plain).FullName);
-			Assert.IsAssignableFrom<TypeRef>(module.Import((IType)Plain));
+			Assert.IsType<TypeRef>(module.Import((IType)Plain), exactMatch: false);
 
 			Assert.Null(module.Import((TypeDef?)null));
 			Assert.Null(module.Import((TypeRef?)null));

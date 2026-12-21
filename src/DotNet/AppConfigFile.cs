@@ -433,8 +433,8 @@ namespace dnlib.DotNet {
 		// All four numbers of a version in one number. false if a number isn't 0-65535 (no assembly has that version).
 		static bool TryGetVersionNumber(Version version, out ulong number) {
 			number = 0;
-			if ((uint)version.Major > ushort.MaxValue || (uint)version.Minor > ushort.MaxValue ||
-				(uint)version.Build > ushort.MaxValue || (uint)version.Revision > ushort.MaxValue)
+			if (unchecked((uint)version.Major) > ushort.MaxValue || unchecked((uint)version.Minor) > ushort.MaxValue ||
+				unchecked((uint)version.Build) > ushort.MaxValue || unchecked((uint)version.Revision) > ushort.MaxValue)
 				return false;
 			number = ((ulong)version.Major << 48) | ((ulong)version.Minor << 32) | ((ulong)version.Build << 16) | (uint)version.Revision;
 			return true;

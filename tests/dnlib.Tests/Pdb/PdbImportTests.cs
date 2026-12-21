@@ -105,7 +105,7 @@ namespace dnlib.Tests.Pdb {
 					string alias = import.Alias.IsNil ? "" : Encoding.UTF8.GetString(reader.GetBlobBytes(import.Alias));
 					bool hasType = import.Kind == ImportDefinitionKind.ImportType || import.Kind == ImportDefinitionKind.AliasType;
 					// Reading a property that the kind of import doesn't have throws
-					bool hasNamespace = import.Kind.ToString().EndsWith("Namespace");
+					bool hasNamespace = import.Kind.ToString().EndsWith("Namespace", StringComparison.Ordinal);
 					string target = hasNamespace ? Encoding.UTF8.GetString(reader.GetBlobBytes(import.TargetNamespace)) : "";
 					texts.Add($"{import.Kind} alias='{alias}' namespace='{target}' assembly={!import.TargetAssembly.IsNil} type={hasType && !import.TargetType.IsNil}");
 				}

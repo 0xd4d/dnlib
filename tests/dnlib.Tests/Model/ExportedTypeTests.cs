@@ -76,6 +76,20 @@ namespace dnlib.Tests.Model {
 			Assert.Same(facade, forwarder.Module);
 		}
 
+		// Fixed in this commit: an exported type whose Implementation is an AssemblyRef but without the Forwarder flag
+		// wasn't moved to another assembly. The CLR forwards it whatever its flags are (Assembly.GetForwardedTypes()
+		// returns it and the class loader follows it: AssemblyNative_GetForwardedType() only checks the Implementation).
+		[Fact]
+		public void ATypeInAnotherAssemblyWithoutTheForwarderFlagIsMoved() {
+			var assembly = new AssemblyRefUser("Middle", new Version(1, 0, 0, 0));
+			var withoutFlag = new ExportedTypeUser(facade, 0, "Ns", "Type", TypeAttributes.Public, assembly);
+			var nested = new ExportedTypeUser(facade, 0, "", "Nested", TypeAttributes.NestedPublic, withoutFlag);
+
+			Assert.False(withoutFlag.IsForwarder);
+			Assert.True(withoutFlag.MovedToAnotherAssembly);
+			Assert.True(nested.MovedToAnotherAssembly);
+		}
+
 		// Middle doesn't have the type either: its forwarder is followed
 		[Fact]
 		public void ForwarderResolvesToTheTypeThroughAnotherForwarder() {
@@ -115,9 +129,9 @@ namespace dnlib.Tests.Model {
 
 			Assert.Equal("Ns.Type/Nested", typeRef.FullName);
 			Assert.Same(facade, typeRef.Module);
-			var outerRef = Assert.IsAssignableFrom<TypeRef>(typeRef.ResolutionScope);
+			var outerRef = Assert.IsType<TypeRef>(typeRef.ResolutionScope, exactMatch: false);
 			Assert.Equal("Ns.Type", outerRef.FullName);
-			Assert.Equal("Middle", Assert.IsAssignableFrom<AssemblyRef>(outerRef.ResolutionScope).Name);
+			Assert.Equal("Middle", Assert.IsType<AssemblyRef>(outerRef.ResolutionScope, exactMatch: false).Name);
 		}
 
 		// A type in another file of the same assembly: the TypeRef's scope is that module, if it's loaded
@@ -157,8 +171,8 @@ namespace dnlib.Tests.Model {
 			new AssemblyDefUser("Main").Modules.Add(module);
 			var exportedType = new ExportedTypeUser(module, 0, "Ns", "InOther", TypeAttributes.Public, new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, null));
 
-			var scope = Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
-			Assert.IsAssignableFrom<ModuleRef>(exportedType.Scope);
+			var scope = Assert.IsType<ModuleRef>(exportedType.Scope, exactMatch: false);
+			Assert.IsType<ModuleRef>(exportedType.Scope, exactMatch: false);
 
 			Assert.Equal("Other.netmodule", scope.Name);
 			Assert.Equal(0U, scope.Rid);

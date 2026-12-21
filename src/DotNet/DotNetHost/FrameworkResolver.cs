@@ -303,7 +303,7 @@ namespace dnlib.DotNet.DotNetHost {
 			return versions;
 		}
 
-		FxDefinition? ResolveClosest(FxReference fxRef, string oldestRequestedVersion, string fxDir, List<FxVersion> versions) {
+		static FxDefinition? ResolveClosest(FxReference fxRef, string oldestRequestedVersion, string fxDir, List<FxVersion> versions) {
 			if (versions.Count == 0)
 				return null;
 			// The lowest higher version (release versions first), then its latest patch

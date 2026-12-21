@@ -77,15 +77,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>ClassLayout</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public ClassLayoutMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.ClassLayoutTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"ClassLayout rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			bool b = readerModule.TablesStream.TryReadClassLayoutRow(OrigRid, out var row);

@@ -462,6 +462,9 @@ namespace dnlib.Tests.Emit {
 			Assert.Null(instruction.OpCode);
 			Assert.Null(new Instruction(null!).OpCode);
 			Assert.Equal(0, instruction.GetSize());
+			// Fixed in this commit: ToString() threw a NullReferenceException
+			instruction.Offset = 0x12;
+			Assert.Equal("IL_0012: ", instruction.ToString());
 		}
 
 		[Fact]

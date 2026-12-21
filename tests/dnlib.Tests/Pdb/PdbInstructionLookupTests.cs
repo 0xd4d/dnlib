@@ -34,13 +34,47 @@ namespace dnlib.Tests.Pdb {
 					}
 				}
 
+				int sorted = 0;
 				for (uint o = 0; o <= offset + 1; o++)
-					Assert.Same(FindLinearly(instructions, o), PdbUtils.GetInstruction(instructions, o));
+					Assert.Same(FindLinearly(instructions, o), PdbUtils.GetInstruction(instructions, o, ref sorted));
+				Assert.NotEqual(2, sorted);
+			}
+		}
+
+		// A body from an IMethodDecrypter can have instructions that aren't sorted by offset.
+		// Fixed in this commit: only a binary search was used, which didn't find every instruction.
+		[Fact]
+		public void InstructionIsFoundEvenIfTheOffsetsAreNotSorted() {
+			var random = new Random(2);
+			for (int test = 0; test < 2000; test++) {
+				var instructions = new List<Instruction>();
+				uint offset = 0;
+				int count = random.Next(2, 20);
+				for (int i = 0; i < count; i++) {
+					instructions.Add(new Instruction(OpCodes.Nop) { Offset = offset });
+					offset += (uint)random.Next(1, 4);
+				}
+				// Move an instruction, then add null instructions
+				int from = random.Next(count);
+				var moved = instructions[from];
+				instructions.RemoveAt(from);
+				int to = random.Next(count - 1);
+				if (to >= from)
+					to++;
+				instructions.Insert(to, moved);
+				for (int i = random.Next(3); i > 0; i--)
+					instructions.Insert(random.Next(instructions.Count + 1), null!);
+
+				int sorted = 0;
+				for (uint o = 0; o <= offset + 1; o++)
+					Assert.Same(FindLinearly(instructions, o), PdbUtils.GetInstruction(instructions, o, ref sorted));
 			}
 		}
 
 		[Fact]
-		public void ListWithOnlyNullInstructionsHasNoInstruction() =>
-			Assert.Null(PdbUtils.GetInstruction(new Instruction[] { null!, null!, null! }, 0));
+		public void ListWithOnlyNullInstructionsHasNoInstruction() {
+			int sorted = 0;
+			Assert.Null(PdbUtils.GetInstruction(new Instruction[] { null!, null!, null! }, 0, ref sorted));
+		}
 	}
 }

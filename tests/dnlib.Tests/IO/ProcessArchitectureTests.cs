@@ -31,6 +31,7 @@ namespace dnlib.Tests.IO {
 		[Fact]
 		public void PointerSizeOfTheArchitectureIsThePointerSizeOfThisProcess() {
 			var machine = ProcessorArchUtils.GetProcessCpuArchitecture();
+			Assert.SkipWhen(machine == Machine.Unknown, "This CPU has no PE machine value (s390x, WebAssembly)");
 
 			Assert.Equal(IntPtr.Size == 8, machine.Is64Bit());
 		}

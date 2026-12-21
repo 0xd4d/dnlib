@@ -27,7 +27,7 @@ namespace dnlib.DotNet.Pdb {
 
 			string fileToCheck;
 			try {
-				fileToCheck = assemblyFileName == string.Empty ? pdbFilename : Path.Combine(Path.GetDirectoryName(assemblyFileName)!, pdbFilename);
+				fileToCheck = assemblyFileName.Length == 0 ? pdbFilename : Path.Combine(Path.GetDirectoryName(assemblyFileName)!, pdbFilename);
 				if (!File2.Exists(fileToCheck)) {
 					var ext = Path.GetExtension(pdbFilename);
 					if (String2.IsNullOrEmpty(ext))
@@ -61,7 +61,15 @@ namespace dnlib.DotNet.Pdb {
 		}
 
 		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, DataReaderFactory? pdbStream) {
-			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
+			PdbReaderContext pdbContext;
+			try {
+				pdbContext = new PdbReaderContext(metadata.PEImage, options);
+			}
+			catch {
+				// The caller's stream is owned by us from the start
+				pdbStream?.Dispose();
+				throw;
+			}
 			return CreateCore(pdbContext, metadata, pdbStream);
 		}
 

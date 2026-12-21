@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -57,6 +59,124 @@ namespace dnlib.Tests.Loading {
 				Assert.NotNull(assembly.Find("Ns.InMain", isReflectionName: true));
 				Assert.Same(other, assembly.Find("Ns.InOther", isReflectionName: true)!.Module);
 				Assert.Same(other, assembly.FindModule("OTHER.netmodule"));
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
+		// Fixed in this commit: the writer added an Assembly row to every module that's in an assembly. Only the
+		// manifest module (the first module of the assembly) has one, like a module that a compiler creates
+		// (/target:module): the other module was read as a DLL with its own assembly "Main".
+		[Fact]
+		public void OnlyTheManifestModuleIsWrittenWithAnAssemblyRow() {
+			var mainFile = WriteAssembly();
+
+			using (var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile)))
+			using (var other = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("Other.netmodule")))) {
+				Assert.Equal(1U, main.TablesStream.AssemblyTable.Rows);
+				Assert.Equal("Main", main.Assembly!.Name);
+
+				Assert.Equal(0U, other.TablesStream.AssemblyTable.Rows);
+				Assert.Null(other.Assembly);
+				Assert.Equal(ModuleKind.NetModule, other.Kind);
+				Assert.Equal("Other.netmodule", other.Name);
+				Assert.NotNull(other.Find("Ns.InOther", isReflectionName: true));
+			}
+		}
+
+		// Fixed in this commit: a module without an Assembly row had space for a strong name signature if its assembly
+		// has a public key, and it was signed if there was a key. Only the manifest module is signed.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void OnlyTheManifestModuleHasAStrongNameSignature(bool sign) {
+			var key = new StrongNameKey(StrongNames.StrongNameTests.CreateKeyPair());
+			var main = new ModuleDefUser("Main.dll");
+			var other = new ModuleDefUser("Other.netmodule") { Kind = ModuleKind.NetModule };
+			var assembly = new AssemblyDefUser("Main", new Version(1, 0, 0, 0), new PublicKey(key.PublicKey));
+			assembly.Modules.Add(main);
+			assembly.Modules.Add(other);
+
+			foreach (var module in new[] { main, other }) {
+				bool isMain = module == main;
+				var options = new ModuleWriterOptions(module);
+				if (sign)
+					options.StrongNameKey = key;
+				else if (!isMain)
+					options.Cor20HeaderOptions.Flags = ComImageFlags.ILOnly | ComImageFlags.StrongNameSigned;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					var header = written.Metadata.ImageCor20Header;
+					Assert.Equal(isMain, header.StrongNameSignature.VirtualAddress != 0);
+					Assert.Equal(isMain, header.StrongNameSignature.Size != 0);
+					Assert.Equal(isMain && sign, (header.Flags & ComImageFlags.StrongNameSigned) != 0);
+				}
+			}
+		}
+
+		// The native writer (it keeps the layout of the file that was read) doesn't sign another module of the
+		// assembly either
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void NativeWriterOnlySignsTheManifestModule(bool sign) {
+			var key = new StrongNameKey(StrongNames.StrongNameTests.CreateKeyPair());
+			var assembly = AssemblyDef.Load(WriteAssembly());
+			try {
+				assembly.PublicKey = new PublicKey(key.PublicKey);
+				Assert.Equal(new[] { "Main.dll", "Other.netmodule" }, assembly.Modules.Select(a => a.Name.String));
+
+				foreach (var module in assembly.Modules.Cast<ModuleDefMD>()) {
+					bool isMain = module.IsManifestModule;
+					var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+					if (sign)
+						options.StrongNameKey = key;
+					else if (!isMain)
+						options.Cor20HeaderOptions.Flags = ComImageFlags.ILOnly | ComImageFlags.StrongNameSigned;
+					var stream = new MemoryStream();
+					module.NativeWrite(stream, options);
+
+					using (var written = ModuleDefMD.Load(stream.ToArray())) {
+						var header = written.Metadata.ImageCor20Header;
+						Assert.Equal(isMain && sign, (header.Flags & ComImageFlags.StrongNameSigned) != 0);
+						// The assembly has a public key: the manifest module has space for a signature also if it's
+						// not signed
+						Assert.Equal(isMain, header.StrongNameSignature.VirtualAddress != 0);
+						Assert.Equal(isMain, header.StrongNameSignature.Size != 0);
+						Assert.Equal(isMain ? 1U : 0U, written.TablesStream.AssemblyTable.Rows);
+					}
+					if (isMain && sign)
+						Assert.True(StrongNameVerifier.IsValid(stream.ToArray()));
+				}
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
+		// Found by mutation testing: the file of a File row can be an assembly (it has an Assembly row). It's then
+		// a module of the assembly with the File row, not of its own assembly.
+		[Fact]
+		public void FileThatIsAnAssemblyIsAModuleOfTheAssemblyWithTheFileRow() {
+			var mainFile = WriteAssembly();
+			var written = new ModuleDefUser("Library.dll");
+			new AssemblyDefUser("Library", new Version(1, 0, 0, 0)).Modules.Add(written);
+			written.Types.Add(new TypeDefUser("Ns", "InOther", written.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			written.Write(directory.GetPath("Other.netmodule"));
+
+			var assembly = AssemblyDef.Load(mainFile);
+			try {
+				Assert.Equal(new[] { "Main.dll", "Library.dll" }, assembly.Modules.Select(a => a.Name.String));
+				var other = assembly.Modules[1];
+				Assert.Same(assembly, other.Assembly);
+				Assert.Same(other, assembly.Find("Ns.InOther", isReflectionName: true)!.Module);
+				// The assembly of its own Assembly row doesn't have the module anymore
+				var library = ((ModuleDefMD)other).ResolveAssembly(1)!;
+				Assert.Equal("Library", library.Name);
+				Assert.Empty(library.Modules);
 			}
 			finally {
 				DisposeModules(assembly);

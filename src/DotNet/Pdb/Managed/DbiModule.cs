@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet.Pdb.Symbols;
@@ -31,11 +32,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 			cbLines = reader.ReadUInt32();
 			reader.Position += 16;
 
-			if ((int)cbSyms < 0)
+			if (unchecked((int)cbSyms) < 0)
 				cbSyms = 0;
-			if ((int)cbOldLines < 0)
+			if (unchecked((int)cbOldLines) < 0)
 				cbOldLines = 0;
-			if ((int)cbLines < 0)
+			if (unchecked((int)cbLines) < 0)
 				cbLines = 0;
 
 			ModuleName = PdbReader.ReadCString(ref reader);
@@ -46,6 +47,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public void LoadFunctions(PdbReader pdbReader, ref DataReader reader) {
 			reader.Position = 0;
+			// A module can have no symbols, not even the signature
+			if (cbSyms == 0)
+				return;
 			ReadFunctions(reader.Slice(reader.Position, cbSyms));
 
 			if (Functions.Count > 0) {
@@ -55,8 +59,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void ReadFunctions(DataReader reader) {
+			// Only C13 symbols (CV_SIGNATURE_C13) are read. A module with older symbols (written by old tools)
+			// or with an unknown signature has no methods, the other modules are still read.
 			if (reader.ReadUInt32() != 4)
-				throw new PdbException("Invalid signature");
+				return;
 
 			while (reader.Position < reader.Length) {
 				var size = reader.ReadUInt16();
@@ -86,12 +92,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var sig = (ModuleStreamType)reader.ReadUInt32();
 				var size = reader.ReadUInt32();
 				var begin = reader.Position;
-				var end = GetEnd(ref reader, begin, size, align: true);
+				var end = GetEnd(ref reader, begin, size);
 
-				if (sig == ModuleStreamType.FileInfo)
+				// A module has one file info subsection. If there are more, only the first one is read.
+				if (sig == ModuleStreamType.FileInfo) {
 					ReadFiles(pdbReader, docs, ref reader, end);
+					break;
+				}
 
-				reader.Position = end;
+				reader.Position = GetNextSubsection(ref reader, end);
 			}
 
 			// A stable sort (Array.Sort() isn't): functions with the same address keep the order of the symbols
@@ -103,26 +112,28 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var sig = (ModuleStreamType)reader.ReadUInt32();
 				var size = reader.ReadUInt32();
 				var begin = reader.Position;
-				var end = GetEnd(ref reader, begin, size, align: false);
+				var end = GetEnd(ref reader, begin, size);
 
 				if (sig == ModuleStreamType.Lines)
 					ReadLines(sortedFuncs, ref nextFuncs, docs, ref reader, end);
 
-				reader.Position = end;
+				reader.Position = GetNextSubsection(ref reader, end);
 			}
 		}
 
 		// A big size could wrap around to an earlier position and the caller would loop forever
-		static uint GetEnd(ref DataReader reader, uint begin, uint size, bool align) {
+		static uint GetEnd(ref DataReader reader, uint begin, uint size) {
 			ulong end = (ulong)begin + size;
-			if (align)
-				end = (end + 3) & ~3UL;
 			if (end > reader.Length)
 				throw new PdbException("Invalid size");
 			return (uint)end;
 		}
 
-		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		// A subsection's size doesn't include the padding that aligns the next subsection
+		static uint GetNextSubsection(ref DataReader reader, uint end) =>
+			(uint)Math.Min(((ulong)end + 3) & ~3UL, reader.Length);
+
+		static void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var begin = reader.Position;
 			while (reader.Position < end) {
 				var id = reader.Position - begin;
@@ -143,7 +154,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// several functions have the same one (the native PDB writer does that if a method's code size is 0), the
 		// 1st block with that address is the 1st function's block, the 2nd block is the 2nd function's, etc.
 		// nextFuncs has the index of the next function of such an address.
-		void ReadLines(DbiFunction[] funcs, ref Dictionary<PdbAddress, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		static void ReadLines(DbiFunction[] funcs, ref Dictionary<PdbAddress, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var address = PdbAddress.ReadAddress(ref reader);
 
 			if (nextFuncs is null || !nextFuncs.TryGetValue(address, out int found)) {

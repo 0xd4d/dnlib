@@ -75,7 +75,7 @@ namespace dnlib.DotNet.Resources {
 			int index = 0;
 			foreach (var info in resources.ResourceElements) {
 				offsets[index] = (int)nameOffsetWriter.BaseStream.Position;
-				hashes[index] = (int)Hash(info.Name);
+				hashes[index] = unchecked((int)Hash(info.Name));
 				index++;
 				nameOffsetWriter.Write(info.Name);
 				nameOffsetWriter.Write((int)dataWriter.BaseStream.Position);
@@ -114,7 +114,7 @@ namespace dnlib.DotNet.Resources {
 		static uint Hash(string key) {
 			uint val = 0x1505;
 			foreach (var c in key)
-				val = ((val << 5) + val) ^ (uint)c;
+				val = unchecked((val << 5) + val) ^ (uint)c;
 			return val;
 		}
 

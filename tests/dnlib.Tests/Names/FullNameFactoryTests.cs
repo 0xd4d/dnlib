@@ -253,7 +253,7 @@ namespace dnlib.Tests.Names {
 			Assert.Same(libraryRef, FullNameFactory.Scope(forwarded));
 			Assert.Same(libraryRef, forwarded.Scope);
 			foreach (var exportedType in new[] { inFile, nestedInFile }) {
-				var moduleRef = Assert.IsAssignableFrom<ModuleRef>(FullNameFactory.Scope(exportedType));
+				var moduleRef = Assert.IsType<ModuleRef>(FullNameFactory.Scope(exportedType), exactMatch: false);
 				Assert.Equal("Other.netmodule", moduleRef.Name);
 				Assert.Same(module, moduleRef.Module);
 			}

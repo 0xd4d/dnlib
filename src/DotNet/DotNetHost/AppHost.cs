@@ -203,7 +203,7 @@ namespace dnlib.DotNet.DotNetHost {
 				return true;
 			if (data[0] == 0x7F && data[1] == 'E' && data[2] == 'L' && data[3] == 'F')
 				return true;
-			uint magic = (uint)(data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24);
+			uint magic = unchecked((uint)(data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24));
 			return magic == 0xFEEDFACE || magic == 0xFEEDFACF || magic == 0xCEFAEDFE || magic == 0xCFFAEDFE || magic == 0xBEBAFECA;
 		}
 

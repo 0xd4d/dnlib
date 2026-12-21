@@ -678,7 +678,7 @@ namespace dnlib.IO {
 		/// Reads a 7-bit encoded integer
 		/// </summary>
 		/// <returns></returns>
-		public int Read7BitEncodedInt32() => (int)Read7BitEncodedUInt32();
+		public int Read7BitEncodedInt32() => unchecked((int)Read7BitEncodedUInt32());
 
 		/// <summary>
 		/// Reads a serialized UTF-8 string

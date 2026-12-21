@@ -326,5 +326,24 @@ public class WithoutSecurity {
 			// One attribute with a name and nothing else
 			Assert.Empty(DeclSecurityReader.Read(module, new byte[] { (byte)'.', 1, 1, (byte)'A' }));
 		}
+
+		// Found by mutation testing: nothing checked that no list is allocated for attributes that can't be there. The
+		// number of attributes is the compressed integer 0x1FFFFFFF, and an attribute has at least 3 bytes.
+		[Fact]
+		public void NumberOfAttributesThatIsTooBigIsNotAllocated() {
+			var module = new ModuleDefUser("Test.dll");
+			var blob = new byte[] { (byte)'.', 0xDF, 0xFF, 0xFF, 0xFF, 1, (byte)'A', 1, 0 };
+
+#if NET
+			long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+			var attributes = DeclSecurityReader.Read(module, blob);
+#if NET
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+			Assert.InRange(allocated, 0, 1024 * 1024);
+#endif
+
+			Assert.Empty(attributes);
+		}
 	}
 }

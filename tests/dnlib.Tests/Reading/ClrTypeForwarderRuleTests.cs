@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using dnlib.DotNet;
@@ -36,7 +37,7 @@ public class C { }";
 				patcher.SetCell(Table.ExportedType, row, parts[0], parts[1] == "of IDisposable" ? patcher.GetCell(Table.ExportedType, rowOfIDisposable, parts[0]) :
 					parts[1] == "itself" ? (row << 2) | 2 :
 					parts[1] == "the row of IDisposable" ? (rowOfIDisposable << 2) | 2 :
-					uint.Parse(parts[1]));
+					uint.Parse(parts[1], CultureInfo.InvariantCulture));
 			}
 			return patcher.ToArray();
 		}

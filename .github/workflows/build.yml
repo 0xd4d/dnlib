@@ -48,6 +48,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          # The tests run on .NET 10, the SDK in global.json only has its own runtime
+          dotnet-version: 10.0.x
 
       - name: Build
         shell: bash
@@ -56,7 +58,16 @@ jobs:
       # The .NET Framework builds (net45, net35) are tested on Windows
       - name: Test
         shell: bash
-        run: tests/test.sh net10.0 netstandard2.0
+        run: tests/test.sh net10.0 netstandard2.0 checked
+
+      # dnlib's newest target is net10.0 but it's also used by apps that run on a newer .NET. The SDK in global.json
+      # has its own (newer) runtime. This must be the environment variable: dnlib's assembly resolver reads it like
+      # the .NET host does, it can't see a --roll-forward option.
+      - name: Test on the newest .NET
+        shell: bash
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: tests/test.sh net10.0
 
       # dnlib can read a file like the Mono runtime does. The tests that compare that with the mono command
       # need a test run on Mono (the net45 leg, if it's not Windows).
@@ -106,6 +117,36 @@ jobs:
           if-no-files-found: error
           compression-level: 0 # .nupkg/.snupkg files are already zip files
 
+  # dnlib must read and write the same bytes on a big-endian CPU: a program reads and writes the runtime's
+  # assemblies on this machine and in an s390x container (QEMU's user-mode emulation), and the results must be the
+  # same. See tests/test-big-endian.sh. The weekly slow tests also run the xunit tests there, which takes longer.
+  # The publish job doesn't wait for this job.
+  big-endian:
+    name: Big-endian (s390x)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          # The program runs on .NET 10, the SDK in global.json only has its own runtime
+          dotnet-version: 10.0.x
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: s390x
+
+      - name: Test
+        shell: bash
+        run: tests/test-big-endian.sh hashes
+
   # Fails if the tests execute less of dnlib's code than they used to: tests were removed, or a lot of code was
   # added without tests. On Windows too: the Windows PDB code only runs there. The publish job doesn't wait
   # for this job.
@@ -118,12 +159,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The minimum is a bit below what's measured (90.4% and 95.5%). Raise it when the coverage grows.
+          # The minimum is a bit below what's measured (92.3% and 95.9%). Raise it when the coverage grows.
           # The mono leg runs the tests of AssemblyResolver's Mono code (tests/test-mono-resolver.sh) with Mono's
           # coverage profiler. Its report is merged with the one of net10.0.
           - name: Ubuntu
             os: ubuntu-latest
-            minimum: 88
+            minimum: 90
             legs: net10.0 mono
           - name: Windows
             os: windows-latest
@@ -138,6 +179,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          # The tests run on .NET 10, the SDK in global.json only has its own runtime
+          dotnet-version: 10.0.x
 
       # The version is in .config/dotnet-tools.json, which Dependabot updates
       - name: Install dotnet-coverage
@@ -231,6 +274,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          # The tests run on .NET 10, the SDK in global.json only has its own runtime
+          dotnet-version: 10.0.x
 
       - name: Build
         shell: bash
@@ -239,6 +284,15 @@ jobs:
       - name: Test
         shell: bash
         run: tests/test.sh net10.0 net45 net35
+
+      # dnlib's newest target is net10.0 but it's also used by apps that run on a newer .NET. The SDK in global.json
+      # has its own (newer) runtime. This must be the environment variable: dnlib's assembly resolver reads it like
+      # the .NET host does, it can't see a --roll-forward option.
+      - name: Test on the newest .NET
+        shell: bash
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: tests/test.sh net10.0
 
       # The tests above run dnlib's net35 build on .NET Framework 4.8. This runs it on .NET Framework 3.5,
       # which is a Windows feature that isn't turned on.

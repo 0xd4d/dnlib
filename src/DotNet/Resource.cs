@@ -189,8 +189,8 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Gets a data reader that can access the resource. Don't use it after the module it's from has been disposed or
-		/// garbage collected: the memory it reads can be unmapped.
+		/// Gets a data reader that can access the resource. Don't use it after the module it's from has been disposed:
+		/// the memory it reads can be unmapped.
 		/// </summary>
 		/// <returns></returns>
 		public DataReader CreateReader() => dataReaderFactory.CreateReader(resourceStartOffset, Length);

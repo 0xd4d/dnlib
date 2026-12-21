@@ -71,7 +71,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 				Assert.Equal(2, attribute.ConstructorArguments.Count);
 				Assert.Equal("System.String[]", attribute.ConstructorArguments[0].Type?.FullName);
-				var elements = Assert.IsAssignableFrom<IList<CAArgument>>(attribute.ConstructorArguments[0].Value);
+				var elements = Assert.IsType<IList<CAArgument>>(attribute.ConstructorArguments[0].Value, exactMatch: false);
 				Assert.Equal(2, elements.Count);
 				Assert.Equal("a", (UTF8String?)elements[0].Value);
 				Assert.Null(elements[1].Value);
@@ -94,9 +94,9 @@ namespace dnlib.Tests.CustomAttributes {
 				var attribute = GetAttribute(module, "Features.GenericAttribute`1<System.Type>");
 
 				var argument = Assert.Single(attribute.ConstructorArguments);
-				Assert.Equal("System.Collections.Generic.List`1", Assert.IsAssignableFrom<TypeSig>(argument.Value).FullName);
+				Assert.Equal("System.Collections.Generic.List`1", Assert.IsType<TypeSig>(argument.Value, exactMatch: false).FullName);
 				var property = Assert.Single(attribute.NamedArguments);
-				Assert.Equal("System.Collections.Generic.Dictionary`2<System.Int32,System.String[]>", Assert.IsAssignableFrom<TypeSig>(property.Value).FullName);
+				Assert.Equal("System.Collections.Generic.Dictionary`2<System.Int32,System.String[]>", Assert.IsType<TypeSig>(property.Value, exactMatch: false).FullName);
 			}
 		}
 
@@ -110,7 +110,7 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Equal("Features.Color", argument.Type?.FullName);
 				Assert.Equal((byte)4, argument.Value);
 				var field = Assert.Single(attribute.NamedArguments);
-				var elements = Assert.IsAssignableFrom<IList<CAArgument>>(field.Value);
+				var elements = Assert.IsType<IList<CAArgument>>(field.Value, exactMatch: false);
 				Assert.Equal(new object[] { (byte)1, (byte)2 }, elements.Select(a => a.Value).ToArray());
 			}
 		}
@@ -135,7 +135,7 @@ namespace dnlib.Tests.CustomAttributes {
 				// Kind is a short enum
 				var attribute = GetAttributes(module, "Features.EverythingAttribute").Single(a => a.ConstructorArguments.Count == 3);
 
-				var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments[0].Value);
+				var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments[0].Value, exactMatch: false);
 				Assert.Equal("Features.GenericOwner`1/Kind<System.Int32>", type.FullName);
 				// The third parameter's type is object. dnlib gives the argument the type of the value.
 				var boxed = attribute.ConstructorArguments[2];
@@ -150,14 +150,14 @@ namespace dnlib.Tests.CustomAttributes {
 				// [Everything(null, null, null, new object[] { GenericOwner<int>.Kind.Second, new[] { GenericOwner<int>.Kind.First } })]
 				var attribute = GetAttributes(module, "Features.EverythingAttribute").Single(a => a.ConstructorArguments.Count == 4);
 
-				var objects = Assert.IsAssignableFrom<IList<CAArgument>>(attribute.ConstructorArguments[3].Value);
+				var objects = Assert.IsType<IList<CAArgument>>(attribute.ConstructorArguments[3].Value, exactMatch: false);
 				Assert.Equal(2, objects.Count);
 				var first = objects[0];
 				Assert.Equal("Features.GenericOwner`1/Kind<System.Int32>", first.Type?.FullName);
 				Assert.Equal((short)5, first.Value);
 				var second = objects[1];
 				Assert.Equal("Features.GenericOwner`1/Kind<System.Int32>[]", second.Type?.FullName);
-				var elements = Assert.IsAssignableFrom<IList<CAArgument>>(second.Value);
+				var elements = Assert.IsType<IList<CAArgument>>(second.Value, exactMatch: false);
 				Assert.Equal((short)0, Assert.Single(elements).Value);
 			}
 		}

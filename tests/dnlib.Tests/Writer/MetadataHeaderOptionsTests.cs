@@ -36,11 +36,11 @@ public static class Program {
 
 		// Mono has other rules for the headers
 		static void AssertRunsOnTheClr(byte[] image) {
-			if (Type.GetType("Mono.Runtime") is null)
+			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 
-		static bool IsDotNet => typeof(object).Assembly.GetName().Name == "System.Private.CoreLib";
+		static bool IsDotNet => TestRuntime.IsCoreClr;
 
 		[Theory, InlineData(false), InlineData(true)]
 		public void ExtraDataOfTheTablesHeaderIsWritten(bool uncompressed) {

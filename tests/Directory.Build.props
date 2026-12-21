@@ -7,6 +7,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The .NET analyzers. They're only on by default for .NET 5 and later, the net48 and net35 builds need this.
+         The rules that are on are in .editorconfig. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
 
     <!-- dnlib has [InternalsVisibleTo] for the test assemblies, so they must be signed with dnlib's key -->
     <SignAssembly>true</SignAssembly>
@@ -26,6 +30,9 @@
        the build thinks the file is up to date. -->
   <PropertyGroup>
     <DnlibVariant>$(DnlibTfm)</DnlibVariant>
+    <!-- DnlibChecked=true: dnlib (not the tests) is built with checked arithmetic, see ../src/dnlib.csproj -->
+    <DnlibVariant Condition=" '$(DnlibChecked)' == 'true' AND '$(DnlibVariant)' != '' ">$(DnlibVariant)-checked</DnlibVariant>
+    <DnlibVariant Condition=" '$(DnlibChecked)' == 'true' AND '$(DnlibVariant)' == '' ">checked</DnlibVariant>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(DnlibVariant)' != '' ">
     <OutputPath>bin\$(Configuration)\dnlib-$(DnlibVariant)\</OutputPath>

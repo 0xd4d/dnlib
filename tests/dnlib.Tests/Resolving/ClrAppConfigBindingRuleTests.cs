@@ -131,7 +131,7 @@ public class Program {
 				.Replace("{D}", "<dependentAssembly>{I}" + CodeBases).Replace("{/D}", "</dependentAssembly>")
 				.Replace("{I}", Identity).Replace("{T}", token)
 				.Replace("{dir}", directory.Path).Replace("{url}", new Uri(directory.Path).AbsoluteUri);
-			if (!config.StartsWith("<configuration") && !config.StartsWith("<?xml"))
+			if (!config.StartsWith("<configuration", StringComparison.Ordinal) && !config.StartsWith("<?xml", StringComparison.Ordinal))
 				config = "<configuration><runtime>" + config + "</runtime></configuration>";
 			var configFile = mainFile + ".config";
 			File.WriteAllText(configFile, config);
@@ -173,7 +173,7 @@ public class Program {
 				// The object stays in the AppDomain
 				domain.CreateInstance("Main", "Program");
 				var result = (string)domain.GetData("result");
-				return result.StartsWith("throws ") ? result : ToRelativePath(result, directory.Path);
+				return result.StartsWith("throws ", StringComparison.Ordinal) ? result : ToRelativePath(result, directory.Path);
 			}
 			finally {
 				AppDomain.Unload(domain);

@@ -124,7 +124,7 @@ namespace dnlib.Tests.Pdb {
 			}, out var writtenModule);
 
 			using (writtenModule) {
-				Assert.All(constants.Where(a => a.Key.StartsWith("Null")), a => Assert.Null(a.Value.Value));
+				Assert.All(constants.Where(a => a.Key.StartsWith("Null", StringComparison.Ordinal)), a => Assert.Null(a.Value.Value));
 				Assert.Equal("System.String", constants["NullText"].Type!.FullName);
 				Assert.Equal("System.Object", constants["NullObject"].Type!.FullName);
 				Assert.Equal("System.Exception", constants["NullClass"].Type!.FullName);
@@ -153,23 +153,78 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		public static IEnumerable<object?[]> ValuesOfEveryConstantType() => new[] {
-			new object?[] { true, "System.Boolean" },
-			new object?[] { 'c', "System.Char" },
-			new object?[] { (sbyte)-1, "System.SByte" },
-			new object?[] { (byte)1, "System.Byte" },
-			new object?[] { (short)-2, "System.Int16" },
-			new object?[] { (ushort)2, "System.UInt16" },
-			new object?[] { -3, "System.Int32" },
-			new object?[] { 3U, "System.UInt32" },
-			new object?[] { -4L, "System.Int64" },
-			new object?[] { 4UL, "System.UInt64" },
-			new object?[] { 1.5f, "System.Single" },
-			new object?[] { 2.5, "System.Double" },
-			new object?[] { "text", "System.String" },
-			new object?[] { 12.34m, "System.Decimal" },
-			new object?[] { new DateTime(2001, 2, 3, 4, 5, 6), "System.DateTime" },
-			new object?[] { null, "System.Object" },
+		// Fixed in this commit: a constant of a primitive type or an enum without a value was an error when it was written,
+		// but it can be read. The format allows it (VALUETYPE and the type): it's the default value of the type.
+		[Fact]
+		public void DefaultValueOfAPrimitiveTypeOrAnEnum() {
+			var names = new[] { "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double", "IntPtr", "UIntPtr" };
+			var constants = WriteAndRead(module => {
+				var isConst = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "IsConst");
+				var missing = new AssemblyRefUser("Missing");
+				var genericEnum = new TypeDefUser("Ns", "GenericEnum`1", module.CorLibTypes.GetTypeRef("System", "Enum"));
+				genericEnum.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+				genericEnum.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(genericEnum);
+				return names.Select(a => new Constant(a, module.CorLibTypes.GetCorLibTypeSig(module.CorLibTypes.GetTypeRef("System", a))!, null)).Concat(new[] {
+					new Constant("Modifier", new CModOptSig(isConst, module.CorLibTypes.Int32), null),
+					new Constant("Enum", CreateEnum(module, "ByteEnum", module.CorLibTypes.Byte), null),
+					new Constant("UnresolvedEnum", new ValueTypeSig(new TypeRefUser(module, "Ns", "Unresolved", missing)), null),
+					new Constant("GenericEnum", new GenericInstSig(new ValueTypeSig(genericEnum), module.CorLibTypes.String), null),
+				}).ToArray();
+			}, out var writtenModule);
+
+			using (writtenModule) {
+				void Check(Dictionary<string, PdbConstant> constants) {
+					foreach (var name in names) {
+						Assert.Equal("System." + name, constants[name].Type!.FullName);
+						Assert.IsType<CorLibTypeSig>(constants[name].Type, exactMatch: false);
+						Assert.Null(constants[name].Value);
+					}
+					foreach (var (name, type) in new[] {
+						("Modifier", "System.Int32 modopt(System.Runtime.CompilerServices.IsConst)"),
+						("Enum", "Ns.ByteEnum"),
+						("UnresolvedEnum", "Ns.Unresolved"),
+						("GenericEnum", "Ns.GenericEnum`1<System.String>"),
+					}) {
+						Assert.Equal(type, constants[name].Type!.FullName);
+						Assert.Null(constants[name].Value);
+					}
+				}
+
+				Check(constants);
+				// The constants that were read are written again
+				var writtenAgain = RoundTrip.WriteWithPortablePdb(writtenModule, preserveMetadata: true);
+				using (var module = RoundTrip.LoadWithPdb(writtenAgain.Image, writtenAgain.Pdb!))
+					Check(DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name));
+			}
+		}
+
+		// The format says that a Decimal and a DateTime must have a value
+		[Theory]
+		[InlineData("Decimal")]
+		[InlineData("DateTime")]
+		public void DecimalOrDateTimeWithoutAValueIsAnError(string name) {
+			var exception = Assert.Throws<ModuleWriterException>(() => WriteAndRead(module => new[] { new Constant("Null", CoreLibraryType(module, name, isValueType: true), null) }, out _));
+			Assert.Contains($"Expected a {name} constant", exception.Message);
+		}
+
+		public static TheoryData<object?, string> ValuesOfEveryConstantType() => new TheoryData<object?, string> {
+			{ true, "System.Boolean" },
+			{ 'c', "System.Char" },
+			{ (sbyte)-1, "System.SByte" },
+			{ (byte)1, "System.Byte" },
+			{ (short)-2, "System.Int16" },
+			{ (ushort)2, "System.UInt16" },
+			{ -3, "System.Int32" },
+			{ 3U, "System.UInt32" },
+			{ -4L, "System.Int64" },
+			{ 4UL, "System.UInt64" },
+			{ 1.5f, "System.Single" },
+			{ 2.5, "System.Double" },
+			{ "text", "System.String" },
+			{ 12.34m, "System.Decimal" },
+			{ new DateTime(2001, 2, 3, 4, 5, 6), "System.DateTime" },
+			{ null, "System.Object" },
 		};
 
 		// A constant from a Windows PDB can have no type. A portable PDB needs one: the type of the value.
@@ -224,21 +279,21 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		public static IEnumerable<object?[]> ValuesOfTheWrongType() => new[] {
-			new object?[] { "Int32", "text", "Expected an Int32 constant" },
-			new object?[] { "Boolean", 1, "Expected a Boolean constant" },
-			new object?[] { "Single", 1.5, "Expected a Single constant" },
-			new object?[] { "Double", 1.5f, "Expected a Double constant" },
-			new object?[] { "String", 5, "Expected a String constant" },
-			new object?[] { "Object", 5, "Expected a null constant" },
-			new object?[] { "Char", 5, "Expected a Char constant" },
-			new object?[] { "SByte", 5, "Expected a SByte constant" },
-			new object?[] { "Byte", 5, "Expected a Byte constant" },
-			new object?[] { "Int16", 5, "Expected an Int16 constant" },
-			new object?[] { "UInt16", 5, "Expected a UInt16 constant" },
-			new object?[] { "UInt32", 5, "Expected a UInt32 constant" },
-			new object?[] { "Int64", 5, "Expected an Int64 constant" },
-			new object?[] { "UInt64", 5, "Expected a UInt64 constant" },
+		public static TheoryData<string, object, string> ValuesOfTheWrongType() => new TheoryData<string, object, string> {
+			{ "Int32", "text", "Expected an Int32 constant" },
+			{ "Boolean", 1, "Expected a Boolean constant" },
+			{ "Single", 1.5, "Expected a Single constant" },
+			{ "Double", 1.5f, "Expected a Double constant" },
+			{ "String", 5, "Expected a String constant" },
+			{ "Object", 5, "Expected a null constant" },
+			{ "Char", 5, "Expected a Char constant" },
+			{ "SByte", 5, "Expected a SByte constant" },
+			{ "Byte", 5, "Expected a Byte constant" },
+			{ "Int16", 5, "Expected an Int16 constant" },
+			{ "UInt16", 5, "Expected a UInt16 constant" },
+			{ "UInt32", 5, "Expected a UInt32 constant" },
+			{ "Int64", 5, "Expected an Int64 constant" },
+			{ "UInt64", 5, "Expected a UInt64 constant" },
 		};
 
 		// A value that doesn't have the constant's type is an error. If the logger ignores it, the PDB is

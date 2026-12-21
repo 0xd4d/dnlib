@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -112,8 +113,8 @@ namespace dnlib.Tests.Writer {
 
 				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
 					var headers = peReader.PEHeaders;
-					Assert.True((headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll) != 0);
-					Assert.True((headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine) != 0);
+					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll);
+					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine);
 					Assert.Equal(System.Reflection.PortableExecutable.Subsystem.WindowsCui, headers.PEHeader!.Subsystem);
 					Assert.Equal(0, headers.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
 				}
@@ -168,6 +169,36 @@ namespace dnlib.Tests.Writer {
 					Assert.Equal(a.MajorImageVersion, b.MajorImageVersion);
 					Assert.Equal(a.Subsystem, b.Subsystem);
 					Assert.Equal(a.DllCharacteristics, b.DllCharacteristics);
+				}
+			}
+		}
+
+		// Fixed in this commit: a 64-bit option that doesn't fit in the file's 32-bit header was truncated (4 GB + 1
+		// was written as 1). It's ignored like an option that is null: the file keeps its value.
+		[Fact]
+		public void HeaderOptionsThatDoNotFitInA32BitHeaderKeepTheValuesOfTheFile() {
+			using (var module = ModuleDefMD.Load(Image)) {
+				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+				var peOptions = options.PEHeadersOptions;
+				peOptions.ImageBase = 0x1_8000_0000;
+				peOptions.SizeOfStackReserve = 0x1_0000_0001;
+				peOptions.SizeOfStackCommit = ulong.MaxValue;
+				peOptions.SizeOfHeapReserve = 0x1_0000_0000;
+				// It fits
+				peOptions.SizeOfHeapCommit = 0x3000;
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, options);
+
+				using (var original = new PEReader(ImmutableArray.Create(Image)))
+				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
+					var a = original.PEHeaders.PEHeader!;
+					var b = written.PEHeaders.PEHeader!;
+					Assert.Equal(PEMagic.PE32, a.Magic);
+					Assert.Equal(a.ImageBase, b.ImageBase);
+					Assert.Equal(a.SizeOfStackReserve, b.SizeOfStackReserve);
+					Assert.Equal(a.SizeOfStackCommit, b.SizeOfStackCommit);
+					Assert.Equal(a.SizeOfHeapReserve, b.SizeOfHeapReserve);
+					Assert.Equal(0x3000UL, b.SizeOfHeapCommit);
 				}
 			}
 		}
@@ -359,9 +390,9 @@ namespace dnlib.Tests.Writer {
 			var image = (byte[])Image.Clone();
 			int offset = GetOptionalHeaderOffset(image) + fieldOffset;
 			Assert.Equal(originalValue, LittleEndian.ToUInt32(image, offset));
-			BitConverter.GetBytes(invalidValue).CopyTo(image, offset);
+			LittleEndian.GetBytes(invalidValue).CopyTo(image, offset);
 			if (sectionAlignment is uint newSectionAlignment)
-				BitConverter.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
+				LittleEndian.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
 
 			using (var module = ModuleDefMD.Load(image)) {
 				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
@@ -385,15 +416,15 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void SectionWithRawDataPastTheEndOfTheFileDoesNotOverlapTheNewSections() {
 			var image = (byte[])Fixtures.Fixtures.Features.Image.Clone();
-			int lfanew = BitConverter.ToInt32(image, 0x3C);
-			int numSections = BitConverter.ToUInt16(image, lfanew + 4 + 2);
-			int sizeOfOptionalHeader = BitConverter.ToUInt16(image, lfanew + 4 + 16);
+			int lfanew = LittleEndian.ToInt32(image, 0x3C);
+			int numSections = LittleEndian.ToUInt16(image, lfanew + 4 + 2);
+			int sizeOfOptionalHeader = LittleEndian.ToUInt16(image, lfanew + 4 + 16);
 			int lastSectionHeader = lfanew + 4 + 20 + sizeOfOptionalHeader + (numSections - 1) * 0x28;
-			uint pointerToRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x14);
-			uint sizeOfRawData = BitConverter.ToUInt32(image, lastSectionHeader + 0x10);
+			uint pointerToRawData = LittleEndian.ToUInt32(image, lastSectionHeader + 0x14);
+			uint sizeOfRawData = LittleEndian.ToUInt32(image, lastSectionHeader + 0x10);
 			Assert.Equal((uint)image.Length, pointerToRawData + sizeOfRawData);
 			// The last section's raw data is 0x1000 bytes longer than the file
-			BitConverter.GetBytes(sizeOfRawData + 0x1000).CopyTo(image, lastSectionHeader + 0x10);
+			LittleEndian.GetBytes(sizeOfRawData + 0x1000).CopyTo(image, lastSectionHeader + 0x10);
 
 			// A new section after the original sections (everything else fits in them)
 			byte[] written;
@@ -431,7 +462,7 @@ namespace dnlib.Tests.Writer {
 			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 				Assert.Equal(new[] { ".text", ".sdata", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
 				int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + sectionIndex * 0x28;
-				BitConverter.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
+				LittleEndian.GetBytes(virtualSize).CopyTo(image, sectionHeaderOffset + 8);
 			}
 			return image;
 		}
@@ -464,7 +495,7 @@ namespace dnlib.Tests.Writer {
 			public ErrorCollector(System.Collections.Generic.List<string> errors) => this.errors = errors;
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
-					errors.Add(string.Format(format, args));
+					errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
@@ -509,7 +540,7 @@ namespace dnlib.Tests.Writer {
 			if (sizeOfRawData is uint rawSize) {
 				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 					int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
-					BitConverter.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
+					LittleEndian.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
 				}
 			}
 			using (var module = ModuleDefMD.Load(image)) {
@@ -530,6 +561,69 @@ namespace dnlib.Tests.Writer {
 				}
 				using (var writtenModule = ModuleDefMD.Load(written))
 					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
+
+		// The fixture with FileAlignment 1 and the file data of every section 2 bytes later: a file offset in a section
+		// is then 2 more than a multiple of 4 if the RVA is a multiple of 4
+		static byte[] CreateImageWithUnalignedSectionData() {
+			var image = (byte[])Image.Clone();
+			int optionalHeaderOffset = GetOptionalHeaderOffset(image);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
+				for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
+					int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
+					LittleEndian.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
+				}
+				LittleEndian.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
+				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
+				return image.Take(dataStart).Concat(new byte[2]).Concat(image.Skip(dataStart)).ToArray();
+			}
+		}
+
+		// Fixed in this commit: the metadata is written where it was (it fits), and the file offsets of the heaps were
+		// aligned to 4 but not their data. The offsets in the metadata header were 2 more than they should be: the
+		// written file had no types (the #~ heap started with the bytes of the next field), and couldn't be written
+		// again ("Missing global <Module> type").
+		[Fact]
+		public void MetadataInSectionDataThatIsNotAlignedLikeItsRvaIsWrittenWhereItWas() {
+			var image = CreateImageWithUnalignedSectionData();
+			byte[] writtenOnce, writtenTwice;
+			using (var original = ModuleDefMD.Load(Image))
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(2, (int)module.Metadata.MetadataHeader.StartOffset & 3);
+				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
+				writtenOnce = NativeWrite(module, optimizeImageSize: true);
+				using (var written = ModuleDefMD.Load(writtenOnce)) {
+					// Written where it was
+					Assert.Equal(module.Metadata.MetadataHeader.StartOffset, written.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, written, new ModuleDumpOptions { MaxStack = true });
+					writtenTwice = NativeWrite(written, optimizeImageSize: true);
+				}
+			}
+			Assert.Equal(writtenOnce, writtenTwice);
+		}
+
+		// Fixed in this commit: if the metadata isn't written where it was, it's written to a new section. The
+		// FileAlignment is 1 so it was the error "Chunk alignment is too big": the chunks in a section are aligned by
+		// RVA, their file offsets don't have to be aligned.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void MetadataInANewSectionIsWrittenIfFileAlignmentIs1(bool optimizeImageSize) {
+			var image = CreateImageWithUnalignedSectionData();
+			using (var module = ModuleDefMD.Load(image)) {
+				// It doesn't fit in the old location
+				if (optimizeImageSize)
+					module.Find("Exports.Functions", isReflectionName: true)!.Name = new string('a', 0x2000);
+				var written = NativeWrite(module, optimizeImageSize);
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+					var writtenTwice = NativeWrite(writtenModule, optimizeImageSize);
+					using (var writtenTwiceModule = ModuleDefMD.Load(writtenTwice))
+						ModuleComparer.AssertEqual(module, writtenTwiceModule, new ModuleDumpOptions { MaxStack = true });
+				}
 			}
 		}
 	}

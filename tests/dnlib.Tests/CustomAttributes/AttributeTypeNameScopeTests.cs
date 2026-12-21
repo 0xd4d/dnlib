@@ -47,7 +47,9 @@ namespace dnlib.Tests.CustomAttributes {
 		string ReadScopeOfTypeArgument(string typeName) => ReadTypeArgument(typeName).DefinitionAssembly!.Name;
 
 		// Reads an attribute whose only argument is typeof(a type with this name), and returns the type
-		TypeSig ReadTypeArgument(string typeName) {
+		TypeSig ReadTypeArgument(string typeName) => ReadTypeArgument(module, typeName);
+
+		static TypeSig ReadTypeArgument(ModuleDef module, string typeName) {
 			var systemType = new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type"));
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, systemType),
 				new TypeRefUser(module, "Ns", "SomeAttribute", module));
@@ -60,7 +62,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var attribute = CustomAttributeReader.Read(module, blob.ToArray(), constructor);
 
 			Assert.False(attribute.IsRawBlob);
-			var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments.Single().Value);
+			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
 			Assert.Equal(typeName, type.FullName);
 			return type;
 		}
@@ -72,6 +74,24 @@ namespace dnlib.Tests.CustomAttributes {
 		[Fact]
 		public void TypeOfTheModuleIsInItsAssembly() =>
 			Assert.Equal("Test", ReadScopeOfTypeArgument("Ns.Own"));
+
+		// Found by mutation testing: a module that was read from a file and has a type with the name of a core library
+		// type. Its own type is the one that's found (Type.GetType() looks in the attribute's assembly first), but not a
+		// type with that name that was added later: the name in the file was the name of the core library type.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void OriginalTypeWithTheNameOfACoreLibraryTypeIsFoundButNotOneThatWasAddedLater(bool typeCache) {
+			module.Types.Add(new TypeDefUser("System", "String", module.CorLibTypes.Object.TypeDefOrRef));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray(), new ModuleContext(resolver));
+			read.EnableTypeDefFindCache = typeCache;
+			read.Types.Add(new TypeDefUser("System", "Type", read.CorLibTypes.Object.TypeDefOrRef));
+
+			Assert.Equal("Test", ReadTypeArgument(read, "System.String").DefinitionAssembly!.Name);
+			Assert.Equal("mscorlib", ReadTypeArgument(read, "System.Type").DefinitionAssembly!.Name);
+		}
 
 		// A type that's nowhere must be in the attribute's assembly: only core library types can be somewhere else
 		[Fact]
@@ -98,7 +118,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// type name changed when the module was written again.
 		[Fact]
 		public void ReferenceToTheAttributesUnsignedAssemblyHasNoPublicKeyFlag() {
-			var assembly = Assert.IsAssignableFrom<AssemblyRef>(ReadTypeArgument("No.Such").DefinitionAssembly);
+			var assembly = Assert.IsType<AssemblyRef>(ReadTypeArgument("No.Such").DefinitionAssembly, exactMatch: false);
 
 			Assert.Equal("Test", assembly.Name);
 			Assert.False(assembly.HasPublicKey);
@@ -115,7 +135,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var attribute = CustomAttributeReader.Read(module, blob, constructor);
 
-			var type = Assert.IsAssignableFrom<TypeSig>(attribute.ConstructorArguments.Single().Value);
+			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
 			Assert.Equal("Other", type.DefinitionAssembly!.Name);
 		}
 

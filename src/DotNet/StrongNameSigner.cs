@@ -60,7 +60,7 @@ namespace dnlib.DotNet {
 			var hashAlg = snk.HashAlgorithm == 0 ? AssemblyHashAlgorithm.SHA1 : snk.HashAlgorithm;
 			var hash = StrongNameHashData(hashAlg, snSigOffset, snSigSize);
 			var snSig = GetStrongNameSignature(snk, hashAlg, hash);
-			if (snSig.Length != snSigSize)
+			if ((uint)snSig.Length != snSigSize)
 				throw new InvalidOperationException("Invalid strong name signature size");
 			return snSig;
 		}
@@ -156,7 +156,7 @@ namespace dnlib.DotNet {
 		/// <param name="hashAlg">Hash algorithm</param>
 		/// <param name="hash">Strong name hash of the .NET PE file</param>
 		/// <returns>Strong name signature</returns>
-		byte[] GetStrongNameSignature(StrongNameKey snk, AssemblyHashAlgorithm hashAlg, byte[] hash) {
+		static byte[] GetStrongNameSignature(StrongNameKey snk, AssemblyHashAlgorithm hashAlg, byte[] hash) {
 			using (var rsa = snk.CreateRSA()) {
 				var rsaFmt = new RSAPKCS1SignatureFormatter(rsa);
 				string hashName = hashAlg.GetName() ?? "SHA1";

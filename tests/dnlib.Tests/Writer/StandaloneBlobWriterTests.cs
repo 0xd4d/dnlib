@@ -271,6 +271,61 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { (byte)ElementType.Class, 0 }, SignatureWriter.Write(helper, new ClassSig(null)));
 		}
 
+		// Found by mutation testing: what's written in the place of something that can't be written, and that there's
+		// one error with the right text
+		[Fact]
+		public void TypeThatCanNotBeWrittenIsWrittenAsBoolean() {
+			var types = module.CorLibTypes;
+			var helper = new Helper();
+			Assert.Equal(new byte[] { (byte)ElementType.Boolean }, SignatureWriter.Write(helper, new InternalSig()));
+			Assert.Equal(new[] { "Unknown or unsupported element type" }, helper.Errors);
+
+			// The types before the one that's nested too deeply are written
+			TypeSig deep = types.Int32;
+			for (int i = 0; i < 200; i++)
+				deep = new SZArraySig(deep);
+			helper = new Helper();
+			var written = SignatureWriter.Write(helper, deep);
+			Assert.Equal(new[] { "Infinite recursion" }, helper.Errors);
+			Assert.InRange(written.Length, 2, 200);
+			Assert.All(written.Take(written.Length - 1), a => Assert.Equal((byte)ElementType.SZArray, a));
+			Assert.Equal((byte)ElementType.Boolean, written[written.Length - 1]);
+
+			helper = new Helper();
+			Assert.Equal(new byte[] { (byte)ElementType.Class, 0 }, SignatureWriter.Write(helper, new ClassSig(null)));
+			Assert.Equal(new[] { "TypeDefOrRef is invalid" }, helper.Errors);
+		}
+
+		// Nothing is written for the signature of a function pointer that has no valid signature
+		[Fact]
+		public void FunctionPointerWithoutAValidSignatureIsOnlyItsElementType() {
+			var helper = new Helper();
+			var fnPtr = new FnPtrSig(null);
+			Assert.True(fnPtr.MethodSig.IsInvalid);
+
+			Assert.Equal(new byte[] { (byte)ElementType.FnPtr }, SignatureWriter.Write(helper, fnPtr));
+			Assert.Equal(new[] { "sig is invalid" }, helper.Errors);
+		}
+
+		// Only the nesting is limited, not the number of signatures in a signature
+		[Fact]
+		public void SignatureCanHaveManyFunctionPointers() {
+			var types = module.CorLibTypes;
+			var signature = MethodSig.CreateStatic(types.Void);
+			for (int i = 0; i < 300; i++)
+				signature.Params.Add(new FnPtrSig(MethodSig.CreateStatic(types.Void)));
+			var helper = new Helper();
+
+			var written = SignatureWriter.Write(helper, signature);
+
+			Assert.Empty(helper.Errors);
+			// The calling convention, 300 as a compressed integer, void, then 300 x 'method void *()'
+			var expected = new List<byte> { 0, 0x81, 0x2C, (byte)ElementType.Void };
+			for (int i = 0; i < 300; i++)
+				expected.AddRange(new byte[] { (byte)ElementType.FnPtr, 0, 0, (byte)ElementType.Void });
+			Assert.Equal(expected.ToArray(), written);
+		}
+
 		[Fact]
 		public void CustomAttributeIsWrittenAsItWasRead() {
 			uint rows = module.TablesStream.CustomAttributeTable.Rows;
@@ -335,7 +390,7 @@ namespace dnlib.Tests.Writer {
 			for (uint rid = 1; rid <= rows; rid++) {
 				Assert.True(module.TablesStream.TryReadFieldMarshalRow(rid, out var row));
 				Assert.True(CodedToken.HasFieldMarshal.Decode(row.Parent, out MDToken parent));
-				var owner = Assert.IsAssignableFrom<IHasFieldMarshal>(module.ResolveToken(parent));
+				var owner = Assert.IsType<IHasFieldMarshal>(module.ResolveToken(parent), exactMatch: false);
 				Assert.NotNull(owner.MarshalType);
 				var helper = new Helper();
 

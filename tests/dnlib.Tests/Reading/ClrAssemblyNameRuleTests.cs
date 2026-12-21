@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.IO;
 using System.Linq;
@@ -29,15 +30,15 @@ namespace dnlib.Tests.Reading {
 			var newBlobs = original.GetStream("#Blob").Data.ToList();
 			var patcher = new MetadataPatcher(baseImage);
 			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				int index = change.IndexOf(" = ");
+				int index = change.IndexOf(" = ", StringComparison.Ordinal);
 				string column = change.Substring(0, index), value = change.Substring(index + 3);
 				uint cell;
-				if (value.StartsWith("'")) {
+				if (value.StartsWith("'", StringComparison.Ordinal)) {
 					cell = (uint)newStrings.Count;
 					newStrings.AddRange(Encoding.UTF8.GetBytes(value.Trim('\'')));
 					newStrings.Add(0);
 				}
-				else if (value.StartsWith("[")) {
+				else if (value.StartsWith("[", StringComparison.Ordinal)) {
 					var bytes = value.Trim('[', ']').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 					Assert.True(bytes.Length < 0x80);
 					cell = (uint)newBlobs.Count;
@@ -45,7 +46,7 @@ namespace dnlib.Tests.Reading {
 					newBlobs.AddRange(bytes);
 				}
 				else
-					cell = uint.Parse(value);
+					cell = uint.Parse(value, CultureInfo.InvariantCulture);
 				patcher.SetCell(table, 1, column, cell);
 			}
 			var block = new MetadataBlock(patcher.ToArray());

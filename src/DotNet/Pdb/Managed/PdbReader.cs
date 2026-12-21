@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb.Symbols;
@@ -16,7 +17,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 	sealed class PdbReader : SymbolReader {
 		MsfStream?[] streams = null!;
 		Dictionary<string, uint> names = null!;
+		// The string table's strings that have been read (key = name id, the position of the string)
 		Dictionary<uint, string> strings = null!;
+		DataReader stringData;
+		uint totalStringSize;
+		bool stringsAreTooBig;
 		List<DbiModule> modules = null!;
 
 		const int STREAM_NAMES = 1;
@@ -36,7 +41,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		uint Age { get; set; }
 		Guid Guid { get; set; }
 
-		internal bool MatchesModule => expectedGuid == Guid && expectedAge == Age;
+		internal bool MatchesModule { get; private set; }
 		readonly Guid expectedGuid;
 		readonly uint expectedAge;
 
@@ -64,6 +69,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				streams = null!;
 				names = null!;
 				strings = null!;
+				stringData = default;
 				modules = null!;
 				documentStreams = null!;
 				documentsByNameId = null!;
@@ -90,7 +96,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 				throw new PdbException("Invalid page size");
 			var numOfRootPages = RoundUpDiv(rootSize, pageSize);
 			var numOfPtrPages = RoundUpDiv(numOfRootPages * 4, pageSize);
-			if ((ulong)pageCount * pageSize != reader.Length)
+			// The native reader doesn't compare the sizes, so there can be more data after the last page
+			if ((ulong)pageCount * pageSize > reader.Length)
 				throw new PdbException("File size mismatch");
 			if (numOfRootPages > pageCount)
 				throw new PdbException("Invalid root stream size");
@@ -104,16 +111,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			var rootPages = new DataReader[numOfRootPages];
 			int pageIndex = 0;
-			for (int i = 0; i < numOfPtrPages && pageIndex < numOfRootPages; i++) {
+			for (int i = 0; (uint)i < numOfPtrPages && (uint)pageIndex < numOfRootPages; i++) {
 				var ptrPage = pages[reader.ReadUInt32()];
 				ptrPage.Position = 0;
-				for (; ptrPage.Position < ptrPage.Length && pageIndex < numOfRootPages; pageIndex++)
+				for (; ptrPage.Position < ptrPage.Length && (uint)pageIndex < numOfRootPages; pageIndex++)
 					rootPages[pageIndex] = pages[ptrPage.ReadUInt32()];
 			}
 
 			ReadRootDirectory(new MsfStream(rootPages, rootSize), pages, pageSize);
 
 			ReadNames();
+			MatchesModule = IsMatch();
 			if (!MatchesModule)
 				return;
 			ReadStringTable();
@@ -136,12 +144,29 @@ namespace dnlib.DotNet.Pdb.Managed {
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
 					func.reader = this;
-					functions.Add(func.Token, func);
+					// The first function with a token is the method's function
+					if (!functions.ContainsKey(func.Token))
+						functions.Add(func.Token, func);
 				}
 			}
 
 			sourcelinkData = TryGetRawFileData("sourcelink");
 			srcsrvData = TryGetRawFileData("srcsrv");
+		}
+
+		// The age of the PDB info stream is incremented every time the PDB is opened for writing (eg. to add a
+		// srcsrv stream), but the age of the DBI stream is only changed by the linker or compiler. The module has
+		// the DBI age. The DBI age must match unless it's 0 (old PDBs) or there's no DBI stream data.
+		// See microsoft-pdb: PDB/dbi/pdb.cpp / PDB1::OpenValidate4()
+		bool IsMatch() {
+			if (expectedGuid != Guid || expectedAge > Age)
+				return false;
+			ref var stream = ref GetStreamContent(STREAM_DBI);
+			if (stream.Length == 0)
+				return true;
+			stream.Position = 8;
+			uint dbiAge = stream.ReadUInt32();
+			return dbiAge == 0 || dbiAge == expectedAge;
 		}
 
 		byte[]? TryGetRawFileData(string name) {
@@ -205,11 +230,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 			stream.ReadUInt32();
 			uint entryCapacity = stream.ReadUInt32();
 			int entryOkWords = stream.ReadInt32();
-			if ((uint)entryOkWords > stream.BytesLeft / 4)
+			if (unchecked((uint)entryOkWords) > stream.BytesLeft / 4)
 				throw new PdbException("Invalid bit vector size");
 			var entryOk = new BitArray(stream.ReadBytes(entryOkWords * 4));
-			if (stream.ReadUInt32() != 0)
-				throw new NotSupportedException();
+			// The bits of the deleted entries (set if a named stream has been removed). Only the present
+			// entries are stored.
+			uint deletedWords = stream.ReadUInt32();
+			if (deletedWords > stream.BytesLeft / 4)
+				throw new PdbException("Invalid bit vector size");
+			stream.Position += deletedWords * 4;
 
 			// Many entries can use the same long name, so names isn't updated per entry: hashing the
 			// name every time would take quadratic time. Every name is read and hashed once. The last
@@ -218,7 +247,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var nameEntries = new List<NameEntry>();
 			uint totalSize = 0;
 			entryCapacity = Math.Min(entryCapacity, (uint)entryOk.Count);
-			for (int i = 0; i < entryCapacity; i++) {
+			for (int i = 0; (uint)i < entryCapacity; i++) {
 				if (!entryOk[i])
 					continue;
 
@@ -260,20 +289,33 @@ namespace dnlib.DotNet.Pdb.Managed {
 			stream.Position = 8;
 
 			uint strSize = stream.ReadUInt32();
-			var strData = stream.Slice(stream.Position, strSize);
-			stream.Position += strSize;
+			stringData = stream.Slice(stream.Position, strSize);
+			strings = [];
+			totalStringSize = 0;
+			stringsAreTooBig = false;
+		}
 
-			uint count = stream.ReadUInt32();
-			if (count > stream.BytesLeft / 4)
-				throw new PdbException("Invalid number of strings");
-			strings = new Dictionary<uint, string>((int)count);
-			uint totalSize = 0;
-			for (uint i = 0; i < count; i++) {
-				var pos = stream.ReadUInt32();
-				if (pos == 0 || strings.ContainsKey(pos))
-					continue;
-				strings[pos] = ReadCString(ref strData, pos, ref totalSize);
+		// A name id is the position of the string in the string table. The hash table that follows the strings
+		// is only needed to find the id of a string, so it's not read and the strings are read when they're used.
+		// See microsoft-pdb: PDB/include/nmt.h / NMT::isValidNi(), NMT::szForNi()
+		// Id 0 (niNil) is no string, and the native reader has no string for it either (NMT::szForNiInternal()).
+		// Writers don't make strings share bytes so the total size of all strings that are read is limited to
+		// the size of the table, see ReadCString(). Once they're bigger, no other string is read.
+		bool TryGetString(uint nameId, [NotNullWhen(true)] out string? value) {
+			if (strings.TryGetValue(nameId, out value))
+				return true;
+			if (nameId == 0 || nameId >= stringData.Length || stringsAreTooBig)
+				return false;
+			stringData.Position = nameId;
+			var s = ReadCString(ref stringData);
+			uint size = stringData.Position - nameId;
+			if (size > stringData.Length - totalStringSize) {
+				stringsAreTooBig = true;
+				return false;
 			}
+			totalStringSize += size;
+			strings.Add(nameId, value = s);
+			return true;
 		}
 
 		// Reads a string from a string table. Writers don't make strings share bytes so the total size of
@@ -302,7 +344,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ushort symrecStream = stream.ReadUInt16();
 			stream.Position += 2;
 			uint gpmodiSize = ReadSizeField(ref stream); // gpmodiSize
-			uint otherSize = 0;
+			ulong otherSize = 0;
 			otherSize += ReadSizeField(ref stream); // secconSize
 			otherSize += ReadSizeField(ref stream); // secmapSize
 			otherSize += ReadSizeField(ref stream); // filinfSize
@@ -322,10 +364,13 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (IsValidStreamIndex(symrecStream))
 				ReadGlobalSymbols(ref GetStreamContent(symrecStream));
 
-			if (dbghdrSize != 0) {
-				stream.Position += gpmodiSize;
-				stream.Position += otherSize;
-				stream.Position += 12;
+			// The debug header is an array of stream indexes and older PDBs have fewer of them
+			const uint tokenMapStreamIndexOffset = 6 * 2;
+			if (dbghdrSize >= tokenMapStreamIndexOffset + 2) {
+				ulong position = stream.Position + (ulong)gpmodiSize + otherSize + tokenMapStreamIndexOffset;
+				if (position > stream.Length)
+					throw new PdbException("Invalid DBI stream");
+				stream.Position = (uint)position;
 				return stream.ReadUInt16();
 			}
 			return null;
@@ -344,7 +389,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				if (nameId == prevNameId)
 					continue;
 				prevNameId = nameId;
-				if (!strings.TryGetValue(nameId, out var name))
+				// Id 0 is no file. An id that isn't in the string table is ignored, and so is a string that
+				// would make the strings bigger than the table: the header can't make the PDB invalid.
+				if (!TryGetString(nameId, out var name))
 					continue;
 				var doc = GetDocument(name, throwIfStreamIsShared: false);
 				if (doc is not null && added.Add(doc))
@@ -386,7 +433,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				return list;
 			reader.Position += deletedWords * 4;
 			capacity = Math.Min(capacity, (uint)present.Count);
-			for (int i = 0; i < capacity; i++) {
+			for (int i = 0; (uint)i < capacity; i++) {
 				if (!present[i])
 					continue;
 				if (!reader.CanRead(4 + MinSrcHeaderOutSize))
@@ -408,7 +455,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// up the name every time would hash it every time.
 		internal DbiDocument GetDocument(uint nameId) {
 			if (!documentsByNameId.TryGetValue(nameId, out var doc)) {
-				doc = GetDocument(strings[nameId], throwIfStreamIsShared: true)!;
+				if (!TryGetString(nameId, out var name))
+					throw new PdbException("Invalid name id");
+				doc = GetDocument(name, throwIfStreamIsShared: true)!;
 				documentsByNameId.Add(nameId, doc);
 			}
 			return doc;
@@ -468,18 +517,20 @@ namespace dnlib.DotNet.Pdb.Managed {
 				map[i] = reader.ReadUInt32();
 
 			foreach (var module in modules) {
-				foreach (var func in module.Functions) {
-					var rid = (uint)func.Token & 0x00ffffff;
-					rid = map[rid];
-					func.token = (int)((func.Token & 0xff000000) | rid);
-				}
+				foreach (var func in module.Functions)
+					func.token = unchecked((int)MapToken(map, (uint)func.Token));
 			}
 
-			if (entryPt != 0) {
-				var rid = entryPt & 0x00ffffff;
-				rid = map[rid];
-				entryPt = (entryPt & 0xff000000) | rid;
-			}
+			if (entryPt != 0)
+				entryPt = MapToken(map, entryPt);
+		}
+
+		// A token whose row isn't in the map isn't changed
+		static uint MapToken(uint[] map, uint token) {
+			uint rid = token & 0x00ffffff;
+			if (rid >= (uint)map.Length)
+				return token;
+			return (token & 0xff000000) | map[rid];
 		}
 
 		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8String() ?? string.Empty;
@@ -514,7 +565,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public override int UserEntryPoint => (int)entryPt;
 
-		internal void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
+		internal static void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
 			const string CDI_NAME = "MD2";
 			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(method.Module!, method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos, symMethod.AsyncCatchHandlerILOffset);
 			if (asyncMethod is not null)

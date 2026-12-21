@@ -47,7 +47,7 @@ namespace dnlib.Tests.InvalidMetadata {
 			}
 		}
 
-		[Fact]
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void PEHeaders() {
 			// The DOS header, the PE headers and the section headers are at the start of the file
 			using (var peImage = new PEImage((byte[])ValidImage.Clone())) {

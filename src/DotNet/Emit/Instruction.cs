@@ -562,7 +562,7 @@ namespace dnlib.DotNet.Emit {
 				return null;
 			}
 
-			if ((uint)index < (uint)locals.Count)
+			if (unchecked((uint)index) < (uint)locals.Count)
 				return locals[index];
 			return null;
 		}
@@ -600,7 +600,7 @@ namespace dnlib.DotNet.Emit {
 		/// <returns>A parameter or <c>null</c> if it doesn't exist</returns>
 		public Parameter? GetParameter(IList<Parameter> parameters) {
 			int i = GetParameterIndex();
-			if ((uint)i < (uint)parameters.Count)
+			if (unchecked((uint)i) < (uint)parameters.Count)
 				return parameters[i];
 			return null;
 		}
@@ -649,7 +649,7 @@ namespace dnlib.DotNet.Emit {
 			}
 			if (methodSig.ImplicitThis)
 				index--;
-			if ((uint)index < (uint)methodSig.Params.Count)
+			if (unchecked((uint)index) < (uint)methodSig.Params.Count)
 				return methodSig.Params[index];
 			return null;
 		}

@@ -362,7 +362,7 @@ namespace dnlib.DotNet.Writer {
 			// These properties are read once: another thread could write to them
 			if (module.Cor20HeaderRuntimeVersion is uint cor20HeaderRuntimeVersion) {
 				Cor20HeaderOptions.MajorRuntimeVersion = (ushort)(cor20HeaderRuntimeVersion >> 16);
-				Cor20HeaderOptions.MinorRuntimeVersion = (ushort)cor20HeaderRuntimeVersion;
+				Cor20HeaderOptions.MinorRuntimeVersion = unchecked((ushort)cor20HeaderRuntimeVersion);
 			}
 			else if (module.IsClr1x) {
 				Cor20HeaderOptions.MajorRuntimeVersion = 2;
@@ -375,7 +375,7 @@ namespace dnlib.DotNet.Writer {
 
 			if (module.TablesHeaderVersion is ushort tablesHeaderVersion) {
 				MetadataOptions.TablesHeapOptions.MajorVersion = (byte)(tablesHeaderVersion >> 8);
-				MetadataOptions.TablesHeapOptions.MinorVersion = (byte)tablesHeaderVersion;
+				MetadataOptions.TablesHeapOptions.MinorVersion = unchecked((byte)tablesHeaderVersion);
 			}
 			else if (module.IsClr1x) {
 				// Generics aren't supported
@@ -721,6 +721,11 @@ namespace dnlib.DotNet.Writer {
 
 		static string GetFullPathOfFile(string fileName) {
 			fileName = Path.GetFullPath(fileName);
+			// Unix: every symbolic link in the path, also a link to one of its directories (.NET has no method
+			// that does it: File.ResolveLinkTarget() only resolves a link to the file itself). On Windows,
+			// truncating the mapped file fails, but on Unix the process would crash.
+			if (UnixRealPath.TryGet(fileName) is string realPath)
+				return realPath;
 #if NET6_0_OR_GREATER
 			// Resolve a symbolic link to the file
 			try {
@@ -729,16 +734,10 @@ namespace dnlib.DotNet.Writer {
 			}
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
 			}
-#else
-			// There's no .NET method that does it. On Windows, truncating the mapped file fails, but on Unix
-			// the process would crash.
-			if (UnixRealPath.TryGet(fileName) is string realPath)
-				fileName = realPath;
 #endif
 			return fileName;
 		}
 
-#if !NET6_0_OR_GREATER
 		static class UnixRealPath {
 			[DllImport("libc")]
 			static extern IntPtr realpath(string path, IntPtr resolvedPath);
@@ -780,7 +779,6 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 		}
-#endif
 
 		static void DeleteFileNoThrow(string? fileName) {
 			if (String2.IsNullOrEmpty(fileName))
@@ -867,17 +865,26 @@ namespace dnlib.DotNet.Writer {
 		protected abstract long WriteImpl();
 
 		/// <summary>
+		/// <c>false</c> if it's a module of an assembly but not its manifest module. It has no <c>Assembly</c> row so
+		/// it has no strong name signature, only the manifest module is signed.
+		/// </summary>
+		internal bool CanHaveStrongNameSignature => Module.Assembly is null || Module.IsManifestModule;
+
+		/// <summary>
 		/// Updates the <see cref="ComImageFlags.StrongNameSigned"/> bit. It's only set if the assembly
 		/// is signed (<see cref="ModuleWriterOptionsBase.StrongNameKey"/>) and cleared if it's delay
 		/// signed. Otherwise the flags aren't changed, eg. if the assembly has a public key but
 		/// isn't signed, the bit isn't set since the signature would be all zeros.
 		/// The key takes precedence over <see cref="ModuleWriterOptionsBase.DelaySign"/> since the
 		/// assembly is signed if there's a key (it's an error but the logger can ignore it).
+		/// It's also cleared if it's not the manifest module of its assembly since it's never signed.
 		/// The options aren't updated since they can be used to write the module again.
 		/// </summary>
 		/// <param name="flags">Flags</param>
 		/// <returns></returns>
 		protected ComImageFlags UpdateStrongNameSignedFlag(ComImageFlags flags) {
+			if (!CanHaveStrongNameSignature)
+				return flags & ~ComImageFlags.StrongNameSigned;
 			if (TheOptions.StrongNameKey is not null)
 				return flags | ComImageFlags.StrongNameSigned;
 			if (TheOptions.DelaySign)
@@ -887,9 +894,11 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>
 		/// Creates the strong name signature if the module has one of the strong name flags
-		/// set or wants to sign the assembly.
+		/// set or wants to sign the assembly. Only the manifest module of an assembly has a signature.
 		/// </summary>
 		protected void CreateStrongNameSignature() {
+			if (!CanHaveStrongNameSignature)
+				return;
 			// The key is checked first since the assembly is signed if there's a key, even if DelaySign is true
 			if (TheOptions.StrongNameKey is not null)
 				strongNameSignature = new StrongNameSignature(TheOptions.StrongNameKey.SignatureSize);
@@ -970,7 +979,9 @@ namespace dnlib.DotNet.Writer {
 		/// (it overlaps a previous chunk in memory), else it gets the next free RVA.</param>
 		internal void CalculateRvasAndFileOffsets(List<IChunk> chunks, FileOffset offset, RVA rva, uint fileAlignment, uint sectionAlignment, Func<IChunk, RVA?>? getRequiredRva, Func<IChunk, RVA, RVA, bool>? overlaps) {
 			int count = chunks.Count;
-			var maxAlignment = Math.Min(fileAlignment, sectionAlignment);
+			// The chunks are aligned by RVA (see ChunkListBase.SetOffset()), so the alignment can be bigger than the
+			// file alignment
+			var maxAlignment = sectionAlignment;
 			// The highest end of the chunks so far. A chunk with a required RVA can be before the end of the
 			// previous chunk, so the next chunk can overlap any chunk before it.
 			var nextFreeRva = rva;
@@ -1449,7 +1460,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		static IChunk CreateEmbeddedPortablePdbBlob(MemoryStream portablePdbStream) {
+		static DataReaderChunk CreateEmbeddedPortablePdbBlob(MemoryStream portablePdbStream) {
 			// The PDB can be big (eg. embedded source files), so don't copy it or the compressed data.
 			// The output buffer starts at about the worst case compressed size (zlib's deflateBound())
 			// so it doesn't grow by doubling.

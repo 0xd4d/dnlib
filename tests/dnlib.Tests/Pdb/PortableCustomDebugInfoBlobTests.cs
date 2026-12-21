@@ -102,6 +102,52 @@ public abstract class Code {
 			}
 		}
 
+		// The kickoff method column is 4 bytes if the module has more than 0xFFFF methods. A value above 0x00FFFFFF
+		// isn't a rid: System.Reflection.Metadata throws when it reads it, and dnlib reads no kickoff method.
+		// e2cc92df made dnlib check the value: before, it added the value to 0x06000000, which gave a token that
+		// was never a method's (so this test also passes without that commit).
+		[Theory]
+		[InlineData(0U, true)]
+		[InlineData(0x01000000U, false)]
+		[InlineData(0x7A000000U, false)]
+		[InlineData(0xFA000000U, false)]
+		[InlineData(0xFF000000U, false)]
+		public void IteratorKickoffMethodThatIsNotARidIsNoKickoffMethod(uint addedToTheRid, bool valid) {
+			int methodRid = 0;
+			// The PDB says that the module has 0x10000 methods: its method rid columns are 4 bytes
+			var pdb = RawPortablePdb.Write(compiled.Value, (builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				methodRid = MetadataTokens.GetRowNumber(method);
+				builder.AddStateMachineMethod(RawPortablePdb.GetMethod(metadata, "Other"), method);
+			}, methodRowCount: 0x10000);
+
+			using (var provider = MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(pdb))) {
+				var reader = provider.GetMetadataReader();
+				Assert.Equal(8, reader.GetTableRowSize(TableIndex.StateMachineMethod));
+				// The row: the MoveNext method, the kickoff method. The PDB file is the metadata.
+				int kickoffOffset = reader.GetTableMetadataOffset(TableIndex.StateMachineMethod) + 4;
+				Assert.Equal((uint)methodRid, LittleEndian.ToUInt32(pdb, kickoffOffset));
+				LittleEndian.GetBytes((uint)methodRid + addedToTheRid).CopyTo(pdb, kickoffOffset);
+			}
+
+			using (var module = RoundTrip.LoadWithPdb(compiled.Value.Image, pdb)) {
+				var infos = GetMethod(module, "Other").CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().ToArray();
+				if (valid)
+					Assert.Same(GetMethod(module, "Method"), Assert.Single(infos).KickoffMethod);
+				else
+					Assert.Empty(infos);
+			}
+
+			using (var provider = MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(pdb))) {
+				var reader = provider.GetMetadataReader();
+				var other = MetadataTokens.MethodDefinitionHandle(methodRid + 1);
+				if (valid)
+					Assert.Equal(methodRid, MetadataTokens.GetRowNumber(reader.GetMethodDebugInformation(other).GetStateMachineKickoffMethod()));
+				else
+					Assert.Throws<BadImageFormatException>(() => reader.GetMethodDebugInformation(other).GetStateMachineKickoffMethod());
+			}
+		}
+
 		// A StateMachineMethod row without async stepping info is an iterator. Its kickoff method must be in
 		// the module.
 		[Theory]

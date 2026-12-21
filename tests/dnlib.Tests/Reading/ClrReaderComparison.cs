@@ -50,8 +50,8 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
-		public static bool IsMono => Type.GetType("Mono.Runtime") is not null;
-		public static bool IsDotNet => typeof(object).Assembly.GetName().Name == "System.Private.CoreLib";
+		public static bool IsMono => TestRuntime.IsMono;
+		public static bool IsDotNet => TestRuntime.IsCoreClr;
 
 		/// <summary>
 		/// true if the runtime isn't asked: Mono stops the process if it doesn't like the metadata. And with a
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Reading {
 			var allExpected = expectedRuntime.Split('|');
 			// It's not a difference if the runtime throws another exception than the expected one: which
 			// exception it is depends on the CLR and on the operating system
-			bool isSame = allExpected.Contains(runtime) || (runtime.StartsWith("throws ") && allExpected.Any(a => a.StartsWith("throws ")));
+			bool isSame = allExpected.Contains(runtime) || (runtime.StartsWith("throws ", StringComparison.Ordinal) && allExpected.Any(a => a.StartsWith("throws ", StringComparison.Ordinal)));
 			if (IsDotNet)
 				Assert.True(isSame, $".NET reads '{runtime}', expected '{expectedRuntime}'");
 			else
@@ -113,7 +113,7 @@ namespace dnlib.Tests.Reading {
 			if (IsDotNet || IsRuntimeNotAsked)
 				return;
 			string runtime = ReadOrException(readWithNetFramework);
-			bool isSame = runtime == expectedNetFramework || (runtime.StartsWith("throws ") && expectedNetFramework.StartsWith("throws "));
+			bool isSame = runtime == expectedNetFramework || (runtime.StartsWith("throws ", StringComparison.Ordinal) && expectedNetFramework.StartsWith("throws ", StringComparison.Ordinal));
 			Assert.True(isSame, $".NET Framework reads '{runtime}', expected '{expectedNetFramework}'");
 		}
 

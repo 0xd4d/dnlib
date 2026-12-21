@@ -52,7 +52,7 @@ namespace dnlib.Tests.InvalidMetadata {
 			Assert.True(patches > 500, $"Only {patches} cells were patched");
 		}
 
-		[Fact]
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void FirstAndLastRowOfEveryTable() =>
 			PatchCells(rows => rows == 1 ? new uint[] { 1 } : new uint[] { 1, rows });
 

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System.Globalization;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -33,8 +34,8 @@ public class C {
 			var type = module.Find("C", false)!;
 			if (name == "nothing")
 				return 0;
-			if (name.StartsWith("tag 3 "))
-				return (uint.Parse(name.Substring(6)) << 2) | 3;
+			if (name.StartsWith("tag 3 ", StringComparison.Ordinal))
+				return (uint.Parse(name.Substring(6), CultureInfo.InvariantCulture) << 2) | 3;
 			if (name.Length == 1 && char.IsLower(name[0]))
 				return (type.FindMethod("M")!.ParamDefs.Single(a => a.Name == name).Rid << 2) | 1;
 			if (name == "P")
@@ -51,7 +52,7 @@ public class C {
 				foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
 					var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
 					if (parts[0] == "Flags of b")
-						patcher.SetCell(Table.Param, parentB >> 2, "Flags", uint.Parse(parts[1]));
+						patcher.SetCell(Table.Param, parentB >> 2, "Flags", uint.Parse(parts[1], CultureInfo.InvariantCulture));
 					else
 						patcher.SetCell(Table.Constant, constantRow, "Parent", GetConstantParent(module, parts[1]));
 				}
@@ -62,7 +63,7 @@ public class C {
 		}
 
 		static string Describe(string name, bool isIn, bool isOut, bool isOptional, bool hasDefault, object? value) =>
-			name + (isIn ? " in" : "") + (isOut ? " out" : "") + (isOptional ? " optional" : "") + (hasDefault ? " default" : "") + (value is null ? "" : " = " + ((int)value).ToString("X"));
+			name + (isIn ? " in" : "") + (isOut ? " out" : "") + (isOptional ? " optional" : "") + (hasDefault ? " default" : "") + (value is null ? "" : " = " + ((int)value).ToString("X", CultureInfo.InvariantCulture));
 
 		// The flags of the parameters and the constants of the parameters, of the fields and of the property
 		static string ReadWithDnlib(byte[] image) {
@@ -73,7 +74,7 @@ public class C {
 				return string.Join(", ", parameters.Concat(others));
 			}
 		}
-		static string ValueText(Constant? constant) => constant?.Value is null ? "" : " = " + ((int)constant.Value).ToString("X");
+		static string ValueText(Constant? constant) => constant?.Value is null ? "" : " = " + ((int)constant.Value).ToString("X", CultureInfo.InvariantCulture);
 
 		static string ReadWithTheRuntime(byte[] image) {
 			using (var loaded = new LoadedAssembly(image)) {
@@ -91,7 +92,7 @@ public class C {
 		// A member without a constant throws InvalidOperationException
 		static string ValueText(Func<object?> getValue) {
 			try {
-				return getValue() is int value ? " = " + value.ToString("X") : "";
+				return getValue() is int value ? " = " + value.ToString("X", CultureInfo.InvariantCulture) : "";
 			}
 			catch (InvalidOperationException) {
 				return "";

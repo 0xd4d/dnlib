@@ -45,8 +45,8 @@ namespace dnlib.DotNet {
 		/// From column ManifestResource.Flags
 		/// </summary>
 		public ManifestResourceAttributes Flags {
-			get => (ManifestResourceAttributes)attributes;
-			set => attributes = (int)value;
+			get => unchecked((ManifestResourceAttributes)attributes);
+			set => attributes = unchecked((int)value);
 		}
 		/// <summary>Attributes</summary>
 		protected int attributes;
@@ -122,25 +122,25 @@ namespace dnlib.DotNet {
 		/// <param name="andMask">Value to <c>AND</c></param>
 		/// <param name="orMask">Value to OR</param>
 		void ModifyAttributes(ManifestResourceAttributes andMask, ManifestResourceAttributes orMask) =>
-			attributes = (attributes & (int)andMask) | (int)orMask;
+			attributes = (attributes & unchecked((int)andMask)) | unchecked((int)orMask);
 
 		/// <summary>
 		/// Gets/sets the visibility
 		/// </summary>
 		public ManifestResourceAttributes Visibility {
-			get => (ManifestResourceAttributes)attributes & ManifestResourceAttributes.VisibilityMask;
+			get => unchecked((ManifestResourceAttributes)attributes) & ManifestResourceAttributes.VisibilityMask;
 			set => ModifyAttributes(~ManifestResourceAttributes.VisibilityMask, value & ManifestResourceAttributes.VisibilityMask);
 		}
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ManifestResourceAttributes.Public"/> is set
 		/// </summary>
-		public bool IsPublic => ((ManifestResourceAttributes)attributes & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Public;
+		public bool IsPublic => (unchecked((ManifestResourceAttributes)attributes) & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Public;
 
 		/// <summary>
 		/// <c>true</c> if <see cref="ManifestResourceAttributes.Private"/> is set
 		/// </summary>
-		public bool IsPrivate => ((ManifestResourceAttributes)attributes & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Private;
+		public bool IsPrivate => (unchecked((ManifestResourceAttributes)attributes) & ManifestResourceAttributes.VisibilityMask) == ManifestResourceAttributes.Private;
 	}
 
 	/// <summary>
@@ -182,7 +182,7 @@ namespace dnlib.DotNet {
 		public ManifestResourceUser(UTF8String? name, IImplementation? implementation, ManifestResourceAttributes flags, uint offset) {
 			this.name = UTF8String.EmptyIfNull(name);
 			this.implementation = implementation;
-			attributes = (int)flags;
+			attributes = unchecked((int)flags);
 			this.offset = offset;
 		}
 	}
@@ -215,22 +215,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>ManifestResource</c> row</param>
 		/// <param name="rid">Row ID</param>
-		/// <exception cref="ArgumentNullException">If <paramref name="readerModule"/> is <c>null</c></exception>
-		/// <exception cref="ArgumentException">If <paramref name="rid"/> is invalid</exception>
 		public ManifestResourceMD(ModuleDefMD readerModule, uint rid) {
-#if DEBUG
-			if (readerModule is null)
-				throw new ArgumentNullException("readerModule");
-			if (readerModule.TablesStream.ManifestResourceTable.IsInvalidRID(rid))
-				throw new BadImageFormatException($"ManifestResource rid {rid} does not exist");
-#endif
 			OrigRid = rid;
 			this.rid = rid;
 			this.readerModule = readerModule;
 			bool b = readerModule.TablesStream.TryReadManifestResourceRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			offset = row.Offset;
-			attributes = (int)row.Flags;
+			attributes = unchecked((int)row.Flags);
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			implementation = readerModule.ResolveImplementation(row.Implementation);
 		}

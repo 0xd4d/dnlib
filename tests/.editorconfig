@@ -1,0 +1,39 @@
+[*.cs]
+
+# xunit.analyzers comes with the xunit.v3 package. These rules are only suggestions by default.
+
+# xUnit1004: Test methods should not be skipped
+dotnet_diagnostic.xUnit1004.severity = warning
+# xUnit1033: A test class with a fixture should have a constructor parameter of the fixture's type
+dotnet_diagnostic.xUnit1033.severity = warning
+# xUnit1042: The member referenced by the MemberData attribute returns untyped data rows (use TheoryData<...>)
+dotnet_diagnostic.xUnit1042.severity = warning
+# xUnit1050: The class referenced by the ClassData attribute returns untyped data rows
+dotnet_diagnostic.xUnit1050.severity = warning
+# xUnit2001: Do not use invalid equality check (Assert.Equals, Assert.ReferenceEquals)
+dotnet_diagnostic.xUnit2001.severity = warning
+# xUnit2022: Boolean assertions should not be negated
+dotnet_diagnostic.xUnit2022.severity = warning
+# xUnit2023: Do not use collection methods for single-item collections
+dotnet_diagnostic.xUnit2023.severity = warning
+# xUnit2024: Do not use boolean asserts for simple equality tests
+dotnet_diagnostic.xUnit2024.severity = warning
+# xUnit2025: The boolean assertion statement can be simplified
+dotnet_diagnostic.xUnit2025.severity = warning
+# xUnit2032: Use Assert.IsType(x, exactMatch: false) instead of Assert.IsAssignableFrom(x)
+dotnet_diagnostic.xUnit2032.severity = warning
+# xUnit2033: Use the assertion return value instead of re-deriving it
+dotnet_diagnostic.xUnit2033.severity = warning
+
+# Code analysis rules. The tests run with other cultures (test.sh), so text must not depend on the current culture.
+
+# CA1304: Specify CultureInfo
+dotnet_diagnostic.CA1304.severity = warning
+# CA1305: Specify IFormatProvider
+dotnet_diagnostic.CA1305.severity = warning
+# CA1310: Specify StringComparison for correctness
+dotnet_diagnostic.CA1310.severity = warning
+# CA1311: Specify a culture or use an invariant version
+dotnet_diagnostic.CA1311.severity = warning
+# CA2022: Avoid inexact read with Stream.Read
+dotnet_diagnostic.CA2022.severity = warning

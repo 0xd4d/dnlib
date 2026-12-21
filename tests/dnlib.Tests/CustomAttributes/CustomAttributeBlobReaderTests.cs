@@ -51,6 +51,29 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal(ElementType.I4, ca.ConstructorArguments[1].Type.ElementType);
 		}
 
+		// Found by mutation testing: only System.String, System.Type and System.Object of the core library are read like
+		// that. A class of the module with such a name is like any other class: it's read like a System.Object
+		// argument. A core library type with that name in another namespace that can't be found is read as an enum.
+		[Theory]
+		[InlineData("String")]
+		[InlineData("Type")]
+		[InlineData("Object")]
+		public void OnlyTheCoreLibraryTypesInTheSystemNamespaceAreSpecial(string name) {
+			var ownClass = new TypeDefUser("System", name, Types.Object.TypeDefOrRef);
+			module.Types.Add(ownClass);
+			var otherNamespace = new ClassSig(Types.GetTypeRef("System.Other", name));
+			// A boxed int (0x08) 5, then the int 7
+			var blob = Blob(0x08, 5, 0, 0, 0, 7, 0, 0, 0, 0, 0);
+
+			var ca = Read(blob, Ctor(new ClassSig(ownClass), otherNamespace));
+
+			Assert.False(ca.IsRawBlob);
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			Assert.Equal(ElementType.I4, ca.ConstructorArguments[0].Type.ElementType);
+			Assert.Equal(7, ca.ConstructorArguments[1].Value);
+			Assert.Equal("System.Other." + name, ca.ConstructorArguments[1].Type.FullName);
+		}
+
 		// A named argument of an enum type has the type name after ENUM (0x55)
 		[Fact]
 		public void ANamedEnumArgumentHasItsTypeName() {

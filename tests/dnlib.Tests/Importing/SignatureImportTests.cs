@@ -69,7 +69,7 @@ public class Box<T> { }
 		void AssertOnlyReferences(List<ITypeDefOrRef> types) {
 			Assert.NotEmpty(types);
 			foreach (var type in types) {
-				var typeRef = Assert.IsAssignableFrom<TypeRef>(type);
+				var typeRef = Assert.IsType<TypeRef>(type, exactMatch: false);
 				Assert.Same(target, typeRef.Module);
 				// The library's types are in the library, the others in the target's core library
 				if (typeRef.Namespace == "")
