@@ -151,7 +151,7 @@ namespace dnlib.DotNet.Writer {
 				Write(namedArgs[i]);
 		}
 
-		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
+		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemovePinnedAndModifiers()).RemovePinnedAndModifiers();
 
 		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
@@ -853,11 +853,9 @@ namespace dnlib.DotNet.Writer {
 		static bool CheckCorLibType(ITypeDefOrRef? tdr, string name) {
 			if (tdr is null)
 				return false;
-			if (!tdr.DefinitionAssembly.IsCorLib())
-				return false;
 			if (tdr is TypeSpec)
 				return false;
-			return tdr.TypeName == name && tdr.Namespace == "System";
+			return tdr.TypeName == name && tdr.Namespace == "System" && CustomAttributeReader.IsCorLibClass(tdr);
 		}
 
 		static MethodSig? GetMethodSig(ICustomAttributeType? ctor) => ctor?.MethodSig;

@@ -15,12 +15,15 @@ namespace dnlib.Tests.CustomAttributes {
 	/// which assembly the returned type is a type of.
 	/// </summary>
 	public class AttributeTypeNameScopeTests {
-		// Finds the core library that the test created, and nothing else
+		// Finds the core library (and the facade) that the test created, and nothing else
 		sealed class CoreLibraryResolver : IAssemblyResolver {
 			public AssemblyDef? CoreLibrary;
+			public AssemblyDef? Facade;
 
 			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) =>
-				assembly is not null && CoreLibrary is not null && assembly.Name == CoreLibrary.Name ? CoreLibrary : null;
+				assembly is null ? null :
+				CoreLibrary is not null && assembly.Name == CoreLibrary.Name ? CoreLibrary :
+				Facade is not null && assembly.Name == Facade.Name ? Facade : null;
 		}
 
 		readonly CoreLibraryResolver resolver = new CoreLibraryResolver();
@@ -91,6 +94,53 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.Equal("Test", ReadTypeArgument(read, "System.String").DefinitionAssembly!.Name);
 			Assert.Equal("mscorlib", ReadTypeArgument(read, "System.Type").DefinitionAssembly!.Name);
+		}
+
+		// The CLR compares the loaded type of the constructor's parameter: the type ref can reference an assembly that
+		// forwards System.Type to the core library. dnlib didn't read the attribute.
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void ParameterTypeCanBeAForwardedSystemType(bool canBeResolved) {
+			var facadeModule = new ModuleDefUser("Facade.dll");
+			var facade = new AssemblyDefUser("Facade", new Version(1, 0, 0, 0));
+			facade.Modules.Add(facadeModule);
+			facadeModule.ExportedTypes.Add(new ExportedTypeUser(facadeModule, 0, "System", "Type", TypeAttributes.Public | TypeAttributes.Forwarder, new AssemblyRefUser(resolver.CoreLibrary!)));
+			if (canBeResolved)
+				resolver.Facade = facade;
+			var parameterType = new ClassSig(new TypeRefUser(module, "System", "Type", new AssemblyRefUser(facade)));
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, parameterType),
+				new TypeRefUser(module, "Ns", "SomeAttribute", module));
+
+			var attribute = CustomAttributeReader.Read(module, new byte[] { 1, 0, 6, (byte)'N', (byte)'s', (byte)'.', (byte)'O', (byte)'w', (byte)'n', 0, 0 }, constructor);
+
+			Assert.False(attribute.IsRawBlob);
+			Assert.Equal("Ns.Own", Assert.IsType<ClassSig>(attribute.ConstructorArguments.Single().Value).FullName);
+		}
+
+		// If the core library is a facade, the CLR still searches the real core library: also a type that the facade
+		// doesn't forward.
+		[Theory]
+		[InlineData("System.Forwarded", "Facade")]
+		[InlineData("Internal.NotForwarded", "mscorlib")]
+		[InlineData("No.Such", "Test2")]
+		public void CoreLibraryTypeIsFoundThroughAFacade(string typeName, string expectedAssembly) {
+			var coreLibraryModule = resolver.CoreLibrary!.ManifestModule!;
+			coreLibraryModule.Types.Add(new TypeDefUser("System", "Object"));
+			coreLibraryModule.Types.Add(new TypeDefUser("System", "Forwarded"));
+			coreLibraryModule.Types.Add(new TypeDefUser("Internal", "NotForwarded"));
+			var facadeModule = new ModuleDefUser("Facade.dll");
+			var facade = new AssemblyDefUser("Facade", new Version(1, 0, 0, 0));
+			facade.Modules.Add(facadeModule);
+			facadeModule.Context = coreLibraryModule.Context = module.Context;
+			foreach (var name in new[] { "Object", "Forwarded" })
+				facadeModule.ExportedTypes.Add(new ExportedTypeUser(facadeModule, 0, "System", name, TypeAttributes.Public | TypeAttributes.Forwarder, new AssemblyRefUser(resolver.CoreLibrary!)));
+			resolver.Facade = facade;
+			var facadeUser = new ModuleDefUser("Test2.dll", null, new AssemblyRefUser(facade));
+			new AssemblyDefUser("Test2", new Version(1, 2, 3, 4)).Modules.Add(facadeUser);
+			facadeUser.Context = module.Context;
+
+			Assert.Equal(expectedAssembly, ReadTypeArgument(facadeUser, typeName).DefinitionAssembly!.Name);
 		}
 
 		// A type that's nowhere must be in the attribute's assembly: only core library types can be somewhere else

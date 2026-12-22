@@ -140,9 +140,6 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData("System.String")]
 		[InlineData("System.Object")]
 		[InlineData("System.Void")]
-		[InlineData("System.Boolean")]
-		[InlineData("System.Int32")]
-		[InlineData("System.Single")]
 		[InlineData("System.IntPtr")]
 		[InlineData("System.TypedReference")]
 		public void ATypeThatCannotBeAnEnumIsARawBlob(string typeName) {
@@ -166,6 +163,25 @@ namespace dnlib.Tests.CustomAttributes {
 					Assert.Empty(errors);
 				}
 			}
+		}
+
+		// The CLR reads a value of an enum type that is really a primitive type (reflection doesn't). It's written with the
+		// primitive type's own code.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void APrimitiveTypeCanBeTheTypeOfAnEnumValue(bool canResolveCorLib) {
+			var module = CreateModule(canResolveCorLib);
+			var type = new[] { Enum }.Concat(Text("System.Byte, " + module.CorLibTypes.AssemblyRef.FullName)).ToArray();
+
+			var attribute = CustomAttributeReader.Read(module, Blob(type, new byte[] { 7 }), CreateConstructor(module, module.CorLibTypes.Object));
+
+			Assert.False(attribute.IsRawBlob);
+			var value = attribute.ConstructorArguments.Single();
+			Assert.Equal((byte)7, value.Value);
+			Assert.Equal(ElementType.U1, value.Type.ElementType);
+			Assert.Equal(new byte[] { 1, 0, 2 + 3, 7, 0, 0 }, CustomAttributeWriter.Write(new Helper(errors), attribute));
+			Assert.Empty(errors);
 		}
 
 		// An argument that is created by the user can also have the type CLASS System.String or CLASS System.Object
