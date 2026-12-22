@@ -70,7 +70,17 @@ namespace dnlib.DotNet.Pdb {
 		DataReader GetCodeViewDataReader() {
 			if (CodeViewDebugDirectory is null)
 				return default;
-			return CreateReader(CodeViewDebugDirectory.AddressOfRawData, CodeViewDebugDirectory.SizeOfData);
+			return CreateReader(CodeViewDebugDirectory);
+		}
+
+		// Some compilers only write PointerToRawData. The CLR and System.Reflection.Metadata read the data from there.
+		public DataReader CreateReader(ImageDebugDirectory directory) {
+			if (directory.AddressOfRawData != 0 || peImage is not PEImage { IsFileImageLayout: true })
+				return CreateReader(directory.AddressOfRawData, directory.SizeOfData);
+			uint offset = (uint)directory.PointerToRawData, size = directory.SizeOfData;
+			if (offset == 0 || size == 0 || (ulong)offset + size > peImage.DataReaderFactory.Length)
+				return default;
+			return peImage.CreateReader((FileOffset)offset, size);
 		}
 
 		public DataReader CreateReader(RVA rva, uint size) {

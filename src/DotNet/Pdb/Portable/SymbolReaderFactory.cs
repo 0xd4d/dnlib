@@ -58,7 +58,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var embeddedDir = pdbContext.TryGetDebugDirectoryEntry(ImageDebugType.EmbeddedPortablePdb);
 				if (embeddedDir is null)
 					return null;
-				var reader = pdbContext.CreateReader(embeddedDir.AddressOfRawData, embeddedDir.SizeOfData);
+				var reader = pdbContext.CreateReader(embeddedDir);
 				if (reader.Length < 8)
 					return null;
 				// "MPDB" = 0x4244504D

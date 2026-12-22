@@ -177,6 +177,23 @@ public static class Program {
 				Assert.Null(module.PdbState);
 		}
 
+		// Some compilers don't write the RVA of the data (offset 20), only its file offset. The runtime and
+		// System.Reflection.Metadata use the file offset.
+		[Fact]
+		public void DebugDirectoryDataWithoutAnRvaIsReadFromItsFileOffset() {
+			var image = (byte[])compiled.Image.Clone();
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				for (int i = 0; i < peReader.ReadDebugDirectory().Length; i++)
+					Array.Clear(image, tableOffset + i * 28 + 20, 4);
+			}
+			string modulePath = WriteFile("TestAssembly.exe", image);
+			WriteFile(CodeViewName, compiled.Pdb!);
+
+			using (var module = ModuleDefMD.Load(modulePath))
+				AssertHasDebugInfo(module);
+		}
+
 		[Fact]
 		public void PdbWithTheNameOfTheModuleIsLoaded() {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);
