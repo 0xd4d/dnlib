@@ -321,22 +321,26 @@ public class Generic<T> { }
 		}
 
 		// Found by mutation testing: like the CLR, a GUID only has to start in the heap: the rest of it is read
-		// from the bytes that follow the heap, if the file has them.
+		// from the bytes that follow the heap. If the file ends in the GUID, the missing bytes are 0 (.NET 8, 10 and
+		// 11 read such an MVID).
 		[Theory]
 		// Half of the third GUID is in the heap, the other half follows it
-		[InlineData(40, GuidHeapOffset + 3 * 16 + 8, true)]
-		[InlineData(33, GuidHeapOffset + 3 * 16 + 8, true)]
+		[InlineData(40, GuidHeapOffset + 3 * 16 + 8, 16)]
+		[InlineData(33, GuidHeapOffset + 3 * 16 + 8, 16)]
 		// The file ends where the GUID ends
-		[InlineData(40, GuidHeapOffset + 3 * 16, true)]
+		[InlineData(40, GuidHeapOffset + 3 * 16, 16)]
 		// The file ends in the GUID
-		[InlineData(40, GuidHeapOffset + 3 * 16 - 1, false)]
-		[InlineData(40, GuidHeapOffset + 40, false)]
-		public void AGuidThatStartsInTheHeapIsReadIfTheFileHasAllItsBytes(uint heapSize, int fileSize, bool isValid) {
+		[InlineData(40, GuidHeapOffset + 3 * 16 - 1, 15)]
+		[InlineData(40, GuidHeapOffset + 40, 8)]
+		[InlineData(33, GuidHeapOffset + 33, 1)]
+		public void AGuidThatStartsInTheHeapIsRead(uint heapSize, int fileSize, int bytesInFile) {
 			using (var heap = CreateGuidStream(heapSize, fileSize)) {
 				Assert.Equal(heapSize, heap.StreamLength);
 				Assert.Equal(guids[1], heap.Read(2));
-				Assert.Equal(isValid, heap.IsValidIndex(3));
-				Assert.Equal(isValid ? guids[2] : (Guid?)null, heap.Read(3));
+				Assert.True(heap.IsValidIndex(3));
+				var expected = guids[2].ToByteArray();
+				Array.Clear(expected, bytesInFile, 16 - bytesInFile);
+				Assert.Equal(new Guid(expected), heap.Read(3));
 				Assert.False(heap.IsValidIndex(4));
 				Assert.Null(heap.Read(4));
 			}

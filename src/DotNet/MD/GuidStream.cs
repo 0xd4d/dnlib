@@ -34,11 +34,11 @@ namespace dnlib.DotNet.MD {
 		public override bool IsValidIndex(uint index) => index == 0 || (index <= 0x10000000 && (IsValidOffset((index - 1) * 16, 16) || CanReadPastEnd((index - 1) * 16)));
 
 		// The CLR only checks that the GUID starts in the heap (StgPoolReadOnly::GetGuid()), so if the size of the heap
-		// isn't a multiple of 16, it reads the bytes that follow the heap.
+		// isn't a multiple of 16, it reads the bytes that follow the heap. The bytes after the end of the file are 0
+		// (the rest of the last page of a mapped file).
 		[MemberNotNullWhen(true, nameof(mdReaderFactory))]
 		bool CanReadPastEnd(uint offset) =>
-			offset < dataReader.Length && mdReaderFactory is DataReaderFactory factory &&
-			(ulong)streamOffset + offset + 16 <= factory.Length;
+			offset < dataReader.Length && mdReaderFactory is not null;
 
 		/// <summary>
 		/// Read a <see cref="Guid"/>
@@ -54,8 +54,13 @@ namespace dnlib.DotNet.MD {
 				reader.Position = offset;
 				return reader.ReadGuid();
 			}
-			if (CanReadPastEnd(offset))
-				return mdReaderFactory.CreateReader(streamOffset + offset, 16U).ReadGuid();
+			if (CanReadPastEnd(offset)) {
+				uint fileOffset = streamOffset + offset;
+				var data = new byte[16];
+				var reader = mdReaderFactory.CreateReader(fileOffset, Math.Min(16, mdReaderFactory.Length - fileOffset));
+				reader.ReadBytes(data, 0, (int)reader.Length);
+				return new Guid(data);
+			}
 			return null;
 		}
 	}
