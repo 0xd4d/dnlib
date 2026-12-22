@@ -1,10 +1,12 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.IO;
 using Xunit;
 using OpCodes = dnlib.DotNet.Emit.OpCodes;
 using ReflectionOpCodes = System.Reflection.Emit.OpCodes;
@@ -647,6 +649,48 @@ namespace dnlib.Tests.Emit {
 
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::StaticField", Assert.IsType<IField>(instructions[0].Operand, exactMatch: false).FullName);
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsType<IMethod>(instructions[1].Operand, exactMatch: false).FullName);
+		}
+
+		// FE 19 has no operand in the CLR (see MethodBodyReaderTests.NoPrefixHasNoOperandInTheClr). A method can only have it
+		// in code that isn't reachable. The method that's read and the same bytes read by MethodBodyReader have the same
+		// instructions.
+		[Theory]
+		// br.s to the ldc.i4.s after FE 19; ldc.i4.s 77; ret
+		[InlineData(new byte[] { 0x2B, 2, 0xFE, 0x19, 0x1F, 77, 0x2A }, "br.s IL_0004; no.; ldc.i4.s 77; ret")]
+		// Two of them, and one after the last instruction that is executed
+		[InlineData(new byte[] { 0x2B, 4, 0xFE, 0x19, 0xFE, 0x19, 0x1F, 77, 0x2A, 0xFE, 0x19, 0x2A }, "br.s IL_0006; no.; no.; ldc.i4.s 77; ret; no.; ret")]
+		public void NoPrefixHasNoOperand(byte[] code, string expected) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("NoPrefix", typeof(int), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode(code, 8);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var module = CreateModule();
+
+			string Read(object obj) {
+				var reader = new DynamicMethodBodyReader(module, obj);
+				Assert.True(reader.Read());
+				var instructions = reader.GetMethod().Body!.Instructions;
+				Assert.All(instructions.Where(a => a.OpCode.Code == Code.No), a => {
+					Assert.Same(OpCodes.NoWithoutOperand, a.OpCode);
+					Assert.Null(a.Operand);
+				});
+				return Describe(instructions);
+			}
+			// Before it's compiled
+			Assert.Equal(expected, Read(dynamicMethod));
+			var compiled = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+			Assert.Equal(77, compiled());
+			Assert.Equal(expected, Read(compiled));
+
+			// A tiny header and the same code
+			using var loadedModule = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var body = MethodBodyReader.CreateCilBody(loadedModule, ByteArrayDataReaderFactory.CreateReader(new[] { (byte)(code.Length << 2 | 2) }.Concat(code).ToArray()), null,
+				Array.Empty<Parameter>(), new GenericParamContext(), null, MethodBodyReaderOptions.NoPrefixHasNoOperand);
+			Assert.Equal(expected, Describe(body.Instructions));
+
+			string Describe(IList<Instruction> instructions) =>
+				string.Join("; ", instructions.Select(a => a.ToString().Substring("IL_0000: ".Length)));
 		}
 
 		// The operand of calli is read as a method signature even if its calling convention isn't a method's (the

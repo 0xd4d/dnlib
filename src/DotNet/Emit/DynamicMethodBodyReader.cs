@@ -187,6 +187,8 @@ namespace dnlib.DotNet.Emit {
 			this.module = module;
 			this.importer = importer;
 			this.options = options;
+			// Only the CLR's dynamic methods can be read (see the names of the fields above), not Mono's
+			noPrefixHasNoOperand = true;
 			gpContext = importer.gpContext;
 			methodName = null;
 
