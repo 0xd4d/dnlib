@@ -43,6 +43,11 @@ namespace dnlib.DotNet {
 		DataReader reader;
 		readonly GenericParamContext gpContext;
 		RecursionCounter recursionCounter;
+		// The blob that has the signature, or null if it's not in a #Blob stream
+		readonly BlobStream? blobStream;
+		readonly uint blobOffset;
+		// The signature is the one of a row in the Method table
+		bool isMethodDefSig;
 
 		/// <summary>
 		/// Reads a signature from the #Blob stream
@@ -65,6 +70,28 @@ namespace dnlib.DotNet {
 		public static CallingConventionSig? ReadSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
 			try {
 				var reader = new SignatureReader(readerModule, sig, gpContext);
+				if (reader.reader.Length == 0)
+					return null;
+				var csig = reader.ReadSig();
+				csig?.ExtraData = reader.GetExtraData();
+				return csig;
+			}
+			catch {
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// Reads the signature of a method definition. The CLR doesn't check that the blob has the last parameter.
+		/// </summary>
+		/// <param name="readerModule">Reader module</param>
+		/// <param name="sig">#Blob stream offset of signature</param>
+		/// <param name="gpContext">Generic parameter context</param>
+		/// <returns>A new <see cref="CallingConventionSig"/> instance or <c>null</c> if
+		/// <paramref name="sig"/> is invalid.</returns>
+		internal static CallingConventionSig? ReadMethodDefSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
+			try {
+				var reader = new SignatureReader(readerModule, sig, gpContext) { isMethodDefSig = true };
 				if (reader.reader.Length == 0)
 					return null;
 				var csig = reader.ReadSig();
@@ -432,7 +459,9 @@ namespace dnlib.DotNet {
 		SignatureReader(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
 			helper = readerModule;
 			corLibTypes = readerModule.CorLibTypes;
-			reader = readerModule.BlobStream.CreateReader(sig);
+			blobStream = readerModule.BlobStream;
+			blobOffset = sig;
+			reader = blobStream.CreateReader(sig);
 			this.gpContext = gpContext;
 			recursionCounter = new RecursionCounter();
 		}
@@ -511,6 +540,26 @@ namespace dnlib.DotNet {
 			var sig = ReadSig(new MethodSig(callingConvention), isFnPtr: false);
 			sig?.ExtraData = GetExtraData();
 			return sig;
+		}
+
+		/// <summary>
+		/// Lets <see cref="reader"/> read the data after the signature's blob, up to the end of the #Blob stream.
+		/// The JIT only has a pointer to the types of the parameters and local variables, it doesn't know the length of
+		/// the signature, so it also reads types that aren't in the blob.
+		/// See coreclr: vm/jitinterface.cpp / ConvToJitSig(), CEEInfo::getArgType(), CEEInfo::getArgNext()
+		/// </summary>
+		/// <param name="signature">The old reader, see <see cref="StopReadingPastTheEnd"/></param>
+		void StartReadingPastTheEnd(out DataReader signature) {
+			signature = reader;
+			if (blobStream is not null && blobStream.TryCreateReaderToEndOfHeap(blobOffset, out var heapReader)) {
+				heapReader.Position = reader.Position;
+				reader = heapReader;
+			}
+		}
+
+		void StopReadingPastTheEnd(DataReader signature) {
+			signature.Position = Math.Min(reader.Position, signature.Length);
+			reader = signature;
 		}
 
 		byte[]? GetExtraData() {
@@ -593,10 +642,19 @@ namespace dnlib.DotNet {
 
 			var parameters = methodSig.Params;
 			for (uint i = 0; i < numParams; i++) {
+				// The CLR checks the return type and all params except the last one of a method definition, so the last
+				// one can be after the end of the signature (the method can be called)
+				// See coreclr: utilcode/util.cpp / validateTokenSig() (ulArgCount doesn't include the return type)
+				bool canBeAfterTheEnd = isMethodDefSig && !isFnPtr && i + 1 == numParams;
+				var signature = reader;
+				if (canBeAfterTheEnd)
+					StartReadingPastTheEnd(out signature);
 				// A sentinel is part of the next param, ReadType() skips it
 				if (methodSig.ParamsAfterSentinel is null && PeekIsSentinel())
 					methodSig.ParamsAfterSentinel = parameters = new List<TypeSig>((int)(numParams - i));
 				parameters.Add(ReadType());
+				if (canBeAfterTheEnd)
+					StopReadingPastTheEnd(signature);
 			}
 			// A sentinel after the last param: no params after the sentinel (an empty list, not null, so it's written
 			// again). Not in the signature of a function pointer: like the CLR (SigParser::SkipSignature()), it ends
@@ -617,12 +675,17 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="LocalSig"/> instance</returns>
 		LocalSig? ReadLocalSig(CallingConvention callingConvention) {
 			// The CLR only allows up to 0xFFFF locals
-			if (!reader.TryReadCompressedUInt32(out uint count) || count > 0xFFFF || count > reader.BytesLeft)
+			if (!reader.TryReadCompressedUInt32(out uint count) || count > 0xFFFF)
+				return null;
+			// Only the number of locals must be in the signature, the types can be after its end
+			StartReadingPastTheEnd(out var signature);
+			if (count > reader.BytesLeft)
 				return null;
 			var sig = new LocalSig(callingConvention, count);
 			var locals = sig.Locals;
 			for (uint i = 0; i < count; i++)
 				locals.Add(ReadType());
+			StopReadingPastTheEnd(signature);
 			return sig;
 		}
 

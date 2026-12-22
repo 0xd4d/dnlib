@@ -25,6 +25,7 @@ public class Indexed {
 }
 public static class Other {
 	public static System.Type Method() => typeof(System.Collections.Generic.List<long>);
+	public static void Call() => Marker.Method(1, null);
 }
 public static class Marker {
 	public static int Field;
@@ -65,7 +66,7 @@ public static class Marker {
 				.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 
 		// Adds the signature to the end of the #Blob heap. The field or the method then has that signature.
-		static byte[] CreateImage(string signature, Table table = Table.Field) {
+		static byte[] CreateImage(string signature, Table table = Table.Field, int? blobLength = null) {
 			var bytes = ParseSignature(signature);
 			Assert.True(bytes.Length < 0x80);
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
@@ -82,7 +83,7 @@ public static class Marker {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = heap.Data.Concat(new[] { (byte)(blobLength ?? bytes.Length) }).Concat(bytes).ToArray();
 			return block.Write();
 		}
 
@@ -264,6 +265,35 @@ public static class Marker {
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
 			}
+		}
+
+		static string CallMethodWithTheRuntime(byte[] image) {
+			try {
+				using (var loaded = new LoadedAssembly(image))
+					loaded.Assembly.GetType("Other", throwOnError: true)!.GetMethod("Call")!.Invoke(null, null);
+				return "called";
+			}
+			catch (System.Reflection.TargetInvocationException ex) {
+				return "throws " + ex.InnerException!.GetType().Name;
+			}
+		}
+
+		// The runtime checks the return type and all parameters except the last one, and the JIT doesn't know the
+		// length of the signature: the last parameter can be after the end of the signature.
+		[Theory]
+		[InlineData("00 02 01 08 0E", 5, "System.Void(System.Int32,System.String)", "called")]
+		[InlineData("00 02 01 08 0E", 4, "System.Void(System.Int32,System.String)", "called")]
+		[InlineData("00 02 01 08 0E", 3, "no signature", "throws TypeLoadException")]
+		[InlineData("00 02 01 08 0E", 2, "no signature", "throws TypeLoadException")]
+		// The last parameter is partly in the signature
+		[InlineData("00 02 01 08 12 {Object}", 5, "System.Void(System.Int32,System.Object)", "called")]
+		[InlineData("00 02 01 08 1D 0E", 5, "System.Void(System.Int32,System.String[])", "called")]
+		public void LastParameterAfterTheEndOfTheSignature(string signature, int blobLength, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(signature, Table.Method, blobLength);
+
+			ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadMethodWithDnlib(image), expectedRuntime, () => CallMethodWithTheRuntime(image));
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ResolveMethod(methodRid)!.MethodSig.ExtraData);
 		}
 
 		// A method signature: the calling convention (0: a static method), the number of parameters, the

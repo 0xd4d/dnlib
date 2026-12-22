@@ -1254,7 +1254,7 @@ namespace dnlib.DotNet {
 			origImplAttributes = (MethodImplAttributes)implAttributes;
 			declaringType2 = readerModule.GetOwnerType(this);
 			// null if it can't be read or if it's not a method signature: it's then an invalid signature
-			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
+			signature = SignatureReader.ReadMethodDefSig(readerModule, row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
 			// A sentinel has no meaning in the signature of a method definition: the CLR ignores one sentinel before
 			// any type (SigParser::SkipAnyVASentinel()), so the method has all the params. Only a reference
 			// (a MemberRef or a call site) has params after a sentinel.
