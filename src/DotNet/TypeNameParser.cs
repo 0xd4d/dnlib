@@ -64,7 +64,7 @@ namespace dnlib.DotNet {
 		readonly IAssemblyRefFinder? typeNameParserHelper;
 		RecursionCounter recursionCounter;
 		// dnlib's own syntax: a type name that starts with '!' is a generic param ("!0", "!!0"), see
-		// FullNameFactory. It's not used for type names that the CLR parses (see ParseClrTypeName()).
+		// FullNameFactory. It's false for type names that the CLR parses (see ParseClrTypeName()).
 		internal bool allowGenericSigs = true;
 
 		/// <summary>
@@ -910,7 +910,8 @@ namespace dnlib.DotNet {
 				switch (key.ToUpperInvariant()) {
 				case "VERSION":
 					// The setters throw if the value is null; ParseAsTypeSig() and ParseAssemblyRef() catch it
-					asmRef.Version = Utils.ParseVersion(value)!;
+					// AssemblyNameInfo and the public methods parse a version like System.Reflection.AssemblyName
+					asmRef.Version = (Utils.ParseVersion(value) ?? (allowGenericSigs ? null : ParseNetFrameworkVersion(value)))!;
 					lastHasVersionOrCulture = true;
 					break;
 
@@ -965,6 +966,20 @@ namespace dnlib.DotNet {
 			}
 
 			return asmRef;
+		}
+
+		// .NET Framework also reads a version that only has a major version, or whose major or minor version is 65535 (it's
+		// not specified). .NET doesn't. Returns null if it's invalid.
+		static Version? ParseNetFrameworkVersion(string value) {
+			var parts = value.Split('.');
+			if (parts.Length > 4)
+				return null;
+			var numbers = new ushort[] { ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue };
+			for (int i = 0; i < parts.Length; i++) {
+				if (!ushort.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.NumberFormatInfo.InvariantInfo, out numbers[i]))
+					return null;
+			}
+			return new Version(numbers[0], numbers[1], numbers[2], numbers[3]);
 		}
 
 		// An attribute ends at ',' (or at ']' in a bracketed generic argument), not at eg. white space or '+'.

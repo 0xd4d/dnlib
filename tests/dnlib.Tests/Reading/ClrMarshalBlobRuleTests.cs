@@ -165,7 +165,9 @@ public class Marker {
 		[InlineData("1D 03 S:No.Such.Type", "1D variant=3 type=No.Such.Type", "1D|1D variant=3")]
 		[InlineData("1D 03 00", "1D variant=3", "1D|1D variant=3")]
 		[InlineData("1D 00", "1D", "1D")]
-		[InlineData("1D 03 7F", "only the bytes", "1D|throws BadImageFormatException")]
+		// .NET Framework marshals the field (reflection throws), .NET doesn't
+		[InlineData("1D 03 7F", "1D variant=3", "1D|throws BadImageFormatException")]
+		[InlineData("1D FF", "1D", "1D|throws BadImageFormatException")]
 		// A custom marshaler (2C): a GUID, the name of a native type, the name of the marshaler, a cookie
 		[InlineData("2C 00 00 S:Marker S:cookie", "2C marshaler=Marker cookie=cookie", "2C marshaler=Marker cookie=cookie")]
 		[InlineData("2C S:guid S:native S:Marker S:cookie", "2C marshaler=Marker cookie=cookie", "2C marshaler=Marker cookie=cookie")]

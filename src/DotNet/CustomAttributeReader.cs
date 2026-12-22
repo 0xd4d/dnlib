@@ -281,7 +281,8 @@ namespace dnlib.DotNet {
 			// and would be read as an Int32 enum value without the ushort.
 			if (verifyReadAllBytes && reader.Position == reader.Length)
 				throw new CABlobParserException("The enum type is unknown and there's no named argument count");
-			int numNamedArgs = reader.Position == reader.Length ? 0 : reader.ReadUInt16();
+			// .NET Framework and .NET 8 (CustomAttributeData) also ignore a single byte
+			int numNamedArgs = reader.BytesLeft < 2 ? 0 : reader.ReadUInt16();
 			List<CANamedArgument> namedArgs;
 			if (numNamedArgs < 0x8000)
 				namedArgs = ReadNamedArguments(numNamedArgs);

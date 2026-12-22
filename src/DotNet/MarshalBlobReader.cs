@@ -84,8 +84,10 @@ namespace dnlib.DotNet {
 					break;
 
 				case NativeType.SafeArray:
-					var vt = CanRead() ? (VariantType)reader.ReadCompressedUInt32() : VariantType.NotInitialized;
-					var udtName = CanRead() ? ReadUTF8String() : null;
+					// .NET Framework ignores an invalid variant type or name
+					var vt = reader.TryReadCompressedUInt32(out uint variantType) ? (VariantType)variantType : VariantType.NotInitialized;
+					var udtName = reader.TryReadCompressedUInt32(out uint nameLength) && nameLength <= reader.BytesLeft ?
+						(nameLength == 0 ? UTF8String.Empty : new UTF8String(reader.ReadBytes((int)nameLength))) : null;
 					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), null, gpContext);
 					returnValue = new SafeArrayMarshalType(vt, udtRef) {
 						// Keep a name that can't be parsed, so it's written again

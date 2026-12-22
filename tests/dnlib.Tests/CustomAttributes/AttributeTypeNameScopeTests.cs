@@ -66,7 +66,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.False(attribute.IsRawBlob);
 			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);
-			Assert.Equal(typeName, type.FullName);
+			Assert.Equal(typeName.Split(',')[0], type.FullName);
 			return type;
 		}
 
@@ -116,6 +116,20 @@ namespace dnlib.Tests.CustomAttributes {
 
 			Assert.False(attribute.IsRawBlob);
 			Assert.Equal("Ns.Own", Assert.IsType<ClassSig>(attribute.ConstructorArguments.Single().Value).FullName);
+		}
+
+		// .NET Framework reads a version without a minor version and one that isn't specified (65535). .NET doesn't, and
+		// AssemblyNameInfo doesn't either.
+		[Theory]
+		[InlineData("0", "0.65535.65535.65535")]
+		[InlineData("65535.0.0.0", "65535.0.0.0")]
+		[InlineData("1.65535", "1.65535.65535.65535")]
+		[InlineData("1.2.3.4", "1.2.3.4")]
+		public void VersionsThatOnlyNetFrameworkReads(string version, string expected) {
+			var assembly = Assert.IsType<AssemblyRef>(ReadTypeArgument("Ns.Type, Other, Version=" + version).DefinitionAssembly, exactMatch: false);
+
+			Assert.Equal("Other", assembly.Name);
+			Assert.Equal(Version.Parse(expected), assembly.Version);
 		}
 
 		// If the core library is a facade, the CLR still searches the real core library: also a type that the facade
