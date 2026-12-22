@@ -280,6 +280,41 @@ namespace dnlib.Tests.Emit {
 			}
 		}
 
+		// FE 19 is the no. prefix with a 1-byte operand in ECMA-335 and Mono, but an unused opcode without an operand in the
+		// CLR. The JIT rejects a method that can reach it, but it decodes code that isn't reachable: the instructions after it
+		// were read from the wrong offset.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR)]
+		[InlineData(CLRRuntimeReaderKind.Mono)]
+		public void NoPrefixHasNoOperandInTheClr(CLRRuntimeReaderKind runtime) {
+			var image = CSharpCompiler.Compile("public static class C { public static int M() => 0x11223344; }").Image;
+			// A tiny header (6 bytes), ldc.i4 and ret -> br.s to the ldc.i4.s after FE 19, ldc.i4.s 77, ret (7 bytes)
+			int offset = FindOnlyMatch(image, new byte[] { 6 << 2 | 2, 0x20, 0x44, 0x33, 0x22, 0x11, 0x2A });
+			Assert.Equal(0, image[offset + 7]);
+			new byte[] { 7 << 2 | 2, 0x2B, 2, 0xFE, 0x19, 0x1F, 77, 0x2A }.CopyTo(image, offset);
+
+			string Read(byte[] file) {
+				using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions(runtime)))
+					return string.Join("; ", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions);
+			}
+			if (runtime == CLRRuntimeReaderKind.Mono) {
+				Assert.Equal("IL_0000: br.s null; IL_0002: no. 31; IL_0005: ldind.i; IL_0006: ret", Read(image));
+				return;
+			}
+			const string Expected = "IL_0000: br.s IL_0004; IL_0002: no.; IL_0004: ldc.i4.s 77; IL_0006: ret";
+			Assert.Equal(Expected, Read(image));
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Same(OpCodes.NoWithoutOperand, module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[1].OpCode);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				Assert.Equal(Expected, Read(stream.ToArray()));
+			}
+			if (TestRuntime.IsCoreClr) {
+				using (var loaded = new LoadedAssembly(image))
+					Assert.Equal(77, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, null));
+			}
+		}
+
 		// The CLR reads the signature of any row that has one. dnlib returned null.
 		[Theory]
 		[InlineData(Table.Method)]

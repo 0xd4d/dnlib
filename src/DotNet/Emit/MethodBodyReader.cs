@@ -30,6 +30,15 @@ namespace dnlib.DotNet.Emit {
 		/// By default, the header is read, like the 32-bit CLR.
 		/// </summary>
 		DontAllowUnalignedFatHeader  = 0x00000002,
+
+		/// <summary>
+		/// The <c>no.</c> prefix (<c>FE 19</c>) has no operand (<see cref="OpCodes.NoWithoutOperand"/>), like in the CLR
+		/// where it's an unused opcode: a method can only have it in code that isn't reachable. By default, it has a
+		/// 1-byte operand (<see cref="OpCodes.No"/>), like in ECMA-335 and Mono.
+		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
+		/// <see cref="CLRRuntimeReaderKind.CLR"/> (the default).
+		/// </summary>
+		NoPrefixHasNoOperand         = 0x00000004,
 	}
 
 	/// <summary>
@@ -372,6 +381,7 @@ namespace dnlib.DotNet.Emit {
 			exceptionsReader = ehReader;
 			this.gpContext = gpContext;
 			this.options = options;
+			noPrefixHasNoOperand = (options & MethodBodyReaderOptions.NoPrefixHasNoOperand) != 0;
 			startOfHeader = uint.MaxValue;
 		}
 

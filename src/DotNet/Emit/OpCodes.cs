@@ -239,6 +239,8 @@ namespace dnlib.DotNet.Emit {
 		public static readonly OpCode Cpblk         = new("cpblk",           Code.Cpblk, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Push0, StackBehaviour.Popi_popi_popi);
 		public static readonly OpCode Initblk       = new("initblk",         Code.Initblk, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Push0, StackBehaviour.Popi_popi_popi);
 		public static readonly OpCode No            = new("no.",             Code.No, OperandType.ShortInlineI, FlowControl.Meta, OpCodeType.Prefix, StackBehaviour.Push0, StackBehaviour.Pop0);
+		// The CLR's no. instruction, see MethodBodyReaderOptions.NoPrefixHasNoOperand. It isn't in TwoByteOpCodes.
+		public static readonly OpCode NoWithoutOperand = new("no.",          Code.No, OperandType.InlineNone, FlowControl.Meta, OpCodeType.Prefix, StackBehaviour.Push0, StackBehaviour.Pop0, experimental: true);
 		public static readonly OpCode Rethrow       = new("rethrow",         Code.Rethrow, OperandType.InlineNone, FlowControl.Throw, OpCodeType.Objmodel, StackBehaviour.Push0, StackBehaviour.Pop0);
 		public static readonly OpCode Sizeof        = new("sizeof",          Code.Sizeof, OperandType.InlineType, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Pushi, StackBehaviour.Pop0);
 		public static readonly OpCode Refanytype    = new("refanytype",      Code.Refanytype, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Pushi, StackBehaviour.Pop1);

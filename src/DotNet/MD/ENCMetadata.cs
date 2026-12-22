@@ -17,6 +17,7 @@ namespace dnlib.DotNet.MD {
 		bool hasDeletedFields;
 		bool hasDeletedNonFields;
 		readonly CLRRuntimeReaderKind runtime;
+		readonly MetadataReaderOptions options;
 		readonly Dictionary<Table, SortedTable> sortedTables = [];
 		readonly Dictionary<Table, Dictionary<uint, uint>> clrTokenToRidTables = [];
 		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
@@ -25,8 +26,11 @@ namespace dnlib.DotNet.MD {
 		public override bool IsCompressed => false;
 
 		/// <inheritdoc/>
-		public ENCMetadata(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime)
-			: base(peImage, cor20Header, mdHeader) => this.runtime = runtime;
+		public ENCMetadata(IPEImage peImage, ImageCor20Header cor20Header, MetadataHeader mdHeader, CLRRuntimeReaderKind runtime, MetadataReaderOptions options)
+			: base(peImage, cor20Header, mdHeader) {
+			this.runtime = runtime;
+			this.options = options;
+		}
 
 		/// <inheritdoc/>
 		internal ENCMetadata(MetadataHeader mdHeader, bool isStandalonePortablePdb, CLRRuntimeReaderKind runtime)
@@ -206,6 +210,9 @@ namespace dnlib.DotNet.MD {
 			default:
 				throw new InvalidOperationException();
 			}
+
+			if ((options & MetadataReaderOptions.ShowDeletedRows) != 0)
+				hasDeletedFields = hasDeletedNonFields = false;
 		}
 
 		/// <inheritdoc/>

@@ -16,10 +16,10 @@ namespace dnlib.DotNet.MD {
 			ENC,        // #- (edit and continue)
 		}
 
-		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(fileName), runtime);
+				return Load(peImage = new PEImage(fileName), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -27,10 +27,10 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(data), runtime);
+				return Load(peImage = new PEImage(data), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -38,12 +38,12 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 
 			// We don't know what layout it is. Memory is more common so try that first.
 			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime);
+				return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -51,7 +51,7 @@ namespace dnlib.DotNet.MD {
 			}
 
 			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.File, true), runtime);
+				return Load(peImage = new PEImage(addr, ImageLayout.File, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -59,10 +59,10 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(addr, imageLayout, true), runtime);
+				return Load(peImage = new PEImage(addr, imageLayout, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -70,7 +70,7 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind runtime) => Create(peImage, runtime, true);
+		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) => Create(peImage, runtime, true, options);
 
 		/// <summary>
 		/// Create a <see cref="Metadata"/> instance
@@ -110,8 +110,9 @@ namespace dnlib.DotNet.MD {
 		/// <param name="peImage">The PE image</param>
 		/// <param name="runtime">Runtime reader kind</param>
 		/// <param name="verify"><c>true</c> if we should verify that it's a .NET PE file</param>
+		/// <param name="options">Metadata reader options</param>
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
-		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify) {
+		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			MetadataBase? md = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
@@ -141,7 +142,7 @@ namespace dnlib.DotNet.MD {
 
 				md = GetMetadataType(mdHeader.StreamHeaders, runtime) switch {
 					MetadataType.Compressed => new CompressedMetadata(peImage, cor20Header, mdHeader, runtime),
-					MetadataType.ENC => new ENCMetadata(peImage, cor20Header, mdHeader, runtime),
+					MetadataType.ENC => new ENCMetadata(peImage, cor20Header, mdHeader, runtime, options),
 					_ => throw new BadImageFormatException("No #~ or #- stream found"),
 				};
 				md.Initialize(null);

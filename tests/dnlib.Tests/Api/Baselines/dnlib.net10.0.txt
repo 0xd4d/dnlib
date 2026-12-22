@@ -2367,6 +2367,12 @@ namespace dnlib.DotNet
         public MemberRefUser(dnlib.DotNet.ModuleDef? module, dnlib.DotNet.UTF8String? name, dnlib.DotNet.MethodSig? sig, dnlib.DotNet.IMemberRefParent? @class) { }
     }
     [System.Flags]
+    public enum MetadataReaderOptions
+    {
+        None = 0,
+        ShowDeletedRows = 1,
+    }
+    [System.Flags]
     public enum MethodAttributes : ushort
     {
         MemberAccessMask = 7,
@@ -2739,6 +2745,7 @@ namespace dnlib.DotNet
         public ModuleCreationOptions(dnlib.DotNet.ModuleContext? context, dnlib.DotNet.CLRRuntimeReaderKind runtime) { }
         public dnlib.DotNet.ModuleContext? Context { get; set; }
         public dnlib.DotNet.AssemblyRef? CorLibAssemblyRef { get; set; }
+        public dnlib.DotNet.MetadataReaderOptions MetadataReaderOptions { get; set; }
         public dnlib.DotNet.Emit.MethodBodyReaderOptions MethodBodyReaderOptions { get; set; }
         public object? PdbFileOrData { get; set; }
         public dnlib.DotNet.Pdb.PdbReaderOptions PdbOptions { get; set; }
@@ -5205,6 +5212,7 @@ namespace dnlib.DotNet.Emit
         None = 0,
         DontAllowCodeInsideFatHeader = 1,
         DontAllowUnalignedFatHeader = 2,
+        NoPrefixHasNoOperand = 4,
     }
     public static class MethodUtils
     {
@@ -5430,6 +5438,7 @@ namespace dnlib.DotNet.Emit
         public static readonly dnlib.DotNet.Emit.OpCode Newarr;
         public static readonly dnlib.DotNet.Emit.OpCode Newobj;
         public static readonly dnlib.DotNet.Emit.OpCode No;
+        public static readonly dnlib.DotNet.Emit.OpCode NoWithoutOperand;
         public static readonly dnlib.DotNet.Emit.OpCode Nop;
         public static readonly dnlib.DotNet.Emit.OpCode Not;
         public static readonly dnlib.DotNet.Emit.OpCode[] OneByteOpCodes;

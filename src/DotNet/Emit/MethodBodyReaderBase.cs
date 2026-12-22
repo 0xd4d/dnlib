@@ -26,6 +26,7 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>Start offset of method</summary>
 		protected uint codeStartOffs;
 		readonly ModuleContext? context;
+		private protected bool noPrefixHasNoOperand;
 
 		/// <summary>
 		/// Gets all parameters. It's empty if they're not known yet.
@@ -254,11 +255,13 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		OpCode ReadOpCode() {
 			var op = reader.ReadByte();
-			if (op == 0xFE)
-				return OpCodes.TwoByteOpCodes[reader.ReadByte()];
+			if (op == 0xFE) {
+				var opCode = OpCodes.TwoByteOpCodes[reader.ReadByte()];
+				return noPrefixHasNoOperand && opCode.Code == Code.No ? OpCodes.NoWithoutOperand : opCode;
+			}
 			if (op >= 0xF0 && op <= 0xFB && context is not null && reader.BytesLeft >= 1) {
-				if (context.GetExperimentalOpCode(op, reader.ReadByte()) is OpCode opCode)
-					return opCode;
+				if (context.GetExperimentalOpCode(op, reader.ReadByte()) is OpCode experimentalOpCode)
+					return experimentalOpCode;
 				else
 					reader.Position--;
 			}

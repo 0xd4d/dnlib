@@ -141,7 +141,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -157,7 +157,7 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -334,7 +334,7 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
@@ -360,7 +360,7 @@ namespace dnlib.DotNet {
 		/// also if this method throws.</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -378,7 +378,7 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a stream
@@ -484,9 +484,9 @@ namespace dnlib.DotNet {
 		/// Creates the metadata of a PE image of the caller. <see cref="Load(IPEImage, ModuleCreationOptions)"/>
 		/// owns the PE image from the start: it's also disposed if no metadata could be created.
 		/// </summary>
-		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime) {
+		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			try {
-				return MetadataFactory.Load(peImage, runtime);
+				return MetadataFactory.Load(peImage, runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -512,6 +512,8 @@ namespace dnlib.DotNet {
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
 			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
+			if (!IsReadLikeMono)
+				methodBodyReaderOptions |= MethodBodyReaderOptions.NoPrefixHasNoOperand;
 
 			var ts = metadata.TablesStream;
 
