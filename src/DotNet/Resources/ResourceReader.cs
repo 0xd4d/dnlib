@@ -154,6 +154,7 @@ namespace dnlib.DotNet.Resources {
 			var names = new Dictionary<string, ResourceInfo>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
 				// The CLR only throws when it reads this resource, it can read the other resources
+				// (an invalid resource's name isn't read, so it isn't added to totalBytes)
 				if (!TryReadNameAndDataOffset(offsets[i], nameBaseOffset, dataBaseOffset, out var name, out uint dataOffset)) {
 					resources.HasInvalidResources = true;
 					continue;
@@ -192,6 +193,10 @@ namespace dnlib.DotNet.Resources {
 				catch (Exception ex) when (ex is DataReaderException or ResourceReaderException) {
 					// The CLR can read the other resources
 					resources.HasInvalidResources = true;
+					// Data can have been read before it failed, and many resources can use the same data
+					totalBytes += reader.Position - info.offset;
+					if (totalBytes > reader.Length)
+						throw new ResourceReaderException("Resource names and data use more bytes than the file has");
 					continue;
 				}
 				totalBytes += reader.Position - info.offset;
@@ -216,15 +221,18 @@ namespace dnlib.DotNet.Resources {
 			try {
 				reader.Position = nameBaseOffset + (uint)nameOffset;
 				int nameLength = reader.Read7BitEncodedInt32();
-				if (nameLength < 0 || (uint)nameLength > reader.BytesLeft)
+				// The data offset is after the name
+				if (nameLength < 0 || (ulong)(uint)nameLength + 4 > reader.BytesLeft)
 					return false;
-				// Not Encoding.Unicode: it replaces unpaired surrogates, and names with different ones would be the same name
-				var s = reader.ReadUtf16String(nameLength / 2);
-				reader.Position += (uint)nameLength & 1;
+				// Read the data offset first: many invalid resources can use the same long name
+				uint namePosition = reader.Position;
+				reader.Position += (uint)nameLength;
 				int offset = reader.ReadInt32();
 				if (offset < 0 || offset >= (long)reader.Length - dataBaseOffset)
 					return false;
-				name = s;
+				reader.Position = namePosition;
+				// Not Encoding.Unicode: it replaces unpaired surrogates, and names with different ones would be the same name
+				name = reader.ReadUtf16String(nameLength / 2);
 				dataOffset = dataBaseOffset + (uint)offset;
 				return true;
 			}

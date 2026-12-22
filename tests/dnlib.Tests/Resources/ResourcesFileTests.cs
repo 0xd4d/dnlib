@@ -476,6 +476,34 @@ namespace dnlib.Tests.Resources {
 			WithResourceManager(file, manager => Assert.Equal("value", manager.GetObject("good", System.Globalization.CultureInfo.InvariantCulture)));
 		}
 
+#if NET
+		// Many invalid resources can use the same long name. It isn't read, or a small file would use many GBs.
+		[Fact]
+		public void TheNameOfAnInvalidResourceIsNotRead() {
+			const int count = 500, nameLength = 200_000;
+			var resources = new (string name, string value)[count];
+			for (int i = 0; i < count; i++)
+				resources[i] = ("n" + i, "x");
+			resources[0] = (new string('N', nameLength), "x");
+			var file = WriteStrings(resources);
+			int dataOffsetField = FindDataOffsetField(file, resources[0].name);
+			LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, dataOffsetField);
+			// The name's length uses 3 bytes. All name offsets are before the offset of the data section and the first name.
+			int firstName = dataOffsetField - nameLength * 2 - 3;
+			for (int i = 0; i < count; i++)
+				LittleEndian.GetBytes(0).CopyTo(file, firstName - 4 - 4 * (i + 1));
+			var module = CreateModule();
+
+			long allocated = GC.GetAllocatedBytesForCurrentThread();
+			var set = ResourceReader.Read(module, ByteArrayDataReaderFactory.CreateReader(file));
+			allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
+			Assert.InRange(allocated, 0, 10_000_000);
+		}
+#endif
+
 		// Reads the file with ResourceManager, as an embedded resource of an assembly
 		static void WithResourceManager(byte[] file, Action<System.Resources.ResourceManager> action) {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
