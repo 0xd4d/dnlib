@@ -1610,9 +1610,9 @@ namespace dnlib.DotNet {
 		}
 
 		// Returns padding bytes, the image from offset (a method) to the end of the section's data in the file and the zeros
-		// that follow it when the image is mapped, or null if the method doesn't end in the zeros. The CLR only checks that the method is in the
-		// section's memory if it maps the image: Windows loads a file, or .NET on Linux loads an image with a writable
-		// section or with ReadyToRun code.
+		// that follow it when the image is mapped, or null if the method doesn't end in the zeros. The CLR only checks that
+		// the method is in the section's memory if it maps the image: Windows loads a file, or .NET on Linux loads an image
+		// with a writable section or with ReadyToRun code.
 		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset, uint padding) {
 			var peImage = metadata.PEImage;
 			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
@@ -2145,7 +2145,8 @@ namespace dnlib.DotNet {
 		// the same time: many rows of a tiny file can reference the same 16 MB of zeros, so the total size is limited.
 		internal byte[]? ReadDataAtOnce(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: true);
 
-		// Returns false if too much data that isn't in the file has been read
+		// Returns false if too much data that isn't in the file has been read. Call it when nothing else can fail: the size
+		// is added to the total size.
 		bool CanAllocateZeroFilledData(ulong size, bool isReadOnce) {
 			uint fileLength = Metadata.PEImage.DataReaderFactory.Length;
 			if (size <= fileLength)
@@ -2176,14 +2177,14 @@ namespace dnlib.DotNet {
 					// The zero-filled part isn't in the file so its size isn't bounded by the file size. Don't allow
 					// huge allocations from tiny files. C++/CLI code can have big arrays that are all zeros.
 					ulong zeroLength = end - Math.Max(offset, rawSize);
+					uint rawLength = offset < rawSize ? rawSize - offset : 0;
+					ulong rawOffset = (ulong)section.PointerToRawData + offset;
+					if (rawLength != 0 && rawOffset + rawLength > peImage.DataReaderFactory.Length)
+						return null;
 					if (!CanAllocateZeroFilledData(zeroLength, isReadOnce))
 						return null;
 					var data = new byte[size];
-					if (offset < rawSize) {
-						uint rawLength = rawSize - offset;
-						ulong rawOffset = (ulong)section.PointerToRawData + offset;
-						if (rawOffset + rawLength > peImage.DataReaderFactory.Length)
-							return null;
+					if (rawLength != 0) {
 						var rawReader = peImage.CreateReader((FileOffset)rawOffset, rawLength);
 						rawReader.ReadBytes(data, 0, (int)rawLength);
 					}
@@ -2213,10 +2214,9 @@ namespace dnlib.DotNet {
 		// what Windows does with a file)
 		byte[]? ReadDataOfSections(PEImage peImage, RVA rva, uint size, bool isReadOnce) {
 			ulong start = (uint)rva, end = start + size;
-			// Don't allow huge allocations from tiny files, see ReadDataAt()
-			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage || !CanAllocateZeroFilledData(size, isReadOnce))
+			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage)
 				return null;
-			var data = new byte[size];
+			var parts = new List<KeyValuePair<int, DataReader>>();
 			ulong totalLength = 0;
 			foreach (var section in peImage.ImageSectionHeaders) {
 				ulong sectionStart = (uint)section.VirtualAddress;
@@ -2232,8 +2232,15 @@ namespace dnlib.DotNet {
 					return null;
 				if (offset + length > peImage.DataReaderFactory.Length)
 					return null;
-				var reader = peImage.CreateReader((FileOffset)offset, length);
-				reader.ReadBytes(data, (int)(copyStart - start), (int)length);
+				parts.Add(new KeyValuePair<int, DataReader>((int)(copyStart - start), peImage.CreateReader((FileOffset)offset, length)));
+			}
+			// Don't allow huge allocations from tiny files, see ReadDataAt()
+			if (!CanAllocateZeroFilledData(size, isReadOnce))
+				return null;
+			var data = new byte[size];
+			foreach (var part in parts) {
+				var reader = part.Value;
+				reader.ReadBytes(data, part.Key, (int)reader.Length);
 			}
 			return data;
 		}

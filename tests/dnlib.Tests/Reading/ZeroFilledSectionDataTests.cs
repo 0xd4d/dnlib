@@ -332,6 +332,59 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
+		// Only values that were read are included in the total size
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ValuesThatCannotBeReadAreNotIncludedInTheTotalSize(bool endsInAnotherSection) {
+			const int MaxZeros = 16 * 1024 * 1024;
+			var image = CSharpCompiler.Compile("public class C { }").Image;
+			// The section's data ends after the end of the file
+			uint sizeOfRawData = (uint)image.Length + 0x1000;
+			AddSectionHeader(image, virtualSize: endsInAnotherSection ? sizeOfRawData : 0x08000000, rva: 0x01000000, sizeOfRawData, pointerToRawData: 0x200, sizeOfImage: 0x10000000);
+			uint zerosRva;
+			using (var module = ModuleDefMD.Load(image))
+				zerosRva = (uint)module.Metadata.PEImage.ImageSectionHeaders[0].VirtualAddress + 0x200;
+
+			using (var module = ModuleDefMD.Load(image)) {
+				for (int i = 0; i < 20; i++)
+					Assert.Null(module.ReadDataAtOnce((RVA)0x01000000, MaxZeros));
+				if (!endsInAnotherSection)
+					zerosRva = 0x01000000 + sizeOfRawData;
+				Assert.Equal(MaxZeros - 0x10000, module.ReadDataAtOnce((RVA)zerosRva, MaxZeros - 0x10000)?.Length);
+			}
+		}
+
+		// The resource is empty, it doesn't end with the bytes that are after the section's data in the file
+		[Fact]
+		public void AResourceIsEmptyIfTheTotalSizeOfZerosIsTooBig() {
+			const uint resourceLength = 0x00100000;
+			var stream = new System.IO.MemoryStream();
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Write(stream);
+			}
+			var image = stream.ToArray();
+			uint dataOffset = (uint)image.Length;
+			// The section has 0x100 bytes of data, the bytes after it aren't in a section
+			image = image.Concat(LittleEndian.GetBytes(resourceLength)).Concat(new byte[0xFC]).Concat(Enumerable.Repeat((byte)0xCC, 0x1000)).ToArray();
+			AddSectionHeader(image, virtualSize: 0x04000000, rva: 0x01000000, sizeOfRawData: 0x100, pointerToRawData: dataOffset, sizeOfImage: 0x08000000);
+			using (var module = ModuleDefMD.Load(image)) {
+				int offset = (int)module.Metadata.ImageCor20Header.StartOffset + 24;
+				LittleEndian.GetBytes(0x01000000U).CopyTo(image, offset);
+				LittleEndian.GetBytes(resourceLength + 4).CopyTo(image, offset + 4);
+			}
+			image = new MetadataPatcher(image).SetCell(Table.ManifestResource, 1, "Offset", 0).ToArray();
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(resourceLength, ((EmbeddedResource)Assert.Single(module.Resources)).Length);
+			using (var module = ModuleDefMD.Load(image)) {
+				for (int i = 0; i < 16; i++)
+					Assert.NotNull(module.ReadDataAtOnce((RVA)0x01001000, 16 * 1024 * 1024));
+				Assert.Equal(0U, ((EmbeddedResource)Assert.Single(module.Resources)).Length);
+			}
+		}
+
 		// Data that ends in another section, but the other sections are at the same address: their data was copied once
 		// per section (up to 65535 times)
 		[Fact]
