@@ -237,6 +237,123 @@ namespace dnlib.Tests.Reading {
 			}
 		}
 
+		// Adds a section header (the caller knows that there's space for it)
+		static void AddSectionHeader(byte[] image, uint virtualSize, uint rva, uint sizeOfRawData, uint pointerToRawData, uint sizeOfImage) {
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int count = headers.SectionHeaders.Length;
+				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
+				Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
+				LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(image, headers.CoffHeaderStartOffset + 2);
+				LittleEndian.GetBytes(sizeOfImage).CopyTo(image, headers.PEHeaderStartOffset + 56);
+				LittleEndian.GetBytes(virtualSize).CopyTo(image, offset + virtualSizeOffset);
+				LittleEndian.GetBytes(rva).CopyTo(image, offset + 12);
+				LittleEndian.GetBytes(sizeOfRawData).CopyTo(image, offset + sizeOfRawDataOffset);
+				LittleEndian.GetBytes(pointerToRawData).CopyTo(image, offset + 20);
+			}
+		}
+
+		// The bytes of a method up to where its section's data in the file ends, the rest is zeros: the code of a tiny and a fat
+		// method, the end of a fat header, the header of an exception handler section, and the token of a handler (a small
+		// section, a fat section, and a fat section after code that needs no padding)
+		[Theory]
+		[InlineData("0E 2A", 3, 0)]
+		[InlineData("13 30 08 00 03 00 00 00 00 00 00 00 2A", 3, 0)]
+		[InlineData("13 30 08 00 03", 3, 0)]
+		[InlineData("1B 30 08 00 05 00 00 00 00 00 00 00 00 00 00 00 2A 00 00 00 01", 5, 0)]
+		[InlineData("1B 30 08 00 05 00 00 00 00 00 00 00 00 00 00 00 2A 00 00 00 01 10 00 00 02 00 00 00 01 01 00 01", 5, 1)]
+		[InlineData("1B 30 08 00 05 00 00 00 00 00 00 00 00 00 00 00 2A 00 00 00 41 1C 00 00 02 00 00 00 00 00 00 00 01 00 00 00 01 00 00 00 01", 5, 1)]
+		[InlineData("1B 30 08 00 04 00 00 00 00 00 00 00 00 00 00 2A 41 18 00 00 02 00 00 00 00 00 00 00 01 00 00 00 01 00 00 00 01", 4, 1)]
+		public void EveryPartOfAMethodCanBeInTheZeros(string bytes, int instructions, int exceptionHandlers) {
+			var data = bytes.Split(' ').Select(a => Convert.ToByte(a, 16)).ToArray();
+			var image = AddSection(CSharpCompiler.Compile("public static class C { public static void M() { } }").Image, data, out uint rva);
+			image = new MetadataPatcher(image).SetCell(Table.Method, 1, "RVA", rva).ToArray();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var body = ((MethodDef)module.ResolveToken(0x06000001)!).Body!;
+				Assert.Equal(instructions, body.Instructions.Count);
+				Assert.Equal(exceptionHandlers, body.ExceptionHandlers.Count);
+			}
+		}
+
+		// The file offset of the method is less than its RVA mod 4
+		[Fact]
+		public void AnInvalidMethodAtTheStartOfTheFileIsEmpty() {
+			var image = CSharpCompiler.Compile("public static class C { public static void M() { } }").Image;
+			// The third byte of the DOS header isn't a method header
+			Assert.Equal(0, image[2] & 7);
+			AddSectionHeader(image, virtualSize: 0x200, rva: 0x00100003, sizeOfRawData: 0x100, pointerToRawData: 2, sizeOfImage: 0x00200000);
+			image = new MetadataPatcher(image).SetCell(Table.Method, 1, "RVA", 0x00100003).ToArray();
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Empty(((MethodDef)module.ResolveToken(0x06000001)!).Body!.Instructions);
+		}
+
+		// The RVA of the resource's data is past 4 GB: it isn't wrapped to a small RVA (other data)
+		[Fact]
+		public void AResourceAfterTheEndOfTheAddressSpaceIsNotRead() {
+			var stream = new System.IO.MemoryStream();
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Write(stream);
+			}
+			var image = stream.ToArray();
+			uint dataOffset = (uint)image.Length;
+			image = image.Concat(new byte[0x100]).ToArray();
+			LittleEndian.GetBytes(0x180U).CopyTo(image, (int)dataOffset + 0x20);
+			AddSectionHeader(image, virtualSize: 0x1000, rva: 0xFFFFFFF0, sizeOfRawData: 0x100, pointerToRawData: dataOffset, sizeOfImage: 0xFFFFFFFF);
+			using (var module = ModuleDefMD.Load(image)) {
+				// The resources directory in the .NET header
+				int offset = (int)module.Metadata.ImageCor20Header.StartOffset + 24;
+				LittleEndian.GetBytes(0xFFFFFFF0U).CopyTo(image, offset);
+				LittleEndian.GetBytes(0x10000U).CopyTo(image, offset + 4);
+			}
+			image = new MetadataPatcher(image).SetCell(Table.ManifestResource, 1, "Offset", 0x20).ToArray();
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(0U, ((EmbeddedResource)Assert.Single(module.Resources)).Length);
+		}
+
+		// Many fields of a small file can have the same 16 MB of zeros as their value. The values are cached, so the total
+		// size is limited (ReadDataAt() doesn't cache, it can be called any number of times).
+		[Fact]
+		public void TheTotalSizeOfZeroFilledValuesIsLimited() {
+			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
+			const int MaxZeros = 16 * 1024 * 1024;
+
+			using (var module = ModuleDefMD.Load(image)) {
+				for (int i = 0; i < 16; i++)
+					Assert.NotNull(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
+				Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
+				Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, image.Length + 1));
+				// Never more than the file: always allowed
+				Assert.Equal(new byte[8], module.ReadDataAtOnce((RVA)fieldRva, 8));
+				Assert.NotNull(module.ReadDataAt((RVA)fieldRva, MaxZeros));
+			}
+		}
+
+		// Data that ends in another section, but the other sections are at the same address: their data was copied once
+		// per section (up to 65535 times)
+		[Fact]
+		public void DataInSectionsThatOverlapIsNotRead() {
+			var image = CSharpCompiler.Compile("public class C { }").Image;
+			uint length = (uint)image.Length;
+			image = image.Concat(Enumerable.Repeat((byte)1, 0x2000)).ToArray();
+			AddSectionHeader(image, virtualSize: 0x2000, rva: 0x01000000, sizeOfRawData: 0x2000, pointerToRawData: length, sizeOfImage: 0x02000000);
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(image.Skip((int)length).Concat(new byte[0x80]), module.ReadDataAt((RVA)0x01000000, 0x2080));
+
+			// There's no space for another header: replace the header before it (not needed to load the file)
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				Assert.True(headers.SectionHeaders.Length > 2);
+				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + (headers.SectionHeaders.Length - 1) * sectionHeaderSize;
+				Array.Copy(image, offset, image, offset - sectionHeaderSize, sectionHeaderSize);
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ReadDataAt((RVA)0x01000000, 0x2080));
+		}
+
 		// Found by mutation testing: zeros that are far after the section's data in the file (further than the size of
 		// the file) are read: only the number of zeros that are read is limited
 		[Fact]

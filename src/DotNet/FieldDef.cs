@@ -959,7 +959,7 @@ namespace dnlib.DotNet {
 				return null;
 			if (size >= int.MaxValue)
 				return null;
-			return ReaderModule.ReadDataAt(rva, (int)size);
+			return ReaderModule.ReadDataAtOnce(rva, (int)size);
 		}
 	}
 }

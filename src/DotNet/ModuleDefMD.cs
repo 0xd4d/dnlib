@@ -1601,7 +1601,7 @@ namespace dnlib.DotNet {
 				reader.Position = (uint)offset;
 			var body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
 			// If the method can't be read, its end could be in the zeros after the section's data
-			if (body.Instructions.Count == 0 && ReadSectionDataAndZeros(rva, (uint)offset - rvaAlign) is byte[] data) {
+			if (body.Instructions.Count == 0 && ReadSectionDataAndZeros(rva, (uint)offset, rvaAlign) is byte[] data) {
 				reader = ByteArrayDataReaderFactory.CreateReader(data);
 				reader.Position = rvaAlign;
 				body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
@@ -1609,11 +1609,11 @@ namespace dnlib.DotNet {
 			return body;
 		}
 
-		// Returns the image from offset to the end of the section's data in the file and the zeros that follow it when
-		// the image is mapped, or null if the section has no zeros. The CLR only checks that the method is in the
+		// Returns padding bytes, the image from offset (a method) to the end of the section's data in the file and the zeros
+		// that follow it when the image is mapped, or null if the method doesn't end in the zeros. The CLR only checks that the method is in the
 		// section's memory if it maps the image: Windows loads a file, or .NET on Linux loads an image with a writable
 		// section or with ReadyToRun code.
-		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset) {
+		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset, uint padding) {
 			var peImage = metadata.PEImage;
 			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
 				return null;
@@ -1628,9 +1628,50 @@ namespace dnlib.DotNet {
 			const uint maxDataLength = 0x100000, maxZeros = 0x1000;
 			if (dataLength > maxDataLength)
 				return null;
-			var data = new byte[dataLength + Math.Min(section.VirtualSize - section.SizeOfRawData, maxZeros)];
-			peImage.CreateReader((FileOffset)offset, dataLength).ReadBytes(data, 0, (int)dataLength);
+			uint zeros = Math.Min(section.VirtualSize - section.SizeOfRawData, maxZeros);
+			var reader = peImage.CreateReader((FileOffset)offset, dataLength);
+			// Most invalid methods (eg. all methods of an obfuscated file can be encrypted) don't end in the zeros
+			if (!MethodEndsAfterData(reader, padding, zeros))
+				return null;
+			var data = new byte[padding + dataLength + zeros];
+			reader.ReadBytes(data, (int)padding, (int)dataLength);
 			return data;
+		}
+
+		// true if the method at the start of the reader ends after the end of the reader's data, but not more than zeros
+		// bytes after it. rvaAlign is the method's RVA mod 4. See MethodBodyReader for the format.
+		static bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
+			byte b = reader.ReadByte();
+			ulong end;
+			switch (b & 7) {
+			case 2:
+			case 6:
+				end = 1 + ((uint)b >> 2);
+				return end > reader.Length && end <= (ulong)reader.Length + zeros;
+			case 3:
+				if (reader.Length < 12)
+					return true;
+				uint headerSize = ((uint)reader.ReadByte() >> 4) * 4;
+				reader.Position = 4;
+				end = (ulong)headerSize + reader.ReadUInt32();
+				if (end > reader.Length)
+					return end <= (ulong)reader.Length + zeros;
+				// Exception handlers. They're only read if the code isn't inside the header.
+				if ((b & 8) == 0 || headerSize < 12)
+					return false;
+				end = ((rvaAlign + end + 3) & ~3UL) - rvaAlign;
+				if (end + 4 > reader.Length)
+					return true;
+				reader.Position = (uint)end;
+				uint section = reader.ReadUInt32();
+				if ((section & 0x3F) != 1)
+					return false;
+				// 4 bytes and the handlers. The size should include the 4 bytes, but only the number of handlers is used.
+				end += 4 + ((section & 0x40) != 0 ? ((section >> 8) / 24 & 0xFFFF) * 24 : (section >> 8 & 0xFF) / 12 * 12);
+				return end > reader.Length && end <= (ulong)reader.Length + zeros;
+			default:
+				return false;
+			}
 		}
 
 		/// <inheritdoc/>
@@ -2041,7 +2082,8 @@ namespace dnlib.DotNet {
 				// The end of the resource can be in the zeros after the section's data (Windows maps the file)
 				if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(resources.VirtualAddress) is ImageSectionHeader section &&
 					resourceOffset + (ulong)resourceLength > (ulong)section.PointerToRawData + section.SizeOfRawData && resourceLength <= int.MaxValue &&
-					ReadDataAt(resources.VirtualAddress + offset + 4, (int)resourceLength) is byte[] data) {
+					(ulong)(uint)resources.VirtualAddress + offset + 4 <= uint.MaxValue &&
+					ReadDataAtOnce(resources.VirtualAddress + offset + 4, (int)resourceLength) is byte[] data) {
 					dataReaderFactory = ByteArrayDataReaderFactory.Create(data, peImage.Filename);
 					resourceOffset = 0;
 					return true;
@@ -2097,7 +2139,29 @@ namespace dnlib.DotNet {
 		/// <param name="size">Size of data</param>
 		/// <returns>All the data or <c>null</c> if <paramref name="rva"/> or <paramref name="size"/>
 		/// is invalid</returns>
-		public byte[]? ReadDataAt(RVA rva, int size) {
+		public byte[]? ReadDataAt(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: false);
+
+		// Reads data that is cached by the caller (the initial value of a field, a resource). All of it can be in memory at
+		// the same time: many rows of a tiny file can reference the same 16 MB of zeros, so the total size is limited.
+		internal byte[]? ReadDataAtOnce(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: true);
+
+		// Returns false if too much data that isn't in the file has been read
+		bool CanAllocateZeroFilledData(ulong size, bool isReadOnce) {
+			uint fileLength = Metadata.PEImage.DataReaderFactory.Length;
+			if (size <= fileLength)
+				return true;
+			if (size > maxZeroFilledData)
+				return false;
+			if (!isReadOnce)
+				return true;
+			if (Interlocked.Add(ref totalZeroFilledData, (long)size) <= maxTotalZeroFilledData)
+				return true;
+			Interlocked.Add(ref totalZeroFilledData, -(long)size);
+			return false;
+		}
+		long totalZeroFilledData;
+
+		byte[]? ReadDataAt(RVA rva, int size, bool isReadOnce) {
 			if (size < 0)
 				return null;
 			var peImage = Metadata.PEImage;
@@ -2112,7 +2176,7 @@ namespace dnlib.DotNet {
 					// The zero-filled part isn't in the file so its size isn't bounded by the file size. Don't allow
 					// huge allocations from tiny files. C++/CLI code can have big arrays that are all zeros.
 					ulong zeroLength = end - Math.Max(offset, rawSize);
-					if (zeroLength > Math.Max(maxZeroFilledData, peImage.DataReaderFactory.Length))
+					if (!CanAllocateZeroFilledData(zeroLength, isReadOnce))
 						return null;
 					var data = new byte[size];
 					if (offset < rawSize) {
@@ -2126,7 +2190,7 @@ namespace dnlib.DotNet {
 					return data;
 				}
 				if (end > virtualSize)
-					return ReadDataOfSections(pe, rva, (uint)size);
+					return ReadDataOfSections(pe, rva, (uint)size, isReadOnce);
 			}
 			// ToFileOffset() returns 0 if the RVA is invalid (eg. it's past SizeOfImage)
 			var fileOffset = peImage.ToFileOffset(rva);
@@ -2143,15 +2207,17 @@ namespace dnlib.DotNet {
 		}
 
 		const uint maxZeroFilledData = 16 * 1024 * 1024;
+		const long maxTotalZeroFilledData = 256 * 1024 * 1024;
 
 		// Reads data that starts in one section and ends in another one: it's what's in memory if the image is mapped (that's
 		// what Windows does with a file)
-		static byte[]? ReadDataOfSections(PEImage peImage, RVA rva, uint size) {
+		byte[]? ReadDataOfSections(PEImage peImage, RVA rva, uint size, bool isReadOnce) {
 			ulong start = (uint)rva, end = start + size;
 			// Don't allow huge allocations from tiny files, see ReadDataAt()
-			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage || size > Math.Max(maxZeroFilledData, peImage.DataReaderFactory.Length))
+			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage || !CanAllocateZeroFilledData(size, isReadOnce))
 				return null;
 			var data = new byte[size];
+			ulong totalLength = 0;
 			foreach (var section in peImage.ImageSectionHeaders) {
 				ulong sectionStart = (uint)section.VirtualAddress;
 				ulong copyStart = Math.Max(start, sectionStart);
@@ -2160,6 +2226,10 @@ namespace dnlib.DotNet {
 					continue;
 				ulong offset = section.PointerToRawData + (copyStart - sectionStart);
 				uint length = (uint)(copyEnd - copyStart);
+				// Sections can't overlap. A file can have 65535 sections, don't copy the same data that many times.
+				totalLength += length;
+				if (totalLength > size)
+					return null;
 				if (offset + length > peImage.DataReaderFactory.Length)
 					return null;
 				var reader = peImage.CreateReader((FileOffset)offset, length);
