@@ -103,7 +103,7 @@ namespace dnlib.PE {
 				peType = ConvertImageLayout(imageLayout);
 				var reader = dataReaderFactory.CreateReader();
 				try {
-					peInfo = new PEInfo(ref reader, verify);
+					peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory);
 				}
 				catch (DataReaderException ex) {
 					// Truncated or invalid PE headers

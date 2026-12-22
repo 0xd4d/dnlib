@@ -29,8 +29,9 @@ namespace dnlib.PE {
 		/// </summary>
 		/// <param name="reader">PE file reader pointing to the start of this section</param>
 		/// <param name="verify">Verify sections</param>
+		/// <param name="isMemoryLayout"><c>true</c> if the image was loaded by the OS</param>
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
-		public PEInfo(ref DataReader reader, bool verify) {
+		public PEInfo(ref DataReader reader, bool verify, bool isMemoryLayout) {
 			reader.Position = 0;
 			ImageDosHeader = new ImageDosHeader(ref reader, verify);
 
@@ -52,7 +53,10 @@ namespace dnlib.PE {
 				var section = new ImageSectionHeader(ref reader, verify);
 				sections.Add(section);
 				if (endOffset is null && section.SizeOfRawData != 0 && section.PointerToRawData >= reader.CurrentOffset)
-					endOffset = section.PointerToRawData;
+					// 64-bit Windows changes the PE32 headers of an IL-only image to PE32+ headers in memory. They're 0x10
+					// bytes bigger and the section headers can then end after PointerToRawData (see the comment in
+					// coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckNTHeaders()).
+					endOffset = isMemoryLayout ? Math.Min(section.PointerToRawData, uint.MaxValue - 0x10) + 0x10 : section.PointerToRawData;
 			}
 			ImageSectionHeaders = sections.ToArray();
 		}

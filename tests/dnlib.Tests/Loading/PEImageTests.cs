@@ -287,6 +287,24 @@ namespace dnlib.Tests.Loading {
 				Assert.Equal(original.GetTypes().Select(a => a.FullName), module.GetTypes().Select(a => a.FullName));
 		}
 
+		// 64-bit Windows changes PE32 headers to PE32+ headers in memory. They're 0x10 bytes bigger, so the section
+		// headers can end after PointerToRawData of the first section. The last section was missing.
+		[Fact]
+		public void SectionHeadersInMemoryCanEndAfterTheFirstSectionsPointerToRawData() {
+			var memoryLayout = CreateMemoryLayout(Image);
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				int sectionHeadersOffset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				int end = sectionHeadersOffset + headers.SectionHeaders.Length * 0x28;
+				LittleEndian.GetBytes(end - 0x10).CopyTo(memoryLayout, sectionHeadersOffset + 20);
+			}
+
+			using (var image = new PEImage(memoryLayout, ImageLayout.Memory, verify: true))
+				Assert.Equal(2, image.ImageSectionHeaders.Count);
+			using (var image = new PEImage(memoryLayout, ImageLayout.File, verify: true))
+				Assert.Single(image.ImageSectionHeaders);
+		}
+
 		// A file that ends in its headers
 		[Theory]
 		[InlineData("in the DOS header")]
