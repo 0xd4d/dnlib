@@ -361,6 +361,33 @@ public class Derived : Base, IFace {
 			});
 		}
 
+		// Uncompressed metadata: the CLR only uses the low 24 bits of the row number of the DLL's name, the other bits
+		// can have any value
+		[Theory]
+		[InlineData(0x00000000U)]
+		[InlineData(0x1A000000U)]
+		[InlineData(0x50000000U)]
+		public void HighBitsOfTheModuleOfAPInvokeMethodAreIgnored(uint highBits) {
+			var patcher = new MetadataPatcher(CreateImageWithBigColumns(@"
+public static class PInvoke {
+	[System.Runtime.InteropServices.DllImport(""some-library"")]
+	public static extern void Method();
+}
+"));
+			patcher.SetCell(Table.ImplMap, 1, "ImportScope", patcher.GetCell(Table.ImplMap, 1, "ImportScope") | highBits);
+			var image = patcher.ToArray();
+
+			string? dnlib;
+			using (var module = ModuleDefMD.Load(image))
+				dnlib = module.Find("PInvoke", isReflectionName: true)!.FindMethod("Method")!.ImplMap!.Module?.Name;
+			ClrReaderComparison.AssertReadAskOnlyDotNet("some-library", dnlib ?? "null", "some-library", () => {
+				using (var loaded = new LoadedAssembly(image)) {
+					var method = loaded.Assembly.GetType("PInvoke", throwOnError: true)!.GetMethod("Method")!;
+					return ((System.Runtime.InteropServices.DllImportAttribute)method.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).Single()).Value;
+				}
+			});
+		}
+
 		// The CLR finds one row of the owner in an unsorted GenericParam table and only uses the rows next to it. dnlib
 		// used all rows of the owner.
 		[Fact]

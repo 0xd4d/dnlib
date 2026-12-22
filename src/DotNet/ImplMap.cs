@@ -292,7 +292,9 @@ namespace dnlib.DotNet {
 			Debug2.Assert(b);
 			attributes = row.MappingFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.ImportName);
-			module = readerModule.ResolveModuleRef(CodedToken.GetTokenRid(Table.ModuleRef, row.ImportScope));
+			// The CLR only uses the low 24 bits if it's uncompressed metadata
+			// See coreclr: md/enc/mdinternalrw.cpp / MDInternalRW::GetModuleRefProps()
+			module = readerModule.ResolveModuleRef(row.ImportScope & MDToken.RID_MASK);
 		}
 	}
 }
