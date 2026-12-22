@@ -203,13 +203,15 @@ namespace dnlib.DotNet.MD {
 				token = 0;
 				return false;
 			}
-			rid = GetTokenRid(TableTypes[index], rid);
-			if (rid > MDToken.RID_MAX) {
+
+			// A 4-byte column can have a rid with more than 24 bits. The CLR ORs it and the table bits, so it can be a token
+			// of another table: the TypeDef (02) rid 0x0A000001 is MemberRef 1.
+			// See coreclr: md/inc/metamodel.h / decodeToken()
+			token = ((uint)TableTypes[index] << MDToken.TABLE_SHIFT) | rid;
+			if (rid > MDToken.RID_MAX && Array.IndexOf(TableTypes, MDToken.ToTable(token)) < 0) {
 				token = 0;
 				return false;
 			}
-
-			token = ((uint)TableTypes[index] << MDToken.TABLE_SHIFT) | rid;
 			return true;
 		}
 
@@ -218,10 +220,10 @@ namespace dnlib.DotNet.MD {
 		/// with more than 24 bits. The CLR ORs the value and the table bits, so if all high bits are also set in the
 		/// table's number, the token is the token without them: 0x02000004 in a column that references a type is
 		/// TypeDef 4. Any other value with more than 24 bits isn't changed (it's no valid rid).
-		/// See coreclr: md/inc/metamodel.h (decodeToken() and _GETTKN)
+		/// See coreclr: md/inc/metamodel.h (_GETTKN)
 		/// </summary>
 		/// <param name="table">The table that the column references</param>
-		/// <param name="rid">Value of the column, without the tag if it's a coded token</param>
+		/// <param name="rid">Value of the column</param>
 		internal static uint GetTokenRid(Table table, uint rid) =>
 			((rid >> MDToken.TABLE_SHIFT) & ~(uint)table) == 0 ? rid & MDToken.RID_MASK : rid;
 	}

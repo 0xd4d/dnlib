@@ -361,6 +361,35 @@ public class Derived : Base, IFace {
 			});
 		}
 
+		// The CLR ORs the row number and the table of a coded token, so it can be a row of another table: TypeDef (02) with
+		// the row number 0x0A000001 is MemberRef 1
+		[Fact]
+		public void HighBitsOfTheRowNumberOfACodedTokenCanChangeItsTable() {
+			var baseImage = CreateImageWithBigColumns("[System.Obsolete(\"text\")] public class Type1 { }");
+			uint typeToken;
+			using (var module = ModuleDefMD.Load(baseImage))
+				typeToken = CodedToken.HasCustomAttribute.Encode(module.Find("Type1", isReflectionName: true)!.MDToken);
+			var patcher = new MetadataPatcher(baseImage);
+			uint attributeRid = FindRow(patcher, Table.CustomAttribute, "Parent", typeToken);
+			var constructor = CodedToken.CustomAttributeType.Decode2(patcher.GetCell(Table.CustomAttribute, attributeRid, "Type"));
+			Assert.Equal(Table.MemberRef, constructor.Table);
+			// The tag 1 is the TypeDef table
+			patcher.SetCell(Table.CustomAttribute, attributeRid, "Type", constructor.Raw << CodedToken.CustomAttributeType.Bits | 1);
+			var image = patcher.ToArray();
+
+			string dnlib;
+			using (var module = ModuleDefMD.Load(image)) {
+				var attribute = module.Find("Type1", isReflectionName: true)!.CustomAttributes.Single();
+				dnlib = $"{attribute.TypeFullName} {attribute.ConstructorArguments.Single().Value}";
+			}
+			ClrReaderComparison.AssertReadAskOnlyDotNet("System.ObsoleteAttribute text", dnlib, "System.ObsoleteAttribute text", () => {
+				using (var loaded = new LoadedAssembly(image)) {
+					var attribute = loaded.Assembly.GetType("Type1", throwOnError: true)!.GetCustomAttributesData().Single(a => a.Constructor.DeclaringType!.Name == "ObsoleteAttribute");
+					return $"{attribute.Constructor.DeclaringType} {attribute.ConstructorArguments.Single().Value}";
+				}
+			});
+		}
+
 		// Uncompressed metadata: the CLR only uses the low 24 bits of the row number of the DLL's name, the other bits
 		// can have any value
 		[Theory]
