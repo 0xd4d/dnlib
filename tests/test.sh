@@ -20,7 +20,7 @@
 #                    searches that aren't ordinal find other things. Not on Windows (the culture is set with LC_ALL).
 #   invariant        dnlib's net10.0 build, the tests run in .NET's globalization-invariant mode (no culture data)
 #
-# Options after "--" are passed to the test program, eg. tests/test.sh net10.0 -- -class dnlib.Tests.IO.DataReaderTests
+# Options after "--" are passed to the test program, eg. tests/test.sh net10.0 -- -class dnlib.Tests.IO.DataReaderPositionTests
 #
 # If DNLIB_TEST_MONO is set, it's the program that is used instead of the mono command (eg. mono-docker/mono.sh).
 set -euo pipefail
@@ -66,26 +66,79 @@ case "$(uname -s)" in
 	MINGW*|MSYS*|CYGWIN*) is_windows=true ;;
 esac
 
-# What run_leg does: "all" (builds and runs the tests), "build" or "test"
-phase=all
+# get_leg_settings <leg>
+# Sets the variables of the caller, which declares them as local:
+#   tfm         target framework of the test program
+#   out         output directory of the test program. It's set in Directory.Build.props: every variant of dnlib has
+#               its own.
+#   build_args  MSBuild properties
+#   test_env    environment variables of the test program (.NET only)
+get_leg_settings() {
+	local leg=$1 bin=dnlib.Tests/bin/$configuration
+	tfm=net10.0
+	out=$bin/net10.0
+	build_args=()
+	test_env=()
+	case "$leg" in
+		net10.0) ;;
+		netstandard2.0)
+			out=$bin/dnlib-netstandard2.0/net10.0
+			build_args=(-p:DnlibTfm=netstandard2.0)
+			;;
+		net45)
+			tfm=net48
+			out=$bin/net48
+			;;
+		net35)
+			tfm=net48
+			out=$bin/dnlib-net35/net48
+			build_args=(-p:DnlibTfm=net35)
+			;;
+		checked)
+			out=$bin/dnlib-checked/net10.0
+			build_args=(-p:DnlibChecked=true)
+			# No inlining: the tests find out whether an overflow happened in dnlib by looking at the method that
+			# threw it (CheckedArithmeticWatcher), and a small dnlib method that the JIT inlined into a test or into
+			# the runtime's code isn't that method. It makes the tests about 20% slower. Only the test program needs
+			# the variable.
+			test_env=(DOTNET_JitNoInline=1)
+			;;
+		tr-TR|sv-SE|th-TH)
+			if $is_windows; then
+				echo "The $leg leg needs LC_ALL, which .NET doesn't read on Windows" >&2
+				exit 1
+			fi
+			# DNLIB_TEST_CULTURE: a test checks that the tests really run with the culture (TestCultureTests)
+			test_env=("LC_ALL=${leg/-/_}.UTF-8" "DNLIB_TEST_CULTURE=$leg")
+			;;
+		invariant)
+			# Some tests create cultures (eg. 'de'), which invariant mode only allows with the second variable
+			test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0 DNLIB_TEST_CULTURE=invariant)
+			;;
+		*)
+			echo "Unknown leg: $leg" >&2
+			exit 1
+			;;
+	esac
+}
 
-# run_leg <name> <test target framework> <output directory in bin/Release> <msbuild properties...>
-# The output directory is set in Directory.Build.props: every variant of dnlib has its own.
-run_leg() {
-	local name=$1 tfm=$2 out=dnlib.Tests/bin/$configuration/$3
-	shift 3
-	if [ "$phase" != "test" ]; then
-		echo "=== $name"
-	fi
-	# No "set -e" in here: the caller checks the result
+# No "set -e" in build_leg and test_leg: the caller checks the result
+
+# build_leg <leg>
+build_leg() {
+	local tfm out build_args test_env
+	get_leg_settings "$1"
+	echo "=== $1"
 	# -warnaserror alone fails the build but the compiler still writes the test assembly, and the next build
 	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
-	if [ "$phase" != "test" ]; then
-		dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
-	fi
-	if [ "$phase" = build ]; then
-		return 0
-	fi
+	dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true ${build_args[@]+"${build_args[@]}"}
+}
+
+# test_leg <leg>
+# Runs the tests of a leg that has been built
+test_leg() {
+	local tfm out build_args test_env
+	get_leg_settings "$1"
 	if [ "$tfm" = net10.0 ]; then
 		env ${test_env[@]+"${test_env[@]}"} dotnet "$out/dnlib.Tests.dll" ${test_args[@]+"${test_args[@]}"}
 	elif $is_windows; then
@@ -110,49 +163,19 @@ run_leg() {
 	fi
 }
 
-run_named_leg() {
-	local leg=$1 result=0
-	# Environment variables of the test program of this leg (.NET only)
-	test_env=()
-	case "$leg" in
-		net10.0)        run_leg "$leg" net10.0 net10.0 || result=$? ;;
-		netstandard2.0) run_leg "$leg" net10.0 dnlib-netstandard2.0/net10.0 -p:DnlibTfm=netstandard2.0 || result=$? ;;
-		net45)          run_leg "$leg" net48 net48 || result=$? ;;
-		net35)          run_leg "$leg" net48 dnlib-net35/net48 -p:DnlibTfm=net35 || result=$? ;;
-		# No inlining: the tests find out whether an overflow happened in dnlib by looking at the method that threw
-		# it (CheckedArithmeticWatcher), and a small dnlib method that the JIT inlined into a test or into the
-		# runtime's code isn't that method. It makes the tests about 20% slower. Only the test program needs
-		# the variable.
-		checked)        test_env=(DOTNET_JitNoInline=1); run_leg "$leg" net10.0 dnlib-checked/net10.0 -p:DnlibChecked=true || result=$? ;;
-		tr-TR|sv-SE|th-TH)
-			if $is_windows; then
-				echo "The $leg leg needs LC_ALL, which .NET doesn't read on Windows" >&2
-				exit 1
-			fi
-			# DNLIB_TEST_CULTURE: a test checks that the tests really run with the culture (TestCultureTests)
-			test_env=("LC_ALL=${leg/-/_}.UTF-8" "DNLIB_TEST_CULTURE=$leg"); run_leg "$leg" net10.0 net10.0 || result=$? ;;
-		# Some tests create cultures (eg. 'de'), which invariant mode only allows with the second variable
-		invariant)      test_env=(DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY=0 DNLIB_TEST_CULTURE=invariant); run_leg "$leg" net10.0 net10.0 || result=$? ;;
-		*) echo "Unknown leg: $leg" >&2; exit 1 ;;
-	esac
-	return $result
-}
-
 # Every leg is run, also after a leg has failed: a failure in one leg (eg. only on .NET Framework) shouldn't
 # hide the failures of the next ones
 failed_legs=()
 if $parallel; then
-	phase=build
 	built_legs=()
 	for leg in "${legs[@]}"; do
-		if run_named_leg "$leg"; then
+		if build_leg "$leg"; then
 			built_legs+=("$leg")
 		else
 			failed_legs+=("$leg")
 		fi
 	done
 
-	phase=test
 	logs=$(mktemp -d)
 	trap 'rm -rf "$logs"' EXIT
 	# Background jobs ignore Ctrl+C
@@ -161,7 +184,7 @@ if $parallel; then
 	for ((i = 0; i < ${#built_legs[@]}; i += 2)); do
 		pids=()
 		for ((j = i; j < i + 2 && j < ${#built_legs[@]}; j++)); do
-			run_named_leg "${built_legs[j]}" >"$logs/$j" 2>&1 &
+			test_leg "${built_legs[j]}" >"$logs/$j" 2>&1 &
 			pids+=($!)
 		done
 		for ((j = i; j < i + ${#pids[@]}; j++)); do
@@ -176,7 +199,9 @@ if $parallel; then
 	done
 else
 	for leg in "${legs[@]}"; do
-		run_named_leg "$leg" || failed_legs+=("$leg")
+		if ! build_leg "$leg" || ! test_leg "$leg"; then
+			failed_legs+=("$leg")
+		fi
 	done
 fi
 if [ ${#failed_legs[@]} -ne 0 ]; then
