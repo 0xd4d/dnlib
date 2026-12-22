@@ -388,6 +388,10 @@ public static class Marker {
 		[InlineData("00 00 1B 0E 00 08", "(fnptr)()", "System.Int32()()")]
 		[InlineData("00 00 1B 0F 00 08", "(fnptr)()", "System.Int32()()")]
 		[InlineData("00 00 1B 27 00 08", "(fnptr)()", "System.Int32()()")]
+		// Field is only a field signature if it has no other bits. The method can be called, reflection rejects it.
+		[InlineData("00 02 08 1B 26 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
+		[InlineData("00 02 08 1B 66 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
+		[InlineData("00 02 08 1B 86 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
 		[InlineData("00 00 1B 07 00 08", "(fnptr)()", "throws BadImageFormatException")]
 		[InlineData("00 00 1B 06 00 08", "(fnptr)()", "throws BadImageFormatException")]
 		public void MethodSignature(string signature, string expectedDnlib, string expectedRuntime) {
