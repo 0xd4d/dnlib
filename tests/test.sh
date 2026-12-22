@@ -74,13 +74,13 @@ phase=all
 run_leg() {
 	local name=$1 tfm=$2 out=dnlib.Tests/bin/$configuration/$3
 	shift 3
-	if [ "$phase" != test ]; then
+	if [ "$phase" != "test" ]; then
 		echo "=== $name"
 	fi
 	# No "set -e" in here: the caller checks the result
 	# -warnaserror alone fails the build but the compiler still writes the test assembly, and the next build
 	# with no changed file is up to date and passes. With TreatWarningsAsErrors the compiler doesn't write it.
-	if [ "$phase" != test ]; then
+	if [ "$phase" != "test" ]; then
 		dotnet build "$project" -v:m -nologo -c "$configuration" -f "$tfm" -warnaserror -p:TreatWarningsAsErrors=true "$@" || return 1
 	fi
 	if [ "$phase" = build ]; then
