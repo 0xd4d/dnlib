@@ -97,7 +97,8 @@ namespace dnlib.DotNet {
 
 		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
 		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule, ExportedType? forwarder = null) {
-			for (int i = 0; i < 30; i++) {
+			// Same limit as the CLR, see coreclr: vm/clsload.cpp (const_cMaxTypeForwardingChainSize)
+			for (int i = 0; i < 1024; i++) {
 				ExportedType? exportedType;
 				ModuleDef? etModule;
 				if (forwarder?.Module is ModuleDef forwarderModule) {
