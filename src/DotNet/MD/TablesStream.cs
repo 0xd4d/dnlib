@@ -17,6 +17,7 @@ namespace dnlib.DotNet.MD {
 		byte majorVersion;
 		byte minorVersion;
 		uint mdTablesPos;
+		bool tablesCanEndAfterStream;
 		// Row counts used to calculate the location of each table. These can be bigger than MDTable.Rows.
 		uint[] tableLayoutRows = null!;
 		readonly CLRRuntimeReaderKind runtime;
@@ -249,6 +250,7 @@ namespace dnlib.DotNet.MD {
 			if (HasExtraData)
 				ExtraData = reader.ReadUInt32();
 			mdTablesPos = reader.Position;
+			tablesCanEndAfterStream = forceAllBig && runtime == CLRRuntimeReaderKind.CLR;
 
 			InitializeSizes(dnTableSizes, sizes, typeSystemTableRows, forceAllBig);
 			// If the tables don't fit in the stream when all 32 bits are used, the CLR fails to load the
@@ -290,18 +292,23 @@ namespace dnlib.DotNet.MD {
 			dnTableSizes.InitializeSizes(HasBigStrings, HasBigGUID, HasBigBlob, sizes, debugSizes, forceAllBig);
 		}
 
+		// If there's a #JTD stream, the CLR compares the size of the tables with the size of the stream before it
+		// makes all columns 4 bytes, and never again: the tables can end after the end of the stream.
+		// See coreclr: md/enc/metamodelrw.cpp / CMiniMdRW::InitOnMem()
+		DataReader CreateTablesReader() => tablesCanEndAfterStream ? CreateReaderToEndOfFile() : dataReader;
+
 		bool TablesFitInStream(TableInfo[] tableInfos, uint[] sizes) {
 			ulong end = mdTablesPos;
 			for (int i = 0; i < tableInfos.Length; i++)
 				end += (ulong)(uint)tableInfos[i].RowSize * sizes[i];
-			return end <= dataReader.Length;
+			return end <= CreateTablesReader().Length;
 		}
 
 		/// <inheritdoc/>
 		protected override void OnReaderRecreated() => InitializeMdTableReaders();
 
 		void InitializeMdTableReaders() {
-			var reader = dataReader;
+			var reader = CreateTablesReader();
 			reader.Position = mdTablesPos;
 			var currentPos = reader.Position;
 			for (int i = 0; i < MDTables.Length; i++) {
@@ -312,7 +319,7 @@ namespace dnlib.DotNet.MD {
 				uint dataLen;
 				if ((ulong)currentPos + fullDataLen > reader.Length) {
 					dataLen = reader.Length - currentPos;
-					// Only rows that are completely inside the stream exist. The column sizes
+					// Only rows that are completely inside the stream (or the file if there's a #JTD stream) exist. The column sizes
 					// have already been calculated from the row counts in the file. Rows is
 					// already limited to what a token can reference, so it can only get smaller.
 					mdTable.Rows = Math.Min(mdTable.Rows, dataLen / (uint)mdTable.TableInfo.RowSize);
