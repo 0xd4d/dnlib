@@ -62,6 +62,13 @@ namespace dnlib.DotNet.Resources {
 		public ResourceReaderType ReaderType { get; }
 
 		/// <summary>
+		/// <c>true</c> if the file that was read has invalid resources, eg. with an offset that's not in the file or with
+		/// data that can't be read. They're not in this set, so they're lost if the resources are written again. The CLR
+		/// only throws when it reads such a resource.
+		/// </summary>
+		public bool HasInvalidResources { get; internal set; }
+
+		/// <summary>
 		/// Format version of the resource set
 		/// </summary>
 		public int FormatVersion { get; internal set; }

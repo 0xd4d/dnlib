@@ -204,26 +204,28 @@ namespace dnlib.Tests.Resources {
 		}
 
 		[Fact]
-		public void ValueWithATypeIndexThatDoesNotExistIsAnError() {
+		public void ValueWithATypeIndexThatDoesNotExistIsInvalid() {
 			var file = CreateVersion1File(new Dictionary<string, object?> { { "Number", 5 } });
 			// The file ends with the value: the type index 0 and the four bytes of the number
 			Assert.Equal(0, file[file.Length - 5]);
 			file[file.Length - 5] = 1;
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource type index", exception.Message, StringComparison.Ordinal);
+			var set = ReadWithDnlib(file);
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
 		}
 
-		// A version 1 file stores a DateTime as its ticks. A value that's too big for a DateTime is an error.
+		// A version 1 file stores a DateTime as its ticks. A value that's too big for a DateTime is invalid.
 		[Fact]
-		public void DateTimeWithTooManyTicksIsAnError() {
+		public void DateTimeWithTooManyTicksIsInvalid() {
 			var file = CreateVersion1File(new Dictionary<string, object?> { { "Date", new DateTime(2003, 4, 5) } });
 			// The file ends with the value: the type index 0 and the eight bytes of the ticks
 			Assert.Equal(new DateTime(2003, 4, 5).Ticks, LittleEndian.ToInt64(file, file.Length - 8));
 			Array.Copy(LittleEndian.GetBytes(long.MaxValue), 0, file, file.Length - 8, 8);
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid DateTime value", exception.Message, StringComparison.Ordinal);
+			var set = ReadWithDnlib(file);
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
 		}
 
 		[Theory, InlineData(0), InlineData(3)]

@@ -7218,6 +7218,7 @@ namespace dnlib.DotNet.Resources
     {
         public int Count { get; }
         public int FormatVersion { get; }
+        public bool HasInvalidResources { get; }
         public dnlib.DotNet.Resources.ResourceReaderType ReaderType { get; }
         public System.Collections.Generic.IEnumerable<dnlib.DotNet.Resources.ResourceElement> ResourceElements { get; }
         public string ResourceReaderTypeName { get; }

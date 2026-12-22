@@ -321,16 +321,10 @@ namespace dnlib.Tests.Resources {
 
 			Assert.Equal(expected, ReadWithDnlib(file).ToDictionary(a => a.Key, a => (int)Assert.IsType<BuiltInResourceData>(a.Value).Data!));
 			// ResourceManager finds a resource by the hash and the chars of its name
-			using (var assemblyModule = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				assemblyModule.Resources.Add(new EmbeddedResource("R.resources", file));
-				var assemblyStream = new MemoryStream();
-				assemblyModule.Write(assemblyStream);
-				using (var loaded = new LoadedAssembly(assemblyStream.ToArray())) {
-					var manager = new System.Resources.ResourceManager("R", loaded.Assembly);
-					foreach (var pair in expected)
-						Assert.Equal(pair.Value, manager.GetObject(pair.Key, System.Globalization.CultureInfo.InvariantCulture));
-				}
-			}
+			WithResourceManager(file, manager => {
+				foreach (var pair in expected)
+					Assert.Equal(pair.Value, manager.GetObject(pair.Key, System.Globalization.CultureInfo.InvariantCulture));
+			});
 		}
 
 		// ResourceManager searches the hash of the name: it doesn't find a resource with another hash. dnlib returned the
@@ -432,9 +426,70 @@ namespace dnlib.Tests.Resources {
 				Assert.Equal(resource.data, Assert.IsType<BinaryResourceData>(read[resource.name]).Data);
 		}
 
-		// The length of a resource's name is a 7-bit encoded number. If it's negative, the file is rejected.
+		// A resource that can't be read isn't in the set, like the other resources that .NET can still read
+		static void AssertHasOnlyAnInvalidResource(byte[] file) {
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
+		}
+
+		// .NET only throws when it reads the invalid resource: an obfuscator can add one that's never read. dnlib threw
+		// and none of the resources could be read.
+		[Theory]
+		[InlineData("nothing")]
+		[InlineData("name offset")]
+		[InlineData("name length")]
+		[InlineData("data offset")]
+		[InlineData("type code")]
+		[InlineData("string length")]
+		public void OtherResourcesAreReadIfOneIsInvalid(string invalid) {
+			var file = WriteStrings(("bad", "x"), ("good", "value"));
+			int badDataOffsetField = FindDataOffsetField(file, "bad");
+			int dataSectionOffset = file.Length - (2 + 1) - (2 + 5);
+			int badData = dataSectionOffset + LittleEndian.ToInt32(file, badDataOffsetField);
+			// String is type code 1, then the length and the chars
+			Assert.Equal(new byte[] { 1, 1, (byte)'x' }, file.Skip(badData).Take(3));
+			switch (invalid) {
+			case "nothing": break;
+			case "name offset":
+				// The name offsets are before the offset of the data section and the names. The first name has offset 0.
+				int namesOffset = Math.Min(badDataOffsetField - 6, FindDataOffsetField(file, "good") - 8) - 1;
+				int badNameOffset = badDataOffsetField - 7 - namesOffset;
+				int field = namesOffset - 4 - 8;
+				if (LittleEndian.ToInt32(file, field) != badNameOffset)
+					field += 4;
+				Assert.Equal(badNameOffset, LittleEndian.ToInt32(file, field));
+				LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, field);
+				break;
+			case "name length": file[badDataOffsetField - 7] = 0x7F; break;
+			case "data offset": LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, badDataOffsetField); break;
+			case "type code": file[badData] = 0x3F; break;
+			case "string length": file[badData + 1] = 0x7F; break;
+			default: throw new ArgumentException(invalid);
+			}
+
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+
+			Assert.Equal(invalid != "nothing", set.HasInvalidResources);
+			Assert.Equal(invalid == "nothing" ? new[] { "bad", "good" } : new[] { "good" }, set.ResourceElements.Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal("value", ((BuiltInResourceData)set.ResourceElements.Single(a => a.Name == "good").ResourceData).Data);
+			WithResourceManager(file, manager => Assert.Equal("value", manager.GetObject("good", System.Globalization.CultureInfo.InvariantCulture)));
+		}
+
+		// Reads the file with ResourceManager, as an embedded resource of an assembly
+		static void WithResourceManager(byte[] file, Action<System.Resources.ResourceManager> action) {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				module.Resources.Add(new EmbeddedResource("R.resources", file));
+				var stream = new MemoryStream();
+				module.Write(stream);
+				using (var loaded = new LoadedAssembly(stream.ToArray()))
+					action(new System.Resources.ResourceManager("R", loaded.Assembly));
+			}
+		}
+
+		// The length of a resource's name is a 7-bit encoded number. If it's negative, the resource is invalid.
 		[Fact]
-		public void NegativeNameLengthIsAnError() {
+		public void ResourceWithANegativeNameLengthIsInvalid() {
 			var file = WriteUserTypeResources(("abcd", new byte[] { 1 }));
 			// The name's length (one byte) and the name (8 bytes) are before the data offset field
 			int lengthOffset = FindDataOffsetField(file, "abcd") - 9;
@@ -442,8 +497,7 @@ namespace dnlib.Tests.Resources {
 			// 0x80000000
 			Array.Copy(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 }, 0, file, lengthOffset, 5);
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource name length", exception.Message, StringComparison.Ordinal);
+			AssertHasOnlyAnInvalidResource(file);
 		}
 
 		// Fixed in this commit: these offsets weren't checked, and a negative one could wrap around to some other
@@ -456,15 +510,15 @@ namespace dnlib.Tests.Resources {
 		[InlineData("data section", int.MinValue, "Invalid data section offset")]
 		// Before the names
 		[InlineData("data section", 0, "Invalid data section offset")]
-		[InlineData("name", -1, "Invalid resource name offset")]
-		[InlineData("name", int.MinValue, "Invalid resource name offset")]
+		[InlineData("name", -1, null)]
+		[InlineData("name", int.MinValue, null)]
 		// After the names, in the data section
-		[InlineData("name", 0x1000, "Invalid resource name offset")]
-		[InlineData("data", -1, "Invalid resource data offset")]
-		[InlineData("data", int.MinValue, "Invalid resource data offset")]
+		[InlineData("name", 0x1000, null)]
+		[InlineData("data", -1, null)]
+		[InlineData("data", int.MinValue, null)]
 		// After the end of the file
-		[InlineData("data", 0x1000, "Invalid resource data offset")]
-		public void OffsetThatDotNetRejectsIsAnError(string field, int value, string expectedMessage) {
+		[InlineData("data", 0x1000, null)]
+		public void OffsetThatDotNetRejectsIsAnErrorOrTheResourceIsInvalid(string field, int value, string? expectedMessage) {
 			var file = WriteStrings(("a", "x"));
 			int dataOffsetField = FindDataOffsetField(file, "a");
 			// The name's length (1 byte) and the name (2 bytes) are before it
@@ -479,8 +533,12 @@ namespace dnlib.Tests.Resources {
 			};
 			LittleEndian.GetBytes(value).CopyTo(file, fieldOffset);
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			if (expectedMessage is null)
+				AssertHasOnlyAnInvalidResource(file);
+			else {
+				var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			}
 			var systemException = Record.Exception(() => ReadWithSystemReader(file));
 			Assert.True(systemException is FormatException or BadImageFormatException, $".NET's reader: {systemException}");
 		}
@@ -499,9 +557,9 @@ namespace dnlib.Tests.Resources {
 			Assert.Contains("use more bytes than the file has", exception.Message, StringComparison.Ordinal);
 		}
 
-		// A DeserializingResourceReader file stores how a value was serialized. An unknown format is an error.
+		// A DeserializingResourceReader file stores how a value was serialized. A resource with an unknown format is invalid.
 		[Fact]
-		public void UnknownSerializationFormatIsAnError() {
+		public void ResourceWithAnUnknownSerializationFormatIsInvalid() {
 			var module = CreateModule();
 			var factory = new ResourceDataFactory(module);
 			var set = ResourceElementSet.CreateForDeserializingResourceReader(new Version(4, 0, 0, 0));
@@ -516,8 +574,7 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal((byte)SerializationFormat.TypeConverterByteArray, file[dataOffset - 2]);
 			file[dataOffset - 2] = 0x7F;
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid serialization format", exception.Message, StringComparison.Ordinal);
+			AssertHasOnlyAnInvalidResource(file);
 		}
 
 		static byte[] WriteStrings(params (string name, string value)[] resources) {
