@@ -66,6 +66,36 @@ namespace dnlib.Tests.Names {
 		// Fixed in this commit: an assembly name without a public key (token) was read as an empty public key with the
 		// PublicKey flag. Its full name has "PublicKeyToken=null", which is read without the flag, so a type name in a
 		// custom attribute changed when the module was written again.
+		// Like the CLR (ns::FindSep()): if there are two dots, the type's name starts with the second one. The name of a
+		// nested type can also start with a dot, but the CLR doesn't find a type that isn't nested by such a name.
+		[Theory]
+		[InlineData("A.B", "A", "B")]
+		[InlineData("A..B", "A", ".B")]
+		[InlineData("A...B", "A.", ".B")]
+		[InlineData("A.B..C", "A.B", ".C")]
+		[InlineData("..B", "", ".B")]
+		[InlineData(".B", "", "B")]
+		[InlineData("Outer+.B", "", ".B")]
+		[InlineData("Outer+A..B", "A", ".B")]
+		public void TheNamespaceEndsAtTheLastDotOrTheOneBeforeIt(string fullName, string expectedNamespace, string expectedName) {
+			var type = ParseTypeRef(fullName + ", MyAssembly");
+
+			Assert.Equal(expectedNamespace, type.Namespace);
+			Assert.Equal(expectedName, type.Name);
+		}
+
+		// The CLR reads an empty culture if it's in quotes
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, Culture=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, Culture=''", true)]
+		[InlineData("Ns.MyType, MyAssembly, Culture=", false)]
+		public void EmptyCultureMustBeInQuotes(string name, bool isValid) {
+			if (isValid)
+				Assert.Equal("", GetAssembly(ParseTypeRef(name)).Culture);
+			else
+				Assert.Null(Parse(name));
+		}
+
 		[Theory]
 		[InlineData("Ns.MyType, MyAssembly")]
 		[InlineData("Ns.MyType, MyAssembly, Version=1.2.3.4")]

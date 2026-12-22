@@ -452,7 +452,7 @@ namespace dnlib.DotNet {
 				ReadChar();
 				// White space after the '+' is part of the nested type's name, like in .NET 9 and later. .NET Framework
 				// and .NET 8 and earlier skip it ("Ns.Outer+ Inner" is the nested type "Inner", here it's " Inner").
-				var newTypeRef = ReadTypeRefNoAssembly(skipWhite: false);
+				var newTypeRef = ReadTypeRefNoAssembly(isNested: true);
 				newTypeRef.ResolutionScope = typeRef;
 				typeRef = newTypeRef;
 			}
@@ -463,18 +463,25 @@ namespace dnlib.DotNet {
 		/// Reads a namespace and name and creates a TypeRef. Does not read any nested types.
 		/// </summary>
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
-		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(skipWhite: true);
+		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(isNested: false);
 
-		TypeRefUser ReadTypeRefNoAssembly(bool skipWhite) {
+		TypeRefUser ReadTypeRefNoAssembly(bool isNested) {
+			// White space after the '+' is part of the nested type's name
+			bool skipWhite = !isNested;
 			// White space is important here. Any white space before the comma/EOF must be
 			// parsed as part of the name.
-			GetNamespaceAndName(ReadId(false, false, skipWhite), out var ns, out var name);
+			GetNamespaceAndName(ReadId(false, false, skipWhite), isNested, out var ns, out var name);
 			return ownerModule.UpdateRowId(new TypeRefUser(ownerModule, ns, name));
 		}
 
-		static void GetNamespaceAndName(string fullName, out string ns, out string name) {
+		// Like ns::FindSep() (utilcode/namespaceutil.cpp): if there are two dots, the name starts with the second one,
+		// eg. "A..B" is the type ".B" in the namespace "A"
+		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name) {
 			int index = fullName.LastIndexOf('.');
-			if (index < 0) {
+			if (index > 0 && fullName[index - 1] == '.')
+				index--;
+			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
+			if (index < 0 || (index == 0 && isNested)) {
 				ns = string.Empty;
 				name = fullName;
 			}
@@ -895,9 +902,10 @@ namespace dnlib.DotNet {
 
 				// "key=value". Anything else is ignored, eg. a key with a char that can't be in a type name ('*', '+',
 				// ...): the CLR ignores unknown keys too.
-				if (!ReadAssemblyAttribute(out var key, out var value))
+				if (!ReadAssemblyAttribute(out var key, out var value, out bool isQuoted))
 					continue;
-				Verify(value.Length > 0, "Expected a value");
+				// Culture="" is the neutral culture, but Culture= is an error
+				Verify(value.Length > 0 || (isQuoted && key.Equals("Culture", StringComparison.OrdinalIgnoreCase)), "Expected a value");
 
 				switch (key.ToUpperInvariant()) {
 				case "VERSION":
@@ -974,7 +982,8 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		bool ReadAssemblyAttribute(out string key, out string value) {
+		bool ReadAssemblyAttribute(out string key, out string value, out bool isQuoted) {
+			isQuoted = false;
 			var sb = new StringBuilder();
 			int c;
 			bool hasEqualSign = false;
@@ -994,6 +1003,7 @@ namespace dnlib.DotNet {
 			sb.Length = 0;
 			c = PeekChar();
 			if (c is '"' or '\'') {
+				isQuoted = true;
 				ReadQuotedAsmNameText(sb);
 				value = sb.ToString();
 				// Ignore what's between the quote and the end of the attribute
