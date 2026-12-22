@@ -95,7 +95,7 @@ namespace dnlib.DotNet {
 
 				case NativeType.FixedArray:
 					size = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
-					nt = CanRead() ? (NativeType)reader.ReadCompressedUInt32() : NativeType.NotInitialized;
+					nt = reader.TryReadCompressedUInt32(out uint elementType) ? (NativeType)elementType : NativeType.NotInitialized;
 					returnValue = new FixedArrayMarshalType(size, nt);
 					break;
 
@@ -119,7 +119,8 @@ namespace dnlib.DotNet {
 				case NativeType.IUnknown:
 				case NativeType.IDispatch:
 				case NativeType.IntF:
-					int iidParamIndex = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
+					// The CLR ignores the index if it can't be read, like the element type of a fixed array
+					int iidParamIndex = reader.TryReadCompressedUInt32(out uint paramIndex) ? (int)paramIndex : -1;
 					return new InterfaceMarshalType(nativeType, iidParamIndex);
 
 				default:

@@ -142,6 +142,9 @@ public class Marker {
 		[InlineData("1E", "1E", "throws BadImageFormatException")]
 		[InlineData("1E 04 50", "1E size=4 element=50", "1E size=4 element=50")]
 		[InlineData("1E 04 07 09", "1E size=4 element=07", "1E size=4 element=07")]
+		// An element type (or the number of a parameter of an interface) that can't be read is ignored
+		[InlineData("1E 04 FF", "1E size=4", "1E size=4")]
+		[InlineData("1E 04 80", "1E size=4", "1E size=4")]
 		[InlineData("1E 00 07", "1E element=07", "1E element=07")]
 		// An array (2A): the type of the elements, the number of the parameter with the size, the size, flags
 		[InlineData("2A 07 02 0A 01", "2A element=07 parameter=2 size=10", "2A element=07 parameter=2 size=10")]
@@ -180,6 +183,9 @@ public class Marker {
 		[InlineData("1A 03", "1A iid=3", "1A|1A iid=3")]
 		[InlineData("1C 03", "1C iid=3", "1C|1C iid=3")]
 		[InlineData("19 80 03", "19 iid=3", "19|19 iid=3")]
+		[InlineData("19 FF", "19", "19")]
+		[InlineData("1A 80", "1A", "1A")]
+		[InlineData("1C C0 00", "1C", "1C")]
 		public void MarshallingInfoOfAField(string blob, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImage(blob);
 
