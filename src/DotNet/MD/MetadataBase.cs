@@ -736,7 +736,8 @@ namespace dnlib.DotNet.MD {
 			for (uint rid = 1; rid <= table.Rows; rid++) {
 				if (!tablesStream.TryReadNestedClassRow(rid, out var row))
 					continue;   // Should never happen since rid is valid
-				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(row.EnclosingClass))
+				uint enclosingClass = CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass);
+				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(enclosingClass))
 					continue;
 				// A deleted nested type isn't in any list, like a deleted top-level type. The CLR's GetTypes() and
 				// lookups by name skip it too (only Reflection's GetNestedTypes() lists it).
@@ -762,8 +763,9 @@ namespace dnlib.DotNet.MD {
 				var nestedRid = nestedRids[i];
 				if (!tablesStream.TryReadNestedClassRow(GetNestedClassRid(nestedRid), out var row))
 					continue;
-				if (!newTypeDefRidToNestedClasses.TryGetValue(row.EnclosingClass, out var ridList))
-					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = [];
+				uint enclosingClass = CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass);
+				if (!newTypeDefRidToNestedClasses.TryGetValue(enclosingClass, out var ridList))
+					newTypeDefRidToNestedClasses[enclosingClass] = ridList = [];
 				ridList.Add(nestedRid);
 			}
 

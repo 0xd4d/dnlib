@@ -2556,7 +2556,7 @@ namespace dnlib.DotNet {
 				return null;
 			if (!ReaderModule.TablesStream.TryReadNestedClassRow(ReaderModule.Metadata.GetNestedClassRid(OrigRid), out var row))
 				return null;
-			return ReaderModule.ResolveTypeDef(row.EnclosingClass);
+			return ReaderModule.ResolveTypeDef(CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass));
 		}
 
 		TypeDef? DeclaringType2_NoLock {
@@ -2726,7 +2726,7 @@ namespace dnlib.DotNet {
 				for (int j = 0; j < ridList.Count; j++) {
 					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = ReaderModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 					if (method is null)
 						continue;
 
@@ -2741,7 +2741,7 @@ namespace dnlib.DotNet {
 				for (int j = 0; j < ridList.Count; j++) {
 					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = ReaderModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 					if (method is null)
 						continue;
 
@@ -2773,7 +2773,7 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = ReaderModule.ResolveMethod(row.Method);
+				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 				if (method is null || method.DeclaringType != prop.DeclaringType)
 					continue;
 
@@ -2838,7 +2838,7 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = ReaderModule.ResolveMethod(row.Method);
+				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 				if (method is null || method.DeclaringType != evt.DeclaringType)
 					continue;
 

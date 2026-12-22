@@ -292,7 +292,7 @@ namespace dnlib.DotNet {
 			Debug2.Assert(b);
 			attributes = row.MappingFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.ImportName);
-			module = readerModule.ResolveModuleRef(row.ImportScope);
+			module = readerModule.ResolveModuleRef(CodedToken.GetTokenRid(Table.ModuleRef, row.ImportScope));
 		}
 	}
 }

@@ -142,6 +142,11 @@ namespace dnlib.DotNet.MD {
 			if (!tablesStream.TryReadColumn24(tableSource, tableSourceRid, column, out uint startRid))
 				return RidList.Empty;
 			bool hasNext = tablesStream.TryReadColumn24(tableSource, tableSourceRid + 1, column, out uint nextListRid);
+			// The CLR ORs the rids and the table bits. It doesn't read event and property lists with such rids.
+			if (!isEventOrPropertyList && runtime == CLRRuntimeReaderKind.CLR) {
+				startRid = CodedToken.GetTokenRid(tableDest.Table, startRid);
+				nextListRid = CodedToken.GetTokenRid(tableDest.Table, nextListRid);
+			}
 			uint lastRid = tableDest.Rows + 1;
 			// The CLR uses 1 if the event/property list is 0. Mono doesn't (it returns no rows).
 			// See coreclr: md/runtime/mdinternalro.cpp / MDInternalRO::EnumInit()

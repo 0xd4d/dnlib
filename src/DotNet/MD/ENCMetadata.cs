@@ -481,6 +481,11 @@ namespace dnlib.DotNet.MD {
 			if (!tablesStream.TryReadColumn24(tableSource, tableSourceRid, column, out uint startRid))
 				return RidList.Empty;
 			bool hasNext = tablesStream.TryReadColumn24(tableSource, tableSourceRid + 1, column, out uint nextListRid);
+			// The CLR ORs the rids and the table bits. It doesn't read event and property lists with such rids.
+			if (!isEventOrPropertyList && runtime == CLRRuntimeReaderKind.CLR) {
+				startRid = CodedToken.GetTokenRid(tableDest.Table, startRid);
+				nextListRid = CodedToken.GetTokenRid(tableDest.Table, nextListRid);
+			}
 			uint lastRid = tableDest.Rows + 1;
 			// The CLR uses 1 if the event/property list is 0. If it's the last row or if the next row's
 			// list is 0 (END_OF_TABLE), the end rid is 0 so the list is empty. Mono doesn't (it returns no rows).
@@ -545,7 +550,10 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		protected override RidList FindAllRowsUnsorted(MDTable tableSource, int keyColIndex, uint key) {
-			if (tablesStream.IsSorted(tableSource))
+			// The CLR doesn't handle an unsorted GenericParam table like the other tables: it finds one row of the owner and
+			// only uses the rows of the owner that are next to it.
+			// See coreclr: md/inc/metamodel.h / CMiniMdTemplate<>::SearchTableForMultipleRows()
+			if (tablesStream.IsSorted(tableSource) || (tableSource.Table == Table.GenericParam && runtime == CLRRuntimeReaderKind.CLR))
 				return FindAllRows(tableSource, keyColIndex, key);
 			SortedTable? sortedTable;
 			theLock.Enter();

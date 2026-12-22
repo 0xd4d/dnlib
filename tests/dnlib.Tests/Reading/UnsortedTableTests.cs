@@ -289,6 +289,98 @@ public class Constants {
 			throw new ArgumentException($"No {table} row has {column} == {value}");
 		}
 
+		const string HighBitsSource = @"
+public interface IFace { }
+public class Base { }
+public class Outer { public class Nested { } }
+public class Derived : Base, IFace {
+	public int Property { get { return 5; } }
+	public static void Method(int first, string second) { }
+}
+";
+
+		// The CLR ORs a row number and the bits of the table: a row number whose high bits are bits of the table that
+		// it references is the same token, eg. 0x02000004 is TypeDef 4. dnlib had no base type, no nested type, no
+		// parameters, ... Only 4-byte columns can have such a value.
+		[Theory]
+		[InlineData("nothing")]
+		[InlineData("TypeDef.Extends")]
+		[InlineData("TypeDef.MethodList")]
+		[InlineData("Method.ParamList")]
+		[InlineData("InterfaceImpl.Interface")]
+		[InlineData("NestedClass.EnclosingClass")]
+		[InlineData("MethodSemantics.Method")]
+		[InlineData("MemberRef.Class")]
+		[InlineData("TypeRef.ResolutionScope")]
+		public void HighBitsOfARowNumberThatAreBitsOfItsTableAreIgnored(string column) {
+			var patcher = new MetadataPatcher(CreateImageWithBigColumns(HighBitsSource));
+			if (column != "nothing") {
+				var table = (Table)Enum.Parse(typeof(Table), column.Substring(0, column.IndexOf('.')));
+				var name = column.Substring(column.IndexOf('.') + 1);
+				var codedToken = name switch {
+					"Extends" or "Interface" => CodedToken.TypeDefOrRef,
+					"Class" => CodedToken.MemberRefParent,
+					"ResolutionScope" => CodedToken.ResolutionScope,
+					_ => null,
+				};
+				for (uint rid = 1; rid <= patcher.GetRowCount(table); rid++) {
+					uint value = patcher.GetCell(table, rid, name);
+					if (codedToken is not null) {
+						if (!codedToken.Decode(value, out MDToken token) || token.Rid == 0)
+							continue;
+						value |= (uint)token.Table << 24 << codedToken.Bits;
+					}
+					else
+						value |= (uint)(name switch {
+							"EnclosingClass" => Table.TypeDef,
+							"ParamList" => Table.Param,
+							_ => Table.Method,
+						}) << 24;
+					patcher.SetCell(table, rid, name, value);
+				}
+			}
+			var image = patcher.ToArray();
+
+			const string Expected = "Base IFace Outer+Nested get_Property first,second";
+			string dnlib;
+			using (var module = ModuleDefMD.Load(image)) {
+				var type = module.Find("Derived", isReflectionName: true)!;
+				dnlib = $"{type.BaseType?.FullName} {type.Interfaces.Single().Interface?.FullName} {module.Find("Outer", isReflectionName: true)!.NestedTypes.SingleOrDefault()?.ReflectionFullName} " +
+					$"{type.FindProperty("Property")!.GetMethod?.Name} {string.Join(",", type.FindMethod("Method")!.ParamDefs.Select(a => a.Name.String))}";
+				Assert.All(module.GetTypeRefs(), a => Assert.NotNull(a.ResolutionScope));
+				Assert.All(module.GetMemberRefs(), a => Assert.NotNull(a.Class));
+			}
+			// The CLR doesn't load the type of the last TypeDef row if it's in the method list
+			string expectedRuntime = column == "TypeDef.MethodList" ? Expected + "|throws TypeLoadException" : Expected;
+			ClrReaderComparison.AssertReadAskOnlyDotNet(Expected, dnlib, expectedRuntime, () => {
+				using (var loaded = new LoadedAssembly(image)) {
+					var type = loaded.Assembly.GetType("Derived", throwOnError: true)!;
+					return $"{type.BaseType} {type.GetInterfaces().Single()} {loaded.Assembly.GetType("Outer", throwOnError: true)!.GetNestedTypes().Single()} " +
+						$"{type.GetProperty("Property")!.GetGetMethod()!.Name} {string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))}";
+				}
+			});
+		}
+
+		// The CLR finds one row of the owner in an unsorted GenericParam table and only uses the rows next to it. dnlib
+		// used all rows of the owner.
+		[Fact]
+		public void OnlyAdjacentRowsOfAnUnsortedGenericParamTableAreUsed() {
+			var compiled = CSharpCompiler.Compile("public class G1<A> { } public class G2<B> { } public class G3<C> { }").Image;
+			var patcher = new MetadataPatcher(compiled).RenameStream("#~", "#-");
+			Assert.Equal(3U, patcher.GetRowCount(Table.GenericParam));
+			// The rows of G3, G2 and G3
+			patcher.SetCell(Table.GenericParam, 1, "Owner", patcher.GetCell(Table.GenericParam, 3, "Owner"));
+			var image = ClearSortedBit(patcher.ToArray(), Table.GenericParam);
+
+			string dnlib;
+			using (var module = ModuleDefMD.Load(image))
+				dnlib = string.Join(",", module.Find("G3`1", isReflectionName: true)!.GenericParameters.Select(a => a.Name.String));
+			ClrReaderComparison.AssertReadAskOnlyDotNet("C", dnlib, "C", () => {
+				using (var loaded = new LoadedAssembly(image))
+					return string.Join(",", loaded.Assembly.GetType("G3`1", throwOnError: true)!.GetGenericArguments().Select(a => a.Name));
+			});
+		}
+
 		// Found by mutation testing: when the CLR searches an unsorted table, it doesn't compare the owner column of
 		// a row with the owner it's looking for. It converts both to a token (the table in the top 8 bits and the
 		// row number) and doesn't remove the high bits of a row number first, they are ORed with the table. So a row
