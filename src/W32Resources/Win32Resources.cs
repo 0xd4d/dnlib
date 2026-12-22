@@ -278,8 +278,18 @@ namespace dnlib.W32Resources {
 			else {
 				var dataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
 				// ToFileOffset() returns 0 if the RVA is invalid
-				if (dataDir.VirtualAddress != 0 && dataDir.Size != 0 && peImage.ToFileOffset(dataDir.VirtualAddress) != 0) {
-					var reader = peImage.CreateReader(dataDir.VirtualAddress, dataDir.Size);
+				if (dataDir.VirtualAddress != 0 && peImage.ToFileOffset(dataDir.VirtualAddress) != 0) {
+					// Windows ignores the size, also if it's 0 or too small: read up to the end of the section
+					uint size = dataDir.Size;
+					foreach (var section in peImage.ImageSectionHeaders) {
+						uint offset = unchecked(dataDir.VirtualAddress - section.VirtualAddress);
+						uint sectionSize = peImage.IsFileImageLayout ? section.SizeOfRawData : section.LoadedVirtualSize;
+						if (dataDir.VirtualAddress >= section.VirtualAddress && offset < sectionSize) {
+							size = Math.Max(size, sectionSize - offset);
+							break;
+						}
+					}
+					var reader = peImage.CreateReader(dataDir.VirtualAddress, size);
 					this.rsrcReader_factory = peImage.DataReaderFactory;
 					this.rsrcReader_offset = reader.StartOffset;
 					this.rsrcReader_length = reader.Length;

@@ -71,6 +71,24 @@ namespace dnlib.Tests.Win32Resources {
 			}
 		}
 
+		// Windows doesn't use the size of the resources in the data directory
+		[Theory]
+		[InlineData(0U)]
+		[InlineData(0x18U)]
+		[InlineData(0x7FFFFFFFU)]
+		public void TheSizeInTheDataDirectoryIsIgnored(uint size) {
+			var expected = PEWin32Resources.Read(compiledExe.Value);
+			var image = (byte[])compiledExe.Value.Clone();
+			using (var peImage = new PEImage(image)) {
+				// PE32: the third data directory
+				Assert.Equal(0x10B, peImage.ImageNTHeaders.OptionalHeader.Magic);
+				LittleEndian.GetBytes(size).CopyTo(image, (int)peImage.ImageNTHeaders.OptionalHeader.StartOffset + 96 + 2 * 8 + 4);
+			}
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => module.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
+		}
+
 		[Fact]
 		public void ResourcesSurviveAWrite() {
 			var expected = PEWin32Resources.Read(compiledExe.Value);
@@ -420,7 +438,12 @@ namespace dnlib.Tests.Win32Resources {
 				image = stream.ToArray();
 
 				var chunk = writer.Win32Resources!;
-				uint resourcesLength = chunk.GetVirtualSize();
+				// Everything up to the end of the section can be read
+				uint resourcesLength;
+				using (var peImage = new PEImage(image)) {
+					var section = peImage.ImageSectionHeaders.Single(a => a.PointerToRawData <= (uint)chunk.FileOffset && (uint)chunk.FileOffset < a.PointerToRawData + a.SizeOfRawData);
+					resourcesLength = section.PointerToRawData + section.SizeOfRawData - (uint)chunk.FileOffset;
+				}
 				// The type directory has one entry, it has a name. A directory entry is 16 bytes, followed by its
 				// entries: the offset of the name (with the high bit set) and the offset of the name's directory.
 				int entryOffset = (int)chunk.GetFileOffset(root.FindDirectory(3)!) + 16;
