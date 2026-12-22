@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using dnlib.IO;
 
 namespace dnlib.PE {
@@ -40,16 +41,20 @@ namespace dnlib.PE {
 
 			reader.CurrentOffset = (uint)ImageNTHeaders.OptionalHeader.StartOffset + ImageNTHeaders.FileHeader.SizeOfOptionalHeader;
 			int numSections = ImageNTHeaders.FileHeader.NumberOfSections;
-			if (numSections > 0) {
-				// Mono doesn't verify the section count
-				var tempReader = reader;
-				tempReader.Position += 0x14;
-				uint firstSectionOffset = tempReader.ReadUInt32();
-				numSections = Math.Min(numSections, (int)((unchecked(firstSectionOffset - reader.Position)) / 0x28));
+			var sections = new List<ImageSectionHeader>(Math.Min(numSections, 0x20));
+			// Mono doesn't verify the section count: if it's too big, stop at the data of the first section that
+			// has data. Not at a section without data: the CLR allows any PointerToRawData, eg. an offset in the
+			// section headers.
+			uint? endOffset = null;
+			for (int i = 0; i < numSections; i++) {
+				if ((ulong)reader.CurrentOffset + 0x28 > endOffset)
+					break;
+				var section = new ImageSectionHeader(ref reader, verify);
+				sections.Add(section);
+				if (endOffset is null && section.SizeOfRawData != 0 && section.PointerToRawData >= reader.CurrentOffset)
+					endOffset = section.PointerToRawData;
 			}
-			ImageSectionHeaders = new ImageSectionHeader[numSections];
-			for (int i = 0; i < ImageSectionHeaders.Length; i++)
-				ImageSectionHeaders[i] = new ImageSectionHeader(ref reader, verify);
+			ImageSectionHeaders = sections.ToArray();
 		}
 
 		/// <summary>
