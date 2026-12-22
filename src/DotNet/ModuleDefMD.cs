@@ -2111,9 +2111,8 @@ namespace dnlib.DotNet {
 				if (end > rawSize && end <= virtualSize) {
 					// The zero-filled part isn't in the file so its size isn't bounded by the file size. Don't allow
 					// huge allocations from tiny files. C++/CLI code can have big arrays that are all zeros.
-					const uint maxZeros = 16 * 1024 * 1024;
 					ulong zeroLength = end - Math.Max(offset, rawSize);
-					if (zeroLength > Math.Max(maxZeros, peImage.DataReaderFactory.Length))
+					if (zeroLength > Math.Max(maxZeroFilledData, peImage.DataReaderFactory.Length))
 						return null;
 					var data = new byte[size];
 					if (offset < rawSize) {
@@ -2126,6 +2125,8 @@ namespace dnlib.DotNet {
 					}
 					return data;
 				}
+				if (end > virtualSize)
+					return ReadDataOfSections(pe, rva, (uint)size);
 			}
 			// ToFileOffset() returns 0 if the RVA is invalid (eg. it's past SizeOfImage)
 			var fileOffset = peImage.ToFileOffset(rva);
@@ -2139,6 +2140,32 @@ namespace dnlib.DotNet {
 			if (reader.Length < (uint)size)
 				return null;
 			return reader.ReadBytes(size);
+		}
+
+		const uint maxZeroFilledData = 16 * 1024 * 1024;
+
+		// Reads data that starts in one section and ends in another one: it's what's in memory if the image is mapped (that's
+		// what Windows does with a file)
+		static byte[]? ReadDataOfSections(PEImage peImage, RVA rva, uint size) {
+			ulong start = (uint)rva, end = start + size;
+			// Don't allow huge allocations from tiny files, see ReadDataAt()
+			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage || size > Math.Max(maxZeroFilledData, peImage.DataReaderFactory.Length))
+				return null;
+			var data = new byte[size];
+			foreach (var section in peImage.ImageSectionHeaders) {
+				ulong sectionStart = (uint)section.VirtualAddress;
+				ulong copyStart = Math.Max(start, sectionStart);
+				ulong copyEnd = Math.Min(end, sectionStart + section.SizeOfRawData);
+				if (copyStart >= copyEnd)
+					continue;
+				ulong offset = section.PointerToRawData + (copyStart - sectionStart);
+				uint length = (uint)(copyEnd - copyStart);
+				if (offset + length > peImage.DataReaderFactory.Length)
+					return null;
+				var reader = peImage.CreateReader((FileOffset)offset, length);
+				reader.ReadBytes(data, (int)(copyStart - start), (int)length);
+			}
+			return data;
 		}
 
 		/// <summary>

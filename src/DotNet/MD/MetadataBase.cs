@@ -237,10 +237,10 @@ namespace dnlib.DotNet.MD {
 			mdReaderFactoryToDisposeLater = mdReaderFactory;
 			uint metadataBaseOffset;
 			if (peImage is not null) {
-				Debug2.Assert(mdReaderFactory is null);
 				Debug2.Assert(cor20Header is not null);
 				metadataBaseOffset = (uint)peImage.ToFileOffset(cor20Header.Metadata.VirtualAddress);
-				mdReaderFactory = peImage.DataReaderFactory;
+				// It's not null if the end of the metadata isn't in the file
+				mdReaderFactory ??= peImage.DataReaderFactory;
 			}
 			else {
 				Debug2.Assert(mdReaderFactory is not null);

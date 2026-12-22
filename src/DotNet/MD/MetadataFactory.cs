@@ -114,6 +114,7 @@ namespace dnlib.DotNet.MD {
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
 		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			MetadataBase? md = null;
+			DataReaderFactory? mdReaderFactory = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
 				// Mono doesn't check that the Size field is >= 0x48
@@ -130,7 +131,8 @@ namespace dnlib.DotNet.MD {
 				if (peImage.ToFileOffset(mdRva) == 0)
 					throw new BadImageFormatException("Invalid .NET metadata RVA");
 				// Don't use the size field, Mono ignores it. Create a reader that can read to EOF.
-				var mdHeaderReader = peImage.CreateReader(mdRva);
+				mdReaderFactory = CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
+				var mdHeaderReader = mdReaderFactory is null ? peImage.CreateReader(mdRva) : CreateReader(mdReaderFactory, (uint)peImage.ToFileOffset(mdRva));
 				var mdHeader = new MetadataHeader(ref mdHeaderReader, runtime, verify);
 				if (verify) {
 					foreach (var sh in mdHeader.StreamHeaders) {
@@ -145,7 +147,7 @@ namespace dnlib.DotNet.MD {
 					MetadataType.ENC => new ENCMetadata(peImage, cor20Header, mdHeader, runtime, options),
 					_ => throw new BadImageFormatException("No #~ or #- stream found"),
 				};
-				md.Initialize(null);
+				md.Initialize(mdReaderFactory);
 
 				return md;
 			}
@@ -158,6 +160,28 @@ namespace dnlib.DotNet.MD {
 				md?.Dispose();
 				throw;
 			}
+		}
+
+		static DataReader CreateReader(DataReaderFactory factory, uint offset) => factory.CreateReader(offset, factory.Length - offset);
+
+		// If the end of the metadata isn't in the section's data in the file, it's in the zeros that follow it in memory
+		// (Windows maps a file). Returns the file up to the end of the section's data and the zeros, or null if all of the
+		// metadata is in the file. The file offsets don't change.
+		static ByteArrayDataReaderFactory? CreateReaderFactoryWithZeros(IPEImage peImage, ImageDataDirectory directory) {
+			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(directory.VirtualAddress) is not ImageSectionHeader section)
+				return null;
+			ulong end = (ulong)(directory.VirtualAddress - section.VirtualAddress) + directory.Size;
+			if (end <= section.SizeOfRawData || end > section.VirtualSize)
+				return null;
+			ulong dataEnd = (ulong)section.PointerToRawData + section.SizeOfRawData;
+			// Don't allow huge allocations from tiny files
+			const uint maxZeros = 0x10000;
+			ulong zeros = end - section.SizeOfRawData;
+			if (dataEnd > peImage.DataReaderFactory.Length || zeros > maxZeros || dataEnd + zeros > int.MaxValue)
+				return null;
+			var data = new byte[dataEnd + zeros];
+			peImage.CreateReader((FileOffset)0, (uint)dataEnd).ReadBytes(data, 0, (int)dataEnd);
+			return ByteArrayDataReaderFactory.Create(data, peImage.Filename);
 		}
 
 		/// <summary>

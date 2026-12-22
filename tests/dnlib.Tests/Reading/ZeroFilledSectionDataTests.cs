@@ -183,6 +183,60 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, ((EmbeddedResource)Assert.Single(module.Resources)).CreateReader().ToArray());
 		}
 
+		// The last bytes of the metadata aren't in the file: .NET Framework 4.8.1 reads all of it if the file is loaded from a
+		// path. A stream that ended after the file was ignored or cut.
+		[Fact]
+		public void TheMetadataCanEndInTheZerosAfterTheSectionsData() {
+			var image = CSharpCompiler.Compile("public static class C { public static string M() => \"UserString\"; }").Image;
+			var block = new MetadataBlock(image);
+			// The last stream ends with the user string, its flag byte (0) and more zeros
+			var userStrings = block.GetStream("#US");
+			block.RemoveStream("#US");
+			block.Streams.Add(userStrings);
+			userStrings.Data = userStrings.Data.Concat(new byte[8]).ToArray();
+			var metadata = block.CreateMetadata();
+			int length = metadata.Length;
+			while (metadata[length - 1] == 0)
+				length--;
+			Assert.True(metadata.Length - length > 8);
+			image = AddSection(image, metadata.Take(length).ToArray(), out uint rva);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				// The metadata directory in the .NET header
+				int offset = peReader.PEHeaders.CorHeaderStartOffset + 8;
+				LittleEndian.GetBytes(rva).CopyTo(image, offset);
+				LittleEndian.GetBytes((uint)metadata.Length).CopyTo(image, offset + 4);
+			}
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal("UserString", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[0].Operand);
+				Assert.Equal((uint)userStrings.Data.Length, module.USStream.StreamLength);
+			}
+		}
+
+		// Data that ends in the next section: the first section's data, the zeros after it and the data of the next
+		// section, like in memory
+		[Fact]
+		public void DataThatEndsInTheNextSectionIsReadLikeInMemory() {
+			uint sectionRva, nextRva, dataSize;
+			byte[] expected;
+			using (var peReader = new PEReader(ImmutableArray.Create(ValidImage))) {
+				var sections = peReader.PEHeaders.SectionHeaders;
+				var (section, next) = (sections[0], sections[1]);
+				(sectionRva, nextRva, dataSize) = ((uint)section.VirtualAddress, (uint)next.VirtualAddress, (uint)section.SizeOfRawData);
+				Assert.True(sectionRva + dataSize < nextRva);
+				expected = new byte[nextRva + 8 - (sectionRva + dataSize - 8)];
+				Array.Copy(ValidImage, section.PointerToRawData + section.SizeOfRawData - 8, expected, 0, 8);
+				Array.Copy(ValidImage, next.PointerToRawData, expected, expected.Length - 8, 8);
+			}
+
+			using (var module = ModuleDefMD.Load(ValidImage)) {
+				Assert.Equal(expected, module.ReadDataAt((RVA)(sectionRva + dataSize - 8), expected.Length));
+				// It starts in the zeros
+				Assert.Equal(expected.Skip(expected.Length - 16), module.ReadDataAt((RVA)(nextRva - 8), 16));
+				Assert.Null(module.ReadDataAt((RVA)nextRva, 0x7FFFFFF0));
+			}
+		}
+
 		// Found by mutation testing: zeros that are far after the section's data in the file (further than the size of
 		// the file) are read: only the number of zeros that are read is limited
 		[Fact]
