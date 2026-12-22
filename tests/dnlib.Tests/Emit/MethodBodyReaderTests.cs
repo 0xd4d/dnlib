@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.TestUtils;
@@ -277,6 +278,70 @@ namespace dnlib.Tests.Emit {
 				Assert.Equal(3, operand.Params.Count);
 				Assert.Equal(ElementType.I8, operand.RetType.ElementType);
 			}
+		}
+
+		// The CLR reads the signature of any row that has one. dnlib returned null.
+		[Theory]
+		[InlineData(Table.Method)]
+		[InlineData(Table.TypeSpec)]
+		[InlineData(Table.Field)]
+		public void CalliTokenCanBeATokenOfAnotherTableWithASignature(Table table) {
+			var compiled = CSharpCompiler.Compile(@"
+public class G<T> { public static int F; }
+public static class C {
+	static int field;
+	public static long Target(int a, string b) => field + G<int>.F;
+	public static unsafe long Caller(delegate*<long, long> f) => f(1);
+}").Image;
+			var patcher = new MetadataPatcher(compiled);
+			uint targetRid = patcher.FindRow(Table.Method, "Name", "Target");
+			uint rid = table == Table.Method ? targetRid : 1;
+			patcher.SetCell(table, rid, "Signature", patcher.GetCell(Table.Method, targetRid, "Signature"));
+			var image = patcher.ToArray();
+			// calli and the token of its StandAloneSig row
+			uint standAloneSigToken;
+			using (var module = ModuleDefMD.Load(compiled)) {
+				var calli = module.Find("C", isReflectionName: true)!.FindMethod("Caller")!.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
+				standAloneSigToken = ((MethodSig)calli.Operand!).OriginalToken;
+			}
+			int offset = FindOnlyMatch(image, new byte[] { 0x29 }.Concat(LittleEndian.GetBytes(standAloneSigToken)).ToArray());
+			LittleEndian.GetBytes(new MDToken(table, rid).Raw).CopyTo(image, offset + 1);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var calli = module.Find("C", isReflectionName: true)!.FindMethod("Caller")!.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
+				Assert.Equal("System.Int64 (System.Int32,System.String)", Assert.IsType<MethodSig>(calli.Operand).ToString());
+				Assert.Equal("System.Int64 (System.Int32,System.String)", module.ReadCalliSig(new MDToken(table, rid).Raw, new GenericParamContext())!.ToString());
+				Assert.Equal("System.Int64 (System.Int64)", module.ReadCalliSig(standAloneSigToken, new GenericParamContext())!.ToString());
+				Assert.Null(module.ReadCalliSig(new MDToken(table, 0x00FFFFFF).Raw, new GenericParamContext()));
+				Assert.Null(module.ReadCalliSig(new MDToken(Table.MemberRef, 1).Raw, new GenericParamContext()));
+			}
+		}
+
+		// ldnull; calli method 0x06000001; ret
+		static readonly byte[] calliMethodToken = { 7 << 2 | 2, 0x14, 0x29, 1, 0, 0, 0x06, 0x2A };
+
+		class OperandResolver : IInstructionOperandResolver {
+			public IMDTokenProvider? ResolveToken(uint token, GenericParamContext gpContext) => null;
+			public string ReadUserString(uint token) => "";
+		}
+
+		sealed class OperandResolver2 : OperandResolver, ITokenResolver2 {
+			public readonly MethodSig Signature = MethodSig.CreateStatic(new ModuleDefUser("Test.dll").CorLibTypes.Void);
+			public MethodSig? ReadCalliSig(uint token, GenericParamContext gpContext) => token == 0x06000001 ? Signature : null;
+		}
+
+		// ITokenResolver2 is optional: without it, the operand is null
+		[Fact]
+		public void AnOperandResolverCanReadCalliSignatures() {
+			object? ReadCalliOperand(IInstructionOperandResolver resolver) {
+				var instructions = MethodBodyReader.CreateCilBody(resolver, ByteArrayDataReaderFactory.CreateReader(calliMethodToken), Array.Empty<Parameter>()).Instructions;
+				Assert.Equal("Ldnull Calli Ret", string.Join(" ", instructions.Select(a => a.OpCode.Code)));
+				return instructions[1].Operand;
+			}
+			var resolver2 = new OperandResolver2();
+
+			Assert.Same(resolver2.Signature, ReadCalliOperand(resolver2));
+			Assert.Null(ReadCalliOperand(new OperandResolver()));
 		}
 
 		// Found by mutation testing: nothing checked the calling convention of a calli signature. A method's calling

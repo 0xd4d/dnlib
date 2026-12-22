@@ -45,7 +45,8 @@ namespace dnlib.DotNet.Emit {
 	}
 
 	/// <summary>
-	/// Resolves instruction operands
+	/// Resolves instruction operands. A class that implements this interface should also implement
+	/// <see cref="ITokenResolver2"/>, but it's optional.
 	/// </summary>
 	public interface IInstructionOperandResolver : ITokenResolver, IStringResolver {
 	}
@@ -491,8 +492,9 @@ namespace dnlib.DotNet.Emit {
 
 		/// <inheritdoc/>
 		protected override MethodSig? ReadInlineSig(Instruction instr) {
-			if (opResolver.ResolveToken(reader.ReadUInt32(), gpContext) is not StandAloneSig standAloneSig)
-				return null;
+			uint token = reader.ReadUInt32();
+			if (opResolver.ResolveToken(token, gpContext) is not StandAloneSig standAloneSig)
+				return (opResolver as ITokenResolver2)?.ReadCalliSig(token, gpContext);
 			var sig = standAloneSig.MethodSig;
 			// The CLR reads it as a method sig even if it has a non-method calling convention
 			if (sig is null && standAloneSig is StandAloneSigMD standAloneSigMD)

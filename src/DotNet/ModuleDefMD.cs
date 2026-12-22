@@ -22,7 +22,7 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// Created from a row in the Module table
 	/// </summary>
-	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver {
+	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver, ITokenResolver2 {
 		/// <summary>The file that contains all .NET metadata</summary>
 		MetadataBase metadata;
 		readonly MethodBodyReaderOptions methodBodyReaderOptions;
@@ -1597,7 +1597,57 @@ namespace dnlib.DotNet {
 			}
 			else
 				reader.Position = (uint)offset;
-			return MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			var body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			// If the method can't be read, its end could be in the zeros after the section's data
+			if (body.Instructions.Count == 0 && ReadSectionDataAndZeros(rva, (uint)offset - rvaAlign) is byte[] data) {
+				reader = ByteArrayDataReaderFactory.CreateReader(data);
+				reader.Position = rvaAlign;
+				body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			}
+			return body;
+		}
+
+		// Returns the image from offset to the end of the section's data in the file and the zeros that follow it when
+		// the image is mapped, or null if the section has no zeros. The CLR only checks that the method is in the
+		// section's memory if it maps the image: Windows loads a file, or .NET on Linux loads an image with a writable
+		// section or with ReadyToRun code.
+		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset) {
+			var peImage = metadata.PEImage;
+			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
+				return null;
+			if (section.VirtualSize <= section.SizeOfRawData)
+				return null;
+			ulong dataEnd = (ulong)section.PointerToRawData + section.SizeOfRawData;
+			if (dataEnd > peImage.DataReaderFactory.Length || offset >= dataEnd)
+				return null;
+			uint dataLength = (uint)dataEnd - offset;
+			// Only a method near the end of the data can end in the zeros, and real methods don't end with many zeros.
+			// The data is copied, so don't let a file with many invalid methods use lots of time and memory.
+			const uint maxDataLength = 0x100000, maxZeros = 0x1000;
+			if (dataLength > maxDataLength)
+				return null;
+			var data = new byte[dataLength + Math.Min(section.VirtualSize - section.SizeOfRawData, maxZeros)];
+			peImage.CreateReader((FileOffset)offset, dataLength).ReadBytes(data, 0, (int)dataLength);
+			return data;
+		}
+
+		/// <inheritdoc/>
+		public MethodSig? ReadCalliSig(uint token, GenericParamContext gpContext) {
+			// The CLR reads the signature of any row that has one, except MemberRef.
+			// See coreclr: md/runtime/mdinternalro.cpp / GetSigFromToken()
+			uint rid = MDToken.ToRID(token);
+			switch (MDToken.ToTable(token)) {
+			case Table.StandAloneSig:
+				return TablesStream.TryReadStandAloneSigRow(rid, out var standAloneSigRow) ? SignatureReader.ReadCalliSig(this, standAloneSigRow.Signature, gpContext) : null;
+			case Table.TypeSpec:
+				return TablesStream.TryReadTypeSpecRow(rid, out var typeSpecRow) ? SignatureReader.ReadCalliSig(this, typeSpecRow.Signature, gpContext) : null;
+			case Table.Method:
+				return TablesStream.TryReadMethodRow(rid, out var methodRow) ? SignatureReader.ReadCalliSig(this, methodRow.Signature, gpContext) : null;
+			case Table.Field:
+				return TablesStream.TryReadFieldRow(rid, out var fieldRow) ? SignatureReader.ReadCalliSig(this, fieldRow.Signature, gpContext) : null;
+			default:
+				return null;
+			}
 		}
 
 		// Rows in tables whose MD instances aren't cached when they contain generic parameters (TypeSpec,
@@ -1982,9 +2032,19 @@ namespace dnlib.DotNet {
 				fullReader.Position = resourcesBaseOffs + offset;
 				resourceLength = fullReader.ReadUInt32();   // Could throw
 				resourceOffset = fullReader.Position;
-				if (resourceLength == 0 || (ulong)fullReader.Position + resourceLength > fullReader.Length)
+				if (resourceLength == 0)
 					return false;
 				if ((ulong)fullReader.Position - resourcesBaseOffs + resourceLength - 1 >= resources.Size)
+					return false;
+				// The end of the resource can be in the zeros after the section's data (Windows maps the file)
+				if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(resources.VirtualAddress) is ImageSectionHeader section &&
+					resourceOffset + (ulong)resourceLength > (ulong)section.PointerToRawData + section.SizeOfRawData && resourceLength <= int.MaxValue &&
+					ReadDataAt(resources.VirtualAddress + offset + 4, (int)resourceLength) is byte[] data) {
+					dataReaderFactory = ByteArrayDataReaderFactory.Create(data, peImage.Filename);
+					resourceOffset = 0;
+					return true;
+				}
+				if ((ulong)fullReader.Position + resourceLength > fullReader.Length)
 					return false;
 
 				dataReaderFactory = peImage.DataReaderFactory;
@@ -2048,9 +2108,10 @@ namespace dnlib.DotNet {
 				ulong end = (ulong)offset + (uint)size;
 				if (end > rawSize && end <= virtualSize) {
 					// The zero-filled part isn't in the file so its size isn't bounded by the file size. Don't allow
-					// huge allocations from tiny files (real .bss data is small)
+					// huge allocations from tiny files. C++/CLI code can have big arrays that are all zeros.
+					const uint maxZeros = 16 * 1024 * 1024;
 					ulong zeroLength = end - Math.Max(offset, rawSize);
-					if (zeroLength > (ulong)peImage.DataReaderFactory.Length)
+					if (zeroLength > Math.Max(maxZeros, peImage.DataReaderFactory.Length))
 						return null;
 					var data = new byte[size];
 					if (offset < rawSize) {
@@ -2065,9 +2126,14 @@ namespace dnlib.DotNet {
 				}
 			}
 			// ToFileOffset() returns 0 if the RVA is invalid (eg. it's past SizeOfImage)
-			if (rva != 0 && peImage.ToFileOffset(rva) == 0)
-				return null;
-			var reader = peImage.CreateReader(rva, (uint)size);
+			var fileOffset = peImage.ToFileOffset(rva);
+			if (rva != 0 && fileOffset == 0) {
+				// The CLR uses the RVA as the file offset if it's not in a section, also if it's past SizeOfImage
+				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
+					return null;
+				fileOffset = (FileOffset)rva;
+			}
+			var reader = peImage.CreateReader(fileOffset, (uint)size);
 			if (reader.Length < (uint)size)
 				return null;
 			return reader.ReadBytes(size);

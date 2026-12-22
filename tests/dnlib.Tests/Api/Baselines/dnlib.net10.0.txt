@@ -1897,6 +1897,10 @@ namespace dnlib.DotNet
     {
         dnlib.DotNet.IMDTokenProvider? ResolveToken(uint token, dnlib.DotNet.GenericParamContext gpContext);
     }
+    public interface ITokenResolver2 : dnlib.DotNet.ITokenResolver
+    {
+        dnlib.DotNet.MethodSig? ReadCalliSig(uint token, dnlib.DotNet.GenericParamContext gpContext);
+    }
     public interface IType : dnlib.DotNet.ICodedToken, dnlib.DotNet.IContainsGenericParameter, dnlib.DotNet.IFullName, dnlib.DotNet.IGenericParameterProvider, dnlib.DotNet.IIsTypeOrMethod, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IOwnerModule
     {
         string AssemblyQualifiedName { get; }
@@ -2943,7 +2947,7 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.ModuleContext CreateModuleContext() { }
         protected static bool IsGreaterAssemblyRefVersion(dnlib.DotNet.AssemblyRef? found, dnlib.DotNet.AssemblyRef newOne) { }
     }
-    public sealed class ModuleDefMD : dnlib.DotNet.ModuleDefMD2, dnlib.DotNet.Emit.IInstructionOperandResolver, dnlib.DotNet.Emit.IStringResolver, dnlib.DotNet.ITokenResolver
+    public sealed class ModuleDefMD : dnlib.DotNet.ModuleDefMD2, dnlib.DotNet.Emit.IInstructionOperandResolver, dnlib.DotNet.Emit.IStringResolver, dnlib.DotNet.ITokenResolver, dnlib.DotNet.ITokenResolver2
     {
         public dnlib.DotNet.MD.BlobStream BlobStream { get; }
         public dnlib.DotNet.MD.GuidStream GuidStream { get; }
@@ -2975,6 +2979,7 @@ namespace dnlib.DotNet
         public void NativeWrite(System.IO.Stream dest, dnlib.DotNet.Writer.NativeModuleWriterOptions? options) { }
         public void NativeWrite(string filename, dnlib.DotNet.Writer.NativeModuleWriterOptions? options) { }
         public byte[]? ReadBlob(uint token) { }
+        public dnlib.DotNet.MethodSig? ReadCalliSig(uint token, dnlib.DotNet.GenericParamContext gpContext) { }
         public dnlib.DotNet.Emit.CilBody ReadCilBody(System.Collections.Generic.IList<dnlib.DotNet.Parameter> parameters, dnlib.PE.RVA rva) { }
         public dnlib.DotNet.Emit.CilBody ReadCilBody(System.Collections.Generic.IList<dnlib.DotNet.Parameter> parameters, dnlib.PE.RVA rva, dnlib.DotNet.GenericParamContext gpContext) { }
         public dnlib.DotNet.CustomAttribute? ReadCustomAttribute(uint caRid) { }

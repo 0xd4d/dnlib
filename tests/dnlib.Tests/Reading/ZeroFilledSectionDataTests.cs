@@ -2,8 +2,10 @@
 
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.PE;
 using Xunit;
 using dnlib.TestUtils;
@@ -84,17 +86,101 @@ namespace dnlib.Tests.Reading {
 		}
 
 		// The zeros aren't in the file, so a small file can have a huge section. dnlib doesn't allocate more
-		// zeros than the size of the file: real zero-initialized data is small.
+		// zeros than 16 MB or the size of the file: C++/CLI code can have big arrays that are all zeros.
 		[Fact]
-		public void ZeroFilledDataThatIsBiggerThanTheFileIsNotRead() {
+		public void ZeroFilledDataThatIsTooBigIsNotRead() {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
 
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.Equal(new byte[8], module.ReadDataAt((RVA)fieldRva, 8));
-				Assert.Equal(new byte[image.Length], module.ReadDataAt((RVA)fieldRva, image.Length));
-				Assert.Null(module.ReadDataAt((RVA)fieldRva, image.Length + 1));
+				const int MaxZeros = 16 * 1024 * 1024;
+				Assert.True(image.Length < 262144);
+				Assert.Equal(new byte[262144], module.ReadDataAt((RVA)fieldRva, 262144));
+				Assert.Equal(MaxZeros, module.ReadDataAt((RVA)fieldRva, MaxZeros)?.Length);
+				Assert.Null(module.ReadDataAt((RVA)fieldRva, MaxZeros + 1));
 				Assert.Null(module.ReadDataAt((RVA)fieldRva, 0x08000000));
 			}
+		}
+
+		// The CLR uses an RVA that isn't in a section as a file offset, also if it's not in the image
+		[Fact]
+		public void AnRvaAfterTheImageIsAFileOffset() {
+			uint sizeOfImage;
+			using (var peReader = new PEReader(ImmutableArray.Create(ValidImage)))
+				sizeOfImage = (uint)peReader.PEHeaders.PEHeader!.SizeOfImage;
+			var image = new byte[sizeOfImage + 0x100];
+			ValidImage.CopyTo(image, 0);
+			fieldData.CopyTo(image, (int)sizeOfImage + 0x10);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(fieldData, module.ReadDataAt((RVA)(sizeOfImage + 0x10), 8));
+				Assert.Null(module.ReadDataAt((RVA)(uint)image.Length, 1));
+				Assert.Null(module.ReadDataAt((RVA)(uint)(image.Length - 4), 8));
+			}
+		}
+
+		// Adds a last section with the data. Its size in memory is 0x1000 bytes: the data is followed by zeros.
+		static byte[] AddSection(byte[] image, byte[] data, out uint rva) {
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int count = headers.SectionHeaders.Length;
+				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
+				Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
+				rva = (uint)headers.PEHeader.SizeOfImage;
+				var newImage = image.Concat(data).ToArray();
+				LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(newImage, headers.CoffHeaderStartOffset + 2);
+				LittleEndian.GetBytes(rva + 0x2000).CopyTo(newImage, headers.PEHeaderStartOffset + 56);
+				LittleEndian.GetBytes(0x1000U).CopyTo(newImage, offset + virtualSizeOffset);
+				LittleEndian.GetBytes(rva).CopyTo(newImage, offset + 12);
+				LittleEndian.GetBytes((uint)data.Length).CopyTo(newImage, offset + sizeOfRawDataOffset);
+				LittleEndian.GetBytes((uint)image.Length).CopyTo(newImage, offset + 20);
+				return newImage;
+			}
+		}
+
+		// The CLR only checks that a method is in the section's memory if it maps the image (Windows, or .NET on Linux if a
+		// section is writable). Here the last bytes, the unused token of a finally handler, aren't in the file.
+		[Fact]
+		public void AMethodCanEndInTheZerosAfterTheSectionsData() {
+			var image = CSharpCompiler.Compile("public static class C { public static void M() { try { M(); } finally { M(); } } }").Image;
+			uint rid;
+			byte[] data;
+			using (var module = ModuleDefMD.Load(image)) {
+				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+				rid = method.Rid;
+				int start = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+				data = image.Skip(start).Take((int)method.Body!.MetadataBodySize).ToArray();
+			}
+			// A small section with one handler
+			Assert.Equal(new byte[4], data.Skip(data.Length - 4));
+			image = AddSection(image, data.Take(data.Length - 4).ToArray(), out uint rva);
+			image = new MetadataPatcher(image).SetCell(Table.Method, rid, "RVA", rva).ToArray();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var body = module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!;
+				Assert.NotEmpty(body.Instructions);
+				Assert.True(Assert.Single(body.ExceptionHandlers).IsFinally);
+			}
+		}
+
+		[Fact]
+		public void AResourceCanEndInTheZerosAfterTheSectionsData() {
+			var stream = new System.IO.MemoryStream();
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Write(stream);
+			}
+			// The length of the resource (8), and only 3 bytes
+			var image = AddSection(stream.ToArray(), new byte[] { 8, 0, 0, 0, 1, 2, 3 }, out uint rva);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				// The resources directory in the .NET header
+				int offset = peReader.PEHeaders.CorHeaderStartOffset + 24;
+				LittleEndian.GetBytes(rva).CopyTo(image, offset);
+				LittleEndian.GetBytes(12U).CopyTo(image, offset + 4);
+			}
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, ((EmbeddedResource)Assert.Single(module.Resources)).CreateReader().ToArray());
 		}
 
 		// Found by mutation testing: zeros that are far after the section's data in the file (further than the size of
