@@ -147,9 +147,10 @@ namespace dnlib.DotNet.Resources {
 			// to the size of the file. A small file could otherwise use many GBs since all entries could
 			// use the same data.
 			ulong totalBytes = 0;
-			// A name can be used more than once. The CLR's ResourceManager uses the first one in the table (sorted by the
-			// hashes of the names), so that's the one that is kept.
-			var names = new HashSet<string>(StringComparer.Ordinal);
+			// A name can be used more than once. The CLR's ResourceManager searches the table (sorted by the hashes of the
+			// names) for the name's hash and uses the first resource with that hash and name, so that's the one that is
+			// kept. If no resource has the correct hash, ResourceManager doesn't find the name: the first one is kept.
+			var names = new Dictionary<string, int>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
 				// The name is before the data section
 				if (offsets[i] < 0 || (uint)offsets[i] > dataBaseOffset - nameBaseOffset)
@@ -161,11 +162,25 @@ namespace dnlib.DotNet.Resources {
 				totalBytes += (uint)nameLength;
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
-				var name = reader.ReadString(nameLength, Encoding.Unicode);
+				// Not Encoding.Unicode: it replaces unpaired surrogates, and names with different ones would be the same name
+				var name = reader.ReadUtf16String(nameLength / 2);
+				reader.Position += (uint)nameLength & 1;
 				int dataOffset = reader.ReadInt32();
 				if (dataOffset < 0 || dataOffset >= end - dataBaseOffset)
 					throw new ResourceReaderException($"Invalid resource data offset: {dataOffset}");
-				infos.Add(new ResourceInfo(name, dataBaseOffset + (uint)dataOffset, isDuplicate: !names.Add(name)));
+				bool isDuplicate = false;
+				if (!names.TryGetValue(name, out int firstIndex))
+					names.Add(name, i);
+				else {
+					int hash = unchecked((int)ResourceWriter.Hash(name));
+					if (hashes[firstIndex] != hash && hashes[i] == hash) {
+						infos[firstIndex].isDuplicate = true;
+						names[name] = i;
+					}
+					else
+						isDuplicate = true;
+				}
+				infos.Add(new ResourceInfo(name, dataBaseOffset + (uint)dataOffset, isDuplicate));
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
@@ -197,7 +212,7 @@ namespace dnlib.DotNet.Resources {
 		sealed class ResourceInfo {
 			public readonly string name;
 			public readonly uint offset;
-			public readonly bool isDuplicate;
+			public bool isDuplicate;
 			public ResourceInfo(string name, uint offset, bool isDuplicate) {
 				this.name = name;
 				this.offset = offset;
@@ -273,7 +288,8 @@ namespace dnlib.DotNet.Resources {
 				throw new ResourceReaderException($"Invalid resource type index: {typeIndex}");
 			var type = userTypes[typeIndex];
 			var commaIndex = type.Name.IndexOf(',');
-			string actualName = commaIndex == -1 ? type.Name : type.Name.Remove(commaIndex);
+			// Type.GetType() ignores white space before the name
+			string actualName = (commaIndex == -1 ? type.Name : type.Name.Remove(commaIndex)).TrimStart();
 			return actualName switch {
 				"System.String" => resourceDataFactory.Create(reader.ReadSerializedString()),
 				"System.Int32" => resourceDataFactory.Create(reader.ReadInt32()),

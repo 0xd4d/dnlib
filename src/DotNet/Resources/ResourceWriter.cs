@@ -64,7 +64,7 @@ namespace dnlib.DotNet.Resources {
 			}
 
 			var nameOffsetStream = new MemoryStream();
-			var nameOffsetWriter = new BinaryWriter(nameOffsetStream, Encoding.Unicode);
+			var nameOffsetWriter = new ResourceBinaryWriter(nameOffsetStream);
 			var dataStream = new MemoryStream();
 			var dataWriter = new ResourceBinaryWriter(dataStream) {
 				FormatVersion = resources.FormatVersion,
@@ -77,7 +77,10 @@ namespace dnlib.DotNet.Resources {
 				offsets[index] = (int)nameOffsetWriter.BaseStream.Position;
 				hashes[index] = unchecked((int)Hash(info.Name));
 				index++;
-				nameOffsetWriter.Write(info.Name);
+				// Encoding.Unicode replaces unpaired surrogates, and names with different ones would be the same name
+				nameOffsetWriter.Write7BitEncodedInt(checked(info.Name.Length * 2));
+				foreach (var c in info.Name)
+					nameOffsetWriter.Write((ushort)c);
 				nameOffsetWriter.Write((int)dataWriter.BaseStream.Position);
 				WriteData(dataWriter, info);
 			}
@@ -111,7 +114,7 @@ namespace dnlib.DotNet.Resources {
 			return dataToNewType[data].Code;
 		}
 
-		static uint Hash(string key) {
+		internal static uint Hash(string key) {
 			uint val = 0x1505;
 			foreach (var c in key)
 				val = unchecked((val << 5) + val) ^ (uint)c;

@@ -175,6 +175,17 @@ namespace dnlib.Tests.Resources {
 				Assert.Equal(pair.Value?.GetType(), read[pair.Key]?.GetType());
 		}
 
+		// The type is loaded by its name, and Type.GetType() ignores white space before a name. dnlib read a user type.
+		[Fact]
+		public void WhiteSpaceBeforeATypeNameIsIgnored() {
+			var file = CreateVersion1File(new Dictionary<string, object?> { { "Number", new byte[] { 9, 0, 0, 0 } } }, serializedTypeName: " System.Int32" + CoreLibrary);
+
+			var element = Assert.Single(ReadWithDnlib(file).ResourceElements);
+
+			Assert.Equal(9, Assert.IsType<BuiltInResourceData>(element.ResourceData).Data);
+			Assert.Equal(9, Assert.Single(ReadWithDotNet(file)).Value);
+		}
+
 		// A value of any other type is the output of the BinaryFormatter: dnlib returns the bytes and the type
 		[Fact]
 		public void ValueOfAnotherTypeIsReadAsItsSerializedData() {

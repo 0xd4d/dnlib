@@ -30,6 +30,8 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		static bool IsType(string asmTypeName, string typeName, string assemblySimpleName, bool noAssemblyName) {
+			// Type.GetType() ignores white space before the name
+			asmTypeName = asmTypeName.TrimStart();
 			int firstComma = asmTypeName.IndexOf(',');
 			int typeNameLength = firstComma >= 0 ? firstComma : asmTypeName.Length;
 			if (typeNameLength != typeName.Length || string.CompareOrdinal(asmTypeName, 0, typeName, 0, typeNameLength) != 0)

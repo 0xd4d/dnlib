@@ -305,6 +305,60 @@ namespace dnlib.Tests.Resources {
 			throw new InvalidOperationException("The file has no resource with the name " + resourceName);
 		}
 
+		// Encoding.Unicode replaces an unpaired surrogate with U+FFFD: the names were the same name, and one of the
+		// resources was lost
+		[Fact]
+		public void NamesWithDifferentUnpairedSurrogatesAreDifferentNames() {
+			var expected = new Dictionary<string, int> { { "\uD800", 1 }, { "\uD801", 2 }, { "a\uDC00", 3 } };
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var pair in expected)
+				set.Add(new ResourceElement(pair.Key, factory.Create(pair.Value)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+
+			Assert.Equal(expected, ReadWithDnlib(file).ToDictionary(a => a.Key, a => (int)Assert.IsType<BuiltInResourceData>(a.Value).Data!));
+			// ResourceManager finds a resource by the hash and the chars of its name
+			using (var assemblyModule = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				assemblyModule.Resources.Add(new EmbeddedResource("R.resources", file));
+				var assemblyStream = new MemoryStream();
+				assemblyModule.Write(assemblyStream);
+				using (var loaded = new LoadedAssembly(assemblyStream.ToArray())) {
+					var manager = new System.Resources.ResourceManager("R", loaded.Assembly);
+					foreach (var pair in expected)
+						Assert.Equal(pair.Value, manager.GetObject(pair.Key, System.Globalization.CultureInfo.InvariantCulture));
+				}
+			}
+		}
+
+		// ResourceManager searches the hash of the name: it doesn't find a resource with another hash. dnlib returned the
+		// value of the first resource with the name.
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void OfTwoResourcesWithTheSameNameTheOneWithTheCorrectHashIsUsed(bool firstHasWrongHash) {
+			// The hashes are sorted: "b" has a bigger hash than "a"
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			set.Add(new ResourceElement("a", factory.Create(1)));
+			set.Add(new ResourceElement("b", factory.Create(2)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+			// Rename one of them, its hash doesn't change
+			var (oldName, newName) = firstHasWrongHash ? ("a", "b") : ("b", "a");
+			int nameOffset = FindDataOffsetField(file, oldName) - 2;
+			file[nameOffset] = (byte)newName[0];
+
+			var resource = Assert.Single(ReadWithDnlib(file));
+
+			Assert.Equal(newName, resource.Key);
+			Assert.Equal(firstHasWrongHash ? 2 : 1, ((BuiltInResourceData)resource.Value).Data);
+		}
+
 		// Fixed in 4eec887c and 5c599f17: the size of a user type's data isn't stored, it's what's between its
 		// offset and the next resource's offset. If two resources had the same offset, that was 0 bytes for one
 		// of them, and the whole file was rejected.
