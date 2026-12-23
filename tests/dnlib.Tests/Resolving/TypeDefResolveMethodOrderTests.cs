@@ -13,7 +13,10 @@ namespace dnlib.Tests.Resolving {
 	/// value type's virtual methods first, and the virtual methods of a base type before its other methods.
 	///
 	/// The types are created by the tests and nothing is loaded by the runtime, so these tests show what dnlib
-	/// does (<see cref="DuplicateMemberResolutionTests"/> compares some of the cases with the runtime).
+	/// does. <see cref="ClrMemberRefResolutionRuleTests"/> has the same cases and asks the runtime too: it finds
+	/// the same methods, except where a comment here says something else. Some of the types aren't loaded by
+	/// the runtime (an interface with a base type or as a base type, a class with a static virtual method, a
+	/// method without a signature).
 	/// </summary>
 	public class TypeDefResolveMethodOrderTests {
 		const MethodAttributes NonVirtual = MethodAttributes.Public | MethodAttributes.HideBySig;
@@ -100,7 +103,8 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(Resolve(type, "Method", IntSig));
 		}
 
-		// Found by mutation testing: only the type and the 999 base types after it are searched
+		// Found by mutation testing: only the type and the 999 base types after it are searched. The runtime has
+		// no limit: it finds the method of the 1000th base type.
 		[Theory]
 		[InlineData(MaxBaseTypeDepth - 1, true)]
 		[InlineData(MaxBaseTypeDepth, false)]
@@ -249,7 +253,9 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		// Adds a method with a generic parameter whose signature isn't generic. That isn't valid, but it's the
-		// only way a generic method and another method can match the same reference.
+		// only way a generic method and another method can match the same reference. The runtime (.NET) loads
+		// the type, and for it a method is generic if its signature is generic: this one is a method like any
+		// other.
 		MethodDefUser AddGenericMethodWithNormalSignature(TypeDef owner) {
 			var method = AddMethod(owner, "Method", IntSig, NonVirtual);
 			method.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
@@ -257,7 +263,8 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		// Found by mutation testing: the generic methods of a type that isn't generic are found after its other
-		// non-virtual methods
+		// non-virtual methods. The runtime finds the other method here, see AddGenericMethodWithNormalSignature:
+		// the last method.
 		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
@@ -342,7 +349,8 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(last, Resolve(type, "Method", IntSig));
 		}
 
-		// Found by mutation testing: an overridden method is searched for in the 999 base types after the type
+		// Found by mutation testing: an overridden method is searched for in the 999 base types after the type.
+		// The runtime has no limit: the first method is found in both cases.
 		[Theory]
 		[InlineData(MaxBaseTypeDepth - 1, true)]
 		[InlineData(MaxBaseTypeDepth, false)]

@@ -12,6 +12,10 @@ namespace dnlib.Tests.Model {
 	/// value type has an unboxed copy of every virtual method, and the CLR finds it first) and on whether a
 	/// method is the default constructor (the CLR puts the last <c>instance void .ctor()</c> before the other
 	/// methods, so it's found last).
+	///
+	/// <c>ClrMemberRefResolutionRuleTests</c> has the same cases and asks the runtime too: it finds the same
+	/// methods, but it doesn't load an enum with a method, or a type with a constructor that has no
+	/// <c>this</c> parameter or doesn't return <c>void</c>.
 	/// </summary>
 	public class TypeDefUnboxedAndDefaultCtorLookupTests {
 		readonly ModuleDefUser module;

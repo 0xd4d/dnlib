@@ -8,7 +8,9 @@ namespace dnlib.Tests.Resolving {
 	/// <summary>
 	/// <see cref="TypeDef.Resolve(MemberRef, SigComparerOptions)"/> with a field reference: how the name is
 	/// compared and which fields are skipped. The types are created by the tests and nothing is loaded by the
-	/// runtime (<see cref="DuplicateMemberResolutionTests"/> compares the order with the runtime's).
+	/// runtime: <see cref="ClrMemberRefResolutionRuleTests"/> has the same cases and asks the runtime too (it
+	/// finds the same fields), and <see cref="DuplicateMemberResolutionTests"/> compares the order with the
+	/// runtime's.
 	/// </summary>
 	public class TypeDefResolveFieldTests {
 		readonly ModuleDefUser module;

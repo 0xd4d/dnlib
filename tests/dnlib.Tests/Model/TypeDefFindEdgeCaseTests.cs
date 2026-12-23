@@ -26,7 +26,8 @@ namespace dnlib.Tests.Model {
 		}
 
 		// Found by mutation testing: a private scope method is only found if the option says so or if the
-		// module that looks for it is the module of the type
+		// module that looks for it is the module of the type. Same as the runtime's access check (only code of
+		// the member's module can use a private scope member), see ClrMemberRefResolutionRuleTests.
 		[Fact]
 		public void PrivateScopeMethodIsFoundWithTheOptionOrByItsOwnModule() {
 			var signature = MethodSig.CreateStatic(CorLib.Void);
@@ -95,7 +96,7 @@ namespace dnlib.Tests.Model {
 		}
 
 		// Found by mutation testing: only a constructor is the default constructor, not a method without
-		// parameters that is after it
+		// parameters that is after it. Same as the runtime, see ClrMemberRefResolutionRuleTests.
 		[Fact]
 		public void DefaultConstructorIsAConstructor() {
 			var constructor = new MethodDefUser(".ctor", MethodSig.CreateInstance(CorLib.Void), MethodImplAttributes.IL,
@@ -139,7 +140,8 @@ namespace dnlib.Tests.Model {
 		}
 
 		// Found by mutation testing: the methods that also search the base types stop after 1000 types. The
-		// base type of this type is a reference to itself, so the chain has no end.
+		// base type of this type is a reference to itself, so the chain has no end. The runtime doesn't load
+		// such a type, and has no limit for the number of base types.
 		[Theory]
 		[InlineData("method by name")]
 		[InlineData("method by signature")]
