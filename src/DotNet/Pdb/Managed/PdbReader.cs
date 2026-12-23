@@ -167,8 +167,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (TryGetRawFileData("sourcelink") is byte[] data)
 				sourcelinkData.Add(data);
 			else {
-				for (int i = 1; TryGetRawFileData("sourcelink$" + i.ToString(CultureInfo.InvariantCulture)) is { Length: > 0 } linkerData; i++)
+				// The linker doesn't use the same stream twice. A small file could otherwise use many GBs since each name gets its
+				// own copy of the data.
+				var usedStreams = new HashSet<uint>();
+				for (int i = 1; ; i++) {
+					var name = "sourcelink$" + i.ToString(CultureInfo.InvariantCulture);
+					if (!names.TryGetValue(name, out uint streamId) || !usedStreams.Add(streamId) || TryGetRawFileData(name) is not { Length: > 0 } linkerData)
+						break;
 					sourcelinkData.Add(linkerData);
+				}
 			}
 			srcsrvData = TryGetRawFileData("srcsrv");
 		}

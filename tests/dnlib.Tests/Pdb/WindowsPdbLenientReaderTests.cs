@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using dnlib.DotNet.Pdb;
@@ -179,6 +180,23 @@ namespace dnlib.Tests.Pdb {
 			pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3 + name4), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, data2, Array.Empty<byte>());
 			using (var module = LoadOneMethodModule(pdb))
 				Assert.Equal(new[] { data, data2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Select(a => a.FileBlob));
+		}
+
+		// Fixed in this commit: each name got its own copy of the stream, so a small file could use many GBs
+		[Fact]
+		public void SourceLinkStreamIsOnlyReadOnce() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var data = new byte[] { 1, 2, 3 };
+			var nameData = new StringBuilder("/names\0");
+			var names = new List<NamedStream> { new NamedStream(0, StringTableStream) };
+			for (int i = 1; i <= 5; i++) {
+				names.Add(new NamedStream((uint)nameData.Length, 6));
+				nameData.Append("sourcelink$").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
+			}
+			var pdb = Create(Encoding.ASCII.GetBytes(nameData.ToString()), names.ToArray(), strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
 		}
 
 		[Fact]
