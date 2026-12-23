@@ -152,14 +152,16 @@ namespace dnlib.Tests.Pdb {
 		/// <summary>
 		/// A S_GMANPROC record of a method whose code starts at <paramref name="offset"/> in section 1.
 		/// <paramref name="recordOffset"/> is the record's offset in the module stream.
+		/// <paramref name="records"/> are the symbol records in the method's scope.
 		/// </summary>
-		public static byte[] Function(uint token, uint offset, uint codeSize, int recordOffset) {
+		public static byte[] Function(uint token, uint offset, uint codeSize, int recordOffset, params byte[][] records) {
+			var scopeData = Concat(records);
 			var ms = new MemoryStream();
 			var writer = new BinaryWriter(ms);
 			writer.Write((ushort)41);
 			writer.Write((ushort)0x112A);
 			writer.Write(0);                        // parent
-			writer.Write(recordOffset + 2 + 41);    // end
+			writer.Write(recordOffset + 2 + 41 + scopeData.Length); // end
 			writer.Write(0);                        // next
 			writer.Write(codeSize);
 			writer.Write(0L);                       // debug start, debug end
@@ -169,7 +171,16 @@ namespace dnlib.Tests.Pdb {
 			writer.Write(new byte[3]);              // flags, return register
 			writer.Write((byte)'f');
 			writer.Write((byte)0);
+			writer.Write(scopeData);
 			return ms.ToArray();
+		}
+
+		/// <summary>
+		/// A S_OEM record with an attribute of a method (ISymUnmanagedWriter.SetSymAttribute())
+		/// </summary>
+		public static byte[] Attribute(string name, byte[] data) {
+			var record = Concat(LittleEndian.GetBytes((ushort)0x0404), new Guid("C6EA3FC9-59B3-49D6-BC25-0902BBABB460").ToByteArray(), LittleEndian.GetBytes(0), Encoding.Unicode.GetBytes(name + "\0"), data);
+			return Concat(LittleEndian.GetBytes((ushort)record.Length), record);
 		}
 
 		/// <summary>

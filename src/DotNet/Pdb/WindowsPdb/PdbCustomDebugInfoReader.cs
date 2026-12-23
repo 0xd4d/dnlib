@@ -25,16 +25,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// PDB-init code when the Body property hasn't been initialized yet</param>
 		/// <param name="result">Place all custom debug info in this list</param>
 		/// <param name="data">Custom debug info from the PDB file</param>
-		public static void Read(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result, byte[] data) {
+		/// <param name="pdbReader">Maps the method tokens or <c>null</c> if it's the COM reader, which has no method that returns the
+		/// token map</param>
+		public static void Read(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result, byte[] data, Managed.PdbReader? pdbReader = null) {
 			try {
 				var reader = ByteArrayDataReaderFactory.CreateReader(data);
-				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader);
+				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader, pdbReader);
 				cdiReader.Read(result);
 			}
 			catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or IOException) {
 			}
 		}
 
+		readonly Managed.PdbReader? pdbReader;
 		readonly ModuleDef module;
 		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
@@ -43,12 +46,18 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
-		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader) {
+		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader, Managed.PdbReader? pdbReader) {
+			this.pdbReader = pdbReader;
 			module = method.Module!;
 			typeOpt = method.DeclaringType;
 			bodyOpt = body;
 			gpContext = GenericParamContext.Create(method);
 			this.reader = reader;
+		}
+
+		uint ReadMethodToken() {
+			uint token = reader.ReadUInt32();
+			return pdbReader?.MapToken(token) ?? token;
 		}
 
 		void Read(IList<PdbCustomDebugInfo> result) {
@@ -113,13 +122,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return usingCountRec;
 
 			case PdbCustomDebugInfoKind.ForwardMethodInfo:
-				method = module.ResolveToken(reader.ReadUInt32(), gpContext) as IMethodDefOrRef;
+				method = module.ResolveToken(ReadMethodToken(), gpContext) as IMethodDefOrRef;
 				if (method is null)
 					return null;
 				return new PdbForwardMethodInfoCustomDebugInfo(method);
 
 			case PdbCustomDebugInfoKind.ForwardModuleInfo:
-				method = module.ResolveToken(reader.ReadUInt32(), gpContext) as IMethodDefOrRef;
+				method = module.ResolveToken(ReadMethodToken(), gpContext) as IMethodDefOrRef;
 				if (method is null)
 					return null;
 				return new PdbForwardModuleInfoCustomDebugInfo(method);

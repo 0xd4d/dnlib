@@ -65,7 +65,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var data = Root.GetSymAttribute(asyncMethodInfoAttributeName);
 				if (data is null || data.Length < 4)
 					return 0;
-				return Utils.ReadInt32LittleEndian(data, 0);
+				return unchecked((int)reader.MapToken(Utils.ReadUInt32LittleEndian(data, 0)));
 			}
 		}
 
@@ -98,7 +98,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				return Array2.Empty<SymbolAsyncStepInfo>();
 			var res = new SymbolAsyncStepInfo[count];
 			for (int i = 0; i < res.Length; i++) {
-				res[i] = new SymbolAsyncStepInfo(Utils.ReadUInt32LittleEndian(data, pos), Utils.ReadUInt32LittleEndian(data, pos + 8), Utils.ReadUInt32LittleEndian(data, pos + 4));
+				res[i] = new SymbolAsyncStepInfo(Utils.ReadUInt32LittleEndian(data, pos), Utils.ReadUInt32LittleEndian(data, pos + 8), reader.MapToken(Utils.ReadUInt32LittleEndian(data, pos + 4)));
 				pos += 12;
 			}
 			return res;

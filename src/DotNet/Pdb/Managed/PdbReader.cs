@@ -515,22 +515,28 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var map = new uint[reader.Length / 4];
 			for (int i = 0; i < map.Length; i++)
 				map[i] = reader.ReadUInt32();
+			ridMap = map;
 
 			foreach (var module in modules) {
 				foreach (var func in module.Functions)
-					func.token = unchecked((int)MapToken(map, (uint)func.Token));
+					func.token = unchecked((int)MapToken((uint)func.Token));
 			}
 
 			if (entryPt != 0)
-				entryPt = MapToken(map, entryPt);
+				entryPt = MapToken(entryPt);
 		}
+		// The compiler assigned other method tokens when it wrote the debug info, index = old rid
+		uint[]? ridMap;
 
-		// A token whose row isn't in the map isn't changed
-		static uint MapToken(uint[] map, uint token) {
+		/// <summary>
+		/// Gets the real token of a method. All method tokens in the PDB must be mapped, also the tokens in the async method
+		/// info and in the custom debug info. A token whose row isn't in the map isn't changed.
+		/// </summary>
+		internal uint MapToken(uint token) {
 			uint rid = token & 0x00ffffff;
-			if (rid >= (uint)map.Length)
+			if (ridMap is null || rid >= (uint)ridMap.Length)
 				return token;
-			return (token & 0xff000000) | map[rid];
+			return (token & 0xff000000) | ridMap[rid];
 		}
 
 		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8String() ?? string.Empty;
@@ -574,7 +580,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var cdiData = symMethod.Root.GetSymAttribute(CDI_NAME);
 			if (cdiData is null)
 				return;
-			PdbCustomDebugInfoReader.Read(method, body, result, cdiData);
+			PdbCustomDebugInfoReader.Read(method, body, result, cdiData, symMethod.reader);
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
