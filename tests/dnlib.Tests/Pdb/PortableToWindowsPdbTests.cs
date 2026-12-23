@@ -11,6 +11,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Symbols;
+using dnlib.DotNet.Pdb.WindowsPdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -480,30 +481,65 @@ End Namespace
 		}
 
 		// A Windows PDB has the imports of all parent scopes in each method with other imports.
-		// Fixed in this commit: there was no limit, so a small invalid file could use many GBs
-		[Fact]
-		public void TooManyImportsAreAnError() {
+		// Fixed in this commit: imports that can't be written weren't counted
+		[Theory]
+		[InlineData(1000)]
+		[InlineData(3000)]
+		public void TooManyImportsAreAnError(int nameLength) {
 			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
 			var logger = new ErrorCollector();
 			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
 				var methods = module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body?.PdbMethod?.Scope?.ImportScope is not null).ToArray();
 				PdbImportScope? parent = null;
-				var ns = new PdbImportNamespace(new string('a', 2000));
-				for (int i = 0; i < 1000; i++) {
+				for (int i = 0; i < 10; i++) {
 					parent = new PdbImportScope { Parent = parent };
-					for (int j = 0; j < 20; j++)
-						parent.Imports.Add(ns);
+					parent.Imports.Add(new PdbImportNamespace(new string('a', nameLength)));
 				}
-				// 40 million chars each
 				for (int i = 0; i < 4; i++) {
 					var scope = new PdbImportScope { Parent = parent };
 					scope.Imports.Add(new PdbImportNamespace("N" + i));
 					methods[i].Body!.PdbMethod!.Scope!.ImportScope = scope;
 				}
-				var converter = new dnlib.DotNet.Pdb.WindowsPdb.ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args));
+				var converter = new ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args)) { MaxTotalSize = 15 * nameLength };
 				Assert.Equal(new[] { true, true, false, false }, methods.Take(4).Select(a => converter.Convert(a, a.Body!.PdbMethod!.Scope!.ImportScope!) is not null));
 			}
+			Assert.Equal(nameLength > 2046 ? 2 * 10 : 0, logger.Errors.RemoveAll(a => a.StartsWith("Import is too long", StringComparison.Ordinal)));
 			Assert.Equal(new[] { "Too many imports for a Windows PDB, the imports of some methods aren't written" }, logger.Errors);
+		}
+
+		// The scope of a hoisted local is added to the innermost scope that contains it, and the scopes that it contains are moved to it
+		[Fact]
+		public void ScopeOfAHoistedVisualBasicLocalIsAddedToTheScopes() {
+			var module = new ModuleDefUser("m");
+			var type = new TypeDefUser("StateMachine");
+			module.Types.Add(type);
+			for (int i = 0; i < 3; i++)
+				type.Fields.Add(new FieldDefUser("$VB$ResumableLocal_x$" + i, new FieldSig(module.CorLibTypes.Int32)));
+			var method = new MethodDefUser("MoveNext", MethodSig.CreateInstance(module.CorLibTypes.Void)) { Body = new CilBody() };
+			type.Methods.Add(method);
+			var instructions = method.Body.Instructions;
+			for (int i = 0; i < 10; i++)
+				instructions.Add(OpCodes.Nop.ToInstruction());
+			var root = new PdbScope();
+			foreach (int start in new[] { 0, 1, 3, 4, 6, 8 })
+				root.Scopes.Add(new PdbScope { Start = instructions[start], End = instructions[start + 1] });
+			var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+			info.Scopes.Add(new StateMachineHoistedLocalScope(instructions[1], instructions[5]));
+			info.Scopes.Add(new StateMachineHoistedLocalScope(instructions[5], instructions[6]));
+			info.Scopes.Add(new StateMachineHoistedLocalScope(instructions[8], null));
+			method.CustomDebugInfos.Add(info);
+
+			var newRoot = root;
+			long steps = 0;
+			var hoistedLocals = VisualBasicHoistedLocals.Create(method, method.Body, ref newRoot, ref steps, (format, args) => throw new InvalidOperationException(format))!;
+			string Dump(PdbScope scope) {
+				string locals = hoistedLocals.TryGetLocals(scope, out var list) ? "=" + string.Join(",", list.Select(a => a.Value)) : "";
+				string children = scope.Scopes.Count == 0 ? "" : "(" + string.Join(" ", scope.Scopes.Select(Dump)) + ")";
+				return FormattableString.Invariant($"{(scope.Start is null ? 0 : instructions.IndexOf(scope.Start))}-{(scope.End is null ? 10 : instructions.IndexOf(scope.End))}{locals}{children}");
+			}
+			Assert.Equal("0-10(0-1 1-5=$VB$ResumableLocal_x$0(1-2 3-4 4-5) 5-6=$VB$ResumableLocal_x$1 6-7 8-10=$VB$ResumableLocal_x$2(8-9))", Dump(newRoot));
+			// The user's scopes aren't changed
+			Assert.Equal("0-10(0-1 1-2 3-4 4-5 6-7 8-9)", Dump(root));
 		}
 
 		// The imports of a Windows PDB that the user added are written, and not the converted imports

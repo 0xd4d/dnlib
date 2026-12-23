@@ -178,12 +178,20 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int index = 0;
 				while (index < scopes.Count && ranges[scopes[index]].Start < range.Start)
 					index++;
-				steps += index;
-				while (index < scopes.Count && range.Contains(ranges[scopes[index]])) {
-					scope.Scopes.Add(scopes[index]);
-					scopes.RemoveAt(index);
+				int endIndex = index;
+				while (endIndex < scopes.Count && range.Contains(ranges[scopes[endIndex]]))
+					scope.Scopes.Add(scopes[endIndex++]);
+				steps += scopes.Count;
+				if (endIndex == index)
+					scopes.Insert(index, scope);
+				else {
+					// Replace them with the new scope. RemoveAt() is only fast at the end of the list.
+					scopes[index++] = scope;
+					while (endIndex < scopes.Count)
+						scopes[index++] = scopes[endIndex++];
+					while (scopes.Count > index)
+						scopes.RemoveAt(scopes.Count - 1);
 				}
-				scopes.Insert(index, scope);
 				return scope;
 			}
 		}

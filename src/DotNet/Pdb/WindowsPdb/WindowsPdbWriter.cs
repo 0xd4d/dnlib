@@ -475,6 +475,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (imports.Method is null) {
 				imports.Method = method;
 				result.AddRange(imports.Strings);
+				// No other method needs them
+				imports.Strings.Clear();
+				imports.Strings.TrimExcess();
 			}
 			else {
 				isForwarded = true;

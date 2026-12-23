@@ -31,8 +31,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// Different scopes can have the same strings
 		readonly Dictionary<string, WindowsPdbImports> stringsToImports = new(StringComparer.Ordinal);
 		// A Windows PDB has the strings of all parent scopes in each method that doesn't have the same imports as another method.
-		// A small invalid file with many nested scopes could otherwise use many GBs. The size is the number of chars.
-		const long MaxTotalSize = 64 * 1024 * 1024;
+		// A small invalid file with many nested scopes could otherwise use many GBs. The size is the number of chars of all
+		// strings that were created, also of those that can't be written.
+		internal long MaxTotalSize { get; set; } = 256 * 1024 * 1024;
 		long totalSize;
 		bool reportedTotalSize;
 		// C#: the aliases of the assembly references (/reference:alias=file). The project's import scope has them.
@@ -94,9 +95,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return null;
 			}
 			imports = Create(importScope, methodNamespace);
-			totalSize += imports.Groups.Count;
-			foreach (var s in imports.Strings)
-				totalSize += s.Length + 16;
 			var key = GetKey(imports);
 			if (stringsToImports.TryGetValue(key, out var sameImports))
 				imports = sameImports;
@@ -126,6 +124,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		WindowsPdbImports Create(PdbImportScope importScope, string methodNamespace) {
 			var result = new WindowsPdbImports();
+			totalSize += methodNamespace.Length + (vbDefaultNamespace?.Length ?? 0);
 
 			// From the innermost scope (a namespace) to the outermost scope (the project)
 			var scopes = new List<PdbImportScope>();
@@ -152,16 +151,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			for (int i = 0; i < scopes.Count; i++) {
 				bool isProject = i == scopes.Count - 1;
+				totalSize += 16;
 				if (isProject && !string.IsNullOrEmpty(vbDefaultNamespace))
 					result.Strings.Add("*" + vbDefaultNamespace);
 
 				int count = 0;
 				foreach (var import in scopes[i].Imports) {
 					if (import is null) {
+						totalSize += 16;
 						Error("PDB import is null");
 						continue;
 					}
 					var s = IsVisualBasic ? ToVisualBasicString(import, isProject) : ToCSharpString(import, declaredAliases);
+					totalSize += (s?.Length ?? 0) + 16;
 					if (s is null)
 						continue;
 					// The string isn't written if it's invalid and the group must have the correct number of strings
