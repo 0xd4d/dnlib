@@ -559,6 +559,25 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: the PDB had no entry point if the method had no other debug info
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void UserEntryPointWithoutDebugInfoIsWritten(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var method = new MethodDefUser("EntryPoint", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+				method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				DebugInfoSource.GetMethod(module, "Sum").DeclaringType!.Methods.Add(method);
+				module.PdbState!.UserEntryPoint = method;
+				written = Write(module);
+			}
+
+			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false }))
+				Assert.Equal("EntryPoint", module.PdbState!.UserEntryPoint?.Name);
+		}
+
 		static readonly Lazy<CompiledAssembly> vbWithImports = new Lazy<CompiledAssembly>(() =>
 			VisualBasicCompiler.Compile(@"
 Imports System

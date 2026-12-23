@@ -109,6 +109,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			if (body.HasPdbMethod)
 				return true;
+			// The native writer needs the entry point's method (Roslyn writes it too), else the PDB has no entry point
+			if (method == pdbState.UserEntryPoint)
+				return true;
 			// The state machine type of a kickoff method is written from the info of its MoveNext method
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return true;
