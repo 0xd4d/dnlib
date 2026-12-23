@@ -344,9 +344,21 @@ namespace dnlib.DotNet.Writer {
 					continue;
 				types.Add(type);
 				uint val = (uint)index++;
-				if (IsOriginalTypeDef(type))
+				if (IsOriginalTypeDef(type) && CanKeepRid(type))
 					val |= IS_TYPEDEFMD;
 				typeToIndex[type] = val;
+			}
+
+			// The CLR can't load an assembly if a nested type is before its enclosing type. A type that was moved to a new type or
+			// to a type with a higher rid gets a new rid. (An enclosing type is always before its nested types in GetTypes().)
+			bool CanKeepRid(TypeDef type) {
+				if (type.DeclaringType is not { } declaringType)
+					return true;
+				if (!typeToIndex.TryGetValue(declaringType, out uint declaringTypeIndex) || (declaringTypeIndex & IS_TYPEDEFMD) == 0)
+					return false;
+				return declaringType.Rid < type.Rid ||
+					// Keep the rids of a file that has this order. Not all runtimes reject it.
+					(mod.TablesStream.TryReadNestedClassRow(mod.Metadata.GetNestedClassRid(type.Rid), out var row) && row.EnclosingClass == declaringType.Rid);
 			}
 
 			// No types (an error that has been reported)
@@ -392,8 +404,8 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 1; i < types.Count; i++) {
 				var type = types[i];
 
-				// TypeDefUsers were sorted last so when we reach one, we can stop
-				if (!IsOriginalTypeDef(type)) {
+				// TypeDefUsers (and types that don't keep their rids) were sorted last so when we reach one, we can stop
+				if ((typeToIndex[type] & IS_TYPEDEFMD) == 0) {
 					while (i < types.Count)
 						newTypes.Add(types[i++]);
 					break;

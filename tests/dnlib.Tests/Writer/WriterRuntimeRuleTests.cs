@@ -185,5 +185,38 @@ public class C {
 					Assert.Equal(14, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, new object[] { 4 }));
 			}
 		}
+
+		// Fixed in this commit: a type that is nested in a new type or in a type with a higher rid kept its rid. .NET 9 and later can't load
+		// an assembly with a nested type that is before its enclosing type.
+		[Theory]
+		[InlineData("later type")]
+		[InlineData("new type")]
+		public void MovedTypeIsAfterItsEnclosingType(string newOwner) {
+			var image = CSharpCompiler.Compile("public class A { public class N { public class M { } } } public class B { } public class C { public class D { } }").Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				var moved = module.Find("A", isReflectionName: true)!;
+				TypeDef owner;
+				if (newOwner == "new type") {
+					owner = new TypeDefUser("New", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = dnlib.DotNet.TypeAttributes.Public };
+					module.Types.Add(owner);
+				}
+				else
+					owner = module.Find("C", isReflectionName: true)!;
+				module.Types.Remove(moved);
+				moved.Visibility = dnlib.DotNet.TypeAttributes.NestedPublic;
+				owner.NestedTypes.Add(moved);
+
+				var written = Write(module, MetadataFlags.PreserveRids);
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					foreach (var type in writtenModule.GetTypes().Where(a => a.DeclaringType is not null))
+						Assert.True(type.DeclaringType!.Rid < type.Rid, type.FullName);
+					// The other types keep their rids
+					foreach (var name in new[] { "B", "C", "C+D" })
+						Assert.Equal(module.Find(name, isReflectionName: true)!.Rid, writtenModule.Find(name, isReflectionName: true)!.Rid);
+				}
+				using (var loaded = new LoadedAssembly(written))
+					Assert.NotNull(loaded.Assembly.GetType($"{owner.Name}+A+N+M", throwOnError: true));
+			}
+		}
 	}
 }
