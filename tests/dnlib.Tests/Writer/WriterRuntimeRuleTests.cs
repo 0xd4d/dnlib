@@ -314,6 +314,59 @@ public class C {
 			}
 		}
 
+		// Fixed in this commit: the writer used the default stack and heap sizes, and the CUI or GUI subsystem
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void StackAndHeapSizesAndSubsystemOfTheFileAreKept(bool is64Bit, bool nativeWriter) {
+			var image = CSharpCompiler.Compile("public static class C { public static int Main() { return 0; } }", new CSharpCompilerOptions {
+				OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication,
+				Platform = is64Bit ? Microsoft.CodeAnalysis.Platform.X64 : Microsoft.CodeAnalysis.Platform.AnyCpu,
+			}).Image;
+			int optionalHeader = LittleEndian.ToInt32(image, 0x3C) + 4 + 20;
+			// IMAGE_OPTIONAL_HEADER: Subsystem is at offset 68, and SizeOfStackReserve, SizeOfStackCommit, SizeOfHeapReserve and SizeOfHeapCommit at offset 72
+			image[optionalHeader + 68] = (byte)dnlib.PE.Subsystem.WindowsCeGui;
+			LittleEndian.GetBytes(0x01230000).CopyTo(image, optionalHeader + 72);
+			int size = is64Bit ? 8 : 4;
+			LittleEndian.GetBytes(0x00020000).CopyTo(image, optionalHeader + 72 + size);
+			LittleEndian.GetBytes(0x04560000).CopyTo(image, optionalHeader + 72 + size * 2);
+			LittleEndian.GetBytes(0x00030000).CopyTo(image, optionalHeader + 72 + size * 3);
+			using (var module = ModuleDefMD.Load(image)) {
+				Check(nativeWriter ? NativeWrite(module) : Write(module), dnlib.PE.Subsystem.WindowsCeGui);
+				// A new kind is used
+				module.Kind = ModuleKind.Console;
+				Check(nativeWriter ? NativeWrite(module) : Write(module), dnlib.PE.Subsystem.WindowsCui);
+			}
+			static void Check(byte[] written, dnlib.PE.Subsystem subsystem) {
+				using (var module = ModuleDefMD.Load(written)) {
+					var header = module.Metadata.PEImage.ImageNTHeaders.OptionalHeader;
+					Assert.Equal(subsystem, header.Subsystem);
+					Assert.Equal(0x01230000UL, header.SizeOfStackReserve);
+					Assert.Equal(0x00020000UL, header.SizeOfStackCommit);
+					Assert.Equal(0x04560000UL, header.SizeOfHeapReserve);
+					Assert.Equal(0x00030000UL, header.SizeOfHeapCommit);
+				}
+			}
+		}
+
+		// The default sizes of a 32-bit file aren't the defaults of a 64-bit file
+		[Fact]
+		public void DefaultStackAndHeapSizesAreTheOnesOfTheNewMachine() {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				Assert.Equal(0x00100000UL, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.SizeOfStackReserve);
+				module.Machine = dnlib.PE.Machine.AMD64;
+				using (var written = ModuleDefMD.Load(Write(module))) {
+					var header = written.Metadata.PEImage.ImageNTHeaders.OptionalHeader;
+					Assert.Equal(0x00400000UL, header.SizeOfStackReserve);
+					Assert.Equal(0x00004000UL, header.SizeOfStackCommit);
+					Assert.Equal(0x00100000UL, header.SizeOfHeapReserve);
+					Assert.Equal(0x00002000UL, header.SizeOfHeapCommit);
+				}
+			}
+		}
+
 #if NET
 		// Fixed in this commit: the header flags and the machine of a ReadyToRun file (eg. .NET's own assemblies) were kept, but not the native
 		// code. The runtime couldn't load most of these files.

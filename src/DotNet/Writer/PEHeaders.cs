@@ -404,10 +404,10 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
 				// A size that doesn't fit in a 32-bit header is replaced by the default size, like the image base
-				writer.WriteUInt32(GetSize32(options.SizeOfStackReserve, 0x00100000));
-				writer.WriteUInt32(GetSize32(options.SizeOfStackCommit, 0x00001000));
-				writer.WriteUInt32(GetSize32(options.SizeOfHeapReserve, 0x00100000));
-				writer.WriteUInt32(GetSize32(options.SizeOfHeapCommit, 0x00001000));
+				writer.WriteUInt32(GetSize32(options.SizeOfStackReserve, GetDefaultSizeOfStackReserve(is64Bit: false)));
+				writer.WriteUInt32(GetSize32(options.SizeOfStackCommit, GetDefaultSizeOfStackCommit(is64Bit: false)));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapReserve, DefaultSizeOfHeapReserve));
+				writer.WriteUInt32(GetSize32(options.SizeOfHeapCommit, GetDefaultSizeOfHeapCommit(is64Bit: false)));
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -436,10 +436,10 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				writer.WriteUInt64(options.SizeOfStackReserve ?? 0x0000000000400000);
-				writer.WriteUInt64(options.SizeOfStackCommit ?? 0x0000000000004000);
-				writer.WriteUInt64(options.SizeOfHeapReserve ?? 0x0000000000100000);
-				writer.WriteUInt64(options.SizeOfHeapCommit ?? 0x0000000000002000);
+				writer.WriteUInt64(options.SizeOfStackReserve ?? GetDefaultSizeOfStackReserve(is64Bit: true));
+				writer.WriteUInt64(options.SizeOfStackCommit ?? GetDefaultSizeOfStackCommit(is64Bit: true));
+				writer.WriteUInt64(options.SizeOfHeapReserve ?? DefaultSizeOfHeapReserve);
+				writer.WriteUInt64(options.SizeOfHeapCommit ?? GetDefaultSizeOfHeapCommit(is64Bit: true));
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -501,6 +501,12 @@ namespace dnlib.DotNet.Writer {
 		Machine GetMachine() => options.Machine ?? Machine.I386;
 
 		bool Use32BitOptionalHeader() => !GetMachine().Is64Bit();
+
+		internal static uint GetDefaultSizeOfStackReserve(bool is64Bit) => is64Bit ? 0x00400000U : 0x00100000;
+		internal static uint GetDefaultSizeOfStackCommit(bool is64Bit) => is64Bit ? 0x00004000U : 0x00001000;
+		// The same in 32-bit and 64-bit files
+		internal const uint DefaultSizeOfHeapReserve = 0x00100000;
+		internal static uint GetDefaultSizeOfHeapCommit(bool is64Bit) => is64Bit ? 0x00002000U : 0x00001000;
 
 		static uint GetSize32(ulong? size, uint defaultSize) => size is ulong value && value <= uint.MaxValue ? (uint)value : defaultSize;
 

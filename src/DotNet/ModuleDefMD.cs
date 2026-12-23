@@ -701,7 +701,10 @@ namespace dnlib.DotNet {
 			ps.InitializeCustomDebugInfos(token, gpContext, result);
 		}
 
-		ModuleKind GetKind() {
+		/// <summary>
+		/// Gets the kind of the file that was read
+		/// </summary>
+		internal ModuleKind GetKind() {
 			if (TablesStream.AssemblyTable.Rows < 1)
 				return ModuleKind.NetModule;
 
