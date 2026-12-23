@@ -114,6 +114,12 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("null tuple element name", "String is null")]
 		[InlineData("tuple element name with a zero character", "String contains a NUL char")]
 		[InlineData("state machine state that can't be encoded", "state or syntax offset that can't be encoded")]
+		// Fixed in this commit: the value was changed without an error
+		[InlineData("local with a zero character", "Local name contains a NUL char")]
+		[InlineData("constant with a zero character", "Constant name contains a NUL char")]
+		[InlineData("namespace with a zero character", "Namespace (using) contains a NUL char")]
+		[InlineData("IntPtr constant with more than 32 bits", "too big for a Windows PDB")]
+		[InlineData("UIntPtr constant with more than 32 bits", "too big for a Windows PDB")]
 		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
 			SkipUnlessWindows();
 			string sumLines, lambdaLines;
@@ -286,6 +292,21 @@ namespace dnlib.Tests.Pdb {
 					tupleNames.Names.Add(names);
 					infos.Add(tupleNames);
 					break;
+				case "local with a zero character":
+					root.Variables.Add(new PdbLocal(method.Body.Variables[0], "a\0b", PdbLocalAttributes.None));
+					break;
+				case "constant with a zero character":
+					root.Constants.Add(new PdbConstant("a\0b", module.CorLibTypes.Int32, 1));
+					break;
+				case "namespace with a zero character":
+					root.Namespaces.Add("Ua\0b");
+					break;
+				case "IntPtr constant with more than 32 bits":
+					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.IntPtr, new IntPtr(0x123456789A)));
+					break;
+				case "UIntPtr constant with more than 32 bits":
+					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.UIntPtr, new UIntPtr(0x123456789A)));
+					break;
 				case "state machine state that can't be encoded":
 					var stateMap = new PdbEditAndContinueStateMachineStateMapDebugInfo();
 					stateMap.StateMachineStates.Add(new StateMachineStateInfo(0, (StateMachineState)0x10000000));
@@ -305,6 +326,49 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(sumLines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
 				Assert.Equal(lambdaLines, GetLines(DebugInfoSource.GetMethod(module, "Lambda")));
 			}
+		}
+
+		// Fixed in this commit: the upper bits were ignored without an error, eg. line 0x1000005 was read as line 5
+		[Theory]
+		[InlineData(0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, false)]
+		[InlineData(0x1000005, 70000, 0x1000005, 70001, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, true)]
+		[InlineData(5, 65535, 5, 65536, 5, 65535, 5, 65535, true)]
+		[InlineData(-1, -1, 5, -1, 0, 0, 5, 0, true)]
+		public void LinesAndColumnsThatDoNotFitAreErrors(int startLine, int startColumn, int endLine, int endColumn,
+			int newStartLine, int newStartColumn, int newEndLine, int newEndColumn, bool isError) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				body.SetSequencePoint(body.Instructions[0], new SequencePoint(module.PdbState!.Documents.First(), startLine, startColumn, endLine, endColumn));
+				written = Write(module, logger);
+			}
+
+			Assert.Equal(isError ? 1 : 0, logger.Errors.Count);
+			if (isError)
+				Assert.Contains("Invalid sequence point", logger.Errors[0], StringComparison.Ordinal);
+			using (var module = LoadWritten(written)) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				var point = body.GetSequencePoint(body.Instructions[0])!;
+				Assert.Equal((newStartLine, newStartColumn, newEndLine, newEndColumn), (point.StartLine, point.StartColumn, point.EndLine, point.EndColumn));
+			}
+		}
+
+		// Fixed in this commit: the name was cut without an error
+		[Fact]
+		public void DocumentNameWithAZeroCharacterIsAnError() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				module.PdbState!.Documents.First().Url = "ab\0cd.cs";
+				written = Write(module, logger);
+			}
+
+			Assert.Contains("Document name contains a NUL char", Assert.Single(logger.Errors), StringComparison.Ordinal);
+			using (var module = LoadWritten(written))
+				Assert.Contains(module.PdbState!.Documents, a => a.Url == "ab");
 		}
 
 		// Adds scopes to a scope, each one in the one before it

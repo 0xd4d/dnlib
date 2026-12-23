@@ -49,12 +49,22 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		ISymbolDocumentWriter Add(PdbDocument pdbDoc) {
 			if (pdbDocs.TryGetValue(pdbDoc, out var docWriter))
 				return docWriter;
-			docWriter = writer.DefineDocument(pdbDoc.Url, pdbDoc.Language, pdbDoc.LanguageVendor, pdbDoc.DocumentType)!;
+			docWriter = writer.DefineDocument(GetDocumentUrl(pdbDoc), pdbDoc.Language, pdbDoc.LanguageVendor, pdbDoc.DocumentType)!;
 			docWriter.SetCheckSum(pdbDoc.CheckSumAlgorithmId, pdbDoc.CheckSum);
 			if (TryGetCustomDebugInfo(pdbDoc, out PdbEmbeddedSourceCustomDebugInfo? sourceCdi))
 				docWriter.SetSource(sourceCdi.SourceCodeBlob);
 			pdbDocs.Add(pdbDoc, docWriter);
 			return docWriter;
+		}
+
+		string GetDocumentUrl(PdbDocument pdbDoc) {
+			var url = pdbDoc.Url;
+			int index = url.IndexOf('\0');
+			if (index < 0)
+				return url;
+			Error("Document name contains a NUL char: {0}", url.Replace("\0", "\\0"));
+			// It can't be left out, the sequence points need it
+			return url.Substring(0, index);
 		}
 
 		static bool TryGetCustomDebugInfo<TCDI>(IHasCustomDebugInformation hci, [NotNullWhen(true)] out TCDI? cdi) where TCDI : PdbCustomDebugInfo {
@@ -168,9 +178,16 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int[] sortedEndLines = Array2.Empty<int>();
 			int[] sortedEndColumns = Array2.Empty<int>();
 
-			public void Write(WindowsPdbWriter pdbWriter, CilBody body) {
+			// A line has 24 bits and a column 16 bits. The native writer ignores the other bits.
+			const int MaxLine = 0x00FFFFFF;
+			const int MaxColumn = ushort.MaxValue;
+
+			// The portable PDB writer changes invalid values in the same way
+			static int FixValue(int value, int maxValue) => value < 0 ? 0 : Math.Min(value, maxValue);
+
+			public void Write(WindowsPdbWriter pdbWriter, MethodDef method, CilBody body) {
 				try {
-					Write2(pdbWriter, body);
+					Write2(pdbWriter, method, body);
 				}
 				finally {
 					// Don't keep the method's documents alive
@@ -179,7 +196,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 			}
 
-			void Write2(WindowsPdbWriter pdbWriter, CilBody body) {
+			void Write2(WindowsPdbWriter pdbWriter, MethodDef method, CilBody body) {
 				var instrs = body.Instructions;
 				// One pass over the instructions. The points are saved in instruction order.
 				int count = 0, instrOffset = 0;
@@ -223,10 +240,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 					seqPointDocs[count] = docIndex;
 					instrOffsets[count] = instrOffset;
-					startLines[count] = seqp.StartLine;
-					startColumns[count] = seqp.StartColumn;
-					endLines[count] = seqp.EndLine;
-					endColumns[count] = seqp.EndColumn;
+					if (unchecked((uint)seqp.StartLine) > MaxLine || unchecked((uint)seqp.EndLine) > MaxLine ||
+						unchecked((uint)seqp.StartColumn) > MaxColumn || unchecked((uint)seqp.EndColumn) > MaxColumn) {
+						pdbWriter.Error("Invalid sequence point: start line {0}, start column {1}, end line {2}, end column {3}. Method {4} ({5:X8})",
+							seqp.StartLine, seqp.StartColumn, seqp.EndLine, seqp.EndColumn, method, method.MDToken.Raw);
+					}
+					startLines[count] = FixValue(seqp.StartLine, MaxLine);
+					startColumns[count] = FixValue(seqp.StartColumn, MaxColumn);
+					endLines[count] = FixValue(seqp.EndLine, MaxLine);
+					endColumns[count] = FixValue(seqp.EndColumn, MaxColumn);
 					count++;
 				}
 
@@ -339,7 +361,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var info = new CurrentMethod(this, method, body, instrToOffset);
 			var symbolToken = new MDToken(MD.Table.Method, rid);
 			writer.OpenMethod(symbolToken);
-			seqPointsHelper.Write(this, body);
+			seqPointsHelper.Write(this, method, body);
 
 			// Don't modify the module: it may be read by another thread while it's being written
 			var scope = body.PdbMethod?.Scope;
@@ -612,6 +634,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("PDB constant is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
 						continue;
 					}
+					if (HasNulChar(constant.Name)) {
+						Error("Constant name contains a NUL char: {0}. Method {1} ({2:X8})", constant.Name.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (IsTooLongForWindowsPdb(constant.Name, out int nameSize)) {
 						Error("Constant name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
 							nameSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
@@ -627,6 +653,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						token = metadata.GetToken(sig).Raw;
 					}
 					var value = constant.Value ?? boxedZeroInt32;
+					if (!FitsInInt32(value)) {
+						Error("Constant {0} is too big for a Windows PDB: a {1} can only have 32 bits. Method {2} ({3:X8})",
+							constant.Name, value.GetType(), info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (value is string text) {
 						text = ReplaceUnpairedSurrogates(text);
 						// Like Roslyn, the size is checked before the native writer is called: it throws if the string is
@@ -660,6 +691,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		void WriteNamespace(ref CurrentMethod info, string ns) {
+			if (HasNulChar(ns)) {
+				Error("Namespace (using) contains a NUL char: {0}. Method {1} ({2:X8})", ns.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw);
+				return;
+			}
 			// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
 			if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
 				Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
@@ -727,6 +762,16 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// (MetadataWriter.PdbLengthLimit).
 		const int MaxNameSize = 2046;
 
+		// A name is a zero terminated string in the PDB: it would end at the NUL char
+		static bool HasNulChar(string? name) => name is not null && name.IndexOf('\0') >= 0;
+
+		// .NET's COM marshaler passes an IntPtr as a 32-bit integer (VT_INT, VT_UINT) and ignores the upper bits
+		static bool FitsInInt32(object value) => value switch {
+			IntPtr i => i.ToInt64() is >= int.MinValue and <= int.MaxValue,
+			UIntPtr u => u.ToUInt64() <= uint.MaxValue,
+			_ => true,
+		};
+
 		static bool IsTooLongForWindowsPdb(string? name, out int size) {
 			size = 0;
 			// UTF-8 uses at most 3 bytes per char
@@ -776,6 +821,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A local without a name and without attributes isn't written
 				if (attrs == 0 && local.Name.Length == 0)
 					continue;
+				if (HasNulChar(local.Name)) {
+					Error("Local name contains a NUL char: {0}. Method {1} ({2:X8})", local.Name.Replace("\0", "\\0"), method, method.MDToken.Raw);
+					continue;
+				}
 				if (IsTooLongForWindowsPdb(local.Name, out int size)) {
 					Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
 						size, MaxNameSize, method, method.MDToken.Raw);
