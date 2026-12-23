@@ -198,14 +198,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 					localIndex = reader.ReadInt32();
 					// 'const' locals have index -1 but they're encoded as 0 by Roslyn
-					if (localIndex != 0 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
+					// and older compilers write -1 for some locals
+					if (localIndex != 0 && localIndex != -1 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 						return null;
 
 					var nameEndPos = reader.Position + 2 * 64;
 					name = ReadUnicodeZ(nameEndPos, needZeroChar: false);
 					reader.Position = nameEndPos;
 
-					local = localIndex < bodyOpt.Variables.Count ? bodyOpt.Variables[localIndex] : null;
+					local = unchecked((uint)localIndex) < (uint)bodyOpt.Variables.Count ? bodyOpt.Variables[localIndex] : null;
 					// Roslyn writes 0 to localIndex if it's a 'const' local, try to undo that now
 					if (localIndex == 0 && local is not null && local.Name != name)
 						local = null;

@@ -108,5 +108,18 @@ public class C {
 				Assert.Same(instructions.Last(), scopes[3].End);
 			});
 		}
+
+		// Fixed in this commit: the record was ignored if a local had index -1
+		[Fact]
+		public void DynamicLocalCanHaveNoIndex() {
+			static byte[] Local(int index, string name) => Concat(new byte[] { 1 }, new byte[63], LittleEndian.GetBytes(1), LittleEndian.GetBytes(index),
+				Encoding.Unicode.GetBytes(name.PadRight(64, '\0')));
+			ReadPdb(module => start => CustomDebugInfo(5, Concat(LittleEndian.GetBytes(2), Local(-1, "x"), Local(1, "y"))), method => {
+				var locals = Assert.IsType<PdbDynamicLocalsCustomDebugInfo>(Assert.Single(method.CustomDebugInfos)).Locals;
+				Assert.Equal(new[] { "x", "y" }, locals.Select(a => a.Name));
+				Assert.Null(locals[0].Local);
+				Assert.Same(method.Body!.Variables[1], locals[1].Local);
+			});
+		}
 	}
 }
