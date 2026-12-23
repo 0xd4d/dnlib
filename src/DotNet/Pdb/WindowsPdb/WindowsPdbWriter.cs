@@ -145,7 +145,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int cdiCount = cdis.Count;
 				for (int i = 0; i < cdiCount; i++) {
 					var cdi = cdis[i];
-					if (cdi is not null && (cdi.Kind == PdbCustomDebugInfoKind.AsyncMethod || unchecked((uint)cdi.Kind) <= byte.MaxValue))
+					// These two are left out without an error, all others are written or reported as an error
+					if (cdi?.Kind is not (PdbCustomDebugInfoKind.IteratorMethod or PdbCustomDebugInfoKind.PrimaryConstructorInformationBlob))
 						return true;
 				}
 			}

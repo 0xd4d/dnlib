@@ -348,6 +348,21 @@ End Namespace
 			}
 		}
 
+		// A method without debug info isn't written, but its custom debug info isn't lost without an error
+		[Fact]
+		public void UnsupportedInfoOfAMethodWithoutDebugInfoIsAnError() {
+			SkipUnlessWindows();
+			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var method = module.Find("Outer", isReflectionName: true)!.FindInstanceConstructors().Single();
+				Assert.Empty(method.Body!.GetSequencePoints());
+				method.CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
+				var logger = new ErrorCollector();
+				Write(module, logger);
+				Assert.Equal(new[] { "Custom debug info DefaultNamespace isn't supported by Windows PDB files" }, logger.Errors);
+			}
+		}
+
 		// Debuggers need a flag for each part of the type, also if the last ones are 0
 		[Fact]
 		public void AllDynamicFlagsAreWritten() {
