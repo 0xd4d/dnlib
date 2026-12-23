@@ -36,6 +36,7 @@ public static class Program {
 		const int Big = 100000;
 		const int Zero = 0;
 		const decimal Price = 12.5m;
+		const string Text = ""a###bc"";
 		int local = Other();
 		return local + PositiveSByte + Byte + (int)(BigUInt / 1000000000) + (int)Enum + Big + Zero + (int)Price;
 	}
@@ -449,6 +450,32 @@ public static class Program {
 				Assert.Equal((byte)200, constants["Byte"]);
 				Assert.Equal(12.5m, constants["Price"]);
 			}
+		}
+
+		// Fixed in this commit: the managed reader read each byte of an unpaired surrogate (U+D800 is ED A0 80 in the file) as
+		// U+FFFD. The native reader keeps it.
+		[Theory]
+		[InlineData(PdbReaderOptions.None, false)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, false)]
+		[InlineData(PdbReaderOptions.None, true)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, true)]
+		public void UnpairedSurrogateInAStringConstantIsKept(PdbReaderOptions options, bool zeroTerminated) {
+			SkipUnlessWindows();
+			// The native reader doesn't read a file that was created by WindowsPdbFile
+			var pdb = (byte[])Compiled.Pdb!.Clone();
+			// LF_VARSTRING: 16-bit length and the string
+			byte[] pattern = [0x10, 0x80, 6, 0, .. Encoding.ASCII.GetBytes("a###bc")];
+			int offset = Enumerable.Range(0, pdb.Length - pattern.Length).Single(a => pdb[a] == pattern[0] && pdb.Skip(a).Take(pattern.Length).SequenceEqual(pattern));
+			if (zeroTerminated) {
+				WindowsPdbFile.WriteUInt16(pdb, offset, 0x801B);// LF_UTF8STRING
+				Encoding.ASCII.GetBytes("a###bcd\0").CopyTo(pdb, offset + 2);
+				offset -= 2;
+			}
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, offset + 5);
+
+			using (var module = Load(Compiled.Image, pdb, options))
+				// The native reader also returns the terminating zero of LF_UTF8STRING
+				Assert.Equal(zeroTerminated ? "a\uD800bcd" + (options == PdbReaderOptions.None ? "" : "\0") : "a\uD800bc", GetConstants(module)["Text"]);
 		}
 
 		// A decimal is stored as a DECIMAL. A scale (the number of digits after the point) above 28 isn't
