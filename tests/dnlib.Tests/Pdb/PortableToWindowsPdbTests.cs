@@ -1,0 +1,407 @@
+// dnlib: See LICENSE.txt for more info
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using dnlib.DotNet;
+using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb;
+using dnlib.DotNet.Pdb.Symbols;
+using dnlib.DotNet.Writer;
+using dnlib.TestUtils;
+using Xunit;
+
+namespace dnlib.Tests.Pdb {
+	/// <summary>
+	/// A module with a portable PDB that's written with a Windows PDB (<see cref="PdbState.PdbFileKind"/>): some debug info is
+	/// stored in another way. The compiler can create both kinds of PDBs, so the expected result is its own Windows PDB.
+	/// Fixed in this commit: imports, dynamic and tuple names of locals and the VB locals of iterators were lost without an error.
+	/// </summary>
+	public class PortableToWindowsPdbTests {
+		static void SkipUnlessWindows() =>
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "A Windows PDB can only be created on Windows");
+
+		const string CSharpSource = @"
+extern alias First;
+extern alias Second;
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using IO = System.IO;
+using Map = System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int[]>>;
+using Nested = Outer.Inner;
+using Int = System.Int32;
+using static System.Math;
+using First::Lib;
+using SecondLib = Second::Lib;
+using FirstType = First::Lib.LibType;
+
+public class Outer { public class Inner { } public static int NoFileImports() { int x = 1; return x + 1; } }
+
+namespace A {
+	using System.Text;
+	using B = System.Text.StringBuilder;
+	namespace Deep {
+		using System.Linq;
+		public class C {
+			public static int Imports(int a) { int b = Abs(a); return b; }
+			public static int SameImports(int a) { int c = Abs(a); return c; }
+			public static void Dynamic() {
+				dynamic a = 1;
+				Dictionary<object, dynamic> b = null;
+				const dynamic c = null;
+				{
+					dynamic dynamicWithAVeryLongNameThatHasMoreThanSixtyThreeCharactersInItsName = 2;
+					dynamic inner = 3;
+					Console.WriteLine(inner + dynamicWithAVeryLongNameThatHasMoreThanSixtyThreeCharactersInItsName);
+				}
+				Dictionary<dynamic, object> trailing = null;
+				Console.WriteLine(a + b?.Count + c + trailing);
+			}
+			public static void Tuples(int count) {
+				(int first, string second) a = (1, null);
+				(int, (int x, int), string last) b = (1, (2, 3), null);
+				for (int i = 0; i < count; i++) {
+					(int one, dynamic two) inner = (i, null);
+					const (int q, int r)[] constant = null;
+					Console.WriteLine(inner.one + (constant == null ? 1 : 0));
+				}
+				Console.WriteLine(a.first + b.last);
+			}
+			public static IEnumerable<int> Iterator(int n) { for (int i = 0; i < n; i++) { (int a, int b) t = (i, n); yield return t.a; } }
+			public static async Task<int> Async(int n) { dynamic d = n; await Task.Delay(1); (int a, int b) t = (n, n); await Task.Delay(t.a); return d; }
+			public static Func<int, int> Lambda(int z) => a => { int b = a + z; return b; };
+		}
+	}
+}
+namespace Other {
+	public class D { public static int Method() { int d = 4; return d; } }
+}
+";
+		const string AliasedSource = "namespace Lib { public class LibType { } }";
+
+		const string VisualBasicSource = @"
+Imports System
+Imports System.Collections.Generic
+Imports Txt = System.Text
+Imports Builder = System.Text.StringBuilder
+Imports System.Math
+Imports Nested = Root.Outer.Inner
+Imports <xmlns:db=""http://example.org/database"">
+Public Class Outer
+	Public Class Inner
+	End Class
+	Public Shared Function First() As Integer
+		Dim a As Integer = 1
+		Return a + Abs(-1)
+	End Function
+	Public Shared Function Second() As (x As Integer, y As Integer)
+		Dim b As (one As Integer, two As Integer) = (1, 2)
+		Return b
+	End Function
+	Public Shared Iterator Function Numbers(n As Integer) As IEnumerable(Of Integer)
+		Dim outside As Integer = 1
+		For i As Integer = 0 To n
+			Dim inside As Integer = i * 2
+			Yield inside + outside
+			If inside > 3 Then
+				Dim deep As Integer = inside
+				Yield deep
+			End If
+		Next
+		For j As Integer = 0 To n
+			Dim again As Integer = j
+			Yield again
+		Next
+	End Function
+	Public Shared Async Function Wait(n As Integer) As System.Threading.Tasks.Task(Of Integer)
+		Dim before As Integer = n
+		Await System.Threading.Tasks.Task.Delay(1)
+		Dim after As Integer = before
+		Await System.Threading.Tasks.Task.Delay(1)
+		Return after
+	End Function
+End Class
+Namespace Inside
+	Public Class Other
+		Public Shared Function Third() As Integer
+			Dim c As Integer = 1
+			Return c
+		End Function
+	End Class
+End Namespace
+";
+
+		static CompiledAssembly CompileCSharp(PdbKind kind, bool optimize, bool aliases) {
+			var options = new CSharpCompilerOptions { AssemblyName = "Converted", PdbKind = kind, Optimize = optimize };
+			if (aliases) {
+				foreach (var alias in new[] { "First", "Second" })
+					options.AliasedReferences.Add(alias, CSharpCompiler.Compile(AliasedSource, new CSharpCompilerOptions { AssemblyName = "Lib" + alias }).Image);
+				return CSharpCompiler.Compile(CSharpSource, options);
+			}
+			return CSharpCompiler.Compile(string.Join("\n", CSharpSource.Split('\n').Where(a => !a.Contains("First") && !a.Contains("Second"))), options);
+		}
+
+		static CompiledAssembly CompileVisualBasic(PdbKind kind, bool optimize, string rootNamespace) {
+			var options = new VisualBasicCompilerOptions { AssemblyName = "Converted", PdbKind = kind, Optimize = optimize, RootNamespace = rootNamespace };
+			options.GlobalImports.Add("System.Linq");
+			options.GlobalImports.Add("IO=System.IO");
+			options.GlobalImports.Add("System.Console");
+			return VisualBasicCompiler.Compile(rootNamespace.Length != 0 ? VisualBasicSource : VisualBasicSource.Replace("Root.", string.Empty), options);
+		}
+
+		static CompiledAssembly Write(ModuleDefMD module, ILogger? logger = null) {
+			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
+			var pdb = new MemoryStream();
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "written.pdb" };
+			if (logger is not null)
+				options.Logger = logger;
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), pdb.ToArray());
+		}
+
+		static CompiledAssembly Convert(CompiledAssembly portable) {
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
+				return Write(module);
+			}
+		}
+
+		static string Quote(IEnumerable<string> strings) => string.Join(",", strings.Select(a => "'" + a + "'"));
+
+		// The scopes, locals, constants, imports and custom debug info that are in the file. The symbol reader is used because
+		// the PDB has VB locals that aren't locals of the method body.
+		static string Dump(CompiledAssembly assembly) => Dump(assembly, out _);
+
+		static string Dump(CompiledAssembly assembly, out int visualBasicForwards) {
+			int forwards = 0;
+			var text = new StringBuilder();
+			using (var module = RoundTrip.LoadWithPdb(assembly.Image, assembly.Pdb!))
+			using (var reader = SymbolReaderFactory.Create(PdbReaderOptions.None, module.Metadata, assembly.Pdb!)!) {
+				reader.Initialize(module);
+				// VB: "@<token>" = the same imports as another method. The VB compiler sometimes writes the same imports to more
+				// than one method.
+				IEnumerable<string> GetImports(SymbolScope scope) {
+					var strings = scope.Namespaces.Select(a => a.Name).ToList();
+					if (strings.Count == 1 && strings[0].Length > 1 && strings[0][0] == '@' && strings[0][1] is >= '0' and <= '9') {
+						forwards++;
+						var method = (MethodDef)module.ResolveToken(uint.Parse(strings[0].Substring(1), CultureInfo.InvariantCulture))!;
+						strings = reader.GetMethod(method, 1)!.RootScope!.Children[0].Namespaces.Select(a => a.Name).ToList();
+						Assert.True(strings.Count > 1);
+					}
+					return strings;
+				}
+				void Scope(SymbolScope scope, string indent) {
+					text.AppendLine(FormattableString.Invariant($"{indent}scope {scope.StartOffset}-{scope.EndOffset}"));
+					foreach (var ns in GetImports(scope))
+						text.AppendLine(indent + " import '" + ns + "'");
+					foreach (var local in scope.Locals.OrderBy(a => a.Index).ThenBy(a => a.Name, StringComparer.Ordinal))
+						text.AppendLine(FormattableString.Invariant($"{indent} local {local.Index} {local.Name}"));
+					foreach (var constant in scope.GetConstants(module, default))
+						text.AppendLine(indent + " const " + constant.Name);
+					foreach (var child in scope.Children)
+						Scope(child, indent + "  ");
+				}
+				foreach (var method in module.GetTypes().SelectMany(a => a.Methods)) {
+					if (reader.GetMethod(method, 1) is not SymbolMethod symMethod)
+						continue;
+					text.AppendLine(method.FullName);
+					Scope(symMethod.RootScope!, " ");
+					var infos = new List<string>();
+					foreach (var info in method.CustomDebugInfos) {
+						switch (info) {
+						case PdbUsingGroupsCustomDebugInfo groups:
+							infos.Add("groups " + string.Join(",", groups.UsingCounts));
+							break;
+						case PdbForwardMethodInfoCustomDebugInfo forward:
+							infos.Add("forward " + forward.Method);
+							break;
+						case PdbForwardModuleInfoCustomDebugInfo forward:
+							infos.Add("module " + forward.Method);
+							break;
+						case PdbStateMachineTypeNameCustomDebugInfo stateMachine:
+							infos.Add("state machine " + stateMachine.Type);
+							break;
+						case PdbStateMachineHoistedLocalScopesCustomDebugInfo hoisted:
+							infos.Add("hoisted " + string.Join(",", hoisted.Scopes.Select(a => a.Start?.Offset + "-" + a.End?.Offset)));
+							break;
+						case PdbDynamicLocalsCustomDebugInfo dynamicLocals:
+							// A portable PDB has a multiple of 8 flags
+							infos.Add("dynamic " + string.Join(";", dynamicLocals.Locals.Select(a => a.Name + "=" + a.Local?.Index + ":" + string.Join("", a.Flags).TrimEnd('0')).OrderBy(a => a, StringComparer.Ordinal)));
+							break;
+						case PdbTupleElementNamesCustomDebugInfo tuples:
+							infos.Add("tuples " + string.Join(";", tuples.Names.Select(a => a.Name + "=" + a.Local?.Index + ":" + a.ScopeStart?.Offset + "-" + a.ScopeEnd?.Offset + Quote(a.TupleElementNames.Select(b => b ?? string.Empty))).OrderBy(a => a, StringComparer.Ordinal)));
+							break;
+						}
+					}
+					foreach (var info in infos.OrderBy(a => a, StringComparer.Ordinal))
+						text.AppendLine("  " + info);
+				}
+			}
+			visualBasicForwards = forwards;
+			return text.ToString();
+		}
+
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(true, false)]
+		[InlineData(false, true)]
+		[InlineData(true, true)]
+		public void CSharpDebugInfoIsTheSameAsTheCompilersWindowsPdb(bool optimize, bool aliases) {
+			SkipUnlessWindows();
+			var expected = Dump(CompileCSharp(PdbKind.Windows, optimize, aliases));
+			Assert.Contains("import 'AIO USystem.IO'", expected, StringComparison.Ordinal);
+			Assert.Contains("import 'TSystem.Math, ", expected, StringComparison.Ordinal);
+			Assert.Contains("  forward ", expected, StringComparison.Ordinal);
+			Assert.Contains("  groups ", expected, StringComparison.Ordinal);
+			Assert.Contains("  dynamic ", expected, StringComparison.Ordinal);
+			Assert.Contains("  tuples ", expected, StringComparison.Ordinal);
+			if (aliases) {
+				Assert.Contains("import 'XFirst'", expected, StringComparison.Ordinal);
+				Assert.Contains("import 'ELib First'", expected, StringComparison.Ordinal);
+				Assert.Contains("import 'ZFirst LibFirst, ", expected, StringComparison.Ordinal);
+				Assert.Contains("  module ", expected, StringComparison.Ordinal);
+			}
+
+			Assert.Equal(expected, Dump(Convert(CompileCSharp(PdbKind.Portable, optimize, aliases))));
+		}
+
+		[Theory]
+		[InlineData(false, "Root")]
+		[InlineData(true, "Root")]
+		[InlineData(false, "")]
+		[InlineData(true, "")]
+		public void VisualBasicDebugInfoIsTheSameAsTheCompilersWindowsPdb(bool optimize, string rootNamespace) {
+			SkipUnlessWindows();
+			var expected = Dump(CompileVisualBasic(PdbKind.Windows, optimize, rootNamespace));
+			Assert.Equal(rootNamespace.Length != 0, expected.Contains("import '*Root'"));
+			Assert.Contains("import '@P:System.Linq'", expected, StringComparison.Ordinal);
+			Assert.Contains("import '@FX:db=http://example.org/database'", expected, StringComparison.Ordinal);
+			Assert.Contains("$VB$ResumableLocal_inside$", expected, StringComparison.Ordinal);
+
+			Assert.Equal(expected, Dump(Convert(CompileVisualBasic(PdbKind.Portable, optimize, rootNamespace)), out int forwards));
+			Assert.True(forwards >= 2);
+		}
+
+		sealed class ErrorCollector : ILogger {
+			public readonly List<string> Errors = new List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) => Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+		}
+
+		// An import that can't be written is an error. If it's ignored, the other imports are written.
+		[Theory]
+		[InlineData("null import", "PDB import is null")]
+		[InlineData("import scope loop", "infinite Parent loop")]
+		[InlineData("NUL char", "Import contains a NUL char: Ua\\0b")]
+		[InlineData("long name", "Import is too long for a Windows PDB")]
+		[InlineData("null type", "has no name")]
+		[InlineData("assembly without an alias", "has no alias")]
+		public void ImportThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
+			SkipUnlessWindows();
+			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var scope = module.Find("Other.D", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.ImportScope!;
+				switch (what) {
+				case "null import":
+					scope.Imports.Add(null!);
+					break;
+				case "import scope loop":
+					scope.Parent = scope;
+					break;
+				case "NUL char":
+					scope.Imports.Add(new PdbImportNamespace("a\0b"));
+					break;
+				case "long name":
+					scope.Imports.Add(new PdbImportNamespace(new string('a', 2046)));
+					break;
+				case "null type":
+					scope.Imports.Add(new PdbImportType(null));
+					break;
+				case "assembly without an alias":
+					scope.Imports.Add(new PdbImportAssemblyNamespace(new AssemblyRefUser("Unknown"), "Ns"));
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+				scope.Imports.Add(new PdbImportNamespace("Last"));
+				written = Write(module, logger);
+			}
+
+			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var method = module.Find("Other.D", isReflectionName: true)!.FindMethod("Method")!;
+				var namespaces = method.Body!.PdbMethod!.Scope!.Scopes[0].Namespaces;
+				Assert.Contains("ULast", namespaces);
+				Assert.Equal(namespaces.Count, method.CustomDebugInfos.OfType<PdbUsingGroupsCustomDebugInfo>().Single().UsingCounts.Sum(a => a));
+			}
+		}
+
+		// Debuggers need a flag for each part of the type, also if the last ones are 0
+		[Fact]
+		public void AllDynamicFlagsAreWritten() {
+			SkipUnlessWindows();
+			var written = Convert(CompileCSharp(PdbKind.Portable, optimize: false, aliases: false));
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var info = module.Find("A.Deep.C", isReflectionName: true)!.FindMethod("Dynamic")!.CustomDebugInfos.OfType<PdbDynamicLocalsCustomDebugInfo>().Single();
+				// Dictionary<dynamic, object>
+				Assert.Equal(new byte[] { 0, 1, 0, 0, 0, 0, 0, 0 }, info.Locals.Single(a => a.Name == "trailing").Flags);
+			}
+		}
+
+		// Portable PDBs of older compilers don't have the kickoff method of iterators. It's found with the attribute, or with the
+		// name of the state machine type if the target framework doesn't have the attribute.
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void KickoffMethodThatIsNotInThePortablePdbIsFound(bool hasAttribute) {
+			SkipUnlessWindows();
+			var expected = CompileCSharp(PdbKind.Windows, optimize: true, aliases: false);
+			var portable = CompileCSharp(PdbKind.Portable, optimize: true, aliases: false);
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var type = module.Find("A.Deep.C", isReflectionName: true)!;
+				var moveNext = type.NestedTypes.Single(a => a.Name.String.StartsWith("<Iterator>", StringComparison.Ordinal)).FindMethod("MoveNext")!;
+				Assert.True(moveNext.CustomDebugInfos.Remove(moveNext.CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().Single()));
+				var attributes = type.FindMethod("Iterator")!.CustomAttributes;
+				Assert.Equal("IteratorStateMachineAttribute", attributes.Single().AttributeType!.Name);
+				if (!hasAttribute)
+					attributes.Clear();
+				written = Write(module);
+			}
+
+			Assert.Equal(Dump(expected), Dump(written));
+		}
+
+		// The imports of a Windows PDB that the user added are written, and not the converted imports
+		[Fact]
+		public void WindowsPdbImportsThatTheUserAddedAreWritten() {
+			SkipUnlessWindows();
+			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var method = module.Find("Other.D", isReflectionName: true)!.FindMethod("Method")!;
+				Assert.NotNull(method.Body!.PdbMethod!.Scope!.ImportScope);
+				method.Body.PdbMethod.Scope.Namespaces.Add("UMine");
+				var groups = new PdbUsingGroupsCustomDebugInfo();
+				groups.UsingCounts.Add(1);
+				method.CustomDebugInfos.Add(groups);
+				written = Write(module);
+			}
+
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var method = module.Find("Other.D", isReflectionName: true)!.FindMethod("Method")!;
+				Assert.Equal(new[] { "UMine" }, method.Body!.PdbMethod!.Scope!.Scopes[0].Namespaces);
+				Assert.Equal(new ushort[] { 1 }, method.CustomDebugInfos.OfType<PdbUsingGroupsCustomDebugInfo>().Single().UsingCounts);
+				Assert.Empty(method.CustomDebugInfos.OfType<PdbForwardMethodInfoCustomDebugInfo>());
+			}
+		}
+	}
+}

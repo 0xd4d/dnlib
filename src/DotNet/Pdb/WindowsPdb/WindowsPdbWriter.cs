@@ -25,6 +25,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly int localsEndScopeIncValue;
 		// The state machine type of a kickoff method of an iterator or async method (see GetStateMachineTypes())
 		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
+		// Debug info of a portable PDB that's stored in another way in a Windows PDB
+		readonly ImportScopeConverter importScopeConverter;
+		// The dynamic locals and tuple element names of the current method's locals and constants
+		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
+		readonly PdbTupleElementNamesCustomDebugInfo tupleElementNames = new();
 
 		public ILogger? Logger { get; set; }
 
@@ -36,6 +41,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			instrToOffset = [];
 			visitedScopes = [];
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
+			TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? defaultNamespace);
+			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error);
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
 				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments(module)) ? 1 : 0;
@@ -122,7 +129,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (body is null)
 				return false;
 
-			if (body.HasPdbMethod)
+			// A portable PDB has a row for every method, also if it has no debug info. Its scope is empty.
+			if (body.PdbMethod?.Scope is PdbScope scope && (scope.ImportScope is not null || scope.Scopes.Count != 0 ||
+				scope.Variables.Count != 0 || scope.Constants.Count != 0 || scope.Namespaces.Count != 0))
 				return true;
 			// The native writer needs the entry point's method (Roslyn writes it too), else the PDB has no entry point
 			if (method == pdbState.UserEntryPoint)
@@ -373,6 +382,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// A scope can be reached twice only if the user's Scopes lists have a loop or share a
 			// scope. Write it once so a loop ends.
 			visitedScopes.Clear();
+			dynamicLocals.Locals.Clear();
+			tupleElementNames.Names.Clear();
+			var imports = scope?.ImportScope is PdbImportScope importScope && MustConvertImports(method, scope) ? importScopeConverter.Convert(method, importScope) : null;
+			var importStrings = GetImportStrings(method, imports, out bool isForwarded);
+			VisualBasicHoistedLocals? hoistedLocals = null;
+			if (importScopeConverter.IsVisualBasic && scope is not null)
+				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope);
 			// The native writer needs exactly one top-level scope and it must cover the whole method
 			// (Roslyn does the same). A second top-level scope fails with E_FAIL and sequence points
 			// after the end of the top-level scope are lost.
@@ -382,13 +398,22 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// The Windows PDB reader returns the method as the root scope with one child scope
 				// that covers the whole method. Write it as is so a Windows PDB is written back unchanged.
 				visitedScopes.Add(scope);
-				if (!WriteScope(ref info, scope.Scopes[0], 0, 0, (int)info.BodySize))
+				if (!WriteScope(ref info, scope.Scopes[0], 0, 0, (int)info.BodySize, importStrings: importStrings, hoistedLocals: hoistedLocals))
 					WriteEmptyRootScope(ref info);
 			}
 			else
-				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true);
+				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true, importStrings: importStrings, hoistedLocals: hoistedLocals);
 
 			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
+			if (imports is not null && !importScopeConverter.IsVisualBasic)
+				AddImportInfos(method, imports, isForwarded, cdiBuilder);
+			if (hoistedLocals is not null)
+				cdiBuilder.RemoveAll(static a => a.Kind == PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes);
+			// If the user added the info of a Windows PDB, it's written and not the info of the locals
+			if (dynamicLocals.Locals.Count != 0 && !cdiBuilder.Exists(static a => a.Kind == PdbCustomDebugInfoKind.DynamicLocals))
+				cdiBuilder.Add(dynamicLocals);
+			if (tupleElementNames.Names.Count != 0 && !cdiBuilder.Exists(static a => a.Kind == PdbCustomDebugInfoKind.TupleElementNames))
+				cdiBuilder.Add(tupleElementNames);
 			if (cdiBuilder.Count != 0) {
 				customDebugInfoWriterContext.Logger = GetLogger();
 				var cdiData = PdbCustomDebugInfoWriter.Write(metadata, method, customDebugInfoWriterContext, cdiBuilder);
@@ -411,6 +436,91 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 
 			writer.CloseMethod();
+		}
+
+		// The imports of a portable PDB are converted, unless the user added the imports of a Windows PDB
+		bool MustConvertImports(MethodDef method, PdbScope scope) {
+			// The compilers don't write the imports of a kickoff method: the MoveNext method has them
+			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
+				return false;
+			if (scope.Namespaces.Count != 0 || (scope.Scopes.Count != 0 && scope.Scopes[0]?.Namespaces.Count > 0))
+				return false;
+			foreach (var cdi in method.CustomDebugInfos) {
+				if (cdi?.Kind is PdbCustomDebugInfoKind.UsingGroups or PdbCustomDebugInfoKind.ForwardMethodInfo or
+					PdbCustomDebugInfoKind.ForwardModuleInfo or PdbCustomDebugInfoKind.StateMachineTypeName)
+					return false;
+			}
+			return true;
+		}
+
+		// The first method with the imports gets the strings and the others refer to it: a VB method with a string and
+		// a C# method with custom debug info
+		List<string>? GetImportStrings(MethodDef method, WindowsPdbImports? imports, out bool isForwarded) {
+			isForwarded = false;
+			if (imports is null)
+				return null;
+			var result = new List<string>();
+			if (imports.Method is null) {
+				imports.Method = method;
+				result.AddRange(imports.Strings);
+			}
+			else {
+				isForwarded = true;
+				if (importScopeConverter.IsVisualBasic)
+					result.Add("@" + new MDToken(MD.Table.Method, metadata.GetRid(imports.Method)).Raw.ToString(CultureInfo.InvariantCulture));
+			}
+			if (importScopeConverter.AssemblyAliasesMethod is null)
+				result.AddRange(importScopeConverter.GetAssemblyAliasStrings());
+			return result;
+		}
+
+		void AddImportInfos(MethodDef method, WindowsPdbImports imports, bool isForwarded, List<PdbCustomDebugInfo> cdiBuilder) {
+			var aliasesMethod = importScopeConverter.AssemblyAliasesMethod;
+			if (isForwarded)
+				cdiBuilder.Add(new PdbForwardMethodInfoCustomDebugInfo(imports.Method!));
+			else {
+				if (imports.Groups.Count != 0) {
+					var usingGroups = new PdbUsingGroupsCustomDebugInfo(imports.Groups.Count);
+					foreach (var group in imports.Groups)
+						usingGroups.UsingCounts.Add(group);
+					cdiBuilder.Add(usingGroups);
+				}
+				if (aliasesMethod is not null)
+					cdiBuilder.Add(new PdbForwardModuleInfoCustomDebugInfo(aliasesMethod));
+			}
+			if (aliasesMethod is null && importScopeConverter.GetAssemblyAliasStrings().Count != 0)
+				importScopeConverter.AssemblyAliasesMethod = method;
+		}
+
+		// Like the C# compiler and Pdb2Pdb, a dynamic local with too many flags or a too long name is ignored
+		void AddCustomDebugInfosOfLocal(string? name, Local? local, IList<PdbCustomDebugInfo> customDebugInfos, Instruction? scopeStart, Instruction? scopeEnd) {
+			int count = customDebugInfos.Count;
+			for (int i = 0; i < count; i++) {
+				if (name is null)
+					continue;
+				switch (customDebugInfos[i]) {
+				case PdbDynamicLocalVariablesCustomDebugInfo { Flags: { Length: > 0 and <= 64 } flags } when name.Length < 64:
+					// A portable PDB has a multiple of 8 flags. The extra flags are ignored by debuggers, but it's an error if there
+					// are too few of them, so the last ones can't be removed.
+					var dynamicLocal = new PdbDynamicLocal(flags.Length) { Name = name, Local = local };
+					foreach (bool flag in flags)
+						dynamicLocal.Flags.Add(flag ? (byte)1 : (byte)0);
+					dynamicLocals.Locals.Add(dynamicLocal);
+					break;
+
+				case PortablePdbTupleElementNamesCustomDebugInfo { Names.Count: > 0 } tupleInfo:
+					var names = new PdbTupleElementNames { Name = name, Local = local };
+					// Only a constant has a scope
+					if (local is null) {
+						names.ScopeStart = scopeStart;
+						names.ScopeEnd = scopeEnd;
+					}
+					foreach (var elementName in tupleInfo.Names)
+						names.TupleElementNames.Add(elementName ?? string.Empty);
+					tupleElementNames.Names.Add(names);
+					break;
+				}
+			}
 		}
 
 		// A portable PDB has the kickoff method of an iterator's MoveNext method (PdbIteratorMethodCustomDebugInfo), a
@@ -439,7 +549,68 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					}
 				}
 			}
+			// Portable PDBs of older compilers don't have the kickoff methods of iterators. Like Pdb2Pdb, they're found with
+			// their attribute or the name of the state machine type.
+			if (pdbState.OriginalPdbFileKind != PdbFileKind.WindowsPDB) {
+				foreach (var type in module.GetTypes()) {
+					if (type is not null && type.HasNestedTypes)
+						AddStateMachineTypes(type, ref dict);
+				}
+			}
 			return dict;
+		}
+
+		static void AddStateMachineTypes(TypeDef type, ref Dictionary<MethodDef, TypeDef>? dict) {
+			List<TypeDef>? stateMachineTypes = null;
+			foreach (var nestedType in type.NestedTypes) {
+				if (nestedType is null)
+					continue;
+				var name = nestedType.Name.String;
+				if (((name.Length != 0 && name[0] == '<') || name.StartsWith(VisualBasicStateMachinePrefix, StringComparison.Ordinal)) && nestedType.FindMethod("MoveNext") is not null)
+					(stateMachineTypes ??= []).Add(nestedType);
+			}
+			if (stateMachineTypes is null)
+				return;
+			foreach (var method in type.Methods) {
+				if (method is null || (dict is not null && dict.ContainsKey(method)))
+					continue;
+				if (FindStateMachineType(method, stateMachineTypes) is TypeDef stateMachineType)
+					(dict ??= [])[method] = stateMachineType;
+			}
+		}
+		const string VisualBasicStateMachinePrefix = "VB$StateMachine_";
+
+		static TypeDef? FindStateMachineType(MethodDef method, List<TypeDef> stateMachineTypes) {
+			foreach (var ca in method.CustomAttributes) {
+				if (ca?.TypeFullName is not ("System.Runtime.CompilerServices.IteratorStateMachineAttribute" or
+					"System.Runtime.CompilerServices.AsyncStateMachineAttribute" or "System.Runtime.CompilerServices.AsyncIteratorStateMachineAttribute"))
+					continue;
+				if (ca.ConstructorArguments.Count == 1 && ca.ConstructorArguments[0].Value is TypeDefOrRefSig attributeType) {
+					foreach (var type in stateMachineTypes) {
+						if (type.Name == attributeType.TypeDefOrRef.Name)
+							return type;
+					}
+				}
+				return null;
+			}
+
+			// The attribute is only used if the target framework has it.
+			// C#: <method>d__1. VB: VB$StateMachine_1_method.
+			var name = method.Name.String.Replace('.', '-');
+			var csharpPrefix = "<" + name + ">d";
+			var visualBasicSuffix = "_" + name;
+			TypeDef? result = null;
+			foreach (var type in stateMachineTypes) {
+				var typeName = type.Name.String;
+				if (!typeName.StartsWith(csharpPrefix, StringComparison.Ordinal) &&
+					!(typeName.StartsWith(VisualBasicStateMachinePrefix, StringComparison.Ordinal) && typeName.EndsWith(visualBasicSuffix, StringComparison.Ordinal)))
+					continue;
+				// Overloaded methods: it's not known which one it is
+				if (result is not null)
+					return null;
+				result = type;
+			}
+			return result;
 		}
 
 		void GetPseudoCustomDebugInfos(MethodDef method, IList<PdbCustomDebugInfo> customDebugInfos, List<PdbCustomDebugInfo> cdiBuilder, out PdbAsyncMethodCustomDebugInfo? asyncMethod) {
@@ -607,9 +778,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// Microsoft.DiaSymReader.Native needs about 1.5 KB of native stack for each nested scope and crashes the
 		// process (stack overflow) at about 680 levels on a 1.5 MB thread stack. The F# compiler's PDBs have up to 278 levels.
-		const int MaxScopeDepth = 350;
+		internal const int MaxScopeDepth = 350;
 
-		bool WriteScope(ref CurrentMethod info, PdbScope scope, int recursionCounter, int parentStartOffset, int parentEndOffset, bool isRoot = false) {
+		bool WriteScope(ref CurrentMethod info, PdbScope scope, int recursionCounter, int parentStartOffset, int parentEndOffset, bool isRoot = false,
+			List<string>? importStrings = null, VisualBasicHoistedLocals? hoistedLocals = null) {
 			if (recursionCounter >= MaxScopeDepth) {
 				Error("Too many PdbScopes");
 				return false;
@@ -646,6 +818,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			writer.OpenScope(startOffset);
 			AddLocals(info.Method, scope.Variables, (uint)startOffset, (uint)endOffset);
+			if (hoistedLocals is not null && hoistedLocals.TryGetLocals(scope, out var scopeHoistedLocals)) {
+				uint localsToken = metadata.GetLocalVarSigToken(info.Method);
+				foreach (var hoistedLocal in scopeHoistedLocals)
+					writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
+			}
 			if (scope.Constants.Count > 0) {
 				var constants = scope.Constants;
 				var sig = new FieldSig();
@@ -696,7 +873,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						value = text;
 					}
 					writer.DefineConstant(constant.Name, value, token);
+					if (constant.HasCustomDebugInfos) {
+						// The first instruction and null (the end) are the root scope's instructions
+						var instrs = info.Method.Body!.Instructions;
+						AddCustomDebugInfosOfLocal(constant.Name, null, constant.CustomDebugInfos,
+							isRoot ? instrs.Count == 0 ? null : instrs[0] : scope.Start, isRoot ? null : scope.End);
+					}
 				}
+			}
+			if (importStrings is not null) {
+				foreach (var importString in importStrings)
+					WriteNamespace(ref info, importString);
 			}
 			var scopeNamespaces = scope.Namespaces;
 			int count = scopeNamespaces.Count;
@@ -710,7 +897,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var scopes = scope.Scopes;
 			count = scopes.Count;
 			for (int i = 0; i < count; i++)
-				WriteScope(ref info, scopes[i], recursionCounter + 1, startOffset, endOffset);
+				WriteScope(ref info, scopes[i], recursionCounter + 1, startOffset, endOffset, hoistedLocals: hoistedLocals);
 			writer.CloseScope(startOffset == 0 && endOffset == info.BodySize ? endOffset : endOffset - localsEndScopeIncValue);
 			return true;
 		}
@@ -789,7 +976,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// The size of the longest name (UTF-8) of a local or a constant (or a namespace of a scope) that the native writer
 		// can store. A longer name can make it throw (an OutOfMemoryException from 2047 chars). Roslyn's limit
 		// (MetadataWriter.PdbLengthLimit).
-		const int MaxNameSize = 2046;
+		internal const int MaxNameSize = 2046;
 
 		// A name is a zero terminated string in the PDB: it would end at the NUL char
 		static bool HasNulChar(string? name) => name is not null && name.IndexOf('\0') >= 0;
@@ -805,7 +992,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			_ => true,
 		};
 
-		static bool IsTooLongForWindowsPdb(string? name, out int size) {
+		internal static bool IsTooLongForWindowsPdb(string? name, out int size) {
 			size = 0;
 			// UTF-8 uses at most 3 bytes per char
 			if (name is null || name.Length <= MaxNameSize / 3)
@@ -865,6 +1052,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
+				if (local.HasCustomDebugInfos)
+					AddCustomDebugInfosOfLocal(local.Name, local.Local, local.CustomDebugInfos, null, null);
 			}
 		}
 

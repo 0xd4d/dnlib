@@ -29,6 +29,11 @@ namespace dnlib.DotNet.Pdb {
 		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
 		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
 		readonly PdbFileKind originalPdbFileKind;
+
+		/// <summary>
+		/// The kind of the PDB that was read. <see cref="PdbFileKind"/> is the kind that's written.
+		/// </summary>
+		internal PdbFileKind OriginalPdbFileKind => originalPdbFileKind;
 		readonly object readerOriginOwner = new();
 
 		sealed class ReferenceComparer : IEqualityComparer<PdbDocument> {
@@ -108,7 +113,8 @@ namespace dnlib.DotNet.Pdb {
 
 		/// <summary>
 		/// Gets/sets the PDB file kind. You can change it from portable PDB to embedded portable PDB
-		/// and vice versa. Converting a Windows PDB to a portable PDB isn't supported.
+		/// and vice versa, and from portable PDB to Windows PDB. Converting a Windows PDB to a portable PDB
+		/// isn't supported.
 		/// </summary>
 		public PdbFileKind PdbFileKind { get; set; }
 
