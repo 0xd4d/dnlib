@@ -201,6 +201,9 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
+			// It's not known if the user changed anything, but it's likely
+			if (ModuleDefMD.IsReadyToRun)
+				Warning("This is a ReadyToRun file. The runtime still uses the old native code of changed methods and can't find new types by name. Use Write() to write a file with only IL code.");
 			try {
 				return Write();
 			}

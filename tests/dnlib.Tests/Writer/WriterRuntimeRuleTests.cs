@@ -391,6 +391,36 @@ public class C {
 					Assert.Equal(typeCount - 1, loaded.Assembly.GetTypes().Length);
 			}
 		}
+
+		sealed class WarningLogger : ILogger {
+			public readonly System.Collections.Generic.List<string> Warnings = new System.Collections.Generic.List<string>();
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (loggerEvent == LoggerEvent.Error)
+					throw new ModuleWriterException(string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
+		// The native writer keeps the native code, so the runtime doesn't use the IL code of a changed method
+		[Fact]
+		public void NativeWriterWarnsIfItIsAReadyToRunFile() {
+			var image = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "System.Linq.dll"));
+			using (var module = ModuleDefMD.Load(image)) {
+				if (module.IsILOnly)
+					Assert.Skip("Not a ReadyToRun file");
+				var logger = new WarningLogger();
+				NativeWrite(module, logger);
+				Assert.Contains("ReadyToRun", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+				// It's not an error
+				NativeWrite(module);
+			}
+			var ilOnlyLogger = new WarningLogger();
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image))
+				NativeWrite(module, ilOnlyLogger);
+			Assert.Empty(ilOnlyLogger.Warnings);
+		}
 #endif
 	}
 }
