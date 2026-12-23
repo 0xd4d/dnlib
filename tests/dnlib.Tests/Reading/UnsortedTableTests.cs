@@ -268,9 +268,14 @@ public class Constants {
 ";
 
 		// Uncompressed metadata with a #JTD stream: every row number in the tables is 4 bytes
-		static byte[] CreateImageWithBigColumns(string source) {
+		static byte[] CreateImageWithBigColumns(string source, Action<ModuleDefMD>? changeOrder = null) {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
 				var options = new ModuleWriterOptions(module);
+				if (changeOrder is not null) {
+					// The rows stay where they are, so the writer creates the pointer tables
+					changeOrder(module);
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
+				}
 				options.MetadataOptions.TablesHeapOptions.UseENC = true;
 				options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
 				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
@@ -359,6 +364,127 @@ public class Derived : Base, IFace {
 						$"{type.GetProperty("Property")!.GetGetMethod()!.Name} {string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))}";
 				}
 			});
+		}
+
+		const string PointerTableSource = @"
+public class First { public int A; public static void M(int x) { } }
+public class Members {
+	public int Field1;
+	public string Field2;
+	public static void Method(int param1, string param2) { }
+	public int Property1 { get { return 1; } }
+	public int Property2 { get { return 2; } }
+	public event System.Action Event1 { add { } remove { } }
+	public event System.Action Event2 { add { } remove { } }
+}
+public class Last { }
+";
+
+		// Fields, methods, parameters, properties and events
+		static string ReadMembersWithDnlib(byte[] image) {
+			using (var module = ModuleDefMD.Load(image)) {
+				var type = module.Find("Members", isReflectionName: true)!;
+				string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+				return $"{Join(type.Fields.Select(a => a.Name.String))} {Join(type.Methods.Where(a => !a.IsConstructor).Select(a => a.Name.String))} " +
+					$"{string.Join(",", type.FindMethod("Method")?.ParamDefs.OrderBy(a => a.Sequence).Select(a => a.Name.String) ?? new string[0])} " +
+					$"{Join(type.Properties.Select(a => a.Name + ":" + a.GetMethod?.Name))} {Join(type.Events.Select(a => a.Name + ":" + a.AddMethod?.Name))}";
+			}
+		}
+
+		static string ReadMembersWithTheRuntime(byte[] image) {
+			using (var loaded = new LoadedAssembly(image)) {
+				var type = loaded.Assembly.GetType("Members", throwOnError: true)!;
+				string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+				const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+				return $"{Join(type.GetFields(Flags).Select(a => a.Name))} {Join(type.GetMethods(Flags).Select(a => a.Name))} " +
+					$"{string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))} " +
+					$"{Join(type.GetProperties(Flags).Select(a => a.Name + ":" + a.GetGetMethod()?.Name))} {Join(type.GetEvents(Flags).Select(a => a.Name + ":" + a.GetAddMethod()?.Name))}";
+			}
+		}
+
+		const string PointerTableMembers = "Field1,Field2 Method,add_Event1,add_Event2,get_Property1,get_Property2,remove_Event1,remove_Event2 param1,param2 " +
+			"Property1:get_Property1,Property2:get_Property2 Event1:add_Event1,Event2:add_Event2";
+
+		// High bits in the pointer tables and in the lists that have rows of a pointer table. dnlib had no members.
+		[Theory]
+		[InlineData("nothing", 0U)]
+		// The CLR ORs the row number and the table
+		[InlineData("FieldPtr.Field", (uint)Table.Field << 24)]
+		[InlineData("ParamPtr.Param", (uint)Table.Param << 24)]
+		[InlineData("EventPtr.Event", (uint)Table.Event << 24)]
+		[InlineData("PropertyPtr.Property", (uint)Table.Property << 24)]
+		// The offset of a row in the pointer table is 32 bits, so the 2 high bits of a row number are ignored
+		[InlineData("TypeDef.FieldList", 0x40000000U)]
+		[InlineData("TypeDef.FieldList", 0x80000000U)]
+		[InlineData("TypeDef.FieldList", 0xC0000000U)]
+		[InlineData("TypeDef.MethodList", 0x80000000U)]
+		[InlineData("Method.ParamList", 0x80000000U)]
+		public void HighBitsInPointerTablesAndTheirLists(string column, uint highBits) {
+			var baseImage = CreateImageWithBigColumns(PointerTableSource, module => {
+				var type = module.Find("Members", isReflectionName: true)!;
+				void MoveFirstToEnd<T>(System.Collections.Generic.IList<T> list) {
+					var first = list[0];
+					list.RemoveAt(0);
+					list.Add(first);
+				}
+				MoveFirstToEnd(type.Fields);
+				MoveFirstToEnd(type.Methods);
+				MoveFirstToEnd(type.Properties);
+				MoveFirstToEnd(type.Events);
+				var parameters = type.FindMethod("Method")!.ParamDefs;
+				(parameters[0].Name, parameters[1].Name) = (parameters[1].Name, parameters[0].Name);
+				(parameters[0].Sequence, parameters[1].Sequence) = (parameters[1].Sequence, parameters[0].Sequence);
+			});
+			var patcher = new MetadataPatcher(baseImage);
+			foreach (var table in new[] { Table.FieldPtr, Table.MethodPtr, Table.ParamPtr, Table.EventPtr, Table.PropertyPtr })
+				Assert.NotEqual(0U, patcher.GetRowCount(table));
+			if (column != "nothing") {
+				var table = (Table)Enum.Parse(typeof(Table), column.Substring(0, column.IndexOf('.')));
+				var name = column.Substring(column.IndexOf('.') + 1);
+				for (uint rid = 1; rid <= patcher.GetRowCount(table); rid++)
+					patcher.SetCell(table, rid, name, patcher.GetCell(table, rid, name) | highBits);
+			}
+			var image = patcher.ToArray();
+
+			ClrReaderComparison.AssertReadAskOnlyDotNet(PointerTableMembers, ReadMembersWithDnlib(image), PointerTableMembers, () => ReadMembersWithTheRuntime(image));
+		}
+
+		// The CLR compares the tokens in an unsorted MethodSemantics and MethodImpl table, not the values of the column
+		[Theory]
+		[InlineData(Table.MethodSemantics)]
+		[InlineData(Table.MethodImpl)]
+		public void HighBitsOfTheKeyOfAnUnsortedTable(Table table) {
+			var baseImage = CreateImageWithBigColumns(@"
+public interface IFace { int Method(); }
+public class Type1 : IFace {
+	int IFace.Method() { return 44; }
+	public int Property { get { return 1; } }
+}
+");
+			var patcher = new MetadataPatcher(ClearSortedBit(baseImage, table));
+			for (uint rid = 1; rid <= patcher.GetRowCount(table); rid++) {
+				if (table == Table.MethodImpl)
+					patcher.SetCell(table, rid, "Class", patcher.GetCell(table, rid, "Class") | (uint)Table.TypeDef << 24);
+				else {
+					uint association = patcher.GetCell(table, rid, "Association");
+					patcher.SetCell(table, rid, "Association", association | (uint)CodedToken.HasSemantic.Decode2(association).Table << 24 << CodedToken.HasSemantic.Bits);
+				}
+			}
+			var image = patcher.ToArray();
+
+			string dnlib;
+			using (var module = ModuleDefMD.Load(image)) {
+				var type = module.Find("Type1", isReflectionName: true)!;
+				dnlib = $"{type.FindProperty("Property")!.GetMethod?.Name} {type.Methods.SelectMany(a => a.Overrides).SingleOrDefault().MethodDeclaration?.Name}";
+			}
+			Assert.Equal("get_Property Method", dnlib);
+			if (TestRuntime.IsCoreClr) {
+				using (var loaded = new LoadedAssembly(image)) {
+					var type = loaded.Assembly.GetType("Type1", throwOnError: true)!;
+					Assert.Equal("get_Property", type.GetProperty("Property")!.GetGetMethod()?.Name);
+					Assert.Equal(44, loaded.Assembly.GetType("IFace", throwOnError: true)!.GetMethod("Method")!.Invoke(Activator.CreateInstance(type), null));
+				}
+			}
 		}
 
 		// The CLR ORs the row number and the table of a coded token, so it can be a row of another table: TypeDef (02) with

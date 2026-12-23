@@ -255,6 +255,20 @@ namespace dnlib.DotNet.MD {
 		}
 
 		/// <summary>
+		/// Reads the rid in a row of a pointer table. A 4-byte column can have a value with more than 24 bits: the CLR ORs it
+		/// and the bits of the table, see <see cref="CodedToken.GetTokenRid"/>. If the token isn't a token of the table, it
+		/// only finds events and properties, it uses the low 24 bits.
+		/// See coreclr: md/enc/mdinternalrw.cpp / MDInternalRW::EnumInit(), MDInternalRW::GetEventProps()
+		/// </summary>
+		uint ReadPtrRow(MDTable ptrTable, uint listRid, Table table) {
+			if (!tablesStream.TryReadColumn24(ptrTable, listRid, 0, out uint rid))
+				return 0;
+			if (runtime != CLRRuntimeReaderKind.CLR)
+				return rid;
+			return table is Table.Event or Table.Property ? rid & MDToken.RID_MASK : CodedToken.GetTokenRid(table, rid);
+		}
+
+		/// <summary>
 		/// Converts a logical <c>Field</c> rid to a physical <c>Field</c> rid
 		/// </summary>
 		/// <param name="listRid">A valid rid</param>
@@ -262,7 +276,7 @@ namespace dnlib.DotNet.MD {
 		uint ToFieldRid(uint listRid) {
 			if (!hasFieldPtr)
 				return listRid;
-			return tablesStream.TryReadColumn24(tablesStream.FieldPtrTable, listRid, 0, out uint listValue) ? listValue : 0;
+			return ReadPtrRow(tablesStream.FieldPtrTable, listRid, Table.Field);
 		}
 
 		/// <summary>
@@ -273,7 +287,7 @@ namespace dnlib.DotNet.MD {
 		uint ToMethodRid(uint listRid) {
 			if (!hasMethodPtr)
 				return listRid;
-			return tablesStream.TryReadColumn24(tablesStream.MethodPtrTable, listRid, 0, out uint listValue) ? listValue : 0;
+			return ReadPtrRow(tablesStream.MethodPtrTable, listRid, Table.Method);
 		}
 
 		/// <summary>
@@ -284,7 +298,7 @@ namespace dnlib.DotNet.MD {
 		uint ToParamRid(uint listRid) {
 			if (!hasParamPtr)
 				return listRid;
-			return tablesStream.TryReadColumn24(tablesStream.ParamPtrTable, listRid, 0, out uint listValue) ? listValue : 0;
+			return ReadPtrRow(tablesStream.ParamPtrTable, listRid, Table.Param);
 		}
 
 		/// <summary>
@@ -295,7 +309,7 @@ namespace dnlib.DotNet.MD {
 		uint ToEventRid(uint listRid) {
 			if (!hasEventPtr)
 				return listRid;
-			return tablesStream.TryReadColumn24(tablesStream.EventPtrTable, listRid, 0, out uint listValue) ? listValue : 0;
+			return ReadPtrRow(tablesStream.EventPtrTable, listRid, Table.Event);
 		}
 
 		/// <summary>
@@ -306,7 +320,7 @@ namespace dnlib.DotNet.MD {
 		uint ToPropertyRid(uint listRid) {
 			if (!hasPropertyPtr)
 				return listRid;
-			return tablesStream.TryReadColumn24(tablesStream.PropertyPtrTable, listRid, 0, out uint listValue) ? listValue : 0;
+			return ReadPtrRow(tablesStream.PropertyPtrTable, listRid, Table.Property);
 		}
 
 		/// <inheritdoc/>
@@ -490,6 +504,12 @@ namespace dnlib.DotNet.MD {
 			bool hasNext = tablesStream.TryReadColumn24(tableSource, tableSourceRid + 1, column, out uint nextListRid);
 			// The CLR ORs the rids and the table bits. It doesn't read event and property lists with such rids.
 			if (!isEventOrPropertyList && runtime == CLRRuntimeReaderKind.CLR) {
+				// The offset of a row in the pointer table is 32 bits: (rid - 1) * 4. The 2 high bits of the rid are lost.
+				// See coreclr: md/runtime/recordpool.cpp / RecordPool::GetRecord()
+				if (ptrTable is not null && startRid >> 30 == nextListRid >> 30) {
+					startRid &= 0x3FFFFFFF;
+					nextListRid &= 0x3FFFFFFF;
+				}
 				startRid = CodedToken.GetTokenRid(tableDest.Table, startRid);
 				nextListRid = CodedToken.GetTokenRid(tableDest.Table, nextListRid);
 			}
@@ -562,11 +582,19 @@ namespace dnlib.DotNet.MD {
 			// See coreclr: md/inc/metamodel.h / CMiniMdTemplate<>::SearchTableForMultipleRows()
 			if (tablesStream.IsSorted(tableSource) || (tableSource.Table == Table.GenericParam && runtime == CLRRuntimeReaderKind.CLR))
 				return FindAllRows(tableSource, keyColIndex, key);
+			// The CLR compares the tokens in these tables, not the values of the column
+			// See coreclr: md/enc/metamodelrw.cpp / CMiniMdRW::FindMethodSemanticsHelper(), CMiniMdRW::FindMethodImplHelper()
+			Func<uint, uint>? getKey = null;
+			if (runtime == CLRRuntimeReaderKind.CLR && tableSource.Table is Table.MethodSemantics or Table.MethodImpl) {
+				var columnSize = tableSource.TableInfo.Columns[keyColIndex].ColumnSize;
+				getKey = value => GetClrToken(columnSize, value);
+				key = getKey(key);
+			}
 			SortedTable? sortedTable;
 			theLock.Enter();
 			try {
 				if (!sortedTables.TryGetValue(tableSource.Table, out sortedTable))
-					sortedTables[tableSource.Table] = sortedTable = new SortedTable(tableSource, keyColIndex);
+					sortedTables[tableSource.Table] = sortedTable = new SortedTable(tableSource, keyColIndex, getKey);
 			}
 			finally {
 				theLock.Exit();
@@ -640,6 +668,7 @@ namespace dnlib.DotNet.MD {
 				ColumnSize.HasConstant => CodedToken.HasConstant,
 				ColumnSize.HasFieldMarshal => CodedToken.HasFieldMarshal,
 				ColumnSize.MemberForwarded => CodedToken.MemberForwarded,
+				ColumnSize.HasSemantic => CodedToken.HasSemantic,
 				_ => throw new InvalidOperationException($"Unexpected ColumnSize: {columnSize}"),
 			};
 			// coreclr: md/inc/metamodel.h / CMiniMdBase::decodeToken()

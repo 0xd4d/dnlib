@@ -118,12 +118,13 @@ namespace dnlib.DotNet.MD {
 			/// </summary>
 			/// <param name="mdTable">The MD table</param>
 			/// <param name="keyColIndex">Index of key column</param>
-			public SortedTable(MDTable mdTable, int keyColIndex) {
-				InitializeKeys(mdTable, keyColIndex);
+			/// <param name="getKey">Converts a value of the key column to the key, or <c>null</c> if it's the key</param>
+			public SortedTable(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey = null) {
+				InitializeKeys(mdTable, keyColIndex, getKey);
 				Array.Sort(rows);
 			}
 
-			void InitializeKeys(MDTable mdTable, int keyColIndex) {
+			void InitializeKeys(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey) {
 				var keyColumn = mdTable.TableInfo.Columns[keyColIndex];
 				Debug2.Assert(keyColumn.Size is 2 or 4);
 				rows = new RowInfo[mdTable.Rows + 1];
@@ -133,7 +134,8 @@ namespace dnlib.DotNet.MD {
 				reader.Position = (uint)keyColumn.Offset;
 				uint increment = (uint)(mdTable.TableInfo.RowSize - keyColumn.Size);
 				for (uint i = 1; i <= mdTable.Rows; i++) {
-					rows[i] = new RowInfo(i, keyColumn.Unsafe_Read24(ref reader));
+					uint value = keyColumn.Unsafe_Read24(ref reader);
+					rows[i] = new RowInfo(i, getKey is null ? value : getKey(value));
 					if (i < mdTable.Rows)
 						reader.Position += increment;
 				}
