@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
@@ -33,7 +34,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Dictionary<uint, DbiDocument> documentsByNameId = null!;
 		HashSet<uint> documentStreams = null!;
 		Dictionary<int, DbiFunction> functions = null!;
-		byte[]? sourcelinkData;
+		readonly List<byte[]> sourcelinkData = [];
 		byte[]? srcsrvData;
 		uint entryPt;
 
@@ -161,10 +162,14 @@ namespace dnlib.DotNet.Pdb.Managed {
 				}
 			}
 
-			// Microsoft's linker (C++/CLI) writes "sourcelink$1", "sourcelink$2", etc. The last one can be empty.
-			sourcelinkData = TryGetRawFileData("sourcelink");
-			if (sourcelinkData is null && TryGetRawFileData("sourcelink$1") is { Length: > 0 } linkerData)
-				sourcelinkData = linkerData;
+			// Microsoft's linker (C++/CLI) writes "sourcelink$1", "sourcelink$2", etc: one for each /SOURCELINK option, and an
+			// empty one after the last one. The native reader only returns the first one.
+			if (TryGetRawFileData("sourcelink") is byte[] data)
+				sourcelinkData.Add(data);
+			else {
+				for (int i = 1; TryGetRawFileData("sourcelink$" + i.ToString(CultureInfo.InvariantCulture)) is { Length: > 0 } linkerData; i++)
+					sourcelinkData.Add(linkerData);
+			}
 			srcsrvData = TryGetRawFileData("srcsrv");
 		}
 
@@ -618,8 +623,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void GetCustomDebugInfos_ModuleDef(IList<PdbCustomDebugInfo> result) {
-			if (sourcelinkData is not null)
-				result.Add(new PdbSourceLinkCustomDebugInfo(sourcelinkData));
+			foreach (var data in sourcelinkData)
+				result.Add(new PdbSourceLinkCustomDebugInfo(data));
 			if (srcsrvData is not null)
 				result.Add(new PdbSourceServerCustomDebugInfo(srcsrvData));
 		}

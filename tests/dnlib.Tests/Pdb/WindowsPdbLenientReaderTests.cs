@@ -171,6 +171,14 @@ namespace dnlib.Tests.Pdb {
 			var pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, Array.Empty<byte>());
 			using (var module = LoadOneMethodModule(pdb))
 				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+
+			// Fixed in this commit: only the first one was read. link.exe /SOURCELINK:a.json /SOURCELINK:b.json writes two and an empty one.
+			const string name4 = "sourcelink$3\0";
+			names = [.. names, new NamedStream((uint)(name1.Length + name2.Length + name3.Length), 8)];
+			var data2 = new byte[] { 4, 5 };
+			pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3 + name4), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, data2, Array.Empty<byte>());
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(new[] { data, data2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Select(a => a.FileBlob));
 		}
 
 		[Fact]

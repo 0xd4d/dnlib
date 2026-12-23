@@ -119,8 +119,20 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			if (TryGetCustomDebugInfo(module, out PdbSourceLinkCustomDebugInfo? sourceLinkCdi))
 				writer.SetSourceLinkData(sourceLinkCdi.FileBlob);
+			if (HasMoreThanOneSourceLink())
+				GetLogger().Log(this, LoggerEvent.Warning, "The module has more than one source link custom debug info. Only the first one is written.");
 			if (TryGetCustomDebugInfo(module, out PdbSourceServerCustomDebugInfo? sourceServerCdi))
 				writer.SetSourceServerData(sourceServerCdi.FileBlob);
+		}
+
+		// The PDB of a C++/CLI file can have more than one, but the native writer can only write one
+		bool HasMoreThanOneSourceLink() {
+			int count = 0;
+			foreach (var cdi in module.CustomDebugInfos) {
+				if (cdi is PdbSourceLinkCustomDebugInfo)
+					count++;
+			}
+			return count > 1;
 		}
 
 		bool ShouldAddMethod(MethodDef method, [NotNullWhen(true)] out CilBody? body) {

@@ -435,6 +435,25 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The PDB of a C++/CLI file can have more than one, but the native writer can only write one
+		[Fact]
+		public void OnlyTheFirstSourceLinkIsWrittenWithAWarning() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 1, 2 }));
+				Write(module, logger);
+				Assert.Empty(logger.Warnings);
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 3 }));
+				written = Write(module, logger);
+			}
+			Assert.Empty(logger.Errors);
+			Assert.Contains("more than one source link", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+			using (var module = LoadWritten(written))
+				Assert.Equal(new byte[] { 1, 2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Single().FileBlob);
+		}
+
 		// Adds scopes to a scope, each one in the one before it
 		static void AddNestedScopes(PdbScope scope, Instruction start, int count) {
 			for (int i = 0; i < count; i++) {
