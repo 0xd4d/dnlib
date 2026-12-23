@@ -500,37 +500,55 @@ End Namespace
 					scope.Imports.Add(new PdbImportNamespace("N" + i));
 					methods[i].Body!.PdbMethod!.Scope!.ImportScope = scope;
 				}
-				var converter = new ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args)) { MaxTotalSize = 15 * nameLength };
+				var converter = new ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args)) { MaxTotalSize = 25 * nameLength };
 				Assert.Equal(new[] { true, true, false, false }, methods.Take(4).Select(a => converter.Convert(a, a.Body!.PdbMethod!.Scope!.ImportScope!) is not null));
 			}
-			Assert.Equal(nameLength > 2046 ? 2 * 10 : 0, logger.Errors.RemoveAll(a => a.StartsWith("Import is too long", StringComparison.Ordinal)));
+			// The third method stops when it reaches the limit
+			int count = logger.Errors.RemoveAll(a => a.StartsWith("Import is too long", StringComparison.Ordinal));
+			if (nameLength > 2046)
+				Assert.InRange(count, 2 * 10, 2 * 10 + 5);
+			else
+				Assert.Equal(0, count);
 			Assert.Equal(new[] { "Too many imports for a Windows PDB, the imports of some methods aren't written" }, logger.Errors);
 		}
 
 		// Each import that uses an assembly searches all aliases
-		// Fixed in this commit: the search wasn't counted
-		[Fact]
-		public void SearchedAssemblyAliasesAreCounted() {
+		// Fixed in this commit: the limit was only checked before a method, so one method could take very long
+		[Theory]
+		[InlineData(2_000_000, true)]
+		[InlineData(500_000, false)]
+		public void SearchedAssemblyAliasesAreCounted(int maxTotalSize, bool expected) {
+			const int count = 1000;
 			var module = new ModuleDefUser("m");
 			var type = new TypeDefUser("Type");
 			module.Types.Add(type);
 			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
 			type.Methods.Add(method);
-			var assembly = new AssemblyRefUser("Lib");
 			var project = new PdbImportScope();
-			for (int i = 0; i < 1000; i++)
+			var assembly = new AssemblyRefUser("Lib");
+			for (int i = 0; i < count; i++)
 				project.Imports.Add(new PdbAliasAssemblyReference("A" + i, assembly));
-			PdbImportScope CreateScope(string ns) {
-				var scope = new PdbImportScope { Parent = project };
-				for (int i = 0; i < 1000; i++)
-					scope.Imports.Add(new PdbImportAssemblyNamespace(assembly, ns));
-				return scope;
-			}
+			var scope = new PdbImportScope { Parent = project };
+			for (int i = 0; i < count; i++)
+				scope.Imports.Add(new PdbImportAssemblyNamespace(assembly, "N"));
+			// An assembly without an alias is an error: the number of errors is the number of imports that were converted
+			var unknown = new AssemblyRefUser("Unknown");
+			for (int i = 0; i < count; i += 10)
+				scope.Imports[i] = new PdbImportAssemblyNamespace(unknown, "N");
+
 			var errors = new List<string>();
-			var converter = new ImportScopeConverter(module, null, (format, args) => errors.Add(format)) { MaxTotalSize = 500_000 };
-			Assert.Equal("EN1 A0", converter.Convert(method, CreateScope("N1"))!.Strings[0]);
-			Assert.Null(converter.Convert(method, CreateScope("N2")));
-			Assert.Single(errors);
+			var converter = new ImportScopeConverter(module, null, (format, args) => errors.Add(format)) { MaxTotalSize = maxTotalSize };
+			Assert.Equal(expected, converter.Convert(method, scope) is not null);
+			int converted = errors.RemoveAll(a => a.EndsWith("has no alias", StringComparison.Ordinal));
+			if (expected) {
+				Assert.Equal(count / 10, converted);
+				Assert.Empty(errors);
+			}
+			else {
+				Assert.InRange(converted, 40, 50);
+				Assert.Null(converter.Convert(method, new PdbImportScope { Parent = scope }));
+				Assert.Equal(new[] { "Too many imports for a Windows PDB, the imports of some methods aren't written" }, errors);
+			}
 		}
 
 		// The VB compiler doesn't write aliases.

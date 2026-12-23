@@ -90,14 +90,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (namespaceToImports.TryGetValue(methodNamespace, out var imports))
 				return imports;
 
-			if (totalSize > MaxTotalSize) {
+			imports = Create(importScope, methodNamespace);
+			if (imports is null) {
 				if (!reportedTotalSize) {
 					reportedTotalSize = true;
 					Error("Too many imports for a Windows PDB, the imports of some methods aren't written");
 				}
 				return null;
 			}
-			imports = Create(importScope, methodNamespace);
 			var key = GetKey(imports);
 			if (stringsToImports.TryGetValue(key, out var sameImports))
 				imports = sameImports;
@@ -128,7 +128,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return type?.Namespace.String ?? string.Empty;
 		}
 
-		WindowsPdbImports Create(PdbImportScope importScope, string methodNamespace) {
+		// Returns null if there are too many imports
+		WindowsPdbImports? Create(PdbImportScope importScope, string methodNamespace) {
+			if (totalSize > MaxTotalSize)
+				return null;
 			var result = new WindowsPdbImports();
 			totalSize += methodNamespace.Length + (vbDefaultNamespace?.Length ?? 0);
 
@@ -163,6 +166,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 				int count = 0;
 				foreach (var import in scopes[i].Imports) {
+					// One method can have many imports that each search many aliases
+					if (totalSize > MaxTotalSize)
+						return null;
 					if (import is null) {
 						totalSize += 16;
 						Error("PDB import is null");
