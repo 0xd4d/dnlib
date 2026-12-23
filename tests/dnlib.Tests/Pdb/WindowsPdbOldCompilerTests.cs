@@ -149,5 +149,15 @@ public class C {
 				Assert.Same(method.Body!.Instructions[2], method.Body.PdbMethod!.Scope!.Scopes.Single().End);
 			}, module => module.RuntimeVersion = runtimeVersion, isCSharp: true);
 		}
+
+		// Fixed in this commit: they were empty. The native reader returns C++ if the file has no document info.
+		[Fact]
+		public void FileWithoutDocumentInfoIsACppFile() {
+			ReadPdb(module => start => Array.Empty<byte>(), method => {
+				var document = method.Body!.GetSequencePoint(method.Body.Instructions[0])!.Document;
+				Assert.Equal(new Guid("3A12D0B7-C26C-11D0-B442-00A0244A1DD2"), document.Language);
+				Assert.Equal(PdbDocumentConstants.LanguageVendorMicrosoft, document.LanguageVendor);
+			});
+		}
 	}
 }

@@ -699,7 +699,8 @@ public static class Program {
 				Assert.Equal(PdbDocumentConstants.LanguageCSharp, first.Language);
 				Assert.NotEmpty(first.CheckSum);
 				var second = documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal));
-				Assert.Equal(Guid.Empty, second.Language);
+				// The native reader returns C++ too
+				Assert.Equal(new Guid("3A12D0B7-C26C-11D0-B442-00A0244A1DD2"), second.Language);
 				Assert.Equal(Guid.Empty, second.CheckSumAlgorithmId);
 				Assert.Empty(second.CheckSum);
 				Assert.Empty(second.CustomDebugInfos);

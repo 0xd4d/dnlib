@@ -42,6 +42,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public DbiDocument(string url) {
 			this.url = url;
 			documentType = SymDocumentType.Text;
+			// The C++ compiler writes no document info, and the native reader returns this if there's none
+			language = PdbDocumentConstants.LanguageCPlusPlus;
+			languageVendor = PdbDocumentConstants.LanguageVendorMicrosoft;
 		}
 
 		public void Read(ref DataReader reader) {
