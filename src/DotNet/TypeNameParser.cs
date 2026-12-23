@@ -434,12 +434,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="nestedChar">Character separating nested types</param>
 		/// <returns>A new <see cref="TypeRef"/> instance, which could be nested.</returns>
-		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _);
+		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _, out _);
 
 		/// <param name="nestedChar">Nested char</param>
 		/// <param name="nonNestedTypeRef">The non-nested TypeRef, the first one that is read</param>
-		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef) {
-			var typeRef = ReadTypeRefNoAssembly();
+		/// <param name="nonNestedNetFrameworkName">The name that .NET Framework searches first, see
+		/// <see cref="GetNamespaceAndName"/>, or <c>null</c> if it's the name of <paramref name="nonNestedTypeRef"/></param>
+		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef, out string? nonNestedNetFrameworkName) {
+			var typeRef = ReadTypeRefNoAssembly(isNested: false, out nonNestedNetFrameworkName);
 			nonNestedTypeRef = typeRef;
 			while (true) {
 				SkipWhite();
@@ -448,7 +450,7 @@ namespace dnlib.DotNet {
 				ReadChar();
 				// White space after the '+' is part of the nested type's name, like in .NET 9 and later. .NET Framework
 				// and .NET 8 and earlier skip it ("Ns.Outer+ Inner" is the nested type "Inner", here it's " Inner").
-				var newTypeRef = ReadTypeRefNoAssembly(isNested: true);
+				var newTypeRef = ReadTypeRefNoAssembly(isNested: true, out _);
 				newTypeRef.ResolutionScope = typeRef;
 				typeRef = newTypeRef;
 			}
@@ -459,26 +461,29 @@ namespace dnlib.DotNet {
 		/// Reads a namespace and name and creates a TypeRef. Does not read any nested types.
 		/// </summary>
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
-		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(isNested: false);
+		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(isNested: false, out _);
 
-		TypeRefUser ReadTypeRefNoAssembly(bool isNested) {
+		TypeRefUser ReadTypeRefNoAssembly(bool isNested, out string? netFrameworkName) {
 			// White space after the '+' is part of the nested type's name
 			bool skipWhite = !isNested;
 			// White space is important here. Any white space before the comma/EOF must be
 			// parsed as part of the name.
-			GetNamespaceAndName(ReadId(false, false, skipWhite), isNested, out var ns, out var name);
+			GetNamespaceAndName(ReadId(false, false, skipWhite), isNested, out var ns, out var name, out netFrameworkName);
 			return ownerModule.UpdateRowId(new TypeRefUser(ownerModule, ns, name));
 		}
 
 		// Like ns::FindSep() (utilcode/namespaceutil.cpp): if there are two dots, the name starts with the second one,
 		// eg. "A..B" is the type ".B" in the namespace "A"
-		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name) {
+		// netFrameworkName: ".B" is the type "B" in .NET but .NET Framework searches the type ".B". It's null if they search
+		// the same type.
+		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name, out string? netFrameworkName) {
 			int index = fullName.LastIndexOf('.');
 			bool isDoubleDot = index > 0 && fullName[index - 1] == '.';
 			if (isDoubleDot)
 				index--;
 			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
 			// "..B" is always the type ".B".
+			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? fullName : null;
 			if (index < 0 || (index == 0 && isNested && !isDoubleDot)) {
 				ns = string.Empty;
 				name = fullName;
@@ -698,14 +703,25 @@ namespace dnlib.DotNet {
 			}
 			else {
 				// Don't use TypeRef.GetNonNestedTypeRef(), it stops after 1000 TypeRefs, like the CLR
-				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef);
+				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef, out var netFrameworkName);
 				var tspecs = ReadTSpecs();
-				AssemblyRef? asmRef;
-				if (readAssemblyReference)
-					asmRef = ReadOptionalAssemblyRef() ?? FindAssemblyRef(nonNestedTypeRef);
-				else
-					asmRef = FindAssemblyRef(nonNestedTypeRef);
+				var asmRefInName = readAssemblyReference ? ReadOptionalAssemblyRef() : null;
+				var asmRef = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
 				nonNestedTypeRef.ResolutionScope = asmRef;
+				// ".X" is the type "X" if it exists, like in .NET 8 and later, else the type ".X" if that one exists, like in
+				// .NET Framework (files that were obfuscated for it have such names)
+				if (netFrameworkName is not null && !Exists(asmRef, typeRef)) {
+					var name = nonNestedTypeRef.Name;
+					nonNestedTypeRef.Name = netFrameworkName;
+					var asmRef2 = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
+					nonNestedTypeRef.ResolutionScope = asmRef2;
+					if (Exists(asmRef2, typeRef))
+						asmRef = asmRef2;
+					else {
+						nonNestedTypeRef.Name = name;
+						nonNestedTypeRef.ResolutionScope = asmRef;
+					}
+				}
 
 				// Make sure the CorLib types are used whenever possible
 				result = null;
@@ -740,6 +756,13 @@ namespace dnlib.DotNet {
 			if (PublicKeyBase.IsNullOrEmpty2(token))
 				return false;
 			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
+		}
+
+		// The type can be in this module or in another assembly
+		bool Exists(AssemblyRef asmRef, TypeRef typeRef) {
+			if (ownerModule.Assembly is null && asmRef == AssemblyRef.CurrentAssembly)
+				return ownerModule.Find(typeRef) is not null;
+			return Resolve(asmRef, typeRef) is not null || ownerModule.Context.Resolver.Resolve(typeRef, ownerModule) is not null;
 		}
 
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
