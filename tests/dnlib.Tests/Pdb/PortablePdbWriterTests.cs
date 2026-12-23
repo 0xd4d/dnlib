@@ -702,6 +702,19 @@ public class Members {
 			Assert.Equal(expected, GetStartLines(written));
 		}
 
+		// Fixed in this commit: the token was 0x06000000 if the error was ignored, and SRM then rejects the PDB
+		[Fact]
+		public void EntryPointThatIsNotInTheModuleIsAnErrorAndIsNotWritten() {
+			static void Change(ModuleDefMD module) {
+				module.PdbState!.UserEntryPoint = DebugInfoSource.GetMethod(module, "NoLocals");
+				module.PdbState.UserEntryPoint.DeclaringType!.Methods.Remove(module.PdbState.UserEntryPoint);
+			}
+			Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var pdb = OpenWithSrm(written.Pdb!))
+				Assert.True(pdb.GetMetadataReader().DebugMetadataHeader!.EntryPoint.IsNil);
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

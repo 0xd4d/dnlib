@@ -1380,11 +1380,9 @@ namespace dnlib.DotNet.Writer {
 				// The user's stream doesn't have to be empty or at position 0
 				long pdbBaseOffset = pdbStream.Position;
 
-				uint entryPointToken;
-				if (pdbState.UserEntryPoint is null)
-					entryPointToken = 0;
-				else
-					entryPointToken = new MDToken(Table.Method, metadata.GetRid(pdbState.UserEntryPoint)).Raw;
+				// The token must be 0 if there's no entry point, also if it isn't in the module (that's an error)
+				uint entryPointRid = pdbState.UserEntryPoint is null ? 0 : metadata.GetRid(pdbState.UserEntryPoint);
+				uint entryPointToken = entryPointRid == 0 ? 0 : new MDToken(Table.Method, entryPointRid).Raw;
 
 				metadata.WritePortablePdb(pdbStream, entryPointToken, out var pdbIdOffset);
 				long pdbLength = pdbStream.Position - pdbBaseOffset;
