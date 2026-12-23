@@ -1672,7 +1672,9 @@ namespace dnlib.DotNet.Writer {
 					}
 					using var __ = errorContext.SetSource(evt);
 					uint rid = GetRid(evt);
-					var row = new RawEventRow((ushort)evt.Attributes, stringsHeap.Add(evt.Name), AddTypeDefOrRef(evt.EventType));
+					var row = new RawEventRow((ushort)evt.Attributes, stringsHeap.Add(evt.Name),
+						// The type is optional
+						evt.EventType is null ? 0 : AddTypeDefOrRef(evt.EventType));
 					tablesHeap.EventTable[rid] = row;
 					AddMethodSemantics(evt);
 				}

@@ -218,5 +218,22 @@ public class C {
 					Assert.NotNull(loaded.Assembly.GetType($"{owner.Name}+A+N+M", throwOnError: true));
 			}
 		}
+
+		// Fixed in this commit: it was an error, but the type of an event is optional
+		[Fact]
+		public void EventWithoutATypeIsWritten() {
+			var image = CSharpCompiler.Compile("public class C { public event System.Action E { add { } remove { } } }").Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Find("C", isReflectionName: true)!.Events[0].EventType = null;
+				using (var written = ModuleDefMD.Load(Write(module))) {
+					var evt = Assert.Single(written.Find("C", isReflectionName: true)!.Events);
+					Assert.Null(evt.EventType);
+					Assert.Equal("E", evt.Name);
+					// It's not only that dnlib can't read it
+					Assert.True(written.TablesStream.TryReadEventRow(evt.Rid, out var row));
+					Assert.Equal(0U, row.EventType);
+				}
+			}
+		}
 	}
 }
