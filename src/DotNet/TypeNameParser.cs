@@ -3,7 +3,6 @@
 using System;
 using System.ComponentModel;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 
 namespace dnlib.DotNet {
@@ -60,7 +59,8 @@ namespace dnlib.DotNet {
 		/// <summary>Owner module</summary>
 		protected ModuleDef ownerModule;
 		readonly GenericParamContext gpContext;
-		StringReader reader;
+		readonly string text;
+		int textPosition;
 		readonly IAssemblyRefFinder? typeNameParserHelper;
 		RecursionCounter recursionCounter;
 		// dnlib's own syntax: a type name that starts with '!' is a generic param ("!0", "!!0"), see
@@ -287,7 +287,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		protected TypeNameParser(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
 			this.ownerModule = ownerModule;
-			reader = new StringReader(typeFullName ?? string.Empty);
+			text = typeFullName ?? string.Empty;
 			this.typeNameParserHelper = typeNameParserHelper;
 			this.gpContext = gpContext;
 		}
@@ -331,10 +331,6 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="disposing"><c>true</c> if called by <see cref="Dispose()"/></param>
 		protected virtual void Dispose(bool disposing) {
-			if (!disposing)
-				return;
-			reader?.Dispose();
-			reader = null!;
 		}
 
 		internal abstract class TSpec {
@@ -592,12 +588,37 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Peeks the next char. -1 if no more chars.
 		/// </summary>
-		protected int PeekChar() => reader.Peek();
+		protected int PeekChar() => textPosition < text.Length ? text[textPosition] : -1;
 
 		/// <summary>
 		/// Gets the next char or -1 if no more chars
 		/// </summary>
-		protected int ReadChar() => reader.Read();
+		protected int ReadChar() => textPosition < text.Length ? text[textPosition++] : -1;
+
+		/// <summary>
+		/// Checks whether the next chars are a bound of an array dimension ("0..4", "-1..." or "0 .. 4"), nothing is read. A type
+		/// can also have a name that starts with a digit or '-': "G`1[0]" is a generic type and its argument is the type "0".
+		/// </summary>
+		internal bool IsArrayBound() {
+			int i = textPosition;
+			if (i < text.Length && text[i] == '-')
+				i++;
+			int digitsStart = i;
+			while (i < text.Length && IsDigit(text[i]))
+				i++;
+			if (i == digitsStart)
+				return false;
+			while (i < text.Length && char.IsWhiteSpace(text[i]))
+				i++;
+			if (i + 2 >= text.Length || text[i] != '.' || text[i + 1] != '.')
+				return false;
+			i += 2;
+			if (text[i] == '.')
+				return true;
+			while (i < text.Length && char.IsWhiteSpace(text[i]))
+				i++;
+			return i < text.Length && (text[i] == '-' || IsDigit(text[i]));
+		}
 
 		/// <summary>
 		/// Gets the next ID char or <c>-1</c> if no more ID chars
@@ -765,7 +786,7 @@ namespace dnlib.DotNet {
 						Verify(ReadChar() == ']', "Expected ']'");
 						tspecs.Add(SZArraySpec.Instance);
 					}
-					else if (peeked == '*' || peeked == ',' || peeked == '-' || IsDigit(peeked)) {
+					else if (peeked == '*' || peeked == ',' || IsArrayBound()) {
 						// Array
 
 						var arraySpec = new ArraySpec();

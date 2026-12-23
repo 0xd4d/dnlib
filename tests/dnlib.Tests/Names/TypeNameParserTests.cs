@@ -85,6 +85,23 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expectedName, type.Name);
 		}
 
+		// A type can have a name that starts with a digit or '-' (obfuscators use such names). It's a generic argument if it
+		// isn't a bound of an array. The attribute couldn't be read.
+		[Theory]
+		[InlineData("G`1[0]", new[] { "0" })]
+		[InlineData("G`2[0,12]", new[] { "0", "12" })]
+		[InlineData("G`2[ 0, X]", new[] { "0", "X" })]
+		[InlineData("G`1[-]", new[] { "-" })]
+		[InlineData("G`1[-1]", new[] { "-1" })]
+		[InlineData("G`1[0a]", new[] { "0a" })]
+		[InlineData("G`1[0.4]", new[] { "0.4" })]
+		[InlineData("G`1[0.X]", new[] { "0.X" })]
+		public void GenericArgumentThatStartsWithADigitIsNotAnArrayBound(string name, string[] expectedArguments) {
+			var type = Assert.IsType<GenericInstSig>(Parse(name));
+
+			Assert.Equal(expectedArguments, type.GenericArguments.Select(a => a.FullName));
+		}
+
 		// The CLR reads an empty culture if it's in quotes
 		[Theory]
 		[InlineData("Ns.MyType, MyAssembly, Culture=\"\"", true)]
@@ -378,9 +395,7 @@ namespace dnlib.Tests.Names {
 		[InlineData("Ns.T[0..4294967296], A")]      // uint.MaxValue + 1
 		[InlineData("Ns.T[-2147483649..0], A")]     // int.MinValue - 1
 		[InlineData("Ns.T[2147483648...], A")]      // int.MaxValue + 1
-		[InlineData("Ns.T[0.4], A")]                // one dot
 		[InlineData("Ns.T[0...4], A")]              // three dots and a size
-		[InlineData("Ns.T[-], A")]
 		public void InvalidArrayBoundsReturnNull(string name) =>
 			Assert.Null(Parse(name));
 
