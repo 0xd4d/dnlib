@@ -559,7 +559,7 @@ namespace dnlib.DotNet.Writer {
 				throw new InvalidOperationException();
 		}
 
-		static int CompareTo(byte[] a, byte[] b) {
+		internal static int CompareTo(byte[] a, byte[] b) {
 			if (a == b)
 				return 0;
 			int max = Math.Min(a.Length, b.Length);

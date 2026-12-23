@@ -332,8 +332,10 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref overrides, [], null);
 
 		/// <summary>
-		/// Gets the export info or null if the method isn't exported to unmanaged code.
+		/// Gets/sets the export info or null if the method isn't exported to unmanaged code.
 		/// </summary>
+		/// <remarks><see cref="Writer.ModuleWriter"/> exports every method that has export info. <see cref="Writer.NativeModuleWriter"/> can only
+		/// rename, renumber or remove the exports of the original file, see its remarks.</remarks>
 		public MethodExportInfo? ExportInfo {
 			get => exportInfo;
 			set => exportInfo = value;

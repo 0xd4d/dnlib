@@ -61,6 +61,16 @@ namespace dnlib.DotNet.Writer {
 	/// A module writer that supports saving mixed-mode modules (modules with native code).
 	/// The original image will be re-used. See also <see cref="ModuleWriter"/>
 	/// </summary>
+	/// <remarks>
+	/// <para>Exported methods (<see cref="MethodDef.ExportInfo"/>): the native stubs, the vtables and the relocations of the
+	/// original image are kept, so only the methods that the original image exports can be exported.</para>
+	/// <para>Supported: change the name or the ordinal of an exported method, and don't export it anymore (set
+	/// <see cref="MethodDef.ExportInfo"/> to <c>null</c>). A method without an ordinal keeps its old ordinal. If a
+	/// method is exported more than once, <see cref="MethodDef.ExportInfo"/> is its last export: a new name or ordinal only changes that
+	/// one, but <c>null</c> removes all of them. The exported native functions aren't changed.</para>
+	/// <para>Not supported: export a method that the original image doesn't export, and change <see cref="MethodExportInfo.Options"/>.
+	/// It's ignored and a warning is logged.</para>
+	/// </remarks>
 	public sealed class NativeModuleWriter : ModuleWriterBase {
 
 		/// <summary>
@@ -544,12 +554,20 @@ namespace dnlib.DotNet.Writer {
 			return sect.Chunk.FileOffset + (rva - sect.PESection.VirtualAddress);
 		}
 
+		const uint DEFAULT_EXPORT_DIRECTORY_ALIGNMENT = 4;
+		// The new export directory, or null to use the original one
+		NativeExportDirectory? exportDirectory;
+
 		long WriteFile() {
 			bool entryPointIsManagedOrNoEntryPoint = GetEntryPoint(out uint entryPointToken);
 
 			OnWriterEvent(ModuleWriterEvent.BeginWritePdb);
 			WritePdbFile();
 			OnWriterEvent(ModuleWriterEvent.EndWritePdb);
+
+			exportDirectory = NativeExportDirectory.Create(ModuleDefMD, metadata.ExportedMethods, (format, args) => Error(format, args), (format, args) => Warning(format, args));
+			if (exportDirectory is { IsEmpty: false })
+				textSection.Add(exportDirectory, DEFAULT_EXPORT_DIRECTORY_ALIGNMENT);
 
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
@@ -856,6 +874,12 @@ namespace dnlib.DotNet.Writer {
 				WriteUInt64(writer, peOptions.SizeOfHeapCommit);
 				WriteUInt32(writer, peOptions.LoaderFlags);
 				WriteUInt32(writer, numberOfRvaAndSizes);
+			}
+
+			// Keep the original export directory if no export was changed
+			if (exportDirectory is not null) {
+				writer.Position = dataDirOffset;
+				writer.WriteDataDirectory(exportDirectory.IsEmpty ? null : exportDirectory);
 			}
 
 			// Update Win32 resources data directory, if we wrote a new one, or clear it if

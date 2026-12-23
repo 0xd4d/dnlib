@@ -11,8 +11,28 @@ namespace dnlib.DotNet {
 	sealed class MethodExportInfoProvider {
 		readonly Dictionary<uint, MethodExportInfo> toInfo;
 
-		public MethodExportInfoProvider(ModuleDefMD module) {
+		// The exports of a method in the original file
+		internal sealed class ExportedFunctions {
+			public readonly uint Token;
+			// The ordinals of all exports of the method
+			public readonly List<int> Ordinals = [];
+			public ExportedFunctions(uint token) => Token = token;
+		}
+
+		/// <summary>
+		/// All exported methods, sorted by position of the slot, or <c>null</c> if they weren't kept
+		/// </summary>
+		internal List<ExportedFunctions>? Functions { get; }
+		readonly Dictionary<uint, ExportedFunctions>? tokenToFunctions;
+		readonly Dictionary<uint, List<int>>? slotOffsetToOrdinals;
+
+		public MethodExportInfoProvider(ModuleDefMD module, bool keepFunctions = false) {
 			toInfo = [];
+			if (keepFunctions) {
+				Functions = [];
+				tokenToFunctions = [];
+				slotOffsetToOrdinals = [];
+			}
 			try {
 				Initialize(module);
 			}
@@ -66,8 +86,16 @@ namespace dnlib.DotNet {
 				while (numSlots-- > 0) {
 					var tokenPos = reader.Position;
 					uint token = reader.ReadUInt32();
-					if (offsetToInfo.TryGetValue(tokenPos, out var exportInfo))
+					if (offsetToInfo.TryGetValue(tokenPos, out var exportInfo)) {
 						toInfo[token] = new MethodExportInfo(exportInfo.Name, exportInfo.Ordinal, exportOptions);
+						if (Functions is not null) {
+							if (!tokenToFunctions!.TryGetValue(token, out var functions)) {
+								tokenToFunctions.Add(token, functions = new ExportedFunctions(token));
+								Functions.Add(functions);
+							}
+							functions.Ordinals.AddRange(slotOffsetToOrdinals![tokenPos]);
+						}
+					}
 					if (slotSize == 8)
 						reader.ReadUInt32();
 				}
@@ -86,7 +114,7 @@ namespace dnlib.DotNet {
 			return res;
 		}
 
-		static Dictionary<uint, MethodExportInfo> GetOffsetToExportInfoDictionary(ref DataReader reader, IPEImage peImage, ImageDataDirectory exportHdr, CpuArch cpuArch) {
+		Dictionary<uint, MethodExportInfo> GetOffsetToExportInfoDictionary(ref DataReader reader, IPEImage peImage, ImageDataDirectory exportHdr, CpuArch cpuArch) {
 			// ToFileOffset() returns 0 if the RVA is invalid. None of the RVAs in the export directory can be 0.
 			var exportDirOffset = peImage.ToFileOffset(exportHdr.VirtualAddress);
 			if (exportDirOffset == 0)
@@ -120,8 +148,14 @@ namespace dnlib.DotNet {
 				bool rvaValid = stubOffset != 0 && TryGetExportedRvaFromStub(ref reader, peImage, cpuArch, stubOffset, out funcRva);
 				uint funcOffset = rvaValid ? (uint)peImage.ToFileOffset((RVA)funcRva) : 0;
 				var exportInfo = new MethodExportInfo(unchecked((ushort)(ordinalBase + (uint)i)));
-				if (funcOffset != 0)
+				if (funcOffset != 0) {
 					dict[funcOffset] = exportInfo;
+					if (slotOffsetToOrdinals is not null) {
+						if (!slotOffsetToOrdinals.TryGetValue(funcOffset, out var ordinals))
+							slotOffsetToOrdinals.Add(funcOffset, ordinals = []);
+						ordinals.Add(exportInfo.Ordinal!.Value);
+					}
+				}
 				allInfos[i] = exportInfo;
 				reader.Position = nextOffset;
 			}
