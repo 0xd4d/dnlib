@@ -161,7 +161,8 @@ public class C {
 				}
 			}
 			using (var loaded = new LoadedAssembly(written))
-				Assert.Equal(705, loaded.Assembly.GetType("C")!.GetMethod("Set")!.Invoke(null, null));
+				// ldsfld reads the bytes in the file with the byte order of the CPU, so Y isn't 5 on a big-endian CPU
+				Assert.Equal(700 + BitConverter.ToInt32(new byte[] { 5, 0, 0, 0 }, 0), loaded.Assembly.GetType("C")!.GetMethod("Set")!.Invoke(null, null));
 		}
 
 		// Fixed in this commit: the RVA of a field was 0 if its data was after the metadata
