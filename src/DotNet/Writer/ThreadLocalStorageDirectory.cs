@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using dnlib.DotNet.MD;
 using dnlib.IO;
 using dnlib.PE;
@@ -12,13 +13,12 @@ namespace dnlib.DotNet.Writer {
 	sealed class ThreadLocalStorageDirectory : IChunk {
 		const int TlsDirectoryIndex = 9;
 		const uint Alignment = 8;
-		// The OS allocates each copy with at least this alignment
-		const uint DataAlignment = 16;
 
 		readonly ChunkList<ByteArrayChunk> data;
 		readonly ByteArrayChunk index = new(new byte[4], 4);
 		readonly PEHeaders peHeaders;
 		readonly bool is64bit;
+		uint dataAlignment;
 
 		/// <inheritdoc/>
 		public FileOffset FileOffset { get; private set; }
@@ -36,7 +36,9 @@ namespace dnlib.DotNet.Writer {
 		/// Adds the data, the directory and the index to a writable section, and the relocations of the directory
 		/// </summary>
 		public void AddTo(PESection section, RelocDirectory relocDirectory) {
-			section.Add(data, DataAlignment);
+			// The offsets in each thread's copy are the same as in the file, so both must be aligned
+			dataAlignment = Math.Max(Alignment, data.CalculateAlignment());
+			section.Add(data, dataAlignment);
 			section.Add(this, Alignment);
 			// The OS writes to it
 			section.Add(index, Alignment);
@@ -71,9 +73,13 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt64(0);
 			else
 				writer.WriteUInt32(0);
-			// Size of zero fill, characteristics
+			// Size of zero fill
 			writer.WriteUInt32(0);
-			writer.WriteUInt32(0);
+			// Bits 20-23 of the characteristics are the alignment of each thread's copy: 1 = 1 byte, 2 = 2 bytes, 3 = 4 bytes, etc
+			uint alignmentBits = 1;
+			for (uint alignment = dataAlignment; alignment > 1; alignment >>= 1)
+				alignmentBits++;
+			writer.WriteUInt32(alignmentBits << 20);
 		}
 
 		void WritePointer(DataWriter writer, uint rva) {

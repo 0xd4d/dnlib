@@ -63,7 +63,76 @@ namespace dnlib.Tests.Writer {
 }
 ";
 
-		static byte[] Assemble(bool is64bit) {
+		// The exit code is 0 if the address of the field is a multiple of 128 in 20 threads
+		const string AlignedSource = @"
+.assembly extern mscorlib { .publickeytoken = (B7 7A 5C 56 19 34 E0 89) .ver 4:0:0:0 }
+.assembly Tls { }
+.module Tls.exe
+.data tls D1 = int32(5)
+.data tls D2 = int8(1)[128]
+.class public sequential sealed V extends [mscorlib]System.ValueType { .pack 128 .size 128 }
+.class public C {
+	.field public static int32 X at D1
+	.field public static valuetype V Aligned at D2
+	.field public static int32 Bad
+	.method public static void T() cil managed {
+		ldsflda valuetype V C::Aligned
+		conv.u8
+		ldc.i4.s 127
+		conv.i8
+		and
+		brfalse.s OK
+		ldc.i4.1
+		stsfld int32 C::Bad
+	OK:
+		ldc.i4 200
+		call void [mscorlib]System.Threading.Thread::Sleep(int32)
+		ret
+	}
+	.method public static int32 Main() cil managed {
+		.entrypoint
+		.maxstack 4
+		.locals init (class [mscorlib]System.Threading.Thread[] threads, int32 i)
+		ldc.i4.s 20
+		newarr [mscorlib]System.Threading.Thread
+		stloc.0
+	START:
+		ldloc.0
+		ldloc.1
+		ldnull
+		ldftn void C::T()
+		newobj instance void [mscorlib]System.Threading.ThreadStart::.ctor(object, native int)
+		newobj instance void [mscorlib]System.Threading.Thread::.ctor(class [mscorlib]System.Threading.ThreadStart)
+		stelem.ref
+		ldloc.0
+		ldloc.1
+		ldelem.ref
+		callvirt instance void [mscorlib]System.Threading.Thread::Start()
+		ldloc.1
+		ldc.i4.1
+		add
+		stloc.1
+		ldloc.1
+		ldc.i4.s 20
+		blt.s START
+	JOIN:
+		ldloc.1
+		ldc.i4.1
+		sub
+		stloc.1
+		ldloc.0
+		ldloc.1
+		ldelem.ref
+		callvirt instance void [mscorlib]System.Threading.Thread::Join()
+		ldloc.1
+		brtrue.s JOIN
+		ldsfld int32 C::Bad
+		ret
+	}
+}
+";
+
+		static byte[] Assemble(bool is64bit, string source = Source) {
 			// 0 = not IL-only
 			var options = new IlAssemblerOptions { Dll = false };
 			options.ExtraArguments.Add("-FLAGS=0");
@@ -71,7 +140,7 @@ namespace dnlib.Tests.Writer {
 				options.ExtraArguments.Add("-PE64");
 				options.ExtraArguments.Add("-X64");
 			}
-			return IlAssembler.Assemble(Source, options).Image;
+			return IlAssembler.Assemble(source, options).Image;
 		}
 
 		sealed class ErrorCollector : ILogger {
@@ -184,23 +253,61 @@ namespace dnlib.Tests.Writer {
 			byte[] written;
 			using (var module = ModuleDefMD.Load(image))
 				written = Write(module, preserveAll ? MetadataFlags.PreserveAll : 0);
-			foreach (var data in new[] { image, written }) {
-				var directory = Path.Combine(Path.GetTempPath(), "dnlib-" + Guid.NewGuid().ToString("N"));
-				Directory.CreateDirectory(directory);
-				try {
-					var file = Path.Combine(directory, "Tls.exe");
-					File.WriteAllBytes(file, data);
-					using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true })) {
-						Assert.True(process.WaitForExit(60000));
-						Assert.Equal(57, process.ExitCode);
-					}
+			Assert.Equal(57, Run(image));
+			Assert.Equal(57, Run(written));
+		}
+
+		// Fixed in this commit: each thread's copy was only aligned to 8 or 16 bytes
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void DataOfEachThreadIsAligned(bool is64bit) {
+			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) && !TestRuntime.IsMono,
+				"Only .NET Framework on Windows supports thread-local data of fields");
+			Assert.SkipUnless(!is64bit || Environment.Is64BitOperatingSystem, "It's a 64-bit file");
+			using (var module = ModuleDefMD.Load(Assemble(is64bit, AlignedSource)))
+				Assert.Equal(0, Run(Write(module)));
+		}
+
+		static int Run(byte[] data) {
+			var directory = Path.Combine(Path.GetTempPath(), "dnlib-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(directory);
+			try {
+				var file = Path.Combine(directory, "Tls.exe");
+				File.WriteAllBytes(file, data);
+				using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true })) {
+					Assert.True(process.WaitForExit(60000));
+					return process.ExitCode;
 				}
-				finally {
-					Directory.Delete(directory, recursive: true);
-				}
+			}
+			finally {
+				Directory.Delete(directory, recursive: true);
 			}
 		}
 #endif
+
+		// The OS aligns each thread's copy with the alignment in the TLS directory.
+		// Fixed in this commit: the directory had no alignment
+		[Theory]
+		[InlineData(false, false, 8)]
+		[InlineData(true, false, 8)]
+		[InlineData(false, true, 128)]
+		[InlineData(true, true, 128)]
+		public void TlsDirectoryHasTheAlignmentOfTheData(bool is64bit, bool hasAlignedType, uint expected) {
+			byte[] written;
+			using (var module = ModuleDefMD.Load(Assemble(is64bit, hasAlignedType ? AlignedSource : Source)))
+				written = Write(module);
+			using (var module = ModuleDefMD.Load(written)) {
+				var directory = module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[9];
+				var reader = module.Metadata.PEImage.CreateReader(directory.VirtualAddress, directory.Size);
+				reader.Position = directory.Size - 4;
+				// 1 = 1 byte, 2 = 2 bytes, 3 = 4 bytes, etc
+				Assert.Equal(expected, 1U << (int)((reader.ReadUInt32() >> 20) - 1));
+				Assert.Equal(0U, GetThreadLocalRange(module).Start % expected);
+				if (hasAlignedType)
+					Assert.Equal(0U, (uint)GetField(module, "Aligned").RVA % expected);
+			}
+		}
 
 		// The image base is the original file's, it can be invalid. The addresses wrap around.
 		// Fixed in this commit: an overflow in a checked build, and the data in the new file wasn't thread-local
