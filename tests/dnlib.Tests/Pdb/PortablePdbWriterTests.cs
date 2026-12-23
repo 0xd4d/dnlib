@@ -749,6 +749,32 @@ public class Members {
 			}
 		}
 
+		// Fixed in this commit: the row of the type was used as the row of a method, so an unrelated method was the
+		// iterator's or async method's MoveNext method
+		[Theory]
+		[InlineData(PdbCustomDebugInfoKind.IteratorMethod)]
+		[InlineData(PdbCustomDebugInfoKind.AsyncMethod)]
+		[InlineData(PdbCustomDebugInfoKind.StateMachineTypeName)]
+		public void StateMachineInfoOfATypeIsAnError(PdbCustomDebugInfoKind kind) {
+			void Change(ModuleDefMD module) {
+				var method = DebugInfoSource.GetMethod(module, "NoLocals");
+				var stateMachine = module.GetTypes().First(a => a.FindMethod("MoveNext") is not null);
+				stateMachine.FindMethod("MoveNext")!.CustomDebugInfos.Clear();
+				method.DeclaringType!.CustomDebugInfos.Add(kind switch {
+					PdbCustomDebugInfoKind.IteratorMethod => new PdbIteratorMethodCustomDebugInfo(method),
+					PdbCustomDebugInfoKind.AsyncMethod => new PdbAsyncMethodCustomDebugInfo(method),
+					_ => new PdbStateMachineTypeNameCustomDebugInfo(stateMachine),
+				});
+			}
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			Assert.Contains($"Custom debug info {kind} is only allowed on a method", exception.Message, StringComparison.Ordinal);
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var pdb = OpenWithSrm(written.Pdb!)) {
+				var reader = pdb.GetMetadataReader();
+				Assert.All(reader.MethodDebugInformation, a => Assert.True(reader.GetMethodDebugInformation(a).GetStateMachineKickoffMethod().IsNil));
+			}
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

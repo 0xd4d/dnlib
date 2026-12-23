@@ -3842,6 +3842,13 @@ namespace dnlib.DotNet.Writer {
 		void AddCustomDebugInformation(SerializerMethodContext serializerMethodContext, uint token, uint encodedToken, PdbCustomDebugInfo cdi) {
 			Debug2.Assert(debugMetadata is not null);
 
+			// These add a row to the StateMachineMethod table, which only has methods
+			if (cdi.Kind is PdbCustomDebugInfoKind.AsyncMethod or PdbCustomDebugInfoKind.IteratorMethod or PdbCustomDebugInfoKind.StateMachineTypeName &&
+				new MDToken(token).Table != Table.Method) {
+				Error("Custom debug info {0} is only allowed on a method", cdi.Kind);
+				return;
+			}
+
 			switch (cdi.Kind) {
 			case PdbCustomDebugInfoKind.UsingGroups:
 			case PdbCustomDebugInfoKind.ForwardMethodInfo:
