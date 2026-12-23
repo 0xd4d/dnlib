@@ -182,6 +182,27 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(new[] { data, data2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Select(a => a.FileBlob));
 		}
 
+		// Fixed in this commit: each module created all functions in the stream, so a small file could use many GBs
+		[Fact]
+		public void StreamOfAModuleIsOnlyReadOnce() {
+			const int functionCount = 1000;
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var symbols = new List<byte[]>();
+			int offset = 4;
+			for (int i = 0; i < functionCount; i++) {
+				symbols.Add(Function(0x06000001 + (uint)i, (uint)i * 2, 2, offset));
+				offset += symbols[i].Length;
+			}
+			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Concat(symbols.ToArray()), lines);
+			AssertSequencePointIsRead(pdb);
+#if !NETFRAMEWORK
+			long allocated = GC.GetAllocatedBytesForCurrentThread();
+			Read(pdb);
+			Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000_000);
+#endif
+		}
+
 		// Fixed in this commit: each name got its own copy of the stream, so a small file could use many GBs
 		[Fact]
 		public void SourceLinkStreamIsOnlyReadOnce() {

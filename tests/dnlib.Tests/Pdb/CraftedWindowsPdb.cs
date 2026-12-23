@@ -53,14 +53,21 @@ namespace dnlib.Tests.Pdb {
 		/// <param name="moduleLines">Line subsections of the module</param>
 		/// <param name="extraStreams">More streams</param>
 		public static byte[] Create(byte[] nameData, NamedStream[] namedStreams, (byte[] data, uint[] positions) strings,
-			byte[]? moduleSymbols = null, byte[]? moduleLines = null, params byte[][] extraStreams) {
+			byte[]? moduleSymbols = null, byte[]? moduleLines = null, params byte[][] extraStreams) =>
+			CreateWithModules(1, nameData, namedStreams, strings, moduleSymbols, moduleLines, extraStreams);
+
+		/// <summary>
+		/// Same as <see cref="Create"/> but with more than one module. All of them use the same stream, which isn't valid.
+		/// </summary>
+		public static byte[] CreateWithModules(int moduleCount, byte[] nameData, NamedStream[] namedStreams, (byte[] data, uint[] positions) strings,
+			byte[]? moduleSymbols, byte[]? moduleLines, params byte[][] extraStreams) {
 			var dbi = Array.Empty<byte>();
 			var module = Array.Empty<byte>();
 			if (moduleSymbols is not null) {
 				var lines = moduleLines ?? Array.Empty<byte>();
 				var symbols = Concat(LittleEndian.GetBytes(4), moduleSymbols);
 				module = Concat(symbols, lines);
-				dbi = CreateDbi(ModuleStream, symbols.Length, lines.Length);
+				dbi = CreateDbi(moduleCount, ModuleStream, symbols.Length, lines.Length);
 			}
 			var streams = new List<byte[]> {
 				Array.Empty<byte>(),
@@ -290,18 +297,20 @@ namespace dnlib.Tests.Pdb {
 			return ms.ToArray();
 		}
 
-		static byte[] CreateDbi(int moduleStream, int symbolsSize, int linesSize) {
+		static byte[] CreateDbi(int moduleCount, int moduleStream, int symbolsSize, int linesSize) {
 			var modules = new MemoryStream();
 			var mw = new BinaryWriter(modules);
-			mw.Write(new byte[34]);
-			mw.Write((ushort)moduleStream);
-			mw.Write(symbolsSize);
-			mw.Write(0);                // old lines
-			mw.Write(linesSize);
-			mw.Write(new byte[16]);
-			mw.Write(Encoding.ASCII.GetBytes("m\0o\0"));
-			while (modules.Length % 4 != 0)
-				mw.Write((byte)0);
+			for (int i = 0; i < moduleCount; i++) {
+				mw.Write(new byte[34]);
+				mw.Write((ushort)moduleStream);
+				mw.Write(symbolsSize);
+				mw.Write(0);                // old lines
+				mw.Write(linesSize);
+				mw.Write(new byte[16]);
+				mw.Write(Encoding.ASCII.GetBytes("m\0o\0"));
+				while (modules.Length % 4 != 0)
+					mw.Write((byte)0);
+			}
 
 			var ms = new MemoryStream();
 			var writer = new BinaryWriter(ms);

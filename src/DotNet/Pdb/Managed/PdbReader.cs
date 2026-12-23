@@ -137,10 +137,13 @@ namespace dnlib.DotNet.Pdb.Managed {
 			documents = new Dictionary<string, DbiDocument>(StringComparer.OrdinalIgnoreCase);
 			documentsByNameId = [];
 			documentStreams = [];
+			// Writers don't make modules share a stream. A small file could otherwise use many GBs since each module creates all
+			// functions in its stream.
+			var moduleStreams = new HashSet<ushort>();
 			foreach (var module in modules) {
 				// Invalid data in one module doesn't make the PDB invalid, the native reader still reads the other modules
 				try {
-					if (IsValidStreamIndex(module.StreamId))
+					if (IsValidStreamIndex(module.StreamId) && moduleStreams.Add(module.StreamId))
 						module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
 				}
 				catch (Exception ex) when (IsInvalidDataException(ex)) {
