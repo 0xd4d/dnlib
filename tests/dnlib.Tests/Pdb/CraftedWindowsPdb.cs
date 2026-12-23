@@ -189,6 +189,14 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		/// <summary>
+		/// A S_BLOCK32 record: a scope whose records end at offset <paramref name="end"/> in the module stream
+		/// </summary>
+		public static byte[] Block(int end, uint offset, uint codeSize) =>
+			Concat(LittleEndian.GetBytes((ushort)21), LittleEndian.GetBytes((ushort)0x1103), LittleEndian.GetBytes(0), LittleEndian.GetBytes(end), LittleEndian.GetBytes(codeSize),
+				LittleEndian.GetBytes(offset), LittleEndian.GetBytes((ushort)1), new byte[1]);
+		public const int BlockSize = 23;
+
+		/// <summary>
 		/// A S_OEM record with an attribute of a method (ISymUnmanagedWriter.SetSymAttribute())
 		/// </summary>
 		public static byte[] Attribute(string name, byte[] data) {

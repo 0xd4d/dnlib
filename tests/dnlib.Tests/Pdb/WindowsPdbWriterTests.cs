@@ -88,7 +88,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("scope that ends before it starts", "PDB scope's end instruction is before its start instruction")]
 		[InlineData("scope that isn't in its parent", "PDB scope isn't inside its parent scope")]
 		[InlineData("scope with an instruction of another method", "Instruction was removed from the body but is referenced from PdbScope")]
-		[InlineData("257 nested scopes", "Too many PdbScopes")]
+		[InlineData("351 nested scopes", "Too many PdbScopes")]
 		[InlineData("null local", "PDB local is null")]
 		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
 		[InlineData("local that isn't in the body", "isn't a local of the method body")]
@@ -197,8 +197,8 @@ namespace dnlib.Tests.Pdb {
 				case "scope with an instruction of another method":
 					root.Scopes.Add(new PdbScope { Start = instructions[1], End = otherMethod.Body!.Instructions[0] });
 					break;
-				case "257 nested scopes":
-					AddNestedScopes(root, instructions[0], 256);
+				case "351 nested scopes":
+					AddNestedScopes(root, instructions[0], 350);
 					break;
 				case "null local":
 					root.Variables.Add(null!);
@@ -297,7 +297,7 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
 			// The managed reader reads at most 100 nested scopes
-			var readerOptions = what == "257 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
+			var readerOptions = what == "351 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
 			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false })) {
 				Assert.Equal(sumLines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
 				Assert.Equal(lambdaLines, GetLines(DebugInfoSource.GetMethod(module, "Lambda")));
@@ -316,15 +316,15 @@ namespace dnlib.Tests.Pdb {
 		// A method can have 256 levels of scopes (the root scope and 255 nested scopes). The native writer needs
 		// stack for each level.
 		// Fixed in this commit: the limit was 1000 levels, and about 680 levels crashed the process with a stack
-		// overflow in the native writer. 257 or more levels are an error now (see above).
+		// overflow in the native writer. 351 or more levels are an error now (see above).
 		[Fact]
-		public void MethodCanHave256LevelsOfScopes() {
+		public void MethodCanHave350LevelsOfScopes() {
 			SkipUnlessWindows();
 			var logger = new ErrorCollector();
 			CompiledAssembly written;
 			using (var module = Load()) {
 				var method = DebugInfoSource.GetMethod(module, "Sum");
-				AddNestedScopes(DebugInfoSource.GetRootScope(module, "Sum"), method.Body!.Instructions[0], 255);
+				AddNestedScopes(DebugInfoSource.GetRootScope(module, "Sum"), method.Body!.Instructions[0], 349);
 				written = Write(module, logger);
 			}
 
@@ -337,7 +337,7 @@ namespace dnlib.Tests.Pdb {
 					scope = scope.Scopes[scope.Scopes.Count - 1];
 					depth++;
 				}
-				Assert.Equal(255, depth);
+				Assert.Equal(349, depth);
 			}
 		}
 

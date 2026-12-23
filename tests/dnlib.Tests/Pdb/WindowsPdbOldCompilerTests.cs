@@ -121,5 +121,20 @@ public class C {
 				Assert.Same(method.Body!.Variables[1], locals[1].Local);
 			});
 		}
+
+		// Fixed in this commit: only 256 nested scopes were read, the F# compiler writes more
+		[Theory, InlineData(300, 300), InlineData(1000, 1000), InlineData(1200, 1000)]
+		public void ScopesCanBeNested(int depth, int expected) {
+			ReadPdb(module => start => {
+				uint codeSize = GetCodeSize(GetMethod(module).Body!);
+				// All scopes end at the end of the last one
+				return Concat(Enumerable.Range(0, depth).Select(a => Block(start + depth * BlockSize, 0, codeSize)).ToArray());
+			}, method => {
+				int count = -1;
+				for (var scope = method.Body!.PdbMethod!.Scope; scope is not null; scope = scope.Scopes.SingleOrDefault())
+					count++;
+				Assert.Equal(expected, count);
+			});
+		}
 	}
 }

@@ -70,10 +70,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 		];
 
 		/// <summary>
-		/// The max number of nested scopes in a function (the function's scope isn't counted), like the writer's
-		/// limit. Deeper scopes are ignored.
+		/// The max number of nested scopes in a function (the function's scope isn't counted). Deeper scopes are ignored.
+		/// The F# compiler writes more than 256.
 		/// </summary>
-		internal const int MaxNestedScopes = 256;
+		internal const int MaxNestedScopes = 1000;
 
 		/// <summary>
 		/// Reads the records of this scope

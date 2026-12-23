@@ -564,10 +564,10 @@ public static class Program {
 			WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, module.EntryOffset + WindowsPdbFile.DbiModule.SymbolsSizeOffset, (uint)(module.SymbolsSize + symbols.Length));
 		});
 
-		// The scopes in a function can be nested 256 deep (the writer's limit). Deeper scopes are ignored, the
+		// The scopes in a function can be nested 1000 deep. Deeper scopes are ignored, the
 		// rest of the PDB is read.
 		// Fixed in this commit: a PDB with scopes more than 100 deep wasn't used at all.
-		[Theory, InlineData(50), InlineData(256), InlineData(257), InlineData(300)]
+		[Theory, InlineData(50), InlineData(300), InlineData(1000), InlineData(1001), InlineData(1500)]
 		public void ScopesDeeperThanTheLimitAreIgnored(int depth) {
 			SkipUnlessWindows();
 			List<string> original;
@@ -586,7 +586,7 @@ public static class Program {
 					Assert.Same(method.Body.Instructions[0], scope.Start);
 					Assert.Null(scope.End);
 				}
-				Assert.Equal(Math.Min(depth, 256), nested);
+				Assert.Equal(Math.Min(depth, 1000), nested);
 			}
 		}
 

@@ -559,8 +559,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		// Microsoft.DiaSymReader.Native needs about 1.5 KB of native stack for each nested scope and crashes the
-		// process (stack overflow) at about 680 levels on a 1.5 MB thread stack
-		const int MaxScopeDepth = 256;
+		// process (stack overflow) at about 680 levels on a 1.5 MB thread stack. The F# compiler's PDBs have up to 278 levels.
+		const int MaxScopeDepth = 350;
 
 		bool WriteScope(ref CurrentMethod info, PdbScope scope, int recursionCounter, int parentStartOffset, int parentEndOffset, bool isRoot = false) {
 			if (recursionCounter >= MaxScopeDepth) {
