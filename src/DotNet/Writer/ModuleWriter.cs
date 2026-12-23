@@ -227,6 +227,7 @@ namespace dnlib.DotNet.Writer {
 			textSection.Add(importDirectory, pointerAlignment);
 			textSection.Add(startupStub, startupStub.Alignment);
 			managedExportsWriter.AddSdataChunks(sdataSection);
+			sdataSection.Add(metadata.WritableConstants, DEFAULT_CONSTANTS_ALIGNMENT);
 			if (GetWin32Resources() is not null)
 				rsrcSection!.Add(win32Resources, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 			relocSection.Add(relocDirectory, DEFAULT_RELOC_ALIGNMENT);
@@ -248,7 +249,7 @@ namespace dnlib.DotNet.Writer {
 			var chunks = new List<IChunk> {
 				peHeaders
 			};
-			if (!managedExportsWriter.HasExports)
+			if (!managedExportsWriter.HasExports && metadata.WritableConstants.IsEmpty)
 				sections.Remove(sdataSection);
 			// The relocs of the exports' stubs have already been added, the startup stub adds its relocs later.
 			// The ARM64 stubs have no relocs, and a section can't be empty.
@@ -266,6 +267,8 @@ namespace dnlib.DotNet.Writer {
 			if (relocIndex >= 0 && relocIndex != sections.Count - 1)
 				throw new InvalidOperationException("Reloc section must be the last section, use AddSection() to add a section");
 			CalculateRvasAndFileOffsets(chunks, 0, 0, peHeaders.FileAlignment, peHeaders.SectionAlignment);
+			// The metadata has read the RVAs, but the chunks after it (eg. writable field data) had none yet
+			metadata.UpdateMethodAndFieldRvas();
 			OnWriterEvent(ModuleWriterEvent.EndCalculateRvasAndFileOffsets);
 
 			InitializeChunkProperties();

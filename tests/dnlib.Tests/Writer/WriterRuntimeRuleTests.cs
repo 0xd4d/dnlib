@@ -117,5 +117,73 @@ public class C {
 					Assert.Equal(data, written.Find("D", isReflectionName: true)!.Fields.Single().InitialValue);
 			}
 		}
+
+		// Fixed in this commit: the data of all fields was written to the read-only .text section, and fields with the same data had the
+		// same address. The runtime crashed if the program stored a new value in such a field (ilasm's .data).
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void WritableFieldDataStaysWritableAndIsNotShared(bool nativeWriter) {
+			var image = IlAssembler.Assemble(@"
+.assembly extern mscorlib { .publickeytoken = (B7 7A 5C 56 19 34 E0 89) .ver 4:0:0:0 }
+.assembly Data { }
+.module Data.dll
+.data D1 = int32(5)
+.data D2 = int32(5)
+.class public C {
+	.field public static int32 X at D1
+	.field public static int32 Y at D2
+	.method public static int32 Set() cil managed {
+		ldc.i4.7 stsfld int32 C::X
+		ldsfld int32 C::X ldc.i4 100 mul ldsfld int32 C::Y add ret
+	}
+}
+").Image;
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				if (nativeWriter) {
+					// Write the data to a new location
+					foreach (var field in module.Find("C", isReflectionName: true)!.Fields) {
+						Assert.NotNull(field.InitialValue);
+						field.RVA = 0;
+					}
+				}
+				written = nativeWriter ? NativeWrite(module) : Write(module);
+			}
+			using (var module = ModuleDefMD.Load(written)) {
+				var peImage = module.Metadata.PEImage;
+				var fields = module.Find("C", isReflectionName: true)!.Fields;
+				Assert.NotEqual(fields[0].RVA, fields[1].RVA);
+				foreach (var field in fields) {
+					Assert.Equal(new byte[] { 5, 0, 0, 0 }, field.InitialValue);
+					var section = peImage.ImageSectionHeaders.Single(a => a.VirtualAddress <= field.RVA && field.RVA < a.VirtualAddress + a.VirtualSize);
+					Assert.NotEqual(0U, section.Characteristics & 0x80000000);
+				}
+			}
+			using (var loaded = new LoadedAssembly(written))
+				Assert.Equal(705, loaded.Assembly.GetType("C")!.GetMethod("Set")!.Invoke(null, null));
+		}
+
+		// Fixed in this commit: the RVA of a field was 0 if its data was after the metadata
+		[Fact]
+		public void ConstantsCanBeAfterTheMetadata() {
+			var image = CSharpCompiler.Compile("public class C { public static int M(int i) { return new int[] { 10, 11, 12, 13, 14, 15, 16, 17, 18 }[i]; } }").Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				var options = new ModuleWriterOptions(module);
+				options.WriterEvent += (sender, e) => {
+					if (e.Event != ModuleWriterEvent.ChunksAddedToSections)
+						return;
+					var writer = (ModuleWriter)e.Writer;
+					var section = new PESection(".const", 0x40000040);
+					writer.AddSection(section);
+					var alignment = writer.TextSection.Remove(writer.Constants)!.Value;
+					section.Add(writer.Constants, alignment);
+				};
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				using (var loaded = new LoadedAssembly(stream.ToArray()))
+					Assert.Equal(14, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, new object[] { 4 }));
+			}
+		}
 	}
 }

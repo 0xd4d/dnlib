@@ -891,6 +891,13 @@ namespace dnlib.DotNet {
 		internal bool IsInitialValueAtImageBase(byte[] initialValue) => initialValueAtImageBase is byte[] value && ReferenceEquals(value, initialValue);
 
 		/// <summary>
+		/// <c>true</c> if the data of the field that was read is in a writable section
+		/// </summary>
+		internal bool IsOrigDataWritable =>
+			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) && row.RVA != 0 &&
+			(ReaderModule.Metadata.PEImage as PEImage)?.ToImageSectionHeader((RVA)row.RVA) is { } section && (section.Characteristics & 0x80000000) != 0;
+
+		/// <summary>
 		/// <c>true</c> if the field that was read has <see cref="FieldAttributes.HasFieldRVA"/> and no <c>FieldRVA</c>
 		/// row (the runtime fails to load the type of such a static field)
 		/// </summary>

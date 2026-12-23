@@ -97,6 +97,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>New .text section where we put some stuff, eg. .NET metadata</summary>
 		PESection textSection = null!;
+		PESection sdataSection = null!;
 
 		/// <summary>The new COR20 header</summary>
 		ByteArrayChunk imageCor20Header = null!;
@@ -281,6 +282,7 @@ namespace dnlib.DotNet.Writer {
 			textSection.Add(netResources, DEFAULT_NETRESOURCES_ALIGNMENT);
 			textSection.Add(metadata, DEFAULT_METADATA_ALIGNMENT);
 			textSection.Add(debugDirectory, DebugDirectory.DEFAULT_DEBUGDIRECTORY_ALIGNMENT);
+			sdataSection.Add(metadata.WritableConstants, DEFAULT_CONSTANTS_ALIGNMENT);
 			rsrcSection?.Add(win32Resources, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 		}
 
@@ -294,7 +296,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreatePESections() {
-			sections = [textSection = new PESection(".text", 0x60000020)];
+			sections = [textSection = new PESection(".text", 0x60000020), sdataSection = new PESection(".sdata", 0xC0000040)];
 			if (GetWin32Resources() is not null)
 				sections.Add(rsrcSection = new PESection(".rsrc", 0x40000040));
 		}
@@ -601,6 +603,8 @@ namespace dnlib.DotNet.Writer {
 				textSection.Remove(netResources);
 			if (textSection.IsEmpty)
 				sections.Remove(textSection);
+			if (metadata.WritableConstants.IsEmpty)
+				sections.Remove(sdataSection);
 			if (rsrcSection is not null && rsrcSection.IsEmpty) {
 				sections.Remove(rsrcSection);
 				rsrcSection = null;

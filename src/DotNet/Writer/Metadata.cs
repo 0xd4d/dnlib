@@ -552,6 +552,11 @@ namespace dnlib.DotNet.Writer {
 		public UniqueChunkList<ByteArrayChunk> Constants => constants;
 
 		/// <summary>
+		/// Gets the data of the fields that must be in a writable section
+		/// </summary>
+		internal ChunkList<ByteArrayChunk> WritableConstants { get; } = new();
+
+		/// <summary>
 		/// Gets the method body chunks
 		/// </summary>
 		public MethodBodyChunks MethodBodyChunks => methodBodies;
@@ -3004,7 +3009,12 @@ namespace dnlib.DotNet.Writer {
 				if (field.FieldType is TypeDefOrRefSig tdrSig && tdrSig.TypeDef?.ClassLayout is { } classLayout)
 					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(Math.Min(classLayout.PackingSize, MaxFieldInitialValueAlignment)));
 
-				var iv = constants.Add(new ByteArrayChunk(ivBytes, alignment), alignment);
+				var iv = new ByteArrayChunk(ivBytes, alignment);
+				// The runtime stores to the field's address in the image, so two fields can't share writable data
+				if (field is FieldDefMD { IsOrigDataWritable: true })
+					WritableConstants.Add(iv, alignment);
+				else
+					iv = constants.Add(iv, alignment);
 				fieldToInitialValue[field] = iv;
 				var row = new RawFieldRVARow(0, rid);
 				fieldRVAInfos.Add(field, row);
