@@ -4,6 +4,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
+using System.Globalization;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -642,13 +643,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int count = scopeNamespaces.Count;
 			for (int i = 0; i < count; i++) {
 				var ns = scopeNamespaces[i];
-				// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
-				if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
-					Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-						nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
-					continue;
-				}
-				writer.UsingNamespace(ns);
+				if (TryGetMethodWithNamespaces(ns, out var otherMethod))
+					WriteNamespacesOfMethod(ref info, otherMethod);
+				else
+					WriteNamespace(ref info, ns);
 			}
 			var scopes = scope.Scopes;
 			count = scopes.Count;
@@ -657,6 +655,67 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.CloseScope(startOffset == 0 && endOffset == info.BodySize ? endOffset : endOffset - localsEndScopeIncValue);
 			return true;
 		}
+
+		void WriteNamespace(ref CurrentMethod info, string ns) {
+			// Like Roslyn (MetadataWriter.IsUsingStringTooLong), the same limit as a local's name
+			if (IsTooLongForWindowsPdb(ns, out int nsSize)) {
+				Error("Namespace (using) is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+					nsSize, MaxNameSize, info.Method, info.Method.MDToken.Raw);
+				return;
+			}
+			writer.UsingNamespace(ns);
+		}
+
+		// The VB compiler only writes the imports of a file to one of its methods. The other methods have the string
+		// "@<token>", eg. "@100663297": they have the same imports as the method with that (decimal) token.
+		bool TryGetMethodWithNamespaces(string? ns, [NotNullWhen(true)] out MethodDef? method) {
+			method = null;
+			// The token is the method's token in the file that was read
+			if (ns is null || ns.Length < 2 || ns[0] != '@' || module is not ModuleDefMD md)
+				return false;
+			ulong token = 0;
+			for (int i = 1; i < ns.Length; i++) {
+				if (ns[i] is < '0' or > '9')
+					return false;
+				token = token * 10 + (uint)(ns[i] - '0');
+				if (token > uint.MaxValue)
+					return false;
+			}
+			var mdToken = new MDToken((uint)token);
+			if (mdToken.Table != MD.Table.Method)
+				return false;
+			method = md.ResolveMethod(mdToken.Rid);
+			return method is not null;
+		}
+
+		// Writes "@<token>" with the new token of the method, or its namespaces if the method was removed
+		void WriteNamespacesOfMethod(ref CurrentMethod info, MethodDef method) {
+			var scope = method.Body?.PdbMethod?.Scope;
+			// A removed method has no module. GetRid() logs an error if the method isn't in the module.
+			if (scope is not null && method.Module == module) {
+				uint rid = metadata.GetRid(method);
+				if (rid != 0)
+					writer.UsingNamespace("@" + new MDToken(MD.Table.Method, rid).Raw.ToString(CultureInfo.InvariantCulture));
+				return;
+			}
+
+			// The Windows PDB reader returns the method as the root scope. The namespaces are in its child scope.
+			if (scope is not null && scope.Namespaces.Count == 0 && scope.Scopes.Count != 0)
+				scope = scope.Scopes[0];
+			if (scope is null || scope.Namespaces.Count == 0) {
+				GetLogger().Log(this, LoggerEvent.Warning, "The imports of method {0} ({1:X8}) aren't written: they're the imports of method {2} ({3:X8}) whose debug info was removed",
+					info.Method, info.Method.MDToken.Raw, method, method.MDToken.Raw);
+				return;
+			}
+			var namespaces = scope.Namespaces;
+			int count = namespaces.Count;
+			for (int i = 0; i < count; i++) {
+				// Debuggers only follow one "@<token>" string
+				if (!TryGetMethodWithNamespaces(namespaces[i], out _))
+					WriteNamespace(ref info, namespaces[i]);
+			}
+		}
+
 		static readonly object boxedZeroInt32 = 0;
 		// The size of the longest string constant (UTF-8 with the terminating NUL) the native writer can store (Roslyn's limit)
 		const int MaxStringConstantSize = 2032;

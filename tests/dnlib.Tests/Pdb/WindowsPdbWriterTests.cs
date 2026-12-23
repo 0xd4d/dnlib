@@ -34,11 +34,14 @@ namespace dnlib.Tests.Pdb {
 
 		sealed class ErrorCollector : ILogger {
 			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Warnings = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
+				else if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
-			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent is not (LoggerEvent.Error or LoggerEvent.Warning);
 		}
 
 		static ModuleWriterOptions CreateOptions(ModuleDef module, ILogger? logger, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
@@ -553,6 +556,99 @@ namespace dnlib.Tests.Pdb {
 				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
 				Assert.Equal("<System.Collections.IEnumerable", type.Namespace);
 				Assert.Equal("GetEnumerator>d__0" + arity, type.Name);
+			}
+		}
+
+		static readonly Lazy<CompiledAssembly> vbWithImports = new Lazy<CompiledAssembly>(() =>
+			VisualBasicCompiler.Compile(@"
+Imports System
+Imports System.Collections.Generic
+Public Class C
+	Public Shared Sub First()
+		Dim a As Integer = 1
+		Console.WriteLine(a)
+	End Sub
+	Public Shared Sub Second()
+		Dim b As Integer = 2
+		Console.WriteLine(b)
+	End Sub
+	Public Shared Sub Third()
+		Dim c As Integer = 3
+		Console.WriteLine(c)
+	End Sub
+End Class
+", new VisualBasicCompilerOptions { AssemblyName = "VbImports", PdbKind = PdbKind.Windows, Optimize = false }));
+
+		// The namespaces are in the first scope that has any
+		static List<string> GetNamespaces(MethodDef method) {
+			var scope = method.Body!.PdbMethod!.Scope!;
+			return (scope.Namespaces.Count == 0 && scope.Scopes.Count != 0 ? scope.Scopes[0] : scope).Namespaces.ToList();
+		}
+
+		static MethodDef GetForwardedMethod(MethodDef method) {
+			var ns = Assert.Single(GetNamespaces(method));
+			Assert.StartsWith("@", ns, StringComparison.Ordinal);
+			return Assert.IsType<MethodDef>(((ModuleDefMD)method.Module!).ResolveToken(uint.Parse(ns.Substring(1), CultureInfo.InvariantCulture)), exactMatch: false);
+		}
+
+		// The VB compiler writes the imports to one method. The other methods have the string "@<method token>".
+		// Fixed in this commit: the old token was written if the method got a new token, so the debugger used the
+		// imports of another method. The string was also written if the method was removed.
+		[Theory]
+		[InlineData("renumbered")]
+		[InlineData("removed")]
+		[InlineData("without debug info")]
+		public void VisualBasicImportsOfAnotherMethodAreWritten(string what) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			List<string> namespaces;
+			string[] others;
+			string nameWithNamespaces;
+			using (var module = LoadWritten(vbWithImports.Value)) {
+				var type = module.Find("C", isReflectionName: true)!;
+				var withNamespaces = type.FindMethod("First")!;
+				if (GetNamespaces(withNamespaces).Count == 1)
+					withNamespaces = GetForwardedMethod(withNamespaces);
+				Assert.Same(type, withNamespaces.DeclaringType);
+				nameWithNamespaces = withNamespaces.Name;
+				namespaces = GetNamespaces(withNamespaces);
+				Assert.Contains("@F:System.Collections.Generic", namespaces);
+				others = new[] { "First", "Second", "Third" }.Where(a => a != nameWithNamespaces).ToArray();
+				foreach (var other in others)
+					Assert.Same(withNamespaces, GetForwardedMethod(type.FindMethod(other)!));
+
+				switch (what) {
+				case "renumbered":
+					var added = new MethodDefUser("Added", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+					added.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					type.Methods.Insert(0, added);
+					break;
+				case "removed":
+					type.Methods.Remove(withNamespaces);
+					break;
+				case "without debug info":
+					withNamespaces.Body!.PdbMethod = null;
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+				written = Write(module, logger);
+			}
+
+			Assert.Empty(logger.Errors);
+			Assert.Equal(what == "without debug info" ? 2 : 0, logger.Warnings.Count(a => a.Contains("whose debug info was removed")));
+			using (var module = LoadWritten(written)) {
+				var type = module.Find("C", isReflectionName: true)!;
+				foreach (var other in others) {
+					var method = type.FindMethod(other)!;
+					if (what == "renumbered") {
+						Assert.Equal(nameWithNamespaces, GetForwardedMethod(method).Name);
+						Assert.Equal(namespaces, GetNamespaces(GetForwardedMethod(method)));
+					}
+					else
+						Assert.Equal(what == "removed" ? namespaces : new List<string>(), GetNamespaces(method));
+				}
 			}
 		}
 
