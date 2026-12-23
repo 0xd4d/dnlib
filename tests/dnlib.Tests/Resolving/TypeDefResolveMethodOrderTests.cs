@@ -262,19 +262,20 @@ namespace dnlib.Tests.Resolving {
 			return method;
 		}
 
-		// Found by mutation testing: the generic methods of a type that isn't generic are found after its other
-		// non-virtual methods. The runtime finds the other method here, see AddGenericMethodWithNormalSignature:
-		// the last method.
+		// Fixed in this commit: a method was a generic method if it had generic parameters, and the generic methods
+		// of a type that isn't generic are found after its other non-virtual methods. So the first method was found
+		// here. For the runtime a method is generic if its signature is generic, see
+		// AddGenericMethodWithNormalSignature: it finds the last method.
 		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
-		public void GenericMethodIsFoundAfterTheOtherMethods(bool searchFromDerivedType) {
+		public void MethodWithAGenericParameterAndANormalSignatureIsFoundLikeAnyOtherMethod(bool searchFromDerivedType) {
 			var holder = AddClass("Holder");
-			var normalMethod = AddMethod(holder, "Method", IntSig, NonVirtual);
-			AddGenericMethodWithNormalSignature(holder);
+			AddMethod(holder, "Method", IntSig, NonVirtual);
+			var lastMethod = AddGenericMethodWithNormalSignature(holder);
 			var type = searchFromDerivedType ? AddClass("Derived", holder) : holder;
 
-			Assert.Same(normalMethod, Resolve(type, "Method", IntSig));
+			Assert.Same(lastMethod, Resolve(type, "Method", IntSig));
 		}
 
 		// Found by mutation testing: in a generic type they're in declaration order like all other methods

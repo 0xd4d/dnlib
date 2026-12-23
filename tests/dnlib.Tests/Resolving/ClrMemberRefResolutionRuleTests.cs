@@ -515,15 +515,16 @@ namespace dnlib.Tests.Resolving {
 			return method;
 		}
 
-		// dnlib and .NET find different methods if the type isn't generic. The runtime has the generic methods
-		// of such a type before its other methods, so they're found last, and dnlib does the same. But for the
-		// runtime a method is generic if its signature is generic (MethodTableBuilder::EnumerateClassMethods:
-		// "Only read the generic parameter table if the method signature is generic"), and for dnlib if it has
-		// generic parameters. So the runtime finds the last method here, and dnlib the method without generic
-		// parameters. In a generic type all methods are in declaration order.
+		// Fixed in this commit: dnlib and .NET found different methods if the type isn't generic. The runtime has
+		// the generic methods of such a type before its other methods, so they're found last, and dnlib does the
+		// same. But for the runtime a method is generic if its signature is generic
+		// (MethodTableBuilder::EnumerateClassMethods: "Only read the generic parameter table if the method
+		// signature is generic"), and for dnlib it was generic if it has generic parameters: it found the method
+		// without generic parameters. Both find the last method here. In a generic type all methods are in
+		// declaration order.
 		[Theory]
-		[InlineData(false, false, "Holder method 1", "Holder method 2")]
-		[InlineData(false, true, "Holder method 1", "Holder method 2")]
+		[InlineData(false, false, "Holder method 2", "Holder method 2")]
+		[InlineData(false, true, "Holder method 2", "Holder method 2")]
 		[InlineData(true, false, "Holder`1 method 2", "Holder`1 method 2")]
 		[InlineData(true, true, "Holder`1 method 2", "Holder`1 method 2")]
 		public void GenericMethodWithANormalSignature(bool genericType, bool referenceDerivedType, string expectedDnlib, string expectedRuntime) {
@@ -538,12 +539,11 @@ namespace dnlib.Tests.Resolving {
 			AssertResolved(expectedDnlib, expectedRuntime, MethodRef(type, "Method", IntSig));
 		}
 
-		// The same difference with two methods that have a generic signature, if only one of them has a generic
-		// parameter: for the runtime both are generic methods and it finds the last one, dnlib finds the one
-		// without a generic parameter
+		// The same with two methods that have a generic signature, if only one of them has a generic parameter:
+		// both are generic methods and the last one is found (dnlib found the one without a generic parameter)
 		[Theory]
 		[InlineData(true, "Holder method 2", "Holder method 2")]
-		[InlineData(false, "Holder method 1", "Holder method 2")]
+		[InlineData(false, "Holder method 2", "Holder method 2")]
 		public void GenericSignatureWithoutAGenericParameter(bool firstHasGenericParameter, string expectedDnlib, string expectedRuntime) {
 			var type = AddClass("Holder");
 			var signature = MethodSig.CreateInstanceGeneric(1, CorLib.Int32);

@@ -1211,7 +1211,7 @@ namespace dnlib.DotNet {
 						continue;
 					lastVirtual ??= method;
 					virtualCount++;
-					if (unboxedMatch is null && !method.IsRuntimeSpecialName && !method.HasGenericParameters) {
+					if (unboxedMatch is null && !method.IsRuntimeSpecialName && !method.MethodSig.Generic) {
 						if (!isValueTypeInitd) {
 							isValueType = IsValueTypeFast(td);
 							isValueTypeInitd = true;
@@ -1234,7 +1234,9 @@ namespace dnlib.DotNet {
 						continue;
 					}
 				}
-				bool isGenericMethodFirst = method.HasGenericParameters && !td.IsInterface && !td.HasGenericParameters;
+				// A generic method is a method with a generic signature, also for the CLR: it only reads the method's
+				// GenericParam rows if the signature is generic (MethodTableBuilder::EnumerateClassMethods())
+				bool isGenericMethodFirst = method.MethodSig.Generic && !td.IsInterface && !td.HasGenericParameters;
 				if (isGenericMethodFirst ? genericMatch is not null : nonVirtualMatch is not null)
 					continue;
 				if (!SigEquals(method.MethodSig, typeArgs, sig, paramCount, ref comparer))
