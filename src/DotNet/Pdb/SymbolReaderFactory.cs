@@ -12,8 +12,12 @@ namespace dnlib.DotNet.Pdb {
 	static class SymbolReaderFactory {
 		public static SymbolReader? CreateFromAssemblyFile(PdbReaderOptions options, Metadata metadata, string assemblyFileName) {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
-			if (!pdbContext.HasDebugInfo)
-				return null;
+			if (TryGetPdbFileName(pdbContext, assemblyFileName) is not { } pdbFileName)
+				return TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
+			return Create(options, metadata, pdbFileName, isFoundFile: true);
+		}
+
+		static string? TryGetPdbFileName(PdbReaderContext pdbContext, string assemblyFileName) {
 			if (!pdbContext.TryGetCodeViewData(out _, out _, out var pdbWindowsFilename))
 				return null;
 
@@ -38,7 +42,7 @@ namespace dnlib.DotNet.Pdb {
 			catch (ArgumentException) {
 				return null;// Invalid filename
 			}
-			return Create(options, metadata, fileToCheck, isFoundFile: true);
+			return fileToCheck;
 		}
 		static readonly char[] windowsPathSepChars = ['\\', '/'];
 		static readonly char[] windowsNameSepChars = ['\\', '/', ':'];
@@ -48,15 +52,16 @@ namespace dnlib.DotNet.Pdb {
 
 		static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, string pdbFileName, bool isFoundFile) {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
+			// The file can't be the module's PDB if there's no CodeView entry
 			if (!pdbContext.HasDebugInfo)
-				return null;
+				return TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
 			return CreateCore(pdbContext, metadata, DataReaderFactoryUtils.TryCreateDataReaderFactory(pdbFileName, isFoundFile));
 		}
 
 		public static SymbolReader? Create(PdbReaderOptions options, Metadata metadata, byte[] pdbData) {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
 			if (!pdbContext.HasDebugInfo)
-				return null;
+				return TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
 			return CreateCore(pdbContext, metadata, ByteArrayDataReaderFactory.Create(pdbData, filename: null));
 		}
 
@@ -77,9 +82,6 @@ namespace dnlib.DotNet.Pdb {
 			SymbolReader? symReader = null;
 			bool error = true;
 			try {
-				if (!pdbContext.HasDebugInfo)
-					return null;
-
 #if NETSTANDARD || NETCOREAPP
 				var isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 #else
@@ -99,9 +101,9 @@ namespace dnlib.DotNet.Pdb {
 				// The PDB file has priority, like in System.Reflection.Metadata. The embedded PDB is used if
 				// there's no PDB file or if it can't be read (eg. it's the PDB of another module).
 				if (symReader is null) {
+					// The readers own the stream and have disposed it
+					pdbStream = null;
 					symReader = TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
-					if (symReader is not null)
-						pdbStream?.Dispose();
 				}
 
 				if (symReader is not null) {
@@ -129,8 +131,6 @@ namespace dnlib.DotNet.Pdb {
 
 		public static SymbolReader? TryCreateEmbeddedPdbReader(PdbReaderOptions options, Metadata metadata) {
 			var pdbContext = new PdbReaderContext(metadata.PEImage, options);
-			if (!pdbContext.HasDebugInfo)
-				return null;
 			return TryCreateEmbeddedPortablePdbReader(pdbContext, metadata);
 		}
 

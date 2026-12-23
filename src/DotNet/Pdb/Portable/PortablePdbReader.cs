@@ -30,7 +30,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		/// <summary>
-		/// Offset of the 20-byte PDB ID in the PDB file. Only valid if <see cref="MatchesModule(Guid, uint, uint)"/> returned <c>true</c>.
+		/// <c>true</c> if it has a #Pdb stream
+		/// </summary>
+		internal bool HasPdbStream => pdbMetadata.PdbStream is not null;
+
+		/// <summary>
+		/// Offset of the 20-byte PDB ID in the PDB file. Only valid if <see cref="HasPdbStream"/> is <c>true</c>.
 		/// </summary>
 		internal uint PdbIdOffset => (uint)pdbMetadata.PdbStream!.StartOffset;
 
