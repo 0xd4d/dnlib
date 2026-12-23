@@ -65,5 +65,27 @@ public class C {
 		// The custom debug info of a method: version 4, the number of records, and a record of version 4
 		static byte[] CustomDebugInfo(byte kind, byte[] payload) =>
 			Attribute("MD2", Concat(new byte[] { 4, 1, 0, 0 }, new byte[] { 4, kind, 0, 0 }, LittleEndian.GetBytes(8 + payload.Length), payload));
+
+		// Fixed in this commit: a name without a zero char at the end and a type name with a namespace weren't found
+		[Theory]
+		[InlineData("", "N", "N", true)]
+		[InlineData("", "N", "N", false)]
+		[InlineData("", "N`1", "N", false)]
+		[InlineData("<System.Collections.IEnumerable", "GetEnumerator>d__0", "<System.Collections.IEnumerable.GetEnumerator>d__0", true)]
+		[InlineData("<A.B", "M>d__0`2", "<A.B.M>d__0", false)]
+		public void StateMachineTypeIsFound(string typeNamespace, string typeName, string name, bool zeroChar) {
+			ReadPdb(module => start => {
+				var data = Encoding.Unicode.GetBytes(name + (zeroChar ? "\0" : ""));
+				// The size of a record is a multiple of 4. If there's no zero char, there's also no padding.
+				return CustomDebugInfo(4, zeroChar && data.Length % 4 != 0 ? Concat(data, new byte[2]) : data);
+			}, method => {
+				var info = Assert.IsType<PdbStateMachineTypeNameCustomDebugInfo>(Assert.Single(method.CustomDebugInfos));
+				Assert.Same(method.DeclaringType!.NestedTypes.Single(), info.Type);
+			}, module => {
+				var type = module.Find("C", isReflectionName: true)!.NestedTypes.Single();
+				type.Namespace = typeNamespace;
+				type.Name = typeName;
+			});
+		}
 	}
 }

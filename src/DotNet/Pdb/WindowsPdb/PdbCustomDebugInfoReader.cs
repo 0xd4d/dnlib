@@ -161,7 +161,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return smScope;
 
 			case PdbCustomDebugInfoKind.StateMachineTypeName:
-				var name = ReadUnicodeZ(recPosEnd, needZeroChar: true);
+				// There's no zero char at the end if an older compiler wrote it, see Roslyn's CustomDebugInfoReader
+				var name = ReadUnicodeZ(recPosEnd, needZeroChar: false);
 				if (name is null)
 					return null;
 				var type = GetNestedType(name);
@@ -288,10 +289,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int count = nestedTypes.Count;
 			for (int i = 0; i < count; i++) {
 				var type = nestedTypes[i];
-				if (UTF8String.IsNullOrEmpty(type.Namespace)) {
-					if (type.Name == name)
+				{
+					// The name of the state machine of an explicitly implemented method can have dots, eg.
+					// <System.Collections.IEnumerable.GetEnumerator>d__0. Old compilers split it into a namespace and a name.
+					var typeName = UTF8String.IsNullOrEmpty(type.Namespace) ? type.Name.String : type.Namespace.String + "." + type.Name.String;
+					if (typeName == name)
 						return type;
-					var typeName = type.Name.String;
 					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {
