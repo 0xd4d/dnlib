@@ -6886,6 +6886,7 @@ namespace dnlib.DotNet.Pdb
         public static readonly System.Guid HashSHA256;
         public static readonly System.Guid HashSHA384;
         public static readonly System.Guid HashSHA512;
+        public static readonly System.Guid LanguageCPlusPlus;
         public static readonly System.Guid LanguageCSharp;
         public static readonly System.Guid LanguageFSharp;
         public static readonly System.Guid LanguageVendorMicrosoft;
