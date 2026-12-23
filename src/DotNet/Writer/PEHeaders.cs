@@ -229,6 +229,11 @@ namespace dnlib.DotNet.Writer {
 		public RelocDirectory? RelocDirectory { get; set; }
 
 		/// <summary>
+		/// <c>true</c> if the file has a <c>.reloc</c> section
+		/// </summary>
+		internal bool HasRelocSection { get; set; }
+
+		/// <summary>
 		/// Gets/sets the debug directory
 		/// </summary>
 		public DebugDirectory? DebugDirectory { get; set; }
@@ -505,6 +510,9 @@ namespace dnlib.DotNet.Writer {
 				chr &= ~Characteristics.Dll;
 			else
 				chr |= Characteristics.Dll;
+			// The CLR rejects a file with relocations and this flag
+			if (HasRelocSection)
+				chr &= ~Characteristics.RelocsStripped;
 			return chr;
 		}
 

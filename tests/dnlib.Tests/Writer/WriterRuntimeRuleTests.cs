@@ -279,5 +279,21 @@ public class C {
 				}
 			}
 		}
+
+		// Fixed in this commit: the flag was kept but the file has a .reloc section. The CLR rejects such a file.
+		[Fact]
+		public void FileWithARelocSectionHasNoRelocsStrippedFlag() {
+			var image = CSharpCompiler.Compile("public class C { }").Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Characteristics |= dnlib.PE.Characteristics.RelocsStripped;
+				var written = Write(module);
+				using (var peReader = new PEReader(new MemoryStream(written))) {
+					Assert.Contains(peReader.PEHeaders.SectionHeaders, a => a.Name == ".reloc");
+					Assert.Equal((System.Reflection.PortableExecutable.Characteristics)0, peReader.PEHeaders.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.RelocsStripped);
+				}
+				using (var loaded = new LoadedAssembly(written))
+					Assert.NotNull(loaded.Assembly.GetType("C"));
+			}
+		}
 	}
 }

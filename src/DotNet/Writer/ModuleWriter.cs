@@ -264,6 +264,7 @@ namespace dnlib.DotNet.Writer {
 				chunks.Add(section);
 			peHeaders.PESections = sections;
 			int relocIndex = sections.IndexOf(relocSection);
+			peHeaders.HasRelocSection = relocIndex >= 0;
 			if (relocIndex >= 0 && relocIndex != sections.Count - 1)
 				throw new InvalidOperationException("Reloc section must be the last section, use AddSection() to add a section");
 			CalculateRvasAndFileOffsets(chunks, 0, 0, peHeaders.FileAlignment, peHeaders.SectionAlignment);
