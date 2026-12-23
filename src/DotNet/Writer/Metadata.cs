@@ -2128,6 +2128,7 @@ namespace dnlib.DotNet.Writer {
 					var cilBody = method.Body;
 					if (cilBody is not null) {
 						writer.Reset(cilBody, keepMaxStack || cilBody.KeepOldMaxStack);
+						writer.IgnoreOrigLocalVarSigTok = cilBody.MetadataBodyModule is { } bodyModule && bodyModule != module;
 						writer.Write();
 						var origRva = method.RVA;
 						// The old location can only be reused if this body was there. The body or the method could be from another

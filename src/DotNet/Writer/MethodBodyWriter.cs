@@ -103,6 +103,11 @@ namespace dnlib.DotNet.Writer {
 
 		internal MethodBodyWriter(ITokenProvider helper) => this.helper = helper;
 
+		/// <summary>
+		/// <c>true</c> if <see cref="CilBody.LocalVarSigTok"/> isn't a token of the module that is written
+		/// </summary>
+		internal bool IgnoreOrigLocalVarSigTok { get; set; }
+
 		internal void Reset(CilBody cilBody, bool keepMaxStack) {
 			Reset(cilBody.Instructions, cilBody.ExceptionHandlers);
 			this.cilBody = cilBody;
@@ -179,7 +184,7 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16(flags);
 			writer.WriteUInt16((ushort)maxStack);
 			writer.WriteUInt32(codeSize);
-			writer.WriteUInt32(LocalVarSigTok = helper.GetToken(GetLocals(), cilBody.LocalVarSigTok).Raw);
+			writer.WriteUInt32(LocalVarSigTok = helper.GetToken(GetLocals(), IgnoreOrigLocalVarSigTok ? 0 : cilBody.LocalVarSigTok).Raw);
 			if (WriteInstructions(ref writer) != codeSize)
 				Error("Didn't write all code bytes");
 		}

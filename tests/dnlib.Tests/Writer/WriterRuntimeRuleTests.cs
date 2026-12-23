@@ -248,5 +248,36 @@ public class C {
 				Write(module, logger: DummyLogger.NoThrowInstance);
 			}
 		}
+
+		// Fixed in this commit: the locals of a method from another module used the row of its token in the other module, so the module's own
+		// method with that token got another one
+		[Fact]
+		public void LocalsOfAMethodOfAnotherModuleDoNotUseARowOfThisModule() {
+			static byte[] Compile(string name, string type) =>
+				CSharpCompiler.Compile($"public class {name} {{ public static {type} M({type} a) {{ {type} b = a; System.GC.KeepAlive(b); return b; }} }}", new CSharpCompilerOptions { Optimize = false }).Image;
+			using (var other = ModuleDefMD.Load(Compile("Other", "long")))
+			using (var module = ModuleDefMD.Load(Compile("C", "int"))) {
+				var moved = other.Find("Other", isReflectionName: true)!.FindMethod("M")!;
+				var c = module.Find("C", isReflectionName: true)!;
+				var own = c.FindMethod("M")!;
+				uint token = own.Body!.LocalVarSigTok;
+				Assert.Equal(token, moved.Body!.LocalVarSigTok);
+				moved.DeclaringType = null;
+				moved.Name = "Moved";
+				moved.MethodSig = MethodSig.CreateStatic(module.CorLibTypes.Int64, module.CorLibTypes.Int64);
+				moved.Body.Instructions.Clear();
+				moved.Body.Instructions.Add(OpCodes.Ldarg_0.ToInstruction());
+				moved.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				foreach (var local in moved.Body.Variables)
+					local.Type = module.CorLibTypes.Int64;
+				// Before the module's own method
+				c.Methods.Insert(0, moved);
+				using (var written = ModuleDefMD.Load(Write(module, MetadataFlags.PreserveRids, DummyLogger.NoThrowInstance))) {
+					var writtenC = written.Find("C", isReflectionName: true)!;
+					Assert.Equal(token, writtenC.FindMethod("M")!.Body!.LocalVarSigTok);
+					Assert.NotEqual(token, writtenC.FindMethod("Moved")!.Body!.LocalVarSigTok);
+				}
+			}
+		}
 	}
 }
