@@ -143,16 +143,21 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				for (int i = 0; i < count; i++) {
 					uint startOffset = reader.ReadUInt32();
 					uint endOffset = reader.ReadUInt32();
-					if (startOffset > endOffset)
+					// Old compilers write an empty scope, the end is then before the start since it's inclusive
+					bool isEmpty = startOffset == (ulong)endOffset + 1;
+					if (startOffset > endOffset && !isEmpty)
 						return null;
 					// Try to detect synthesized locals, whose start==end==0. The problem is that endOffset
 					// read from the PDB is inclusive (add 1 to get 'end'), so a synthesized local and a
 					// local at [0, 1) will be encoded the same {0, 0}.
-					if (endOffset == 0)
+					if (endOffset == 0 && !isEmpty)
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope());
 					else {
 						var start = GetInstruction(startOffset);
 						var end = GetInstruction(unchecked(endOffset + 1));
+						// It can be at the end of the method
+						if (isEmpty)
+							end = start ??= bodyOpt.Instructions.Count == 0 ? null : bodyOpt.Instructions[bodyOpt.Instructions.Count - 1];
 						if (start is null)
 							return null;
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));

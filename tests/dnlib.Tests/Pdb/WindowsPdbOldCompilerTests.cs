@@ -87,5 +87,26 @@ public class C {
 				type.Name = typeName;
 			});
 		}
+
+		// Fixed in this commit: the record was ignored if a scope was empty
+		[Fact]
+		public void HoistedLocalScopeCanBeEmpty() {
+			ReadPdb(module => start => {
+				var body = GetMethod(module).Body!;
+				uint first = body.Instructions[1].Offset, second = body.Instructions[2].Offset, codeSize = GetCodeSize(body);
+				return CustomDebugInfo(3, Concat(new uint[] { 4, first, second - 1, 0, 0, second, second - 1, codeSize, codeSize - 1 }.Select(a => LittleEndian.GetBytes(a)).ToArray()));
+			}, method => {
+				var scopes = Assert.IsType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>(Assert.Single(method.CustomDebugInfos)).Scopes;
+				var instructions = method.Body!.Instructions;
+				Assert.Equal(4, scopes.Count);
+				Assert.Same(instructions[1], scopes[0].Start);
+				Assert.Same(instructions[2], scopes[0].End);
+				Assert.True(scopes[1].IsSynthesizedLocal);
+				Assert.Same(instructions[2], scopes[2].Start);
+				Assert.Same(instructions[2], scopes[2].End);
+				Assert.Same(instructions.Last(), scopes[3].Start);
+				Assert.Same(instructions.Last(), scopes[3].End);
+			});
+		}
 	}
 }
