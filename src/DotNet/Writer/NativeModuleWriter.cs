@@ -233,6 +233,7 @@ namespace dnlib.DotNet.Writer {
 			// It's not safe to create new Field RVAs so re-use them all. The user can override
 			// this by setting field.RVA = 0 when creating a new field.InitialValue.
 			metadata.KeepFieldRVA = true;
+			metadata.ThreadLocalDataError = "NativeModuleWriter can't add thread-local data to the file, all threads would share the data.";
 
 			metadata.CreateTables();
 			return WriteFile();

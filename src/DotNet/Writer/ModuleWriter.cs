@@ -225,6 +225,8 @@ namespace dnlib.DotNet.Writer {
 
 			imageCor20Header = new ImageCor20Header(Options.Cor20HeaderOptions);
 			CreateMetadataChunks(module);
+			if (((Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly) & ComImageFlags.ILOnly) != 0)
+				metadata.ThreadLocalDataError = "An IL-only file can't have thread-local data, all threads would share the data. Clear ComImageFlags.ILOnly.";
 			managedExportsWriter = new ManagedExportsWriter(GetExportDllName(), machine, relocDirectory, metadata, peHeaders, (format, args) => Error(format, args));
 
 			CreateDebugDirectory();
@@ -267,6 +269,9 @@ namespace dnlib.DotNet.Writer {
 			managedExportsWriter.AddExportedMethods(metadata.ExportedMethods, IsDeterministic ? 0 : GetTimeDateStamp());
 			if (managedExportsWriter.HasExports)
 				needStartupStub = true;
+
+			if (!metadata.ThreadLocalConstants.IsEmpty)
+				AddThreadLocalData();
 
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
@@ -322,6 +327,17 @@ namespace dnlib.DotNet.Writer {
 			OnWriterEvent(ModuleWriterEvent.EndWritePEChecksum);
 
 			return imageLength;
+		}
+
+		void AddThreadLocalData() {
+			var machine = Options.PEHeadersOptions.Machine ?? Machine.I386;
+			// It's not an IL-only file, so the OS loader needs an entry point that calls the runtime
+			needStartupStub = true;
+			var tlsSection = new PESection(".tls", 0xC0000040);
+			AddSection(tlsSection);
+			var tlsDirectory = new ThreadLocalStorageDirectory(metadata.ThreadLocalConstants, peHeaders, machine.Is64Bit());
+			tlsDirectory.AddTo(tlsSection, relocDirectory);
+			peHeaders.TlsDirectory = tlsDirectory;
 		}
 
 		void InitializeChunkProperties() {

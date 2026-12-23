@@ -557,6 +557,17 @@ namespace dnlib.DotNet.Writer {
 		internal ChunkList<ByteArrayChunk> WritableConstants { get; } = new();
 
 		/// <summary>
+		/// Data of fields: each thread gets its own copy (it's in the TLS directory of the file). It's only used if
+		/// <see cref="ThreadLocalDataError"/> is <c>null</c>.
+		/// </summary>
+		internal ChunkList<ByteArrayChunk> ThreadLocalConstants { get; } = new();
+
+		/// <summary>
+		/// The reason why <see cref="ThreadLocalConstants"/> can't be written or <c>null</c> if it can be written
+		/// </summary>
+		internal string? ThreadLocalDataError { get; set; }
+
+		/// <summary>
 		/// Gets the method body chunks
 		/// </summary>
 		public MethodBodyChunks MethodBodyChunks => methodBodies;
@@ -3019,7 +3030,15 @@ namespace dnlib.DotNet.Writer {
 
 				var iv = new ByteArrayChunk(ivBytes, alignment);
 				// The runtime stores to the field's address in the image, so two fields can't share writable data
-				if (field is FieldDefMD { IsOrigDataWritable: true })
+				if (field is FieldDefMD { IsOrigDataThreadLocal: true }) {
+					if (ThreadLocalDataError is null)
+						ThreadLocalConstants.Add(iv, alignment);
+					else {
+						Error("Field '{0}' (0x{1:X8}) has thread-local data. {2}", field, field.MDToken.Raw, ThreadLocalDataError);
+						WritableConstants.Add(iv, alignment);
+					}
+				}
+				else if (field is FieldDefMD { IsOrigDataWritable: true })
 					WritableConstants.Add(iv, alignment);
 				else
 					iv = constants.Add(iv, alignment);

@@ -240,6 +240,8 @@ namespace dnlib.DotNet.Writer {
 
 		internal IChunk? ExportDirectory { get; set; }
 
+		internal ThreadLocalStorageDirectory? TlsDirectory { get; set; }
+
 		/// <summary>
 		/// Gets the image base
 		/// </summary>
@@ -453,7 +455,7 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteDebugDirectory(DebugDirectory);
 			writer.WriteDataDirectory(null);    // Architecture-specific data
 			writer.WriteDataDirectory(null);    // Global pointer register RVA
-			writer.WriteDataDirectory(null);    // Thread local storage
+			writer.WriteDataDirectory(TlsDirectory);
 			writer.WriteDataDirectory(null);    // Load configuration table
 			writer.WriteDataDirectory(null);    // Bound import table
 			writer.WriteDataDirectory(ImportAddressTable);
