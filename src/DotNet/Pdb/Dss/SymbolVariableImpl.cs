@@ -13,7 +13,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override int Index {
 			get {
 				variable.GetAddressField1(out uint result);
-				return (int)result;
+				return unchecked((int)result);
 			}
 		}
 

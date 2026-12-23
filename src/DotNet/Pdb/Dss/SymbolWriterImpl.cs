@@ -148,7 +148,8 @@ namespace dnlib.DotNet.Pdb.Dss {
 
 		public override int OpenScope(int startOffset) {
 			writer.OpenScope((uint)startOffset, out uint result);
-			return (int)result;
+			// It's the scope's ID, .NET Framework's diasymreader.dll can return any value
+			return unchecked((int)result);
 		}
 
 		public override void SetSymAttribute(MDToken parent, string name, byte[] data) => writer.SetSymAttribute(parent.Raw, name, (uint)data.Length, data);
