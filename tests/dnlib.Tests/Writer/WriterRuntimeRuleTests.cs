@@ -235,5 +235,18 @@ public class C {
 				}
 			}
 		}
+
+		// Fixed in this commit: it threw an InvalidCastException
+		[Fact]
+		public void TypeSigOperandIsAnError() {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { public static void M() { } }").Image)) {
+				var instructions = module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions;
+				instructions.Insert(0, OpCodes.Pop.ToInstruction());
+				instructions.Insert(0, new Instruction(OpCodes.Ldtoken, new SZArraySig(module.CorLibTypes.Int32)));
+				var exception = Assert.Throws<ModuleWriterException>(() => Write(module));
+				Assert.Contains("ToTypeDefOrRef()", exception.Message, StringComparison.Ordinal);
+				Write(module, logger: DummyLogger.NoThrowInstance);
+			}
+		}
 	}
 }

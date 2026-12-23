@@ -2343,6 +2343,11 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public MDToken GetToken(object? o) {
+			if (o is TypeSig) {
+				Error("Instruction operand is a TypeSig, it must be an ITypeDefOrRef. Use ToTypeDefOrRef()");
+				return new MDToken((Table)0xFF, 0x00FFFFFF);
+			}
+
 			if (o is IMDTokenProvider tp)
 				return new MDToken(tp.MDToken.Table, AddMDTokenProvider(tp));
 
