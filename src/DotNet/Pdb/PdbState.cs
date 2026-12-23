@@ -180,7 +180,7 @@ namespace dnlib.DotNet.Pdb {
 			int count = documents.Count;
 			for (int i = 0; i < count; i++)
 				Add_NoLock(documents[i]);
-			Compiler = CalculateCompiler(docs.Keys);
+			Compiler = CalculateCompiler(module, docs.Keys);
 		}
 
 		/// <summary>
@@ -428,7 +428,8 @@ namespace dnlib.DotNet.Pdb {
 		/// The compiler according to the documents that this instance has now. A PDB writer uses it: a reader of
 		/// the written file only has its documents.
 		/// </summary>
-		internal Compiler GetCompilerOfDocuments() => CalculateCompiler(Documents);
+		/// <param name="module">Module</param>
+		internal Compiler GetCompilerOfDocuments(ModuleDef module) => CalculateCompiler(module, Documents);
 
 		internal void InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body) {
 			var reader = this.reader;
@@ -477,12 +478,15 @@ namespace dnlib.DotNet.Pdb {
 		// way (GenerateVisualBasicStylePdb) and Microsoft's PDB converter (Pdb2Pdb) also checks the documents.
 		// A reference to the Visual Basic runtime says nothing: the runtime can be embedded in a Visual Basic
 		// assembly, and code in any language can use it.
-		static Compiler CalculateCompiler(IEnumerable<PdbDocument> documents) {
+		static Compiler CalculateCompiler(ModuleDef module, IEnumerable<PdbDocument> documents) {
+			bool isCSharp = false;
 			foreach (var document in documents) {
 				if (document.Language == PdbDocumentConstants.LanguageVisualBasic)
 					return Compiler.VisualBasic;
+				isCSharp |= document.Language == PdbDocumentConstants.LanguageCSharp;
 			}
-			return Compiler.Other;
+			// No newer compiler can create such a file
+			return isCSharp && module.IsClr1x ? Compiler.CSharp1 : Compiler.Other;
 		}
 
 		void AddSequencePoints(CilBody body, bool sorted, SymbolMethod method) {
@@ -789,5 +793,7 @@ do_return:
 	enum Compiler {
 		Other,
 		VisualBasic,
+		/// <summary>The C# compiler of .NET Framework 1.0 and 1.1</summary>
+		CSharp1,
 	}
 }

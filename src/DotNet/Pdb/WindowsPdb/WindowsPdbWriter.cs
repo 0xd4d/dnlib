@@ -36,7 +36,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
-				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments()) ? 1 : 0;
+				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments(module)) ? 1 : 0;
 				writer.Initialize(metadata);
 			}
 			catch {

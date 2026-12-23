@@ -82,7 +82,7 @@ namespace dnlib.DotNet.Pdb {
 		}
 
 		public static bool IsEndInclusive(PdbFileKind pdbFileKind, Compiler compiler) =>
-			pdbFileKind == PdbFileKind.WindowsPDB && compiler == Compiler.VisualBasic;
+			pdbFileKind == PdbFileKind.WindowsPDB && (compiler is Compiler.VisualBasic or Compiler.CSharp1);
 
 		/// <summary>
 		/// Checks whether a PDB writer can write <paramref name="pdbLocal"/>: its <see cref="PdbLocal.Local"/>

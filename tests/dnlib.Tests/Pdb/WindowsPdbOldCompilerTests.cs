@@ -136,5 +136,18 @@ public class C {
 				Assert.Equal(expected, count);
 			});
 		}
+
+		// Fixed in this commit: the C# compiler of .NET Framework 1.1 writes the last offset of a scope, like the Visual Basic compiler. The
+		// scope ended one instruction too early, or at the end of the method.
+		[Theory, InlineData("v1.1.4322"), InlineData("v2.0.50727")]
+		public void ScopeEndOfNet11IsInclusive(string runtimeVersion) {
+			bool isInclusive = runtimeVersion[1] == '1';
+			ReadPdb(module => start => {
+				var instructions = GetMethod(module).Body!.Instructions;
+				return Block(start + BlockSize, 0, instructions[2].Offset - (isInclusive ? 1U : 0));
+			}, method => {
+				Assert.Same(method.Body!.Instructions[2], method.Body.PdbMethod!.Scope!.Scopes.Single().End);
+			}, module => module.RuntimeVersion = runtimeVersion, isCSharp: true);
+		}
 	}
 }
