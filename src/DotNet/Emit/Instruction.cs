@@ -93,7 +93,8 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="value">The value</param>
 		/// <returns>A new <see cref="Instruction"/> instance</returns>
 		public static Instruction Create(OpCode opCode, byte value) {
-			if (opCode.Code != Code.Unaligned)
+			// unaligned. and no. (ldc.i4.s has an sbyte operand, and the CLR's form of no. has no operand)
+			if (opCode.OperandType != OperandType.ShortInlineI || opCode.Code == Code.Ldc_I4_S)
 				throw new ArgumentException("Opcode does not have a byte operand", nameof(opCode));
 			return new Instruction(opCode, value);
 		}
