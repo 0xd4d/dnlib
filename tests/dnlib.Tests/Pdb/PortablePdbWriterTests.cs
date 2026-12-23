@@ -729,6 +729,26 @@ public class Members {
 				Assert.True(pdb.GetMetadataReader().GetMethodDebugInformation(MetadataTokens.MethodDebugInformationHandle((int)GetMethodRid("Sum"))).SequencePointsBlob.IsNil);
 		}
 
+		// Fixed in this commit: it threw an ArgumentException. Without a PDB, the module could be written.
+		[Fact]
+		public void MethodsWithTheSameBodyHaveTheSameLocalsAndConstants() {
+			var written = ChangeAndWrite(module => {
+				DebugInfoSource.GetMethod(module, "NoLocals").Body = DebugInfoSource.GetMethod(module, "Constants").Body;
+				DebugInfoSource.GetRootScope(module, "Constants").Variables.Clear();
+				var sum = DebugInfoSource.GetMethod(module, "Sum");
+				var copy = new MethodDefUser("Copy", sum.MethodSig, sum.ImplAttributes, sum.Attributes) { Body = sum.Body };
+				sum.DeclaringType!.Methods.Add(copy);
+			});
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				Assert.Equal("sum", DebugInfoSource.GetRootScope(module, "Sum").Variables.Single().Name);
+				Assert.Equal("sum", DebugInfoSource.GetRootScope(module, "Copy").Variables.Single().Name);
+				static string[] GetConstants(ModuleDef module, string name) =>
+					DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, name)).SelectMany(a => a.Constants).Select(a => $"{a.Name} {a.Value}").ToArray();
+				Assert.NotEmpty(GetConstants(module, "Constants"));
+				Assert.Equal(GetConstants(module, "Constants"), GetConstants(module, "NoLocals"));
+			}
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

@@ -4083,7 +4083,8 @@ namespace dnlib.DotNet.Writer {
 			}
 			var row = new RawLocalVariableRow((ushort)local.Attributes, (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
 			uint rid = debugMetadata.tablesHeap.LocalVariableTable.Create(row);
-			debugMetadata.localVariableInfos.Add(local, rid);
+			// It can be written more than once, eg. if two methods have the same body
+			debugMetadata.localVariableInfos.SetRid(local, rid);
 			AddCustomDebugInformationList(Table.LocalVariable, rid, local.CustomDebugInfos);
 		}
 
@@ -4138,7 +4139,8 @@ namespace dnlib.DotNet.Writer {
 
 			var row = new RawLocalConstantRow(debugMetadata.stringsHeap.Add(constant.Name), debugMetadata.blobHeap.Add(signature));
 			uint rid = debugMetadata.tablesHeap.LocalConstantTable.Create(row);
-			debugMetadata.localConstantInfos.Add(constant, rid);
+			// It can be written more than once, eg. if two methods have the same body
+			debugMetadata.localConstantInfos.SetRid(constant, rid);
 			AddCustomDebugInformationList(Table.LocalConstant, rid, constant.CustomDebugInfos);
 		}
 
