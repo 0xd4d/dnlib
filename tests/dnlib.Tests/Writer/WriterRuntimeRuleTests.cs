@@ -295,5 +295,23 @@ public class C {
 					Assert.NotNull(loaded.Assembly.GetType("C"));
 			}
 		}
+
+		// Fixed in this commit: the offset of an empty heap at the end was the size of the metadata, and the CLR rejects that
+		[Fact]
+		public void EmptyLastHeapIsInsideTheMetadata() {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#Empty", dnlib.IO.ByteArrayDataReaderFactory.CreateReader(new byte[0])));
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					var last = written.Metadata.MetadataHeader.StreamHeaders.Last();
+					Assert.Equal("#Empty", last.Name);
+					Assert.True(last.Offset < written.Metadata.ImageCor20Header.Metadata.Size);
+				}
+				using (var loaded = new LoadedAssembly(stream.ToArray()))
+					Assert.NotNull(loaded.Assembly.GetType("C"));
+			}
+		}
 	}
 }

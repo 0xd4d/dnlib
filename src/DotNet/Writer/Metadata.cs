@@ -4346,6 +4346,11 @@ namespace dnlib.DotNet.Writer {
 				offset = OffsetUtils.Add(offset, len);
 				rva = OffsetUtils.Add(rva, len);
 			}
+			// The CLR rejects a heap whose offset is the size of the metadata
+			if (!isStandaloneDebugMetadata && HasEmptyLastHeap) {
+				offset = OffsetUtils.Add(offset, HEAP_ALIGNMENT);
+				rva = OffsetUtils.Add(rva, HEAP_ALIGNMENT);
+			}
 			Debug2.Assert(initAll || length == rva - RVA);
 			if (!(initAll || length == rva - RVA))
 				throw new InvalidOperationException();
@@ -4354,6 +4359,8 @@ namespace dnlib.DotNet.Writer {
 			if (!isStandaloneDebugMetadata && initAll)
 				UpdateMethodAndFieldRvas();
 		}
+
+		bool HasEmptyLastHeap => metadataHeader.Heaps is { Count: > 0 } heaps && heaps[heaps.Count - 1].GetFileLength() == 0;
 
 		internal void UpdateMethodAndFieldRvas() {
 			UpdateMethodRvas();
@@ -4422,6 +4429,8 @@ namespace dnlib.DotNet.Writer {
 				heap.VerifyWriteTo(writer);
 				rva2 += heap.GetFileLength();
 			}
+			if (!isStandaloneDebugMetadata && HasEmptyLastHeap)
+				writer.WriteZeros((int)HEAP_ALIGNMENT);
 		}
 
 		// HasCustomDebugInfos creates the (empty) list of every type, field, param, etc. Don't call it
