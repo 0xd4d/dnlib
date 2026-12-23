@@ -715,6 +715,20 @@ public class Members {
 				Assert.True(pdb.GetMetadataReader().DebugMetadataHeader!.EntryPoint.IsNil);
 		}
 
+		// Fixed in this commit: it was only an error if another sequence point of the method had a document
+		[Fact]
+		public void SequencePointsWithoutAnyDocumentAreAnError() {
+			static void Change(ModuleDefMD module) {
+				foreach (var sequencePoint in DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints())
+					sequencePoint.Value.Document = null!;
+			}
+			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
+			Assert.Contains("PDB document is null", exception.Message, StringComparison.Ordinal);
+			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
+			using (var pdb = OpenWithSrm(written.Pdb!))
+				Assert.True(pdb.GetMetadataReader().GetMethodDebugInformation(MetadataTokens.MethodDebugInformationHandle((int)GetMethodRid("Sum"))).SequencePointsBlob.IsNil);
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

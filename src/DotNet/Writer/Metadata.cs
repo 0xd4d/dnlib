@@ -3606,6 +3606,10 @@ namespace dnlib.DotNet.Writer {
 			GetSingleDocument(body, out var singleDoc, out var firstDoc, out bool hasNoSeqPoints);
 			if (hasNoSeqPoints)
 				return;
+			if (firstDoc is null) {
+				Error("PDB document is null");
+				return;
+			}
 
 			var bwctx = AllocBinaryWriterContext();
 			var outStream = bwctx.OutStream;
@@ -3754,10 +3758,12 @@ namespace dnlib.DotNet.Writer {
 			int docCount = 0;
 			singleDoc = null;
 			firstDoc = null;
+			hasNoSeqPoints = true;
 			for (int i = 0; i < instrs.Count; i++) {
 				var seqPt = body.GetSequencePoint(instrs[i]);
 				if (seqPt is null)
 					continue;
+				hasNoSeqPoints = false;
 				var doc = seqPt.Document;
 				if (doc is null)
 					continue;
@@ -3769,7 +3775,6 @@ namespace dnlib.DotNet.Writer {
 						break;
 				}
 			}
-			hasNoSeqPoints = docCount == 0;
 			if (docCount != 1)
 				singleDoc = null;
 		}
