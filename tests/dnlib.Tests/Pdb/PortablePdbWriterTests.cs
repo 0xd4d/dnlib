@@ -589,6 +589,80 @@ public enum CharEnum : ushort { }
 				Assert.Equal(expected, GetSequencePoints(module));
 		}
 
+		const string MembersSource = @"
+public class Members {
+	public int Field1, Field2;
+	public int Property1 { get { return Field1; } }
+	public int Property2 { get { return Field2; } }
+	public event System.Action Event1 { add { } remove { } }
+	public event System.Action Event2 { add { } remove { } }
+	public static int Method1(int a, int b) { int c = a + b; return c; }
+	public static int Method2(int a, int b) { int c = a - b; return c; }
+	public static int Method3(int a, int b) { int c = a * b; return c; }
+}
+";
+
+		static readonly CompiledAssembly members = CSharpCompiler.Compile(MembersSource, new CSharpCompilerOptions { PdbKind = PdbKind.Portable, Optimize = false, SourcePath = "/src/Members.cs" });
+
+		static CompiledAssembly ChangeMembersAndWrite(Action<TypeDef> change) {
+			using (var module = RoundTrip.LoadWithPdb(members.Image, members.Pdb!)) {
+				change(module.Find("Members", isReflectionName: true)!);
+				return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
+			}
+		}
+
+		// The start line of the first sequence point of every method with a body, read with SRM
+		static Dictionary<string, int> GetStartLines(CompiledAssembly assembly) {
+			using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(assembly.Image)))
+			using (var pdb = OpenWithSrm(assembly.Pdb!)) {
+				var reader = pe.GetMetadataReader();
+				var pdbReader = pdb.GetMetadataReader();
+				Assert.Equal(reader.GetTableRowCount(TableIndex.MethodDef), pdbReader.MethodDebugInformation.Count);
+				return reader.MethodDefinitions.Where(a => reader.GetMethodDefinition(a).RelativeVirtualAddress != 0)
+					.Select(a => (name: reader.GetString(reader.GetMethodDefinition(a).Name), points: pdbReader.GetMethodDebugInformation(a).GetSequencePoints().ToList()))
+					.Where(a => a.points.Count != 0)
+					.ToDictionary(a => a.name, a => a.points[0].StartLine);
+			}
+		}
+
+		static void Reverse<T>(IList<T> list) {
+			var items = list.Reverse().ToList();
+			list.Clear();
+			foreach (var item in items)
+				list.Add(item);
+		}
+
+		// Fixed in this commit: if the tokens are kept, members in another order need a pointer table (eg. FieldPtr). Its
+		// number of rows was in the #Pdb stream, and SRM (and so the runtime's stack traces) rejected the PDB.
+		[Theory]
+		[InlineData(TableIndex.FieldPtr)]
+		[InlineData(TableIndex.MethodPtr)]
+		[InlineData(TableIndex.ParamPtr)]
+		[InlineData(TableIndex.EventPtr)]
+		[InlineData(TableIndex.PropertyPtr)]
+		public void PdbOfAModuleWithAPointerTableCanBeRead(TableIndex table) {
+			var written = ChangeMembersAndWrite(type => {
+				switch (table) {
+				case TableIndex.FieldPtr: Reverse(type.Fields); break;
+				case TableIndex.MethodPtr: Reverse(type.Methods); break;
+				case TableIndex.ParamPtr:
+					// The runtime needs the ParamDefs in order, so move a method's ParamDefs behind the others
+					var method = type.FindMethod("Method1")!;
+					foreach (var paramDef in method.ParamDefs.ToList()) {
+						method.ParamDefs.Remove(paramDef);
+						method.ParamDefs.Add(new ParamDefUser(paramDef.Name, paramDef.Sequence, paramDef.Attributes));
+					}
+					break;
+				case TableIndex.EventPtr: Reverse(type.Events); break;
+				case TableIndex.PropertyPtr: Reverse(type.Properties); break;
+				default: throw new ArgumentException(table.ToString());
+				}
+			});
+			using (var module = ModuleDefMD.Load(written.Image))
+				Assert.NotEqual(0U, module.TablesStream.Get((dnlib.DotNet.MD.Table)table)!.Rows);
+			Assert.Equal(GetStartLines(members), GetStartLines(written));
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

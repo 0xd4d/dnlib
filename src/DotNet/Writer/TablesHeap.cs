@@ -376,7 +376,7 @@ namespace dnlib.DotNet.Writer {
 			mask = 0;
 			for (int i = 0; i < 0x40; i++, bit <<= 1) {
 				var table = (Table)i;
-				if (DotNetTableSizes.IsSystemTable(table)) {
+				if (DotNetTableSizes.IsPdbReferencedTable(table)) {
 					if ((tablesMask & bit) != 0) {
 						tables[i] = (uint)Tables[i].Rows;
 						mask |= bit;

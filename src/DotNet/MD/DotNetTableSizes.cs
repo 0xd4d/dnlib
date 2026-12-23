@@ -17,6 +17,14 @@ namespace dnlib.DotNet.MD {
 		internal static bool IsSystemTable(Table table) => table < Table.Document;
 
 		/// <summary>
+		/// Checks if the #Pdb stream can have the number of rows of a type system table. Nothing in a portable PDB can
+		/// reference the pointer and edit-and-continue tables, and System.Reflection.Metadata rejects a PDB that has them.
+		/// </summary>
+		/// <param name="table">Table</param>
+		internal static bool IsPdbReferencedTable(Table table) =>
+			IsSystemTable(table) && table is not (Table.FieldPtr or Table.MethodPtr or Table.ParamPtr or Table.EventPtr or Table.PropertyPtr or Table.ENCLog or Table.ENCMap);
+
+		/// <summary>
 		/// Initializes the table sizes
 		/// </summary>
 		/// <param name="bigStrings"><c>true</c> if #Strings size >= 0x10000</param>
