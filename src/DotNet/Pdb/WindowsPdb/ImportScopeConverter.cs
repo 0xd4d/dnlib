@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
+using dnlib.DotNet.Writer;
 
 namespace dnlib.DotNet.Pdb.WindowsPdb {
 	/// <summary>
@@ -69,7 +71,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// </summary>
 		public List<string> GetAssemblyAliasStrings() {
 			var result = new List<string>();
-			if (assemblyAliases is not null) {
+			// VB has no extern aliases
+			if (assemblyAliases is not null && !IsVisualBasic) {
 				foreach (var alias in assemblyAliases)
 					result.Add("Z" + alias.Alias + " " + alias.TargetAssembly?.FullName);
 			}
@@ -111,7 +114,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// The strings are written as zero terminated strings
 			foreach (var s in imports.Strings)
 				sb.Append('\0').Append(s);
-			return sb.ToString();
+			// All strings of a big file can use a lot of memory, so only keep the hash. Encoding.UTF8 can't be used, different
+			// unpaired surrogates would be the same char.
+			var bytes = WriterUtils.GetUTF8BytesKeepUnpairedSurrogates(sb.ToString());
+			return System.Convert.ToBase64String(Hasher.Hash(ChecksumAlgorithm.SHA256, new MemoryStream(bytes), bytes.Length));
 		}
 
 		static string GetNamespace(MethodDef method) {
@@ -286,7 +292,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// one, else (a global using) the first alias.
 		string? GetAssemblyAlias(AssemblyRef? assembly, HashSet<string> declaredAliases) {
 			string? result = null;
-			foreach (var alias in assemblyAliases!) {
+			totalSize += assemblyAliases!.Count;
+			foreach (var alias in assemblyAliases) {
 				if (assembly is null || alias.TargetAssembly is null || !AssemblyNameComparer.CompareAll.Equals(assembly, alias.TargetAssembly))
 					continue;
 				if (declaredAliases.Contains(alias.Alias))

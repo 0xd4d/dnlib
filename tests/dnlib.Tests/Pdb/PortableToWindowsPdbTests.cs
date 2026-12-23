@@ -507,6 +507,70 @@ End Namespace
 			Assert.Equal(new[] { "Too many imports for a Windows PDB, the imports of some methods aren't written" }, logger.Errors);
 		}
 
+		// Each import that uses an assembly searches all aliases
+		// Fixed in this commit: the search wasn't counted
+		[Fact]
+		public void SearchedAssemblyAliasesAreCounted() {
+			var module = new ModuleDefUser("m");
+			var type = new TypeDefUser("Type");
+			module.Types.Add(type);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			type.Methods.Add(method);
+			var assembly = new AssemblyRefUser("Lib");
+			var project = new PdbImportScope();
+			for (int i = 0; i < 1000; i++)
+				project.Imports.Add(new PdbAliasAssemblyReference("A" + i, assembly));
+			PdbImportScope CreateScope(string ns) {
+				var scope = new PdbImportScope { Parent = project };
+				for (int i = 0; i < 1000; i++)
+					scope.Imports.Add(new PdbImportAssemblyNamespace(assembly, ns));
+				return scope;
+			}
+			var errors = new List<string>();
+			var converter = new ImportScopeConverter(module, null, (format, args) => errors.Add(format)) { MaxTotalSize = 500_000 };
+			Assert.Equal("EN1 A0", converter.Convert(method, CreateScope("N1"))!.Strings[0]);
+			Assert.Null(converter.Convert(method, CreateScope("N2")));
+			Assert.Single(errors);
+		}
+
+		// The VB compiler doesn't write aliases.
+		// Fixed in this commit: every method got the strings of all aliases if a VB file had them
+		[Fact]
+		public void VisualBasicMethodsDoNotGetAssemblyAliases() {
+			SkipUnlessWindows();
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: true, "");
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var scope = module.GetTypes().SelectMany(a => a.Methods).Select(a => a.Body?.PdbMethod?.Scope?.ImportScope).First(a => a is not null)!;
+				while (scope.Parent is not null)
+					scope = scope.Parent;
+				scope.Imports.Add(new PdbAliasAssemblyReference("Alias", module.GetAssemblyRefs().First()));
+				written = Write(module, DummyLogger.NoThrowInstance);
+			}
+			Assert.Equal(Dump(CompileVisualBasic(PdbKind.Windows, optimize: true, "")), Dump(written));
+		}
+
+		// Methods with other imports don't share them. Two unpaired surrogates aren't the same char.
+		[Fact]
+		public void MethodsOnlyShareTheSameImports() {
+			var module = new ModuleDefUser("m");
+			var type = new TypeDefUser("Type");
+			module.Types.Add(type);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(module.CorLibTypes.Void));
+			type.Methods.Add(method);
+			var converter = new ImportScopeConverter(module, null, (format, args) => throw new InvalidOperationException(format));
+			WindowsPdbImports Convert(params string[] namespaces) {
+				var scope = new PdbImportScope { Parent = new PdbImportScope() };
+				foreach (var ns in namespaces)
+					scope.Imports.Add(new PdbImportNamespace(ns));
+				return converter.Convert(method, scope)!;
+			}
+			var imports = Convert("A", "B");
+			Assert.Same(imports, Convert("A", "B"));
+			Assert.NotSame(imports, Convert("AB"));
+			Assert.NotSame(Convert("\uD800"), Convert("\uD801"));
+		}
+
 		// The scope of a hoisted local is added to the innermost scope that contains it, and the scopes that it contains are moved to it
 		[Fact]
 		public void ScopeOfAHoistedVisualBasicLocalIsAddedToTheScopes() {
