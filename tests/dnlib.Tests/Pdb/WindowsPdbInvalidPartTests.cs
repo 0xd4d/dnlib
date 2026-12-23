@@ -86,7 +86,8 @@ namespace dnlib.Tests.Pdb {
 			// The map is used if the row is in it: no method has row 2
 			using (var module = LoadOneMethodModule(AddTokenMapAndEntryPoint(CreateWithOneMethod(), new uint[] { 0, 2 }))) {
 				Assert.Null(GetOneMethodSequencePoint(module));
-				Assert.Null(module.PdbState!.UserEntryPoint);
+				// Its token isn't mapped
+				Assert.Equal("M1", module.PdbState!.UserEntryPoint!.Name);
 			}
 		}
 

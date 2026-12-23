@@ -552,9 +552,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				foreach (var func in module.Functions)
 					func.token = unchecked((int)MapToken((uint)func.Token));
 			}
-
-			if (entryPt != 0)
-				entryPt = MapToken(entryPt);
+			// The entry point is written after the tokens are known, it isn't mapped
 		}
 		// The compiler assigned other method tokens when it wrote the debug info, index = old rid
 		uint[]? ridMap;

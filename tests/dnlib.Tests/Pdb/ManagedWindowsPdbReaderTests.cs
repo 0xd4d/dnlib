@@ -368,7 +368,7 @@ public static class Program {
 
 		// A PDB that a tool (eg. an obfuscator) wrote for a module whose methods it gave other tokens can have a
 		// token map stream (in the DBI debug header): the token of a method in the PDB is the index in the map
-		// of the method's real row. The entry point's token is mapped too.
+		// of the method's real row. The entry point's token isn't mapped.
 		[Fact]
 		public void TokensOfThePdbAreMappedByTheTokenMapStream() {
 			SkipUnlessWindows();
@@ -376,22 +376,18 @@ public static class Program {
 			using (var module = Load(Compiled.Pdb!))
 				original = GetSequencePoints(module);
 
-			// The PDB says that Main is Other and that Other is Main (also the entry point)
+			// The PDB says that Main is Other and that Other is Main
 			void SwapMainAndOther(WindowsPdbFile file) {
 				var stream = CodeModuleStream(file);
 				var functions = file.GetFunctions();
 				WindowsPdbFile.WriteUInt32(stream, functions[MainToken].Offset + WindowsPdbFile.FunctionTokenOffset, OtherToken);
 				WindowsPdbFile.WriteUInt32(stream, functions[OtherToken].Offset + WindowsPdbFile.FunctionTokenOffset, MainToken);
-				var globals = file.Streams[WindowsPdbFile.ReadUInt16(file.Streams[WindowsPdbFile.DbiStream]!, WindowsPdbFile.DbiSymRecordStreamOffset)]!;
-				var entryPoint = WindowsPdbFile.GetSymbolRecords(globals, 0, globals.Length).Single(a => a.Type == WindowsPdbFile.S_PUB32);
-				Assert.Equal(MainToken, WindowsPdbFile.ReadUInt32(globals, entryPoint.Offset + 8));
-				WindowsPdbFile.WriteUInt32(globals, entryPoint.Offset + 8, OtherToken);
 			}
 
 			var swapped = Change(SwapMainAndOther);
 			using (var module = Load(swapped)) {
 				Assert.NotEqual(original, GetSequencePoints(module));
-				Assert.Equal("Other", module.PdbState!.UserEntryPoint!.Name);
+				Assert.Equal("Main", module.PdbState!.UserEntryPoint!.Name);
 			}
 
 			var mapped = Change(file => {
