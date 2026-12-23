@@ -27,7 +27,8 @@ namespace dnlib.DotNet {
 
 			var peImage = module.Metadata.PEImage;
 			var exportHdr = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[0];
-			if (exportHdr.VirtualAddress == 0 || exportHdr.Size < 0x28)
+			// Windows ignores the size
+			if (exportHdr.VirtualAddress == 0)
 				return;
 
 			if (!CpuArch.TryGetCpuArch(peImage.ImageNTHeaders.FileHeader.Machine, out var cpuArch)) {
