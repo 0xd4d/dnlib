@@ -1187,7 +1187,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			AddNamespaceAndName(typeRef.Namespace, typeRef.Name);
+			AddNamespaceAndName(typeRef.Namespace, typeRef.Name, typeRef.ResolutionScope is TypeRef);
 
 			recursionCounter.Decrement();
 		}
@@ -1248,7 +1248,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			AddNamespaceAndName(typeDef.Namespace, typeDef.Name);
+			AddNamespaceAndName(typeDef.Namespace, typeDef.Name, declaringTypeDef is not null);
 
 			recursionCounter.Decrement();
 		}
@@ -1655,7 +1655,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			AddNamespaceAndName(exportedType.TypeNamespace, exportedType.TypeName);
+			AddNamespaceAndName(exportedType.TypeNamespace, exportedType.TypeName, exportedType.Implementation is ExportedType);
 
 			recursionCounter.Decrement();
 		}
@@ -1751,12 +1751,13 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
-		readonly void AddNamespaceAndName(UTF8String? @namespace, UTF8String? name) {
+		readonly void AddNamespaceAndName(UTF8String? @namespace, UTF8String? name, bool isNested) {
 			if (AddNamespace(@namespace, false))
 				sb.Append('.');
-			else if (isParsedByTheRuntime && name is not null && name.String.LastIndexOf('.') == 0) {
-				// ".X" is the type "X" (.NET) or ".X" (.NET Framework), "..X" is the type ".X" in both. System.Type.FullName
-				// is ".X", so this is only done if the runtime parses the name.
+			else if (isParsedByTheRuntime && !UTF8String.IsNullOrEmpty(name) &&
+				(name.String.LastIndexOf('.') == 0 || (!isNested && name.String.IndexOf('.') < 0 && char.IsWhiteSpace(name.String[0])))) {
+				// ".X" is the type "X" (.NET) or ".X" (.NET Framework), "..X" is the type ".X" in both. White space at the start is
+				// ignored, but not in ". X". System.Type.FullName is ".X" and " X", so this is only done if the runtime parses the name.
 				// See coreclr: utilcode/namespaceutil.cpp / ns::FindSep()
 				sb.Append('.');
 			}

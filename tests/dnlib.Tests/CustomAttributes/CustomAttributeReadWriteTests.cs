@@ -79,6 +79,9 @@ namespace dnlib.Tests.CustomAttributes {
 			attributeType.Methods.Add(constructor);
 			var dotX = AddType("", ".X");
 			var types = new List<TypeDefUser> { AddType("", "X"), dotX, AddType("Ns", "X"), AddType("Ns", ".X") };
+			// White space at the start of a name is ignored, but not after a dot. .NET Framework doesn't find ". X".
+			if (TestRuntime.IsCoreClr)
+				types.AddRange(new[] { AddType("", " X"), AddType("", "\t"), AddType("Ns", " X") });
 			var outer = AddType("", "Outer");
 			types.AddRange(new[] { AddType("", "X", outer), AddType("", ".X", outer), AddType("", "X", dotX), AddType("", ".X", dotX) });
 			var arguments = types.Select(a => (TypeSig)new ClassSig(a)).Concat(new[] { new SZArraySig(new ClassSig(dotX)) }).ToArray();
