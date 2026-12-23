@@ -150,7 +150,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 				}
 			}
 
+			// Microsoft's linker (C++/CLI) writes "sourcelink$1", "sourcelink$2", etc. The last one can be empty.
 			sourcelinkData = TryGetRawFileData("sourcelink");
+			if (sourcelinkData is null && TryGetRawFileData("sourcelink$1") is { Length: > 0 } linkerData)
+				sourcelinkData = linkerData;
 			srcsrvData = TryGetRawFileData("srcsrv");
 		}
 

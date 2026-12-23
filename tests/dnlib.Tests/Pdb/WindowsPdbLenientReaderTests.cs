@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
 using dnlib.TestUtils;
@@ -106,6 +107,19 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
+		[Fact]
+		public void SourceLinkStreamOfTheLinkerIsRead() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var data = new byte[] { 1, 2, 3 };
+			// Fixed in this commit: only "sourcelink" was read. Microsoft's linker adds a number, and an empty stream after the last one.
+			const string name1 = "/names\0", name2 = "sourcelink$1\0", name3 = "sourcelink$2\0";
+			var names = new[] { new NamedStream(0, StringTableStream), new NamedStream((uint)name1.Length, 6), new NamedStream((uint)(name1.Length + name2.Length), 7) };
+			var pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, Array.Empty<byte>());
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+		}
+
 		[Fact]
 		public void Utf8StringConstantIsRead() {
 			var value = Encoding.UTF8.GetBytes("h\u00E4l\0");
