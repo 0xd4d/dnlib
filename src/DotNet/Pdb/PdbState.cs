@@ -547,7 +547,7 @@ recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
 				Start = GetInstruction(body.Instructions, sorted, state.SymScope.StartOffset, ref instrIndex),
-				End = GetInstruction(body.Instructions, sorted, state.SymScope.EndOffset + endIsInclusiveValue, ref instrIndex),
+				End = GetInstruction(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
 			};
 			var cdis = state.SymScope.CustomDebugInfos;
 			int count = cdis.Count;
@@ -713,6 +713,10 @@ do_return:
 			}
 			return true;
 		}
+
+		// No instruction has offset -1
+		static int GetExclusiveEndOffset(int endOffset, int endIsInclusiveValue) =>
+			endOffset == int.MaxValue ? -1 : endOffset + endIsInclusiveValue;
 
 		static Instruction? GetInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
 			// No instruction has a negative offset

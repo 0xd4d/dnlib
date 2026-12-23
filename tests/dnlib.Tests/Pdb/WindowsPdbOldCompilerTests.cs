@@ -150,6 +150,13 @@ public class C {
 			}, module => module.RuntimeVersion = runtimeVersion, isCSharp: true);
 		}
 
+		// Fixed in this commit: an overflow in a checked build. The scope's end is inclusive and there's no offset after it.
+		[Fact]
+		public void InclusiveScopeEndCanBeTheMaxOffset() {
+			ReadPdb(module => start => Block(start + BlockSize, 0, int.MaxValue),
+				method => Assert.Null(method.Body!.PdbMethod!.Scope!.Scopes.Single().End), module => module.RuntimeVersion = "v1.1.4322", isCSharp: true);
+		}
+
 		// Fixed in this commit: they were empty. The native reader returns C++ if the file has no document info.
 		[Fact]
 		public void FileWithoutDocumentInfoIsACppFile() {

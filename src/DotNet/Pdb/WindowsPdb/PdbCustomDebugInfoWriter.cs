@@ -185,7 +185,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						}
 						else {
 							writer.WriteUInt32(GetInstructionOffset(scope.Start, nullIsEndOfMethod: false));
-							writer.WriteUInt32(GetInstructionOffset(scope.End, nullIsEndOfMethod: true) - 1);
+							// The end is inclusive. It's 0xFFFFFFFF if it's an empty scope at offset 0.
+							writer.WriteUInt32(unchecked(GetInstructionOffset(scope.End, nullIsEndOfMethod: true) - 1));
 						}
 					}
 					break;

@@ -94,7 +94,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 
 		public override void CloseMethod() => writer.CloseMethod();
-		public override void CloseScope(int endOffset) => writer.CloseScope((uint)endOffset);
+		public override void CloseScope(int endOffset) => writer.CloseScope(unchecked((uint)endOffset));
 
 		public override void DefineAsyncStepInfo(uint[] yieldOffsets, uint[] breakpointOffset, uint[] breakpointMethod) {
 			if (asyncMethodWriter is null)

@@ -202,6 +202,28 @@ namespace dnlib.Tests.Writer {
 		}
 #endif
 
+		// The image base is the original file's, it can be invalid. The addresses wrap around.
+		// Fixed in this commit: an overflow in a checked build, and the data in the new file wasn't thread-local
+		[Theory]
+		[InlineData(false, 0xFFFFE000)]
+		[InlineData(true, 0xFFFFFFFFFFFFE000)]
+		public void ImageBaseCanBeTooHigh(bool is64bit, ulong imageBase) {
+			byte[] written;
+			using (var module = ModuleDefMD.Load(Assemble(is64bit))) {
+				var options = new ModuleWriterOptions(module);
+				options.PEHeadersOptions.ImageBase = imageBase;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				written = stream.ToArray();
+			}
+			using (var module = ModuleDefMD.Load(written)) {
+				Assert.Equal(imageBase, module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.ImageBase);
+				Assert.True(((FieldDefMD)GetField(module, "X")).IsOrigDataThreadLocal);
+				Assert.True(((FieldDefMD)GetField(module, "Y")).IsOrigDataThreadLocal);
+				Assert.False(((FieldDefMD)GetField(module, "Normal")).IsOrigDataThreadLocal);
+			}
+		}
+
 		// The CLR ignores the TLS directory of an IL-only file and Windows doesn't load the file
 		[Fact]
 		public void ThreadLocalDataInAnILOnlyFileIsAnError() {

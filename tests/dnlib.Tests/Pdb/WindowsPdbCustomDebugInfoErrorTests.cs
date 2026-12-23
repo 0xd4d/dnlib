@@ -2,9 +2,11 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
+using dnlib.DotNet.Pdb.WindowsPdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -53,6 +55,26 @@ namespace dnlib.Tests.Pdb {
 			var written = Write(addInfo, DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
 				Assert.NotNull(module.PdbState);
+		}
+
+		// The end is inclusive in the file. The reader accepts it, old compilers write it.
+		// Fixed in this commit: an overflow in a checked build
+		[Fact]
+		public void EmptyHoistedScopeAtTheStartOfTheMethodIsWritten() {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class C { public static void M() { } }").Image)) {
+				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+				var instruction = method.Body!.Instructions[0];
+				var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+				info.Scopes.Add(new StateMachineHoistedLocalScope(instruction, instruction));
+				byte[]? data = null;
+				var options = new ModuleWriterOptions(module);
+				options.WriterEvent += (_, e) => {
+					if (e.Event == ModuleWriterEvent.MDEndCreateTables)
+						data = PdbCustomDebugInfoWriter.Write(e.Writer.Metadata, method, new PdbCustomDebugInfoWriterContext { Logger = DummyLogger.ThrowModuleWriterExceptionOnErrorInstance }, [info]);
+				};
+				module.Write(new MemoryStream(), options);
+				Assert.Equal(new byte[] { 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF }, data!.Skip(data!.Length - 8));
+			}
 		}
 
 		[Theory]

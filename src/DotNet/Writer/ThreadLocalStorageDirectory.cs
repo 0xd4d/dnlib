@@ -77,11 +77,12 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void WritePointer(DataWriter writer, uint rva) {
-			ulong address = peHeaders.ImageBase + rva;
+			// The image base can be anything, it's the original file's
+			ulong address = unchecked(peHeaders.ImageBase + rva);
 			if (is64bit)
 				writer.WriteUInt64(address);
 			else
-				writer.WriteUInt32((uint)address);
+				writer.WriteUInt32(unchecked((uint)address));
 		}
 
 		/// <summary>
@@ -103,8 +104,13 @@ namespace dnlib.DotNet.Writer {
 				return false;
 			ulong start = is64bit ? reader.ReadUInt64() : reader.ReadUInt32();
 			ulong end = is64bit ? reader.ReadUInt64() : reader.ReadUInt32();
-			ulong address = unchecked(optionalHeader.ImageBase + rva);
-			return start <= address && address < end;
+			if (end <= start)
+				return false;
+			// The addresses can wrap around if the image base is too high
+			ulong startRva = unchecked(start - optionalHeader.ImageBase);
+			if (!is64bit)
+				startRva = (uint)(startRva & uint.MaxValue);
+			return rva >= startRva && rva - startRva < end - start;
 		}
 	}
 }
