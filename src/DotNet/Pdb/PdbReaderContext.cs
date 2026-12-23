@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.PE;
 
@@ -17,8 +18,32 @@ namespace dnlib.DotNet.Pdb {
 		public PdbReaderContext(IPEImage peImage, PdbReaderOptions options) {
 			this.peImage = peImage;
 			Options = options;
-			CodeViewDebugDirectory = TryGetDebugDirectoryEntry(peImage, ImageDebugType.CodeView);
+			CodeViewDebugDirectory = GetCodeViewDebugDirectory();
 		}
+
+		// There can be more than one CodeView entry: NGEN and crossgen2 add an entry for the PDB of the native code
+		// (eg. System.Linq.ni.pdb), and it's before the entry of the module's PDB. System.Reflection.Metadata uses the
+		// first entry that is marked as a portable PDB. If there's none, use the last valid entry like the CLR does.
+		ImageDebugDirectory? GetCodeViewDebugDirectory() {
+			var entries = GetDebugDirectoryEntries(ImageDebugType.CodeView);
+			if (entries.Count <= 1)
+				return entries.Count == 0 ? null : entries[0];
+			foreach (var entry in entries) {
+				if (entry.MinorVersion == PortablePdbConstants.PortableCodeViewVersionMagic)
+					return entry;
+			}
+			for (int i = entries.Count - 1; i >= 0; i--) {
+				var reader = CreateReader(entries[i]);
+				if (reader.Length >= MinCodeViewDataSize && reader.ReadUInt32() == CodeViewSignature)
+					return entries[i];
+			}
+			return entries[entries.Count - 1];
+		}
+
+		// "RSDS"
+		const uint CodeViewSignature = 0x53445352;
+		// signature, guid, age. It's followed by a zero-terminated string.
+		const uint MinCodeViewDataSize = 4 + 16 + 4;
 
 		public ImageDebugDirectory? TryGetDebugDirectoryEntry(ImageDebugType imageDebugType) =>
 			TryGetDebugDirectoryEntry(peImage, imageDebugType);
@@ -53,10 +78,9 @@ namespace dnlib.DotNet.Pdb {
 			age = 0;
 			pdbFilename = null;
 			var reader = GetCodeViewDataReader();
-			// magic, guid, age, zero-terminated string
-			if (reader.Length < 4 + 16 + 4)
+			if (reader.Length < MinCodeViewDataSize)
 				return false;
-			if (reader.ReadUInt32() != 0x53445352)
+			if (reader.ReadUInt32() != CodeViewSignature)
 				return false;
 			guid = reader.ReadGuid();
 			age = reader.ReadUInt32();
