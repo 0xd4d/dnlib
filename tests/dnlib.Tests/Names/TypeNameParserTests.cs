@@ -77,6 +77,7 @@ namespace dnlib.Tests.Names {
 		[InlineData(".B", "", "B")]
 		[InlineData("Outer+.B", "", ".B")]
 		[InlineData("Outer+A..B", "A", ".B")]
+		[InlineData("Outer+..B", "", ".B")]
 		public void TheNamespaceEndsAtTheLastDotOrTheOneBeforeIt(string fullName, string expectedNamespace, string expectedName) {
 			var type = ParseTypeRef(fullName + ", MyAssembly");
 

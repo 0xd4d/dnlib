@@ -478,10 +478,12 @@ namespace dnlib.DotNet {
 		// eg. "A..B" is the type ".B" in the namespace "A"
 		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name) {
 			int index = fullName.LastIndexOf('.');
-			if (index > 0 && fullName[index - 1] == '.')
+			bool isDoubleDot = index > 0 && fullName[index - 1] == '.';
+			if (isDoubleDot)
 				index--;
 			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
-			if (index < 0 || (index == 0 && isNested)) {
+			// "..B" is always the type ".B".
+			if (index < 0 || (index == 0 && isNested && !isDoubleDot)) {
 				ns = string.Empty;
 				name = fullName;
 			}

@@ -33,6 +33,8 @@ namespace dnlib.DotNet {
 		internal const string NULLVALUE = "<<<NULL>>>";
 		readonly StringBuilder sb;
 		readonly bool isReflection;
+		// It's a name in a blob: the runtime must find the type, see AddNamespaceAndName()
+		bool isParsedByTheRuntime;
 		readonly IFullNameFactoryHelper? helper;
 		GenericArguments? genericArguments;
 		RecursionCounter recursionCounter;
@@ -194,7 +196,7 @@ namespace dnlib.DotNet {
 		/// too deeply nested so the name can't be written to eg. a custom attribute blob</param>
 		/// <returns>The assembly qualified full name</returns>
 		internal static string AssemblyQualifiedName(IType type, IFullNameFactoryHelper? helper, StringBuilder? sb, out bool hasError) {
-			var fnc = new FullNameFactory(true, helper, sb);
+			var fnc = new FullNameFactory(true, helper, sb) { isParsedByTheRuntime = true };
 			if (type is TypeDef td)
 				fnc.CreateAssemblyQualifiedName(td);
 			else if (type is TypeRef tr)
@@ -1185,9 +1187,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(typeRef.Namespace, false))
-				sb.Append('.');
-			AddName(typeRef.Name);
+			AddNamespaceAndName(typeRef.Namespace, typeRef.Name);
 
 			recursionCounter.Decrement();
 		}
@@ -1248,9 +1248,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(typeDef.Namespace, false))
-				sb.Append('.');
-			AddName(typeDef.Name);
+			AddNamespaceAndName(typeDef.Namespace, typeDef.Name);
 
 			recursionCounter.Decrement();
 		}
@@ -1657,9 +1655,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(exportedType.TypeNamespace, false))
-				sb.Append('.');
-			AddName(exportedType.TypeName);
+			AddNamespaceAndName(exportedType.TypeNamespace, exportedType.TypeName);
 
 			recursionCounter.Decrement();
 		}
@@ -1753,6 +1749,18 @@ namespace dnlib.DotNet {
 			else
 				AddIdentifier(@namespace.String);
 			return true;
+		}
+
+		readonly void AddNamespaceAndName(UTF8String? @namespace, UTF8String? name) {
+			if (AddNamespace(@namespace, false))
+				sb.Append('.');
+			else if (isParsedByTheRuntime && name is not null && name.String.LastIndexOf('.') == 0) {
+				// ".X" is the type "X" (.NET) or ".X" (.NET Framework), "..X" is the type ".X" in both. System.Type.FullName
+				// is ".X", so this is only done if the runtime parses the name.
+				// See coreclr: utilcode/namespaceutil.cpp / ns::FindSep()
+				sb.Append('.');
+			}
+			AddName(name);
 		}
 
 		readonly bool AddName(UTF8String? name) {
