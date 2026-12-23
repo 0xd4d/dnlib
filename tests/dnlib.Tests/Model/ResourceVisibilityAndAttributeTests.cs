@@ -47,14 +47,20 @@ namespace dnlib.Tests.Model {
 			Assert.True(resource.HasCustomDebugInfos);
 		}
 
-		// Found by mutation testing: the constructor doesn't check the file, and FileName is then an empty name.
+		// Fixed in this commit: the constructor took a null file. FileName was then an empty name, but Hash threw a
+		// NullReferenceException, and the File setter never took null.
 		[Fact]
-		public void FileNameOfALinkedResourceWithoutAFileIsEmpty() {
-			var resource = new LinkedResource("Name", null!, ManifestResourceAttributes.Public);
+		public void LinkedResourceNeedsAFile() {
+			var ex = Assert.Throws<ArgumentNullException>(() => new LinkedResource("Name", null!, ManifestResourceAttributes.Public));
+			Assert.Equal("file", ex.ParamName);
 
-			Assert.Null(resource.File);
-			Assert.Same(UTF8String.Empty, resource.FileName);
-			Assert.Equal("Name - file: ", resource.ToString());
+			var file = new FileDefUser("File.bin", FileAttributes.ContainsNoMetadata, new byte[] { 1 });
+			var resource = new LinkedResource("Name", file, ManifestResourceAttributes.Public);
+			Assert.Same(file, resource.File);
+			Assert.Equal("File.bin", resource.FileName);
+			Assert.Equal("Name - file: File.bin", resource.ToString());
+			ex = Assert.Throws<ArgumentNullException>(() => resource.File = null!);
+			Assert.Equal("value", ex.ParamName);
 		}
 	}
 }
