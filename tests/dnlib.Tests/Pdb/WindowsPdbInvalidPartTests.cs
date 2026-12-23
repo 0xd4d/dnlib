@@ -39,7 +39,7 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// Adds a debug header with a token map stream, and a symbol record stream with the entry point
-		static byte[] AddTokenMapAndEntryPoint(byte[] pdb, uint[] map) {
+		static byte[] AddTokenMapAndEntryPoint(byte[] pdb, uint[] map, uint entryPoint = MethodToken) {
 			var file = new WindowsPdbFile(pdb);
 			var mapData = new byte[map.Length * 4];
 			for (int i = 0; i < map.Length; i++)
@@ -52,7 +52,7 @@ namespace dnlib.Tests.Pdb {
 			writer.Write((ushort)(2 + 10 + name.Length));
 			writer.Write(WindowsPdbFile.S_PUB32);
 			writer.Write(0);                // flags
-			writer.Write(MethodToken);
+			writer.Write(entryPoint);
 			writer.Write((ushort)1);        // section
 			writer.Write(name);
 			int symbolStream = file.AddStream(symbols.ToArray());
@@ -71,6 +71,19 @@ namespace dnlib.Tests.Pdb {
 			WindowsPdbFile.WriteUInt16(dbi, WindowsPdbFile.DbiSymRecordStreamOffset, (ushort)symbolStream);
 			file.Streams[WindowsPdbFile.DbiStream] = dbi;
 			return file.ToArray();
+		}
+
+		// Fixed in this commit: an overflow in a checked build, and the PDB wasn't loaded
+		[Fact]
+		public void InvalidTokensWithTheHighBitSetAreIgnored() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var symbols = Concat(Function(MethodToken, 0, 2, 4), Function(0x86000001, 2, 2, 4 + FunctionSize));
+			var names = new[] { new NamedStream(0, StringTableStream) };
+			var pdb = AddTokenMapAndEntryPoint(Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), symbols, lines), new uint[] { 0, 1 }, 0x86000001);
+			AssertSequencePointIsRead(pdb);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Null(module.PdbState!.UserEntryPoint);
 		}
 
 		// The token map has the real row of every row of the PDB. A token whose row isn't in the map isn't changed.

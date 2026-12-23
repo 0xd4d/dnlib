@@ -565,7 +565,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 			foreach (var module in modules) {
 				foreach (var func in module.Functions)
-					func.token = unchecked((int)MapToken((uint)func.Token));
+					func.token = unchecked((int)MapToken(unchecked((uint)func.Token)));
 			}
 			// The entry point is written after the tokens are known, it isn't mapped
 		}
@@ -613,7 +613,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public override IList<SymbolDocument> Documents => documentsResult;
 		SymbolDocument[] documentsResult = Array2.Empty<SymbolDocument>();
 
-		public override int UserEntryPoint => (int)entryPt;
+		public override int UserEntryPoint => unchecked((int)entryPt);
 
 		internal static void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
 			const string CDI_NAME = "MD2";
