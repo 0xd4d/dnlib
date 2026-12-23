@@ -203,12 +203,15 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Equal("Other", type.DefinitionAssembly!.Name);
 		}
 
-		// The reader can't know that it's a core library type if the core library isn't found
+		// The CLR only searches the attribute's assembly and the core library, so a type that isn't in the attribute's assembly
+		// can only be in the core library. It was in the attribute's assembly, and after the module was written again, the
+		// attribute had a type that doesn't exist ("System.String, Test, ...").
 		[Fact]
-		public void CoreLibraryTypeIsInTheAttributesAssemblyIfTheCoreLibraryIsNotFound() {
+		public void TypeThatIsNotInTheAttributesAssemblyIsInTheCoreLibraryIfTheCoreLibraryIsNotFound() {
 			resolver.CoreLibrary = null;
 
-			Assert.Equal("Test", ReadScopeOfTypeArgument("System.String"));
+			Assert.Equal("mscorlib", ReadScopeOfTypeArgument("System.String"));
+			Assert.Equal("Test", ReadScopeOfTypeArgument("Ns.Own"));
 		}
 
 		// A module that isn't in an assembly (a .netmodule file that was loaded alone)

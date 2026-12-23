@@ -32,8 +32,11 @@ namespace dnlib.DotNet {
 			// It's the corlib type unless this module has a type with the same name: if it's not
 			// a corlib type, the current assembly is returned whether or not the type is found.
 			var corLibAsm = module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module);
-			if (corLibAsm is null)
-				return GetCurrentAssemblyRef(modAsm);
+			if (corLibAsm is null) {
+				// The CLR searches the core library if the module doesn't have the type
+				bool isInModule = (modAsm is not null ? modAsm.Find(nonNestedTypeRef) : module.Find(nonNestedTypeRef)) is not null;
+				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
+			}
 			var typeAsmRef = module.CorLibTypes.AssemblyRef;
 			if (corLibAsm.Find(nonNestedTypeRef, false, out var forwarder) is null && forwarder is null) {
 				// If the module references a facade (System.Runtime), the CLR still searches the real core library. It
