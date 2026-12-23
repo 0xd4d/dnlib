@@ -533,6 +533,29 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Old compilers split the name of the state machine type of an explicitly implemented method into a namespace
+		// and a name. The PDB has the full name.
+		// Fixed in this commit: only the name was written, so the type wasn't found when the PDB was read
+		[Theory]
+		[InlineData("")]
+		[InlineData("`1")]
+		public void StateMachineTypeNameIsWrittenWithTheNamespace(string arity) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
+				type.Namespace = "<System.Collections.IEnumerable";
+				type.Name = "GetEnumerator>d__0" + arity;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
+				Assert.Equal("<System.Collections.IEnumerable", type.Namespace);
+				Assert.Equal("GetEnumerator>d__0" + arity, type.Name);
+			}
+		}
+
 		// The method that a method's debug info is forwarded to can be a method reference
 		[Fact]
 		public void DebugInfoCanBeForwardedToAMethodReference() {
