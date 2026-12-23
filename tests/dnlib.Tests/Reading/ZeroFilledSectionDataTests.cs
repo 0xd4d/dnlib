@@ -7,6 +7,7 @@ using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.PE;
+using dnlib.W32Resources;
 using Xunit;
 using dnlib.TestUtils;
 
@@ -288,6 +289,18 @@ namespace dnlib.Tests.Reading {
 			using (var peImage = new PEImage(image)) {
 				var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data.Single();
 				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, data.CreateReader().ToArray());
+			}
+		}
+
+		// The limit is only for the data that the resources keep: the same data can be read any number of times
+		[Fact]
+		public void CreateReaderAlwaysReadsTheZerosAfterTheSectionsData() {
+			const uint DataSize = 0xF00;
+			var image = AddSection(CSharpCompiler.Compile("public static class C { }").Image, new byte[] { 1, 2, 3 }, out uint rva);
+			using (var peImage = new PEImage(image))
+			using (var resources = new Win32ResourcesPE(peImage)) {
+				for (uint i = 0; i <= 16 * 1024 * 1024 / DataSize + 1; i++)
+					Assert.Equal(DataSize, resources.CreateReader((RVA)rva, DataSize).Length);
 			}
 		}
 

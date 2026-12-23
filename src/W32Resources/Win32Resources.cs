@@ -321,18 +321,22 @@ namespace dnlib.W32Resources {
 		/// <param name="size">Size of data</param>
 		/// <returns></returns>
 		public DataReader CreateReader(RVA rva, uint size) {
-			GetDataReaderInfo(rva, size, out var dataReaderFactory, out uint dataOffset, out uint dataLength);
+			// The total size isn't limited: this instance doesn't keep the data, and the same data can be read many times
+			GetDataReaderInfo(rva, size, limitTotalSize: false, out var dataReaderFactory, out uint dataOffset, out uint dataLength);
 			return dataReaderFactory.CreateReader(dataOffset, dataLength);
 		}
 
 		const uint maxDataWithZeros = 16 * 1024 * 1024;
 		long totalDataWithZeros;
 
-		internal void GetDataReaderInfo(RVA rva, uint size, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) {
+		internal void GetDataReaderInfo(RVA rva, uint size, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) =>
+			GetDataReaderInfo(rva, size, limitTotalSize: true, out dataReaderFactory, out dataOffset, out dataLength);
+
+		void GetDataReaderInfo(RVA rva, uint size, bool limitTotalSize, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) {
 			// The end of the data can be in the zeros after the section's data (Windows maps the file). The total size is limited:
 			// many entries of a small file can have the same data.
 			if (rvaConverter is PEImage peImage && peImage.DataReaderFactory == dataReader_factory && size <= maxDataWithZeros &&
-				peImage.EndsInZeros(rva, size) && Interlocked.Add(ref totalDataWithZeros, size) <= maxDataWithZeros &&
+				peImage.EndsInZeros(rva, size) && (!limitTotalSize || Interlocked.Add(ref totalDataWithZeros, size) <= maxDataWithZeros) &&
 				peImage.TryCreateReaderFactoryWithZeros(rva, size, keepFileOffset: false, out var factoryWithZeros, out dataOffset)) {
 				dataReaderFactory = factoryWithZeros;
 				dataLength = size;
