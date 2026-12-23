@@ -40,7 +40,8 @@ namespace dnlib.Tests.Pdb {
 					strings.Add("a.cs");
 					return Concat(FileInfo(new[] { nameId }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 				}, hashTable);
-				Assert.Throws<PdbException>(() => Read(pdb));
+				// The other debug info is still read, like the native reader does
+				AssertMethodHasNoSequencePoint(pdb);
 			}
 		}
 
@@ -57,8 +58,13 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadOneMethodModule(CreatePdb(1)))
 				Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
-			Assert.Throws<PdbException>(() => Read(CreatePdb(2)));
-			Assert.Throws<PdbException>(() => Read(CreatePdb(length)));
+			// The other strings aren't read
+			foreach (int documents in new[] { 2, length }) {
+				using (var module = LoadOneMethodModule(CreatePdb(documents))) {
+					Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
+					Assert.Single(module.PdbState!.Documents);
+				}
+			}
 		}
 
 		// The debug header at the end of the DBI stream is an array of stream indexes. The token map stream is at
@@ -107,6 +113,42 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
+		[Fact]
+		public void SymbolsAndLinesBeforeInvalidDataAreRead() {
+			// Fixed in this commit: invalid data in one module made the PDB invalid. The native reader loses only the invalid part.
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var names = new[] { new NamedStream(0, StringTableStream) };
+			byte[] CreatePdb(byte[] symbolsAfter, byte[] linesAfter) => Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(),
+				Concat(Function(0x06000001, 0, 2, 4), symbolsAfter), Concat(lines, linesAfter));
+
+			// A record that is cut off
+			AssertSequencePointIsRead(CreatePdb(new byte[] { 0xFF, 0x7F, 0x2A, 0x11 }, Array.Empty<byte>()));
+			// A subsection that is bigger than the rest of the data
+			AssertSequencePointIsRead(CreatePdb(Array.Empty<byte>(), Concat(LittleEndian.GetBytes(0xF2), LittleEndian.GetBytes(0x7FFFFFFF))));
+			// A line block with a count that is too big
+			var block = Lines(0x10, 2, new[] { (0U, 0U, 1U) });
+			LittleEndian.GetBytes(0x10000000).CopyTo(block, 8 + 12 + 4);
+			AssertSequencePointIsRead(CreatePdb(Array.Empty<byte>(), block));
+		}
+
+		[Fact]
+		public void PdbWithoutAStringTableHasNoSequencePoints() {
+			// Fixed in this commit: no debug info was read
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/other\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines));
+		}
+
+		[Fact]
+		public void PageCountCanBeBiggerThanTheFile() {
+			// Fixed in this commit: it was invalid. The native reader doesn't compare the sizes.
+			var pdb = CreateWithOneMethod();
+			// The page count is at offset 40
+			LittleEndian.GetBytes(LittleEndian.ToInt32(pdb, 40) + 5).CopyTo(pdb, 40);
+			AssertSequencePointIsRead(pdb);
+		}
+
 		[Fact]
 		public void UnpairedSurrogatesInAFileNameAreKept() {
 			// Fixed in this commit: U+D800 is ED A0 80 in the file and was read as U+FFFD. The native reader and writer keep it.

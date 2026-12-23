@@ -50,7 +50,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 			// A module can have no symbols, not even the signature
 			if (cbSyms == 0)
 				return;
-			ReadFunctions(reader.Slice(reader.Position, cbSyms));
+			try {
+				ReadFunctions(reader.Slice(reader.Position, cbSyms));
+			}
+			catch (Exception ex) when (PdbReader.IsInvalidDataException(ex)) {
+				// The functions before the invalid data are valid
+			}
 
 			if (Functions.Count > 0) {
 				reader.Position += cbSyms + cbOldLines;
@@ -142,8 +147,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var len = reader.ReadByte();
 				/*var type = */
 				reader.ReadByte();
-				var doc = pdbReader.GetDocument(nameId);
-				documents.Add(id, doc);
+				// The sequence points that use an invalid file are ignored
+				if (pdbReader.TryGetDocument(nameId) is DbiDocument doc)
+					documents.Add(id, doc);
 
 				reader.Position += len;
 				reader.Position = (reader.Position + 3) & (~3U);
@@ -186,7 +192,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			func.Lines = [];
 
 			while (reader.Position < end) {
-				var document = documents[reader.ReadUInt32()];
+				bool isValidDocument = documents.TryGetValue(reader.ReadUInt32(), out var document);
 				var count = reader.ReadUInt32();
 				reader.Position += 4;
 
@@ -197,14 +203,18 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// a big count would add billions of sequence points
 				ulong tablesSize = (ulong)count * (uint)((flags & 1) != 0 ? LINE_ENTRY_SIZE + COL_ENTRY_SIZE : LINE_ENTRY_SIZE);
 				if (lineTablePos > end || tablesSize > end - lineTablePos)
-					throw new PdbException("Invalid line count");
+					return;
+				if (!isValidDocument) {
+					reader.Position = lineTablePos + (uint)tablesSize;
+					continue;
+				}
 				var colTablePos = reader.Position + count * LINE_ENTRY_SIZE;
 
 				for (uint i = 0; i < count; i++) {
 					reader.Position = lineTablePos + i * LINE_ENTRY_SIZE;
 
 					var line = new SymbolSequencePoint {
-						Document = document
+						Document = document!
 					};
 					line.Offset = reader.ReadInt32();
 					var lineFlags = reader.ReadUInt32();

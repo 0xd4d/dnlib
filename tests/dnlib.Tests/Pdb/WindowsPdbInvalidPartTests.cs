@@ -116,7 +116,7 @@ namespace dnlib.Tests.Pdb {
 			});
 			AssertSequencePointIsRead(CreatePdb(0));
 			// The second file of the second subsection isn't a file
-			Assert.Throws<PdbException>(() => Read(CreatePdb(8)));
+			AssertMethodHasNoSequencePoint(CreatePdb(8));
 		}
 
 		// Name id 0 is no string (niNil), so it's not the name of a file with sequence points
@@ -126,7 +126,7 @@ namespace dnlib.Tests.Pdb {
 				strings.Add("a.cs");
 				return Concat(FileInfo(new[] { 0U }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 			});
-			Assert.Throws<PdbException>(() => Read(pdb));
+			AssertMethodHasNoSequencePoint(pdb);
 		}
 
 		// A "/src/headerblock" stream: a 64-byte header and a map whose values (SrcHeaderOut, 40 bytes) have the

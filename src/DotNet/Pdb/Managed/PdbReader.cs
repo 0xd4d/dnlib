@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb.Symbols;
@@ -76,6 +77,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 			}
 		}
 
+		/// <summary>
+		/// <c>true</c> if it's an exception that is thrown if the data is invalid
+		/// </summary>
+		internal static bool IsInvalidDataException(Exception ex) => ex is PdbException or IOException or ArgumentException or IndexOutOfRangeException;
+
 		static uint RoundUpDiv(uint value, uint divisor) => (uint)(((ulong)value + divisor - 1) / divisor);
 
 		void ReadInternal(ref DataReader reader) {
@@ -96,9 +102,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				throw new PdbException("Invalid page size");
 			var numOfRootPages = RoundUpDiv(rootSize, pageSize);
 			var numOfPtrPages = RoundUpDiv(numOfRootPages * 4, pageSize);
-			// The native reader doesn't compare the sizes, so there can be more data after the last page
-			if ((ulong)pageCount * pageSize > reader.Length)
-				throw new PdbException("File size mismatch");
+			// The native reader doesn't compare the sizes, so there can be more data after the last page, or pages can be missing.
+			// It's only an error if a missing page is used.
+			pageCount = Math.Min(pageCount, reader.Length / pageSize);
 			if (numOfRootPages > pageCount)
 				throw new PdbException("Invalid root stream size");
 
@@ -131,8 +137,13 @@ namespace dnlib.DotNet.Pdb.Managed {
 			documentsByNameId = [];
 			documentStreams = [];
 			foreach (var module in modules) {
-				if (IsValidStreamIndex(module.StreamId))
-					module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
+				// Invalid data in one module doesn't make the PDB invalid, the native reader still reads the other modules
+				try {
+					if (IsValidStreamIndex(module.StreamId))
+						module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
+				}
+				catch (Exception ex) when (IsInvalidDataException(ex)) {
+				}
 			}
 
 			documentsResult = CreateDocumentList();
@@ -213,9 +224,16 @@ namespace dnlib.DotNet.Pdb.Managed {
 					throw new PdbException("Stream sizes are bigger than the file");
 				var pageCount = RoundUpDiv(streamSizes[i], pageSize);
 				var streamPages = new DataReader[pageCount];
-				for (int j = 0; j < streamPages.Length; j++)
-					streamPages[j] = pages[stream.Content.ReadUInt32()];
-				streams[i] = new MsfStream(streamPages, streamSizes[i]);
+				bool isValid = true;
+				for (int j = 0; j < streamPages.Length; j++) {
+					uint pageIndex = stream.Content.ReadUInt32();
+					if (pageIndex < (uint)pages.Length)
+						streamPages[j] = pages[pageIndex];
+					else
+						isValid = false;
+				}
+				// A stream with an invalid page can't be read, that's only an error if it's a required stream
+				streams[i] = isValid ? new MsfStream(streamPages, streamSizes[i]) : null;
 			}
 		}
 
@@ -285,17 +303,20 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void ReadStringTable() {
-			if (!names.TryGetValue("/names", out uint streamId))
-				throw new PdbException("String table not found");
+			strings = [];
+			totalStringSize = 0;
+			stringsAreTooBig = false;
+			// Without the strings, there are no file names and no sequence points, but the scopes can still be read
+			if (!names.TryGetValue("/names", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId)) {
+				stringData = default;
+				return;
+			}
 
 			ref var stream = ref GetStreamContent(streamId);
 			stream.Position = 8;
 
 			uint strSize = stream.ReadUInt32();
 			stringData = stream.Slice(stream.Position, strSize);
-			strings = [];
-			totalStringSize = 0;
-			stringsAreTooBig = false;
 		}
 
 		// A name id is the position of the string in the string table. The hash table that follows the strings
@@ -396,7 +417,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// would make the strings bigger than the table: the header can't make the PDB invalid.
 				if (!TryGetString(nameId, out var name))
 					continue;
-				var doc = GetDocument(name, throwIfStreamIsShared: false);
+				var doc = GetDocument(name, ignoreIfStreamIsShared: true);
 				if (doc is not null && added.Add(doc))
 					list.Add(doc);
 			}
@@ -456,17 +477,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		// Many line blocks can use the same long name, so documents are also found by name id. Looking
 		// up the name every time would hash it every time.
-		internal DbiDocument GetDocument(uint nameId) {
+		internal DbiDocument? TryGetDocument(uint nameId) {
 			if (!documentsByNameId.TryGetValue(nameId, out var doc)) {
 				if (!TryGetString(nameId, out var name))
-					throw new PdbException("Invalid name id");
-				doc = GetDocument(name, throwIfStreamIsShared: true)!;
+					return null;
+				doc = GetDocument(name, ignoreIfStreamIsShared: false)!;
 				documentsByNameId.Add(nameId, doc);
 			}
 			return doc;
 		}
 
-		DbiDocument? GetDocument(string name, bool throwIfStreamIsShared) {
+		DbiDocument? GetDocument(string name, bool ignoreIfStreamIsShared) {
 			if (!documents.TryGetValue(name, out var doc)) {
 				doc = new DbiDocument(name);
 
@@ -479,11 +500,18 @@ namespace dnlib.DotNet.Pdb.Managed {
 					// document. A small file could otherwise use many GBs since every document makes its
 					// own copy of the embedded source code and all of them could use the same big stream.
 					if (!documentStreams.Add(streamId)) {
-						if (!throwIfStreamIsShared)
+						if (ignoreIfStreamIsShared)
 							return null;
-						throw new PdbException("Documents share a stream");
+						// It has no language, checksum and source code
 					}
-					doc.Read(ref GetStreamContent(streamId));
+					else {
+						try {
+							doc.Read(ref GetStreamContent(streamId));
+						}
+						catch (Exception ex) when (IsInvalidDataException(ex)) {
+							// The name is known, and what was read before the invalid data
+						}
+					}
 				}
 				documents.Add(name, doc);
 			}

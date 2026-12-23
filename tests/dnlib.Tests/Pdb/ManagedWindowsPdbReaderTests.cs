@@ -791,15 +791,12 @@ public static class Program {
 			}
 		}
 
-		// Invalid PDBs that aren't used: a stream that must exist doesn't, the string table isn't there, the
-		// name map can't be read, two documents have the same stream
+		// Invalid PDBs that aren't used: a stream that must exist doesn't, or the name map can't be read
 		[Theory]
 		[InlineData("DBI stream deleted")]
-		[InlineData("no string table")]
 		[InlineData("name map bit vector too big")]
 		[InlineData("name map deleted bit vector too big")]
 		[InlineData("too many streams")]
-		[InlineData("documents share a stream")]
 		public void InvalidPdbIsNotUsed(string change) {
 			SkipUnlessWindows();
 			Assert.True(IsLoaded(Compiled.Image, Change(file => { })));
@@ -816,13 +813,6 @@ public static class Program {
 					case "DBI stream deleted":
 						file.Streams[WindowsPdbFile.DbiStream] = null;
 						break;
-					case "no string table": {
-						int names = WindowsPdbFile.NamesSizeOffset + 4;
-						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
-						Assert.True(pos >= 0);
-						info[names + pos + 5] = (byte)'z';
-						break;
-					}
 					case "name map bit vector too big":
 						WindowsPdbFile.WriteUInt32(info, file.GetPresentWordsOffset(), 0x10000000);
 						break;
@@ -833,9 +823,6 @@ public static class Program {
 						WindowsPdbFile.WriteUInt32(info, pos, 0x10000000);
 						break;
 					}
-					case "documents share a stream":
-						file.SetNamedStream("/src/files/second.cs", (uint)file.GetNamedStream("/src/files/first.cs"));
-						break;
 					default:
 						throw new InvalidOperationException();
 					}
@@ -843,6 +830,48 @@ public static class Program {
 			}
 
 			Assert.False(IsLoaded(Compiled.Image, pdb));
+		}
+
+		// Fixed in this commit: the whole PDB was rejected, and the native reader only loses the invalid part
+		[Theory]
+		[InlineData("no string table")]
+		[InlineData("documents share a stream")]
+		[InlineData("document with an invalid checksum size")]
+		public void OnlyTheInvalidPartOfAPdbIsLost(string change) {
+			SkipUnlessWindows();
+			var pdb = Change(file => {
+				switch (change) {
+				case "no string table": {
+					var info = file.Streams[WindowsPdbFile.PdbInfoStream]!;
+					int names = WindowsPdbFile.NamesSizeOffset + 4;
+					int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
+					Assert.True(pos >= 0);
+					info[names + pos + 5] = (byte)'z';
+					break;
+				}
+				case "documents share a stream":
+					file.SetNamedStream("/src/files/second.cs", (uint)file.GetNamedStream("/src/files/first.cs"));
+					break;
+				case "document with an invalid checksum size":
+					// Four GUIDs, then the size of the checksum
+					WindowsPdbFile.WriteUInt32(file.Streams[file.GetNamedStream("/src/files/second.cs")]!, 4 * 16, 0x7FFFFFFF);
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+			});
+			using (var module = Load(Compiled.Image, pdb)) {
+				Assert.NotNull(module.PdbState);
+				var bodies = module.GetTypes().SelectMany(a => a.Methods).Select(a => a.Body).Where(a => a is not null).ToList();
+				Assert.Contains(bodies, a => a!.PdbMethod is not null);
+				bool hasSequencePoints = bodies.Any(a => a!.GetSequencePointOfEveryInstruction().Any(b => b is not null));
+				Assert.Equal(change != "no string table", hasSequencePoints);
+				if (change != "no string table") {
+					// Only one of them has a checksum
+					Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)).OrderBy(a => a, StringComparer.Ordinal));
+					Assert.Single(module.PdbState.Documents, a => a.CheckSum.Length != 0);
+				}
+			}
 		}
 	}
 }

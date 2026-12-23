@@ -12,6 +12,7 @@ using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
 using dnlib.Tests.Writer;
+using Xunit;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -122,6 +123,16 @@ namespace dnlib.Tests.Pdb {
 		public static SequencePoint? GetOneMethodSequencePoint(ModuleDef module) {
 			var body = CreatedModule.GetType(module).FindMethod("M1")!.Body!;
 			return body.GetSequencePoint(body.Instructions[0]);
+		}
+
+		/// <summary>
+		/// The method of <see cref="LoadOneMethodModule"/> is read but it has no sequence point
+		/// </summary>
+		public static void AssertMethodHasNoSequencePoint(byte[] pdb) {
+			using (var module = LoadOneMethodModule(pdb)) {
+				Assert.Null(GetOneMethodSequencePoint(module));
+				Assert.NotNull(CreatedModule.GetType(module).FindMethod("M1")!.Body!.PdbMethod);
+			}
 		}
 
 		public static PdbReader Read(byte[] pdb) {
