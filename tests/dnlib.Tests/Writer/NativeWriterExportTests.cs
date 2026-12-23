@@ -212,6 +212,87 @@ public static class Functions {
 				Assert.Equal(new[] { "A 10", "B 11", "C 12" }, module.Find("Functions", isReflectionName: true)!.Methods.Where(a => a.ExportInfo is not null).Select(a => $"{a.Name} {a.ExportInfo!.Ordinal}"));
 		}
 
+		// The offsets of the RVAs of the names
+		static int GetNamesOffset(PEReader peReader) {
+			var directory = ToOffset(peReader, peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress);
+			return ToOffset(peReader, LittleEndian.ToInt32(peReader.GetEntireImage().GetContent().ToArray(), directory + 32));
+		}
+
+		// Fixed in this commit: each export decoded the name again. A small file with many exports that use one long name
+		// used many GBs.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ExportsWithTheSameNameShareTheString(bool isValidUtf8) {
+			var image = CreateImage(Machine.AMD64);
+			if (!isValidUtf8)
+				image[Assert.Single(Find(image, Encoding.ASCII.GetBytes("ExportA\0"))) + 6] = 0xE9;
+			using (var peReader = new PEReader(new MemoryStream(image))) {
+				int names = GetNamesOffset(peReader);
+				Array.Copy(image, names, image, names + 4, 4);
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var type = module.Find("Functions", isReflectionName: true)!;
+				var name = type.FindMethod("A")!.ExportInfo!.Name;
+				Assert.Equal(isValidUtf8 ? "ExportA" : "Export\uFFFD", name);
+				Assert.Same(name, type.FindMethod("B")!.ExportInfo!.Name);
+			}
+		}
+
+		// Fixed in this commit: the ordinals were added again for each table. N exports with the same slot and M tables with that
+		// slot have N * M ordinals, a file of 1 MB could have billions.
+		[Fact]
+		public void OrdinalsOfOverlappingVtablesAreOnlyAddedOnce() {
+			const int copies = 20;
+			var image = CreateImage(Machine.AMD64);
+			using (var peReader = new PEReader(new MemoryStream(image))) {
+				var headers = peReader.PEHeaders;
+				var fixups = headers.CorHeader!.VtableFixupsDirectory;
+				var table = image.Skip(ToOffset(peReader, fixups.RelativeVirtualAddress)).Take(fixups.Size).ToArray();
+				// Write the copies after the section's data
+				var section = headers.SectionHeaders.First(a => a.SizeOfRawData - a.VirtualSize >= copies * table.Length + 8);
+				int start = (section.VirtualSize + 7) & ~7;
+				for (int i = 0; i < copies; i++)
+					table.CopyTo(image, section.PointerToRawData + start + i * table.Length);
+				// VTableFixups is at offset 48 in the .NET header
+				LittleEndian.GetBytes(section.VirtualAddress + start).CopyTo(image, headers.CorHeaderStartOffset + 48);
+				LittleEndian.GetBytes(copies * table.Length).CopyTo(image, headers.CorHeaderStartOffset + 52);
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var functions = new MethodExportInfoProvider(module, keepFunctions: true).Functions!;
+				Assert.Equal(new[] { "A 10", "B 11", "C 12" }, functions.Select(a => $"{((MethodDef)module.ResolveToken(a.Token)!).Name} {string.Join(",", a.Ordinals)}"));
+			}
+		}
+
+		// Fixed in this commit: the search for the end of a name without a terminator wasn't counted, so many names could search
+		// the rest of the file again and again
+		[Fact]
+		public void ExportNamesWithoutATerminatorAreNotSearchedAgainAndAgain() {
+			var image = CreateImage(Machine.ARM64);
+			// Nothing after the start of this data is 0
+			int end = image.Length;
+			using (var peReader = new PEReader(new MemoryStream(image))) {
+				int names = GetNamesOffset(peReader);
+				var last = peReader.PEHeaders.SectionHeaders.OrderBy(a => a.PointerToRawData).Last();
+				Assert.Equal(end, last.PointerToRawData + last.SizeOfRawData);
+				const int extra = 0x10000;
+				Array.Resize(ref image, end + extra);
+				for (int i = end; i < image.Length; i++)
+					image[i] = 0xFF;
+				// The new data is in the last section
+				int header = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + peReader.PEHeaders.SectionHeaders.IndexOf(last) * 40;
+				LittleEndian.GetBytes(last.SizeOfRawData + extra).CopyTo(image, header + 8);
+				LittleEndian.GetBytes(last.SizeOfRawData + extra).CopyTo(image, header + 16);
+				// Both names have the same address: MethodExportInfoProvider only reads it once
+				for (int i = 0; i < 2; i++)
+					LittleEndian.GetBytes(last.VirtualAddress + last.SizeOfRawData).CopyTo(image, names + i * 4);
+			}
+
+			var logger = new Logger();
+			NativeWrite(image, type => type.FindMethod("C")!.ExportInfo!.Ordinal = 20, logger);
+			Assert.Equal(new[] { "Could not read the original export directory, no export was changed" }, logger.Errors);
+		}
+
 		[Theory, InlineData(Machine.I386), InlineData(Machine.AMD64), InlineData(Machine.ARM64)]
 		public void ExportsCanBeRenamedRenumberedAndRemoved(Machine machine) {
 			var image = CreateImage(machine);

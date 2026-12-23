@@ -34,35 +34,48 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public MethodExportInfo() => Options = DefaultOptions;
 
-		// The name that was read and its bytes in the file, null if the name is valid UTF-8
-		string? originalName;
-		byte[]? originalNameBytes;
-
 		/// <summary>
-		/// Sets the name's bytes in the file. A name can have any bytes (eg. it was compiled with an ANSI code page), and
-		/// if they're not valid UTF-8, they can't be created from <see cref="Name"/>.
+		/// A name that was read. A name can have any bytes (eg. it was compiled with an ANSI code page), and if they're not
+		/// valid UTF-8, they can't be created from the string. Many exports can use the same name, so it's only decoded once.
 		/// </summary>
-		/// <param name="nameBytes">Name without the terminating zero</param>
-		internal void SetOriginalName(byte[] nameBytes) {
-			Name = Encoding.UTF8.GetString(nameBytes);
-			if (!Utils.Equals(Encoding.UTF8.GetBytes(Name), nameBytes)) {
-				originalName = Name;
-				originalNameBytes = nameBytes;
+		internal sealed class OriginalName {
+			public readonly string Name;
+			// null if the name is valid UTF-8
+			public readonly byte[]? Bytes;
+
+			/// <param name="nameBytes">Name without the terminating zero</param>
+			public OriginalName(byte[] nameBytes) {
+				Name = Encoding.UTF8.GetString(nameBytes);
+				if (!Utils.Equals(Encoding.UTF8.GetBytes(Name), nameBytes))
+					Bytes = nameBytes;
 			}
+		}
+		OriginalName? originalName;
+
+		internal void SetName(OriginalName name) {
+			Name = name.Name;
+			originalName = name;
 		}
 
 		internal void CopyName(MethodExportInfo other) {
 			Name = other.Name;
 			originalName = other.originalName;
-			originalNameBytes = other.originalNameBytes;
 		}
+
+		// null if the name was changed or if it's valid UTF-8
+		byte[]? OriginalNameBytes => originalName?.Bytes is byte[] bytes && Name == originalName.Name ? bytes : null;
+
+		/// <summary>
+		/// Checks whether both names have the same bytes. Different names can have the same string if they're not valid UTF-8.
+		/// </summary>
+		internal bool HasSameName(MethodExportInfo other) =>
+			Name == other.Name && Utils.Equals(OriginalNameBytes, other.OriginalNameBytes);
 
 		/// <summary>
 		/// Gets the bytes of <see cref="Name"/> (it can't be <c>null</c>) without a terminating zero. It's the original bytes if
 		/// the name wasn't changed.
 		/// </summary>
-		internal byte[] GetNameBytes() =>
-			originalNameBytes is not null && Name == originalName ? originalNameBytes : Encoding.UTF8.GetBytes(Name!);
+		internal byte[] GetNameBytes() => OriginalNameBytes ?? Encoding.UTF8.GetBytes(Name!);
 
 		/// <summary>
 		/// Constructor

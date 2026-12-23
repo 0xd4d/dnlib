@@ -95,7 +95,11 @@ namespace dnlib.DotNet {
 								tokenToFunctions.Add(token, functions = new ExportedFunctions(token));
 								Functions.Add(functions);
 							}
-							functions.Ordinals.AddRange(slotOffsetToOrdinals![tokenPos]);
+							// Overlapping tables, which aren't valid, can have the same slot
+							if (slotOffsetToOrdinals!.TryGetValue(tokenPos, out var ordinals)) {
+								functions.Ordinals.AddRange(ordinals);
+								slotOffsetToOrdinals.Remove(tokenPos);
+							}
 						}
 					}
 					if (slotSize == 8)
@@ -166,7 +170,7 @@ namespace dnlib.DotNet {
 				int index = info.Index;
 				if (unchecked((uint)index) >= numFuncs)
 					continue;
-				allInfos[index].SetOriginalName(info.Name);
+				allInfos[index].SetName(info.Name);
 			}
 
 			return dict;
@@ -204,22 +208,23 @@ namespace dnlib.DotNet {
 			// Names that use the same offset share one string. Names at different offsets can still
 			// overlap, which isn't valid, so stop once more bytes have been read than the file has.
 			// Otherwise a small file could allocate gigabytes, or read one long string over and over.
-			var offsetToName = new Dictionary<uint, byte[]>();
+			var offsetToName = new Dictionary<uint, MethodExportInfo.OriginalName>();
+			var emptyName = new MethodExportInfo.OriginalName(Array2.Empty<byte>());
 			ulong bytesLeft = reader.Length;
 			var currentOffset = offsetOfNames;
 			for (int i = 0; i < names.Length; i++, currentOffset += 4) {
 				reader.Position = currentOffset;
 				uint offsetOfName = (uint)peImage.ToFileOffset((RVA)reader.ReadUInt32());
 				if (offsetOfName == 0) {
-					names[i].Name = Array2.Empty<byte>();
+					names[i].Name = emptyName;
 					continue;
 				}
 				if (!offsetToName.TryGetValue(offsetOfName, out var name)) {
-					name = ReadMethodNameASCIIZ(ref reader, offsetOfName, out uint bytesRead);
+					var nameBytes = ReadMethodNameASCIIZ(ref reader, offsetOfName, out uint bytesRead);
 					if (bytesRead > bytesLeft)
 						throw new IOException("Exported names use more bytes than the file has");
 					bytesLeft -= bytesRead;
-					offsetToName.Add(offsetOfName, name);
+					offsetToName.Add(offsetOfName, name = new MethodExportInfo.OriginalName(nameBytes));
 				}
 				names[i].Name = name;
 			}
@@ -228,7 +233,7 @@ namespace dnlib.DotNet {
 		}
 
 		struct NameAndIndex {
-			public byte[] Name;
+			public MethodExportInfo.OriginalName Name;
 			public int Index;
 		}
 

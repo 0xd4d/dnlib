@@ -103,9 +103,7 @@ namespace dnlib.DotNet.Writer {
 					name = method.Name;
 				ushort origOrdinal = orig.Ordinal!.Value;
 				ushort ordinal = exportInfo.Ordinal ?? origOrdinal;
-				// Different names can have the same string if they're not valid UTF-8
-				var nameBytes = exportInfo.Name is not null ? exportInfo.GetNameBytes() : name is null ? null : Encoding.UTF8.GetBytes(name);
-				bool nameChanged = !Utils.Equals(nameBytes, orig.Name is null ? null : orig.GetNameBytes());
+				bool nameChanged = exportInfo.Name is null ? name != orig.Name : !exportInfo.HasSameName(orig);
 				if (!nameChanged && ordinal == origOrdinal)
 					continue;
 				if (nameChanged && name is not null && (name.Length == 0 || name.IndexOf('\0') >= 0)) {
@@ -113,7 +111,8 @@ namespace dnlib.DotNet.Writer {
 					hasError = true;
 					continue;
 				}
-				changes.Add(new Change(method, origOrdinal, ordinal, nameChanged, nameBytes));
+				changes.Add(new Change(method, origOrdinal, ordinal, nameChanged,
+					exportInfo.Name is not null ? exportInfo.GetNameBytes() : name is null ? null : Encoding.UTF8.GetBytes(name)));
 			}
 
 			foreach (var method in exportedMethods) {
@@ -157,11 +156,13 @@ namespace dnlib.DotNet.Writer {
 			byte[] ReadString(uint rva) {
 				if (!Seek(rva))
 					return [];
-				var bytes = reader.TryReadBytesUntil(0) ?? [];
-				if ((uint)bytes.Length > bytesLeft)
+				var bytes = reader.TryReadBytesUntil(0);
+				// With no terminator, the whole rest of the file was searched
+				uint bytesRead = bytes is null ? reader.BytesLeft : (uint)bytes.Length;
+				if (bytesRead > bytesLeft)
 					throw new IOException("Too many string bytes");
-				bytesLeft -= (uint)bytes.Length;
-				return bytes;
+				bytesLeft -= bytesRead;
+				return bytes ?? [];
 			}
 
 			if (!Seek((uint)origDir.VirtualAddress))
