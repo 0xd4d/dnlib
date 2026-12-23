@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -418,13 +417,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				customDebugInfoWriterContext.Logger = GetLogger();
 				var cdiData = PdbCustomDebugInfoWriter.Write(metadata, method, customDebugInfoWriterContext, cdiBuilder);
 				if (cdiData is not null) {
-					try {
+					if (cdiData.Length > MaxCustomDebugInfoSize) {
+						Error("Method {0} ({1:X8}) has too much custom debug info for a Windows PDB: {2} bytes, the maximum is {3}",
+							method, method.MDToken.Raw, cdiData.Length, MaxCustomDebugInfoSize);
+					}
+					else
 						writer.SetSymAttribute(symbolToken, "MD2", cdiData);
-					}
-					catch (COMException ex) when (ex.ErrorCode == E_PDB_LIMIT) {
-						Error("Method {0} ({1:X8}) has too much custom debug info for a Windows PDB: {2} bytes, the maximum is about 65490",
-							method, method.MDToken.Raw, cdiData.Length);
-					}
 				}
 			}
 
@@ -682,6 +680,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 
 			var stepInfos = asyncMethod.StepInfos;
+			if (stepInfos.Count > MaxAsyncSteps) {
+				Error("Async method {0} ({1:X8}) has too many steps for a Windows PDB: {2}, the maximum is {3}",
+					info.Method, info.Method.MDToken.Raw, stepInfos.Count, MaxAsyncSteps);
+				return;
+			}
 			var yieldOffsets = new uint[stepInfos.Count];
 			var breakpointOffset = new uint[stepInfos.Count];
 			var breakpointMethods = new uint[stepInfos.Count];
@@ -719,17 +722,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					return;
 				}
 			}
-			try {
-				writer.DefineAsyncStepInfo(yieldOffsets, breakpointOffset, breakpointMethods);
-			}
-			catch (COMException ex) when (ex.ErrorCode == E_PDB_LIMIT) {
-				Error("Async method {0} ({1:X8}) has too many steps for a Windows PDB: {2}, the maximum is about 5450",
-					info.Method, info.Method.MDToken.Raw, yieldOffsets.Length);
-			}
+			writer.DefineAsyncStepInfo(yieldOffsets, breakpointOffset, breakpointMethods);
 		}
 
-		// The native writer returns it if a symbol record is too big. A record's size is a 16-bit integer.
-		const int E_PDB_LIMIT = unchecked((int)0x806D000D);
+		// The size of a symbol record is a 16-bit integer. The native writer fails (a COMException, or an OutOfMemoryException
+		// from CloseMethod() on .NET Framework) if there's more data. The custom debug info's size is a multiple of 4 and a
+		// step has 12 bytes.
+		const int MaxCustomDebugInfoSize = 65504;
+		const int MaxAsyncSteps = 5455;
 
 		static bool IsStrictlyIncreasing(uint[] values) {
 			for (int i = 1; i < values.Length; i++) {

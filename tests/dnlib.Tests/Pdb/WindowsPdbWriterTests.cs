@@ -128,8 +128,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("object constant", "has an unsupported type: System.Object")]
 		[InlineData("null namespace", "Namespace (using) is null")]
 		[InlineData("null document name", "Document name is null")]
-		[InlineData("70000 bytes of custom debug info", "too much custom debug info")]
-		[InlineData("6000 async steps", "too many steps")]
+		[InlineData("65508 bytes of custom debug info", "too much custom debug info")]
+		[InlineData("5456 async steps", "too many steps")]
 		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
 			SkipUnlessWindows();
 			string sumLines, lambdaLines;
@@ -338,16 +338,11 @@ namespace dnlib.Tests.Pdb {
 				case "null document name":
 					module.PdbState!.Add(new PdbDocument { Url = null! });
 					break;
-				case "70000 bytes of custom debug info":
-					infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[70000]));
+				case "65508 bytes of custom debug info":
+					infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[65508 - 12]));
 					break;
-				case "6000 async steps":
-					for (int i = 0; i < 6001; i++)
-						otherMethod.Body!.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
-					var manySteps = new PdbAsyncMethodCustomDebugInfo(method);
-					for (int i = 0; i < 6000; i++)
-						manySteps.StepInfos.Add(new PdbAsyncStepInfo(otherMethod.Body!.Instructions[i], otherMethod, otherMethod.Body.Instructions[i + 1]));
-					otherMethod.CustomDebugInfos.Add(manySteps);
+				case "5456 async steps":
+					AddAsyncSteps(otherMethod, method, 5456);
 					break;
 				case "state machine state that can't be encoded":
 					var stateMap = new PdbEditAndContinueStateMachineStateMapDebugInfo();
@@ -411,6 +406,33 @@ namespace dnlib.Tests.Pdb {
 			Assert.Contains("Document name contains a NUL char", Assert.Single(logger.Errors), StringComparison.Ordinal);
 			using (var module = LoadWritten(written))
 				Assert.Contains(module.PdbState!.Documents, a => a.Url == "ab");
+		}
+
+		static void AddAsyncSteps(MethodDef method, MethodDef kickoffMethod, int count) {
+			for (int i = 0; i <= count; i++)
+				method.Body!.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
+			var info = new PdbAsyncMethodCustomDebugInfo(kickoffMethod);
+			for (int i = 0; i < count; i++)
+				info.StepInfos.Add(new PdbAsyncStepInfo(method.Body!.Instructions[i], method, method.Body.Instructions[i + 1]));
+			method.CustomDebugInfos.Add(info);
+		}
+
+		[Fact]
+		public void BiggestCustomDebugInfoAndMostAsyncStepsAreWritten() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				AddAsyncSteps(DebugInfoSource.GetMethod(module, "NoLocals"), DebugInfoSource.GetMethod(module, "Sum"), 5455);
+				var infos = DebugInfoSource.GetMethod(module, "Lambda").CustomDebugInfos;
+				infos.Clear();
+				infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[65504 - 12]));
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				Assert.Equal(65504 - 12, GetInfo<PdbEditAndContinueLocalSlotMapCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Lambda")).Data.Length);
+				Assert.Equal(5455, GetInfo<PdbAsyncMethodCustomDebugInfo>(DebugInfoSource.GetMethod(module, "NoLocals")).StepInfos.Count);
+			}
 		}
 
 		// Adds scopes to a scope, each one in the one before it

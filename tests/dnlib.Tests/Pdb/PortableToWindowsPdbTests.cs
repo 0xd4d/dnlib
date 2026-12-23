@@ -138,6 +138,10 @@ End Namespace
 
 		static CompiledAssembly CompileCSharp(PdbKind kind, bool optimize, bool aliases) {
 			var options = new CSharpCompilerOptions { AssemblyName = "Converted", PdbKind = kind, Optimize = optimize };
+#if NETFRAMEWORK
+			// Needed by dynamic, it's not one of the default references
+			options.References.Add(File.ReadAllBytes(System.Reflection.Assembly.Load("Microsoft.CSharp, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a").Location));
+#endif
 			if (aliases) {
 				foreach (var alias in new[] { "First", "Second" })
 					options.AliasedReferences.Add(alias, CSharpCompiler.Compile(AliasedSource, new CSharpCompilerOptions { AssemblyName = "Lib" + alias }).Image);
