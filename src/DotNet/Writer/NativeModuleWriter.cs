@@ -710,18 +710,21 @@ namespace dnlib.DotNet.Writer {
 			var dirs = new List<ImageDebugDirectory>(peImage.ImageDebugDirectories);
 			dirs.Sort((a, b) => a.AddressOfRawData.CompareTo(b.AddressOfRawData));
 			var debugDataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[6];
-			var prevEnd = (uint)debugDataDir.VirtualAddress + debugDataDir.Size;
+			// 64-bit math: SizeOfData can be any value
+			ulong prevEnd = (ulong)debugDataDir.VirtualAddress + debugDataDir.Size;
 			for (int i = 0; i < dirs.Count; i++) {
-				uint prevEndAligned = (prevEnd + 3) & ~3U;
+				ulong prevEndAligned = (prevEnd + 3) & ~3UL;
 				var dir = dirs[i];
 				if (dir.AddressOfRawData == 0 || dir.SizeOfData == 0)
 					continue;
 				if (!(prevEnd <= (uint)dir.AddressOfRawData && (uint)dir.AddressOfRawData <= prevEndAligned))
 					return false;
-				prevEnd = (uint)dir.AddressOfRawData + dir.SizeOfData;
+				prevEnd = (ulong)dir.AddressOfRawData + dir.SizeOfData;
 			}
+			if (prevEnd > uint.MaxValue)
+				return false;
 
-			realSize = prevEnd - (uint)debugDataDir.VirtualAddress;
+			realSize = (uint)prevEnd - (uint)debugDataDir.VirtualAddress;
 			return true;
 		}
 
