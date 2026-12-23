@@ -170,6 +170,48 @@ public static class Functions {
 			Assert.Empty(logger.Errors);
 		}
 
+		static List<int> Find(byte[] data, byte[] pattern) =>
+			Enumerable.Range(0, data.Length - pattern.Length + 1).Where(a => data[a] == pattern[0] && data.Skip(a).Take(pattern.Length).SequenceEqual(pattern)).ToList();
+
+		// ilasm writes the name with the bytes of the source file, eg. in an ANSI code page. Both names here are "Export\uFFFD".
+		// Fixed in this commit: ModuleWriter wrote U+FFFD, and reported an error since it's the same name.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ExportNamesThatAreNotValidUtf8AreKept(bool nativeWrite) {
+			byte[] name1 = [.. Encoding.ASCII.GetBytes("Export"), 0xE9, 0], name2 = [.. Encoding.ASCII.GetBytes("Export"), 0xEA, 0];
+			var image = CreateImage(Machine.AMD64);
+			name1.CopyTo(image, Assert.Single(Find(image, Encoding.ASCII.GetBytes("ExportA\0"))));
+			name2.CopyTo(image, Assert.Single(Find(image, Encoding.ASCII.GetBytes("ExportB\0"))));
+
+			var logger = new Logger();
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				var type = module.Find("Functions", isReflectionName: true)!;
+				Assert.Equal("Export\uFFFD", type.FindMethod("A")!.ExportInfo!.Name);
+				Assert.Equal("Export\uFFFD", type.FindMethod("B")!.ExportInfo!.Name);
+				// A name that's changed is written as UTF-8
+				type.FindMethod("C")!.ExportInfo!.Name = "\u00E9";
+				var stream = new MemoryStream();
+				if (nativeWrite)
+					module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger });
+				else
+					module.Write(stream, new ModuleWriterOptions(module) { Logger = logger });
+				written = stream.ToArray();
+			}
+
+			Assert.Empty(logger.Errors);
+			var names = PEExports.GetFunctions(written);
+			Assert.Equal("Export\uFFFD", names[10]);
+			Assert.Equal("Export\uFFFD", names[11]);
+			Assert.Equal("\u00E9", names[12]);
+			// NativeModuleWriter can leave the old names in the file
+			Assert.NotEmpty(Find(written, name1));
+			Assert.NotEmpty(Find(written, name2));
+			using (var module = ModuleDefMD.Load(written))
+				Assert.Equal(new[] { "A 10", "B 11", "C 12" }, module.Find("Functions", isReflectionName: true)!.Methods.Where(a => a.ExportInfo is not null).Select(a => $"{a.Name} {a.ExportInfo!.Ordinal}"));
+		}
+
 		[Theory, InlineData(Machine.I386), InlineData(Machine.AMD64), InlineData(Machine.ARM64)]
 		public void ExportsCanBeRenamedRenumberedAndRemoved(Machine machine) {
 			var image = CreateImage(machine);

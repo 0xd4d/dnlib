@@ -87,7 +87,9 @@ namespace dnlib.DotNet {
 					var tokenPos = reader.Position;
 					uint token = reader.ReadUInt32();
 					if (offsetToInfo.TryGetValue(tokenPos, out var exportInfo)) {
-						toInfo[token] = new MethodExportInfo(exportInfo.Name, exportInfo.Ordinal, exportOptions);
+						var info = new MethodExportInfo(null, exportInfo.Ordinal, exportOptions);
+						info.CopyName(exportInfo);
+						toInfo[token] = info;
 						if (Functions is not null) {
 							if (!tokenToFunctions!.TryGetValue(token, out var functions)) {
 								tokenToFunctions.Add(token, functions = new ExportedFunctions(token));
@@ -164,7 +166,7 @@ namespace dnlib.DotNet {
 				int index = info.Index;
 				if (unchecked((uint)index) >= numFuncs)
 					continue;
-				allInfos[index].Name = info.Name;
+				allInfos[index].SetOriginalName(info.Name);
 			}
 
 			return dict;
@@ -202,14 +204,14 @@ namespace dnlib.DotNet {
 			// Names that use the same offset share one string. Names at different offsets can still
 			// overlap, which isn't valid, so stop once more bytes have been read than the file has.
 			// Otherwise a small file could allocate gigabytes, or read one long string over and over.
-			var offsetToName = new Dictionary<uint, string>();
+			var offsetToName = new Dictionary<uint, byte[]>();
 			ulong bytesLeft = reader.Length;
 			var currentOffset = offsetOfNames;
 			for (int i = 0; i < names.Length; i++, currentOffset += 4) {
 				reader.Position = currentOffset;
 				uint offsetOfName = (uint)peImage.ToFileOffset((RVA)reader.ReadUInt32());
 				if (offsetOfName == 0) {
-					names[i].Name = string.Empty;
+					names[i].Name = Array2.Empty<byte>();
 					continue;
 				}
 				if (!offsetToName.TryGetValue(offsetOfName, out var name)) {
@@ -226,26 +228,29 @@ namespace dnlib.DotNet {
 		}
 
 		struct NameAndIndex {
-			public string Name;
+			public byte[] Name;
 			public int Index;
 		}
 
 		// If this method gets updated, also update the writer (ManagedExportsWriter)
-		static string ReadMethodNameASCIIZ(ref DataReader reader, uint offset, out uint bytesRead) {
+		static byte[] ReadMethodNameASCIIZ(ref DataReader reader, uint offset, out uint bytesRead) {
 			// A name past the end of the file reads nothing and is an empty name
 			offset = VTableFixups.ToPosition((FileOffset)offset, reader.Length);
 			reader.Position = offset;
-			var name = reader.TryReadZeroTerminatedUtf8String();
+			var name = reader.TryReadBytesUntil(0);
 			// With no terminator, the whole rest of the file was searched
-			bytesRead = name is null ? reader.BytesLeft : reader.Position - offset;
-			return name ?? string.Empty;
+			bytesRead = name is null ? reader.BytesLeft : (uint)name.Length + 1;
+			return name ?? Array2.Empty<byte>();
 		}
 
 		public MethodExportInfo? GetMethodExportInfo(uint token) {
 			if (toInfo.Count == 0)
 				return null;
-			if (toInfo.TryGetValue(token, out var info))
-				return new MethodExportInfo(info.Name, info.Ordinal, info.Options);
+			if (toInfo.TryGetValue(token, out var info)) {
+				var result = new MethodExportInfo(null, info.Ordinal, info.Options);
+				result.CopyName(info);
+				return result;
+			}
 			return null;
 		}
 	}

@@ -103,7 +103,9 @@ namespace dnlib.DotNet.Writer {
 					name = method.Name;
 				ushort origOrdinal = orig.Ordinal!.Value;
 				ushort ordinal = exportInfo.Ordinal ?? origOrdinal;
-				bool nameChanged = name != orig.Name;
+				// Different names can have the same string if they're not valid UTF-8
+				var nameBytes = exportInfo.Name is not null ? exportInfo.GetNameBytes() : name is null ? null : Encoding.UTF8.GetBytes(name);
+				bool nameChanged = !Utils.Equals(nameBytes, orig.Name is null ? null : orig.GetNameBytes());
 				if (!nameChanged && ordinal == origOrdinal)
 					continue;
 				if (nameChanged && name is not null && (name.Length == 0 || name.IndexOf('\0') >= 0)) {
@@ -111,7 +113,7 @@ namespace dnlib.DotNet.Writer {
 					hasError = true;
 					continue;
 				}
-				changes.Add(new Change(method, origOrdinal, ordinal, nameChanged, name is null ? null : Encoding.UTF8.GetBytes(name)));
+				changes.Add(new Change(method, origOrdinal, ordinal, nameChanged, nameBytes));
 			}
 
 			foreach (var method in exportedMethods) {
@@ -236,15 +238,15 @@ namespace dnlib.DotNet.Writer {
 				functions.Add(change.NewOrdinal, changed[i]);
 			}
 
-			var usedNames = new HashSet<string>(StringComparer.Ordinal);
+			var usedNames = new HashSet<byte[]>(ByteArrayEqualityComparer.Instance);
 			foreach (var function in functions.Values) {
 				foreach (var name in function.Names)
-					usedNames.Add(Encoding.UTF8.GetString(name));
+					usedNames.Add(name);
 			}
 			for (int i = 0; i < changes.Count; i++) {
 				if (!changes[i].NameChanged || changes[i].NewName is not { } newName)
 					continue;
-				if (!usedNames.Add(Encoding.UTF8.GetString(newName))) {
+				if (!usedNames.Add(newName)) {
 					error("Exported method name {0} is already used, no export was changed. Method: {1}", [Encoding.UTF8.GetString(newName), changes[i].Method]);
 					return false;
 				}

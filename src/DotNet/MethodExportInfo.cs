@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Text;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -32,6 +33,36 @@ namespace dnlib.DotNet {
 		/// Constructor
 		/// </summary>
 		public MethodExportInfo() => Options = DefaultOptions;
+
+		// The name that was read and its bytes in the file, null if the name is valid UTF-8
+		string? originalName;
+		byte[]? originalNameBytes;
+
+		/// <summary>
+		/// Sets the name's bytes in the file. A name can have any bytes (eg. it was compiled with an ANSI code page), and
+		/// if they're not valid UTF-8, they can't be created from <see cref="Name"/>.
+		/// </summary>
+		/// <param name="nameBytes">Name without the terminating zero</param>
+		internal void SetOriginalName(byte[] nameBytes) {
+			Name = Encoding.UTF8.GetString(nameBytes);
+			if (!Utils.Equals(Encoding.UTF8.GetBytes(Name), nameBytes)) {
+				originalName = Name;
+				originalNameBytes = nameBytes;
+			}
+		}
+
+		internal void CopyName(MethodExportInfo other) {
+			Name = other.Name;
+			originalName = other.originalName;
+			originalNameBytes = other.originalNameBytes;
+		}
+
+		/// <summary>
+		/// Gets the bytes of <see cref="Name"/> (it can't be <c>null</c>) without a terminating zero. It's the original bytes if
+		/// the name wasn't changed.
+		/// </summary>
+		internal byte[] GetNameBytes() =>
+			originalNameBytes is not null && Name == originalName ? originalNameBytes : Encoding.UTF8.GetBytes(Name!);
 
 		/// <summary>
 		/// Constructor
