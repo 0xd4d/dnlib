@@ -2966,7 +2966,8 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(!isStandaloneDebugMetadata);
 			if (NoFieldData)
 				return;
-			if (field.RVA != 0 && KeepFieldRVA) {
+			// The RVA of a field from another module is an address in that module
+			if (field.RVA != 0 && KeepFieldRVA && !(field is FieldDefMD fieldMD && fieldMD.ReaderModule != module)) {
 				uint rid = GetRid(field);
 				var row = new RawFieldRVARow((uint)field.RVA, rid);
 				fieldRVAInfos.Add(field, row);

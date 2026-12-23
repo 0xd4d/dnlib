@@ -93,5 +93,29 @@ public class C {
 				}
 			}
 		}
+
+		// Fixed in this commit: the native writer keeps the RVAs of the fields, also of a field from another module: the field had
+		// other data, or its RVA wasn't in the file
+		[Fact]
+		public void NativeWriterWritesTheDataOfAFieldOfAnotherModule() {
+			const string source = "public class C { public static int M(int i) { return new int[] { 10, 11, 12, 13, 14, 15, 16, 17, 18 }[i]; } }";
+			using (var other = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image))
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class D { }").Image)) {
+				var field = other.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
+				Assert.NotEqual(0U, (uint)field.RVA);
+				var data = field.InitialValue!;
+				var dataType = field.FieldType!.ToTypeDefOrRef().ResolveTypeDef()!;
+				dataType.DeclaringType = null;
+				dataType.BaseType = new TypeRefUser(module, "System", "ValueType", module.CorLibTypes.AssemblyRef);
+				dataType.CustomAttributes.Clear();
+				module.Types.Add(dataType);
+				field.DeclaringType = null;
+				field.CustomAttributes.Clear();
+				module.Find("D", isReflectionName: true)!.Fields.Add(field);
+
+				using (var written = ModuleDefMD.Load(NativeWrite(module)))
+					Assert.Equal(data, written.Find("D", isReflectionName: true)!.Fields.Single().InitialValue);
+			}
+		}
 	}
 }
