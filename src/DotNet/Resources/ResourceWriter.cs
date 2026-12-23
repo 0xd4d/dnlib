@@ -17,7 +17,7 @@ namespace dnlib.DotNet.Resources {
 
 		ResourceWriter(ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) {
 			this.typeCreator = typeCreator;
-			writer = new BinaryWriter(stream);
+			writer = new BinaryWriter(stream, ResourceBinaryWriter.StringEncoding);
 			this.resources = resources;
 		}
 
@@ -142,7 +142,7 @@ namespace dnlib.DotNet.Resources {
 
 		void WriteReaderType() {
 			var memStream = new MemoryStream();
-			var headerWriter = new BinaryWriter(memStream);
+			var headerWriter = new BinaryWriter(memStream, ResourceBinaryWriter.StringEncoding);
 			// Both names are always set: see the factory methods of ResourceElementSet
 			headerWriter.Write(resources.ResourceReaderTypeName);
 			headerWriter.Write(resources.ResourceSetTypeName);

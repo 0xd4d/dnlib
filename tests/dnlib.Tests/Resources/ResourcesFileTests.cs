@@ -327,6 +327,50 @@ namespace dnlib.Tests.Resources {
 			});
 		}
 
+		// The value and the type names are UTF-8 strings. Like .NET's writer, an unpaired surrogate is written as U+FFFD.
+		// Fixed in this commit: ResourceWriter threw an EncoderFallbackException if it ran on .NET Framework.
+		[Fact]
+		public void UnpairedSurrogateInAStringValueIsWrittenLikeDotNetWritesIt() {
+			const string value = "a\uD800b";
+			var expected = new MemoryStream();
+			using (var writer = new SystemResourceWriter(expected)) {
+				writer.AddResource("Name", value);
+				writer.Generate();
+				var module = CreateModule();
+				var set = ResourceElementSet.CreateForResourceReader(module);
+				set.Add(new ResourceElement("Name", new ResourceDataFactory(module).Create(value)));
+				var stream = new MemoryStream();
+				ResourceWriter.Write(module, stream, set);
+				var file = stream.ToArray();
+				var bytes = new byte[] { 5, (byte)'a', 0xEF, 0xBF, 0xBD, (byte)'b' };
+				Assert.Equal(bytes, expected.ToArray().Skip((int)expected.Length - bytes.Length));
+				Assert.Equal(bytes, file.Skip(file.Length - bytes.Length));
+				Assert.Equal("a\uFFFDb", ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
+			}
+		}
+
+		// An unpaired surrogate that's encoded as UTF-8 (ED A0 80) isn't kept by .NET's reader, and the number of U+FFFD
+		// chars depends on the runtime
+		[Fact]
+		public void EncodedUnpairedSurrogateInAStringValueIsReadLikeDotNetReadsIt() {
+			var stream = new MemoryStream();
+			byte[] file;
+			using (var writer = new SystemResourceWriter(stream)) {
+				writer.AddResource("Name", "a###b");
+				writer.Generate();
+				file = stream.ToArray();
+			}
+			// The value is the last string in the file
+			Assert.Equal(new byte[] { 5, 0x61, 0x23, 0x23, 0x23, 0x62 }, file.Skip(file.Length - 6));
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(file, file.Length - 4);
+
+			string expected;
+			using (var reader = new SystemResourceReader(new MemoryStream(file)))
+				expected = (string)reader.Cast<DictionaryEntry>().Single().Value!;
+			Assert.StartsWith("a\uFFFD", expected, StringComparison.Ordinal);
+			Assert.Equal(expected, ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
+		}
+
 		// ResourceManager searches the hash of the name: it doesn't find a resource with another hash. dnlib returned the
 		// value of the first resource with the name.
 		[Theory]
