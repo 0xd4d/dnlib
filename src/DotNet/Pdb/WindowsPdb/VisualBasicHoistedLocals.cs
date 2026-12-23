@@ -26,7 +26,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// <param name="body">Its body</param>
 		/// <param name="rootScope">The root scope. It's replaced with a new root scope that also has the hoisted locals' scopes.
 		/// The user's scopes aren't changed.</param>
-		public static VisualBasicHoistedLocals? Create(MethodDef method, CilBody body, ref PdbScope rootScope) {
+		/// <param name="steps">Number of scopes that were checked in all methods</param>
+		/// <param name="error">Called if there's an error</param>
+		public static VisualBasicHoistedLocals? Create(MethodDef method, CilBody body, ref PdbScope rootScope, ref long steps, Action<string, object?[]> error) {
 			PdbStateMachineHoistedLocalScopesCustomDebugInfo? info = null;
 			foreach (var cdi in method.CustomDebugInfos)
 				info ??= cdi as PdbStateMachineHoistedLocalScopesCustomDebugInfo;
@@ -60,7 +62,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					continue;
 				if (!builder.TryGetRange(hoistedScope.Start, hoistedScope.End, out var range))
 					continue;
-				var scope = builder.GetOrCreate(newRoot, hoistedScope.Start, hoistedScope.End, range);
+				// Each local searches the scopes, so it's slow if an invalid file has many of both
+				if (steps > MaxSteps) {
+					error("Too many scopes, some of the hoisted locals aren't written. Method {0} ({1:X8})", [method, method.MDToken.Raw]);
+					break;
+				}
+				var scope = builder.GetOrCreate(newRoot, hoistedScope.Start, hoistedScope.End, range, ref steps);
 				if (!result.scopeToLocals.TryGetValue(scope, out var locals))
 					result.scopeToLocals.Add(scope, locals = []);
 				locals.Add(new KeyValuePair<int, string>(i, name));
@@ -68,6 +75,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			rootScope = newRoot;
 			return result;
 		}
+
+		const long MaxSteps = 50_000_000;
 
 		// $VB$ResumableLocal_<name>$<index>
 		static bool TryGetIndex(string name, out int index) {
@@ -145,13 +154,14 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 
 			// Finds the scope with the range or adds it to the innermost scope that contains it
-			public PdbScope GetOrCreate(PdbScope root, Instruction? start, Instruction? end, Range range) {
+			public PdbScope GetOrCreate(PdbScope root, Instruction? start, Instruction? end, Range range, ref long steps) {
 				var parent = root;
 				for (; ; ) {
 					if (ranges[parent].IsSame(range))
 						return parent;
 					PdbScope? next = null;
 					foreach (var child in parent.Scopes) {
+						steps++;
 						if (ranges[child].Contains(range)) {
 							next = child;
 							break;
@@ -168,6 +178,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int index = 0;
 				while (index < scopes.Count && ranges[scopes[index]].Start < range.Start)
 					index++;
+				steps += index;
 				while (index < scopes.Count && range.Contains(ranges[scopes[index]])) {
 					scope.Scopes.Add(scopes[index]);
 					scopes.RemoveAt(index);

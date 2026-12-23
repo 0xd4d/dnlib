@@ -26,6 +26,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 		// Debug info of a portable PDB that's stored in another way in a Windows PDB
 		readonly ImportScopeConverter importScopeConverter;
+		long hoistedLocalsSteps;
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
 		readonly PdbTupleElementNamesCustomDebugInfo tupleElementNames = new();
@@ -400,7 +401,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var importStrings = GetImportStrings(method, imports, out bool isForwarded);
 			VisualBasicHoistedLocals? hoistedLocals = null;
 			if (importScopeConverter.IsVisualBasic && scope is not null)
-				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope);
+				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, Error);
 			// The native writer needs exactly one top-level scope and it must cover the whole method
 			// (Roslyn does the same). A second top-level scope fails with E_FAIL and sequence points
 			// after the end of the top-level scope are lost.
@@ -572,56 +573,75 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		static void AddStateMachineTypes(TypeDef type, ref Dictionary<MethodDef, TypeDef>? dict) {
-			List<TypeDef>? stateMachineTypes = null;
+			Dictionary<string, TypeDef>? typeNameToType = null;
+			// The value is null if more than one type has the method's name
+			Dictionary<string, TypeDef?>? methodNameToType = null;
 			foreach (var nestedType in type.NestedTypes) {
 				if (nestedType is null)
 					continue;
 				var name = nestedType.Name.String;
-				if (((name.Length != 0 && name[0] == '<') || name.StartsWith(VisualBasicStateMachinePrefix, StringComparison.Ordinal)) && nestedType.FindMethod("MoveNext") is not null)
-					(stateMachineTypes ??= []).Add(nestedType);
+				if (!TryGetStateMachineMethodName(name, out var methodName) || nestedType.FindMethod("MoveNext") is null)
+					continue;
+				typeNameToType ??= new Dictionary<string, TypeDef>(StringComparer.Ordinal);
+				methodNameToType ??= new Dictionary<string, TypeDef?>(StringComparer.Ordinal);
+				// Merged files can have more than one type with the same name. The PDB only has the name, so it can be any of them.
+				if (!typeNameToType.ContainsKey(name))
+					typeNameToType.Add(name, nestedType);
+				// Overloaded methods: it's not known which one it is
+				methodNameToType[methodName] = methodNameToType.ContainsKey(methodName) ? null : nestedType;
 			}
-			if (stateMachineTypes is null)
+			if (typeNameToType is null)
 				return;
 			foreach (var method in type.Methods) {
 				if (method is null || (dict is not null && dict.ContainsKey(method)))
 					continue;
-				if (FindStateMachineType(method, stateMachineTypes) is TypeDef stateMachineType)
+				TypeDef? stateMachineType;
+				if (TryGetStateMachineAttribute(method, out var typeName)) {
+					if (typeName is null || !typeNameToType.TryGetValue(typeName, out var attributeType))
+						continue;
+					stateMachineType = attributeType;
+				}
+				// The attribute is only used if the target framework has it
+				else if (!methodNameToType!.TryGetValue(method.Name.String.Replace('.', '-'), out stateMachineType))
+					continue;
+				if (stateMachineType is not null)
 					(dict ??= [])[method] = stateMachineType;
 			}
 		}
-		const string VisualBasicStateMachinePrefix = "VB$StateMachine_";
 
-		static TypeDef? FindStateMachineType(MethodDef method, List<TypeDef> stateMachineTypes) {
+		// C#: <method>d__1. VB: VB$StateMachine_1_method. There's a '-' instead of a '.' in the method's name.
+		static bool TryGetStateMachineMethodName(string typeName, [NotNullWhen(true)] out string? methodName) {
+			methodName = null;
+			if (typeName.Length != 0 && typeName[0] == '<') {
+				// The method's name can have a '>' too, eg. if it's a lambda
+				int index = typeName.LastIndexOf(">d", StringComparison.Ordinal);
+				if (index < 0)
+					return false;
+				methodName = typeName.Substring(1, index - 1);
+				return true;
+			}
+			const string visualBasicPrefix = "VB$StateMachine_";
+			if (typeName.StartsWith(visualBasicPrefix, StringComparison.Ordinal)) {
+				int index = typeName.IndexOf('_', visualBasicPrefix.Length);
+				if (index < 0)
+					return false;
+				methodName = typeName.Substring(index + 1);
+				return true;
+			}
+			return false;
+		}
+
+		static bool TryGetStateMachineAttribute(MethodDef method, out string? typeName) {
+			typeName = null;
 			foreach (var ca in method.CustomAttributes) {
 				if (ca?.TypeFullName is not ("System.Runtime.CompilerServices.IteratorStateMachineAttribute" or
 					"System.Runtime.CompilerServices.AsyncStateMachineAttribute" or "System.Runtime.CompilerServices.AsyncIteratorStateMachineAttribute"))
 					continue;
-				if (ca.ConstructorArguments.Count == 1 && ca.ConstructorArguments[0].Value is TypeDefOrRefSig attributeType) {
-					foreach (var type in stateMachineTypes) {
-						if (type.Name == attributeType.TypeDefOrRef.Name)
-							return type;
-					}
-				}
-				return null;
+				if (ca.ConstructorArguments.Count == 1 && ca.ConstructorArguments[0].Value is TypeDefOrRefSig attributeType)
+					typeName = attributeType.TypeDefOrRef.Name;
+				return true;
 			}
-
-			// The attribute is only used if the target framework has it.
-			// C#: <method>d__1. VB: VB$StateMachine_1_method.
-			var name = method.Name.String.Replace('.', '-');
-			var csharpPrefix = "<" + name + ">d";
-			var visualBasicSuffix = "_" + name;
-			TypeDef? result = null;
-			foreach (var type in stateMachineTypes) {
-				var typeName = type.Name.String;
-				if (!typeName.StartsWith(csharpPrefix, StringComparison.Ordinal) &&
-					!(typeName.StartsWith(VisualBasicStateMachinePrefix, StringComparison.Ordinal) && typeName.EndsWith(visualBasicSuffix, StringComparison.Ordinal)))
-					continue;
-				// Overloaded methods: it's not known which one it is
-				if (result is not null)
-					return null;
-				result = type;
-			}
-			return result;
+			return false;
 		}
 
 		void GetPseudoCustomDebugInfos(MethodDef method, IList<PdbCustomDebugInfo> customDebugInfos, List<PdbCustomDebugInfo> cdiBuilder, out PdbAsyncMethodCustomDebugInfo? asyncMethod) {
@@ -833,8 +853,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			AddLocals(info.Method, scope.Variables, (uint)startOffset, (uint)endOffset);
 			if (hoistedLocals is not null && hoistedLocals.TryGetLocals(scope, out var scopeHoistedLocals)) {
 				uint localsToken = metadata.GetLocalVarSigToken(info.Method);
-				foreach (var hoistedLocal in scopeHoistedLocals)
-					writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
+				foreach (var hoistedLocal in scopeHoistedLocals) {
+					if (IsValidLocalName(info.Method, hoistedLocal.Value))
+						writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
+				}
 			}
 			if (scope.Constants.Count > 0) {
 				var constants = scope.Constants;
@@ -1054,20 +1076,26 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// A local without a name and without attributes isn't written
 				if (attrs == 0 && local.Name.Length == 0)
 					continue;
-				if (HasNulChar(local.Name)) {
-					Error("Local name contains a NUL char: {0}. Method {1} ({2:X8})", local.Name.Replace("\0", "\\0"), method, method.MDToken.Raw);
+				if (!IsValidLocalName(method, local.Name))
 					continue;
-				}
-				if (IsTooLongForWindowsPdb(local.Name, out int size)) {
-					Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
-						size, MaxNameSize, method, method.MDToken.Raw);
-					continue;
-				}
 				writer.DefineLocalVariable(local.Name, attrs,
 								token, 1, (uint)local.Index, 0, 0, startOffset, endOffset);
 				if (local.HasCustomDebugInfos)
 					AddCustomDebugInfosOfLocal(local.Name, local.Local, local.CustomDebugInfos, null, null);
 			}
+		}
+
+		bool IsValidLocalName(MethodDef method, string name) {
+			if (HasNulChar(name)) {
+				Error("Local name contains a NUL char: {0}. Method {1} ({2:X8})", name.Replace("\0", "\\0"), method, method.MDToken.Raw);
+				return false;
+			}
+			if (IsTooLongForWindowsPdb(name, out int size)) {
+				Error("Local name is too long for a Windows PDB: {0} bytes in UTF-8, the maximum is {1}. Method {2} ({3:X8})",
+					size, MaxNameSize, method, method.MDToken.Raw);
+				return false;
+			}
+			return true;
 		}
 
 		static uint GetPdbLocalFlags(PdbLocalAttributes attributes) {

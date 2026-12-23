@@ -118,6 +118,10 @@ Public Class Outer
 			Yield again
 		Next
 	End Function
+	Public Shared Iterator Function My_Numbers(n As Integer) As IEnumerable(Of Integer)
+		Dim value As Integer = n
+		Yield value
+	End Function
 	Public Shared Async Function Wait(n As Integer) As System.Threading.Tasks.Task(Of Integer)
 		Dim before As Integer = n
 		Await System.Threading.Tasks.Task.Delay(1)
@@ -397,6 +401,109 @@ End Namespace
 			}
 
 			Assert.Equal(Dump(expected), Dump(written));
+		}
+
+		// Tools that merge assemblies can create types with the same name. The PDB only has the name of the type.
+		[Fact]
+		public void StateMachineTypeOfTheAttributeIsFoundIfTwoTypesHaveItsName() {
+			SkipUnlessWindows();
+			var portable = CompileCSharp(PdbKind.Portable, optimize: true, aliases: false);
+			CompiledAssembly written;
+			string typeName;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var type = module.Find("A.Deep.C", isReflectionName: true)!;
+				var stateMachine = type.NestedTypes.Single(a => a.Name.String.StartsWith("<Iterator>", StringComparison.Ordinal));
+				typeName = stateMachine.Name;
+				var infos = stateMachine.FindMethod("MoveNext")!.CustomDebugInfos;
+				infos.Remove(infos.OfType<PdbIteratorMethodCustomDebugInfo>().Single());
+				var other = new TypeDefUser(typeName, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPrivate };
+				other.Methods.Add(new MethodDefUser("MoveNext", MethodSig.CreateInstance(module.CorLibTypes.Boolean), MethodAttributes.Private) { Body = new CilBody() });
+				other.Methods[0].Body!.Instructions.Add(OpCodes.Ldc_I4_0.ToInstruction());
+				other.Methods[0].Body!.Instructions.Add(OpCodes.Ret.ToInstruction());
+				type.NestedTypes.Add(other);
+				written = Write(module);
+			}
+			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
+				var kickoffMethod = module.Find("A.Deep.C", isReflectionName: true)!.FindMethod("Iterator")!;
+				Assert.Equal(typeName, kickoffMethod.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>().Single().Type.Name);
+			}
+		}
+
+		// The type of My_Numbers also ends with _Numbers
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void VisualBasicKickoffMethodThatIsNotInThePortablePdbIsFound(bool hasAttribute) {
+			SkipUnlessWindows();
+			var expected = CompileVisualBasic(PdbKind.Windows, optimize: true, "");
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: true, "");
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var type = module.Find("Outer", isReflectionName: true)!;
+				int count = 0;
+				foreach (var moveNext in type.NestedTypes.Select(a => a.FindMethod("MoveNext")).Where(a => a is not null)) {
+					foreach (var info in moveNext!.CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().ToArray()) {
+						moveNext.CustomDebugInfos.Remove(info);
+						count++;
+					}
+				}
+				Assert.Equal(2, count);
+				if (!hasAttribute) {
+					type.FindMethod("Numbers")!.CustomAttributes.Clear();
+					type.FindMethod("My_Numbers")!.CustomAttributes.Clear();
+				}
+				written = Write(module);
+			}
+
+			Assert.Equal(Dump(expected), Dump(written));
+		}
+
+		// Fixed in this commit: the name wasn't checked, so it was cut or the native writer threw an exception
+		[Theory]
+		[InlineData("q\0b", "Local name contains a NUL char")]
+		[InlineData(null, "Local name is too long for a Windows PDB")]
+		public void InvalidNameOfAHoistedVisualBasicLocalIsAnError(string? name, string expectedError) {
+			SkipUnlessWindows();
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: true, "");
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var field = module.GetTypes().SelectMany(a => a.Fields).Single(a => a.Name.String.StartsWith("$VB$ResumableLocal_outside$", StringComparison.Ordinal));
+				field.Name = field.Name.Replace("outside", name ?? new string('q', 2100));
+				written = Write(module, logger);
+			}
+			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
+			var dump = Dump(written);
+			Assert.Contains("$VB$ResumableLocal_inside$", dump, StringComparison.Ordinal);
+			Assert.DoesNotContain("$VB$ResumableLocal_q", dump, StringComparison.Ordinal);
+			Assert.DoesNotContain("$VB$ResumableLocal_outside", dump, StringComparison.Ordinal);
+		}
+
+		// A Windows PDB has the imports of all parent scopes in each method with other imports.
+		// Fixed in this commit: there was no limit, so a small invalid file could use many GBs
+		[Fact]
+		public void TooManyImportsAreAnError() {
+			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
+			var logger = new ErrorCollector();
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var methods = module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body?.PdbMethod?.Scope?.ImportScope is not null).ToArray();
+				PdbImportScope? parent = null;
+				var ns = new PdbImportNamespace(new string('a', 2000));
+				for (int i = 0; i < 1000; i++) {
+					parent = new PdbImportScope { Parent = parent };
+					for (int j = 0; j < 20; j++)
+						parent.Imports.Add(ns);
+				}
+				// 40 million chars each
+				for (int i = 0; i < 4; i++) {
+					var scope = new PdbImportScope { Parent = parent };
+					scope.Imports.Add(new PdbImportNamespace("N" + i));
+					methods[i].Body!.PdbMethod!.Scope!.ImportScope = scope;
+				}
+				var converter = new dnlib.DotNet.Pdb.WindowsPdb.ImportScopeConverter(module, null, (format, args) => logger.Log(null, LoggerEvent.Error, format, args));
+				Assert.Equal(new[] { true, true, false, false }, methods.Take(4).Select(a => converter.Convert(a, a.Body!.PdbMethod!.Scope!.ImportScope!) is not null));
+			}
+			Assert.Equal(new[] { "Too many imports for a Windows PDB, the imports of some methods aren't written" }, logger.Errors);
 		}
 
 		// The imports of a Windows PDB that the user added are written, and not the converted imports

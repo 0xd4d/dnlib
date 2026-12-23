@@ -30,6 +30,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly Dictionary<PdbImportScope, Dictionary<string, WindowsPdbImports>> scopeToImports = [];
 		// Different scopes can have the same strings
 		readonly Dictionary<string, WindowsPdbImports> stringsToImports = new(StringComparer.Ordinal);
+		// A Windows PDB has the strings of all parent scopes in each method that doesn't have the same imports as another method.
+		// A small invalid file with many nested scopes could otherwise use many GBs. The size is the number of chars.
+		const long MaxTotalSize = 64 * 1024 * 1024;
+		long totalSize;
+		bool reportedTotalSize;
 		// C#: the aliases of the assembly references (/reference:alias=file). The project's import scope has them.
 		List<PdbAliasAssemblyReference>? assemblyAliases;
 
@@ -71,16 +76,27 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		/// <summary>
-		/// Converts the import scope of a method. Methods with the same imports get the same instance.
+		/// Converts the import scope of a method. Methods with the same imports get the same instance. Returns <c>null</c> if
+		/// there are too many imports.
 		/// </summary>
-		public WindowsPdbImports Convert(MethodDef method, PdbImportScope importScope) {
+		public WindowsPdbImports? Convert(MethodDef method, PdbImportScope importScope) {
 			var methodNamespace = IsVisualBasic ? GetNamespace(method) : string.Empty;
 			if (!scopeToImports.TryGetValue(importScope, out var namespaceToImports))
 				scopeToImports.Add(importScope, namespaceToImports = new Dictionary<string, WindowsPdbImports>(StringComparer.Ordinal));
 			if (namespaceToImports.TryGetValue(methodNamespace, out var imports))
 				return imports;
 
+			if (totalSize > MaxTotalSize) {
+				if (!reportedTotalSize) {
+					reportedTotalSize = true;
+					Error("Too many imports for a Windows PDB, the imports of some methods aren't written");
+				}
+				return null;
+			}
 			imports = Create(importScope, methodNamespace);
+			totalSize += imports.Groups.Count;
+			foreach (var s in imports.Strings)
+				totalSize += s.Length + 16;
 			var key = GetKey(imports);
 			if (stringsToImports.TryGetValue(key, out var sameImports))
 				imports = sameImports;
