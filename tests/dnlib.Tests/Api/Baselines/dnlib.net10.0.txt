@@ -4955,6 +4955,7 @@ namespace dnlib.DotNet.Emit
         GuessDeclaringType = 1,
         [System.Obsolete("Use GuessDeclaringType instead")]
         UnknownDeclaringType = 1,
+        DontReadStargAsStloc = 2,
     }
     public sealed class ExceptionHandler
     {
@@ -5213,6 +5214,7 @@ namespace dnlib.DotNet.Emit
         DontAllowCodeInsideFatHeader = 1,
         DontAllowUnalignedFatHeader = 2,
         NoPrefixHasNoOperand = 4,
+        DontReadStargAsStloc = 8,
     }
     public static class MethodUtils
     {

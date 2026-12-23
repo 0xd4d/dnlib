@@ -512,8 +512,7 @@ namespace dnlib.DotNet {
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
 			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
-			if (!IsReadLikeMono)
-				methodBodyReaderOptions |= MethodBodyReaderOptions.NoPrefixHasNoOperand;
+			methodBodyReaderOptions |= IsReadLikeMono ? MethodBodyReaderOptions.DontReadStargAsStloc : MethodBodyReaderOptions.NoPrefixHasNoOperand;
 
 			var ts = metadata.TablesStream;
 

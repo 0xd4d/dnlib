@@ -54,7 +54,8 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Method body reader options, default is <see cref="MethodBodyReaderOptions.None"/> (all method
 		/// bodies that v4.5.0 could read are read). <see cref="MethodBodyReaderOptions.NoPrefixHasNoOperand"/> is
-		/// always used if <see cref="Runtime"/> is <see cref="CLRRuntimeReaderKind.CLR"/>.
+		/// always used if <see cref="Runtime"/> is <see cref="CLRRuntimeReaderKind.CLR"/> and
+		/// <see cref="MethodBodyReaderOptions.DontReadStargAsStloc"/> if it's <see cref="CLRRuntimeReaderKind.Mono"/>.
 		/// </summary>
 		public MethodBodyReaderOptions MethodBodyReaderOptions { get; set; } = MethodBodyReaderOptions.None;
 

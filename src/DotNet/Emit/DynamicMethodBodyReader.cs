@@ -42,6 +42,12 @@ namespace dnlib.DotNet.Emit {
 		[Obsolete("Use " + nameof(GuessDeclaringType) + " instead")]
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		UnknownDeclaringType        = GuessDeclaringType,
+
+		/// <summary>
+		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>, see
+		/// <see cref="MethodBodyReaderOptions.DontReadStargAsStloc"/>
+		/// </summary>
+		DontReadStargAsStloc        = 0x00000002,
 	}
 
 	/// <summary>
@@ -189,6 +195,7 @@ namespace dnlib.DotNet.Emit {
 			this.options = options;
 			// Only the CLR's dynamic methods can be read (see the names of the fields above), not Mono's
 			noPrefixHasNoOperand = true;
+			dontReadStargAsStloc = (options & DynamicMethodBodyReaderOptions.DontReadStargAsStloc) != 0;
 			gpContext = importer.gpContext;
 			methodName = null;
 

@@ -693,6 +693,47 @@ namespace dnlib.Tests.Emit {
 				string.Join("; ", instructions.Select(a => a.ToString().Substring("IL_0000: ".Length)));
 		}
 
+		// See MethodBodyReaderTests.StargAfterTheLastParameterStoresToALocal
+		[Theory]
+		// ldc.i4.s 43; starg; ldloc.s 2; ret. The method has 2 parameters and 3 locals.
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 4, 0x11, 2, 0x2A }, "stloc.s V_2", "starg.s null", 43)]
+		[InlineData(new byte[] { 0x1F, 43, 0xFE, 0x0B, 4, 0, 0x11, 2, 0x2A }, "stloc V_2", "starg null", 43)]
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 2, 0x11, 2, 0x2A }, "stloc.s V_0", "starg.s null", 0)]
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 1, 0x11, 2, 0x2A }, "starg.s A_1", "starg.s A_1", 0)]
+		// After the last local
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 5, 0x11, 2, 0x2A }, "starg.s null", "starg.s null", null)]
+		public void StargAfterTheLastParameterStoresToALocal(byte[] code, string expected, string expectedDisabled, int? expectedResult) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Starg", typeof(int), new[] { typeof(int), typeof(int) });
+			var locals = SignatureHelper.GetLocalVarSigHelper();
+			for (int i = 0; i < 3; i++)
+				locals.AddArgument(typeof(int));
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode(code, 8);
+			info.SetLocalSignature(locals.GetSignature());
+			var module = CreateModule();
+
+			string Read(object obj, DynamicMethodBodyReaderOptions options) {
+				var reader = new DynamicMethodBodyReader(module, obj, new Importer(module, ImporterOptions.TryToUseDefs), options);
+				Assert.True(reader.Read());
+				var body = reader.GetMethod().Body!;
+				if (body.Instructions[1].Operand is Local local)
+					Assert.Contains(local, body.Variables);
+				return body.Instructions[1].ToString();
+			}
+			Assert.Equal("IL_0002: " + expected, Read(dynamicMethod, DynamicMethodBodyReaderOptions.None));
+			Assert.Equal("IL_0002: " + expectedDisabled, Read(dynamicMethod, DynamicMethodBodyReaderOptions.DontReadStargAsStloc));
+			if (!TestRuntime.IsCoreClr)
+				return;
+			var compiled = (Func<int, int, int>)dynamicMethod.CreateDelegate(typeof(Func<int, int, int>));
+			if (expectedResult is null)
+				Assert.Throws<InvalidProgramException>(() => compiled(7, 7));
+			else {
+				Assert.Equal(expectedResult, compiled(7, 7));
+				Assert.Equal("IL_0002: " + expected, Read(compiled, DynamicMethodBodyReaderOptions.None));
+			}
+		}
+
 		// The operand of calli is read as a method signature even if its calling convention isn't a method's (the
 		// CLR does the same), and it's null if the token isn't a signature. A method created with DynamicILInfo can
 		// be read before it's compiled: the code and the exception handlers are still in the DynamicILInfo.

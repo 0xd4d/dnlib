@@ -315,6 +315,112 @@ namespace dnlib.Tests.Emit {
 			}
 		}
 
+		// ldc.i4.s 43; starg index; ldloc.s 2; ret. The method returns 43 if starg stores to local 2. It has 3 locals.
+		static byte[] CreateImageWithStarg(int parameterCount, bool isInstance, bool isShort, int index) {
+			var module = new ModuleDefUser("Starg.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Starg", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var type = new TypeDefUser("", "C", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			module.Types.Add(type);
+			var constructorSig = MethodSig.CreateInstance(module.CorLibTypes.Void);
+			var constructor = new MethodDefUser(".ctor", constructorSig, MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName);
+			type.Methods.Add(constructor);
+			constructor.Body = new CilBody();
+			constructor.Body.Instructions.Add(OpCodes.Ldarg_0.ToInstruction());
+			constructor.Body.Instructions.Add(OpCodes.Call.ToInstruction(new MemberRefUser(module, ".ctor", constructorSig, type.BaseType)));
+			constructor.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			var int32 = module.CorLibTypes.Int32;
+			var parameterTypes = Enumerable.Repeat<TypeSig>(int32, parameterCount).ToArray();
+			var method = new MethodDefUser("M", isInstance ? MethodSig.CreateInstance(int32, parameterTypes) : MethodSig.CreateStatic(int32, parameterTypes),
+				MethodAttributes.Public | (isInstance ? 0 : MethodAttributes.Static));
+			type.Methods.Add(method);
+			var body = method.Body = new CilBody();
+			body.InitLocals = true;
+			for (int i = 0; i < 3; i++)
+				body.Variables.Add(new Local(int32));
+			body.Instructions.Add(OpCodes.Ldc_I4_S.ToInstruction((sbyte)43));
+			body.Instructions.Add((isShort ? OpCodes.Stloc_S : OpCodes.Stloc).ToInstruction(body.Variables[2]));
+			body.Instructions.Add(OpCodes.Ldloc_S.ToInstruction(body.Variables[2]));
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+			int offset = FindOnlyMatch(image, isShort ? new byte[] { 0x1F, 43, 0x13, 2, 0x11, 2, 0x2A } : new byte[] { 0x1F, 43, 0xFE, 0x0E, 2, 0, 0x11, 2, 0x2A });
+			(isShort ? new byte[] { 0x10, (byte)index } : new byte[] { 0xFE, 0x0B, (byte)index, 0 }).CopyTo(image, offset + 2);
+			return image;
+		}
+
+		static string ReadStarg(byte[] image, ModuleCreationOptions? options = null) {
+			using (var module = ModuleDefMD.Load(image, options ?? new ModuleCreationOptions()))
+				return module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[1].ToString();
+		}
+
+		static string CallStarg(byte[] image) {
+			using (var loaded = new LoadedAssembly(image)) {
+				var method = loaded.Assembly.GetType("C")!.GetMethod("M")!;
+				var instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
+				try {
+					return method.Invoke(instance, Enumerable.Repeat<object>(7, method.GetParameters().Length).ToArray())!.ToString()!;
+				}
+				catch (System.Reflection.TargetInvocationException ex) {
+					return ex.InnerException!.GetType().Name;
+				}
+			}
+		}
+
+		// The JIT doesn't check the index of starg. The locals are after the parameters: with 2 parameters, starg 4 stores to
+		// local 2. The operand was null, so the method couldn't be written.
+		[Theory]
+		[InlineData(0, false, true, 2, "stloc.s V_2", "43")]
+		[InlineData(2, false, true, 4, "stloc.s V_2", "43")]
+		[InlineData(2, false, false, 4, "stloc V_2", "43")]
+		// The instance is the first parameter
+		[InlineData(0, true, true, 3, "stloc.s V_2", "43")]
+		[InlineData(2, true, false, 5, "stloc V_2", "43")]
+		// Another local, a parameter and an index after the last local
+		[InlineData(2, false, true, 3, "stloc.s V_1", "0")]
+		[InlineData(2, false, true, 2, "stloc.s V_0", "0")]
+		[InlineData(2, false, true, 1, "starg.s A_1", "0")]
+		[InlineData(2, false, true, 5, "starg.s null", "InvalidProgramException")]
+		[InlineData(2, false, false, 5, "starg null", "InvalidProgramException")]
+		[InlineData(0, false, true, 3, "starg.s null", "InvalidProgramException")]
+		public void StargAfterTheLastParameterStoresToALocal(int parameterCount, bool isInstance, bool isShort, int index, string expected, string expectedResult) {
+			var image = CreateImageWithStarg(parameterCount, isInstance, isShort, index);
+
+			Assert.Equal("IL_0002: " + expected, ReadStarg(image));
+			if (TestRuntime.IsCoreClr)
+				Assert.Equal(expectedResult, CallStarg(image));
+			if (!expected.EndsWith("null", StringComparison.Ordinal)) {
+				using (var module = ModuleDefMD.Load(image)) {
+					var stream = new MemoryStream();
+					module.Write(stream);
+					var written = stream.ToArray();
+					Assert.Equal("IL_0002: " + expected, ReadStarg(written));
+					// Every runtime can call the method that was written: it's stloc now
+					Assert.Equal(expectedResult, CallStarg(written));
+				}
+			}
+		}
+
+		[Fact]
+		public void StargIsNotReadAsStlocIfItIsDisabled() {
+			var image = CreateImageWithStarg(2, isInstance: false, isShort: true, 4);
+
+			Assert.Equal("IL_0002: starg.s null", ReadStarg(image, new ModuleCreationOptions { MethodBodyReaderOptions = MethodBodyReaderOptions.DontReadStargAsStloc }));
+			Assert.Equal("IL_0002: starg.s null", ReadStarg(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)));
+		}
+
+		// If the parameters aren't known, starg 0 can be a parameter
+		[Fact]
+		public void StargIsNotReadAsStlocIfTheParametersAreNotKnown() {
+			var image = CreateImageWithStarg(2, isInstance: false, isShort: true, 1);
+			using (var module = ModuleDefMD.Load(image)) {
+				var reader = module.Metadata.PEImage.CreateReader(module.Find("C", isReflectionName: true)!.FindMethod("M")!.RVA);
+				var body = MethodBodyReader.CreateCilBody(module, reader, (IList<Parameter>)null!);
+				Assert.Equal(3, body.Variables.Count);
+				Assert.Equal("IL_0002: starg.s null", body.Instructions[1].ToString());
+			}
+		}
+
 		// The CLR reads the signature of any row that has one. dnlib returned null.
 		[Theory]
 		[InlineData(Table.Method)]

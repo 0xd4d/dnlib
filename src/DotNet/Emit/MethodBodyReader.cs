@@ -39,6 +39,15 @@ namespace dnlib.DotNet.Emit {
 		/// <see cref="CLRRuntimeReaderKind.CLR"/> (the default).
 		/// </summary>
 		NoPrefixHasNoOperand         = 0x00000004,
+
+		/// <summary>
+		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>: it's a <c>starg</c>
+		/// instruction without an operand (<c>null</c>). By default, <c>starg</c> with the index <c>number of parameters + N</c>
+		/// is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
+		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
+		/// <see cref="CLRRuntimeReaderKind.Mono"/>: Mono can't compile such a method.
+		/// </summary>
+		DontReadStargAsStloc         = 0x00000008,
 	}
 
 	/// <summary>
@@ -382,6 +391,7 @@ namespace dnlib.DotNet.Emit {
 			this.gpContext = gpContext;
 			this.options = options;
 			noPrefixHasNoOperand = (options & MethodBodyReaderOptions.NoPrefixHasNoOperand) != 0;
+			dontReadStargAsStloc = (options & MethodBodyReaderOptions.DontReadStargAsStloc) != 0;
 			startOfHeader = uint.MaxValue;
 		}
 
