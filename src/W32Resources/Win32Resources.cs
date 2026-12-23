@@ -325,7 +325,19 @@ namespace dnlib.W32Resources {
 			return dataReaderFactory.CreateReader(dataOffset, dataLength);
 		}
 
+		const uint maxDataWithZeros = 16 * 1024 * 1024;
+		long totalDataWithZeros;
+
 		internal void GetDataReaderInfo(RVA rva, uint size, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) {
+			// The end of the data can be in the zeros after the section's data (Windows maps the file). The total size is limited:
+			// many entries of a small file can have the same data.
+			if (rvaConverter is PEImage peImage && peImage.DataReaderFactory == dataReader_factory && size <= maxDataWithZeros &&
+				peImage.EndsInZeros(rva, size) && Interlocked.Add(ref totalDataWithZeros, size) <= maxDataWithZeros &&
+				peImage.TryCreateReaderFactoryWithZeros(rva, size, keepFileOffset: false, out var factoryWithZeros, out dataOffset)) {
+				dataReaderFactory = factoryWithZeros;
+				dataLength = size;
+				return;
+			}
 			// The file offset is relative to the start of the PE image, which is at dataReader_offset in dataReader_factory
 			// ToFileOffset() returns 0 if the RVA is invalid. Resource data is never at RVA 0 (the DOS header).
 			uint fileOffset = (uint)rvaConverter.ToFileOffset(rva);

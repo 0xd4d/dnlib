@@ -183,6 +183,141 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, ((EmbeddedResource)Assert.Single(module.Resources)).CreateReader().ToArray());
 		}
 
+		// The same as AddSection(), followed by a section with other bytes. They were read instead of the zeros.
+		static byte[] AddSectionBeforeOtherData(byte[] image, byte[] data, bool addOtherData, out uint rva) {
+			// The headers of the compiler's files have no space for two sections
+			image = AddSection(image, data, out rva);
+			return addOtherData ? image.Concat(Enumerable.Repeat((byte)0xCC, 0x200)).ToArray() : image;
+		}
+
+		// The last fields of the .NET header are usually 0. The file couldn't be read, or the fields had the bytes that follow
+		// the section's data in the file.
+		[Theory]
+		[InlineData(8, false)]
+		[InlineData(8, true)]
+		[InlineData(32, false)]
+		[InlineData(32, true)]
+		public void TheDotNetHeaderCanEndInTheZerosAfterTheSectionsData(int missingBytes, bool addOtherData) {
+			var image = CSharpCompiler.Compile("public static class C { }").Image;
+			int directoryOffset;
+			byte[] header;
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				header = image.Skip(headers.CorHeaderStartOffset).Take(0x48).ToArray();
+				Assert.Equal(PEMagic.PE32, headers.PEHeader!.Magic);
+				directoryOffset = headers.PEHeaderStartOffset + 96 + 14 * 8;
+			}
+			Assert.All(header.Skip(0x48 - missingBytes), a => Assert.Equal(0, a));
+			int headerOffset = image.Length;
+			image = AddSectionBeforeOtherData(image, header.Take(0x48 - missingBytes).ToArray(), addOtherData, out uint rva);
+			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.NotNull(module.Find("C", isReflectionName: true));
+				var cor20Header = module.Metadata.ImageCor20Header;
+				Assert.Equal((uint)headerOffset, (uint)cor20Header.StartOffset);
+				foreach (var directory in new[] { cor20Header.VTableFixups, cor20Header.ExportAddressTableJumps, cor20Header.ManagedNativeHeader }) {
+					Assert.Equal(0U, (uint)directory.VirtualAddress);
+					Assert.Equal(0U, directory.Size);
+				}
+			}
+		}
+
+		// The last debug directory entry often has no data ("reproducible build"): its last 12 bytes are 0
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheDebugDirectoryCanEndInTheZerosAfterTheSectionsData(bool addOtherData) {
+			var image = CSharpCompiler.Compile("public static class C { }").Image;
+			var entries = new byte[2 * 0x1C];
+			LittleEndian.GetBytes(13U).CopyTo(entries, 12);
+			LittleEndian.GetBytes(0x10U).CopyTo(entries, 16);
+			LittleEndian.GetBytes(16U).CopyTo(entries, 0x1C + 12);
+			int directoryOffset;
+			using (var peReader = new PEReader(ImmutableArray.Create(image)))
+				directoryOffset = peReader.PEHeaders.PEHeaderStartOffset + 96 + 6 * 8;
+			image = AddSectionBeforeOtherData(image, entries.Take(entries.Length - 12).ToArray(), addOtherData, out uint rva);
+			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
+			LittleEndian.GetBytes((uint)entries.Length).CopyTo(image, directoryOffset + 4);
+
+			using (var peImage = new PEImage(image)) {
+				Assert.Equal(new[] { 13U, 16U }, peImage.ImageDebugDirectories.Select(a => (uint)a.Type));
+				Assert.Equal(new[] { 0x10U, 0U }, peImage.ImageDebugDirectories.Select(a => a.SizeOfData));
+				Assert.Equal(0U, (uint)peImage.ImageDebugDirectories[1].PointerToRawData);
+			}
+		}
+
+		// A Win32 resource (type 10, name 1, language 0): the end of its data and the last fields of its data entry
+		static byte[] CreateWin32ResourceSection(uint rva, uint dataSize, int entries) {
+			var stream = new System.IO.MemoryStream();
+			void Write(params uint[] values) {
+				foreach (var value in values)
+					stream.Write(LittleEndian.GetBytes(value), 0, 4);
+			}
+			uint tables = 3 * 16 + 2 * 8 + (uint)entries * 8;
+			// Directories: a header with the number of ids (in the high 16 bits), then the id and the offset
+			Write(0, 0, 0, 1U << 16, 10, 24 | 0x80000000);
+			Write(0, 0, 0, 1U << 16, 1, 48 | 0x80000000);
+			Write(0, 0, 0, (uint)entries << 16);
+			for (int i = 0; i < entries; i++)
+				Write((uint)i, tables);
+			// The data is after the data entry
+			Write(rva + tables + 16, dataSize, 0, 0);
+			return stream.ToArray();
+		}
+
+		static byte[] CreateImageWithWin32Resource(byte[] section, Func<uint, byte[]> createSection, bool addOtherData) {
+			var image = CSharpCompiler.Compile("public static class C { }").Image;
+			int directoryOffset;
+			using (var peReader = new PEReader(ImmutableArray.Create(image)))
+				directoryOffset = peReader.PEHeaders.PEHeaderStartOffset + 96 + 2 * 8;
+			// The RVA of the section doesn't depend on its data
+			AddSection(image, section, out uint rva);
+			image = AddSectionBeforeOtherData(image, createSection(rva), addOtherData, out _);
+			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
+			LittleEndian.GetBytes(0x100U).CopyTo(image, directoryOffset + 4);
+			return image;
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AWin32ResourceCanEndInTheZerosAfterTheSectionsData(bool addOtherData) {
+			var image = CreateImageWithWin32Resource(new byte[1], rva => CreateWin32ResourceSection(rva, 8, 1).Concat(new byte[] { 1, 2, 3 }).ToArray(), addOtherData);
+
+			using (var peImage = new PEImage(image)) {
+				var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data.Single();
+				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, data.CreateReader().ToArray());
+			}
+		}
+
+		// Many entries can have the same data that ends in the zeros: at most 16 MB are allocated
+		[Fact]
+		public void TheTotalSizeOfWin32ResourcesThatEndInTheZerosIsLimited() {
+			const int Entries = 10000, DataSize = 0x1000;
+			// All data: up to the end of the zeros
+			byte[] Create(uint rva) {
+				var section = CreateWin32ResourceSection(rva, DataSize, Entries);
+				var data = new byte[0x20000];
+				section.CopyTo(data, 0);
+				LittleEndian.GetBytes(rva + (uint)data.Length - 0x800).CopyTo(data, section.Length - 16);
+				return data;
+			}
+			var image = CreateImageWithWin32Resource(new byte[1], Create, addOtherData: false);
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + (headers.SectionHeaders.Length - 1) * sectionHeaderSize;
+				LittleEndian.GetBytes(0x21000U).CopyTo(image, offset + virtualSizeOffset);
+				LittleEndian.GetBytes((uint)headers.PEHeader!.SizeOfImage + 0x30000).CopyTo(image, headers.PEHeaderStartOffset + 56);
+			}
+
+			using (var peImage = new PEImage(image)) {
+				var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data;
+				Assert.Equal(Entries, data.Count);
+				Assert.Equal(16 * 1024 * 1024 / DataSize, data.Count(a => a.CreateReader().Length == DataSize));
+			}
+		}
+
 		// The last bytes of the metadata aren't in the file: .NET Framework 4.8.1 reads all of it if the file is loaded from a
 		// path. A stream that ended after the file was ignored or cut.
 		[Fact]

@@ -123,7 +123,8 @@ namespace dnlib.DotNet.MD {
 				// ToFileOffset() returns 0 if the RVA is invalid
 				if (peImage.ToFileOffset(dotNetDir.VirtualAddress) == 0)
 					throw new BadImageFormatException("Invalid .NET data directory RVA");
-				var cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
+				if (peImage is not PEImage pe || !pe.TryCreateReaderWithZeros(dotNetDir.VirtualAddress, 0x48, keepFileOffset: true, out var cor20HeaderReader))
+					cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
 				var cor20Header = new ImageCor20Header(ref cor20HeaderReader, verify && runtime == CLRRuntimeReaderKind.CLR);
 				if (cor20Header.Metadata.VirtualAddress == 0)
 					throw new BadImageFormatException(".NET metadata RVA is 0");

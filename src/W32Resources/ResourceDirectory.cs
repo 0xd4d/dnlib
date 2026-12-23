@@ -230,11 +230,12 @@ namespace dnlib.W32Resources {
 			reader.Position = Math.Min(reader.Length, info.offset);
 
 			ResourceData data;
-			if (reader.CanRead(16U)) {
+			if (reader.CanRead(8U)) {
 				var rva = (RVA)reader.ReadUInt32();
 				uint size = reader.ReadUInt32();
-				uint codePage = reader.ReadUInt32();
-				uint reserved = reader.ReadUInt32();
+				// The last two are usually 0 and can be in the zeros after the section's data (Windows maps the file)
+				uint codePage = reader.CanRead(4U) ? reader.ReadUInt32() : 0;
+				uint reserved = reader.CanRead(4U) ? reader.ReadUInt32() : 0;
 				resources.GetDataReaderInfo(rva, size, out var dataReaderFactory, out uint dataOffset, out uint dataLength);
 				data = new ResourceData(info.name, dataReaderFactory, dataOffset, dataLength, codePage, reserved);
 			}

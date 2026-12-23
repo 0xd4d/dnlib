@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using dnlib.IO;
 using dnlib.Utils;
@@ -284,6 +285,70 @@ namespace dnlib.PE {
 		/// </summary>
 		internal ImageSectionHeader? ToImageSectionHeader(RVA rva) => peInfo.ToImageSectionHeader(rva);
 
+		// Don't allow huge allocations from tiny files
+		const uint maxZeros = 0x10000;
+
+		/// <summary>
+		/// Reads data whose end isn't in the file: if the virtual size of a section is bigger than its data in the file, the
+		/// data is followed by zeros when Windows maps the file, so the zeros at the end of the last structure in the section
+		/// can be missing in the file. <see cref="CreateReader(RVA, uint)"/> reads the next section's data, or nothing if it's
+		/// the end of the file.
+		/// </summary>
+		/// <param name="rva">RVA of the data</param>
+		/// <param name="size">Size of the data</param>
+		/// <param name="keepFileOffset"><c>true</c> if the reader's offset must be the file offset of the data. It allocates as
+		/// many bytes as the offset, so it should only be used if it's called once.</param>
+		/// <param name="reader">Updated with the reader</param>
+		/// <returns><c>false</c> if the end of the data isn't in such zeros</returns>
+		internal bool TryCreateReaderWithZeros(RVA rva, uint size, bool keepFileOffset, out DataReader reader) {
+			if (TryCreateReaderFactoryWithZeros(rva, size, keepFileOffset, out var factory, out uint offset)) {
+				reader = factory.CreateReader(offset, size);
+				return true;
+			}
+			reader = default;
+			return false;
+		}
+
+		/// <summary>
+		/// Checks whether the end of the data is in the zeros after a section's data, see
+		/// <see cref="TryCreateReaderWithZeros"/>. Nothing is allocated.
+		/// </summary>
+		internal bool EndsInZeros(RVA rva, uint size) => EndsInZeros(rva, size, out _, out _);
+
+		bool EndsInZeros(RVA rva, uint size, out uint fileOffset, out uint rawLength) {
+			fileOffset = 0;
+			rawLength = 0;
+			if (!IsFileImageLayout || ToImageSectionHeader(rva) is not ImageSectionHeader section)
+				return false;
+			uint offset = rva - section.VirtualAddress;
+			uint rawSize = section.SizeOfRawData;
+			ulong end = (ulong)offset + size;
+			uint virtualSize = PEInfo.AlignUpWrap(section.LoadedVirtualSize, ImageNTHeaders.OptionalHeader.SectionAlignment);
+			if (offset >= rawSize || end <= rawSize || end > virtualSize || end - rawSize > maxZeros)
+				return false;
+			if ((ulong)section.PointerToRawData + rawSize > DataReaderFactory.Length)
+				return false;
+			fileOffset = section.PointerToRawData + offset;
+			rawLength = rawSize - offset;
+			return true;
+		}
+
+		internal bool TryCreateReaderFactoryWithZeros(RVA rva, uint size, bool keepFileOffset, [NotNullWhen(true)] out DataReaderFactory? factory, out uint readerOffset) {
+			factory = null;
+			readerOffset = 0;
+			if (!EndsInZeros(rva, size, out uint fileOffset, out uint rawLength))
+				return false;
+			if (keepFileOffset)
+				readerOffset = fileOffset;
+			ulong length = (ulong)readerOffset + size;
+			if (length > int.MaxValue)
+				return false;
+			var data = new byte[length];
+			CreateReader((FileOffset)fileOffset, rawLength).ReadBytes(data, (int)readerOffset, (int)rawLength);
+			factory = ByteArrayDataReaderFactory.Create(data, Filename);
+			return true;
+		}
+
 		/// <inheritdoc/>
 		public void Dispose() {
 			Win32Resources? id;
@@ -325,19 +390,21 @@ namespace dnlib.PE {
 				var dataDir = ImageNTHeaders.OptionalHeader.DataDirectories[6];
 				if (dataDir.VirtualAddress == 0)
 					return Array2.Empty<ImageDebugDirectory>();
-				var reader = DataReaderFactory.CreateReader();
-				if (dataDir.Size > reader.Length)
-					return Array2.Empty<ImageDebugDirectory>();
 				int count = (int)(dataDir.Size / 0x1C);
 				if (count == 0)
 					return Array2.Empty<ImageDebugDirectory>();
-				// ToFileOffset() returns 0 if the RVA is invalid (it's not 0)
-				var offset = ToFileOffset(dataDir.VirtualAddress);
-				if (offset == 0)
-					return Array2.Empty<ImageDebugDirectory>();
-				reader.CurrentOffset = (uint)offset;
-				if ((ulong)reader.CurrentOffset + dataDir.Size > reader.Length)
-					return Array2.Empty<ImageDebugDirectory>();
+				if (!TryCreateReaderWithZeros(dataDir.VirtualAddress, dataDir.Size, keepFileOffset: true, out var reader)) {
+					reader = DataReaderFactory.CreateReader();
+					if (dataDir.Size > reader.Length)
+						return Array2.Empty<ImageDebugDirectory>();
+					// ToFileOffset() returns 0 if the RVA is invalid (it's not 0)
+					var offset = ToFileOffset(dataDir.VirtualAddress);
+					if (offset == 0)
+						return Array2.Empty<ImageDebugDirectory>();
+					reader.CurrentOffset = (uint)offset;
+					if ((ulong)reader.CurrentOffset + dataDir.Size > reader.Length)
+						return Array2.Empty<ImageDebugDirectory>();
+				}
 				var res = new ImageDebugDirectory[count];
 				for (int i = 0; i < res.Length; i++)
 					res[i] = new ImageDebugDirectory(ref reader, true);
