@@ -663,6 +663,45 @@ public class Members {
 			Assert.Equal(GetStartLines(members), GetStartLines(written));
 		}
 
+		// Fixed in this commit: if the tokens are kept, a deleted method still has a row in the Method table, but the PDB's table
+		// had one row less. It threw an ArgumentOutOfRangeException if the last method had sequence points.
+		[Theory]
+		[InlineData("Method1")]
+		[InlineData("Method2")]
+		[InlineData("Method3")]
+		[InlineData("Method1", "Method2")]
+		public void DeletedMethodHasADebugInformationRowIfTheTokensAreKept(params string[] names) {
+			var written = ChangeMembersAndWrite(type => {
+				foreach (var name in names)
+					type.Methods.Remove(type.FindMethod(name)!);
+			});
+			var expected = GetStartLines(members);
+			foreach (var name in names)
+				Assert.True(expected.Remove(name));
+			Assert.Equal(expected, GetStartLines(written));
+		}
+
+		// If the tokens are kept and there's a ParamPtr table, a dummy method is added for every deleted parameter
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void DummyMethodOfADeletedParameterHasADebugInformationRow(bool deleteMethod) {
+			var written = ChangeMembersAndWrite(type => {
+				type.FindMethod("Method2")!.ParamDefs.Clear();
+				Reverse(type.FindMethod("Method3")!.ParamDefs);
+				var method = type.FindMethod("Method1")!;
+				method.ParamDefs.Add(new ParamDefUser("c", 3));
+				if (deleteMethod)
+					type.Methods.Remove(type.FindMethod("Method2")!);
+			});
+			using (var module = ModuleDefMD.Load(written.Image))
+				Assert.Contains(module.GetTypes(), a => a.Name == "dummy_ptr" || a.Namespace == "dummy_ptr");
+			var expected = GetStartLines(members);
+			if (deleteMethod)
+				expected.Remove("Method2");
+			Assert.Equal(expected, GetStartLines(written));
+		}
+
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]

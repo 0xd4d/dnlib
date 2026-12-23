@@ -3944,7 +3944,8 @@ namespace dnlib.DotNet.Writer {
 		void InitializeMethodDebugInformation() {
 			if (debugMetadata is null)
 				return;
-			int numMethods = NumberOfMethods;
+			// All rows, also the rows of deleted methods and the dummy methods that PreserveTokensMetadata adds
+			int numMethods = tablesHeap.MethodTable.Rows;
 			for (int i = 0; i < numMethods; i++)
 				debugMetadata.tablesHeap.MethodDebugInformationTable.Create(new RawMethodDebugInformationRow());
 		}
