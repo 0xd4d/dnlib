@@ -158,9 +158,24 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
+			if (HasCppInitializers())
+				Warning("This is a C++/CLI file and its C++ initializers won't be run: the C++ startup code needs the original location of the fields with initial values. Use NativeWrite().");
 			Initialize();
 			metadata.CreateTables();
 			return WriteFile();
+		}
+
+		// The C++ startup code calls all methods in a table that starts at the address of field __xc_ma_a and ends at field
+		// __xc_ma_z. Each method token in it is the initial value of a field. This writer moves the fields, and all fields with
+		// the same value have the same address, so the table is empty. A /clr:pure file has this table too, and it's an IL-only file.
+		bool HasCppInitializers() {
+			if (module.GlobalType is not TypeDef globalType)
+				return false;
+			foreach (var field in globalType.Fields) {
+				if (field is not null && field.HasFieldRVA && field.Name == "__xc_ma_a")
+					return true;
+			}
+			return false;
 		}
 
 		void Initialize() {

@@ -62,7 +62,7 @@ Use `module.Write()`. It can save the assembly to a file or a Stream.
     module.Write(@"C:\saved-assembly.dll");
 ```
 
-If it's a C++/CLI assembly, you should use `NativeWrite()`. `Write()` writes a ReadyToRun assembly (it has IL code and native code compiled from it) as an IL only assembly without the native code.
+If it's a C++/CLI assembly, you should use `NativeWrite()`, also if it was compiled with `/clr:pure` and only has IL code: its C++ initializers don't run if it's saved with `Write()` (a warning is logged). `Write()` writes a ReadyToRun assembly (it has IL code and native code compiled from it) as an IL only assembly without the native code.
 
 ```C#
     module.NativeWrite(@"C:\saved-assembly.dll");
@@ -71,7 +71,8 @@ If it's a C++/CLI assembly, you should use `NativeWrite()`. `Write()` writes a R
 To detect it at runtime, use this code:
 
 ```C#
-    if (module.IsILOnly) {
+    // The field is in C++/CLI assemblies, also if they were compiled with /clr:pure
+    if (module.IsILOnly && module.GlobalType?.FindField("__xc_ma_a") is null) {
     	// This assembly has only IL code, and no native code (eg. it's a C# or VB assembly)
     	module.Write(@"C:\saved-assembly.dll");
     }
