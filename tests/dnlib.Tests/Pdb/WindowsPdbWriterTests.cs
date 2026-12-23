@@ -120,6 +120,16 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("namespace with a zero character", "Namespace (using) contains a NUL char")]
 		[InlineData("IntPtr constant with more than 32 bits", "too big for a Windows PDB")]
 		[InlineData("UIntPtr constant with more than 32 bits", "too big for a Windows PDB")]
+		// Fixed in this commit: an exception of the native writer or of the COM marshaler
+		[InlineData("byte array constant", "has an unsupported type: System.Byte[]")]
+		[InlineData("Guid constant", "has an unsupported type: System.Guid")]
+		[InlineData("TimeSpan constant", "has an unsupported type: System.TimeSpan")]
+		[InlineData("DBNull constant", "has an unsupported type: System.DBNull")]
+		[InlineData("object constant", "has an unsupported type: System.Object")]
+		[InlineData("null namespace", "Namespace (using) is null")]
+		[InlineData("null document name", "Document name is null")]
+		[InlineData("70000 bytes of custom debug info", "too much custom debug info")]
+		[InlineData("6000 async steps", "too many steps")]
 		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
 			SkipUnlessWindows();
 			string sumLines, lambdaLines;
@@ -306,6 +316,38 @@ namespace dnlib.Tests.Pdb {
 					break;
 				case "UIntPtr constant with more than 32 bits":
 					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.UIntPtr, new UIntPtr(0x123456789A)));
+					break;
+				case "byte array constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, new byte[] { 1, 2 }));
+					break;
+				case "Guid constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, Guid.Empty));
+					break;
+				case "TimeSpan constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, TimeSpan.Zero));
+					break;
+				case "DBNull constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, DBNull.Value));
+					break;
+				case "object constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, new object()));
+					break;
+				case "null namespace":
+					root.Namespaces.Add(null!);
+					break;
+				case "null document name":
+					module.PdbState!.Add(new PdbDocument { Url = null! });
+					break;
+				case "70000 bytes of custom debug info":
+					infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[70000]));
+					break;
+				case "6000 async steps":
+					for (int i = 0; i < 6001; i++)
+						otherMethod.Body!.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
+					var manySteps = new PdbAsyncMethodCustomDebugInfo(method);
+					for (int i = 0; i < 6000; i++)
+						manySteps.StepInfos.Add(new PdbAsyncStepInfo(otherMethod.Body!.Instructions[i], otherMethod, otherMethod.Body.Instructions[i + 1]));
+					otherMethod.CustomDebugInfos.Add(manySteps);
 					break;
 				case "state machine state that can't be encoded":
 					var stateMap = new PdbEditAndContinueStateMachineStateMapDebugInfo();

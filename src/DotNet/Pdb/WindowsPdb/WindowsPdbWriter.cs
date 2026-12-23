@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -59,6 +60,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		string GetDocumentUrl(PdbDocument pdbDoc) {
 			var url = pdbDoc.Url;
+			if (url is null) {
+				Error("Document name is null");
+				return string.Empty;
+			}
 			int index = url.IndexOf('\0');
 			if (index < 0)
 				return url;
@@ -387,8 +392,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (cdiBuilder.Count != 0) {
 				customDebugInfoWriterContext.Logger = GetLogger();
 				var cdiData = PdbCustomDebugInfoWriter.Write(metadata, method, customDebugInfoWriterContext, cdiBuilder);
-				if (cdiData is not null)
-					writer.SetSymAttribute(symbolToken, "MD2", cdiData);
+				if (cdiData is not null) {
+					try {
+						writer.SetSymAttribute(symbolToken, "MD2", cdiData);
+					}
+					catch (COMException ex) when (ex.ErrorCode == E_PDB_LIMIT) {
+						Error("Method {0} ({1:X8}) has too much custom debug info for a Windows PDB: {2} bytes, the maximum is about 65490",
+							method, method.MDToken.Raw, cdiData.Length);
+					}
+				}
 			}
 
 			if (asyncMethod is not null) {
@@ -536,8 +548,17 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					return;
 				}
 			}
-			writer.DefineAsyncStepInfo(yieldOffsets, breakpointOffset, breakpointMethods);
+			try {
+				writer.DefineAsyncStepInfo(yieldOffsets, breakpointOffset, breakpointMethods);
+			}
+			catch (COMException ex) when (ex.ErrorCode == E_PDB_LIMIT) {
+				Error("Async method {0} ({1:X8}) has too many steps for a Windows PDB: {2}, the maximum is about 5450",
+					info.Method, info.Method.MDToken.Raw, yieldOffsets.Length);
+			}
 		}
+
+		// The native writer returns it if a symbol record is too big. A record's size is a 16-bit integer.
+		const int E_PDB_LIMIT = unchecked((int)0x806D000D);
 
 		static bool IsStrictlyIncreasing(uint[] values) {
 			for (int i = 1; i < values.Length; i++) {
@@ -653,6 +674,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						token = metadata.GetToken(sig).Raw;
 					}
 					var value = constant.Value ?? boxedZeroInt32;
+					if (!IsSupportedConstant(value)) {
+						Error("Constant {0} has an unsupported type: {1}. Method {2} ({3:X8})", constant.Name, value.GetType(), info.Method, info.Method.MDToken.Raw);
+						continue;
+					}
 					if (!FitsInInt32(value)) {
 						Error("Constant {0} is too big for a Windows PDB: a {1} can only have 32 bits. Method {2} ({3:X8})",
 							constant.Name, value.GetType(), info.Method, info.Method.MDToken.Raw);
@@ -691,6 +716,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		void WriteNamespace(ref CurrentMethod info, string ns) {
+			if (ns is null) {
+				Error("Namespace (using) is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
+				return;
+			}
 			if (HasNulChar(ns)) {
 				Error("Namespace (using) contains a NUL char: {0}. Method {1} ({2:X8})", ns.Replace("\0", "\\0"), info.Method, info.Method.MDToken.Raw);
 				return;
@@ -764,6 +793,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		// A name is a zero terminated string in the PDB: it would end at the NUL char
 		static bool HasNulChar(string? name) => name is not null && name.IndexOf('\0') >= 0;
+
+		// The native writer or .NET's COM marshaler throws if it's another type
+		static bool IsSupportedConstant(object value) =>
+			Type.GetTypeCode(value.GetType()) is >= TypeCode.Boolean and <= TypeCode.String || value is IntPtr or UIntPtr;
 
 		// .NET's COM marshaler passes an IntPtr as a 32-bit integer (VT_INT, VT_UINT) and ignores the upper bits
 		static bool FitsInInt32(object value) => value switch {
