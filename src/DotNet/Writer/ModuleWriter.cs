@@ -16,7 +16,16 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="module">The module</param>
-		public ModuleWriterOptions(ModuleDef module) : base(module) { }
+		public ModuleWriterOptions(ModuleDef module) : base(module) {
+			// A ReadyToRun file has IL code and native code compiled from it, and its machine can be specific to an OS. This
+			// writer only writes the IL code, so write a normal IL only file. The runtime can't load it with the old values.
+			if (module is ModuleDefMD { IsReadyToRun: true }) {
+				if (Cor20HeaderOptions.Flags is ComImageFlags flags)
+					Cor20HeaderOptions.Flags = (flags & ~ComImageFlags.ILLibrary) | ComImageFlags.ILOnly;
+				if (PEHeadersOptions.Machine is Machine machine)
+					PEHeadersOptions.Machine = machine.RemoveOS();
+			}
+		}
 	}
 
 	/// <summary>

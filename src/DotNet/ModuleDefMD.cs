@@ -561,6 +561,21 @@ namespace dnlib.DotNet {
 			corLibTypes = new CorLibTypes(this, options.CorLibAssemblyRef ?? FindCorLibAssemblyRef() ?? CreateDefaultCorLibAssemblyRef());
 		}
 
+		/// <summary>
+		/// <c>true</c> if it's a ReadyToRun file: it has IL code and native code that was compiled from it (crossgen2)
+		/// </summary>
+		internal bool IsReadyToRun {
+			get {
+				var header = Metadata.ImageCor20Header.ManagedNativeHeader;
+				var peImage = Metadata.PEImage;
+				if (header.VirtualAddress == 0 || header.Size < 4 || peImage.ToFileOffset(header.VirtualAddress) == 0)
+					return false;
+				var reader = peImage.CreateReader(header.VirtualAddress, 4);
+				// "RTR\0"
+				return reader.Length == 4 && reader.ReadUInt32() == 0x00525452;
+			}
+		}
+
 		// Called once, after the constructor
 		void InitializePdb(ModuleCreationOptions options) => LoadPdb(CreateSymbolReader(options));
 

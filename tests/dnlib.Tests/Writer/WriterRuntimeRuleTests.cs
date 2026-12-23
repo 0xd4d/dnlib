@@ -313,5 +313,31 @@ public class C {
 					Assert.NotNull(loaded.Assembly.GetType("C"));
 			}
 		}
+
+#if NET
+		// Fixed in this commit: the header flags and the machine of a ReadyToRun file (eg. .NET's own assemblies) were kept, but not the native
+		// code. The runtime couldn't load most of these files.
+		[Theory]
+		[InlineData("System.Linq")]
+		[InlineData("System.Collections")]
+		[InlineData("System.Text.Json")]
+		public void ReadyToRunFileIsWrittenAsAnILOnlyFile(string name) {
+			var image = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, name + ".dll"));
+			using (var module = ModuleDefMD.Load(image)) {
+				if (module.IsILOnly)
+					Assert.Skip("Not a ReadyToRun file");
+				int typeCount = module.GetTypes().Count();
+				var written = Write(module);
+				using (var writtenModule = ModuleDefMD.Load(written)) {
+					Assert.True(writtenModule.IsILOnly);
+					Assert.Equal((ComImageFlags)0, writtenModule.Cor20HeaderFlags & ComImageFlags.ILLibrary);
+					Assert.DoesNotContain("_", writtenModule.Machine.ToString(), StringComparison.Ordinal);
+				}
+				using (var loaded = new LoadedAssembly(written))
+					// All but <Module>
+					Assert.Equal(typeCount - 1, loaded.Assembly.GetTypes().Length);
+			}
+		}
+#endif
 	}
 }

@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils.Dumping;
 
@@ -25,10 +26,21 @@ namespace dnlib.TestUtils {
 		public static byte[] CheckWithNewMetadata(byte[] image) {
 			using (var original = ModuleDefMD.Load(image)) {
 				var writtenImage = Write(original, new ModuleWriterOptions(original));
-				using (var written = ModuleDefMD.Load(writtenImage))
+				using (var written = ModuleDefMD.Load(writtenImage)) {
+					ChangeReadyToRunHeader(original, written);
 					ModuleComparer.AssertEqual(original, written);
+				}
 				return writtenImage;
 			}
+		}
+
+		// ModuleWriter writes a ReadyToRun file (a precompiled assembly of .NET) as an IL only file, without the OS in its machine
+		static void ChangeReadyToRunHeader(ModuleDefMD original, ModuleDefMD written) {
+			if ((original.Cor20HeaderFlags & ComImageFlags.ILLibrary) == 0 || !written.IsILOnly)
+				return;
+			original.Cor20HeaderFlags = (original.Cor20HeaderFlags & ~ComImageFlags.ILLibrary) | ComImageFlags.ILOnly;
+			if (original.Machine.ToString().StartsWith(written.Machine + "_Native_", StringComparison.Ordinal))
+				original.Machine = written.Machine;
 		}
 
 		/// <summary>
@@ -43,6 +55,7 @@ namespace dnlib.TestUtils {
 				writerOptions.MetadataOptions.Flags |= MetadataFlags.PreserveAll | MetadataFlags.KeepOldMaxStack;
 				var writtenImage = Write(original, writerOptions);
 				using (var written = ModuleDefMD.Load(writtenImage)) {
+					ChangeReadyToRunHeader(original, written);
 					ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
 					AssertSameTokens(original, written);
 				}
