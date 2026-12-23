@@ -108,6 +108,17 @@ namespace dnlib.Tests.Pdb {
 
 		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
 		[Fact]
+		public void UnpairedSurrogatesInAFileNameAreKept() {
+			// Fixed in this commit: U+D800 is ED A0 80 in the file and was read as U+FFFD. The native reader and writer keep it.
+			var pdb = CreateWithOneMethod(strings => OneMethodLines(strings, "a###b.cs"));
+			var pattern = Encoding.ASCII.GetBytes("a###b.cs");
+			int index = Enumerable.Range(0, pdb.Length - pattern.Length).Single(a => pdb.Skip(a).Take(pattern.Length).SequenceEqual(pattern));
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, index + 1);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal("a\uD800b.cs", GetOneMethodSequencePoint(module)!.Document.Url);
+		}
+
+		[Fact]
 		public void SourceLinkStreamOfTheLinkerIsRead() {
 			var strings = new Strings();
 			var lines = OneMethodLines(strings);

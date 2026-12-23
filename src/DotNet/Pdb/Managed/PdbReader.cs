@@ -542,7 +542,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			return (token & 0xff000000) | ridMap[rid];
 		}
 
-		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8String() ?? string.Empty;
+		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates() ?? string.Empty;
 
 		// Reads a name that must end before 'end', the end of its symbol record, so it can't come from later records
 		internal static string ReadCString(ref DataReader reader, uint end) {
@@ -552,7 +552,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (pos >= end)
 				return string.Empty;
 			var nameReader = reader.Slice(pos, end - pos);
-			var name = nameReader.TryReadZeroTerminatedUtf8String();
+			var name = nameReader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 			if (name is null) {
 				reader.Position = end;
 				return string.Empty;

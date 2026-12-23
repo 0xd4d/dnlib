@@ -99,8 +99,10 @@ namespace dnlib.Tests.Pdb {
 		/// The line subsections of <see cref="CreateWithOneMethod"/>: a file info subsection with a.cs and
 		/// a lines subsection
 		/// </summary>
-		public static byte[] OneMethodLines(Strings strings) =>
-			Concat(FileInfo(new[] { strings.Add("a.cs") }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+		public static byte[] OneMethodLines(Strings strings) => OneMethodLines(strings, "a.cs");
+
+		public static byte[] OneMethodLines(Strings strings, string fileName) =>
+			Concat(FileInfo(new[] { strings.Add(fileName) }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 
 		/// <summary>
 		/// Loads a module with one method ('nop; ret') and <paramref name="pdb"/>
