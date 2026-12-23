@@ -46,8 +46,15 @@ namespace dnlib.DotNet {
 		// The blob that has the signature, or null if it's not in a #Blob stream
 		readonly BlobStream? blobStream;
 		readonly uint blobOffset;
-		// The signature is the one of a row in the Method table
-		bool isMethodDefSig;
+
+		[Flags]
+		enum ReadSigFlags {
+			None = 0,
+			/// <summary>It's the signature of a function pointer</summary>
+			FnPtr = 1,
+			/// <summary>It's the signature of a row in the <c>Method</c> table</summary>
+			MethodDef = 2,
+		}
 
 		/// <summary>
 		/// Reads a signature from the #Blob stream
@@ -91,10 +98,10 @@ namespace dnlib.DotNet {
 		/// <paramref name="sig"/> is invalid.</returns>
 		internal static CallingConventionSig? ReadMethodDefSig(ModuleDefMD readerModule, uint sig, GenericParamContext gpContext) {
 			try {
-				var reader = new SignatureReader(readerModule, sig, gpContext) { isMethodDefSig = true };
+				var reader = new SignatureReader(readerModule, sig, gpContext);
 				if (reader.reader.Length == 0)
 					return null;
-				var csig = reader.ReadSig();
+				var csig = reader.ReadSig(ReadSigFlags.MethodDef);
 				csig?.ExtraData = reader.GetExtraData();
 				return csig;
 			}
@@ -537,7 +544,7 @@ namespace dnlib.DotNet {
 				callingConvention &= ~CallingConvention.Mask;
 				break;
 			}
-			var sig = ReadSig(new MethodSig(callingConvention), isFnPtr: false);
+			var sig = ReadSig(new MethodSig(callingConvention), ReadSigFlags.None);
 			sig?.ExtraData = GetExtraData();
 			return sig;
 		}
@@ -571,12 +578,12 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Reads the signature
 		/// </summary>
-		/// <param name="isFnPtr"><c>true</c> if it's the signature of a function pointer</param>
+		/// <param name="flags">Flags</param>
 		/// <returns>A new <see cref="CallingConventionSig"/> instance or <c>null</c> if invalid signature</returns>
-		CallingConventionSig? ReadSig(bool isFnPtr = false) {
+		CallingConventionSig? ReadSig(ReadSigFlags flags = ReadSigFlags.None) {
 			if (!recursionCounter.Increment()) {
 				// Skip it so the rest of the signature is read from the correct position
-				SkipSig(isFnPtr);
+				SkipSig(flags);
 				return null;
 			}
 
@@ -587,12 +594,12 @@ namespace dnlib.DotNet {
 			// it if it's the one of a property or of a generic method instantiation, and in a method's signature also
 			// if it's 0x0D-0x0F or Field or LocalSig with other bits set (the method can be called; the same function
 			// pointer as the type of a field isn't loaded, but dnlib may read more than the CLR)
-			if (isFnPtr && callingConvention != CallingConvention.Field)
+			if ((flags & ReadSigFlags.FnPtr) != 0 && callingConvention != CallingConvention.Field)
 				kind = CallingConvention.Default;
 			CallingConventionSig? result = kind switch {
 				CallingConvention.Default or CallingConvention.C or CallingConvention.StdCall or CallingConvention.ThisCall or
 					CallingConvention.FastCall or CallingConvention.VarArg or CallingConvention.Unmanaged or CallingConvention.NativeVarArg or
-					CallingConvention.Async => ReadMethod(callingConvention, isFnPtr),
+					CallingConvention.Async => ReadMethod(callingConvention, flags),
 				CallingConvention.Field => ReadField(callingConvention),
 				CallingConvention.LocalSig => ReadLocalSig(callingConvention),
 				CallingConvention.Property => ReadProperty(callingConvention),
@@ -614,18 +621,18 @@ namespace dnlib.DotNet {
 		/// Reads a <see cref="MethodSig"/>
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
-		/// <param name="isFnPtr"><c>true</c> if it's the signature of a function pointer</param>
+		/// <param name="flags">Flags</param>
 		/// <returns>A new <see cref="MethodSig"/> instance</returns>
-		MethodSig? ReadMethod(CallingConvention callingConvention, bool isFnPtr) => ReadSig(new MethodSig(callingConvention), isFnPtr);
+		MethodSig? ReadMethod(CallingConvention callingConvention, ReadSigFlags flags) => ReadSig(new MethodSig(callingConvention), flags);
 
 		/// <summary>
 		/// Reads a <see cref="PropertySig"/>
 		/// </summary>
 		/// <param name="callingConvention">First byte of signature</param>
 		/// <returns>A new <see cref="PropertySig"/> instance</returns>
-		PropertySig? ReadProperty(CallingConvention callingConvention) => ReadSig(new PropertySig(callingConvention), isFnPtr: false);
+		PropertySig? ReadProperty(CallingConvention callingConvention) => ReadSig(new PropertySig(callingConvention), ReadSigFlags.None);
 
-		T? ReadSig<T>(T methodSig, bool isFnPtr) where T : MethodBaseSig {
+		T? ReadSig<T>(T methodSig, ReadSigFlags flags) where T : MethodBaseSig {
 			if (methodSig.Generic) {
 				// Any count is allowed (max 0x1FFFFFFF, a compressed integer). The CLR doesn't check it, it uses the
 				// number of GenericParam rows (max 0xFFFF): a method with another count here can be called.
@@ -645,7 +652,7 @@ namespace dnlib.DotNet {
 				// The CLR checks the return type and all params except the last one of a method definition, so the last
 				// one can be after the end of the signature (the method can be called)
 				// See coreclr: utilcode/util.cpp / validateTokenSig() (ulArgCount doesn't include the return type)
-				bool canBeAfterTheEnd = isMethodDefSig && !isFnPtr && i + 1 == numParams;
+				bool canBeAfterTheEnd = (flags & ReadSigFlags.MethodDef) != 0 && i + 1 == numParams;
 				var signature = reader;
 				if (canBeAfterTheEnd)
 					StartReadingPastTheEnd(out signature);
@@ -660,7 +667,7 @@ namespace dnlib.DotNet {
 			// again). Not in the signature of a function pointer: like the CLR (SigParser::SkipSignature()), it ends
 			// after its last param, so a sentinel after it is the sentinel of the signature that has the function
 			// pointer, eg. vararg void(method void *(), ..., int32).
-			if (!isFnPtr && methodSig.ParamsAfterSentinel is null && PeekIsSentinel()) {
+			if ((flags & ReadSigFlags.FnPtr) == 0 && methodSig.ParamsAfterSentinel is null && PeekIsSentinel()) {
 				reader.ReadByte();
 				methodSig.ParamsAfterSentinel = new List<TypeSig>();
 			}
@@ -762,7 +769,7 @@ namespace dnlib.DotNet {
 			case ElementType.ValueType: result = new ValueTypeSig(ReadTypeDefOrRef(allowTypeSpec)); break;
 			case ElementType.Class: result = new ClassSig(ReadTypeDefOrRef(allowTypeSpec)); break;
 			// It's an invalid signature if it can't be read or if it's not a method signature
-			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(isFnPtr: true) as MethodSig); break;
+			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(ReadSigFlags.FnPtr) as MethodSig); break;
 			case ElementType.SZArray: result = new SZArraySig(ReadType()); break;
 			case ElementType.CModReqd: result = new CModReqdSig(ReadTypeDefOrRef(true), ReadType()); break;
 			case ElementType.CModOpt: result = new CModOptSig(ReadTypeDefOrRef(true), ReadType()); break;
@@ -926,12 +933,12 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Skips a signature without using recursion. Called when the recursion limit has been reached.
-		/// It accepts the same data as <see cref="ReadSig(bool)"/>.
+		/// It accepts the same data as <see cref="ReadSig(ReadSigFlags)"/>.
 		/// </summary>
-		/// <param name="isFnPtr"><c>true</c> if it's the signature of a function pointer</param>
-		void SkipSig(bool isFnPtr) {
+		/// <param name="flags">Flags</param>
+		void SkipSig(ReadSigFlags flags) {
 			var stack = new List<SkipItem>();
-			SkipSigHeader(stack, isFnPtr);
+			SkipSigHeader(stack, flags);
 			SkipItems(stack);
 		}
 
@@ -1037,7 +1044,7 @@ namespace dnlib.DotNet {
 				return;
 
 			case ElementType.FnPtr:
-				SkipSigHeader(stack, isFnPtr: true);
+				SkipSigHeader(stack, ReadSigFlags.FnPtr);
 				return;
 
 			// The next type comes first so it's pushed last
@@ -1129,16 +1136,16 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Reads the calling convention and counts of a signature, and pushes the types that must
-		/// be skipped. Same checks as <see cref="ReadSig(bool)"/>. If it's invalid, nothing is pushed.
+		/// be skipped. Same checks as <see cref="ReadSig(ReadSigFlags)"/>. If it's invalid, nothing is pushed.
 		/// </summary>
 		/// <param name="stack">Things to skip, the last element is skipped first</param>
-		/// <param name="isFnPtr"><c>true</c> if it's the signature of a function pointer</param>
-		void SkipSigHeader(List<SkipItem> stack, bool isFnPtr) {
+		/// <param name="flags">Flags</param>
+		void SkipSigHeader(List<SkipItem> stack, ReadSigFlags flags) {
 			var callingConvention = (CallingConvention)reader.ReadByte();
 			uint count;
 			var kind = callingConvention & CallingConvention.Mask;
 			// Like ReadSig(): it's a method signature
-			if (isFnPtr && callingConvention != CallingConvention.Field)
+			if ((flags & ReadSigFlags.FnPtr) != 0 && callingConvention != CallingConvention.Field)
 				kind = CallingConvention.Default;
 			switch (kind) {
 			case CallingConvention.Default:
