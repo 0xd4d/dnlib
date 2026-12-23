@@ -309,6 +309,17 @@ namespace dnlib.DotNet.Emit {
 		internal uint MetadataBodySize { get; set; }
 
 		/// <summary>
+		/// The module this body was read from, or <c>null</c> if it wasn't read from an RVA in a module
+		/// </summary>
+		internal ModuleDefMD? MetadataBodyModule { get; set; }
+
+		/// <summary>
+		/// The RVA of this body in <see cref="MetadataBodyModule"/>. It isn't always the RVA of its method: a body can be
+		/// moved to another method.
+		/// </summary>
+		internal RVA MetadataBodyRva { get; set; }
+
+		/// <summary>
 		/// Default constructor
 		/// </summary>
 		public CilBody() {

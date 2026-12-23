@@ -1605,6 +1605,8 @@ namespace dnlib.DotNet {
 				reader.Position = rvaAlign;
 				body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
 			}
+			body.MetadataBodyModule = this;
+			body.MetadataBodyRva = rva;
 			return body;
 		}
 

@@ -2123,7 +2123,9 @@ namespace dnlib.DotNet.Writer {
 						writer.Reset(cilBody, keepMaxStack || cilBody.KeepOldMaxStack);
 						writer.Write();
 						var origRva = method.RVA;
-						uint origSize = cilBody.MetadataBodySize;
+						// The old location can only be reused if this body was there. The body or the method could be from another
+						// method or module, there's then other data at the RVA.
+						uint origSize = cilBody.MetadataBodyModule == module && cilBody.MetadataBodyRva == origRva ? cilBody.MetadataBodySize : 0;
 						var mb = methodBodies.Add(new MethodBody(writer.Code, writer.ExtraSections, writer.LocalVarSigTok), origRva, origSize);
 						methodToBody[method] = mb;
 						localVarSigTok = writer.LocalVarSigTok;
