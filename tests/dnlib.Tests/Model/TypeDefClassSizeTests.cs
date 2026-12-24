@@ -130,6 +130,40 @@ namespace dnlib.Tests.Model {
 			Assert.True(AddFieldOfType(types[0]).GetFieldSize(out _));
 		}
 
+		sealed class NewObjectsResolver : IAssemblyResolver {
+			public const int TypeCount = 60;
+			public int Count;
+
+			// Each struct has two fields of the next one
+			public AssemblyDef Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
+				Count++;
+				var module = new ModuleDefUser("Structs.dll") { Kind = ModuleKind.Dll, Context = new ModuleContext(this) };
+				var result = new AssemblyDefUser("Structs", new Version(1, 0, 0, 0));
+				result.Modules.Add(module);
+				var assemblyRef = new AssemblyRefUser("Structs", new Version(1, 0, 0, 0));
+				for (int i = 0; i < TypeCount; i++) {
+					var type = new TypeDefUser("", "S" + i, module.CorLibTypes.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.SequentialLayout };
+					for (int j = 0; j < 2; j++)
+						type.Fields.Add(new FieldDefUser("F" + j, new FieldSig(new ValueTypeSig(new TypeRefUser(module, "", "S" + (i + 1), assemblyRef))), FieldAttributes.Public));
+					type.ClassLayout = new ClassLayoutUser(0, 1);
+					module.Types.Add(type);
+				}
+				return result;
+			}
+		}
+
+		// Fixed in this commit: exponential time if the assembly resolver doesn't cache the assemblies
+		[Fact]
+		public void SizeOfNestedStructsIsFoundQuicklyIfTheResolverReturnsNewObjects() {
+			var resolver = new NewObjectsResolver();
+			module.Context = new ModuleContext(resolver);
+			var field = new FieldDefUser("Field", new FieldSig(new ValueTypeSig(new TypeRefUser(module, "", "S0", new AssemblyRefUser("Structs", new Version(1, 0, 0, 0))))), FieldAttributes.Public);
+			holder.Fields.Add(field);
+
+			Assert.True(field.GetFieldSize(out _));
+			Assert.InRange(resolver.Count, 1000, 3000);
+		}
+
 		// The field of an inline array is repeated
 		[Theory]
 		[InlineData(5, 20U)]

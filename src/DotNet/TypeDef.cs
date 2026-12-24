@@ -2369,8 +2369,10 @@ namespace dnlib.DotNet {
 		static uint GetMinimumSize(TypeDef td, Dictionary<TypeDef, uint> sizes, int depth) {
 			if (sizes.TryGetValue(td, out uint size))
 				return size;
-			const int maxDepth = 100;
-			if (depth >= maxDepth)
+			// The same type can be a new object every time if the assembly resolver doesn't cache the assemblies: without
+			// the 2nd limit, that takes exponential time.
+			const int maxDepth = 100, maxTypes = 1000;
+			if (depth >= maxDepth || sizes.Count >= maxTypes)
 				return 0;
 			// Prevents an infinite loop: a struct with a field of its own type
 			sizes.Add(td, 0);
