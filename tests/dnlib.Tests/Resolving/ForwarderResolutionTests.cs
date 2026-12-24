@@ -54,6 +54,29 @@ namespace dnlib.Tests.Resolving {
 			return new TypeRefUser(user, "Ns", typeName, new AssemblyRefUser(assemblyName, new Version(1, 0, 0, 0)));
 		}
 
+		// The CLR (.NET 10 and 11) finds the forwarder and not the type, whatever the scope of the reference is. .NET 8 rejects
+		// the file.
+		// Fixed in this commit: the type was found if the scope is the module
+		[Theory]
+		[InlineData("module")]
+		[InlineData("assembly")]
+		[InlineData("none")]
+		public void ForwarderIsFoundBeforeATypeWithTheSameName(string scope) {
+			var moved = AddType(CreateAssembly("New"), "Moved");
+			var module = CreateAssembly("Old");
+			AddType(module, "Moved");
+			AddForwarder(module, "Moved", "New");
+			var other = AddType(module, "Other");
+			IResolutionScope? resolutionScope = scope switch {
+				"module" => module,
+				"assembly" => new AssemblyRefUser("Old", new Version(1, 0, 0, 0)),
+				_ => null,
+			};
+
+			Assert.Same(moved, new TypeRefUser(module, "Ns", "Moved", resolutionScope!).Resolve());
+			Assert.Same(other, new TypeRefUser(module, "Ns", "Other", resolutionScope!).Resolve());
+		}
+
 		[Fact]
 		public void ReferenceToAForwardedTypeResolvesToItsDefinition() {
 			var moved = AddType(CreateAssembly("New"), "Moved");

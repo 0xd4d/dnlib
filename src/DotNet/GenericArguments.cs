@@ -250,10 +250,10 @@ namespace dnlib.DotNet {
 				result = new ArraySig(Create(array.Next), array.Rank, array.Sizes, array.LowerBounds);
 				break;
 			case CModReqdSig cmodReqd:
-				result = new CModReqdSig(cmodReqd.Modifier, Create(cmodReqd.Next));
+				result = new CModReqdSig(CreateModifier(cmodReqd.Modifier), Create(cmodReqd.Next));
 				break;
 			case CModOptSig cmodOpt:
-				result = new CModOptSig(cmodOpt.Modifier, Create(cmodOpt.Next));
+				result = new CModOptSig(CreateModifier(cmodOpt.Modifier), Create(cmodOpt.Next));
 				break;
 			case PinnedSig pinned:
 				result = new PinnedSig(Create(pinned.Next));
@@ -274,6 +274,13 @@ namespace dnlib.DotNet {
 
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		// The type of a modifier can be a TypeSpec with generic parameters, eg. modopt(Action<!0>)
+		ITypeDefOrRef CreateModifier(ITypeDefOrRef modifier) {
+			if (modifier is not TypeSpec { TypeSig: TypeSig typeSig } || !TypeHelper.ContainsGenericParameter(typeSig))
+				return modifier;
+			return Create(typeSig).ToTypeDefOrRef() ?? modifier;
 		}
 	}
 }
