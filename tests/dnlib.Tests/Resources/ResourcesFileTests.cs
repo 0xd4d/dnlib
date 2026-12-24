@@ -712,6 +712,29 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal(expected, resource.Data);
 		}
 
+		// The CLR compares the number of bytes of a name in an embedded resource, so it never finds a name with an odd number of
+		// bytes: another resource with the same chars is used.
+		// Fixed in this commit: the name without its last byte was found first
+		[Fact]
+		public void NameWithAnOddNumberOfBytesDoesNotHideAnotherResource() {
+			var file = WriteStrings(("ab", "second"), ("aaa", "first"));
+			int hashOffset = Enumerable.Range(0, file.Length - 4).Single(i => file.Skip(i).Take(4).SequenceEqual(LittleEndian.GetBytes(Hash("ab"))));
+			Assert.Equal(Hash("aaa"), LittleEndian.ToUInt32(file, hashOffset + 4));
+			// "aaa" (6 bytes) is now "ab" and one more byte, with the hash of "ab"
+			int offsetField = FindDataOffsetField(file, "aaa");
+			var dataOffset = file.Skip(offsetField).Take(4).ToArray();
+			new byte[] { 5, (byte)'a', 0, (byte)'b', 0, 0 }.Concat(dataOffset).ToArray().CopyTo(file, offsetField - 7);
+			LittleEndian.GetBytes(Hash("ab")).CopyTo(file, hashOffset + 4);
+			// and it's the first one in the table
+			var nameOffsets = file.Skip(hashOffset + 8).Take(8).ToArray();
+			nameOffsets.Skip(4).Concat(nameOffsets.Take(4)).ToArray().CopyTo(file, hashOffset + 8);
+
+			var resource = Assert.Single(ReadWithDnlib(file));
+
+			Assert.Equal("ab", resource.Key);
+			Assert.Equal("second", ((BuiltInResourceData)resource.Value).Data);
+		}
+
 		// The CLR skips a header whose version is greater than 1 (it has no reader type) and uses its own reader
 		[Fact]
 		public void NewerHeaderIsSkipped() {
