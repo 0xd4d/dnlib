@@ -90,6 +90,46 @@ namespace dnlib.Tests.Model {
 			Assert.Equal(expected, size);
 		}
 
+		// The fields can be enums and structs, with or without a ClassLayout
+		[Fact]
+		public void SizeInTheClassLayoutThatIsLessThanItsStructFieldsIsIgnored() {
+			var enumType = AddType("Enum", "Enum", TypeAttributes.AutoLayout);
+			enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(CorLib.Int64), FieldAttributes.Public));
+			var inner = AddType("Inner", "ValueType", TypeAttributes.SequentialLayout);
+			inner.Fields.Add(new FieldDefUser("A", new FieldSig(CorLib.Int32), FieldAttributes.Public));
+			inner.Fields.Add(new FieldDefUser("B", new FieldSig(CorLib.Int32), FieldAttributes.Public));
+			module.Context = ModuleDef.CreateModuleContext();
+			var innerRef = new TypeRefUser(module, "", "Inner", module);
+			var outer = AddType("Outer", "ValueType", TypeAttributes.SequentialLayout);
+			outer.Fields.Add(new FieldDefUser("A", new FieldSig(new ValueTypeSig(enumType)), FieldAttributes.Public));
+			outer.Fields.Add(new FieldDefUser("B", new FieldSig(new ValueTypeSig(inner)), FieldAttributes.Public));
+			outer.Fields.Add(new FieldDefUser("C", new FieldSig(new ValueTypeSig(innerRef)), FieldAttributes.Public));
+			outer.ClassLayout = new ClassLayoutUser(0, 1);
+			var field = AddFieldOfType(outer);
+
+			Assert.True(field.GetFieldSize(out uint size));
+			Assert.Equal(24U, size);
+			outer.ClassLayout = new ClassLayoutUser(0, 100);
+			Assert.True(field.GetFieldSize(out size));
+			Assert.Equal(100U, size);
+		}
+
+		// Each struct has two fields of the next one, and the last one has a field of the first one
+		[Fact]
+		public void SizeOfNestedStructsIsFoundQuickly() {
+			var types = new TypeDefUser[50];
+			for (int i = 0; i < types.Length; i++)
+				types[i] = AddType("S" + i, "ValueType", TypeAttributes.SequentialLayout);
+			for (int i = 0; i < types.Length; i++) {
+				for (int j = 0; j < 2; j++)
+					types[i].Fields.Add(new FieldDefUser("F" + j, new FieldSig(new ValueTypeSig(types[(i + 1) % types.Length])), FieldAttributes.Public));
+				types[i].ClassLayout = new ClassLayoutUser(0, 1);
+			}
+
+			Assert.True(AddFieldOfType(types[types.Length - 1]).GetFieldSize(out _));
+			Assert.True(AddFieldOfType(types[0]).GetFieldSize(out _));
+		}
+
 		// The field of an inline array is repeated
 		[Theory]
 		[InlineData(5, 20U)]

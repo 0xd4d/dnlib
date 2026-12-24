@@ -107,6 +107,9 @@ public class Outer {
 			case "struct whose base type is a generic instance without arguments":
 				structType.BaseType = new TypeSpecUser(new GenericInstSig(new ClassSig(valueTypeRef)));
 				return "S";
+			case "struct whose base type is a generic instance without arguments, with a modifier":
+				structType.BaseType = new TypeSpecUser(new CModOptSig(module.CorLibTypes.Object.TypeDefOrRef, new GenericInstSig(new ClassSig(valueTypeRef))));
+				return "S";
 			case "enum whose base type is forwarded by this file":
 				enumType.BaseType = Forward("Enum");
 				return "E";
@@ -239,6 +242,7 @@ public class Outer {
 		[InlineData("struct whose base type is forwarded by this file", "valuetype ctors:0", "valuetype ctors:0")]
 		[InlineData("struct whose base type is forwarded by this file, no scope", "valuetype ctors:0", "valuetype ctors:0")]
 		[InlineData("struct whose base type is a generic instance without arguments", "valuetype ctors:0", "valuetype ctors:0")]
+		[InlineData("struct whose base type is a generic instance without arguments, with a modifier", "valuetype ctors:0", "valuetype ctors:0")]
 		[InlineData("enum whose base type is forwarded by this file", "valuetype enum:Int32 ctors:0", "valuetype enum:Int32 ctors:0")]
 		[InlineData("delegate whose base type is forwarded by this file", "class delegate ctors:1", "class delegate ctors:1")]
 		// Fixed in this commit: GetEnumUnderlyingType() returned the modifier or the other enum

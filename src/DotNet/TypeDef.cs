@@ -636,8 +636,8 @@ namespace dnlib.DotNet {
 
 		// Checks if a base type is the core library's System.<name1> or System.<name2>
 		static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
-			// The CLR also loads a generic instance without type arguments
-			if (baseType is TypeSpec { TypeSig: GenericInstSig { GenericArguments.Count: 0, GenericType: ClassOrValueTypeSig genericType } }) {
+			// The CLR also loads a generic instance without type arguments, and ignores custom modifiers before it
+			if (baseType is TypeSpec ts && ts.TypeSig.RemoveModifiers() is GenericInstSig { GenericArguments.Count: 0, GenericType: ClassOrValueTypeSig genericType }) {
 				if (genericType.TypeDefOrRef is not ITypeDefOrRef type)
 					return false;
 				baseType = type;
@@ -2355,7 +2355,7 @@ namespace dnlib.DotNet {
 			uint classSize = classLayout.ClassSize;
 			if (classSize != 0) {
 				// The CLR ignores a size that is too small
-				size = Math.Max(classSize, GetMinimumFieldsSize(td, classLayout.PackingSize));
+				size = Math.Max(classSize, GetMinimumSize(td, [], 0));
 				return true;
 			}
 
@@ -2363,12 +2363,23 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		// Gets the end of the last instance field of a struct with sequential or explicit layout. It can be less than the
-		// real end if the size or the alignment of a field isn't known.
-		static uint GetMinimumFieldsSize(TypeDef td, uint packingSize) {
+		// Gets the end of the last instance field of a struct, or the size in its ClassLayout if it's bigger. It can be less
+		// than the real size if the size or the alignment of a field isn't known, but it's never more: the size in the
+		// ClassLayout is usually right. sizes has the types that have been checked: a type can be used by many fields.
+		static uint GetMinimumSize(TypeDef td, Dictionary<TypeDef, uint> sizes, int depth) {
+			if (sizes.TryGetValue(td, out uint size))
+				return size;
+			const int maxDepth = 100;
+			if (depth >= maxDepth)
+				return 0;
+			// Prevents an infinite loop: a struct with a field of its own type
+			sizes.Add(td, 0);
+
 			ulong end = 0;
 			int ptrSize = td.Module?.GetPointerSize() ?? 4;
-			uint maxAlignment = packingSize == 0 ? 8 : packingSize;
+			var classLayout = td.ClassLayout;
+			bool isExplicit = td.IsExplicitLayout, isSequential = td.IsSequentialLayout;
+			uint maxAlignment = classLayout is null || classLayout.PackingSize == 0 ? 8U : classLayout.PackingSize;
 			var fields = td.Fields;
 			int count = fields.Count;
 			for (int i = 0; i < count; i++) {
@@ -2380,25 +2391,35 @@ namespace dnlib.DotNet {
 					continue;
 				uint fieldSize, alignment = 1;
 				int primitiveSize = type.ElementType.GetPrimitiveSize(ptrSize);
-				if (primitiveSize > 0)
-					fieldSize = alignment = (uint)primitiveSize;
-				else {
-					// Only the size in its ClassLayout: this method isn't recursive
-					var layout = (type as ValueTypeSig)?.TypeDef?.ClassLayout;
-					if (layout is null)
-						continue;
-					fieldSize = layout.ClassSize;
+				if (primitiveSize > 0) {
+					fieldSize = (uint)primitiveSize;
+					// The fields of a struct with auto layout can be in any order
+					if (isSequential)
+						alignment = Math.Min(fieldSize, maxAlignment);
 				}
-				if (td.IsExplicitLayout) {
+				else {
+					// The alignment of a struct isn't known
+					var valueType = type as ValueTypeSig ?? (type as GenericInstSig)?.GenericType as ValueTypeSig;
+					var fieldType = valueType?.TypeDef ?? valueType?.TypeRef?.Resolve();
+					if (fieldType is null)
+						continue;
+					fieldSize = GetMinimumSize(fieldType, sizes, depth + 1);
+				}
+				if (isExplicit) {
 					if (field.FieldOffset is uint offset)
 						end = Math.Max(end, (ulong)offset + fieldSize);
 				}
-				else {
-					alignment = Math.Min(alignment, maxAlignment);
+				else
 					end = (end + alignment - 1) / alignment * alignment + fieldSize;
-				}
 			}
-			return end <= uint.MaxValue ? (uint)end : 0;
+			if ((isExplicit || isSequential) && classLayout is not null)
+				end = Math.Max(end, classLayout.ClassSize);
+			// The CLR doesn't load a type that is this big
+			size = end <= int.MaxValue ? (uint)end : 0;
+			if (!TryMultiplyInlineArraySize(td, ref size))
+				size = 0;
+			sizes[td] = size;
+			return size;
 		}
 
 		static bool GetAutoLayoutClassSize(TypeDef td, ref RecursionCounter recursionCounter, out uint size) {
