@@ -326,7 +326,7 @@ namespace dnlib.DotNet {
 				var parent = @class;
 				IList<TypeSig>? typeGenArgs = null;
 				if (parent is TypeSpec) {
-					if (((TypeSpec)parent).TypeSig is GenericInstSig sig)
+					if (((TypeSpec)parent).TypeSig.RemovePinnedAndModifiers() is GenericInstSig sig)
 						typeGenArgs = sig.GenericArguments;
 				}
 				// It's always a field or a method signature
@@ -474,7 +474,7 @@ namespace dnlib.DotNet {
 			TypeDef? type = null;
 			var method = gpContext.Method;
 
-			if (@class is TypeSpec ts && ts.TypeSig is GenericInstSig gis)
+			if (@class is TypeSpec ts && ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
 				type = gis.GenericType.ToTypeDefOrRef().ResolveTypeDef();
 
 			return new GenericParamContext(type, method);

@@ -453,6 +453,22 @@ namespace dnlib.Tests.Names {
 			}
 		}
 
+		// The CLR finds the type forwarders of the assembly before the types of the core library.
+		// Fixed in this commit: the type of the core library was found first
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeNameWithoutAnAssemblyCanBeAForwardedType(bool isForwarded) {
+			var created = new ModuleDefUser("Created.dll");
+			new AssemblyDefUser("Created", new Version(1, 0, 0, 0)).Modules.Add(created);
+			if (isForwarded)
+				created.ExportedTypes.Add(new ExportedTypeUser(created, 0, "System", "DayOfWeek", TypeAttributes.Forwarder, new AssemblyRefUser("Other", new Version(1, 0, 0, 0))));
+
+			var type = TypeNameParser.ParseReflection(created, "System.DayOfWeek", new CAAssemblyRefFinder(created))!;
+
+			Assert.Equal(isForwarded ? "Created" : created.CorLibTypes.AssemblyRef.Name.String, type.DefinitionAssembly!.Name);
+		}
+
 		// A helper can say in which assembly a type without an assembly name is. It's asked for the
 		// outermost type, and not if the name has an assembly.
 		[Fact]

@@ -34,7 +34,9 @@ namespace dnlib.DotNet {
 			var corLibAsm = module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module);
 			if (corLibAsm is null) {
 				// The CLR searches the core library if the module doesn't have the type
-				bool isInModule = (modAsm is not null ? modAsm.Find(nonNestedTypeRef) : module.Find(nonNestedTypeRef)) is not null;
+				bool isInModule = modAsm is not null ?
+					modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder) is not null || moduleForwarder is not null :
+					module.Find(nonNestedTypeRef) is not null;
 				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
 			}
 			var typeAsmRef = module.CorLibTypes.AssemblyRef;
@@ -48,10 +50,11 @@ namespace dnlib.DotNet {
 			}
 
 			if (modAsm is not null) {
-				var type = modAsm.Find(nonNestedTypeRef);
+				var type = modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder);
 				// If the user added a new type with the same name as a corelib type, don't return it,
 				// only return the type if it is this module's original type.
-				if (type is TypeDefMD td && td.ReaderModule == module)
+				// The CLR also finds the assembly's type forwarders before the core library's types.
+				if (type is TypeDefMD td && td.ReaderModule == module || moduleForwarder is not null)
 					return GetCurrentAssemblyRef(modAsm);
 			}
 			else if (module.Find(nonNestedTypeRef) is not null)
@@ -264,7 +267,7 @@ namespace dnlib.DotNet {
 			if (methodSig is null || methodSig.IsInvalid)
 				throw new CABlobParserException("ctor is null or not a method");
 
-			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig is GenericInstSig gis) {
+			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
 				genericArguments = new GenericArguments();
 				genericArguments.PushTypeArgs(gis.GenericArguments);
 			}

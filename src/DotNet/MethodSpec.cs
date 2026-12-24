@@ -174,7 +174,7 @@ namespace dnlib.DotNet {
 				if (m is MemberRef memberRef) {
 					var methodSig = memberRef.MethodSig;
 					if (methodSig is not null) {
-						var gis = (memberRef.Class as TypeSpec)?.TypeSig as GenericInstSig;
+						var gis = (memberRef.Class as TypeSpec)?.TypeSig.RemovePinnedAndModifiers() as GenericInstSig;
 						var typeGenArgs = gis?.GenericArguments;
 						return FullNameFactory.MethodFullName(memberRef.GetDeclaringTypeFullName(), memberRef.Name, methodSig, typeGenArgs, methodGenArgs, null, null);
 					}

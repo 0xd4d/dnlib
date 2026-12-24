@@ -71,7 +71,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="fullName">Full name of a custom attribute type</param>
 		internal bool IsType(string fullName) {
-			if (ctor is MemberRef { Class: TypeSpec { TypeSig: GenericInstSig gis } }) {
+			if (ctor is MemberRef { Class: TypeSpec { TypeSig: var typeSig } } && typeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
 				var genericType = gis.GenericType;
 				if (genericType is not null && fullName.EndsWith(genericType.TypeName, StringComparison.Ordinal) && genericType.FullName == fullName)
 					return true;

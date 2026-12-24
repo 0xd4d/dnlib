@@ -1102,7 +1102,7 @@ namespace dnlib.DotNet {
 				if (token.Table == Table.MemberRef &&
 					(!readerModule.TablesStream.TryReadMemberRefRow(token.Rid, out var mrRow) ||
 					 readerModule.ResolveMemberRefParent(mrRow.Class, gpContext) is TypeSpec ts &&
-					 ts.TypeSig is GenericInstSig))
+					 ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig))
 					continue;
 
 				var caType = readerModule.ResolveCustomAttributeType(caRow.Type, gpContext);
