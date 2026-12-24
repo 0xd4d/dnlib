@@ -261,6 +261,21 @@ namespace Ns {
 			Assert.False(friend.IsFriendAssemblyOf(CreateLibrary(false, invalidName, "Friend")));
 		}
 
+		// The CLR reads the names of both attributes at the same time
+		[Theory]
+		[InlineData("Other", true)]
+		[InlineData("Other, Version=1.0.0.0", false)]
+		public void InvalidIgnoresAccessChecksToNameMeansNoFriends(string name, bool isFriend) {
+			var library = CreateLibrary(false, "Friend");
+			var module = library.ManifestModule!;
+			var attributeType = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "IgnoresAccessChecksToAttribute");
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), attributeType);
+			library.CustomAttributes.Add(new CustomAttribute(constructor, new[] { new CAArgument(module.CorLibTypes.String, new UTF8String(name)) }));
+
+			Assert.Equal(isFriend, CreateAssembly("Friend").IsFriendAssemblyOf(library));
+			Assert.False(CreateAssembly("Other").IsFriendAssemblyOf(library));
+		}
+
 		[Fact]
 		public void NullFriendNameMeansNoFriends() {
 			var library = CreateLibrary(false, "Friend");

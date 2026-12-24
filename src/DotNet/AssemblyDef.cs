@@ -754,7 +754,8 @@ namespace dnlib.DotNet {
 		/// <paramref name="targetAsm"/> has an <c>InternalsVisibleToAttribute</c> with this assembly's name. Names
 		/// are compared case-insensitively. A name without a public key matches a signed or unsigned assembly,
 		/// even if <paramref name="targetAsm"/> is signed (C# doesn't compile that, but the CLR allows it). A name
-		/// with a public key only matches an assembly with that key. If any of the attributes has an invalid name
+		/// with a public key only matches an assembly with that key. If any of the attributes, or any
+		/// <c>IgnoresAccessChecksToAttribute</c> of <paramref name="targetAsm"/>, has an invalid name
 		/// (eg. it can't be parsed, or it has a version, a culture or a public key token), the CLR throws and no
 		/// assembly is a friend.
 		/// <para>
@@ -769,8 +770,16 @@ namespace dnlib.DotNet {
 			if (this == targetAsm)
 				return true;
 
-			bool isFriend = false;
-			foreach (var ca in targetAsm.CustomAttributes.FindAll("System.Runtime.CompilerServices.InternalsVisibleToAttribute")) {
+			return CheckFriendNames(targetAsm, "System.Runtime.CompilerServices.InternalsVisibleToAttribute", out bool isFriend) &&
+				// These names aren't friends, but the CLR reads both attributes at the same time and throws if any name is invalid
+				CheckFriendNames(targetAsm, "System.Runtime.CompilerServices.IgnoresAccessChecksToAttribute", out _) &&
+				isFriend;
+		}
+
+		// Returns false if a name is null or invalid: the CLR throws then, and no assembly is a friend
+		bool CheckFriendNames(AssemblyDef targetAsm, string attributeName, out bool isMatch) {
+			isMatch = false;
+			foreach (var ca in targetAsm.CustomAttributes.FindAll(attributeName)) {
 				string? asmName;
 				if (ca.IsRawBlob) {
 					// The CLR only checks the prolog and reads the first string (FriendAssemblyDescriptor::
@@ -786,15 +795,14 @@ namespace dnlib.DotNet {
 						continue;
 					asmName = UTF8String.ToSystemString(arg.Value as UTF8String);
 				}
-				// The CLR throws if a name is null or invalid, and then no assembly is a friend
 				if (asmName is null || !FriendAssemblyName.TryParse(asmName, out var friendName))
 					return false;
 				// Keep going after a match: a later invalid name still makes the CLR throw
-				if (!isFriend && friendName.Matches(this))
-					isFriend = true;
+				if (!isMatch && friendName.Matches(this))
+					isMatch = true;
 			}
 
-			return isFriend;
+			return true;
 		}
 
 		/// <summary>
