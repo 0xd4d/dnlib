@@ -45,7 +45,7 @@ namespace dnlib.DotNet.MD {
 			// end, and an access violation can't be caught.
 			if (ModuleDefMD.GetImageLayout(addr, canHaveHoles: true) == ImageLayout.Memory) {
 				try {
-					return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime, options);
+					return Load(peImage = PEImage.LoadUnsafe(addr, ImageLayout.Memory, true), runtime, options);
 				}
 				catch {
 					peImage?.Dispose();
@@ -54,7 +54,7 @@ namespace dnlib.DotNet.MD {
 			}
 
 			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.File, true), runtime, options);
+				return Load(peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -65,7 +65,7 @@ namespace dnlib.DotNet.MD {
 		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(addr, imageLayout, true), runtime, options);
+				return Load(peImage = PEImage.LoadUnsafe(addr, imageLayout, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();

@@ -7,7 +7,7 @@ namespace dnlib.Examples {
 		// and then save the assembly to disk.
 		public static void Run() {
 			// Open the current module
-			var mod = ModuleDefMD.Load(typeof(Example2).Module);
+			var mod = ModuleDefMD.Load(typeof(Example2).Module.FullyQualifiedName);
 
 			// Create a new public class that derives from System.Object
 			var type1 = new TypeDefUser("My.Namespace", "MyType",

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -159,13 +160,58 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
+		// The callers of the LoadUnsafe() methods must make sure that the memory is readable. The methods don't need the 'unsafe'
+		// modifier in this version of C#. It makes no difference to the callers, but if this assembly is compiled with the
+		// updated memory safety rules of C# 16, they must call the methods in an unsafe context.
+
+		internal const string LoadAddressObsoleteMessage = "Use LoadUnsafe() instead. It terminates the process if it reads memory that isn't mapped.";
+		const string LoadModuleObsoleteMessage = "Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe() to read the module in memory. " +
+			"LoadUnsafe() terminates the process if it reads memory that isn't mapped.";
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod) => LoadUnsafe(mod, (ModuleCreationOptions?)null, GetImageLayout(mod));
+
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
 		/// <param name="mod">An existing reflection module</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod) => Load(mod, (ModuleCreationOptions?)null, GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod) => LoadUnsafe(mod);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleContext? context) => LoadUnsafe(mod, new ModuleCreationOptions(context), GetImageLayout(mod));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -173,8 +219,28 @@ namespace dnlib.DotNet {
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context) => Load(mod, new ModuleCreationOptions(context), GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context) => LoadUnsafe(mod, context);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleCreationOptions? options) => LoadUnsafe(mod, options, GetImageLayout(mod));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -182,8 +248,10 @@ namespace dnlib.DotNet {
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => Load(mod, options, GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => LoadUnsafe(mod, options);
 
 		// The layout of the image that the runtime loaded. A module from a file was loaded by the OS loader: memory
 		// layout. Its memory isn't read: it can have pages without memory (eg. between the headers and the first
@@ -215,7 +283,7 @@ namespace dnlib.DotNet {
 		/// file layout) is readable.</param>
 		internal static ImageLayout GetImageLayout(IntPtr addr, bool canHaveHoles) {
 			try {
-				using (var peImage = new PEImage(addr, ImageLayout.File, verify: true)) {
+				using (var peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, verify: true)) {
 					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
 					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
 						return ImageLayout.Memory;
@@ -295,12 +363,33 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the module in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => Load(mod, new ModuleCreationOptions(context), imageLayout);
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(mod, new ModuleCreationOptions(context), imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the module in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(mod, context, imageLayout);
 
 		[RequiresAssemblyFiles]
 		static IntPtr GetModuleHandle(System.Reflection.Module mod) {
@@ -318,12 +407,21 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the module in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
 			IntPtr addr;
 			bool hasImage;
 			try {
@@ -336,15 +434,62 @@ namespace dnlib.DotNet {
 				DisposePdbData(options);
 				throw;
 			}
-			return hasImage ? Load(addr, options, imageLayout) : Load(mod.FullyQualifiedName, options);
+			return hasImage ? LoadUnsafe(addr, options, imageLayout) : Load(mod.FullyQualifiedName, options);
 		}
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the module in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) => LoadUnsafe(mod, options, imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
 		/// </summary>
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr) => LoadUnsafe(addr);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -352,7 +497,26 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context) => LoadUnsafe(addr, context);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -360,7 +524,9 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => LoadUnsafe(addr, options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
@@ -391,11 +557,49 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
 		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the file in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(addr, context, imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the file in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -404,7 +608,9 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => LoadUnsafe(addr, options, imageLayout);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a stream

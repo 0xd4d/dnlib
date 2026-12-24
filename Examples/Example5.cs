@@ -11,7 +11,7 @@ namespace dnlib.Examples {
 			string sectionFileName = @"section{0}.bin";
 
 			// Open the current mscorlib
-			var mod = ModuleDefMD.Load(typeof(int).Module);
+			var mod = ModuleDefMD.Load(typeof(int).Module.FullyQualifiedName);
 
 			// Get PE image interface
 			var peImage = mod.Metadata.PEImage;

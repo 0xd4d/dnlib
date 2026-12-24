@@ -147,12 +147,18 @@ namespace dnlib.DotNet
         public void Write(string filename, dnlib.DotNet.Writer.ModuleWriterOptions? options = null) { }
         public static dnlib.DotNet.AssemblyDef Load(System.IO.Stream stream, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.AssemblyDef Load(System.IO.Stream stream, dnlib.DotNet.ModuleCreationOptions? options = null) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.AssemblyDef Load(nint addr, dnlib.DotNet.ModuleContext? context) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.AssemblyDef Load(nint addr, dnlib.DotNet.ModuleCreationOptions? options = null) { }
         public static dnlib.DotNet.AssemblyDef Load(byte[] data, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.AssemblyDef Load(byte[] data, dnlib.DotNet.ModuleCreationOptions? options = null) { }
         public static dnlib.DotNet.AssemblyDef Load(string fileName, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.AssemblyDef Load(string fileName, dnlib.DotNet.ModuleCreationOptions? options = null) { }
+        public static dnlib.DotNet.AssemblyDef LoadUnsafe(nint addr, dnlib.DotNet.ModuleContext? context) { }
+        public static dnlib.DotNet.AssemblyDef LoadUnsafe(nint addr, dnlib.DotNet.ModuleCreationOptions? options = null) { }
     }
     public class AssemblyDefUser : dnlib.DotNet.AssemblyDef
     {
@@ -3050,20 +3056,35 @@ namespace dnlib.DotNet
         public dnlib.DotNet.TypeSpec? ResolveTypeSpec(uint rid) { }
         public dnlib.DotNet.TypeSpec? ResolveTypeSpec(uint rid, dnlib.DotNet.GenericParamContext gpContext) { }
         public static dnlib.DotNet.ModuleDefMD Load(System.IO.Stream stream) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(nint addr) { }
         [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
             "ds in single-file apps.")]
+        [System.Obsolete("Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe(" +
+            ") to read the module in memory. LoadUnsafe() terminates the process if it reads " +
+            "memory that isn\'t mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(System.Reflection.Module mod) { }
         public static dnlib.DotNet.ModuleDefMD Load(dnlib.PE.IPEImage peImage) { }
         public static dnlib.DotNet.ModuleDefMD Load(System.IO.Stream stream, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.ModuleDefMD Load(System.IO.Stream stream, dnlib.DotNet.ModuleCreationOptions? options) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(nint addr, dnlib.DotNet.ModuleContext? context) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(nint addr, dnlib.DotNet.ModuleCreationOptions? options) { }
         [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
             "ds in single-file apps.")]
+        [System.Obsolete("Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe(" +
+            ") to read the module in memory. LoadUnsafe() terminates the process if it reads " +
+            "memory that isn\'t mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(System.Reflection.Module mod, dnlib.DotNet.ModuleContext? context) { }
         [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
             "ds in single-file apps.")]
+        [System.Obsolete("Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe(" +
+            ") to read the module in memory. LoadUnsafe() terminates the process if it reads " +
+            "memory that isn\'t mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(System.Reflection.Module mod, dnlib.DotNet.ModuleCreationOptions? options) { }
         public static dnlib.DotNet.ModuleDefMD Load(byte[] data, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.ModuleDefMD Load(byte[] data, dnlib.DotNet.ModuleCreationOptions? options = null) { }
@@ -3071,14 +3092,44 @@ namespace dnlib.DotNet
         public static dnlib.DotNet.ModuleDefMD Load(dnlib.PE.IPEImage peImage, dnlib.DotNet.ModuleCreationOptions? options) { }
         public static dnlib.DotNet.ModuleDefMD Load(string fileName, dnlib.DotNet.ModuleContext? context) { }
         public static dnlib.DotNet.ModuleDefMD Load(string fileName, dnlib.DotNet.ModuleCreationOptions? options = null) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(nint addr, dnlib.DotNet.ModuleContext? context, dnlib.PE.ImageLayout imageLayout) { }
+        [System.Obsolete("Use LoadUnsafe() instead. It terminates the process if it reads memory that isn\'t" +
+            " mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(nint addr, dnlib.DotNet.ModuleCreationOptions? options, dnlib.PE.ImageLayout imageLayout) { }
         [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
             "ds in single-file apps.")]
+        [System.Obsolete("Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe(" +
+            ") to read the module in memory. LoadUnsafe() terminates the process if it reads " +
+            "memory that isn\'t mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(System.Reflection.Module mod, dnlib.DotNet.ModuleContext? context, dnlib.PE.ImageLayout imageLayout) { }
         [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
             "ds in single-file apps.")]
+        [System.Obsolete("Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe(" +
+            ") to read the module in memory. LoadUnsafe() terminates the process if it reads " +
+            "memory that isn\'t mapped.")]
         public static dnlib.DotNet.ModuleDefMD Load(System.Reflection.Module mod, dnlib.DotNet.ModuleCreationOptions? options, dnlib.PE.ImageLayout imageLayout) { }
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(nint addr) { }
+        [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
+            "ds in single-file apps.")]
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(System.Reflection.Module mod) { }
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(nint addr, dnlib.DotNet.ModuleContext? context) { }
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(nint addr, dnlib.DotNet.ModuleCreationOptions? options) { }
+        [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
+            "ds in single-file apps.")]
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(System.Reflection.Module mod, dnlib.DotNet.ModuleContext? context) { }
+        [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
+            "ds in single-file apps.")]
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(System.Reflection.Module mod, dnlib.DotNet.ModuleCreationOptions? options) { }
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(nint addr, dnlib.DotNet.ModuleContext? context, dnlib.PE.ImageLayout imageLayout) { }
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(nint addr, dnlib.DotNet.ModuleCreationOptions? options, dnlib.PE.ImageLayout imageLayout) { }
+        [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
+            "ds in single-file apps.")]
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(System.Reflection.Module mod, dnlib.DotNet.ModuleContext? context, dnlib.PE.ImageLayout imageLayout) { }
+        [System.Diagnostics.CodeAnalysis.RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloa" +
+            "ds in single-file apps.")]
+        public static dnlib.DotNet.ModuleDefMD LoadUnsafe(System.Reflection.Module mod, dnlib.DotNet.ModuleCreationOptions? options, dnlib.PE.ImageLayout imageLayout) { }
     }
     public class ModuleDefMD2 : dnlib.DotNet.ModuleDef, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMDTokenProviderMD
     {
@@ -9229,14 +9280,20 @@ namespace dnlib.PE
     }
     public sealed class PEImage : System.IDisposable, dnlib.PE.IInternalPEImage, dnlib.PE.IPEImage, dnlib.PE.IRvaFileOffsetConverter
     {
+        [System.Obsolete("Use LoadUnsafe() or a constructor with a length instead. LoadUnsafe() terminates " +
+            "the process if it reads memory that isn\'t mapped.")]
         public PEImage(nint baseAddr) { }
         public PEImage(byte[] data) { }
         public PEImage(string filename) { }
+        [System.Obsolete("Use LoadUnsafe() or a constructor with a length instead. LoadUnsafe() terminates " +
+            "the process if it reads memory that isn\'t mapped.")]
         public PEImage(nint baseAddr, bool verify) { }
         public PEImage(nint baseAddr, uint length) { }
         public PEImage(byte[] data, bool verify) { }
         public PEImage(byte[] data, string? filename) { }
         public PEImage(string filename, bool verify) { }
+        [System.Obsolete("Use LoadUnsafe() or a constructor with a length instead. LoadUnsafe() terminates " +
+            "the process if it reads memory that isn\'t mapped.")]
         public PEImage(nint baseAddr, dnlib.PE.ImageLayout imageLayout, bool verify) { }
         public PEImage(nint baseAddr, uint length, bool verify) { }
         public PEImage(byte[] data, dnlib.PE.ImageLayout imageLayout, bool verify) { }
@@ -9261,6 +9318,9 @@ namespace dnlib.PE
         public void Dispose() { }
         public dnlib.IO.FileOffset ToFileOffset(dnlib.PE.RVA rva) { }
         public dnlib.PE.RVA ToRVA(dnlib.IO.FileOffset offset) { }
+        public static dnlib.PE.PEImage LoadUnsafe(nint baseAddr) { }
+        public static dnlib.PE.PEImage LoadUnsafe(nint baseAddr, bool verify) { }
+        public static dnlib.PE.PEImage LoadUnsafe(nint baseAddr, dnlib.PE.ImageLayout imageLayout, bool verify) { }
     }
     public enum RVA : uint { }
     public enum Subsystem : ushort

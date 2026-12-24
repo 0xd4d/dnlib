@@ -120,9 +120,9 @@ namespace dnlib.Tests.Loading {
 
 			// A loaded image: the layout is the memory layout unless the caller says something else
 			foreach (var image in new[] {
-				new PEImage(loaded),
-				new PEImage(loaded, verify: true),
-				new PEImage(loaded, ImageLayout.Memory, verify: true),
+				PEImage.LoadUnsafe(loaded),
+				PEImage.LoadUnsafe(loaded, verify: true),
+				PEImage.LoadUnsafe(loaded, ImageLayout.Memory, verify: true),
 				new PEImage(loaded, (uint)memoryLayout.Length),
 				new PEImage(loaded, (uint)memoryLayout.Length, verify: true),
 				new PEImage(loaded, (uint)memoryLayout.Length, ImageLayout.Memory, verify: true),
@@ -136,7 +136,7 @@ namespace dnlib.Tests.Loading {
 				}
 			}
 			foreach (var image in new[] {
-				new PEImage(fileInMemory, ImageLayout.File, verify: true),
+				PEImage.LoadUnsafe(fileInMemory, ImageLayout.File, verify: true),
 				new PEImage(fileInMemory, (uint)Image.Length, ImageLayout.File, verify: true),
 			}) {
 				using (image) {
@@ -348,7 +348,7 @@ namespace dnlib.Tests.Loading {
 				Assert.Empty(peImage.ImageSectionHeaders);
 				Assert.Equal((RVA)0x123, peImage.ToRVA((FileOffset)0x123));
 			}
-			using (var peImage = new PEImage(CopyToMemory(image), ImageLayout.Memory, verify: true)) {
+			using (var peImage = PEImage.LoadUnsafe(CopyToMemory(image), ImageLayout.Memory, verify: true)) {
 				Assert.Empty(peImage.ImageSectionHeaders);
 				Assert.Equal((sizeOfHeaders + sectionAlignment - 1) & ~(sectionAlignment - 1), peImage.CreateReader().Length);
 			}

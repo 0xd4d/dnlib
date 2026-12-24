@@ -104,7 +104,7 @@ namespace dnlib.Tests.Resolving {
 		// The core library references itself
 		[Fact]
 		public void TheCoreLibraryOfTheRuntimeIsDetected() {
-			using (var module = ModuleDefMD.Load(typeof(object).Module)) {
+			using (var module = ModuleDefMD.Load(typeof(object).Module.FullyQualifiedName)) {
 #if NETFRAMEWORK
 				var expected = TargetRuntime.NetFramework;
 #else

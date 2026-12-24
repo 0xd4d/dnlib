@@ -178,7 +178,7 @@ namespace dnlib.Net35Tests {
 		// The references of this program are resolved to the assemblies of this runtime (in the GAC)
 		static void ResolveTypesOfTheCoreLibrary() {
 			var context = ModuleDef.CreateModuleContext();
-			using (var module = ModuleDefMD.Load(typeof(Program).Module, context)) {
+			using (var module = ModuleDefMD.Load(typeof(Program).Module.FullyQualifiedName, context)) {
 				Check(module.CorLibTypes.AssemblyRef.Version == new Version(2, 0, 0, 0), "core library version " + module.CorLibTypes.AssemblyRef.Version);
 				var objectType = module.CorLibTypes.Object.TypeDefOrRef.ResolveTypeDef();
 				Check(objectType is not null, "System.Object is resolved");
@@ -193,7 +193,7 @@ namespace dnlib.Net35Tests {
 
 		// The same module is read by several threads at the same time (the locks are other ones than on newer runtimes)
 		static void ReadOnSeveralThreads() {
-			using (var module = ModuleDefMD.Load(typeof(ModuleDefMD).Module)) {
+			using (var module = ModuleDefMD.Load(typeof(ModuleDefMD).Module.FullyQualifiedName)) {
 				var results = new int[4];
 				Exception? exception = null;
 				var threads = new List<Thread>();

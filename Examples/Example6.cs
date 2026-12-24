@@ -19,7 +19,7 @@ namespace dnlib.Examples {
 			string destFileName = @"output.dll";
 
 			// Open the current module
-			var mod = ModuleDefMD.Load(typeof(Example6).Module);
+			var mod = ModuleDefMD.Load(typeof(Example6).Module.FullyQualifiedName);
 
 			// Create the writer options
 			var opts = new ModuleWriterOptions(mod);

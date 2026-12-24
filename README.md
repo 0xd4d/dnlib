@@ -33,14 +33,16 @@ Read a .NET module from a byte array:
     ModuleDefMD module = ModuleDefMD.Load(data, modCtx);
 ```
 
-You can also pass in a Stream instance, an address in memory (HINSTANCE) or even a System.Reflection.Module instance:
+You can also pass in a Stream instance. To read the file of a System.Reflection.Module, pass in its file name:
 
 ```C#
     System.Reflection.Module reflectionModule = typeof(void).Module;	// Get mscorlib.dll's module
     // See comment above about the assembly resolver
     ModuleContext modCtx = ModuleDef.CreateModuleContext();
-    ModuleDefMD module = ModuleDefMD.Load(reflectionModule, modCtx);
+    ModuleDefMD module = ModuleDefMD.Load(reflectionModule.FullyQualifiedName, modCtx);
 ```
+
+`ModuleDefMD.LoadUnsafe()` reads a module that is in memory, from an address (HINSTANCE) or from a System.Reflection.Module. Use it if the module has no file or if you need what's in memory, eg. if the code was decrypted after the module was loaded. It's unsafe: if dnlib reads memory that isn't mapped (eg. the image layout is wrong or the PE headers were changed), that's an access violation, which can't be caught, and the process is terminated.
 
 To get the assembly, use its Assembly property:
 

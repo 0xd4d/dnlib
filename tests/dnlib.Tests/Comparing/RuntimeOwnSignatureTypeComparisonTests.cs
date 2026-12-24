@@ -18,7 +18,7 @@ namespace dnlib.Tests.Comparing {
 			public static void Method(T value) { }
 		}
 
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(RuntimeOwnSignatureTypeComparisonTests).Module));
+		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(RuntimeOwnSignatureTypeComparisonTests).Module.FullyQualifiedName));
 
 		[Fact]
 		public void AGenericParameterByItsRidIsTheReflectionGenericParameter() {

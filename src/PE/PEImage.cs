@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using dnlib.IO;
@@ -214,7 +215,7 @@ namespace dnlib.PE {
 		/// Constructor
 		/// </summary>
 		/// <param name="baseAddr">Address of PE image</param>
-		/// <param name="length">Length of PE image</param>
+		/// <param name="length">Length of PE image. All of this memory must be readable until the image is disposed.</param>
 		/// <param name="imageLayout">Image layout</param>
 		/// <param name="verify">Verify PE file data</param>
 		public unsafe PEImage(IntPtr baseAddr, uint length, ImageLayout imageLayout, bool verify)
@@ -225,7 +226,7 @@ namespace dnlib.PE {
 		/// Constructor
 		/// </summary>
 		/// <param name="baseAddr">Address of PE image</param>
-		/// <param name="length">Length of PE image</param>
+		/// <param name="length">Length of PE image. All of this memory must be readable until the image is disposed.</param>
 		/// <param name="verify">Verify PE file data</param>
 		public PEImage(IntPtr baseAddr, uint length, bool verify)
 			: this(baseAddr, length, ImageLayout.Memory, verify) {
@@ -235,7 +236,7 @@ namespace dnlib.PE {
 		/// Constructor
 		/// </summary>
 		/// <param name="baseAddr">Address of PE image</param>
-		/// <param name="length">Length of PE image</param>
+		/// <param name="length">Length of PE image. All of this memory must be readable until the image is disposed.</param>
 		public PEImage(IntPtr baseAddr, uint length)
 			: this(baseAddr, length, true) {
 		}
@@ -246,8 +247,39 @@ namespace dnlib.PE {
 		/// <param name="baseAddr">Address of PE image</param>
 		/// <param name="imageLayout">Image layout</param>
 		/// <param name="verify">Verify PE file data</param>
+		[Obsolete(ObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		public unsafe PEImage(IntPtr baseAddr, ImageLayout imageLayout, bool verify)
-			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, 0x10000, filename: null), imageLayout, verify) {
+			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, HeadersLength, filename: null), imageLayout, verify) =>
+			SetLengthFromHeaders(imageLayout);
+
+		/// <summary>
+		/// Constructor
+		/// </summary>
+		/// <param name="baseAddr">Address of PE image</param>
+		/// <param name="verify">Verify PE file data</param>
+		[Obsolete(ObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public PEImage(IntPtr baseAddr, bool verify)
+			: this(baseAddr, ImageLayout.Memory, verify) {
+		}
+
+		/// <summary>
+		/// Constructor
+		/// </summary>
+		/// <param name="baseAddr">Address of PE image</param>
+		[Obsolete(ObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public PEImage(IntPtr baseAddr)
+			: this(baseAddr, true) {
+		}
+
+		const string ObsoleteMessage = "Use LoadUnsafe() or a constructor with a length instead. LoadUnsafe() terminates the process if it reads memory that isn't mapped.";
+
+		// The length of the image isn't known until the headers have been read
+		const uint HeadersLength = 0x10000;
+
+		void SetLengthFromHeaders(ImageLayout imageLayout) {
 			try {
 				uint length = peInfo.GetImageSize();
 				// The data of a section can be after SizeOfImage in the file
@@ -262,20 +294,42 @@ namespace dnlib.PE {
 		}
 
 		/// <summary>
-		/// Constructor
+		/// Creates a PE image from a memory location. The image has the memory layout, and the PE file data is verified.
 		/// </summary>
+		/// <remarks>This is unsafe, see <see cref="LoadUnsafe(IntPtr, ImageLayout, bool)"/>.</remarks>
 		/// <param name="baseAddr">Address of PE image</param>
-		/// <param name="verify">Verify PE file data</param>
-		public PEImage(IntPtr baseAddr, bool verify)
-			: this(baseAddr, ImageLayout.Memory, verify) {
-		}
+		/// <returns>A new <see cref="PEImage"/> instance</returns>
+		public static unsafe PEImage LoadUnsafe(IntPtr baseAddr) => LoadUnsafe(baseAddr, true);
 
 		/// <summary>
-		/// Constructor
+		/// Creates a PE image from a memory location. The image has the memory layout.
 		/// </summary>
+		/// <remarks>This is unsafe, see <see cref="LoadUnsafe(IntPtr, ImageLayout, bool)"/>.</remarks>
 		/// <param name="baseAddr">Address of PE image</param>
-		public PEImage(IntPtr baseAddr)
-			: this(baseAddr, true) {
+		/// <param name="verify">Verify PE file data</param>
+		/// <returns>A new <see cref="PEImage"/> instance</returns>
+		public static unsafe PEImage LoadUnsafe(IntPtr baseAddr, bool verify) => LoadUnsafe(baseAddr, ImageLayout.Memory, verify);
+
+		/// <summary>
+		/// Creates a PE image from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer, and the size of the image is calculated from its headers. If dnlib
+		/// reads memory that isn't mapped, that's an access violation, which can't be caught: it terminates the process. This can
+		/// happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the image is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a constructor with a length instead.</remarks>
+		/// <param name="baseAddr">Address of PE image</param>
+		/// <param name="imageLayout">Image layout</param>
+		/// <param name="verify">Verify PE file data</param>
+		/// <returns>A new <see cref="PEImage"/> instance</returns>
+		public static unsafe PEImage LoadUnsafe(IntPtr baseAddr, ImageLayout imageLayout, bool verify) {
+			var peImage = new PEImage(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, HeadersLength, filename: null), imageLayout, verify);
+			peImage.SetLengthFromHeaders(imageLayout);
+			return peImage;
 		}
 
 		/// <inheritdoc/>

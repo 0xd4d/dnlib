@@ -156,7 +156,7 @@ namespace dnlib.Tests.Comparing {
 			// T Interlocked.Exchange<T>(ref T, T), called with a string
 			var exchange = typeof(System.Threading.Interlocked).GetMethods().Single(a => a.Name == nameof(System.Threading.Interlocked.Exchange) && a.IsGenericMethodDefinition).MakeGenericMethod(typeof(string));
 
-			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module)) {
+			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module.FullyQualifiedName)) {
 				var uriDef = uriModule.Find(typeof(Uri).FullName!, isReflectionName: true)!;
 				IMethod isFileDef = uriDef.FindMethod("get_IsFile")!;
 				IMethod isFileRef = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Uri)));
@@ -199,7 +199,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void PropertyAndEventOfAGenericTypeEqualTheReflectionMembersOfAnInstantiation() {
 			var comparer = new SigComparer();
-			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module)) {
+			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module.FullyQualifiedName)) {
 				var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
 				var value = holder.FindProperty(nameof(Holder<int>.Value));
 				var indexer = holder.FindProperty("Item");
