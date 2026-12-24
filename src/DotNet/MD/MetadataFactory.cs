@@ -41,13 +41,16 @@ namespace dnlib.DotNet.MD {
 		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 
-			// We don't know what layout it is. Memory is more common so try that first.
-			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime, options);
-			}
-			catch {
-				peImage?.Dispose();
-				peImage = null;
+			// We don't know what layout it is. Don't just try both: the RVAs of an image with the file layout can be after its
+			// end, and an access violation can't be caught.
+			if (ModuleDefMD.GetImageLayout(addr, canHaveHoles: true) == ImageLayout.Memory) {
+				try {
+					return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime, options);
+				}
+				catch {
+					peImage?.Dispose();
+					peImage = null;
+				}
 			}
 
 			try {

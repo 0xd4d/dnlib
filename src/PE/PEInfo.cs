@@ -173,5 +173,40 @@ namespace dnlib.PE {
 			var section = ImageSectionHeaders[ImageSectionHeaders.Length - 1];
 			return (uint)Math.Min(AlignUp((ulong)section.VirtualAddress + section.LoadedVirtualSize, alignment), uint.MaxValue);
 		}
+
+		/// <summary>
+		/// Returns the end of the headers and of the sections' data in the file. The file can be bigger, eg. a certificate
+		/// isn't in a section.
+		/// </summary>
+		internal uint GetFileSize() {
+			ulong size = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
+			foreach (var section in ImageSectionHeaders) {
+				if (section.SizeOfRawData != 0)
+					size = Math.Max(size, (ulong)section.PointerToRawData + section.SizeOfRawData);
+			}
+			return (uint)Math.Min(size, uint.MaxValue);
+		}
+
+		/// <summary>
+		/// Checks if data is in memory if the image has the file layout: it's in the headers or a section's data
+		/// </summary>
+		internal bool IsInFile(uint offset, uint size) => (ulong)offset + size <= GetFileSize();
+
+		/// <summary>
+		/// Checks if data is in memory if the image has the memory layout: it's in the headers or in a section. There can be
+		/// addresses without memory between them.
+		/// </summary>
+		internal bool IsInLoadedImage(uint rva, uint size) {
+			// The smallest page size
+			const uint pageSize = 0x1000;
+			ulong end = (ulong)rva + size;
+			if (end <= AlignUp(ImageNTHeaders.OptionalHeader.SizeOfHeaders, pageSize))
+				return true;
+			foreach (var section in ImageSectionHeaders) {
+				if (rva >= (uint)section.VirtualAddress && end <= AlignUp((ulong)section.VirtualAddress + section.LoadedVirtualSize, pageSize))
+					return true;
+			}
+			return false;
+		}
 	}
 }

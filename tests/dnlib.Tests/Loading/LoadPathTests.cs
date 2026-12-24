@@ -403,13 +403,15 @@ namespace dnlib.Tests.Loading {
 		}
 
 		// The layout of an image in memory is found from where its .NET header and metadata are
-		[Fact]
-		public void TheLayoutOfAnImageInMemoryIsFound() {
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheLayoutOfAnImageInMemoryIsFound(bool canHaveHoles) {
 			foreach (var (image, layout) in new[] { (Image, ImageLayout.File), (CreateMemoryLayout(Image), ImageLayout.Memory) }) {
 				var memory = Marshal.AllocHGlobal(image.Length);
 				try {
 					Marshal.Copy(image, 0, memory, image.Length);
-					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory));
+					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
 				}
 				finally {
 					Marshal.FreeHGlobal(memory);
@@ -419,15 +421,98 @@ namespace dnlib.Tests.Loading {
 
 		// Found by mutation testing: the PE headers are verified when the layout is found. This file doesn't start
 		// with "MZ", so it's not an image with the file layout: the result is the default, the memory layout.
-		[Fact]
-		public void TheLayoutOfAnImageWithAnInvalidPEHeaderIsTheMemoryLayout() {
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheLayoutOfAnImageWithAnInvalidPEHeaderIsTheMemoryLayout(bool canHaveHoles) {
 			var image = (byte[])Image.Clone();
 			image[0] = (byte)'Z';
 			image[1] = (byte)'M';
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
-				Assert.Equal(ImageLayout.Memory, ModuleDefMD.GetImageLayout(memory));
+				Assert.Equal(ImageLayout.Memory, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
+			}
+			finally {
+				Marshal.FreeHGlobal(memory);
+			}
+		}
+
+		// Calls the action with the address of the data. There's no readable memory after the data, and none in
+		// [holeStart, holeEnd): reading it kills the process.
+		static void WithGuardedMemory(byte[] data, int holeStart, int holeEnd, Action<IntPtr> action) {
+			const int PROT_NONE = 0, PROT_READ_WRITE = 3, MAP_PRIVATE_ANONYMOUS = 0x22;
+			int pageSize = Environment.SystemPageSize;
+			int size = (data.Length + pageSize - 1) / pageSize * pageSize;
+			var memory = mmap(IntPtr.Zero, new IntPtr(size + pageSize), PROT_READ_WRITE, MAP_PRIVATE_ANONYMOUS, -1, IntPtr.Zero);
+			Assert.NotEqual(new IntPtr(-1), memory);
+			try {
+				Assert.Equal(0, mprotect(memory + size, new IntPtr(pageSize), PROT_NONE));
+				// With a hole, the data starts at a page. Without a hole, it ends at the end of the last page.
+				var address = holeStart == holeEnd ? memory + (size - data.Length) : memory;
+				Marshal.Copy(data, 0, address, data.Length);
+				if (holeStart != holeEnd)
+					Assert.Equal(0, mprotect(memory + holeStart, new IntPtr(holeEnd - holeStart), PROT_NONE));
+				action(address);
+			}
+			finally {
+				munmap(memory, new IntPtr(size + pageSize));
+			}
+		}
+
+		[DllImport("libc")]
+		static extern IntPtr mmap(IntPtr addr, IntPtr length, int prot, int flags, int fd, IntPtr offset);
+		[DllImport("libc")]
+		static extern int mprotect(IntPtr addr, IntPtr length, int prot);
+		[DllImport("libc")]
+		static extern int munmap(IntPtr addr, IntPtr length);
+
+		// Fixed in this commit: dnlib tried the memory layout first and read up to SizeOfImage bytes. An image with the file
+		// layout is smaller, and the access violation killed the process.
+		[Fact]
+		public void AnAddressCanHaveAnImageWithTheFileLayout() {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Linux), "Uses Linux system calls");
+			WithGuardedMemory(Image, 0, 0, address => {
+				using (var module = ModuleDefMD.Load(address))
+					AssertIsTheExpectedModule(module);
+			});
+		}
+
+		// The OS loader leaves pages without memory between the headers and the first section if the section alignment is bigger
+		// than a page: the file offset of the metadata can be there.
+		[Fact]
+		public void AnImageWithTheMemoryLayoutCanHaveHoles() {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Environment.SystemPageSize == 0x1000, "Uses Linux system calls and 4 KB pages");
+			using (var peImage = new PEImage(Image))
+				Assert.Equal(0x2000U, (uint)peImage.ImageSectionHeaders[0].VirtualAddress);
+			WithGuardedMemory(CreateMemoryLayout(Image), 0x1000, 0x2000, address => {
+				using (var module = ModuleDefMD.Load(address))
+					AssertIsTheExpectedModule(module);
+			});
+		}
+
+		// The data of a section can be after SizeOfImage in the file
+		[Fact]
+		public void SectionDataOfAnImageWithTheFileLayoutCanBeAfterTheImageSize() {
+			byte[] image;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				int gap = (headers.PEHeader!.SizeOfImage + 0xFFF) & ~0xFFF;
+				int first = headers.SectionHeaders[0].PointerToRawData;
+				image = new byte[Image.Length + gap];
+				Array.Copy(Image, 0, image, 0, first);
+				Array.Copy(Image, first, image, first + gap, Image.Length - first);
+				int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				for (int i = 0; i < headers.SectionHeaders.Length; i++) {
+					if (headers.SectionHeaders[i].SizeOfRawData != 0)
+						LittleEndian.GetBytes(headers.SectionHeaders[i].PointerToRawData + gap).CopyTo(image, sectionTable + i * 40 + 20);
+				}
+			}
+			var memory = Marshal.AllocHGlobal(image.Length);
+			try {
+				Marshal.Copy(image, 0, memory, image.Length);
+				using (var module = ModuleDefMD.Load(memory, (ModuleCreationOptions?)null, ImageLayout.File))
+					Assert.Equal(expected.GetTypes().Select(a => a.FullName), module.GetTypes().Select(a => a.FullName));
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);

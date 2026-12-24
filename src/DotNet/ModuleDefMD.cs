@@ -196,37 +196,55 @@ namespace dnlib.DotNet {
 			var addr = GetModuleHandle(mod);
 			if (!HasImage(addr) || !HasNoFile(mod))
 				return ImageLayout.Memory;
-			return GetImageLayout(addr);
+			return GetImageLayout(addr, canHaveHoles: false);
 		}
 
 		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
 
 		/// <summary>
 		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
-		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. Only the file offsets are read: they're
-		/// in the image whatever its layout is (in the file, and before the RVA if it's loaded), but the RVA of an image
-		/// with the file layout can be after its end. The memory up to the image's size (or the file's size if it has
-		/// the file layout) must be readable: it's read with a pointer, an access violation can't be caught.
+		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. The memory is read with a pointer and an
+		/// access violation can't be caught, so it only reads what's in the image whatever its layout is: usually the file
+		/// offsets are (in the file, and before the RVA if it's loaded), but the RVA of an image with the file layout can be
+		/// after its end.
 		/// </summary>
-		internal static ImageLayout GetImageLayout(IntPtr addr) {
+		/// <param name="addr">Address of the image</param>
+		/// <param name="canHaveHoles"><c>true</c> if the image could've been loaded by the OS loader: there can be pages without
+		/// memory between the headers and the sections. If nothing can be read safely, the result is
+		/// <see cref="ImageLayout.Memory"/>. <c>false</c> if all memory up to the image's size (or the file's size if it has the
+		/// file layout) is readable.</param>
+		internal static ImageLayout GetImageLayout(IntPtr addr, bool canHaveHoles) {
 			try {
 				using (var peImage = new PEImage(addr, ImageLayout.File, verify: true)) {
 					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
 					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
 						return ImageLayout.Memory;
+					const uint headerSize = 0x48;
 					var cor20Rva = dataDirs[14].VirtualAddress;
 					var cor20Offset = peImage.ToFileOffset(cor20Rva);
-					// The same position in both layouts
-					if ((uint)cor20Offset == (uint)cor20Rva)
+					if (cor20Offset == 0)
 						return ImageLayout.Memory;
-					var reader = peImage.CreateReader(cor20Offset, 0x48);
-					if (reader.ReadUInt32() < 0x48)
+
+					if (canHaveHoles && !peImage.IsInLoadedImage((uint)cor20Offset, headerSize)) {
+						// It's only in memory if it's the file layout. Check if it's at the RVA.
+						if (!peImage.IsInFile((uint)cor20Rva, headerSize))
+							return ImageLayout.Memory;
+						return IsDotNetHeader(peImage, (FileOffset)(uint)cor20Rva) ? ImageLayout.Memory : ImageLayout.File;
+					}
+
+					var reader = peImage.CreateReader(cor20Offset, headerSize);
+					if (reader.ReadUInt32() < headerSize)
 						return ImageLayout.Memory;
 					reader.Position = 8;
 					var metadataRva = (RVA)reader.ReadUInt32();
 					var metadataOffset = peImage.ToFileOffset(metadataRva);
 					if (metadataOffset == 0)
 						return ImageLayout.Memory;
+					// The same positions in both layouts
+					if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
+						return ImageLayout.Memory;
+					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4))
+						return (uint)cor20Offset != (uint)cor20Rva && IsDotNetHeader(peImage, cor20Offset) ? ImageLayout.File : ImageLayout.Memory;
 					// "BSJB"
 					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
 				}
@@ -235,6 +253,14 @@ namespace dnlib.DotNet {
 				// Not valid at the file offsets
 				return ImageLayout.Memory;
 			}
+		}
+
+		static bool IsDotNetHeader(PEImage peImage, FileOffset offset) {
+			var reader = peImage.CreateReader(offset, 0x48);
+			if (reader.ReadUInt32() != 0x48)
+				return false;
+			reader.Position = 8;
+			return peImage.ToFileOffset((RVA)reader.ReadUInt32()) != 0;
 		}
 
 		// A dynamic module or a module that was loaded from a byte array: there's no file to read. A dynamic module's

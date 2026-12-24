@@ -249,7 +249,11 @@ namespace dnlib.PE {
 		public unsafe PEImage(IntPtr baseAddr, ImageLayout imageLayout, bool verify)
 			: this(NativeMemoryDataReaderFactory.Create((byte*)baseAddr, 0x10000, filename: null), imageLayout, verify) {
 			try {
-				((NativeMemoryDataReaderFactory)DataReaderFactory).SetLength(peInfo.GetImageSize());
+				uint length = peInfo.GetImageSize();
+				// The data of a section can be after SizeOfImage in the file
+				if (imageLayout == ImageLayout.File)
+					length = Math.Max(length, peInfo.GetFileSize());
+				((NativeMemoryDataReaderFactory)DataReaderFactory).SetLength(length);
 			}
 			catch {
 				Dispose();
@@ -284,6 +288,12 @@ namespace dnlib.PE {
 		/// Returns the section containing <paramref name="rva"/> (aligned virtual size) or null
 		/// </summary>
 		internal ImageSectionHeader? ToImageSectionHeader(RVA rva) => peInfo.ToImageSectionHeader(rva);
+
+		/// <inheritdoc cref="PEInfo.IsInFile(uint, uint)"/>
+		internal bool IsInFile(uint offset, uint size) => peInfo.IsInFile(offset, size);
+
+		/// <inheritdoc cref="PEInfo.IsInLoadedImage(uint, uint)"/>
+		internal bool IsInLoadedImage(uint rva, uint size) => peInfo.IsInLoadedImage(rva, size);
 
 		// Don't allow huge allocations from tiny files
 		const uint maxZeros = 0x10000;
