@@ -183,6 +183,18 @@ public class C {
 				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
 		}
 
+		// Fixed in this commit: JScript's compiler sets the entry point twice. The first one was used.
+		[Fact]
+		public void TheLastEntryPointIsUsed() {
+			static byte[] PublicSymbol(uint token, string name) {
+				var data = Concat(LittleEndian.GetBytes((ushort)0x110E), new byte[4], LittleEndian.GetBytes(token), new byte[2], Encoding.ASCII.GetBytes(name + "\0"));
+				return Concat(LittleEndian.GetBytes((ushort)data.Length), data);
+			}
+			var records = Concat(PublicSymbol(0x06000003, "COM+_Entry_Point"), PublicSymbol(0x06000002, "COM+_Entry_Point"), PublicSymbol(0x06000001, "Other"));
+
+			Assert.Equal(0x06000002, Read(CreateWithSymbolRecords(records)).UserEntryPoint);
+		}
+
 		// Fixed in this commit: an overflow in a checked build. The scope's end is inclusive and there's no offset after it.
 		[Fact]
 		public void InclusiveScopeEndCanBeTheMaxOffset() {

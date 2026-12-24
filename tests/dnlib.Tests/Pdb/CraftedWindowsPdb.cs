@@ -297,7 +297,23 @@ namespace dnlib.Tests.Pdb {
 			return ms.ToArray();
 		}
 
-		static byte[] CreateDbi(int moduleCount, int moduleStream, int symbolsSize, int linesSize) {
+		/// <summary>
+		/// Creates a PDB without modules that has a symbol record stream
+		/// </summary>
+		public static byte[] CreateWithSymbolRecords(byte[] records) {
+			var strings = new Strings().ToTable();
+			var streams = new List<byte[]> {
+				Array.Empty<byte>(),
+				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }),
+				Array.Empty<byte>(),
+				CreateDbi(0, 0, 0, 0, symbolRecordStream: 5),
+				CreateStringTable(strings.data, strings.positions),
+				records,
+			};
+			return CreateMsf(streams);
+		}
+
+		static byte[] CreateDbi(int moduleCount, int moduleStream, int symbolsSize, int linesSize, ushort symbolRecordStream = 0xFFFF) {
 			var modules = new MemoryStream();
 			var mw = new BinaryWriter(modules);
 			for (int i = 0; i < moduleCount; i++) {
@@ -315,7 +331,7 @@ namespace dnlib.Tests.Pdb {
 			var ms = new MemoryStream();
 			var writer = new BinaryWriter(ms);
 			writer.Write(new byte[20]);
-			writer.Write((ushort)0xFFFF);   // no symbol record stream
+			writer.Write(symbolRecordStream);   // 0xFFFF if there's none
 			writer.Write((ushort)0);
 			writer.Write((int)modules.Length);
 			writer.Write(new byte[36]);     // other sizes, no debug header

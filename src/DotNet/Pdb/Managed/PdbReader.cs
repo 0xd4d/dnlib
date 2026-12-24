@@ -600,10 +600,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 					reader.Position += 2;
 					var name = ReadCString(ref reader, end);
 
-					if (name == "COM+_Entry_Point") {
+					// If the entry point was set more than once (JScript's compiler does it), the native writer appends a record and
+					// only the last one is in the hash table of the public symbols
+					if (name == "COM+_Entry_Point")
 						entryPt = offset;
-						break;
-					}
 				}
 
 				reader.Position = end;
