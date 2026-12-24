@@ -2078,13 +2078,17 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Removes a method from this type. It also removes it from any properties and events.
+		/// Removes a method from this type. It also removes it from any properties and events of this type.
+		/// A property or event of another type can also have it (eg. an accessor that is a method of the base type). It's not
+		/// removed from them: the module can't be written until you do it.
 		/// </summary>
 		/// <param name="method">The method to remove</param>
 		public void Remove(MethodDef? method) => Remove(method, false);
 
 		/// <summary>
-		/// Removes a method from this type. It also removes it from any properties and events.
+		/// Removes a method from this type. It also removes it from any properties and events of this type.
+		/// A property or event of another type can also have it (eg. an accessor that is a method of the base type). It's not
+		/// removed from them: the module can't be written until you do it.
 		/// </summary>
 		/// <param name="method">The method to remove</param>
 		/// <param name="removeEmptyPropertiesEvents"><c>true</c> if we should remove all
