@@ -157,10 +157,13 @@ public class Marker {
 		[InlineData("2A 50 02 0A 01", "2A element=50 parameter=2 size=10", "2A element=50 parameter=2 size=10")]
 		[InlineData("2A 07 02 0A 01 09", "2A element=07 parameter=2 size=10", "2A element=07 parameter=2 size=10")]
 		[InlineData("2A 07 80 02 80 0A 01", "2A element=07 parameter=2 size=10", "2A element=07 parameter=2 size=10")]
+		// The number of the parameter (and the variant type of a safe array) has 16 bits
+		[InlineData("2A 07 C0 01 00 02 0A 01", "2A element=07 parameter=2 size=10", "2A element=07 parameter=2 size=10")]
 		[InlineData("2A 07 02 0A FF", "only the bytes", "throws BadImageFormatException")]
 		// A safe array (1D): the type of the elements and the name of a type
 		[InlineData("1D 03", "1D variant=3", "1D|1D variant=3")]
 		[InlineData("1D", "1D", "1D")]
+		[InlineData("1D C0 01 00 08", "1D variant=8", "1D|1D variant=8")]
 		[InlineData("1D 03 S:Marker", "1D variant=3 type=Marker", "1D|1D variant=3 type=Marker")]
 		[InlineData("1D 03 S:No.Such.Type", "1D variant=3 type=No.Such.Type", "1D|1D variant=3")]
 		[InlineData("1D 03 00", "1D variant=3", "1D|1D variant=3")]
@@ -192,6 +195,21 @@ public class Marker {
 			var image = CreateImage(blob);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+		}
+
+		// The name of a type without an assembly is a type of this assembly or of the core library (on Windows, the only
+		// system where the runtime reads the name).
+		// Fixed in this commit: it was always a type of this assembly
+		[Theory]
+		[InlineData("Marker", false)]
+		[InlineData("System.DateTime", true)]
+		public void TypeOfASafeArrayCanBeACoreLibraryType(string name, bool isCoreLibraryType) {
+			using (var module = ModuleDefMD.Load(CreateImage("1D 24 S:" + name))) {
+				var type = module.GetTypes().SelectMany(a => a.Fields).Select(a => a.MarshalType).OfType<SafeArrayMarshalType>().Single().UserDefinedSubType!;
+
+				Assert.Equal(name, type.FullName);
+				Assert.Equal(isCoreLibraryType ? module.CorLibTypes.AssemblyRef.Name : module.Assembly!.Name, type.DefinitionAssembly!.Name);
+			}
 		}
 	}
 }
