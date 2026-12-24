@@ -71,6 +71,11 @@ namespace dnlib.TestUtils {
 		public List<byte[]> References { get; } = new List<byte[]>();
 
 		/// <summary>
+		/// Extra assemblies with an alias, eg. for <c>extern alias Name;</c>. The key is the alias.
+		/// </summary>
+		public Dictionary<string, byte[]> AliasedReferences { get; } = new Dictionary<string, byte[]>();
+
+		/// <summary>
 		/// Modules (compiled with <see cref="OutputKind.NetModule"/>) that become other files of the assembly: the
 		/// code can use their types
 		/// </summary>
@@ -112,6 +117,8 @@ namespace dnlib.TestUtils {
 			var references = runtimeReferences.Value.ToList();
 			foreach (var reference in options.References)
 				references.Add(MetadataReference.CreateFromImage(reference));
+			foreach (var reference in options.AliasedReferences)
+				references.Add(MetadataReference.CreateFromImage(reference.Value).WithAliases(new[] { reference.Key }));
 			foreach (var reference in options.ModuleReferences)
 				references.Add(ModuleMetadata.CreateFromImage(reference).GetReference());
 

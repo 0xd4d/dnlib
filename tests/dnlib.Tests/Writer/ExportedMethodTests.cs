@@ -421,13 +421,26 @@ public static class Functions {
 		// An export directory or a table of it that isn't in the file has no exports; the module is still read
 		[Theory]
 		[InlineData("export directory RVA", 0xFFFFFF00)]
-		[InlineData("export directory size", 0x10)]
 		[InlineData("AddressOfFunctions", 0xFFFFFF00)]
 		[InlineData("vtable fixups RVA", 0xFFFFFF00)]
 		public void InvalidExportDirectoryHasNoExports(string field, uint value) {
 			using (var module = ModuleDefMD.Load(PatchExports(field, value))) {
 				Assert.Null(GetExportInfo(module, "First"));
 				Assert.Null(GetExportInfo(module, "Second"));
+			}
+		}
+
+		// Windows finds the exported functions (GetProcAddress()) whatever the size of the directory is
+		[Theory]
+		[InlineData(0)]
+		[InlineData(0x10)]
+		[InlineData(0x27)]
+		[InlineData(0x28)]
+		[InlineData(0xFFFFFFFF)]
+		public void SizeOfTheExportDirectoryIsIgnored(uint size) {
+			using (var module = ModuleDefMD.Load(PatchExports("export directory size", size))) {
+				Assert.Equal("ExportedFirst", GetExportInfo(module, "First")!.Name);
+				Assert.Equal("ExportedSecond", GetExportInfo(module, "Second")!.Name);
 			}
 		}
 

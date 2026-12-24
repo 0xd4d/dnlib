@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -22,7 +23,7 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// Created from a row in the Module table
 	/// </summary>
-	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver {
+	public sealed class ModuleDefMD : ModuleDefMD2, IInstructionOperandResolver, ITokenResolver2 {
 		/// <summary>The file that contains all .NET metadata</summary>
 		MetadataBase metadata;
 		readonly MethodBodyReaderOptions methodBodyReaderOptions;
@@ -141,7 +142,7 @@ namespace dnlib.DotNet {
 		/// <param name="fileName">File name of an existing .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(string fileName, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(fileName, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a byte[]
@@ -157,15 +158,60 @@ namespace dnlib.DotNet {
 		/// <param name="data">Contents of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(byte[] data, ModuleCreationOptions? options = null) => Load(() => MetadataFactory.Load(data, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+
+		// The callers of the LoadUnsafe() methods must make sure that the memory is readable. The methods don't need the 'unsafe'
+		// modifier in this version of C#. It makes no difference to the callers, but if this assembly is compiled with the
+		// updated memory safety rules of C# 16, they must call the methods in an unsafe context.
+
+		internal const string LoadAddressObsoleteMessage = "Use LoadUnsafe() instead. It terminates the process if it reads memory that isn't mapped.";
+		const string LoadModuleObsoleteMessage = "Use Load(mod.FullyQualifiedName) instead if the module has a file, or LoadUnsafe() to read the module in memory. " +
+			"LoadUnsafe() terminates the process if it reads memory that isn't mapped.";
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod) => LoadUnsafe(mod, (ModuleCreationOptions?)null, GetImageLayout(mod));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
 		/// <param name="mod">An existing reflection module</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod) => Load(mod, (ModuleCreationOptions?)null, GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod) => LoadUnsafe(mod);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleContext? context) => LoadUnsafe(mod, new ModuleCreationOptions(context), GetImageLayout(mod));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -173,8 +219,28 @@ namespace dnlib.DotNet {
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context) => Load(mod, new ModuleCreationOptions(context), GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context) => LoadUnsafe(mod, context);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the module was loaded from a byte array and its image layout is guessed wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleCreationOptions? options) => LoadUnsafe(mod, options, GetImageLayout(mod));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
@@ -182,8 +248,10 @@ namespace dnlib.DotNet {
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => Load(mod, options, GetImageLayout(mod));
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options) => LoadUnsafe(mod, options);
 
 		// The layout of the image that the runtime loaded. A module from a file was loaded by the OS loader: memory
 		// layout. Its memory isn't read: it can have pages without memory (eg. between the headers and the first
@@ -196,37 +264,60 @@ namespace dnlib.DotNet {
 			var addr = GetModuleHandle(mod);
 			if (!HasImage(addr) || !HasNoFile(mod))
 				return ImageLayout.Memory;
-			return GetImageLayout(addr);
+			return GetImageLayout(addr, canHaveHoles: false);
 		}
 
 		static bool HasImage(IntPtr moduleHandle) => moduleHandle != IntPtr.Zero && moduleHandle != new IntPtr(-1);
 
 		/// <summary>
 		/// Gets the layout of a .NET image in memory: <see cref="ImageLayout.File"/> if its .NET header and metadata
-		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. Only the file offsets are read: they're
-		/// in the image whatever its layout is (in the file, and before the RVA if it's loaded), but the RVA of an image
-		/// with the file layout can be after its end. The memory up to the image's size (or the file's size if it has
-		/// the file layout) must be readable: it's read with a pointer, an access violation can't be caught.
+		/// are at their file offsets, else <see cref="ImageLayout.Memory"/>. The memory is read with a pointer and an
+		/// access violation can't be caught, so it only reads what's in the image whatever its layout is: usually the file
+		/// offsets are (in the file, and before the RVA if it's loaded), but the RVA of an image with the file layout can be
+		/// after its end.
 		/// </summary>
-		internal static ImageLayout GetImageLayout(IntPtr addr) {
+		/// <param name="addr">Address of the image</param>
+		/// <param name="canHaveHoles"><c>true</c> if the image could've been loaded by the OS loader: there can be pages without
+		/// memory between the headers and the sections. If nothing can be read safely, the result is
+		/// <see cref="ImageLayout.Memory"/>. <c>false</c> if all memory up to the image's size (or the file's size if it has the
+		/// file layout) is readable.</param>
+		internal static ImageLayout GetImageLayout(IntPtr addr, bool canHaveHoles) {
 			try {
-				using (var peImage = new PEImage(addr, ImageLayout.File, verify: true)) {
+				using (var peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, verify: true)) {
 					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
 					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
 						return ImageLayout.Memory;
+					const uint headerSize = 0x48;
 					var cor20Rva = dataDirs[14].VirtualAddress;
 					var cor20Offset = peImage.ToFileOffset(cor20Rva);
-					// The same position in both layouts
-					if ((uint)cor20Offset == (uint)cor20Rva)
+					if (cor20Offset == 0)
 						return ImageLayout.Memory;
-					var reader = peImage.CreateReader(cor20Offset, 0x48);
-					if (reader.ReadUInt32() < 0x48)
-						return ImageLayout.Memory;
+
+					if (canHaveHoles && !peImage.IsInLoadedImage((uint)cor20Offset, headerSize)) {
+						// It's only in memory if it's the file layout. Check if it's at the RVA.
+						if (!peImage.IsInFile((uint)cor20Rva, headerSize))
+							return ImageLayout.Memory;
+						return IsDotNetHeader(peImage, (FileOffset)(uint)cor20Rva) ? ImageLayout.Memory : ImageLayout.File;
+					}
+
+					var reader = peImage.CreateReader(cor20Offset, headerSize);
+					// Its size field isn't checked, Mono ignores it
 					reader.Position = 8;
 					var metadataRva = (RVA)reader.ReadUInt32();
 					var metadataOffset = peImage.ToFileOffset(metadataRva);
 					if (metadataOffset == 0)
 						return ImageLayout.Memory;
+					// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
+					if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
+						return GetImageLayoutFromNativeData(peImage, canHaveHoles);
+					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4)) {
+						// It's only in memory if it's the file layout. Check which header is valid.
+						if ((uint)cor20Offset == (uint)cor20Rva)
+							return ImageLayout.Memory;
+						bool isFile = IsDotNetHeader(peImage, cor20Offset) ||
+							(peImage.IsInFile((uint)cor20Rva, headerSize) && !HasMetadataAddress(peImage, (FileOffset)(uint)cor20Rva));
+						return isFile ? ImageLayout.File : ImageLayout.Memory;
+					}
 					// "BSJB"
 					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
 				}
@@ -235,6 +326,55 @@ namespace dnlib.DotNet {
 				// Not valid at the file offsets
 				return ImageLayout.Memory;
 			}
+		}
+
+		// Checks where the Win32 resources or the relocations are
+		static ImageLayout GetImageLayoutFromNativeData(PEImage peImage, bool canHaveHoles) {
+			const int resourceDirectory = 2, relocationDirectory = 5;
+			var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+			foreach (int index in new[] { resourceDirectory, relocationDirectory }) {
+				var rva = dataDirs[index].VirtualAddress;
+				var offset = peImage.ToFileOffset(rva);
+				uint size = index == resourceDirectory ? 0x18U : 8;
+				if (rva == 0 || offset == 0 || (uint)offset == (uint)rva)
+					continue;
+				bool IsValid(uint position) => index == resourceDirectory ? IsResourceDirectory(peImage, position, size) : IsRelocationBlock(peImage, position, size);
+				// Only read what's in the image whatever its layout is
+				if (peImage.IsInFile((uint)offset, size) && (!canHaveHoles || peImage.IsInLoadedImage((uint)offset, size)) && IsValid((uint)offset))
+					return ImageLayout.File;
+				if (peImage.IsInFile((uint)rva, size) && IsValid((uint)rva))
+					return ImageLayout.Memory;
+			}
+			return ImageLayout.Memory;
+		}
+
+		// The root directory: at least one entry, and the first one is a type whose directory is after the root directory
+		static bool IsResourceDirectory(PEImage peImage, uint position, uint size) {
+			var reader = peImage.CreateReader((FileOffset)position, size);
+			reader.Position = 12;
+			int count = reader.ReadUInt16() + reader.ReadUInt16();
+			reader.Position += 4;
+			uint directory = reader.ReadUInt32();
+			return count != 0 && (directory & 0x80000000) != 0 && (directory & 0x7FFFFFFF) >= 16 + (uint)count * 8 &&
+				(directory & 0x7FFFFFFF) < peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
+		}
+
+		static bool IsRelocationBlock(PEImage peImage, uint position, uint size) {
+			var reader = peImage.CreateReader((FileOffset)position, size);
+			uint page = reader.ReadUInt32(), blockSize = reader.ReadUInt32();
+			uint imageSize = peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
+			return page != 0 && (page & 0xFFF) == 0 && page < imageSize && blockSize > 8 && (blockSize & 3) == 0 && blockSize <= 8 + 0x1000 * 2;
+		}
+
+		static bool IsDotNetHeader(PEImage peImage, FileOffset offset) {
+			var reader = peImage.CreateReader(offset, 0x48);
+			return reader.ReadUInt32() == 0x48 && HasMetadataAddress(peImage, offset);
+		}
+
+		static bool HasMetadataAddress(PEImage peImage, FileOffset offset) {
+			var reader = peImage.CreateReader(offset, 0x48);
+			reader.Position = 8;
+			return peImage.ToFileOffset((RVA)reader.ReadUInt32()) != 0;
 		}
 
 		// A dynamic module or a module that was loaded from a byte array: there's no file to read. A dynamic module's
@@ -269,12 +409,33 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the module in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => Load(mod, new ModuleCreationOptions(context), imageLayout);
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(mod, new ModuleCreationOptions(context), imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the module in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(mod, context, imageLayout);
 
 		[RequiresAssemblyFiles]
 		static IntPtr GetModuleHandle(System.Reflection.Module mod) {
@@ -292,12 +453,21 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
 		/// </summary>
+		/// <remarks>This is unsafe: the memory of the loaded module is read with a pointer. If dnlib reads memory that isn't mapped,
+		/// that's an access violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the module was loaded</description></item>
+		/// <item><description>the module is unloaded before the created module is disposed: it's read lazily</description></item>
+		/// </list>
+		/// If the module has a file and you don't need what's in memory, use
+		/// <c>Load(mod.FullyQualifiedName)</c> instead, it's safe. If the runtime has no address of the module, its file is read.</remarks>
 		/// <param name="mod">An existing reflection module</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the module in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
 		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
-		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
+		public static unsafe ModuleDefMD LoadUnsafe(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) {
 			IntPtr addr;
 			bool hasImage;
 			try {
@@ -310,15 +480,62 @@ namespace dnlib.DotNet {
 				DisposePdbData(options);
 				throw;
 			}
-			return hasImage ? Load(addr, options, imageLayout) : Load(mod.FullyQualifiedName, options);
+			return hasImage ? LoadUnsafe(addr, options, imageLayout) : Load(mod.FullyQualifiedName, options);
 		}
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a reflection module
+		/// </summary>
+		/// <param name="mod">An existing reflection module</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the module in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		[Obsolete(LoadModuleObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		[RequiresAssemblyFiles("The module must have been loaded from a file. Use one of the other Load() overloads in single-file apps.")]
+		public static ModuleDefMD Load(System.Reflection.Module mod, ModuleCreationOptions? options, ImageLayout imageLayout) => LoadUnsafe(mod, options, imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
 		/// </summary>
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), (ModuleCreationOptions?)null);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr) => LoadUnsafe(addr);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -326,7 +543,26 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context) => Load(MetadataFactory.Load(addr, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context) => LoadUnsafe(addr, context);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use an overload with an <see cref="ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -334,7 +570,9 @@ namespace dnlib.DotNet {
 		/// <param name="addr">Address of a .NET module/assembly</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => Load(() => MetadataFactory.Load(addr, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options) => LoadUnsafe(addr, options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance
@@ -360,7 +598,25 @@ namespace dnlib.DotNet {
 		/// also if this method throws.</param>
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		public static ModuleDefMD Load(IPEImage peImage, ModuleCreationOptions? options) => Load(() => LoadMetadata(peImage, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the file in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -369,7 +625,27 @@ namespace dnlib.DotNet {
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => Load(MetadataFactory.Load(addr, imageLayout, CLRRuntimeReaderKind.CLR), new ModuleCreationOptions(context));
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleContext? context, ImageLayout imageLayout) => LoadUnsafe(addr, context, imageLayout);
+
+		/// <summary>
+		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description><paramref name="imageLayout"/> is wrong</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET module/assembly</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <param name="imageLayout">Image layout of the file in memory</param>
+		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
+		public static unsafe ModuleDefMD LoadUnsafe(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR, options?.MetadataReaderOptions ?? MetadataReaderOptions.None), options);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a memory location
@@ -378,7 +654,9 @@ namespace dnlib.DotNet {
 		/// <param name="options">Module creation options or <c>null</c></param>
 		/// <param name="imageLayout">Image layout of the file in memory</param>
 		/// <returns>A new <see cref="ModuleDefMD"/> instance</returns>
-		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => Load(() => MetadataFactory.Load(addr, imageLayout, options?.Runtime ?? CLRRuntimeReaderKind.CLR), options);
+		[Obsolete(LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static ModuleDefMD Load(IntPtr addr, ModuleCreationOptions? options, ImageLayout imageLayout) => LoadUnsafe(addr, options, imageLayout);
 
 		/// <summary>
 		/// Creates a <see cref="ModuleDefMD"/> instance from a stream
@@ -484,9 +762,9 @@ namespace dnlib.DotNet {
 		/// Creates the metadata of a PE image of the caller. <see cref="Load(IPEImage, ModuleCreationOptions)"/>
 		/// owns the PE image from the start: it's also disposed if no metadata could be created.
 		/// </summary>
-		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime) {
+		static MetadataBase LoadMetadata(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			try {
-				return MetadataFactory.Load(peImage, runtime);
+				return MetadataFactory.Load(peImage, runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -512,6 +790,7 @@ namespace dnlib.DotNet {
 			context = options.Context;
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
 			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
+			methodBodyReaderOptions |= IsReadLikeMono ? MethodBodyReaderOptions.DontReadStargAsStloc : MethodBodyReaderOptions.NoPrefixHasNoOperand;
 
 			var ts = metadata.TablesStream;
 
@@ -558,6 +837,21 @@ namespace dnlib.DotNet {
 			Cor20HeaderRuntimeVersion = unchecked((uint)(Metadata.ImageCor20Header.MajorRuntimeVersion << 16)) | Metadata.ImageCor20Header.MinorRuntimeVersion;
 			TablesHeaderVersion = Metadata.TablesStream.Version;
 			corLibTypes = new CorLibTypes(this, options.CorLibAssemblyRef ?? FindCorLibAssemblyRef() ?? CreateDefaultCorLibAssemblyRef());
+		}
+
+		/// <summary>
+		/// <c>true</c> if it's a ReadyToRun file: it has IL code and native code that was compiled from it (crossgen2)
+		/// </summary>
+		internal bool IsReadyToRun {
+			get {
+				var header = Metadata.ImageCor20Header.ManagedNativeHeader;
+				var peImage = Metadata.PEImage;
+				if (header.VirtualAddress == 0 || header.Size < 4 || peImage.ToFileOffset(header.VirtualAddress) == 0)
+					return false;
+				var reader = peImage.CreateReader(header.VirtualAddress, 4);
+				// "RTR\0"
+				return reader.Length == 4 && reader.ReadUInt32() == 0x00525452;
+			}
 		}
 
 		// Called once, after the constructor
@@ -685,7 +979,10 @@ namespace dnlib.DotNet {
 			ps.InitializeCustomDebugInfos(token, gpContext, result);
 		}
 
-		ModuleKind GetKind() {
+		/// <summary>
+		/// Gets the kind of the file that was read
+		/// </summary>
+		internal ModuleKind GetKind() {
 			if (TablesStream.AssemblyTable.Rows < 1)
 				return ModuleKind.NetModule;
 
@@ -1597,7 +1894,100 @@ namespace dnlib.DotNet {
 			}
 			else
 				reader.Position = (uint)offset;
-			return MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			var body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			// If the method can't be read, its end could be in the zeros after the section's data
+			if (body.Instructions.Count == 0 && ReadSectionDataAndZeros(rva, (uint)offset, rvaAlign) is byte[] data) {
+				reader = ByteArrayDataReaderFactory.CreateReader(data);
+				reader.Position = rvaAlign;
+				body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			}
+			body.MetadataBodyModule = this;
+			body.MetadataBodyRva = rva;
+			return body;
+		}
+
+		// Returns padding bytes, the image from offset (a method) to the end of the section's data in the file and the zeros
+		// that follow it when the image is mapped, or null if the method doesn't end in the zeros. The CLR only checks that
+		// the method is in the section's memory if it maps the image: Windows loads a file, or .NET on Linux loads an image
+		// with a writable section or with ReadyToRun code.
+		byte[]? ReadSectionDataAndZeros(RVA rva, uint offset, uint padding) {
+			var peImage = metadata.PEImage;
+			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(rva) is not ImageSectionHeader section)
+				return null;
+			if (section.VirtualSize <= section.SizeOfRawData)
+				return null;
+			ulong dataEnd = (ulong)section.PointerToRawData + section.SizeOfRawData;
+			if (dataEnd > peImage.DataReaderFactory.Length || offset >= dataEnd)
+				return null;
+			uint dataLength = (uint)dataEnd - offset;
+			// Only a method near the end of the data can end in the zeros, and real methods don't end with many zeros.
+			// The data is copied, so don't let a file with many invalid methods use lots of time and memory.
+			const uint maxDataLength = 0x100000, maxZeros = 0x1000;
+			if (dataLength > maxDataLength)
+				return null;
+			uint zeros = Math.Min(section.VirtualSize - section.SizeOfRawData, maxZeros);
+			var reader = peImage.CreateReader((FileOffset)offset, dataLength);
+			// Most invalid methods (eg. all methods of an obfuscated file can be encrypted) don't end in the zeros
+			if (!MethodEndsAfterData(reader, padding, zeros))
+				return null;
+			var data = new byte[padding + dataLength + zeros];
+			reader.ReadBytes(data, (int)padding, (int)dataLength);
+			return data;
+		}
+
+		// true if the method at the start of the reader ends after the end of the reader's data, but not more than zeros
+		// bytes after it. rvaAlign is the method's RVA mod 4. See MethodBodyReader for the format.
+		static bool MethodEndsAfterData(DataReader reader, uint rvaAlign, uint zeros) {
+			byte b = reader.ReadByte();
+			ulong end;
+			switch (b & 7) {
+			case 2:
+			case 6:
+				end = 1 + ((uint)b >> 2);
+				return end > reader.Length && end <= (ulong)reader.Length + zeros;
+			case 3:
+				if (reader.Length < 12)
+					return true;
+				uint headerSize = ((uint)reader.ReadByte() >> 4) * 4;
+				reader.Position = 4;
+				end = (ulong)headerSize + reader.ReadUInt32();
+				if (end > reader.Length)
+					return end <= (ulong)reader.Length + zeros;
+				// Exception handlers. They're only read if the code isn't inside the header.
+				if ((b & 8) == 0 || headerSize < 12)
+					return false;
+				end = ((rvaAlign + end + 3) & ~3UL) - rvaAlign;
+				if (end + 4 > reader.Length)
+					return true;
+				reader.Position = (uint)end;
+				uint section = reader.ReadUInt32();
+				if ((section & 0x3F) != 1)
+					return false;
+				// 4 bytes and the handlers. The size should include the 4 bytes, but only the number of handlers is used.
+				end += 4 + ((section & 0x40) != 0 ? ((section >> 8) / 24 & 0xFFFF) * 24 : (section >> 8 & 0xFF) / 12 * 12);
+				return end > reader.Length && end <= (ulong)reader.Length + zeros;
+			default:
+				return false;
+			}
+		}
+
+		/// <inheritdoc/>
+		public MethodSig? ReadCalliSig(uint token, GenericParamContext gpContext) {
+			// The CLR reads the signature of any row that has one, except MemberRef.
+			// See coreclr: md/runtime/mdinternalro.cpp / GetSigFromToken()
+			uint rid = MDToken.ToRID(token);
+			switch (MDToken.ToTable(token)) {
+			case Table.StandAloneSig:
+				return TablesStream.TryReadStandAloneSigRow(rid, out var standAloneSigRow) ? SignatureReader.ReadCalliSig(this, standAloneSigRow.Signature, gpContext) : null;
+			case Table.TypeSpec:
+				return TablesStream.TryReadTypeSpecRow(rid, out var typeSpecRow) ? SignatureReader.ReadCalliSig(this, typeSpecRow.Signature, gpContext) : null;
+			case Table.Method:
+				return TablesStream.TryReadMethodRow(rid, out var methodRow) ? SignatureReader.ReadCalliSig(this, methodRow.Signature, gpContext) : null;
+			case Table.Field:
+				return TablesStream.TryReadFieldRow(rid, out var fieldRow) ? SignatureReader.ReadCalliSig(this, fieldRow.Signature, gpContext) : null;
+			default:
+				return null;
+			}
 		}
 
 		// Rows in tables whose MD instances aren't cached when they contain generic parameters (TypeSpec,
@@ -1982,9 +2372,20 @@ namespace dnlib.DotNet {
 				fullReader.Position = resourcesBaseOffs + offset;
 				resourceLength = fullReader.ReadUInt32();   // Could throw
 				resourceOffset = fullReader.Position;
-				if (resourceLength == 0 || (ulong)fullReader.Position + resourceLength > fullReader.Length)
+				if (resourceLength == 0)
 					return false;
 				if ((ulong)fullReader.Position - resourcesBaseOffs + resourceLength - 1 >= resources.Size)
+					return false;
+				// The end of the resource can be in the zeros after the section's data (Windows maps the file)
+				if (peImage is PEImage pe && pe.IsFileImageLayout && pe.ToImageSectionHeader(resources.VirtualAddress) is ImageSectionHeader section &&
+					resourceOffset + (ulong)resourceLength > (ulong)section.PointerToRawData + section.SizeOfRawData && resourceLength <= int.MaxValue &&
+					(ulong)(uint)resources.VirtualAddress + offset + 4 <= uint.MaxValue &&
+					ReadDataAtOnce(resources.VirtualAddress + offset + 4, (int)resourceLength) is byte[] data) {
+					dataReaderFactory = ByteArrayDataReaderFactory.Create(data, peImage.Filename);
+					resourceOffset = 0;
+					return true;
+				}
+				if ((ulong)fullReader.Position + resourceLength > fullReader.Length)
 					return false;
 
 				dataReaderFactory = peImage.DataReaderFactory;
@@ -2035,7 +2436,30 @@ namespace dnlib.DotNet {
 		/// <param name="size">Size of data</param>
 		/// <returns>All the data or <c>null</c> if <paramref name="rva"/> or <paramref name="size"/>
 		/// is invalid</returns>
-		public byte[]? ReadDataAt(RVA rva, int size) {
+		public byte[]? ReadDataAt(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: false);
+
+		// Reads data that is cached by the caller (the initial value of a field, a resource). All of it can be in memory at
+		// the same time: many rows of a tiny file can reference the same 16 MB of zeros, so the total size is limited.
+		internal byte[]? ReadDataAtOnce(RVA rva, int size) => ReadDataAt(rva, size, isReadOnce: true);
+
+		// Returns false if too much data that isn't in the file has been read. Call it when nothing else can fail: the size
+		// is added to the total size.
+		bool CanAllocateZeroFilledData(ulong size, bool isReadOnce) {
+			uint fileLength = Metadata.PEImage.DataReaderFactory.Length;
+			if (size <= fileLength)
+				return true;
+			if (size > maxZeroFilledData)
+				return false;
+			if (!isReadOnce)
+				return true;
+			if (Interlocked.Add(ref totalZeroFilledData, (long)size) <= maxTotalZeroFilledData)
+				return true;
+			Interlocked.Add(ref totalZeroFilledData, -(long)size);
+			return false;
+		}
+		long totalZeroFilledData;
+
+		byte[]? ReadDataAt(RVA rva, int size, bool isReadOnce) {
 			if (size < 0)
 				return null;
 			var peImage = Metadata.PEImage;
@@ -2048,29 +2472,74 @@ namespace dnlib.DotNet {
 				ulong end = (ulong)offset + (uint)size;
 				if (end > rawSize && end <= virtualSize) {
 					// The zero-filled part isn't in the file so its size isn't bounded by the file size. Don't allow
-					// huge allocations from tiny files (real .bss data is small)
+					// huge allocations from tiny files. C++/CLI code can have big arrays that are all zeros.
 					ulong zeroLength = end - Math.Max(offset, rawSize);
-					if (zeroLength > (ulong)peImage.DataReaderFactory.Length)
+					uint rawLength = offset < rawSize ? rawSize - offset : 0;
+					ulong rawOffset = (ulong)section.PointerToRawData + offset;
+					if (rawLength != 0 && rawOffset + rawLength > peImage.DataReaderFactory.Length)
+						return null;
+					if (!CanAllocateZeroFilledData(zeroLength, isReadOnce))
 						return null;
 					var data = new byte[size];
-					if (offset < rawSize) {
-						uint rawLength = rawSize - offset;
-						ulong rawOffset = (ulong)section.PointerToRawData + offset;
-						if (rawOffset + rawLength > peImage.DataReaderFactory.Length)
-							return null;
+					if (rawLength != 0) {
 						var rawReader = peImage.CreateReader((FileOffset)rawOffset, rawLength);
 						rawReader.ReadBytes(data, 0, (int)rawLength);
 					}
 					return data;
 				}
+				if (end > virtualSize)
+					return ReadDataOfSections(pe, rva, (uint)size, isReadOnce);
 			}
 			// ToFileOffset() returns 0 if the RVA is invalid (eg. it's past SizeOfImage)
-			if (rva != 0 && peImage.ToFileOffset(rva) == 0)
-				return null;
-			var reader = peImage.CreateReader(rva, (uint)size);
+			var fileOffset = peImage.ToFileOffset(rva);
+			if (rva != 0 && fileOffset == 0) {
+				// The CLR uses the RVA as the file offset if it's not in a section, also if it's past SizeOfImage
+				if (peImage is not PEImage pe2 || !pe2.IsFileImageLayout || pe2.ToImageSectionHeader(rva) is not null || (uint)rva >= peImage.DataReaderFactory.Length)
+					return null;
+				fileOffset = (FileOffset)rva;
+			}
+			var reader = peImage.CreateReader(fileOffset, (uint)size);
 			if (reader.Length < (uint)size)
 				return null;
 			return reader.ReadBytes(size);
+		}
+
+		const uint maxZeroFilledData = 16 * 1024 * 1024;
+		const long maxTotalZeroFilledData = 256 * 1024 * 1024;
+
+		// Reads data that starts in one section and ends in another one: it's what's in memory if the image is mapped (that's
+		// what Windows does with a file)
+		byte[]? ReadDataOfSections(PEImage peImage, RVA rva, uint size, bool isReadOnce) {
+			ulong start = (uint)rva, end = start + size;
+			if (end > peImage.ImageNTHeaders.OptionalHeader.SizeOfImage)
+				return null;
+			var parts = new List<KeyValuePair<int, DataReader>>();
+			ulong totalLength = 0;
+			foreach (var section in peImage.ImageSectionHeaders) {
+				ulong sectionStart = (uint)section.VirtualAddress;
+				ulong copyStart = Math.Max(start, sectionStart);
+				ulong copyEnd = Math.Min(end, sectionStart + section.SizeOfRawData);
+				if (copyStart >= copyEnd)
+					continue;
+				ulong offset = section.PointerToRawData + (copyStart - sectionStart);
+				uint length = (uint)(copyEnd - copyStart);
+				// Sections can't overlap. A file can have 65535 sections, don't copy the same data that many times.
+				totalLength += length;
+				if (totalLength > size)
+					return null;
+				if (offset + length > peImage.DataReaderFactory.Length)
+					return null;
+				parts.Add(new KeyValuePair<int, DataReader>((int)(copyStart - start), peImage.CreateReader((FileOffset)offset, length)));
+			}
+			// Don't allow huge allocations from tiny files, see ReadDataAt()
+			if (!CanAllocateZeroFilledData(size, isReadOnce))
+				return null;
+			var data = new byte[size];
+			foreach (var part in parts) {
+				var reader = part.Value;
+				reader.ReadBytes(data, part.Key, (int)reader.Length);
+			}
+			return data;
 		}
 
 		/// <summary>

@@ -405,6 +405,19 @@ namespace dnlib.DotNet.Writer {
 				PEHeadersOptions.MajorSubsystemVersion = ntHeaders.OptionalHeader.MajorSubsystemVersion;
 				PEHeadersOptions.MinorSubsystemVersion = ntHeaders.OptionalHeader.MinorSubsystemVersion;
 				PEHeadersOptions.Win32VersionValue = ntHeaders.OptionalHeader.Win32VersionValue;
+				// The module kind only knows the GUI and CUI subsystems
+				if (ntHeaders.OptionalHeader.Subsystem is not (Subsystem.WindowsGui or Subsystem.WindowsCui) && moduleKind == modDefMD.GetKind())
+					PEHeadersOptions.Subsystem = ntHeaders.OptionalHeader.Subsystem;
+				// Eg. changed with editbin /STACK. Don't set a default size, it's not the same in 32-bit and 64-bit files.
+				bool is64BitFile = ntHeaders.OptionalHeader is ImageOptionalHeader64;
+				if (ntHeaders.OptionalHeader.SizeOfStackReserve != PEHeaders.GetDefaultSizeOfStackReserve(is64BitFile))
+					PEHeadersOptions.SizeOfStackReserve = ntHeaders.OptionalHeader.SizeOfStackReserve;
+				if (ntHeaders.OptionalHeader.SizeOfStackCommit != PEHeaders.GetDefaultSizeOfStackCommit(is64BitFile))
+					PEHeadersOptions.SizeOfStackCommit = ntHeaders.OptionalHeader.SizeOfStackCommit;
+				if (ntHeaders.OptionalHeader.SizeOfHeapReserve != PEHeaders.DefaultSizeOfHeapReserve)
+					PEHeadersOptions.SizeOfHeapReserve = ntHeaders.OptionalHeader.SizeOfHeapReserve;
+				if (ntHeaders.OptionalHeader.SizeOfHeapCommit != PEHeaders.GetDefaultSizeOfHeapCommit(is64BitFile))
+					PEHeadersOptions.SizeOfHeapCommit = ntHeaders.OptionalHeader.SizeOfHeapCommit;
 				AddCheckSum = ntHeaders.OptionalHeader.CheckSum != 0;
 				AddMvidSection = HasMvidSection(modDefMD.Metadata.PEImage.ImageSectionHeaders);
 				if (HasDebugDirectoryEntry(modDefMD.Metadata.PEImage.ImageDebugDirectories, ImageDebugType.Reproducible))
@@ -1380,11 +1393,9 @@ namespace dnlib.DotNet.Writer {
 				// The user's stream doesn't have to be empty or at position 0
 				long pdbBaseOffset = pdbStream.Position;
 
-				uint entryPointToken;
-				if (pdbState.UserEntryPoint is null)
-					entryPointToken = 0;
-				else
-					entryPointToken = new MDToken(Table.Method, metadata.GetRid(pdbState.UserEntryPoint)).Raw;
+				// The token must be 0 if there's no entry point, also if it isn't in the module (that's an error)
+				uint entryPointRid = pdbState.UserEntryPoint is null ? 0 : metadata.GetRid(pdbState.UserEntryPoint);
+				uint entryPointToken = entryPointRid == 0 ? 0 : new MDToken(Table.Method, entryPointRid).Raw;
 
 				metadata.WritePortablePdb(pdbStream, entryPointToken, out var pdbIdOffset);
 				long pdbLength = pdbStream.Position - pdbBaseOffset;

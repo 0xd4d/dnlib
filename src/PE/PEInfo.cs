@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using dnlib.IO;
 
 namespace dnlib.PE {
@@ -28,8 +29,9 @@ namespace dnlib.PE {
 		/// </summary>
 		/// <param name="reader">PE file reader pointing to the start of this section</param>
 		/// <param name="verify">Verify sections</param>
+		/// <param name="isMemoryLayout"><c>true</c> if the image was loaded by the OS</param>
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
-		public PEInfo(ref DataReader reader, bool verify) {
+		public PEInfo(ref DataReader reader, bool verify, bool isMemoryLayout) {
 			reader.Position = 0;
 			ImageDosHeader = new ImageDosHeader(ref reader, verify);
 
@@ -40,16 +42,23 @@ namespace dnlib.PE {
 
 			reader.CurrentOffset = (uint)ImageNTHeaders.OptionalHeader.StartOffset + ImageNTHeaders.FileHeader.SizeOfOptionalHeader;
 			int numSections = ImageNTHeaders.FileHeader.NumberOfSections;
-			if (numSections > 0) {
-				// Mono doesn't verify the section count
-				var tempReader = reader;
-				tempReader.Position += 0x14;
-				uint firstSectionOffset = tempReader.ReadUInt32();
-				numSections = Math.Min(numSections, (int)((unchecked(firstSectionOffset - reader.Position)) / 0x28));
+			var sections = new List<ImageSectionHeader>(Math.Min(numSections, 0x20));
+			// Mono doesn't verify the section count: if it's too big, stop at the data of the first section that
+			// has data. Not at a section without data: the CLR allows any PointerToRawData, eg. an offset in the
+			// section headers.
+			uint? endOffset = null;
+			for (int i = 0; i < numSections; i++) {
+				if ((ulong)reader.CurrentOffset + 0x28 > endOffset)
+					break;
+				var section = new ImageSectionHeader(ref reader, verify);
+				sections.Add(section);
+				if (endOffset is null && section.SizeOfRawData != 0 && section.PointerToRawData >= reader.CurrentOffset)
+					// 64-bit Windows changes the PE32 headers of an IL-only image to PE32+ headers in memory. They're 0x10
+					// bytes bigger and the section headers can then end after PointerToRawData (see the comment in
+					// coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckNTHeaders()).
+					endOffset = isMemoryLayout ? Math.Min(section.PointerToRawData, uint.MaxValue - 0x10) + 0x10 : section.PointerToRawData;
 			}
-			ImageSectionHeaders = new ImageSectionHeader[numSections];
-			for (int i = 0; i < ImageSectionHeaders.Length; i++)
-				ImageSectionHeaders[i] = new ImageSectionHeader(ref reader, verify);
+			ImageSectionHeaders = sections.ToArray();
 		}
 
 		/// <summary>
@@ -163,6 +172,41 @@ namespace dnlib.PE {
 			// Section headers must be in ascending order and adjacent
 			var section = ImageSectionHeaders[ImageSectionHeaders.Length - 1];
 			return (uint)Math.Min(AlignUp((ulong)section.VirtualAddress + section.LoadedVirtualSize, alignment), uint.MaxValue);
+		}
+
+		/// <summary>
+		/// Returns the end of the headers and of the sections' data in the file. The file can be bigger, eg. a certificate
+		/// isn't in a section.
+		/// </summary>
+		internal uint GetFileSize() {
+			ulong size = ImageNTHeaders.OptionalHeader.SizeOfHeaders;
+			foreach (var section in ImageSectionHeaders) {
+				if (section.SizeOfRawData != 0)
+					size = Math.Max(size, (ulong)section.PointerToRawData + section.SizeOfRawData);
+			}
+			return (uint)Math.Min(size, uint.MaxValue);
+		}
+
+		/// <summary>
+		/// Checks if data is in memory if the image has the file layout: it's in the headers or a section's data
+		/// </summary>
+		internal bool IsInFile(uint offset, uint size) => (ulong)offset + size <= GetFileSize();
+
+		/// <summary>
+		/// Checks if data is in memory if the image has the memory layout: it's in the headers or in a section. There can be
+		/// addresses without memory between them.
+		/// </summary>
+		internal bool IsInLoadedImage(uint rva, uint size) {
+			// The smallest page size
+			const uint pageSize = 0x1000;
+			ulong end = (ulong)rva + size;
+			if (end <= AlignUp(ImageNTHeaders.OptionalHeader.SizeOfHeaders, pageSize))
+				return true;
+			foreach (var section in ImageSectionHeaders) {
+				if (rva >= (uint)section.VirtualAddress && end <= AlignUp((ulong)section.VirtualAddress + section.LoadedVirtualSize, pageSize))
+					return true;
+			}
+			return false;
 		}
 	}
 }

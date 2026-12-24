@@ -3,7 +3,6 @@
 using System;
 using System.ComponentModel;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 
 namespace dnlib.DotNet {
@@ -60,11 +59,12 @@ namespace dnlib.DotNet {
 		/// <summary>Owner module</summary>
 		protected ModuleDef ownerModule;
 		readonly GenericParamContext gpContext;
-		StringReader reader;
+		readonly string text;
+		int textPosition;
 		readonly IAssemblyRefFinder? typeNameParserHelper;
 		RecursionCounter recursionCounter;
 		// dnlib's own syntax: a type name that starts with '!' is a generic param ("!0", "!!0"), see
-		// FullNameFactory. It's not used for type names that the CLR parses (see ParseClrTypeName()).
+		// FullNameFactory. It's false for type names that the CLR parses (see ParseClrTypeName()).
 		internal bool allowGenericSigs = true;
 
 		/// <summary>
@@ -287,7 +287,7 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		protected TypeNameParser(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
 			this.ownerModule = ownerModule;
-			reader = new StringReader(typeFullName ?? string.Empty);
+			text = typeFullName ?? string.Empty;
 			this.typeNameParserHelper = typeNameParserHelper;
 			this.gpContext = gpContext;
 		}
@@ -331,10 +331,6 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="disposing"><c>true</c> if called by <see cref="Dispose()"/></param>
 		protected virtual void Dispose(bool disposing) {
-			if (!disposing)
-				return;
-			reader?.Dispose();
-			reader = null!;
 		}
 
 		internal abstract class TSpec {
@@ -438,12 +434,14 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="nestedChar">Character separating nested types</param>
 		/// <returns>A new <see cref="TypeRef"/> instance, which could be nested.</returns>
-		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _);
+		protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar) => ReadTypeRefAndNestedNoAssembly(nestedChar, out _, out _);
 
 		/// <param name="nestedChar">Nested char</param>
 		/// <param name="nonNestedTypeRef">The non-nested TypeRef, the first one that is read</param>
-		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef) {
-			var typeRef = ReadTypeRefNoAssembly();
+		/// <param name="nonNestedNetFrameworkName">The name that .NET Framework searches first, see
+		/// <see cref="GetNamespaceAndName"/>, or <c>null</c> if it's the name of <paramref name="nonNestedTypeRef"/></param>
+		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef, out string? nonNestedNetFrameworkName) {
+			var typeRef = ReadTypeRefNoAssembly(isNested: false, out nonNestedNetFrameworkName);
 			nonNestedTypeRef = typeRef;
 			while (true) {
 				SkipWhite();
@@ -452,7 +450,7 @@ namespace dnlib.DotNet {
 				ReadChar();
 				// White space after the '+' is part of the nested type's name, like in .NET 9 and later. .NET Framework
 				// and .NET 8 and earlier skip it ("Ns.Outer+ Inner" is the nested type "Inner", here it's " Inner").
-				var newTypeRef = ReadTypeRefNoAssembly(skipWhite: false);
+				var newTypeRef = ReadTypeRefNoAssembly(isNested: true, out _);
 				newTypeRef.ResolutionScope = typeRef;
 				typeRef = newTypeRef;
 			}
@@ -463,18 +461,30 @@ namespace dnlib.DotNet {
 		/// Reads a namespace and name and creates a TypeRef. Does not read any nested types.
 		/// </summary>
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
-		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(skipWhite: true);
+		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(isNested: false, out _);
 
-		TypeRefUser ReadTypeRefNoAssembly(bool skipWhite) {
+		TypeRefUser ReadTypeRefNoAssembly(bool isNested, out string? netFrameworkName) {
+			// White space after the '+' is part of the nested type's name
+			bool skipWhite = !isNested;
 			// White space is important here. Any white space before the comma/EOF must be
 			// parsed as part of the name.
-			GetNamespaceAndName(ReadId(false, false, skipWhite), out var ns, out var name);
+			GetNamespaceAndName(ReadId(false, false, skipWhite), isNested, out var ns, out var name, out netFrameworkName);
 			return ownerModule.UpdateRowId(new TypeRefUser(ownerModule, ns, name));
 		}
 
-		static void GetNamespaceAndName(string fullName, out string ns, out string name) {
+		// Like ns::FindSep() (utilcode/namespaceutil.cpp): if there are two dots, the name starts with the second one,
+		// eg. "A..B" is the type ".B" in the namespace "A"
+		// netFrameworkName: ".B" is the type "B" in .NET but .NET Framework searches the type ".B". It's null if they search
+		// the same type.
+		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name, out string? netFrameworkName) {
 			int index = fullName.LastIndexOf('.');
-			if (index < 0) {
+			bool isDoubleDot = index > 0 && fullName[index - 1] == '.';
+			if (isDoubleDot)
+				index--;
+			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
+			// "..B" is always the type ".B".
+			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? fullName : null;
+			if (index < 0 || (index == 0 && isNested && !isDoubleDot)) {
 				ns = string.Empty;
 				name = fullName;
 			}
@@ -583,12 +593,37 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Peeks the next char. -1 if no more chars.
 		/// </summary>
-		protected int PeekChar() => reader.Peek();
+		protected int PeekChar() => textPosition < text.Length ? text[textPosition] : -1;
 
 		/// <summary>
 		/// Gets the next char or -1 if no more chars
 		/// </summary>
-		protected int ReadChar() => reader.Read();
+		protected int ReadChar() => textPosition < text.Length ? text[textPosition++] : -1;
+
+		/// <summary>
+		/// Checks whether the next chars are a bound of an array dimension ("0..4", "-1..." or "0 .. 4"), nothing is read. A type
+		/// can also have a name that starts with a digit or '-': "G`1[0]" is a generic type and its argument is the type "0".
+		/// </summary>
+		internal bool IsArrayBound() {
+			int i = textPosition;
+			if (i < text.Length && text[i] == '-')
+				i++;
+			int digitsStart = i;
+			while (i < text.Length && IsDigit(text[i]))
+				i++;
+			if (i == digitsStart)
+				return false;
+			while (i < text.Length && char.IsWhiteSpace(text[i]))
+				i++;
+			if (i + 2 >= text.Length || text[i] != '.' || text[i + 1] != '.')
+				return false;
+			i += 2;
+			if (text[i] == '.')
+				return true;
+			while (i < text.Length && char.IsWhiteSpace(text[i]))
+				i++;
+			return i < text.Length && (text[i] == '-' || IsDigit(text[i]));
+		}
 
 		/// <summary>
 		/// Gets the next ID char or <c>-1</c> if no more ID chars
@@ -668,14 +703,25 @@ namespace dnlib.DotNet {
 			}
 			else {
 				// Don't use TypeRef.GetNonNestedTypeRef(), it stops after 1000 TypeRefs, like the CLR
-				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef);
+				var typeRef = ReadTypeRefAndNestedNoAssembly('+', out var nonNestedTypeRef, out var netFrameworkName);
 				var tspecs = ReadTSpecs();
-				AssemblyRef? asmRef;
-				if (readAssemblyReference)
-					asmRef = ReadOptionalAssemblyRef() ?? FindAssemblyRef(nonNestedTypeRef);
-				else
-					asmRef = FindAssemblyRef(nonNestedTypeRef);
+				var asmRefInName = readAssemblyReference ? ReadOptionalAssemblyRef() : null;
+				var asmRef = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
 				nonNestedTypeRef.ResolutionScope = asmRef;
+				// ".X" is the type "X" if it exists, like in .NET 8 and later, else the type ".X" if that one exists, like in
+				// .NET Framework (files that were obfuscated for it have such names)
+				if (netFrameworkName is not null && !Exists(asmRef, typeRef)) {
+					var name = nonNestedTypeRef.Name;
+					nonNestedTypeRef.Name = netFrameworkName;
+					var asmRef2 = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
+					nonNestedTypeRef.ResolutionScope = asmRef2;
+					if (Exists(asmRef2, typeRef))
+						asmRef = asmRef2;
+					else {
+						nonNestedTypeRef.Name = name;
+						nonNestedTypeRef.ResolutionScope = asmRef;
+					}
+				}
 
 				// Make sure the CorLib types are used whenever possible
 				result = null;
@@ -710,6 +756,13 @@ namespace dnlib.DotNet {
 			if (PublicKeyBase.IsNullOrEmpty2(token))
 				return false;
 			return AssemblyResolver.IsExactMatch(new AssemblyNameInfo(asmRef) { PublicKeyOrToken = token }, asm);
+		}
+
+		// The type can be in this module or in another assembly
+		bool Exists(AssemblyRef asmRef, TypeRef typeRef) {
+			if (ownerModule.Assembly is null && asmRef == AssemblyRef.CurrentAssembly)
+				return ownerModule.Find(typeRef) is not null;
+			return Resolve(asmRef, typeRef) is not null || ownerModule.Context.Resolver.Resolve(typeRef, ownerModule) is not null;
 		}
 
 		TypeDef? Resolve(AssemblyRef asmRef, TypeRef typeRef) {
@@ -756,7 +809,7 @@ namespace dnlib.DotNet {
 						Verify(ReadChar() == ']', "Expected ']'");
 						tspecs.Add(SZArraySpec.Instance);
 					}
-					else if (peeked == '*' || peeked == ',' || peeked == '-' || IsDigit(peeked)) {
+					else if (peeked == '*' || peeked == ',' || IsArrayBound()) {
 						// Array
 
 						var arraySpec = new ArraySpec();
@@ -895,14 +948,17 @@ namespace dnlib.DotNet {
 
 				// "key=value". Anything else is ignored, eg. a key with a char that can't be in a type name ('*', '+',
 				// ...): the CLR ignores unknown keys too.
-				if (!ReadAssemblyAttribute(out var key, out var value))
+				if (!ReadAssemblyAttribute(out var key, out var value, out bool isQuoted))
 					continue;
-				Verify(value.Length > 0, "Expected a value");
+				// Culture="" is the neutral culture, PublicKeyToken="" is no public key token and Unknown="" is ignored, but
+				// a value without quotes can't be empty
+				Verify(value.Length > 0 || isQuoted, "Expected a value");
 
 				switch (key.ToUpperInvariant()) {
 				case "VERSION":
 					// The setters throw if the value is null; ParseAsTypeSig() and ParseAssemblyRef() catch it
-					asmRef.Version = Utils.ParseVersion(value)!;
+					// AssemblyNameInfo and the public methods parse a version like System.Reflection.AssemblyName
+					asmRef.Version = (Utils.ParseVersion(value) ?? (allowGenericSigs ? null : ParseNetFrameworkVersion(value)))!;
 					lastHasVersionOrCulture = true;
 					break;
 
@@ -921,7 +977,7 @@ namespace dnlib.DotNet {
 					break;
 
 				case "PUBLICKEY":
-					if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+					if (value.Length == 0 || value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
 						value.Equals("neutral", StringComparison.OrdinalIgnoreCase))
 						asmRef.PublicKeyOrToken = new PublicKey();
 					else
@@ -932,7 +988,7 @@ namespace dnlib.DotNet {
 					break;
 
 				case "PUBLICKEYTOKEN":
-					if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+					if (value.Length == 0 || value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
 						value.Equals("neutral", StringComparison.OrdinalIgnoreCase)) {
 						asmRef.PublicKeyOrToken = new PublicKeyToken();
 						lastHasNullPublicKeyToken = !lastHasPublicKeyOrToken;
@@ -959,8 +1015,22 @@ namespace dnlib.DotNet {
 			return asmRef;
 		}
 
+		// .NET Framework also reads a version that only has a major version, or whose major or minor version is 65535 (it's
+		// not specified). .NET doesn't. Returns null if it's invalid.
+		static Version? ParseNetFrameworkVersion(string value) {
+			var parts = value.Split('.');
+			if (parts.Length > 4)
+				return null;
+			var numbers = new ushort[] { ushort.MaxValue, ushort.MaxValue, ushort.MaxValue, ushort.MaxValue };
+			for (int i = 0; i < parts.Length; i++) {
+				if (!ushort.TryParse(parts[i], System.Globalization.NumberStyles.None, System.Globalization.NumberFormatInfo.InvariantInfo, out numbers[i]))
+					return null;
+			}
+			return new Version(numbers[0], numbers[1], numbers[2], numbers[3]);
+		}
+
 		// An attribute ends at ',' (or at ']' in a bracketed generic argument), not at eg. white space or '+'.
-		// Its value can be in quotes, like the name of the assembly. Returns false if it has no '='.
+		// Its key and value can be in quotes, like the name of the assembly. Returns false if it has no '='.
 		// White space in an assembly name is only these chars, like in System.Reflection.AssemblyName. Any other
 		// white space char (eg. a form feed) is a part of the name or value.
 		static readonly char[] asmNameWhiteSpace = [' ', '\t', '\r', '\n'];
@@ -974,18 +1044,25 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		bool ReadAssemblyAttribute(out string key, out string value) {
+		bool ReadAssemblyAttribute(out string key, out string value, out bool isQuoted) {
+			isQuoted = false;
 			var sb = new StringBuilder();
 			int c;
 			bool hasEqualSign = false;
+			SkipAsmNameWhite();
+			string? quotedKey = null;
+			if (PeekChar() is '"' or '\'') {
+				ReadQuotedAsmNameText(sb);
+				quotedKey = sb.ToString();
+			}
 			while ((c = GetAsmNameChar(out bool isEscaped)) != -1) {
-				if (c == '=' && !isEscaped && !hasEqualSign) {
+				if (c == '=' && !isEscaped) {
 					hasEqualSign = true;
 					break;
 				}
 				sb.Append((char)c);
 			}
-			key = sb.ToString().Trim(asmNameWhiteSpace);
+			key = quotedKey ?? sb.ToString().Trim(asmNameWhiteSpace);
 			value = string.Empty;
 			if (!hasEqualSign)
 				return false;
@@ -994,6 +1071,7 @@ namespace dnlib.DotNet {
 			sb.Length = 0;
 			c = PeekChar();
 			if (c is '"' or '\'') {
+				isQuoted = true;
 				ReadQuotedAsmNameText(sb);
 				value = sb.ToString();
 				// Ignore what's between the quote and the end of the attribute

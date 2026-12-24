@@ -34,11 +34,14 @@ namespace dnlib.Tests.Pdb {
 
 		sealed class ErrorCollector : ILogger {
 			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Warnings = new List<string>();
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
+				else if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
-			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent is not (LoggerEvent.Error or LoggerEvent.Warning);
 		}
 
 		static ModuleWriterOptions CreateOptions(ModuleDef module, ILogger? logger, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
@@ -88,7 +91,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("scope that ends before it starts", "PDB scope's end instruction is before its start instruction")]
 		[InlineData("scope that isn't in its parent", "PDB scope isn't inside its parent scope")]
 		[InlineData("scope with an instruction of another method", "Instruction was removed from the body but is referenced from PdbScope")]
-		[InlineData("257 nested scopes", "Too many PdbScopes")]
+		[InlineData("351 nested scopes", "Too many PdbScopes")]
 		[InlineData("null local", "PDB local is null")]
 		[InlineData("local without a local", "has no local (PdbLocal.Local is null)")]
 		[InlineData("local that isn't in the body", "isn't a local of the method body")]
@@ -111,6 +114,22 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("null tuple element name", "String is null")]
 		[InlineData("tuple element name with a zero character", "String contains a NUL char")]
 		[InlineData("state machine state that can't be encoded", "state or syntax offset that can't be encoded")]
+		// Fixed in this commit: the value was changed without an error
+		[InlineData("local with a zero character", "Local name contains a NUL char")]
+		[InlineData("constant with a zero character", "Constant name contains a NUL char")]
+		[InlineData("namespace with a zero character", "Namespace (using) contains a NUL char")]
+		[InlineData("IntPtr constant with more than 32 bits", "too big for a Windows PDB")]
+		[InlineData("UIntPtr constant with more than 32 bits", "too big for a Windows PDB")]
+		// Fixed in this commit: an exception of the native writer or of the COM marshaler
+		[InlineData("byte array constant", "has an unsupported type: System.Byte[]")]
+		[InlineData("Guid constant", "has an unsupported type: System.Guid")]
+		[InlineData("TimeSpan constant", "has an unsupported type: System.TimeSpan")]
+		[InlineData("DBNull constant", "has an unsupported type: System.DBNull")]
+		[InlineData("object constant", "has an unsupported type: System.Object")]
+		[InlineData("null namespace", "Namespace (using) is null")]
+		[InlineData("null document name", "Document name is null")]
+		[InlineData("65508 bytes of custom debug info", "too much custom debug info")]
+		[InlineData("5456 async steps", "too many steps")]
 		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
 			SkipUnlessWindows();
 			string sumLines, lambdaLines;
@@ -197,8 +216,8 @@ namespace dnlib.Tests.Pdb {
 				case "scope with an instruction of another method":
 					root.Scopes.Add(new PdbScope { Start = instructions[1], End = otherMethod.Body!.Instructions[0] });
 					break;
-				case "257 nested scopes":
-					AddNestedScopes(root, instructions[0], 256);
+				case "351 nested scopes":
+					AddNestedScopes(root, instructions[0], 350);
 					break;
 				case "null local":
 					root.Variables.Add(null!);
@@ -283,6 +302,48 @@ namespace dnlib.Tests.Pdb {
 					tupleNames.Names.Add(names);
 					infos.Add(tupleNames);
 					break;
+				case "local with a zero character":
+					root.Variables.Add(new PdbLocal(method.Body.Variables[0], "a\0b", PdbLocalAttributes.None));
+					break;
+				case "constant with a zero character":
+					root.Constants.Add(new PdbConstant("a\0b", module.CorLibTypes.Int32, 1));
+					break;
+				case "namespace with a zero character":
+					root.Namespaces.Add("Ua\0b");
+					break;
+				case "IntPtr constant with more than 32 bits":
+					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.IntPtr, new IntPtr(0x123456789A)));
+					break;
+				case "UIntPtr constant with more than 32 bits":
+					root.Constants.Add(new PdbConstant("big", module.CorLibTypes.UIntPtr, new UIntPtr(0x123456789A)));
+					break;
+				case "byte array constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, new byte[] { 1, 2 }));
+					break;
+				case "Guid constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, Guid.Empty));
+					break;
+				case "TimeSpan constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, TimeSpan.Zero));
+					break;
+				case "DBNull constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, DBNull.Value));
+					break;
+				case "object constant":
+					root.Constants.Add(new PdbConstant("bad", module.CorLibTypes.Object, new object()));
+					break;
+				case "null namespace":
+					root.Namespaces.Add(null!);
+					break;
+				case "null document name":
+					module.PdbState!.Add(new PdbDocument { Url = null! });
+					break;
+				case "65508 bytes of custom debug info":
+					infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[65508 - 12]));
+					break;
+				case "5456 async steps":
+					AddAsyncSteps(otherMethod, method, 5456);
+					break;
 				case "state machine state that can't be encoded":
 					var stateMap = new PdbEditAndContinueStateMachineStateMapDebugInfo();
 					stateMap.StateMachineStates.Add(new StateMachineStateInfo(0, (StateMachineState)0x10000000));
@@ -297,11 +358,100 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
 			// The managed reader reads at most 100 nested scopes
-			var readerOptions = what == "257 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
+			var readerOptions = what == "351 nested scopes" ? PdbReaderOptions.MicrosoftComReader : PdbReaderOptions.None;
 			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false })) {
 				Assert.Equal(sumLines, GetLines(DebugInfoSource.GetMethod(module, "Sum")));
 				Assert.Equal(lambdaLines, GetLines(DebugInfoSource.GetMethod(module, "Lambda")));
 			}
+		}
+
+		// Fixed in this commit: the upper bits were ignored without an error, eg. line 0x1000005 was read as line 5
+		[Theory]
+		[InlineData(0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, false)]
+		[InlineData(0x1000005, 70000, 0x1000005, 70001, 0xFFFFFF, 0xFFFF, 0xFFFFFF, 0xFFFF, true)]
+		[InlineData(5, 65535, 5, 65536, 5, 65535, 5, 65535, true)]
+		[InlineData(-1, -1, 5, -1, 0, 0, 5, 0, true)]
+		public void LinesAndColumnsThatDoNotFitAreErrors(int startLine, int startColumn, int endLine, int endColumn,
+			int newStartLine, int newStartColumn, int newEndLine, int newEndColumn, bool isError) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				body.SetSequencePoint(body.Instructions[0], new SequencePoint(module.PdbState!.Documents.First(), startLine, startColumn, endLine, endColumn));
+				written = Write(module, logger);
+			}
+
+			Assert.Equal(isError ? 1 : 0, logger.Errors.Count);
+			if (isError)
+				Assert.Contains("Invalid sequence point", logger.Errors[0], StringComparison.Ordinal);
+			using (var module = LoadWritten(written)) {
+				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+				var point = body.GetSequencePoint(body.Instructions[0])!;
+				Assert.Equal((newStartLine, newStartColumn, newEndLine, newEndColumn), (point.StartLine, point.StartColumn, point.EndLine, point.EndColumn));
+			}
+		}
+
+		// Fixed in this commit: the name was cut without an error
+		[Fact]
+		public void DocumentNameWithAZeroCharacterIsAnError() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				module.PdbState!.Documents.First().Url = "ab\0cd.cs";
+				written = Write(module, logger);
+			}
+
+			Assert.Contains("Document name contains a NUL char", Assert.Single(logger.Errors), StringComparison.Ordinal);
+			using (var module = LoadWritten(written))
+				Assert.Contains(module.PdbState!.Documents, a => a.Url == "ab");
+		}
+
+		static void AddAsyncSteps(MethodDef method, MethodDef kickoffMethod, int count) {
+			for (int i = 0; i <= count; i++)
+				method.Body!.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
+			var info = new PdbAsyncMethodCustomDebugInfo(kickoffMethod);
+			for (int i = 0; i < count; i++)
+				info.StepInfos.Add(new PdbAsyncStepInfo(method.Body!.Instructions[i], method, method.Body.Instructions[i + 1]));
+			method.CustomDebugInfos.Add(info);
+		}
+
+		[Fact]
+		public void BiggestCustomDebugInfoAndMostAsyncStepsAreWritten() {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				AddAsyncSteps(DebugInfoSource.GetMethod(module, "NoLocals"), DebugInfoSource.GetMethod(module, "Sum"), 5455);
+				var infos = DebugInfoSource.GetMethod(module, "Lambda").CustomDebugInfos;
+				infos.Clear();
+				infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[65504 - 12]));
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				Assert.Equal(65504 - 12, GetInfo<PdbEditAndContinueLocalSlotMapCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Lambda")).Data.Length);
+				Assert.Equal(5455, GetInfo<PdbAsyncMethodCustomDebugInfo>(DebugInfoSource.GetMethod(module, "NoLocals")).StepInfos.Count);
+			}
+		}
+
+		// The PDB of a C++/CLI file can have more than one, but the native writer can only write one
+		[Fact]
+		public void OnlyTheFirstSourceLinkIsWrittenWithAWarning() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 1, 2 }));
+				Write(module, logger);
+				Assert.Empty(logger.Warnings);
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 3 }));
+				written = Write(module, logger);
+			}
+			Assert.Empty(logger.Errors);
+			Assert.Contains("more than one source link", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+			using (var module = LoadWritten(written))
+				Assert.Equal(new byte[] { 1, 2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Single().FileBlob);
 		}
 
 		// Adds scopes to a scope, each one in the one before it
@@ -316,15 +466,15 @@ namespace dnlib.Tests.Pdb {
 		// A method can have 256 levels of scopes (the root scope and 255 nested scopes). The native writer needs
 		// stack for each level.
 		// Fixed in this commit: the limit was 1000 levels, and about 680 levels crashed the process with a stack
-		// overflow in the native writer. 257 or more levels are an error now (see above).
+		// overflow in the native writer. 351 or more levels are an error now (see above).
 		[Fact]
-		public void MethodCanHave256LevelsOfScopes() {
+		public void MethodCanHave350LevelsOfScopes() {
 			SkipUnlessWindows();
 			var logger = new ErrorCollector();
 			CompiledAssembly written;
 			using (var module = Load()) {
 				var method = DebugInfoSource.GetMethod(module, "Sum");
-				AddNestedScopes(DebugInfoSource.GetRootScope(module, "Sum"), method.Body!.Instructions[0], 255);
+				AddNestedScopes(DebugInfoSource.GetRootScope(module, "Sum"), method.Body!.Instructions[0], 349);
 				written = Write(module, logger);
 			}
 
@@ -337,7 +487,7 @@ namespace dnlib.Tests.Pdb {
 					scope = scope.Scopes[scope.Scopes.Count - 1];
 					depth++;
 				}
-				Assert.Equal(255, depth);
+				Assert.Equal(349, depth);
 			}
 		}
 
@@ -530,6 +680,141 @@ namespace dnlib.Tests.Pdb {
 			using (var module = LoadWritten(written)) {
 				var kickoff = DebugInfoSource.GetMethod(module, "Async");
 				Assert.Equal(typeName, GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(kickoff).Type.Name);
+			}
+		}
+
+		// Old compilers split the name of the state machine type of an explicitly implemented method into a namespace
+		// and a name. The PDB has the full name.
+		// Fixed in this commit: only the name was written, so the type wasn't found when the PDB was read
+		[Theory]
+		[InlineData("")]
+		[InlineData("`1")]
+		public void StateMachineTypeNameIsWrittenWithTheNamespace(string arity) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
+				type.Namespace = "<System.Collections.IEnumerable";
+				type.Name = "GetEnumerator>d__0" + arity;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written)) {
+				var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
+				Assert.Equal("<System.Collections.IEnumerable", type.Namespace);
+				Assert.Equal("GetEnumerator>d__0" + arity, type.Name);
+			}
+		}
+
+		// Fixed in this commit: the PDB had no entry point if the method had no other debug info
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void UserEntryPointWithoutDebugInfoIsWritten(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				var method = new MethodDefUser("EntryPoint", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+				method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				DebugInfoSource.GetMethod(module, "Sum").DeclaringType!.Methods.Add(method);
+				module.PdbState!.UserEntryPoint = method;
+				written = Write(module);
+			}
+
+			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions { PdbFileOrData = written.Pdb, PdbOptions = readerOptions, TryToLoadPdbFromDisk = false }))
+				Assert.Equal("EntryPoint", module.PdbState!.UserEntryPoint?.Name);
+		}
+
+		static readonly Lazy<CompiledAssembly> vbWithImports = new Lazy<CompiledAssembly>(() =>
+			VisualBasicCompiler.Compile(@"
+Imports System
+Imports System.Collections.Generic
+Public Class C
+	Public Shared Sub First()
+		Dim a As Integer = 1
+		Console.WriteLine(a)
+	End Sub
+	Public Shared Sub Second()
+		Dim b As Integer = 2
+		Console.WriteLine(b)
+	End Sub
+	Public Shared Sub Third()
+		Dim c As Integer = 3
+		Console.WriteLine(c)
+	End Sub
+End Class
+", new VisualBasicCompilerOptions { AssemblyName = "VbImports", PdbKind = PdbKind.Windows, Optimize = false }));
+
+		// The namespaces are in the first scope that has any
+		static List<string> GetNamespaces(MethodDef method) {
+			var scope = method.Body!.PdbMethod!.Scope!;
+			return (scope.Namespaces.Count == 0 && scope.Scopes.Count != 0 ? scope.Scopes[0] : scope).Namespaces.ToList();
+		}
+
+		static MethodDef GetForwardedMethod(MethodDef method) {
+			var ns = Assert.Single(GetNamespaces(method));
+			Assert.StartsWith("@", ns, StringComparison.Ordinal);
+			return Assert.IsType<MethodDef>(((ModuleDefMD)method.Module!).ResolveToken(uint.Parse(ns.Substring(1), CultureInfo.InvariantCulture)), exactMatch: false);
+		}
+
+		// The VB compiler writes the imports to one method. The other methods have the string "@<method token>".
+		// Fixed in this commit: the old token was written if the method got a new token, so the debugger used the
+		// imports of another method. The string was also written if the method was removed.
+		[Theory]
+		[InlineData("renumbered")]
+		[InlineData("removed")]
+		[InlineData("without debug info")]
+		public void VisualBasicImportsOfAnotherMethodAreWritten(string what) {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			CompiledAssembly written;
+			List<string> namespaces;
+			string[] others;
+			string nameWithNamespaces;
+			using (var module = LoadWritten(vbWithImports.Value)) {
+				var type = module.Find("C", isReflectionName: true)!;
+				var withNamespaces = type.FindMethod("First")!;
+				if (GetNamespaces(withNamespaces).Count == 1)
+					withNamespaces = GetForwardedMethod(withNamespaces);
+				Assert.Same(type, withNamespaces.DeclaringType);
+				nameWithNamespaces = withNamespaces.Name;
+				namespaces = GetNamespaces(withNamespaces);
+				Assert.Contains("@F:System.Collections.Generic", namespaces);
+				others = new[] { "First", "Second", "Third" }.Where(a => a != nameWithNamespaces).ToArray();
+				foreach (var other in others)
+					Assert.Same(withNamespaces, GetForwardedMethod(type.FindMethod(other)!));
+
+				switch (what) {
+				case "renumbered":
+					var added = new MethodDefUser("Added", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+					added.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					type.Methods.Insert(0, added);
+					break;
+				case "removed":
+					type.Methods.Remove(withNamespaces);
+					break;
+				case "without debug info":
+					withNamespaces.Body!.PdbMethod = null;
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+				written = Write(module, logger);
+			}
+
+			Assert.Empty(logger.Errors);
+			Assert.Equal(what == "without debug info" ? 2 : 0, logger.Warnings.Count(a => a.Contains("whose debug info was removed")));
+			using (var module = LoadWritten(written)) {
+				var type = module.Find("C", isReflectionName: true)!;
+				foreach (var other in others) {
+					var method = type.FindMethod(other)!;
+					if (what == "renumbered") {
+						Assert.Equal(nameWithNamespaces, GetForwardedMethod(method).Name);
+						Assert.Equal(namespaces, GetNamespaces(GetForwardedMethod(method)));
+					}
+					else
+						Assert.Equal(what == "removed" ? namespaces : new List<string>(), GetNamespaces(method));
+				}
 			}
 		}
 

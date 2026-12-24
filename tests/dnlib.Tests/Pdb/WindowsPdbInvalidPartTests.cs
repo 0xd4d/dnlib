@@ -39,7 +39,7 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// Adds a debug header with a token map stream, and a symbol record stream with the entry point
-		static byte[] AddTokenMapAndEntryPoint(byte[] pdb, uint[] map) {
+		static byte[] AddTokenMapAndEntryPoint(byte[] pdb, uint[] map, uint entryPoint = MethodToken) {
 			var file = new WindowsPdbFile(pdb);
 			var mapData = new byte[map.Length * 4];
 			for (int i = 0; i < map.Length; i++)
@@ -52,7 +52,7 @@ namespace dnlib.Tests.Pdb {
 			writer.Write((ushort)(2 + 10 + name.Length));
 			writer.Write(WindowsPdbFile.S_PUB32);
 			writer.Write(0);                // flags
-			writer.Write(MethodToken);
+			writer.Write(entryPoint);
 			writer.Write((ushort)1);        // section
 			writer.Write(name);
 			int symbolStream = file.AddStream(symbols.ToArray());
@@ -73,6 +73,19 @@ namespace dnlib.Tests.Pdb {
 			return file.ToArray();
 		}
 
+		// Fixed in this commit: an overflow in a checked build, and the PDB wasn't loaded
+		[Fact]
+		public void InvalidTokensWithTheHighBitSetAreIgnored() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var symbols = Concat(Function(MethodToken, 0, 2, 4), Function(0x86000001, 2, 2, 4 + FunctionSize));
+			var names = new[] { new NamedStream(0, StringTableStream) };
+			var pdb = AddTokenMapAndEntryPoint(Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), symbols, lines), new uint[] { 0, 1 }, 0x86000001);
+			AssertSequencePointIsRead(pdb);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Null(module.PdbState!.UserEntryPoint);
+		}
+
 		// The token map has the real row of every row of the PDB. A token whose row isn't in the map isn't changed.
 		[Theory]
 		[InlineData(0)]
@@ -86,7 +99,8 @@ namespace dnlib.Tests.Pdb {
 			// The map is used if the row is in it: no method has row 2
 			using (var module = LoadOneMethodModule(AddTokenMapAndEntryPoint(CreateWithOneMethod(), new uint[] { 0, 2 }))) {
 				Assert.Null(GetOneMethodSequencePoint(module));
-				Assert.Null(module.PdbState!.UserEntryPoint);
+				// Its token isn't mapped
+				Assert.Equal("M1", module.PdbState!.UserEntryPoint!.Name);
 			}
 		}
 
@@ -116,7 +130,7 @@ namespace dnlib.Tests.Pdb {
 			});
 			AssertSequencePointIsRead(CreatePdb(0));
 			// The second file of the second subsection isn't a file
-			Assert.Throws<PdbException>(() => Read(CreatePdb(8)));
+			AssertMethodHasNoSequencePoint(CreatePdb(8));
 		}
 
 		// Name id 0 is no string (niNil), so it's not the name of a file with sequence points
@@ -126,7 +140,7 @@ namespace dnlib.Tests.Pdb {
 				strings.Add("a.cs");
 				return Concat(FileInfo(new[] { 0U }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 			});
-			Assert.Throws<PdbException>(() => Read(pdb));
+			AssertMethodHasNoSequencePoint(pdb);
 		}
 
 		// A "/src/headerblock" stream: a 64-byte header and a map whose values (SrcHeaderOut, 40 bytes) have the

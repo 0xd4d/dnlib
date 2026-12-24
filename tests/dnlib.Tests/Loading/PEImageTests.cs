@@ -120,9 +120,9 @@ namespace dnlib.Tests.Loading {
 
 			// A loaded image: the layout is the memory layout unless the caller says something else
 			foreach (var image in new[] {
-				new PEImage(loaded),
-				new PEImage(loaded, verify: true),
-				new PEImage(loaded, ImageLayout.Memory, verify: true),
+				PEImage.LoadUnsafe(loaded),
+				PEImage.LoadUnsafe(loaded, verify: true),
+				PEImage.LoadUnsafe(loaded, ImageLayout.Memory, verify: true),
 				new PEImage(loaded, (uint)memoryLayout.Length),
 				new PEImage(loaded, (uint)memoryLayout.Length, verify: true),
 				new PEImage(loaded, (uint)memoryLayout.Length, ImageLayout.Memory, verify: true),
@@ -136,7 +136,7 @@ namespace dnlib.Tests.Loading {
 				}
 			}
 			foreach (var image in new[] {
-				new PEImage(fileInMemory, ImageLayout.File, verify: true),
+				PEImage.LoadUnsafe(fileInMemory, ImageLayout.File, verify: true),
 				new PEImage(fileInMemory, (uint)Image.Length, ImageLayout.File, verify: true),
 			}) {
 				using (image) {
@@ -287,6 +287,24 @@ namespace dnlib.Tests.Loading {
 				Assert.Equal(original.GetTypes().Select(a => a.FullName), module.GetTypes().Select(a => a.FullName));
 		}
 
+		// 64-bit Windows changes PE32 headers to PE32+ headers in memory. They're 0x10 bytes bigger, so the section
+		// headers can end after PointerToRawData of the first section. The last section was missing.
+		[Fact]
+		public void SectionHeadersInMemoryCanEndAfterTheFirstSectionsPointerToRawData() {
+			var memoryLayout = CreateMemoryLayout(Image);
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				int sectionHeadersOffset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				int end = sectionHeadersOffset + headers.SectionHeaders.Length * 0x28;
+				LittleEndian.GetBytes(end - 0x10).CopyTo(memoryLayout, sectionHeadersOffset + 20);
+			}
+
+			using (var image = new PEImage(memoryLayout, ImageLayout.Memory, verify: true))
+				Assert.Equal(2, image.ImageSectionHeaders.Count);
+			using (var image = new PEImage(memoryLayout, ImageLayout.File, verify: true))
+				Assert.Single(image.ImageSectionHeaders);
+		}
+
 		// A file that ends in its headers
 		[Theory]
 		[InlineData("in the DOS header")]
@@ -330,7 +348,7 @@ namespace dnlib.Tests.Loading {
 				Assert.Empty(peImage.ImageSectionHeaders);
 				Assert.Equal((RVA)0x123, peImage.ToRVA((FileOffset)0x123));
 			}
-			using (var peImage = new PEImage(CopyToMemory(image), ImageLayout.Memory, verify: true)) {
+			using (var peImage = PEImage.LoadUnsafe(CopyToMemory(image), ImageLayout.Memory, verify: true)) {
 				Assert.Empty(peImage.ImageSectionHeaders);
 				Assert.Equal((sizeOfHeaders + sectionAlignment - 1) & ~(sectionAlignment - 1), peImage.CreateReader().Length);
 			}

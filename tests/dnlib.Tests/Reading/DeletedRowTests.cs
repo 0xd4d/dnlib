@@ -289,6 +289,23 @@ public class Second { public int s1, s2; }
 			}
 		}
 
+		// .NET 12 removed the special case for these names
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.CLR)]
+		[InlineData(CLRRuntimeReaderKind.Mono)]
+		public void DeletedRowsAreInTheListsIfTheyShouldBeShown(CLRRuntimeReaderKind runtime) {
+			var image = CreateImage(hasDeletedRows: true);
+			var options = new ModuleCreationOptions(runtime) { MetadataReaderOptions = MetadataReaderOptions.ShowDeletedRows };
+			using (var expected = ModuleDefMD.Load(CreateImage(hasDeletedRows: false)))
+			using (var module = ModuleDefMD.Load(image, options)) {
+				Assert.Contains("_DeletedType", GetTypeNames(module));
+				Assert.Contains("_DeletedMethod", GetMethodNames(module));
+				Assert.Equal(GetTypeNames(expected), GetTypeNames(module));
+				Assert.Equal(GetFieldNames(expected), GetFieldNames(module));
+				Assert.Equal(GetMethodNames(expected), GetMethodNames(module));
+			}
+		}
+
 		// What the runtime that runs the tests does with the same file
 		[Fact]
 		public void RuntimeSkipsTheSameRows() {

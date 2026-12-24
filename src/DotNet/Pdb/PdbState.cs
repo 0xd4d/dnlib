@@ -29,6 +29,11 @@ namespace dnlib.DotNet.Pdb {
 		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
 		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
 		readonly PdbFileKind originalPdbFileKind;
+
+		/// <summary>
+		/// The kind of the PDB that was read. <see cref="PdbFileKind"/> is the kind that's written.
+		/// </summary>
+		internal PdbFileKind OriginalPdbFileKind => originalPdbFileKind;
 		readonly object readerOriginOwner = new();
 
 		sealed class ReferenceComparer : IEqualityComparer<PdbDocument> {
@@ -108,7 +113,8 @@ namespace dnlib.DotNet.Pdb {
 
 		/// <summary>
 		/// Gets/sets the PDB file kind. You can change it from portable PDB to embedded portable PDB
-		/// and vice versa. Converting a Windows PDB to a portable PDB isn't supported.
+		/// and vice versa, and from portable PDB to Windows PDB. Converting a Windows PDB to a portable PDB
+		/// isn't supported.
 		/// </summary>
 		public PdbFileKind PdbFileKind { get; set; }
 
@@ -180,7 +186,7 @@ namespace dnlib.DotNet.Pdb {
 			int count = documents.Count;
 			for (int i = 0; i < count; i++)
 				Add_NoLock(documents[i]);
-			Compiler = CalculateCompiler(docs.Keys);
+			Compiler = CalculateCompiler(module, docs.Keys);
 		}
 
 		/// <summary>
@@ -428,7 +434,8 @@ namespace dnlib.DotNet.Pdb {
 		/// The compiler according to the documents that this instance has now. A PDB writer uses it: a reader of
 		/// the written file only has its documents.
 		/// </summary>
-		internal Compiler GetCompilerOfDocuments() => CalculateCompiler(Documents);
+		/// <param name="module">Module</param>
+		internal Compiler GetCompilerOfDocuments(ModuleDef module) => CalculateCompiler(module, Documents);
 
 		internal void InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body) {
 			var reader = this.reader;
@@ -477,12 +484,15 @@ namespace dnlib.DotNet.Pdb {
 		// way (GenerateVisualBasicStylePdb) and Microsoft's PDB converter (Pdb2Pdb) also checks the documents.
 		// A reference to the Visual Basic runtime says nothing: the runtime can be embedded in a Visual Basic
 		// assembly, and code in any language can use it.
-		static Compiler CalculateCompiler(IEnumerable<PdbDocument> documents) {
+		static Compiler CalculateCompiler(ModuleDef module, IEnumerable<PdbDocument> documents) {
+			bool isCSharp = false;
 			foreach (var document in documents) {
 				if (document.Language == PdbDocumentConstants.LanguageVisualBasic)
 					return Compiler.VisualBasic;
+				isCSharp |= document.Language == PdbDocumentConstants.LanguageCSharp;
 			}
-			return Compiler.Other;
+			// No newer compiler can create such a file
+			return isCSharp && module.IsClr1x ? Compiler.CSharp1 : Compiler.Other;
 		}
 
 		void AddSequencePoints(CilBody body, bool sorted, SymbolMethod method) {
@@ -537,7 +547,7 @@ recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
 				Start = GetInstruction(body.Instructions, sorted, state.SymScope.StartOffset, ref instrIndex),
-				End = GetInstruction(body.Instructions, sorted, state.SymScope.EndOffset + endIsInclusiveValue, ref instrIndex),
+				End = GetEndInstruction(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
 			};
 			var cdis = state.SymScope.CustomDebugInfos;
 			int count = cdis.Count;
@@ -704,6 +714,38 @@ do_return:
 			return true;
 		}
 
+		// No instruction has offset -1
+		static int GetExclusiveEndOffset(int endOffset, int endIsInclusiveValue) =>
+			endOffset == int.MaxValue ? -1 : endOffset + endIsInclusiveValue;
+
+		// Gets the first instruction that isn't in the scope. The offset can be inside of the scope's last instruction: the
+		// end is inclusive in VB files, and old VB compilers write the offset of the last instruction (eg. a leave.s) and not
+		// the offset of its last byte. Returns null if it's the end of the method.
+		internal static Instruction? GetEndInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
+			var instr = GetInstruction(instrs, sorted, offset, ref index);
+			if (instr is not null || offset < 0)
+				return instr;
+			uint endOffset = (uint)offset;
+			int count = instrs.Count;
+			if (sorted) {
+				int lo = 0, hi = count - 1;
+				while (lo <= hi) {
+					int i = lo + (hi - lo) / 2;
+					if (instrs[i].Offset < endOffset)
+						lo = i + 1;
+					else
+						hi = i - 1;
+				}
+				return lo < count ? instrs[lo] : null;
+			}
+			for (int i = 0; i < count; i++) {
+				var next = instrs[i];
+				if (next.Offset > endOffset && (instr is null || next.Offset < instr.Offset))
+					instr = next;
+			}
+			return instr;
+		}
+
 		static Instruction? GetInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
 			// No instruction has a negative offset
 			if (offset < 0)
@@ -789,5 +831,7 @@ do_return:
 	enum Compiler {
 		Other,
 		VisualBasic,
+		/// <summary>The C# compiler of .NET Framework 1.0 and 1.1</summary>
+		CSharp1,
 	}
 }

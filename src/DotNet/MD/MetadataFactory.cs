@@ -16,10 +16,10 @@ namespace dnlib.DotNet.MD {
 			ENC,        // #- (edit and continue)
 		}
 
-		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(string fileName, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(fileName), runtime);
+				return Load(peImage = new PEImage(fileName), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -27,10 +27,10 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(byte[] data, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
 			try {
-				return Load(peImage = new PEImage(data), runtime);
+				return Load(peImage = new PEImage(data), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -38,20 +38,16 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime) {
+		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
+			// We don't know what layout it is. Don't try the other one if it fails: the RVAs of an image with the file layout can be
+			// after its end, the file offsets of a loaded image can be in pages without memory, and an access violation can't be caught.
+			return Load(addr, ModuleDefMD.GetImageLayout(addr, canHaveHoles: true), runtime, options);
+		}
+
+		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			PEImage? peImage = null;
-
-			// We don't know what layout it is. Memory is more common so try that first.
 			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.Memory, true), runtime);
-			}
-			catch {
-				peImage?.Dispose();
-				peImage = null;
-			}
-
-			try {
-				return Load(peImage = new PEImage(addr, ImageLayout.File, true), runtime);
+				return Load(peImage = PEImage.LoadUnsafe(addr, imageLayout, true), runtime, options);
 			}
 			catch {
 				peImage?.Dispose();
@@ -59,18 +55,7 @@ namespace dnlib.DotNet.MD {
 			}
 		}
 
-		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime) {
-			PEImage? peImage = null;
-			try {
-				return Load(peImage = new PEImage(addr, imageLayout, true), runtime);
-			}
-			catch {
-				peImage?.Dispose();
-				throw;
-			}
-		}
-
-		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind runtime) => Create(peImage, runtime, true);
+		internal static MetadataBase Load(IPEImage peImage, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) => Create(peImage, runtime, true, options);
 
 		/// <summary>
 		/// Create a <see cref="Metadata"/> instance
@@ -110,9 +95,11 @@ namespace dnlib.DotNet.MD {
 		/// <param name="peImage">The PE image</param>
 		/// <param name="runtime">Runtime reader kind</param>
 		/// <param name="verify"><c>true</c> if we should verify that it's a .NET PE file</param>
+		/// <param name="options">Metadata reader options</param>
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
-		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify) {
+		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			MetadataBase? md = null;
+			DataReaderFactory? mdReaderFactory = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
 				// Mono doesn't check that the Size field is >= 0x48
@@ -121,7 +108,8 @@ namespace dnlib.DotNet.MD {
 				// ToFileOffset() returns 0 if the RVA is invalid
 				if (peImage.ToFileOffset(dotNetDir.VirtualAddress) == 0)
 					throw new BadImageFormatException("Invalid .NET data directory RVA");
-				var cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
+				if (peImage is not PEImage pe || !pe.TryCreateReaderWithZeros(dotNetDir.VirtualAddress, 0x48, keepFileOffset: true, out var cor20HeaderReader))
+					cor20HeaderReader = peImage.CreateReader(dotNetDir.VirtualAddress, 0x48);
 				var cor20Header = new ImageCor20Header(ref cor20HeaderReader, verify && runtime == CLRRuntimeReaderKind.CLR);
 				if (cor20Header.Metadata.VirtualAddress == 0)
 					throw new BadImageFormatException(".NET metadata RVA is 0");
@@ -129,7 +117,8 @@ namespace dnlib.DotNet.MD {
 				if (peImage.ToFileOffset(mdRva) == 0)
 					throw new BadImageFormatException("Invalid .NET metadata RVA");
 				// Don't use the size field, Mono ignores it. Create a reader that can read to EOF.
-				var mdHeaderReader = peImage.CreateReader(mdRva);
+				mdReaderFactory = CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
+				var mdHeaderReader = mdReaderFactory is null ? peImage.CreateReader(mdRva) : CreateReader(mdReaderFactory, (uint)peImage.ToFileOffset(mdRva));
 				var mdHeader = new MetadataHeader(ref mdHeaderReader, runtime, verify);
 				if (verify) {
 					foreach (var sh in mdHeader.StreamHeaders) {
@@ -141,10 +130,10 @@ namespace dnlib.DotNet.MD {
 
 				md = GetMetadataType(mdHeader.StreamHeaders, runtime) switch {
 					MetadataType.Compressed => new CompressedMetadata(peImage, cor20Header, mdHeader, runtime),
-					MetadataType.ENC => new ENCMetadata(peImage, cor20Header, mdHeader, runtime),
+					MetadataType.ENC => new ENCMetadata(peImage, cor20Header, mdHeader, runtime, options),
 					_ => throw new BadImageFormatException("No #~ or #- stream found"),
 				};
-				md.Initialize(null);
+				md.Initialize(mdReaderFactory);
 
 				return md;
 			}
@@ -157,6 +146,28 @@ namespace dnlib.DotNet.MD {
 				md?.Dispose();
 				throw;
 			}
+		}
+
+		static DataReader CreateReader(DataReaderFactory factory, uint offset) => factory.CreateReader(offset, factory.Length - offset);
+
+		// If the end of the metadata isn't in the section's data in the file, it's in the zeros that follow it in memory
+		// (Windows maps a file). Returns the file up to the end of the section's data and the zeros, or null if all of the
+		// metadata is in the file. The file offsets don't change.
+		static ByteArrayDataReaderFactory? CreateReaderFactoryWithZeros(IPEImage peImage, ImageDataDirectory directory) {
+			if (peImage is not PEImage pe || !pe.IsFileImageLayout || pe.ToImageSectionHeader(directory.VirtualAddress) is not ImageSectionHeader section)
+				return null;
+			ulong end = (ulong)(directory.VirtualAddress - section.VirtualAddress) + directory.Size;
+			if (end <= section.SizeOfRawData || end > section.VirtualSize)
+				return null;
+			ulong dataEnd = (ulong)section.PointerToRawData + section.SizeOfRawData;
+			// Don't allow huge allocations from tiny files
+			const uint maxZeros = 0x10000;
+			ulong zeros = end - section.SizeOfRawData;
+			if (dataEnd > peImage.DataReaderFactory.Length || zeros > maxZeros || dataEnd + zeros > int.MaxValue)
+				return null;
+			var data = new byte[dataEnd + zeros];
+			peImage.CreateReader((FileOffset)0, (uint)dataEnd).ReadBytes(data, 0, (int)dataEnd);
+			return ByteArrayDataReaderFactory.Create(data, peImage.Filename);
 		}
 
 		/// <summary>

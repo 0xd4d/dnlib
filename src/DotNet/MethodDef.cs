@@ -332,8 +332,10 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref overrides, [], null);
 
 		/// <summary>
-		/// Gets the export info or null if the method isn't exported to unmanaged code.
+		/// Gets/sets the export info or null if the method isn't exported to unmanaged code.
 		/// </summary>
+		/// <remarks><see cref="Writer.ModuleWriter"/> exports every method that has export info. <see cref="Writer.NativeModuleWriter"/> can only
+		/// rename, renumber or remove the exports of the original file, see its remarks.</remarks>
 		public MethodExportInfo? ExportInfo {
 			get => exportInfo;
 			set => exportInfo = value;
@@ -1254,7 +1256,7 @@ namespace dnlib.DotNet {
 			origImplAttributes = (MethodImplAttributes)implAttributes;
 			declaringType2 = readerModule.GetOwnerType(this);
 			// null if it can't be read or if it's not a method signature: it's then an invalid signature
-			signature = readerModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
+			signature = SignatureReader.ReadMethodDefSig(readerModule, row.Signature, new GenericParamContext(declaringType2, this)) as MethodSig;
 			// A sentinel has no meaning in the signature of a method definition: the CLR ignores one sentinel before
 			// any type (SigParser::SkipAnyVASentinel()), so the method has all the params. Only a reference
 			// (a MemberRef or a call site) has params after a sentinel.

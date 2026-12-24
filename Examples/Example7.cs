@@ -22,7 +22,7 @@ namespace dnlib.Examples {
 			ctx.RegisterExperimentalOpCode(test2);
 			ctx.RegisterExperimentalOpCode(test3);
 
-			var mod = ModuleDefMD.Load(typeof(Example7).Module, ctx);
+			var mod = ModuleDefMD.Load(typeof(Example7).Module.FullyQualifiedName, ctx);
 			var body = mod.Types.Single(x => x.Name == nameof(Example7)).Methods.Single(x => x.Name == nameof(CustomCil)).BodyOrThrow;
 
 			Console.WriteLine("Original:");

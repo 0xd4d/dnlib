@@ -124,7 +124,7 @@ namespace dnlib.DotNet.Writer {
 			if (ca.NamedArguments.Count > ushort.MaxValue)
 				helper.Error("Custom attribute has too many named arguments");
 
-			if (ca.Constructor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig is GenericInstSig gis) {
+			if (ca.Constructor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
 				genericArguments = new GenericArguments();
 				genericArguments.PushTypeArgs(gis.GenericArguments);
 			}
@@ -151,7 +151,7 @@ namespace dnlib.DotNet.Writer {
 				Write(namedArgs[i]);
 		}
 
-		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
+		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemovePinnedAndModifiers()).RemovePinnedAndModifiers();
 
 		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
@@ -479,8 +479,8 @@ namespace dnlib.DotNet.Writer {
 				underlyingType = GetEnumUnderlyingType(argType);
 				if (underlyingType is not null)
 					WriteElem(underlyingType, value);
-				else if (tdr is TypeRef && TryWriteEnumUnderlyingTypeValue(value.Value)) {
-					// No error. Assume it's an enum that couldn't be resolved.
+				else if ((tdr is TypeRef || GetEnumTypeDef(argType)?.GetEnumFieldType() is not null) && TryWriteEnumUnderlyingTypeValue(value.Value)) {
+					// No error. Assume it's an enum that couldn't be resolved, or its underlying type is one.
 				}
 				else
 					helper.Error("Custom attribute value is not an enum");
@@ -567,7 +567,10 @@ namespace dnlib.DotNet.Writer {
 					}
 					else if (genericTypeDef.IsEnum) {
 						// An enum nested in a generic type
-						WriteElem(genericTypeDef.GetEnumUnderlyingType().RemoveModifiers(), value);
+						var genericUnderlyingType = genericTypeDef.GetEnumUnderlyingType();
+						if (genericUnderlyingType is null && genericTypeDef.GetEnumFieldType() is not null && TryWriteEnumUnderlyingTypeValue(value.Value))
+							break;
+						WriteElem(genericUnderlyingType, value);
 						break;
 					}
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
@@ -688,7 +691,7 @@ namespace dnlib.DotNet.Writer {
 			var td = GetEnumTypeDef(type);
 			if (td is null)
 				return null;
-			return td.GetEnumUnderlyingType().RemoveModifiers();
+			return td.GetEnumUnderlyingType();
 		}
 
 		static TypeDef? GetEnumTypeDef(TypeSig? type) {
@@ -853,11 +856,9 @@ namespace dnlib.DotNet.Writer {
 		static bool CheckCorLibType(ITypeDefOrRef? tdr, string name) {
 			if (tdr is null)
 				return false;
-			if (!tdr.DefinitionAssembly.IsCorLib())
-				return false;
 			if (tdr is TypeSpec)
 				return false;
-			return tdr.TypeName == name && tdr.Namespace == "System";
+			return tdr.TypeName == name && tdr.Namespace == "System" && CustomAttributeReader.IsCorLibClass(tdr);
 		}
 
 		static MethodSig? GetMethodSig(ICustomAttributeType? ctor) => ctor?.MethodSig;

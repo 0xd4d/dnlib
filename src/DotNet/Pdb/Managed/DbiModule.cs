@@ -50,7 +50,12 @@ namespace dnlib.DotNet.Pdb.Managed {
 			// A module can have no symbols, not even the signature
 			if (cbSyms == 0)
 				return;
-			ReadFunctions(reader.Slice(reader.Position, cbSyms));
+			try {
+				ReadFunctions(reader.Slice(reader.Position, cbSyms));
+			}
+			catch (Exception ex) when (PdbReader.IsInvalidDataException(ex)) {
+				// The functions before the invalid data are valid
+			}
 
 			if (Functions.Count > 0) {
 				reader.Position += cbSyms + cbOldLines;
@@ -103,9 +108,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				reader.Position = GetNextSubsection(ref reader, end);
 			}
 
-			// A stable sort (Array.Sort() isn't): functions with the same address keep the order of the symbols
-			var sortedFuncs = Functions.OrderBy(a => a.Address).ToArray();
-			Dictionary<PdbAddress, int>? nextFuncs = null;
+			// A stable sort (Array.Sort() isn't): functions with the same address and size keep the order of the symbols
+			var sortedFuncs = Functions.OrderBy(a => a.Address).ThenBy(a => a.Size).ToArray();
+			Dictionary<int, int>? nextFuncs = null;
 
 			reader.Position = 0;
 			while (reader.Position < reader.Length) {
@@ -142,51 +147,75 @@ namespace dnlib.DotNet.Pdb.Managed {
 				var len = reader.ReadByte();
 				/*var type = */
 				reader.ReadByte();
-				var doc = pdbReader.GetDocument(nameId);
-				documents.Add(id, doc);
+				// The sequence points that use an invalid file are ignored
+				if (pdbReader.TryGetDocument(nameId) is DbiDocument doc)
+					documents.Add(id, doc);
 
 				reader.Position += len;
 				reader.Position = (reader.Position + 3) & (~3U);
 			}
 		}
 
-		// A line block only has the address of its function. Normally every function has its own address, but if
-		// several functions have the same one (the native PDB writer does that if a method's code size is 0), the
-		// 1st block with that address is the 1st function's block, the 2nd block is the 2nd function's, etc.
-		// nextFuncs has the index of the next function of such an address.
-		static void ReadLines(DbiFunction[] funcs, ref Dictionary<PdbAddress, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
-			var address = PdbAddress.ReadAddress(ref reader);
-
-			if (nextFuncs is null || !nextFuncs.TryGetValue(address, out int found)) {
-				// Find the first function with this address, or with the next higher address if there's none
-				int first = 0;
-				int last = funcs.Length - 1;
-				while (first <= last) {
-					var index = first + ((last - first) >> 1);
-					if (funcs[index].Address < address)
-						first = index + 1;
-					else
-						last = index - 1;
-				}
-				found = first;
+		// Finds the first function with this address and size, or the next function if there's none
+		static int FindFunction(DbiFunction[] funcs, PdbAddress address, uint size) {
+			int first = 0;
+			int last = funcs.Length - 1;
+			while (first <= last) {
+				var index = first + ((last - first) >> 1);
+				var func = funcs[index];
+				if (func.Address < address || (func.Address == address && func.Size < size))
+					first = index + 1;
+				else
+					last = index - 1;
 			}
-			if (found >= funcs.Length || funcs[found].Address != address)
-				return;
-			// Only addresses that several functions have are remembered
-			bool nextHasSameAddress = found + 1 < funcs.Length && funcs[found + 1].Address == address;
-			if (nextHasSameAddress || (nextFuncs is not null && nextFuncs.ContainsKey(address)))
-				(nextFuncs ??= [])[address] = found + 1;
+			return first;
+		}
 
+		// A line block only has the address and the size of its function. Normally every function has its own address, but
+		// if several functions have the same one (the size of a function without code is 0, and C++'s linker merges equal
+		// functions), it's the block of a function with the same size. If there are several of them, the 1st block is the
+		// 1st function's block, the 2nd block is the 2nd function's, etc. If no function has that size, it's the block of
+		// the next function with that address.
+		// nextFuncs has the index of the next function of a group. The key is the index of the group's first function (its
+		// complement if it's the group of all functions with that address).
+		static DbiFunction? GetFunctionWithoutLines(DbiFunction[] funcs, ref Dictionary<int, int>? nextFuncs, PdbAddress address, uint size) {
+			int first = FindFunction(funcs, address, size);
+			if (first < funcs.Length && funcs[first].Address == address && funcs[first].Size == size)
+				return GetNextFunction(funcs, ref nextFuncs, first, first, sameSize: true);
+			first = FindFunction(funcs, address, 0);
+			return first < funcs.Length && funcs[first].Address == address ? GetNextFunction(funcs, ref nextFuncs, first, ~first, sameSize: false) : null;
+		}
+
+		static DbiFunction? GetNextFunction(DbiFunction[] funcs, ref Dictionary<int, int>? nextFuncs, int first, int key, bool sameSize) {
+			var address = funcs[first].Address;
+			uint size = funcs[first].Size;
+			// The common case: no other function has this address
+			if (first + 1 == funcs.Length || funcs[first + 1].Address != address)
+				return funcs[first].Lines is null ? funcs[first] : null;
+
+			nextFuncs ??= [];
+			if (!nextFuncs.TryGetValue(key, out int index))
+				index = first;
+			DbiFunction? result = null;
+			while (result is null && index < funcs.Length && funcs[index].Address == address && (!sameSize || funcs[index].Size == size)) {
+				if (funcs[index].Lines is null)
+					result = funcs[index];
+				index++;
+			}
+			nextFuncs[key] = index;
+			return result;
+		}
+
+		static void ReadLines(DbiFunction[] funcs, ref Dictionary<int, int>? nextFuncs, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+			var address = PdbAddress.ReadAddress(ref reader);
 			var flags = reader.ReadUInt16();
-			reader.Position += 4;
-
-			var func = funcs[found];
-			if (func.Lines is not null)
+			var func = GetFunctionWithoutLines(funcs, ref nextFuncs, address, reader.ReadUInt32());
+			if (func is null)
 				return;
 			func.Lines = [];
 
 			while (reader.Position < end) {
-				var document = documents[reader.ReadUInt32()];
+				bool isValidDocument = documents.TryGetValue(reader.ReadUInt32(), out var document);
 				var count = reader.ReadUInt32();
 				reader.Position += 4;
 
@@ -197,14 +226,18 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// a big count would add billions of sequence points
 				ulong tablesSize = (ulong)count * (uint)((flags & 1) != 0 ? LINE_ENTRY_SIZE + COL_ENTRY_SIZE : LINE_ENTRY_SIZE);
 				if (lineTablePos > end || tablesSize > end - lineTablePos)
-					throw new PdbException("Invalid line count");
+					return;
+				if (!isValidDocument) {
+					reader.Position = lineTablePos + (uint)tablesSize;
+					continue;
+				}
 				var colTablePos = reader.Position + count * LINE_ENTRY_SIZE;
 
 				for (uint i = 0; i < count; i++) {
 					reader.Position = lineTablePos + i * LINE_ENTRY_SIZE;
 
 					var line = new SymbolSequencePoint {
-						Document = document
+						Document = document!
 					};
 					line.Offset = reader.ReadInt32();
 					var lineFlags = reader.ReadUInt32();

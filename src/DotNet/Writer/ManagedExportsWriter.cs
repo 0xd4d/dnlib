@@ -239,7 +239,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		struct NamesBlob {
-			readonly Dictionary<string, NameInfo> nameOffsets;
+			readonly Dictionary<byte[], NameInfo> nameOffsets;
 			readonly List<byte[]> names;
 			readonly List<uint> methodNameOffsets;
 			uint currentOffset;
@@ -257,7 +257,7 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			public NamesBlob(bool dummy) {
-				nameOffsets = new Dictionary<string, NameInfo>(StringComparer.Ordinal);
+				nameOffsets = new Dictionary<byte[], NameInfo>(ByteArrayEqualityComparer.Instance);
 				names = [];
 				methodNameOffsets = [];
 				currentOffset = 0;
@@ -265,7 +265,7 @@ namespace dnlib.DotNet.Writer {
 				methodNamesIsFrozen = false;
 			}
 
-			public uint GetMethodNameOffset(string name, out byte[] bytes) {
+			public uint GetMethodNameOffset(byte[] name, out byte[] bytes) {
 				if (methodNamesIsFrozen)
 					throw new InvalidOperationException();
 				MethodNamesCount++;
@@ -276,10 +276,10 @@ namespace dnlib.DotNet.Writer {
 
 			public uint GetOtherNameOffset(string name) {
 				methodNamesIsFrozen = true;
-				return GetOffset(name, out _);
+				return GetOffset(Encoding.UTF8.GetBytes(name), out _);
 			}
 
-			uint GetOffset(string name, out byte[] bytes) {
+			uint GetOffset(byte[] name, out byte[] bytes) {
 				if (nameOffsets.TryGetValue(name, out var nameInfo)) {
 					bytes = nameInfo.Bytes;
 					return nameInfo.Offset;
@@ -293,13 +293,9 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			// If this method gets updated, also update the reader (MethodExportInfoProvider)
-			static byte[] GetNameASCIIZ(string name) {
-				Debug2.Assert(name is not null);
-				int size = Encoding.UTF8.GetByteCount(name);
-				var bytes = new byte[size + 1];
-				Encoding.UTF8.GetBytes(name, 0, name.Length, bytes, 0);
-				if (bytes[bytes.Length - 1] != 0)
-					throw new ModuleWriterException();
+			static byte[] GetNameASCIIZ(byte[] name) {
+				var bytes = new byte[name.Length + 1];
+				Array.Copy(name, bytes, name.Length);
 				return bytes;
 			}
 
@@ -352,7 +348,8 @@ namespace dnlib.DotNet.Writer {
 			int nameIndex = 0;
 			bool error = false;
 			var usedOrdinals = new Dictionary<ushort, MethodInfo>();
-			var usedNames = new Dictionary<string, MethodInfo>(StringComparer.Ordinal);
+			// Different names can have the same string if they're not valid UTF-8
+			var usedNames = new Dictionary<byte[], MethodInfo>(ByteArrayEqualityComparer.Instance);
 			var namedNoOrdinalMethodInfos = new List<MethodInfo>();
 			foreach (var info in allMethodInfos) {
 				var exportInfo = info.Method.ExportInfo!;
@@ -371,10 +368,11 @@ namespace dnlib.DotNet.Writer {
 					logError("Exported method name contains a NUL char, method: {0} (0x{1:X8})", [info.Method, info.Method.MDToken.Raw]);
 					continue;
 				}
-				if (name is not null && usedNames.TryGetValue(name, out var otherNamed)) {
+				var nameBytes = exportInfo.Name is not null ? exportInfo.GetNameBytes() : name is null ? null : Encoding.UTF8.GetBytes(name);
+				if (nameBytes is not null && usedNames.TryGetValue(nameBytes, out var otherNamed)) {
 					error = true;
 					logError("Exported method name {0} is used by more than one method: {1} (0x{2:X8}) and {3} (0x{4:X8})",
-						[name, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
+						[name!, otherNamed.Method, 0x06000000 + metadata.GetRid(otherNamed.Method), info.Method, 0x06000000 + metadata.GetRid(info.Method)]);
 					continue;
 				}
 				if (ordinal is ushort ord) {
@@ -390,9 +388,9 @@ namespace dnlib.DotNet.Writer {
 				}
 				else
 					namedNoOrdinalMethodInfos.Add(info);
-				if (name is not null) {
-					usedNames.Add(name, info);
-					info.NameOffset = namesBlob.GetMethodNameOffset(name, out info.NameBytes);
+				if (nameBytes is not null) {
+					usedNames.Add(nameBytes, info);
+					info.NameOffset = namesBlob.GetMethodNameOffset(nameBytes, out info.NameBytes);
 					info.NameIndex = nameIndex++;
 					sortedNameMethodInfos.Add(info);
 				}
@@ -559,7 +557,7 @@ namespace dnlib.DotNet.Writer {
 				throw new InvalidOperationException();
 		}
 
-		static int CompareTo(byte[] a, byte[] b) {
+		internal static int CompareTo(byte[] a, byte[] b) {
 			if (a == b)
 				return 0;
 			int max = Math.Min(a.Length, b.Length);

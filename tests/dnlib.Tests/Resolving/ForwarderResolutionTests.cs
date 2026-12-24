@@ -54,6 +54,29 @@ namespace dnlib.Tests.Resolving {
 			return new TypeRefUser(user, "Ns", typeName, new AssemblyRefUser(assemblyName, new Version(1, 0, 0, 0)));
 		}
 
+		// The CLR (.NET 10 and 11) finds the forwarder and not the type, whatever the scope of the reference is. .NET 8 rejects
+		// the file.
+		// Fixed in this commit: the type was found if the scope is the module
+		[Theory]
+		[InlineData("module")]
+		[InlineData("assembly")]
+		[InlineData("none")]
+		public void ForwarderIsFoundBeforeATypeWithTheSameName(string scope) {
+			var moved = AddType(CreateAssembly("New"), "Moved");
+			var module = CreateAssembly("Old");
+			AddType(module, "Moved");
+			AddForwarder(module, "Moved", "New");
+			var other = AddType(module, "Other");
+			IResolutionScope? resolutionScope = scope switch {
+				"module" => module,
+				"assembly" => new AssemblyRefUser("Old", new Version(1, 0, 0, 0)),
+				_ => null,
+			};
+
+			Assert.Same(moved, new TypeRefUser(module, "Ns", "Moved", resolutionScope!).Resolve());
+			Assert.Same(other, new TypeRefUser(module, "Ns", "Other", resolutionScope!).Resolve());
+		}
+
 		[Fact]
 		public void ReferenceToAForwardedTypeResolvesToItsDefinition() {
 			var moved = AddType(CreateAssembly("New"), "Moved");
@@ -179,6 +202,79 @@ namespace dnlib.Tests.Resolving {
 
 			Assert.Null(CreateReference("Moved", "First").Resolve());
 			Assert.Null(CreateReference("Moved", "Self").Resolve());
+		}
+
+		// Returns a new assembly for each reference, like a resolver that doesn't cache
+		sealed class NoCacheResolver : IAssemblyResolver {
+			public readonly Dictionary<string, Func<AssemblyDef>> Creators = new Dictionary<string, Func<AssemblyDef>>();
+			public int Calls;
+
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
+				Calls++;
+				return assembly is not null && Creators.TryGetValue(assembly.Name, out var create) ? create() : null;
+			}
+		}
+
+		// Up to 1024 forwarders are followed, but a cycle is found long before that: each step searches all ExportedType
+		// rows of an assembly
+		[Theory]
+		[InlineData(1, true)]
+		[InlineData(2, true)]
+		[InlineData(7, true)]
+		[InlineData(1, false)]
+		[InlineData(2, false)]
+		[InlineData(7, false)]
+		public void ACycleOfForwardersIsFoundQuickly(int length, bool cached) {
+			var resolver = new NoCacheResolver();
+			var context = new ModuleContext(resolver);
+			context.Resolver = new Resolver(resolver);
+			for (int i = 0; i < length; i++) {
+				string name = "A" + i, next = "A" + (i + 1) % length;
+				AssemblyDef Create() {
+					var module = new ModuleDefUser(name + ".dll") { Context = context };
+					var assembly = new AssemblyDefUser(name, new Version(1, 0, 0, 0));
+					assembly.Modules.Add(module);
+					AddForwarder(module, "Moved", next);
+					return assembly;
+				}
+				var cachedAssembly = Create();
+				resolver.Creators.Add(name, cached ? () => cachedAssembly : Create);
+			}
+			var user = new ModuleDefUser("User.dll") { Context = context };
+
+			Assert.Null(new TypeRefUser(user, "Ns", "Moved", new AssemblyRefUser("A0", new Version(1, 0, 0, 0))).Resolve());
+
+			Assert.InRange(resolver.Calls, 1, 3 * length + 2);
+		}
+
+		// The same assembly name with another version isn't a cycle
+		[Fact]
+		public void AForwarderToAnotherVersionOfTheAssemblyIsNotACycle() {
+			var assemblies = new List<AssemblyDef>();
+			var resolver = new VersionResolver(assemblies);
+			var context = new ModuleContext(resolver);
+			context.Resolver = new Resolver(resolver);
+			for (int i = 0; i < 10; i++) {
+				var module = new ModuleDefUser("A.dll") { Context = context };
+				var assembly = new AssemblyDefUser("A", new Version(i, 0, 0, 0));
+				assembly.Modules.Add(module);
+				assemblies.Add(assembly);
+				if (i < 9)
+					module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "Moved", TypeAttributes.Forwarder, new AssemblyRefUser("A", new Version(i + 1, 0, 0, 0))));
+				else
+					AddType(module, "Moved");
+			}
+			var user = new ModuleDefUser("User.dll") { Context = context };
+
+			var type = new TypeRefUser(user, "Ns", "Moved", new AssemblyRefUser("A", new Version(0, 0, 0, 0))).Resolve();
+
+			Assert.Same(assemblies[9], type?.Module?.Assembly);
+		}
+
+		sealed class VersionResolver : IAssemblyResolver {
+			readonly List<AssemblyDef> assemblies;
+			public VersionResolver(List<AssemblyDef> assemblies) => this.assemblies = assemblies;
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) => assemblies.Find(a => a.Version == assembly?.Version);
 		}
 
 		// A global method or field of another module of the assembly is referenced through a ModuleRef

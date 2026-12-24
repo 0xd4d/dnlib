@@ -149,7 +149,7 @@ public static class Second {
 		[InlineData("MethodSemantics.Semantic of 1 = 0", "E[-,remove_E,add_E]", "E[-,remove_E,add_E]")]
 		[InlineData("MethodSemantics.Semantic of 2 = 8", "E[remove_E,-]", "E[remove_E,-]")]
 		[InlineData("MethodSemantics.Method of 3 = 7", "P1[Other,set_P1]", "P1[Other,set_P1]")]
-		[InlineData("MethodSemantics.Method of 3 = 8", "P1[-,set_P1]", "throws ArgumentException")]
+		[InlineData("MethodSemantics.Method of 3 = 8", "P1[Method,set_P1]", "throws ArgumentException")]
 		[InlineData("MethodSemantics.Method of 3 = 0", "P1[-,set_P1]", "P1[-,set_P1]")]
 		[InlineData("MethodSemantics.Method of 3 = 100", "P1[-,set_P1]", "throws ArgumentOutOfRangeException")]
 		[InlineData("MethodSemantics.Method of 3 = 3", "P1[get_P2,set_P1]", "P1[get_P2,set_P1]")]
@@ -165,6 +165,65 @@ public static class Second {
 			var image = CreateImage(change);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadWithDnlib(image)), expectedRuntime, () => OnlyChanges(ReadWithTheRuntime(image)));
+		}
+
+		// Fixed in this commit: an accessor that is a method of a base type was ignored (and its row wasn't written)
+		[Theory]
+		[InlineData("base type")]
+		[InlineData("generic base type")]
+		[InlineData("interface")]
+		[InlineData("interface of a base type")]
+		[InlineData("base type, reference to this module")]
+		public void AccessorCanBeAMethodOfABaseType(string kind) {
+			bool isGenericBase = kind == "generic base type";
+			bool isInterface = kind.StartsWith("interface", StringComparison.Ordinal);
+			byte[] image;
+			using (var module = ModuleDefMD.Load(baseImage)) {
+				var baseType = new TypeDefUser("", "Base", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = DotNet.TypeAttributes.Public | DotNet.TypeAttributes.Abstract };
+				if (isInterface) {
+					baseType.Attributes |= DotNet.TypeAttributes.Interface;
+					baseType.BaseType = null;
+				}
+				if (isGenericBase)
+					baseType.GenericParameters.Add(new GenericParamUser(0, 0, "T"));
+				module.Types.Add(baseType);
+				var other = module.Find("Marker", isReflectionName: true)!.FindMethod("Other")!;
+				var getter = new MethodDefUser("InBase", MethodSig.CreateStatic(module.CorLibTypes.Int32), other.ImplAttributes, DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static);
+				getter.Body = new dnlib.DotNet.Emit.CilBody { Instructions = { dnlib.DotNet.Emit.OpCodes.Ldc_I4_5.ToInstruction(), dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction() } };
+				baseType.Methods.Add(getter);
+				var adder = new MethodDefUser("AddInBase", module.Find("Marker", isReflectionName: true)!.Events[0].AddMethod!.MethodSig.Clone(), other.ImplAttributes, DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static);
+				adder.Body = new dnlib.DotNet.Emit.CilBody { Instructions = { dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction() } };
+				baseType.Methods.Add(adder);
+				var marker = module.Find("Marker", isReflectionName: true)!;
+				if (kind == "interface")
+					marker.Interfaces.Add(new InterfaceImplUser(baseType));
+				else if (isInterface) {
+					var middle = new TypeDefUser("", "Middle", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = DotNet.TypeAttributes.Public | DotNet.TypeAttributes.Abstract };
+					middle.Interfaces.Add(new InterfaceImplUser(baseType));
+					module.Types.Add(middle);
+					marker.BaseType = middle;
+				}
+				else if (kind == "base type, reference to this module")
+					marker.BaseType = new TypeRefUser(module, "", "Base", module);
+				else
+					marker.BaseType = isGenericBase ? new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), module.CorLibTypes.Int32)) : baseType;
+				marker.FindProperty("P1")!.GetMethod = getter;
+				marker.Events[0].AddMethod = adder;
+				var stream = new MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			const string expected = "P1[InBase,set_P1] E[AddInBase,remove_E]";
+
+			Assert.Equal(expected, OnlyChanges(ReadWithDnlib(image)));
+			if (ClrReaderComparison.IsDotNet)
+				Assert.Equal(expected, OnlyChanges(ReadWithTheRuntime(image)));
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var stream = new MemoryStream();
+				module.Write(stream);
+				Assert.Equal(expected, OnlyChanges(ReadWithDnlib(stream.ToArray())));
+			}
 		}
 
 		// The getter of a property with two getters is the same one after the file is written

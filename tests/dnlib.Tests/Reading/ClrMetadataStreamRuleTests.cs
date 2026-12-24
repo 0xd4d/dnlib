@@ -552,6 +552,35 @@ public static class Marker {
 			AssertRead(block.Write(), expectedDnlib, expectedRuntime);
 		}
 
+		// If there's a #JTD stream, the CLR compares the size of the tables with the size of the stream before it
+		// makes all columns 4 bytes, so the stream header can have a size that's too small: the size that the tables
+		// have with normal columns. dnlib lost all rows after the end of the stream.
+		[Theory]
+		[InlineData("#-", "#JTD")]
+		[InlineData("#~", "#Schema #JTD")]
+		public void TablesWithBigColumnsCanEndAfterTheTablesStream(string tablesName, string otherStreams) {
+			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
+			var tables = block.GetStream("#-");
+			tables.Name = tablesName;
+			tables.SizeInHeader = (uint)CreateBlock().GetStream("#~").Data.Length;
+			Assert.True(tables.SizeInHeader < tables.Data.Length);
+			foreach (var name in otherStreams.Split(' '))
+				block.Streams.Add(new MetadataBlockStream(name, new byte[4]));
+			var image = block.Write();
+
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.NotNull(module.Assembly);
+				Assert.NotEmpty(module.GetAssemblyRefs());
+			}
+			AssertRead(image, "RRRR", "RRRR");
+			ClrReaderComparison.AssertSameAsTheRuntime(GetAssemblyName(image), () => Assembly.Load(image).GetName().Name!);
+		}
+
+		static string GetAssemblyName(byte[] image) {
+			using (var module = ModuleDefMD.Load(image))
+				return module.Assembly!.Name;
+		}
+
 		[Fact]
 		public void ExtraDataOfTheTablesHeaderIsRead() {
 			using (var module = ModuleDefMD.Load(CreateImageWithAnotherHeader("extra data after the row counts"))) {

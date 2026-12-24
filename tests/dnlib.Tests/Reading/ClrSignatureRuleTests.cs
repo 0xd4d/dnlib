@@ -20,8 +20,12 @@ namespace dnlib.Tests.Reading {
 	public class ClrSignatureRuleTests {
 		// Other.Method has the only row of the TypeSpec table (the type List<long>), Marker.Method is the last method
 		const string Source = @"
+public class Indexed {
+	public int this[int a, string b] => 0;
+}
 public static class Other {
 	public static System.Type Method() => typeof(System.Collections.Generic.List<long>);
+	public static void Call() => Marker.Method(1, null);
 }
 public static class Marker {
 	public static int Field;
@@ -62,7 +66,7 @@ public static class Marker {
 				.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 
 		// Adds the signature to the end of the #Blob heap. The field or the method then has that signature.
-		static byte[] CreateImage(string signature, Table table = Table.Field) {
+		static byte[] CreateImage(string signature, Table table = Table.Field, int? blobLength = null) {
 			var bytes = ParseSignature(signature);
 			Assert.True(bytes.Length < 0x80);
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
@@ -79,7 +83,7 @@ public static class Marker {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = heap.Data.Concat(new[] { (byte)(blobLength ?? bytes.Length) }).Concat(bytes).ToArray();
 			return block.Write();
 		}
 
@@ -137,6 +141,14 @@ public static class Marker {
 		[InlineData("06 1A", "no type", "throws COMException")]
 		[InlineData("06 21", "no signature", "throws COMException")]
 		[InlineData("06 41", "no signature", "throws COMException")]
+		// A sentinel (41): dnlib ignores one before a type, the runtime doesn't read a field signature that has one
+		[InlineData("06 41 08", "System.Int32", "throws COMException")]
+		[InlineData("06 1D 41 08", "System.Int32[]", "throws COMException")]
+		[InlineData("06 0F 41 08", "System.Int32*", "throws COMException")]
+		[InlineData("06 41 1D 08", "System.Int32[]", "throws COMException")]
+		[InlineData("06 15 12 {List} 01 41 08", "System.Collections.Generic.List`1[[System.Int32]]", "throws COMException")]
+		[InlineData("06 41 15 12 {List} 01 08", "System.Collections.Generic.List`1[[System.Int32]]", "throws COMException")]
+		[InlineData("06 15 41 12 {List} 01 08", "no type", "throws COMException")]
 		[InlineData("06 FF", "no type", "throws COMException")]
 		// Pointers, references, arrays
 		[InlineData("06 0F 08", "System.Int32*", "System.Int32*")]
@@ -255,6 +267,35 @@ public static class Marker {
 			}
 		}
 
+		static string CallMethodWithTheRuntime(byte[] image) {
+			try {
+				using (var loaded = new LoadedAssembly(image))
+					loaded.Assembly.GetType("Other", throwOnError: true)!.GetMethod("Call")!.Invoke(null, null);
+				return "called";
+			}
+			catch (System.Reflection.TargetInvocationException ex) {
+				return "throws " + ex.InnerException!.GetType().Name;
+			}
+		}
+
+		// The runtime checks the return type and all parameters except the last one, and the JIT doesn't know the
+		// length of the signature: the last parameter can be after the end of the signature.
+		[Theory]
+		[InlineData("00 02 01 08 0E", 5, "System.Void(System.Int32,System.String)", "called")]
+		[InlineData("00 02 01 08 0E", 4, "System.Void(System.Int32,System.String)", "called")]
+		[InlineData("00 02 01 08 0E", 3, "no signature", "throws TypeLoadException")]
+		[InlineData("00 02 01 08 0E", 2, "no signature", "throws TypeLoadException")]
+		// The last parameter is partly in the signature
+		[InlineData("00 02 01 08 12 {Object}", 5, "System.Void(System.Int32,System.Object)", "called")]
+		[InlineData("00 02 01 08 1D 0E", 5, "System.Void(System.Int32,System.String[])", "called")]
+		public void LastParameterAfterTheEndOfTheSignature(string signature, int blobLength, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(signature, Table.Method, blobLength);
+
+			ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadMethodWithDnlib(image), expectedRuntime, () => CallMethodWithTheRuntime(image));
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ResolveMethod(methodRid)!.MethodSig.ExtraData);
+		}
+
 		// A method signature: the calling convention (0: a static method), the number of parameters, the
 		// return type and the types of the parameters
 		//
@@ -312,6 +353,9 @@ public static class Marker {
 		[InlineData("00 02 01 08 41 1D 41 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
 		[InlineData("00 02 01 08 41 1D 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
 		[InlineData("00 02 01 08 1D 41 0E", "System.Void(System.Int32,System.String[])", "System.Void(System.Int32,System.String[])")]
+		// A sentinel in a type of the signature (before a type argument, before the type of a pointer)
+		[InlineData("00 01 01 15 12 {List} 01 41 08", "System.Void(System.Collections.Generic.List`1[[System.Int32]])", "System.Void(System.Collections.Generic.List`1[[System.Int32]])")]
+		[InlineData("00 01 01 0F 41 08", "System.Void(System.Int32*)", "System.Void(System.Int32*)")]
 		[InlineData("00 01 41 08 41 0E", "System.Int32(System.String)", "throws TypeLoadException")]
 		[InlineData("00 01 41 08 0E", "System.Int32(System.String)", "throws TypeLoadException")]
 		[InlineData("00 00 41 08", "System.Int32()", "System.Int32()")]
@@ -374,6 +418,10 @@ public static class Marker {
 		[InlineData("00 00 1B 0E 00 08", "(fnptr)()", "System.Int32()()")]
 		[InlineData("00 00 1B 0F 00 08", "(fnptr)()", "System.Int32()()")]
 		[InlineData("00 00 1B 27 00 08", "(fnptr)()", "System.Int32()()")]
+		// Field is only a field signature if it has no other bits. The method can be called, reflection rejects it.
+		[InlineData("00 02 08 1B 26 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
+		[InlineData("00 02 08 1B 66 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
+		[InlineData("00 02 08 1B 86 00 08 08", "System.Int32((fnptr),System.Int32)", "throws BadImageFormatException")]
 		[InlineData("00 00 1B 07 00 08", "(fnptr)()", "throws BadImageFormatException")]
 		[InlineData("00 00 1B 06 00 08", "(fnptr)()", "throws BadImageFormatException")]
 		public void MethodSignature(string signature, string expectedDnlib, string expectedRuntime) {
@@ -421,6 +469,100 @@ public static class Marker {
 				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a.FullName));
 				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type.FullName));
 			}
+		}
+
+		// Fixed in this commit: the runtime ignores a sentinel when it creates the type of a function pointer, so
+		// the type has all the parameters. SigComparer said that a signature with parameters after a sentinel is
+		// never equal to a System.Type. dnlib still reads and writes the sentinel: the runtime compares it when
+		// it compares two signatures (MetaSig::CompareElementType()).
+		[Theory]
+		[InlineData("00 01 01 1B 00 02 01 08 41 0E", "System.Void (System.Int32,...,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 00 02 01 41 08 0E", "System.Void (...,System.Int32,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 00 02 01 41 08 41 0E", "System.Void (...,System.Int32,System.String)", "System.Void(System.Void(System.Int32, System.String))")]
+		[InlineData("00 01 01 1B 05 02 01 08 41 0E", "System.Void (System.Int32,...,System.String)", "System.Void(System.Void(System.Int32, System.String, ...))")]
+		public void FunctionPointerWithASentinelIsEqualToTheTypeOfTheRuntime(string signature, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(signature, Table.Method);
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var fnPtr = module.ResolveMethod(methodRid)!.MethodSig.Params[0];
+				Assert.Equal(expectedDnlib, fnPtr.FullName);
+				Assert.Equal(new[] { "System.Int32", "System.String" }, ((FnPtrSig)fnPtr).MethodSig.Params.Concat(((FnPtrSig)fnPtr).MethodSig.ParamsAfterSentinel!).Select(a => a.FullName));
+
+				ClrReaderComparison.AssertRead("System.Void((fnptr))", ReadMethodWithDnlib(image), expectedRuntime, () => ReadMethodWithTheRuntime(image));
+				// Only .NET 8+ has function pointer types (it's an IntPtr in .NET Framework)
+				if (!TestRuntime.IsCoreClr || ClrReaderComparison.IsRuntimeNotAsked)
+					return;
+				using (var loaded = new LoadedAssembly(image)) {
+					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+					var type = method.GetParameters()[0].ParameterType;
+					Assert.True(new SigComparer().Equals(fnPtr, type));
+					Assert.True(new SigComparer().Equals(type, fnPtr));
+				}
+			}
+		}
+
+		// The signature of the property (the indexer of Indexed) is then the bytes
+		static byte[] CreateImageWithProperty(string signature) {
+			var bytes = ParseSignature(signature);
+			Assert.True(bytes.Length < 0x80);
+			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
+			var patcher = new MetadataPatcher(baseImage);
+			Assert.Equal(1U, patcher.GetRowCount(Table.Property));
+			patcher.SetCell(Table.Property, 1, "Type", (uint)heapLength);
+			var block = new MetadataBlock(patcher.ToArray());
+			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
+			var heap = block.GetStream("#Blob");
+			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			return block.Write();
+		}
+
+		// "type [parameter type,parameter type]"
+		static string ReadPropertyWithDnlib(byte[] image) {
+			using (var module = ModuleDefMD.Load(image)) {
+				var sig = module.ResolveProperty(1)!.PropertySig;
+				if (sig.IsInvalid)
+					return "no signature";
+				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
+				return $"{Name(sig.RetType)} [{string.Join(",", sig.Params.Select(Name))}]";
+			}
+		}
+
+		// System.Reflection reads the types of the parameters of the signature for PropertyInfo.ToString()
+		static string ReadPropertyWithTheRuntime(byte[] image) {
+			try {
+				using (var loaded = new LoadedAssembly(image)) {
+					var property = loaded.Assembly.GetType("Indexed")!.GetProperties().Single();
+					return property.ToString()!;
+				}
+			}
+			catch (Exception ex) {
+				return "throws " + ex.GetType().Name;
+			}
+		}
+
+		// A property signature: the calling convention (08: a property, 20: has a this parameter), the number of
+		// parameters, the type of the property and the types of the parameters.
+		//
+		// Fixed in this commit: byte 41 (a sentinel) has no meaning in the signature of a property, the runtime
+		// ignores one before every type. The parameters after it were in PropertySig.ParamsAfterSentinel, so the
+		// property had fewer parameters than the property the runtime loads.
+		[Theory]
+		[InlineData("28 02 08 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 41 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 41 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 41 08 08 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 02 08 08 0E 41", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		[InlineData("28 00 41 08", "System.Int32 []", "Int32 Item")]
+		[InlineData("08 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String]")]
+		// The vararg calling convention: dnlib reads it as a property signature too
+		[InlineData("25 02 08 08 41 0E", "System.Int32 [System.Int32,System.String]", "Int32 Item [Int32, System.String, ...]")]
+		public void PropertySignature(string signature, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImageWithProperty(signature);
+
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ResolveProperty(1)!.PropertySig.ParamsAfterSentinel);
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadPropertyWithDnlib(image), expectedRuntime, () => ReadPropertyWithTheRuntime(image));
 		}
 
 		// The signature is then the one of the first row of the TypeSpec table
@@ -512,6 +654,11 @@ public static class Marker {
 		[InlineData("20 {Object} 08", "System.Int32", "System.Int32")]
 		[InlineData("45 08", "System.Int32", "System.Int32")]
 		[InlineData("41 08", "System.Int32", "System.Int32")]
+		// A sentinel in the type or before it
+		[InlineData("15 12 {List} 01 41 08", "System.Collections.Generic.List`1[[System.Int32]]", "System.Collections.Generic.List`1[[System.Int32]]")]
+		[InlineData("1D 41 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("41 1D 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("41 15 12 {List} 01 08", "System.Collections.Generic.List`1[[System.Int32]]", "System.Collections.Generic.List`1[[System.Int32]]")]
 		[InlineData("06 08", "System.Int16", "System.Int16")]
 		[InlineData("00", "no type", "throws ArgumentException")]
 		[InlineData("FF", "no type", "throws ArgumentException")]

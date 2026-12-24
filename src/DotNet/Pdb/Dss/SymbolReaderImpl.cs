@@ -48,7 +48,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 					token = 0;
 				else
 					Marshal.ThrowExceptionForHR(hr);
-				return (int)token;
+				return unchecked((int)token);
 			}
 		}
 

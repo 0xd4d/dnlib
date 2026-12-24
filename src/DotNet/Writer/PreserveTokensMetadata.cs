@@ -41,7 +41,7 @@ namespace dnlib.DotNet.Writer {
 			public uint NewRid;
 
 			// Position in its collection (eg. the index of a method in its type's methods)
-			public readonly int CollectionPosition;
+			public int CollectionPosition;
 
 			// New rid of the owner (the type of a field, method, event or property, the method of a
 			// param) or 0 if it has none. Only valid while MemberDefDict<T>.Sort() sorts the defs.
@@ -118,7 +118,9 @@ namespace dnlib.DotNet.Writer {
 			/// <param name="getOwnerRid">Returns the new rid of the owner of a def (eg. the type of a method)
 			/// or 0 if it has none. It's called once for every def and not by every comparison: it's
 			/// a dictionary lookup.</param>
-			public void Sort(Func<T, uint> getOwnerRid) {
+			/// <param name="mustBeSortedByRid">Returns <c>true</c> if a def must be sorted by rid instead of by position,
+			/// can be <c>null</c>. All defs with the same owner must have the same value.</param>
+			public void Sort(Func<T, uint> getOwnerRid, Func<T, bool>? mustBeSortedByRid = null) {
 				if (!preserveRids) {
 					// It's already sorted
 					sortedDefs = defs;
@@ -126,8 +128,12 @@ namespace dnlib.DotNet.Writer {
 				}
 
 				sortedDefs = [.. defs];
-				for (int i = 0; i < sortedDefs.Count; i++)
-					sortedDefs[i].OwnerRid = getOwnerRid(sortedDefs[i].Def);
+				for (int i = 0; i < sortedDefs.Count; i++) {
+					var info = sortedDefs[i];
+					info.OwnerRid = getOwnerRid(info.Def);
+					if (mustBeSortedByRid?.Invoke(info.Def) == true)
+						info.CollectionPosition = (int)info.Rid;
+				}
 				sortedDefs.Sort(static (a, b) => {
 					uint ownerA = a.OwnerRid, ownerB = b.OwnerRid;
 					if (ownerA == 0 || ownerB == 0)
@@ -338,9 +344,21 @@ namespace dnlib.DotNet.Writer {
 					continue;
 				types.Add(type);
 				uint val = (uint)index++;
-				if (IsOriginalTypeDef(type))
+				if (IsOriginalTypeDef(type) && CanKeepRid(type))
 					val |= IS_TYPEDEFMD;
 				typeToIndex[type] = val;
+			}
+
+			// The CLR can't load an assembly if a nested type is before its enclosing type. A type that was moved to a new type or
+			// to a type with a higher rid gets a new rid. (An enclosing type is always before its nested types in GetTypes().)
+			bool CanKeepRid(TypeDef type) {
+				if (type.DeclaringType is not { } declaringType)
+					return true;
+				if (!typeToIndex.TryGetValue(declaringType, out uint declaringTypeIndex) || (declaringTypeIndex & IS_TYPEDEFMD) == 0)
+					return false;
+				return declaringType.Rid < type.Rid ||
+					// Keep the rids of a file that has this order. Not all runtimes reject it.
+					(mod.TablesStream.TryReadNestedClassRow(mod.Metadata.GetNestedClassRid(type.Rid), out var row) && row.EnclosingClass == declaringType.Rid);
 			}
 
 			// No types (an error that has been reported)
@@ -386,8 +404,8 @@ namespace dnlib.DotNet.Writer {
 			for (int i = 1; i < types.Count; i++) {
 				var type = types[i];
 
-				// TypeDefUsers were sorted last so when we reach one, we can stop
-				if (!IsOriginalTypeDef(type)) {
+				// TypeDefUsers (and types that don't keep their rids) were sorted last so when we reach one, we can stop
+				if ((typeToIndex[type] & IS_TYPEDEFMD) == 0) {
 					while (i < types.Count)
 						newTypes.Add(types[i++]);
 					break;
@@ -992,8 +1010,10 @@ namespace dnlib.DotNet.Writer {
 			paramDefInfos.SortDefs();
 		}
 
+		// The CLR only finds the offsets of the fields of a type with an explicit layout if their tokens are sorted. If
+		// they aren't, it can't load the type. The order of these fields isn't important.
 		void SortFields() =>
-			fieldDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);
+			fieldDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0, a => a.DeclaringType?.IsExplicitLayout == true);
 
 		void SortMethods() =>
 			methodDefInfos.Sort(a => a.DeclaringType is { } declaringType ? typeToRid[declaringType] : 0);

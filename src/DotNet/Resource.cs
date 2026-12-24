@@ -317,7 +317,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets/sets the file name
 		/// </summary>
-		public UTF8String FileName => file is null ? UTF8String.Empty : file.Name;
+		public UTF8String FileName => file.Name;
 
 		/// <summary>
 		/// Constructor
@@ -326,7 +326,7 @@ namespace dnlib.DotNet {
 		/// <param name="file">The file</param>
 		/// <param name="flags">Resource flags</param>
 		public LinkedResource(UTF8String? name, FileDef file, ManifestResourceAttributes flags)
-			: base(name, flags) => this.file = file;
+			: base(name, flags) => this.file = file ?? throw new ArgumentNullException(nameof(file));
 
 		/// <inheritdoc/>
 		public override string ToString() => $"{UTF8String.ToSystemStringOrEmpty(Name)} - file: {UTF8String.ToSystemStringOrEmpty(FileName)}";

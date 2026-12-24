@@ -32,20 +32,35 @@ namespace dnlib.DotNet {
 			// It's the corlib type unless this module has a type with the same name: if it's not
 			// a corlib type, the current assembly is returned whether or not the type is found.
 			var corLibAsm = module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module);
-			if (corLibAsm is null || corLibAsm.Find(nonNestedTypeRef) is null)
-				return GetCurrentAssemblyRef(modAsm);
+			if (corLibAsm is null) {
+				// The CLR searches the core library if the module doesn't have the type
+				bool isInModule = modAsm is not null ?
+					modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder) is not null || moduleForwarder is not null :
+					module.Find(nonNestedTypeRef) is not null;
+				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
+			}
+			var typeAsmRef = module.CorLibTypes.AssemblyRef;
+			if (corLibAsm.Find(nonNestedTypeRef, false, out var forwarder) is null && forwarder is null) {
+				// If the module references a facade (System.Runtime), the CLR still searches the real core library. It
+				// has types that the facade doesn't forward.
+				var realCorLibAsm = module.CorLibTypes.Object.TypeRef?.Resolve()?.Module?.Assembly;
+				if (realCorLibAsm is null || realCorLibAsm == corLibAsm || realCorLibAsm.Find(nonNestedTypeRef) is null)
+					return GetCurrentAssemblyRef(modAsm);
+				typeAsmRef = module.UpdateRowId(new AssemblyRefUser(realCorLibAsm));
+			}
 
 			if (modAsm is not null) {
-				var type = modAsm.Find(nonNestedTypeRef);
+				var type = modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder);
 				// If the user added a new type with the same name as a corelib type, don't return it,
 				// only return the type if it is this module's original type.
-				if (type is TypeDefMD td && td.ReaderModule == module)
+				// The CLR also finds the assembly's type forwarders before the core library's types.
+				if (type is TypeDefMD td && td.ReaderModule == module || moduleForwarder is not null)
 					return GetCurrentAssemblyRef(modAsm);
 			}
 			else if (module.Find(nonNestedTypeRef) is not null)
 				return AssemblyRef.CurrentAssembly;
 
-			return module.CorLibTypes.AssemblyRef;
+			return typeAsmRef;
 		}
 
 		AssemblyRef GetCurrentAssemblyRef(AssemblyDef? modAsm) {
@@ -252,7 +267,7 @@ namespace dnlib.DotNet {
 			if (methodSig is null || methodSig.IsInvalid)
 				throw new CABlobParserException("ctor is null or not a method");
 
-			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig is GenericInstSig gis) {
+			if (ctor is MemberRef mrCtor && mrCtor.Class is TypeSpec owner && owner.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
 				genericArguments = new GenericArguments();
 				genericArguments.PushTypeArgs(gis.GenericArguments);
 			}
@@ -272,7 +287,8 @@ namespace dnlib.DotNet {
 			// and would be read as an Int32 enum value without the ushort.
 			if (verifyReadAllBytes && reader.Position == reader.Length)
 				throw new CABlobParserException("The enum type is unknown and there's no named argument count");
-			int numNamedArgs = reader.Position == reader.Length ? 0 : reader.ReadUInt16();
+			// .NET Framework and .NET 8 (CustomAttributeData) also ignore a single byte
+			int numNamedArgs = reader.BytesLeft < 2 ? 0 : reader.ReadUInt16();
 			List<CANamedArgument> namedArgs;
 			if (numNamedArgs < 0x8000)
 				namedArgs = ReadNamedArguments(numNamedArgs);
@@ -312,7 +328,7 @@ namespace dnlib.DotNet {
 			return namedArgs;
 		}
 
-		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemoveModifiers()).RemoveModifiers();
+		readonly TypeSig? FixTypeSig(TypeSig? type) => SubstituteGenericParameter(type.RemovePinnedAndModifiers()).RemovePinnedAndModifiers();
 
 		readonly TypeSig? SubstituteGenericParameter(TypeSig? type) {
 			if (genericArguments is null)
@@ -453,7 +469,7 @@ namespace dnlib.DotNet {
 			// It's ET.Class if it's eg. a ctor System.Type arg type
 			case (SerializationType)ElementType.Class:
 				var tdr = argType as TypeDefOrRefSig;
-				if (tdr is not null && tdr.DefinitionAssembly.IsCorLib() && tdr.Namespace == "System") {
+				if (tdr is not null && tdr.Namespace == "System" && IsCorLibClass(tdr.TypeDefOrRef)) {
 					if (tdr.TypeName == "Type") {
 						result = ReadValue(SerializationType.Type, tdr, out realArgType);
 						break;
@@ -528,6 +544,11 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
+		// The CLR compares the loaded type: the type ref's assembly can also be an assembly that forwards the type. If it
+		// can't be resolved, it's System.Type, System.String or System.Object if it has that name.
+		internal static bool IsCorLibClass(ITypeDefOrRef? type) =>
+			type?.DefinitionAssembly.IsCorLib() == true || type.ResolveTypeDef() is not TypeDef td || td.DefinitionAssembly.IsCorLib();
+
 		object? ReadEnumValue(TypeSig? underlyingType) {
 			if (underlyingType is not null) {
 				// C# doesn't allow a floating point type but the CLR does, and it also reads the values
@@ -566,24 +587,17 @@ namespace dnlib.DotNet {
 			var td = GetTypeDef(type);
 			if (td is null)
 				return null;
-			if (!td.IsEnum)
-				throw new CABlobParserException("Not an enum");
-			// The underlying type can be another enum (no compiler creates one): the CLR uses the primitive type
-			// of the enum whose underlying type isn't an enum.
-			const int maxEnums = 10;
-			for (int i = 0; ; i++) {
-				var underlyingType = td.GetEnumUnderlyingType().RemoveModifiers();
-				// A generic instance: an enum nested in a generic type
-				if (!(underlyingType is ValueTypeSig || underlyingType is GenericInstSig { GenericType: ValueTypeSig }) || i >= maxEnums)
-					return underlyingType;
-				td = GetTypeDef(underlyingType);
-				// It can't be resolved: it's read like an enum that can't be resolved
-				if (td is null)
-					return null;
-				if (!td.IsEnum)
-					return underlyingType;
+			if (!td.IsEnum) {
+				// The CLR reads a primitive type written as a value type (ELEMENT_TYPE_VALUETYPE System.Int32)
+				return GetPrimitiveType(td) ?? throw new CABlobParserException("Not an enum");
 			}
+			return td.GetEnumUnderlyingType();
 		}
+
+		static CorLibTypeSig? GetPrimitiveType(TypeDef type) =>
+			type.Module?.CorLibTypes.GetCorLibTypeSig(type) is CorLibTypeSig sig && IsPrimitiveType(sig) ? sig : null;
+
+		static bool IsPrimitiveType(TypeSig type) => type is CorLibTypeSig { ElementType: >= ElementType.Boolean and <= ElementType.R8 };
 
 		/// <summary>
 		/// Converts <paramref name="type"/> to a <see cref="TypeDef"/>, possibly resolving
@@ -693,7 +707,7 @@ namespace dnlib.DotNet {
 				SerializationType.R4 => module.CorLibTypes.Single,
 				SerializationType.R8 => module.CorLibTypes.Double,
 				SerializationType.String => module.CorLibTypes.String,
-				SerializationType.SZArray => new SZArraySig(ReadFieldOrPropType()),
+				SerializationType.SZArray => new SZArraySig(ReadArrayElementType()),
 				SerializationType.Type => new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type")),
 				SerializationType.TaggedObject => module.CorLibTypes.Object,
 				SerializationType.Enum => ReadEnumType(),
@@ -703,14 +717,27 @@ namespace dnlib.DotNet {
 			return result;
 		}
 
+		TypeSig ReadArrayElementType() {
+			// The CLR also reads System.Type[] if it's written with ELEMENT_TYPE_CLASS. Reflection doesn't.
+			if (reader.CanRead(1U)) {
+				if (reader.ReadByte() == (byte)ElementType.Class)
+					return new ClassSig(module.CorLibTypes.GetTypeRef("System", "Type"));
+				reader.Position--;
+			}
+			return ReadFieldOrPropType();
+		}
+
 		TypeSig ReadEnumType() {
-			// The CLR and reflection don't read an enum value whose type is a class or a struct that isn't an enum. An
+			// The CLR and reflection don't read an enum value whose type is a class or another struct that isn't an enum. An
 			// enum that can't be resolved is read with a guessed underlying type.
 			// ReadType() only returns null if the arg is true
 			var type = ReadType(false)!;
 
 			// The name can also be the name of an array, a pointer or a by-ref type (Ns.Enum[], Ns.Enum*, Ns.Enum&), or of
 			// a type that is known even if it can't be resolved (System.Int32, System.String, System.Void, ...)
+			// The CLR reads a value of a primitive type (the name is eg. System.Byte). Reflection doesn't.
+			if (IsPrimitiveType(type))
+				return type;
 			if (type is not (ClassOrValueTypeSig or GenericInstSig))
 				throw new CABlobParserException("Not an enum");
 			if (GetTypeDef(type) is TypeDef td ? !td.IsEnum : IsSystemType(type))

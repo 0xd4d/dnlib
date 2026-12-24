@@ -55,6 +55,9 @@ namespace dnlib.DotNet.Pdb {
 		/// <summary>
 		/// Gets all namespaces (Windows PDBs). Portable PDBs use <see cref="ImportScope"/>
 		/// </summary>
+		/// <remarks>The VB compiler writes the string <c>@token</c> (eg. <c>@100663297</c>) if the method has the same namespaces
+		/// as another method. It's the method's token (a decimal number) in the file that was read. The writer replaces it with
+		/// the method's new token, or with the method's namespaces if the method was removed.</remarks>
 		public IList<string> Namespaces { get; } = [];
 
 		/// <summary>

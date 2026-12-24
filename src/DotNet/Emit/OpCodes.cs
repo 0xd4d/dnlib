@@ -238,7 +238,21 @@ namespace dnlib.DotNet.Emit {
 		public static readonly OpCode Constrained   = new("constrained.",    Code.Constrained, OperandType.InlineType, FlowControl.Meta, OpCodeType.Prefix, StackBehaviour.Push0, StackBehaviour.Pop0);
 		public static readonly OpCode Cpblk         = new("cpblk",           Code.Cpblk, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Push0, StackBehaviour.Popi_popi_popi);
 		public static readonly OpCode Initblk       = new("initblk",         Code.Initblk, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Push0, StackBehaviour.Popi_popi_popi);
+		/// <summary>
+		/// The <c>no.</c> prefix (<c>FE 19</c>) with a 1-byte operand, like in ECMA-335 and Mono. Don't use it in code that
+		/// the CLR (.NET Framework, .NET) runs: there it's an unused opcode without an operand, so the operand byte is the first
+		/// byte of the next instruction. Use <see cref="NoWithoutOperand"/> instead (only in code that isn't reachable, the JIT
+		/// doesn't compile a method that can execute it). It's written with its operand, but <see cref="ModuleDefMD"/> only
+		/// reads it again as this opcode if the module is read with <see cref="CLRRuntimeReaderKind.Mono"/>.
+		/// </summary>
 		public static readonly OpCode No            = new("no.",             Code.No, OperandType.ShortInlineI, FlowControl.Meta, OpCodeType.Prefix, StackBehaviour.Push0, StackBehaviour.Pop0);
+		/// <summary>
+		/// The <c>no.</c> opcode (<c>FE 19</c>) without an operand, like in the CLR where it's an unused opcode: a method can only
+		/// have it in code that isn't reachable. It has the same <see cref="Code"/> as <see cref="No"/> and it isn't in
+		/// <see cref="TwoByteOpCodes"/>. Mono and ECMA-335 have a 1-byte operand, see <see cref="No"/> and
+		/// <see cref="MethodBodyReaderOptions.NoPrefixHasNoOperand"/>.
+		/// </summary>
+		public static readonly OpCode NoWithoutOperand = new("no.",          Code.No, OperandType.InlineNone, FlowControl.Meta, OpCodeType.Prefix, StackBehaviour.Push0, StackBehaviour.Pop0, experimental: true);
 		public static readonly OpCode Rethrow       = new("rethrow",         Code.Rethrow, OperandType.InlineNone, FlowControl.Throw, OpCodeType.Objmodel, StackBehaviour.Push0, StackBehaviour.Pop0);
 		public static readonly OpCode Sizeof        = new("sizeof",          Code.Sizeof, OperandType.InlineType, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Pushi, StackBehaviour.Pop0);
 		public static readonly OpCode Refanytype    = new("refanytype",      Code.Refanytype, OperandType.InlineNone, FlowControl.Next, OpCodeType.Primitive, StackBehaviour.Pushi, StackBehaviour.Pop1);

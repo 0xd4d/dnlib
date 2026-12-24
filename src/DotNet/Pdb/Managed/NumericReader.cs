@@ -76,7 +76,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				int varStrLen = reader.ReadUInt16();
 				if (position + 2 + (uint)varStrLen > end)
 					return false;
-				value = reader.ReadUtf8String(varStrLen);
+				value = reader.ReadUtf8StringKeepUnpairedSurrogates(varStrLen);
 				return true;
 
 			case NumericLeaf.LF_DATE:
@@ -93,7 +93,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			case NumericLeaf.LF_UTF8STRING:
 				// A zero terminated string
 				var strReader = reader.Slice((uint)position, (uint)(System.Math.Min(end, reader.Length) - position));
-				var str = strReader.TryReadZeroTerminatedUtf8String();
+				var str = strReader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 				if (str is null)
 					return false;
 				reader.Position += strReader.Position;

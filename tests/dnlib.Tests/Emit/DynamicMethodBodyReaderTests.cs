@@ -1,10 +1,12 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using dnlib.IO;
 using Xunit;
 using OpCodes = dnlib.DotNet.Emit.OpCodes;
 using ReflectionOpCodes = System.Reflection.Emit.OpCodes;
@@ -543,6 +545,117 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.ParamsAfterSentinel!.Select(a => a.FullName));
 		}
 
+		public class EmitCallTarget<T> {
+			public static T Get(T value) => value;
+		}
+		public interface IWithInParameter {
+			int Get(in int value);
+		}
+		sealed class WithInParameter : IWithInParameter {
+			public int Get(in int value) => value + 1;
+		}
+		static int refReadonlyValue = 8;
+		public static ref readonly int GetRefReadonly() => ref refReadonlyValue;
+
+		// ILGenerator.EmitCall() stores the call's signature with every method, not only with vararg methods. The CLR ignores it:
+		// the operand must be the same as the operand of Emit().
+		// Fixed in this commit: the operand had the signature of the call (type arguments, no modifiers, or a random type of the
+		// module as the modifier), which isn't the signature of any method.
+		[Theory]
+		[InlineData("generic")]
+		[InlineData("in")]
+		[InlineData("ref readonly")]
+		public void EmitCallAndEmitHaveTheSameOperand(string kind) {
+			SkipOnMono();
+			IMethod ReadOperand(bool useEmitCall) {
+				var parameters = kind == "in" ? new[] { typeof(IWithInParameter) } : Type.EmptyTypes;
+				var dynamicMethod = new DynamicMethod("EmitCall", typeof(int), parameters, typeof(DynamicMethodBodyReaderTests).Module, skipVisibility: true);
+				var il = dynamicMethod.GetILGenerator();
+				var target = kind switch {
+					"generic" => typeof(EmitCallTarget<int>).GetMethod("Get")!,
+					"in" => typeof(IWithInParameter).GetMethod("Get")!,
+					_ => typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(GetRefReadonly))!,
+				};
+				if (kind == "generic")
+					il.Emit(ReflectionOpCodes.Ldc_I4_8);
+				else if (kind == "in") {
+					il.Emit(ReflectionOpCodes.Ldarg_0);
+					il.Emit(ReflectionOpCodes.Ldsflda, typeof(DynamicMethodBodyReaderTests).GetField(nameof(refReadonlyValue), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!);
+				}
+				var opCode = kind == "in" ? ReflectionOpCodes.Callvirt : ReflectionOpCodes.Call;
+				if (useEmitCall)
+					il.EmitCall(opCode, target, null);
+				else
+					il.Emit(opCode, target);
+				if (kind == "ref readonly")
+					il.Emit(ReflectionOpCodes.Ldind_I4);
+				il.Emit(ReflectionOpCodes.Ret);
+				Delegate compiled;
+				if (kind == "in") {
+					compiled = dynamicMethod.CreateDelegate(typeof(Func<IWithInParameter, int>));
+					Assert.Equal(9, ((Func<IWithInParameter, int>)compiled)(new WithInParameter()));
+				}
+				else {
+					compiled = dynamicMethod.CreateDelegate(typeof(Func<int>));
+					Assert.Equal(8, ((Func<int>)compiled)());
+				}
+				return Assert.IsType<IMethod>(Read(compiled).Body!.Instructions.Single(a => a.OpCode.Code is Code.Call or Code.Callvirt).Operand, exactMatch: false);
+			}
+
+			var expected = ReadOperand(useEmitCall: false);
+			var actual = ReadOperand(useEmitCall: true);
+
+			Assert.Equal(expected.FullName, actual.FullName);
+			Assert.True(new SigComparer().Equals(expected, actual));
+		}
+
+		// A modifier in a signature is a token of the dynamic method's own list of objects, not of a module.
+		// Fixed in this commit: it was a random type of the module.
+		[Fact]
+		public void CustomModifierOfACalliSignature() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("CalliWithModifier", typeof(void), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			int modifier = info.GetTokenFor(typeof(System.Runtime.CompilerServices.IsVolatile).TypeHandle);
+			// default, 0 params, modopt(IsVolatile) int32. The coded token fits in one byte.
+			byte codedToken = checked((byte)((modifier & 0x00FFFFFF) << 2));
+			Assert.InRange(codedToken, 4, 0x7F);
+			var sigToken = LittleEndian.GetBytes(info.GetTokenFor(new byte[] { 0x00, 0x00, 0x20, codedToken, 0x08 }));
+			info.SetCode(new byte[] { 0x14, 0x29 }.Concat(sigToken).Concat(new byte[] { 0x26, 0x2A }).ToArray(), 1);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+
+			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
+			Assert.True(reader.Read());
+
+			var sig = Assert.IsType<MethodSig>(reader.GetMethod().Body!.Instructions[1].Operand);
+			Assert.Equal("System.Runtime.CompilerServices.IsVolatile", Assert.IsType<CModOptSig>(sig.RetType).Modifier.FullName);
+		}
+
+		// The kind of the object decides what a token of a dynamic method is, and the CLR accepts other tables too
+		[Fact]
+		public void TablesOfTokensOfAMethodCreatedFromBytes() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Tables", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module, skipVisibility: true);
+			var info = dynamicMethod.GetDynamicILInfo();
+			static byte[] WithTable(int token, int table) => LittleEndian.GetBytes((token & 0x00FFFFFF) | table << 24);
+			var fieldToken = WithTable(info.GetTokenFor(typeof(DynamicMethodBodyReaderTests).GetField(nameof(StaticField))!.FieldHandle), 0x0A);
+			var stringToken = WithTable(info.GetTokenFor("hello"), 0x06);
+			var typeToken = WithTable(info.GetTokenFor(typeof(long).TypeHandle), 0x01);
+			// ldsfld StaticField; ldstr "hello"; pop; sizeof int64; add; ret
+			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x72 }).Concat(stringToken).Concat(new byte[] { 0x26, 0xFE, 0x1C }).Concat(typeToken)
+				.Concat(new byte[] { 0x58, 0x2A }).ToArray(), 2);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var compiled = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+			if (TestRuntime.IsCoreClr)
+				Assert.Equal(StaticField + 8, compiled());
+
+			var instructions = Read(compiled).Body!.Instructions;
+
+			Assert.Equal("StaticField", Assert.IsType<IField>(instructions[0].Operand, exactMatch: false).Name);
+			Assert.Equal("hello", instructions[1].Operand);
+			Assert.Equal("System.Int64", Assert.IsType<ITypeDefOrRef>(instructions[3].Operand, exactMatch: false).FullName);
+		}
+
 		// Exception handlers with a filter and a finally block, in the bytes of a method created with DynamicILInfo
 		//
 		//   IL_0000: nop           try {
@@ -649,6 +762,89 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal("System.Int32 dnlib.Tests.Emit.DynamicMethodBodyReaderTests::Twice(System.Int32)", Assert.IsType<IMethod>(instructions[1].Operand, exactMatch: false).FullName);
 		}
 
+		// FE 19 has no operand in the CLR (see MethodBodyReaderTests.NoPrefixHasNoOperandInTheClr). A method can only have it
+		// in code that isn't reachable. The method that's read and the same bytes read by MethodBodyReader have the same
+		// instructions.
+		[Theory]
+		// br.s to the ldc.i4.s after FE 19; ldc.i4.s 77; ret
+		[InlineData(new byte[] { 0x2B, 2, 0xFE, 0x19, 0x1F, 77, 0x2A }, "br.s IL_0004; no.; ldc.i4.s 77; ret")]
+		// Two of them, and one after the last instruction that is executed
+		[InlineData(new byte[] { 0x2B, 4, 0xFE, 0x19, 0xFE, 0x19, 0x1F, 77, 0x2A, 0xFE, 0x19, 0x2A }, "br.s IL_0006; no.; no.; ldc.i4.s 77; ret; no.; ret")]
+		public void NoPrefixHasNoOperand(byte[] code, string expected) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("NoPrefix", typeof(int), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode(code, 8);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var module = CreateModule();
+
+			string Read(object obj) {
+				var reader = new DynamicMethodBodyReader(module, obj);
+				Assert.True(reader.Read());
+				var instructions = reader.GetMethod().Body!.Instructions;
+				Assert.All(instructions.Where(a => a.OpCode.Code == Code.No), a => {
+					Assert.Same(OpCodes.NoWithoutOperand, a.OpCode);
+					Assert.Null(a.Operand);
+				});
+				return Describe(instructions);
+			}
+			// Before it's compiled
+			Assert.Equal(expected, Read(dynamicMethod));
+			var compiled = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
+			Assert.Equal(77, compiled());
+			Assert.Equal(expected, Read(compiled));
+
+			// A tiny header and the same code
+			using var loadedModule = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var body = MethodBodyReader.CreateCilBody(loadedModule, ByteArrayDataReaderFactory.CreateReader(new[] { (byte)(code.Length << 2 | 2) }.Concat(code).ToArray()), null,
+				Array.Empty<Parameter>(), new GenericParamContext(), null, MethodBodyReaderOptions.NoPrefixHasNoOperand);
+			Assert.Equal(expected, Describe(body.Instructions));
+
+			string Describe(IList<Instruction> instructions) =>
+				string.Join("; ", instructions.Select(a => a.ToString().Substring("IL_0000: ".Length)));
+		}
+
+		// See MethodBodyReaderTests.StargAfterTheLastParameterStoresToALocal
+		[Theory]
+		// ldc.i4.s 43; starg; ldloc.s 2; ret. The method has 2 parameters and 3 locals.
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 4, 0x11, 2, 0x2A }, "stloc.s V_2", "starg.s null", 43)]
+		[InlineData(new byte[] { 0x1F, 43, 0xFE, 0x0B, 4, 0, 0x11, 2, 0x2A }, "stloc V_2", "starg null", 43)]
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 2, 0x11, 2, 0x2A }, "stloc.s V_0", "starg.s null", 0)]
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 1, 0x11, 2, 0x2A }, "starg.s A_1", "starg.s A_1", 0)]
+		// After the last local
+		[InlineData(new byte[] { 0x1F, 43, 0x10, 5, 0x11, 2, 0x2A }, "starg.s null", "starg.s null", null)]
+		public void StargAfterTheLastParameterStoresToALocal(byte[] code, string expected, string expectedDisabled, int? expectedResult) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Starg", typeof(int), new[] { typeof(int), typeof(int) });
+			var locals = SignatureHelper.GetLocalVarSigHelper();
+			for (int i = 0; i < 3; i++)
+				locals.AddArgument(typeof(int));
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode(code, 8);
+			info.SetLocalSignature(locals.GetSignature());
+			var module = CreateModule();
+
+			string Read(object obj, DynamicMethodBodyReaderOptions options) {
+				var reader = new DynamicMethodBodyReader(module, obj, new Importer(module, ImporterOptions.TryToUseDefs), options);
+				Assert.True(reader.Read());
+				var body = reader.GetMethod().Body!;
+				if (body.Instructions[1].Operand is Local local)
+					Assert.Contains(local, body.Variables);
+				return body.Instructions[1].ToString();
+			}
+			Assert.Equal("IL_0002: " + expected, Read(dynamicMethod, DynamicMethodBodyReaderOptions.None));
+			Assert.Equal("IL_0002: " + expectedDisabled, Read(dynamicMethod, DynamicMethodBodyReaderOptions.DontReadStargAsStloc));
+			if (!TestRuntime.IsCoreClr)
+				return;
+			var compiled = (Func<int, int, int>)dynamicMethod.CreateDelegate(typeof(Func<int, int, int>));
+			if (expectedResult is null)
+				Assert.Throws<InvalidProgramException>(() => compiled(7, 7));
+			else {
+				Assert.Equal(expectedResult, compiled(7, 7));
+				Assert.Equal("IL_0002: " + expected, Read(compiled, DynamicMethodBodyReaderOptions.None));
+			}
+		}
+
 		// The operand of calli is read as a method signature even if its calling convention isn't a method's (the
 		// CLR does the same), and it's null if the token isn't a signature. A method created with DynamicILInfo can
 		// be read before it's compiled: the code and the exception handlers are still in the DynamicILInfo.
@@ -687,6 +883,139 @@ namespace dnlib.Tests.Emit {
 			var handler = Assert.Single(body.ExceptionHandlers);
 			Assert.Equal("System.Exception", handler.CatchType!.FullName);
 			Assert.Same(body.Instructions[6], handler.HandlerStart);
+		}
+
+		// Finally handlers in the bytes of a method created with DynamicILInfo: handler i has the try block
+		// nop at offset 2 * i and the handler nop at offset 2 * i + 1.
+		static byte[] CreateFinallyHandlers(bool fat, int size, int numHandlers) {
+			var bytes = new System.Collections.Generic.List<byte>();
+			if (fat)
+				bytes.AddRange(new byte[] { 0x41, (byte)size, (byte)(size >> 8), (byte)(size >> 16) });
+			else
+				bytes.AddRange(new byte[] { 0x01, (byte)size, 0, 0 });
+			for (int i = 0; i < numHandlers; i++) {
+				if (fat) {
+					bytes.AddRange(LittleEndian.GetBytes(2));               // finally
+					bytes.AddRange(LittleEndian.GetBytes(2 * i));           // try: offset 2 * i, 1 byte
+					bytes.AddRange(LittleEndian.GetBytes(1));
+					bytes.AddRange(LittleEndian.GetBytes(2 * i + 1));       // handler: offset 2 * i + 1, 1 byte
+					bytes.AddRange(LittleEndian.GetBytes(1));
+				}
+				else {
+					bytes.AddRange(LittleEndian.GetBytes((ushort)2));       // finally
+					bytes.AddRange(LittleEndian.GetBytes((ushort)(2 * i))); // try: offset 2 * i, 1 byte
+					bytes.Add(1);
+					bytes.AddRange(LittleEndian.GetBytes((ushort)(2 * i + 1))); // handler: offset 2 * i + 1, 1 byte
+					bytes.Add(1);
+				}
+				bytes.AddRange(LittleEndian.GetBytes(0));
+			}
+			return bytes.ToArray();
+		}
+
+		// The number of exception handlers is calculated from the size in the header like the runtime does it:
+		// (size - 2) / 12 small handlers or (size - 4) / 24 fat handlers. More handlers after them aren't read, and
+		// if the header has a size that's bigger than the bytes, only the handlers that are there are read. The
+		// method isn't compiled: the runtime would read past the end of the bytes.
+		// Found by mutation testing: the calculation of the number of small handlers, that the reader stops after
+		// that number of handlers, and that it stops at the end of the bytes.
+		[Theory]
+		[InlineData(false, 10, 1, 0)]
+		[InlineData(false, 16, 2, 1)]
+		[InlineData(false, 28, 1, 1)]
+		[InlineData(true, 27, 1, 0)]
+		[InlineData(true, 28, 2, 1)]
+		[InlineData(true, 52, 1, 1)]
+		public void TheNumberOfExceptionHandlersIsReadFromTheHeader(bool fat, int size, int handlersInBytes, int expectedHandlers) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Handlers", typeof(int), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			// nop * 4, ldc.i4.5, ret
+			info.SetCode(new byte[] { 0x00, 0x00, 0x00, 0x00, 0x1B, 0x2A }, 1);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			info.SetExceptions(CreateFinallyHandlers(fat, size, handlersInBytes));
+
+			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
+			Assert.True(reader.Read());
+			var body = reader.GetMethod().Body!;
+
+			Assert.Equal(expectedHandlers, body.ExceptionHandlers.Count);
+			for (int i = 0; i < expectedHandlers; i++) {
+				var handler = body.ExceptionHandlers[i];
+				Assert.Equal(ExceptionHandlerType.Finally, handler.HandlerType);
+				Assert.Same(body.Instructions[2 * i], handler.TryStart);
+				Assert.Same(body.Instructions[2 * i + 1], handler.HandlerStart);
+			}
+		}
+
+		// The operand of ldstr is an empty string if the token isn't a string of the dynamic method.
+		// Found by mutation testing: the operand is an empty string, not null or another string.
+		[Fact]
+		public void LdstrWithATokenThatIsNotAStringHasAnEmptyString() {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Strings", typeof(void), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			var stringToken = LittleEndian.GetBytes(info.GetTokenFor("text"));
+			var badToken = LittleEndian.GetBytes(0x70000000 | 0x123456);
+			// ldstr "text"; pop; ldstr bad; pop; ret
+			info.SetCode(new byte[] { 0x72 }.Concat(stringToken).Concat(new byte[] { 0x26, 0x72 }).Concat(badToken).Concat(new byte[] { 0x26, 0x2A }).ToArray(), 1);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+
+			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
+			Assert.True(reader.Read());
+			var instructions = reader.GetMethod().Body!.Instructions;
+
+			Assert.Equal("text", instructions[0].Operand);
+			Assert.Equal(string.Empty, instructions[2].Operand);
+		}
+
+		// DynamicILInfo can store the handle of a field of a generic type without the type. The runtime can't get
+		// the field from the handle alone (ArgumentException), the option lets it guess the declaring type.
+		// Found by mutation testing: the declaring type is only guessed if the option is used.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TheDeclaringTypeOfAFieldHandleIsOnlyGuessedWithTheOption(bool guessDeclaringType) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("FieldHandle", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
+			var info = dynamicMethod.GetDynamicILInfo();
+			var fieldToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!.FieldHandle));
+			// ldsfld GenericHolder<int>.Value; ret
+			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x2A }).ToArray(), 1);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			var module = CreateModule();
+			var options = guessDeclaringType ? DynamicMethodBodyReaderOptions.GuessDeclaringType : DynamicMethodBodyReaderOptions.None;
+			var reader = new DynamicMethodBodyReader(module, dynamicMethod, new Importer(module, ImporterOptions.TryToUseDefs), options);
+
+			if (!guessDeclaringType) {
+				Assert.Throws<ArgumentException>(() => reader.Read());
+				return;
+			}
+			Assert.True(reader.Read());
+			var field = Assert.IsType<MemberRef>(reader.GetMethod().Body!.Instructions[0].Operand, exactMatch: false);
+			Assert.Equal("dnlib.Tests.Emit.DynamicMethodBodyReaderTests/GenericHolder`1<System.Int32>", field.DeclaringType!.FullName);
+			Assert.Equal("Value", field.Name);
+		}
+
+		// ILGenerator.EmitCall() stores a call of a dynamic method like a call of a method with a variable number of
+		// arguments, with the dynamic method in another field. It's a call of another dynamic method too.
+		// Found by mutation testing: the dynamic method of such a call is found.
+		[Fact]
+		public void EmitCallOfAnotherDynamicMethodIsNotRead() {
+			SkipOnMono();
+			var callee = new DynamicMethod("Callee", typeof(int), Type.EmptyTypes);
+			var calleeIL = callee.GetILGenerator();
+			calleeIL.Emit(ReflectionOpCodes.Ldc_I4_1);
+			calleeIL.Emit(ReflectionOpCodes.Ret);
+			var caller = new DynamicMethod("Caller", typeof(int), Type.EmptyTypes);
+			var il = caller.GetILGenerator();
+			il.EmitCall(ReflectionOpCodes.Call, callee, null);
+			il.Emit(ReflectionOpCodes.Ret);
+			var callerDelegate = (Func<int>)caller.CreateDelegate(typeof(Func<int>));
+
+			var reader = new DynamicMethodBodyReader(CreateModule(), callerDelegate);
+
+			Assert.ThrowsAny<Exception>(() => reader.Read());
 		}
 	}
 }

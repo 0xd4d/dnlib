@@ -30,14 +30,23 @@ namespace dnlib.DotNet {
 		const uint MaxArrayRank = 100;
 		const uint MaxMethodGenParamCount = 200;
 		const string RECURSION_ERROR_RESULT_STRING = "<<<INFRECURSION>>>";
+		const string TOO_LONG_RESULT_STRING = "<<<TOOLONG>>>";
+		// Signatures can share TypeSpecs (eg. every TypeSpec has two modopts that both reference the next TypeSpec), and the
+		// length of the name is then exponential. No more types are added to a name that is longer than this.
+		const int MAX_NAME_LENGTH = 1000000;
 		internal const string NULLVALUE = "<<<NULL>>>";
 		readonly StringBuilder sb;
 		readonly bool isReflection;
+		// It's a name in a blob: the runtime must find the type, see AddNamespaceAndName()
+		bool isParsedByTheRuntime;
 		readonly IFullNameFactoryHelper? helper;
 		GenericArguments? genericArguments;
 		RecursionCounter recursionCounter;
 		// true if a null value or too deep nesting was found (and an error marker was added to the name)
 		bool hasError;
+		bool isTooLong;
+		// The caller's StringBuilder isn't always empty
+		readonly int startLength;
 
 		/// <summary>
 		/// Checks whether the assembly name should be included when printing the full name.
@@ -194,7 +203,7 @@ namespace dnlib.DotNet {
 		/// too deeply nested so the name can't be written to eg. a custom attribute blob</param>
 		/// <returns>The assembly qualified full name</returns>
 		internal static string AssemblyQualifiedName(IType type, IFullNameFactoryHelper? helper, StringBuilder? sb, out bool hasError) {
-			var fnc = new FullNameFactory(true, helper, sb);
+			var fnc = new FullNameFactory(true, helper, sb) { isParsedByTheRuntime = true };
 			if (type is TypeDef td)
 				fnc.CreateAssemblyQualifiedName(td);
 			else if (type is TypeRef tr)
@@ -1061,6 +1070,8 @@ namespace dnlib.DotNet {
 
 		FullNameFactory(bool isReflection, IFullNameFactoryHelper? helper, StringBuilder? sb) {
 			this.sb = sb ?? new StringBuilder();
+			startLength = this.sb.Length;
+			isTooLong = false;
 			this.isReflection = isReflection;
 			this.helper = helper;
 			genericArguments = null;
@@ -1085,6 +1096,17 @@ namespace dnlib.DotNet {
 		void AppendRecursionError() {
 			hasError = true;
 			sb.Append(RECURSION_ERROR_RESULT_STRING);
+		}
+
+		bool IsTooLong() {
+			if (sb.Length - startLength <= MAX_NAME_LENGTH)
+				return false;
+			if (!isTooLong) {
+				isTooLong = true;
+				hasError = true;
+				sb.Append(TOO_LONG_RESULT_STRING);
+			}
+			return true;
 		}
 
 		bool MustUseAssemblyName(IType? type) {
@@ -1185,9 +1207,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(typeRef.Namespace, false))
-				sb.Append('.');
-			AddName(typeRef.Name);
+			AddNamespaceAndName(typeRef.Namespace, typeRef.Name, typeRef.ResolutionScope is TypeRef);
 
 			recursionCounter.Decrement();
 		}
@@ -1248,9 +1268,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(typeDef.Namespace, false))
-				sb.Append('.');
-			AddName(typeDef.Name);
+			AddNamespaceAndName(typeDef.Namespace, typeDef.Name, declaringTypeDef is not null);
 
 			recursionCounter.Decrement();
 		}
@@ -1359,6 +1377,8 @@ namespace dnlib.DotNet {
 					hasError = true;
 				return;
 			}
+			if (IsTooLong())
+				return;
 			if (!recursionCounter.Increment()) {
 				AppendRecursionError();
 				return;
@@ -1657,9 +1677,7 @@ namespace dnlib.DotNet {
 				AddNestedTypeSeparator();
 			}
 
-			if (AddNamespace(exportedType.TypeNamespace, false))
-				sb.Append('.');
-			AddName(exportedType.TypeName);
+			AddNamespaceAndName(exportedType.TypeNamespace, exportedType.TypeName, exportedType.Implementation is ExportedType);
 
 			recursionCounter.Decrement();
 		}
@@ -1753,6 +1771,19 @@ namespace dnlib.DotNet {
 			else
 				AddIdentifier(@namespace.String);
 			return true;
+		}
+
+		readonly void AddNamespaceAndName(UTF8String? @namespace, UTF8String? name, bool isNested) {
+			if (AddNamespace(@namespace, false))
+				sb.Append('.');
+			else if (isParsedByTheRuntime && !UTF8String.IsNullOrEmpty(name) &&
+				(name.String.LastIndexOf('.') == 0 || (!isNested && name.String.IndexOf('.') < 0 && char.IsWhiteSpace(name.String[0])))) {
+				// ".X" is the type "X" (.NET) or ".X" (.NET Framework), "..X" is the type ".X" in both. White space at the start is
+				// ignored, but not in ". X". System.Type.FullName is ".X" and " X", so this is only done if the runtime parses the name.
+				// See coreclr: utilcode/namespaceutil.cpp / ns::FindSep()
+				sb.Append('.');
+			}
+			AddName(name);
 		}
 
 		readonly bool AddName(UTF8String? name) {

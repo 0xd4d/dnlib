@@ -10,6 +10,7 @@ namespace dnlib.DotNet.Pdb {
 #pragma warning disable 1591 // Missing XML comment for publicly visible type or member
 		public static readonly Guid LanguageCSharp = new("3F5162F8-07C6-11D3-9053-00C04FA302A1");
 		public static readonly Guid LanguageVisualBasic = new("3A12D0B8-C26C-11D0-B442-00A0244A1DD2");
+		public static readonly Guid LanguageCPlusPlus = new("3A12D0B7-C26C-11D0-B442-00A0244A1DD2");
 		public static readonly Guid LanguageFSharp = new("AB4F38C9-B6E6-43BA-BE3B-58080B2CCCE3");
 
 		public static readonly Guid HashSHA1 = new("FF1816EC-AA5E-4D10-87F7-6F4963833460");

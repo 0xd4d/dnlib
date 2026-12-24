@@ -28,14 +28,14 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override int StartOffset {
 			get {
 				scope.GetStartOffset(out uint result);
-				return (int)result;
+				return unchecked((int)result);
 			}
 		}
 
 		public override int EndOffset {
 			get {
 				scope.GetEndOffset(out uint result);
-				return (int)result;
+				return unchecked((int)result);
 			}
 		}
 

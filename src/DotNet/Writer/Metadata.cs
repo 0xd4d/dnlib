@@ -552,6 +552,22 @@ namespace dnlib.DotNet.Writer {
 		public UniqueChunkList<ByteArrayChunk> Constants => constants;
 
 		/// <summary>
+		/// Gets the data of the fields that must be in a writable section
+		/// </summary>
+		internal ChunkList<ByteArrayChunk> WritableConstants { get; } = new();
+
+		/// <summary>
+		/// Data of fields: each thread gets its own copy (it's in the TLS directory of the file). It's only used if
+		/// <see cref="ThreadLocalDataError"/> is <c>null</c>.
+		/// </summary>
+		internal ChunkList<ByteArrayChunk> ThreadLocalConstants { get; } = new();
+
+		/// <summary>
+		/// The reason why <see cref="ThreadLocalConstants"/> can't be written or <c>null</c> if it can be written
+		/// </summary>
+		internal string? ThreadLocalDataError { get; set; }
+
+		/// <summary>
 		/// Gets the method body chunks
 		/// </summary>
 		public MethodBodyChunks MethodBodyChunks => methodBodies;
@@ -1667,7 +1683,9 @@ namespace dnlib.DotNet.Writer {
 					}
 					using var __ = errorContext.SetSource(evt);
 					uint rid = GetRid(evt);
-					var row = new RawEventRow((ushort)evt.Attributes, stringsHeap.Add(evt.Name), AddTypeDefOrRef(evt.EventType));
+					var row = new RawEventRow((ushort)evt.Attributes, stringsHeap.Add(evt.Name),
+						// The type is optional
+						evt.EventType is null ? 0 : AddTypeDefOrRef(evt.EventType));
 					tablesHeap.EventTable[rid] = row;
 					AddMethodSemantics(evt);
 				}
@@ -2121,9 +2139,12 @@ namespace dnlib.DotNet.Writer {
 					var cilBody = method.Body;
 					if (cilBody is not null) {
 						writer.Reset(cilBody, keepMaxStack || cilBody.KeepOldMaxStack);
+						writer.IgnoreOrigLocalVarSigTok = cilBody.MetadataBodyModule is { } bodyModule && bodyModule != module;
 						writer.Write();
 						var origRva = method.RVA;
-						uint origSize = cilBody.MetadataBodySize;
+						// The old location can only be reused if this body was there. The body or the method could be from another
+						// method or module, there's then other data at the RVA.
+						uint origSize = cilBody.MetadataBodyModule == module && cilBody.MetadataBodyRva == origRva ? cilBody.MetadataBodySize : 0;
 						var mb = methodBodies.Add(new MethodBody(writer.Code, writer.ExtraSections, writer.LocalVarSigTok), origRva, origSize);
 						methodToBody[method] = mb;
 						localVarSigTok = writer.LocalVarSigTok;
@@ -2334,6 +2355,11 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		public MDToken GetToken(object? o) {
+			if (o is TypeSig) {
+				Error("Instruction operand is a TypeSig, it must be an ITypeDefOrRef. Use ToTypeDefOrRef()");
+				return new MDToken((Table)0xFF, 0x00FFFFFF);
+			}
+
 			if (o is IMDTokenProvider tp)
 				return new MDToken(tp.MDToken.Table, AddMDTokenProvider(tp));
 
@@ -2964,7 +2990,8 @@ namespace dnlib.DotNet.Writer {
 			Debug2.Assert(!isStandaloneDebugMetadata);
 			if (NoFieldData)
 				return;
-			if (field.RVA != 0 && KeepFieldRVA) {
+			// The RVA of a field from another module is an address in that module
+			if (field.RVA != 0 && KeepFieldRVA && !(field is FieldDefMD fieldMD && fieldMD.ReaderModule != module)) {
 				uint rid = GetRid(field);
 				var row = new RawFieldRVARow((uint)field.RVA, rid);
 				fieldRVAInfos.Add(field, row);
@@ -3001,7 +3028,20 @@ namespace dnlib.DotNet.Writer {
 				if (field.FieldType is TypeDefOrRefSig tdrSig && tdrSig.TypeDef?.ClassLayout is { } classLayout)
 					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(Math.Min(classLayout.PackingSize, MaxFieldInitialValueAlignment)));
 
-				var iv = constants.Add(new ByteArrayChunk(ivBytes, alignment), alignment);
+				var iv = new ByteArrayChunk(ivBytes, alignment);
+				// The runtime stores to the field's address in the image, so two fields can't share writable data
+				if (field is FieldDefMD { IsOrigDataThreadLocal: true }) {
+					if (ThreadLocalDataError is null)
+						ThreadLocalConstants.Add(iv, alignment);
+					else {
+						Error("Field '{0}' (0x{1:X8}) has thread-local data. {2}", field, field.MDToken.Raw, ThreadLocalDataError);
+						WritableConstants.Add(iv, alignment);
+					}
+				}
+				else if (field is FieldDefMD { IsOrigDataWritable: true })
+					WritableConstants.Add(iv, alignment);
+				else
+					iv = constants.Add(iv, alignment);
 				fieldToInitialValue[field] = iv;
 				var row = new RawFieldRVARow(0, rid);
 				fieldRVAInfos.Add(field, row);
@@ -3606,6 +3646,10 @@ namespace dnlib.DotNet.Writer {
 			GetSingleDocument(body, out var singleDoc, out var firstDoc, out bool hasNoSeqPoints);
 			if (hasNoSeqPoints)
 				return;
+			if (firstDoc is null) {
+				Error("PDB document is null");
+				return;
+			}
 
 			var bwctx = AllocBinaryWriterContext();
 			var outStream = bwctx.OutStream;
@@ -3754,10 +3798,12 @@ namespace dnlib.DotNet.Writer {
 			int docCount = 0;
 			singleDoc = null;
 			firstDoc = null;
+			hasNoSeqPoints = true;
 			for (int i = 0; i < instrs.Count; i++) {
 				var seqPt = body.GetSequencePoint(instrs[i]);
 				if (seqPt is null)
 					continue;
+				hasNoSeqPoints = false;
 				var doc = seqPt.Document;
 				if (doc is null)
 					continue;
@@ -3769,7 +3815,6 @@ namespace dnlib.DotNet.Writer {
 						break;
 				}
 			}
-			hasNoSeqPoints = docCount == 0;
 			if (docCount != 1)
 				singleDoc = null;
 		}
@@ -3836,6 +3881,13 @@ namespace dnlib.DotNet.Writer {
 
 		void AddCustomDebugInformation(SerializerMethodContext serializerMethodContext, uint token, uint encodedToken, PdbCustomDebugInfo cdi) {
 			Debug2.Assert(debugMetadata is not null);
+
+			// These add a row to the StateMachineMethod table, which only has methods
+			if (cdi.Kind is PdbCustomDebugInfoKind.AsyncMethod or PdbCustomDebugInfoKind.IteratorMethod or PdbCustomDebugInfoKind.StateMachineTypeName &&
+				new MDToken(token).Table != Table.Method) {
+				Error("Custom debug info {0} is only allowed on a method", cdi.Kind);
+				return;
+			}
 
 			switch (cdi.Kind) {
 			case PdbCustomDebugInfoKind.UsingGroups:
@@ -3944,7 +3996,8 @@ namespace dnlib.DotNet.Writer {
 		void InitializeMethodDebugInformation() {
 			if (debugMetadata is null)
 				return;
-			int numMethods = NumberOfMethods;
+			// All rows, also the rows of deleted methods and the dummy methods that PreserveTokensMetadata adds
+			int numMethods = tablesHeap.MethodTable.Rows;
 			for (int i = 0; i < numMethods; i++)
 				debugMetadata.tablesHeap.MethodDebugInformationTable.Create(new RawMethodDebugInformationRow());
 		}
@@ -4077,7 +4130,8 @@ namespace dnlib.DotNet.Writer {
 			}
 			var row = new RawLocalVariableRow((ushort)local.Attributes, (ushort)local.Index, debugMetadata.stringsHeap.Add(local.Name));
 			uint rid = debugMetadata.tablesHeap.LocalVariableTable.Create(row);
-			debugMetadata.localVariableInfos.Add(local, rid);
+			// It can be written more than once, eg. if two methods have the same body
+			debugMetadata.localVariableInfos.SetRid(local, rid);
 			AddCustomDebugInformationList(Table.LocalVariable, rid, local.CustomDebugInfos);
 		}
 
@@ -4132,7 +4186,8 @@ namespace dnlib.DotNet.Writer {
 
 			var row = new RawLocalConstantRow(debugMetadata.stringsHeap.Add(constant.Name), debugMetadata.blobHeap.Add(signature));
 			uint rid = debugMetadata.tablesHeap.LocalConstantTable.Create(row);
-			debugMetadata.localConstantInfos.Add(constant, rid);
+			// It can be written more than once, eg. if two methods have the same body
+			debugMetadata.localConstantInfos.SetRid(constant, rid);
 			AddCustomDebugInformationList(Table.LocalConstant, rid, constant.CustomDebugInfos);
 		}
 
@@ -4310,6 +4365,11 @@ namespace dnlib.DotNet.Writer {
 				offset = OffsetUtils.Add(offset, len);
 				rva = OffsetUtils.Add(rva, len);
 			}
+			// The CLR rejects a heap whose offset is the size of the metadata
+			if (!isStandaloneDebugMetadata && HasEmptyLastHeap) {
+				offset = OffsetUtils.Add(offset, HEAP_ALIGNMENT);
+				rva = OffsetUtils.Add(rva, HEAP_ALIGNMENT);
+			}
 			Debug2.Assert(initAll || length == rva - RVA);
 			if (!(initAll || length == rva - RVA))
 				throw new InvalidOperationException();
@@ -4318,6 +4378,8 @@ namespace dnlib.DotNet.Writer {
 			if (!isStandaloneDebugMetadata && initAll)
 				UpdateMethodAndFieldRvas();
 		}
+
+		bool HasEmptyLastHeap => metadataHeader.Heaps is { Count: > 0 } heaps && heaps[heaps.Count - 1].GetFileLength() == 0;
 
 		internal void UpdateMethodAndFieldRvas() {
 			UpdateMethodRvas();
@@ -4386,6 +4448,8 @@ namespace dnlib.DotNet.Writer {
 				heap.VerifyWriteTo(writer);
 				rva2 += heap.GetFileLength();
 			}
+			if (!isStandaloneDebugMetadata && HasEmptyLastHeap)
+				writer.WriteZeros((int)HEAP_ALIGNMENT);
 		}
 
 		// HasCustomDebugInfos creates the (empty) list of every type, field, param, etc. Don't call it

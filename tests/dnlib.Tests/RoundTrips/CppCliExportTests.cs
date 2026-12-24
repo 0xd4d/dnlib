@@ -131,6 +131,35 @@ namespace dnlib.Tests.RoundTrips {
 			}
 		}
 
+		// Another name, another ordinal, and a method that isn't exported anymore
+		static void ChangeExports(ModuleDefMD module) {
+			var methods = module.GlobalType!.Methods;
+			methods.Single(a => a.Name == "ManagedAdd").ExportInfo!.Name = "NewAdd";
+			methods.Single(a => a.Name == "ManagedMultiply").ExportInfo!.Ordinal = 20;
+			methods.Single(a => a.Name == "ManagedLength").ExportInfo = null;
+		}
+
+		// The native functions are still exported and have the same addresses
+		[Theory, InlineData(false), InlineData(true)]
+		public void ExportsCanBeRenamedRenumberedAndRemoved(bool is32Bit) {
+			var image = GetImage(is32Bit);
+			var expected = PEExports.GetFunctions(image);
+			int GetOrdinal(string name) => expected.Single(a => a.Value == name).Key;
+			using (var module = ModuleDefMD.Load(image)) {
+				ChangeExports(module);
+				expected[GetOrdinal("ManagedAdd")] = "NewAdd";
+				expected.Remove(GetOrdinal("ManagedMultiply"));
+				expected.Add(20, "ManagedMultiply");
+				expected.Remove(GetOrdinal("ManagedLength"));
+
+				var written = NativeWrite(module, optimizeImageSize: true);
+
+				Assert.Equal(expected, PEExports.GetFunctions(written));
+				using (var writtenModule = ModuleDefMD.Load(written))
+					Assert.Equal(GetExportedMethods(module), GetExportedMethods(writtenModule));
+			}
+		}
+
 		static void Change(ModuleDefMD module, string assemblyName) {
 			module.Assembly!.Name = assemblyName;
 			module.GlobalType!.Methods.Single(a => a.Name == "ManagedAdd").Name = "Renamed";
@@ -244,6 +273,32 @@ namespace dnlib.Tests.RoundTrips {
 				module.Assembly!.Name = "Written" + optimizeImageSize;
 				AssertExportsCanBeCalled(NativeWrite(module, optimizeImageSize), $"Written{optimizeImageSize}.dll");
 			}
+		}
+
+		[DllImport("kernel32", SetLastError = true)]
+		static extern IntPtr GetProcAddress(IntPtr module, IntPtr ordinal);
+
+		[Fact]
+		public void NativeCodeCanCallRenamedAndRenumberedExports() {
+			byte[] written;
+			using (var module = ModuleDefMD.Load(GetImage(is32Bit: !Environment.Is64BitProcess))) {
+				module.Assembly!.Name = "ChangedExports";
+				ChangeExports(module);
+				written = NativeWrite(module, optimizeImageSize: true);
+			}
+			// Not deleted: the DLL stays loaded
+			var file = new TempDirectory().GetPath("ChangedExports.dll");
+			File.WriteAllBytes(file, written);
+			var library = LoadLibraryW(file);
+			Assert.True(library != IntPtr.Zero, $"The DLL wasn't loaded: error {Marshal.GetLastWin32Error()}");
+
+			Assert.Equal(5, GetFunction<TwoNumbers>(library, "NewAdd")(2, 3));
+			Assert.Equal(IntPtr.Zero, GetProcAddress(library, "ManagedAdd"));
+			Assert.Equal(6, GetFunction<TwoNumbers>(library, "ManagedMultiply")(2, 3));
+			Assert.Equal(GetProcAddress(library, "ManagedMultiply"), GetProcAddress(library, (IntPtr)20));
+			Assert.Equal(IntPtr.Zero, GetProcAddress(library, "ManagedLength"));
+			Assert.Equal(8, GetFunction<OneNumber>(library, "NativeTwice")(4));
+			Assert.Equal(11, GetFunction<TwoNumbers>(library, "NativeCallsManaged")(2, 3));
 		}
 
 		[Fact]

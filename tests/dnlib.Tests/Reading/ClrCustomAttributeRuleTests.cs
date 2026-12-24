@@ -121,8 +121,8 @@ public class Marker { }
 		static readonly string[] memberNames = { "Named", "Field", "Any" };
 
 		// The constructor argument, and then the named arguments that have a value
-		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
+		static string ReadWithDnlib(byte[] image, ModuleContext? context = null) {
+			using (var module = ModuleDefMD.Load(image, context)) {
 				var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
 				if (attribute.IsRawBlob)
 					return "not read";
@@ -208,6 +208,8 @@ public class Marker { }
 		[InlineData("01 00 1D 08 FF FF FF FF 00 00", "null", "null")]
 		[InlineData("01 00 1D 0E 02 00 00 00 S:a FF 00 00", "['a',null]", "['a',null]")]
 		[InlineData("01 00 1D 51 02 00 00 00 08 01 00 00 00 0E S:a 00 00", "[Int32:1,'a']", "[Int32:1,'a']")]
+		// System.Type[] with ELEMENT_TYPE_CLASS as its element type
+		[InlineData("01 00 1D 12 02 00 00 00 S:Marker FF 00 00", "[typeof(Marker),null]", "[typeof(Marker),null]")]
 		[InlineData("01 00 1D 08 03 00 00 00 01 00 00 00 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("01 00 1D 08 FE FF FF FF 00 00", "not read", "throws OverflowException")]
 		[InlineData("01 00 1D 1D 08 00 00 00 00 00 00", "[]", "throws CustomAttributeFormatException")]
@@ -241,6 +243,26 @@ public class Marker { }
 			}
 			else
 				ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+		}
+
+		// Values that can only be read if the core library is found
+		[Theory]
+		// The CLR reads a primitive type as an enum type
+		[InlineData("01 00 55 S:System.Byte 07 00 00", "Byte:7", "Byte:7")]
+		// An enum with another underlying type than Int32. The type name has no assembly and System.Runtime doesn't
+		// forward the type: the CLR searches its own core library.
+		[InlineData("01 00 55 S:System.Diagnostics.Tracing.EventKeywords 01 00 00 00 00 00 00 00 00 00", "EventKeywords:1", "EventKeywords:1")]
+		[InlineData("01 00 55 S:System.Int32 02 00 00 00 00 00", "Int32:2", "Int32:2")]
+		[InlineData("01 00 55 S:System.DayOfWeek 02 00 00 00 00 00", "DayOfWeek:2", "DayOfWeek:2")]
+		public void AttributeValuesThatNeedTheCoreLibrary(string attributeBytes, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage(attributeBytes);
+
+			// The core library of the runtime that runs the tests
+			var context = ModuleDef.CreateModuleContext();
+			var coreLibrary = ModuleDefMD.Load(typeof(object).Assembly.Location, context);
+			Assert.True(((AssemblyResolver)context.AssemblyResolver).AddToCache(coreLibrary));
+
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image, context), expectedRuntime, () => ReadWithTheRuntime(image));
 		}
 
 		// The bytes are the value of the attribute and the parameter of A's constructor gets another type: both
@@ -338,6 +360,9 @@ public class Marker { }
 		[InlineData("void* (0F 01)", "01 00 1C 00 00", "not read", "throws CustomAttributeFormatException")]
 		[InlineData("Int32* (0F 08)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
 		[InlineData("function pointer void() (1B 00 00 01)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
+		// The type of a local variable (45: pinned)
+		[InlineData("pinned Int32 (45 08)", "01 00 05 00 00 00 00 00", "Int32:5", "Int32:5|throws CustomAttributeFormatException")]
+		[InlineData("pinned Int32[] (1D 45 08)", "01 00 01 00 00 00 05 00 00 00 00 00", "[Int32:5]", "[Int32:5]")]
 		[InlineData("Int32& (10 08)", "01 00 08 05 00 00 00 00 00", "Int32:5", "Int32:5")]
 		[InlineData("Object& (10 1C)", "01 00 0E S:abc 00 00", "'abc'", "'abc'")]
 		[InlineData("void*[] (1D 0F 01)", "01 00 01 00 00 00 08 05 00 00 00 00 00", "[Int32:5]", "[Int32:5]")]

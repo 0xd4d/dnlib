@@ -33,6 +33,16 @@ namespace dnlib.TestUtils {
 		/// <c>true</c> (the default) to optimize the code
 		/// </summary>
 		public bool Optimize { get; set; } = true;
+
+		/// <summary>
+		/// The default namespace of the project, the default is none
+		/// </summary>
+		public string RootNamespace { get; set; } = string.Empty;
+
+		/// <summary>
+		/// Imports of the project, eg. <c>System</c> or <c>IO=System.IO</c>
+		/// </summary>
+		public System.Collections.Generic.List<string> GlobalImports { get; } = new System.Collections.Generic.List<string>();
 	}
 
 	/// <summary>
@@ -56,6 +66,8 @@ namespace dnlib.TestUtils {
 				options.OutputKind,
 				optimizationLevel: options.Optimize ? OptimizationLevel.Release : OptimizationLevel.Debug,
 				optionStrict: OptionStrict.On,
+				rootNamespace: options.RootNamespace,
+				globalImports: options.GlobalImports.Select(a => GlobalImport.Parse(a)),
 				// The helper classes of the VB runtime that the code needs are added to the assembly, so it
 				// doesn't reference Microsoft.VisualBasic.dll
 				embedVbCoreRuntime: true,

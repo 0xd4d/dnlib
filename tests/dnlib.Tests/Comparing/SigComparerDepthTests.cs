@@ -241,7 +241,7 @@ namespace dnlib.Tests.Comparing {
 			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName, StringComparison.Ordinal);
 		}
 
-		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module));
+		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module.FullyQualifiedName));
 
 		// The kinds of types at the bottom of the nested signatures and the reflection types that they are
 		public static TheoryData<string> ReflectionLeaves => new TheoryData<string> {

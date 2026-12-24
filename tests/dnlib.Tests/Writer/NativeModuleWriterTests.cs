@@ -803,5 +803,35 @@ namespace dnlib.Tests.Writer {
 				}
 			}
 		}
+
+		// The size of the debug directory and its data is only read if the old location can be used again. SizeOfData can be
+		// any value: RVA + size didn't fit in 32 bits.
+		[Theory]
+		[InlineData(0xFFFFFFF0U)]
+		[InlineData(uint.MaxValue)]
+		public void DebugDataThatEndsAfter4GBIsNotReused(uint sizeOfData) {
+			var image = CSharpCompiler.Compile("public static class C { public static void M() { } }").Image;
+			int offset, count;
+			uint endRva;
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				var directory = headers.PEHeader!.DebugTableDirectory;
+				Assert.True(headers.TryGetDirectoryOffset(directory, out offset));
+				count = directory.Size / 0x1C;
+				endRva = (uint)(directory.RelativeVirtualAddress + directory.Size);
+			}
+			Assert.NotEqual(0, count);
+			// Only the first entry has data, it's right after the directory
+			for (int i = 0; i < count; i++) {
+				LittleEndian.GetBytes(i == 0 ? sizeOfData : 0).CopyTo(image, offset + i * 0x1C + 16);
+				LittleEndian.GetBytes(i == 0 ? endRva : 0).CopyTo(image, offset + i * 0x1C + 20);
+			}
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var written = NativeWrite(module, optimizeImageSize: true);
+				using (var writtenModule = ModuleDefMD.Load(written))
+					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			}
+		}
 	}
 }

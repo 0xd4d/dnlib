@@ -61,6 +61,16 @@ namespace dnlib.DotNet.Writer {
 	/// A module writer that supports saving mixed-mode modules (modules with native code).
 	/// The original image will be re-used. See also <see cref="ModuleWriter"/>
 	/// </summary>
+	/// <remarks>
+	/// <para>Exported methods (<see cref="MethodDef.ExportInfo"/>): the native stubs, the vtables and the relocations of the
+	/// original image are kept, so only the methods that the original image exports can be exported.</para>
+	/// <para>Supported: change the name or the ordinal of an exported method, and don't export it anymore (set
+	/// <see cref="MethodDef.ExportInfo"/> to <c>null</c>). A method without an ordinal keeps its old ordinal. If a
+	/// method is exported more than once, <see cref="MethodDef.ExportInfo"/> is its last export: a new name or ordinal only changes that
+	/// one, but <c>null</c> removes all of them. The exported native functions aren't changed.</para>
+	/// <para>Not supported: export a method that the original image doesn't export, and change <see cref="MethodExportInfo.Options"/>.
+	/// It's ignored and a warning is logged.</para>
+	/// </remarks>
 	public sealed class NativeModuleWriter : ModuleWriterBase {
 
 		/// <summary>
@@ -97,6 +107,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>New .text section where we put some stuff, eg. .NET metadata</summary>
 		PESection textSection = null!;
+		PESection sdataSection = null!;
 
 		/// <summary>The new COR20 header</summary>
 		ByteArrayChunk imageCor20Header = null!;
@@ -200,6 +211,9 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
+			// It's not known if the user changed anything, but it's likely
+			if (ModuleDefMD.IsReadyToRun)
+				Warning("This is a ReadyToRun file. The runtime still uses the old native code of changed methods and can't find new types by name. Use Write() to write a file with only IL code.");
 			try {
 				return Write();
 			}
@@ -219,6 +233,7 @@ namespace dnlib.DotNet.Writer {
 			// It's not safe to create new Field RVAs so re-use them all. The user can override
 			// this by setting field.RVA = 0 when creating a new field.InitialValue.
 			metadata.KeepFieldRVA = true;
+			metadata.ThreadLocalDataError = "NativeModuleWriter can't add thread-local data to the file, all threads would share the data.";
 
 			metadata.CreateTables();
 			return WriteFile();
@@ -281,6 +296,7 @@ namespace dnlib.DotNet.Writer {
 			textSection.Add(netResources, DEFAULT_NETRESOURCES_ALIGNMENT);
 			textSection.Add(metadata, DEFAULT_METADATA_ALIGNMENT);
 			textSection.Add(debugDirectory, DebugDirectory.DEFAULT_DEBUGDIRECTORY_ALIGNMENT);
+			sdataSection.Add(metadata.WritableConstants, DEFAULT_CONSTANTS_ALIGNMENT);
 			rsrcSection?.Add(win32Resources, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 		}
 
@@ -294,7 +310,7 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void CreatePESections() {
-			sections = [textSection = new PESection(".text", 0x60000020)];
+			sections = [textSection = new PESection(".text", 0x60000020), sdataSection = new PESection(".sdata", 0xC0000040)];
 			if (GetWin32Resources() is not null)
 				sections.Add(rsrcSection = new PESection(".rsrc", 0x40000040));
 		}
@@ -539,12 +555,20 @@ namespace dnlib.DotNet.Writer {
 			return sect.Chunk.FileOffset + (rva - sect.PESection.VirtualAddress);
 		}
 
+		const uint DEFAULT_EXPORT_DIRECTORY_ALIGNMENT = 4;
+		// The new export directory, or null to use the original one
+		NativeExportDirectory? exportDirectory;
+
 		long WriteFile() {
 			bool entryPointIsManagedOrNoEntryPoint = GetEntryPoint(out uint entryPointToken);
 
 			OnWriterEvent(ModuleWriterEvent.BeginWritePdb);
 			WritePdbFile();
 			OnWriterEvent(ModuleWriterEvent.EndWritePdb);
+
+			exportDirectory = NativeExportDirectory.Create(ModuleDefMD, metadata.ExportedMethods, (format, args) => Error(format, args), (format, args) => Warning(format, args));
+			if (exportDirectory is { IsEmpty: false })
+				textSection.Add(exportDirectory, DEFAULT_EXPORT_DIRECTORY_ALIGNMENT);
 
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
@@ -601,6 +625,8 @@ namespace dnlib.DotNet.Writer {
 				textSection.Remove(netResources);
 			if (textSection.IsEmpty)
 				sections.Remove(textSection);
+			if (metadata.WritableConstants.IsEmpty)
+				sections.Remove(sdataSection);
 			if (rsrcSection is not null && rsrcSection.IsEmpty) {
 				sections.Remove(rsrcSection);
 				rsrcSection = null;
@@ -710,18 +736,21 @@ namespace dnlib.DotNet.Writer {
 			var dirs = new List<ImageDebugDirectory>(peImage.ImageDebugDirectories);
 			dirs.Sort((a, b) => a.AddressOfRawData.CompareTo(b.AddressOfRawData));
 			var debugDataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[6];
-			var prevEnd = (uint)debugDataDir.VirtualAddress + debugDataDir.Size;
+			// 64-bit math: SizeOfData can be any value
+			ulong prevEnd = (ulong)debugDataDir.VirtualAddress + debugDataDir.Size;
 			for (int i = 0; i < dirs.Count; i++) {
-				uint prevEndAligned = (prevEnd + 3) & ~3U;
+				ulong prevEndAligned = (prevEnd + 3) & ~3UL;
 				var dir = dirs[i];
 				if (dir.AddressOfRawData == 0 || dir.SizeOfData == 0)
 					continue;
 				if (!(prevEnd <= (uint)dir.AddressOfRawData && (uint)dir.AddressOfRawData <= prevEndAligned))
 					return false;
-				prevEnd = (uint)dir.AddressOfRawData + dir.SizeOfData;
+				prevEnd = (ulong)dir.AddressOfRawData + dir.SizeOfData;
 			}
+			if (prevEnd > uint.MaxValue)
+				return false;
 
-			realSize = prevEnd - (uint)debugDataDir.VirtualAddress;
+			realSize = (uint)prevEnd - (uint)debugDataDir.VirtualAddress;
 			return true;
 		}
 
@@ -846,6 +875,12 @@ namespace dnlib.DotNet.Writer {
 				WriteUInt64(writer, peOptions.SizeOfHeapCommit);
 				WriteUInt32(writer, peOptions.LoaderFlags);
 				WriteUInt32(writer, numberOfRvaAndSizes);
+			}
+
+			// Keep the original export directory if no export was changed
+			if (exportDirectory is not null) {
+				writer.Position = dataDirOffset;
+				writer.WriteDataDirectory(exportDirectory.IsEmpty ? null : exportDirectory);
 			}
 
 			// Update Win32 resources data directory, if we wrote a new one, or clear it if

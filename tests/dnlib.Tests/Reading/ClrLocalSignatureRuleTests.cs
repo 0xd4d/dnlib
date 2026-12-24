@@ -67,13 +67,13 @@ public static class Marker {
 		// end of the #Blob heap; the method then has these variables.
 		static byte[] CreateImage(string signature) => CreateImage(signature, baseImage);
 
-		static byte[] CreateImage(string signature, byte[] baseImage) {
+		static byte[] CreateImage(string signature, byte[] baseImage, int? blobLength = null) {
 			var bytes = signature.Replace("{Object}", objectToken).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.StandAloneSig, signatureRid, "Signature", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = heap.Data.Concat(new[] { (byte)(blobLength ?? bytes.Length) }).Concat(bytes).ToArray();
 			return block.Write();
 		}
 
@@ -142,7 +142,14 @@ public static class Marker {
 		[InlineData("07 02 01 0E", "System.Void, System.String", "throws VerificationException")]
 		[InlineData("07 02 16 0E", "System.TypedReference, System.String", "System.TypedReference, System.String")]
 		[InlineData("07 02 10 16 0E", "System.TypedReference&, System.String", "System.TypedReference&, System.String")]
+		// A sentinel (41): dnlib ignores one before a type. The runtime too, but not before the type of a variable
+		// that isn't the last one.
 		[InlineData("07 02 41 08 0E", "System.Int32, System.String", "throws VerificationException")]
+		[InlineData("07 02 08 41 0E", "System.Int32, System.String", "System.Int32, System.String")]
+		[InlineData("07 01 41 08", "System.Int32", "System.Int32")]
+		[InlineData("07 01 1D 41 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("07 02 08 1D 41 0E", "System.Int32, System.String[]", "System.Int32, System.String[]")]
+		[InlineData("07 02 08 0E 41", "System.Int32, System.String", "System.Int32, System.String")]
 		[InlineData("07 02 00 0E", "no type, System.String", "throws VerificationException")]
 		[InlineData("07 02 FF 0E", "no type, System.String", "throws BadImageFormatException")]
 		[InlineData("07 02 13 00 0E", ", System.String", "throws BadImageFormatException")]
@@ -177,6 +184,22 @@ public static class Marker {
 			catch (TargetInvocationException ex) {
 				return "throws " + ex.InnerException!.GetType().Name;
 			}
+		}
+
+		// Only the number of variables must be in the signature: the JIT has a pointer to the types and doesn't check
+		// the length of the signature. The method is called and uses its variables.
+		[Theory]
+		[InlineData(4, "System.Int32, System.String", "returns 1")]
+		[InlineData(3, "System.Int32, System.String", "returns 1")]
+		[InlineData(2, "System.Int32, System.String", "returns 1")]
+		[InlineData(1, "none", "throws BadImageFormatException")]
+		[InlineData(0, "none", "throws BadImageFormatException")]
+		public void TypesAfterTheEndOfTheSignature(int blobLength, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImage("07 02 08 0E", baseImage, blobLength);
+
+			ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => CallWithTheRuntime(image));
+			using (var module = ModuleDefMD.Load(image))
+				Assert.Null(module.ResolveStandAloneSig(signatureRid)!.Signature?.ExtraData);
 		}
 
 		// A signature without variables (the number is 0) is a valid signature and not the same as a signature

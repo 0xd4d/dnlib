@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using dnlib.IO;
@@ -131,9 +132,9 @@ namespace dnlib.DotNet.Resources {
 			for (int i = 0; i < numResources; i++)
 				offsets[i] = reader.ReadInt32();
 
-			// The CLR's ResourceReader can't read a file with one of these offsets (it throws when it reads the header,
-			// or when it reads the resource), so they're errors here too. Without the checks, an offset could wrap
-			// around to some other position in the file.
+			// The CLR's ResourceReader can't read a file with one of these offsets (it throws when it reads the header),
+			// so they're errors here too. Without the checks, an offset could wrap around to some other position in the
+			// file.
 			int dataSectionOffset = reader.ReadInt32();
 			uint nameBaseOffset = reader.Position;
 			if (dataSectionOffset < 0 || (uint)dataSectionOffset < nameBaseOffset)
@@ -147,25 +148,30 @@ namespace dnlib.DotNet.Resources {
 			// to the size of the file. A small file could otherwise use many GBs since all entries could
 			// use the same data.
 			ulong totalBytes = 0;
-			// A name can be used more than once. The CLR's ResourceManager uses the first one in the table (sorted by the
-			// hashes of the names), so that's the one that is kept.
-			var names = new HashSet<string>(StringComparer.Ordinal);
+			// A name can be used more than once. The CLR's ResourceManager searches the table (sorted by the hashes of the
+			// names) for the name's hash and uses the first resource with that hash and name, so that's the one that is
+			// kept. If no resource has the correct hash, ResourceManager doesn't find the name: the first one is kept.
+			var names = new Dictionary<string, ResourceInfo>(StringComparer.Ordinal);
 			for (int i = 0; i < numResources; i++) {
-				// The name is before the data section
-				if (offsets[i] < 0 || (uint)offsets[i] > dataBaseOffset - nameBaseOffset)
-					throw new ResourceReaderException($"Invalid resource name offset: {offsets[i]}");
-				reader.Position = nameBaseOffset + (uint)offsets[i];
-				int nameLength = reader.Read7BitEncodedInt32();
-				if (nameLength < 0)
-					throw new ResourceReaderException($"Invalid resource name length: {nameLength}");
-				totalBytes += (uint)nameLength;
+				// The CLR only throws when it reads this resource, it can read the other resources
+				// (an invalid resource's name isn't read, so it isn't added to totalBytes)
+				if (!TryReadNameAndDataOffset(offsets[i], nameBaseOffset, dataBaseOffset, out var name, out bool isValidName, out uint dataOffset)) {
+					resources.HasInvalidResources = true;
+					continue;
+				}
+				totalBytes += (uint)name.Length * 2;
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
-				var name = reader.ReadString(nameLength, Encoding.Unicode);
-				int dataOffset = reader.ReadInt32();
-				if (dataOffset < 0 || dataOffset >= end - dataBaseOffset)
-					throw new ResourceReaderException($"Invalid resource data offset: {dataOffset}");
-				infos.Add(new ResourceInfo(name, dataBaseOffset + (uint)dataOffset, isDuplicate: !names.Add(name)));
+				var info = new ResourceInfo(name, dataOffset, hasCorrectHash: isValidName && hashes[i] == unchecked((int)ResourceWriter.Hash(name)));
+				if (!names.TryGetValue(name, out var firstInfo))
+					names.Add(name, info);
+				else if (!firstInfo.hasCorrectHash && info.hasCorrectHash) {
+					firstInfo.isDuplicate = true;
+					names[name] = info;
+				}
+				else
+					info.isDuplicate = true;
+				infos.Add(info);
 			}
 
 			// A stable sort (List<T>.Sort() isn't): resources that use the same data keep their order
@@ -179,9 +185,20 @@ namespace dnlib.DotNet.Resources {
 				var element = new ResourceElement();
 				element.Name = info.name;
 				reader.Position = info.offset;
-				element.ResourceData = resources.FormatVersion == 1
-					? ReadResourceDataV1(userTypes, resources.ReaderType, dataOffsets)
-					: ReadResourceDataV2(userTypes, resources.ReaderType, dataOffsets);
+				try {
+					element.ResourceData = resources.FormatVersion == 1
+						? ReadResourceDataV1(userTypes, resources.ReaderType, dataOffsets)
+						: ReadResourceDataV2(userTypes, resources.ReaderType, dataOffsets);
+				}
+				catch (Exception ex) when (ex is DataReaderException or ResourceReaderException) {
+					// The CLR can read the other resources
+					resources.HasInvalidResources = true;
+					// Data can have been read before it failed, and many resources can use the same data
+					totalBytes += reader.Position - info.offset;
+					if (totalBytes > reader.Length)
+						throw new ResourceReaderException("Resource names and data use more bytes than the file has");
+					continue;
+				}
 				totalBytes += reader.Position - info.offset;
 				if (totalBytes > reader.Length)
 					throw new ResourceReaderException("Resource names and data use more bytes than the file has");
@@ -194,14 +211,48 @@ namespace dnlib.DotNet.Resources {
 			return resources;
 		}
 
+		// Returns false if the resource is invalid. dataOffset is the position of its data in the file. isValidName is false
+		// if the name has an odd number of bytes: the CLR doesn't find it in an embedded resource.
+		bool TryReadNameAndDataOffset(int nameOffset, uint nameBaseOffset, uint dataBaseOffset, [NotNullWhen(true)] out string? name, out bool isValidName, out uint dataOffset) {
+			name = null;
+			isValidName = false;
+			dataOffset = 0;
+			// The name is before the data section
+			if (nameOffset < 0 || (uint)nameOffset > dataBaseOffset - nameBaseOffset)
+				return false;
+			try {
+				reader.Position = nameBaseOffset + (uint)nameOffset;
+				int nameLength = reader.Read7BitEncodedInt32();
+				// The data offset is after the name
+				if (nameLength < 0 || (ulong)(uint)nameLength + 4 > reader.BytesLeft)
+					return false;
+				// Read the data offset first: many invalid resources can use the same long name
+				uint namePosition = reader.Position;
+				reader.Position += (uint)nameLength;
+				int offset = reader.ReadInt32();
+				if (offset < 0 || offset >= (long)reader.Length - dataBaseOffset)
+					return false;
+				reader.Position = namePosition;
+				// Not Encoding.Unicode: it replaces unpaired surrogates, and names with different ones would be the same name
+				name = reader.ReadUtf16String(nameLength / 2);
+				isValidName = nameLength % 2 == 0;
+				dataOffset = dataBaseOffset + (uint)offset;
+				return true;
+			}
+			catch (DataReaderException) {
+				return false;
+			}
+		}
+
 		sealed class ResourceInfo {
 			public readonly string name;
 			public readonly uint offset;
-			public readonly bool isDuplicate;
-			public ResourceInfo(string name, uint offset, bool isDuplicate) {
+			public readonly bool hasCorrectHash;
+			public bool isDuplicate;
+			public ResourceInfo(string name, uint offset, bool hasCorrectHash) {
 				this.name = name;
 				this.offset = offset;
-				this.isDuplicate = isDuplicate;
+				this.hasCorrectHash = hasCorrectHash;
 			}
 			public override string ToString() => $"{offset:X8} - {name}";
 		}
@@ -273,7 +324,8 @@ namespace dnlib.DotNet.Resources {
 				throw new ResourceReaderException($"Invalid resource type index: {typeIndex}");
 			var type = userTypes[typeIndex];
 			var commaIndex = type.Name.IndexOf(',');
-			string actualName = commaIndex == -1 ? type.Name : type.Name.Remove(commaIndex);
+			// Type.GetType() ignores white space before the name
+			string actualName = (commaIndex == -1 ? type.Name : type.Name.Remove(commaIndex)).TrimStart();
 			return actualName switch {
 				"System.String" => resourceDataFactory.Create(reader.ReadSerializedString()),
 				"System.Int32" => resourceDataFactory.Create(reader.ReadInt32()),

@@ -118,12 +118,13 @@ namespace dnlib.DotNet.MD {
 			/// </summary>
 			/// <param name="mdTable">The MD table</param>
 			/// <param name="keyColIndex">Index of key column</param>
-			public SortedTable(MDTable mdTable, int keyColIndex) {
-				InitializeKeys(mdTable, keyColIndex);
+			/// <param name="getKey">Converts a value of the key column to the key, or <c>null</c> if it's the key</param>
+			public SortedTable(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey = null) {
+				InitializeKeys(mdTable, keyColIndex, getKey);
 				Array.Sort(rows);
 			}
 
-			void InitializeKeys(MDTable mdTable, int keyColIndex) {
+			void InitializeKeys(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey) {
 				var keyColumn = mdTable.TableInfo.Columns[keyColIndex];
 				Debug2.Assert(keyColumn.Size is 2 or 4);
 				rows = new RowInfo[mdTable.Rows + 1];
@@ -133,7 +134,8 @@ namespace dnlib.DotNet.MD {
 				reader.Position = (uint)keyColumn.Offset;
 				uint increment = (uint)(mdTable.TableInfo.RowSize - keyColumn.Size);
 				for (uint i = 1; i <= mdTable.Rows; i++) {
-					rows[i] = new RowInfo(i, keyColumn.Unsafe_Read24(ref reader));
+					uint value = keyColumn.Unsafe_Read24(ref reader);
+					rows[i] = new RowInfo(i, getKey is null ? value : getKey(value));
 					if (i < mdTable.Rows)
 						reader.Position += increment;
 				}
@@ -237,10 +239,10 @@ namespace dnlib.DotNet.MD {
 			mdReaderFactoryToDisposeLater = mdReaderFactory;
 			uint metadataBaseOffset;
 			if (peImage is not null) {
-				Debug2.Assert(mdReaderFactory is null);
 				Debug2.Assert(cor20Header is not null);
 				metadataBaseOffset = (uint)peImage.ToFileOffset(cor20Header.Metadata.VirtualAddress);
-				mdReaderFactory = peImage.DataReaderFactory;
+				// It's not null if the end of the metadata isn't in the file
+				mdReaderFactory ??= peImage.DataReaderFactory;
 			}
 			else {
 				Debug2.Assert(mdReaderFactory is not null);
@@ -736,7 +738,8 @@ namespace dnlib.DotNet.MD {
 			for (uint rid = 1; rid <= table.Rows; rid++) {
 				if (!tablesStream.TryReadNestedClassRow(rid, out var row))
 					continue;   // Should never happen since rid is valid
-				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(row.EnclosingClass))
+				uint enclosingClass = CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass);
+				if (!destTable.IsValidRID(row.NestedClass) || !destTable.IsValidRID(enclosingClass))
 					continue;
 				// A deleted nested type isn't in any list, like a deleted top-level type. The CLR's GetTypes() and
 				// lookups by name skip it too (only Reflection's GetNestedTypes() lists it).
@@ -762,8 +765,9 @@ namespace dnlib.DotNet.MD {
 				var nestedRid = nestedRids[i];
 				if (!tablesStream.TryReadNestedClassRow(GetNestedClassRid(nestedRid), out var row))
 					continue;
-				if (!newTypeDefRidToNestedClasses.TryGetValue(row.EnclosingClass, out var ridList))
-					newTypeDefRidToNestedClasses[row.EnclosingClass] = ridList = [];
+				uint enclosingClass = CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass);
+				if (!newTypeDefRidToNestedClasses.TryGetValue(enclosingClass, out var ridList))
+					newTypeDefRidToNestedClasses[enclosingClass] = ridList = [];
 				ridList.Add(nestedRid);
 			}
 

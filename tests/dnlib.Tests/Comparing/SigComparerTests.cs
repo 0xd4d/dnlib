@@ -45,6 +45,28 @@ namespace dnlib.Tests.Comparing {
 		static TypeRefUser CreateTypeRef(ModuleDef module, string @namespace, string name, string assemblyName) =>
 			new TypeRefUser(module, @namespace, name, new AssemblyRefUser(assemblyName, new Version(1, 0, 0, 0)));
 
+		// Fixed in this commit: exponential time. Every TypeSpec has several modifiers that are the next TypeSpec.
+		[Theory]
+		[InlineData(12, 5)]
+		[InlineData(20, 2)]
+		public void ModifiersThatShareTypeSpecsAreComparedQuickly(int count, int modifierCount) {
+			var module = CreateModule("Modifiers");
+			TypeSig CreateSig(TypeSig last) {
+				ITypeDefOrRef type = new TypeSpecUser(new SZArraySig(last));
+				for (int i = 0; i < count; i++) {
+					TypeSig sig = module.CorLibTypes.Int32;
+					for (int j = 0; j < modifierCount; j++)
+						sig = new CModOptSig(type, sig);
+					type = new TypeSpecUser(sig);
+				}
+				return new CModOptSig(type, module.CorLibTypes.Int32);
+			}
+			var a = CreateSig(module.CorLibTypes.Int32);
+
+			Assert.True(new SigComparer().Equals(a, CreateSig(module.CorLibTypes.Int32)));
+			Assert.False(new SigComparer().Equals(a, CreateSig(module.CorLibTypes.String)));
+		}
+
 		[Fact]
 		public void TypeDefEqualsATypeRefToIt() {
 			var type = AddType(CreateModule("A"), "Ns", "Type");
@@ -278,7 +300,7 @@ namespace dnlib.Tests.Comparing {
 			var callerArguments = typeof(Caller).GetMethod(nameof(Caller.Call))!.GetGenericArguments();
 			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<int>.Method))!
 				.MakeGenericMethod(callerArguments[1], callerArguments[0]);
-			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module)) {
+			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module.FullyQualifiedName)) {
 				var methodSpec = Assert.IsType<MethodSpec>(new Importer(module).Import(reflectionMethod), exactMatch: false);
 				Assert.Equal("System.Void dnlib.Tests.Comparing.SigComparerTests/GenericOwner`1<!!0>::Method<!!1,!!0>(!!1,!!0,!!0)", methodSpec.FullName);
 				var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);

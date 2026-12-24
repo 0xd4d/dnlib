@@ -1064,6 +1064,30 @@ public static class StateMachines {
 			}
 		}
 
+		// The end of a Visual Basic scope is inclusive, so the end of an empty scope at the start of the method is 0xFFFFFFFF in the PDB.
+		// Fixed in this commit: the COM reader threw an OverflowException in a checked build
+		[Theory]
+		[InlineData(PdbReaderOptions.None)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader)]
+		public void EmptyVisualBasicScopeAtTheStartOfTheMethodIsReadAndWritten(PdbReaderOptions readerOptions) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load(vbWithWindowsPdb.Value)) {
+				var body = module.Find("VbFeatures.Program", isReflectionName: true)!.FindMethod("Main")!.Body!;
+				var scope = new PdbScope { Start = body.Instructions[0], End = body.Instructions[0] };
+				scope.Constants.Add(new PdbConstant("InEmptyScope", module.CorLibTypes.Int32, 1));
+				body.PdbMethod!.Scope!.Scopes[0].Scopes.Insert(0, scope);
+				written = Write(module, PdbFileKind.WindowsPDB);
+			}
+
+			using (var module = Load(written, readerOptions)) {
+				var body = module.Find("VbFeatures.Program", isReflectionName: true)!.FindMethod("Main")!.Body!;
+				var scope = GetScopes(body.PdbMethod!.Scope!).Single(a => a.Constants.Any(b => b.Name == "InEmptyScope"));
+				Assert.Same(body.Instructions[0], scope.Start);
+				Assert.Same(body.Instructions[0], scope.End);
+			}
+		}
+
 		// A C# program can use the Visual Basic runtime: that doesn't make it a Visual Basic program. The test
 		// creates its own assembly with the runtime's name, so it doesn't matter which runtime the tests run on.
 		[Fact]

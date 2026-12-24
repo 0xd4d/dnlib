@@ -185,7 +185,7 @@ public class WithStaticConstructor {
 
 		// Fixed in this commit: a member of an array, a pointer or a byref (a TypeSpec) was looked for in its element type
 		// (the TypeSpec's ScopeType). The CLR looks for it in the array type: System.Array's members and the methods that
-		// only the runtime has (Get, Set, Address, the constructors). Pointers and byrefs have no members.
+		// only the runtime has (Get, Set, Address, the constructors). Byrefs have no members.
 		[Fact]
 		public void MemberRefOfAnArrayOrAByrefIsNotAMemberOfTheElementType() {
 			var resolver = new Resolver(new AssemblyResolver());
@@ -206,6 +206,82 @@ public class WithStaticConstructor {
 				Assert.Equal("System.Object", toString?.DeclaringType?.FullName);
 			else
 				Assert.Null(toString);
+		}
+
+		// The CLR looks for the members of a pointer or a function pointer in System.UIntPtr: a call of `int32 int32*::get_Size()`
+		// returns 8.
+		// Fixed in this commit: they were never found
+		[Fact]
+		public void MembersOfAPointerAreTheMembersOfUIntPtr() {
+			var resolver = new AssemblyResolver();
+			resolver.PostSearchPaths.Add(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!);
+			var context = new ModuleContext(resolver);
+			context.Resolver = new Resolver(resolver);
+			module.Context = context;
+			IMemberForwarded? Resolve(TypeSig parent, string name, CallingConventionSig sig) =>
+				context.Resolver.Resolve(new MemberRefUser(module, name) { Signature = sig, Class = new TypeSpecUser(parent) });
+
+			foreach (var parent in new TypeSig[] { new PtrSig(CorLib.Int32), new FnPtrSig(MethodSig.CreateStatic(CorLib.Void)) }) {
+				Assert.Equal("System.Int32 System.UIntPtr::get_Size()", Resolve(parent, "get_Size", MethodSig.CreateStatic(CorLib.Int32))?.FullName);
+				Assert.Equal("System.UIntPtr System.UIntPtr::Zero", Resolve(parent, "Zero", new FieldSig(CorLib.UIntPtr))?.FullName);
+			}
+			Assert.Null(Resolve(new ByRefSig(CorLib.Int32), "get_Size", MethodSig.CreateStatic(CorLib.Int32)));
+		}
+
+		// Fixed in this commit: a generic parameter in the type of a modifier wasn't replaced when a base type's methods were
+		// searched
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void GenericParameterInAModifierIsReplaced(bool isParameterItself) {
+			ITypeDefOrRef CreateModifier(TypeSig argument) =>
+				isParameterItself ? new TypeSpecUser(argument) : new TypeSpecUser(new GenericInstSig(new ClassSig(CorLib.GetTypeRef("System", "Action`1")), argument));
+			var method = new MethodDefUser("WithModifier", MethodSig.CreateStatic(CorLib.Void, new CModOptSig(CreateModifier(new GenericVar(0)), CorLib.Int32)),
+				MethodAttributes.Public | MethodAttributes.Static);
+			baseType.Methods.Add(method);
+
+			var argument = isParameterItself ? CorLib.Int32.TypeDefOrRef : CreateModifier(CorLib.Int32);
+			Assert.Same(method, derived.Resolve(CreateMethodRef(derived, "WithModifier", MethodSig.CreateStatic(CorLib.Void, new CModOptSig(argument, CorLib.Int32)))));
+			var wrongArgument = isParameterItself ? CorLib.String.TypeDefOrRef : CreateModifier(CorLib.String);
+			Assert.Null(derived.Resolve(CreateMethodRef(derived, "WithModifier", MethodSig.CreateStatic(CorLib.Void, new CModOptSig(wrongArgument, CorLib.Int32)))));
+		}
+
+		// Fixed in this commit: exponential time. Every TypeSpec has two modifiers that are the next TypeSpec.
+		[Theory]
+		[InlineData(30, false)]
+		[InlineData(15, false)]
+		[InlineData(30, true)]
+		[InlineData(200, false)]
+		[InlineData(200, true)]
+		public void ModifiersThatShareTypeSpecsAreReplacedQuickly(int count, bool isRead) {
+			MethodSig CreateSig(TypeSig last) {
+				ITypeDefOrRef type = new TypeSpecUser(new SZArraySig(last));
+				for (int i = 0; i < count; i++)
+					type = new TypeSpecUser(new CModOptSig(type, new CModOptSig(type, CorLib.Int32)));
+				return MethodSig.CreateStatic(CorLib.Void, new CModOptSig(type, CorLib.Int32));
+			}
+			baseType.Methods.Add(new MethodDefUser("WithModifiers", CreateSig(new GenericVar(0)), MethodAttributes.Public | MethodAttributes.Static));
+			var sig = CreateSig(CorLib.Int32);
+			var wrongSig = CreateSig(CorLib.String);
+
+			if (isRead) {
+				var stream = new System.IO.MemoryStream();
+				module.Write(stream);
+				using (var readModule = ModuleDefMD.Load(stream.ToArray())) {
+					var type = readModule.Find("Derived", isReflectionName: true)!;
+					type.FindMethodCheckBaseType("WithModifiers", sig);
+					Assert.Null(type.FindMethodCheckBaseType("WithModifiers", MethodSig.CreateStatic(CorLib.Void)));
+				}
+			}
+			else {
+				var found = derived.FindMethodCheckBaseType("WithModifiers", sig);
+				var wrong = derived.FindMethodCheckBaseType("WithModifiers", wrongSig);
+				// Longer chains are too deep for the recursion limit
+				if (count == 15) {
+					Assert.NotNull(found);
+					Assert.Null(wrong);
+				}
+			}
 		}
 
 		// Fixed in a6e6c94d: the CLR doesn't look for instance constructors in base types

@@ -30,6 +30,8 @@ namespace dnlib.DotNet.Resources {
 		}
 
 		static bool IsType(string asmTypeName, string typeName, string assemblySimpleName, bool noAssemblyName) {
+			// Type.GetType() ignores white space before the name
+			asmTypeName = asmTypeName.TrimStart();
 			int firstComma = asmTypeName.IndexOf(',');
 			int typeNameLength = firstComma >= 0 ? firstComma : asmTypeName.Length;
 			if (typeNameLength != typeName.Length || string.CompareOrdinal(asmTypeName, 0, typeName, 0, typeNameLength) != 0)
@@ -58,6 +60,13 @@ namespace dnlib.DotNet.Resources {
 		/// The type of resource reader used to read this set
 		/// </summary>
 		public ResourceReaderType ReaderType { get; }
+
+		/// <summary>
+		/// <c>true</c> if the file that was read has invalid resources, eg. with an offset that's not in the file or with
+		/// data that can't be read. They're not in this set, so they're lost if the resources are written again. The CLR
+		/// only throws when it reads such a resource.
+		/// </summary>
+		public bool HasInvalidResources { get; internal set; }
 
 		/// <summary>
 		/// Format version of the resource set

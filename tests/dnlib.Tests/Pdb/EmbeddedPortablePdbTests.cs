@@ -216,6 +216,62 @@ public static class Program {
 			}
 		}
 
+		// Fixed in this commit: no PDB was read. System.Reflection.Metadata and the runtime's stack traces read it: they
+		// don't need a CodeView entry and don't check the ID of an embedded PDB.
+		[Theory]
+		[InlineData("no CodeView entry")]
+		[InlineData("invalid CodeView data")]
+		[InlineData("another GUID")]
+		[InlineData("another timestamp")]
+		public void EmbeddedPdbIsReadIfTheCodeViewEntryIsNotItsEntry(string change) {
+			var image = (byte[])imageWithEmbeddedPdb.Clone();
+			using (var peReader = new PEReader(new MemoryStream(image))) {
+				var entries = peReader.ReadDebugDirectory();
+				int index = entries.IndexOf(entries.Single(a => a.Type == DebugDirectoryEntryType.CodeView));
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				// An entry has 28 bytes, the timestamp is at offset 4 and the type at offset 12
+				int entryOffset = tableOffset + index * 28;
+				switch (change) {
+				// The version too: SRM only checks that and not the type
+				case "no CodeView entry": Array.Clear(image, entryOffset + 8, 8); break;
+				case "invalid CodeView data": image[entries[index].DataPointer] ^= 0xFF; break;
+				case "another GUID": image[entries[index].DataPointer + 4] ^= 0xFF; break;
+				case "another timestamp": image[entryOffset + 4] ^= 0xFF; break;
+				default: throw new ArgumentException(change);
+				}
+			}
+			static void Check(ModuleDefMD module) {
+				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
+				var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+				Assert.Contains(main.Body!.GetSequencePointOfEveryInstruction(), a => a?.Document?.Url == "/src/Program.cs");
+			}
+			var pdb = GetEmbeddedPdb(image)!;
+
+			using (var directory = new TempDirectory()) {
+				var fileName = directory.GetPath("Program.dll");
+				File.WriteAllBytes(fileName, image);
+				using (var peReader = new PEReader(new MemoryStream(image))) {
+					Assert.True(peReader.TryOpenAssociatedPortablePdb(fileName, a => null, out var provider, out var path));
+					Assert.Null(path);
+					provider!.Dispose();
+				}
+				using (var module = ModuleDefMD.Load(fileName))
+					Check(module);
+			}
+			using (var module = ModuleDefMD.Load(image))
+				Check(module);
+			// The same PDB as a file: it isn't the file's PDB
+			foreach (var pdbFileOrData in new object[] { pdb, dnlib.IO.ByteArrayDataReaderFactory.Create(pdb, filename: null), "doesn't exist.pdb" }) {
+				using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdbFileOrData, TryToLoadPdbFromDisk = false }))
+					Check(module);
+			}
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
+				Assert.Null(module.PdbState);
+				module.LoadPdb();
+				Check(module);
+			}
+		}
+
 		// The embedded PDB is also used if the PDB that's passed in can't be read, like in
 		// System.Reflection.Metadata
 		[Theory]

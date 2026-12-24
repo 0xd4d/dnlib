@@ -625,25 +625,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				UTF8String baseName, baseNamespace;
-				if (baseType is TypeRef baseTr) {
-					baseName = baseTr.Name;
-					baseNamespace = baseTr.Namespace;
-				}
-				else {
-					if (baseType is not TypeDef baseTd)
-						return false;
-					baseName = baseTd.Name;
-					baseNamespace = baseTd.Namespace;
-				}
-
-				if (baseNamespace != systemString)
-					return false;
-				if (baseName != valueTypeString && baseName != enumString)
+				if (!IsCorLibType(baseType, valueTypeString, enumString))
 					return false;
 
 				if (!DefinitionAssembly.IsCorLib())
@@ -651,6 +633,45 @@ namespace dnlib.DotNet {
 				return !(Name == enumString && Namespace == systemString);
 			}
 		}
+
+		// Checks if a base type is the core library's System.<name1> or System.<name2>
+		static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
+			// The CLR also loads a generic instance without type arguments, and ignores custom modifiers before it
+			if (baseType is TypeSpec ts && ts.TypeSig.RemoveModifiers() is GenericInstSig { GenericArguments.Count: 0, GenericType: ClassOrValueTypeSig genericType }) {
+				if (genericType.TypeDefOrRef is not ITypeDefOrRef type)
+					return false;
+				baseType = type;
+			}
+
+			// PERF: Don't allocate a System.String by calling FullName etc.
+			UTF8String baseName, baseNamespace;
+			var baseTr = baseType as TypeRef;
+			if (baseTr is not null) {
+				baseName = baseTr.Name;
+				baseNamespace = baseTr.Namespace;
+			}
+			else {
+				if (baseType is not TypeDef baseTd)
+					return false;
+				baseName = baseTd.Name;
+				baseNamespace = baseTd.Namespace;
+			}
+			if (baseNamespace != systemString)
+				return false;
+			if (baseName != name1 && (name2 is null || baseName != name2))
+				return false;
+
+			if (baseType.DefinitionAssembly.IsCorLib())
+				return true;
+			// It's rarely another assembly: it (or this module, if there's no scope) can forward the type to the core library
+			return baseTr is not null && baseTr.Resolve() is TypeDef resolved && resolved.DefinitionAssembly.IsCorLib();
+		}
+
+		/// <summary>
+		/// Checks if <paramref name="baseType"/> is the core library's <see cref="System.MulticastDelegate"/>
+		/// </summary>
+		internal static bool IsMulticastDelegate(ITypeDefOrRef baseType) => IsCorLibType(baseType, multicastDelegateString);
+
 		static readonly UTF8String systemString = new("System");
 		static readonly UTF8String enumString = new("Enum");
 		static readonly UTF8String valueTypeString = new("ValueType");
@@ -668,15 +689,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				if (baseType is TypeRef baseTr)
-					return baseTr.Namespace == systemString && baseTr.Name == enumString;
-				if (baseType is TypeDef baseTd)
-					return baseTd.Namespace == systemString && baseTd.Name == enumString;
-				return false;
+				return IsCorLibType(baseType, enumString);
 			}
 		}
 
@@ -692,15 +705,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				if (baseType is TypeRef baseTr)
-					return baseTr.Namespace == systemString && baseTr.Name == multicastDelegateString;
-				if (baseType is TypeDef baseTd)
-					return baseTd.Namespace == systemString && baseTd.Name == multicastDelegateString;
-				return false;
+				return IsMulticastDelegate(baseType);
 			}
 		}
 
@@ -957,9 +962,29 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets an enum's underlying type or <c>null</c> if none. Should only be called
-		/// if this is an enum.
+		/// if this is an enum. Like in the CLR, custom modifiers are ignored, and if the type of the enum's field is
+		/// another enum, it's that enum's underlying type (<c>null</c> if the other enum can't be resolved).
 		/// </summary>
 		public TypeSig? GetEnumUnderlyingType() {
+			// No compiler creates an enum whose underlying type is an enum
+			const int maxEnums = 10;
+			var td = this;
+			for (int i = 0; ; i++) {
+				var underlyingType = td.GetEnumFieldType().RemoveModifiers();
+				// A generic instance: an enum nested in a generic type
+				var enumSig = underlyingType as ValueTypeSig ?? (underlyingType as GenericInstSig)?.GenericType as ValueTypeSig;
+				if (enumSig is null || i >= maxEnums)
+					return underlyingType;
+				td = enumSig.TypeDef ?? enumSig.TypeRef?.Resolve();
+				if (td is null)
+					return null;
+				if (!td.IsEnum)
+					return underlyingType;
+			}
+		}
+
+		// The type of the first instance field with a valid signature. It can be another enum.
+		internal TypeSig? GetEnumFieldType() {
 			var fields = Fields;
 			int count = fields.Count;
 			for (int i = 0; i < count; i++) {
@@ -1211,7 +1236,7 @@ namespace dnlib.DotNet {
 						continue;
 					lastVirtual ??= method;
 					virtualCount++;
-					if (unboxedMatch is null && !method.IsRuntimeSpecialName && !method.HasGenericParameters) {
+					if (unboxedMatch is null && !method.IsRuntimeSpecialName && !method.MethodSig.Generic) {
 						if (!isValueTypeInitd) {
 							isValueType = IsValueTypeFast(td);
 							isValueTypeInitd = true;
@@ -1234,7 +1259,9 @@ namespace dnlib.DotNet {
 						continue;
 					}
 				}
-				bool isGenericMethodFirst = method.HasGenericParameters && !td.IsInterface && !td.HasGenericParameters;
+				// A generic method is a method with a generic signature, also for the CLR: it only reads the method's
+				// GenericParam rows if the signature is generic (MethodTableBuilder::EnumerateClassMethods())
+				bool isGenericMethodFirst = method.MethodSig.Generic && !td.IsInterface && !td.HasGenericParameters;
 				if (isGenericMethodFirst ? genericMatch is not null : nonVirtualMatch is not null)
 					continue;
 				if (!SigEquals(method.MethodSig, typeArgs, sig, paramCount, ref comparer))
@@ -1319,10 +1346,10 @@ namespace dnlib.DotNet {
 		[MethodImpl(AggressiveOptimization)]
 		static bool IsValueTypeFast(TypeDef td) {
 			var baseType = td.BaseType;
-			if (baseType is not TypeRef and not TypeDef)
+			if (baseType is null)
 				return false;
-			var baseName = baseType is TypeRef tr ? tr.Name : ((TypeDef)baseType).Name;
-			if (baseName != valueTypeString && baseName != enumString)
+			var baseName = baseType is TypeRef tr ? tr.Name : (baseType as TypeDef)?.Name;
+			if (baseName is not null && baseName != valueTypeString && baseName != enumString)
 				return false;
 			return td.IsValueType;
 		}
@@ -1500,8 +1527,8 @@ namespace dnlib.DotNet {
 				var method = methods[i];
 				if (!method.IsInstanceConstructor)
 					continue;
-				var sig = method.MethodSig;
-				if (!sig.IsInvalid && sig.Params.Count == 0)
+				// Not eg. a vararg method
+				if (IsDefaultCtorSig(method.MethodSig))
 					return method;
 			}
 			return null;
@@ -2051,13 +2078,17 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Removes a method from this type. It also removes it from any properties and events.
+		/// Removes a method from this type. It also removes it from any properties and events of this type.
+		/// A property or event of another type can also have it (eg. an accessor that is a method of the base type). It's not
+		/// removed from them: the module can't be written until you do it.
 		/// </summary>
 		/// <param name="method">The method to remove</param>
 		public void Remove(MethodDef? method) => Remove(method, false);
 
 		/// <summary>
-		/// Removes a method from this type. It also removes it from any properties and events.
+		/// Removes a method from this type. It also removes it from any properties and events of this type.
+		/// A property or event of another type can also have it (eg. an accessor that is a method of the base type). It's not
+		/// removed from them: the module can't be written until you do it.
 		/// </summary>
 		/// <param name="method">The method to remove</param>
 		/// <param name="removeEmptyPropertiesEvents"><c>true</c> if we should remove all
@@ -2327,12 +2358,78 @@ namespace dnlib.DotNet {
 				return false;
 			uint classSize = classLayout.ClassSize;
 			if (classSize != 0) {
-				size = classSize;
+				// The CLR ignores a size that is too small. The number of fields that are checked is limited since many types can
+				// share the same fields.
+				int fieldsLeft = 10000;
+				size = Math.Max(classSize, GetMinimumSize(td, [], 0, ref fieldsLeft));
 				return true;
 			}
 
 			// Not supported by us
 			return false;
+		}
+
+		// Gets the end of the last instance field of a struct, or the size in its ClassLayout if it's bigger. It can be less
+		// than the real size if the size or the alignment of a field isn't known or if a limit is hit, but it's never more: the
+		// size in the ClassLayout is usually right. sizes has the types that have been checked: a type can be used by many
+		// fields.
+		static uint GetMinimumSize(TypeDef td, Dictionary<TypeDef, uint> sizes, int depth, ref int fieldsLeft) {
+			if (sizes.TryGetValue(td, out uint size))
+				return size;
+			// The same type can be a new object every time if the assembly resolver doesn't cache the assemblies: without
+			// the 2nd limit, that takes exponential time.
+			const int maxDepth = 100, maxTypes = 1000;
+			if (depth >= maxDepth || sizes.Count >= maxTypes)
+				return 0;
+			// Prevents an infinite loop: a struct with a field of its own type
+			sizes.Add(td, 0);
+
+			ulong end = 0;
+			int ptrSize = ModuleDef.GetPointerSize(td.Module);
+			var classLayout = td.ClassLayout;
+			bool isExplicit = td.IsExplicitLayout, isSequential = td.IsSequentialLayout;
+			uint maxAlignment = classLayout is null || classLayout.PackingSize == 0 ? 8U : classLayout.PackingSize;
+			var fields = td.Fields;
+			int count = fields.Count;
+			for (int i = 0; i < count && fieldsLeft > 0; i++) {
+				fieldsLeft--;
+				var field = fields[i];
+				if (field is null || field.IsStatic || field.IsLiteral)
+					continue;
+				var type = field.FieldSig?.Type.RemovePinnedAndModifiers();
+				if (type is null)
+					continue;
+				uint fieldSize, alignment = 1;
+				int primitiveSize = type.ElementType.GetPrimitiveSize(ptrSize);
+				if (primitiveSize > 0) {
+					fieldSize = (uint)primitiveSize;
+					// The fields of a struct with auto layout can be in any order
+					if (isSequential)
+						alignment = Math.Min(fieldSize, maxAlignment);
+				}
+				else {
+					// The alignment of a struct isn't known
+					var valueType = type as ValueTypeSig ?? (type as GenericInstSig)?.GenericType as ValueTypeSig;
+					var fieldType = valueType?.TypeDef ?? valueType?.TypeRef?.Resolve();
+					if (fieldType is null)
+						continue;
+					fieldSize = GetMinimumSize(fieldType, sizes, depth + 1, ref fieldsLeft);
+				}
+				if (isExplicit) {
+					if (field.FieldOffset is uint offset)
+						end = Math.Max(end, (ulong)offset + fieldSize);
+				}
+				else
+					end = (end + alignment - 1) / alignment * alignment + fieldSize;
+			}
+			if ((isExplicit || isSequential) && classLayout is not null)
+				end = Math.Max(end, classLayout.ClassSize);
+			// The CLR doesn't load a type that is this big
+			size = end <= int.MaxValue ? (uint)end : 0;
+			if (!TryMultiplyInlineArraySize(td, ref size))
+				size = 0;
+			sizes[td] = size;
+			return size;
 		}
 
 		static bool GetAutoLayoutClassSize(TypeDef td, ref RecursionCounter recursionCounter, out uint size) {
@@ -2355,7 +2452,29 @@ namespace dnlib.DotNet {
 			}
 			if (instanceField is null)
 				return false;
-			return instanceField.GetFieldSize(ref recursionCounter, out size);
+			if (!instanceField.GetFieldSize(ref recursionCounter, out size))
+				return false;
+			return TryMultiplyInlineArraySize(td, ref size);
+		}
+
+		// The field of a struct with an InlineArrayAttribute is repeated (.NET 8 or later)
+		static bool TryMultiplyInlineArraySize(TypeDef td, ref uint size) {
+			if (!td.HasCustomAttributes)
+				return true;
+			var ca = td.CustomAttributes.Find("System.Runtime.CompilerServices.InlineArrayAttribute");
+			if (ca is null)
+				return true;
+			if (ca.ConstructorArguments.Count != 1 || ca.ConstructorArguments[0].Value is not int length || length <= 0) {
+				size = 0;
+				return false;
+			}
+			ulong arraySize = (ulong)size * (uint)length;
+			if (arraySize > int.MaxValue) {
+				size = 0;
+				return false;
+			}
+			size = (uint)arraySize;
+			return true;
 		}
 
 		/// <summary>
@@ -2556,7 +2675,7 @@ namespace dnlib.DotNet {
 				return null;
 			if (!ReaderModule.TablesStream.TryReadNestedClassRow(ReaderModule.Metadata.GetNestedClassRid(OrigRid), out var row))
 				return null;
-			return ReaderModule.ResolveTypeDef(row.EnclosingClass);
+			return ReaderModule.ResolveTypeDef(CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass));
 		}
 
 		TypeDef? DeclaringType2_NoLock {
@@ -2726,7 +2845,7 @@ namespace dnlib.DotNet {
 				for (int j = 0; j < ridList.Count; j++) {
 					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = ReaderModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 					if (method is null)
 						continue;
 
@@ -2741,7 +2860,7 @@ namespace dnlib.DotNet {
 				for (int j = 0; j < ridList.Count; j++) {
 					if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[j], out var row))
 						continue;
-					var method = ReaderModule.ResolveMethod(row.Method);
+					var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
 					if (method is null)
 						continue;
 
@@ -2773,8 +2892,10 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = ReaderModule.ResolveMethod(row.Method);
-				if (method is null || method.DeclaringType != prop.DeclaringType)
+				// It can be a method of another type: System.Reflection accepts a method of a base type or of an interface, and
+				// throws if it's a method of any other type. It's not checked, the base type can be in another assembly.
+				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
+				if (method is null)
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value
@@ -2838,8 +2959,9 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
-				var method = ReaderModule.ResolveMethod(row.Method);
-				if (method is null || method.DeclaringType != evt.DeclaringType)
+				// It can be a method of another type, see InitializeProperty()
+				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
+				if (method is null)
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value. If there's more than

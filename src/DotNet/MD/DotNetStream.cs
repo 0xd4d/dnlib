@@ -80,6 +80,14 @@ namespace dnlib.DotNet.MD {
 				OnReaderRecreated();
 		}
 
+		// Reads from the start of the stream to the end of the file
+		private protected DataReader CreateReaderToEndOfFile() {
+			if (mdReaderFactory is null || StreamHeader is null)
+				return dataReader;
+			uint offset = metadataBaseOffset + StreamHeader.Offset;
+			return mdReaderFactory.CreateReader(offset, mdReaderFactory.Length - offset);
+		}
+
 		/// <summary>
 		/// Called after <see cref="dataReader"/> gets recreated
 		/// </summary>

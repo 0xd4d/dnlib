@@ -178,6 +178,27 @@ public class Box<T> { }
 			AssertImported(new CModOptSig(thingRef, new PtrSig(Thing)));
 		}
 
+		// Fixed in this commit: exponential time. Every TypeSpec has several modifiers that are the next TypeSpec.
+		[Theory]
+		[InlineData(12, 5)]
+		[InlineData(20, 2)]
+		[InlineData(100, 5)]
+		public void ModifiersThatShareTypeSpecsAreImportedQuickly(int count, int modifierCount) {
+			ITypeDefOrRef type = new TypeSpecUser(new SZArraySig(Value));
+			for (int i = 0; i < count; i++) {
+				TypeSig next = SourceTypes.Int32;
+				for (int j = 0; j < modifierCount; j++)
+					next = new CModOptSig(type, next);
+				type = new TypeSpecUser(next);
+			}
+			var sig = new CModOptSig(type, SourceTypes.Int32);
+
+			var imported = importer.Import(sig);
+			// Longer chains are too deep for the recursion limit
+			if (count < 100)
+				Assert.True(new SigComparer().Equals(sig, imported));
+		}
+
 		// The core library types of the source module become the core library types of the target module
 		[Fact]
 		public void CoreLibraryTypes() {

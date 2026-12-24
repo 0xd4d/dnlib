@@ -475,13 +475,67 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates an <see cref="AssemblyDef"/> instance from a memory location
 		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use a <see cref="ModuleDefMD"/> method with an <see cref="PE.ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PE.PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
 		/// <param name="addr">Address of a .NET assembly</param>
 		/// <param name="context">Module context or <c>null</c></param>
 		/// <returns>A new <see cref="AssemblyDef"/> instance</returns>
 		/// <exception cref="ArgumentNullException">If <paramref name="addr"/> is <c>null</c></exception>
 		/// <exception cref="BadImageFormatException">If it's not a .NET assembly (eg. not a .NET file or only a .NET module)</exception>
-		public static AssemblyDef Load(IntPtr addr, ModuleContext? context) =>
-			Load(addr, new ModuleCreationOptions(context));
+		public static unsafe AssemblyDef LoadUnsafe(IntPtr addr, ModuleContext? context) =>
+			LoadUnsafe(addr, new ModuleCreationOptions(context));
+
+		/// <summary>
+		/// Creates an <see cref="AssemblyDef"/> instance from a memory location
+		/// </summary>
+		/// <param name="addr">Address of a .NET assembly</param>
+		/// <param name="context">Module context or <c>null</c></param>
+		/// <returns>A new <see cref="AssemblyDef"/> instance</returns>
+		/// <exception cref="ArgumentNullException">If <paramref name="addr"/> is <c>null</c></exception>
+		/// <exception cref="BadImageFormatException">If it's not a .NET assembly (eg. not a .NET file or only a .NET module)</exception>
+		[Obsolete(ModuleDefMD.LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static AssemblyDef Load(IntPtr addr, ModuleContext? context) => LoadUnsafe(addr, context);
+
+		/// <summary>
+		/// Creates an <see cref="AssemblyDef"/> instance from a memory location
+		/// </summary>
+		/// <remarks>This is unsafe: the memory is read with a pointer. If dnlib reads memory that isn't mapped, that's an access
+		/// violation, which can't be caught: it terminates the process. This can happen if
+		/// <list type="bullet">
+		/// <item><description>the image layout is guessed and the guess is wrong. Use a <see cref="ModuleDefMD"/> method with an <see cref="PE.ImageLayout"/> parameter if you know it.</description></item>
+		/// <item><description>the PE headers or the metadata are invalid, eg. they were changed or erased after the image was loaded</description></item>
+		/// <item><description>the memory is unmapped or freed before the module is disposed: the module is read lazily</description></item>
+		/// </list>
+		/// If you know the size of the memory, use a <see cref="PE.PEImage"/> constructor with a length instead, or copy the memory to a
+		/// byte array.</remarks>
+		/// <param name="addr">Address of a .NET assembly</param>
+		/// <param name="options">Module creation options or <c>null</c></param>
+		/// <returns>A new <see cref="AssemblyDef"/> instance</returns>
+		/// <exception cref="ArgumentNullException">If <paramref name="addr"/> is <c>null</c></exception>
+		/// <exception cref="BadImageFormatException">If it's not a .NET assembly (eg. not a .NET file or only a .NET module)</exception>
+		public static unsafe AssemblyDef LoadUnsafe(IntPtr addr, ModuleCreationOptions? options = null) {
+			if (addr == IntPtr.Zero)
+				throw new ArgumentNullException(nameof(addr));
+			ModuleDef? module = null;
+			try {
+				module = ModuleDefMD.LoadUnsafe(addr, options);
+				var asm = module.Assembly
+					?? throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDefMD.LoadUnsafe().");
+				return asm;
+			}
+			catch {
+				module?.Dispose();
+				throw;
+			}
+		}
 
 		/// <summary>
 		/// Creates an <see cref="AssemblyDef"/> instance from a memory location
@@ -491,21 +545,9 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="AssemblyDef"/> instance</returns>
 		/// <exception cref="ArgumentNullException">If <paramref name="addr"/> is <c>null</c></exception>
 		/// <exception cref="BadImageFormatException">If it's not a .NET assembly (eg. not a .NET file or only a .NET module)</exception>
-		public static AssemblyDef Load(IntPtr addr, ModuleCreationOptions? options = null) {
-			if (addr == IntPtr.Zero)
-				throw new ArgumentNullException(nameof(addr));
-			ModuleDef? module = null;
-			try {
-				module = ModuleDefMD.Load(addr, options);
-				var asm = module.Assembly
-					?? throw new BadImageFormatException($"{module} (addr: {addr.ToInt64():X8}) is only a .NET module, not a .NET assembly. Use ModuleDef.Load().");
-				return asm;
-			}
-			catch {
-				module?.Dispose();
-				throw;
-			}
-		}
+		[Obsolete(ModuleDefMD.LoadAddressObsoleteMessage)]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static AssemblyDef Load(IntPtr addr, ModuleCreationOptions? options = null) => LoadUnsafe(addr, options);
 
 		/// <summary>
 		/// Creates an <see cref="AssemblyDef"/> instance from a stream
@@ -754,7 +796,8 @@ namespace dnlib.DotNet {
 		/// <paramref name="targetAsm"/> has an <c>InternalsVisibleToAttribute</c> with this assembly's name. Names
 		/// are compared case-insensitively. A name without a public key matches a signed or unsigned assembly,
 		/// even if <paramref name="targetAsm"/> is signed (C# doesn't compile that, but the CLR allows it). A name
-		/// with a public key only matches an assembly with that key. If any of the attributes has an invalid name
+		/// with a public key only matches an assembly with that key. If any of the attributes, or any
+		/// <c>IgnoresAccessChecksToAttribute</c> of <paramref name="targetAsm"/>, has an invalid name
 		/// (eg. it can't be parsed, or it has a version, a culture or a public key token), the CLR throws and no
 		/// assembly is a friend.
 		/// <para>
@@ -769,8 +812,16 @@ namespace dnlib.DotNet {
 			if (this == targetAsm)
 				return true;
 
-			bool isFriend = false;
-			foreach (var ca in targetAsm.CustomAttributes.FindAll("System.Runtime.CompilerServices.InternalsVisibleToAttribute")) {
+			return CheckFriendNames(targetAsm, "System.Runtime.CompilerServices.InternalsVisibleToAttribute", out bool isFriend) &&
+				// These names aren't friends, but the CLR reads both attributes at the same time and throws if any name is invalid
+				CheckFriendNames(targetAsm, "System.Runtime.CompilerServices.IgnoresAccessChecksToAttribute", out _) &&
+				isFriend;
+		}
+
+		// Returns false if a name is null or invalid: the CLR throws then, and no assembly is a friend
+		bool CheckFriendNames(AssemblyDef targetAsm, string attributeName, out bool isMatch) {
+			isMatch = false;
+			foreach (var ca in targetAsm.CustomAttributes.FindAll(attributeName)) {
 				string? asmName;
 				if (ca.IsRawBlob) {
 					// The CLR only checks the prolog and reads the first string (FriendAssemblyDescriptor::
@@ -786,15 +837,14 @@ namespace dnlib.DotNet {
 						continue;
 					asmName = UTF8String.ToSystemString(arg.Value as UTF8String);
 				}
-				// The CLR throws if a name is null or invalid, and then no assembly is a friend
 				if (asmName is null || !FriendAssemblyName.TryParse(asmName, out var friendName))
 					return false;
 				// Keep going after a match: a later invalid name still makes the CLR throw
-				if (!isFriend && friendName.Matches(this))
-					isFriend = true;
+				if (!isMatch && friendName.Matches(this))
+					isMatch = true;
 			}
 
-			return isFriend;
+			return true;
 		}
 
 		/// <summary>
@@ -1094,7 +1144,7 @@ namespace dnlib.DotNet {
 				if (token.Table == Table.MemberRef &&
 					(!readerModule.TablesStream.TryReadMemberRefRow(token.Rid, out var mrRow) ||
 					 readerModule.ResolveMemberRefParent(mrRow.Class, gpContext) is TypeSpec ts &&
-					 ts.TypeSig is GenericInstSig))
+					 ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig))
 					continue;
 
 				var caType = readerModule.ResolveCustomAttributeType(caRow.Type, gpContext);

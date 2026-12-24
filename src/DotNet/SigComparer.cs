@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -569,7 +570,29 @@ namespace dnlib.DotNet {
 		internal TIAHelper.TypeDefPairList? typeEquivalenceVisited;
 		// Type pairs proven equivalent during the outermost type equivalence compare
 		internal TIAHelper.TypeDefPairSet? typeEquivalenceCache;
+		// TypeSpecs of modifiers that are equal, and the state after they were compared. It's only used while the TypeSpec of
+		// a modifier is being compared. Signatures can share TypeSpecs (eg. every TypeSpec has two modopts that both
+		// reference the next TypeSpec): without it, that takes exponential time. If two TypeSpecs aren't equal, we're done.
+		Dictionary<ModifierPair, StateFlags>? equalModifiers;
 		StateFlags stateFlags;
+		bool isComparingModifier;
+
+		readonly struct ModifierPair : IEquatable<ModifierPair> {
+			readonly TypeSpec a, b;
+			readonly SigComparerOptions options;
+			readonly StateFlags stateFlags;
+
+			public ModifierPair(TypeSpec a, TypeSpec b, SigComparerOptions options, StateFlags stateFlags) {
+				this.a = a;
+				this.b = b;
+				this.options = options;
+				this.stateFlags = stateFlags;
+			}
+
+			public bool Equals(ModifierPair other) => a == other.a && b == other.b && options == other.options && stateFlags == other.stateFlags;
+			public override bool Equals(object? obj) => obj is ModifierPair other && Equals(other);
+			public override int GetHashCode() => unchecked(RuntimeHelpers.GetHashCode(a) * 31 + RuntimeHelpers.GetHashCode(b));
+		}
 
 		[Flags]
 		enum StateFlags : byte {
@@ -678,6 +701,8 @@ namespace dnlib.DotNet {
 			this.sourceModule = sourceModule;
 			typeEquivalenceVisited = null;
 			typeEquivalenceCache = null;
+			equalModifiers = null;
+			isComparingModifier = false;
 			stateFlags = StateFlags.None;
 		}
 
@@ -2198,6 +2223,28 @@ exit:;
 			return result;
 		}
 
+		bool ModifierTypeEquals(ITypeDefOrRef? a, ITypeDefOrRef? b) {
+			if (a is not TypeSpec tsa || b is not TypeSpec tsb)
+				return Equals((IType?)a, (IType?)b);
+			if (!isComparingModifier) {
+				isComparingModifier = true;
+				bool isEqual = Equals((IType)tsa, (IType)tsb);
+				isComparingModifier = false;
+				equalModifiers = null;
+				return isEqual;
+			}
+
+			var key = new ModifierPair(tsa, tsb, options, stateFlags);
+			if (equalModifiers is not null && equalModifiers.TryGetValue(key, out var newStateFlags)) {
+				stateFlags = newStateFlags;
+				return true;
+			}
+			bool result = Equals((IType)tsa, (IType)tsb);
+			if (result)
+				(equalModifiers ??= [])[key] = stateFlags;
+			return result;
+		}
+
 		/// <summary>
 		/// Compares two function pointer calling conventions. With <see cref="SigComparerOptions.IgnoreModifiers"/>,
 		/// C/StdCall/ThisCall/FastCall are treated as <see cref="CallingConvention.Unmanaged"/> since the specific
@@ -2356,7 +2403,7 @@ exit:;
 						// TypeSig element. Mark it here since the modifier compare returns early if moda == modb.
 						if (!typeEquivalenceStrict && moda is TypeSpec)
 							typeEquivalenceMaybeForbidden = true;
-						result = Equals((IType?)moda, (IType?)((ModifierSig)b).Modifier) &&
+						result = ModifierTypeEquals(moda, ((ModifierSig)b).Modifier) &&
 								Equals(a.Next, b.Next);
 					}
 					break;
@@ -4096,19 +4143,25 @@ exit:;
 				if (aCC != cc.Value && (ccAlt is null || aCC != ccAlt.Value))
 					return false;
 			}
-			// Reflection doesn't return the vararg params
-			if (a.ParamsAfterSentinel is not null && a.ParamsAfterSentinel.Count != 0)
-				return false;
+			// The CLR ignores a sentinel in the signature of a function pointer (SigParser::SkipAnyVASentinel()):
+			// the params after it are params of the function pointer type
+			var aParams = a.Params;
+			if (a.ParamsAfterSentinel is { Count: > 0 } aParamsAfterSentinel) {
+				var allParams = new List<TypeSig>(aParams.Count + aParamsAfterSentinel.Count);
+				allParams.AddRange(aParams);
+				allParams.AddRange(aParamsAfterSentinel);
+				aParams = allParams;
+			}
 			var bParams = b.GetFunctionPointerParameterTypes2();
 			var modBParams = modifiedB?.GetFunctionPointerParameterTypes2();
 			if (modBParams is not null && modBParams.Length != bParams.Length)
 				modBParams = null;
 			if (!FnPtrPartEquals(a.RetType, b.GetFunctionPointerReturnType2(), modBParams is null ? null : modifiedB!.GetFunctionPointerReturnType2(), declaringType))
 				return false;
-			if (a.Params.Count != bParams.Length)
+			if (aParams.Count != bParams.Length)
 				return false;
 			for (int i = 0; i < bParams.Length; i++) {
-				if (!FnPtrPartEquals(a.Params[i], bParams[i], modBParams?[i], declaringType))
+				if (!FnPtrPartEquals(aParams[i], bParams[i], modBParams?[i], declaringType))
 					return false;
 			}
 			return true;

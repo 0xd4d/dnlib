@@ -83,7 +83,6 @@ public class NoArgumentsAttribute : Attribute { }
 		// dnlib returns such an attribute with its bytes (and writes the same bytes again)
 		[Theory]
 		[InlineData("HasInt", new byte[] { 1, 0, 0x78, 0x56 })]                     // half the value
-		[InlineData("HasInt", new byte[] { 1, 0, 0x78, 0x56, 0x34, 0x12, 0 })]      // half the number of named arguments
 		[InlineData("HasInt", new byte[] { 2, 0, 0x78, 0x56, 0x34, 0x12, 0, 0 })]   // doesn't start with 01 00
 		[InlineData("HasInt", new byte[] { })]
 		[InlineData("HasNoArguments", new byte[] { 2, 0, 0, 0 })]
@@ -103,6 +102,7 @@ public class NoArgumentsAttribute : Attribute { }
 		// dnlib reads more than the runtime does: these aren't created by .NET, but the arguments can be read
 		[Theory]
 		[InlineData("HasInt", new byte[] { 1, 0, 0x78, 0x56, 0x34, 0x12, 0, 0, 0xAA, 0xBB }, 0x12345678)]   // bytes after the end
+		[InlineData("HasInt", new byte[] { 1, 0, 0x78, 0x56, 0x34, 0x12, 0 }, 0x12345678)]                  // half the number of named arguments (CustomAttributeData reads it on .NET Framework and .NET 8)
 		[InlineData("HasLevel", new byte[] { 1, 0, 0xFE, 0xFF, 0, 0, 0, 0 }, (short)-2)]
 		public void AttributeWithBytesAfterItsEndIsRead(string className, byte[] attributeBytes, object expectedValue) {
 			var image = WriteWithAttributeBytes(className, attributeBytes);

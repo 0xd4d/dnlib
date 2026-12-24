@@ -33,14 +33,16 @@ Read a .NET module from a byte array:
     ModuleDefMD module = ModuleDefMD.Load(data, modCtx);
 ```
 
-You can also pass in a Stream instance, an address in memory (HINSTANCE) or even a System.Reflection.Module instance:
+You can also pass in a Stream instance. To read the file of a System.Reflection.Module, pass in its file name:
 
 ```C#
     System.Reflection.Module reflectionModule = typeof(void).Module;	// Get mscorlib.dll's module
     // See comment above about the assembly resolver
     ModuleContext modCtx = ModuleDef.CreateModuleContext();
-    ModuleDefMD module = ModuleDefMD.Load(reflectionModule, modCtx);
+    ModuleDefMD module = ModuleDefMD.Load(reflectionModule.FullyQualifiedName, modCtx);
 ```
+
+`ModuleDefMD.LoadUnsafe()` reads a module that is in memory, from an address (HINSTANCE) or from a System.Reflection.Module. Use it if the module has no file or if you need what's in memory, eg. if the code was decrypted after the module was loaded. It's unsafe: if dnlib reads memory that isn't mapped (eg. the image layout is wrong or the PE headers were changed), that's an access violation, which can't be caught, and the process is terminated.
 
 To get the assembly, use its Assembly property:
 
@@ -62,7 +64,7 @@ Use `module.Write()`. It can save the assembly to a file or a Stream.
     module.Write(@"C:\saved-assembly.dll");
 ```
 
-If it's a C++/CLI assembly, you should use `NativeWrite()`
+If it's a C++/CLI assembly, you should use `NativeWrite()`, also if it was compiled with `/clr:pure` and only has IL code: its C++ initializers don't run if it's saved with `Write()` (a warning is logged). `Write()` writes a ReadyToRun assembly (it has IL code and native code compiled from it) as an IL only assembly without the native code.
 
 ```C#
     module.NativeWrite(@"C:\saved-assembly.dll");
@@ -71,7 +73,8 @@ If it's a C++/CLI assembly, you should use `NativeWrite()`
 To detect it at runtime, use this code:
 
 ```C#
-    if (module.IsILOnly) {
+    // The field is in C++/CLI assemblies, also if they were compiled with /clr:pure
+    if (module.IsILOnly && module.GlobalType?.FindField("__xc_ma_a") is null) {
     	// This assembly has only IL code, and no native code (eg. it's a C# or VB assembly)
     	module.Write(@"C:\saved-assembly.dll");
     }
@@ -194,9 +197,21 @@ Exporting managed methods (DllExport)
 dnlib supports exporting managed methods so the managed DLL file can be loaded by native code and then executed. .NET Framework supports this feature, but there's no guarantee that other CLRs (eg. .NET Core or Mono/Unity) support this feature.
 In case of .NET Core please be aware that `ijwhost.dll` has to be loaded prior to calling your exported method and that ijwhost currently (as of .NET Core 3.0) does not work if the calling app is self-contained.
 
-The `MethodDef` class has an `ExportInfo` property. If it gets initialized, the method gets exported when saving the module. At most 65536 (2^16) methods can be exported. This is a PE file limitation, not a dnlib limitation.
+The `MethodDef` class has an `ExportInfo` property. If it gets initialized, the method gets exported when saving the module with `Write()`. At most 65536 (2^16) methods can be exported. This is a PE file limitation, not a dnlib limitation.
 
 Exported methods should not be generic.
+
+`NativeWrite()` keeps the native code of the original file, so it only supports some changes:
+
+| Change | `Write()` | `NativeWrite()` |
+|--------|-----------|-----------------|
+| Export a method that wasn't exported | Yes | No, a warning is logged |
+| Change the name or ordinal of an exported method | Yes | Yes |
+| Don't export a method anymore (set `ExportInfo` to `null`) | Yes | Yes |
+| Change `ExportInfo.Options` | Yes | No, a warning is logged |
+| Exported native functions (C++/CLI) | They're lost | They're kept |
+
+If a method is exported more than once (`NativeWrite()` only), `ExportInfo` is its last export. A new name or ordinal only changes that export, but `null` removes all of them.
 
 The method's calling convention should be changed to eg. stdcall, or cdecl, by adding an optional modifier to `MethodDef.MethodSig.RetType`. It must be a `System.Runtime.CompilerServices.CallConvCdecl`, `System.Runtime.CompilerServices.CallConvStdcall`, `System.Runtime.CompilerServices.CallConvThiscall`, or a `System.Runtime.CompilerServices.CallConvFastcall`, eg.:
 

@@ -94,6 +94,53 @@ public class After {
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
 		}
 
+		// Fixed in this commit: a new or moved field was written at its position with a FieldPtr table. The CLR can't load a type
+		// with an explicit layout if the tokens of its fields aren't sorted ("field 'X' was not given an explicit offset").
+		[Theory]
+		[InlineData("new field")]
+		[InlineData("moved field")]
+		public void FieldsOfATypeWithAnExplicitLayoutAreSortedByToken(string change) {
+			const string source = @"
+using System.Runtime.InteropServices;
+[StructLayout(LayoutKind.Explicit)]
+public struct Union {
+	[FieldOffset(0)] public int First;
+	[FieldOffset(4)] public int Second;
+	[FieldOffset(0)] public long Both;
+}
+public class Other {
+	public int OtherField;
+}
+public static class Program {
+	public static int Main() {
+		var union = new Union { First = 1, Second = 2 };
+		return union.Both == 0x0000000200000001 ? 0 : 1;
+	}
+}
+";
+			var image = CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image;
+			using (var module = ModuleDefMD.Load(image)) {
+				var fields = module.Find("Union", isReflectionName: true)!.Fields;
+				if (change == "new field")
+					fields.Insert(0, new FieldDefUser("New", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public) { FieldOffset = 8 });
+				else {
+					var field = fields[2];
+					fields.RemoveAt(2);
+					fields.Insert(0, field);
+				}
+				var options = new ModuleWriterOptions(module);
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				using (var written = ModuleDefMD.Load(stream.ToArray())) {
+					var tokens = written.Find("Union", isReflectionName: true)!.Fields.Select(a => a.MDToken.Raw).ToArray();
+					Assert.Equal(fields.Count, tokens.Length);
+					Assert.Equal(tokens.OrderBy(a => a), tokens);
+				}
+				RunUnlessMono(stream.ToArray());
+			}
+		}
+
 		[Fact]
 		public void OriginalRuns() {
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(original.Value));

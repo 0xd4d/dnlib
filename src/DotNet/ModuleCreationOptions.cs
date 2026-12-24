@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using dnlib.IO;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
@@ -52,9 +53,16 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Method body reader options, default is <see cref="MethodBodyReaderOptions.None"/> (all method
-		/// bodies that v4.5.0 could read are read)
+		/// bodies that v4.5.0 could read are read). <see cref="MethodBodyReaderOptions.NoPrefixHasNoOperand"/> is
+		/// always used if <see cref="Runtime"/> is <see cref="CLRRuntimeReaderKind.CLR"/> and
+		/// <see cref="MethodBodyReaderOptions.DontReadStargAsStloc"/> if it's <see cref="CLRRuntimeReaderKind.Mono"/>.
 		/// </summary>
 		public MethodBodyReaderOptions MethodBodyReaderOptions { get; set; } = MethodBodyReaderOptions.None;
+
+		/// <summary>
+		/// Metadata reader options, default is <see cref="MetadataReaderOptions.None"/>
+		/// </summary>
+		public MetadataReaderOptions MetadataReaderOptions { get; set; } = MetadataReaderOptions.None;
 
 		/// <summary>
 		/// Default constructor
@@ -84,6 +92,25 @@ namespace dnlib.DotNet {
 			Context = context;
 			Runtime = runtime;
 		}
+	}
+
+	/// <summary>
+	/// Metadata reader options: differences between versions of a runtime, see also <see cref="CLRRuntimeReaderKind"/>
+	/// </summary>
+	[Flags]
+	public enum MetadataReaderOptions {
+		/// <summary>
+		/// No option is enabled
+		/// </summary>
+		None                         = 0,
+
+		/// <summary>
+		/// Types and members that are marked as deleted (their name starts with <c>_Deleted</c>) are types and members
+		/// like all others, like in .NET 12. By default, they're not in any list (eg. <see cref="ModuleDef.Types"/>),
+		/// like in .NET Framework and .NET 11 and earlier. Only uncompressed metadata (the <c>#-</c> stream) can have
+		/// deleted rows.
+		/// </summary>
+		ShowDeletedRows              = 0x00000001,
 	}
 
 	/// <summary>

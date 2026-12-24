@@ -278,8 +278,18 @@ namespace dnlib.W32Resources {
 			else {
 				var dataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
 				// ToFileOffset() returns 0 if the RVA is invalid
-				if (dataDir.VirtualAddress != 0 && dataDir.Size != 0 && peImage.ToFileOffset(dataDir.VirtualAddress) != 0) {
-					var reader = peImage.CreateReader(dataDir.VirtualAddress, dataDir.Size);
+				if (dataDir.VirtualAddress != 0 && peImage.ToFileOffset(dataDir.VirtualAddress) != 0) {
+					// Windows ignores the size, also if it's 0 or too small: read up to the end of the section
+					uint size = dataDir.Size;
+					foreach (var section in peImage.ImageSectionHeaders) {
+						uint offset = unchecked(dataDir.VirtualAddress - section.VirtualAddress);
+						uint sectionSize = peImage.IsFileImageLayout ? section.SizeOfRawData : section.LoadedVirtualSize;
+						if (dataDir.VirtualAddress >= section.VirtualAddress && offset < sectionSize) {
+							size = Math.Max(size, sectionSize - offset);
+							break;
+						}
+					}
+					var reader = peImage.CreateReader(dataDir.VirtualAddress, size);
 					this.rsrcReader_factory = peImage.DataReaderFactory;
 					this.rsrcReader_offset = reader.StartOffset;
 					this.rsrcReader_length = reader.Length;
@@ -311,11 +321,27 @@ namespace dnlib.W32Resources {
 		/// <param name="size">Size of data</param>
 		/// <returns></returns>
 		public DataReader CreateReader(RVA rva, uint size) {
-			GetDataReaderInfo(rva, size, out var dataReaderFactory, out uint dataOffset, out uint dataLength);
+			// The total size isn't limited: this instance doesn't keep the data, and the same data can be read many times
+			GetDataReaderInfo(rva, size, limitTotalSize: false, out var dataReaderFactory, out uint dataOffset, out uint dataLength);
 			return dataReaderFactory.CreateReader(dataOffset, dataLength);
 		}
 
-		internal void GetDataReaderInfo(RVA rva, uint size, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) {
+		const uint maxDataWithZeros = 16 * 1024 * 1024;
+		long totalDataWithZeros;
+
+		internal void GetDataReaderInfo(RVA rva, uint size, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) =>
+			GetDataReaderInfo(rva, size, limitTotalSize: true, out dataReaderFactory, out dataOffset, out dataLength);
+
+		void GetDataReaderInfo(RVA rva, uint size, bool limitTotalSize, out DataReaderFactory dataReaderFactory, out uint dataOffset, out uint dataLength) {
+			// The end of the data can be in the zeros after the section's data (Windows maps the file). The total size is limited:
+			// many entries of a small file can have the same data.
+			if (rvaConverter is PEImage peImage && peImage.DataReaderFactory == dataReader_factory && size <= maxDataWithZeros &&
+				peImage.EndsInZeros(rva, size) && (!limitTotalSize || Interlocked.Add(ref totalDataWithZeros, size) <= maxDataWithZeros) &&
+				peImage.TryCreateReaderFactoryWithZeros(rva, size, keepFileOffset: false, out var factoryWithZeros, out dataOffset)) {
+				dataReaderFactory = factoryWithZeros;
+				dataLength = size;
+				return;
+			}
 			// The file offset is relative to the start of the PE image, which is at dataReader_offset in dataReader_factory
 			// ToFileOffset() returns 0 if the RVA is invalid. Resource data is never at RVA 0 (the DOS header).
 			uint fileOffset = (uint)rvaConverter.ToFileOffset(rva);

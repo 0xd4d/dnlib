@@ -48,8 +48,12 @@ namespace dnlib.DotNet {
 				return asm.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
 			}
 
-			if (nonNestedResolutionScope is ModuleDef moduleDef)
+			if (nonNestedResolutionScope is ModuleDef moduleDef) {
+				// The CLR finds the manifest's ExportedType rows before its types, like without a scope
+				if (moduleDef.Assembly?.ManifestModule == moduleDef)
+					return ResolveNoScope(typeRef, moduleDef, sourceModule);
 				return moduleDef.Find(typeRef, TypeRefCanReferenceGlobalType) ?? ResolveExportedType(new ModuleDef[] { moduleDef }, typeRef, sourceModule);
+			}
 
 			if (nonNestedResolutionScope is ModuleRef moduleRef) {
 				if (nonNestedModule is null)
@@ -97,7 +101,15 @@ namespace dnlib.DotNet {
 
 		// forwarder: the ExportedType row of the type that AssemblyDef.Find() found (or null)
 		TypeDef? ResolveExportedType(IList<ModuleDef> modules, TypeRef typeRef, ModuleDef? sourceModule, ExportedType? forwarder = null) {
-			for (int i = 0; i < 30; i++) {
+			// The forwarders can form a cycle, and each step searches all rows of an assembly and calls the assembly
+			// resolver, so don't wait for the limit. A resolver that doesn't cache returns new assemblies each time, so the
+			// references are compared: the same reference and resolver give the same assembly, and it has the same forwarder.
+			// It's Brent's algorithm, see CycleDetector.
+			IAssembly? savedAssembly = null;
+			IAssemblyResolver? savedResolver = null;
+			int savedIndex = 0;
+			// Same limit as the CLR, see coreclr: vm/clsload.cpp (const_cMaxTypeForwardingChainSize)
+			for (int i = 0; i < 1024; i++) {
 				ExportedType? exportedType;
 				ModuleDef? etModule;
 				if (forwarder?.Module is ModuleDef forwarderModule) {
@@ -111,7 +123,15 @@ namespace dnlib.DotNet {
 					return null;
 
 				var asmResolver = etModule!.Context.AssemblyResolver;
-				var etAsm = asmResolver.Resolve(exportedType.DefinitionAssembly, sourceModule ?? typeRef.Module);
+				var etAsmRef = exportedType.DefinitionAssembly;
+				if (savedAssembly is not null && asmResolver == savedResolver && AssemblyNameComparer.CompareAll.Equals(etAsmRef, savedAssembly))
+					return null;
+				if (i >= savedIndex * 2) {
+					savedAssembly = etAsmRef;
+					savedResolver = asmResolver;
+					savedIndex = i;
+				}
+				var etAsm = asmResolver.Resolve(etAsmRef, sourceModule ?? typeRef.Module);
 				if (etAsm is null)
 					return null;
 
@@ -166,7 +186,8 @@ namespace dnlib.DotNet {
 			if (parent is TypeSpec ts) {
 				// The ScopeType of an array, a pointer or a byref is its element type, but the CLR looks for the member in
 				// the type itself: an array's methods are System.Array's (and its base types'), plus Get/Set/Address and
-				// the constructors that only the runtime has. Pointers and byrefs have no members.
+				// the constructors that only the runtime has. Pointers and function pointers have the members of
+				// System.UIntPtr (TypeDesc::GetMethodTable()). Byrefs have no members.
 				switch (ts.TypeSig.RemovePinnedAndModifiers()) {
 				case TypeDefOrRefSig:
 				case GenericInstSig:
@@ -177,6 +198,12 @@ namespace dnlib.DotNet {
 					if (module is null)
 						return null;
 					parent = module.CorLibTypes.GetTypeRef("System", "Array");
+					break;
+				case PtrSig:
+				case FnPtrSig:
+					if (memberRef.Module is not ModuleDef ownerModule)
+						return null;
+					parent = ownerModule.CorLibTypes.UIntPtr.TypeDefOrRef;
 					break;
 				default:
 					return null;

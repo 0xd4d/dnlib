@@ -25,7 +25,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override int Token {
 			get {
 				method.GetToken(out uint result);
-				return (int)result;
+				return unchecked((int)result);
 			}
 		}
 
@@ -84,7 +84,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 			get {
 				if (asyncMethod is null || !asyncMethod.IsAsyncMethod())
 					return 0;
-				return (int)asyncMethod.GetKickoffMethod();
+				return unchecked((int)asyncMethod.GetKickoffMethod());
 			}
 		}
 

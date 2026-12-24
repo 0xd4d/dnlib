@@ -177,6 +177,87 @@ public static class Program {
 				Assert.Null(module.PdbState);
 		}
 
+		// Some compilers don't write the RVA of the data (offset 20), only its file offset. The runtime and
+		// System.Reflection.Metadata use the file offset.
+		[Fact]
+		public void DebugDirectoryDataWithoutAnRvaIsReadFromItsFileOffset() {
+			var image = (byte[])compiled.Image.Clone();
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				for (int i = 0; i < peReader.ReadDebugDirectory().Length; i++)
+					Array.Clear(image, tableOffset + i * 28 + 20, 4);
+			}
+			string modulePath = WriteFile("TestAssembly.exe", image);
+			WriteFile(CodeViewName, compiled.Pdb!);
+
+			using (var module = ModuleDefMD.Load(modulePath))
+				AssertHasDebugInfo(module);
+		}
+
+		// Returns the file with other entries in its debug directory. The data is added to the end of the file.
+		static byte[] ReplaceDebugDirectory(params (ushort minorVersion, uint stamp, byte[] data)[] codeViewEntries) {
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				Assert.True(codeViewEntries.Length <= peReader.ReadDebugDirectory().Length);
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				var image = compiled.Image.ToList();
+				var table = new byte[peReader.ReadDebugDirectory().Length * 28];
+				for (int i = 0; i < codeViewEntries.Length; i++) {
+					var (minorVersion, stamp, data) = codeViewEntries[i];
+					int offset = i * 28;
+					LittleEndian.GetBytes(stamp).CopyTo(table, offset + 4);
+					LittleEndian.GetBytes(0x0100 | ((uint)minorVersion << 16)).CopyTo(table, offset + 8);
+					LittleEndian.GetBytes((int)DebugDirectoryEntryType.CodeView).CopyTo(table, offset + 12);
+					LittleEndian.GetBytes(data.Length).CopyTo(table, offset + 16);
+					LittleEndian.GetBytes(image.Count).CopyTo(table, offset + 24);
+					image.AddRange(data);
+				}
+				var result = image.ToArray();
+				table.CopyTo(result, tableOffset);
+				return result;
+			}
+		}
+
+		// NGEN and crossgen2 add a CodeView entry for the PDB of the native code (eg. System.Linq.ni.pdb), before the
+		// module's own entry. dnlib used the first entry and read no PDB.
+		// P = the module's entry, marked as portable, W = the same entry without the mark (a converted Windows PDB),
+		// N = the entry of the native code's PDB, X = an entry with invalid data
+		[Theory]
+		[InlineData("P")]
+		[InlineData("NP")]
+		[InlineData("PN")]
+		[InlineData("WP")]
+		[InlineData("W")]
+		[InlineData("NW")]
+		[InlineData("NWX")]
+		public void CodeViewEntryOfTheModuleIsUsed(string entries) {
+			const ushort PortableMinorVersion = 0x504D;
+			byte[] data;
+			uint stamp;
+			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
+				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+				data = compiled.Image.Skip(entry.DataPointer).Take(entry.DataSize).ToArray();
+				stamp = entry.Stamp;
+			}
+			var nativeData = (byte[])data.Clone();
+			// Another GUID and another name
+			nativeData[4] ^= 0xFF;
+			nativeData[CodeViewNameOffset] = (byte)'N';
+			var image = ReplaceDebugDirectory(entries.Select(a => a switch {
+				'P' => (PortableMinorVersion, stamp, data),
+				'W' => ((ushort)0, stamp, data),
+				'N' => ((ushort)0, stamp, nativeData),
+				'X' => ((ushort)0, stamp, new byte[data.Length]),
+				_ => throw new ArgumentException(entries),
+			}).ToArray());
+			string modulePath = WriteFile("Renamed.exe", image);
+			WriteFile(CodeViewName, compiled.Pdb!);
+
+			using (var module = ModuleDefMD.Load(modulePath))
+				AssertHasDebugInfo(module);
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb, TryToLoadPdbFromDisk = false }))
+				AssertHasDebugInfo(module);
+		}
+
 		[Fact]
 		public void PdbWithTheNameOfTheModuleIsLoaded() {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);

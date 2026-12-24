@@ -144,6 +144,18 @@ namespace dnlib.PE {
 	/// </summary>
 	public static class MachineExtensions {
 		/// <summary>
+		/// Gets the machine without the OS, eg. <see cref="Machine.AMD64"/> if it's <see cref="Machine.AMD64_Native_Linux"/>
+		/// </summary>
+		internal static Machine RemoveOS(this Machine machine) =>
+			machine.IsI386() ? Machine.I386 :
+			machine.IsAMD64() ? Machine.AMD64 :
+			machine.IsARMNT() ? Machine.ARMNT :
+			machine.IsARM64() ? Machine.ARM64 :
+			machine.IsLoongArch64() ? Machine.LOONGARCH64 :
+			machine.IsRISCV64() ? Machine.RISCV64 :
+			machine;
+
+		/// <summary>
 		/// Checks if <paramref name="machine"/> is a 64-bit machine
 		/// </summary>
 		/// <param name="machine">Machine</param>

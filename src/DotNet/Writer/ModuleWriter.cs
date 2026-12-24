@@ -16,7 +16,16 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="module">The module</param>
-		public ModuleWriterOptions(ModuleDef module) : base(module) { }
+		public ModuleWriterOptions(ModuleDef module) : base(module) {
+			// A ReadyToRun file has IL code and native code compiled from it, and its machine can be specific to an OS. This
+			// writer only writes the IL code, so write a normal IL only file. The runtime can't load it with the old values.
+			if (module is ModuleDefMD { IsReadyToRun: true }) {
+				if (Cor20HeaderOptions.Flags is ComImageFlags flags)
+					Cor20HeaderOptions.Flags = (flags & ~ComImageFlags.ILLibrary) | ComImageFlags.ILOnly;
+				if (PEHeadersOptions.Machine is Machine machine)
+					PEHeadersOptions.Machine = machine.RemoveOS();
+			}
+		}
 	}
 
 	/// <summary>
@@ -149,9 +158,24 @@ namespace dnlib.DotNet.Writer {
 
 		/// <inheritdoc/>
 		protected override long WriteImpl() {
+			if (HasCppInitializers())
+				Warning("This is a C++/CLI file and its C++ initializers won't be run: the C++ startup code needs the original location of the fields with initial values. Use NativeWrite().");
 			Initialize();
 			metadata.CreateTables();
 			return WriteFile();
+		}
+
+		// The C++ startup code calls all methods in a table that starts at the address of field __xc_ma_a and ends at field
+		// __xc_ma_z. Each method token in it is the initial value of a field. This writer moves the fields, and all fields with
+		// the same value have the same address, so the table is empty. A /clr:pure file has this table too, and it's an IL-only file.
+		bool HasCppInitializers() {
+			if (module.GlobalType is not TypeDef globalType)
+				return false;
+			foreach (var field in globalType.Fields) {
+				if (field is not null && field.HasFieldRVA && field.Name == "__xc_ma_a")
+					return true;
+			}
+			return false;
 		}
 
 		void Initialize() {
@@ -201,6 +225,8 @@ namespace dnlib.DotNet.Writer {
 
 			imageCor20Header = new ImageCor20Header(Options.Cor20HeaderOptions);
 			CreateMetadataChunks(module);
+			if (((Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly) & ComImageFlags.ILOnly) != 0)
+				metadata.ThreadLocalDataError = "An IL-only file can't have thread-local data, all threads would share the data. Clear ComImageFlags.ILOnly.";
 			managedExportsWriter = new ManagedExportsWriter(GetExportDllName(), machine, relocDirectory, metadata, peHeaders, (format, args) => Error(format, args));
 
 			CreateDebugDirectory();
@@ -227,6 +253,7 @@ namespace dnlib.DotNet.Writer {
 			textSection.Add(importDirectory, pointerAlignment);
 			textSection.Add(startupStub, startupStub.Alignment);
 			managedExportsWriter.AddSdataChunks(sdataSection);
+			sdataSection.Add(metadata.WritableConstants, DEFAULT_CONSTANTS_ALIGNMENT);
 			if (GetWin32Resources() is not null)
 				rsrcSection!.Add(win32Resources, DEFAULT_WIN32_RESOURCES_ALIGNMENT);
 			relocSection.Add(relocDirectory, DEFAULT_RELOC_ALIGNMENT);
@@ -243,12 +270,15 @@ namespace dnlib.DotNet.Writer {
 			if (managedExportsWriter.HasExports)
 				needStartupStub = true;
 
+			if (!metadata.ThreadLocalConstants.IsEmpty)
+				AddThreadLocalData();
+
 			metadata.OnBeforeSetOffset();
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
 			var chunks = new List<IChunk> {
 				peHeaders
 			};
-			if (!managedExportsWriter.HasExports)
+			if (!managedExportsWriter.HasExports && metadata.WritableConstants.IsEmpty)
 				sections.Remove(sdataSection);
 			// The relocs of the exports' stubs have already been added, the startup stub adds its relocs later.
 			// The ARM64 stubs have no relocs, and a section can't be empty.
@@ -263,9 +293,12 @@ namespace dnlib.DotNet.Writer {
 				chunks.Add(section);
 			peHeaders.PESections = sections;
 			int relocIndex = sections.IndexOf(relocSection);
+			peHeaders.HasRelocSection = relocIndex >= 0;
 			if (relocIndex >= 0 && relocIndex != sections.Count - 1)
 				throw new InvalidOperationException("Reloc section must be the last section, use AddSection() to add a section");
 			CalculateRvasAndFileOffsets(chunks, 0, 0, peHeaders.FileAlignment, peHeaders.SectionAlignment);
+			// The metadata has read the RVAs, but the chunks after it (eg. writable field data) had none yet
+			metadata.UpdateMethodAndFieldRvas();
 			OnWriterEvent(ModuleWriterEvent.EndCalculateRvasAndFileOffsets);
 
 			InitializeChunkProperties();
@@ -294,6 +327,17 @@ namespace dnlib.DotNet.Writer {
 			OnWriterEvent(ModuleWriterEvent.EndWritePEChecksum);
 
 			return imageLength;
+		}
+
+		void AddThreadLocalData() {
+			var machine = Options.PEHeadersOptions.Machine ?? Machine.I386;
+			// It's not an IL-only file, so the OS loader needs an entry point that calls the runtime
+			needStartupStub = true;
+			var tlsSection = new PESection(".tls", 0xC0000040);
+			AddSection(tlsSection);
+			var tlsDirectory = new ThreadLocalStorageDirectory(metadata.ThreadLocalConstants, peHeaders, machine.Is64Bit());
+			tlsDirectory.AddTo(tlsSection, relocDirectory);
+			peHeaders.TlsDirectory = tlsDirectory;
 		}
 
 		void InitializeChunkProperties() {

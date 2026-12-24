@@ -37,7 +37,7 @@ namespace dnlib.Tests.Importing {
 		}
 
 		// The test assembly read by dnlib: the reflection types and members of this assembly are its definitions
-		static readonly Lazy<ModuleDefMD> thisModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(ReflectionImporterTests).Module));
+		static readonly Lazy<ModuleDefMD> thisModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(ReflectionImporterTests).Module.FullyQualifiedName));
 
 		[Fact]
 		public void TypesAndMembersOfTheModuleItselfAreItsDefinitionsWithTheOption() {

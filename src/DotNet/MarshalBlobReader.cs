@@ -84,9 +84,11 @@ namespace dnlib.DotNet {
 					break;
 
 				case NativeType.SafeArray:
-					var vt = CanRead() ? (VariantType)reader.ReadCompressedUInt32() : VariantType.NotInitialized;
-					var udtName = CanRead() ? ReadUTF8String() : null;
-					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), null, gpContext);
+					// .NET Framework ignores an invalid variant type or name. The variant type has 16 bits.
+					var vt = reader.TryReadCompressedUInt32(out uint variantType) ? (VariantType)unchecked((ushort)variantType) : VariantType.NotInitialized;
+					var udtName = reader.TryReadCompressedUInt32(out uint nameLength) && nameLength <= reader.BytesLeft ?
+						(nameLength == 0 ? UTF8String.Empty : new UTF8String(reader.ReadBytes((int)nameLength))) : null;
+					var udtRef = udtName is null ? null : TypeNameParser.ParseClrTypeName(module, UTF8String.ToSystemStringOrEmpty(udtName), new CAAssemblyRefFinder(module), gpContext);
 					returnValue = new SafeArrayMarshalType(vt, udtRef) {
 						// Keep a name that can't be parsed, so it's written again
 						UserDefinedSubTypeName = udtRef is null ? udtName : null,
@@ -95,13 +97,14 @@ namespace dnlib.DotNet {
 
 				case NativeType.FixedArray:
 					size = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
-					nt = CanRead() ? (NativeType)reader.ReadCompressedUInt32() : NativeType.NotInitialized;
+					nt = reader.TryReadCompressedUInt32(out uint elementType) ? (NativeType)elementType : NativeType.NotInitialized;
 					returnValue = new FixedArrayMarshalType(size, nt);
 					break;
 
 				case NativeType.Array:
 					nt = CanRead() ? (NativeType)reader.ReadCompressedUInt32() : NativeType.NotInitialized;
-					int paramNum = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
+					// The CLR only uses 16 bits
+					int paramNum = CanRead() ? unchecked((ushort)reader.ReadCompressedUInt32()) : -1;
 					size = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
 					int flags = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
 					returnValue = new ArrayMarshalType(nt, paramNum, size, flags);
@@ -119,7 +122,8 @@ namespace dnlib.DotNet {
 				case NativeType.IUnknown:
 				case NativeType.IDispatch:
 				case NativeType.IntF:
-					int iidParamIndex = CanRead() ? (int)reader.ReadCompressedUInt32() : -1;
+					// The CLR ignores the index if it can't be read, like the element type of a fixed array
+					int iidParamIndex = reader.TryReadCompressedUInt32(out uint paramIndex) ? (int)paramIndex : -1;
 					return new InterfaceMarshalType(nativeType, iidParamIndex);
 
 				default:

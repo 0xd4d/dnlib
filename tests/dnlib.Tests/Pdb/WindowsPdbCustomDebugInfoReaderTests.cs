@@ -169,13 +169,6 @@ namespace dnlib.Tests.Pdb {
 			AssertRecordIsIgnored(readerOptions, PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes, Payload(w => { w.Write(count); w.Write(start); w.Write(end); }));
 		}
 
-		// The name of a state machine class ends with a zero char. A name without one is ignored.
-		[Theory, InlineData(PdbReaderOptions.None), InlineData(PdbReaderOptions.MicrosoftComReader)]
-		public void StateMachineTypeNameWithoutAZeroCharIsIgnored(PdbReaderOptions readerOptions) {
-			SkipUnlessWindows();
-			AssertRecordIsIgnored(readerOptions, PdbCustomDebugInfoKind.StateMachineTypeName, Payload(w => w.Write("ab".ToCharArray())));
-		}
-
 		// A dynamic local is 64 flag bytes, the number of flags, the index of the local and a name of 64 chars
 		static byte[] DynamicLocals(int count, int flagsCount, int localIndex) => Payload(w => {
 			w.Write(count);

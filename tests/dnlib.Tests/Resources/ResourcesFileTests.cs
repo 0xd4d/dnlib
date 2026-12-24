@@ -305,6 +305,98 @@ namespace dnlib.Tests.Resources {
 			throw new InvalidOperationException("The file has no resource with the name " + resourceName);
 		}
 
+		// Encoding.Unicode replaces an unpaired surrogate with U+FFFD: the names were the same name, and one of the
+		// resources was lost
+		[Fact]
+		public void NamesWithDifferentUnpairedSurrogatesAreDifferentNames() {
+			var expected = new Dictionary<string, int> { { "\uD800", 1 }, { "\uD801", 2 }, { "a\uDC00", 3 } };
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			foreach (var pair in expected)
+				set.Add(new ResourceElement(pair.Key, factory.Create(pair.Value)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+
+			Assert.Equal(expected, ReadWithDnlib(file).ToDictionary(a => a.Key, a => (int)Assert.IsType<BuiltInResourceData>(a.Value).Data!));
+			// ResourceManager finds a resource by the hash and the chars of its name
+			WithResourceManager(file, manager => {
+				foreach (var pair in expected)
+					Assert.Equal(pair.Value, manager.GetObject(pair.Key, System.Globalization.CultureInfo.InvariantCulture));
+			});
+		}
+
+		// The value and the type names are UTF-8 strings. Like .NET's writer, an unpaired surrogate is written as U+FFFD.
+		// Fixed in this commit: ResourceWriter threw an EncoderFallbackException if it ran on .NET Framework.
+		[Fact]
+		public void UnpairedSurrogateInAStringValueIsWrittenLikeDotNetWritesIt() {
+			const string value = "a\uD800b";
+			var expected = new MemoryStream();
+			using (var writer = new SystemResourceWriter(expected)) {
+				writer.AddResource("Name", value);
+				writer.Generate();
+				var module = CreateModule();
+				var set = ResourceElementSet.CreateForResourceReader(module);
+				set.Add(new ResourceElement("Name", new ResourceDataFactory(module).Create(value)));
+				var stream = new MemoryStream();
+				ResourceWriter.Write(module, stream, set);
+				var file = stream.ToArray();
+				var bytes = new byte[] { 5, (byte)'a', 0xEF, 0xBF, 0xBD, (byte)'b' };
+				Assert.Equal(bytes, expected.ToArray().Skip((int)expected.Length - bytes.Length));
+				Assert.Equal(bytes, file.Skip(file.Length - bytes.Length));
+				Assert.Equal("a\uFFFDb", ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
+			}
+		}
+
+		// An unpaired surrogate that's encoded as UTF-8 (ED A0 80) isn't kept by .NET's reader, and the number of U+FFFD
+		// chars depends on the runtime
+		[Fact]
+		public void EncodedUnpairedSurrogateInAStringValueIsReadLikeDotNetReadsIt() {
+			var stream = new MemoryStream();
+			byte[] file;
+			using (var writer = new SystemResourceWriter(stream)) {
+				writer.AddResource("Name", "a###b");
+				writer.Generate();
+				file = stream.ToArray();
+			}
+			// The value is the last string in the file
+			Assert.Equal(new byte[] { 5, 0x61, 0x23, 0x23, 0x23, 0x62 }, file.Skip(file.Length - 6));
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(file, file.Length - 4);
+
+			string expected;
+			using (var reader = new SystemResourceReader(new MemoryStream(file)))
+				expected = (string)reader.Cast<DictionaryEntry>().Single().Value!;
+			Assert.StartsWith("a\uFFFD", expected, StringComparison.Ordinal);
+			Assert.Equal(expected, ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
+		}
+
+		// ResourceManager searches the hash of the name: it doesn't find a resource with another hash. dnlib returned the
+		// value of the first resource with the name.
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void OfTwoResourcesWithTheSameNameTheOneWithTheCorrectHashIsUsed(bool firstHasWrongHash) {
+			// The hashes are sorted: "b" has a bigger hash than "a"
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			set.Add(new ResourceElement("a", factory.Create(1)));
+			set.Add(new ResourceElement("b", factory.Create(2)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+			// Rename one of them, its hash doesn't change
+			var (oldName, newName) = firstHasWrongHash ? ("a", "b") : ("b", "a");
+			int nameOffset = FindDataOffsetField(file, oldName) - 2;
+			file[nameOffset] = (byte)newName[0];
+
+			var resource = Assert.Single(ReadWithDnlib(file));
+
+			Assert.Equal(newName, resource.Key);
+			Assert.Equal(firstHasWrongHash ? 2 : 1, ((BuiltInResourceData)resource.Value).Data);
+		}
+
 		// Fixed in 4eec887c and 5c599f17: the size of a user type's data isn't stored, it's what's between its
 		// offset and the next resource's offset. If two resources had the same offset, that was 0 bytes for one
 		// of them, and the whole file was rejected.
@@ -378,9 +470,98 @@ namespace dnlib.Tests.Resources {
 				Assert.Equal(resource.data, Assert.IsType<BinaryResourceData>(read[resource.name]).Data);
 		}
 
-		// The length of a resource's name is a 7-bit encoded number. If it's negative, the file is rejected.
+		// A resource that can't be read isn't in the set, like the other resources that .NET can still read
+		static void AssertHasOnlyAnInvalidResource(byte[] file) {
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
+		}
+
+		// .NET only throws when it reads the invalid resource: an obfuscator can add one that's never read. dnlib threw
+		// and none of the resources could be read.
+		[Theory]
+		[InlineData("nothing")]
+		[InlineData("name offset")]
+		[InlineData("name length")]
+		[InlineData("data offset")]
+		[InlineData("type code")]
+		[InlineData("string length")]
+		public void OtherResourcesAreReadIfOneIsInvalid(string invalid) {
+			var file = WriteStrings(("bad", "x"), ("good", "value"));
+			int badDataOffsetField = FindDataOffsetField(file, "bad");
+			int dataSectionOffset = file.Length - (2 + 1) - (2 + 5);
+			int badData = dataSectionOffset + LittleEndian.ToInt32(file, badDataOffsetField);
+			// String is type code 1, then the length and the chars
+			Assert.Equal(new byte[] { 1, 1, (byte)'x' }, file.Skip(badData).Take(3));
+			switch (invalid) {
+			case "nothing": break;
+			case "name offset":
+				// The name offsets are before the offset of the data section and the names. The first name has offset 0.
+				int namesOffset = Math.Min(badDataOffsetField - 6, FindDataOffsetField(file, "good") - 8) - 1;
+				int badNameOffset = badDataOffsetField - 7 - namesOffset;
+				int field = namesOffset - 4 - 8;
+				if (LittleEndian.ToInt32(file, field) != badNameOffset)
+					field += 4;
+				Assert.Equal(badNameOffset, LittleEndian.ToInt32(file, field));
+				LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, field);
+				break;
+			case "name length": file[badDataOffsetField - 7] = 0x7F; break;
+			case "data offset": LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, badDataOffsetField); break;
+			case "type code": file[badData] = 0x3F; break;
+			case "string length": file[badData + 1] = 0x7F; break;
+			default: throw new ArgumentException(invalid);
+			}
+
+			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
+
+			Assert.Equal(invalid != "nothing", set.HasInvalidResources);
+			Assert.Equal(invalid == "nothing" ? new[] { "bad", "good" } : new[] { "good" }, set.ResourceElements.Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal("value", ((BuiltInResourceData)set.ResourceElements.Single(a => a.Name == "good").ResourceData).Data);
+			WithResourceManager(file, manager => Assert.Equal("value", manager.GetObject("good", System.Globalization.CultureInfo.InvariantCulture)));
+		}
+
+#if NET
+		// Many invalid resources can use the same long name. It isn't read, or a small file would use many GBs.
 		[Fact]
-		public void NegativeNameLengthIsAnError() {
+		public void TheNameOfAnInvalidResourceIsNotRead() {
+			const int count = 500, nameLength = 200_000;
+			var resources = new (string name, string value)[count];
+			for (int i = 0; i < count; i++)
+				resources[i] = ("n" + i, "x");
+			resources[0] = (new string('N', nameLength), "x");
+			var file = WriteStrings(resources);
+			int dataOffsetField = FindDataOffsetField(file, resources[0].name);
+			LittleEndian.GetBytes(0x7FFFFFF0).CopyTo(file, dataOffsetField);
+			// The name's length uses 3 bytes. All name offsets are before the offset of the data section and the first name.
+			int firstName = dataOffsetField - nameLength * 2 - 3;
+			for (int i = 0; i < count; i++)
+				LittleEndian.GetBytes(0).CopyTo(file, firstName - 4 - 4 * (i + 1));
+			var module = CreateModule();
+
+			long allocated = GC.GetAllocatedBytesForCurrentThread();
+			var set = ResourceReader.Read(module, ByteArrayDataReaderFactory.CreateReader(file));
+			allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+			Assert.Empty(set.ResourceElements);
+			Assert.True(set.HasInvalidResources);
+			Assert.InRange(allocated, 0, 10_000_000);
+		}
+#endif
+
+		// Reads the file with ResourceManager, as an embedded resource of an assembly
+		static void WithResourceManager(byte[] file, Action<System.Resources.ResourceManager> action) {
+			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
+				module.Resources.Add(new EmbeddedResource("R.resources", file));
+				var stream = new MemoryStream();
+				module.Write(stream);
+				using (var loaded = new LoadedAssembly(stream.ToArray()))
+					action(new System.Resources.ResourceManager("R", loaded.Assembly));
+			}
+		}
+
+		// The length of a resource's name is a 7-bit encoded number. If it's negative, the resource is invalid.
+		[Fact]
+		public void ResourceWithANegativeNameLengthIsInvalid() {
 			var file = WriteUserTypeResources(("abcd", new byte[] { 1 }));
 			// The name's length (one byte) and the name (8 bytes) are before the data offset field
 			int lengthOffset = FindDataOffsetField(file, "abcd") - 9;
@@ -388,8 +569,7 @@ namespace dnlib.Tests.Resources {
 			// 0x80000000
 			Array.Copy(new byte[] { 0x80, 0x80, 0x80, 0x80, 0x08 }, 0, file, lengthOffset, 5);
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid resource name length", exception.Message, StringComparison.Ordinal);
+			AssertHasOnlyAnInvalidResource(file);
 		}
 
 		// Fixed in this commit: these offsets weren't checked, and a negative one could wrap around to some other
@@ -402,15 +582,15 @@ namespace dnlib.Tests.Resources {
 		[InlineData("data section", int.MinValue, "Invalid data section offset")]
 		// Before the names
 		[InlineData("data section", 0, "Invalid data section offset")]
-		[InlineData("name", -1, "Invalid resource name offset")]
-		[InlineData("name", int.MinValue, "Invalid resource name offset")]
+		[InlineData("name", -1, null)]
+		[InlineData("name", int.MinValue, null)]
 		// After the names, in the data section
-		[InlineData("name", 0x1000, "Invalid resource name offset")]
-		[InlineData("data", -1, "Invalid resource data offset")]
-		[InlineData("data", int.MinValue, "Invalid resource data offset")]
+		[InlineData("name", 0x1000, null)]
+		[InlineData("data", -1, null)]
+		[InlineData("data", int.MinValue, null)]
 		// After the end of the file
-		[InlineData("data", 0x1000, "Invalid resource data offset")]
-		public void OffsetThatDotNetRejectsIsAnError(string field, int value, string expectedMessage) {
+		[InlineData("data", 0x1000, null)]
+		public void OffsetThatDotNetRejectsIsAnErrorOrTheResourceIsInvalid(string field, int value, string? expectedMessage) {
 			var file = WriteStrings(("a", "x"));
 			int dataOffsetField = FindDataOffsetField(file, "a");
 			// The name's length (1 byte) and the name (2 bytes) are before it
@@ -425,8 +605,12 @@ namespace dnlib.Tests.Resources {
 			};
 			LittleEndian.GetBytes(value).CopyTo(file, fieldOffset);
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			if (expectedMessage is null)
+				AssertHasOnlyAnInvalidResource(file);
+			else {
+				var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
+				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			}
 			var systemException = Record.Exception(() => ReadWithSystemReader(file));
 			Assert.True(systemException is FormatException or BadImageFormatException, $".NET's reader: {systemException}");
 		}
@@ -445,9 +629,9 @@ namespace dnlib.Tests.Resources {
 			Assert.Contains("use more bytes than the file has", exception.Message, StringComparison.Ordinal);
 		}
 
-		// A DeserializingResourceReader file stores how a value was serialized. An unknown format is an error.
+		// A DeserializingResourceReader file stores how a value was serialized. A resource with an unknown format is invalid.
 		[Fact]
-		public void UnknownSerializationFormatIsAnError() {
+		public void ResourceWithAnUnknownSerializationFormatIsInvalid() {
 			var module = CreateModule();
 			var factory = new ResourceDataFactory(module);
 			var set = ResourceElementSet.CreateForDeserializingResourceReader(new Version(4, 0, 0, 0));
@@ -462,8 +646,7 @@ namespace dnlib.Tests.Resources {
 			Assert.Equal((byte)SerializationFormat.TypeConverterByteArray, file[dataOffset - 2]);
 			file[dataOffset - 2] = 0x7F;
 
-			var exception = Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
-			Assert.Contains("Invalid serialization format", exception.Message, StringComparison.Ordinal);
+			AssertHasOnlyAnInvalidResource(file);
 		}
 
 		static byte[] WriteStrings(params (string name, string value)[] resources) {
@@ -527,6 +710,29 @@ namespace dnlib.Tests.Resources {
 
 			var resource = Assert.IsType<BuiltInResourceData>(Assert.Single(resources).Value);
 			Assert.Equal(expected, resource.Data);
+		}
+
+		// The CLR compares the number of bytes of a name in an embedded resource, so it never finds a name with an odd number of
+		// bytes: another resource with the same chars is used.
+		// Fixed in this commit: the name without its last byte was found first
+		[Fact]
+		public void NameWithAnOddNumberOfBytesDoesNotHideAnotherResource() {
+			var file = WriteStrings(("ab", "second"), ("aaa", "first"));
+			int hashOffset = Enumerable.Range(0, file.Length - 4).Single(i => file.Skip(i).Take(4).SequenceEqual(LittleEndian.GetBytes(Hash("ab"))));
+			Assert.Equal(Hash("aaa"), LittleEndian.ToUInt32(file, hashOffset + 4));
+			// "aaa" (6 bytes) is now "ab" and one more byte, with the hash of "ab"
+			int offsetField = FindDataOffsetField(file, "aaa");
+			var dataOffset = file.Skip(offsetField).Take(4).ToArray();
+			new byte[] { 5, (byte)'a', 0, (byte)'b', 0, 0 }.Concat(dataOffset).ToArray().CopyTo(file, offsetField - 7);
+			LittleEndian.GetBytes(Hash("ab")).CopyTo(file, hashOffset + 4);
+			// and it's the first one in the table
+			var nameOffsets = file.Skip(hashOffset + 8).Take(8).ToArray();
+			nameOffsets.Skip(4).Concat(nameOffsets.Take(4)).ToArray().CopyTo(file, hashOffset + 8);
+
+			var resource = Assert.Single(ReadWithDnlib(file));
+
+			Assert.Equal("ab", resource.Key);
+			Assert.Equal("second", ((BuiltInResourceData)resource.Value).Data);
 		}
 
 		// The CLR skips a header whose version is greater than 1 (it has no reader type) and uses its own reader

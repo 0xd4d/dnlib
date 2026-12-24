@@ -697,7 +697,7 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if <paramref name="size"/> is valid, <c>false</c> otherwise</returns>
 		[Obsolete("Use " + nameof(GetFieldSize) + "(FieldSig, out uint) or " + nameof(GetFieldSize) + "(FieldSig, int, out uint) instead")]
 		[EditorBrowsable(EditorBrowsableState.Never)]
-		protected bool GetFieldSize(TypeDef? declaringType, FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, GetPointerSize(declaringType), out size);
+		protected bool GetFieldSize(TypeDef? declaringType, FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, ModuleDef.GetPointerSize(declaringType?.Module), out size);
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown.
@@ -713,12 +713,12 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown. The pointer size is the pointer size of the
-		/// module of <see cref="DeclaringType"/>, or 4 if it has no module.
+		/// module of <see cref="DeclaringType"/>, or 8 if it has no module.
 		/// </summary>
 		/// <param name="fieldSig">The field signature of <c>this</c></param>
 		/// <param name="size">Updated with size</param>
 		/// <returns><c>true</c> if <paramref name="size"/> is valid, <c>false</c> otherwise</returns>
-		protected bool GetFieldSize(FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, GetPointerSize(declaringType2), out size);
+		protected bool GetFieldSize(FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, ModuleDef.GetPointerSize(declaringType2?.Module), out size);
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown.
@@ -733,7 +733,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal bool GetFieldSize(ref RecursionCounter recursionCounter, out uint size) =>
-			GetFieldSize(FieldSig, GetPointerSize(declaringType2), ref recursionCounter, out size);
+			GetFieldSize(FieldSig, ModuleDef.GetPointerSize(declaringType2?.Module), ref recursionCounter, out size);
 
 		static bool GetFieldSize(FieldSig? fieldSig, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
 			size = 0;
@@ -766,15 +766,6 @@ namespace dnlib.DotNet {
 				return TypeDef.GetClassSize(tr.Resolve(), ref recursionCounter, out size);
 
 			return false;
-		}
-
-		static int GetPointerSize(TypeDef? declaringType) {
-			if (declaringType is null)
-				return 4;
-			var module = declaringType.Module;
-			if (module is null)
-				return 4;
-			return module.GetPointerSize();
 		}
 
 		/// <inheritdoc/>
@@ -891,6 +882,21 @@ namespace dnlib.DotNet {
 		internal bool IsInitialValueAtImageBase(byte[] initialValue) => initialValueAtImageBase is byte[] value && ReferenceEquals(value, initialValue);
 
 		/// <summary>
+		/// <c>true</c> if the data of the field that was read is in a writable section
+		/// </summary>
+		internal bool IsOrigDataWritable =>
+			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) && row.RVA != 0 &&
+			(ReaderModule.Metadata.PEImage as PEImage)?.ToImageSectionHeader((RVA)row.RVA) is { } section && (section.Characteristics & 0x80000000) != 0;
+
+		/// <summary>
+		/// <c>true</c> if each thread has its own copy of the data of the field that was read, see
+		/// <see cref="Writer.ThreadLocalStorageDirectory.IsThreadLocalData"/>
+		/// </summary>
+		internal bool IsOrigDataThreadLocal =>
+			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) && row.RVA != 0 &&
+			Writer.ThreadLocalStorageDirectory.IsThreadLocalData(ReaderModule.Metadata, row.RVA);
+
+		/// <summary>
 		/// <c>true</c> if the field that was read has <see cref="FieldAttributes.HasFieldRVA"/> and no <c>FieldRVA</c>
 		/// row (the runtime fails to load the type of such a static field)
 		/// </summary>
@@ -959,7 +965,15 @@ namespace dnlib.DotNet {
 				return null;
 			if (size >= int.MaxValue)
 				return null;
-			return ReaderModule.ReadDataAt(rva, (int)size);
+			var data = ReaderModule.ReadDataAtOnce(rva, (int)size);
+			// The data of a pointer in an AnyCPU module can have 4 bytes at the end of the image: a 32-bit process can read it.
+			// The rest is 0, the writer needs data that has the size of the field.
+			if (data is null && GetFieldSize(signature, 4, out uint size32) && size32 < size) {
+				data = ReaderModule.ReadDataAtOnce(rva, (int)size32);
+				if (data is not null)
+					Array.Resize(ref data, (int)size);
+			}
+			return data;
 		}
 	}
 }

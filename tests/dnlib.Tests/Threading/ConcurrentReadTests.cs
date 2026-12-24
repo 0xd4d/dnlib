@@ -67,7 +67,8 @@ namespace dnlib.Tests.Threading {
 			// A new module every time: the threads only race the first time something is read
 			for (int iteration = 0; iteration < 50; iteration++) {
 				using (var module = RoundTrip.LoadWithPdb(features.Image, features.Pdb!)) {
-					foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(1)))
+					// It normally needs less than a second, but Mono can stop all threads for more than a minute if the CPU is busy
+					foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(5)))
 						Assert.Equal(expected, dump);
 				}
 			}

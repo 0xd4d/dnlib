@@ -281,9 +281,10 @@ jobs:
         shell: bash
         run: ./build.sh
 
+      # checked: the Windows-only code (eg. the Windows PDB reader and writer) is only run by the tests on Windows
       - name: Test
         shell: bash
-        run: tests/test.sh net10.0 net45 net35
+        run: tests/test.sh net10.0 net45 net35 checked
 
       # dnlib's newest target is net10.0 but it's also used by apps that run on a newer .NET. The SDK in global.json
       # has its own (newer) runtime. This must be the environment variable: dnlib's assembly resolver reads it like

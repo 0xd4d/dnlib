@@ -12,6 +12,7 @@ using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
 using dnlib.Tests.Writer;
+using Xunit;
 
 namespace dnlib.Tests.Pdb {
 	/// <summary>
@@ -52,14 +53,21 @@ namespace dnlib.Tests.Pdb {
 		/// <param name="moduleLines">Line subsections of the module</param>
 		/// <param name="extraStreams">More streams</param>
 		public static byte[] Create(byte[] nameData, NamedStream[] namedStreams, (byte[] data, uint[] positions) strings,
-			byte[]? moduleSymbols = null, byte[]? moduleLines = null, params byte[][] extraStreams) {
+			byte[]? moduleSymbols = null, byte[]? moduleLines = null, params byte[][] extraStreams) =>
+			CreateWithModules(1, nameData, namedStreams, strings, moduleSymbols, moduleLines, extraStreams);
+
+		/// <summary>
+		/// Same as <see cref="Create"/> but with more than one module. All of them use the same stream, which isn't valid.
+		/// </summary>
+		public static byte[] CreateWithModules(int moduleCount, byte[] nameData, NamedStream[] namedStreams, (byte[] data, uint[] positions) strings,
+			byte[]? moduleSymbols, byte[]? moduleLines, params byte[][] extraStreams) {
 			var dbi = Array.Empty<byte>();
 			var module = Array.Empty<byte>();
 			if (moduleSymbols is not null) {
 				var lines = moduleLines ?? Array.Empty<byte>();
 				var symbols = Concat(LittleEndian.GetBytes(4), moduleSymbols);
 				module = Concat(symbols, lines);
-				dbi = CreateDbi(ModuleStream, symbols.Length, lines.Length);
+				dbi = CreateDbi(moduleCount, ModuleStream, symbols.Length, lines.Length);
 			}
 			var streams = new List<byte[]> {
 				Array.Empty<byte>(),
@@ -99,8 +107,10 @@ namespace dnlib.Tests.Pdb {
 		/// The line subsections of <see cref="CreateWithOneMethod"/>: a file info subsection with a.cs and
 		/// a lines subsection
 		/// </summary>
-		public static byte[] OneMethodLines(Strings strings) =>
-			Concat(FileInfo(new[] { strings.Add("a.cs") }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+		public static byte[] OneMethodLines(Strings strings) => OneMethodLines(strings, "a.cs");
+
+		public static byte[] OneMethodLines(Strings strings, string fileName) =>
+			Concat(FileInfo(new[] { strings.Add(fileName) }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 
 		/// <summary>
 		/// Loads a module with one method ('nop; ret') and <paramref name="pdb"/>
@@ -120,6 +130,16 @@ namespace dnlib.Tests.Pdb {
 		public static SequencePoint? GetOneMethodSequencePoint(ModuleDef module) {
 			var body = CreatedModule.GetType(module).FindMethod("M1")!.Body!;
 			return body.GetSequencePoint(body.Instructions[0]);
+		}
+
+		/// <summary>
+		/// The method of <see cref="LoadOneMethodModule"/> is read but it has no sequence point
+		/// </summary>
+		public static void AssertMethodHasNoSequencePoint(byte[] pdb) {
+			using (var module = LoadOneMethodModule(pdb)) {
+				Assert.Null(GetOneMethodSequencePoint(module));
+				Assert.NotNull(CreatedModule.GetType(module).FindMethod("M1")!.Body!.PdbMethod);
+			}
 		}
 
 		public static PdbReader Read(byte[] pdb) {
@@ -152,14 +172,16 @@ namespace dnlib.Tests.Pdb {
 		/// <summary>
 		/// A S_GMANPROC record of a method whose code starts at <paramref name="offset"/> in section 1.
 		/// <paramref name="recordOffset"/> is the record's offset in the module stream.
+		/// <paramref name="records"/> are the symbol records in the method's scope.
 		/// </summary>
-		public static byte[] Function(uint token, uint offset, uint codeSize, int recordOffset) {
+		public static byte[] Function(uint token, uint offset, uint codeSize, int recordOffset, params byte[][] records) {
+			var scopeData = Concat(records);
 			var ms = new MemoryStream();
 			var writer = new BinaryWriter(ms);
 			writer.Write((ushort)41);
 			writer.Write((ushort)0x112A);
 			writer.Write(0);                        // parent
-			writer.Write(recordOffset + 2 + 41);    // end
+			writer.Write(recordOffset + 2 + 41 + scopeData.Length); // end
 			writer.Write(0);                        // next
 			writer.Write(codeSize);
 			writer.Write(0L);                       // debug start, debug end
@@ -169,7 +191,24 @@ namespace dnlib.Tests.Pdb {
 			writer.Write(new byte[3]);              // flags, return register
 			writer.Write((byte)'f');
 			writer.Write((byte)0);
+			writer.Write(scopeData);
 			return ms.ToArray();
+		}
+
+		/// <summary>
+		/// A S_BLOCK32 record: a scope whose records end at offset <paramref name="end"/> in the module stream
+		/// </summary>
+		public static byte[] Block(int end, uint offset, uint codeSize) =>
+			Concat(LittleEndian.GetBytes((ushort)21), LittleEndian.GetBytes((ushort)0x1103), LittleEndian.GetBytes(0), LittleEndian.GetBytes(end), LittleEndian.GetBytes(codeSize),
+				LittleEndian.GetBytes(offset), LittleEndian.GetBytes((ushort)1), new byte[1]);
+		public const int BlockSize = 23;
+
+		/// <summary>
+		/// A S_OEM record with an attribute of a method (ISymUnmanagedWriter.SetSymAttribute())
+		/// </summary>
+		public static byte[] Attribute(string name, byte[] data) {
+			var record = Concat(LittleEndian.GetBytes((ushort)0x0404), new Guid("C6EA3FC9-59B3-49D6-BC25-0902BBABB460").ToByteArray(), LittleEndian.GetBytes(0), Encoding.Unicode.GetBytes(name + "\0"), data);
+			return Concat(LittleEndian.GetBytes((ushort)record.Length), record);
 		}
 
 		/// <summary>
@@ -258,23 +297,41 @@ namespace dnlib.Tests.Pdb {
 			return ms.ToArray();
 		}
 
-		static byte[] CreateDbi(int moduleStream, int symbolsSize, int linesSize) {
+		/// <summary>
+		/// Creates a PDB without modules that has a symbol record stream
+		/// </summary>
+		public static byte[] CreateWithSymbolRecords(byte[] records) {
+			var strings = new Strings().ToTable();
+			var streams = new List<byte[]> {
+				Array.Empty<byte>(),
+				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }),
+				Array.Empty<byte>(),
+				CreateDbi(0, 0, 0, 0, symbolRecordStream: 5),
+				CreateStringTable(strings.data, strings.positions),
+				records,
+			};
+			return CreateMsf(streams);
+		}
+
+		static byte[] CreateDbi(int moduleCount, int moduleStream, int symbolsSize, int linesSize, ushort symbolRecordStream = 0xFFFF) {
 			var modules = new MemoryStream();
 			var mw = new BinaryWriter(modules);
-			mw.Write(new byte[34]);
-			mw.Write((ushort)moduleStream);
-			mw.Write(symbolsSize);
-			mw.Write(0);                // old lines
-			mw.Write(linesSize);
-			mw.Write(new byte[16]);
-			mw.Write(Encoding.ASCII.GetBytes("m\0o\0"));
-			while (modules.Length % 4 != 0)
-				mw.Write((byte)0);
+			for (int i = 0; i < moduleCount; i++) {
+				mw.Write(new byte[34]);
+				mw.Write((ushort)moduleStream);
+				mw.Write(symbolsSize);
+				mw.Write(0);                // old lines
+				mw.Write(linesSize);
+				mw.Write(new byte[16]);
+				mw.Write(Encoding.ASCII.GetBytes("m\0o\0"));
+				while (modules.Length % 4 != 0)
+					mw.Write((byte)0);
+			}
 
 			var ms = new MemoryStream();
 			var writer = new BinaryWriter(ms);
 			writer.Write(new byte[20]);
-			writer.Write((ushort)0xFFFF);   // no symbol record stream
+			writer.Write(symbolRecordStream);   // 0xFFFF if there's none
 			writer.Write((ushort)0);
 			writer.Write((int)modules.Length);
 			writer.Write(new byte[36]);     // other sizes, no debug header

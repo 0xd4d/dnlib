@@ -156,7 +156,7 @@ namespace dnlib.Tests.Comparing {
 			// T Interlocked.Exchange<T>(ref T, T), called with a string
 			var exchange = typeof(System.Threading.Interlocked).GetMethods().Single(a => a.Name == nameof(System.Threading.Interlocked.Exchange) && a.IsGenericMethodDefinition).MakeGenericMethod(typeof(string));
 
-			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module)) {
+			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module.FullyQualifiedName)) {
 				var uriDef = uriModule.Find(typeof(Uri).FullName!, isReflectionName: true)!;
 				IMethod isFileDef = uriDef.FindMethod("get_IsFile")!;
 				IMethod isFileRef = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Uri)));
@@ -199,7 +199,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void PropertyAndEventOfAGenericTypeEqualTheReflectionMembersOfAnInstantiation() {
 			var comparer = new SigComparer();
-			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module)) {
+			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module.FullyQualifiedName)) {
 				var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
 				var value = holder.FindProperty(nameof(Holder<int>.Value));
 				var indexer = holder.FindProperty("Item");
@@ -480,8 +480,8 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		// The type of a field has a modified type (.NET 8) with the calling convention of an unmanaged function
-		// pointer. It's compared, unless modifiers are ignored. A managed function pointer or one with vararg
-		// params isn't the reflection type.
+		// pointer. It's compared, unless modifiers are ignored. A managed function pointer or one with
+		// other params isn't the reflection type.
 		[Fact]
 		public void CallingConventionOfAnUnmanagedFunctionPointerFieldIsCompared() {
 			var int32 = module.CorLibTypes.Int32;
@@ -505,6 +505,12 @@ namespace dnlib.Tests.Comparing {
 			var varArg = FieldRef(cdecl.Name, CallingConvention.C, int32);
 			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
 			Assert.False(comparer.Equals(varArg, cdecl));
+
+			// Fixed in this commit: the CLR ignores a sentinel in the signature of a function pointer, so the params
+			// after it are params of the type it creates. A signature with params after a sentinel was never equal.
+			var sentinel = FieldRef(cdecl.Name, CallingConvention.C);
+			((FnPtrSig)((FieldSig)sentinel.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
+			Assert.True(comparer.Equals(sentinel, cdecl));
 		}
 #endif
 

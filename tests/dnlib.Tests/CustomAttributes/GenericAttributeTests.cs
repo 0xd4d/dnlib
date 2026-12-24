@@ -63,6 +63,30 @@ namespace dnlib.Tests.CustomAttributes {
 			}
 		}
 
+		// The type of an attribute can have a modifier. The CLR ignores it.
+		// Fixed in this commit: the attribute was a raw blob
+		[Fact]
+		public void TypeOfTheAttributeCanHaveAModifier() {
+			byte[] image;
+			using (var module = LoadFeatures()) {
+				var attribute = GetAttribute(module, "Features.GenericAttribute`1<System.Int32>");
+				var constructor = (MemberRef)attribute.Constructor!;
+				constructor.Class = new TypeSpecUser(new CModOptSig(module.CorLibTypes.Object.TypeDefOrRef, ((TypeSpec)constructor.Class!).TypeSig!));
+				var stream = new System.IO.MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var user = module.Find("Features.GenericAttributeUser", isReflectionName: true)!;
+				var attribute = Assert.Single(user.CustomAttributes, a => a.Constructor is MemberRef { Class: TypeSpec { TypeSig: CModOptSig } });
+
+				Assert.False(attribute.IsRawBlob);
+				Assert.Equal("System.Int32", attribute.ConstructorArguments[0].Type.FullName);
+				Assert.Equal(5, attribute.ConstructorArguments[0].Value);
+				Assert.Contains(attribute, user.CustomAttributes.FindAll("Features.GenericAttribute`1"));
+			}
+		}
+
 		[Theory, MemberData(nameof(OriginalAndWritten))]
 		public void ArrayArgumentHasTheGenericArgumentAsElementType(bool written) {
 			using (var module = Load(written)) {

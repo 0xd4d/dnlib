@@ -76,8 +76,9 @@ public class C {
 			return patcher.ToArray();
 		}
 
-		static string ReadWithDnlib(byte[] image) {
-			using (var original = ModuleDefMD.Load(baseImage))
+		static string ReadWithDnlib(byte[] image) => ReadWithDnlib(image, baseImage);
+		static string ReadWithDnlib(byte[] image, byte[] originalImage) {
+			using (var original = ModuleDefMD.Load(originalImage))
 			using (var module = ModuleDefMD.Load(image)) {
 				var memberRef = (MemberRef?)module.ResolveToken(GetCalledToken(original, "CallsConcat"));
 				var methodSpec = (MethodSpec?)module.ResolveToken(GetCalledToken(original, "CallsG"));
@@ -98,9 +99,10 @@ public class C {
 			return $"{method}<{arguments}>";
 		}
 
-		static string ReadWithTheRuntime(byte[] image) {
+		static string ReadWithTheRuntime(byte[] image) => ReadWithTheRuntime(image, baseImage);
+		static string ReadWithTheRuntime(byte[] image, byte[] originalImage) {
 			int memberRefToken, methodSpecToken;
-			using (var original = ModuleDefMD.Load(baseImage)) {
+			using (var original = ModuleDefMD.Load(originalImage)) {
 				memberRefToken = GetCalledToken(original, "CallsConcat").ToInt32();
 				methodSpecToken = GetCalledToken(original, "CallsG").ToInt32();
 			}
@@ -169,6 +171,39 @@ public class C {
 			}
 			else
 				ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+		}
+
+		// The same file with room for more metadata
+		static readonly byte[] paddedImage = ClrReaderComparison.CreateBaseImage(Source);
+
+		// The instantiation of the MethodSpec row of G<int> is then the bytes (hex numbers), added to the end of
+		// the #Blob heap
+		static byte[] CreateImageWithInstantiation(string instantiation) {
+			var bytes = instantiation.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			uint methodSpecRow;
+			using (var module = ModuleDefMD.Load(paddedImage))
+				methodSpecRow = GetCalledToken(module, "CallsG").Rid;
+			int heapLength = new MetadataBlock(paddedImage).GetStream("#Blob").Data.Length;
+			var block = new MetadataBlock(new MetadataPatcher(paddedImage).SetCell(Table.MethodSpec, methodSpecRow, "Instantiation", (uint)heapLength).ToArray());
+			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
+			var heap = block.GetStream("#Blob");
+			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			return block.Write();
+		}
+
+		// The instantiation of a generic method: 0A, the number of types, the types. A sentinel (41) has no meaning
+		// in it: dnlib and the runtime ignore one before a type.
+		[Theory]
+		[InlineData("0A 01 08", "TypeRef String::Concat(2), C::G<System.Int32>", "String::Concat(2), C::G(1)<System.Int32>")]
+		[InlineData("0A 01 0E", "TypeRef String::Concat(2), C::G<System.String>", "String::Concat(2), C::G(1)<System.String>")]
+		[InlineData("0A 01 41 08", "TypeRef String::Concat(2), C::G<System.Int32>", "String::Concat(2), C::G(1)<System.Int32>")]
+		[InlineData("0A 01 1D 41 08", "TypeRef String::Concat(2), C::G<System.Int32[]>", "String::Concat(2), C::G(1)<System.Int32[]>")]
+		[InlineData("0A 01 08 41", "TypeRef String::Concat(2), C::G<System.Int32>", "String::Concat(2), C::G(1)<System.Int32>")]
+		[InlineData("0A 01 41 41 08", "TypeRef String::Concat(2), C::G<<<<NULL>>>>", "String::Concat(2), throws ArgumentException")]
+		public void InstantiationOfTheCalledMethod(string instantiation, string expectedDnlib, string expectedRuntime) {
+			var image = CreateImageWithInstantiation(instantiation);
+
+			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image, paddedImage), expectedRuntime, () => ReadWithTheRuntime(image, paddedImage));
 		}
 	}
 }

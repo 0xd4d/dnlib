@@ -14,8 +14,6 @@ namespace dnlib.DotNet.Pdb.Portable {
 		public static SymbolReader? TryCreate(PdbReaderContext pdbContext, DataReaderFactory? pdbStream, bool isEmbeddedPortablePdb) {
 			bool disposePdbStream = true;
 			try {
-				if (!pdbContext.HasDebugInfo)
-					return null;
 				if (pdbStream is null)
 					return null;
 				if (pdbStream.Length < 4)
@@ -23,18 +21,28 @@ namespace dnlib.DotNet.Pdb.Portable {
 				if (pdbStream.CreateReader().ReadUInt32() != 0x424A5342)
 					return null;
 
-				var debugDir = pdbContext.CodeViewDebugDirectory;
-				if (debugDir is null)
-					return null;
-				// Don't check that debugDir.MinorVersion == PortablePdbConstants.PortableCodeViewVersionMagic
-				// and debugDir.MajorVersion == PortablePdbConstants.FormatVersion since it could be a converted
-				// WindowsPDB file: https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md#codeview-debug-directory-entry-type-2
-				if (!pdbContext.TryGetCodeViewData(out var pdbGuid, out uint age))
-					return null;
+				PortablePdbReader reader;
+				if (isEmbeddedPortablePdb) {
+					// It's in the module's file, so it's the module's PDB. Like System.Reflection.Metadata, it doesn't need a
+					// CodeView entry and its ID isn't checked.
+					reader = new PortablePdbReader(pdbStream, PdbFileKind.EmbeddedPortablePDB);
+					if (!reader.HasPdbStream)
+						return null;
+				}
+				else {
+					var debugDir = pdbContext.CodeViewDebugDirectory;
+					if (debugDir is null)
+						return null;
+					// Don't check that debugDir.MinorVersion == PortablePdbConstants.PortableCodeViewVersionMagic
+					// and debugDir.MajorVersion == PortablePdbConstants.FormatVersion since it could be a converted
+					// WindowsPDB file: https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md#codeview-debug-directory-entry-type-2
+					if (!pdbContext.TryGetCodeViewData(out var pdbGuid, out uint age))
+						return null;
 
-				var reader = new PortablePdbReader(pdbStream, isEmbeddedPortablePdb ? PdbFileKind.EmbeddedPortablePDB : PdbFileKind.PortablePDB);
-				if (!reader.MatchesModule(pdbGuid, debugDir.TimeDateStamp, age))
-					return null;
+					reader = new PortablePdbReader(pdbStream, PdbFileKind.PortablePDB);
+					if (!reader.MatchesModule(pdbGuid, debugDir.TimeDateStamp, age))
+						return null;
+				}
 				if (!PdbChecksumValidator.IsValidPortablePdb(pdbContext, pdbStream.CreateReader(), reader.PdbIdOffset))
 					return null;
 				disposePdbStream = false;
@@ -53,12 +61,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 			if (metadata is null)
 				return null;
 			try {
-				if (!pdbContext.HasDebugInfo)
-					return null;
 				var embeddedDir = pdbContext.TryGetDebugDirectoryEntry(ImageDebugType.EmbeddedPortablePdb);
 				if (embeddedDir is null)
 					return null;
-				var reader = pdbContext.CreateReader(embeddedDir.AddressOfRawData, embeddedDir.SizeOfData);
+				var reader = pdbContext.CreateReader(embeddedDir);
 				if (reader.Length < 8)
 					return null;
 				// "MPDB" = 0x4244504D

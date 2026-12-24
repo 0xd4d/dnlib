@@ -25,16 +25,19 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// PDB-init code when the Body property hasn't been initialized yet</param>
 		/// <param name="result">Place all custom debug info in this list</param>
 		/// <param name="data">Custom debug info from the PDB file</param>
-		public static void Read(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result, byte[] data) {
+		/// <param name="pdbReader">Maps the method tokens or <c>null</c> if it's the COM reader, which has no method that returns the
+		/// token map</param>
+		public static void Read(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result, byte[] data, Managed.PdbReader? pdbReader = null) {
 			try {
 				var reader = ByteArrayDataReaderFactory.CreateReader(data);
-				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader);
+				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader, pdbReader);
 				cdiReader.Read(result);
 			}
 			catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or IOException) {
 			}
 		}
 
+		readonly Managed.PdbReader? pdbReader;
 		readonly ModuleDef module;
 		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
@@ -43,12 +46,18 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
-		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader) {
+		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader, Managed.PdbReader? pdbReader) {
+			this.pdbReader = pdbReader;
 			module = method.Module!;
 			typeOpt = method.DeclaringType;
 			bodyOpt = body;
 			gpContext = GenericParamContext.Create(method);
 			this.reader = reader;
+		}
+
+		uint ReadMethodToken() {
+			uint token = reader.ReadUInt32();
+			return pdbReader?.MapToken(token) ?? token;
 		}
 
 		void Read(IList<PdbCustomDebugInfo> result) {
@@ -113,13 +122,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return usingCountRec;
 
 			case PdbCustomDebugInfoKind.ForwardMethodInfo:
-				method = module.ResolveToken(reader.ReadUInt32(), gpContext) as IMethodDefOrRef;
+				method = module.ResolveToken(ReadMethodToken(), gpContext) as IMethodDefOrRef;
 				if (method is null)
 					return null;
 				return new PdbForwardMethodInfoCustomDebugInfo(method);
 
 			case PdbCustomDebugInfoKind.ForwardModuleInfo:
-				method = module.ResolveToken(reader.ReadUInt32(), gpContext) as IMethodDefOrRef;
+				method = module.ResolveToken(ReadMethodToken(), gpContext) as IMethodDefOrRef;
 				if (method is null)
 					return null;
 				return new PdbForwardModuleInfoCustomDebugInfo(method);
@@ -134,16 +143,21 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				for (int i = 0; i < count; i++) {
 					uint startOffset = reader.ReadUInt32();
 					uint endOffset = reader.ReadUInt32();
-					if (startOffset > endOffset)
+					// Old compilers write an empty scope, the end is then before the start since it's inclusive
+					bool isEmpty = startOffset == (ulong)endOffset + 1;
+					if (startOffset > endOffset && !isEmpty)
 						return null;
 					// Try to detect synthesized locals, whose start==end==0. The problem is that endOffset
 					// read from the PDB is inclusive (add 1 to get 'end'), so a synthesized local and a
 					// local at [0, 1) will be encoded the same {0, 0}.
-					if (endOffset == 0)
+					if (endOffset == 0 && !isEmpty)
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope());
 					else {
 						var start = GetInstruction(startOffset);
 						var end = GetInstruction(unchecked(endOffset + 1));
+						// It can be at the end of the method
+						if (isEmpty)
+							end = start ??= bodyOpt.Instructions.Count == 0 ? null : bodyOpt.Instructions[bodyOpt.Instructions.Count - 1];
 						if (start is null)
 							return null;
 						smScope.Scopes.Add(new StateMachineHoistedLocalScope(start, end));
@@ -152,7 +166,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return smScope;
 
 			case PdbCustomDebugInfoKind.StateMachineTypeName:
-				var name = ReadUnicodeZ(recPosEnd, needZeroChar: true);
+				// There's no zero char at the end if an older compiler wrote it, see Roslyn's CustomDebugInfoReader
+				var name = ReadUnicodeZ(recPosEnd, needZeroChar: false);
 				if (name is null)
 					return null;
 				var type = GetNestedType(name);
@@ -183,14 +198,15 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 					localIndex = reader.ReadInt32();
 					// 'const' locals have index -1 but they're encoded as 0 by Roslyn
-					if (localIndex != 0 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
+					// and older compilers write -1 for some locals
+					if (localIndex != 0 && localIndex != -1 && unchecked((uint)localIndex) >= (uint)bodyOpt.Variables.Count)
 						return null;
 
 					var nameEndPos = reader.Position + 2 * 64;
 					name = ReadUnicodeZ(nameEndPos, needZeroChar: false);
 					reader.Position = nameEndPos;
 
-					local = localIndex < bodyOpt.Variables.Count ? bodyOpt.Variables[localIndex] : null;
+					local = unchecked((uint)localIndex) < (uint)bodyOpt.Variables.Count ? bodyOpt.Variables[localIndex] : null;
 					// Roslyn writes 0 to localIndex if it's a 'const' local, try to undo that now
 					if (localIndex == 0 && local is not null && local.Name != name)
 						local = null;
@@ -279,10 +295,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			int count = nestedTypes.Count;
 			for (int i = 0; i < count; i++) {
 				var type = nestedTypes[i];
-				if (UTF8String.IsNullOrEmpty(type.Namespace)) {
-					if (type.Name == name)
+				{
+					// The name of the state machine of an explicitly implemented method can have dots, eg.
+					// <System.Collections.IEnumerable.GetEnumerator>d__0. Old compilers split it into a namespace and a name.
+					var typeName = UTF8String.IsNullOrEmpty(type.Namespace) ? type.Name.String : type.Namespace.String + "." + type.Name.String;
+					if (typeName == name)
 						return type;
-					var typeName = type.Name.String;
 					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
 						int index = name.Length;
 						if (typeName[index] == '`') {

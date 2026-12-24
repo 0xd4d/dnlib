@@ -3,7 +3,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb.Symbols;
@@ -32,7 +34,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		Dictionary<uint, DbiDocument> documentsByNameId = null!;
 		HashSet<uint> documentStreams = null!;
 		Dictionary<int, DbiFunction> functions = null!;
-		byte[]? sourcelinkData;
+		readonly List<byte[]> sourcelinkData = [];
 		byte[]? srcsrvData;
 		uint entryPt;
 
@@ -72,9 +74,15 @@ namespace dnlib.DotNet.Pdb.Managed {
 				stringData = default;
 				modules = null!;
 				documentStreams = null!;
+				longNamePrefixes = null;
 				documentsByNameId = null!;
 			}
 		}
+
+		/// <summary>
+		/// <c>true</c> if it's an exception that is thrown if the data is invalid
+		/// </summary>
+		internal static bool IsInvalidDataException(Exception ex) => ex is PdbException or IOException or ArgumentException or IndexOutOfRangeException;
 
 		static uint RoundUpDiv(uint value, uint divisor) => (uint)(((ulong)value + divisor - 1) / divisor);
 
@@ -96,9 +104,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 				throw new PdbException("Invalid page size");
 			var numOfRootPages = RoundUpDiv(rootSize, pageSize);
 			var numOfPtrPages = RoundUpDiv(numOfRootPages * 4, pageSize);
-			// The native reader doesn't compare the sizes, so there can be more data after the last page
-			if ((ulong)pageCount * pageSize > reader.Length)
-				throw new PdbException("File size mismatch");
+			// The native reader doesn't compare the sizes, so there can be more data after the last page, or pages can be missing.
+			// It's only an error if a missing page is used.
+			pageCount = Math.Min(pageCount, reader.Length / pageSize);
 			if (numOfRootPages > pageCount)
 				throw new PdbException("Invalid root stream size");
 
@@ -130,9 +138,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 			documents = new Dictionary<string, DbiDocument>(StringComparer.OrdinalIgnoreCase);
 			documentsByNameId = [];
 			documentStreams = [];
+			// Writers don't make modules share a stream. A small file could otherwise use many GBs since each module creates all
+			// functions in its stream.
+			var moduleStreams = new HashSet<ushort>();
 			foreach (var module in modules) {
-				if (IsValidStreamIndex(module.StreamId))
-					module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
+				// Invalid data in one module doesn't make the PDB invalid, the native reader still reads the other modules
+				try {
+					if (IsValidStreamIndex(module.StreamId) && moduleStreams.Add(module.StreamId))
+						module.LoadFunctions(this, ref GetStreamContent(module.StreamId));
+				}
+				catch (Exception ex) when (IsInvalidDataException(ex)) {
+				}
 			}
 
 			documentsResult = CreateDocumentList();
@@ -150,7 +166,21 @@ namespace dnlib.DotNet.Pdb.Managed {
 				}
 			}
 
-			sourcelinkData = TryGetRawFileData("sourcelink");
+			// Microsoft's linker (C++/CLI) writes "sourcelink$1", "sourcelink$2", etc: one for each /SOURCELINK option, and an
+			// empty one after the last one. The native reader only returns the first one.
+			if (TryGetRawFileData("sourcelink") is byte[] data)
+				sourcelinkData.Add(data);
+			else {
+				// The linker doesn't use the same stream twice. A small file could otherwise use many GBs since each name gets its
+				// own copy of the data.
+				var usedStreams = new HashSet<uint>();
+				for (int i = 1; ; i++) {
+					var name = "sourcelink$" + i.ToString(CultureInfo.InvariantCulture);
+					if (!names.TryGetValue(name, out uint streamId) || !usedStreams.Add(streamId) || TryGetRawFileData(name) is not { Length: > 0 } linkerData)
+						break;
+					sourcelinkData.Add(linkerData);
+				}
+			}
 			srcsrvData = TryGetRawFileData("srcsrv");
 		}
 
@@ -210,9 +240,16 @@ namespace dnlib.DotNet.Pdb.Managed {
 					throw new PdbException("Stream sizes are bigger than the file");
 				var pageCount = RoundUpDiv(streamSizes[i], pageSize);
 				var streamPages = new DataReader[pageCount];
-				for (int j = 0; j < streamPages.Length; j++)
-					streamPages[j] = pages[stream.Content.ReadUInt32()];
-				streams[i] = new MsfStream(streamPages, streamSizes[i]);
+				bool isValid = true;
+				for (int j = 0; j < streamPages.Length; j++) {
+					uint pageIndex = stream.Content.ReadUInt32();
+					if (pageIndex < (uint)pages.Length)
+						streamPages[j] = pages[pageIndex];
+					else
+						isValid = false;
+				}
+				// A stream with an invalid page can't be read, that's only an error if it's a required stream
+				streams[i] = isValid ? new MsfStream(streamPages, streamSizes[i]) : null;
 			}
 		}
 
@@ -282,17 +319,20 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void ReadStringTable() {
-			if (!names.TryGetValue("/names", out uint streamId))
-				throw new PdbException("String table not found");
+			strings = [];
+			totalStringSize = 0;
+			stringsAreTooBig = false;
+			// Without the strings, there are no file names and no sequence points, but the scopes can still be read
+			if (!names.TryGetValue("/names", out uint streamId) || streamId > ushort.MaxValue || !IsValidStreamIndex((ushort)streamId)) {
+				stringData = default;
+				return;
+			}
 
 			ref var stream = ref GetStreamContent(streamId);
 			stream.Position = 8;
 
 			uint strSize = stream.ReadUInt32();
 			stringData = stream.Slice(stream.Position, strSize);
-			strings = [];
-			totalStringSize = 0;
-			stringsAreTooBig = false;
 		}
 
 		// A name id is the position of the string in the string table. The hash table that follows the strings
@@ -393,7 +433,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// would make the strings bigger than the table: the header can't make the PDB invalid.
 				if (!TryGetString(nameId, out var name))
 					continue;
-				var doc = GetDocument(name, throwIfStreamIsShared: false);
+				var doc = GetDocument(name, ignoreIfStreamIsShared: true);
 				if (doc is not null && added.Add(doc))
 					list.Add(doc);
 			}
@@ -453,38 +493,98 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		// Many line blocks can use the same long name, so documents are also found by name id. Looking
 		// up the name every time would hash it every time.
-		internal DbiDocument GetDocument(uint nameId) {
+		internal DbiDocument? TryGetDocument(uint nameId) {
 			if (!documentsByNameId.TryGetValue(nameId, out var doc)) {
 				if (!TryGetString(nameId, out var name))
-					throw new PdbException("Invalid name id");
-				doc = GetDocument(name, throwIfStreamIsShared: true)!;
+					return null;
+				doc = GetDocument(name, ignoreIfStreamIsShared: false)!;
 				documentsByNameId.Add(nameId, doc);
 			}
 			return doc;
 		}
 
-		DbiDocument? GetDocument(string name, bool throwIfStreamIsShared) {
+		DbiDocument? GetDocument(string name, bool ignoreIfStreamIsShared) {
 			if (!documents.TryGetValue(name, out var doc)) {
 				doc = new DbiDocument(name);
 
 				// The writer lowercases the stream name and replaces '/' with '\\'. names ignores case.
 				// A deleted stream or an invalid index means that there's no stream, like the other optional streams.
 				if ((names.TryGetValue($"/src/files/{name}", out uint streamId) ||
-					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId))) &&
+					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId)) ||
+					TryGetStreamOfLongName(name, out streamId)) &&
 					streamId <= ushort.MaxValue && IsValidStreamIndex((ushort)streamId)) {
 					// Writers don't make documents share streams so every stream can be read by only one
 					// document. A small file could otherwise use many GBs since every document makes its
 					// own copy of the embedded source code and all of them could use the same big stream.
 					if (!documentStreams.Add(streamId)) {
-						if (!throwIfStreamIsShared)
+						if (ignoreIfStreamIsShared)
 							return null;
-						throw new PdbException("Documents share a stream");
+						// It has no language, checksum and source code
 					}
-					doc.Read(ref GetStreamContent(streamId));
+					else {
+						try {
+							doc.Read(ref GetStreamContent(streamId));
+						}
+						catch (Exception ex) when (IsInvalidDataException(ex)) {
+							// The name is known, and what was read before the invalid data
+						}
+					}
 				}
 				documents.Add(name, doc);
 			}
 			return doc;
+		}
+
+		// The native writer only uses the first 268 chars (UTF-16 code units) of a document's name for the name of
+		// its stream, so the documents whose names start with the same 268 chars have the same stream and it has
+		// the info of one of them. The stream is used if no other name in the string table starts with these
+		// chars: a wrong checksum is worse than no checksum, a debugger doesn't use a source file that doesn't
+		// match it. (The native reader has no language and checksum for a name with 260 or more chars.)
+		// The string table also has a lower case copy of every document name, so names that only differ in case
+		// are one name, like for the stream names.
+		const int MaxDocumentStreamNameLength = 268;
+		Dictionary<string, string?>? longNamePrefixes;
+
+		bool TryGetStreamOfLongName(string name, out uint streamId) {
+			streamId = 0;
+			// A surrogate pair that was cut in two isn't a valid string
+			if (name.Length <= MaxDocumentStreamNameLength || char.IsHighSurrogate(name[MaxDocumentStreamNameLength - 1]))
+				return false;
+			longNamePrefixes ??= ReadLongNamePrefixes();
+			name = name.Replace('/', '\\');
+			var prefix = name.Substring(0, MaxDocumentStreamNameLength);
+			if (!longNamePrefixes.TryGetValue(prefix, out var onlyName) || !StringComparer.OrdinalIgnoreCase.Equals(onlyName, name))
+				return false;
+			return names.TryGetValue("/src/files/" + prefix, out streamId);
+		}
+
+		// The first 268 chars of every longer string in the string table, and the only name that starts with them
+		// or null if there are several
+		Dictionary<string, string?> ReadLongNamePrefixes() {
+			var prefixes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+			var reader = stringData;
+			reader.Position = 0;
+			while (reader.Position < reader.Length) {
+				uint start = reader.Position;
+				while (reader.Position < reader.Length && reader.ReadByte() != 0) {
+				}
+				// A char is at least one byte
+				if (reader.Position - start <= MaxDocumentStreamNameLength)
+					continue;
+				uint end = reader.Position;
+				reader.Position = start;
+				var s = ReadCString(ref reader);
+				reader.Position = end;
+				if (s.Length <= MaxDocumentStreamNameLength)
+					continue;
+				s = s.Replace('/', '\\');
+				var prefix = s.Substring(0, MaxDocumentStreamNameLength);
+				if (!prefixes.TryGetValue(prefix, out var other))
+					prefixes[prefix] = s;
+				else if (!StringComparer.OrdinalIgnoreCase.Equals(other, s))
+					prefixes[prefix] = null;
+			}
+			return prefixes;
 		}
 
 		void ReadGlobalSymbols(ref DataReader reader) {
@@ -500,10 +600,10 @@ namespace dnlib.DotNet.Pdb.Managed {
 					reader.Position += 2;
 					var name = ReadCString(ref reader, end);
 
-					if (name == "COM+_Entry_Point") {
+					// If the entry point was set more than once (JScript's compiler does it), the native writer appends a record and
+					// only the last one is in the hash table of the public symbols
+					if (name == "COM+_Entry_Point")
 						entryPt = offset;
-						break;
-					}
 				}
 
 				reader.Position = end;
@@ -515,25 +615,29 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var map = new uint[reader.Length / 4];
 			for (int i = 0; i < map.Length; i++)
 				map[i] = reader.ReadUInt32();
+			ridMap = map;
 
 			foreach (var module in modules) {
 				foreach (var func in module.Functions)
-					func.token = unchecked((int)MapToken(map, (uint)func.Token));
+					func.token = unchecked((int)MapToken(unchecked((uint)func.Token)));
 			}
-
-			if (entryPt != 0)
-				entryPt = MapToken(map, entryPt);
+			// The entry point is written after the tokens are known, it isn't mapped
 		}
+		// The compiler assigned other method tokens when it wrote the debug info, index = old rid
+		uint[]? ridMap;
 
-		// A token whose row isn't in the map isn't changed
-		static uint MapToken(uint[] map, uint token) {
+		/// <summary>
+		/// Gets the real token of a method. All method tokens in the PDB must be mapped, also the tokens in the async method
+		/// info and in the custom debug info. A token whose row isn't in the map isn't changed.
+		/// </summary>
+		internal uint MapToken(uint token) {
 			uint rid = token & 0x00ffffff;
-			if (rid >= (uint)map.Length)
+			if (ridMap is null || rid >= (uint)ridMap.Length)
 				return token;
-			return (token & 0xff000000) | map[rid];
+			return (token & 0xff000000) | ridMap[rid];
 		}
 
-		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8String() ?? string.Empty;
+		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates() ?? string.Empty;
 
 		// Reads a name that must end before 'end', the end of its symbol record, so it can't come from later records
 		internal static string ReadCString(ref DataReader reader, uint end) {
@@ -543,7 +647,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (pos >= end)
 				return string.Empty;
 			var nameReader = reader.Slice(pos, end - pos);
-			var name = nameReader.TryReadZeroTerminatedUtf8String();
+			var name = nameReader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
 			if (name is null) {
 				reader.Position = end;
 				return string.Empty;
@@ -563,7 +667,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public override IList<SymbolDocument> Documents => documentsResult;
 		SymbolDocument[] documentsResult = Array2.Empty<SymbolDocument>();
 
-		public override int UserEntryPoint => (int)entryPt;
+		public override int UserEntryPoint => unchecked((int)entryPt);
 
 		internal static void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
 			const string CDI_NAME = "MD2";
@@ -574,7 +678,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var cdiData = symMethod.Root.GetSymAttribute(CDI_NAME);
 			if (cdiData is null)
 				return;
-			PdbCustomDebugInfoReader.Read(method, body, result, cdiData);
+			PdbCustomDebugInfoReader.Read(method, body, result, cdiData, symMethod.reader);
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
@@ -583,8 +687,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		void GetCustomDebugInfos_ModuleDef(IList<PdbCustomDebugInfo> result) {
-			if (sourcelinkData is not null)
-				result.Add(new PdbSourceLinkCustomDebugInfo(sourcelinkData));
+			foreach (var data in sourcelinkData)
+				result.Add(new PdbSourceLinkCustomDebugInfo(data));
 			if (srcsrvData is not null)
 				result.Add(new PdbSourceServerCustomDebugInfo(srcsrvData));
 		}

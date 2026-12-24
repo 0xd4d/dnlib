@@ -68,6 +68,34 @@ namespace dnlib.Tests.Names {
 			Assert.Null(exportedType.Resolve());
 		}
 
+		// Fixed in this commit: the length of the name was exponential. Every TypeSpec has two modifiers that are the next TypeSpec.
+		[Fact]
+		public void NameOfASignatureWithModifiersThatShareTypeSpecsHasAMaxLength() {
+			const int maxLength = 1000000;
+			const string tooLongError = "<<<TOOLONG>>>";
+			var module = CreateModule();
+			var int32 = module.CorLibTypes.Int32;
+			TypeSig CreateSig(int count) {
+				ITypeDefOrRef type = new TypeSpecUser(new SZArraySig(int32));
+				for (int i = 0; i < count; i++)
+					type = new TypeSpecUser(new CModOptSig(type, new CModOptSig(type, int32)));
+				return new CModOptSig(type, int32);
+			}
+			var sig = CreateSig(30);
+			var method = new MethodDefUser("Method", MethodSig.CreateStatic(sig, sig, sig));
+
+			foreach (var name in new[] { sig.FullName, sig.TypeName, method.FullName }) {
+				Assert.InRange(name.Length, maxLength, maxLength + 5000);
+				int index = name.IndexOf(tooLongError, StringComparison.Ordinal);
+				Assert.InRange(index, maxLength, maxLength + 1000);
+				Assert.Equal(-1, name.IndexOf(tooLongError, index + 1, StringComparison.Ordinal));
+			}
+			Assert.DoesNotContain(tooLongError, CreateSig(10).FullName, StringComparison.Ordinal);
+			// What's already in the StringBuilder isn't part of the name
+			var sb = new System.Text.StringBuilder(new string('x', maxLength * 2));
+			Assert.EndsWith("xSystem.Int32", FullNameFactory.FullName(int32, false, null, null, null, sb), StringComparison.Ordinal);
+		}
+
 		[Fact]
 		public void GenericInstanceThatIsItsOwnArgument() {
 			var module = CreateModule();

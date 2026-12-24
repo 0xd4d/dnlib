@@ -30,6 +30,24 @@ namespace dnlib.DotNet.Emit {
 		/// By default, the header is read, like the 32-bit CLR.
 		/// </summary>
 		DontAllowUnalignedFatHeader  = 0x00000002,
+
+		/// <summary>
+		/// The <c>no.</c> prefix (<c>FE 19</c>) has no operand (<see cref="OpCodes.NoWithoutOperand"/>), like in the CLR
+		/// where it's an unused opcode: a method can only have it in code that isn't reachable. By default, it has a
+		/// 1-byte operand (<see cref="OpCodes.No"/>), like in ECMA-335 and Mono.
+		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
+		/// <see cref="CLRRuntimeReaderKind.CLR"/> (the default).
+		/// </summary>
+		NoPrefixHasNoOperand         = 0x00000004,
+
+		/// <summary>
+		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>: it's a <c>starg</c>
+		/// instruction without an operand (<c>null</c>). By default, <c>starg</c> with the index <c>number of parameters + N</c>
+		/// is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
+		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
+		/// <see cref="CLRRuntimeReaderKind.Mono"/>: Mono can't compile such a method.
+		/// </summary>
+		DontReadStargAsStloc         = 0x00000008,
 	}
 
 	/// <summary>
@@ -45,7 +63,8 @@ namespace dnlib.DotNet.Emit {
 	}
 
 	/// <summary>
-	/// Resolves instruction operands
+	/// Resolves instruction operands. A class that implements this interface should also implement
+	/// <see cref="ITokenResolver2"/>, but it's optional.
 	/// </summary>
 	public interface IInstructionOperandResolver : ITokenResolver, IStringResolver {
 	}
@@ -371,6 +390,8 @@ namespace dnlib.DotNet.Emit {
 			exceptionsReader = ehReader;
 			this.gpContext = gpContext;
 			this.options = options;
+			noPrefixHasNoOperand = (options & MethodBodyReaderOptions.NoPrefixHasNoOperand) != 0;
+			dontReadStargAsStloc = (options & MethodBodyReaderOptions.DontReadStargAsStloc) != 0;
 			startOfHeader = uint.MaxValue;
 		}
 
@@ -491,8 +512,9 @@ namespace dnlib.DotNet.Emit {
 
 		/// <inheritdoc/>
 		protected override MethodSig? ReadInlineSig(Instruction instr) {
-			if (opResolver.ResolveToken(reader.ReadUInt32(), gpContext) is not StandAloneSig standAloneSig)
-				return null;
+			uint token = reader.ReadUInt32();
+			if (opResolver.ResolveToken(token, gpContext) is not StandAloneSig standAloneSig)
+				return (opResolver as ITokenResolver2)?.ReadCalliSig(token, gpContext);
 			var sig = standAloneSig.MethodSig;
 			// The CLR reads it as a method sig even if it has a non-method calling convention
 			if (sig is null && standAloneSig is StandAloneSigMD standAloneSigMD)

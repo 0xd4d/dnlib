@@ -271,7 +271,7 @@ namespace dnlib.DotNet {
 			case StubType.EntryPoint:
 				writer.WriteUInt16(0);// padding
 				writer.WriteUInt16(0xA148);
-				writer.WriteUInt64(imageBase + managedFuncRva);
+				writer.WriteUInt64(unchecked(imageBase + managedFuncRva));
 				writer.WriteUInt16(0xE0FF);
 				break;
 			default:
@@ -361,8 +361,8 @@ namespace dnlib.DotNet {
 				writer.WriteUInt64(0x0004000000283024UL);
 				writer.WriteUInt64(0x5060101812000810UL);
 				writer.WriteUInt64(0x0080006000038004UL);
-				writer.WriteUInt64(imageBase + stubRva);
-				writer.WriteUInt64(imageBase + managedFuncRva);
+				writer.WriteUInt64(unchecked(imageBase + stubRva));
+				writer.WriteUInt64(unchecked(imageBase + managedFuncRva));
 				break;
 			default:
 				throw new ArgumentOutOfRangeException(nameof(stubType));

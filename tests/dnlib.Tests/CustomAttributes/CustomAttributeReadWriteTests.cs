@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 using dnlib.Tests.Reading;
 using dnlib.TestUtils;
@@ -52,6 +54,124 @@ namespace dnlib.Tests.CustomAttributes {
 		// The prolog, the argument and no named arguments
 		static byte[] Blob(params byte[][] argument) =>
 			new byte[] { 1, 0 }.Concat(argument.SelectMany(a => a)).Concat(new byte[] { 0, 0 }).ToArray();
+
+		// A type whose name starts with a dot has the full name ".X", but .NET finds the type "X" by that name. All runtimes
+		// find the type ".X" by "..X" (also .NET Framework, which finds it by ".X" too).
+		[Fact]
+		public void TypeWhoseNameStartsWithADotIsFoundByTheRuntime() {
+			var module = new ModuleDefUser("Dots.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Dots", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var objectType = module.CorLibTypes.Object.TypeDefOrRef;
+			TypeDefUser AddType(string @namespace, string name, TypeDef? declaringType = null) {
+				var type = new TypeDefUser(@namespace, name, objectType) { Attributes = declaringType is null ? TypeAttributes.Public : TypeAttributes.NestedPublic };
+				if (declaringType is null)
+					module.Types.Add(type);
+				else
+					declaringType.NestedTypes.Add(type);
+				return type;
+			}
+			var attributeType = AddType("", "TestAttribute");
+			attributeType.BaseType = new TypeRefUser(module, "System", "Attribute", module.CorLibTypes.AssemblyRef);
+			var systemType = new ClassSig(new TypeRefUser(module, "System", "Type", module.CorLibTypes.AssemblyRef));
+			var constructor = new MethodDefUser(".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, systemType),
+				MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName) { Body = new CilBody() };
+			constructor.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			attributeType.Methods.Add(constructor);
+			var dotX = AddType("", ".X");
+			var types = new List<TypeDefUser> { AddType("", "X"), dotX, AddType("Ns", "X"), AddType("Ns", ".X") };
+			// White space at the start of a name is ignored, but not after a dot. .NET Framework doesn't find ". X".
+			if (TestRuntime.IsCoreClr)
+				types.AddRange(new[] { AddType("", " X"), AddType("", "\t"), AddType("Ns", " X") });
+			var outer = AddType("", "Outer");
+			types.AddRange(new[] { AddType("", "X", outer), AddType("", ".X", outer), AddType("", "X", dotX), AddType("", ".X", dotX) });
+			var arguments = types.Select(a => (TypeSig)new ClassSig(a)).Concat(new[] { new SZArraySig(new ClassSig(dotX)) }).ToArray();
+			for (int i = 0; i < arguments.Length; i++)
+				AddType("", "User" + i).CustomAttributes.Add(new CustomAttribute(constructor, new[] { new CAArgument(systemType, arguments[i]) }));
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+			// Written again by dnlib after it read it
+			using (var writtenModule = ModuleDefMD.Load(image)) {
+				stream = new MemoryStream();
+				foreach (var type in writtenModule.Types)
+					Assert.All(type.CustomAttributes, a => Assert.Single(a.ConstructorArguments));
+				writtenModule.Write(stream);
+			}
+
+			foreach (var file in new[] { image, stream.ToArray() }) {
+				using (var writtenModule = ModuleDefMD.Load(file))
+				using (var loaded = new LoadedAssembly(file)) {
+					for (int i = 0; i < arguments.Length; i++) {
+						var argument = (TypeSig)writtenModule.Find("User" + i, isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!;
+						var expectedType = i < types.Count ? types[i] : dotX;
+						Assert.Equal(expectedType.FullName, (argument is SZArraySig ? argument.Next! : argument).ToTypeDefOrRef().ResolveTypeDefOrThrow().FullName);
+						if (ClrReaderComparison.IsMono)
+							continue;
+						var runtimeType = (Type)loaded.Assembly.GetType("User" + i, throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
+						if (runtimeType.IsArray)
+							runtimeType = runtimeType.GetElementType()!;
+						Assert.Equal(expectedType.FullName, writtenModule.ResolveToken(runtimeType.MetadataToken) is TypeDef typeDef ? typeDef.FullName : null);
+					}
+				}
+			}
+			// The names that aren't parsed by the runtime don't change
+			Assert.Equal(".X", dotX.ReflectionFullName);
+			Assert.StartsWith(".X, Dots, ", dotX.AssemblyQualifiedName, StringComparison.Ordinal);
+		}
+
+		// ".X" is the type "X" in .NET 8 and later. .NET Framework searches ".X" first, eg. in a file that was obfuscated for it.
+		// dnlib uses the type "X" if it exists, else ".X" if it exists.
+		[Theory]
+		[InlineData("X;.X", ".X", "X")]
+		[InlineData(".X", ".X", ".X")]
+		[InlineData(".X", ".X, Dots", ".X")]
+		[InlineData(".X", "..X", ".X")]
+		[InlineData("X", ".X", "X")]
+		[InlineData("Y", ".X", "X")]
+		[InlineData(".Outer+X", ".Outer+X", ".Outer/X")]
+		[InlineData("Outer+Y;.Outer+X", ".Outer+X", ".Outer/X")]
+		[InlineData("Outer+X;.Outer+X", ".Outer+X", "Outer/X")]
+		public void NameWithADotIsTheTypeThatExists(string types, string nameInBlob, string expectedType) {
+			var module = new ModuleDefUser("Dots.dll") { Kind = ModuleKind.Dll };
+			new AssemblyDefUser("Dots", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var objectType = module.CorLibTypes.Object.TypeDefOrRef;
+			foreach (var name in types.Split(';')) {
+				var names = name.Split('+');
+				var type = new TypeDefUser("", names[0], objectType) { Attributes = TypeAttributes.Public };
+				module.Types.Add(type);
+				if (names.Length == 2)
+					type.NestedTypes.Add(new TypeDefUser("", names[1], objectType) { Attributes = TypeAttributes.NestedPublic });
+			}
+			var systemType = new ClassSig(new TypeRefUser(module, "System", "Type", module.CorLibTypes.AssemblyRef));
+			var attributeType = new TypeDefUser("", "TestAttribute", new TypeRefUser(module, "System", "Attribute", module.CorLibTypes.AssemblyRef)) { Attributes = TypeAttributes.Public };
+			module.Types.Add(attributeType);
+			var constructor = new MethodDefUser(".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, systemType),
+				MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName) { Body = new CilBody() };
+			constructor.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			attributeType.Methods.Add(constructor);
+			attributeType.CustomAttributes.Add(new CustomAttribute(constructor, Blob(Text(nameInBlob))));
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+
+			string Read(byte[] image) {
+				using (var module = ModuleDefMD.Load(image))
+					return ((TypeSig)module.Find("TestAttribute", isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!).FullName;
+			}
+			Assert.Equal(expectedType, Read(image));
+			// Every runtime finds the type after dnlib wrote its name
+			using (var readModule = ModuleDefMD.Load(image)) {
+				stream = new MemoryStream();
+				readModule.Write(stream);
+			}
+			Assert.Equal(expectedType, Read(stream.ToArray()));
+			if (types != "Y" && !ClrReaderComparison.IsMono) {
+				using (var loaded = new LoadedAssembly(stream.ToArray())) {
+					var type = (Type)loaded.Assembly.GetType("TestAttribute", throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
+					Assert.Equal(expectedType, (type.DeclaringType is null ? "" : type.DeclaringType.Name + "/") + type.Name);
+				}
+			}
+		}
 
 		static ICustomAttributeType CreateConstructor(ModuleDef module, params TypeSig[] parameters) =>
 			new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
@@ -140,9 +260,6 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData("System.String")]
 		[InlineData("System.Object")]
 		[InlineData("System.Void")]
-		[InlineData("System.Boolean")]
-		[InlineData("System.Int32")]
-		[InlineData("System.Single")]
 		[InlineData("System.IntPtr")]
 		[InlineData("System.TypedReference")]
 		public void ATypeThatCannotBeAnEnumIsARawBlob(string typeName) {
@@ -166,6 +283,25 @@ namespace dnlib.Tests.CustomAttributes {
 					Assert.Empty(errors);
 				}
 			}
+		}
+
+		// The CLR reads a value of an enum type that is really a primitive type (reflection doesn't). It's written with the
+		// primitive type's own code.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void APrimitiveTypeCanBeTheTypeOfAnEnumValue(bool canResolveCorLib) {
+			var module = CreateModule(canResolveCorLib);
+			var type = new[] { Enum }.Concat(Text("System.Byte, " + module.CorLibTypes.AssemblyRef.FullName)).ToArray();
+
+			var attribute = CustomAttributeReader.Read(module, Blob(type, new byte[] { 7 }), CreateConstructor(module, module.CorLibTypes.Object));
+
+			Assert.False(attribute.IsRawBlob);
+			var value = attribute.ConstructorArguments.Single();
+			Assert.Equal((byte)7, value.Value);
+			Assert.Equal(ElementType.U1, value.Type.ElementType);
+			Assert.Equal(new byte[] { 1, 0, 2 + 3, 7, 0, 0 }, CustomAttributeWriter.Write(new Helper(errors), attribute));
+			Assert.Empty(errors);
 		}
 
 		// An argument that is created by the user can also have the type CLASS System.String or CLASS System.Object

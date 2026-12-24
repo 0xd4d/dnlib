@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
@@ -105,6 +106,40 @@ public class C { }";
 			var image = CreateImage(changes);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadWithTheRuntime(image));
+		}
+
+		sealed class ChainResolver : IAssemblyResolver {
+			public readonly Dictionary<string, AssemblyDef> Assemblies = new Dictionary<string, AssemblyDef>();
+			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) =>
+				assembly is not null && Assemblies.TryGetValue(assembly.Name, out var result) ? result : null;
+		}
+
+		// The CLR follows up to 1024 type forwarders. dnlib stopped after 30.
+		[Theory]
+		[InlineData(30)]
+		[InlineData(31)]
+		[InlineData(1000)]
+		public void ALongChainOfTypeForwardersIsFollowed(int count) {
+			var resolver = new ChainResolver();
+			var context = new ModuleContext(resolver);
+			AssemblyDef? next = null;
+			for (int i = count; i >= 0; i--) {
+				var module = new ModuleDefUser($"A{i}.dll") { Context = context };
+				var assembly = new AssemblyDefUser($"A{i}", new Version(1, 0, 0, 0));
+				assembly.Modules.Add(module);
+				if (next is null)
+					module.Types.Add(new TypeDefUser("Ns", "Type"));
+				else
+					module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "Type", TypeAttributes.Forwarder, new AssemblyRefUser(next)));
+				resolver.Assemblies.Add(assembly.Name, assembly);
+				next = assembly;
+			}
+			var user = new ModuleDefUser("User.dll") { Context = context };
+
+			var type = new TypeRefUser(user, "Ns", "Type", new AssemblyRefUser(next!)).Resolve(user);
+
+			Assert.NotNull(type);
+			Assert.Equal($"A{count}", type.DefinitionAssembly!.Name);
 		}
 	}
 }

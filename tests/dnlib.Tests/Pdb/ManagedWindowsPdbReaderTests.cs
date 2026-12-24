@@ -36,6 +36,7 @@ public static class Program {
 		const int Big = 100000;
 		const int Zero = 0;
 		const decimal Price = 12.5m;
+		const string Text = ""a###bc"";
 		int local = Other();
 		return local + PositiveSByte + Byte + (int)(BigUInt / 1000000000) + (int)Enum + Big + Zero + (int)Price;
 	}
@@ -368,7 +369,7 @@ public static class Program {
 
 		// A PDB that a tool (eg. an obfuscator) wrote for a module whose methods it gave other tokens can have a
 		// token map stream (in the DBI debug header): the token of a method in the PDB is the index in the map
-		// of the method's real row. The entry point's token is mapped too.
+		// of the method's real row. The entry point's token isn't mapped.
 		[Fact]
 		public void TokensOfThePdbAreMappedByTheTokenMapStream() {
 			SkipUnlessWindows();
@@ -376,22 +377,18 @@ public static class Program {
 			using (var module = Load(Compiled.Pdb!))
 				original = GetSequencePoints(module);
 
-			// The PDB says that Main is Other and that Other is Main (also the entry point)
+			// The PDB says that Main is Other and that Other is Main
 			void SwapMainAndOther(WindowsPdbFile file) {
 				var stream = CodeModuleStream(file);
 				var functions = file.GetFunctions();
 				WindowsPdbFile.WriteUInt32(stream, functions[MainToken].Offset + WindowsPdbFile.FunctionTokenOffset, OtherToken);
 				WindowsPdbFile.WriteUInt32(stream, functions[OtherToken].Offset + WindowsPdbFile.FunctionTokenOffset, MainToken);
-				var globals = file.Streams[WindowsPdbFile.ReadUInt16(file.Streams[WindowsPdbFile.DbiStream]!, WindowsPdbFile.DbiSymRecordStreamOffset)]!;
-				var entryPoint = WindowsPdbFile.GetSymbolRecords(globals, 0, globals.Length).Single(a => a.Type == WindowsPdbFile.S_PUB32);
-				Assert.Equal(MainToken, WindowsPdbFile.ReadUInt32(globals, entryPoint.Offset + 8));
-				WindowsPdbFile.WriteUInt32(globals, entryPoint.Offset + 8, OtherToken);
 			}
 
 			var swapped = Change(SwapMainAndOther);
 			using (var module = Load(swapped)) {
 				Assert.NotEqual(original, GetSequencePoints(module));
-				Assert.Equal("Other", module.PdbState!.UserEntryPoint!.Name);
+				Assert.Equal("Main", module.PdbState!.UserEntryPoint!.Name);
 			}
 
 			var mapped = Change(file => {
@@ -453,6 +450,32 @@ public static class Program {
 				Assert.Equal((byte)200, constants["Byte"]);
 				Assert.Equal(12.5m, constants["Price"]);
 			}
+		}
+
+		// Fixed in this commit: the managed reader read each byte of an unpaired surrogate (U+D800 is ED A0 80 in the file) as
+		// U+FFFD. The native reader keeps it.
+		[Theory]
+		[InlineData(PdbReaderOptions.None, false)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, false)]
+		[InlineData(PdbReaderOptions.None, true)]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, true)]
+		public void UnpairedSurrogateInAStringConstantIsKept(PdbReaderOptions options, bool zeroTerminated) {
+			SkipUnlessWindows();
+			// The native reader doesn't read a file that was created by WindowsPdbFile
+			var pdb = (byte[])Compiled.Pdb!.Clone();
+			// LF_VARSTRING: 16-bit length and the string
+			byte[] pattern = [0x10, 0x80, 6, 0, .. Encoding.ASCII.GetBytes("a###bc")];
+			int offset = Enumerable.Range(0, pdb.Length - pattern.Length).Single(a => pdb[a] == pattern[0] && pdb.Skip(a).Take(pattern.Length).SequenceEqual(pattern));
+			if (zeroTerminated) {
+				WindowsPdbFile.WriteUInt16(pdb, offset, 0x801B);// LF_UTF8STRING
+				Encoding.ASCII.GetBytes("a###bcd\0").CopyTo(pdb, offset + 2);
+				offset -= 2;
+			}
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, offset + 5);
+
+			using (var module = Load(Compiled.Image, pdb, options))
+				// The native reader also returns the terminating zero of LF_UTF8STRING
+				Assert.Equal(zeroTerminated ? "a\uD800bcd" + (options == PdbReaderOptions.None ? "" : "\0") : "a\uD800bc", GetConstants(module)["Text"]);
 		}
 
 		// A decimal is stored as a DECIMAL. A scale (the number of digits after the point) above 28 isn't
@@ -568,10 +591,10 @@ public static class Program {
 			WindowsPdbFile.WriteUInt32(file.Streams[WindowsPdbFile.DbiStream]!, module.EntryOffset + WindowsPdbFile.DbiModule.SymbolsSizeOffset, (uint)(module.SymbolsSize + symbols.Length));
 		});
 
-		// The scopes in a function can be nested 256 deep (the writer's limit). Deeper scopes are ignored, the
+		// The scopes in a function can be nested 1000 deep. Deeper scopes are ignored, the
 		// rest of the PDB is read.
 		// Fixed in this commit: a PDB with scopes more than 100 deep wasn't used at all.
-		[Theory, InlineData(50), InlineData(256), InlineData(257), InlineData(300)]
+		[Theory, InlineData(50), InlineData(300), InlineData(1000), InlineData(1001), InlineData(1500)]
 		public void ScopesDeeperThanTheLimitAreIgnored(int depth) {
 			SkipUnlessWindows();
 			List<string> original;
@@ -590,7 +613,7 @@ public static class Program {
 					Assert.Same(method.Body.Instructions[0], scope.Start);
 					Assert.Null(scope.End);
 				}
-				Assert.Equal(Math.Min(depth, 256), nested);
+				Assert.Equal(Math.Min(depth, 1000), nested);
 			}
 		}
 
@@ -703,7 +726,8 @@ public static class Program {
 				Assert.Equal(PdbDocumentConstants.LanguageCSharp, first.Language);
 				Assert.NotEmpty(first.CheckSum);
 				var second = documents.Single(a => a.Url.EndsWith("second.cs", StringComparison.Ordinal));
-				Assert.Equal(Guid.Empty, second.Language);
+				// The native reader returns C++ too
+				Assert.Equal(new Guid("3A12D0B7-C26C-11D0-B442-00A0244A1DD2"), second.Language);
 				Assert.Equal(Guid.Empty, second.CheckSumAlgorithmId);
 				Assert.Empty(second.CheckSum);
 				Assert.Empty(second.CustomDebugInfos);
@@ -791,15 +815,12 @@ public static class Program {
 			}
 		}
 
-		// Invalid PDBs that aren't used: a stream that must exist doesn't, the string table isn't there, the
-		// name map can't be read, two documents have the same stream
+		// Invalid PDBs that aren't used: a stream that must exist doesn't, or the name map can't be read
 		[Theory]
 		[InlineData("DBI stream deleted")]
-		[InlineData("no string table")]
 		[InlineData("name map bit vector too big")]
 		[InlineData("name map deleted bit vector too big")]
 		[InlineData("too many streams")]
-		[InlineData("documents share a stream")]
 		public void InvalidPdbIsNotUsed(string change) {
 			SkipUnlessWindows();
 			Assert.True(IsLoaded(Compiled.Image, Change(file => { })));
@@ -816,13 +837,6 @@ public static class Program {
 					case "DBI stream deleted":
 						file.Streams[WindowsPdbFile.DbiStream] = null;
 						break;
-					case "no string table": {
-						int names = WindowsPdbFile.NamesSizeOffset + 4;
-						int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
-						Assert.True(pos >= 0);
-						info[names + pos + 5] = (byte)'z';
-						break;
-					}
 					case "name map bit vector too big":
 						WindowsPdbFile.WriteUInt32(info, file.GetPresentWordsOffset(), 0x10000000);
 						break;
@@ -833,9 +847,6 @@ public static class Program {
 						WindowsPdbFile.WriteUInt32(info, pos, 0x10000000);
 						break;
 					}
-					case "documents share a stream":
-						file.SetNamedStream("/src/files/second.cs", (uint)file.GetNamedStream("/src/files/first.cs"));
-						break;
 					default:
 						throw new InvalidOperationException();
 					}
@@ -843,6 +854,48 @@ public static class Program {
 			}
 
 			Assert.False(IsLoaded(Compiled.Image, pdb));
+		}
+
+		// Fixed in this commit: the whole PDB was rejected, and the native reader only loses the invalid part
+		[Theory]
+		[InlineData("no string table")]
+		[InlineData("documents share a stream")]
+		[InlineData("document with an invalid checksum size")]
+		public void OnlyTheInvalidPartOfAPdbIsLost(string change) {
+			SkipUnlessWindows();
+			var pdb = Change(file => {
+				switch (change) {
+				case "no string table": {
+					var info = file.Streams[WindowsPdbFile.PdbInfoStream]!;
+					int names = WindowsPdbFile.NamesSizeOffset + 4;
+					int pos = Encoding.ASCII.GetString(info, names, (int)WindowsPdbFile.ReadUInt32(info, WindowsPdbFile.NamesSizeOffset)).IndexOf("/names\0", StringComparison.Ordinal);
+					Assert.True(pos >= 0);
+					info[names + pos + 5] = (byte)'z';
+					break;
+				}
+				case "documents share a stream":
+					file.SetNamedStream("/src/files/second.cs", (uint)file.GetNamedStream("/src/files/first.cs"));
+					break;
+				case "document with an invalid checksum size":
+					// Four GUIDs, then the size of the checksum
+					WindowsPdbFile.WriteUInt32(file.Streams[file.GetNamedStream("/src/files/second.cs")]!, 4 * 16, 0x7FFFFFFF);
+					break;
+				default:
+					throw new InvalidOperationException();
+				}
+			});
+			using (var module = Load(Compiled.Image, pdb)) {
+				Assert.NotNull(module.PdbState);
+				var bodies = module.GetTypes().SelectMany(a => a.Methods).Select(a => a.Body).Where(a => a is not null).ToList();
+				Assert.Contains(bodies, a => a!.PdbMethod is not null);
+				bool hasSequencePoints = bodies.Any(a => a!.GetSequencePointOfEveryInstruction().Any(b => b is not null));
+				Assert.Equal(change != "no string table", hasSequencePoints);
+				if (change != "no string table") {
+					// Only one of them has a checksum
+					Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)).OrderBy(a => a, StringComparer.Ordinal));
+					Assert.Single(module.PdbState.Documents, a => a.CheckSum.Length != 0);
+				}
+			}
 		}
 	}
 }

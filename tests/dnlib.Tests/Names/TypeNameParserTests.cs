@@ -66,6 +66,74 @@ namespace dnlib.Tests.Names {
 		// Fixed in this commit: an assembly name without a public key (token) was read as an empty public key with the
 		// PublicKey flag. Its full name has "PublicKeyToken=null", which is read without the flag, so a type name in a
 		// custom attribute changed when the module was written again.
+		// Like the CLR (ns::FindSep()): if there are two dots, the type's name starts with the second one. The name of a
+		// nested type can also start with a dot, but the CLR doesn't find a type that isn't nested by such a name.
+		[Theory]
+		[InlineData("A.B", "A", "B")]
+		[InlineData("A..B", "A", ".B")]
+		[InlineData("A...B", "A.", ".B")]
+		[InlineData("A.B..C", "A.B", ".C")]
+		[InlineData("..B", "", ".B")]
+		[InlineData(".B", "", "B")]
+		[InlineData("Outer+.B", "", ".B")]
+		[InlineData("Outer+A..B", "A", ".B")]
+		[InlineData("Outer+..B", "", ".B")]
+		public void TheNamespaceEndsAtTheLastDotOrTheOneBeforeIt(string fullName, string expectedNamespace, string expectedName) {
+			var type = ParseTypeRef(fullName + ", MyAssembly");
+
+			Assert.Equal(expectedNamespace, type.Namespace);
+			Assert.Equal(expectedName, type.Name);
+		}
+
+		// A type can have a name that starts with a digit or '-' (obfuscators use such names). It's a generic argument if it
+		// isn't a bound of an array. The attribute couldn't be read.
+		[Theory]
+		[InlineData("G`1[0]", new[] { "0" })]
+		[InlineData("G`2[0,12]", new[] { "0", "12" })]
+		[InlineData("G`2[ 0, X]", new[] { "0", "X" })]
+		[InlineData("G`1[-]", new[] { "-" })]
+		[InlineData("G`1[-1]", new[] { "-1" })]
+		[InlineData("G`1[0a]", new[] { "0a" })]
+		[InlineData("G`1[0.4]", new[] { "0.4" })]
+		[InlineData("G`1[0.X]", new[] { "0.X" })]
+		public void GenericArgumentThatStartsWithADigitIsNotAnArrayBound(string name, string[] expectedArguments) {
+			var type = Assert.IsType<GenericInstSig>(Parse(name));
+
+			Assert.Equal(expectedArguments, type.GenericArguments.Select(a => a.FullName));
+		}
+
+		// The CLR reads an empty culture if it's in quotes
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, Culture=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, Culture=''", true)]
+		[InlineData("Ns.MyType, MyAssembly, Culture=", false)]
+		public void EmptyCultureMustBeInQuotes(string name, bool isValid) {
+			if (isValid)
+				Assert.Equal("", GetAssembly(ParseTypeRef(name)).Culture);
+			else
+				Assert.Null(Parse(name));
+		}
+
+		// The CLR reads other empty values too if they're in quotes: no public key (token), and unknown keys are ignored
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, Unknown=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, PublicKeyToken=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, PublicKey=''", true)]
+		[InlineData("Ns.MyType, MyAssembly, Version=\"\"", false)]
+		[InlineData("Ns.MyType, MyAssembly, Unknown=", false)]
+		public void OtherEmptyValuesMustBeInQuotes(string name, bool isValid) {
+			if (isValid)
+				Assert.True(PublicKeyBase.IsNullOrEmpty2(GetAssembly(ParseTypeRef(name)).PublicKeyOrToken));
+			else
+				Assert.Null(Parse(name));
+		}
+
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, \"Version\"=1.2.3.4")]
+		[InlineData("Ns.MyType, MyAssembly, 'version' = '1.2.3.4'")]
+		public void AttributeKeyCanBeInQuotes(string name) =>
+			Assert.Equal(new Version(1, 2, 3, 4), GetAssembly(ParseTypeRef(name)).Version);
+
 		[Theory]
 		[InlineData("Ns.MyType, MyAssembly")]
 		[InlineData("Ns.MyType, MyAssembly, Version=1.2.3.4")]
@@ -347,9 +415,7 @@ namespace dnlib.Tests.Names {
 		[InlineData("Ns.T[0..4294967296], A")]      // uint.MaxValue + 1
 		[InlineData("Ns.T[-2147483649..0], A")]     // int.MinValue - 1
 		[InlineData("Ns.T[2147483648...], A")]      // int.MaxValue + 1
-		[InlineData("Ns.T[0.4], A")]                // one dot
 		[InlineData("Ns.T[0...4], A")]              // three dots and a size
-		[InlineData("Ns.T[-], A")]
 		public void InvalidArrayBoundsReturnNull(string name) =>
 			Assert.Null(Parse(name));
 
@@ -385,6 +451,22 @@ namespace dnlib.Tests.Names {
 				AskedFor = nonNestedTypeRef;
 				return new AssemblyRefUser("FoundByTheHelper", new Version(7, 0, 0, 0));
 			}
+		}
+
+		// The CLR finds the type forwarders of the assembly before the types of the core library.
+		// Fixed in this commit: the type of the core library was found first
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void TypeNameWithoutAnAssemblyCanBeAForwardedType(bool isForwarded) {
+			var created = new ModuleDefUser("Created.dll");
+			new AssemblyDefUser("Created", new Version(1, 0, 0, 0)).Modules.Add(created);
+			if (isForwarded)
+				created.ExportedTypes.Add(new ExportedTypeUser(created, 0, "System", "DayOfWeek", TypeAttributes.Forwarder, new AssemblyRefUser("Other", new Version(1, 0, 0, 0))));
+
+			var type = TypeNameParser.ParseReflection(created, "System.DayOfWeek", new CAAssemblyRefFinder(created))!;
+
+			Assert.Equal(isForwarded ? "Created" : created.CorLibTypes.AssemblyRef.Name.String, type.DefinitionAssembly!.Name);
 		}
 
 		// A helper can say in which assembly a type without an assembly name is. It's asked for the

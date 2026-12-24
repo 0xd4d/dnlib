@@ -11,8 +11,28 @@ namespace dnlib.DotNet {
 	sealed class MethodExportInfoProvider {
 		readonly Dictionary<uint, MethodExportInfo> toInfo;
 
-		public MethodExportInfoProvider(ModuleDefMD module) {
+		// The exports of a method in the original file
+		internal sealed class ExportedFunctions {
+			public readonly uint Token;
+			// The ordinals of all exports of the method
+			public readonly List<int> Ordinals = [];
+			public ExportedFunctions(uint token) => Token = token;
+		}
+
+		/// <summary>
+		/// All exported methods, sorted by position of the slot, or <c>null</c> if they weren't kept
+		/// </summary>
+		internal List<ExportedFunctions>? Functions { get; }
+		readonly Dictionary<uint, ExportedFunctions>? tokenToFunctions;
+		readonly Dictionary<uint, List<int>>? slotOffsetToOrdinals;
+
+		public MethodExportInfoProvider(ModuleDefMD module, bool keepFunctions = false) {
 			toInfo = [];
+			if (keepFunctions) {
+				Functions = [];
+				tokenToFunctions = [];
+				slotOffsetToOrdinals = [];
+			}
 			try {
 				Initialize(module);
 			}
@@ -27,7 +47,8 @@ namespace dnlib.DotNet {
 
 			var peImage = module.Metadata.PEImage;
 			var exportHdr = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[0];
-			if (exportHdr.VirtualAddress == 0 || exportHdr.Size < 0x28)
+			// Windows ignores the size
+			if (exportHdr.VirtualAddress == 0)
 				return;
 
 			if (!CpuArch.TryGetCpuArch(peImage.ImageNTHeaders.FileHeader.Machine, out var cpuArch)) {
@@ -65,8 +86,22 @@ namespace dnlib.DotNet {
 				while (numSlots-- > 0) {
 					var tokenPos = reader.Position;
 					uint token = reader.ReadUInt32();
-					if (offsetToInfo.TryGetValue(tokenPos, out var exportInfo))
-						toInfo[token] = new MethodExportInfo(exportInfo.Name, exportInfo.Ordinal, exportOptions);
+					if (offsetToInfo.TryGetValue(tokenPos, out var exportInfo)) {
+						var info = new MethodExportInfo(null, exportInfo.Ordinal, exportOptions);
+						info.CopyName(exportInfo);
+						toInfo[token] = info;
+						if (Functions is not null) {
+							if (!tokenToFunctions!.TryGetValue(token, out var functions)) {
+								tokenToFunctions.Add(token, functions = new ExportedFunctions(token));
+								Functions.Add(functions);
+							}
+							// Overlapping tables, which aren't valid, can have the same slot
+							if (slotOffsetToOrdinals!.TryGetValue(tokenPos, out var ordinals)) {
+								functions.Ordinals.AddRange(ordinals);
+								slotOffsetToOrdinals.Remove(tokenPos);
+							}
+						}
+					}
 					if (slotSize == 8)
 						reader.ReadUInt32();
 				}
@@ -85,7 +120,7 @@ namespace dnlib.DotNet {
 			return res;
 		}
 
-		static Dictionary<uint, MethodExportInfo> GetOffsetToExportInfoDictionary(ref DataReader reader, IPEImage peImage, ImageDataDirectory exportHdr, CpuArch cpuArch) {
+		Dictionary<uint, MethodExportInfo> GetOffsetToExportInfoDictionary(ref DataReader reader, IPEImage peImage, ImageDataDirectory exportHdr, CpuArch cpuArch) {
 			// ToFileOffset() returns 0 if the RVA is invalid. None of the RVAs in the export directory can be 0.
 			var exportDirOffset = peImage.ToFileOffset(exportHdr.VirtualAddress);
 			if (exportDirOffset == 0)
@@ -119,8 +154,14 @@ namespace dnlib.DotNet {
 				bool rvaValid = stubOffset != 0 && TryGetExportedRvaFromStub(ref reader, peImage, cpuArch, stubOffset, out funcRva);
 				uint funcOffset = rvaValid ? (uint)peImage.ToFileOffset((RVA)funcRva) : 0;
 				var exportInfo = new MethodExportInfo(unchecked((ushort)(ordinalBase + (uint)i)));
-				if (funcOffset != 0)
+				if (funcOffset != 0) {
 					dict[funcOffset] = exportInfo;
+					if (slotOffsetToOrdinals is not null) {
+						if (!slotOffsetToOrdinals.TryGetValue(funcOffset, out var ordinals))
+							slotOffsetToOrdinals.Add(funcOffset, ordinals = []);
+						ordinals.Add(exportInfo.Ordinal!.Value);
+					}
+				}
 				allInfos[i] = exportInfo;
 				reader.Position = nextOffset;
 			}
@@ -129,7 +170,7 @@ namespace dnlib.DotNet {
 				int index = info.Index;
 				if (unchecked((uint)index) >= numFuncs)
 					continue;
-				allInfos[index].Name = info.Name;
+				allInfos[index].SetName(info.Name);
 			}
 
 			return dict;
@@ -167,22 +208,23 @@ namespace dnlib.DotNet {
 			// Names that use the same offset share one string. Names at different offsets can still
 			// overlap, which isn't valid, so stop once more bytes have been read than the file has.
 			// Otherwise a small file could allocate gigabytes, or read one long string over and over.
-			var offsetToName = new Dictionary<uint, string>();
+			var offsetToName = new Dictionary<uint, MethodExportInfo.OriginalName>();
+			var emptyName = new MethodExportInfo.OriginalName(Array2.Empty<byte>());
 			ulong bytesLeft = reader.Length;
 			var currentOffset = offsetOfNames;
 			for (int i = 0; i < names.Length; i++, currentOffset += 4) {
 				reader.Position = currentOffset;
 				uint offsetOfName = (uint)peImage.ToFileOffset((RVA)reader.ReadUInt32());
 				if (offsetOfName == 0) {
-					names[i].Name = string.Empty;
+					names[i].Name = emptyName;
 					continue;
 				}
 				if (!offsetToName.TryGetValue(offsetOfName, out var name)) {
-					name = ReadMethodNameASCIIZ(ref reader, offsetOfName, out uint bytesRead);
+					var nameBytes = ReadMethodNameASCIIZ(ref reader, offsetOfName, out uint bytesRead);
 					if (bytesRead > bytesLeft)
 						throw new IOException("Exported names use more bytes than the file has");
 					bytesLeft -= bytesRead;
-					offsetToName.Add(offsetOfName, name);
+					offsetToName.Add(offsetOfName, name = new MethodExportInfo.OriginalName(nameBytes));
 				}
 				names[i].Name = name;
 			}
@@ -191,26 +233,29 @@ namespace dnlib.DotNet {
 		}
 
 		struct NameAndIndex {
-			public string Name;
+			public MethodExportInfo.OriginalName Name;
 			public int Index;
 		}
 
 		// If this method gets updated, also update the writer (ManagedExportsWriter)
-		static string ReadMethodNameASCIIZ(ref DataReader reader, uint offset, out uint bytesRead) {
+		static byte[] ReadMethodNameASCIIZ(ref DataReader reader, uint offset, out uint bytesRead) {
 			// A name past the end of the file reads nothing and is an empty name
 			offset = VTableFixups.ToPosition((FileOffset)offset, reader.Length);
 			reader.Position = offset;
-			var name = reader.TryReadZeroTerminatedUtf8String();
+			var name = reader.TryReadBytesUntil(0);
 			// With no terminator, the whole rest of the file was searched
-			bytesRead = name is null ? reader.BytesLeft : reader.Position - offset;
-			return name ?? string.Empty;
+			bytesRead = name is null ? reader.BytesLeft : (uint)name.Length + 1;
+			return name ?? Array2.Empty<byte>();
 		}
 
 		public MethodExportInfo? GetMethodExportInfo(uint token) {
 			if (toInfo.Count == 0)
 				return null;
-			if (toInfo.TryGetValue(token, out var info))
-				return new MethodExportInfo(info.Name, info.Ordinal, info.Options);
+			if (toInfo.TryGetValue(token, out var info)) {
+				var result = new MethodExportInfo(null, info.Ordinal, info.Options);
+				result.CopyName(info);
+				return result;
+			}
 			return null;
 		}
 	}

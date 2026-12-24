@@ -608,5 +608,44 @@ namespace dnlib.Tests.Writer {
 					Assert.True(new SigComparer().Equals(signature, instruction.Operand as CallingConventionSig), $"The operand is {instruction.Operand}");
 			}
 		}
+
+		// The no. prefix (FE 19) has two forms: ECMA-335's with a 1-byte operand (OpCodes.No, what Mono reads) and the
+		// CLR's without an operand (OpCodes.NoWithoutOperand, what a module is read with by default). The writer writes
+		// both, and each is read again by the reader that reads that form.
+		//
+		// Fixed in this commit: Instruction.Create(OpCodes.No, byte) threw "Opcode does not have a byte operand".
+		[Fact]
+		public void BothFormsOfTheNoPrefixAreWritten() {
+			Assert.Throws<ArgumentException>(() => Instruction.Create(OpCodes.NoWithoutOperand, (byte)1));
+			Assert.Throws<ArgumentException>(() => Instruction.Create(OpCodes.Ldc_I4_S, (byte)1));
+			Assert.Equal((byte)2, Instruction.Create(OpCodes.Unaligned, (byte)2).Operand);
+			var created = new CreatedModule();
+			// Not reachable: the CLR doesn't allow the prefix in code that can run
+			var ret = OpCodes.Ret.ToInstruction();
+			created.AddMethod("WithOperand", OpCodes.Br_S.ToInstruction(ret), Instruction.Create(OpCodes.No, (byte)0x1F), OpCodes.Nop.ToInstruction(), ret);
+			ret = OpCodes.Ret.ToInstruction();
+			created.AddMethod("WithoutOperand", OpCodes.Br_S.ToInstruction(ret), OpCodes.NoWithoutOperand.ToInstruction(), OpCodes.Nop.ToInstruction(), ret);
+			var stream = new MemoryStream();
+			created.Module.Write(stream);
+			var image = stream.ToArray();
+
+			string Read(ModuleDefMD module, string name) => string.Join("; ", CreatedModule.GetType(module).FindMethod(name)!.Body!.Instructions);
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal("IL_0000: br.s IL_0005; IL_0002: no.; IL_0004: nop; IL_0005: ret", Read(module, "WithoutOperand"));
+				Assert.Same(OpCodes.NoWithoutOperand, CreatedModule.GetType(module).FindMethod("WithoutOperand")!.Body!.Instructions[1].OpCode);
+				// The operand byte (1F = ldc.i4.s) is the next instruction for this reader
+				Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no.; IL_0004: ldc.i4.s 0; IL_0006: ret", Read(module, "WithOperand"));
+			}
+			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono))) {
+				Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no. 31; IL_0005: nop; IL_0006: ret", Read(module, "WithOperand"));
+				Assert.Same(OpCodes.No, CreatedModule.GetType(module).FindMethod("WithOperand")!.Body!.Instructions[1].OpCode);
+
+				// A module that was read like that is written with the operand again
+				var stream2 = new MemoryStream();
+				module.Write(stream2);
+				using (var module2 = ModuleDefMD.Load(stream2.ToArray(), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)))
+					Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no. 31; IL_0005: nop; IL_0006: ret", Read(module2, "WithOperand"));
+			}
+		}
 	}
 }

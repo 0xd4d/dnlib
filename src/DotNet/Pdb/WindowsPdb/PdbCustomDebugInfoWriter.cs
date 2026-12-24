@@ -185,7 +185,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						}
 						else {
 							writer.WriteUInt32(GetInstructionOffset(scope.Start, nullIsEndOfMethod: false));
-							writer.WriteUInt32(GetInstructionOffset(scope.End, nullIsEndOfMethod: true) - 1);
+							// The end is inclusive. It's 0xFFFFFFFF if it's an empty scope at offset 0.
+							writer.WriteUInt32(unchecked(GetInstructionOffset(scope.End, nullIsEndOfMethod: true) - 1));
 						}
 					}
 					break;
@@ -200,7 +201,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("State machine type is null");
 						return null;
 					}
-					WriteUnicodeZ(MetadataNameToRoslynName(type.Name));
+					// Old compilers split the name of the state machine of an explicitly implemented method, eg.
+					// <System.Collections.IEnumerable.GetEnumerator>d__0, into a namespace and a name. The PDB has the full name.
+					var typeName = UTF8String.IsNullOrEmpty(type.Namespace) ? type.Name.String : type.Namespace.String + "." + type.Name.String;
+					WriteUnicodeZ(MetadataNameToRoslynName(typeName));
 					break;
 
 				case PdbCustomDebugInfoKind.DynamicLocals:

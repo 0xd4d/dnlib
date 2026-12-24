@@ -1,8 +1,10 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
 using dnlib.IO;
 using dnlib.TestUtils;
@@ -39,7 +41,8 @@ namespace dnlib.Tests.Pdb {
 					strings.Add("a.cs");
 					return Concat(FileInfo(new[] { nameId }), Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
 				}, hashTable);
-				Assert.Throws<PdbException>(() => Read(pdb));
+				// The other debug info is still read, like the native reader does
+				AssertMethodHasNoSequencePoint(pdb);
 			}
 		}
 
@@ -56,8 +59,13 @@ namespace dnlib.Tests.Pdb {
 
 			using (var module = LoadOneMethodModule(CreatePdb(1)))
 				Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
-			Assert.Throws<PdbException>(() => Read(CreatePdb(2)));
-			Assert.Throws<PdbException>(() => Read(CreatePdb(length)));
+			// The other strings aren't read
+			foreach (int documents in new[] { 2, length }) {
+				using (var module = LoadOneMethodModule(CreatePdb(documents))) {
+					Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
+					Assert.Single(module.PdbState!.Documents);
+				}
+			}
 		}
 
 		// The debug header at the end of the DBI stream is an array of stream indexes. The token map stream is at
@@ -106,6 +114,112 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
+		[Fact]
+		public void SymbolsAndLinesBeforeInvalidDataAreRead() {
+			// Fixed in this commit: invalid data in one module made the PDB invalid. The native reader loses only the invalid part.
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var names = new[] { new NamedStream(0, StringTableStream) };
+			byte[] CreatePdb(byte[] symbolsAfter, byte[] linesAfter) => Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(),
+				Concat(Function(0x06000001, 0, 2, 4), symbolsAfter), Concat(lines, linesAfter));
+
+			// A record that is cut off
+			AssertSequencePointIsRead(CreatePdb(new byte[] { 0xFF, 0x7F, 0x2A, 0x11 }, Array.Empty<byte>()));
+			// A subsection that is bigger than the rest of the data
+			AssertSequencePointIsRead(CreatePdb(Array.Empty<byte>(), Concat(LittleEndian.GetBytes(0xF2), LittleEndian.GetBytes(0x7FFFFFFF))));
+			// A line block with a count that is too big
+			var block = Lines(0x10, 2, new[] { (0U, 0U, 1U) });
+			LittleEndian.GetBytes(0x10000000).CopyTo(block, 8 + 12 + 4);
+			AssertSequencePointIsRead(CreatePdb(Array.Empty<byte>(), block));
+		}
+
+		[Fact]
+		public void PdbWithoutAStringTableHasNoSequencePoints() {
+			// Fixed in this commit: no debug info was read
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/other\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines));
+		}
+
+		[Fact]
+		public void PageCountCanBeBiggerThanTheFile() {
+			// Fixed in this commit: it was invalid. The native reader doesn't compare the sizes.
+			var pdb = CreateWithOneMethod();
+			// The page count is at offset 40
+			LittleEndian.GetBytes(LittleEndian.ToInt32(pdb, 40) + 5).CopyTo(pdb, 40);
+			AssertSequencePointIsRead(pdb);
+		}
+
+		[Fact]
+		public void UnpairedSurrogatesInAFileNameAreKept() {
+			// Fixed in this commit: U+D800 is ED A0 80 in the file and was read as U+FFFD. The native reader and writer keep it.
+			var pdb = CreateWithOneMethod(strings => OneMethodLines(strings, "a###b.cs"));
+			var pattern = Encoding.ASCII.GetBytes("a###b.cs");
+			int index = Enumerable.Range(0, pdb.Length - pattern.Length).Single(a => pdb.Skip(a).Take(pattern.Length).SequenceEqual(pattern));
+			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, index + 1);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal("a\uD800b.cs", GetOneMethodSequencePoint(module)!.Document.Url);
+		}
+
+		[Fact]
+		public void SourceLinkStreamOfTheLinkerIsRead() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var data = new byte[] { 1, 2, 3 };
+			// Fixed in this commit: only "sourcelink" was read. Microsoft's linker adds a number, and an empty stream after the last one.
+			const string name1 = "/names\0", name2 = "sourcelink$1\0", name3 = "sourcelink$2\0";
+			var names = new[] { new NamedStream(0, StringTableStream), new NamedStream((uint)name1.Length, 6), new NamedStream((uint)(name1.Length + name2.Length), 7) };
+			var pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, Array.Empty<byte>());
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+
+			// Fixed in this commit: only the first one was read. link.exe /SOURCELINK:a.json /SOURCELINK:b.json writes two and an empty one.
+			const string name4 = "sourcelink$3\0";
+			names = [.. names, new NamedStream((uint)(name1.Length + name2.Length + name3.Length), 8)];
+			var data2 = new byte[] { 4, 5 };
+			pdb = Create(Encoding.ASCII.GetBytes(name1 + name2 + name3 + name4), names, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data, data2, Array.Empty<byte>());
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(new[] { data, data2 }, module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>().Select(a => a.FileBlob));
+		}
+
+		// Fixed in this commit: each module created all functions in the stream, so a small file could use many GBs
+		[Fact]
+		public void StreamOfAModuleIsOnlyReadOnce() {
+			const int functionCount = 1000;
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var symbols = new List<byte[]>();
+			int offset = 4;
+			for (int i = 0; i < functionCount; i++) {
+				symbols.Add(Function(0x06000001 + (uint)i, (uint)i * 2, 2, offset));
+				offset += symbols[i].Length;
+			}
+			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Concat(symbols.ToArray()), lines);
+			AssertSequencePointIsRead(pdb);
+#if !NETFRAMEWORK
+			long allocated = GC.GetAllocatedBytesForCurrentThread();
+			Read(pdb);
+			Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000_000);
+#endif
+		}
+
+		// Fixed in this commit: each name got its own copy of the stream, so a small file could use many GBs
+		[Fact]
+		public void SourceLinkStreamIsOnlyReadOnce() {
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var data = new byte[] { 1, 2, 3 };
+			var nameData = new StringBuilder("/names\0");
+			var names = new List<NamedStream> { new NamedStream(0, StringTableStream) };
+			for (int i = 1; i <= 5; i++) {
+				names.Add(new NamedStream((uint)nameData.Length, 6));
+				nameData.Append("sourcelink$").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
+			}
+			var pdb = Create(Encoding.ASCII.GetBytes(nameData.ToString()), names.ToArray(), strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data);
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+		}
+
 		[Fact]
 		public void Utf8StringConstantIsRead() {
 			var value = Encoding.UTF8.GetBytes("h\u00E4l\0");

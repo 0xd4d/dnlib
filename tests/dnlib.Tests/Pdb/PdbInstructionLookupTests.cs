@@ -71,6 +71,28 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// The end of a scope is the first instruction at or after the offset
+		[Theory, InlineData(true), InlineData(false)]
+		public void EndInstructionIsTheNextInstructionIfTheOffsetIsInAnInstruction(bool isSorted) {
+			var random = new Random(3);
+			for (int test = 0; test < 2000; test++) {
+				var instructions = new List<Instruction>();
+				uint offset = 0;
+				for (int i = random.Next(1, 20); i > 0; i--) {
+					instructions.Add(new Instruction(OpCodes.Nop) { Offset = offset });
+					offset += (uint)random.Next(1, 6);
+				}
+				if (!isSorted)
+					instructions = instructions.OrderBy(a => random.Next()).ToList();
+
+				int index = 0;
+				for (int o = -1; o <= offset + 1; o++) {
+					var expected = o < 0 ? null : instructions.Where(a => a.Offset >= o).OrderBy(a => a.Offset).FirstOrDefault();
+					Assert.Same(expected, PdbState.GetEndInstruction(instructions, isSorted, o, ref index));
+				}
+			}
+		}
+
 		[Fact]
 		public void ListWithOnlyNullInstructionsHasNoInstruction() {
 			int sorted = 0;

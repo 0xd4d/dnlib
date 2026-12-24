@@ -84,5 +84,22 @@ namespace dnlib.DotNet.MD {
 			reader = reader.Slice(reader.Position, length);
 			return true;
 		}
+
+		/// <summary>
+		/// Creates a reader that starts at the data of a blob but ends at the end of the heap, not at the end of the blob
+		/// </summary>
+		/// <param name="offset">Offset of blob</param>
+		/// <param name="reader">Updated with the reader</param>
+		/// <returns><c>false</c> if there's no blob at <paramref name="offset"/></returns>
+		internal bool TryCreateReaderToEndOfHeap(uint offset, out DataReader reader) {
+			if (!TryCreateReader(offset, out reader) || (offset & offsetMask) == 0)
+				return false;
+			reader = dataReader;
+			reader.Position = offset & offsetMask;
+			if (!reader.TryReadCompressedUInt32(out _))
+				return false;
+			reader = reader.Slice(reader.Position);
+			return true;
+		}
 	}
 }

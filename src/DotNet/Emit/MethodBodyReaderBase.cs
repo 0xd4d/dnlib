@@ -26,6 +26,8 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>Start offset of method</summary>
 		protected uint codeStartOffs;
 		readonly ModuleContext? context;
+		private protected bool noPrefixHasNoOperand;
+		private protected bool dontReadStargAsStloc;
 
 		/// <summary>
 		/// Gets all parameters. It's empty if they're not known yet.
@@ -254,11 +256,13 @@ namespace dnlib.DotNet.Emit {
 		/// </summary>
 		OpCode ReadOpCode() {
 			var op = reader.ReadByte();
-			if (op == 0xFE)
-				return OpCodes.TwoByteOpCodes[reader.ReadByte()];
+			if (op == 0xFE) {
+				var opCode = OpCodes.TwoByteOpCodes[reader.ReadByte()];
+				return noPrefixHasNoOperand && opCode.Code == Code.No ? OpCodes.NoWithoutOperand : opCode;
+			}
 			if (op >= 0xF0 && op <= 0xFB && context is not null && reader.BytesLeft >= 1) {
-				if (context.GetExperimentalOpCode(op, reader.ReadByte()) is OpCode opCode)
-					return opCode;
+				if (context.GetExperimentalOpCode(op, reader.ReadByte()) is OpCode experimentalOpCode)
+					return experimentalOpCode;
 				else
 					reader.Position--;
 			}
@@ -403,8 +407,10 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instr">The current instruction</param>
 		/// <returns>The operand</returns>
 		protected virtual IVariable? ReadInlineVar(Instruction instr) {
-			if (IsArgOperandInstruction(instr))
-				return ReadInlineVarArg(instr);
+			if (IsArgOperandInstruction(instr)) {
+				uint operandOffset = reader.Position;
+				return ReadInlineVarArg(instr) ?? (IVariable?)ReadStargLocal(instr, operandOffset);
+			}
 			return ReadInlineVarLocal(instr);
 		}
 
@@ -453,8 +459,10 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instr">The current instruction</param>
 		/// <returns>The operand</returns>
 		protected virtual IVariable? ReadShortInlineVar(Instruction instr) {
-			if (IsArgOperandInstruction(instr))
-				return ReadShortInlineVarArg(instr);
+			if (IsArgOperandInstruction(instr)) {
+				uint operandOffset = reader.Position;
+				return ReadShortInlineVarArg(instr) ?? (IVariable?)ReadStargLocal(instr, operandOffset);
+			}
 			return ReadShortInlineVarLocal(instr);
 		}
 
@@ -471,6 +479,32 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="instr">The current instruction</param>
 		/// <returns>The operand</returns>
 		protected virtual Local? ReadShortInlineVarLocal(Instruction instr) => GetLocal(reader.ReadByte());
+
+		/// <summary>
+		/// The locals are after the parameters in the JIT's table of variables and it doesn't check the index of
+		/// <c>starg</c> (but it checks <c>ldarg</c> and <c>ldarga</c>): if there are 2 parameters, <c>starg 4</c> stores to local 2.
+		/// If it's such an instruction, it's changed to <c>stloc</c> (it has the same size) and the local is returned.
+		/// See coreclr: jit/importer.cpp / impImportBlockCode() (CEE_STARG)
+		/// </summary>
+		/// <param name="instr">The current instruction, its operand isn't a parameter</param>
+		/// <param name="operandOffset">Offset of its operand</param>
+		/// <returns>The local or <c>null</c></returns>
+		Local? ReadStargLocal(Instruction instr, uint operandOffset) {
+			var code = instr.OpCode.Code;
+			if (dontReadStargAsStloc || code is not (Code.Starg or Code.Starg_S))
+				return null;
+			// It's not possible to know which local it is if the parameters aren't known
+			if (ReferenceEquals(parameters, Array2.Empty<Parameter>()))
+				return null;
+			uint endOffset = reader.Position;
+			reader.Position = operandOffset;
+			int index = code == Code.Starg ? reader.ReadUInt16() : reader.ReadByte();
+			reader.Position = endOffset;
+			var local = GetLocal(index - parameters.Count);
+			if (local is not null)
+				instr.OpCode = code == Code.Starg ? OpCodes.Stloc : OpCodes.Stloc_S;
+			return local;
+		}
 
 		/// <summary>
 		/// Returns <c>true</c> if it's one of the ldarg/starg instructions that have an operand
