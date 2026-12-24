@@ -246,6 +246,44 @@ public class WithStaticConstructor {
 			Assert.Null(derived.Resolve(CreateMethodRef(derived, "WithModifier", MethodSig.CreateStatic(CorLib.Void, new CModOptSig(wrongArgument, CorLib.Int32)))));
 		}
 
+		// Fixed in this commit: exponential time. Every TypeSpec has two modifiers that are the next TypeSpec.
+		[Theory]
+		[InlineData(30, false)]
+		[InlineData(15, false)]
+		[InlineData(30, true)]
+		[InlineData(200, false)]
+		[InlineData(200, true)]
+		public void ModifiersThatShareTypeSpecsAreReplacedQuickly(int count, bool isRead) {
+			MethodSig CreateSig(TypeSig last) {
+				ITypeDefOrRef type = new TypeSpecUser(new SZArraySig(last));
+				for (int i = 0; i < count; i++)
+					type = new TypeSpecUser(new CModOptSig(type, new CModOptSig(type, CorLib.Int32)));
+				return MethodSig.CreateStatic(CorLib.Void, new CModOptSig(type, CorLib.Int32));
+			}
+			baseType.Methods.Add(new MethodDefUser("WithModifiers", CreateSig(new GenericVar(0)), MethodAttributes.Public | MethodAttributes.Static));
+			var sig = CreateSig(CorLib.Int32);
+			var wrongSig = CreateSig(CorLib.String);
+
+			if (isRead) {
+				var stream = new System.IO.MemoryStream();
+				module.Write(stream);
+				using (var readModule = ModuleDefMD.Load(stream.ToArray())) {
+					var type = readModule.Find("Derived", isReflectionName: true)!;
+					type.FindMethodCheckBaseType("WithModifiers", sig);
+					Assert.Null(type.FindMethodCheckBaseType("WithModifiers", MethodSig.CreateStatic(CorLib.Void)));
+				}
+			}
+			else {
+				var found = derived.FindMethodCheckBaseType("WithModifiers", sig);
+				var wrong = derived.FindMethodCheckBaseType("WithModifiers", wrongSig);
+				// Longer chains are too deep for the recursion limit
+				if (count == 15) {
+					Assert.NotNull(found);
+					Assert.Null(wrong);
+				}
+			}
+		}
+
 		// Fixed in a6e6c94d: the CLR doesn't look for instance constructors in base types
 		[Fact]
 		public void MemberRefDoesNotResolveToAnInheritedConstructor() {

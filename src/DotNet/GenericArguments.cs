@@ -128,10 +128,29 @@ namespace dnlib.DotNet {
 	struct GenericTypeArgsSubstitutor {
 		readonly IList<TypeSig> typeArgs;
 		RecursionCounter recursionCounter;
+		// Number of times the recursion limit was hit
+		int limitHits;
+		// The new types of the modifiers. Signatures can share TypeSpecs (eg. every TypeSpec has two modopts that both
+		// reference the next TypeSpec): without it, that takes exponential time.
+		Dictionary<TypeSpec, CreatedModifier>? createdModifiers;
+
+		readonly struct CreatedModifier {
+			public readonly ITypeDefOrRef Type;
+			// 0 if all of it was created. If the recursion limit was hit, it's the recursion depth it was created at: at a
+			// smaller depth, more of it can be created.
+			public readonly int Depth;
+
+			public CreatedModifier(ITypeDefOrRef type, int depth) {
+				Type = type;
+				Depth = depth;
+			}
+		}
 
 		GenericTypeArgsSubstitutor(IList<TypeSig> typeArgs) {
 			this.typeArgs = typeArgs;
 			recursionCounter = new RecursionCounter();
+			limitHits = 0;
+			createdModifiers = null;
 		}
 
 		[return: NotNullIfNotNull(nameof(sig))]
@@ -219,8 +238,10 @@ namespace dnlib.DotNet {
 		TypeSig? Create(TypeSig? sig) {
 			if (sig is null)
 				return null;
-			if (!recursionCounter.Increment())
+			if (!recursionCounter.Increment()) {
+				limitHits++;
 				return sig;
+			}
 
 			TypeSig result;
 			switch (sig) {
@@ -278,9 +299,21 @@ namespace dnlib.DotNet {
 
 		// The type of a modifier can be a TypeSpec with generic parameters, eg. modopt(Action<!0>)
 		ITypeDefOrRef CreateModifier(ITypeDefOrRef modifier) {
-			if (modifier is not TypeSpec { TypeSig: TypeSig typeSig } || !TypeHelper.ContainsGenericParameter(typeSig))
+			if (modifier is not TypeSpec { TypeSig: TypeSig typeSig } typeSpec)
 				return modifier;
-			return Create(typeSig).ToTypeDefOrRef() ?? modifier;
+			int depth = recursionCounter.Counter;
+			if (createdModifiers is not null && createdModifiers.TryGetValue(typeSpec, out var created) && depth >= created.Depth) {
+				// A limited result makes the results of all TypeSpecs that are being created limited too
+				if (created.Depth != 0)
+					limitHits++;
+				return created.Type;
+			}
+			if (!TypeHelper.ContainsGenericParameter(typeSig))
+				return modifier;
+			int oldLimitHits = limitHits;
+			var result = Create(typeSig).ToTypeDefOrRef() ?? modifier;
+			(createdModifiers ??= [])[typeSpec] = new CreatedModifier(result, limitHits == oldLimitHits ? 0 : depth);
+			return result;
 		}
 	}
 }
