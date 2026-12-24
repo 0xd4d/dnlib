@@ -169,12 +169,20 @@ public static class Second {
 
 		// Fixed in this commit: an accessor that is a method of a base type was ignored (and its row wasn't written)
 		[Theory]
-		[InlineData(false)]
-		[InlineData(true)]
-		public void AccessorCanBeAMethodOfABaseType(bool isGenericBase) {
+		[InlineData("base type")]
+		[InlineData("generic base type")]
+		[InlineData("interface")]
+		[InlineData("interface of a base type")]
+		public void AccessorCanBeAMethodOfABaseType(string kind) {
+			bool isGenericBase = kind == "generic base type";
+			bool isInterface = kind.StartsWith("interface", StringComparison.Ordinal);
 			byte[] image;
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				var baseType = new TypeDefUser("", "Base", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = DotNet.TypeAttributes.Public | DotNet.TypeAttributes.Abstract };
+				if (isInterface) {
+					baseType.Attributes |= DotNet.TypeAttributes.Interface;
+					baseType.BaseType = null;
+				}
 				if (isGenericBase)
 					baseType.GenericParameters.Add(new GenericParamUser(0, 0, "T"));
 				module.Types.Add(baseType);
@@ -186,7 +194,16 @@ public static class Second {
 				adder.Body = new dnlib.DotNet.Emit.CilBody { Instructions = { dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction() } };
 				baseType.Methods.Add(adder);
 				var marker = module.Find("Marker", isReflectionName: true)!;
-				marker.BaseType = isGenericBase ? new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), module.CorLibTypes.Int32)) : baseType;
+				if (kind == "interface")
+					marker.Interfaces.Add(new InterfaceImplUser(baseType));
+				else if (isInterface) {
+					var middle = new TypeDefUser("", "Middle", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = DotNet.TypeAttributes.Public | DotNet.TypeAttributes.Abstract };
+					middle.Interfaces.Add(new InterfaceImplUser(baseType));
+					module.Types.Add(middle);
+					marker.BaseType = middle;
+				}
+				else
+					marker.BaseType = isGenericBase ? new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), module.CorLibTypes.Int32)) : baseType;
 				marker.FindProperty("P1")!.GetMethod = getter;
 				marker.Events[0].AddMethod = adder;
 				var stream = new MemoryStream();

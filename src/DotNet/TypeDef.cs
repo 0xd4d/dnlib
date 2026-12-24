@@ -2889,26 +2889,34 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		// An accessor can be a method of a base type. System.Reflection throws if it's a method of any other type.
+		// An accessor can be a method of a base type or of an implemented interface. System.Reflection throws if it's a method
+		// of any other type.
 		bool IsMethodOfThisOrBaseType(MethodDef method) {
 			var declaringType = method.DeclaringType;
 			if (declaringType == this)
 				return true;
 			if (declaringType is null)
 				return false;
-			// The method is in this module, so are the types between them. The CLR has no limit.
-			TypeDef? type = this;
-			for (int i = 0; i < 1000; i++) {
-				var baseType = type.BaseType;
-				if (baseType is TypeSpec { TypeSig: GenericInstSig gis })
-					baseType = gis.GenericType?.TypeDefOrRef;
-				type = baseType as TypeDef;
-				if (type is null)
-					return false;
-				if (type == declaringType)
-					return true;
+			// Rare: no compiler creates it. The method is in this module, so are the types between them.
+			var checkedTypes = new HashSet<TypeDef> { this };
+			var types = new Stack<TypeDef>();
+			types.Push(this);
+			while (types.Count > 0) {
+				var type = types.Pop();
+				Add(type.BaseType);
+				var interfaces = type.Interfaces;
+				int count = interfaces.Count;
+				for (int i = 0; i < count; i++)
+					Add(interfaces[i].Interface);
 			}
-			return false;
+			return checkedTypes.Contains(declaringType);
+
+			void Add(ITypeDefOrRef? type) {
+				if (type is TypeSpec { TypeSig: GenericInstSig gis })
+					type = gis.GenericType?.TypeDefOrRef;
+				if (type is TypeDef td && checkedTypes.Add(td))
+					types.Push(td);
+			}
 		}
 
 		// The lists of a property or an event that a compiler wrote have 0-2 methods. A set is only created
