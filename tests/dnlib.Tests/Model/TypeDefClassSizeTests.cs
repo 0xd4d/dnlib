@@ -69,5 +69,45 @@ namespace dnlib.Tests.Model {
 			Assert.True(field.GetFieldSize(out uint size));
 			Assert.Equal(12U, size);
 		}
+
+		// The CLR uses the end of the last field if the size in the ClassLayout row is less than that
+		[Theory]
+		[InlineData(TypeAttributes.SequentialLayout, 0, 1, 24U)]
+		[InlineData(TypeAttributes.SequentialLayout, 1, 1, 17U)]
+		[InlineData(TypeAttributes.SequentialLayout, 0, 23, 24U)]
+		[InlineData(TypeAttributes.SequentialLayout, 0, 40, 40U)]
+		[InlineData(TypeAttributes.ExplicitLayout, 0, 1, 18U)]
+		[InlineData(TypeAttributes.ExplicitLayout, 0, 40, 40U)]
+		public void SizeInTheClassLayoutThatIsLessThanTheFieldsIsIgnored(TypeAttributes layout, int packingSize, int classSize, uint expected) {
+			var type = AddType("Struct", "ValueType", layout);
+			var types = new TypeSig[] { CorLib.Int64, CorLib.Byte, CorLib.Int64 };
+			for (int i = 0; i < types.Length; i++)
+				type.Fields.Add(new FieldDefUser("F" + i, new FieldSig(types[i]), FieldAttributes.Public) { FieldOffset = layout == TypeAttributes.ExplicitLayout ? (uint)i * 5 : null });
+			type.Fields.Add(new FieldDefUser("Static", new FieldSig(CorLib.Int64), FieldAttributes.Public | FieldAttributes.Static));
+			type.ClassLayout = new ClassLayoutUser((ushort)packingSize, (uint)classSize);
+
+			Assert.True(AddFieldOfType(type).GetFieldSize(out uint size));
+			Assert.Equal(expected, size);
+		}
+
+		// The field of an inline array is repeated
+		[Theory]
+		[InlineData(5, 20U)]
+		[InlineData(int.MaxValue, 0U)]
+		[InlineData(0, 0U)]
+		public void InlineArrayWithAutoLayout(int length, uint expected) {
+			var type = AddType("InlineArray", "ValueType", TypeAttributes.AutoLayout);
+			type.Fields.Add(new FieldDefUser("Value", new FieldSig(CorLib.Int32), FieldAttributes.Public));
+			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(CorLib.Void, CorLib.Int32), CorLib.GetTypeRef("System.Runtime.CompilerServices", "InlineArrayAttribute"));
+			type.CustomAttributes.Add(new CustomAttribute(constructor, new[] { new CAArgument(CorLib.Int32, length) }));
+			var field = AddFieldOfType(type);
+
+			if (expected == 0)
+				AssertNoSize(field);
+			else {
+				Assert.True(field.GetFieldSize(out uint size));
+				Assert.Equal(expected, size);
+			}
+		}
 	}
 }

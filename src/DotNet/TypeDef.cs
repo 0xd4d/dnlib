@@ -2354,12 +2354,51 @@ namespace dnlib.DotNet {
 				return false;
 			uint classSize = classLayout.ClassSize;
 			if (classSize != 0) {
-				size = classSize;
+				// The CLR ignores a size that is too small
+				size = Math.Max(classSize, GetMinimumFieldsSize(td, classLayout.PackingSize));
 				return true;
 			}
 
 			// Not supported by us
 			return false;
+		}
+
+		// Gets the end of the last instance field of a struct with sequential or explicit layout. It can be less than the
+		// real end if the size or the alignment of a field isn't known.
+		static uint GetMinimumFieldsSize(TypeDef td, uint packingSize) {
+			ulong end = 0;
+			int ptrSize = td.Module?.GetPointerSize() ?? 4;
+			uint maxAlignment = packingSize == 0 ? 8 : packingSize;
+			var fields = td.Fields;
+			int count = fields.Count;
+			for (int i = 0; i < count; i++) {
+				var field = fields[i];
+				if (field is null || field.IsStatic || field.IsLiteral)
+					continue;
+				var type = field.FieldSig?.Type.RemovePinnedAndModifiers();
+				if (type is null)
+					continue;
+				uint fieldSize, alignment = 1;
+				int primitiveSize = type.ElementType.GetPrimitiveSize(ptrSize);
+				if (primitiveSize > 0)
+					fieldSize = alignment = (uint)primitiveSize;
+				else {
+					// Only the size in its ClassLayout: this method isn't recursive
+					var layout = (type as ValueTypeSig)?.TypeDef?.ClassLayout;
+					if (layout is null)
+						continue;
+					fieldSize = layout.ClassSize;
+				}
+				if (td.IsExplicitLayout) {
+					if (field.FieldOffset is uint offset)
+						end = Math.Max(end, (ulong)offset + fieldSize);
+				}
+				else {
+					alignment = Math.Min(alignment, maxAlignment);
+					end = (end + alignment - 1) / alignment * alignment + fieldSize;
+				}
+			}
+			return end <= uint.MaxValue ? (uint)end : 0;
 		}
 
 		static bool GetAutoLayoutClassSize(TypeDef td, ref RecursionCounter recursionCounter, out uint size) {
@@ -2382,7 +2421,29 @@ namespace dnlib.DotNet {
 			}
 			if (instanceField is null)
 				return false;
-			return instanceField.GetFieldSize(ref recursionCounter, out size);
+			if (!instanceField.GetFieldSize(ref recursionCounter, out size))
+				return false;
+			return TryMultiplyInlineArraySize(td, ref size);
+		}
+
+		// The field of a struct with an InlineArrayAttribute is repeated (.NET 8 or later)
+		static bool TryMultiplyInlineArraySize(TypeDef td, ref uint size) {
+			if (!td.HasCustomAttributes)
+				return true;
+			var ca = td.CustomAttributes.Find("System.Runtime.CompilerServices.InlineArrayAttribute");
+			if (ca is null)
+				return true;
+			if (ca.ConstructorArguments.Count != 1 || ca.ConstructorArguments[0].Value is not int length || length <= 0) {
+				size = 0;
+				return false;
+			}
+			ulong arraySize = (ulong)size * (uint)length;
+			if (arraySize > int.MaxValue) {
+				size = 0;
+				return false;
+			}
+			size = (uint)arraySize;
+			return true;
 		}
 
 		/// <summary>
