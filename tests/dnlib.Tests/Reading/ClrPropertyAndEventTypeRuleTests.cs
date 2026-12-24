@@ -60,6 +60,12 @@ public class Marker {
 		// a field signature). dnlib read eg. a method signature and the property had no PropertySig.
 		[InlineData("08 00 08", "System.Int32", "System.Int32")]
 		[InlineData("06 00 08", "no signature", "throws BadImageFormatException")]
+		// Fixed in this commit: a field signature was invalid, but the CLR uses its type (if it has no other bits)
+		[InlineData("06 08", "System.Int32", "System.Int32")]
+		[InlineData("06 0E", "System.String", "System.String")]
+		[InlineData("06 1D 08", "System.Int32[]", "System.Int32[]")]
+		[InlineData("06 20 {Object} 08", "System.Int32", "System.Int32")]
+		[InlineData("06", "no signature", "throws BadImageFormatException")]
 		[InlineData("00 00 08", "System.Int32", "System.Int32")]
 		[InlineData("20 00 08", "System.Int32", "System.Int32")]
 		[InlineData("07 00 08", "System.Int32", "System.Int32")]

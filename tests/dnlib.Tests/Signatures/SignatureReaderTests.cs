@@ -525,11 +525,12 @@ namespace dnlib.Tests.Signatures {
 			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { DefaultCall }, new GenericParamContext()));
 		}
 
-		// Found by mutation testing: a property whose signature is a field signature. Like the CLR, any other calling
-		// convention is read as a property signature, but a field signature is read as what it is (from its first
-		// byte), so the property has no valid signature.
-		[Fact]
-		public void PropertyWithAFieldSignatureHasNoValidSignature() {
+		// A property whose signature is a field signature is a property without parameters whose type is the field's type,
+		// like in the CLR. It's not if the calling convention has other bits: the CLR has no type then.
+		[Theory]
+		[InlineData(FieldCall, true)]
+		[InlineData(FieldCall | HasThisFlag, false)]
+		public void PropertyWithAFieldSignature(byte callingConvention, bool isValid) {
 			var image = CSharpCompiler.Compile("public class C { public int this[int a] => 0; }").Image;
 			var patcher = new MetadataPatcher(image);
 			uint rid = patcher.FindRow(Table.Property, "Name", "Item");
@@ -538,14 +539,26 @@ namespace dnlib.Tests.Signatures {
 			// The length, then: instance property, 1 parameter, int32, int32
 			Assert.Equal(new byte[] { 4, PropertyCall | HasThisFlag, 1, I4, I4 }, image.Skip((int)fileOffset).Take(5).ToArray());
 			// A field of type int32. The 2 bytes after it would be the signature 'property int32()'.
-			patcher.SetBytes(fileOffset + 1, FieldCall, I4, 0, I4);
+			patcher.SetBytes(fileOffset + 1, callingConvention, I4, 0, I4);
 			using var patched = ModuleDefMD.Load(patcher.ToArray());
 
-			var field = Assert.IsType<FieldSig>(SignatureReader.ReadPropertySig(patched, blobOffset, new GenericParamContext()));
-			Assert.Equal("System.Int32", field.Type?.FullName);
-			Assert.Equal(new byte[] { 0, I4 }, field.ExtraData);
 			var property = patched.Find("C", isReflectionName: true)!.Properties.Single();
-			Assert.True(property.PropertySig.IsInvalid);
+			Assert.Equal(!isValid, property.PropertySig.IsInvalid);
+			if (!isValid)
+				return;
+			Assert.Equal(CallingConvention.Property, property.PropertySig.CallingConvention);
+			Assert.Equal("System.Int32", property.PropertySig.RetType.FullName);
+			Assert.Empty(property.PropertySig.Params);
+			Assert.Equal(new byte[] { 0, I4 }, property.PropertySig.ExtraData);
+
+			// It's written as a property signature
+			var stream = new System.IO.MemoryStream();
+			patched.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenSig = written.Find("C", isReflectionName: true)!.Properties.Single().PropertySig;
+			Assert.Equal(CallingConvention.Property, writtenSig.CallingConvention);
+			Assert.Equal("System.Int32", writtenSig.RetType.FullName);
+			Assert.Empty(writtenSig.Params);
 		}
 
 		[Theory]

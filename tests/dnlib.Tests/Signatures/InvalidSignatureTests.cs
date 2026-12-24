@@ -409,7 +409,8 @@ public class C {
 
 				Assert.True(type.FindField("Field")!.FieldSig.IsInvalid);
 				Assert.True(type.FindMethod("Method")!.MethodSig.IsInvalid);
-				Assert.True(type.FindProperty("Property")!.PropertySig.IsInvalid);
+				// Except this one, the CLR reads a property with a field signature
+				Assert.Equal("System.Int32", type.FindProperty("Property")!.PropertySig.RetType.FullName);
 				Assert.True(readModule.ResolveMethodSpec(1)!.GenericInstMethodSig.IsInvalid);
 				var memberRef = readModule.ResolveMemberRef(concatRid)!;
 				Assert.True(memberRef.Signature.IsInvalid);

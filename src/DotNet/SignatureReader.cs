@@ -125,7 +125,9 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Reads the signature of a property. The CLR reads it as a property signature whatever its calling
-		/// convention is (if it's not a field signature), so this method does the same.
+		/// convention is, so this method does the same. If it's a field signature, the CLR uses the field's type as the
+		/// type of a property without parameters (coreclr: <c>Signature_Init()</c>), but only if the calling convention has
+		/// no other bits.
 		/// </summary>
 		/// <param name="readerModule">Reader module</param>
 		/// <param name="sig">#Blob stream offset of signature</param>
@@ -142,6 +144,8 @@ namespace dnlib.DotNet {
 				if ((callingConvention & CallingConvention.Mask) == CallingConvention.Field) {
 					reader.reader.Position--;
 					csig = reader.ReadSig();
+					if (callingConvention == CallingConvention.Field && csig is FieldSig { Type.IsInvalid: false } fieldSig)
+						csig = new PropertySig(false, fieldSig.Type);
 				}
 				else
 					csig = reader.ReadProperty(callingConvention);

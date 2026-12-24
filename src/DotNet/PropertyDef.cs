@@ -539,7 +539,7 @@ namespace dnlib.DotNet {
 			attributes = row.PropFlags;
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			declaringType2 = readerModule.GetOwnerType(this);
-			// null if it can't be read or if it's a field signature: it's then an invalid signature
+			// null if it can't be read: it's then an invalid signature
 			type = SignatureReader.ReadPropertySig(readerModule, row.Type, new GenericParamContext(declaringType2)) as PropertySig;
 			// A sentinel has no meaning in the signature of a property: the CLR ignores one sentinel before any type
 			// (SigParser::SkipAnyVASentinel()), so the property has all the params
