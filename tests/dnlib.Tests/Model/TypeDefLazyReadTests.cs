@@ -70,10 +70,11 @@ public class Other {
 			}
 		}
 
-		// Found by mutation testing: a method of another type isn't an accessor of an event (the same rule as
-		// for a property). The MethodSemantics row of add_Changed is changed to Other.Method.
+		// A method of another type is an accessor of an event (the same rule as for a property): it can be a method of a base
+		// type, see ClrMethodSemanticsRuleTests. The MethodSemantics row of add_Changed is changed to Other.Method.
+		// Fixed in this commit: it was ignored, and the row wasn't written
 		[Fact]
-		public void MethodOfAnotherTypeIsNotAnAccessorOfAnEvent() {
+		public void MethodOfAnotherTypeIsAnAccessorOfAnEvent() {
 			uint ridOfAdd, ridOfOtherMethod;
 			using (var module = ModuleDefMD.Load(image)) {
 				ridOfAdd = module.Find("Outer", isReflectionName: true)!.FindMethod("add_Changed")!.Rid;
@@ -87,7 +88,7 @@ public class Other {
 
 			using (var module = ModuleDefMD.Load(patcher.ToArray())) {
 				var eventDef = module.Find("Outer", isReflectionName: true)!.FindEvent("Changed")!;
-				Assert.Null(eventDef.AddMethod);
+				Assert.Equal(ridOfOtherMethod, eventDef.AddMethod!.Rid);
 				Assert.Equal("remove_Changed", eventDef.RemoveMethod!.Name.String);
 				Assert.Null(eventDef.InvokeMethod);
 				Assert.Empty(eventDef.OtherMethods);

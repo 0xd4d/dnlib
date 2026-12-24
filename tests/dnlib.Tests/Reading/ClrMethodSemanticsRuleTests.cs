@@ -149,7 +149,7 @@ public static class Second {
 		[InlineData("MethodSemantics.Semantic of 1 = 0", "E[-,remove_E,add_E]", "E[-,remove_E,add_E]")]
 		[InlineData("MethodSemantics.Semantic of 2 = 8", "E[remove_E,-]", "E[remove_E,-]")]
 		[InlineData("MethodSemantics.Method of 3 = 7", "P1[Other,set_P1]", "P1[Other,set_P1]")]
-		[InlineData("MethodSemantics.Method of 3 = 8", "P1[-,set_P1]", "throws ArgumentException")]
+		[InlineData("MethodSemantics.Method of 3 = 8", "P1[Method,set_P1]", "throws ArgumentException")]
 		[InlineData("MethodSemantics.Method of 3 = 0", "P1[-,set_P1]", "P1[-,set_P1]")]
 		[InlineData("MethodSemantics.Method of 3 = 100", "P1[-,set_P1]", "throws ArgumentOutOfRangeException")]
 		[InlineData("MethodSemantics.Method of 3 = 3", "P1[get_P2,set_P1]", "P1[get_P2,set_P1]")]
@@ -173,6 +173,7 @@ public static class Second {
 		[InlineData("generic base type")]
 		[InlineData("interface")]
 		[InlineData("interface of a base type")]
+		[InlineData("base type, reference to this module")]
 		public void AccessorCanBeAMethodOfABaseType(string kind) {
 			bool isGenericBase = kind == "generic base type";
 			bool isInterface = kind.StartsWith("interface", StringComparison.Ordinal);
@@ -202,6 +203,8 @@ public static class Second {
 					module.Types.Add(middle);
 					marker.BaseType = middle;
 				}
+				else if (kind == "base type, reference to this module")
+					marker.BaseType = new TypeRefUser(module, "", "Base", module);
 				else
 					marker.BaseType = isGenericBase ? new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), module.CorLibTypes.Int32)) : baseType;
 				marker.FindProperty("P1")!.GetMethod = getter;

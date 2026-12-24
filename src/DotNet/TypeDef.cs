@@ -2861,8 +2861,10 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
+				// It can be a method of another type: System.Reflection accepts a method of a base type or of an interface, and
+				// throws if it's a method of any other type. It's not checked, the base type can be in another assembly.
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
-				if (method is null || !IsMethodOfThisOrBaseType(method))
+				if (method is null)
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value
@@ -2886,36 +2888,6 @@ namespace dnlib.DotNet {
 					AddNoDuplicate(otherList, ref otherSet, method);
 					break;
 				}
-			}
-		}
-
-		// An accessor can be a method of a base type or of an implemented interface. System.Reflection throws if it's a method
-		// of any other type.
-		bool IsMethodOfThisOrBaseType(MethodDef method) {
-			var declaringType = method.DeclaringType;
-			if (declaringType == this)
-				return true;
-			if (declaringType is null)
-				return false;
-			// Rare: no compiler creates it. The method is in this module, so are the types between them.
-			var checkedTypes = new HashSet<TypeDef> { this };
-			var types = new Stack<TypeDef>();
-			types.Push(this);
-			while (types.Count > 0) {
-				var type = types.Pop();
-				Add(type.BaseType);
-				var interfaces = type.Interfaces;
-				int count = interfaces.Count;
-				for (int i = 0; i < count; i++)
-					Add(interfaces[i].Interface);
-			}
-			return checkedTypes.Contains(declaringType);
-
-			void Add(ITypeDefOrRef? type) {
-				if (type is TypeSpec { TypeSig: GenericInstSig gis })
-					type = gis.GenericType?.TypeDefOrRef;
-				if (type is TypeDef td && checkedTypes.Add(td))
-					types.Push(td);
 			}
 		}
 
@@ -2956,8 +2928,9 @@ namespace dnlib.DotNet {
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
+				// It can be a method of another type, see InitializeProperty()
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
-				if (method is null || !IsMethodOfThisOrBaseType(method))
+				if (method is null)
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value. If there's more than
