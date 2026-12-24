@@ -74,6 +74,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				stringData = default;
 				modules = null!;
 				documentStreams = null!;
+				longNamePrefixes = null;
 				documentsByNameId = null!;
 			}
 		}
@@ -509,7 +510,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// The writer lowercases the stream name and replaces '/' with '\\'. names ignores case.
 				// A deleted stream or an invalid index means that there's no stream, like the other optional streams.
 				if ((names.TryGetValue($"/src/files/{name}", out uint streamId) ||
-					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId))) &&
+					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId)) ||
+					TryGetStreamOfLongName(name, out streamId)) &&
 					streamId <= ushort.MaxValue && IsValidStreamIndex((ushort)streamId)) {
 					// Writers don't make documents share streams so every stream can be read by only one
 					// document. A small file could otherwise use many GBs since every document makes its
@@ -531,6 +533,58 @@ namespace dnlib.DotNet.Pdb.Managed {
 				documents.Add(name, doc);
 			}
 			return doc;
+		}
+
+		// The native writer only uses the first 268 chars (UTF-16 code units) of a document's name for the name of
+		// its stream, so the documents whose names start with the same 268 chars have the same stream and it has
+		// the info of one of them. The stream is used if no other name in the string table starts with these
+		// chars: a wrong checksum is worse than no checksum, a debugger doesn't use a source file that doesn't
+		// match it. (The native reader has no language and checksum for a name with 260 or more chars.)
+		// The string table also has a lower case copy of every document name, so names that only differ in case
+		// are one name, like for the stream names.
+		const int MaxDocumentStreamNameLength = 268;
+		Dictionary<string, string?>? longNamePrefixes;
+
+		bool TryGetStreamOfLongName(string name, out uint streamId) {
+			streamId = 0;
+			// A surrogate pair that was cut in two isn't a valid string
+			if (name.Length <= MaxDocumentStreamNameLength || char.IsHighSurrogate(name[MaxDocumentStreamNameLength - 1]))
+				return false;
+			longNamePrefixes ??= ReadLongNamePrefixes();
+			name = name.Replace('/', '\\');
+			var prefix = name.Substring(0, MaxDocumentStreamNameLength);
+			if (!longNamePrefixes.TryGetValue(prefix, out var onlyName) || !StringComparer.OrdinalIgnoreCase.Equals(onlyName, name))
+				return false;
+			return names.TryGetValue("/src/files/" + prefix, out streamId);
+		}
+
+		// The first 268 chars of every longer string in the string table, and the only name that starts with them
+		// or null if there are several
+		Dictionary<string, string?> ReadLongNamePrefixes() {
+			var prefixes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+			var reader = stringData;
+			reader.Position = 0;
+			while (reader.Position < reader.Length) {
+				uint start = reader.Position;
+				while (reader.Position < reader.Length && reader.ReadByte() != 0) {
+				}
+				// A char is at least one byte
+				if (reader.Position - start <= MaxDocumentStreamNameLength)
+					continue;
+				uint end = reader.Position;
+				reader.Position = start;
+				var s = ReadCString(ref reader);
+				reader.Position = end;
+				if (s.Length <= MaxDocumentStreamNameLength)
+					continue;
+				s = s.Replace('/', '\\');
+				var prefix = s.Substring(0, MaxDocumentStreamNameLength);
+				if (!prefixes.TryGetValue(prefix, out var other))
+					prefixes[prefix] = s;
+				else if (!StringComparer.OrdinalIgnoreCase.Equals(other, s))
+					prefixes[prefix] = null;
+			}
+			return prefixes;
 		}
 
 		void ReadGlobalSymbols(ref DataReader reader) {
