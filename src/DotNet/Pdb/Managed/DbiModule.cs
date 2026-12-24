@@ -180,10 +180,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 		// complement if it's the group of all functions with that address).
 		static DbiFunction? GetFunctionWithoutLines(DbiFunction[] funcs, ref Dictionary<int, int>? nextFuncs, PdbAddress address, uint size) {
 			int first = FindFunction(funcs, address, size);
-			bool sameSize = first < funcs.Length && funcs[first].Address == address && funcs[first].Size == size;
-			var func = sameSize ? GetNextFunction(funcs, ref nextFuncs, first, first, sameSize: true) : null;
-			if (func is not null)
-				return func;
+			if (first < funcs.Length && funcs[first].Address == address && funcs[first].Size == size)
+				return GetNextFunction(funcs, ref nextFuncs, first, first, sameSize: true);
 			first = FindFunction(funcs, address, 0);
 			return first < funcs.Length && funcs[first].Address == address ? GetNextFunction(funcs, ref nextFuncs, first, ~first, sameSize: false) : null;
 		}

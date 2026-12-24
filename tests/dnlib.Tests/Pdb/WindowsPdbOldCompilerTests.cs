@@ -183,6 +183,18 @@ public class C {
 				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
 		}
 
+		// Fixed in this commit: if there's one block too many, it was the block of a function with another size
+		[Fact]
+		public void DuplicateLineBlockIsNotTheBlockOfAnotherFunction() {
+			var strings = new Strings();
+			// The method with the token of M1 has another size than the line blocks
+			var symbols = Concat(Function(0x06000001, 0, 0, 4), Function(0x06000002, 0, 2, 4 + 2 + 41));
+			var block = Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) });
+			var lines = Concat(OneMethodLines(strings), block);
+
+			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), symbols, lines));
+		}
+
 		// Fixed in this commit: JScript's compiler sets the entry point twice. The first one was used.
 		[Fact]
 		public void TheLastEntryPointIsUsed() {
