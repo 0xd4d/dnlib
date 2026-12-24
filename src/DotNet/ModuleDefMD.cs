@@ -301,8 +301,7 @@ namespace dnlib.DotNet {
 					}
 
 					var reader = peImage.CreateReader(cor20Offset, headerSize);
-					if (reader.ReadUInt32() < headerSize)
-						return ImageLayout.Memory;
+					// Its size field isn't checked, Mono ignores it
 					reader.Position = 8;
 					var metadataRva = (RVA)reader.ReadUInt32();
 					var metadataOffset = peImage.ToFileOffset(metadataRva);
@@ -311,8 +310,14 @@ namespace dnlib.DotNet {
 					// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
 					if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
 						return GetImageLayoutFromNativeData(peImage, canHaveHoles);
-					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4))
-						return (uint)cor20Offset != (uint)cor20Rva && IsDotNetHeader(peImage, cor20Offset) ? ImageLayout.File : ImageLayout.Memory;
+					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4)) {
+						// It's only in memory if it's the file layout. Check which header is valid.
+						if ((uint)cor20Offset == (uint)cor20Rva)
+							return ImageLayout.Memory;
+						bool isFile = IsDotNetHeader(peImage, cor20Offset) ||
+							(peImage.IsInFile((uint)cor20Rva, headerSize) && !HasMetadataAddress(peImage, (FileOffset)(uint)cor20Rva));
+						return isFile ? ImageLayout.File : ImageLayout.Memory;
+					}
 					// "BSJB"
 					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
 				}
@@ -363,8 +368,11 @@ namespace dnlib.DotNet {
 
 		static bool IsDotNetHeader(PEImage peImage, FileOffset offset) {
 			var reader = peImage.CreateReader(offset, 0x48);
-			if (reader.ReadUInt32() != 0x48)
-				return false;
+			return reader.ReadUInt32() == 0x48 && HasMetadataAddress(peImage, offset);
+		}
+
+		static bool HasMetadataAddress(PEImage peImage, FileOffset offset) {
+			var reader = peImage.CreateReader(offset, 0x48);
 			reader.Position = 8;
 			return peImage.ToFileOffset((RVA)reader.ReadUInt32()) != 0;
 		}

@@ -39,27 +39,9 @@ namespace dnlib.DotNet.MD {
 		}
 
 		internal static MetadataBase Load(IntPtr addr, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {
-			PEImage? peImage = null;
-
-			// We don't know what layout it is. Don't just try both: the RVAs of an image with the file layout can be after its
-			// end, and an access violation can't be caught.
-			if (ModuleDefMD.GetImageLayout(addr, canHaveHoles: true) == ImageLayout.Memory) {
-				try {
-					return Load(peImage = PEImage.LoadUnsafe(addr, ImageLayout.Memory, true), runtime, options);
-				}
-				catch {
-					peImage?.Dispose();
-					peImage = null;
-				}
-			}
-
-			try {
-				return Load(peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, true), runtime, options);
-			}
-			catch {
-				peImage?.Dispose();
-				throw;
-			}
+			// We don't know what layout it is. Don't try the other one if it fails: the RVAs of an image with the file layout can be
+			// after its end, the file offsets of a loaded image can be in pages without memory, and an access violation can't be caught.
+			return Load(addr, ModuleDefMD.GetImageLayout(addr, canHaveHoles: true), runtime, options);
 		}
 
 		internal static MetadataBase Load(IntPtr addr, ImageLayout imageLayout, CLRRuntimeReaderKind runtime, MetadataReaderOptions options = MetadataReaderOptions.None) {

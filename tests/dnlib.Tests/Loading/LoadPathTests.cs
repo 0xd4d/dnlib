@@ -298,7 +298,7 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
-		// An address without a layout is first read as a loaded image. If that fails, it's read as a file.
+		// The layout of an address without a layout is found from where its .NET header and metadata are
 		[Fact]
 		public void AnAddressWithAFileIsReadAsAFileIfItIsNotALoadedImage() {
 			// The memory layout reads up to SizeOfImage bytes, the rest are 0
@@ -316,8 +316,7 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
-		// Found by mutation testing: the PE headers are verified when the address is read as a loaded image and
-		// also when it's then read as a file. This file doesn't start with "MZ".
+		// Found by mutation testing: the PE headers are verified if the address has no layout. This file doesn't start with "MZ".
 		[Fact]
 		public void AnAddressWithAFileThatHasAnInvalidPEHeaderIsRejected() {
 			var image = (byte[])Image.Clone();
@@ -568,23 +567,63 @@ namespace dnlib.Tests.Loading {
 			});
 		}
 
-		// The data of a section can be after SizeOfImage in the file
+		// Fixed in this commit: if a loaded image had invalid metadata, it was read again with the file layout. The file offset of
+		// the .NET header can be in a page without memory.
 		[Fact]
-		public void SectionDataOfAnImageWithTheFileLayoutCanBeAfterTheImageSize() {
-			byte[] image;
-			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+		public void AnInvalidImageWithTheMemoryLayoutIsNotReadWithTheFileLayout() {
+			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && Environment.SystemPageSize == 0x1000, "Uses Linux system calls and 4 KB pages");
+			var image = MoveSectionData(ImageWithoutTablesStream, 0x1000);
+			using (var peImage = new PEImage(image)) {
+				Assert.Equal(0x2000U, (uint)peImage.ImageSectionHeaders[0].VirtualAddress);
+				Assert.InRange((uint)peImage.ToFileOffset(peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress), 0x1000U, 0x1FFFU);
+			}
+			WithGuardedMemory(CreateMemoryLayout(image), 0x1000, 0x2000, address =>
+				Assert.Throws<BadImageFormatException>(() => ModuleDefMD.LoadUnsafe(address)));
+		}
+
+		// Mono ignores the size field of the .NET header
+		[Fact]
+		public void TheLayoutIsFoundIfTheSizeOfTheDotNetHeaderIsInvalid() {
+			var image = (byte[])Image.Clone();
+			using (var peImage = new PEImage(image))
+				Array.Clear(image, (int)peImage.ToFileOffset(peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress), 4);
+			foreach (var (data, layout) in new[] { (image, ImageLayout.File), (CreateMemoryLayout(image), ImageLayout.Memory) }) {
+				var memory = Marshal.AllocHGlobal(data.Length);
+				try {
+					Marshal.Copy(data, 0, memory, data.Length);
+					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles: true));
+					using (var module = ModuleDefMD.LoadUnsafe(memory, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono }))
+						AssertIsTheExpectedModule(module);
+				}
+				finally {
+					Marshal.FreeHGlobal(memory);
+				}
+			}
+		}
+
+		// Adds bytes before the data of the first section in the file
+		static byte[] MoveSectionData(byte[] file, int gap) {
+			using (var peReader = new PEReader(ImmutableArray.Create(file))) {
 				var headers = peReader.PEHeaders;
-				int gap = (headers.PEHeader!.SizeOfImage + 0xFFF) & ~0xFFF;
 				int first = headers.SectionHeaders[0].PointerToRawData;
-				image = new byte[Image.Length + gap];
-				Array.Copy(Image, 0, image, 0, first);
-				Array.Copy(Image, first, image, first + gap, Image.Length - first);
+				var image = new byte[file.Length + gap];
+				Array.Copy(file, 0, image, 0, first);
+				Array.Copy(file, first, image, first + gap, file.Length - first);
 				int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
 				for (int i = 0; i < headers.SectionHeaders.Length; i++) {
 					if (headers.SectionHeaders[i].SizeOfRawData != 0)
 						LittleEndian.GetBytes(headers.SectionHeaders[i].PointerToRawData + gap).CopyTo(image, sectionTable + i * 40 + 20);
 				}
+				return image;
 			}
+		}
+
+		// The data of a section can be after SizeOfImage in the file
+		[Fact]
+		public void SectionDataOfAnImageWithTheFileLayoutCanBeAfterTheImageSize() {
+			byte[] image;
+			using (var peImage = new PEImage(Image))
+				image = MoveSectionData(Image, (int)(peImage.ImageNTHeaders.OptionalHeader.SizeOfImage + 0xFFF) & ~0xFFF);
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
