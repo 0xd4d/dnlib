@@ -1,7 +1,10 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.IO;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
+using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Model {
@@ -162,6 +165,46 @@ namespace dnlib.Tests.Model {
 
 			Assert.True(field.GetFieldSize(out _));
 			Assert.InRange(resolver.Count, 1000, 3000);
+		}
+
+		// Fixed in this commit: TypeDef rows can share a list of fields. The type of each field is another struct with the same
+		// fields, so all of them were checked again for every struct.
+		[Fact]
+		public void SizeOfStructsThatShareTheirFieldsIsFoundQuickly() {
+			const int structCount = 500, dataFieldCount = 2000;
+			var types = new TypeDefUser[structCount * 2];
+			for (int i = 0; i < types.Length; i++) {
+				types[i] = AddType("S" + i, "ValueType", TypeAttributes.SequentialLayout);
+				types[i].ClassLayout = new ClassLayoutUser(0, 1);
+			}
+			for (int i = 0; i < structCount; i++)
+				types[0].Fields.Add(new FieldDefUser("F" + i, new FieldSig(new ValueTypeSig(types[i * 2])), FieldAttributes.Public));
+			// The fields of the last types in the TypeDef table are after them
+			module.Types.Remove(holder);
+			module.Types.Add(holder);
+			var data = new byte[AddFieldOfType(types[0]).GetFieldSize()];
+			holder.Fields.Clear();
+			for (int i = 0; i < dataFieldCount; i++) {
+				var field = AddFieldOfType(types[0]);
+				field.Attributes = FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.HasFieldRVA;
+				field.InitialValue = data;
+			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var patcher = new MetadataPatcher(stream.ToArray());
+			uint firstRid = patcher.FindRow(Table.TypeDef, "Name", "S0");
+			for (int i = 0; i < types.Length; i++)
+				patcher.SetCell(Table.TypeDef, firstRid + (uint)i, "FieldList", i % 2 == 0 ? 1U : structCount + 1);
+
+			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
+				Assert.Equal(structCount, readModule.Find("S0", isReflectionName: true)!.Fields.Count);
+				Assert.Equal(structCount, readModule.Find("S2", isReflectionName: true)!.Fields.Count);
+				var fields = readModule.Find("Holder", isReflectionName: true)!.Fields;
+				Assert.Equal(dataFieldCount, fields.Count);
+				foreach (var field in fields)
+					_ = field.InitialValue;
+				Assert.True(fields[0].GetFieldSize(out _));
+			}
 		}
 
 		// The field of an inline array is repeated

@@ -2358,8 +2358,10 @@ namespace dnlib.DotNet {
 				return false;
 			uint classSize = classLayout.ClassSize;
 			if (classSize != 0) {
-				// The CLR ignores a size that is too small
-				size = Math.Max(classSize, GetMinimumSize(td, [], 0));
+				// The CLR ignores a size that is too small. The number of fields that are checked is limited since many types can
+				// share the same fields.
+				int fieldsLeft = 10000;
+				size = Math.Max(classSize, GetMinimumSize(td, [], 0, ref fieldsLeft));
 				return true;
 			}
 
@@ -2368,9 +2370,10 @@ namespace dnlib.DotNet {
 		}
 
 		// Gets the end of the last instance field of a struct, or the size in its ClassLayout if it's bigger. It can be less
-		// than the real size if the size or the alignment of a field isn't known, but it's never more: the size in the
-		// ClassLayout is usually right. sizes has the types that have been checked: a type can be used by many fields.
-		static uint GetMinimumSize(TypeDef td, Dictionary<TypeDef, uint> sizes, int depth) {
+		// than the real size if the size or the alignment of a field isn't known or if a limit is hit, but it's never more: the
+		// size in the ClassLayout is usually right. sizes has the types that have been checked: a type can be used by many
+		// fields.
+		static uint GetMinimumSize(TypeDef td, Dictionary<TypeDef, uint> sizes, int depth, ref int fieldsLeft) {
 			if (sizes.TryGetValue(td, out uint size))
 				return size;
 			// The same type can be a new object every time if the assembly resolver doesn't cache the assemblies: without
@@ -2388,7 +2391,8 @@ namespace dnlib.DotNet {
 			uint maxAlignment = classLayout is null || classLayout.PackingSize == 0 ? 8U : classLayout.PackingSize;
 			var fields = td.Fields;
 			int count = fields.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = 0; i < count && fieldsLeft > 0; i++) {
+				fieldsLeft--;
 				var field = fields[i];
 				if (field is null || field.IsStatic || field.IsLiteral)
 					continue;
@@ -2409,7 +2413,7 @@ namespace dnlib.DotNet {
 					var fieldType = valueType?.TypeDef ?? valueType?.TypeRef?.Resolve();
 					if (fieldType is null)
 						continue;
-					fieldSize = GetMinimumSize(fieldType, sizes, depth + 1);
+					fieldSize = GetMinimumSize(fieldType, sizes, depth + 1, ref fieldsLeft);
 				}
 				if (isExplicit) {
 					if (field.FieldOffset is uint offset)
