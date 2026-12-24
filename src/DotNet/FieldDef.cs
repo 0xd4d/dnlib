@@ -713,7 +713,7 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown. The pointer size is the pointer size of the
-		/// module of <see cref="DeclaringType"/>, or 4 if it has no module.
+		/// module of <see cref="DeclaringType"/>, or 8 if it has no module.
 		/// </summary>
 		/// <param name="fieldSig">The field signature of <c>this</c></param>
 		/// <param name="size">Updated with size</param>
@@ -769,12 +769,8 @@ namespace dnlib.DotNet {
 		}
 
 		static int GetPointerSize(TypeDef? declaringType) {
-			if (declaringType is null)
-				return 4;
-			var module = declaringType.Module;
-			if (module is null)
-				return 4;
-			return module.GetPointerSize();
+			const int defaultPointerSize = 8;
+			return declaringType?.Module?.GetPointerSize() ?? defaultPointerSize;
 		}
 
 		/// <inheritdoc/>
@@ -974,7 +970,15 @@ namespace dnlib.DotNet {
 				return null;
 			if (size >= int.MaxValue)
 				return null;
-			return ReaderModule.ReadDataAtOnce(rva, (int)size);
+			var data = ReaderModule.ReadDataAtOnce(rva, (int)size);
+			// The data of a pointer in an AnyCPU module can have 4 bytes at the end of the image: a 32-bit process can read it.
+			// The rest is 0, the writer needs data that has the size of the field.
+			if (data is null && GetFieldSize(signature, 4, out uint size32) && size32 < size) {
+				data = ReaderModule.ReadDataAtOnce(rva, (int)size32);
+				if (data is not null)
+					Array.Resize(ref data, (int)size);
+			}
+			return data;
 		}
 	}
 }

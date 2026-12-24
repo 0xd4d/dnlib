@@ -147,10 +147,30 @@ public unsafe class Fields {
 			}
 		}
 
+		// The data of a pointer has 8 bytes in a module for any processor: a 64-bit process reads 8 bytes.
+		// Fixed in this commit: only 4 bytes were read and written
+		[Theory]
+		[InlineData(dnlib.PE.Machine.I386, 8)]
+		[InlineData(dnlib.PE.Machine.AMD64, 8)]
+		[InlineData(dnlib.PE.Machine.ARMNT, 4)]
+		public void InitialValueOfAPointer(dnlib.PE.Machine machine, int expectedSize) {
+			var data = new byte[] { 0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC, 0x0E }.Take(expectedSize).ToArray();
+			var created = new ModuleDefUser("Test.dll") { Kind = ModuleKind.Dll, Machine = machine };
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(created);
+			var type = new TypeDefUser("", "C", created.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			created.Types.Add(type);
+			type.Fields.Add(new FieldDefUser("F", new FieldSig(created.CorLibTypes.IntPtr), FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.HasFieldRVA) { InitialValue = data });
+			var stream = new System.IO.MemoryStream();
+			created.Write(stream);
+
+			using (var module = ModuleDefMD.Load(stream.ToArray()))
+				Assert.Equal(data, module.Find("C", isReflectionName: true)!.FindField("F")!.InitialValue);
+		}
+
 		// A module for any processor is loaded into a 32-bit or a 64-bit process: the caller says what it
 		// wants to assume. "32-bit preferred" is a module that runs as 32-bit code if it's the program.
 		[Theory]
-		[InlineData(Platform.AnyCpu, 4, 8, 8)]
+		[InlineData(Platform.AnyCpu, 8, 8, 8)]
 		[InlineData(Platform.AnyCpu32BitPreferred, 4, 8, 4)]
 		[InlineData(Platform.X86, 4, 4, 4)]
 		[InlineData(Platform.X64, 8, 8, 8)]
@@ -167,8 +187,8 @@ public unsafe class Fields {
 		public void NewModuleHasThePointerSizeOfItsMachine() {
 			var module = new ModuleDefUser("Test.dll");
 
-			Assert.Equal(4, module.GetPointerSize());
-			Assert.Equal(8, module.GetPointerSize(8));
+			Assert.Equal(8, module.GetPointerSize());
+			Assert.Equal(4, module.GetPointerSize(4));
 			module.Machine = dnlib.PE.Machine.AMD64;
 			Assert.Equal(8, module.GetPointerSize());
 			module.Machine = dnlib.PE.Machine.ARMNT;
@@ -211,16 +231,16 @@ public unsafe class Fields {
 			Assert.False(ofTypeSpec.GetFieldSize(out _));
 		}
 
-		// A field of a type that isn't in a module has the size of a pointer of a 32-bit process
+		// A field of a type that isn't in a module has the size of a pointer of a 64-bit process
 		[Fact]
-		public void PointerFieldOfATypeWithoutAModuleHasThe32BitPointerSize() {
+		public void PointerFieldOfATypeWithoutAModuleHasThe64BitPointerSize() {
 			var corLib = new ModuleDefUser("Test.dll").CorLibTypes;
 			var type = new TypeDefUser("Ns", "NotInAModule");
 			var field = new FieldDefUser("IntPtr", new FieldSig(corLib.IntPtr));
 			type.Fields.Add(field);
 
 			Assert.Null(type.Module);
-			Assert.Equal(4U, field.GetFieldSize());
+			Assert.Equal(8U, field.GetFieldSize());
 		}
 
 		sealed class FieldWithProtectedSizeMethods : FieldDefUser {
@@ -233,7 +253,7 @@ public unsafe class Fields {
 #pragma warning restore CS0618 // Type or member is obsolete
 		}
 
-		// The protected overloads get the pointer size from the field's declaring type's module (4 if there's no
+		// The protected overloads get the pointer size from the field's declaring type's module (8 if there's no
 		// module) or use the one that is passed in. The obsolete overloads with a declaring type get the pointer size
 		// from that type's module.
 		[Fact]
@@ -251,11 +271,11 @@ public unsafe class Fields {
 			Assert.Equal(uint.MaxValue, field.Size(new FieldSig(null)));
 
 			Assert.Equal(8U, field.ObsoleteSize(type, ptrSig));
-			Assert.Equal(4U, field.ObsoleteSize(null, ptrSig));
+			Assert.Equal(8U, field.ObsoleteSize(null, ptrSig));
 			Assert.Equal(4U, field.ObsoleteSize(type, ptrSig, 4));
 
 			type.Fields.Remove(field);
-			Assert.Equal(4U, field.Size(ptrSig));
+			Assert.Equal(8U, field.Size(ptrSig));
 		}
 	}
 }

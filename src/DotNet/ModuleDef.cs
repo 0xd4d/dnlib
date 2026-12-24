@@ -1197,11 +1197,11 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Returns the size of a pointer. Assumes it's 32-bit if pointer size is unknown or
-		/// if it can be 32-bit or 64-bit.
+		/// Returns the size of a pointer. Assumes it's 64-bit if it can be 32-bit or 64-bit (AnyCPU), and 32-bit if it's
+		/// a 32-bit preferred module.
 		/// </summary>
 		/// <returns>Size of a pointer (4 or 8)</returns>
-		public int GetPointerSize() => GetPointerSize(4);
+		public int GetPointerSize() => GetPointerSize(8, 4);
 
 		/// <summary>
 		/// Returns the size of a pointer
