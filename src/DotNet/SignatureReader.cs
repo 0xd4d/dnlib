@@ -31,6 +31,19 @@ namespace dnlib.DotNet {
 	}
 
 	/// <summary>
+	/// Implemented by a <see cref="ISignatureReaderHelper"/> if the tokens of custom modifiers aren't resolved like the tokens
+	/// of classes and value types
+	/// </summary>
+	interface ICustomModifierResolver {
+		/// <summary>
+		/// Resolves the type of a custom modifier
+		/// </summary>
+		/// <param name="codedToken">A <c>TypeDefOrRef</c> coded token</param>
+		/// <returns>The type or <c>null</c> if <paramref name="codedToken"/> is invalid</returns>
+		ITypeDefOrRef? ResolveCustomModifier(uint codedToken);
+	}
+
+	/// <summary>
 	/// Reads signatures from the #Blob stream
 	/// </summary>
 	public struct SignatureReader {
@@ -771,8 +784,8 @@ namespace dnlib.DotNet {
 			// It's an invalid signature if it can't be read or if it's not a method signature
 			case ElementType.FnPtr: result = new FnPtrSig(ReadSig(ReadSigFlags.FnPtr) as MethodSig); break;
 			case ElementType.SZArray: result = new SZArraySig(ReadType()); break;
-			case ElementType.CModReqd: result = new CModReqdSig(ReadTypeDefOrRef(true), ReadType()); break;
-			case ElementType.CModOpt: result = new CModOptSig(ReadTypeDefOrRef(true), ReadType()); break;
+			case ElementType.CModReqd: result = new CModReqdSig(ReadModifierType(), ReadType()); break;
+			case ElementType.CModOpt: result = new CModOptSig(ReadModifierType(), ReadType()); break;
 			case ElementType.Pinned: result = new PinnedSig(ReadType()); break;
 
 			case ElementType.Var:
@@ -1194,6 +1207,14 @@ namespace dnlib.DotNet {
 		}
 
 		// Returns the invalid type reference if it can't be read
+		ITypeDefOrRef ReadModifierType() {
+			if (helper is not ICustomModifierResolver resolver)
+				return ReadTypeDefOrRef(true);
+			if (!reader.TryReadCompressedUInt32(out uint codedToken))
+				return InvalidTypeDefOrRef.Instance;
+			return InvalidTypeDefOrRef.IfNull(resolver.ResolveCustomModifier(codedToken));
+		}
+
 		ITypeDefOrRef ReadTypeDefOrRef(bool allowTypeSpec) {
 			if (!reader.TryReadCompressedUInt32(out uint codedToken))
 				return InvalidTypeDefOrRef.Instance;

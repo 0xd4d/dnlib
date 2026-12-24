@@ -55,7 +55,7 @@ namespace dnlib.DotNet.Emit {
 	/// </summary>
 	[RequiresUnreferencedCode("Reads private fields of runtime types (eg. DynamicResolver) which can be removed by trimming")]
 	[RequiresDynamicCode("Some type handles are converted to types by emitting code in a dynamic assembly")]
-	public class DynamicMethodBodyReader : MethodBodyReaderBase, ISignatureReaderHelper {
+	public class DynamicMethodBodyReader : MethodBodyReaderBase, ISignatureReaderHelper, ICustomModifierResolver {
 		static readonly ReflectionFieldInfo rtdmOwnerFieldInfo = new("m_owner");
 		static readonly ReflectionFieldInfo dmResolverFieldInfo = new("m_resolver", "_resolver");
 		static readonly ReflectionFieldInfo rslvCodeFieldInfo = new("m_code");
@@ -449,17 +449,18 @@ namespace dnlib.DotNet.Emit {
 
 		/// <inheritdoc/>
 		protected override MethodSig? ReadInlineSig(Instruction instr) {
-			uint token = reader.ReadUInt32();
-			if (ReadToken(token) is MethodSig sig)
-				return sig;
+			// The CLR ignores the table
+			if (Resolve(reader.ReadUInt32() & 0x00FFFFFF) is not byte[] sigData)
+				return null;
 			// The CLR reads it as a method sig even if it has a non-method calling convention
-			if ((token >> 24) == 0x11 && Resolve(token & 0x00FFFFFF) is byte[] sigData)
-				return SignatureReader.ReadCalliSig(this, module.CorLibTypes, sigData, gpContext);
-			return null;
+			return SignatureReader.ReadSig(this, module.CorLibTypes, sigData, gpContext) as MethodSig ??
+				SignatureReader.ReadCalliSig(this, module.CorLibTypes, sigData, gpContext);
 		}
 
 		/// <inheritdoc/>
-		protected override string ReadInlineString(Instruction instr) => ReadToken(reader.ReadUInt32()) as string ?? string.Empty;
+		protected override string ReadInlineString(Instruction instr) =>
+			// The CLR ignores the table
+			Resolve(reader.ReadUInt32() & 0x00FFFFFF) as string ?? string.Empty;
 
 		/// <inheritdoc/>
 		// Reflection returns the same Type for typeof(My<>) and typeof(My<T>) (inside My<T>) so we can't know which
@@ -470,14 +471,15 @@ namespace dnlib.DotNet.Emit {
 		/// <inheritdoc/>
 		protected override ITypeDefOrRef? ReadInlineType(Instruction instr) => ReadToken(reader.ReadUInt32()) as ITypeDefOrRef;
 
+		// Reads a type, field or method token. The object in the scope decides what it is. The CLR only checks that the table of
+		// the token is a table of such objects (a MethodSpec is a method in .NET 10 or later).
 		object? ReadToken(uint token) {
 			uint rid = token & 0x00FFFFFF;
 			return (token >> 24) switch {
-				0x02 => ImportType(rid),
+				0x01 or 0x02 => ImportType(rid),
 				0x04 => ImportField(rid),
-				0x06 or 0x0A => ImportMethod(rid),
-				0x11 => ImportSignature(rid),
-				0x70 => Resolve(rid) as string,
+				0x06 or 0x2B => ImportMethod(rid),
+				0x0A => (object?)ImportField(rid) ?? ImportMethod(rid),
 				_ => null,
 			};
 		}
@@ -518,12 +520,14 @@ namespace dnlib.DotNet.Emit {
 
 		// A call of a vararg method references the method with the signature of the call: it has the types of the
 		// extra arguments after the sentinel. The CLR gets that signature from the VarArgMethod's SignatureHelper.
+		// ILGenerator.EmitCall() creates a VarArgMethod for every method, but the CLR ignores the signature if the method
+		// isn't a vararg method. It's not the method's signature: eg. the type arguments replace the generic parameters.
 		IMethod? CreateVarArgCallReference(IMethod? method, object varArgMethod) {
 			if (method is null || !vamSignatureFieldInfo.Exists(varArgMethod))
 				return method;
 			if (vamSignatureFieldInfo.Read(varArgMethod) is not SignatureHelper sigHelper)
 				return method;
-			if (SignatureReader.ReadSig(this, module.CorLibTypes, sigHelper.GetSignature(), gpContext) is not MethodSig callSig)
+			if (SignatureReader.ReadSig(this, module.CorLibTypes, sigHelper.GetSignature(), gpContext) is not MethodSig { IsVarArg: true } callSig)
 				return method;
 			var parent = method is MemberRef mr ? mr.Class : method as MethodDef;
 			if (parent is null)
@@ -577,13 +581,6 @@ namespace dnlib.DotNet.Emit {
 			return null;
 		}
 
-		CallingConventionSig? ImportSignature(uint rid) {
-			if (Resolve(rid) is not byte[] sig)
-				return null;
-
-			return SignatureReader.ReadSig(this, module.CorLibTypes, sig, gpContext);
-		}
-
 		object? Resolve(uint index) {
 			if (index >= (uint)tokens.Count)
 				return null;
@@ -619,6 +616,11 @@ namespace dnlib.DotNet.Emit {
 				_ => null,
 			};
 		}
+
+		// A custom modifier in a signature of a dynamic method is a token of the DynamicScope, see
+		// SignatureHelper.AddDynamicCustomModifiers()
+		ITypeDefOrRef? ICustomModifierResolver.ResolveCustomModifier(uint codedToken) =>
+			CodedToken.TypeDefOrRef.Decode(codedToken, out uint token) ? ImportType(token & 0x00FFFFFF) : null;
 
 		TypeSig? ISignatureReaderHelper.ConvertRTInternalAddress(IntPtr address) => importer.ImportAsTypeSigOrNull(MethodTableToTypeConverter.Convert(address));
 	}
