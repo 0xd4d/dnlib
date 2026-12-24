@@ -547,7 +547,7 @@ recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
 				Start = GetInstruction(body.Instructions, sorted, state.SymScope.StartOffset, ref instrIndex),
-				End = GetInstruction(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
+				End = GetEndInstruction(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
 			};
 			var cdis = state.SymScope.CustomDebugInfos;
 			int count = cdis.Count;
@@ -717,6 +717,34 @@ do_return:
 		// No instruction has offset -1
 		static int GetExclusiveEndOffset(int endOffset, int endIsInclusiveValue) =>
 			endOffset == int.MaxValue ? -1 : endOffset + endIsInclusiveValue;
+
+		// Gets the first instruction that isn't in the scope. The offset can be inside of the scope's last instruction: the
+		// end is inclusive in VB files, and old VB compilers write the offset of the last instruction (eg. a leave.s) and not
+		// the offset of its last byte. Returns null if it's the end of the method.
+		internal static Instruction? GetEndInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
+			var instr = GetInstruction(instrs, sorted, offset, ref index);
+			if (instr is not null || offset < 0)
+				return instr;
+			uint endOffset = (uint)offset;
+			int count = instrs.Count;
+			if (sorted) {
+				int lo = 0, hi = count - 1;
+				while (lo <= hi) {
+					int i = lo + (hi - lo) / 2;
+					if (instrs[i].Offset < endOffset)
+						lo = i + 1;
+					else
+						hi = i - 1;
+				}
+				return lo < count ? instrs[lo] : null;
+			}
+			for (int i = 0; i < count; i++) {
+				var next = instrs[i];
+				if (next.Offset > endOffset && (instr is null || next.Offset < instr.Offset))
+					instr = next;
+			}
+			return instr;
+		}
 
 		static Instruction? GetInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
 			// No instruction has a negative offset

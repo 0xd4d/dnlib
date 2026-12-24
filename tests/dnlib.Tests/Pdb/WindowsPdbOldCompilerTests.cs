@@ -150,6 +150,22 @@ public class C {
 			}, module => module.RuntimeVersion = runtimeVersion, isCSharp: true);
 		}
 
+		// Fixed in this commit: Visual Basic compilers older than Roslyn write the offset of the scope's last instruction (the end is
+		// inclusive). If it has more than one byte, the scope ended at the end of the method. It could then be bigger than its
+		// parent scope, which is an error when the PDB is written.
+		[Fact]
+		public void ScopeEndCanBeInTheLastInstruction() {
+			static bool isCall(Instruction a) => a.OpCode.Code == Code.Call;
+			ReadPdb(module => start => {
+				var call = GetMethod(module).Body!.Instructions.Single(isCall);
+				Assert.Equal(5, call.GetSize());
+				return Block(start + BlockSize, 0, call.Offset + 1);
+			}, method => {
+				var instructions = method.Body!.Instructions;
+				Assert.Same(instructions[instructions.IndexOf(instructions.Single(isCall)) + 1], method.Body.PdbMethod!.Scope!.Scopes.Single().End);
+			}, isCSharp: true);
+		}
+
 		// Fixed in this commit: an overflow in a checked build. The scope's end is inclusive and there's no offset after it.
 		[Fact]
 		public void InclusiveScopeEndCanBeTheMaxOffset() {
