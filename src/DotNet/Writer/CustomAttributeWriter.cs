@@ -479,8 +479,8 @@ namespace dnlib.DotNet.Writer {
 				underlyingType = GetEnumUnderlyingType(argType);
 				if (underlyingType is not null)
 					WriteElem(underlyingType, value);
-				else if (tdr is TypeRef && TryWriteEnumUnderlyingTypeValue(value.Value)) {
-					// No error. Assume it's an enum that couldn't be resolved.
+				else if ((tdr is TypeRef || GetEnumTypeDef(argType)?.GetEnumFieldType() is not null) && TryWriteEnumUnderlyingTypeValue(value.Value)) {
+					// No error. Assume it's an enum that couldn't be resolved, or its underlying type is one.
 				}
 				else
 					helper.Error("Custom attribute value is not an enum");
@@ -567,7 +567,10 @@ namespace dnlib.DotNet.Writer {
 					}
 					else if (genericTypeDef.IsEnum) {
 						// An enum nested in a generic type
-						WriteElem(genericTypeDef.GetEnumUnderlyingType().RemoveModifiers(), value);
+						var genericUnderlyingType = genericTypeDef.GetEnumUnderlyingType();
+						if (genericUnderlyingType is null && genericTypeDef.GetEnumFieldType() is not null && TryWriteEnumUnderlyingTypeValue(value.Value))
+							break;
+						WriteElem(genericUnderlyingType, value);
 						break;
 					}
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
@@ -688,7 +691,7 @@ namespace dnlib.DotNet.Writer {
 			var td = GetEnumTypeDef(type);
 			if (td is null)
 				return null;
-			return td.GetEnumUnderlyingType().RemoveModifiers();
+			return td.GetEnumUnderlyingType();
 		}
 
 		static TypeDef? GetEnumTypeDef(TypeSig? type) {

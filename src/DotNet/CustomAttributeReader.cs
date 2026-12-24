@@ -588,21 +588,7 @@ namespace dnlib.DotNet {
 				// The CLR reads a primitive type written as a value type (ELEMENT_TYPE_VALUETYPE System.Int32)
 				return GetPrimitiveType(td) ?? throw new CABlobParserException("Not an enum");
 			}
-			// The underlying type can be another enum (no compiler creates one): the CLR uses the primitive type
-			// of the enum whose underlying type isn't an enum.
-			const int maxEnums = 10;
-			for (int i = 0; ; i++) {
-				var underlyingType = td.GetEnumUnderlyingType().RemoveModifiers();
-				// A generic instance: an enum nested in a generic type
-				if (!(underlyingType is ValueTypeSig || underlyingType is GenericInstSig { GenericType: ValueTypeSig }) || i >= maxEnums)
-					return underlyingType;
-				td = GetTypeDef(underlyingType);
-				// It can't be resolved: it's read like an enum that can't be resolved
-				if (td is null)
-					return null;
-				if (!td.IsEnum)
-					return underlyingType;
-			}
+			return td.GetEnumUnderlyingType();
 		}
 
 		static CorLibTypeSig? GetPrimitiveType(TypeDef type) =>

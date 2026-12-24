@@ -177,10 +177,7 @@ namespace dnlib.DotNet {
 			if (td.IsInterface)
 				return false;
 			var baseType = td.BaseType;
-			return baseType is not null &&
-				baseType.Name == "MulticastDelegate" &&
-				baseType.Namespace == "System" &&
-				baseType.DefinitionAssembly.IsCorLib();
+			return baseType is not null && TypeDef.IsMulticastDelegate(baseType);
 		}
 
 		/// <summary>

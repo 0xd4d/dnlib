@@ -47,6 +47,10 @@ public class Outer {
 			var valueField = enumType.Fields.Single(a => !a.IsStatic);
 			var valueTypeRef = structType.BaseType;
 			var enumRef = enumType.BaseType;
+			TypeRef Forward(string name, bool hasScope = true) {
+				module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "System", name, TypeAttributes.Forwarder, (AssemblyRef)valueTypeRef!.Scope!));
+				return new TypeRefUser(module, "System", name, hasScope ? module : (IResolutionScope?)null!);
+			}
 			switch (change) {
 			case "enum": return "E";
 			case "enum with two instance fields":
@@ -93,6 +97,34 @@ public class Outer {
 				module.Types.Add(fake);
 				structType.BaseType = fake;
 				return "S";
+			}
+			case "struct whose base type is forwarded by this file":
+				structType.BaseType = Forward("ValueType");
+				return "S";
+			case "struct whose base type is forwarded by this file, no scope":
+				structType.BaseType = Forward("ValueType", hasScope: false);
+				return "S";
+			case "struct whose base type is a generic instance without arguments":
+				structType.BaseType = new TypeSpecUser(new GenericInstSig(new ClassSig(valueTypeRef)));
+				return "S";
+			case "enum whose base type is forwarded by this file":
+				enumType.BaseType = Forward("Enum");
+				return "E";
+			case "delegate whose base type is forwarded by this file":
+				delegateType.BaseType = Forward("MulticastDelegate");
+				return "D";
+			case "enum, the instance field has a modifier":
+				valueField.FieldSig = new FieldSig(new CModOptSig(module.CorLibTypes.Object.TypeDefOrRef, module.CorLibTypes.Int16));
+				return "E";
+			case "enum, the type of the instance field is another enum": {
+				var other = new TypeDefUser("", "OtherEnum", enumRef) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+				other.Fields.Add(new FieldDefUser("value__", new FieldSig(module.CorLibTypes.Byte), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+				module.Types.Add(other);
+				valueField.FieldSig = new FieldSig(new ValueTypeSig(other));
+				// The constant is an Int32
+				foreach (var field in enumType.Fields.Where(a => a.IsStatic).ToArray())
+					enumType.Fields.Remove(field);
+				return "E";
 			}
 			case "struct whose base type is System.Object":
 				structType.BaseType = module.CorLibTypes.Object.TypeDefOrRef;
@@ -162,7 +194,11 @@ public class Outer {
 			}.Where(a => a is not null));
 
 		static string ReadWithDnlib(byte[] image, string typeName) {
-			using (var module = ModuleDefMD.Load(image)) {
+			var resolver = new AssemblyResolver();
+			resolver.PostSearchPaths.Add(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!);
+			var context = new ModuleContext(resolver);
+			context.Resolver = new Resolver(resolver);
+			using (var module = ModuleDefMD.Load(image, context)) {
 				var type = module.Find(typeName, isReflectionName: true)!;
 				return Describe(type.IsValueType, type.IsEnum, type.GetEnumUnderlyingType()?.TypeName ?? "none", type.IsDelegate,
 					type.Methods.Count(a => a.IsInstanceConstructor), type.FindStaticConstructor() is not null, type.IsNested, type.DeclaringType?.Name);
@@ -199,6 +235,15 @@ public class Outer {
 		[InlineData("struct", "valuetype ctors:0", "valuetype ctors:0")]
 		[InlineData("struct whose base type is System.Enum", "valuetype enum:none ctors:0", "throws TypeLoadException")]
 		[InlineData("struct whose base type is a class of this file with the name System.ValueType", "class ctors:0", "throws TypeLoadException")]
+		// Fixed in this commit: the base type was only found if the TypeRef's scope is the core library
+		[InlineData("struct whose base type is forwarded by this file", "valuetype ctors:0", "valuetype ctors:0")]
+		[InlineData("struct whose base type is forwarded by this file, no scope", "valuetype ctors:0", "valuetype ctors:0")]
+		[InlineData("struct whose base type is a generic instance without arguments", "valuetype ctors:0", "valuetype ctors:0")]
+		[InlineData("enum whose base type is forwarded by this file", "valuetype enum:Int32 ctors:0", "valuetype enum:Int32 ctors:0")]
+		[InlineData("delegate whose base type is forwarded by this file", "class delegate ctors:1", "class delegate ctors:1")]
+		// Fixed in this commit: GetEnumUnderlyingType() returned the modifier or the other enum
+		[InlineData("enum, the instance field has a modifier", "valuetype enum:Int16 ctors:0", "valuetype enum:Int16 ctors:0")]
+		[InlineData("enum, the type of the instance field is another enum", "valuetype enum:Byte ctors:0", "valuetype enum:Byte ctors:0")]
 		[InlineData("struct whose base type is System.Object", "class ctors:0", "class ctors:0")]
 		[InlineData("struct that isn't sealed", "valuetype ctors:0", "valuetype ctors:0")]
 		[InlineData("struct that is abstract", "valuetype ctors:0", "valuetype ctors:0")]

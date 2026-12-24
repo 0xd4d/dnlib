@@ -625,25 +625,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				UTF8String baseName, baseNamespace;
-				if (baseType is TypeRef baseTr) {
-					baseName = baseTr.Name;
-					baseNamespace = baseTr.Namespace;
-				}
-				else {
-					if (baseType is not TypeDef baseTd)
-						return false;
-					baseName = baseTd.Name;
-					baseNamespace = baseTd.Namespace;
-				}
-
-				if (baseNamespace != systemString)
-					return false;
-				if (baseName != valueTypeString && baseName != enumString)
+				if (!IsCorLibType(baseType, valueTypeString, enumString))
 					return false;
 
 				if (!DefinitionAssembly.IsCorLib())
@@ -651,6 +633,45 @@ namespace dnlib.DotNet {
 				return !(Name == enumString && Namespace == systemString);
 			}
 		}
+
+		// Checks if a base type is the core library's System.<name1> or System.<name2>
+		static bool IsCorLibType(ITypeDefOrRef baseType, UTF8String name1, UTF8String? name2 = null) {
+			// The CLR also loads a generic instance without type arguments
+			if (baseType is TypeSpec { TypeSig: GenericInstSig { GenericArguments.Count: 0, GenericType: ClassOrValueTypeSig genericType } }) {
+				if (genericType.TypeDefOrRef is not ITypeDefOrRef type)
+					return false;
+				baseType = type;
+			}
+
+			// PERF: Don't allocate a System.String by calling FullName etc.
+			UTF8String baseName, baseNamespace;
+			var baseTr = baseType as TypeRef;
+			if (baseTr is not null) {
+				baseName = baseTr.Name;
+				baseNamespace = baseTr.Namespace;
+			}
+			else {
+				if (baseType is not TypeDef baseTd)
+					return false;
+				baseName = baseTd.Name;
+				baseNamespace = baseTd.Namespace;
+			}
+			if (baseNamespace != systemString)
+				return false;
+			if (baseName != name1 && (name2 is null || baseName != name2))
+				return false;
+
+			if (baseType.DefinitionAssembly.IsCorLib())
+				return true;
+			// It's rarely another assembly: it (or this module, if there's no scope) can forward the type to the core library
+			return baseTr is not null && baseTr.Resolve() is TypeDef resolved && resolved.DefinitionAssembly.IsCorLib();
+		}
+
+		/// <summary>
+		/// Checks if <paramref name="baseType"/> is the core library's <see cref="System.MulticastDelegate"/>
+		/// </summary>
+		internal static bool IsMulticastDelegate(ITypeDefOrRef baseType) => IsCorLibType(baseType, multicastDelegateString);
+
 		static readonly UTF8String systemString = new("System");
 		static readonly UTF8String enumString = new("Enum");
 		static readonly UTF8String valueTypeString = new("ValueType");
@@ -668,15 +689,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				if (baseType is TypeRef baseTr)
-					return baseTr.Namespace == systemString && baseTr.Name == enumString;
-				if (baseType is TypeDef baseTd)
-					return baseTd.Namespace == systemString && baseTd.Name == enumString;
-				return false;
+				return IsCorLibType(baseType, enumString);
 			}
 		}
 
@@ -692,15 +705,7 @@ namespace dnlib.DotNet {
 				var baseType = BaseType;
 				if (baseType is null)
 					return false;
-				if (!baseType.DefinitionAssembly.IsCorLib())
-					return false;
-
-				// PERF: Don't allocate a System.String by calling FullName etc.
-				if (baseType is TypeRef baseTr)
-					return baseTr.Namespace == systemString && baseTr.Name == multicastDelegateString;
-				if (baseType is TypeDef baseTd)
-					return baseTd.Namespace == systemString && baseTd.Name == multicastDelegateString;
-				return false;
+				return IsMulticastDelegate(baseType);
 			}
 		}
 
@@ -957,9 +962,29 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets an enum's underlying type or <c>null</c> if none. Should only be called
-		/// if this is an enum.
+		/// if this is an enum. Like in the CLR, custom modifiers are ignored, and if the type of the enum's field is
+		/// another enum, it's that enum's underlying type (<c>null</c> if the other enum can't be resolved).
 		/// </summary>
 		public TypeSig? GetEnumUnderlyingType() {
+			// No compiler creates an enum whose underlying type is an enum
+			const int maxEnums = 10;
+			var td = this;
+			for (int i = 0; ; i++) {
+				var underlyingType = td.GetEnumFieldType().RemoveModifiers();
+				// A generic instance: an enum nested in a generic type
+				var enumSig = underlyingType as ValueTypeSig ?? (underlyingType as GenericInstSig)?.GenericType as ValueTypeSig;
+				if (enumSig is null || i >= maxEnums)
+					return underlyingType;
+				td = enumSig.TypeDef ?? enumSig.TypeRef?.Resolve();
+				if (td is null)
+					return null;
+				if (!td.IsEnum)
+					return underlyingType;
+			}
+		}
+
+		// The type of the first instance field with a valid signature. It can be another enum.
+		internal TypeSig? GetEnumFieldType() {
 			var fields = Fields;
 			int count = fields.Count;
 			for (int i = 0; i < count; i++) {
@@ -1321,10 +1346,10 @@ namespace dnlib.DotNet {
 		[MethodImpl(AggressiveOptimization)]
 		static bool IsValueTypeFast(TypeDef td) {
 			var baseType = td.BaseType;
-			if (baseType is not TypeRef and not TypeDef)
+			if (baseType is null)
 				return false;
-			var baseName = baseType is TypeRef tr ? tr.Name : ((TypeDef)baseType).Name;
-			if (baseName != valueTypeString && baseName != enumString)
+			var baseName = baseType is TypeRef tr ? tr.Name : (baseType as TypeDef)?.Name;
+			if (baseName is not null && baseName != valueTypeString && baseName != enumString)
 				return false;
 			return td.IsValueType;
 		}
