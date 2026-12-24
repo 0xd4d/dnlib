@@ -950,8 +950,9 @@ namespace dnlib.DotNet {
 				// ...): the CLR ignores unknown keys too.
 				if (!ReadAssemblyAttribute(out var key, out var value, out bool isQuoted))
 					continue;
-				// Culture="" is the neutral culture, but Culture= is an error
-				Verify(value.Length > 0 || (isQuoted && key.Equals("Culture", StringComparison.OrdinalIgnoreCase)), "Expected a value");
+				// Culture="" is the neutral culture, PublicKeyToken="" is no public key token and Unknown="" is ignored, but
+				// a value without quotes can't be empty
+				Verify(value.Length > 0 || isQuoted, "Expected a value");
 
 				switch (key.ToUpperInvariant()) {
 				case "VERSION":
@@ -976,7 +977,7 @@ namespace dnlib.DotNet {
 					break;
 
 				case "PUBLICKEY":
-					if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+					if (value.Length == 0 || value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
 						value.Equals("neutral", StringComparison.OrdinalIgnoreCase))
 						asmRef.PublicKeyOrToken = new PublicKey();
 					else
@@ -987,7 +988,7 @@ namespace dnlib.DotNet {
 					break;
 
 				case "PUBLICKEYTOKEN":
-					if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+					if (value.Length == 0 || value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
 						value.Equals("neutral", StringComparison.OrdinalIgnoreCase)) {
 						asmRef.PublicKeyOrToken = new PublicKeyToken();
 						lastHasNullPublicKeyToken = !lastHasPublicKeyOrToken;
@@ -1029,7 +1030,7 @@ namespace dnlib.DotNet {
 		}
 
 		// An attribute ends at ',' (or at ']' in a bracketed generic argument), not at eg. white space or '+'.
-		// Its value can be in quotes, like the name of the assembly. Returns false if it has no '='.
+		// Its key and value can be in quotes, like the name of the assembly. Returns false if it has no '='.
 		// White space in an assembly name is only these chars, like in System.Reflection.AssemblyName. Any other
 		// white space char (eg. a form feed) is a part of the name or value.
 		static readonly char[] asmNameWhiteSpace = [' ', '\t', '\r', '\n'];
@@ -1048,14 +1049,20 @@ namespace dnlib.DotNet {
 			var sb = new StringBuilder();
 			int c;
 			bool hasEqualSign = false;
+			SkipAsmNameWhite();
+			string? quotedKey = null;
+			if (PeekChar() is '"' or '\'') {
+				ReadQuotedAsmNameText(sb);
+				quotedKey = sb.ToString();
+			}
 			while ((c = GetAsmNameChar(out bool isEscaped)) != -1) {
-				if (c == '=' && !isEscaped && !hasEqualSign) {
+				if (c == '=' && !isEscaped) {
 					hasEqualSign = true;
 					break;
 				}
 				sb.Append((char)c);
 			}
-			key = sb.ToString().Trim(asmNameWhiteSpace);
+			key = quotedKey ?? sb.ToString().Trim(asmNameWhiteSpace);
 			value = string.Empty;
 			if (!hasEqualSign)
 				return false;

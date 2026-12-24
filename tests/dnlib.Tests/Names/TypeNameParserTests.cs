@@ -114,6 +114,26 @@ namespace dnlib.Tests.Names {
 				Assert.Null(Parse(name));
 		}
 
+		// The CLR reads other empty values too if they're in quotes: no public key (token), and unknown keys are ignored
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, Unknown=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, PublicKeyToken=\"\"", true)]
+		[InlineData("Ns.MyType, MyAssembly, PublicKey=''", true)]
+		[InlineData("Ns.MyType, MyAssembly, Version=\"\"", false)]
+		[InlineData("Ns.MyType, MyAssembly, Unknown=", false)]
+		public void OtherEmptyValuesMustBeInQuotes(string name, bool isValid) {
+			if (isValid)
+				Assert.True(PublicKeyBase.IsNullOrEmpty2(GetAssembly(ParseTypeRef(name)).PublicKeyOrToken));
+			else
+				Assert.Null(Parse(name));
+		}
+
+		[Theory]
+		[InlineData("Ns.MyType, MyAssembly, \"Version\"=1.2.3.4")]
+		[InlineData("Ns.MyType, MyAssembly, 'version' = '1.2.3.4'")]
+		public void AttributeKeyCanBeInQuotes(string name) =>
+			Assert.Equal(new Version(1, 2, 3, 4), GetAssembly(ParseTypeRef(name)).Version);
+
 		[Theory]
 		[InlineData("Ns.MyType, MyAssembly")]
 		[InlineData("Ns.MyType, MyAssembly, Version=1.2.3.4")]
