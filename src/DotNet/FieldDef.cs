@@ -697,7 +697,7 @@ namespace dnlib.DotNet {
 		/// <returns><c>true</c> if <paramref name="size"/> is valid, <c>false</c> otherwise</returns>
 		[Obsolete("Use " + nameof(GetFieldSize) + "(FieldSig, out uint) or " + nameof(GetFieldSize) + "(FieldSig, int, out uint) instead")]
 		[EditorBrowsable(EditorBrowsableState.Never)]
-		protected bool GetFieldSize(TypeDef? declaringType, FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, GetPointerSize(declaringType), out size);
+		protected bool GetFieldSize(TypeDef? declaringType, FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, ModuleDef.GetPointerSize(declaringType?.Module), out size);
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown.
@@ -718,7 +718,7 @@ namespace dnlib.DotNet {
 		/// <param name="fieldSig">The field signature of <c>this</c></param>
 		/// <param name="size">Updated with size</param>
 		/// <returns><c>true</c> if <paramref name="size"/> is valid, <c>false</c> otherwise</returns>
-		protected bool GetFieldSize(FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, GetPointerSize(declaringType2), out size);
+		protected bool GetFieldSize(FieldSig? fieldSig, out uint size) => GetFieldSize(fieldSig, ModuleDef.GetPointerSize(declaringType2?.Module), out size);
 
 		/// <summary>
 		/// Gets the size of this field in bytes or <c>0</c> if unknown.
@@ -733,7 +733,7 @@ namespace dnlib.DotNet {
 		}
 
 		internal bool GetFieldSize(ref RecursionCounter recursionCounter, out uint size) =>
-			GetFieldSize(FieldSig, GetPointerSize(declaringType2), ref recursionCounter, out size);
+			GetFieldSize(FieldSig, ModuleDef.GetPointerSize(declaringType2?.Module), ref recursionCounter, out size);
 
 		static bool GetFieldSize(FieldSig? fieldSig, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
 			size = 0;
@@ -766,11 +766,6 @@ namespace dnlib.DotNet {
 				return TypeDef.GetClassSize(tr.Resolve(), ref recursionCounter, out size);
 
 			return false;
-		}
-
-		static int GetPointerSize(TypeDef? declaringType) {
-			const int defaultPointerSize = 8;
-			return declaringType?.Module?.GetPointerSize() ?? defaultPointerSize;
 		}
 
 		/// <inheritdoc/>

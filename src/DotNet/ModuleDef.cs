@@ -1196,12 +1196,17 @@ namespace dnlib.DotNet {
 			return IsClr1x ? 0x00020000U : 0x00020005;
 		}
 
+		// Used if it's an AnyCPU module or if there's no module
+		const int DefaultPointerSize = 8;
+
+		internal static int GetPointerSize(ModuleDef? module) => module?.GetPointerSize() ?? DefaultPointerSize;
+
 		/// <summary>
 		/// Returns the size of a pointer. Assumes it's 64-bit if it can be 32-bit or 64-bit (AnyCPU), and 32-bit if it's
 		/// a 32-bit preferred module.
 		/// </summary>
 		/// <returns>Size of a pointer (4 or 8)</returns>
-		public int GetPointerSize() => GetPointerSize(8, 4);
+		public int GetPointerSize() => GetPointerSize(DefaultPointerSize, 4);
 
 		/// <summary>
 		/// Returns the size of a pointer

@@ -2376,7 +2376,7 @@ namespace dnlib.DotNet {
 			sizes.Add(td, 0);
 
 			ulong end = 0;
-			int ptrSize = td.Module?.GetPointerSize() ?? 8;
+			int ptrSize = ModuleDef.GetPointerSize(td.Module);
 			var classLayout = td.ClassLayout;
 			bool isExplicit = td.IsExplicitLayout, isSequential = td.IsSequentialLayout;
 			uint maxAlignment = classLayout is null || classLayout.PackingSize == 0 ? 8U : classLayout.PackingSize;
