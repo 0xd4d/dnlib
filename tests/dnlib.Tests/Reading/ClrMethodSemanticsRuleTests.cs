@@ -167,6 +167,45 @@ public static class Second {
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadWithDnlib(image)), expectedRuntime, () => OnlyChanges(ReadWithTheRuntime(image)));
 		}
 
+		// Fixed in this commit: an accessor that is a method of a base type was ignored (and its row wasn't written)
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AccessorCanBeAMethodOfABaseType(bool isGenericBase) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(baseImage)) {
+				var baseType = new TypeDefUser("", "Base", module.CorLibTypes.Object.TypeDefOrRef) { Attributes = DotNet.TypeAttributes.Public | DotNet.TypeAttributes.Abstract };
+				if (isGenericBase)
+					baseType.GenericParameters.Add(new GenericParamUser(0, 0, "T"));
+				module.Types.Add(baseType);
+				var other = module.Find("Marker", isReflectionName: true)!.FindMethod("Other")!;
+				var getter = new MethodDefUser("InBase", MethodSig.CreateStatic(module.CorLibTypes.Int32), other.ImplAttributes, DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static);
+				getter.Body = new dnlib.DotNet.Emit.CilBody { Instructions = { dnlib.DotNet.Emit.OpCodes.Ldc_I4_5.ToInstruction(), dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction() } };
+				baseType.Methods.Add(getter);
+				var adder = new MethodDefUser("AddInBase", module.Find("Marker", isReflectionName: true)!.Events[0].AddMethod!.MethodSig.Clone(), other.ImplAttributes, DotNet.MethodAttributes.Public | DotNet.MethodAttributes.Static);
+				adder.Body = new dnlib.DotNet.Emit.CilBody { Instructions = { dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction() } };
+				baseType.Methods.Add(adder);
+				var marker = module.Find("Marker", isReflectionName: true)!;
+				marker.BaseType = isGenericBase ? new TypeSpecUser(new GenericInstSig(new ClassSig(baseType), module.CorLibTypes.Int32)) : baseType;
+				marker.FindProperty("P1")!.GetMethod = getter;
+				marker.Events[0].AddMethod = adder;
+				var stream = new MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			const string expected = "P1[InBase,set_P1] E[AddInBase,remove_E]";
+
+			Assert.Equal(expected, OnlyChanges(ReadWithDnlib(image)));
+			if (ClrReaderComparison.IsDotNet)
+				Assert.Equal(expected, OnlyChanges(ReadWithTheRuntime(image)));
+
+			using (var module = ModuleDefMD.Load(image)) {
+				var stream = new MemoryStream();
+				module.Write(stream);
+				Assert.Equal(expected, OnlyChanges(ReadWithDnlib(stream.ToArray())));
+			}
+		}
+
 		// The getter of a property with two getters is the same one after the file is written
 		[Fact]
 		public void LastAccessorOfAKindIsStillTheAccessorAfterAWrite() {

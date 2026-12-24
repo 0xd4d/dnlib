@@ -2801,7 +2801,7 @@ namespace dnlib.DotNet {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
-				if (method is null || method.DeclaringType != prop.DeclaringType)
+				if (method is null || !IsMethodOfThisOrBaseType(method))
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value
@@ -2826,6 +2826,28 @@ namespace dnlib.DotNet {
 					break;
 				}
 			}
+		}
+
+		// An accessor can be a method of a base type. System.Reflection throws if it's a method of any other type.
+		bool IsMethodOfThisOrBaseType(MethodDef method) {
+			var declaringType = method.DeclaringType;
+			if (declaringType == this)
+				return true;
+			if (declaringType is null)
+				return false;
+			// The method is in this module, so are the types between them. The CLR has no limit.
+			TypeDef? type = this;
+			for (int i = 0; i < 1000; i++) {
+				var baseType = type.BaseType;
+				if (baseType is TypeSpec { TypeSig: GenericInstSig gis })
+					baseType = gis.GenericType?.TypeDefOrRef;
+				type = baseType as TypeDef;
+				if (type is null)
+					return false;
+				if (type == declaringType)
+					return true;
+			}
+			return false;
 		}
 
 		// The lists of a property or an event that a compiler wrote have 0-2 methods. A set is only created
@@ -2866,7 +2888,7 @@ namespace dnlib.DotNet {
 				if (!ReaderModule.TablesStream.TryReadMethodSemanticsRow(ridList[i], out var row))
 					continue;
 				var method = ReaderModule.ResolveMethod(CodedToken.GetTokenRid(Table.Method, row.Method));
-				if (method is null || method.DeclaringType != evt.DeclaringType)
+				if (method is null || !IsMethodOfThisOrBaseType(method))
 					continue;
 
 				// It's documented to be flags, but the CLR compares the whole value. If there's more than
