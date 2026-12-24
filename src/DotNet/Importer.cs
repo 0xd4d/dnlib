@@ -103,6 +103,11 @@ namespace dnlib.DotNet {
 		// true if a generic type definition should be imported as a generic instance type
 		// with its own generic parameters as generic arguments, see ImportAsOperand()
 		bool treatGenericTypeDefsAsGenericInsts;
+		// The imported TypeSpecs of modifiers, and the recursion depth they were imported at: if the recursion limit was hit,
+		// more of it can be imported at a smaller depth. It's only used while the TypeSpec of a modifier is being imported.
+		// Signatures can share TypeSpecs (eg. every TypeSpec has two modopts that both reference the next TypeSpec): without
+		// it, that takes exponential time and memory.
+		Dictionary<TypeSpec, KeyValuePair<int, ITypeDefOrRef?>>? importedModifiers;
 
 		readonly bool TryToUseTypeDefs => (options & ImporterOptions.TryToUseTypeDefs) != 0;
 		readonly bool TryToUseMethodDefs => (options & ImporterOptions.TryToUseMethodDefs) != 0;
@@ -1009,8 +1014,8 @@ namespace dnlib.DotNet {
 				case ElementType.FnPtr: result = new FnPtrSig(ImportOrNull(((FnPtrSig)type).MethodSig)); break;
 				case ElementType.SZArray: result = new SZArraySig(ImportOrNull(type.Next)); break;
 				case ElementType.MVar: result = new GenericMVar(((GenericMVar)type).Number, gpContext.Method); break;
-				case ElementType.CModReqd: result = new CModReqdSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
-				case ElementType.CModOpt: result = new CModOptSig(ImportOrNull(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
+				case ElementType.CModReqd: result = new CModReqdSig(ImportModifier(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
+				case ElementType.CModOpt: result = new CModOptSig(ImportModifier(((ModifierSig)type).Modifier), ImportOrNull(type.Next)); break;
 				case ElementType.Module: result = new ModuleSig(((ModuleSig)type).Index, ImportOrNull(type.Next)); break;
 				// The rid is the one of a GenericParam row of the module it was read from: both are kept
 				case ElementType.VarZapSig: result = new VarZapSig(((VarZapSig)type).GenericParamRid, ((VarZapSig)type).OwnerModule); break;
@@ -1056,6 +1061,25 @@ namespace dnlib.DotNet {
 		/// <param name="type">The type</param>
 		/// <returns>The imported type or <c>null</c></returns>
 		public ITypeDefOrRef? ImportOrNull(ITypeDefOrRef? type) => (ITypeDefOrRef?)ImportOrNull((IType?)type);
+
+		ITypeDefOrRef? ImportModifier(ITypeDefOrRef? modifier) {
+			if (modifier is not TypeSpec typeSpec)
+				return ImportOrNull(modifier);
+			int depth = recursionCounter.Counter;
+			bool isOutermost = importedModifiers is null;
+			importedModifiers ??= [];
+			try {
+				if (importedModifiers.TryGetValue(typeSpec, out var imported) && depth >= imported.Key)
+					return imported.Value;
+				var result = ImportOrNull(modifier);
+				importedModifiers[typeSpec] = new KeyValuePair<int, ITypeDefOrRef?>(depth, result);
+				return result;
+			}
+			finally {
+				if (isOutermost)
+					importedModifiers = null;
+			}
+		}
 
 		TypeSig? CreateClassOrValueType(ITypeDefOrRef? type, bool isValueType) {
 			var corLibType = module.CorLibTypes.GetCorLibTypeSig(type);
