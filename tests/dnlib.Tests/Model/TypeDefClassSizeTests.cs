@@ -109,5 +109,18 @@ namespace dnlib.Tests.Model {
 				Assert.Equal(expected, size);
 			}
 		}
+
+		// Activator.CreateInstance() doesn't call a vararg constructor
+		[Fact]
+		public void VarArgConstructorIsNotTheDefaultConstructor() {
+			const MethodAttributes attributes = MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+			var constructor = new MethodDefUser(".ctor", MethodSig.CreateInstance(CorLib.Void), attributes);
+			holder.Methods.Add(constructor);
+			var varArgSig = MethodSig.CreateInstance(CorLib.Void);
+			varArgSig.CallingConvention |= CallingConvention.VarArg;
+			holder.Methods.Add(new MethodDefUser(".ctor", varArgSig, attributes));
+
+			Assert.Same(constructor, holder.FindDefaultConstructor());
+		}
 	}
 }

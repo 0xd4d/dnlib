@@ -1527,8 +1527,8 @@ namespace dnlib.DotNet {
 				var method = methods[i];
 				if (!method.IsInstanceConstructor)
 					continue;
-				var sig = method.MethodSig;
-				if (!sig.IsInvalid && sig.Params.Count == 0)
+				// Not eg. a vararg method
+				if (IsDefaultCtorSig(method.MethodSig))
 					return method;
 			}
 			return null;
