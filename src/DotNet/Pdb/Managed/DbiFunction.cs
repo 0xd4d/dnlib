@@ -15,6 +15,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public string Name { get; private set; } = null!;
 		public PdbAddress Address { get; private set; }
+		public uint Size { get; private set; }
 		public DbiScope Root { get; private set; } = null!;
 		public List<SymbolSequencePoint>? Lines { get; set; }
 
@@ -30,6 +31,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			Name = PdbReader.ReadCString(ref reader, recEnd);
 
 			reader.Position = recEnd;
+			Size = len;
 			Root = new DbiScope(this, null, "", Address.Offset, len);
 			Root.Read(0, ref reader, end);
 			FixOffsets(Root);

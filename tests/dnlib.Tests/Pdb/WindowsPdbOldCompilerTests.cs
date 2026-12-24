@@ -166,6 +166,23 @@ public class C {
 			}, isCSharp: true);
 		}
 
+		// Fixed in this commit: ilasm writes a method without code (eg. an abstract method) with size 0 and the address of the next
+		// method. The next method's sequence points were the ones of the method without code.
+		[Theory, InlineData(true), InlineData(false)]
+		public void MethodWithoutCodeHasTheAddressOfTheNextMethod(bool emptyMethodIsFirst) {
+			const int recordSize = 2 + 41;
+			var strings = new Strings();
+			var functions = new[] { (token: 0x06000002U, size: 0U), (token: 0x06000001U, size: 2U) };
+			if (!emptyMethodIsFirst)
+				Array.Reverse(functions);
+			var symbols = Concat(functions.Select((a, i) => Function(a.token, 0, a.size, 4 + i * recordSize)).ToArray());
+			var lines = OneMethodLines(strings);
+			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), symbols, lines);
+
+			using (var module = LoadOneMethodModule(pdb))
+				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
+		}
+
 		// Fixed in this commit: an overflow in a checked build. The scope's end is inclusive and there's no offset after it.
 		[Fact]
 		public void InclusiveScopeEndCanBeTheMaxOffset() {
