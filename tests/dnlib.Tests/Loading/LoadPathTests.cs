@@ -419,6 +419,83 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Some C++/CLI files (eg. Microsoft.AppV.AppvClientComConsumer.dll): the first section, with the .NET data, has the same
+		// position in both layouts, but the next section doesn't. dnlib returned the memory layout and read the wrong Win32 resources.
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void TheLayoutIsFoundIfOnlyTheNativeDataHasDifferentPositions(bool canHaveHoles, bool useResources) {
+			var file = CreateImageWithTheSameDotNetPositions(useResources ? 2 : 5);
+			using (var peImage = new PEImage(file)) {
+				var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+				Assert.Equal((uint)dataDirs[14].VirtualAddress, (uint)peImage.ToFileOffset(dataDirs[14].VirtualAddress));
+				Assert.NotEqual((uint)dataDirs[useResources ? 2 : 5].VirtualAddress, (uint)peImage.ToFileOffset(dataDirs[useResources ? 2 : 5].VirtualAddress));
+			}
+			foreach (var (image, layout) in new[] { (file, ImageLayout.File), (CreateMemoryLayout(file), ImageLayout.Memory) }) {
+				var memory = Marshal.AllocHGlobal(image.Length);
+				try {
+					Marshal.Copy(image, 0, memory, image.Length);
+					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
+					using (var module = ModuleDefMD.LoadUnsafe(memory))
+						AssertIsTheExpectedModule(module);
+				}
+				finally {
+					Marshal.FreeHGlobal(memory);
+				}
+			}
+		}
+
+		// The first section is at its RVA in the file. The second one, with the native data, isn't: its file offset is in the last page
+		// of the first section if the image is loaded, so it can always be read.
+		static byte[] CreateImageWithTheSameDotNetPositions(int nativeDirectory) {
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				var text = headers.SectionHeaders[0];
+				Assert.True(headers.SectionHeaders.Length >= 2);
+				Assert.True(text.PointerToRawData < text.VirtualAddress);
+				int textSize = (text.SizeOfRawData + 0xFFF) / 0x1000 * 0x1000 + 0x200;
+				int nativeOffset = text.VirtualAddress + textSize;
+				int nativeRva = (nativeOffset + 0x3FFF) / 0x2000 * 0x2000;
+				const int nativeSize = 0x200;
+
+				var image = new byte[nativeOffset + nativeSize];
+				Array.Copy(Image, 0, image, 0, headers.PEHeader!.SizeOfHeaders);
+				Array.Copy(Image, text.PointerToRawData, image, text.VirtualAddress, text.SizeOfRawData);
+				void Write(int offset, int value) => LittleEndian.GetBytes(value).CopyTo(image, offset);
+
+				if (nativeDirectory == 2) {
+					// One type: RT_VERSION
+					image[nativeOffset + 14] = 1;
+					Write(nativeOffset + 16, 16);
+					Write(nativeOffset + 20, unchecked((int)0x80000018));
+				}
+				else {
+					Write(nativeOffset, text.VirtualAddress);
+					Write(nativeOffset + 4, 12);
+				}
+
+				image[headers.CoffHeaderStartOffset + 2] = 2;
+				Write(headers.PEHeaderStartOffset + 56, nativeRva + 0x2000);
+				int dataDirectories = headers.PEHeaderStartOffset + (headers.PEHeader.Magic == PEMagic.PE32Plus ? 112 : 96);
+				Array.Clear(image, dataDirectories + 2 * 8, 8);
+				Array.Clear(image, dataDirectories + 5 * 8, 8);
+				Write(dataDirectories + nativeDirectory * 8, nativeRva);
+				Write(dataDirectories + nativeDirectory * 8 + 4, 0x18);
+
+				int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+				Write(sectionTable + 8, textSize);
+				Write(sectionTable + 16, textSize);
+				Write(sectionTable + 20, text.VirtualAddress);
+				Write(sectionTable + 40 + 8, nativeSize);
+				Write(sectionTable + 40 + 12, nativeRva);
+				Write(sectionTable + 40 + 16, nativeSize);
+				Write(sectionTable + 40 + 20, nativeOffset);
+				return image;
+			}
+		}
+
 		// Found by mutation testing: the PE headers are verified when the layout is found. This file doesn't start
 		// with "MZ", so it's not an image with the file layout: the result is the default, the memory layout.
 		[Theory]

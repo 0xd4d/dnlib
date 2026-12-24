@@ -308,9 +308,9 @@ namespace dnlib.DotNet {
 					var metadataOffset = peImage.ToFileOffset(metadataRva);
 					if (metadataOffset == 0)
 						return ImageLayout.Memory;
-					// The same positions in both layouts
+					// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
 					if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
-						return ImageLayout.Memory;
+						return GetImageLayoutFromNativeData(peImage, canHaveHoles);
 					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4))
 						return (uint)cor20Offset != (uint)cor20Rva && IsDotNetHeader(peImage, cor20Offset) ? ImageLayout.File : ImageLayout.Memory;
 					// "BSJB"
@@ -321,6 +321,44 @@ namespace dnlib.DotNet {
 				// Not valid at the file offsets
 				return ImageLayout.Memory;
 			}
+		}
+
+		// Checks where the Win32 resources or the relocations are
+		static ImageLayout GetImageLayoutFromNativeData(PEImage peImage, bool canHaveHoles) {
+			const int resourceDirectory = 2, relocationDirectory = 5;
+			var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+			foreach (int index in new[] { resourceDirectory, relocationDirectory }) {
+				var rva = dataDirs[index].VirtualAddress;
+				var offset = peImage.ToFileOffset(rva);
+				uint size = index == resourceDirectory ? 0x18U : 8;
+				if (rva == 0 || offset == 0 || (uint)offset == (uint)rva)
+					continue;
+				bool IsValid(uint position) => index == resourceDirectory ? IsResourceDirectory(peImage, position, size) : IsRelocationBlock(peImage, position, size);
+				// Only read what's in the image whatever its layout is
+				if (peImage.IsInFile((uint)offset, size) && (!canHaveHoles || peImage.IsInLoadedImage((uint)offset, size)) && IsValid((uint)offset))
+					return ImageLayout.File;
+				if (peImage.IsInFile((uint)rva, size) && IsValid((uint)rva))
+					return ImageLayout.Memory;
+			}
+			return ImageLayout.Memory;
+		}
+
+		// The root directory: at least one entry, and the first one is a type whose directory is after the root directory
+		static bool IsResourceDirectory(PEImage peImage, uint position, uint size) {
+			var reader = peImage.CreateReader((FileOffset)position, size);
+			reader.Position = 12;
+			int count = reader.ReadUInt16() + reader.ReadUInt16();
+			reader.Position += 4;
+			uint directory = reader.ReadUInt32();
+			return count != 0 && (directory & 0x80000000) != 0 && (directory & 0x7FFFFFFF) >= 16 + (uint)count * 8 &&
+				(directory & 0x7FFFFFFF) < peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
+		}
+
+		static bool IsRelocationBlock(PEImage peImage, uint position, uint size) {
+			var reader = peImage.CreateReader((FileOffset)position, size);
+			uint page = reader.ReadUInt32(), blockSize = reader.ReadUInt32();
+			uint imageSize = peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
+			return page != 0 && (page & 0xFFF) == 0 && page < imageSize && blockSize > 8 && (blockSize & 3) == 0 && blockSize <= 8 + 0x1000 * 2;
 		}
 
 		static bool IsDotNetHeader(PEImage peImage, FileOffset offset) {
