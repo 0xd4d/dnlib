@@ -326,8 +326,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineI(ref ArrayWriter writer, Instruction instr) {
-			if (instr.Operand is int)
-				writer.WriteInt32((int)instr.Operand);
+			if (instr.Operand is int i4)
+				writer.WriteInt32(i4);
 			else {
 				Error("Operand is not an Int32");
 				writer.WriteInt32(0);
@@ -340,8 +340,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineI8(ref ArrayWriter writer, Instruction instr) {
-			if (instr.Operand is long)
-				writer.WriteInt64((long)instr.Operand);
+			if (instr.Operand is long i8)
+				writer.WriteInt64(i8);
 			else {
 				Error("Operand is not an Int64");
 				writer.WriteInt64(0);
@@ -377,8 +377,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteInlineR(ref ArrayWriter writer, Instruction instr) {
-			if (instr.Operand is double)
-				writer.WriteDouble((double)instr.Operand);
+			if (instr.Operand is double r8)
+				writer.WriteDouble(r8);
 			else {
 				Error("Operand is not a Double");
 				writer.WriteDouble(0);
@@ -475,10 +475,10 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineI(ref ArrayWriter writer, Instruction instr) {
-			if (instr.Operand is sbyte)
-				writer.WriteSByte((sbyte)instr.Operand);
-			else if (instr.Operand is byte)
-				writer.WriteByte((byte)instr.Operand);
+			if (instr.Operand is sbyte i1)
+				writer.WriteSByte(i1);
+			else if (instr.Operand is byte u1)
+				writer.WriteByte(u1);
 			else {
 				Error("Operand is not a Byte or a SByte");
 				writer.WriteByte(0);
@@ -491,8 +491,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="writer">Instruction writer</param>
 		/// <param name="instr">Instruction</param>
 		protected virtual void WriteShortInlineR(ref ArrayWriter writer, Instruction instr) {
-			if (instr.Operand is float)
-				writer.WriteSingle((float)instr.Operand);
+			if (instr.Operand is float r4)
+				writer.WriteSingle(r4);
 			else {
 				Error("Operand is not a Single");
 				writer.WriteSingle(0);

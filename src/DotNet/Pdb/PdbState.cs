@@ -589,20 +589,20 @@ recursive_call:
 					// Fix a few values since they're stored as some other type in the PDB
 					switch (type.ElementType) {
 					case ElementType.Boolean:
-						if (constant.Value is short)
-							constant.Value = (short)constant.Value != 0;
+						if (constant.Value is short b)
+							constant.Value = b != 0;
 						break;
 					case ElementType.Char:
-						if (constant.Value is ushort)
-							constant.Value = (char)(ushort)constant.Value;
+						if (constant.Value is ushort c)
+							constant.Value = (char)c;
 						break;
 					case ElementType.I1:
-						if (constant.Value is short)
-							constant.Value = unchecked((sbyte)(short)constant.Value);
+						if (constant.Value is short i1)
+							constant.Value = unchecked((sbyte)i1);
 						break;
 					case ElementType.U1:
-						if (constant.Value is short)
-							constant.Value = unchecked((byte)(short)constant.Value);
+						if (constant.Value is short u1)
+							constant.Value = unchecked((byte)u1);
 						break;
 					case ElementType.I2:
 					case ElementType.U2:
@@ -622,14 +622,14 @@ recursive_call:
 					case ElementType.Ptr:
 					case ElementType.ByRef:
 					case ElementType.FnPtr:
-						if (constant.Value is int && (int)constant.Value == 0)
+						if (constant.Value is 0)
 							constant.Value = null;
 						break;
 					case ElementType.ValueType:
 						// Microsoft.DiaSymReader.Native returns a DateTime constant as a VT_DATE, whose 8 bytes are
 						// the tick count (written by Roslyn). Our COM reader returns those bytes as a double.
-						if (constant.Value is double && IsSystemDateTime(((ValueTypeSig)type).TypeDefOrRef)) {
-							long ticks = BitConverter.DoubleToInt64Bits((double)constant.Value);
+						if (constant.Value is double r8 && IsSystemDateTime(((ValueTypeSig)type).TypeDefOrRef)) {
+							long ticks = BitConverter.DoubleToInt64Bits(r8);
 							if (unchecked((ulong)ticks) <= (ulong)DateTime.MaxValue.Ticks)
 								constant.Value = new DateTime(ticks);
 						}
@@ -642,7 +642,7 @@ recursive_call:
 						// Use the kind of the PDB that was read, PdbFileKind can be changed to write another kind
 						if (OriginalPdbFileKind == PdbFileKind.WindowsPDB) {
 							// "" is stored as null, and null is stored as (int)0
-							if (constant.Value is int && (int)constant.Value == 0)
+							if (constant.Value is 0)
 								constant.Value = null;
 							else
 								constant.Value ??= string.Empty;
@@ -655,7 +655,7 @@ recursive_call:
 					case ElementType.SZArray:
 					case ElementType.Array:
 					default:
-						if (constant.Value is int && (int)constant.Value == 0)
+						if (constant.Value is 0)
 							constant.Value = null;
 						break;
 					case ElementType.GenericInst:
@@ -804,20 +804,20 @@ do_return:
 		static object? FixWindowsPdbEnumValue(TypeDef enumType, object? value) {
 			switch (enumType.GetEnumUnderlyingType().RemovePinnedAndModifiers().GetElementType()) {
 			case ElementType.Boolean:
-				if (value is short)
-					return (short)value != 0;
+				if (value is short b)
+					return b != 0;
 				break;
 			case ElementType.Char:
-				if (value is ushort)
-					return (char)(ushort)value;
+				if (value is ushort c)
+					return (char)c;
 				break;
 			case ElementType.I1:
-				if (value is short)
-					return (sbyte)(short)value;
+				if (value is short i1)
+					return (sbyte)i1;
 				break;
 			case ElementType.U1:
-				if (value is short)
-					return (byte)(short)value;
+				if (value is short u1)
+					return (byte)u1;
 				break;
 			}
 			return value;

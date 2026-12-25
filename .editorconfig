@@ -105,7 +105,11 @@ csharp_style_expression_bodied_properties = true:suggestion
 csharp_style_inlined_variable_declaration = true:suggestion
 csharp_style_pattern_local_over_anonymous_function = true:suggestion
 csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
-csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+# IDE0020, IDE0038: 'x is T t' instead of 'x is T' and a cast. The build and 'dotnet format' only check IDE0020, IDE0038
+# (the cast's value isn't stored in a local) is only reported by the IDE.
+csharp_style_pattern_matching_over_is_with_cast_check = true
+dotnet_diagnostic.IDE0020.severity = warning
+dotnet_diagnostic.IDE0038.severity = warning
 # IDE0078: patterns (x is A or B, x is >= a and <= b) instead of x == A || x == B etc. A warning, the build
 # checks it (EnforceCodeStyleInBuild).
 csharp_style_prefer_pattern_matching = true:warning

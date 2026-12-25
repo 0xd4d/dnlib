@@ -286,10 +286,10 @@ namespace dnlib.DotNet.Emit {
 				case Code.Ldc_I4:
 				case Code.Ldc_I4_S:
 					int i4;
-					if (instr.Operand is int)
-						i4 = (int)instr.Operand;
-					else if (instr.Operand is sbyte)
-						i4 = (sbyte)instr.Operand;
+					if (instr.Operand is int operand)
+						i4 = operand;
+					else if (instr.Operand is sbyte i1)
+						i4 = i1;
 					else if (instr.Operand is byte && instr.OpCode.Code == Code.Ldc_I4_S)
 						i4 = instr.GetLdcI4Value();
 					else

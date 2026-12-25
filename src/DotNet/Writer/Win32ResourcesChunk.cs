@@ -610,8 +610,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		uint GetDirectoryEntryOffset(ResourceDirectoryEntry e) {
-			if (e is ResourceData)
-				return dataHeaderDict[(ResourceData)e];
+			if (e is ResourceData data)
+				return dataHeaderDict[data];
 			return 0x80000000 | dirDict[(ResourceDirectory)e];
 		}
 

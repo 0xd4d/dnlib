@@ -489,14 +489,14 @@ namespace dnlib.DotNet.Emit {
 			if (obj is null)
 				return null;
 
-			if (obj is RuntimeMethodHandle) {
+			if (obj is RuntimeMethodHandle handle) {
 				if ((options & DynamicMethodBodyReaderOptions.GuessDeclaringType) != 0) {
 					// Sometimes it's a generic type but obj != `GenericMethodInfo`, so pass in 'default' and the
 					// runtime will try to figure out the declaring type. https://github.com/0xd4d/dnlib/issues/298
-					return importer.ImportAsOperandOrNull(SR.MethodBase.GetMethodFromHandle((RuntimeMethodHandle)obj, default));
+					return importer.ImportAsOperandOrNull(SR.MethodBase.GetMethodFromHandle(handle, default));
 				}
 				else
-					return importer.ImportAsOperandOrNull(SR.MethodBase.GetMethodFromHandle((RuntimeMethodHandle)obj));
+					return importer.ImportAsOperandOrNull(SR.MethodBase.GetMethodFromHandle(handle));
 			}
 
 			if (obj.GetType().ToString() == "System.Reflection.Emit.GenericMethodInfo") {
@@ -554,14 +554,14 @@ namespace dnlib.DotNet.Emit {
 			if (obj is null)
 				return null;
 
-			if (obj is RuntimeFieldHandle) {
+			if (obj is RuntimeFieldHandle handle) {
 				if ((options & DynamicMethodBodyReaderOptions.GuessDeclaringType) != 0) {
 					// Sometimes it's a generic type but obj != `GenericFieldInfo`, so pass in 'default' and the
 					// runtime will try to figure out the declaring type. https://github.com/0xd4d/dnlib/issues/298
-					return importer.ImportAsOperandOrNull(SR.FieldInfo.GetFieldFromHandle((RuntimeFieldHandle)obj, default));
+					return importer.ImportAsOperandOrNull(SR.FieldInfo.GetFieldFromHandle(handle, default));
 				}
 				else
-					return importer.ImportAsOperandOrNull(SR.FieldInfo.GetFieldFromHandle((RuntimeFieldHandle)obj));
+					return importer.ImportAsOperandOrNull(SR.FieldInfo.GetFieldFromHandle(handle));
 			}
 
 			if (obj.GetType().ToString() == "System.Reflection.Emit.GenericFieldInfo") {
@@ -575,8 +575,8 @@ namespace dnlib.DotNet.Emit {
 
 		ITypeDefOrRef? ImportType(uint rid) {
 			var obj = Resolve(rid);
-			if (obj is RuntimeTypeHandle)
-				return importer.ImportAsOperandOrNull(Type.GetTypeFromHandle((RuntimeTypeHandle)obj));
+			if (obj is RuntimeTypeHandle handle)
+				return importer.ImportAsOperandOrNull(Type.GetTypeFromHandle(handle));
 
 			return null;
 		}

@@ -362,8 +362,8 @@ namespace dnlib.DotNet {
 
 			// One example when this is true is when prop/field type is object and
 			// value type is string[]
-			if (value is CAArgument)
-				return (CAArgument)value;
+			if (value is CAArgument argument)
+				return argument;
 
 			return new CAArgument(realArgType, value);
 		}

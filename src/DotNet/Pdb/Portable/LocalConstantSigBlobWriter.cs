@@ -47,8 +47,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return;
 
 				case ElementType.R4:
-					if (value is float)
-						writer.WriteSingle((float)value);
+					if (value is float r4)
+						writer.WriteSingle(r4);
 					else {
 						helper.Error("Expected a Single constant");
 						writer.WriteSingle(0);
@@ -56,8 +56,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return;
 
 				case ElementType.R8:
-					if (value is double)
-						writer.WriteDouble((double)value);
+					if (value is double r8)
+						writer.WriteDouble(r8);
 					else {
 						helper.Error("Expected a Double constant");
 						writer.WriteDouble(0);
@@ -67,8 +67,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				case ElementType.String:
 					if (value is null)
 						writer.WriteByte((byte)0xFF);
-					else if (value is string)
-						writer.WriteBytes(Utils.GetUtf16Bytes((string)value));
+					else if (value is string s)
+						writer.WriteBytes(Utils.GetUtf16Bytes(s));
 					else
 						helper.Error("Expected a String constant");
 					return;
@@ -125,8 +125,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 					if (GetName(tdr, out var ns, out var name) && ns == stringSystem && tdr.DefinitionAssembly.IsCorLib()) {
 						if (name == stringDecimal) {
 							WriteTypeDefOrRef(writer, tdr);
-							if (value is decimal) {
-								var bits = decimal.GetBits((decimal)value);
+							if (value is decimal d) {
+								var bits = decimal.GetBits(d);
 								writer.WriteByte((byte)(((unchecked((uint)bits[3]) >> 31) << 7) | ((unchecked((uint)bits[3]) >> 16) & 0x7F)));
 								writer.WriteInt32(bits[0]);
 								writer.WriteInt32(bits[1]);
@@ -140,8 +140,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 						}
 						if (name == stringDateTime) {
 							WriteTypeDefOrRef(writer, tdr);
-							if (value is DateTime)
-								writer.WriteInt64(((DateTime)value).Ticks);
+							if (value is DateTime dateTime)
+								writer.WriteInt64(dateTime.Ticks);
 							else {
 								helper.Error("Expected a DateTime constant");
 								writer.WriteInt64(0);
@@ -262,15 +262,15 @@ namespace dnlib.DotNet.Pdb.Portable {
 		static bool IsValueType(GenericSig sig) => sig.GenericParam?.HasNotNullableValueTypeConstraint == true;
 
 		void WriteValueTypeValue(DataWriter writer, object? value) {
-			if (value is byte[])
-				writer.WriteBytes((byte[])value);
+			if (value is byte[] data)
+				writer.WriteBytes(data);
 			else if (value is not null)
 				helper.Error2("Unsupported constant: {0}.", value.GetType().FullName);
 		}
 
 		void WriteClassValue(DataWriter writer, object? value) {
-			if (value is byte[])
-				writer.WriteBytes((byte[])value);
+			if (value is byte[] data)
+				writer.WriteBytes(data);
 			else if (value is not null)
 				helper.Error("Expected a null constant");
 		}
@@ -281,20 +281,20 @@ namespace dnlib.DotNet.Pdb.Portable {
 		static object? FixWindowsPdbEnumValue(ElementType underlyingEt, object? value) {
 			switch (underlyingEt) {
 			case ElementType.Boolean:
-				if (value is short)
-					return (short)value != 0;
+				if (value is short b)
+					return b != 0;
 				break;
 			case ElementType.Char:
-				if (value is ushort)
-					return (char)(ushort)value;
+				if (value is ushort c)
+					return (char)c;
 				break;
 			case ElementType.I1:
-				if (value is short)
-					return (sbyte)(short)value;
+				if (value is short i1)
+					return (sbyte)i1;
 				break;
 			case ElementType.U1:
-				if (value is short)
-					return (byte)(short)value;
+				if (value is short u1)
+					return (byte)u1;
 				break;
 			}
 			return value;
@@ -346,8 +346,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 		void WritePrimitiveValue(DataWriter writer, ElementType et, object? value) {
 			switch (et) {
 			case ElementType.Boolean:
-				if (value is bool)
-					writer.WriteBoolean((bool)value);
+				if (value is bool b)
+					writer.WriteBoolean(b);
 				else {
 					helper.Error("Expected a Boolean constant");
 					writer.WriteBoolean(false);
@@ -355,8 +355,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.Char:
-				if (value is char)
-					writer.WriteUInt16((char)value);
+				if (value is char c)
+					writer.WriteUInt16(c);
 				else {
 					helper.Error("Expected a Char constant");
 					writer.WriteUInt16(0);
@@ -364,8 +364,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.I1:
-				if (value is sbyte)
-					writer.WriteSByte((sbyte)value);
+				if (value is sbyte i1)
+					writer.WriteSByte(i1);
 				else {
 					helper.Error("Expected a SByte constant");
 					writer.WriteSByte(0);
@@ -373,8 +373,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.U1:
-				if (value is byte)
-					writer.WriteByte((byte)value);
+				if (value is byte u1)
+					writer.WriteByte(u1);
 				else {
 					helper.Error("Expected a Byte constant");
 					writer.WriteByte(0);
@@ -382,8 +382,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.I2:
-				if (value is short)
-					writer.WriteInt16((short)value);
+				if (value is short i2)
+					writer.WriteInt16(i2);
 				else {
 					helper.Error("Expected an Int16 constant");
 					writer.WriteInt16(0);
@@ -391,8 +391,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.U2:
-				if (value is ushort)
-					writer.WriteUInt16((ushort)value);
+				if (value is ushort u2)
+					writer.WriteUInt16(u2);
 				else {
 					helper.Error("Expected a UInt16 constant");
 					writer.WriteUInt16(0);
@@ -400,8 +400,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.I4:
-				if (value is int)
-					writer.WriteInt32((int)value);
+				if (value is int i4)
+					writer.WriteInt32(i4);
 				else {
 					helper.Error("Expected an Int32 constant");
 					writer.WriteInt32(0);
@@ -409,8 +409,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.U4:
-				if (value is uint)
-					writer.WriteUInt32((uint)value);
+				if (value is uint u4)
+					writer.WriteUInt32(u4);
 				else {
 					helper.Error("Expected a UInt32 constant");
 					writer.WriteUInt32(0);
@@ -418,8 +418,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.I8:
-				if (value is long)
-					writer.WriteInt64((long)value);
+				if (value is long i8)
+					writer.WriteInt64(i8);
 				else {
 					helper.Error("Expected an Int64 constant");
 					writer.WriteInt64(0);
@@ -427,8 +427,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 				break;
 
 			case ElementType.U8:
-				if (value is ulong)
-					writer.WriteUInt64((ulong)value);
+				if (value is ulong u8)
+					writer.WriteUInt64(u8);
 				else {
 					helper.Error("Expected a UInt64 constant");
 					writer.WriteUInt64(0);

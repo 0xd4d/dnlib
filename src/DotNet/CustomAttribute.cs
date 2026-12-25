@@ -338,8 +338,8 @@ namespace dnlib.DotNet {
 		/// <returns></returns>
 		public readonly CAArgument Clone() {
 			var value = this.value;
-			if (value is CAArgument)
-				value = ((CAArgument)value).Clone();
+			if (value is CAArgument argument)
+				value = argument.Clone();
 			else if (value is IList<CAArgument> args) {
 				var newArgs = new List<CAArgument>(args.Count);
 				int count = args.Count;

@@ -641,8 +641,8 @@ namespace dnlib.DotNet {
 		}
 
 		void AddCAValue(object? obj) {
-			if (obj is CAArgument) {
-				Load((CAArgument)obj);
+			if (obj is CAArgument argument) {
+				Load(argument);
 				return;
 			}
 

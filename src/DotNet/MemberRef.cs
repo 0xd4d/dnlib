@@ -325,8 +325,8 @@ namespace dnlib.DotNet {
 			get {
 				var parent = @class;
 				IList<TypeSig>? typeGenArgs = null;
-				if (parent is TypeSpec) {
-					if (((TypeSpec)parent).TypeSig.RemovePinnedAndModifiers() is GenericInstSig sig)
+				if (parent is TypeSpec typeSpec) {
+					if (typeSpec.TypeSig.RemovePinnedAndModifiers() is GenericInstSig sig)
 						typeGenArgs = sig.GenericArguments;
 				}
 				// It's always a field or a method signature
@@ -345,12 +345,12 @@ namespace dnlib.DotNet {
 		static string? GetDeclaringTypeFullName(IMemberRefParent? parent) {
 			if (parent is null or InvalidTypeDefOrRef)
 				return null;
-			if (parent is ITypeDefOrRef)
-				return ((ITypeDefOrRef)parent).FullName;
-			if (parent is ModuleRef)
-				return $"[module:{(ModuleRef)parent}]<Module>";
-			if (parent is MethodDef) {
-				var declaringType = ((MethodDef)parent).DeclaringType;
+			if (parent is ITypeDefOrRef type)
+				return type.FullName;
+			if (parent is ModuleRef moduleRef)
+				return $"[module:{moduleRef}]<Module>";
+			if (parent is MethodDef method) {
+				var declaringType = method.DeclaringType;
 				return declaringType?.FullName;
 			}
 			return null;    // Should never be reached
@@ -365,12 +365,12 @@ namespace dnlib.DotNet {
 		static string? GetDeclaringTypeName(IMemberRefParent? parent) {
 			if (parent is null or InvalidTypeDefOrRef)
 				return null;
-			if (parent is ITypeDefOrRef)
-				return ((ITypeDefOrRef)parent).Name;
+			if (parent is ITypeDefOrRef type)
+				return type.Name;
 			if (parent is ModuleRef)
 				return $"<Module>";
-			if (parent is MethodDef) {
-				var declaringType = ((MethodDef)parent).DeclaringType;
+			if (parent is MethodDef method) {
+				var declaringType = method.DeclaringType;
 				return declaringType?.Name;
 			}
 			return null;    // Should never be reached
