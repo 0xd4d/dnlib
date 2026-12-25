@@ -124,7 +124,7 @@ public class Program {
 				block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
 			uint offset = (uint)heap.Data.Length;
-			var length = blob.Length < 0x80 ? new[] { (byte)blob.Length } : new[] { (byte)(0x80 | (blob.Length >> 8)), (byte)blob.Length };
+			byte[] length = blob.Length < 0x80 ? [(byte)blob.Length] : [(byte)(0x80 | (blob.Length >> 8)), (byte)blob.Length];
 			heap.Data = heap.Data.Concat(length).Concat(blob).ToArray();
 			image = block.Write();
 			return offset;
@@ -140,13 +140,13 @@ public class Program {
 		byte[] CreateImage(string changes, byte[] image) {
 			uint row = new MetadataPatcher(image).FindRow(Table.AssemblyRef, "Name", "Lib");
 			var cells = new List<(string column, uint value)>();
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				uint value;
 				if (parts[1].StartsWith("'", StringComparison.Ordinal))
 					value = AddString(ref image, parts[1].Substring(1, parts[1].Length - 2).Replace("{dir}", directory.GetPath("app")));
 				else if (parts[1].StartsWith("[", StringComparison.Ordinal))
-					value = AddBlob(ref image, parts[1].Trim('[', ']').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray());
+					value = AddBlob(ref image, parts[1].Trim('[', ']').Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray());
 				else if (parts[1] == "the public key")
 					value = AddBlob(ref image, key.PublicKey);
 				else

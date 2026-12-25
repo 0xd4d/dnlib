@@ -358,7 +358,7 @@ namespace dnlib.Tests.Performance {
 		public void Resources() => AssertModuleGrowsLikeTheInput(size => {
 			var module = CreateModule(out _);
 			for (int i = 0; i < size; i++)
-				module.Resources.Add(new EmbeddedResource("Resource" + i, new byte[] { (byte)i, 2, 3 }, ManifestResourceAttributes.Public));
+				module.Resources.Add(new EmbeddedResource("Resource" + i, [(byte)i, 2, 3], ManifestResourceAttributes.Public));
 			return module;
 		}, 5000);
 

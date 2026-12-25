@@ -52,8 +52,8 @@ namespace dnlib.Tests.Writer {
 
 			var blob = new BlobHeap();
 			blob.SetReadOnly();
-			Assert.Throws<ModuleWriterException>(() => blob.Add(new byte[] { 1 }));
-			Assert.Throws<ModuleWriterException>(() => blob.Create(new byte[] { 1 }));
+			Assert.Throws<ModuleWriterException>(() => blob.Add([1]));
+			Assert.Throws<ModuleWriterException>(() => blob.Create([1]));
 			Assert.Throws<ModuleWriterException>(() => blob.Populate(null));
 
 			var us = new USHeap();
@@ -180,7 +180,7 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			var name = "#" + new string('a', length - 1);
 			var options = new ModuleWriterOptions(created.Module);
-			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2, 3, 4 })));
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap(name, ByteArrayDataReaderFactory.CreateReader([1, 2, 3, 4])));
 			var stream = new MemoryStream();
 
 			if (!canBeWritten) {
@@ -230,7 +230,7 @@ namespace dnlib.Tests.Writer {
 			static void AssertHeapName(byte[] image) {
 				using (var module = ModuleDefMD.Load(image))
 					Assert.Contains(module.Metadata.AllStreams, a => a.Name == name);
-				Assert.True(IndexOf(image, new byte[] { 0x23, 0xC3, 0xA9, 0 }) >= 0);
+				Assert.True(IndexOf(image, [0x23, 0xC3, 0xA9, 0]) >= 0);
 			}
 		}
 
@@ -347,7 +347,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(module.BlobStream.StreamLength, blob.GetRawLength());
 			Assert.Throws<InvalidOperationException>(() => blob.Populate(module.BlobStream));
 			var blob2 = new BlobHeap();
-			blob2.Add(new byte[] { 1 });
+			blob2.Add([1]);
 			Assert.Throws<InvalidOperationException>(() => blob2.Populate(module.BlobStream));
 
 			var us = new USHeap();
@@ -450,7 +450,7 @@ namespace dnlib.Tests.Writer {
 
 			var blob = new BlobHeap();
 			blob.Populate(module.BlobStream);
-			Assert.Equal((uint)blobLength, blob.Add(new byte[] { 0x42 }));
+			Assert.Equal((uint)blobLength, blob.Add([0x42]));
 			var us = new USHeap();
 			us.Populate(module.USStream);
 			Assert.Equal((uint)usLength, us.Add("A"));

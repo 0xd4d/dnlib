@@ -21,7 +21,7 @@ namespace dnlib.Tests.Model {
 			type.Fields.Add(new FieldDefUser("NoType", new FieldSig(null)));
 			var method = new MethodDefUser("NoSignature");
 			type.Methods.Add(method);
-			var methodWithBody = new MethodDefUser("NoOperands", new MethodSig(dnlib.DotNet.CallingConvention.Default, 0, null, new TypeSig?[] { null, types.Int32 }));
+			var methodWithBody = new MethodDefUser("NoOperands", new MethodSig(dnlib.DotNet.CallingConvention.Default, 0, null, [null, types.Int32]));
 			methodWithBody.Body = new dnlib.DotNet.Emit.CilBody();
 			methodWithBody.Body.Instructions.Add(new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldtoken, null));
 			methodWithBody.Body.Instructions.Add(new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Call, null));
@@ -46,7 +46,7 @@ namespace dnlib.Tests.Model {
 			attribute.NamedArguments.Add(new CANamedArgument(true, null, null, new CAArgument(null, null)));
 			type.CustomAttributes.Add(attribute);
 
-			module.Resources.Add(new EmbeddedResource("Embedded", new byte[] { 1, 2, 3 }));
+			module.Resources.Add(new EmbeddedResource("Embedded", [1, 2, 3]));
 			module.Resources.Add(new LinkedResource("Linked", new FileDefUser("File.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, null), ManifestResourceAttributes.Public));
 			module.Resources.Add(new AssemblyLinkedResource("InAssembly", new AssemblyRefUser("Other"), ManifestResourceAttributes.Public));
 			module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "Exported", TypeAttributes.Public, null));

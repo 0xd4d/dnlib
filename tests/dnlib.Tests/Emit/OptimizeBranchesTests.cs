@@ -15,10 +15,10 @@ namespace dnlib.Tests.Emit {
 	/// instructions until a pass didn't shorten any.
 	/// </summary>
 	public class OptimizeBranchesTests {
-		static readonly OpCode[] longBranches = {
+		static readonly OpCode[] longBranches = [
 			OpCodes.Beq, OpCodes.Bge, OpCodes.Bge_Un, OpCodes.Bgt, OpCodes.Bgt_Un, OpCodes.Ble, OpCodes.Ble_Un,
 			OpCodes.Blt, OpCodes.Blt_Un, OpCodes.Bne_Un, OpCodes.Br, OpCodes.Brfalse, OpCodes.Brtrue, OpCodes.Leave,
-		};
+		];
 
 		// The old algorithm
 		static void OptimizeBranchesOnePassAtATime(IList<Instruction> instructions) {
@@ -42,10 +42,10 @@ namespace dnlib.Tests.Emit {
 			}
 		}
 
-		static readonly OpCode[] shortBranches = {
+		static readonly OpCode[] shortBranches = [
 			OpCodes.Beq_S, OpCodes.Bge_S, OpCodes.Bge_Un_S, OpCodes.Bgt_S, OpCodes.Bgt_Un_S, OpCodes.Ble_S, OpCodes.Ble_Un_S,
 			OpCodes.Blt_S, OpCodes.Blt_Un_S, OpCodes.Bne_Un_S, OpCodes.Br_S, OpCodes.Brfalse_S, OpCodes.Brtrue_S, OpCodes.Leave_S,
-		};
+		];
 
 		static OpCode ShortBranch(OpCode opCode) => shortBranches[Array.IndexOf(longBranches, opCode)];
 

@@ -175,7 +175,7 @@ namespace dnlib.TestUtils.Dumping {
 		}
 
 		static class Array2 {
-			public static readonly byte[] Empty = new byte[0];
+			public static readonly byte[] Empty = [];
 		}
 	}
 }

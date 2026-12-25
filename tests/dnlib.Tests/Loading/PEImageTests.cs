@@ -246,7 +246,7 @@ namespace dnlib.Tests.Loading {
 
 			Assert.Throws<BadImageFormatException>(() => new PEImage(notAPEFile));
 			Assert.Throws<BadImageFormatException>(() => new PEImage(new byte[10]));
-			Assert.Throws<BadImageFormatException>(() => new PEImage(new byte[0]));
+			Assert.Throws<BadImageFormatException>(() => new PEImage([]));
 		}
 
 		// The file header says how many section headers follow the optional header. If the number is too big,

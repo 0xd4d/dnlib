@@ -30,7 +30,7 @@ namespace dnlib.Tests.Pdb {
 		const PdbCustomDebugInfoKind Patched = (PdbCustomDebugInfoKind)200;
 		// The record after the patched record
 		const PdbCustomDebugInfoKind After = (PdbCustomDebugInfoKind)202;
-		static readonly byte[] Marker = { 0x4D, 0x61, 0x72, 0x6B, 0xC1, 0x7E, 0x93, 0x05, 0xA8, 0x3B, 0x11, 0xD6, 0x5A, 0xE2, 0x0F, 0x77 };
+		static readonly byte[] Marker = [0x4D, 0x61, 0x72, 0x6B, 0xC1, 0x7E, 0x93, 0x05, 0xA8, 0x3B, 0x11, 0xD6, 0x5A, 0xE2, 0x0F, 0x77];
 
 		static ModuleDefMD Load(CompiledAssembly assembly, PdbReaderOptions options) {
 			var module = ModuleDefMD.Load(assembly.Image, new ModuleCreationOptions {
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Pdb {
 				infos.Add(new PdbUnknownCustomDebugInfo(Before, Marker));
 				infos.Add(new PdbUnknownCustomDebugInfo(Patched, payload));
 				if (withRecordAfter)
-					infos.Add(new PdbUnknownCustomDebugInfo(After, new byte[] { 1, 2, 3, 4 }));
+					infos.Add(new PdbUnknownCustomDebugInfo(After, [1, 2, 3, 4]));
 				written = Write(module);
 			}
 
@@ -103,18 +103,18 @@ namespace dnlib.Tests.Pdb {
 
 		// The record of `kind` is ignored and the records before and after it are read
 		static void AssertRecordIsIgnored(PdbReaderOptions readerOptions, PdbCustomDebugInfoKind kind, byte[] payload) =>
-			ReadPatched(readerOptions, kind, payload, withRecordAfter: true, patch: null, method => Assert.Equal(new[] { Before, After }, GetKinds(method)));
+			ReadPatched(readerOptions, kind, payload, withRecordAfter: true, patch: null, method => Assert.Equal([Before, After], GetKinds(method)));
 
 		// The record of `kind` ends the data: only the record before it is read
 		static void AssertRecordEndsTheData(PdbReaderOptions readerOptions, PdbCustomDebugInfoKind kind, byte[] payload, bool withRecordAfter = true, Action<byte[], int>? patch = null) =>
-			ReadPatched(readerOptions, kind, payload, withRecordAfter, patch, method => Assert.Equal(new[] { Before }, GetKinds(method)));
+			ReadPatched(readerOptions, kind, payload, withRecordAfter, patch, method => Assert.Equal([Before], GetKinds(method)));
 
 		// The records are read again (the patching works)
 		[Theory, InlineData(PdbReaderOptions.None), InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void UnpatchedRecordsAreRead(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			ReadPatched(readerOptions, Patched, new byte[] { 5, 6, 7, 8 }, withRecordAfter: true, patch: null, method => {
-				Assert.Equal(new[] { Before, Patched, After }, GetKinds(method));
+			ReadPatched(readerOptions, Patched, [5, 6, 7, 8], withRecordAfter: true, patch: null, method => {
+				Assert.Equal([Before, Patched, After], GetKinds(method));
 				Assert.Equal(Marker, ((PdbUnknownCustomDebugInfo)method.CustomDebugInfos[0]).Data);
 				Assert.Equal(new byte[] { 5, 6, 7, 8 }, ((PdbUnknownCustomDebugInfo)method.CustomDebugInfos[1]).Data);
 			});

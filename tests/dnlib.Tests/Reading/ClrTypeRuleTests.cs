@@ -60,7 +60,7 @@ public class Marker : Base, I1, I2 {
 			if (changes == "nothing")
 				return patcher.ToArray();
 			foreach (var change in changes.Split(',')) {
-				var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
+				var parts = change.Split([' ', '.', '='], StringSplitOptions.RemoveEmptyEntries);
 				Assert.Equal(5, parts.Length);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
 				uint value = parts[4] == "Object" ? objectRid * 4 + 1 : uint.Parse(parts[4], CultureInfo.InvariantCulture);

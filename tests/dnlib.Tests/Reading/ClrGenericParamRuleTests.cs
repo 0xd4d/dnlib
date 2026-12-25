@@ -61,7 +61,7 @@ public static class Other<TC> { }
 			if (changes == "nothing")
 				return patcher.ToArray();
 			foreach (var change in changes.Split(',')) {
-				var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
+				var parts = change.Split([' ', '.', '='], StringSplitOptions.RemoveEmptyEntries);
 				Assert.Equal(5, parts.Length);
 				patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3], CultureInfo.InvariantCulture), parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			}
@@ -78,11 +78,11 @@ public static class Other<TC> { }
 			using (var module = ModuleDefMD.Load(image)) {
 				string Read(string name, ITypeOrMethodDef owner) =>
 					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String).ToArray())))}]";
-				return new[] {
+				return [
 					Read("Marker", module.ResolveTypeDef(MarkerRid)!),
 					Read("M", module.ResolveMethod(MethodRid)!),
 					Read("Other", module.ResolveTypeDef(OtherRid)!),
-				};
+				];
 			}
 		}
 
@@ -99,19 +99,19 @@ public static class Other<TC> { }
 							return $"{name}[throws {ex.GetType().Name}]";
 						}
 					}
-					return new[] {
+					return [
 						Read("Marker", () => module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32()).GetGenericArguments()),
 						Read("M", () => module.ResolveMethod(new MDToken(Table.Method, MethodRid).ToInt32())!.GetGenericArguments()),
 						Read("Other", () => module.ResolveType(new MDToken(Table.TypeDef, OtherRid).ToInt32()).GetGenericArguments()),
-					};
+					];
 				}
 			}
 			catch (Exception ex) {
-				return new[] { "throws " + ex.GetType().Name };
+				return ["throws " + ex.GetType().Name];
 			}
 		}
 
-		static readonly string[] normal = { "Marker[0:TA(IDisposable) 1:TB]", "M[0:MA 1:MB]", "Other[0:TC]" };
+		static readonly string[] normal = ["Marker[0:TA(IDisposable) 1:TB]", "M[0:MA 1:MB]", "Other[0:TC]"];
 
 		// What was read, without the owners that have what the compiler gave them
 		static string OnlyChanges(string[] read) {

@@ -69,7 +69,7 @@ public static class Second {
 			var patcher = new MetadataPatcher(baseImage);
 			if (change == "nothing")
 				return patcher.ToArray();
-			var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
+			var parts = change.Split([' ', '.', '='], StringSplitOptions.RemoveEmptyEntries);
 			Assert.Equal(5, parts.Length);
 			patcher.SetCell((Table)Enum.Parse(typeof(Table), parts[0]), uint.Parse(parts[3], CultureInfo.InvariantCulture), parts[1], uint.Parse(parts[4], CultureInfo.InvariantCulture));
 			return patcher.ToArray();
@@ -85,7 +85,7 @@ public static class Second {
 				var type = module.Find("Marker", isReflectionName: true)!;
 				var properties = type.Properties.Select(a => Describe(a.Name, a.GetMethod?.Name, a.SetMethod?.Name, a.OtherMethods.Select(b => b.Name.String)));
 				var events = type.Events.Select(a => Describe(a.Name, a.AddMethod?.Name, a.RemoveMethod?.Name,
-					(a.InvokeMethod is null ? new string[0] : new[] { "raise:" + a.InvokeMethod.Name }).Concat(a.OtherMethods.Select(b => b.Name.String))));
+					(a.InvokeMethod is null ? new string[0] : ["raise:" + a.InvokeMethod.Name]).Concat(a.OtherMethods.Select(b => b.Name.String))));
 				return properties.Concat(events).ToArray();
 			}
 		}
@@ -104,17 +104,17 @@ public static class Second {
 					var events = type.GetEvents(Declared).OrderBy(a => a.MetadataToken).Select(a => {
 						var raise = a.GetRaiseMethod(true);
 						return Describe(a.Name, a.GetAddMethod(true)?.Name, a.GetRemoveMethod(true)?.Name,
-							(raise is null ? new string[0] : new[] { "raise:" + raise.Name }).Concat(a.GetOtherMethods(true).Select(b => b.Name)));
+							(raise is null ? new string[0] : ["raise:" + raise.Name]).Concat(a.GetOtherMethods(true).Select(b => b.Name)));
 					});
 					return properties.Concat(events).ToArray();
 				}
 			}
 			catch (Exception ex) {
-				return new[] { "throws " + ex.GetType().Name };
+				return ["throws " + ex.GetType().Name];
 			}
 		}
 
-		static readonly string[] normal = { "P1[get_P1,set_P1]", "P2[get_P2,set_P2]", "E[add_E,remove_E]" };
+		static readonly string[] normal = ["P1[get_P1,set_P1]", "P2[get_P2,set_P2]", "E[add_E,remove_E]"];
 
 		// What was read, without the properties and events that have what the compiler gave them
 		static string OnlyChanges(string[] read) {

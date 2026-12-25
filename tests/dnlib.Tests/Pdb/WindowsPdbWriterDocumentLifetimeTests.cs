@@ -31,7 +31,7 @@ namespace dnlib.Tests.Pdb {
 			symbolWriter.OpenScope(0);
 			for (int i = 0; i < documents.Length; i++) {
 				ISymbolDocumentWriter document = symbolWriter.DefineDocument($"test{i}.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText)!;
-				symbolWriter.DefineSequencePoints(document, 1, offsets: new[] { i }, lines: new[] { 1 }, columns: new[] { 1 }, endLines: new[] { 1 }, endColumns: new[] { 10 });
+				symbolWriter.DefineSequencePoints(document, 1, offsets: [i], lines: [1], columns: [1], endLines: [1], endColumns: [10]);
 				documents[i] = new WeakReference(((SymbolDocumentWriter)document).SymUnmanagedDocumentWriter);
 			}
 			symbolWriter.CloseScope(DocumentCount);

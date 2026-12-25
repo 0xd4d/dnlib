@@ -38,13 +38,13 @@ namespace dnlib.Tests.Writer {
 				break;
 			case "initial value with another size than the field": {
 				var field = created.AddField("Field", Types.Int32);
-				field.InitialValue = new byte[] { 1, 2, 3 };
+				field.InitialValue = [1, 2, 3];
 				field.Attributes |= FieldAttributes.HasFieldRVA;
 				break;
 			}
 			case "initial value of a field without a signature": {
 				var field = created.AddField("Field", Types.Int32);
-				field.InitialValue = new byte[] { 1, 2, 3, 4 };
+				field.InitialValue = [1, 2, 3, 4];
 				field.Attributes |= FieldAttributes.HasFieldRVA;
 				field.FieldSig = null;
 				break;
@@ -440,9 +440,9 @@ namespace dnlib.Tests.Writer {
 		// The same resource object twice in the list of resources has one row
 		[Fact]
 		public void AResourceThatIsTwiceInTheListHasOneRow() {
-			var embedded = new EmbeddedResource("Embedded", new byte[] { 1 });
+			var embedded = new EmbeddedResource("Embedded", [1]);
 			var inAssembly = new AssemblyLinkedResource("InAssembly", new AssemblyRefUser("Other"), ManifestResourceAttributes.Public);
-			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, new byte[0]);
+			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, []);
 			var inFile = new LinkedResource("InFile", file, ManifestResourceAttributes.Public);
 			// Another resource in the same file
 			var alsoInFile = new LinkedResource("AlsoInFile", file, ManifestResourceAttributes.Public);

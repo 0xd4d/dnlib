@@ -60,7 +60,7 @@ public static class Marker {
 		const byte nop = 0x00, ldc_i4_0 = 0x16, ldc_i4_1 = 0x17, ldc_i4 = 0x20, pop = 0x26, ret = 0x2A, div = 0x5B, leave_s = 0xDE;
 
 		// ldc.i4 value; ret
-		static byte[] Return(uint value) => Concat(new[] { ldc_i4 }, Int32(value), new[] { ret });
+		static byte[] Return(uint value) => Concat([ldc_i4], Int32(value), [ret]);
 
 		// The first byte(s) of a fat header: the flags and (in the 4 high bits) the size of the header in
 		// 32-bit words
@@ -106,18 +106,18 @@ public static class Marker {
 			switch (header) {
 			case "tiny":
 				// The size of the code in the 6 high bits
-				return CreateImage(Concat(new[] { (byte)(code.Length << 2 | 2) }, code));
+				return CreateImage(Concat([(byte)(code.Length << 2 | 2)], code));
 			case "tiny, code size 0":
-				return CreateImage(Concat(new byte[] { 2 }, code));
+				return CreateImage(Concat([2], code));
 			case "tiny, code size 63":
-				return CreateImage(Concat(new byte[] { 63 << 2 | 2 }, new byte[63 - code.Length], code));
+				return CreateImage(Concat([63 << 2 | 2], new byte[63 - code.Length], code));
 			case "fat":
 				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code));
 			case "fat, address isn't a multiple of 4":
 				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code), rvaChange: 1);
 			case "fat, header size 4":
 				// 4 more bytes in the header. If they aren't skipped, the method returns 1.
-				return CreateImage(Concat(FatHeader(0x4000 | Fat, 8, 6), new byte[] { ldc_i4_1, ret, nop, nop }, code));
+				return CreateImage(Concat(FatHeader(0x4000 | Fat, 8, 6), [ldc_i4_1, ret, nop, nop], code));
 			case "fat, header size 15":
 				return CreateImage(Concat(FatHeader(0xF000 | Fat, 8, 6), new byte[48], code));
 			case "fat, header size 2":
@@ -147,9 +147,9 @@ public static class Marker {
 				// Zero bytes after the code
 				return CreateImage(Concat(FatHeader(HeaderSize3 | MoreSections | Fat, 8, 6), code, new byte[32]));
 			case "format 0":
-				return CreateImage(Concat(new byte[] { 0x18 }, code));
+				return CreateImage(Concat([0x18], code));
 			case "format 1":
-				return CreateImage(Concat(new byte[] { 0x19 }, code));
+				return CreateImage(Concat([0x19], code));
 			case "RVA 0":
 				return new MetadataPatcher(baseImage).SetCell(Table.Method, methodRid, "RVA", 0).ToArray();
 			case "RVA that isn't in the file":
@@ -204,10 +204,10 @@ public static class Marker {
 		//	15: ldc.i4 0, ret
 		//	21: ldc.i4 0xCA, ret
 		static readonly byte[] codeWithTryBlocks = Concat(
-			new byte[] { ldc_i4_1, ldc_i4_0, div, pop, leave_s, 3 },
-			new byte[] { pop, leave_s, 12 },
-			new byte[] { nop, leave_s, 3 },
-			new byte[] { pop, leave_s, 0 },
+			[ldc_i4_1, ldc_i4_0, div, pop, leave_s, 3],
+			[pop, leave_s, 12],
+			[nop, leave_s, 3],
+			[pop, leave_s, 0],
 			Return(0),
 			Return(0xCA),
 			// The sections start at an address that is a multiple of 4 (the code has 27 bytes)
@@ -222,13 +222,13 @@ public static class Marker {
 		// A catch block: 0 (it's a catch block), the offset and the size of the try block, the offset and the
 		// size of the catch block, and the token of the exception's type
 		static byte[] SmallHandler(int tryOffset = 0, int trySize = 6, int handlerOffset = 6) =>
-			Concat(Int16(0), Int16(tryOffset), new byte[] { (byte)trySize }, Int16(handlerOffset), new byte[] { 3 }, Int32(objectToken));
+			Concat(Int16(0), Int16(tryOffset), [(byte)trySize], Int16(handlerOffset), [3], Int32(objectToken));
 		static byte[] FatHandler(uint tryOffset = 0, uint trySize = 6, uint handlerOffset = 6) =>
 			Concat(Int32(0), Int32(tryOffset), Int32(trySize), Int32(handlerOffset), Int32(3), Int32(objectToken));
 		static byte[] SecondSmallHandler() => SmallHandler(9, 3, 12);
 		static byte[] SecondFatHandler() => FatHandler(9, 3, 12);
-		static byte[] CreateSmallSection(int kind, int size, params byte[][] handlers) => Concat(new byte[] { (byte)kind, (byte)size, 0, 0 }, Concat(handlers));
-		static byte[] CreateFatSection(int kind, int size, params byte[][] handlers) => Concat(new byte[] { (byte)kind, (byte)size, (byte)(size >> 8), (byte)(size >> 16) }, Concat(handlers));
+		static byte[] CreateSmallSection(int kind, int size, params byte[][] handlers) => Concat([(byte)kind, (byte)size, 0, 0], Concat(handlers));
+		static byte[] CreateFatSection(int kind, int size, params byte[][] handlers) => Concat([(byte)kind, (byte)size, (byte)(size >> 8), (byte)(size >> 16)], Concat(handlers));
 
 		static byte[] CreateImageWithSections(string sections) {
 			var header = FatHeader(HeaderSize3 | MoreSections | InitLocals | Fat, 2, CodeSize);
@@ -264,7 +264,7 @@ public static class Marker {
 			case "small, size 0":
 				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 0, SmallHandler())));
 			case "small, reserved bytes aren't 0":
-				return CreateImage(Concat(header, codeWithTryBlocks, new byte[] { ExceptionHandlers, 16, 0xFF, 0xFF }, SmallHandler()));
+				return CreateImage(Concat(header, codeWithTryBlocks, [ExceptionHandlers, 16, 0xFF, 0xFF], SmallHandler()));
 			case "fat, size without the 4 bytes of the header":
 				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 24, FatHandler())));
 			case "fat, size 27":

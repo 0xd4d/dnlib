@@ -22,7 +22,7 @@ namespace dnlib.Tests.Pdb {
 		const int TokenMapStream = 6;
 		// Offsets in the DBI header of the sizes of the substreams that follow the module info substream: section
 		// contributions, section map, file info, type server map and EC info
-		static readonly int[] SubstreamSizeOffsets = new[] { 28, 32, 36, 40, 52 };
+		static readonly int[] SubstreamSizeOffsets = [28, 32, 36, 40, 52];
 		const int DebugHeaderSizeOffset = 48;
 
 		// Two methods (tokens 0x06000001 and 0x06000002, both 'nop; ret'). The first one is at line 1 and the
@@ -78,7 +78,7 @@ namespace dnlib.Tests.Pdb {
 			// Kickoff method M1, no catch handler, one step: yield offset 0, breakpoint method M2 and offset 1
 			var asyncInfo = I4(0x06000002, -1, 1, 0, 0x06000001, 1);
 			// Version 4, 2 records. A record has a version, a kind (1 = forward method info, 2 = forward module info), 2 bytes and a size.
-			var customInfo = Concat(new byte[] { 4, 2, 0, 0 }, new byte[] { 4, 1, 0, 0 }, I4(12, 0x06000002), new byte[] { 4, 2, 0, 0 }, I4(12, 0x06000001));
+			var customInfo = Concat([4, 2, 0, 0], [4, 1, 0, 0], I4(12, 0x06000002), [4, 2, 0, 0], I4(12, 0x06000001));
 			var created = new CreatedModule();
 			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			created.AddMethod("M2", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());

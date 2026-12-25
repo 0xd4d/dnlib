@@ -22,7 +22,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(moduleRef.HasCustomDebugInfos);
 
 			moduleRef.CustomAttributes.Add(new CustomAttribute(null));
-			moduleRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			moduleRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(moduleRef.HasCustomAttributes);
 			Assert.True(moduleRef.HasCustomDebugInfos);
@@ -35,7 +35,7 @@ namespace dnlib.Tests.Model {
 			created.Module.SetPdbState(new PdbState(created.Module, PdbFileKind.PortablePDB));
 			var moduleRef = new ModuleRefUser(created.Module, "Other.netmodule");
 			var guid = new Guid("5B2C0F6E-33C4-4E8A-9C0B-0C7C0E1B1E0D");
-			moduleRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
+			moduleRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 			created.AddField("Field", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other", moduleRef)));
 
 			var written = RoundTrip.WriteWithPortablePdb(created.Module);

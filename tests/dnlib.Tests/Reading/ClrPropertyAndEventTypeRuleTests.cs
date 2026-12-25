@@ -42,7 +42,7 @@ public class Marker {
 		// The bytes as hex numbers. {Object} is the token of System.Object. The signature is added to the
 		// end of the #Blob heap; the property then has that signature.
 		static byte[] CreateImageWithPropertySignature(string signature) {
-			var bytes = signature.Replace("{Object}", objectToken).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			var bytes = signature.Replace("{Object}", objectToken).Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.Property, 1, "Type", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);

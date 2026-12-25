@@ -45,7 +45,7 @@ namespace dnlib.Tests.Resources {
 			{ "empty byte array", new byte[0] },
 			{ "null", null },
 		};
-		static readonly byte[] streamContent = { 9, 8, 7, 6 };
+		static readonly byte[] streamContent = [9, 8, 7, 6];
 		const string StreamName = "stream";
 
 		static ModuleDef CreateModule() => new ModuleDefUser("Test.dll");
@@ -207,8 +207,8 @@ namespace dnlib.Tests.Resources {
 		[Fact]
 		public void CouldBeResourcesFileChecksTheSignature() {
 			Assert.True(ResourceReader.CouldBeResourcesFile(ByteArrayDataReaderFactory.CreateReader(WriteWithSystemWriter())));
-			Assert.False(ResourceReader.CouldBeResourcesFile(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 })));
-			Assert.False(ResourceReader.CouldBeResourcesFile(ByteArrayDataReaderFactory.CreateReader(new byte[0])));
+			Assert.False(ResourceReader.CouldBeResourcesFile(ByteArrayDataReaderFactory.CreateReader([1, 2, 3, 4, 5, 6, 7, 8])));
+			Assert.False(ResourceReader.CouldBeResourcesFile(ByteArrayDataReaderFactory.CreateReader([])));
 		}
 
 		// A file that was cut off anywhere must be read, or rejected with ResourceReaderException
@@ -515,7 +515,7 @@ namespace dnlib.Tests.Resources {
 			var set = ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(file));
 
 			Assert.Equal(invalid != "nothing", set.HasInvalidResources);
-			Assert.Equal(invalid == "nothing" ? new[] { "bad", "good" } : new[] { "good" }, set.ResourceElements.Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal(invalid == "nothing" ? new[] { "bad", "good" } : ["good"], set.ResourceElements.Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
 			Assert.Equal("value", ((BuiltInResourceData)set.ResourceElements.Single(a => a.Name == "good").ResourceData).Data);
 			WithResourceManager(file, manager => Assert.Equal("value", manager.GetObject("good", System.Globalization.CultureInfo.InvariantCulture)));
 		}

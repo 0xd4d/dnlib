@@ -68,7 +68,7 @@ public class Second<U> {
 				StandAloneSig = module.ResolveStandAloneSig(MDToken.ToRID(method.Body.LocalVarSigTok), new GenericParamContext(method.DeclaringType))!;
 			}
 
-			public IHasCustomAttribute[] All => new IHasCustomAttribute[] { MemberRef, TypeSpec, MethodSpec, StandAloneSig };
+			public IHasCustomAttribute[] All => [MemberRef, TypeSpec, MethodSpec, StandAloneSig];
 		}
 
 		static CustomAttribute CreateAttribute(ModuleDef module) {
@@ -203,7 +203,7 @@ public class Second<U> {
 			using (var module = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb!)) {
 				var first = new RowObjects(module, "First`1");
 				var second = new RowObjects(module, "Second`1");
-				first.MemberRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(kind, new byte[] { 1, 2, 3 }));
+				first.MemberRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(kind, [1, 2, 3]));
 				Assert.Same(first.MemberRef.CustomDebugInfos, second.MemberRef.CustomDebugInfos);
 				written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata);
 			}

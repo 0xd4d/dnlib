@@ -125,12 +125,12 @@ namespace dnlib.Tests.RoundTrips {
 			var assembly = System.Reflection.Assembly.LoadFile(file);
 			var calculator = assembly.GetType("MixedMode.Calculator", throwOnError: true);
 
-			Assert.Equal(5, calculator.GetMethod(addMethodName).Invoke(null, new object[] { 2, 3 }));
+			Assert.Equal(5, calculator.GetMethod(addMethodName).Invoke(null, [2, 3]));
 			Assert.Equal(42, calculator.GetMethod("Counter").Invoke(null, null));
-			Assert.Equal("text", calculator.GetMethod("Echo").MakeGenericMethod(typeof(string)).Invoke(null, new object[] { "text" }));
+			Assert.Equal("text", calculator.GetMethod("Echo").MakeGenericMethod(typeof(string)).Invoke(null, ["text"]));
 			var rectangle = Activator.CreateInstance(assembly.GetType("MixedMode.Rectangle", throwOnError: true), 3, 4);
-			Assert.Equal(12, calculator.GetMethod("AreaOf").Invoke(null, new[] { rectangle }));
-			Assert.Equal(-1, calculator.GetMethod("AreaOf").Invoke(null, new object?[] { null }));
+			Assert.Equal(12, calculator.GetMethod("AreaOf").Invoke(null, [rectangle]));
+			Assert.Equal(-1, calculator.GetMethod("AreaOf").Invoke(null, [null]));
 		}
 
 		[Fact]

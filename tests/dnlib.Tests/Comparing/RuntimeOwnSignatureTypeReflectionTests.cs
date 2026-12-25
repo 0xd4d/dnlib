@@ -46,7 +46,7 @@ public static class Generic<T> {
 		// type and of the method Other). It's added to the end of the #Blob heap.
 		static byte[] CreateImage(string signature) {
 			var bytes = signature.Replace("{T}", typeParamRid).Replace("{U}", methodParamRid)
-				.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+				.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var patcher = new MetadataPatcher(baseImage);
 			// The method is the last one. It gets no rows of the Param table, see ClrSignatureRuleTests.

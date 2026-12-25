@@ -147,7 +147,7 @@ namespace dnlib.Tests.Model {
 		[Fact]
 		public void LookupsWithNullFindNothing() {
 			var module = CreateModule();
-			module.Resources.Add(new EmbeddedResource("Resource", new byte[] { 1 }));
+			module.Resources.Add(new EmbeddedResource("Resource", [1]));
 
 			Assert.Equal(-1, module.Resources.IndexOf((UTF8String?)null));
 			Assert.Equal(-1, module.Resources.IndexOfEmbeddedResource(null));

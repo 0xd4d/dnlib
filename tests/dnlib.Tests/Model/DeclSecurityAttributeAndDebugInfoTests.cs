@@ -22,7 +22,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(declSecurity.HasCustomDebugInfos);
 
 			declSecurity.CustomAttributes.Add(new CustomAttribute(null));
-			declSecurity.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			declSecurity.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(declSecurity.HasCustomAttributes);
 			Assert.True(declSecurity.HasCustomDebugInfos);
@@ -37,7 +37,7 @@ namespace dnlib.Tests.Model {
 			var attributeType = new TypeRefUser(created.Module, "System.Security.Permissions", "SecurityPermissionAttribute", created.Module.CorLibTypes.AssemblyRef);
 			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { new SecurityAttribute(attributeType) });
 			var guid = new Guid("B1B5A1F5-97B5-4E0C-A1E7-1F0C7C1D4B6A");
-			declSecurity.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
+			declSecurity.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 			created.Type.DeclSecurities.Add(declSecurity);
 
 			var written = RoundTrip.WriteWithPortablePdb(created.Module);

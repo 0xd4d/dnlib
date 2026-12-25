@@ -242,7 +242,7 @@ namespace dnlib.Tests.Writer {
 				stubOffset = (uint)original.ToFileOffset((RVA)(sectionRva + (stubRva & 0xFFF)));
 				PatchSectionRva(newImage, original, stubRva & ~0xFFFU);
 			}
-			var bytes = code.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			var bytes = code.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			for (int i = 0; i < 0x40; i++)
 				newImage[stubOffset + i] = 0;
 			bytes.CopyTo(newImage, (int)stubOffset);

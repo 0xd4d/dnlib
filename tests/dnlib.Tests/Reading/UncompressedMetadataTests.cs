@@ -131,7 +131,7 @@ namespace dnlib.Tests.Reading {
 			var compiled = Pdb.DebugInfoSource.Compiled;
 			var pdb = (byte[])compiled.Pdb!.Clone();
 			// The name of the tables stream is in the first stream headers at the start of the file
-			int nameOffset = IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 });
+			int nameOffset = IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]);
 			Assert.InRange(nameOffset, 0, 0x100);
 			pdb[nameOffset + 1] = (byte)'-';
 
@@ -173,7 +173,7 @@ namespace dnlib.Tests.Reading {
 		public void AllStreamsOfAPortablePdbAreListed(bool uncompressed) {
 			var pdb = (byte[])Pdb.DebugInfoSource.Compiled.Pdb!.Clone();
 			if (uncompressed)
-				pdb[IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 }) + 1] = (byte)'-';
+				pdb[IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]) + 1] = (byte)'-';
 
 			using (var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true)) {
 				Assert.Equal(!uncompressed, metadata.IsCompressed);
@@ -201,7 +201,7 @@ public class C {
 	public static async Task<int> D(int a) { int x = a; await Task.Yield(); { int y = x; x += y; } return x; }
 }";
 			var pdb = (byte[])CSharpCompiler.Compile(source, new CSharpCompilerOptions { PdbKind = PdbKind.Portable, Optimize = false }).Pdb!.Clone();
-			pdb[IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 }) + 1] = (byte)'-';
+			pdb[IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]) + 1] = (byte)'-';
 			pdb = ReverseRowsOfPdbTable(pdb, table);
 
 			using (var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true)) {
@@ -251,7 +251,7 @@ public class C {
 }";
 			var compiled = CSharpCompiler.Compile(source, new CSharpCompilerOptions { PdbKind = PdbKind.Portable, Optimize = false });
 			var pdb = (byte[])compiled.Pdb!.Clone();
-			pdb[IndexOf(pdb, new byte[] { (byte)'#', (byte)'~', 0, 0 }) + 1] = (byte)'-';
+			pdb[IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]) + 1] = (byte)'-';
 			var unsortedPdb = ReverseRowsOfPdbTable(pdb, Table.LocalScope);
 
 			static string DumpScopes(ModuleDef module) {

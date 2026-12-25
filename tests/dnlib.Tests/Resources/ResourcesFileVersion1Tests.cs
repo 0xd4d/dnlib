@@ -295,8 +295,8 @@ namespace dnlib.Tests.Resources {
 			var factory = new ResourceDataFactory(module);
 			set.Add(new ResourceElement("Value", type switch {
 				"Boolean" => factory.Create(true),
-				"ByteArray" => factory.Create(new byte[] { 1, 2 }),
-				_ => factory.CreateStream(new byte[] { 1, 2 }),
+				"ByteArray" => factory.Create([1, 2]),
+				_ => factory.CreateStream([1, 2]),
 			}));
 
 			var exception = Assert.Throws<NotSupportedException>(() => ResourceWriter.Write(module, new MemoryStream(), set));

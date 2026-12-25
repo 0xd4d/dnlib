@@ -15,7 +15,7 @@ namespace dnlib.Tests.Signatures {
 	public class TypeSigKindTests {
 		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
 
-		static readonly string[] kindProperties = {
+		static readonly string[] kindProperties = [
 			nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsCorLibType), nameof(TypeSig.IsClassSig),
 			nameof(TypeSig.IsValueTypeSig), nameof(TypeSig.IsGenericParameter), nameof(TypeSig.IsGenericTypeParameter),
 			nameof(TypeSig.IsGenericMethodParameter), nameof(TypeSig.IsSentinel), nameof(TypeSig.IsFunctionPointer),
@@ -24,7 +24,7 @@ namespace dnlib.Tests.Signatures {
 			nameof(TypeSig.IsModifier), nameof(TypeSig.IsRequiredModifier), nameof(TypeSig.IsOptionalModifier),
 			nameof(TypeSig.IsPinned), nameof(TypeSig.IsValueArray), nameof(TypeSig.IsModuleSig), nameof(TypeSig.IsVarZapSig),
 			nameof(TypeSig.IsNativeValueTypeZapSig), nameof(TypeSig.IsCanonZapSig), nameof(TypeSig.IsInvalid),
-		};
+		];
 
 		static TypeSig Create(string kind) {
 			var int32 = module.CorLibTypes.Int32;

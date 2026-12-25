@@ -51,7 +51,7 @@ public static class Marker {
 			if (value is null)
 				return patcher.ToArray();
 
-			var bytes = value.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			var bytes = value.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = new MetadataBlock(patcher.SetCell(Table.Constant, rid, "Value", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);

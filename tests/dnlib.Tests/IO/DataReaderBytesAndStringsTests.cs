@@ -80,7 +80,7 @@ namespace dnlib.Tests.IO {
 				stream.ReadBytes(0, p, 4);
 			Assert.Equal(new byte[] { 0, 0, 0, 0, 5 }, destination);
 
-			destination = new byte[] { 1, 2, 3 };
+			destination = [1, 2, 3];
 			stream.ReadBytes(0, destination, 1, 2);
 			Assert.Equal(new byte[] { 1, 0, 0 }, destination);
 			Assert.Equal(0, stream.ReadByte(0));
@@ -382,7 +382,7 @@ namespace dnlib.Tests.IO {
 				Assert.Throws<ArgumentNullException>(() => source.Reader.CopyTo((dnlib.DotNet.Writer.DataWriter)null!, new byte[7]));
 				Assert.Throws<ArgumentNullException>(() => source.Reader.CopyTo(stream, null!));
 				// A buffer without room for a single byte
-				Assert.Throws<DataReaderException>(() => source.Reader.CopyTo(stream, new byte[0]));
+				Assert.Throws<DataReaderException>(() => source.Reader.CopyTo(stream, []));
 				Assert.Equal(0U, reader.Position);
 			}
 		}

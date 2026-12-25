@@ -173,7 +173,7 @@ namespace dnlib.Tests.Pdb {
 			using (var module = DebugInfoSource.Load()) {
 				var scope = DebugInfoSource.GetRootScope(module, "Sum");
 				Assert.Empty(scope.CustomDebugInfos);
-				scope.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
+				scope.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 				written = RoundTrip.WriteWithPortablePdb(module);
 			}
 

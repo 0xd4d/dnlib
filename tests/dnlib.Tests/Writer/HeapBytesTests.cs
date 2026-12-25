@@ -37,7 +37,7 @@ namespace dnlib.Tests.Writer {
 		static byte[] Concat(params byte[][] arrays) => arrays.SelectMany(a => a).ToArray();
 
 		// A user string: its length (2 bytes per char + 1), its UTF-16 chars and the byte that says if it has special chars
-		static byte[] UserString(string s, byte last = 0) => Concat(new[] { (byte)(s.Length * 2 + 1) }, Encoding.Unicode.GetBytes(s), new[] { last });
+		static byte[] UserString(string s, byte last = 0) => Concat([(byte)(s.Length * 2 + 1)], Encoding.Unicode.GetBytes(s), [last]);
 
 		// Found by mutation testing: the offsets of the GUIDs and replaced raw data of GUIDs after the first one weren't tested.
 		[Fact]
@@ -61,9 +61,9 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void ReserveKeepsTheValuesThatWereAdded() {
 			var blob = new BlobHeap();
-			uint blobOffset = blob.Add(new byte[] { 1, 2 });
+			uint blobOffset = blob.Add([1, 2]);
 			blob.Reserve(100);
-			Assert.Equal(blobOffset, blob.Add(new byte[] { 1, 2 }));
+			Assert.Equal(blobOffset, blob.Add([1, 2]));
 
 			var strings = new StringsHeap();
 			uint id = strings.Add("Added");
@@ -79,7 +79,7 @@ namespace dnlib.Tests.Writer {
 			var blob2 = new BlobHeap();
 			blob2.Reserve(0);
 			blob2.Reserve(-1);
-			Assert.Equal(1U, blob2.Add(new byte[] { 1 }));
+			Assert.Equal(1U, blob2.Add([1]));
 			var strings3 = new StringsHeap();
 			strings3.Reserve(0);
 			strings3.Reserve(-1);
@@ -109,47 +109,47 @@ namespace dnlib.Tests.Writer {
 		public void ABlobAtTheEndOfAPopulatedHeapIsFoundIfItEndsInTheHeap() {
 			var blob = new BlobHeap();
 			blob.Populate(BlobStreamOf(0, 1, 0x42, 2, 0xAA, 0xBB));
-			Assert.Equal(1U, blob.Add(new byte[] { 0x42 }));
-			Assert.Equal(3U, blob.Add(new byte[] { 0xAA, 0xBB }));
+			Assert.Equal(1U, blob.Add([0x42]));
+			Assert.Equal(3U, blob.Add([0xAA, 0xBB]));
 			Assert.Equal(6U, blob.GetRawLength());
 
 			// 5 bytes but only one is left: it's skipped, the next byte is read as a length
 			var blob2 = new BlobHeap();
 			blob2.Populate(BlobStreamOf(0, 1, 0x42, 5, 1));
-			Assert.Equal(1U, blob2.Add(new byte[] { 0x42 }));
-			Assert.Equal(5U, blob2.Add(new byte[] { 1, 2 }));
+			Assert.Equal(1U, blob2.Add([0x42]));
+			Assert.Equal(5U, blob2.Add([1, 2]));
 		}
 
 		// Found by mutation testing: the bytes of a blob or user string added with Create() weren't tested.
 		[Fact]
 		public void CreateWritesTheValue() {
 			var blob = new BlobHeap();
-			Assert.Equal(1U, blob.Create(new byte[] { 0xAA, 0xBB }));
+			Assert.Equal(1U, blob.Create([0xAA, 0xBB]));
 			Assert.Equal(new byte[] { 0, 2, 0xAA, 0xBB }, GetBytes(blob));
 
 			var us = new USHeap();
 			Assert.Equal(1U, us.Create("ab"));
-			Assert.Equal(Concat(new byte[] { 0 }, UserString("ab")), GetBytes(us));
+			Assert.Equal(Concat([0], UserString("ab")), GetBytes(us));
 		}
 
 		// Found by mutation testing: replacing the raw data of more than one blob wasn't tested.
 		[Fact]
 		public void RawDataOfTwoBlobsIsReplaced() {
 			var blob = new BlobHeap();
-			Assert.Equal(1U, blob.Add(new byte[] { 1 }));
-			Assert.Equal(3U, blob.Add(new byte[] { 2, 3 }));
-			blob.SetRawData(1, new byte[] { 1, 9 });
-			blob.SetRawData(3, new byte[] { 2, 8, 7 });
+			Assert.Equal(1U, blob.Add([1]));
+			Assert.Equal(3U, blob.Add([2, 3]));
+			blob.SetRawData(1, [1, 9]);
+			blob.SetRawData(3, [2, 8, 7]);
 			Assert.Equal(new byte[] { 0, 1, 9, 2, 8, 7 }, GetBytes(blob));
 		}
 
 		// The original #US heap: "a", a zero byte (no string), "b" without its last byte (even length), "'" (its
 		// last byte is 1) and "c" that ends at the end of the heap
 		static readonly byte[] OriginalUSHeap = Concat(
-			new byte[] { 0 },
+			[0],
 			UserString("a"),
-			new byte[] { 0 },
-			new byte[] { 2, (byte)'b', 0 },
+			[0],
+			[2, (byte)'b', 0],
 			UserString("'", 1),
 			UserString("c"));
 
@@ -179,7 +179,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(27U, us.Add("x"));
 			var allRawData = us.GetAllRawData().ToArray();
 			Assert.Equal(new uint[] { 17, 27 }, allRawData.Select(a => a.Key).ToArray());
-			Assert.Equal(new[] { UserString("long"), UserString("x") }, allRawData.Select(a => a.Value).ToArray());
+			Assert.Equal([UserString("long"), UserString("x")], allRawData.Select(a => a.Value).ToArray());
 
 			us.SetRawData(17, UserString("LONG"));
 			us.SetRawData(27, UserString("X"));
@@ -212,7 +212,7 @@ namespace dnlib.Tests.Writer {
 			var s = "a" + (char)c + "a";
 			var us = new USHeap();
 			us.Add(s);
-			Assert.Equal(Concat(new byte[] { 0 }, UserString(s, last)), GetBytes(us));
+			Assert.Equal(Concat([0], UserString(s, last)), GetBytes(us));
 		}
 
 		// Found by mutation testing: a user string at offset 0xFFFFFF (the biggest offset in a token) wasn't tested.

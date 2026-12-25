@@ -62,7 +62,7 @@ public class C {
 				using (var loaded = new LoadedAssembly(written)) {
 					var c = loaded.Assembly.GetType("C")!;
 					Assert.Equal(2, c.GetMethod("Next")!.Invoke(null, null));
-					Assert.Equal(1234567 + 2 * 12351, c.GetMethod("Big")!.Invoke(null, new object[] { 2 }));
+					Assert.Equal(1234567 + 2 * 12351, c.GetMethod("Big")!.Invoke(null, [2]));
 				}
 			}
 		}
@@ -89,7 +89,7 @@ public class C {
 				using (var loaded = new LoadedAssembly(NativeWrite(module))) {
 					var c = loaded.Assembly.GetType("C")!;
 					Assert.Equal(data, c.GetField("Data")!.GetValue(null));
-					Assert.NotNull(c.GetMethod(moved.Name)!.Invoke(null, new object[] { 1 }));
+					Assert.NotNull(c.GetMethod(moved.Name)!.Invoke(null, [1]));
 				}
 			}
 		}
@@ -162,7 +162,7 @@ public class C {
 			}
 			using (var loaded = new LoadedAssembly(written))
 				// ldsfld reads the bytes in the file with the byte order of the CPU, so Y isn't 5 on a big-endian CPU
-				Assert.Equal(700 + BitConverter.ToInt32(new byte[] { 5, 0, 0, 0 }, 0), loaded.Assembly.GetType("C")!.GetMethod("Set")!.Invoke(null, null));
+				Assert.Equal(700 + BitConverter.ToInt32([5, 0, 0, 0], 0), loaded.Assembly.GetType("C")!.GetMethod("Set")!.Invoke(null, null));
 		}
 
 		// Fixed in this commit: the RVA of a field was 0 if its data was after the metadata
@@ -183,7 +183,7 @@ public class C {
 				var stream = new MemoryStream();
 				module.Write(stream, options);
 				using (var loaded = new LoadedAssembly(stream.ToArray()))
-					Assert.Equal(14, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, new object[] { 4 }));
+					Assert.Equal(14, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, [4]));
 			}
 		}
 
@@ -302,7 +302,7 @@ public class C {
 		public void EmptyLastHeapIsInsideTheMetadata() {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
 				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#Empty", dnlib.IO.ByteArrayDataReaderFactory.CreateReader(new byte[0])));
+				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#Empty", dnlib.IO.ByteArrayDataReaderFactory.CreateReader([])));
 				var stream = new MemoryStream();
 				module.Write(stream, options);
 				using (var written = ModuleDefMD.Load(stream.ToArray())) {

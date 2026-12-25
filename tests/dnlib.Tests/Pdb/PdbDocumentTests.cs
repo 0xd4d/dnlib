@@ -65,7 +65,7 @@ namespace dnlib.Tests.Pdb {
 				var document = pdbState.Documents.Single();
 				document.Url = "Renamed.cs";
 				document.Language = PdbDocumentConstants.LanguageVisualBasic;
-				document.CheckSum = new byte[] { 1, 2, 3 };
+				document.CheckSum = [1, 2, 3];
 
 				Assert.Same(document, pdbState.GetExisting(document));
 				Assert.Same(document, pdbState.Add(document));
@@ -123,7 +123,7 @@ namespace dnlib.Tests.Pdb {
 			Assert.NotEqual(document, otherLanguage);
 
 			var otherChecksum = CreateDocument("File.cs");
-			otherChecksum.CheckSum = new byte[] { 1 };
+			otherChecksum.CheckSum = [1];
 			Assert.NotEqual(document, otherChecksum);
 
 			var otherChecksumAlgorithm = CreateDocument("File.cs");

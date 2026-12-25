@@ -17,13 +17,13 @@ namespace dnlib.Tests.Model {
 	/// write it and read it again.
 	/// </summary>
 	public class ResourceKindTests {
-		static readonly byte[] fileHash = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 };
+		static readonly byte[] fileHash = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
 		static byte[] CreateImage() {
 			var module = new ModuleDefUser("Test.dll");
 			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
-			module.Resources.Add(new EmbeddedResource("Embedded.Public", new byte[] { 1, 2, 3 }, ManifestResourceAttributes.Public));
-			module.Resources.Add(new EmbeddedResource("Embedded.Private", new byte[] { 4, 5, 6, 7 }));
+			module.Resources.Add(new EmbeddedResource("Embedded.Public", [1, 2, 3], ManifestResourceAttributes.Public));
+			module.Resources.Add(new EmbeddedResource("Embedded.Private", [4, 5, 6, 7]));
 			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, fileHash);
 			module.Resources.Add(new LinkedResource("InAFile", file, ManifestResourceAttributes.Public));
 			module.Resources.Add(new AssemblyLinkedResource("InAnAssembly", new AssemblyRefUser("Other", new Version(2, 0, 0, 0)), ManifestResourceAttributes.Private));
@@ -162,7 +162,7 @@ namespace dnlib.Tests.Model {
 			var guid = new Guid("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE");
 			var file = new FileDefUser("data.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, fileHash);
 			var resources = new Resource[] {
-				new EmbeddedResource("Embedded", new byte[] { 1, 2, 3 }, ManifestResourceAttributes.Public),
+				new EmbeddedResource("Embedded", [1, 2, 3], ManifestResourceAttributes.Public),
 				new AssemblyLinkedResource("InAnAssembly", new AssemblyRefUser("Other", new Version(2, 0, 0, 0)), ManifestResourceAttributes.Public),
 				new LinkedResource("InAFile", file, ManifestResourceAttributes.Public),
 			};
@@ -170,13 +170,13 @@ namespace dnlib.Tests.Model {
 				var attribute = new CustomAttribute(ctor);
 				attribute.ConstructorArguments.Add(new CAArgument(types.Int32, i + 1));
 				resources[i].CustomAttributes.Add(attribute);
-				resources[i].CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { (byte)(i + 1) }));
+				resources[i].CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [(byte)(i + 1)]));
 				module.Resources.Add(resources[i]);
 			}
 			var fileAttribute = new CustomAttribute(ctor);
 			fileAttribute.ConstructorArguments.Add(new CAArgument(types.Int32, 100));
 			file.CustomAttributes.Add(fileAttribute);
-			file.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 100 }));
+			file.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [100]));
 			var written = RoundTrip.WriteWithPortablePdb(module);
 
 			using (var read = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {

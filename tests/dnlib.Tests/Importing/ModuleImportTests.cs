@@ -54,7 +54,7 @@ public class Plain {
 
 			var method = Assert.IsType<MemberRef>(module.Import(typeof(Uri).GetMethod("get_Host")), exactMatch: false);
 			Assert.Equal("System.String System.Uri::get_Host()", method.FullName);
-			var constructor = module.Import(typeof(Uri).GetConstructor(new[] { typeof(string) }))!;
+			var constructor = module.Import(typeof(Uri).GetConstructor([typeof(string)]))!;
 			Assert.Equal("System.Void System.Uri::.ctor(System.String)", constructor.FullName);
 			var genericMethod = typeof(Array).GetMethods().Single(a => a.Name == nameof(Array.Empty)).MakeGenericMethod(typeof(int));
 			Assert.Equal("System.Int32", Assert.IsType<MethodSpec>(module.Import(genericMethod), exactMatch: false).GenericInstMethodSig.GenericArguments.Single().FullName);

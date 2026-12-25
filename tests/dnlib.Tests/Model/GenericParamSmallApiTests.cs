@@ -26,7 +26,7 @@ namespace dnlib.Tests.Model {
 			}
 		}
 
-		static PdbCustomDebugInfo CreateInfo() => new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 });
+		static PdbCustomDebugInfo CreateInfo() => new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]);
 
 		// Found by mutation testing: a new generic parameter has no custom debug infos and no constraints, it has
 		// them when one was added
@@ -139,8 +139,8 @@ namespace dnlib.Tests.Model {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
 				module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
 				var genericParam = module.Find("Holder`2", isReflectionName: true)!.GenericParameters[1];
-				genericParam.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
-				genericParam.GenericParamConstraints.Single().CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 4, 5 }));
+				genericParam.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
+				genericParam.GenericParamConstraints.Single().CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [4, 5]));
 				written = RoundTrip.WriteWithPortablePdb(module);
 			}
 

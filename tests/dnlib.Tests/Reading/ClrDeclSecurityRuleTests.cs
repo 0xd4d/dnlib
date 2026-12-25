@@ -50,7 +50,7 @@ public class Second { }
 		}
 
 		static byte[] CompressedNumber(int value) =>
-			value < 0x80 ? new[] { (byte)value } : new[] { (byte)(0x80 | (value >> 8)), (byte)value };
+			value < 0x80 ? [(byte)value] : [(byte)(0x80 | (value >> 8)), (byte)value];
 
 		static byte[] WithLength(IEnumerable<byte> bytes) {
 			var array = bytes.ToArray();
@@ -69,7 +69,7 @@ public class Second { }
 		static byte[] ParseBlob(string text) {
 			var stack = new Stack<List<byte>>();
 			var bytes = new List<byte>();
-			foreach (var word in text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) {
+			foreach (var word in text.Split([' '], StringSplitOptions.RemoveEmptyEntries)) {
 				if (word == "[") {
 					stack.Push(bytes);
 					bytes = new List<byte>();
@@ -116,8 +116,8 @@ public class Second { }
 			var patcher = new MetadataPatcher(baseImage);
 			uint row = FindRow(patcher, ofMethod: true);
 			uint rowOfSecond = FindRow(patcher, ofMethod: false);
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				if (parts[0] == "Method.Flags") {
 					patcher.SetCell(Table.Method, patcher.FindRow(Table.Method, "Name", "Method"), "Flags", uint.Parse(parts[1], CultureInfo.InvariantCulture));
 					continue;

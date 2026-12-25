@@ -66,7 +66,7 @@ namespace dnlib.TestUtils {
 		/// <summary>
 		/// Bytes between the storage header and the first stream header (normally none)
 		/// </summary>
-		public byte[] DataAfterStorageHeader { get; set; } = new byte[0];
+		public byte[] DataAfterStorageHeader { get; set; } = [];
 
 		/// <summary>
 		/// The number of streams that's written to the header, or null to write the real number

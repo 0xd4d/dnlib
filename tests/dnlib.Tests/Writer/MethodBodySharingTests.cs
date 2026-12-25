@@ -15,7 +15,7 @@ namespace dnlib.Tests.Writer {
 	/// (<see cref="ModuleWriterOptionsBase.ShareMethodBodies"/>).
 	/// </summary>
 	public class MethodBodySharingTests {
-		static Instruction[] ReturnNumber(int number) => new[] { Instruction.CreateLdcI4(number), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction() };
+		static Instruction[] ReturnNumber(int number) => [Instruction.CreateLdcI4(number), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction()];
 
 		// Two methods with the same body, one with another body
 		static CreatedModule CreateModule() {

@@ -246,7 +246,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(Image)) {
 				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
 				var section = new PESection(".added", 0x40000040);
-				section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+				section.Add(new ByteArrayChunk([1, 2, 3]), 4);
 				options.WriterEvent += (sender, e) => {
 					if (e.Event == ModuleWriterEvent.PESectionsCreated)
 						e.Writer.AddSection(section);
@@ -345,7 +345,7 @@ namespace dnlib.Tests.Writer {
 		// The operand of the first ldc.i4 instruction of the method
 		static int GetNumber(ModuleDef module, string name) => (int)GetFunctions(module).FindMethod(name)!.Body!.Instructions.First(a => a.OpCode.Code == dnlib.DotNet.Emit.Code.Ldc_I4).Operand!;
 
-		static readonly string[] fatMethods = { "Fat1", "Fat2", "Fat3", "Fat4", "AfterHandler" };
+		static readonly string[] fatMethods = ["Fat1", "Fat2", "Fat3", "Fat4", "AfterHandler"];
 
 		// Found by mutation testing: that a fat body is written where it was if its RVA is a multiple of 4 (but not
 		// of 8) wasn't tested
@@ -469,7 +469,7 @@ namespace dnlib.Tests.Writer {
 					if (e.Event != ModuleWriterEvent.ChunksCreated)
 						return;
 					try {
-						removed = e.Writer.MethodBodies.Remove(new MethodBody(new byte[] { 0x0A, 0x2A }));
+						removed = e.Writer.MethodBodies.Remove(new MethodBody([0x0A, 0x2A]));
 					}
 					catch (InvalidOperationException ex) {
 						exception = ex;

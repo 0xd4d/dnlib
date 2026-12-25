@@ -227,7 +227,7 @@ namespace dnlib.Tests.Model {
 			var copy = new Parameter[3];
 			list.CopyTo(copy, 1);
 			Assert.Equal(new Parameter?[] { null, list[0], list[1] }, copy);
-			Assert.Equal(new[] { list[0], list[1] }, list.ToArray());
+			Assert.Equal([list[0], list[1]], list.ToArray());
 		}
 
 		// A Parameter that isn't in a method's list: it only has the values it was created with

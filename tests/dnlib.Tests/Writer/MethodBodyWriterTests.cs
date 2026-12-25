@@ -365,7 +365,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(instructions.Select(a => a.OpCode.Code), read.Select(a => a.OpCode.Code));
 				Assert.Same(read[3], read[0].Operand);
 				Assert.Same(read[6], read[2].Operand);
-				Assert.Equal(new[] { read[1], read[6], read[5] }, Assert.IsType<Instruction[]>(read[4].Operand, exactMatch: false));
+				Assert.Equal([read[1], read[6], read[5]], Assert.IsType<Instruction[]>(read[4].Operand, exactMatch: false));
 			}
 		}
 
@@ -436,21 +436,21 @@ namespace dnlib.Tests.Writer {
 			// A local that isn't a local of the method, with any index
 			Local LocalWithIndex(int index) => new Local(module.CorLibTypes.Int32, null, index);
 			switch (what) {
-			case "ldc.i4 with a string": return new[] { new Instruction(OpCodes.Ldc_I4, "text"), pop, ret };
-			case "ldc.i8 with an int": return new[] { new Instruction(OpCodes.Ldc_I8, 5), pop, ret };
-			case "ldc.r4 with a double": return new[] { new Instruction(OpCodes.Ldc_R4, 1.5), pop, ret };
-			case "ldc.r8 with a float": return new[] { new Instruction(OpCodes.Ldc_R8, 1.5f), pop, ret };
-			case "ldloc with a number": return new[] { new Instruction(OpCodes.Ldloc, 0), pop, ret };
-			case "ldloc.s with a number": return new[] { new Instruction(OpCodes.Ldloc_S, (byte)0), pop, ret };
-			case "ldloc.s with local 256": return new[] { new Instruction(OpCodes.Ldloc_S, LocalWithIndex(256)), pop, ret };
-			case "ldloc with local 65536": return new[] { new Instruction(OpCodes.Ldloc, LocalWithIndex(65536)), pop, ret };
-			case "switch with one instruction": return new[] { OpCodes.Ldc_I4_0.ToInstruction(), new Instruction(OpCodes.Switch, ret), ret };
-			case "branch without a target": return new[] { new Instruction(OpCodes.Br, null), ret };
-			case "unaligned. with a string": return new[] { new Instruction(OpCodes.Unaligned, "text"), OpCodes.Ldnull.ToInstruction(), OpCodes.Ldind_I4.ToInstruction(), pop, ret };
-			case "opcode with an unknown operand type": return new[] { new Instruction(new OpCode("bad", 0xF0, 0x01, (OperandType)99, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0)), ret };
+			case "ldc.i4 with a string": return [new Instruction(OpCodes.Ldc_I4, "text"), pop, ret];
+			case "ldc.i8 with an int": return [new Instruction(OpCodes.Ldc_I8, 5), pop, ret];
+			case "ldc.r4 with a double": return [new Instruction(OpCodes.Ldc_R4, 1.5), pop, ret];
+			case "ldc.r8 with a float": return [new Instruction(OpCodes.Ldc_R8, 1.5f), pop, ret];
+			case "ldloc with a number": return [new Instruction(OpCodes.Ldloc, 0), pop, ret];
+			case "ldloc.s with a number": return [new Instruction(OpCodes.Ldloc_S, (byte)0), pop, ret];
+			case "ldloc.s with local 256": return [new Instruction(OpCodes.Ldloc_S, LocalWithIndex(256)), pop, ret];
+			case "ldloc with local 65536": return [new Instruction(OpCodes.Ldloc, LocalWithIndex(65536)), pop, ret];
+			case "switch with one instruction": return [OpCodes.Ldc_I4_0.ToInstruction(), new Instruction(OpCodes.Switch, ret), ret];
+			case "branch without a target": return [new Instruction(OpCodes.Br, null), ret];
+			case "unaligned. with a string": return [new Instruction(OpCodes.Unaligned, "text"), OpCodes.Ldnull.ToInstruction(), OpCodes.Ldind_I4.ToInstruction(), pop, ret];
+			case "opcode with an unknown operand type": return [new Instruction(new OpCode("bad", 0xF0, 0x01, (OperandType)99, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0)), ret];
 			case "jmp with a value on the stack": {
 				var target = new MemberRefUser(module, "Target", MethodSig.CreateStatic(module.CorLibTypes.Void), module.CorLibTypes.Object.TypeDefOrRef);
-				return new[] { OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Jmp, target), ret };
+				return [OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Jmp, target), ret];
 			}
 			case "short branch to an instruction that is 200 bytes away": {
 				var instructions = new List<Instruction> { new Instruction(OpCodes.Br_S, ret) };
@@ -524,7 +524,7 @@ namespace dnlib.Tests.Writer {
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
 			using var module = ModuleDefMD.Load(stream.ToArray());
 			var codes = CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Select(a => a.OpCode.Code).ToArray();
-			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Ret }, codes);
+			Assert.Equal([Code.Nop, Code.Nop, Code.Ret], codes);
 		}
 
 		// The max stack is a 16-bit value in the fat header; a bigger value is an error and is written as 0xFFFF

@@ -53,8 +53,8 @@ public class A {
 			uint typeRow = GetRid("E");
 			uint classLayoutRow = FindRow(Table.ClassLayout, "Parent", typeRow);
 			uint fieldLayoutRow = FindRow(Table.FieldLayout, "Field", GetRid("E.X"));
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0].Split('.')[0]);
 				string column = parts[0].Split('.')[1];
 				uint value = char.IsDigit(parts[1][0]) ? uint.Parse(parts[1], CultureInfo.InvariantCulture) : GetRid(parts[1]);

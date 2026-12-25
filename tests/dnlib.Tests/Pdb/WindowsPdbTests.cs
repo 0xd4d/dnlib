@@ -381,8 +381,8 @@ namespace dnlib.Tests.Pdb {
 				tuple.TupleElementNames.Add("second");
 				tupleNames.Names.Add(tuple);
 				infos.Add(tupleNames);
-				infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[] { 1, 2, 3 }));
-				infos.Add(new PdbEditAndContinueLambdaMapCustomDebugInfo(new byte[] { 4, 5 }));
+				infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo([1, 2, 3]));
+				infos.Add(new PdbEditAndContinueLambdaMapCustomDebugInfo([4, 5]));
 
 				// A method can forward to the using groups of another method instead of having its own
 				otherMethod.CustomDebugInfos.Clear();
@@ -836,9 +836,9 @@ public static class StateMachines {
 #endif
 "}";
 #if NET
-		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later", "Stream" };
+		static readonly string[] StateMachineMethods = ["Numbers", "Later", "Stream"];
 #else
-		static readonly string[] StateMachineMethods = new[] { "Numbers", "Later" };
+		static readonly string[] StateMachineMethods = ["Numbers", "Later"];
 #endif
 
 		static string? StateMachineTypeName(ModuleDefMD module, string methodName) =>

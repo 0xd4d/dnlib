@@ -45,7 +45,7 @@ namespace dnlib.Tests.Pdb {
 				new CraftedWindowsPdb.NamedStream(upper, second),
 				new CraftedWindowsPdb.NamedStream(lower, third),
 			};
-			var pdb = Create(nameData, entries, new Strings().ToTable(), null, null, new byte[] { 6 }, new byte[] { 7 }, new byte[] { 8 });
+			var pdb = Create(nameData, entries, new Strings().ToTable(), null, null, [6], [7], [8]);
 
 			Assert.Equal(new byte[] { 8 }, SourceLinkData(pdb));
 
@@ -53,7 +53,7 @@ namespace dnlib.Tests.Pdb {
 			entries[1] = new CraftedWindowsPdb.NamedStream(upper, first);
 			entries[2] = new CraftedWindowsPdb.NamedStream(lower, second);
 			entries[3] = new CraftedWindowsPdb.NamedStream(upper, third);
-			pdb = Create(nameData, entries, new Strings().ToTable(), null, null, new byte[] { 6 }, new byte[] { 7 }, new byte[] { 8 });
+			pdb = Create(nameData, entries, new Strings().ToTable(), null, null, [6], [7], [8]);
 
 			Assert.Equal(new byte[] { 8 }, SourceLinkData(pdb));
 		}
@@ -71,7 +71,7 @@ namespace dnlib.Tests.Pdb {
 			IEnumerable<(uint, uint, uint)> Blocks(uint firstLine) =>
 				Enumerable.Range(0, blocks).Select(i => ((i & 1) == 0 ? file1 : file2, (uint)(i & 1), firstLine + (uint)i));
 			var lines = Concat(FileInfo(nameIds), Lines(0, 2, Blocks(1)), Lines(0x10, 2, Blocks(1000)));
-			return Create(NamesName, new[] { NamesStream }, strings.ToTable(), Concat(function1, function2), lines);
+			return Create(NamesName, [NamesStream], strings.ToTable(), Concat(function1, function2), lines);
 		}
 
 		static ModuleDefMD LoadWithPdb(byte[] pdb) {
@@ -205,7 +205,7 @@ namespace dnlib.Tests.Pdb {
 			var strings = new Strings();
 			uint id = strings.Add(LongName(size));
 			var function = Function(0x06000001, 0, 2, 4);
-			var pdb = Create(NamesName, new[] { NamesStream }, strings.ToTable(), function, FileInfo(Enumerable.Repeat(id, size)));
+			var pdb = Create(NamesName, [NamesStream], strings.ToTable(), function, FileInfo(Enumerable.Repeat(id, size)));
 			return () => Read(pdb).Dispose();
 		}, 20000);
 
@@ -215,7 +215,7 @@ namespace dnlib.Tests.Pdb {
 			uint id1 = strings.Add("1" + LongName(size)), id2 = strings.Add("2" + LongName(size));
 			var function = Function(0x06000001, 0, 2, 4);
 			var blocks = Enumerable.Range(0, size).Select(i => ((uint)(i & 1) * 8, 0U, (uint)i + 1));
-			var pdb = Create(NamesName, new[] { NamesStream }, strings.ToTable(), function, Concat(FileInfo(new[] { id1, id2 }), Lines(0, 2, blocks)));
+			var pdb = Create(NamesName, [NamesStream], strings.ToTable(), function, Concat(FileInfo(new[] { id1, id2 }), Lines(0, 2, blocks)));
 			var created = new CreatedModule();
 			created.AddMethod("M", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			var image = created.Write();

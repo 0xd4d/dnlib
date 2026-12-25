@@ -128,7 +128,7 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(comparer.Equals(toString, typeof(Uri).GetMethod(nameof(Uri.ToString), Type.EmptyTypes)));
 			Assert.True(comparer.Equals(typeof(Uri).GetMethod("get_IsFile"), isFile));
 			Assert.True(comparer.Equals((IMethod)isFile, typeof(Uri).GetMethod("get_IsFile")));
-			Assert.True(comparer.Equals(constructor, typeof(Uri).GetConstructor(new[] { typeof(string) })));
+			Assert.True(comparer.Equals(constructor, typeof(Uri).GetConstructor([typeof(string)])));
 			Assert.True(comparer.Equals(schemeDelimiter, typeof(Uri).GetField(nameof(Uri.SchemeDelimiter))));
 			Assert.True(comparer.Equals(typeof(Uri).GetField(nameof(Uri.SchemeDelimiter)), (IField)schemeDelimiter));
 			Assert.Equal(comparer.GetHashCode(typeof(Uri).GetMethod("get_IsFile")), comparer.GetHashCode(isFile));
@@ -136,7 +136,7 @@ namespace dnlib.Tests.Comparing {
 
 			// Another name, another signature
 			Assert.False(comparer.Equals(isFile, typeof(Uri).GetMethod("get_IsUnc")));
-			Assert.False(comparer.Equals(constructor, typeof(Uri).GetConstructor(new[] { typeof(string), typeof(UriKind) })));
+			Assert.False(comparer.Equals(constructor, typeof(Uri).GetConstructor([typeof(string), typeof(UriKind)])));
 			Assert.False(comparer.Equals(schemeDelimiter, typeof(Uri).GetField(nameof(Uri.UriSchemeFile))));
 			// The declaring type is only compared with the option
 			var inAnotherType = new MemberRefUser(module, "ToString", MethodSig.CreateInstance(module.CorLibTypes.String), CreateTypeRef(typeof(Version)));

@@ -64,7 +64,7 @@ public class Program {
 							uint rid = e.Writer.Metadata.GetRid(program.FindMethod("Method" + i)!);
 							symbolWriter.OpenMethod(new MDToken(dnlib.DotNet.MD.Table.Method, rid));
 							symbolWriter.OpenScope(0);
-							symbolWriter.DefineSequencePoints(document, 1, offsets: new[] { 0 }, lines: new[] { GetLine(i) }, columns: new[] { 1 }, endLines: new[] { GetLine(i) }, endColumns: new[] { 10 });
+							symbolWriter.DefineSequencePoints(document, 1, offsets: [0], lines: [GetLine(i)], columns: [1], endLines: [GetLine(i)], endColumns: [10]);
 							// The end of the outermost scope is the method's code size
 							symbolWriter.CloseScope(codeSizes[i]);
 							symbolWriter.CloseMethod();

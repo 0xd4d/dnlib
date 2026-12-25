@@ -140,30 +140,30 @@ namespace dnlib.Tests.Signatures {
 		public void OverloadsForOneToThreeTypesCreateTheSameSignatures() {
 			TypeSig a = Types.Int32, b = Types.String, c = Types.Object, ret = Types.Boolean;
 			var pairs = new (CallingConventionSig WithArray, CallingConventionSig WithTypes)[] {
-				(MethodSig.CreateStatic(ret, new[] { a }), MethodSig.CreateStatic(ret, a)),
-				(MethodSig.CreateStatic(ret, new[] { a, b }), MethodSig.CreateStatic(ret, a, b)),
-				(MethodSig.CreateStatic(ret, new[] { a, b, c }), MethodSig.CreateStatic(ret, a, b, c)),
-				(MethodSig.CreateInstance(ret, new[] { a }), MethodSig.CreateInstance(ret, a)),
-				(MethodSig.CreateInstance(ret, new[] { a, b }), MethodSig.CreateInstance(ret, a, b)),
-				(MethodSig.CreateInstance(ret, new[] { a, b, c }), MethodSig.CreateInstance(ret, a, b, c)),
-				(MethodSig.CreateStaticGeneric(2, ret, new[] { a }), MethodSig.CreateStaticGeneric(2, ret, a)),
-				(MethodSig.CreateStaticGeneric(2, ret, new[] { a, b }), MethodSig.CreateStaticGeneric(2, ret, a, b)),
-				(MethodSig.CreateStaticGeneric(2, ret, new[] { a, b, c }), MethodSig.CreateStaticGeneric(2, ret, a, b, c)),
-				(MethodSig.CreateInstanceGeneric(2, ret, new[] { a }), MethodSig.CreateInstanceGeneric(2, ret, a)),
-				(MethodSig.CreateInstanceGeneric(2, ret, new[] { a, b }), MethodSig.CreateInstanceGeneric(2, ret, a, b)),
-				(MethodSig.CreateInstanceGeneric(2, ret, new[] { a, b, c }), MethodSig.CreateInstanceGeneric(2, ret, a, b, c)),
-				(PropertySig.CreateStatic(ret, new[] { a }), PropertySig.CreateStatic(ret, a)),
-				(PropertySig.CreateStatic(ret, new[] { a, b }), PropertySig.CreateStatic(ret, a, b)),
-				(PropertySig.CreateStatic(ret, new[] { a, b, c }), PropertySig.CreateStatic(ret, a, b, c)),
-				(PropertySig.CreateInstance(ret, new[] { a }), PropertySig.CreateInstance(ret, a)),
-				(PropertySig.CreateInstance(ret, new[] { a, b }), PropertySig.CreateInstance(ret, a, b)),
-				(PropertySig.CreateInstance(ret, new[] { a, b, c }), PropertySig.CreateInstance(ret, a, b, c)),
-				(new LocalSig(new[] { a }), new LocalSig(a)),
-				(new LocalSig(new[] { a, b }), new LocalSig(a, b)),
-				(new LocalSig(new[] { a, b, c }), new LocalSig(a, b, c)),
-				(new GenericInstMethodSig(new[] { a }), new GenericInstMethodSig(a)),
-				(new GenericInstMethodSig(new[] { a, b }), new GenericInstMethodSig(a, b)),
-				(new GenericInstMethodSig(new[] { a, b, c }), new GenericInstMethodSig(a, b, c)),
+				(MethodSig.CreateStatic(ret, [a]), MethodSig.CreateStatic(ret, a)),
+				(MethodSig.CreateStatic(ret, [a, b]), MethodSig.CreateStatic(ret, a, b)),
+				(MethodSig.CreateStatic(ret, [a, b, c]), MethodSig.CreateStatic(ret, a, b, c)),
+				(MethodSig.CreateInstance(ret, [a]), MethodSig.CreateInstance(ret, a)),
+				(MethodSig.CreateInstance(ret, [a, b]), MethodSig.CreateInstance(ret, a, b)),
+				(MethodSig.CreateInstance(ret, [a, b, c]), MethodSig.CreateInstance(ret, a, b, c)),
+				(MethodSig.CreateStaticGeneric(2, ret, [a]), MethodSig.CreateStaticGeneric(2, ret, a)),
+				(MethodSig.CreateStaticGeneric(2, ret, [a, b]), MethodSig.CreateStaticGeneric(2, ret, a, b)),
+				(MethodSig.CreateStaticGeneric(2, ret, [a, b, c]), MethodSig.CreateStaticGeneric(2, ret, a, b, c)),
+				(MethodSig.CreateInstanceGeneric(2, ret, [a]), MethodSig.CreateInstanceGeneric(2, ret, a)),
+				(MethodSig.CreateInstanceGeneric(2, ret, [a, b]), MethodSig.CreateInstanceGeneric(2, ret, a, b)),
+				(MethodSig.CreateInstanceGeneric(2, ret, [a, b, c]), MethodSig.CreateInstanceGeneric(2, ret, a, b, c)),
+				(PropertySig.CreateStatic(ret, [a]), PropertySig.CreateStatic(ret, a)),
+				(PropertySig.CreateStatic(ret, [a, b]), PropertySig.CreateStatic(ret, a, b)),
+				(PropertySig.CreateStatic(ret, [a, b, c]), PropertySig.CreateStatic(ret, a, b, c)),
+				(PropertySig.CreateInstance(ret, [a]), PropertySig.CreateInstance(ret, a)),
+				(PropertySig.CreateInstance(ret, [a, b]), PropertySig.CreateInstance(ret, a, b)),
+				(PropertySig.CreateInstance(ret, [a, b, c]), PropertySig.CreateInstance(ret, a, b, c)),
+				(new LocalSig([a]), new LocalSig(a)),
+				(new LocalSig([a, b]), new LocalSig(a, b)),
+				(new LocalSig([a, b, c]), new LocalSig(a, b, c)),
+				(new GenericInstMethodSig([a]), new GenericInstMethodSig(a)),
+				(new GenericInstMethodSig([a, b]), new GenericInstMethodSig(a, b)),
+				(new GenericInstMethodSig([a, b, c]), new GenericInstMethodSig(a, b, c)),
 			};
 
 			var comparer = new SigComparer();
@@ -183,9 +183,9 @@ namespace dnlib.Tests.Signatures {
 			TypeSig a = Types.Int32, b = Types.String, c = Types.Object;
 			var comparer = new SigComparer();
 
-			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a }), new GenericInstSig(genericType, a)));
-			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a, b }), new GenericInstSig(genericType, a, b)));
-			Assert.True(comparer.Equals(new GenericInstSig(genericType, new[] { a, b, c }), new GenericInstSig(genericType, a, b, c)));
+			Assert.True(comparer.Equals(new GenericInstSig(genericType, [a]), new GenericInstSig(genericType, a)));
+			Assert.True(comparer.Equals(new GenericInstSig(genericType, [a, b]), new GenericInstSig(genericType, a, b)));
+			Assert.True(comparer.Equals(new GenericInstSig(genericType, [a, b, c]), new GenericInstSig(genericType, a, b, c)));
 			Assert.True(comparer.Equals(new GenericInstSig(genericType, new List<TypeSig> { a, b }), new GenericInstSig(genericType, a, b)));
 			// Only the generic type, the arguments are added later
 			var empty = new GenericInstSig(genericType);

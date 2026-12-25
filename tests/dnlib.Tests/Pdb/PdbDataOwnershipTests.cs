@@ -15,7 +15,7 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class PdbDataOwnershipTests {
 		sealed class TrackingFactory : DataReaderFactory {
-			readonly DataReaderFactory factory = ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4 }, filename: null);
+			readonly DataReaderFactory factory = ByteArrayDataReaderFactory.Create([1, 2, 3, 4], filename: null);
 			public int DisposeCount;
 
 			public override string? Filename => null;

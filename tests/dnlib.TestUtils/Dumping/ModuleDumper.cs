@@ -121,7 +121,7 @@ namespace dnlib.TestUtils.Dumping {
 			}
 			dumps.Sort(StringComparer.Ordinal);
 			foreach (var dump in dumps) {
-				foreach (var line in dump.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+				foreach (var line in dump.Split(['\n'], StringSplitOptions.RemoveEmptyEntries))
 					writer.Line(line);
 			}
 		}
@@ -260,7 +260,7 @@ namespace dnlib.TestUtils.Dumping {
 				writer.Line("constant " + constant.Type + " " + DumpText.Value(constant.Value));
 		}
 
-		static readonly byte[] emptyBytes = new byte[0];
+		static readonly byte[] emptyBytes = [];
 
 		static string Format<T>(T? value) where T : struct =>
 			value is null ? "null" : Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? string.Empty;

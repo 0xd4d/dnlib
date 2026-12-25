@@ -64,7 +64,7 @@ namespace Ns {
 			Assert.Equal(assembly.FullName, assembly.ToString());
 
 			assembly.Culture = "de-DE";
-			assembly.PublicKey = new PublicKey(new byte[] { 1, 2, 3 });
+			assembly.PublicKey = new PublicKey([1, 2, 3]);
 			Assert.Equal("Library, Version=1.2.3.4, Culture=de-DE, PublicKey=010203", assembly.GetFullNameWithPublicKey());
 			Assert.EndsWith("PublicKeyToken=" + assembly.PublicKeyToken, assembly.FullName, StringComparison.Ordinal);
 			Assert.Equal(16, assembly.PublicKeyToken!.ToString().Length);
@@ -181,14 +181,14 @@ namespace Ns {
 			Assert.Equal(isFriendWithAnotherAttributeForIt, CreateAssembly("Friend").IsFriendAssemblyOf(library));
 		}
 
-		static readonly PublicKey friendKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
-		static readonly PublicKey otherKey = new PublicKey(new byte[] { 9, 9, 9, 9 });
+		static readonly PublicKey friendKey = new PublicKey([1, 2, 3, 4]);
+		static readonly PublicKey otherKey = new PublicKey([9, 9, 9, 9]);
 
 		// A library with InternalsVisibleTo attributes. {key} is friendKey, {other} is otherKey.
 		static AssemblyDefUser CreateLibrary(bool signed, params string[] friendNames) {
 			var library = CreateAssembly("Library");
 			if (signed)
-				library.PublicKey = new PublicKey(new byte[] { 5, 6, 7, 8 });
+				library.PublicKey = new PublicKey([5, 6, 7, 8]);
 			var module = library.ManifestModule!;
 			var attributeType = module.CorLibTypes.GetTypeRef("System.Runtime.CompilerServices", "InternalsVisibleToAttribute");
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), attributeType);
@@ -366,7 +366,7 @@ namespace System.Runtime.Versioning {
 		[Fact]
 		public void PublicKeyIsWritten() {
 			var assembly = LoadLibrary();
-			assembly.PublicKey = new PublicKey(new byte[] { 1, 2, 3, 4 });
+			assembly.PublicKey = new PublicKey([1, 2, 3, 4]);
 			var stream = new MemoryStream();
 			assembly.Write(stream);
 
@@ -496,12 +496,12 @@ public class MarkerAttribute<T> : Attribute { }
 			assembly.Modules.Add(other);
 			var type = new TypeDefUser("Ns", "InOther", other.CorLibTypes.Object.TypeDefOrRef);
 			other.Types.Add(type);
-			var file = new FileDefUser("OTHER.NETMODULE", FileAttributes.ContainsMetadata, new byte[0]);
-			var noMetadata = new FileDefUser("data.bin", FileAttributes.ContainsNoMetadata, new byte[0]);
+			var file = new FileDefUser("OTHER.NETMODULE", FileAttributes.ContainsMetadata, []);
+			var noMetadata = new FileDefUser("data.bin", FileAttributes.ContainsNoMetadata, []);
 			manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0, "Ns", "InOther", TypeAttributes.Public, file));
 			manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0, "Ns", "InData", TypeAttributes.Public, noMetadata));
 			manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0, "Ns", "InMissingFile", TypeAttributes.Public,
-				new FileDefUser("missing.netmodule", FileAttributes.ContainsMetadata, new byte[0])));
+				new FileDefUser("missing.netmodule", FileAttributes.ContainsMetadata, [])));
 
 			// The file name is compared without case
 			Assert.Same(type, assembly.Find("Ns.InOther", isReflectionName: false));
@@ -523,7 +523,7 @@ public class MarkerAttribute<T> : Attribute { }
 			other.Types.Add(outer);
 			var nested = new TypeDefUser("", "Nested", other.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
 			outer.NestedTypes.Add(nested);
-			var file = new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, new byte[0]);
+			var file = new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, []);
 			var exportedOuter = new ExportedTypeUser(manifestModule, 0, "Ns", "Outer", TypeAttributes.Public, file);
 			manifestModule.ExportedTypes.Add(exportedOuter);
 			manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0, "", "Nested", TypeAttributes.NestedPublic, exportedOuter));

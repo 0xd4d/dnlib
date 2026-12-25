@@ -32,7 +32,7 @@ public static class Functions {
 }";
 		const string ForwarderTarget = "KERNEL32.GetTickCount";
 		// The original exports, ordinal and name
-		static readonly string[] original = { "10 ExportA", "11 ExportB", "12", "13 NativeFunction", "15 " + ForwarderTarget };
+		static readonly string[] original = ["10 ExportA", "11 ExportB", "12", "13 NativeFunction", "15 " + ForwarderTarget];
 
 		sealed class Logger : ILogger {
 			public readonly List<string> Warnings = new List<string>();
@@ -165,7 +165,7 @@ public static class Functions {
 			using (var oldReader = new PEReader(new MemoryStream(image)))
 			using (var newReader = new PEReader(new MemoryStream(written)))
 				Assert.Equal(oldReader.PEHeaders.PEHeader!.ExportTableDirectory, newReader.PEHeaders.PEHeader!.ExportTableDirectory);
-			Check(image, written, original, sameOrdinals, new[] { "A 10 ExportA", "B 11 ExportB", "C 12 " });
+			Check(image, written, original, sameOrdinals, ["A 10 ExportA", "B 11 ExportB", "C 12 "]);
 			Assert.Empty(logger.Warnings);
 			Assert.Empty(logger.Errors);
 		}
@@ -305,14 +305,14 @@ public static class Functions {
 				// Lower than the lowest one, and it gets a name
 				type.FindMethod("C")!.ExportInfo = new MethodExportInfo("ExportC", 3);
 			}, logger);
-			Check(image, written, new[] { "3 ExportC", "10 zNewName", "13 NativeFunction", "15 " + ForwarderTarget },
-				new Dictionary<int, int> { [3] = 12 }, new[] { "A 10 zNewName", "C 3 ExportC" });
+			Check(image, written, ["3 ExportC", "10 zNewName", "13 NativeFunction", "15 " + ForwarderTarget],
+				new Dictionary<int, int> { [3] = 12 }, ["A 10 zNewName", "C 3 ExportC"]);
 			Assert.Empty(logger.Warnings);
 			Assert.Empty(logger.Errors);
 
 			// It can be written again
 			var again = NativeWrite(written, type => type.FindMethod("A")!.ExportInfo = new MethodExportInfo(10), logger);
-			Check(written, again, new[] { "3 ExportC", "10", "13 NativeFunction", "15 " + ForwarderTarget }, sameOrdinals, new[] { "A 10 ", "C 3 ExportC" });
+			Check(written, again, ["3 ExportC", "10", "13 NativeFunction", "15 " + ForwarderTarget], sameOrdinals, ["A 10 ", "C 3 ExportC"]);
 			Assert.Empty(logger.Errors);
 		}
 
@@ -325,7 +325,7 @@ public static class Functions {
 				type.FindMethod("A")!.ExportInfo = GetExportInfo(type, "B");
 				type.FindMethod("B")!.ExportInfo = a;
 			}, logger);
-			Check(image, written, original, new Dictionary<int, int> { [10] = 11, [11] = 10 }, new[] { "A 11 ExportB", "B 10 ExportA", "C 12 " });
+			Check(image, written, original, new Dictionary<int, int> { [10] = 11, [11] = 10 }, ["A 11 ExportB", "B 10 ExportA", "C 12 "]);
 			Assert.Empty(logger.Errors);
 		}
 
@@ -382,7 +382,7 @@ public static class Functions {
 			Assert.Contains(logger.Warnings, a => a.Contains("The method isn't exported", StringComparison.Ordinal) && a.Contains("NotExported", StringComparison.Ordinal));
 			Assert.Contains(logger.Warnings, a => a.Contains("options of an exported method can't be changed", StringComparison.Ordinal));
 			// The supported change is written
-			Check(image, written, new[] { "10 Renamed", "11 ExportB", "12", "13 NativeFunction", "15 " + ForwarderTarget }, sameOrdinals, new[] { "A 10 Renamed", "B 11 ExportB", "C 12 " });
+			Check(image, written, ["10 Renamed", "11 ExportB", "12", "13 NativeFunction", "15 " + ForwarderTarget], sameOrdinals, ["A 10 Renamed", "B 11 ExportB", "C 12 "]);
 
 			// Also a file without any exports
 			logger = new Logger();

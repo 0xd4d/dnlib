@@ -36,7 +36,7 @@ namespace dnlib.Tests.Reading {
 		public void ResourceWithANameThatTwoResourcesHave(uint row, uint nameOfRow) {
 			var options = new CSharpCompilerOptions();
 			for (int i = 1; i <= 5; i++)
-				options.Resources.Add("R" + i, new[] { (byte)i });
+				options.Resources.Add("R" + i, [(byte)i]);
 			var original = CSharpCompiler.Compile("public class C { }", options).Image;
 			string name;
 			using (var module = ModuleDefMD.Load(original))

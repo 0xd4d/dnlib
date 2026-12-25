@@ -81,7 +81,7 @@ namespace dnlib.Tests.Model {
 
 			param.Constant = new ConstantUser(1);
 			param.MarshalType = new MarshalType(NativeType.I4);
-			param.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, new byte[0]));
+			param.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, []));
 
 			Assert.True(param.HasConstant);
 			Assert.True(param.HasMarshalType);

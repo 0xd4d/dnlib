@@ -247,7 +247,7 @@ namespace dnlib.Tests.Names {
 		public void ScopeOfAnExportedType() {
 			var libraryRef = new AssemblyRefUser(library.Assembly!);
 			var forwarded = new ExportedTypeUser(module, 0, "Ns", "Forwarded", TypeAttributes.Public, libraryRef);
-			var inFile = new ExportedTypeUser(module, 1, "Ns", "InFile", TypeAttributes.Public, new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, new byte[0]));
+			var inFile = new ExportedTypeUser(module, 1, "Ns", "InFile", TypeAttributes.Public, new FileDefUser("Other.netmodule", FileAttributes.ContainsMetadata, []));
 			var nestedInFile = new ExportedTypeUser(module, 2, "", "Nested", TypeAttributes.NestedPublic, inFile);
 
 			Assert.Same(libraryRef, FullNameFactory.Scope(forwarded));

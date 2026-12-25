@@ -185,7 +185,7 @@ namespace dnlib.Tests.Writer {
 			var written = Write(options => options.WriterEvent += (sender, e) => {
 				if (e.Event == ModuleWriterEvent.PESectionsCreated) {
 					var section = new PESection(".extra", 0x40000040);
-					section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3, 4, 5 }), 4);
+					section.Add(new ByteArrayChunk([1, 2, 3, 4, 5]), 4);
 					e.Writer.AddSection(section);
 				}
 			});

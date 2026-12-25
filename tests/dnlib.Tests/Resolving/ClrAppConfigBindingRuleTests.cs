@@ -85,7 +85,7 @@ public class Program {
 		}
 
 		// Three versions of the library, without and with a strong name. The main assembly references the first one.
-		static readonly string[] versions = new[] { ReferencedVersion, "2.0.0.0", "3.0.0.0" };
+		static readonly string[] versions = [ReferencedVersion, "2.0.0.0", "3.0.0.0"];
 		static readonly StrongNameKey key = CreateKey();
 		static readonly byte[][] libraryImages = versions.Select(CompileLibrary).ToArray();
 		static readonly byte[][] signedLibraryImages = libraryImages.Select(Sign).ToArray();

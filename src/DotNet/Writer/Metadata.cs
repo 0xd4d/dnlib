@@ -1419,6 +1419,7 @@ namespace dnlib.DotNet.Writer {
 			MetadataEvent?.Invoke(this, new MetadataWriterEventArgs(this, evt));
 		}
 
+#pragma warning disable IDE0300 // The compiler checks the number of elements
 		static readonly double[] eventToProgress = new double[(int)Writer.MetadataEvent.EndCreateTables - (int)Writer.MetadataEvent.BeginCreateTables + 1 + 1] {
 			0,					// BeginCreateTables
 			0.00134240009466231,// AllocateTypeDefRids
@@ -1436,6 +1437,7 @@ namespace dnlib.DotNet.Writer {
 			1,					// EndCreateTables
 			1,// An extra one so we can get the next base progress without checking the index
 		};
+#pragma warning restore IDE0300
 
 		/// <summary>
 		/// Raises the progress event

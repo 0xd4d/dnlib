@@ -7,6 +7,7 @@ namespace dnlib.DotNet.MD {
 	/// Contains all possible coded token classes
 	/// </summary>
 	public sealed class CodedToken {
+#pragma warning disable IDE0300 // The compiler checks the number of elements
 		/// <summary>TypeDefOrRef coded token</summary>
 		public static readonly CodedToken TypeDefOrRef = new(2, new Table[3] {
 			Table.TypeDef, Table.TypeRef, Table.TypeSpec,
@@ -88,6 +89,7 @@ namespace dnlib.DotNet.MD {
 			Table.GenericParamConstraint, Table.MethodSpec, Table.Document, Table.LocalScope,
 			Table.LocalVariable, Table.LocalConstant, Table.ImportScope,
 		});
+#pragma warning restore IDE0300
 		readonly int mask;
 
 		/// <summary>

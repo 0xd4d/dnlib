@@ -542,7 +542,7 @@ namespace dnlib.Tests.Resolving {
 			return FrameworkResolver.ResolveFrameworkReferenceFromVersionList(list, fx).ToString();
 		}
 
-		static readonly string[] installed = { "6.0.5", "6.0.36", "6.1.1", "6.1.2", "6.2.0", "8.0.1", "8.0.33", "9.0.0-rc.1", "9.0.22", "10.0.0-preview.1" };
+		static readonly string[] installed = ["6.0.5", "6.0.36", "6.1.1", "6.1.2", "6.2.0", "8.0.1", "8.0.33", "9.0.0-rc.1", "9.0.22", "10.0.0-preview.1"];
 
 		// Expected values from the host's rules, see https://learn.microsoft.com/dotnet/core/versions/selection
 		[Theory]
@@ -649,7 +649,7 @@ namespace dnlib.Tests.Resolving {
 			Assert.Empty(wrong);
 			// The names don't follow the rules, compared with .NET's (the runtime of the apps, the casing only matters on
 			// Linux). .NET Framework's NLS keeps the input's casing of en-US-POSIX, Mono doesn't have it.
-			foreach (var name in Environment.Version.Major >= 5 ? new[] { "zh-chs", "ZH-cht", "en-us-posix" } : new string[0]) {
+			foreach (var name in Environment.Version.Major >= 5 ? new[] { "zh-chs", "ZH-cht", "en-us-posix" } : []) {
 				System.Globalization.CultureInfo culture;
 				try {
 					culture = System.Globalization.CultureInfo.GetCultureInfo(name);

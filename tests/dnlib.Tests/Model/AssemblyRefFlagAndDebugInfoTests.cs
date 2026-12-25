@@ -68,7 +68,7 @@ namespace dnlib.Tests.Model {
 			var assemblyRef = new AssemblyRefUser("Name");
 			Assert.False(assemblyRef.HasCustomDebugInfos);
 
-			assemblyRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			assemblyRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(assemblyRef.HasCustomDebugInfos);
 		}
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Model {
 			created.Module.SetPdbState(new PdbState(created.Module, PdbFileKind.PortablePDB));
 			var assemblyRef = new AssemblyRefUser("Other", new Version(1, 0, 0, 0));
 			var guid = new Guid("A1B2C3D4-1111-2222-3333-445566778899");
-			assemblyRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
+			assemblyRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 			created.AddField("Field", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other", assemblyRef)));
 
 			var written = RoundTrip.WriteWithPortablePdb(created.Module);

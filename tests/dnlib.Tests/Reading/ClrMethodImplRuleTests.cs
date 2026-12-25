@@ -38,12 +38,12 @@ public class D {
 				// A method is a coded token: the row number and 0 = MethodDef, 1 = MemberRef
 				uint GetValue(string value) =>
 					char.IsDigit(value[0]) ? uint.Parse(value, CultureInfo.InvariantCulture) :
-					value.Contains("::") ? module.Find(value.Split(new[] { "::" }, StringSplitOptions.None)[0], false)!.FindMethod(value.Split(new[] { "::" }, StringSplitOptions.None)[1])!.Rid << 1 :
+					value.Contains("::") ? module.Find(value.Split(["::"], StringSplitOptions.None)[0], false)!.FindMethod(value.Split(["::"], StringSplitOptions.None)[1])!.Rid << 1 :
 					module.Find(value, false)!.Rid;
 				uint body = GetValue("C::I.A");
 				uint row = Enumerable.Range(1, 2).Select(a => (uint)a).Single(a => patcher.GetCell(Table.MethodImpl, a, "MethodBody") == body);
-				foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-					var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+				foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+					var parts = change.Split([" = "], StringSplitOptions.None);
 					patcher.SetCell(Table.MethodImpl, row, parts[0], GetValue(parts[1]));
 				}
 			}

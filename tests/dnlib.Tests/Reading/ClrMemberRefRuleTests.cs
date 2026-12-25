@@ -46,8 +46,8 @@ public class C {
 				uint memberRefRow = GetCalledToken(module, "CallsConcat").Rid;
 				uint methodSpecRow = GetCalledToken(module, "CallsG").Rid;
 				uint MethodRid(string value) => type.FindMethod(value.Substring(value.LastIndexOf(' ') + 1).Replace("C::", ""))!.Rid;
-				foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-					var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+				foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+					var parts = change.Split([" = "], StringSplitOptions.None);
 					string column = parts[0], value = parts[1];
 					bool isMethodSpec = column is "Method" or "Instantiation";
 					uint cell;
@@ -179,7 +179,7 @@ public class C {
 		// The instantiation of the MethodSpec row of G<int> is then the bytes (hex numbers), added to the end of
 		// the #Blob heap
 		static byte[] CreateImageWithInstantiation(string instantiation) {
-			var bytes = instantiation.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			var bytes = instantiation.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			uint methodSpecRow;
 			using (var module = ModuleDefMD.Load(paddedImage))
 				methodSpecRow = GetCalledToken(module, "CallsG").Rid;

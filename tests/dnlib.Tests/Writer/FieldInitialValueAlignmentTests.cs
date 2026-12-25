@@ -25,10 +25,10 @@ namespace dnlib.Tests.Writer {
 			});
 			// One small field first so the data of the second field doesn't start at an aligned offset by chance
 			var first = created.AddField("First", new ValueTypeSig(dataType));
-			first.InitialValue = new byte[] { 1, 2, 3, 4 };
+			first.InitialValue = [1, 2, 3, 4];
 			first.Attributes |= FieldAttributes.HasFieldRVA;
 			var field = created.AddField("Field", new ValueTypeSig(dataType));
-			field.InitialValue = new byte[] { 5, 6, 7, 8 };
+			field.InitialValue = [5, 6, 7, 8];
 			field.Attributes |= FieldAttributes.HasFieldRVA;
 			return created.WriteAndRead();
 		}

@@ -105,10 +105,10 @@ namespace dnlib.Tests.Emit {
 
 			body.OptimizeMacros();
 
-			Assert.Equal(new[] {
+			Assert.Equal([
 				Code.Ldarg_0, Code.Ldloc_3, Code.Ldloc_S, Code.Ldloc_S, Code.Ldloc,
 				Code.Ldc_I4_8, Code.Ldc_I4_S, Code.Ldc_I4_S, Code.Ldc_I4, Code.Ldc_I4_S, Code.Ldc_I4,
-			}, body.Instructions.Select(a => a.OpCode.Code).ToArray());
+			], body.Instructions.Select(a => a.OpCode.Code).ToArray());
 		}
 
 		// Every short branch instruction and its long form: the opcodes with the names "x.s" and "x"

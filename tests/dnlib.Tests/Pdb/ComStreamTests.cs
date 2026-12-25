@@ -35,7 +35,7 @@ namespace dnlib.Tests.Pdb {
 			var stream = new MemoryStream();
 			var istream = new StreamIStream(stream, "name");
 
-			Assert.Equal(4, WithNumber(p => istream.Write(new byte[] { 1, 2, 3, 4 }, 4, p), is64Bit: false));
+			Assert.Equal(4, WithNumber(p => istream.Write([1, 2, 3, 4], 4, p), is64Bit: false));
 			Assert.Equal(1, WithNumber(p => istream.Seek(1, SeekSet, p)));
 			Assert.Equal(2, WithNumber(p => istream.Seek(1, SeekCurrent, p)));
 			Assert.Equal(3, WithNumber(p => istream.Seek(-1, SeekEnd, p)));
@@ -65,7 +65,7 @@ namespace dnlib.Tests.Pdb {
 
 		[Fact]
 		public void AStreamIsCopiedToAnotherStream() {
-			var source = new StreamIStream(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 }));
+			var source = new StreamIStream(new MemoryStream([1, 2, 3, 4, 5]));
 			var destinationStream = new MemoryStream();
 			var destination = new StreamIStream(destinationStream);
 			source.Seek(1, SeekSet, IntPtr.Zero);
@@ -89,19 +89,19 @@ namespace dnlib.Tests.Pdb {
 		// A stream that starts at the position of the Stream: the data before it can't be read or changed
 		[Fact]
 		public void AnEmptyStreamStartsAtThePositionOfTheStream() {
-			var stream = new MemoryStream(new byte[] { 1, 2, 3, 4 });
+			var stream = new MemoryStream([1, 2, 3, 4]);
 			stream.Position = 2;
 			var istream = StreamIStream.CreateEmpty(stream);
 
 			Assert.Equal(2, stream.Length);
-			istream.Write(new byte[] { 9 }, 1, IntPtr.Zero);
+			istream.Write([9], 1, IntPtr.Zero);
 			Assert.Equal(1, WithNumber(p => istream.Seek(0, SeekCurrent, p)));
 			Assert.Equal(new byte[] { 1, 2, 9 }, stream.ToArray());
 		}
 
 		[Fact]
 		public void TheDataOfAReaderFactoryIsRead() {
-			var factory = ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4, 5 }, "file.pdb");
+			var factory = ByteArrayDataReaderFactory.Create([1, 2, 3, 4, 5], "file.pdb");
 			var istream = new DataReaderIStream(factory);
 
 			Assert.Equal(4, WithNumber(p => istream.Seek(-1, SeekEnd, p)));
@@ -134,7 +134,7 @@ namespace dnlib.Tests.Pdb {
 
 		[Fact]
 		public void TheDataOfAReaderFactoryIsCopiedToAStream() {
-			var factory = ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4, 5 }, null);
+			var factory = ByteArrayDataReaderFactory.Create([1, 2, 3, 4, 5], null);
 			var istream = new DataReaderIStream(factory);
 			var destinationStream = new MemoryStream();
 			istream.Seek(2, SeekSet, IntPtr.Zero);
@@ -156,7 +156,7 @@ namespace dnlib.Tests.Pdb {
 		// A count that's bigger than an int copies the rest of the data
 		[Fact]
 		public void CopyingMoreThanAnIntCopiesTheRestOfTheData() {
-			var factory = ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4, 5 }, null);
+			var factory = ByteArrayDataReaderFactory.Create([1, 2, 3, 4, 5], null);
 			var istream = new DataReaderIStream(factory);
 			var destinationStream = new MemoryStream();
 			istream.Seek(1, SeekSet, IntPtr.Zero);

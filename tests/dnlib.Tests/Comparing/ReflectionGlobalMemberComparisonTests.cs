@@ -61,7 +61,7 @@ namespace dnlib.Tests.Comparing {
 				var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
 				var fieldInClass = loaded.Assembly.GetType("Ns.C")!.GetField("GlobalField");
 				Assert.Null(globalMethod.DeclaringType);
-				Assert.Equal(123, globalMethod.Invoke(null, new object[] { 123 }));
+				Assert.Equal(123, globalMethod.Invoke(null, [123]));
 				var comparer = new SigComparer(CompareDeclaringTypes);
 				var methodDef = module.GlobalType!.FindMethod("GlobalMethod");
 				var fieldDef = module.GlobalType.FindField("GlobalField");
@@ -137,7 +137,7 @@ namespace dnlib.Tests.Comparing {
 				Assert.True(comparer.Equals(methodRef, methodInClass));
 				Assert.True(comparer.Equals(methodInClass, methodRef));
 				Assert.False(comparer.Equals(methodRef, globalMethod));
-				Assert.False(comparer.Equals(methodRef, typeof(Math).GetMethod("Abs", new[] { typeof(int) })));
+				Assert.False(comparer.Equals(methodRef, typeof(Math).GetMethod("Abs", [typeof(int)])));
 			}
 		}
 

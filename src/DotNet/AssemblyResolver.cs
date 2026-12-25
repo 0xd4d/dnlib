@@ -173,7 +173,7 @@ namespace dnlib.DotNet {
 					dir = Path.GetDirectoryName(dir)!;
 					foreach (var verDir in monoVerDirs) {
 						var dir2 = dir;
-						foreach (var d in verDir.Split(new char[] { '\\' }))
+						foreach (var d in verDir.Split('\\'))
 							dir2 = Path.Combine(dir2, d);
 						if (Directory.Exists(dir2))
 							extraMonoPathsList.Add(dir2);

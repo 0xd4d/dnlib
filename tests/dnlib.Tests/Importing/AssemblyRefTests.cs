@@ -13,7 +13,7 @@ namespace dnlib.Tests.Importing {
 	public class AssemblyRefTests {
 		[Fact]
 		public void ReferenceToAnAssemblyHasItsNameVersionCultureAndPublicKeyToken() {
-			var publicKey = new PublicKey(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+			var publicKey = new PublicKey([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 			var assembly = new AssemblyDefUser("Name", new Version(1, 2, 3, 4), publicKey, "fr");
 
 			var reference = assembly.ToAssemblyRef();
@@ -147,7 +147,7 @@ namespace dnlib.Tests.Importing {
 		// A reference with a public key still has the PublicKey flag
 		[Fact]
 		public void ReferenceWithAPublicKeyHasThePublicKeyFlag() {
-			var publicKey = new PublicKey(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+			var publicKey = new PublicKey([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
 			var reference = new AssemblyRefUser("Name", new Version(1, 2, 3, 4), publicKey);
 

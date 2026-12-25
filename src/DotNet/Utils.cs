@@ -138,16 +138,16 @@ namespace dnlib.DotNet {
 
 		internal static int ReadInt32LittleEndian(byte[] data, int index) => unchecked((int)ReadUInt32LittleEndian(data, index));
 
-		internal static byte[] GetLittleEndianBytes(ushort value) => new byte[2] { unchecked((byte)value), unchecked((byte)(value >> 8)) };
+		internal static byte[] GetLittleEndianBytes(ushort value) => [unchecked((byte)value), unchecked((byte)(value >> 8))];
 
 		internal static byte[] GetLittleEndianBytes(uint value) =>
-			new byte[4] { unchecked((byte)value), unchecked((byte)(value >> 8)), unchecked((byte)(value >> 16)), unchecked((byte)(value >> 24)) };
+			[unchecked((byte)value), unchecked((byte)(value >> 8)), unchecked((byte)(value >> 16)), unchecked((byte)(value >> 24))];
 
 		internal static byte[] GetLittleEndianBytes(ulong value) =>
-			new byte[8] {
+			[
 				unchecked((byte)value), unchecked((byte)(value >> 8)), unchecked((byte)(value >> 16)), unchecked((byte)(value >> 24)),
 				unchecked((byte)(value >> 32)), unchecked((byte)(value >> 40)), unchecked((byte)(value >> 48)), unchecked((byte)(value >> 56)),
-			};
+			];
 
 		internal static unsafe byte[] GetLittleEndianBytes(float value) => GetLittleEndianBytes(*(uint*)&value);
 

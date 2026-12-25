@@ -30,57 +30,57 @@ namespace dnlib.Tests.IO {
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadBoolean(DataStreamKind kind) {
-			CheckRead(kind, new byte[] { 0 }, false, (ref DataReader reader) => reader.ReadBoolean());
-			CheckRead(kind, new byte[] { 1 }, true, (ref DataReader reader) => reader.ReadBoolean());
+			CheckRead(kind, [0], false, (ref DataReader reader) => reader.ReadBoolean());
+			CheckRead(kind, [1], true, (ref DataReader reader) => reader.ReadBoolean());
 			// Every value that isn't 0 is true
-			CheckRead(kind, new byte[] { 0x80 }, true, (ref DataReader reader) => reader.ReadBoolean());
+			CheckRead(kind, [0x80], true, (ref DataReader reader) => reader.ReadBoolean());
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadByte(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0xFE }, (byte)0xFE, (ref DataReader reader) => reader.ReadByte());
+			CheckRead(kind, [0xFE], (byte)0xFE, (ref DataReader reader) => reader.ReadByte());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadSByte(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0xFE }, (sbyte)-2, (ref DataReader reader) => reader.ReadSByte());
+			CheckRead(kind, [0xFE], (sbyte)-2, (ref DataReader reader) => reader.ReadSByte());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadChar(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0xAC, 0x20 }, '€', (ref DataReader reader) => reader.ReadChar());
+			CheckRead(kind, [0xAC, 0x20], '€', (ref DataReader reader) => reader.ReadChar());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadInt16(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0x34, 0x92 }, unchecked((short)0x9234), (ref DataReader reader) => reader.ReadInt16());
+			CheckRead(kind, [0x34, 0x92], unchecked((short)0x9234), (ref DataReader reader) => reader.ReadInt16());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadUInt16(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0x34, 0x92 }, (ushort)0x9234, (ref DataReader reader) => reader.ReadUInt16());
+			CheckRead(kind, [0x34, 0x92], (ushort)0x9234, (ref DataReader reader) => reader.ReadUInt16());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadInt32(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0x78, 0x56, 0x34, 0x92 }, unchecked((int)0x92345678), (ref DataReader reader) => reader.ReadInt32());
+			CheckRead(kind, [0x78, 0x56, 0x34, 0x92], unchecked((int)0x92345678), (ref DataReader reader) => reader.ReadInt32());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadUInt32(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0x78, 0x56, 0x34, 0x92 }, 0x92345678U, (ref DataReader reader) => reader.ReadUInt32());
+			CheckRead(kind, [0x78, 0x56, 0x34, 0x92], 0x92345678U, (ref DataReader reader) => reader.ReadUInt32());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadInt64(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x92 }, unchecked((long)0x923456789ABCDEF0), (ref DataReader reader) => reader.ReadInt64());
+			CheckRead(kind, [0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x92], unchecked((long)0x923456789ABCDEF0), (ref DataReader reader) => reader.ReadInt64());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadUInt64(DataStreamKind kind) =>
-			CheckRead(kind, new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x92 }, 0x923456789ABCDEF0UL, (ref DataReader reader) => reader.ReadUInt64());
+			CheckRead(kind, [0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x92], 0x923456789ABCDEF0UL, (ref DataReader reader) => reader.ReadUInt64());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadSingle(DataStreamKind kind) =>
 			// 1.5 is 0x3FC00000
-			CheckRead(kind, new byte[] { 0x00, 0x00, 0xC0, 0x3F }, 1.5f, (ref DataReader reader) => reader.ReadSingle());
+			CheckRead(kind, [0x00, 0x00, 0xC0, 0x3F], 1.5f, (ref DataReader reader) => reader.ReadSingle());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadDouble(DataStreamKind kind) =>
 			// 1.5 is 0x3FF8000000000000
-			CheckRead(kind, new byte[] { 0, 0, 0, 0, 0, 0, 0xF8, 0x3F }, 1.5, (ref DataReader reader) => reader.ReadDouble());
+			CheckRead(kind, [0, 0, 0, 0, 0, 0, 0xF8, 0x3F], 1.5, (ref DataReader reader) => reader.ReadDouble());
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ReadGuid(DataStreamKind kind) {

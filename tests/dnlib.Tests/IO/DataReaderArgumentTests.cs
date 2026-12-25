@@ -14,7 +14,7 @@ namespace dnlib.Tests.IO {
 	/// APIs do with empty data.
 	/// </summary>
 	public unsafe class DataReaderArgumentTests {
-		static DataReaderFactory CreateFactory() => ByteArrayDataReaderFactory.Create(new byte[] { 1, 2, 3, 4 }, null);
+		static DataReaderFactory CreateFactory() => ByteArrayDataReaderFactory.Create([1, 2, 3, 4], null);
 
 		// The overloads with an int offset or length reject negative values and read what the uint overload reads
 		[Fact]

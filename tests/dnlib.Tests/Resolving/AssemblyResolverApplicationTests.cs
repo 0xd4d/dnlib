@@ -894,8 +894,8 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(new[] { "GAC_64", "GAC_MSIL", "GAC_32", "GAC" }, AssemblyResolver.GetGacSubDirs(net2, is64Bit: true));
 			Assert.Equal(new[] { "GAC_32", "GAC_MSIL", "GAC_64", "GAC" }, AssemblyResolver.GetGacSubDirs(net2, is64Bit: false));
 			// Mono
-			Assert.Equal(new[] { "gac" }, AssemblyResolver.GetGacSubDirs(new[] { "gac" }, is64Bit: true));
-			Assert.Equal(new[] { "gac" }, AssemblyResolver.GetGacSubDirs(new[] { "gac" }, is64Bit: false));
+			Assert.Equal(new[] { "gac" }, AssemblyResolver.GetGacSubDirs(["gac"], is64Bit: true));
+			Assert.Equal(new[] { "gac" }, AssemblyResolver.GetGacSubDirs(["gac"], is64Bit: false));
 		}
 
 		[Theory]

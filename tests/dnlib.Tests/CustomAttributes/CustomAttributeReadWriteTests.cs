@@ -47,7 +47,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 		static byte[] Text(string text) {
 			var bytes = Encoding.UTF8.GetBytes(text);
-			var length = bytes.Length < 0x80 ? new[] { (byte)bytes.Length } : new[] { (byte)(0x80 | (bytes.Length >> 8)), (byte)bytes.Length };
+			byte[] length = bytes.Length < 0x80 ? [(byte)bytes.Length] : [(byte)(0x80 | (bytes.Length >> 8)), (byte)bytes.Length];
 			return length.Concat(bytes).ToArray();
 		}
 
@@ -200,9 +200,9 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var attribute = AssertIsWrittenAgain(module, Blob(Text("abc")), Class("String"));
 			Assert.Equal("abc", ((UTF8String)attribute.ConstructorArguments.Single().Value!).String);
-			AssertIsWrittenAgain(module, Blob(new byte[] { 0xFF }), Class("String"));
-			AssertIsWrittenAgain(module, Blob(new[] { String }, Text("abc")), Class("Object"));
-			AssertIsWrittenAgain(module, Blob(new byte[] { BoxedObject, I4, 1, 0, 0, 0 }), Class("Object"));
+			AssertIsWrittenAgain(module, Blob([0xFF]), Class("String"));
+			AssertIsWrittenAgain(module, Blob([String], Text("abc")), Class("Object"));
+			AssertIsWrittenAgain(module, Blob([BoxedObject, I4, 1, 0, 0, 0]), Class("Object"));
 		}
 
 		[Fact]
@@ -245,7 +245,7 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData(UnresolvedGenericEnum)]
 		public void BoxedValueOfAnEnumThatCannotBeResolved(string enumName) {
 			foreach (var type in BoxedParameterTypes())
-				AssertIsWrittenAgain(module, Blob(new[] { Enum }, Text(enumName), new byte[] { 1, 0, 0, 0 }), type);
+				AssertIsWrittenAgain(module, Blob([Enum], Text(enumName), [1, 0, 0, 0]), type);
 		}
 
 		// The name of an enum that is the name of another type: it can't be an enum, and the writer can't write it or would
@@ -266,7 +266,7 @@ namespace dnlib.Tests.CustomAttributes {
 			foreach (var canResolveCorLib in new[] { false, true }) {
 				var module = CreateModule(canResolveCorLib);
 				// A null array, string or type
-				foreach (var value in new[] { new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, new byte[] { 0xFF }, new byte[] { I4, 1, 0, 0, 0 } }) {
+				foreach (var value in new byte[][] { [0xFF, 0xFF, 0xFF, 0xFF], [0xFF], [I4, 1, 0, 0, 0] }) {
 					var type = new[] { Enum }.Concat(Text(typeName + ", " + module.CorLibTypes.AssemblyRef.FullName)).ToArray();
 					// A named argument, an array of them that is null, and a boxed argument
 					var named = new byte[] { 1, 0, 1, 0, 0x53 }.Concat(type).Concat(Text("F")).Concat(value).ToArray();
@@ -294,7 +294,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var module = CreateModule(canResolveCorLib);
 			var type = new[] { Enum }.Concat(Text("System.Byte, " + module.CorLibTypes.AssemblyRef.FullName)).ToArray();
 
-			var attribute = CustomAttributeReader.Read(module, Blob(type, new byte[] { 7 }), CreateConstructor(module, module.CorLibTypes.Object));
+			var attribute = CustomAttributeReader.Read(module, Blob(type, [7]), CreateConstructor(module, module.CorLibTypes.Object));
 
 			Assert.False(attribute.IsRawBlob);
 			var value = attribute.ConstructorArguments.Single();
@@ -321,7 +321,7 @@ namespace dnlib.Tests.CustomAttributes {
 				bool isString = parameter == types.String || parameter == stringClass;
 				Check(parameter, new CAArgument(stringClass, "abc"), isString ? Text("abc") : new[] { String }.Concat(Text("abc")).ToArray());
 				if (!isString)
-					Check(parameter, new CAArgument(objectClass, new CAArgument(types.Int32, 1)), new byte[] { BoxedObject, I4, 1, 0, 0, 0 });
+					Check(parameter, new CAArgument(objectClass, new CAArgument(types.Int32, 1)), [BoxedObject, I4, 1, 0, 0, 0]);
 			}
 
 			void Check(TypeSig parameter, CAArgument argument, byte[] expected) {
@@ -344,7 +344,7 @@ namespace dnlib.Tests.CustomAttributes {
 		[Fact]
 		public void BoxedValueInABoxedValue() {
 			foreach (var type in BoxedParameterTypes())
-				AssertIsWrittenAgain(module, Blob(new byte[] { BoxedObject, BoxedObject, I4, 1, 0, 0, 0 }), type);
+				AssertIsWrittenAgain(module, Blob([BoxedObject, BoxedObject, I4, 1, 0, 0, 0]), type);
 		}
 
 		// The same interface as a reference to another assembly that can be resolved: only the 4 bytes of the enum value
@@ -353,7 +353,7 @@ namespace dnlib.Tests.CustomAttributes {
 		public void BoxedValueOfAnEnumThatCannotBeResolvedAndAnInterfaceOfAnotherAssembly() {
 			var module = CreateModule(canResolveCorLib: true);
 
-			AssertIsWrittenAgain(module, Blob(new[] { Enum }, Text(UnresolvedEnum), new byte[] { 1, 0, 0, 0 }), new ClassSig(module.CorLibTypes.GetTypeRef("System", "IComparable")));
+			AssertIsWrittenAgain(module, Blob([Enum], Text(UnresolvedEnum), [1, 0, 0, 0]), new ClassSig(module.CorLibTypes.GetTypeRef("System", "IComparable")));
 		}
 
 		// object[] { object[] { ... } }: the writer counted each array twice, so it failed on arrays the reader can read
@@ -369,7 +369,7 @@ namespace dnlib.Tests.CustomAttributes {
 				var blob = isNamedArgument ?
 					new byte[] { 1, 0, 1, 0, 0x53, BoxedObject }.Concat(Text("F")).Concat(value).ToArray() :
 					Blob(value);
-				var parameters = isNamedArgument ? Array.Empty<TypeSig>() : new TypeSig[] { module.CorLibTypes.Object };
+				var parameters = isNamedArgument ? Array.Empty<TypeSig>() : [module.CorLibTypes.Object];
 				if (CustomAttributeReader.Read(module, blob, CreateConstructor(module, parameters)).IsRawBlob)
 					break;
 				AssertIsWrittenAgain(module, blob, parameters);

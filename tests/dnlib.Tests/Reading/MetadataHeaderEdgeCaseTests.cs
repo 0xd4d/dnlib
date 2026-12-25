@@ -273,11 +273,11 @@ public class Generic<T> { }
 			Assert.All(streams, a => Assert.Equal("", a.Name));
 		}
 
-		static readonly Guid[] guids = {
+		static readonly Guid[] guids = [
 			new Guid("11111111-1111-1111-1111-111111111111"),
 			new Guid("22222222-2222-2222-2222-222222222222"),
 			new Guid("33333333-3333-3333-3333-333333333333"),
-		};
+		];
 
 		// A file with 8 bytes, three GUIDs and some more bytes. The #GUID heap starts at the first GUID.
 		const int GuidHeapOffset = 8;

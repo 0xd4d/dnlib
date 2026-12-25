@@ -895,7 +895,7 @@ public class Members {
 				switch (what) {
 				case "nothing": break;
 				case "a namespace": root.Namespaces.Add("System"); break;
-				case "a custom debug info": root.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(new Guid("8C5A1B7E-4F0C-4C8B-9F57-6C1E0B2D3A49"), new byte[] { 1 })); break;
+				case "a custom debug info": root.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(new Guid("8C5A1B7E-4F0C-4C8B-9F57-6C1E0B2D3A49"), [1])); break;
 				case "an end": root.End = body.Instructions[body.Instructions.Count - 1]; break;
 				case "a null scope": root.Scopes.Add(null!); break;
 				default: throw new ArgumentException(what);
@@ -1291,7 +1291,7 @@ public class Members {
 						if (e.Event != ModuleWriterEvent.MDEndCreateTables)
 							return;
 						var typeRef = new TypeRefUser(e.Writer.Module, "Ns", "AddedLater", e.Writer.Module.CorLibTypes.AssemblyRef);
-						typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+						typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 						token = e.Writer.Metadata.GetToken(typeRef);
 					};
 				});

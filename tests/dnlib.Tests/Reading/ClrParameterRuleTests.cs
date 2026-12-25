@@ -49,8 +49,8 @@ public class C {
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				uint parentB = GetConstantParent(module, "b");
 				uint constantRow = Enumerable.Range(1, (int)patcher.GetRowCount(Table.Constant)).Select(a => (uint)a).Single(a => patcher.GetCell(Table.Constant, a, "Parent") == parentB);
-				foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-					var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+				foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+					var parts = change.Split([" = "], StringSplitOptions.None);
 					if (parts[0] == "Flags of b")
 						patcher.SetCell(Table.Param, parentB >> 2, "Flags", uint.Parse(parts[1], CultureInfo.InvariantCulture));
 					else

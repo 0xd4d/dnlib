@@ -43,7 +43,7 @@ namespace dnlib.Tests.Writer {
 			data.Add(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
 			data.Add(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
 			// Bytes that are written as they are. These can't be read: a string with a size that ends too early.
-			data.Add(new RawMarshalType(new byte[] { (byte)NativeType.FixedSysString, 0xFF }), "RawBlob");
+			data.Add(new RawMarshalType([(byte)NativeType.FixedSysString, 0xFF]), "RawBlob");
 			return data;
 		}
 

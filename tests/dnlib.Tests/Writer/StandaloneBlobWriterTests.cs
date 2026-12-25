@@ -440,8 +440,8 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// The bytes before and after the arguments of an attribute without named arguments
-		static readonly byte[] prolog = { 1, 0 };
-		static readonly byte[] noNamedArguments = { 0, 0 };
+		static readonly byte[] prolog = [1, 0];
+		static readonly byte[] noNamedArguments = [0, 0];
 
 		static byte[] Concat(params byte[][] parts) => parts.SelectMany(a => a).ToArray();
 
@@ -561,7 +561,7 @@ namespace dnlib.Tests.Writer {
 
 			var written = CustomAttributeWriter.Write(helper, CreateAttribute(types.String, new CAArgument(types.Int32, "text")));
 
-			Assert.Equal(Concat(prolog, new byte[] { 0 }, noNamedArguments), written);
+			Assert.Equal(Concat(prolog, [0], noNamedArguments), written);
 			Assert.Equal(new[] { "Custom attribute arg type != value.Type" }, helper.Errors);
 		}
 
@@ -574,7 +574,7 @@ namespace dnlib.Tests.Writer {
 
 			var written = CustomAttributeWriter.Write(helper, CreateAttribute(types.Object, new CAArgument(types.Object, null)));
 
-			Assert.Equal(Concat(prolog, new byte[] { (byte)SerializationType.String, 0xFF }, noNamedArguments), written);
+			Assert.Equal(Concat(prolog, [(byte)SerializationType.String, 0xFF], noNamedArguments), written);
 			Assert.Single(helper.Errors);
 		}
 
@@ -617,7 +617,7 @@ namespace dnlib.Tests.Writer {
 
 		static byte[] SerString(string s) {
 			var bytes = System.Text.Encoding.UTF8.GetBytes(s);
-			return Concat(new[] { (byte)bytes.Length }, bytes);
+			return Concat([(byte)bytes.Length], bytes);
 		}
 
 		// Found by mutation testing: the bytes written for a named argument of a struct that isn't an enum weren't
@@ -631,7 +631,7 @@ namespace dnlib.Tests.Writer {
 
 			var written = CustomAttributeWriter.Write(helper, attribute);
 
-			Assert.Equal(Concat(prolog, new byte[] { 1, 0, (byte)SerializationType.Field, (byte)SerializationType.Enum }, SerString(Struct.FullName), SerString("F")), written);
+			Assert.Equal(Concat(prolog, [1, 0, (byte)SerializationType.Field, (byte)SerializationType.Enum], SerString(Struct.FullName), SerString("F")), written);
 			Assert.Equal(new[] { "Custom attribute type doesn't seem to be an enum.", "Custom attribute value is not an enum" }, helper.Errors);
 		}
 
@@ -646,7 +646,7 @@ namespace dnlib.Tests.Writer {
 
 			var written = CustomAttributeWriter.Write(helper, attribute);
 
-			Assert.Equal(Concat(prolog, new byte[] { 1, 0, (byte)SerializationType.Property, 0xFF }, SerString("P")), written);
+			Assert.Equal(Concat(prolog, [1, 0, (byte)SerializationType.Property, 0xFF], SerString("P")), written);
 			Assert.Equal(new[] { "Custom attribute: Invalid type", "Invalid or unsupported element type in custom attribute" }, helper.Errors);
 		}
 

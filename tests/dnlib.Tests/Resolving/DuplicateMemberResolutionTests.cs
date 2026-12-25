@@ -175,10 +175,10 @@ namespace dnlib.Tests.Resolving {
 		// The instructions for 'new Holder().Method()', a call that doesn't use the virtual method table
 		Instruction[] CallInstanceMethodByName() {
 			var constructor = AddConstructor(type, CorLib.Object.TypeDefOrRef);
-			return new[] {
+			return [
 				OpCodes.Newobj.ToInstruction(constructor),
 				OpCodes.Call.ToInstruction(new MemberRefUser(module, "Method", MethodSig.CreateInstance(CorLib.Int32), type)),
-			};
+			];
 		}
 
 		[Fact]
@@ -211,10 +211,10 @@ namespace dnlib.Tests.Resolving {
 
 		Instruction[] CallInstanceMethodOfDerivedTypeByName(TypeDef baseType) {
 			var constructor = AddConstructor(type, baseType);
-			return new[] {
+			return [
 				OpCodes.Newobj.ToInstruction(constructor),
 				OpCodes.Call.ToInstruction(new MemberRefUser(module, "Method", MethodSig.CreateInstance(CorLib.Int32), type)),
-			};
+			];
 		}
 
 		// One method overrides the method of the base type, the other one is a new virtual method

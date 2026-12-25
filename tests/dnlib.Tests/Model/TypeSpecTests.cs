@@ -71,7 +71,7 @@ namespace dnlib.Tests.Model {
 			var typeSpec = new TypeSpecUser(module.CorLibTypes.Int32);
 			Assert.Null(typeSpec.ExtraData);
 
-			typeSpec.ExtraData = new byte[] { 1, 2 };
+			typeSpec.ExtraData = [1, 2];
 
 			Assert.Equal(new byte[] { 1, 2 }, typeSpec.ExtraData);
 		}

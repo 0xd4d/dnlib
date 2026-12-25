@@ -59,7 +59,7 @@ public class Marker { }
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
 		// "_" in the text is a space.
 		static byte[] ParseBytes(string bytes) =>
-			bytes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
+			bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
 				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2).Replace('_', ' '));
@@ -118,7 +118,7 @@ public class Marker { }
 			}
 		}
 
-		static readonly string[] memberNames = { "Named", "Field", "Any" };
+		static readonly string[] memberNames = ["Named", "Field", "Any"];
 
 		// The constructor argument, and then the named arguments that have a value
 		static string ReadWithDnlib(byte[] image, ModuleContext? context = null) {
@@ -274,11 +274,11 @@ public class Marker { }
 				constructorRid = module.Find("A", isReflectionName: true)!.FindMethod(".ctor")!.Rid;
 				var genericParameters = module.Find("G`2", isReflectionName: true)!.GenericParameters;
 				switch (parameterType) {
-				case "System.__Canon (3E)": type = new byte[] { 0x3E }; break;
-				case "generic parameter T of G (3B)": type = new byte[] { 0x3B, (byte)genericParameters[0].Rid }; break;
-				case "generic parameter U of G, a value type (3B)": type = new byte[] { 0x3B, (byte)genericParameters[1].Rid }; break;
-				case "native Int32 (3D 08)": type = new byte[] { 0x3D, 0x08 }; break;
-				case "native Object (3D 1C)": type = new byte[] { 0x3D, 0x1C }; break;
+				case "System.__Canon (3E)": type = [0x3E]; break;
+				case "generic parameter T of G (3B)": type = [0x3B, (byte)genericParameters[0].Rid]; break;
+				case "generic parameter U of G, a value type (3B)": type = [0x3B, (byte)genericParameters[1].Rid]; break;
+				case "native Int32 (3D 08)": type = [0x3D, 0x08]; break;
+				case "native Object (3D 1C)": type = [0x3D, 0x1C]; break;
 				// Any other type: the bytes of the type in the parentheses
 				default: type = ParseBytes(parameterType.Substring(parameterType.LastIndexOf('(') + 1).TrimEnd(')')); break;
 				}

@@ -17,7 +17,7 @@ namespace dnlib.Tests.Pdb {
 		// A subsection that the reader skips (frame data). Its size (5) isn't a multiple of 4.
 		static byte[] OddSubsection(bool padding) {
 			var subsection = Concat(LittleEndian.GetBytes(0xF5), LittleEndian.GetBytes(5), Enumerable.Repeat((byte)0xFF, 5).ToArray());
-			return padding ? Concat(subsection, new byte[] { 0xFF, 0xFF, 0xFF }) : subsection;
+			return padding ? Concat(subsection, [0xFF, 0xFF, 0xFF]) : subsection;
 		}
 
 		static void AssertSequencePointIsRead(byte[] pdb) {

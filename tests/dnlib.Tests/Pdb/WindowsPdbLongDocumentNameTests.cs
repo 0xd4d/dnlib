@@ -29,7 +29,7 @@ namespace dnlib.Tests.Pdb {
 			// Language, vendor, type and checksum algorithm, no checksum and no source code
 			var document = Concat(PdbDocumentConstants.LanguageCSharp.ToByteArray(), PdbDocumentConstants.LanguageVendorMicrosoft.ToByteArray(), new byte[16 + 16 + 4 + 4]);
 			var nameData = Encoding.UTF8.GetBytes("/names\0/src/files/" + streamName + "\0");
-			return Create(nameData, new[] { new NamedStream(0, StringTableStream), new NamedStream(7, 6) }, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, document);
+			return Create(nameData, [new NamedStream(0, StringTableStream), new NamedStream(7, 6)], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, document);
 		}
 
 		static bool IsCSharp(byte[] pdb, string expectedName) {
@@ -63,7 +63,7 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal(length, name.Length);
 
 			// The native writer also adds the lower case name to the string table
-			Assert.True(IsCSharp(CreatePdb(name, new[] { name.ToLowerInvariant() }, StreamName(name)), name));
+			Assert.True(IsCSharp(CreatePdb(name, [name.ToLowerInvariant()], StreamName(name)), name));
 			Assert.True(IsCSharp(CreatePdb(name, Array.Empty<string>(), StreamName(name)), name));
 		}
 
@@ -71,9 +71,9 @@ namespace dnlib.Tests.Pdb {
 		public void LongNameWithOtherSeparatorsAndCaseHasItsLanguage() {
 			var name = "/SRC/" + new string('A', 290) + "/File.CS";
 
-			Assert.True(IsCSharp(CreatePdb(name, new[] { name.ToLowerInvariant() }, StreamName(name)), name));
+			Assert.True(IsCSharp(CreatePdb(name, [name.ToLowerInvariant()], StreamName(name)), name));
 			// A string that only differs in case or in the separators is the same name
-			Assert.True(IsCSharp(CreatePdb(name, new[] { name.Replace('/', '\\'), name.ToUpperInvariant() }, StreamName(name)), name));
+			Assert.True(IsCSharp(CreatePdb(name, [name.Replace('/', '\\'), name.ToUpperInvariant()], StreamName(name)), name));
 		}
 
 		// A stream with the whole name (not what the native writer writes) is still found first
@@ -83,7 +83,7 @@ namespace dnlib.Tests.Pdb {
 			var other = Name(300, "2.cs");
 			Assert.Equal(name.Substring(0, MaxStreamNameLength), other.Substring(0, MaxStreamNameLength));
 
-			Assert.True(IsCSharp(CreatePdb(name, new[] { other }, name.ToLowerInvariant()), name));
+			Assert.True(IsCSharp(CreatePdb(name, [other], name.ToLowerInvariant()), name));
 		}
 
 		// The stream has the info of one of the documents, and nothing says which one: a wrong checksum would be
@@ -93,12 +93,12 @@ namespace dnlib.Tests.Pdb {
 			var first = Name(MaxStreamNameLength) + @"\first.cs";
 			var second = Name(MaxStreamNameLength) + @"\second.cs";
 
-			Assert.False(IsCSharp(CreatePdb(first, new[] { second }, StreamName(first)), first));
-			Assert.False(IsCSharp(CreatePdb(second, new[] { first }, StreamName(first)), second));
+			Assert.False(IsCSharp(CreatePdb(first, [second], StreamName(first)), first));
+			Assert.False(IsCSharp(CreatePdb(second, [first], StreamName(first)), second));
 			// Any other string in the string table could be a document
-			Assert.False(IsCSharp(CreatePdb(first, new[] { first + "x" }, StreamName(first)), first));
+			Assert.False(IsCSharp(CreatePdb(first, [first + "x"], StreamName(first)), first));
 			// Without the other name it's used
-			Assert.True(IsCSharp(CreatePdb(first, new[] { first.ToLowerInvariant() }, StreamName(first)), first));
+			Assert.True(IsCSharp(CreatePdb(first, [first.ToLowerInvariant()], StreamName(first)), first));
 		}
 
 		// Only the first 268 chars count: a name that differs before that has another stream
@@ -108,8 +108,8 @@ namespace dnlib.Tests.Pdb {
 			var second = Name(MaxStreamNameLength - 1) + "2.cs";
 			Assert.NotEqual(StreamName(first), StreamName(second));
 
-			Assert.True(IsCSharp(CreatePdb(first, new[] { second }, StreamName(first)), first));
-			Assert.False(IsCSharp(CreatePdb(first, new[] { second }, StreamName(second)), first));
+			Assert.True(IsCSharp(CreatePdb(first, [second], StreamName(first)), first));
+			Assert.False(IsCSharp(CreatePdb(first, [second], StreamName(second)), first));
 		}
 
 		// The native writer cuts a surrogate pair in two if it's at the limit. The stream's name isn't a valid

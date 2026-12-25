@@ -42,7 +42,7 @@ namespace dnlib.Tests.Reading {
 
 		// The value of a column of a row struct, through the struct's indexer
 		static uint GetColumn(object row, int index) =>
-			(uint)row.GetType().GetProperty("Item")!.GetValue(row, new object[] { index })!;
+			(uint)row.GetType().GetProperty("Item")!.GetValue(row, [index])!;
 
 		[Theory, MemberData(nameof(TablesWithRows))]
 		public void RowStructHasTheValuesOfTheColumns(Table table) {
@@ -138,12 +138,12 @@ namespace dnlib.Tests.Reading {
 
 				var row = CreateRow(changedColumn: -1);
 				var sameRow = CreateRow(changedColumn: -1);
-				Assert.True((bool)equals.Invoke(comparer, new[] { row, sameRow })!, rowType.Name);
-				Assert.Equal(getHashCode.Invoke(comparer, new[] { row }), getHashCode.Invoke(comparer, new[] { sameRow }));
+				Assert.True((bool)equals.Invoke(comparer, [row, sameRow])!, rowType.Name);
+				Assert.Equal(getHashCode.Invoke(comparer, [row]), getHashCode.Invoke(comparer, [sameRow]));
 				for (int column = 0; column < parameters.Length; column++) {
 					var otherRow = CreateRow(column);
-					Assert.False((bool)equals.Invoke(comparer, new[] { row, otherRow })!, $"{rowType.Name}.{parameters[column].Name}");
-					Assert.False((bool)equals.Invoke(comparer, new[] { otherRow, row })!, $"{rowType.Name}.{parameters[column].Name}");
+					Assert.False((bool)equals.Invoke(comparer, [row, otherRow])!, $"{rowType.Name}.{parameters[column].Name}");
+					Assert.False((bool)equals.Invoke(comparer, [otherRow, row])!, $"{rowType.Name}.{parameters[column].Name}");
 				}
 				count++;
 			}

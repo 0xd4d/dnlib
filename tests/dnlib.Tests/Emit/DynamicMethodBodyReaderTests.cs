@@ -42,7 +42,7 @@ namespace dnlib.Tests.Emit {
 
 		[Fact]
 		public void ArgumentsAndArithmetic() {
-			var dynamicMethod = new DynamicMethod("Add", typeof(int), new[] { typeof(int), typeof(int) });
+			var dynamicMethod = new DynamicMethod("Add", typeof(int), [typeof(int), typeof(int)]);
 			var il = dynamicMethod.GetILGenerator();
 			il.Emit(ReflectionOpCodes.Ldarg_0);
 			il.Emit(ReflectionOpCodes.Ldarg_1);
@@ -53,7 +53,7 @@ namespace dnlib.Tests.Emit {
 
 			var method = Read(add);
 
-			Assert.Equal(new[] { Code.Ldarg_0, Code.Ldarg_1, Code.Add, Code.Ret }, GetCodes(method));
+			Assert.Equal([Code.Ldarg_0, Code.Ldarg_1, Code.Add, Code.Ret], GetCodes(method));
 			Assert.True(method.IsStatic);
 			Assert.Equal("System.Int32", method.MethodSig.RetType.FullName);
 			Assert.Equal(new[] { "System.Int32", "System.Int32" }, method.MethodSig.Params.Select(a => a.FullName));
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Emit {
 			il.Emit(ReflectionOpCodes.Ldstr, "text");
 			il.Emit(ReflectionOpCodes.Ldloca_S, (byte)0);
 			il.Emit(ReflectionOpCodes.Call, typeof(int).GetMethod(nameof(int.ToString), Type.EmptyTypes)!);
-			il.Emit(ReflectionOpCodes.Call, typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string) })!);
+			il.Emit(ReflectionOpCodes.Call, typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!);
 			il.Emit(ReflectionOpCodes.Ret);
 			var operands = (Func<string>)dynamicMethod.CreateDelegate(typeof(Func<string>));
 			Assert.Equal("text14", operands());
@@ -109,7 +109,7 @@ namespace dnlib.Tests.Emit {
 		// try { throw } filter { ... } handler { ... } / try { } catch (Exception) { } / try { } finally { }
 		// Without a filter, the first handler is catch (InvalidOperationException).
 		static Func<int, int> CreateMethodWithExceptionHandlers() {
-			var dynamicMethod = new DynamicMethod("Handlers", typeof(int), new[] { typeof(int) });
+			var dynamicMethod = new DynamicMethod("Handlers", typeof(int), [typeof(int)]);
 			var il = dynamicMethod.GetILGenerator();
 			var result = il.DeclareLocal(typeof(int));
 
@@ -203,8 +203,8 @@ namespace dnlib.Tests.Emit {
 
 			using (var loaded = new dnlib.TestUtils.LoadedAssembly(stream.ToArray())) {
 				var runtimeMethod = loaded.Assembly.GetType("Ns.Type")!.GetMethod("Handlers")!;
-				Assert.Equal(1, runtimeMethod.Invoke(null, new object[] { 0 }));
-				Assert.Equal(101, runtimeMethod.Invoke(null, new object[] { 1 }));
+				Assert.Equal(1, runtimeMethod.Invoke(null, [0]));
+				Assert.Equal(101, runtimeMethod.Invoke(null, [1]));
 			}
 		}
 
@@ -301,7 +301,7 @@ namespace dnlib.Tests.Emit {
 			var il = dynamicMethod.GetILGenerator();
 			il.Emit(ReflectionOpCodes.Ldc_I4, 21);
 			il.Emit(ReflectionOpCodes.Ldftn, typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(Twice))!);
-			il.EmitCalli(ReflectionOpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(int), new[] { typeof(int) }, null);
+			il.EmitCalli(ReflectionOpCodes.Calli, System.Reflection.CallingConventions.Standard, typeof(int), [typeof(int)], null);
 			il.Emit(ReflectionOpCodes.Ret);
 			var indirect = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			Assert.Equal(42, indirect());
@@ -327,7 +327,7 @@ namespace dnlib.Tests.Emit {
 		static Func<int> CreateMethodFromBytes(bool fatExceptionHandlers) {
 			var dynamicMethod = new DynamicMethod("FromBytes", typeof(int), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
-			info.SetCode(new byte[] { 0x00, 0xDE, 0x03, 0x26, 0xDE, 0x00, 0x1B, 0x2A }, 1);
+			info.SetCode([0x00, 0xDE, 0x03, 0x26, 0xDE, 0x00, 0x1B, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			var exceptionToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(Exception).TypeHandle));
 			byte[] handlers;
@@ -383,15 +383,15 @@ namespace dnlib.Tests.Emit {
 			SkipOnMono();
 			var dynamicMethod = new DynamicMethod("NoHandlers", typeof(int), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
-			info.SetCode(new byte[] { 0x1B, 0x2A }, 1);     // ldc.i4.5, ret
+			info.SetCode([0x1B, 0x2A], 1);     // ldc.i4.5, ret
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
-			info.SetExceptions(new byte[] {
+			info.SetExceptions([
 				0x41, size, 0, 0,               // fat exception handlers
 				2, 0, 0, 0,                     // finally
 				0, 1, 0, 0, 3, 0, 0, 0,         // try: offset 0x100, 3 bytes
 				3, 1, 0, 0, 3, 0, 0, 0,         // handler: offset 0x103, 3 bytes
 				0, 0, 0, 0,
-			});
+			]);
 			var noHandlers = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			// The runtime doesn't see a handler: the JIT compiler would reject one that's outside the code
 			Assert.Equal(5, noHandlers());
@@ -417,8 +417,8 @@ namespace dnlib.Tests.Emit {
 			var fromBytes = CreateMethodFromBytes(fatExceptionHandlers: false);
 
 			for (int i = 0; i < 2; i++) {
-				Assert.Equal(new[] { Code.Ldc_I4_7, Code.Ret }, GetCodes(Read(fromILGenerator)));
-				Assert.Equal(new[] { Code.Nop, Code.Leave_S, Code.Pop, Code.Leave_S, Code.Ldc_I4_5, Code.Ret }, GetCodes(Read(fromBytes)));
+				Assert.Equal([Code.Ldc_I4_7, Code.Ret], GetCodes(Read(fromILGenerator)));
+				Assert.Equal([Code.Nop, Code.Leave_S, Code.Pop, Code.Leave_S, Code.Ldc_I4_5, Code.Ret], GetCodes(Read(fromBytes)));
 			}
 		}
 
@@ -459,7 +459,7 @@ namespace dnlib.Tests.Emit {
 			Assert.True(reader.Read());
 			reader.RestoreMethod(method);
 
-			Assert.Equal(new[] { Code.Ldc_I4_7, Code.Ret }, GetCodes(method));
+			Assert.Equal([Code.Ldc_I4_7, Code.Ret], GetCodes(method));
 			Assert.True(method.Body.InitLocals);
 			Assert.True(method.Body.MaxStack >= 1);
 		}
@@ -468,7 +468,7 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void RestoredParameterOperandsAreTheParametersOfTheMethod() {
 			SkipOnMono();
-			var dynamicMethod = new DynamicMethod("Second", typeof(int), new[] { typeof(int), typeof(int) });
+			var dynamicMethod = new DynamicMethod("Second", typeof(int), [typeof(int), typeof(int)]);
 			var il = dynamicMethod.GetILGenerator();
 			// ldarg.s has a Parameter operand (ldarg.1 has none)
 			il.Emit(ReflectionOpCodes.Ldarg_S, (byte)1);
@@ -531,7 +531,7 @@ namespace dnlib.Tests.Emit {
 			var il = dynamicMethod.GetILGenerator();
 			il.Emit(ReflectionOpCodes.Ldc_I4_1);
 			il.Emit(ReflectionOpCodes.Ldstr, "text");
-			il.EmitCall(ReflectionOpCodes.Call, typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(VarArgs))!, new[] { typeof(int), typeof(string) });
+			il.EmitCall(ReflectionOpCodes.Call, typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(VarArgs))!, [typeof(int), typeof(string)]);
 			il.Emit(ReflectionOpCodes.Ret);
 			var callVarArgs = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 
@@ -568,7 +568,7 @@ namespace dnlib.Tests.Emit {
 		public void EmitCallAndEmitHaveTheSameOperand(string kind) {
 			SkipOnMono();
 			IMethod ReadOperand(bool useEmitCall) {
-				var parameters = kind == "in" ? new[] { typeof(IWithInParameter) } : Type.EmptyTypes;
+				var parameters = kind == "in" ? [typeof(IWithInParameter)] : Type.EmptyTypes;
 				var dynamicMethod = new DynamicMethod("EmitCall", typeof(int), parameters, typeof(DynamicMethodBodyReaderTests).Module, skipVisibility: true);
 				var il = dynamicMethod.GetILGenerator();
 				var target = kind switch {
@@ -620,7 +620,7 @@ namespace dnlib.Tests.Emit {
 			// default, 0 params, modopt(IsVolatile) int32. The coded token fits in one byte.
 			byte codedToken = checked((byte)((modifier & 0x00FFFFFF) << 2));
 			Assert.InRange(codedToken, 4, 0x7F);
-			var sigToken = LittleEndian.GetBytes(info.GetTokenFor(new byte[] { 0x00, 0x00, 0x20, codedToken, 0x08 }));
+			var sigToken = LittleEndian.GetBytes(info.GetTokenFor([0x00, 0x00, 0x20, codedToken, 0x08]));
 			info.SetCode(new byte[] { 0x14, 0x29 }.Concat(sigToken).Concat(new byte[] { 0x26, 0x2A }).ToArray(), 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 
@@ -677,11 +677,11 @@ namespace dnlib.Tests.Emit {
 			SkipOnMono();
 			var dynamicMethod = new DynamicMethod("FilterAndFinally", typeof(int), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
-			info.SetCode(new byte[] { 0x00, 0xDE, 0x07, 0x26, 0x17, 0xFE, 0x11, 0x26, 0xDE, 0x00, 0x00, 0xDE, 0x01, 0xDC, 0x1B, 0x2A }, 2);
+			info.SetCode([0x00, 0xDE, 0x07, 0x26, 0x17, 0xFE, 0x11, 0x26, 0xDE, 0x00, 0x00, 0xDE, 0x01, 0xDC, 0x1B, 0x2A], 2);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			byte[] handlers;
 			if (fatExceptionHandlers) {
-				handlers = new byte[] {
+				handlers = [
 					0x41, 52, 0, 0,                 // fat exception handlers, 4 + 2 * 24 bytes
 					1, 0, 0, 0,                     // filter
 					0, 0, 0, 0, 3, 0, 0, 0,         // try: offset 0, 3 bytes
@@ -691,10 +691,10 @@ namespace dnlib.Tests.Emit {
 					10, 0, 0, 0, 3, 0, 0, 0,        // try: offset 10, 3 bytes
 					13, 0, 0, 0, 1, 0, 0, 0,        // handler: offset 13, 1 byte
 					0, 0, 0, 0,
-				};
+				];
 			}
 			else {
-				handlers = new byte[] {
+				handlers = [
 					0x01, 28, 0, 0,                 // exception handlers, 4 + 2 * 12 bytes
 					1, 0,                           // filter
 					0, 0, 3,                        // try: offset 0, 3 bytes
@@ -704,7 +704,7 @@ namespace dnlib.Tests.Emit {
 					10, 0, 3,                       // try: offset 10, 3 bytes
 					13, 0, 1,                       // handler: offset 13, 1 byte
 					0, 0, 0, 0,
-				};
+				];
 			}
 			info.SetExceptions(handlers);
 			var fromBytes = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
@@ -815,7 +815,7 @@ namespace dnlib.Tests.Emit {
 		[InlineData(new byte[] { 0x1F, 43, 0x10, 5, 0x11, 2, 0x2A }, "starg.s null", "starg.s null", null)]
 		public void StargAfterTheLastParameterStoresToALocal(byte[] code, string expected, string expectedDisabled, int? expectedResult) {
 			SkipOnMono();
-			var dynamicMethod = new DynamicMethod("Starg", typeof(int), new[] { typeof(int), typeof(int) });
+			var dynamicMethod = new DynamicMethod("Starg", typeof(int), [typeof(int), typeof(int)]);
 			var locals = SignatureHelper.GetLocalVarSigHelper();
 			for (int i = 0; i < 3; i++)
 				locals.AddArgument(typeof(int));
@@ -854,7 +854,7 @@ namespace dnlib.Tests.Emit {
 			var dynamicMethod = new DynamicMethod("Calli", typeof(void), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
 			// LOCAL_SIG callconv, 0 params, int32
-			var sigToken = LittleEndian.GetBytes(info.GetTokenFor(new byte[] { 0x07, 0x00, 0x08 }));
+			var sigToken = LittleEndian.GetBytes(info.GetTokenFor([0x07, 0x00, 0x08]));
 			var badToken = LittleEndian.GetBytes(0x11000000 | 0x123456);
 			// try { ldnull; calli sig; pop; ldnull; calli bad; leave } catch (Exception) { pop; leave } ret
 			var code = new byte[] { 0x14, 0x29 }.Concat(sigToken).Concat(new byte[] { 0x26, 0x14, 0x29 }).Concat(badToken)
@@ -931,7 +931,7 @@ namespace dnlib.Tests.Emit {
 			var dynamicMethod = new DynamicMethod("Handlers", typeof(int), Type.EmptyTypes);
 			var info = dynamicMethod.GetDynamicILInfo();
 			// nop * 4, ldc.i4.5, ret
-			info.SetCode(new byte[] { 0x00, 0x00, 0x00, 0x00, 0x1B, 0x2A }, 1);
+			info.SetCode([0x00, 0x00, 0x00, 0x00, 0x1B, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			info.SetExceptions(CreateFinallyHandlers(fat, size, handlersInBytes));
 

@@ -48,7 +48,7 @@ namespace dnlib.Tests.Model {
 			uint NestedClassRow(uint nested) =>
 				Enumerable.Range(1, (int)patcher.GetRowCount(Table.NestedClass)).Select(a => (uint)a).Single(a => patcher.GetCell(Table.NestedClass, a, "NestedClass") == nested);
 			foreach (var change in changes.Split(',')) {
-				var names = change.Split(new[] { " in " }, System.StringSplitOptions.None);
+				var names = change.Split([" in "], System.StringSplitOptions.None);
 				uint nested = patcher.FindRow(Table.TypeDef, "Name", names[0]);
 				patcher.SetCell(Table.NestedClass, NestedClassRow(nested), "EnclosingClass", patcher.FindRow(Table.TypeDef, "Name", names[1]));
 			}

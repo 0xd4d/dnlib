@@ -21,7 +21,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(methodSpec.HasCustomDebugInfos);
 
 			methodSpec.CustomAttributes.Add(new CustomAttribute(new MethodDefUser(".ctor")));
-			methodSpec.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, new byte[0]));
+			methodSpec.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, []));
 
 			Assert.True(methodSpec.HasCustomAttributes);
 			Assert.True(methodSpec.HasCustomDebugInfos);

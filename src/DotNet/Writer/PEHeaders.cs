@@ -178,6 +178,7 @@ namespace dnlib.DotNet.Writer {
 		long startOffset;
 		long checkSumOffset;
 
+#pragma warning disable IDE0300 // The compiler checks the number of elements
 		// Copied from Partition II.25.2.1
 		static readonly byte[] dosHeader = new byte[0x80] {
 			0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00,
@@ -197,6 +198,7 @@ namespace dnlib.DotNet.Writer {
 			0x6D, 0x6F, 0x64, 0x65, 0x2E, 0x0D, 0x0D, 0x0A,
 			0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		};
+#pragma warning restore IDE0300
 
 		/// <summary>
 		/// Gets/sets the native entry point

@@ -35,8 +35,8 @@ namespace dnlib.Tests.Names {
 		// 0xFF isn't valid UTF-8. The string has a replacement char, the bytes are kept.
 		[Fact]
 		public void InvalidUtf8KeepsItsBytes() {
-			var first = new UTF8String(new byte[] { (byte)'A', 0xFF });
-			var second = new UTF8String(new byte[] { (byte)'A', 0xFE });
+			var first = new UTF8String([(byte)'A', 0xFF]);
+			var second = new UTF8String([(byte)'A', 0xFE]);
 
 			Assert.Equal("A�", first.String);
 			Assert.Equal("A�", second.String);

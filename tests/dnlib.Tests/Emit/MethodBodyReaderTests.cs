@@ -27,7 +27,7 @@ namespace dnlib.Tests.Emit {
 
 		const byte nop = 0x00;
 		const byte ret = 0x2A;
-		static readonly byte[] sixNopsAndRet = { nop, nop, nop, nop, nop, nop, ret };
+		static readonly byte[] sixNopsAndRet = [nop, nop, nop, nop, nop, nop, ret];
 
 		static CilBody Read(byte[] body, MethodBodyReaderOptions options = MethodBodyReaderOptions.None, uint startOffset = 0) {
 			var reader = ByteArrayDataReaderFactory.CreateReader(body);
@@ -67,17 +67,17 @@ namespace dnlib.Tests.Emit {
 		// A small exception handler table: its kind, its size in 1 byte, 2 unused bytes, and 12 bytes for every handler
 		static byte[] SmallHandlerTable(params byte[][] handlers) {
 			const byte exceptionTable = 1;
-			return Concat(new byte[] { exceptionTable, (byte)(4 + 12 * handlers.Length), 0, 0 }, Concat(handlers));
+			return Concat([exceptionTable, (byte)(4 + 12 * handlers.Length), 0, 0], Concat(handlers));
 		}
 
 		static byte[] SmallHandler(ExceptionHandlerType type, int tryStart, byte tryLength, int handlerStart, byte handlerLength, uint tokenOrFilterStart = 0) =>
-			Concat(UInt16((int)type), UInt16(tryStart), new[] { tryLength }, UInt16(handlerStart), new[] { handlerLength }, UInt32(tokenOrFilterStart));
+			Concat(UInt16((int)type), UInt16(tryStart), [tryLength], UInt16(handlerStart), [handlerLength], UInt32(tokenOrFilterStart));
 
 		[Fact]
 		public void TinyHeader() {
 			// A tiny header is one byte: the code size and the 2 bits that say it's tiny
 			const int tinyFormat = 2;
-			var body = Read(new byte[] { (2 << 2) | tinyFormat, nop, ret });
+			var body = Read([(2 << 2) | tinyFormat, nop, ret]);
 
 			Assert.Equal(new[] { OpCodes.Nop, OpCodes.Ret }, body.Instructions.Select(a => a.OpCode));
 			Assert.Equal(8, body.MaxStack);
@@ -87,7 +87,7 @@ namespace dnlib.Tests.Emit {
 
 		[Fact]
 		public void FatHeaderWithoutExceptionHandlers() {
-			var body = Read(Concat(FatHeader(2, initLocals: true, maxStack: 3), new byte[] { nop, ret }));
+			var body = Read(Concat(FatHeader(2, initLocals: true, maxStack: 3), [nop, ret]));
 
 			Assert.Equal(new[] { OpCodes.Nop, OpCodes.Ret }, body.Instructions.Select(a => a.OpCode));
 			Assert.Equal(3, body.MaxStack);
@@ -156,7 +156,7 @@ namespace dnlib.Tests.Emit {
 		[InlineData(0, 1, 6, 2, true, 1)]
 		public void HandlerWhoseEndIsNotAnInstructionIsLeftOut(uint tryStart, uint tryLength, uint handlerStart, uint handlerLength, bool small, int expectedHandlers) {
 			// nop (offset 0), ldc.i4 1 (5 bytes: offsets 1-5), pop (6), ret (7)
-			byte[] code = { nop, 0x20, 1, 0, 0, 0, 0x26, ret };
+			byte[] code = [nop, 0x20, 1, 0, 0, 0, 0x26, ret];
 			var table = small ?
 				SmallHandlerTable(SmallHandler(ExceptionHandlerType.Finally, (int)tryStart, (byte)tryLength, (int)handlerStart, (byte)handlerLength)) :
 				FatHandlerTable(4 + 24, FatHandler(ExceptionHandlerType.Finally, tryStart, tryLength, handlerStart, handlerLength));
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void CodeCanStartInsideTheFatHeader() {
 			// The header says it's 2 dwords (8 bytes), so the 2 bytes of code are where the locals' token would be
-			var bytes = Concat(FatHeader(2, headerDwords: 2, hasMoreSections: true).Take(8).ToArray(), new byte[] { nop, ret, 0, 0 });
+			var bytes = Concat(FatHeader(2, headerDwords: 2, hasMoreSections: true).Take(8).ToArray(), [nop, ret, 0, 0]);
 
 			var body = Read(bytes);
 			Assert.Equal(new[] { OpCodes.Nop, OpCodes.Ret }, body.Instructions.Select(a => a.OpCode));
@@ -220,7 +220,7 @@ namespace dnlib.Tests.Emit {
 		// Mono read it anyway, and so does dnlib by default.
 		[Fact]
 		public void FatHeaderThatIsNotAlignedIsRead() {
-			var bytes = Concat(new byte[1], FatHeader(2), new byte[] { nop, ret });
+			var bytes = Concat(new byte[1], FatHeader(2), [nop, ret]);
 
 			var body = Read(bytes, startOffset: 1);
 			Assert.Equal(new[] { OpCodes.Nop, OpCodes.Ret }, body.Instructions.Select(a => a.OpCode));
@@ -231,7 +231,7 @@ namespace dnlib.Tests.Emit {
 
 		[Fact]
 		public void BodyWithMoreCodeThanDataIsEmpty() {
-			var body = Read(Concat(FatHeader(100), new byte[] { nop, ret }));
+			var body = Read(Concat(FatHeader(100), [nop, ret]));
 
 			Assert.Empty(body.Instructions);
 		}
@@ -239,9 +239,9 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void UnknownHeaderFormatIsAnEmptyBody() {
 			// The 2 low bits are 0 or 1: neither tiny nor fat
-			Assert.Empty(Read(new byte[] { 0x00, nop, ret }).Instructions);
-			Assert.Empty(Read(new byte[] { 0x01, nop, ret }).Instructions);
-			Assert.Empty(Read(new byte[0]).Instructions);
+			Assert.Empty(Read([0x00, nop, ret]).Instructions);
+			Assert.Empty(Read([0x01, nop, ret]).Instructions);
+			Assert.Empty(Read([]).Instructions);
 		}
 
 		// Fixed in e36ac476: the operand of calli is a StandAloneSig row. The CLR reads its signature as a
@@ -289,7 +289,7 @@ namespace dnlib.Tests.Emit {
 		public void NoPrefixHasNoOperandInTheClr(CLRRuntimeReaderKind runtime) {
 			var image = CSharpCompiler.Compile("public static class C { public static int M() => 0x11223344; }").Image;
 			// A tiny header (6 bytes), ldc.i4 and ret -> br.s to the ldc.i4.s after FE 19, ldc.i4.s 77, ret (7 bytes)
-			int offset = FindOnlyMatch(image, new byte[] { 6 << 2 | 2, 0x20, 0x44, 0x33, 0x22, 0x11, 0x2A });
+			int offset = FindOnlyMatch(image, [6 << 2 | 2, 0x20, 0x44, 0x33, 0x22, 0x11, 0x2A]);
 			Assert.Equal(0, image[offset + 7]);
 			new byte[] { 7 << 2 | 2, 0x2B, 2, 0xFE, 0x19, 0x1F, 77, 0x2A }.CopyTo(image, offset);
 
@@ -344,8 +344,8 @@ namespace dnlib.Tests.Emit {
 			var stream = new MemoryStream();
 			module.Write(stream);
 			var image = stream.ToArray();
-			int offset = FindOnlyMatch(image, isShort ? new byte[] { 0x1F, 43, 0x13, 2, 0x11, 2, 0x2A } : new byte[] { 0x1F, 43, 0xFE, 0x0E, 2, 0, 0x11, 2, 0x2A });
-			(isShort ? new byte[] { 0x10, (byte)index } : new byte[] { 0xFE, 0x0B, (byte)index, 0 }).CopyTo(image, offset + 2);
+			int offset = FindOnlyMatch(image, isShort ? [0x1F, 43, 0x13, 2, 0x11, 2, 0x2A] : [0x1F, 43, 0xFE, 0x0E, 2, 0, 0x11, 2, 0x2A]);
+			(isShort ? new byte[] { 0x10, (byte)index } : [0xFE, 0x0B, (byte)index, 0]).CopyTo(image, offset + 2);
 			return image;
 		}
 
@@ -459,7 +459,7 @@ public static class C {
 		}
 
 		// ldnull; calli method 0x06000001; ret
-		static readonly byte[] calliMethodToken = { 7 << 2 | 2, 0x14, 0x29, 1, 0, 0, 0x06, 0x2A };
+		static readonly byte[] calliMethodToken = [7 << 2 | 2, 0x14, 0x29, 1, 0, 0, 0x06, 0x2A];
 
 		class OperandResolver : IInstructionOperandResolver {
 			public IMDTokenProvider? ResolveToken(uint token, GenericParamContext gpContext) => null;
@@ -523,7 +523,7 @@ public static class C {
 				OpCodes.Ret.ToInstruction());
 			var image = created.Write();
 			// The length, the calling convention, 3 parameters, the return type and the parameter types (int64)
-			int offset = FindOnlyMatch(image, new byte[] { 6, 0, 3, 0x0A, 0x0A, 0x0A, 0x0A });
+			int offset = FindOnlyMatch(image, [6, 0, 3, 0x0A, 0x0A, 0x0A, 0x0A]);
 			image[offset + 1] = callingConvention;
 
 			using var module = ModuleDefMD.Load(image);
@@ -553,7 +553,7 @@ public static class C {
 			var parameters = method.Parameters;
 			var gpContext = new GenericParamContext();
 			// A tiny header (code size 7)
-			var body = Concat(new byte[] { (7 << 2) | 2 }, sixNopsAndRet);
+			var body = Concat([(7 << 2) | 2], sixNopsAndRet);
 			DataReader Reader() => ByteArrayDataReaderFactory.CreateReader(body);
 
 			var bodies = new[] {
@@ -592,7 +592,7 @@ public static class C {
 		// A header that isn't a method header can't be read
 		[Fact]
 		public void ABodyThatIsNotAMethodBodyIsNotRead() {
-			var reader = new MethodBodyReader(module.Value, ByteArrayDataReaderFactory.CreateReader(new byte[] { 0 }), new List<Parameter>());
+			var reader = new MethodBodyReader(module.Value, ByteArrayDataReaderFactory.CreateReader([0]), new List<Parameter>());
 
 			Assert.False(reader.Read());
 		}
@@ -602,12 +602,12 @@ public static class C {
 		public void LongArgumentIndexAndUnalignedPrefixAreRead() {
 			// ldarg 0, unaligned. 1, ldind.i1, pop, ret
 			var code = new byte[] { 0xFE, 0x09, 0x00, 0x00, 0xFE, 0x12, 0x01, 0x46, 0x26, 0x2A };
-			var body = Concat(new byte[] { (byte)((code.Length << 2) | 2) }, code);
+			var body = Concat([(byte)((code.Length << 2) | 2)], code);
 			var method = new MethodDefUser("M", MethodSig.CreateStatic(module.Value.CorLibTypes.Void, new PtrSig(module.Value.CorLibTypes.SByte)));
 
 			var read = MethodBodyReader.CreateCilBody(module.Value, ByteArrayDataReaderFactory.CreateReader(body), method.Parameters);
 
-			Assert.Equal(new[] { Code.Ldarg, Code.Unaligned, Code.Ldind_I1, Code.Pop, Code.Ret }, read.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal([Code.Ldarg, Code.Unaligned, Code.Ldind_I1, Code.Pop, Code.Ret], read.Instructions.Select(a => a.OpCode.Code).ToArray());
 			Assert.Same(method.Parameters[0], read.Instructions[0].Operand);
 			Assert.Equal((byte)1, read.Instructions[1].Operand);
 		}

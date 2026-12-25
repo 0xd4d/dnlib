@@ -34,7 +34,7 @@ namespace dnlib.TestUtils.Dumping {
 			}
 			documents.Sort(StringComparer.Ordinal);
 			foreach (var document in documents) {
-				foreach (var line in document.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+				foreach (var line in document.Split(['\n'], StringSplitOptions.RemoveEmptyEntries))
 					writer.Line(line);
 			}
 			writer.Unindent();

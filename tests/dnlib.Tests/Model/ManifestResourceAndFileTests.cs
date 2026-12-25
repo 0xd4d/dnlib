@@ -12,7 +12,7 @@ namespace dnlib.Tests.Model {
 	public class ManifestResourceAndFileTests {
 		[Fact]
 		public void TheConstructorsOfAManifestResourceStoreTheirValues() {
-			var file = new FileDefUser("data.bin", FileAttributes.ContainsNoMetadata, new byte[] { 1 });
+			var file = new FileDefUser("data.bin", FileAttributes.ContainsNoMetadata, [1]);
 
 			var empty = new ManifestResourceUser();
 			var withName = new ManifestResourceUser("Res", file);
@@ -59,7 +59,7 @@ namespace dnlib.Tests.Model {
 			file.Rid = 3;
 			file.Flags = FileAttributes.ContainsNoMetadata;
 			file.Name = null;
-			file.HashValue = new byte[] { 1, 2 };
+			file.HashValue = [1, 2];
 
 			Assert.Equal(3U, file.Rid);
 			Assert.False(file.ContainsMetadata);

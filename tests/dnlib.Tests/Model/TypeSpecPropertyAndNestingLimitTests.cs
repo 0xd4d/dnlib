@@ -46,7 +46,7 @@ namespace dnlib.Tests.Model {
 			var typeSpec = new TypeSpecUser();
 			Assert.False(typeSpec.HasCustomDebugInfos);
 
-			typeSpec.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			typeSpec.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(typeSpec.HasCustomDebugInfos);
 		}
@@ -56,7 +56,7 @@ namespace dnlib.Tests.Model {
 			public TypeSpecWithALazySignature(TypeSig signature) => this.signature = signature;
 
 			protected override TypeSig? GetTypeSigAndExtraData_NoLock(out byte[]? extraData) {
-				extraData = new byte[] { 1, 2, 3 };
+				extraData = [1, 2, 3];
 				return signature;
 			}
 		}

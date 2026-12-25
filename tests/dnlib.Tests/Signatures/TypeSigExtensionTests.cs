@@ -50,7 +50,7 @@ namespace dnlib.Tests.Signatures {
 			.Select(a => a.Name).Distinct().OrderBy(a => a, StringComparer.Ordinal).ToArray();
 
 		static TypeSig? Convert(string conversion, TypeSig? signature) =>
-			(TypeSig?)typeof(dnlib.DotNet.Extensions).GetMethod(conversion, new[] { typeof(TypeSig) })!.Invoke(null, new object?[] { signature });
+			(TypeSig?)typeof(dnlib.DotNet.Extensions).GetMethod(conversion, [typeof(TypeSig)])!.Invoke(null, [signature]);
 
 		[Fact]
 		public void EveryConversionOnlyReturnsASignatureOfItsKind() {

@@ -22,7 +22,7 @@ namespace dnlib.Tests.InvalidMetadata {
 				Win32Resources = true,
 			}).Image);
 
-		static readonly byte[] allValues = { 0x00, 0x01, 0x7F, 0x80, 0xFF };
+		static readonly byte[] allValues = [0x00, 0x01, 0x7F, 0x80, 0xFF];
 
 		// Where the resource directory is in the file
 		static void GetResourceRange(out int start, out int end) {

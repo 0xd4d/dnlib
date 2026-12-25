@@ -466,7 +466,7 @@ public static class Program {
 
 			using (var loaded = new LoadedAssembly(written)) {
 				var method = loaded.Assembly.GetType("Program")!.GetMethod("Throw")!;
-				var exception = Assert.Throws<System.Reflection.TargetInvocationException>(() => method.Invoke(null, new object[] { "message" }));
+				var exception = Assert.Throws<System.Reflection.TargetInvocationException>(() => method.Invoke(null, ["message"]));
 				Assert.Contains("Program.cs:line 15", exception.InnerException!.StackTrace, StringComparison.Ordinal);
 			}
 		}

@@ -74,7 +74,7 @@ public static class Marker {
 			switch (name) {
 			case "#Strings": Replace(decoy.Data, Encoding.ASCII.GetBytes("Marker"), Encoding.ASCII.GetBytes("Decoy1")); break;
 			case "#US": Replace(decoy.Data, Encoding.Unicode.GetBytes("UserString"), Encoding.Unicode.GetBytes("FakeString")); break;
-			case "#Blob": Replace(decoy.Data, new byte[] { 0x44, 0x33, 0x22, 0x11 }, new byte[] { 0x88, 0x77, 0x66, 0x55 }); break;
+			case "#Blob": Replace(decoy.Data, [0x44, 0x33, 0x22, 0x11], [0x88, 0x77, 0x66, 0x55]); break;
 			case "#GUID": decoy.Data = Enumerable.Repeat((byte)0x11, decoy.Data.Length).ToArray(); break;
 			default: throw new ArgumentException(name);
 			}
@@ -82,7 +82,7 @@ public static class Marker {
 			return decoy;
 		}
 
-		static readonly string[] heapNames = { "#Strings", "#US", "#Blob", "#GUID" };
+		static readonly string[] heapNames = ["#Strings", "#US", "#Blob", "#GUID"];
 
 		static List<MetadataBlockStream> CreateDecoys(MetadataBlock block, Func<string, string>? rename = null) =>
 			heapNames.Select(name => CreateDecoy(block, name, rename?.Invoke(name))).ToList();
@@ -90,12 +90,12 @@ public static class Marker {
 		// One letter for each of the four values: R if it's the real value, D if it's the value of the decoy
 		internal static string Describe(string? typeName, string? text, object? number, Guid? mvid) {
 			char Letter(bool isReal, bool isDecoy) => isReal ? 'R' : isDecoy ? 'D' : '?';
-			return new string(new[] {
+			return new string([
 				Letter(typeName == "Marker", typeName == "Decoy1"),
 				Letter(text == "UserString", text == "FakeString"),
 				Letter(Equals(number, 0x11223344), Equals(number, 0x55667788)),
 				Letter(mvid is not null && mvid != new Guid("11111111-1111-1111-1111-111111111111") && mvid != Guid.Empty, mvid == new Guid("11111111-1111-1111-1111-111111111111")),
-			});
+			]);
 		}
 
 		internal static string ReadWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR, uint? typeRid = null) {
@@ -164,14 +164,14 @@ public static class Marker {
 					stream.Name = stream.Name.ToUpperInvariant();
 				break;
 			case "unknown stream":
-				streams.Insert(0, new MetadataBlockStream("#Foo", new byte[] { 1, 2, 3 }));
-				streams.Add(new MetadataBlockStream("#Bar", new byte[0]));
+				streams.Insert(0, new MetadataBlockStream("#Foo", [1, 2, 3]));
+				streams.Add(new MetadataBlockStream("#Bar", []));
 				break;
 			case "stream without a name":
-				streams.Insert(2, new MetadataBlockStream("", new byte[] { 1, 2, 3, 4 }));
+				streams.Insert(2, new MetadataBlockStream("", [1, 2, 3, 4]));
 				break;
 			case "stream with one char":
-				streams.Insert(2, new MetadataBlockStream("#", new byte[] { 1, 2, 3, 4 }));
+				streams.Insert(2, new MetadataBlockStream("#", [1, 2, 3, 4]));
 				break;
 			case "#JTD":
 				streams.Add(new MetadataBlockStream("#JTD", new byte[4]));
@@ -296,7 +296,7 @@ public static class Marker {
 			case "storage flag 'extra data' and 4 bytes of extra data":
 				// The size of the data and the data
 				block.StorageFlags = 1;
-				block.DataAfterStorageHeader = new byte[] { 4, 0, 0, 0, 1, 2, 3, 4 };
+				block.DataAfterStorageHeader = [4, 0, 0, 0, 1, 2, 3, 4];
 				break;
 			case "reserved fields that aren't zero":
 				block.Reserved = 0x12345678;
@@ -346,7 +346,7 @@ public static class Marker {
 				block.VersionString = Encoding.ASCII.GetBytes("v4.0.30319AB");
 				break;
 			case "version string with 0 bytes":
-				block.VersionString = new byte[0];
+				block.VersionString = [];
 				break;
 			case "stream name with 31 characters":
 				block.Streams.Add(new MetadataBlockStream(new string('A', 31), new byte[4]));
@@ -445,7 +445,7 @@ public static class Marker {
 		public void AStreamNameWithoutANulByteInItsFirst32BytesEndsAtItsNulByte(int length) {
 			var block = CreateBlock();
 			var name = "#" + new string('x', length - 1);
-			block.Streams.Insert(0, new MetadataBlockStream(name, new byte[] { 1, 2, 3, 4 }));
+			block.Streams.Insert(0, new MetadataBlockStream(name, [1, 2, 3, 4]));
 			var image = block.Write();
 
 			using (var module = ModuleDefMD.Load(image)) {
@@ -473,7 +473,7 @@ public static class Marker {
 		public void OnlyTheFirst1024CharsOfALongStreamNameAreKept() {
 			var block = CreateBlock();
 			var name = "#" + new string('x', 12000);
-			block.Streams.Insert(0, new MetadataBlockStream(name, new byte[] { 1, 2, 3, 4 }));
+			block.Streams.Insert(0, new MetadataBlockStream(name, [1, 2, 3, 4]));
 			var image = block.Write();
 
 			using (var peImage = new PEImage(image))
@@ -546,7 +546,7 @@ public static class Marker {
 			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
 			Assert.Equal("#-", block.Streams.Single(a => a.Name is "#-" or "#~").Name);
 			block.GetStream("#-").Name = tablesName;
-			foreach (var name in otherStreams.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+			foreach (var name in otherStreams.Split([' '], StringSplitOptions.RemoveEmptyEntries))
 				block.Streams.Add(new MetadataBlockStream(name, new byte[4]));
 
 			AssertRead(block.Write(), expectedDnlib, expectedRuntime);

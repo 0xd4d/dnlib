@@ -110,7 +110,7 @@ namespace dnlib.Tests.Writer {
 			var created = CreateModule();
 			var options = new ModuleWriterOptions(created.Module);
 			var section = new PESection(".added", 0x40000040);
-			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			section.Add(new ByteArrayChunk([1, 2, 3]), 4);
 			options.WriterEvent += (sender, e) => {
 				if (e.Event == ModuleWriterEvent.PESectionsCreated)
 					e.Writer.AddSection(section);
@@ -131,7 +131,7 @@ namespace dnlib.Tests.Writer {
 			var options = new ModuleWriterOptions(created.Module);
 			options.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
 			var section = new PESection(".added", 0x40000040);
-			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			section.Add(new ByteArrayChunk([1, 2, 3]), 4);
 			options.WriterEvent += (sender, e) => {
 				if (e.Event == ModuleWriterEvent.PESectionsCreated) {
 					var writer = (ModuleWriter)e.Writer;
@@ -153,7 +153,7 @@ namespace dnlib.Tests.Writer {
 			var created = CreateModule();
 			var options = new ModuleWriterOptions(created.Module);
 			var section = new PESection(".added", 0x40000040);
-			section.Add(new ByteArrayChunk(new byte[] { 1, 2, 3 }), 4);
+			section.Add(new ByteArrayChunk([1, 2, 3]), 4);
 			options.WriterEvent += (sender, e) => {
 				if (e.Event == ModuleWriterEvent.PESectionsCreated)
 					e.Writer.Sections.Add(section);

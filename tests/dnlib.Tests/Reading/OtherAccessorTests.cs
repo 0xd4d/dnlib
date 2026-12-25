@@ -63,7 +63,7 @@ namespace dnlib.Tests.Reading {
 
 		// In the order of their rows in the MethodSemantics table. ilasm sorts the table by the event or
 		// property and doesn't keep the order of the declaration.
-		static readonly string[] otherMethodsOfTheEvent = new[] { "resume_Changed", "other_Changed", "suspend_Changed" };
+		static readonly string[] otherMethodsOfTheEvent = ["resume_Changed", "other_Changed", "suspend_Changed"];
 
 		static void AssertAccessors(ModuleDef module) {
 			var property = module.Find("IContainer", isReflectionName: true)!.FindProperty("Value")!;

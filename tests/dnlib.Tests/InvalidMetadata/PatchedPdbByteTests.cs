@@ -28,11 +28,11 @@ namespace dnlib.Tests.InvalidMetadata {
 		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void EverySeventhByte() =>
 			// 7 doesn't divide the size of anything in the file, so over time every kind of field is changed
-			PatchBytes(7, new byte[] { 0xFF });
+			PatchBytes(7, [0xFF]);
 
 		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
 		public void EveryByte() =>
-			PatchBytes(1, new byte[] { 0x00, 0xFF });
+			PatchBytes(1, [0x00, 0xFF]);
 
 		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void TruncatedPdb() {
@@ -66,7 +66,7 @@ namespace dnlib.Tests.InvalidMetadata {
 		[Fact]
 		public void EveryFortyFirstByteOfAWindowsPdb() {
 			SkipUnlessWindows();
-			PatchWindowsPdbBytes(41, new byte[] { 0xFF });
+			PatchWindowsPdbBytes(41, [0xFF]);
 		}
 
 		// The header (the first page) and the list of the streams' pages have the numbers that everything else
@@ -88,7 +88,7 @@ namespace dnlib.Tests.InvalidMetadata {
 		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
 		public void EveryByteOfAWindowsPdb() {
 			SkipUnlessWindows();
-			PatchWindowsPdbBytes(1, new byte[] { 0x00, 0xFF });
+			PatchWindowsPdbBytes(1, [0x00, 0xFF]);
 		}
 
 		[Fact]

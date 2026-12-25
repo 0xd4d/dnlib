@@ -216,7 +216,7 @@ public static class Code {
 			}
 			var modifier = Blob((b, t) => { b.WriteByte(CModOpt); b.WriteCompressedInteger(t["MyStruct"]); });
 			var prefixes = new[] {
-				new byte[0], modifier, new byte[] { Ptr }, new byte[] { ByRef }, new byte[] { Ptr, Ptr },
+				[], modifier, [Ptr], [ByRef], [Ptr, Ptr],
 				modifier.Concat(new byte[] { Ptr }).ToArray(), new byte[] { Ptr }.Concat(modifier).ToArray(),
 			};
 			var constants = prefixes.SelectMany((prefix, i) => cores.Select(a => ($"{i} {a.Item1}", prefix.Concat(a.Item2).ToArray()))).ToArray();

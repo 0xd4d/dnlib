@@ -17,7 +17,7 @@ namespace dnlib.Tests.Writer {
 	/// signature of every kind.
 	/// </summary>
 	public class ExtraSignatureDataTests {
-		static readonly byte[] extraData = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+		static readonly byte[] extraData = [0xDE, 0xAD, 0xBE, 0xEF];
 
 		// A module that has a signature of every kind, all with extra data
 		static CreatedModule CreateModule() {

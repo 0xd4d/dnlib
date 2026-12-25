@@ -124,7 +124,7 @@ namespace dnlib.Tests.Pdb {
 				Concat(Function(0x06000001, 0, 2, 4), symbolsAfter), Concat(lines, linesAfter));
 
 			// A record that is cut off
-			AssertSequencePointIsRead(CreatePdb(new byte[] { 0xFF, 0x7F, 0x2A, 0x11 }, Array.Empty<byte>()));
+			AssertSequencePointIsRead(CreatePdb([0xFF, 0x7F, 0x2A, 0x11], Array.Empty<byte>()));
 			// A subsection that is bigger than the rest of the data
 			AssertSequencePointIsRead(CreatePdb(Array.Empty<byte>(), Concat(LittleEndian.GetBytes(0xF2), LittleEndian.GetBytes(0x7FFFFFFF))));
 			// A line block with a count that is too big
@@ -138,7 +138,7 @@ namespace dnlib.Tests.Pdb {
 			// Fixed in this commit: no debug info was read
 			var strings = new Strings();
 			var lines = OneMethodLines(strings);
-			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/other\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Function(0x06000001, 0, 2, 4), lines));
+			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/other\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines));
 		}
 
 		[Fact]
@@ -194,7 +194,7 @@ namespace dnlib.Tests.Pdb {
 				symbols.Add(Function(0x06000001 + (uint)i, (uint)i * 2, 2, offset));
 				offset += symbols[i].Length;
 			}
-			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), Concat(symbols.ToArray()), lines);
+			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), Concat(symbols.ToArray()), lines);
 			AssertSequencePointIsRead(pdb);
 #if !NETFRAMEWORK
 			long allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -230,7 +230,7 @@ namespace dnlib.Tests.Pdb {
 			// The constant's name is next
 			Assert.Equal(2U + (uint)value.Length, reader.Position);
 
-			reader = ByteArrayDataReaderFactory.CreateReader(Concat(LittleEndian.GetBytes((ushort)0x801B), new byte[] { 0 }));
+			reader = ByteArrayDataReaderFactory.CreateReader(Concat(LittleEndian.GetBytes((ushort)0x801B), [0]));
 			Assert.True(NumericReader.TryReadNumeric(ref reader, 3, out result));
 			Assert.Equal("", result);
 			Assert.Equal(3U, reader.Position);

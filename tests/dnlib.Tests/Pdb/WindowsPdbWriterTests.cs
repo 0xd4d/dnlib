@@ -442,10 +442,10 @@ namespace dnlib.Tests.Pdb {
 			var logger = new ErrorCollector();
 			CompiledAssembly written;
 			using (var module = Load()) {
-				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 1, 2 }));
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo([1, 2]));
 				Write(module, logger);
 				Assert.Empty(logger.Warnings);
-				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(new byte[] { 3 }));
+				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo([3]));
 				written = Write(module, logger);
 			}
 			Assert.Empty(logger.Errors);
@@ -999,7 +999,7 @@ End Class
 			SkipUnlessWindows();
 			using (var directory = new TempDirectory()) {
 				var pdbFile = directory.GetPath("Old.pdb");
-				File.WriteAllBytes(pdbFile, new byte[] { 1, 2, 3 });
+				File.WriteAllBytes(pdbFile, [1, 2, 3]);
 				var logger = new ErrorCollector();
 				using (var module = Load()) {
 					var options = CreateOptions(module, logger, PdbWriterOptions.NoDiaSymReader | PdbWriterOptions.NoOldDiaSymReader);
@@ -1016,7 +1016,7 @@ End Class
 		// rest of the stream. Plain .NET code, so it's tested on every OS.
 		[Fact]
 		public void PdbStreamCopiesTheRestOfTheStreamIfMoreThan2GBAreAsked() {
-			var source = new StreamIStream(new MemoryStream(new byte[] { 1, 2, 3, 4, 5 }));
+			var source = new StreamIStream(new MemoryStream([1, 2, 3, 4, 5]));
 			var destinationStream = new MemoryStream();
 			source.CopyTo(new StreamIStream(destinationStream), long.MaxValue, IntPtr.Zero, IntPtr.Zero);
 

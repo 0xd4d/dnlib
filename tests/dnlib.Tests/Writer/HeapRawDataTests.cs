@@ -129,11 +129,11 @@ namespace dnlib.Tests.Writer {
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.BlobHeap;
-				heap.SetRawData(Find(heap, new byte[] { 4 }.Concat(LittleEndian.GetBytes(Number)).ToArray()).Key, new byte[] { 1, 2 });
+				heap.SetRawData(Find(heap, new byte[] { 4 }.Concat(LittleEndian.GetBytes(Number)).ToArray()).Key, [1, 2]);
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.USHeap;
-				heap.SetRawData(heap.GetAllRawData().Single().Key, new byte[] { 1, 2 });
+				heap.SetRawData(heap.GetAllRawData().Single().Key, [1, 2]);
 			}));
 		}
 

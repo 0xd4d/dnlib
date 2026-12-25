@@ -113,7 +113,7 @@ namespace dnlib.Net35Tests {
 				CheckCreatedModule(module);
 				// The created method runs on this runtime
 				var loaded = System.Reflection.Assembly.Load(image);
-				var result = loaded.GetType("Ns.Calculator", true).GetMethod("Add").Invoke(null, new object[] { 1, 2 });
+				var result = loaded.GetType("Ns.Calculator", true).GetMethod("Add").Invoke(null, [1, 2]);
 				Check(Equals(result, 1003), "the written method returns " + result);
 			}
 		}
@@ -136,7 +136,7 @@ namespace dnlib.Net35Tests {
 		}
 
 		static void ReadInvalidFile() {
-			foreach (var data in new[] { new byte[0], new byte[100], new byte[] { (byte)'M', (byte)'Z' } }) {
+			foreach (var data in new[] { [], new byte[100], [(byte)'M', (byte)'Z'] }) {
 				try {
 					ModuleDefMD.Load(data).Dispose();
 					Check(false, "reading invalid data must throw");
@@ -149,7 +149,7 @@ namespace dnlib.Net35Tests {
 		static void WriteAndReadPortablePdb() {
 			var module = CreateModule();
 			var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
-			var document = new PdbDocument("/src/Calculator.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, new byte[0]);
+			var document = new PdbDocument("/src/Calculator.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, []);
 			method.Body!.SetSequencePoint(method.Body.Instructions[0], new SequencePoint(document, 10, 5, 10, 25));
 			module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
 			var pdb = new MemoryStream();
@@ -170,7 +170,7 @@ namespace dnlib.Net35Tests {
 			var importer = new Importer(module);
 			var listOfInt = importer.ImportAsTypeSig(typeof(List<int>));
 			Check(listOfInt?.FullName == "System.Collections.Generic.List`1<System.Int32>", "imported List<int>: " + listOfInt?.FullName);
-			var concat = importer.Import(typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string) }));
+			var concat = importer.Import(typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)]));
 			Check(concat?.FullName == "System.String System.String::Concat(System.String,System.String)", "imported string.Concat: " + concat?.FullName);
 			Check(new SigComparer().Equals(listOfInt, typeof(List<int>)), "List<int> equals typeof(List<int>)");
 		}

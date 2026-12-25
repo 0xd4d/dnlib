@@ -245,8 +245,8 @@ public static class Second {
 		//	metadata size = number				the size of the metadata in the .NET header
 		static byte[] CreateImageWithOtherSizes(string changes) {
 			var image = baseImage;
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " |= ", " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" |= ", " = "], StringSplitOptions.None);
 				uint value = parts.Length == 2 ? (parts[1].StartsWith("0x", StringComparison.Ordinal) ? Convert.ToUInt32(parts[1], 16) : uint.Parse(parts[1], CultureInfo.InvariantCulture)) : 0;
 				var patcher = new MetadataPatcher(image);
 				if (parts[0].StartsWith("size of ", StringComparison.Ordinal))

@@ -254,7 +254,7 @@ namespace dnlib.Tests.Importing {
 
 		[Fact]
 		public void Constructor() {
-			var imported = CreateImporter().Import(typeof(Uri).GetConstructor(new[] { typeof(string) }));
+			var imported = CreateImporter().Import(typeof(Uri).GetConstructor([typeof(string)]));
 
 			var memberRef = Assert.IsType<MemberRef>(imported, exactMatch: false);
 			Assert.Equal(".ctor", memberRef.Name);
@@ -474,7 +474,7 @@ namespace dnlib.Tests.Importing {
 			SkipOnMono();
 			using (var loaded = new LoadedAssembly(CreateImageWithGlobalMethod())) {
 				var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GenericGlobalMethod")!.MakeGenericMethod(typeof(string));
-				Assert.Equal("text", reflectionMethod.Invoke(null, new object[] { "text" }));
+				Assert.Equal("text", reflectionMethod.Invoke(null, ["text"]));
 				var otherModule = new ModuleDefUser("Other.netmodule");
 				new AssemblyDefUser("Created").Modules.Add(otherModule);
 

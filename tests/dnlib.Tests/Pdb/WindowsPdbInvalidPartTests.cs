@@ -80,7 +80,7 @@ namespace dnlib.Tests.Pdb {
 			var lines = OneMethodLines(strings);
 			var symbols = Concat(Function(MethodToken, 0, 2, 4), Function(0x86000001, 2, 2, 4 + FunctionSize));
 			var names = new[] { new NamedStream(0, StringTableStream) };
-			var pdb = AddTokenMapAndEntryPoint(Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), symbols, lines), new uint[] { 0, 1 }, 0x86000001);
+			var pdb = AddTokenMapAndEntryPoint(Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), symbols, lines), [0, 1], 0x86000001);
 			AssertSequencePointIsRead(pdb);
 			using (var module = LoadOneMethodModule(pdb))
 				Assert.Null(module.PdbState!.UserEntryPoint);
@@ -97,7 +97,7 @@ namespace dnlib.Tests.Pdb {
 			}
 
 			// The map is used if the row is in it: no method has row 2
-			using (var module = LoadOneMethodModule(AddTokenMapAndEntryPoint(CreateWithOneMethod(), new uint[] { 0, 2 }))) {
+			using (var module = LoadOneMethodModule(AddTokenMapAndEntryPoint(CreateWithOneMethod(), [0, 2]))) {
 				Assert.Null(GetOneMethodSequencePoint(module));
 				// Its token isn't mapped
 				Assert.Equal("M1", module.PdbState!.UserEntryPoint!.Name);

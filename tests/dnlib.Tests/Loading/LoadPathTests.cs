@@ -237,7 +237,7 @@ namespace dnlib.Tests.Loading {
 		[Fact]
 		public void DataThatIsNotAPEFileIsRejected() {
 			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(new byte[100]));
-			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(new MemoryStream(new byte[] { (byte)'M', (byte)'Z', 0, 0 })));
+			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(new MemoryStream([(byte)'M', (byte)'Z', 0, 0])));
 			Assert.ThrowsAny<IOException>(() => ModuleDefMD.Load(Path.Combine(Path.GetTempPath(), "dnlib-test-file-that-does-not-exist.dll")));
 		}
 
@@ -773,7 +773,7 @@ namespace dnlib.Tests.Loading {
 				Marshal.Copy(image, 0, memory, image.Length);
 				using (var module = ModuleDefMD.LoadUnsafe(memory, (ModuleContext?)null, ImageLayout.Memory)) {
 					var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
-					Assert.Equal(moveResourcesOutOfTheSections ? new byte[0] : data, resource.CreateReader().ToArray());
+					Assert.Equal(moveResourcesOutOfTheSections ? [] : data, resource.CreateReader().ToArray());
 				}
 			}
 			finally {

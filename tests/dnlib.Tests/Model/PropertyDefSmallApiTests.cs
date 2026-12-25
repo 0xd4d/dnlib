@@ -47,7 +47,7 @@ namespace dnlib.Tests.Model {
 			var property = new PropertyDefUser("Property");
 			Assert.False(property.HasCustomDebugInfos);
 
-			property.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			property.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(property.HasCustomDebugInfos);
 		}

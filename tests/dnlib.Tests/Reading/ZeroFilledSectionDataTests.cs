@@ -20,7 +20,7 @@ namespace dnlib.Tests.Reading {
 	/// </summary>
 	public class ZeroFilledSectionDataTests {
 		static byte[] ValidImage => Fixtures.Fixtures.Exports.Image;
-		static readonly byte[] fieldData = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4 };
+		static readonly byte[] fieldData = [0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4];
 
 		const int sectionHeaderSize = 40;
 		const int virtualSizeOffset = 8;
@@ -168,11 +168,11 @@ namespace dnlib.Tests.Reading {
 		public void AResourceCanEndInTheZerosAfterTheSectionsData() {
 			var stream = new System.IO.MemoryStream();
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Resources.Add(new EmbeddedResource("R", [1]));
 				module.Write(stream);
 			}
 			// The length of the resource (8), and only 3 bytes
-			var image = AddSection(stream.ToArray(), new byte[] { 8, 0, 0, 0, 1, 2, 3 }, out uint rva);
+			var image = AddSection(stream.ToArray(), [8, 0, 0, 0, 1, 2, 3], out uint rva);
 			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 				// The resources directory in the .NET header
 				int offset = peReader.PEHeaders.CorHeaderStartOffset + 24;
@@ -296,7 +296,7 @@ namespace dnlib.Tests.Reading {
 		[Fact]
 		public void CreateReaderAlwaysReadsTheZerosAfterTheSectionsData() {
 			const uint DataSize = 0xF00;
-			var image = AddSection(CSharpCompiler.Compile("public static class C { }").Image, new byte[] { 1, 2, 3 }, out uint rva);
+			var image = AddSection(CSharpCompiler.Compile("public static class C { }").Image, [1, 2, 3], out uint rva);
 			using (var peImage = new PEImage(image))
 			using (var resources = new Win32ResourcesPE(peImage)) {
 				for (uint i = 0; i <= 16 * 1024 * 1024 / DataSize + 1; i++)
@@ -442,7 +442,7 @@ namespace dnlib.Tests.Reading {
 		public void AResourceAfterTheEndOfTheAddressSpaceIsNotRead() {
 			var stream = new System.IO.MemoryStream();
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Resources.Add(new EmbeddedResource("R", [1]));
 				module.Write(stream);
 			}
 			var image = stream.ToArray();
@@ -509,7 +509,7 @@ namespace dnlib.Tests.Reading {
 			const uint resourceLength = 0x00100000;
 			var stream = new System.IO.MemoryStream();
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				module.Resources.Add(new EmbeddedResource("R", new byte[] { 1 }));
+				module.Resources.Add(new EmbeddedResource("R", [1]));
 				module.Write(stream);
 			}
 			var image = stream.ToArray();

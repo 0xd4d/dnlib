@@ -108,7 +108,7 @@ public static class Program {
 		// The name ends at the first zero byte, whatever follows it
 		[Fact]
 		public void BytesAfterTheNameInTheDebugDirectoryAreIgnored() {
-			var image = ChangeCodeViewData(CodeViewNameOffset + CodeViewName.Length + 1, new byte[] { (byte)'x', 0, 0x20, 0xFF });
+			var image = ChangeCodeViewData(CodeViewNameOffset + CodeViewName.Length + 1, [(byte)'x', 0, 0x20, 0xFF]);
 			Assert.Equal("x", GetPdbNameInTheDebugDirectory(image));
 			string modulePath = WriteFile("Renamed.exe", image);
 			WriteFile("x", compiled.Pdb!);
@@ -401,7 +401,7 @@ public static class Program {
 			using (var module = ModuleDefMD.Load(compiled.Image)) {
 				module.LoadPdb(PathOf("DoesNotExist.pdb"));
 				Assert.Null(module.PdbState);
-				module.LoadPdb(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+				module.LoadPdb([1, 2, 3, 4, 5, 6, 7, 8]);
 				Assert.Null(module.PdbState);
 				module.LoadPdb((dnlib.DotNet.Pdb.Symbols.SymbolReader?)null);
 				Assert.Null(module.PdbState);

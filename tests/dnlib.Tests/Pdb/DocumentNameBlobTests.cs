@@ -77,7 +77,7 @@ namespace dnlib.Tests.Pdb {
 		// A part whose offset is after the end of the heap is an empty part. System.Reflection.Metadata throws.
 		[Fact]
 		public void PartThatIsNotInTheHeapIsEmpty() {
-			var pdb = RawPortablePdb.WriteDocumentName(new[] { Utf8("a") }, offsets => {
+			var pdb = RawPortablePdb.WriteDocumentName([Utf8("a")], offsets => {
 				var name = new BlobBuilder();
 				name.WriteByte((byte)'/');
 				name.WriteCompressedInteger(offsets[0]);
@@ -94,7 +94,7 @@ namespace dnlib.Tests.Pdb {
 		// every other first byte; dnlib also reads a char of several bytes.
 		[Fact]
 		public void SeparatorCanBeACharOfSeveralBytes() {
-			var pdb = RawPortablePdb.WriteDocumentName(new[] { Utf8("a"), Utf8("b") }, offsets => {
+			var pdb = RawPortablePdb.WriteDocumentName([Utf8("a"), Utf8("b")], offsets => {
 				var name = new BlobBuilder();
 				name.WriteBytes(Utf8("∕"));
 				name.WriteCompressedInteger(offsets[0]);
@@ -110,7 +110,7 @@ namespace dnlib.Tests.Pdb {
 		// the second byte of a char
 		[Fact]
 		public void SeparatorThatIsNotValidUtf8IsTheReplacementChar() {
-			var pdb = RawPortablePdb.WriteDocumentName(new[] { Utf8("a"), Utf8("b") }, offsets => {
+			var pdb = RawPortablePdb.WriteDocumentName([Utf8("a"), Utf8("b")], offsets => {
 				var name = new BlobBuilder();
 				name.WriteByte(0x80);
 				name.WriteCompressedInteger(offsets[0]);
@@ -131,7 +131,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(new byte[] { (byte)'/', 1, 1, 0xC0, 0, 0 }, "a/a")]  // three bytes of an offset of four bytes
 		public void NameThatIsCutOffEndsThere(byte[] name, string expected) {
 			// The first blob that is added to a heap has the offset 1
-			var pdb = RawPortablePdb.WriteDocumentName(new[] { Utf8("a") }, offsets => {
+			var pdb = RawPortablePdb.WriteDocumentName([Utf8("a")], offsets => {
 				Assert.Equal(1, offsets[0]);
 				return name;
 			});

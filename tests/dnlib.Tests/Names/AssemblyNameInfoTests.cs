@@ -60,7 +60,7 @@ namespace dnlib.Tests.Names {
 		// A name with the whole public key: the full name has its token
 		[Fact]
 		public void FullNameHasTheTokenOfAPublicKey() {
-			var publicKey = new PublicKey(new byte[] { 0, 0x24, 0, 0, 4, 0x80, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 });
+			var publicKey = new PublicKey([0, 0x24, 0, 0, 4, 0x80, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
 			var info = new AssemblyNameInfo("Lib, Version=1.0.0.0, PublicKey=" + publicKey);
 
 			Assert.IsType<PublicKey>(info.PublicKeyOrToken);
@@ -89,7 +89,7 @@ namespace dnlib.Tests.Names {
 
 		[Fact]
 		public void NameIsCopiedFromAnotherAssembly() {
-			var assembly = new AssemblyDefUser("Lib", new Version(1, 2, 3, 4), new PublicKey(new byte[] { 1, 2, 3 }), "de") {
+			var assembly = new AssemblyDefUser("Lib", new Version(1, 2, 3, 4), new PublicKey([1, 2, 3]), "de") {
 				HashAlgorithm = AssemblyHashAlgorithm.SHA_256,
 				Attributes = AssemblyAttributes.PublicKey | AssemblyAttributes.Retargetable,
 			};
@@ -195,7 +195,7 @@ namespace dnlib.Tests.Names {
 			// .NET Framework and Mono write these names in another way
 			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new System.Reflection.AssemblyName { Name = name, Version = new Version(1, 2, 3, 4), CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
-				reflectionName.SetPublicKeyToken(new byte[0]);
+				reflectionName.SetPublicKeyToken([]);
 				Assert.Equal(reflectionName.FullName, info.FullName);
 			}
 
@@ -220,7 +220,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expected, info.FullName);
 			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new System.Reflection.AssemblyName { Name = "Lib", Version = new Version(major, minor, build, revision), CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
-				reflectionName.SetPublicKeyToken(new byte[0]);
+				reflectionName.SetPublicKeyToken([]);
 				Assert.Equal(reflectionName.FullName, info.FullName);
 			}
 		}
@@ -303,7 +303,7 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expected, info.FullName);
 			if (TestRuntime.IsCoreClr) {
 				var reflectionName = new AssemblyName { Name = "Lib", Version = version, CultureInfo = System.Globalization.CultureInfo.InvariantCulture };
-				reflectionName.SetPublicKeyToken(new byte[0]);
+				reflectionName.SetPublicKeyToken([]);
 				Assert.Equal(reflectionName.FullName, info.FullName);
 			}
 		}

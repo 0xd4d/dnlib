@@ -353,7 +353,7 @@ namespace Interop {{
 		}
 
 		static CAArgument[] StringArguments(ModuleDef module, string scope, string identifier) =>
-			new[] { new CAArgument(module.CorLibTypes.String, new UTF8String(scope)), new CAArgument(module.CorLibTypes.String, identifier) };
+			[new CAArgument(module.CorLibTypes.String, new UTF8String(scope)), new CAArgument(module.CorLibTypes.String, identifier)];
 
 		// The identifier can be a UTF8String or a string
 		[Fact]
@@ -388,7 +388,7 @@ namespace Interop {{
 		[InlineData("Interop", "")]
 		public void WithoutArgumentsTheIdentityIsTheGuidOfTheAssemblyAndTheName(string @namespace, string name) {
 			TypeDefUser Create(string assemblyName) {
-				var type = CreateStruct(assemblyName, new CAArgument[0], @namespace, name);
+				var type = CreateStruct(assemblyName, [], @namespace, name);
 				var module = type.Module!;
 				var guidAttribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String),
 					module.CorLibTypes.GetTypeRef("System.Runtime.InteropServices", "GuidAttribute")));
@@ -404,7 +404,7 @@ namespace Interop {{
 		[Theory, InlineData(false), InlineData(true)]
 		public void GuidAttributeWithoutAStringIsNoIdentity(bool hasIntArgument) {
 			TypeDefUser Create(string assemblyName) {
-				var type = CreateStruct(assemblyName, new CAArgument[0]);
+				var type = CreateStruct(assemblyName, []);
 				var module = type.Module!;
 				var types = hasIntArgument ? new[] { module.CorLibTypes.Int32 } : new TypeSig[0];
 				var guidAttribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, types),
@@ -449,8 +449,8 @@ namespace Interop {{
 		// Without arguments and without a GUID of the assembly there's no identity
 		[Fact]
 		public void WithoutArgumentsAndWithoutAGuidThereIsNoIdentity() {
-			var a = CreateStruct("A", new CAArgument[0]);
-			var b = CreateStruct("B", new CAArgument[0]);
+			var a = CreateStruct("A", []);
+			var b = CreateStruct("B", []);
 
 			Assert.False(new SigComparer().Equals(a, b));
 			// A type without a module has no assembly

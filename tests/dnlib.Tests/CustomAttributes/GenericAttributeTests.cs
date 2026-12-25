@@ -135,7 +135,7 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Equal((byte)4, argument.Value);
 				var field = Assert.Single(attribute.NamedArguments);
 				var elements = Assert.IsType<IList<CAArgument>>(field.Value, exactMatch: false);
-				Assert.Equal(new object[] { (byte)1, (byte)2 }, elements.Select(a => a.Value).ToArray());
+				Assert.Equal([(byte)1, (byte)2], elements.Select(a => a.Value).ToArray());
 			}
 		}
 

@@ -10,12 +10,12 @@ namespace dnlib.TestUtils {
 	/// CPU (eg. s390x). The methods are the ones of <see cref="BitConverter"/>.
 	/// </summary>
 	public static class LittleEndian {
-		public static byte[] GetBytes(bool value) => new byte[] { value ? (byte)1 : (byte)0 };
+		public static byte[] GetBytes(bool value) => [value ? (byte)1 : (byte)0];
 		public static byte[] GetBytes(char value) => GetBytes((ushort)value);
 		public static byte[] GetBytes(short value) => GetBytes((ushort)value);
-		public static byte[] GetBytes(ushort value) => new byte[] { (byte)value, (byte)(value >> 8) };
+		public static byte[] GetBytes(ushort value) => [(byte)value, (byte)(value >> 8)];
 		public static byte[] GetBytes(int value) => GetBytes((uint)value);
-		public static byte[] GetBytes(uint value) => new byte[] { (byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24) };
+		public static byte[] GetBytes(uint value) => [(byte)value, (byte)(value >> 8), (byte)(value >> 16), (byte)(value >> 24)];
 		public static byte[] GetBytes(long value) => GetBytes((ulong)value);
 
 		public static byte[] GetBytes(ulong value) {

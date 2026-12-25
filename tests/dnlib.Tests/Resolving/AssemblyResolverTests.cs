@@ -636,7 +636,7 @@ namespace dnlib.Tests.Resolving {
 		public void AFileThatIsNotAnAssemblyIsSkipped() {
 			var libraryDirectory = directory.GetPath("notanassembly");
 			Directory.CreateDirectory(libraryDirectory);
-			File.WriteAllBytes(Path.Combine(libraryDirectory, "DnlibTestNotAnAssembly.dll"), new byte[] { 1, 2, 3, 4 });
+			File.WriteAllBytes(Path.Combine(libraryDirectory, "DnlibTestNotAnAssembly.dll"), [1, 2, 3, 4]);
 			var resolver = CreateResolver(libraryDirectory);
 
 			Assert.Null(resolver.Resolve(CreateReference("DnlibTestNotAnAssembly", "1.0.0.0"), sourceModule: null));

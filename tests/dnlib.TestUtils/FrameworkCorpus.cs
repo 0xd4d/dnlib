@@ -26,7 +26,7 @@ namespace dnlib.TestUtils {
 
 		// A few assemblies with different content, for tests that run on every build. Not all of them exist in
 		// all runtimes.
-		static readonly string[] sampleFileNames = new[] {
+		static readonly string[] sampleFileNames = [
 			// The core library: the biggest one, uses every feature
 			"System.Private.CoreLib.dll",
 			"mscorlib.dll",
@@ -46,7 +46,7 @@ namespace dnlib.TestUtils {
 			// Only type forwarders
 			"System.Runtime.dll",
 			"netstandard.dll",
-		};
+		];
 
 		/// <summary>
 		/// Returns the full paths of a few assemblies of the runtime, see the list in this class
@@ -70,7 +70,7 @@ namespace dnlib.TestUtils {
 			AddAssemblies(files, RuntimeDirectory, SearchOption.TopDirectoryOnly);
 			var extraDirectories = Environment.GetEnvironmentVariable(ExtraDirectoriesVariable);
 			if (!string.IsNullOrEmpty(extraDirectories)) {
-				foreach (var directory in extraDirectories.Split(new[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries))
+				foreach (var directory in extraDirectories.Split([Path.PathSeparator], StringSplitOptions.RemoveEmptyEntries))
 					AddAssemblies(files, directory, SearchOption.AllDirectories);
 			}
 			files.Sort(StringComparer.Ordinal);

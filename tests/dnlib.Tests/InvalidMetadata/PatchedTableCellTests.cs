@@ -54,7 +54,7 @@ namespace dnlib.Tests.InvalidMetadata {
 
 		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void FirstAndLastRowOfEveryTable() =>
-			PatchCells(rows => rows == 1 ? new uint[] { 1 } : new uint[] { 1, rows });
+			PatchCells(rows => rows == 1 ? new uint[] { 1 } : [1, rows]);
 
 		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
 		public void EveryRowOfEveryTable() =>

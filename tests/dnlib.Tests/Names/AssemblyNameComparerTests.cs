@@ -145,7 +145,7 @@ namespace dnlib.Tests.Names {
 		// A public key is the same as its token
 		[Fact]
 		public void PublicKeyEqualsItsToken() {
-			var publicKey = new PublicKey(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+			var publicKey = new PublicKey([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 			var withKey = Create();
 			withKey.PublicKeyOrToken = publicKey;
 			var withToken = Create();

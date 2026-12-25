@@ -68,7 +68,7 @@ public static class Marker {
 		static byte[] CreateImage(string signature) => CreateImage(signature, baseImage);
 
 		static byte[] CreateImage(string signature, byte[] baseImage, int? blobLength = null) {
-			var bytes = signature.Replace("{Object}", objectToken).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			var bytes = signature.Replace("{Object}", objectToken).Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.StandAloneSig, signatureRid, "Signature", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);

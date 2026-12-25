@@ -93,7 +93,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// The overloads with a byte array, a DataReader and a generic parameter context read the same
 		[Fact]
 		public void EveryOverloadReadsTheSameAttribute() {
-			var blob = Blob(new byte[] { 7, 0, 0, 0, 0, 0 });
+			var blob = Blob([7, 0, 0, 0, 0, 0]);
 			var ctor = Ctor(Types.Int32);
 
 			var attributes = new[] {
@@ -109,7 +109,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// Blobs that can't be read with the constructor's parameter types: the attribute keeps the bytes
 		[Fact]
 		public void ABlobThatCanNotBeReadIsKeptAsItIs() {
-			var blob = Blob(new byte[] { 1, 2, 3, 4, 0, 0 });
+			var blob = Blob([1, 2, 3, 4, 0, 0]);
 			var valueTypeEnum = new ValueTypeSig(new TypeRefUser(module, "Ns", "Unknown", module));
 			var genericValueType = new GenericInstSig(new ValueTypeSig(new TypeDefUser("Ns", "Struct`1", Types.GetTypeRef("System", "ValueType"))), Types.Int32);
 
@@ -141,7 +141,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var enumType = new TypeDefUser("Ns", "BadEnum", Types.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
 			enumType.Fields.Add(new FieldDefUser("value__", new FieldSig(Types.String), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
 			module.Types.Add(enumType);
-			var blob = Blob(new byte[] { 1, 0, 0, 0, 0, 0 });
+			var blob = Blob([1, 0, 0, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor(new ValueTypeSig(enumType)));
 
@@ -282,7 +282,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			foreach (var name in new[] { "Ns.MyClass", "Ns.MyStruct" }) {
 				// A boxed enum value (0x55), and the same value boxed again (0x08) like dnlib read it for a class
-				foreach (var value in new[] { new byte[] { 5, 0, 0, 0 }, new byte[] { 0x08, 5, 0, 0, 0 } }) {
+				foreach (var value in new byte[][] { [5, 0, 0, 0], [0x08, 5, 0, 0, 0] }) {
 					var boxed = Blob(new byte[] { 0x55 }.Concat(SerString(name)).Concat(value).Concat(new byte[] { 0, 0 }).ToArray());
 					Assert.True(Read(boxed, Ctor(Types.Object)).IsRawBlob, name);
 					// A named argument: a field of type enum named 'F'

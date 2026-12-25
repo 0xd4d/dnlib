@@ -81,7 +81,7 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		void AddNetCoreApp(string version, string asmVersion = "8.0.0.0") =>
-			AddFramework(NetCoreApp, version, new[] { ("System.Runtime", asmVersion), ("System.Text.Json", asmVersion), ("mscorlib", "4.0.0.0") });
+			AddFramework(NetCoreApp, version, [("System.Runtime", asmVersion), ("System.Text.Json", asmVersion), ("mscorlib", "4.0.0.0")]);
 
 		string WriteRuntimeConfig(string json, string appName = "App") {
 			var path = Path.Combine(AppDir, appName + ".runtimeconfig.json");
@@ -222,7 +222,7 @@ namespace dnlib.Tests.Resolving {
 		public void AFrameworkThatReferencesAnotherFrameworkIsResolved() {
 			AddNetCoreApp("8.0.5");
 			AddNetCoreApp("8.0.7");
-			AddFramework(AspNetCoreApp, "8.0.5", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.5") });
+			AddFramework(AspNetCoreApp, "8.0.5", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.5")]);
 			var r = Create(WriteFrameworkDependentApp("8.0.0", name: AspNetCoreApp));
 
 			// The app's frameworks first, Microsoft.NETCore.App last
@@ -237,7 +237,7 @@ namespace dnlib.Tests.Resolving {
 			AddNetCoreApp("8.0.1");
 			AddNetCoreApp("8.0.9");
 			AddNetCoreApp("8.1.0");
-			AddFramework(AspNetCoreApp, "8.0.5", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.9") });
+			AddFramework(AspNetCoreApp, "8.0.5", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.9")]);
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""frameworks"": [
 				{{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.1"", ""rollForward"": ""Disable""}},
 				{{""name"": {Json(AspNetCoreApp)}, ""version"": ""8.0.0""}}]}}}}");
@@ -667,7 +667,7 @@ namespace dnlib.Tests.Resolving {
 		public void IncompatibleFrameworkReferencesAreNotARollForwardMatch() {
 			AddNetCoreApp("8.0.1");
 			AddNetCoreApp("9.0.1", "9.0.0.0");
-			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.0") });
+			AddFramework(AspNetCoreApp, "8.0.1", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.0")]);
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""frameworks"": [{{""name"": {Json(AspNetCoreApp)}, ""version"": ""8.0.0""}},
 				{{""name"": {Json(NetCoreApp)}, ""version"": ""9.0.0""}}]}}}}");
 			Assert.Equal(AspNetCoreApp + " 8.0.1;" + NetCoreApp + " 9.0.1 (closest)", Fx(Create(app)));
@@ -708,7 +708,7 @@ namespace dnlib.Tests.Resolving {
 			var names = Enumerable.Range(0, 40).Select(i => "Fx" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 			// Each one references the next 15 (a runtimeconfig.json has at most 16 references)
 			for (int i = 0; i < names.Length; i++)
-				AddFramework(names[i], "8.0.1", new[] { (names[i] + ".Lib", "8.0.0.0") }, Enumerable.Range(i + 1, 15).Select(j => (names[j % names.Length], "8.0.0")).ToArray(), writeFiles: false);
+				AddFramework(names[i], "8.0.1", [(names[i] + ".Lib", "8.0.0.0")], Enumerable.Range(i + 1, 15).Select(j => (names[j % names.Length], "8.0.0")).ToArray(), writeFiles: false);
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""frameworks"": [{{""name"": {Json(names[0])}, ""version"": ""8.0.0""}}]}}}}");
 			var r = Create(app);
 			Assert.Equal(16, r.Frameworks.Count);
@@ -719,7 +719,7 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void TheFrameworksJsonFilesHaveASizeLimit() {
 			AddNetCoreApp("8.0.1");
-			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.0") }, writeFiles: false);
+			AddFramework(AspNetCoreApp, "8.0.1", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.0")], writeFiles: false);
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(AspNetCoreApp)}, ""version"": ""8.0.0""}}}}}}");
 			long Size(string name, string ext) => new FileInfo(Path.Combine(Root, "shared", name, "8.0.1", name + ext)).Length;
 			var options = Options();
@@ -867,7 +867,7 @@ namespace dnlib.Tests.Resolving {
 			AddNetCoreApp("8.0.1");
 			AddNetCoreApp("8.0.3");
 			AddNetCoreApp("9.0.0");
-			AddFramework(AspNetCoreApp, "8.0.3", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.3") });
+			AddFramework(AspNetCoreApp, "8.0.3", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.3")]);
 			Directory.CreateDirectory(AppDir);
 			var lib = WriteNet8Library("Lib", references: GetImage("Microsoft.AspNetCore", "8.0.0.0"));
 			WriteAssembly(Path.Combine(AppDir, "Other.dll"), "Other", "1.0.0.0");
@@ -908,10 +908,10 @@ namespace dnlib.Tests.Resolving {
 		public void ALibraryOnlyUsesTheFrameworksItReferences() {
 			AddNetCoreApp("8.0.1");
 			AddNetCoreApp("10.0.0", "10.0.0.0");
-			AddFramework(AspNetCoreApp, "10.0.0", new[] { ("Microsoft.AspNetCore", "10.0.0.0"), ("System.Runtime", "10.0.0.0") }, new[] { (NetCoreApp, "10.0.0") });
-			AddFramework("Microsoft.WindowsDesktop.App", "8.0.1", new[] { ("PresentationFramework", "8.0.0.0"), ("WindowsBase", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
+			AddFramework(AspNetCoreApp, "10.0.0", [("Microsoft.AspNetCore", "10.0.0.0"), ("System.Runtime", "10.0.0.0")], [(NetCoreApp, "10.0.0")]);
+			AddFramework("Microsoft.WindowsDesktop.App", "8.0.1", [("PresentationFramework", "8.0.0.0"), ("WindowsBase", "8.0.0.0")], [(NetCoreApp, "8.0.1")]);
 			// WindowsBase is also in Microsoft.NETCore.App
-			AddFramework(NetCoreApp, "8.0.1", new[] { ("System.Runtime", "8.0.0.0"), ("WindowsBase", "4.0.0.0") });
+			AddFramework(NetCoreApp, "8.0.1", [("System.Runtime", "8.0.0.0"), ("WindowsBase", "4.0.0.0")]);
 
 			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(Create(WriteNet8Library("Console"))));
 			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(Create(WriteNet8Library("Base", GetImage("WindowsBase", "4.0.0.0")))));
@@ -925,10 +925,10 @@ namespace dnlib.Tests.Resolving {
 		public void ALibraryWithoutADotNetVersionUsesTheLatestFrameworksItReferences() {
 			AddNetCoreApp("8.0.1");
 			AddNetCoreApp("10.0.0", "10.0.0.0");
-			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
-			AddFramework(AspNetCoreApp, "10.0.0", new[] { ("Microsoft.AspNetCore", "10.0.0.0") }, new[] { (NetCoreApp, "10.0.0") });
-			AddFramework("Microsoft.WindowsDesktop.App", "8.0.1", new[] { ("PresentationFramework", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
-			AddFramework("Microsoft.WindowsDesktop.App", "10.0.0", new[] { ("PresentationFramework", "10.0.0.0") }, new[] { (NetCoreApp, "10.0.0") });
+			AddFramework(AspNetCoreApp, "8.0.1", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.1")]);
+			AddFramework(AspNetCoreApp, "10.0.0", [("Microsoft.AspNetCore", "10.0.0.0")], [(NetCoreApp, "10.0.0")]);
+			AddFramework("Microsoft.WindowsDesktop.App", "8.0.1", [("PresentationFramework", "8.0.0.0")], [(NetCoreApp, "8.0.1")]);
+			AddFramework("Microsoft.WindowsDesktop.App", "10.0.0", [("PresentationFramework", "10.0.0.0")], [(NetCoreApp, "10.0.0")]);
 			const string NetStandard = ".NETStandard,Version=v2.0", NetFramework = ".NETFramework,Version=v4.8";
 			var aspNet = GetImage("Microsoft.AspNetCore", "8.0.0.0");
 			var wpf = GetImage("PresentationFramework", "4.0.0.0");
@@ -1043,7 +1043,7 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void ALibraryCanUseTheReferencePacks() {
 			AddNetCoreApp("8.0.1");
-			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.1") });
+			AddFramework(AspNetCoreApp, "8.0.1", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.1")]);
 			var pack = AddReferencePack(NetCoreApp, "8.0.11", "net8.0", ("System.Runtime", "8.0.0.0"), ("netstandard", "2.1.0.0"));
 			AddReferencePack(NetCoreApp, "9.0.0", "net9.0", ("System.Runtime", "9.0.0.0"));
 			// Not a pack version (no ref/<tfm>/ directory)
@@ -1197,7 +1197,7 @@ namespace dnlib.Tests.Resolving {
 		// A path with invalid chars doesn't throw (.NET Framework's Path methods throw).
 		[Fact]
 		public void AdditionalProbingPathsAreUsedLikeTheHostUsesThem() {
-			AddFramework(NetCoreApp, "8.0.1", new[] { ("System.Runtime", "8.0.0.0") });
+			AddFramework(NetCoreApp, "8.0.1", [("System.Runtime", "8.0.0.0")]);
 			var fxCache = Path.Combine(temp.Path, "fxcache");
 			WriteText(Path.Combine(Root, "shared", NetCoreApp, "8.0.1", NetCoreApp + ".runtimeconfig.json"),
 				$@"{{""runtimeOptions"": {{""additionalProbingPaths"": [{Json(fxCache)}]}}}}");
@@ -1448,7 +1448,7 @@ namespace dnlib.Tests.Resolving {
 			Assert.False(a.SameAs(b));
 
 			AddNetCoreApp("8.0.1");
-			AddFramework(AspNetCoreApp, "8.0.1", new[] { ("Microsoft.AspNetCore", "8.0.0.0") }, new[] { (NetCoreApp, "8.0.0+b") });
+			AddFramework(AspNetCoreApp, "8.0.1", [("Microsoft.AspNetCore", "8.0.0.0")], [(NetCoreApp, "8.0.0+b")]);
 			var app = WriteRuntimeConfig("{\"runtimeOptions\": {\"frameworks\": [{\"name\": " + Json(AspNetCoreApp) + ", \"version\": \"8.0.0\"}, {\"name\": " + Json(NetCoreApp) + ", \"version\": \"8.0.0+a\"}]}}");
 			Assert.Equal("Microsoft.AspNetCore.App 8.0.1;Microsoft.NETCore.App 8.0.1", Fx(Create(app)));
 		}
@@ -1596,7 +1596,7 @@ namespace dnlib.Tests.Resolving {
 		// The same directory is used once, and at most 64 directories are used (a hostile file can have 1M)
 		[Fact]
 		public void AdditionalProbingPathsAreUniqueAndLimited() {
-			AddFramework(NetCoreApp, "8.0.1", new[] { ("System.Runtime", "8.0.0.0") });
+			AddFramework(NetCoreApp, "8.0.1", [("System.Runtime", "8.0.0.0")]);
 			var dirs = Enumerable.Range(0, 70).Select(i => Path.Combine(temp.Path, "probe" + i)).ToArray();
 			foreach (var dir in dirs)
 				Directory.CreateDirectory(dir);
@@ -1628,7 +1628,7 @@ namespace dnlib.Tests.Resolving {
 		// Each path is checked on disk, also a missing one: at most 64 paths are checked (900k missing paths took seconds)
 		[Fact]
 		public void AtMost64AdditionalProbingPathsAreChecked() {
-			AddFramework(NetCoreApp, "8.0.1", new[] { ("System.Runtime", "8.0.0.0") });
+			AddFramework(NetCoreApp, "8.0.1", [("System.Runtime", "8.0.0.0")]);
 			var probe = Path.Combine(temp.Path, "probe");
 			WriteAssembly(Path.Combine(probe, "a", "1.0.0", "A.dll"), "A", "1.0.0.0");
 			WriteAppDeps(@"""A/1.0.0"": { ""runtime"": { ""A.dll"": {} } }", @"""A/1.0.0"": { ""type"": ""package"", ""serviceable"": false, ""sha512"": """", ""path"": ""a/1.0.0"" }");

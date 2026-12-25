@@ -218,33 +218,33 @@ namespace dnlib.Tests.Signatures {
 		public static TheoryData<string, byte[]> InnermostTypes() {
 			var data = new TheoryData<string, byte[]>();
 			const byte classToken = 0x08;   // TypeDef 2 as a coded token
-			data.Add("int", new byte[] { I4 });
-			data.Add("class", new byte[] { Class, classToken });
-			data.Add("generic instance", new byte[] { GenericInst, Class, classToken, 2, I4, String });
+			data.Add("int", [I4]);
+			data.Add("class", [Class, classToken]);
+			data.Add("generic instance", [GenericInst, Class, classToken, 2, I4, String]);
 			// int[,] with one size (3) and one lower bound (0)
-			data.Add("array", new byte[] { Array, I4, 2, 1, 3, 1, 0 });
+			data.Add("array", [Array, I4, 2, 1, 3, 1, 0]);
 			// static void(int, string)
-			data.Add("function pointer", new byte[] { FnPtr, DefaultCall, 2, Void, I4, String });
+			data.Add("function pointer", [FnPtr, DefaultCall, 2, Void, I4, String]);
 			// A generic function pointer has the number of generic parameters before the number of parameters
-			data.Add("generic function pointer", new byte[] { FnPtr, GenericFlag, 1, 1, Void, I4 });
-			data.Add("modifier", new byte[] { CModOpt, classToken, CModReqd, classToken, I4 });
-			data.Add("pointer", new byte[] { Ptr, Void });
-			data.Add("by reference", new byte[] { ByRef, I4 });
-			data.Add("generic parameters", new byte[] { GenericInst, Class, classToken, 2, Var, 0, MVar, 1 });
-			data.Add("pinned", new byte[] { Pinned, I4 });
+			data.Add("generic function pointer", [FnPtr, GenericFlag, 1, 1, Void, I4]);
+			data.Add("modifier", [CModOpt, classToken, CModReqd, classToken, I4]);
+			data.Add("pointer", [Ptr, Void]);
+			data.Add("by reference", [ByRef, I4]);
+			data.Add("generic parameters", [GenericInst, Class, classToken, 2, Var, 0, MVar, 1]);
+			data.Add("pinned", [Pinned, I4]);
 			// The types that only the runtime uses: a fixed size array (type, size), a type of another module
 			// (module number, type), and a type or a modifier that's the address of the runtime's own type
-			data.Add("value array", new byte[] { ValueArray, I4, 0x81, 0x00 });
-			data.Add("module", new byte[] { Module, 0x81, 0x00, I4 });
+			data.Add("value array", [ValueArray, I4, 0x81, 0x00]);
+			data.Add("module", [Module, 0x81, 0x00, I4]);
 			// A generic parameter by the rid of its row, the native view of a type, System.__Canon
-			data.Add("generic parameter row", new byte[] { VarZapSig, 0x81, 0x00 });
-			data.Add("native view", new byte[] { NativeValueTypeZapSig, I4 });
-			data.Add("canonical type", new byte[] { CanonZapSig });
+			data.Add("generic parameter row", [VarZapSig, 0x81, 0x00]);
+			data.Add("native view", [NativeValueTypeZapSig, I4]);
+			data.Add("canonical type", [CanonZapSig]);
 			data.Add("internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray());
 			data.Add("internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray());
 			// The byte before the generic type's token isn't CLASS or VALUETYPE (the CLR ignores it)
-			data.Add("generic instance of an int", new byte[] { GenericInst, I4, classToken, 1, I4 });
-			data.Add("array without dimensions", new byte[] { Array, I4, 0 });
+			data.Add("generic instance of an int", [GenericInst, I4, classToken, 1, I4]);
+			data.Add("array without dimensions", [Array, I4, 0]);
 			return data;
 		}
 
@@ -510,7 +510,7 @@ namespace dnlib.Tests.Signatures {
 		[InlineData(0x28, 0x20)]
 		[InlineData(0x66, 0x60)]
 		public void CalliSignatureKeepsTheCallingConventionOfAMethod(byte callingConvention, byte expected) {
-			var signature = SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { callingConvention, 2, Void, I4, String }, new GenericParamContext());
+			var signature = SignatureReader.ReadCalliSig(module, module.CorLibTypes, [callingConvention, 2, Void, I4, String], new GenericParamContext());
 
 			Assert.NotNull(signature);
 			Assert.Equal((CallingConvention)expected, signature.CallingConvention);
@@ -521,8 +521,8 @@ namespace dnlib.Tests.Signatures {
 
 		[Fact]
 		public void EmptyOrTruncatedCalliSignatureIsNull() {
-			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[0], new GenericParamContext()));
-			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, new byte[] { DefaultCall }, new GenericParamContext()));
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, [], new GenericParamContext()));
+			Assert.Null(SignatureReader.ReadCalliSig(module, module.CorLibTypes, [DefaultCall], new GenericParamContext()));
 		}
 
 		// A property whose signature is a field signature is a property without parameters whose type is the field's type,
@@ -701,8 +701,8 @@ namespace dnlib.Tests.Signatures {
 		// isn't a module all read the same signature
 		[Fact]
 		public void EveryOverloadReadsTheSameSignature() {
-			byte[] methodSig = { DefaultCall, 1, Void, I4 };
-			byte[] typeSig = { SZArray, String };
+			byte[] methodSig = [DefaultCall, 1, Void, I4];
+			byte[] typeSig = [SZArray, String];
 			var gpContext = new GenericParamContext();
 			var corLib = module.CorLibTypes;
 			var sigs = new[] {
@@ -777,7 +777,7 @@ namespace dnlib.Tests.Signatures {
 		// An exception that the helper throws while a type is read makes the whole type the invalid type
 		[Fact]
 		public void TypeIsInvalidIfTheHelperThrows() {
-			var reader = ByteArrayDataReaderFactory.CreateReader(new byte[] { SZArray, Class, classToken });
+			var reader = ByteArrayDataReaderFactory.CreateReader([SZArray, Class, classToken]);
 
 			var type = SignatureReader.ReadTypeSig(new ThrowingHelper(), module.CorLibTypes, reader, new GenericParamContext(), out var extraData);
 

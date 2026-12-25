@@ -315,16 +315,16 @@ public class WithoutSecurity {
 		public void BlobsThatAreNotValid() {
 			var module = new ModuleDefUser("Test.dll");
 
-			Assert.Empty(DeclSecurityReader.Read(module, new byte[0]));
+			Assert.Empty(DeclSecurityReader.Read(module, []));
 			Assert.Equal("AB", DeclSecurity.GetNet1xXmlStringInternal(DeclSecurityReader.Read(module, Encoding.Unicode.GetBytes("AB"))));
 			// Half a character at the end isn't read
-			Assert.Equal("A", DeclSecurity.GetNet1xXmlStringInternal(DeclSecurityReader.Read(module, new byte[] { (byte)'A', 0, (byte)'B' })));
+			Assert.Equal("A", DeclSecurity.GetNet1xXmlStringInternal(DeclSecurityReader.Read(module, [(byte)'A', 0, (byte)'B'])));
 			// '.', then the number of attributes: there are none in the blob
-			Assert.Empty(DeclSecurityReader.Read(module, new byte[] { (byte)'.', 5 }));
-			Assert.Empty(DeclSecurityReader.Read(module, new byte[] { (byte)'.' }));
-			Assert.Empty(DeclSecurityReader.Read(module, new byte[] { (byte)'.', 0 }));
+			Assert.Empty(DeclSecurityReader.Read(module, [(byte)'.', 5]));
+			Assert.Empty(DeclSecurityReader.Read(module, [(byte)'.']));
+			Assert.Empty(DeclSecurityReader.Read(module, [(byte)'.', 0]));
 			// One attribute with a name and nothing else
-			Assert.Empty(DeclSecurityReader.Read(module, new byte[] { (byte)'.', 1, 1, (byte)'A' }));
+			Assert.Empty(DeclSecurityReader.Read(module, [(byte)'.', 1, 1, (byte)'A']));
 		}
 
 		// Found by mutation testing: nothing checked that no list is allocated for attributes that can't be there. The

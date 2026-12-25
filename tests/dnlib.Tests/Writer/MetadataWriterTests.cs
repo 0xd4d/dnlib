@@ -241,8 +241,8 @@ namespace dnlib.Tests.Writer {
 		public void ResourcesInOtherFilesAndAssembliesAreWritten() {
 			var created = new CreatedModule();
 			var library = new AssemblyRefUser("ResourceLibrary", new System.Version(1, 0, 0, 0));
-			var file = new FileDefUser("resources.bin", FileAttributes.ContainsNoMetadata, new byte[] { 1, 2, 3 });
-			created.Module.Resources.Add(new EmbeddedResource("Embedded", new byte[] { 4, 5, 6 }, ManifestResourceAttributes.Private));
+			var file = new FileDefUser("resources.bin", FileAttributes.ContainsNoMetadata, [1, 2, 3]);
+			created.Module.Resources.Add(new EmbeddedResource("Embedded", [4, 5, 6], ManifestResourceAttributes.Private));
 			created.Module.Resources.Add(new AssemblyLinkedResource("InAnotherAssembly", library, ManifestResourceAttributes.Public));
 			created.Module.Resources.Add(new LinkedResource("InAFile", file, ManifestResourceAttributes.Public));
 

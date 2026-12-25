@@ -13,7 +13,7 @@ namespace dnlib.Tests.Reading {
 	/// one thing in a valid file with <see cref="MetadataPatcher"/>.
 	/// </summary>
 	public class PatchedMetadataTests {
-		static readonly byte[] resourceContent = { 1, 2, 3, 4, 5 };
+		static readonly byte[] resourceContent = [1, 2, 3, 4, 5];
 
 		static byte[] CompileWithResource() {
 			var options = new CSharpCompilerOptions();

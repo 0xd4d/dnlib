@@ -16,7 +16,7 @@ namespace dnlib.Tests.Reading {
 	/// </summary>
 	public class EmbeddedResourceDataTests {
 		const string ResourceName = "My.Resource";
-		static readonly byte[] resourceContent = { 1, 2, 3, 4, 5 };
+		static readonly byte[] resourceContent = [1, 2, 3, 4, 5];
 
 		static readonly byte[] validImage = CompileWithResource();
 

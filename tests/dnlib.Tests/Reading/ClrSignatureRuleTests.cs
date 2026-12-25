@@ -63,7 +63,7 @@ public static class Marker {
 		// {TypeSpec} is the token of the first row of the TypeSpec table.
 		static byte[] ParseSignature(string signature) =>
 			signature.Replace("{Object}", objectToken).Replace("{List}", listToken).Replace("{DateTime}", dateTimeToken).Replace("{Marker}", markerToken).Replace("{Nullable}", nullableToken).Replace("{TypeSpec}", "06")
-				.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+				.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 
 		// Adds the signature to the end of the #Blob heap. The field or the method then has that signature.
 		static byte[] CreateImage(string signature, Table table = Table.Field, int? blobLength = null) {

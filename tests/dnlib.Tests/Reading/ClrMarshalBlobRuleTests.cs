@@ -30,7 +30,7 @@ public class Marker {
 
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
 		static byte[] ParseBytes(string bytes) =>
-			bytes.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
+			bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
 				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2));

@@ -54,7 +54,7 @@ namespace dnlib.Tests.Comparing {
 			var typeRef = new TypeRefUser(module, "Ns", "Type", module);
 			var methodRef = new MemberRefUser(module, "Method", MethodSig.CreateStatic(types.Void, types.Int32), typeRef);
 			var thisType = typeof(Members);
-			return new object[] {
+			return [
 				type, typeRef, new TypeSpecUser(new SZArraySig(types.Int32)), new ClassSig(typeRef),
 				new ExportedTypeUser(module, 0, "Ns", "Exported", TypeAttributes.Public, new AssemblyRefUser("Other")),
 				method, methodRef, field, property, eventDef,
@@ -65,7 +65,7 @@ namespace dnlib.Tests.Comparing {
 				new AssemblyRefUser("Other"), module, new ModuleRefUser(module, "Other.dll"),
 				thisType, thisType.GetMethod(nameof(Members.Method))!, thisType.GetField(nameof(Members.Field))!,
 				thisType.GetProperty(nameof(Members.Property))!, thisType.GetEvent(nameof(Members.Event))!, thisType.Module, thisType.Assembly,
-			};
+			];
 		}
 
 		static object? GetSample(Type parameterType) => samples.FirstOrDefault(a => parameterType.IsInstanceOfType(a));
@@ -114,9 +114,9 @@ namespace dnlib.Tests.Comparing {
 			// The other side of a comparison with a System.Type is a dnlib type: a null Type is the global type,
 			// and nothing equals a null dnlib type
 			bool withReflectionType = parameterTypes.Contains(typeof(Type));
-			Assert.Equal(!withReflectionType, (bool)method.Invoke(comparer, new object?[] { null, null })!);
-			Assert.False((bool)method.Invoke(comparer, new object?[] { null, b })!);
-			Assert.False((bool)method.Invoke(comparer, new object?[] { a, null })!);
+			Assert.Equal(!withReflectionType, (bool)method.Invoke(comparer, [null, null])!);
+			Assert.False((bool)method.Invoke(comparer, [null, b])!);
+			Assert.False((bool)method.Invoke(comparer, [a, null])!);
 		}
 
 		[Theory, MemberData(nameof(GetHashCodeOverloads))]
@@ -128,7 +128,7 @@ namespace dnlib.Tests.Comparing {
 			// it, is 0)
 			foreach (var options in new[] { SigComparerOptions.None, SigComparerOptions.TypeRefCanReferenceGlobalType }) {
 				object comparer = new SigComparer(options);
-				Assert.Equal(0, (int)method.Invoke(comparer, new object?[] { null })!);
+				Assert.Equal(0, (int)method.Invoke(comparer, [null])!);
 			}
 		}
 

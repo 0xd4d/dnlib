@@ -91,8 +91,8 @@ namespace dnlib.Tests.Writer {
 		[Theory, MemberData(nameof(Kinds))]
 		public void CodeWithoutBranches(Kind kind) {
 			Assert.Equal((true, 3U), Calculate(kind, Concat(Repeat(3, Push), Repeat(3, Pop), Ret())));
-			Assert.Equal((true, 0U), Calculate(kind, new[] { Ret() }));
-			Assert.Equal((true, 0U), Calculate(kind, new Instruction[0]));
+			Assert.Equal((true, 0U), Calculate(kind, [Ret()]));
+			Assert.Equal((true, 0U), Calculate(kind, []));
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
@@ -256,7 +256,7 @@ namespace dnlib.Tests.Writer {
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void PopFromAnEmptyStackIsAnError(Kind kind) {
-			Assert.False(Calculate(kind, new[] { Pop(), Ret() }).ok);
+			Assert.False(Calculate(kind, [Pop(), Ret()]).ok);
 			// The rest of the method is still checked
 			Assert.Equal((false, 20U), Calculate(kind, Concat(Pop(), Repeat(20, Push), Repeat(20, Pop), Ret())));
 		}
@@ -275,10 +275,10 @@ namespace dnlib.Tests.Writer {
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void BranchWithoutATargetIsAnError(Kind kind) {
-			Assert.Equal((false, 0U), Calculate(kind, new[] { new Instruction(OpCodes.Br, null), Ret() }));
-			Assert.Equal((false, 1U), Calculate(kind, new[] { Push(), new Instruction(OpCodes.Brtrue, 123), Ret() }));
+			Assert.Equal((false, 0U), Calculate(kind, [new Instruction(OpCodes.Br, null), Ret()]));
+			Assert.Equal((false, 1U), Calculate(kind, [Push(), new Instruction(OpCodes.Brtrue, 123), Ret()]));
 			var end = Ret();
-			Assert.Equal((false, 1U), Calculate(kind, new[] { Push(), new Instruction(OpCodes.Switch, new Instruction?[] { end, null }), end }));
+			Assert.Equal((false, 1U), Calculate(kind, [Push(), new Instruction(OpCodes.Switch, new Instruction?[] { end, null }), end]));
 		}
 
 		// The writer reports these when it writes the operand, with an error message that says what's wrong.
@@ -286,23 +286,23 @@ namespace dnlib.Tests.Writer {
 		[Theory, MemberData(nameof(Kinds))]
 		public void BranchToAnInstructionOfAnotherMethodIsNotAStackError(Kind kind) {
 			var notInMethod = Ret();
-			Assert.Equal((true, 0U), Calculate(kind, new[] { OpCodes.Br.ToInstruction(notInMethod), Ret() }));
-			Assert.Equal((true, 1U), Calculate(kind, new[] { Push(), OpCodes.Brtrue.ToInstruction(notInMethod), Ret() }));
+			Assert.Equal((true, 0U), Calculate(kind, [OpCodes.Br.ToInstruction(notInMethod), Ret()]));
+			Assert.Equal((true, 1U), Calculate(kind, [Push(), OpCodes.Brtrue.ToInstruction(notInMethod), Ret()]));
 			var end = Ret();
-			Assert.Equal((true, 1U), Calculate(kind, new[] { Push(), OpCodes.Switch.ToInstruction(new[] { end, notInMethod }), end }));
+			Assert.Equal((true, 1U), Calculate(kind, [Push(), OpCodes.Switch.ToInstruction(new[] { end, notInMethod }), end]));
 			// Not a list of instructions
-			Assert.Equal((true, 1U), Calculate(kind, new[] { Push(), new Instruction(OpCodes.Switch, null), end }));
-			Assert.Equal((true, 1U), Calculate(kind, new[] { Push(), new Instruction(OpCodes.Switch, end), end }));
+			Assert.Equal((true, 1U), Calculate(kind, [Push(), new Instruction(OpCodes.Switch, null), end]));
+			Assert.Equal((true, 1U), Calculate(kind, [Push(), new Instruction(OpCodes.Switch, end), end]));
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void JmpNeedsAnEmptyStack(Kind kind) {
 			var module = new ModuleDefUser("Test.dll");
 			var target = new MemberRefUser(module, "M", MethodSig.CreateStatic(module.CorLibTypes.Void));
-			Assert.Equal((true, 1U), Calculate(kind, new[] { Push(), Pop(), OpCodes.Jmp.ToInstruction(target) }));
-			Assert.Equal((false, 1U), Calculate(kind, new[] { Push(), OpCodes.Jmp.ToInstruction(target) }));
+			Assert.Equal((true, 1U), Calculate(kind, [Push(), Pop(), OpCodes.Jmp.ToInstruction(target)]));
+			Assert.Equal((false, 1U), Calculate(kind, [Push(), OpCodes.Jmp.ToInstruction(target)]));
 			// Nothing after it is executed
-			Assert.Equal((true, 0U), Calculate(kind, new[] { OpCodes.Jmp.ToInstruction(target), Pop(), Ret() }));
+			Assert.Equal((true, 0U), Calculate(kind, [OpCodes.Jmp.ToInstruction(target), Pop(), Ret()]));
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
@@ -330,7 +330,7 @@ namespace dnlib.Tests.Writer {
 				new ExceptionHandler(ExceptionHandlerType.Catch) { TryStart = Ret(), HandlerStart = Ret() },
 				new ExceptionHandler(ExceptionHandlerType.Finally) { TryStart = first },
 			};
-			Assert.Equal((true, 1U), Calculate(kind, new[] { first, null!, Pop(), null!, Ret(), null! }, handlers));
+			Assert.Equal((true, 1U), Calculate(kind, [first, null!, Pop(), null!, Ret(), null!], handlers));
 		}
 
 		// The writer uses the offset of the last one
@@ -338,9 +338,9 @@ namespace dnlib.Tests.Writer {
 		public void SameInstructionMoreThanOnce(Kind kind) {
 			var push = Push();
 			var pop = Pop();
-			Assert.Equal((true, 2U), Calculate(kind, new[] { push, push, pop, pop, Ret() }));
+			Assert.Equal((true, 2U), Calculate(kind, [push, push, pop, pop, Ret()]));
 			var end = Ret();
-			Assert.Equal((true, 1U), Calculate(kind, new[] { push, OpCodes.Brtrue.ToInstruction(end), end, push, pop, end }));
+			Assert.Equal((true, 1U), Calculate(kind, [push, OpCodes.Brtrue.ToInstruction(end), end, push, pop, end]));
 		}
 
 		// Found by mutation testing: a branch to an instruction that is in the list twice, where the code after the
@@ -349,7 +349,7 @@ namespace dnlib.Tests.Writer {
 		public void BranchToTheSameInstructionMoreThanOnceGoesToTheLastOne(Kind kind) {
 			// br L; L: nop; ret; L: nop; ldnull; ldnull; pop; pop; ret
 			var label = Op(OpCodes.Nop);
-			Assert.Equal((true, 2U), Calculate(kind, new[] { OpCodes.Br.ToInstruction(label), label, Ret(), label, Push(), Push(), Pop(), Pop(), Ret() }));
+			Assert.Equal((true, 2U), Calculate(kind, [OpCodes.Br.ToInstruction(label), label, Ret(), label, Push(), Push(), Pop(), Pop(), Ret()]));
 		}
 
 		// Many branches: the pending list and the hash table must grow

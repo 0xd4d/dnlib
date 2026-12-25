@@ -61,7 +61,7 @@ namespace dnlib.Tests.Emit {
 			reader.ReadCode(code.Length);
 
 			var instructions = reader.Instructions;
-			Assert.Equal(new[] { Code.Ldstr, Code.Call, Code.Ldloc_1, Code.Pop, Code.Br_S, Code.Nop, Code.Ret }, instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal([Code.Ldstr, Code.Call, Code.Ldloc_1, Code.Pop, Code.Br_S, Code.Nop, Code.Ret], instructions.Select(a => a.OpCode.Code).ToArray());
 			Assert.Equal(new uint[] { 0, 5, 10, 11, 12, 14, 15 }, instructions.Select(a => a.Offset));
 			Assert.Equal("text", instructions[0].Operand);
 			Assert.Same(method, instructions[1].Operand);
@@ -128,7 +128,7 @@ namespace dnlib.Tests.Emit {
 		public void AnOpCodeWithAnInvalidOperandTypeCanNotBeRead() {
 			var context = new ModuleContext();
 			context.RegisterExperimentalOpCode(new OpCode("invalid", 0xF1, 0x02, (OperandType)0x7F, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0));
-			var reader = new ListTokenReader(new byte[] { 0xF1, 0x02, ret }, new object[0], context: context);
+			var reader = new ListTokenReader([0xF1, 0x02, ret], new object[0], context: context);
 
 			Assert.Throws<InvalidOperationException>(() => reader.ReadCode(3));
 		}
@@ -136,7 +136,7 @@ namespace dnlib.Tests.Emit {
 		// A reader that has read no instructions doesn't add an exception handler: its offsets are all 0
 		[Fact]
 		public void NoHandlerIsAddedIfThereAreNoInstructions() {
-			var reader = new ListTokenReader(new byte[0], new object[0]);
+			var reader = new ListTokenReader([], new object[0]);
 			Assert.False(reader.AddHandler(new ExceptionHandler(ExceptionHandlerType.Finally)));
 			Assert.Empty(reader.ExceptionHandlers);
 		}
@@ -148,7 +148,7 @@ namespace dnlib.Tests.Emit {
 
 			reader.ReadSomeInstructions(4);
 
-			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Nop, Code.Ret }, reader.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal([Code.Nop, Code.Nop, Code.Nop, Code.Ret], reader.Instructions.Select(a => a.OpCode.Code).ToArray());
 			// More instructions than the code has: the reader stops at the end of the code
 			var readerOfAll = new ListTokenReader(code, new object[0]);
 			readerOfAll.ReadSomeInstructions(100);
@@ -157,7 +157,7 @@ namespace dnlib.Tests.Emit {
 
 		[Fact]
 		public void LocalsAreCopiedOrCreatedFromTypes() {
-			var reader = new ListTokenReader(new byte[] { ret }, new object[0]);
+			var reader = new ListTokenReader([ret], new object[0]);
 			var original = new Local(Types.Int32, "named");
 
 			reader.CopyLocals(new[] { original });
@@ -188,7 +188,7 @@ namespace dnlib.Tests.Emit {
 		[InlineData(0, 3, 2, 5, -1, false)]     // the try contains the start of the handler
 		[InlineData(0, 2, 4, 6, 4, false)]      // the filter doesn't start before the handler
 		public void OnlyHandlersThatCanBeValidAreAdded(int tryStart, int tryEnd, int handlerStart, int handlerEnd, int filterStart, bool isAdded) {
-			var reader = new ListTokenReader(new byte[] { nop, nop, nop, nop, nop, nop, ret }, new object[0]);
+			var reader = new ListTokenReader([nop, nop, nop, nop, nop, nop, ret], new object[0]);
 			reader.ReadCode(7);
 			var instructions = reader.Instructions;
 			var handler = new ExceptionHandler(filterStart >= 0 ? ExceptionHandlerType.Filter : ExceptionHandlerType.Finally) {
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Emit {
 
 		[Fact]
 		public void FilterWithoutAStartAndHandlerUpToTheEndOfTheCode() {
-			var reader = new ListTokenReader(new byte[] { nop, nop, nop, ret }, new object[0]);
+			var reader = new ListTokenReader([nop, nop, nop, ret], new object[0]);
 			reader.ReadCode(4);
 			var instructions = reader.Instructions;
 
@@ -231,7 +231,7 @@ namespace dnlib.Tests.Emit {
 			var created = new CreatedModule();
 			var method = created.AddMethod("M", OpCodes.Ldc_I4_0.ToInstruction(), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			method.Body!.Variables.Add(new Local(created.Module.CorLibTypes.Int64));
-			var reader = new ListTokenReader(new byte[] { nop, nop, nop, ret }, new object[0]);
+			var reader = new ListTokenReader([nop, nop, nop, ret], new object[0]);
 			reader.SetLocalTypes(new TypeSig[] { created.Module.CorLibTypes.Int32 });
 			reader.ReadCode(4);
 			Assert.True(reader.AddHandler(new ExceptionHandler(ExceptionHandlerType.Finally) {
@@ -243,7 +243,7 @@ namespace dnlib.Tests.Emit {
 
 			reader.RestoreMethod(method);
 
-			Assert.Equal(new[] { Code.Nop, Code.Nop, Code.Nop, Code.Ret }, method.Body.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal([Code.Nop, Code.Nop, Code.Nop, Code.Ret], method.Body.Instructions.Select(a => a.OpCode.Code).ToArray());
 			Assert.Equal("System.Int32", Assert.Single(method.Body.Variables).Type.FullName);
 			Assert.Single(method.Body.ExceptionHandlers);
 			// A method without a body can't get one this way
@@ -255,7 +255,7 @@ namespace dnlib.Tests.Emit {
 		public void ArgumentInstructionsUseTheParametersThatTheReaderGot() {
 			var methodDef = new MethodDefUser("M", MethodSig.CreateStatic(Types.Void, Types.Int32, Types.String), MethodAttributes.Static);
 			const byte ldarg1 = 0x03, ldargS = 0x0E;
-			var reader = new ListTokenReader(new byte[] { ldarg1, pop, ldargS, 0, pop, ldargS, 9, pop, ret }, new object[0], methodDef.Parameters);
+			var reader = new ListTokenReader([ldarg1, pop, ldargS, 0, pop, ldargS, 9, pop, ret], new object[0], methodDef.Parameters);
 
 			reader.ReadCode(9);
 
@@ -302,7 +302,7 @@ namespace dnlib.Tests.Emit {
 
 			foreach (var reader in readers) {
 				reader.ReadCode(code.Length);
-				Assert.Equal(new[] { Code.Ldarg_S, Code.Ret }, reader.Instructions.Select(a => a.OpCode.Code).ToArray());
+				Assert.Equal([Code.Ldarg_S, Code.Ret], reader.Instructions.Select(a => a.OpCode.Code).ToArray());
 				Assert.Same(reader.Instructions[1], reader.FindInstructionWithTheOldMethod(2));
 				Assert.Throws<InvalidOperationException>(() => reader.FindInstructionWithTheOldMethod(1));
 			}

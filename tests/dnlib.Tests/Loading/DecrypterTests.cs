@@ -77,10 +77,10 @@ public abstract class Program {
 				module.MethodDecrypter = decrypter;
 				Assert.Same(decrypter, module.MethodDecrypter);
 
-				Assert.Equal(new[] { Code.Ldc_I4_S, Code.Ret }, number.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
+				Assert.Equal([Code.Ldc_I4_S, Code.Ret], number.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
 				Assert.Equal(42, number.Body.Instructions[0].GetLdcI4Value());
 				// The decrypter said that it has no body for this method: it's read from the file
-				Assert.Equal(new[] { Code.Ldstr, Code.Ret }, text.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
+				Assert.Equal([Code.Ldstr, Code.Ret], text.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
 
 				// It was asked once for each method, with the method's row and what the row says
 				Assert.Equal(new[] { (number.Rid, number.RVA, 1), (text.Rid, text.RVA, 0) }, decrypter.Calls.ToArray());

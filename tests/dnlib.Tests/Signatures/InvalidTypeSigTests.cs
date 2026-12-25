@@ -81,9 +81,9 @@ namespace dnlib.Tests.Signatures {
 			Assert.True(methodSig.Params[0].IsInvalid);
 			Assert.Same(Types.Int32, methodSig.Params[1]);
 			Assert.True(new MethodSig(CallingConvention.Default, 0, Types.Void, new TypeSig?[] { null }.AsEnumerable()).Params[0].IsInvalid);
-			Assert.True(PropertySig.CreateInstance(Types.Void, new TypeSig?[] { null }).Params[0].IsInvalid);
+			Assert.True(PropertySig.CreateInstance(Types.Void, [null]).Params[0].IsInvalid);
 			Assert.True(new LocalSig(Types.Int32, null).Locals[1].IsInvalid);
-			Assert.True(new LocalSig(new TypeSig?[] { null }).Locals[0].IsInvalid);
+			Assert.True(new LocalSig([null]).Locals[0].IsInvalid);
 			Assert.True(new GenericInstMethodSig((TypeSig?)null).GenericArguments[0].IsInvalid);
 			Assert.True(new GenericInstSig(null, Types.Int32, null).GenericArguments[1].IsInvalid);
 			Assert.True(new GenericInstSig(null, new List<TypeSig?> { null }).GenericArguments[0].IsInvalid);
@@ -148,22 +148,22 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void ReaderReturnsTheInvalidTypeInsteadOfNull() {
 			// An element type that doesn't exist, as a type and as the element type of an array
-			Assert.True(SignatureReader.ReadTypeSig(module, Types, new byte[] { 0x7E }).IsInvalid);
-			Assert.True(Assert.IsType<SZArraySig>(SignatureReader.ReadTypeSig(module, Types, new byte[] { (byte)ElementType.SZArray, 0x7E })).Next.IsInvalid);
+			Assert.True(SignatureReader.ReadTypeSig(module, Types, [0x7E]).IsInvalid);
+			Assert.True(Assert.IsType<SZArraySig>(SignatureReader.ReadTypeSig(module, Types, [(byte)ElementType.SZArray, 0x7E])).Next.IsInvalid);
 			// No bytes at all
-			Assert.True(SignatureReader.ReadTypeSig(module, Types, new byte[0]).IsInvalid);
+			Assert.True(SignatureReader.ReadTypeSig(module, Types, []).IsInvalid);
 
 			// static <bad>(int, <bad>)
-			var methodSig = Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, Types, new byte[] { 0, 2, 0x7E, (byte)ElementType.I4, 0x7E }));
+			var methodSig = Assert.IsType<MethodSig>(SignatureReader.ReadSig(module, Types, [0, 2, 0x7E, (byte)ElementType.I4, 0x7E]));
 			Assert.True(methodSig.RetType.IsInvalid);
 			Assert.Equal(ElementType.I4, methodSig.Params[0].ElementType);
 			Assert.True(methodSig.Params[1].IsInvalid);
 
-			var fieldSig = Assert.IsType<FieldSig>(SignatureReader.ReadSig(module, Types, new byte[] { 6, 0x7E }));
+			var fieldSig = Assert.IsType<FieldSig>(SignatureReader.ReadSig(module, Types, [6, 0x7E]));
 			Assert.True(fieldSig.Type.IsInvalid);
-			var localSig = Assert.IsType<LocalSig>(SignatureReader.ReadSig(module, Types, new byte[] { 7, 1, 0x7E }));
+			var localSig = Assert.IsType<LocalSig>(SignatureReader.ReadSig(module, Types, [7, 1, 0x7E]));
 			Assert.True(localSig.Locals[0].IsInvalid);
-			var genericInstMethodSig = Assert.IsType<GenericInstMethodSig>(SignatureReader.ReadSig(module, Types, new byte[] { 0x0A, 1, 0x7E }));
+			var genericInstMethodSig = Assert.IsType<GenericInstMethodSig>(SignatureReader.ReadSig(module, Types, [0x0A, 1, 0x7E]));
 			Assert.True(genericInstMethodSig.GenericArguments[0].IsInvalid);
 		}
 

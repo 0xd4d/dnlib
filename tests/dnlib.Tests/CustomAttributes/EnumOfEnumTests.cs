@@ -182,7 +182,7 @@ public class NamedArgument { }
 				var attribute = module.Find("Argument", isReflectionName: true)!.CustomAttributes.Single();
 				if (valueSize != 4) {
 					Assert.True(attribute.IsRawBlob);
-					var valueBytes = valueSize == 2 ? new byte[] { 0x34, 0x12 } : new byte[] { 0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12 };
+					var valueBytes = valueSize == 2 ? new byte[] { 0x34, 0x12 } : [0xF0, 0xDE, 0xBC, 0x9A, 0x78, 0x56, 0x34, 0x12];
 					Assert.Equal(new byte[] { 1, 0 }.Concat(valueBytes).Concat(new byte[] { 0, 0 }), attribute.RawData);
 				}
 				else {

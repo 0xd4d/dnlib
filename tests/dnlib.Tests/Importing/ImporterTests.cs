@@ -436,13 +436,13 @@ namespace dnlib.Tests.Importing {
 			var target = CreateModule("Target");
 			var importer = new Importer(target);
 			ICorLibTypes from = source.CorLibTypes, to = target.CorLibTypes;
-			var types = new[] {
-				new[] { from.Void, to.Void }, new[] { from.Boolean, to.Boolean }, new[] { from.Char, to.Char },
-				new[] { from.SByte, to.SByte }, new[] { from.Byte, to.Byte }, new[] { from.Int16, to.Int16 },
-				new[] { from.UInt16, to.UInt16 }, new[] { from.Int32, to.Int32 }, new[] { from.UInt32, to.UInt32 },
-				new[] { from.Int64, to.Int64 }, new[] { from.UInt64, to.UInt64 }, new[] { from.Single, to.Single },
-				new[] { from.Double, to.Double }, new[] { from.String, to.String }, new[] { from.TypedReference, to.TypedReference },
-				new[] { from.IntPtr, to.IntPtr }, new[] { from.UIntPtr, to.UIntPtr }, new[] { from.Object, to.Object },
+			var types = new CorLibTypeSig[][] {
+				[from.Void, to.Void], [from.Boolean, to.Boolean], [from.Char, to.Char],
+				[from.SByte, to.SByte], [from.Byte, to.Byte], [from.Int16, to.Int16],
+				[from.UInt16, to.UInt16], [from.Int32, to.Int32], [from.UInt32, to.UInt32],
+				[from.Int64, to.Int64], [from.UInt64, to.UInt64], [from.Single, to.Single],
+				[from.Double, to.Double], [from.String, to.String], [from.TypedReference, to.TypedReference],
+				[from.IntPtr, to.IntPtr], [from.UIntPtr, to.UIntPtr], [from.Object, to.Object],
 			};
 
 			foreach (var type in types) {

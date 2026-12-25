@@ -304,7 +304,7 @@ namespace dnlib.Tests.Pdb {
 			var strings = new Strings().ToTable();
 			var streams = new List<byte[]> {
 				Array.Empty<byte>(),
-				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }),
+				CreatePdbInfo(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)]),
 				Array.Empty<byte>(),
 				CreateDbi(0, 0, 0, 0, symbolRecordStream: 5),
 				CreateStringTable(strings.data, strings.positions),

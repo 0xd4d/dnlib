@@ -45,8 +45,8 @@ public class C {
 			// MemberForwarded is a coded token: the row number and 0 = Field, 1 = Method
 			uint FindRow(uint method) => Enumerable.Range(1, 2).Select(a => (uint)a).Single(a => patcher.GetCell(Table.ImplMap, a, "MemberForwarded") == ((method << 1) | 1));
 			uint row = FindRow(ridM), rowOfOther = FindRow(ridOther);
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				string what = parts[0], value = parts[1];
 				if (what == "Flags") {
 					uint flags = patcher.GetCell(Table.Method, ridM, "Flags");

@@ -49,7 +49,7 @@ namespace dnlib.Tests.Loading {
 		public void LinkedResourcesAndFilesAreLoaded() {
 			byte[] image;
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var file = new FileDefUser("Linked.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, new byte[] { 1, 2, 3 });
+				var file = new FileDefUser("Linked.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, [1, 2, 3]);
 				module.Resources.Add(new LinkedResource("Linked", file, ManifestResourceAttributes.Public));
 				module.Resources.Add(new AssemblyLinkedResource("InOtherAssembly", new AssemblyRefUser("Other", new System.Version(1, 0, 0, 0)), ManifestResourceAttributes.Private));
 				var stream = new MemoryStream();

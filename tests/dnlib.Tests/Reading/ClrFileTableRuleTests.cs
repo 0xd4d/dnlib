@@ -139,8 +139,8 @@ public class InMain {
 			var original = new MetadataPatcher(baseImage);
 			// The rows are found before anything is changed: a change can be a new name
 			var cells = new List<(Table table, uint rid, string column, uint value)>();
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				var cell = ParseCell(original, parts[0]);
 				uint value;
 				if (parts[1].StartsWith("'", StringComparison.Ordinal))
@@ -211,7 +211,7 @@ public class InMain {
 		const string TypeIsNotFound = "the type isn't found";
 
 		// The names of types that are searched
-		static readonly string[] TypeNames = new[] { "InModule", "inmodule", "NoSuchType", "Namespace.InModule", "InMain" };
+		static readonly string[] TypeNames = ["InModule", "inmodule", "NoSuchType", "Namespace.InModule", "InMain"];
 
 #if NETFRAMEWORK
 		/// <summary>

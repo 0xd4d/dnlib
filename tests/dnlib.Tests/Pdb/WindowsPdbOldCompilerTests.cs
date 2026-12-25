@@ -43,10 +43,10 @@ public class C {
 			var function = Function(method.MDToken.Raw, 0, codeSize, 4, records(4 + 2 + 41));
 			var lines = Concat(FileInfo(new[] { strings.Add("a.cs") }), Lines(0, codeSize, new[] { (0U, 0U, 1U) }));
 			if (!isCSharp)
-				return Create(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), function, lines);
+				return Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), function, lines);
 			// Language, vendor, type and checksum algorithm, no checksum and no source code
 			var document = Concat(PdbDocumentConstants.LanguageCSharp.ToByteArray(), PdbDocumentConstants.LanguageVendorMicrosoft.ToByteArray(), new byte[16 + 16 + 4 + 4]);
-			return Create(Encoding.ASCII.GetBytes("/names\0/src/files/a.cs\0"), new[] { new NamedStream(0, StringTableStream), new NamedStream(7, 6) }, strings.ToTable(), function, lines, document);
+			return Create(Encoding.ASCII.GetBytes("/names\0/src/files/a.cs\0"), [new NamedStream(0, StringTableStream), new NamedStream(7, 6)], strings.ToTable(), function, lines, document);
 		}
 
 		static void ReadPdb(Func<ModuleDef, Func<int, byte[]>> records, Action<MethodDef> check, Action<ModuleDef>? change = null, bool isCSharp = false) {
@@ -64,7 +64,7 @@ public class C {
 
 		// The custom debug info of a method: version 4, the number of records, and a record of version 4
 		static byte[] CustomDebugInfo(byte kind, byte[] payload) =>
-			Attribute("MD2", Concat(new byte[] { 4, 1, 0, 0 }, new byte[] { 4, kind, 0, 0 }, LittleEndian.GetBytes(8 + payload.Length), payload));
+			Attribute("MD2", Concat([4, 1, 0, 0], [4, kind, 0, 0], LittleEndian.GetBytes(8 + payload.Length), payload));
 
 		// Fixed in this commit: a name without a zero char at the end and a type name with a namespace weren't found
 		[Theory]
@@ -112,7 +112,7 @@ public class C {
 		// Fixed in this commit: the record was ignored if a local had index -1
 		[Fact]
 		public void DynamicLocalCanHaveNoIndex() {
-			static byte[] Local(int index, string name) => Concat(new byte[] { 1 }, new byte[63], LittleEndian.GetBytes(1), LittleEndian.GetBytes(index),
+			static byte[] Local(int index, string name) => Concat([1], new byte[63], LittleEndian.GetBytes(1), LittleEndian.GetBytes(index),
 				Encoding.Unicode.GetBytes(name.PadRight(64, '\0')));
 			ReadPdb(module => start => CustomDebugInfo(5, Concat(LittleEndian.GetBytes(2), Local(-1, "x"), Local(1, "y"))), method => {
 				var locals = Assert.IsType<PdbDynamicLocalsCustomDebugInfo>(Assert.Single(method.CustomDebugInfos)).Locals;
@@ -177,7 +177,7 @@ public class C {
 				Array.Reverse(functions);
 			var symbols = Concat(functions.Select((a, i) => Function(a.token, 0, a.size, 4 + i * recordSize)).ToArray());
 			var lines = OneMethodLines(strings);
-			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), symbols, lines);
+			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), symbols, lines);
 
 			using (var module = LoadOneMethodModule(pdb))
 				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
@@ -192,7 +192,7 @@ public class C {
 			var block = Lines(0, 2, new[] { (0U, 0U, (uint)OneMethodLine) });
 			var lines = Concat(OneMethodLines(strings), block);
 
-			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/names\0"), new[] { new NamedStream(0, StringTableStream) }, strings.ToTable(), symbols, lines));
+			AssertMethodHasNoSequencePoint(Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), symbols, lines));
 		}
 
 		// Fixed in this commit: JScript's compiler sets the entry point twice. The first one was used.

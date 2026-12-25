@@ -75,7 +75,7 @@ namespace dnlib.Tests.Resolving {
 			var enumRef = new TypeRefUser(module, "N", "E", new AssemblyRefUser("Other", new Version(1, 0, 0, 0)));
 			var tfaRef = new TypeRefUser(module, "System.Runtime.Versioning", "TargetFrameworkAttribute", module.CorLibTypes.AssemblyRef);
 			var enumCtor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, new ValueTypeSig(enumRef)), tfaRef);
-			asm.CustomAttributes.Add(new CustomAttribute(enumCtor, new byte[] { 1, 0, 5, 0, 0, 0, 0, 0 }));
+			asm.CustomAttributes.Add(new CustomAttribute(enumCtor, [1, 0, 5, 0, 0, 0, 0, 0]));
 			var stringCtor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, module.CorLibTypes.String), tfaRef);
 			// .NETCoreApp,Version=v8.0 and a named argument of an enum type (also not read)
 			var name = System.Text.Encoding.UTF8.GetBytes(".NETCoreApp,Version=v8.0");

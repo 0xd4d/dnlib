@@ -22,7 +22,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(memberRef.HasCustomDebugInfos);
 
 			memberRef.CustomAttributes.Add(new CustomAttribute(null));
-			memberRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			memberRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(memberRef.HasCustomAttributes);
 			Assert.True(memberRef.HasCustomDebugInfos);

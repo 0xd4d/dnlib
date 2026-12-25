@@ -36,7 +36,7 @@ namespace dnlib.Tests.Resources {
 			var module = CreateModule();
 			var factory = new ResourceDataFactory(module);
 			var set = ResourceElementSet.CreateForDeserializingResourceReader(new Version(8, 0, 0, 0));
-			set.Add(new ResourceElement("value", factory.CreateSerialized(new byte[] { 1, 2, 3 }, format, factory.CreateUserResourceType(UserTypeName))));
+			set.Add(new ResourceElement("value", factory.CreateSerialized([1, 2, 3], format, factory.CreateUserResourceType(UserTypeName))));
 			set.Add(new ResourceElement("text", factory.Create("text")));
 
 			var read = WriteAndRead(module, set, factory);
@@ -56,7 +56,7 @@ namespace dnlib.Tests.Resources {
 			var module = CreateModule();
 			var factory = new ResourceDataFactory(module);
 			var set = ResourceElementSet.CreateForResourceReader(module);
-			set.Add(new ResourceElement("value", factory.CreateSerialized(new byte[] { 1 }, SerializationFormat.TypeConverterString, factory.CreateUserResourceType(UserTypeName))));
+			set.Add(new ResourceElement("value", factory.CreateSerialized([1], SerializationFormat.TypeConverterString, factory.CreateUserResourceType(UserTypeName))));
 
 			Assert.Throws<NotSupportedException>(() => ResourceWriter.Write(module, new MemoryStream(), set));
 		}

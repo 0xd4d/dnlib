@@ -204,7 +204,7 @@ namespace dnlib.Tests.Resolving {
 			AddNetCoreApp("8.0.1");
 			var app = WriteFrameworkDependentApp();
 			var data = kind switch {
-				"short" => new byte[] { (byte)'M', (byte)'Z', 1, 2 },
+				"short" => [(byte)'M', (byte)'Z', 1, 2],
 				"text" => System.Text.Encoding.ASCII.GetBytes(new string('x', 100)),
 				_ => new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F' }.Concat(Enumerable.Repeat((byte)'A', 600)).ToArray(),
 			};

@@ -111,7 +111,7 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void AnUnknownKindIsWrittenWithItsBytes() {
 			SkipUnlessWindows();
-			var written = Write(method => method.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo((PdbCustomDebugInfoKind)200, new byte[] { 1, 2, 3, 4 })));
+			var written = Write(method => method.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo((PdbCustomDebugInfoKind)200, [1, 2, 3, 4])));
 
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
 				var info = Assert.Single(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos, a => a.Kind == (PdbCustomDebugInfoKind)200);

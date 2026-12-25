@@ -17,7 +17,7 @@ namespace dnlib.Tests.Model {
 		// Found by mutation testing: Visibility only has the visibility bits, and setting it keeps the other bits.
 		[Fact]
 		public void VisibilityIsThreeBitsOfTheAttributes() {
-			var resource = new EmbeddedResource("Name", new byte[] { 1 }, ManifestResourceAttributes.Public | OtherFlag);
+			var resource = new EmbeddedResource("Name", [1], ManifestResourceAttributes.Public | OtherFlag);
 			Assert.Equal(ManifestResourceAttributes.Public, resource.Visibility);
 			Assert.True(resource.IsPublic);
 
@@ -36,12 +36,12 @@ namespace dnlib.Tests.Model {
 		// if there's one.
 		[Fact]
 		public void HasCustomAttributesAndDebugInfosAreTrueIfThereIsOne() {
-			var resource = new EmbeddedResource("Name", new byte[] { 1 });
+			var resource = new EmbeddedResource("Name", [1]);
 			Assert.False(resource.HasCustomAttributes);
 			Assert.False(resource.HasCustomDebugInfos);
 
 			resource.CustomAttributes.Add(new CustomAttribute(null));
-			resource.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			resource.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(resource.HasCustomAttributes);
 			Assert.True(resource.HasCustomDebugInfos);
@@ -54,7 +54,7 @@ namespace dnlib.Tests.Model {
 			var ex = Assert.Throws<ArgumentNullException>(() => new LinkedResource("Name", null!, ManifestResourceAttributes.Public));
 			Assert.Equal("file", ex.ParamName);
 
-			var file = new FileDefUser("File.bin", FileAttributes.ContainsNoMetadata, new byte[] { 1 });
+			var file = new FileDefUser("File.bin", FileAttributes.ContainsNoMetadata, [1]);
 			var resource = new LinkedResource("Name", file, ManifestResourceAttributes.Public);
 			Assert.Same(file, resource.File);
 			Assert.Equal("File.bin", resource.FileName);

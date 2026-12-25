@@ -32,8 +32,8 @@ namespace dnlib.Tests.RoundTrips {
 			return is32Bit ? image32.Value : image64.Value;
 		}
 
-		static readonly string[] managedExports = { "ManagedAdd", "ManagedLength", "ManagedMultiply" };
-		static readonly string[] nativeExports = { "NativeCallsManaged", "NativeTwice" };
+		static readonly string[] managedExports = ["ManagedAdd", "ManagedLength", "ManagedMultiply"];
+		static readonly string[] nativeExports = ["NativeCallsManaged", "NativeTwice"];
 
 
 		// "ordinal name" of every method that is exported

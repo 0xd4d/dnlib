@@ -364,7 +364,7 @@ public static class Program {
 		[Fact]
 		public void FileShorterThanTheSignatureIsNotReadByTheComReader() {
 			SkipUnlessWindows();
-			Assert.False(IsLoaded(Compiled.Image, new byte[] { 0x4D, 0x69, 0x63, 0x72, 0x6F }, PdbReaderOptions.MicrosoftComReader));
+			Assert.False(IsLoaded(Compiled.Image, [0x4D, 0x69, 0x63, 0x72, 0x6F], PdbReaderOptions.MicrosoftComReader));
 		}
 
 		// A PDB that a tool (eg. an obfuscator) wrote for a module whose methods it gave other tokens can have a
@@ -785,7 +785,7 @@ public static class Program {
 		[InlineData(100)]
 		public void DeletedOrTruncatedSourceHeaderStreamIsNotAnError(int size) {
 			SkipUnlessWindows();
-			var written = WriteWithUnusedDocument(new byte[32], new byte[] { 0, 0, 0, 0, (byte)'x' });
+			var written = WriteWithUnusedDocument(new byte[32], [0, 0, 0, 0, (byte)'x']);
 			List<string> original;
 			using (var module = Load(written.Image, written.Pdb!))
 				original = GetSequencePoints(module);

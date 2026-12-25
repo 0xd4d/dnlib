@@ -39,12 +39,12 @@ public class C { }
 		//	Table(row).Column = value		changes a cell. A value is a number or 'text' (a new string).
 		static byte[] CreateImage(string changes) {
 			var image = baseImage;
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
 				if (change.EndsWith("+", StringComparison.Ordinal)) {
 					image = MetadataPatcher.AddCopyOfRow(image, (Table)Enum.Parse(typeof(Table), change.TrimEnd('+')), 1, ClrReaderComparison.PaddingStreamName);
 					continue;
 				}
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				int open = parts[0].IndexOf('('), close = parts[0].IndexOf(").", StringComparison.Ordinal);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0].Substring(0, open));
 				uint rid = uint.Parse(parts[0].Substring(open + 1, close - open - 1), CultureInfo.InvariantCulture);

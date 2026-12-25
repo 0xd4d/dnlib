@@ -42,8 +42,8 @@ public class C {
 			uint row = patcher.FindRow(Table.TypeRef, "Name", "Version");
 			// The values are read from the file as it was compiled
 			var original = new MetadataPatcher(baseImage);
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				string column = parts[0], value = parts[1];
 				uint cell;
 				if (char.IsDigit(value[0]))

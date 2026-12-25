@@ -69,7 +69,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(0U, GetFieldRva(stream.ToArray()));
 
 			// A new value is data
-			read.InitialValue = new byte[] { 1, 2, 3, 4 };
+			read.InitialValue = [1, 2, 3, 4];
 			stream = new MemoryStream();
 			module.Write(stream);
 			Assert.NotEqual(0U, GetFieldRva(stream.ToArray()));
@@ -148,7 +148,7 @@ namespace dnlib.Tests.Writer {
 			dataType.Fields.Add(new FieldDefUser("x", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
 			dataType.Fields.Add(new FieldDefUser("y", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
 			var field = created.AddField("Field", new ValueTypeSig(dataType));
-			field.InitialValue = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+			field.InitialValue = [1, 2, 3, 4, 5, 6, 7, 8];
 			field.HasFieldRVA = true;
 			// dnlib doesn't know the size of the struct ("initial value size != size of field type")
 			var original = new MemoryStream();
@@ -269,7 +269,7 @@ namespace dnlib.Tests.Writer {
 		public void AResourceOfAnUnknownKindIsAnError() {
 			var created = new CreatedModule();
 			created.Module.Resources.Add(new UnknownResource());
-			created.Module.Resources.Add(new EmbeddedResource("Known", new byte[] { 1, 2, 3 }));
+			created.Module.Resources.Add(new EmbeddedResource("Known", [1, 2, 3]));
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
 			Assert.Contains("Invalid resource type", exception.Message, StringComparison.Ordinal);
 			Assert.Contains(nameof(UnknownResource), exception.Message, StringComparison.Ordinal);

@@ -218,7 +218,7 @@ namespace dnlib.Tests.Writer {
 				Assert.False(module.IsILOnly);
 				AssertIsThreadLocal(module, "X", true);
 				AssertIsThreadLocal(module, "Normal", false);
-				GetField(module, "Y").InitialValue = new byte[] { 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11 };
+				GetField(module, "Y").InitialValue = [0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11];
 				written = Write(module, flags);
 			}
 			// The file that was written can be written again

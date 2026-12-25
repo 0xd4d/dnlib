@@ -16,7 +16,7 @@ namespace dnlib.Tests.InvalidMetadata {
 	public class PatchedByteTests {
 		static byte[] ValidImage => Fixtures.Fixtures.Features.Image;
 
-		static readonly byte[] allValues = { 0x00, 0x01, 0x7F, 0x80, 0xFF };
+		static readonly byte[] allValues = [0x00, 0x01, 0x7F, 0x80, 0xFF];
 
 		static void PatchBytes(int start, int end, byte[] values) {
 			int patches = 0;
@@ -72,6 +72,6 @@ namespace dnlib.Tests.InvalidMetadata {
 
 		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
 		public void EveryByteOfTheFile() =>
-			PatchBytes(0, ValidImage.Length, new byte[] { 0x00, 0xFF });
+			PatchBytes(0, ValidImage.Length, [0x00, 0xFF]);
 	}
 }

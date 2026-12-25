@@ -1589,6 +1589,7 @@ namespace dnlib.DotNet.Writer {
 			TheOptions.RaiseEvent(this, new ModuleWriterEventArgs(this, evt));
 		}
 
+#pragma warning disable IDE0300 // The compiler checks the number of elements
 		static readonly double[] eventToProgress = new double[(int)ModuleWriterEvent.End - (int)ModuleWriterEvent.Begin + 1 + 1] {
 			0,					// Begin
 			0.00128048488389907,// PESectionsCreated
@@ -1621,6 +1622,7 @@ namespace dnlib.DotNet.Writer {
 			1,					// End
 			1,// An extra one so we can get the next base progress without checking the index
 		};
+#pragma warning restore IDE0300
 
 		void RaiseProgress(ModuleWriterEvent evt, double subProgress) => RaiseProgress(evt, evt + 1, subProgress);
 

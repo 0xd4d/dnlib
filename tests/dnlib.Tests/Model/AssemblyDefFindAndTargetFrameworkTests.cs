@@ -75,8 +75,8 @@ namespace dnlib.Tests.Model {
 			using (var directory = new TempDirectory()) {
 				var fileName = directory.GetPath("Main.dll");
 				manifestModule.Write(fileName);
-				File.WriteAllBytes(directory.GetPath("First.netmodule"), new byte[] { 1, 2, 3 });
-				File.WriteAllBytes(directory.GetPath("Second.netmodule"), new byte[] { 1, 2, 3 });
+				File.WriteAllBytes(directory.GetPath("First.netmodule"), [1, 2, 3]);
+				File.WriteAllBytes(directory.GetPath("Second.netmodule"), [1, 2, 3]);
 
 				using (var module = ModuleDefMD.Load(fileName)) {
 					var read = module.Assembly!;

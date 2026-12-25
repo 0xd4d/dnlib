@@ -56,7 +56,7 @@ namespace dnlib.Tests.Loading {
 		public void FifoIsReadLikeAnEmptyFile() {
 			var fifo = directory.GetPath("Fifo.dll");
 			Assert.SkipUnless(Fifo.TryCreate(fifo), "mkfifo is needed (Windows has no FIFOs)");
-			var empty = WriteFile(new byte[0], "Empty.dll");
+			var empty = WriteFile([], "Empty.dll");
 
 			Assert.True(Fifo.RunWithTimeout(() => new[] {
 				Record.Exception(() => ModuleDefMD.Load(fifo)),
@@ -347,7 +347,7 @@ namespace dnlib.Tests.Loading {
 				peImage.UnsafeDisableMemoryMappedIO();
 				Assert.False(peImage.IsMemoryMappedIO);
 
-				File.WriteAllBytes(file, new byte[] { 1, 2, 3 });
+				File.WriteAllBytes(file, [1, 2, 3]);
 				Assert.NotNull(module.Find("C", isReflectionName: true));
 				Assert.Equal(image.Length, (int)peImage.CreateReader().Length);
 			}

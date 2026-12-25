@@ -171,11 +171,11 @@ public class Twin {
 			var comparer = new SigComparer();
 			// A member, and the same member in another form or another instance
 			var pairs = new IMemberRef[][] {
-				new IMemberRef[] { members, membersRef },
-				new IMemberRef[] { members.FindField("Field")!, CreateFieldRef("Field", Types.Int32) },
-				new IMemberRef[] { MethodWithString, CreateMethodRef("Method", MethodSig.CreateInstance(Types.Int32, Types.String)) },
-				new IMemberRef[] { members.FindProperty("Property")!, new PropertyDefUser("Property", PropertySig.CreateInstance(Types.Int32)) },
-				new IMemberRef[] { members.FindEvent("Changed")!, new EventDefUser("Changed", Types.GetTypeRef("System", "EventHandler")) },
+				[members, membersRef],
+				[members.FindField("Field")!, CreateFieldRef("Field", Types.Int32)],
+				[MethodWithString, CreateMethodRef("Method", MethodSig.CreateInstance(Types.Int32, Types.String))],
+				[members.FindProperty("Property")!, new PropertyDefUser("Property", PropertySig.CreateInstance(Types.Int32))],
+				[members.FindEvent("Changed")!, new EventDefUser("Changed", Types.GetTypeRef("System", "EventHandler"))],
 			};
 
 			foreach (var pair in pairs) {

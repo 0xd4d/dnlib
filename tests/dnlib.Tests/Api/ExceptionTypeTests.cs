@@ -53,23 +53,23 @@ namespace dnlib.Tests.Api {
 
 		[Theory, MemberData(nameof(ExceptionTypes))]
 		public void TheMessageIsStored(string fullName) {
-			var ctor = GetType(fullName).GetConstructor(new[] { typeof(string) });
+			var ctor = GetType(fullName).GetConstructor([typeof(string)]);
 			if (ctor is null)
 				return;
 
-			var exception = (Exception)ctor.Invoke(new object[] { "the message" });
+			var exception = (Exception)ctor.Invoke(["the message"]);
 
 			Assert.Equal("the message", exception.Message);
 		}
 
 		[Theory, MemberData(nameof(ExceptionTypes))]
 		public void TheMessageAndTheInnerExceptionAreStored(string fullName) {
-			var ctor = GetType(fullName).GetConstructor(new[] { typeof(string), typeof(Exception) });
+			var ctor = GetType(fullName).GetConstructor([typeof(string), typeof(Exception)]);
 			if (ctor is null)
 				return;
 			var inner = new InvalidOperationException("inner");
 
-			var exception = (Exception)ctor.Invoke(new object[] { "the message", inner });
+			var exception = (Exception)ctor.Invoke(["the message", inner]);
 
 			Assert.Equal("the message", exception.Message);
 			Assert.Same(inner, exception.InnerException);
@@ -81,7 +81,7 @@ namespace dnlib.Tests.Api {
 		public void ThereIsNoSerializationConstructor(string fullName) {
 			var type = GetType(fullName);
 			var serializationCtor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
-				new[] { typeof(SerializationInfo), typeof(StreamingContext) }, null);
+				[typeof(SerializationInfo), typeof(StreamingContext)], null);
 
 			Assert.Null(serializationCtor);
 #pragma warning disable SYSLIB0050 // TypeAttributes.Serializable is obsolete

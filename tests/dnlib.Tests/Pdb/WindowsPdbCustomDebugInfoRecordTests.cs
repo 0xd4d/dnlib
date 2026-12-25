@@ -59,7 +59,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(PdbCustomDebugInfoKind.TupleElementNames)]
 		[InlineData((PdbCustomDebugInfoKind)200)]
 		public void RecordWhosePaddingIsBiggerThanItsDataEndsTheData(PdbCustomDebugInfoKind kind) {
-			foreach (var dataAndPadding in new[] { new byte[0], new byte[1], new byte[2] }) {
+			foreach (var dataAndPadding in new[] { [], new byte[1], new byte[2] }) {
 				var result = Read(
 					Record(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, 0, 1, 2, 3, 4),
 					Record(kind, 3, dataAndPadding),

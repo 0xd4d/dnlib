@@ -88,7 +88,7 @@ namespace dnlib.Tests.Model {
 			yield return new VarZapSig(1, user);
 			yield return MethodSig.CreateStatic(types.Void);
 			yield return new FieldSig(types.Int32);
-			yield return new RawMarshalType(new byte[] { 1 });
+			yield return new RawMarshalType([1]);
 			yield return new FixedSysStringMarshalType(4);
 			yield return new SafeArrayMarshalType(VariantType.I4, types.Object.TypeDefOrRef);
 			yield return new FixedArrayMarshalType(4, NativeType.I4);
@@ -100,7 +100,7 @@ namespace dnlib.Tests.Model {
 			yield return new CustomAttribute(new MemberRefUser(user, ".ctor", MethodSig.CreateInstance(types.Void), types.GetTypeRef("System", "ObsoleteAttribute")));
 			yield return new CANamedArgument(true, types.Int32, "Field", new CAArgument(types.Int32, 1));
 			yield return new SecurityAttribute(types.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute"));
-			yield return new EmbeddedResource("Embedded", new byte[] { 1 });
+			yield return new EmbeddedResource("Embedded", [1]);
 			yield return new AssemblyLinkedResource("Linked", new AssemblyRefUser("Other"), dnlib.DotNet.ManifestResourceAttributes.Public);
 			yield return new LinkedResource("File", new FileDefUser("file.bin", 0, null), dnlib.DotNet.ManifestResourceAttributes.Public);
 			yield return new AssemblyNameInfo();
@@ -142,10 +142,10 @@ namespace dnlib.Tests.Model {
 			var array = new ArraySig(types.Int32);
 			Assert.Equal(0U, array.Rank);
 			Assert.Empty(array.GetSizes());
-			var withBounds = new ArraySig(types.Int32, 2, (IEnumerable<uint>)new uint[] { 3 }, (IEnumerable<int>)new[] { 1, 0 });
+			var withBounds = new ArraySig(types.Int32, 2, (IEnumerable<uint>)[3], (IEnumerable<int>)[1, 0]);
 			Assert.Equal(new uint[] { 3 }, withBounds.GetSizes());
 			Assert.Equal(new[] { 1, 0 }, withBounds.GetLowerBounds());
-			Assert.Equal(2U, new ArraySig(types.Int32, 2U, (IEnumerable<uint>)new uint[0], (IEnumerable<int>)new int[0]).Rank);
+			Assert.Equal(2U, new ArraySig(types.Int32, 2U, (IEnumerable<uint>)[], (IEnumerable<int>)[]).Rank);
 			var szArray = new SZArraySig(types.Int32);
 			Assert.Equal(1U, szArray.Rank);
 			Assert.Empty(szArray.GetSizes());

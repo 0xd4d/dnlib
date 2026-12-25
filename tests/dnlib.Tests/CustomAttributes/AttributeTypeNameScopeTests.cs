@@ -112,7 +112,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var constructor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, parameterType),
 				new TypeRefUser(module, "Ns", "SomeAttribute", module));
 
-			var attribute = CustomAttributeReader.Read(module, new byte[] { 1, 0, 6, (byte)'N', (byte)'s', (byte)'.', (byte)'O', (byte)'w', (byte)'n', 0, 0 }, constructor);
+			var attribute = CustomAttributeReader.Read(module, [1, 0, 6, (byte)'N', (byte)'s', (byte)'.', (byte)'O', (byte)'w', (byte)'n', 0, 0], constructor);
 
 			Assert.False(attribute.IsRawBlob);
 			Assert.Equal("Ns.Own", Assert.IsType<ClassSig>(attribute.ConstructorArguments.Single().Value).FullName);

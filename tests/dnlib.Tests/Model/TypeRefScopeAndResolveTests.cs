@@ -62,7 +62,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(typeRef.HasCustomDebugInfos);
 
 			typeRef.CustomAttributes.Add(new CustomAttribute(null));
-			typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			typeRef.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 
 			Assert.True(typeRef.HasCustomAttributes);
 			Assert.True(typeRef.HasCustomDebugInfos);

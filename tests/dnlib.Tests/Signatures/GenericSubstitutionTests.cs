@@ -63,7 +63,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(ElementType.I4, property.Params[0].ElementType);
 
 			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig> { new GenericVar(1), CorLib.Boolean }, Args);
-			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, new[] { list[0].ElementType, list[1].ElementType });
+			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, [list[0].ElementType, list[1].ElementType]);
 
 			var field = (FieldSig)GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)new FieldSig(new GenericVar(0)), Args);
 			Assert.Equal(ElementType.I4, field.Type.ElementType);

@@ -89,7 +89,7 @@ public static class C {
 			if (changes == "nothing")
 				return patcher.ToArray();
 			foreach (var change in changes.Split(',')) {
-				var parts = change.Split(new[] { ' ', '.', '=' }, StringSplitOptions.RemoveEmptyEntries);
+				var parts = change.Split([' ', '.', '='], StringSplitOptions.RemoveEmptyEntries);
 				Assert.Equal(5, parts.Length);
 				Assert.Equal("of", parts[2]);
 				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
@@ -103,7 +103,7 @@ public static class C {
 		static string Describe(string typeName, string[] fields, string[] methods) =>
 			$"{typeName}[{string.Join(" ", fields)}; {string.Join(" ", methods)}]";
 
-		static readonly string[] typeNames = { "<Module>", "A", "B", "C" };
+		static readonly string[] typeNames = ["<Module>", "A", "B", "C"];
 
 		internal static string[] ReadMembersWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
@@ -133,7 +133,7 @@ public static class C {
 				}
 			}
 			catch (Exception ex) {
-				return new[] { "throws " + ex.GetType().Name };
+				return ["throws " + ex.GetType().Name];
 			}
 		}
 
@@ -149,7 +149,7 @@ public static class C {
 			return changes.Length == 0 ? "normal" : string.Join(" ", changes);
 		}
 
-		internal static readonly string[] normalMembers = { "<Module>[; ]", "A[a1 a2; MA1 MA2]", "B[b1 b2; MB1 MB2]", "C[c1 c2; MC1 MC2]" };
+		internal static readonly string[] normalMembers = ["<Module>[; ]", "A[a1 a2; MA1 MA2]", "B[b1 b2; MB1 MB2]", "C[c1 c2; MC1 MC2]"];
 
 		[Theory]
 		[InlineData("nothing", "normal", "normal")]
@@ -182,7 +182,7 @@ public static class C {
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadMembersWithDnlib(image), normalMembers), expectedRuntime, () => OnlyChanges(ReadMembersWithTheRuntime(image), normalMembers));
 		}
 
-		static readonly string[] methodNames = { "MA1", "MA2", "MB1", "MB2", "MC1", "MC2" };
+		static readonly string[] methodNames = ["MA1", "MA2", "MB1", "MB2", "MC1", "MC2"];
 
 		// A parameter has the name of the row with its number (the Sequence column). Every method has two
 		// parameters, so that the rows of another method also have the numbers of parameters that exist.
@@ -212,11 +212,11 @@ public static class C {
 				}
 			}
 			catch (Exception ex) {
-				return new[] { "throws " + ex.GetType().Name };
+				return ["throws " + ex.GetType().Name];
 			}
 		}
 
-		internal static readonly string[] normalParameters = { "MA1(a1x,a1y)", "MA2(a2x,a2y)", "MB1(b1x,b1y)", "MB2(b2x,b2y)", "MC1(c1x,c1y)", "MC2(c2x,c2y)" };
+		internal static readonly string[] normalParameters = ["MA1(a1x,a1y)", "MA2(a2x,a2y)", "MB1(b1x,b1y)", "MB2(b2x,b2y)", "MC1(c1x,c1y)", "MC2(c2x,c2y)"];
 
 		// The Param table: rows 1-2 are the parameters of MA1, 3-4 of MA2, 5-6 of MB1, 7-8 of MB2, 9-10 of
 		// MC1 and 11-12 of MC2.
@@ -251,7 +251,7 @@ public static class C {
 			ClrReaderComparison.AssertRead(expectedDnlib, OnlyChanges(ReadParametersWithDnlib(image), normalParameters), expectedRuntime, () => OnlyChanges(ReadParametersWithTheRuntime(image), normalParameters));
 		}
 
-		static readonly string[] classNames = { "A", "B", "C" };
+		static readonly string[] classNames = ["A", "B", "C"];
 
 		internal static string[] ReadPropertiesWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
@@ -272,7 +272,7 @@ public static class C {
 				}
 			}
 			catch (Exception ex) {
-				return new[] { "throws " + ex.GetType().Name };
+				return ["throws " + ex.GetType().Name];
 			}
 		}
 
@@ -285,7 +285,7 @@ public static class C {
 			}
 		}
 
-		internal static readonly string[] normalProperties = { "A[PA1 PA2; EA1 EA2]", "B[PB1 PB2; EB1 EB2]", "C[PC1 PC2; EC1 EC2]" };
+		internal static readonly string[] normalProperties = ["A[PA1 PA2; EA1 EA2]", "B[PB1 PB2; EB1 EB2]", "C[PC1 PC2; EC1 EC2]"];
 
 		// System.Reflection doesn't return the properties or events of a type ("throws") if one of them has
 		// a method of another type: where dnlib reads more than the type's own members, it throws

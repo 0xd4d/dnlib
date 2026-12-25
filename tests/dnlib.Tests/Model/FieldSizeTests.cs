@@ -80,7 +80,7 @@ public unsafe class Fields {
 	}
 }
 ";
-		static readonly string[] fieldsWithoutAKnownSize = { "TwoFields", "SequentialWrapper", "String", "Object", "Array", "Guid" };
+		static readonly string[] fieldsWithoutAKnownSize = ["TwoFields", "SequentialWrapper", "String", "Object", "Array", "Guid"];
 
 		static byte[] Compile(Platform platform) => CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Platform = platform }).Image;
 
@@ -95,7 +95,7 @@ public unsafe class Fields {
 				int count = 0;
 				bool isDotNet = TestRuntime.IsCoreClr;
 				foreach (var field in module.Find("Fields", isReflectionName: true)!.Fields) {
-					int expected = (int)sizeOf.Invoke(null, new object[] { field.Name.String })!;
+					int expected = (int)sizeOf.Invoke(null, [field.Name.String])!;
 					if (expected < 0)
 						continue;
 					// .NET Framework gives a struct in an automatic layout struct 4 bytes (sizeof is 4 there), .NET

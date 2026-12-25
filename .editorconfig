@@ -110,6 +110,11 @@ csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
 # checks it (EnforceCodeStyleInBuild).
 csharp_style_prefer_pattern_matching = true:warning
 dotnet_diagnostic.IDE0078.severity = warning
+# IDE0300: collection expressions ([a, b]) instead of new[] { a, b } etc. A warning, the build checks it. Only if the
+# type is exactly the same: with when_types_loosely_match, an array converted to an interface (eg. IList<T>) could
+# become another type. An explicit cast, eg. (IEnumerable<int>)new[] { 1 }, is still converted.
+dotnet_style_prefer_collection_expression = when_types_exactly_match:suggestion
+dotnet_diagnostic.IDE0300.severity = warning
 csharp_style_throw_expression = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
 csharp_style_var_for_built_in_types = false:none

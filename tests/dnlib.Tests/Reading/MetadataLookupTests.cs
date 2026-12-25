@@ -255,7 +255,7 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(Table.GenericParam, table.Table);
 			Assert.Equal(new[] { "Number", "Flags", "Owner", "Name", "Kind" }, table.Columns.Select(a => a.Name));
 
-			foreach (var version in new[] { new byte[] { 1, 0 }, new byte[] { 2, 0 }, new byte[] { 2, 1 } }) {
+			foreach (var version in new byte[][] { [1, 0], [2, 0], [2, 1] }) {
 				table = new DotNetTableSizes().CreateTables(version[0], version[1])[(int)Table.GenericParam];
 				Assert.Equal("GenericParam", table.Name);
 				Assert.Equal(new[] { "Number", "Flags", "Owner", "Name" }, table.Columns.Select(a => a.Name));

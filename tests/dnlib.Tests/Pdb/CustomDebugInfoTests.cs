@@ -128,7 +128,7 @@ namespace dnlib.Tests.Pdb {
 			var data = new byte[] { 9, 8, 7, 6, 5 };
 			var written = ChangeAndWrite(module => {
 				DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, data));
-				module.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[0]));
+				module.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, []));
 			});
 
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal(string.Empty, reference.Aliases);
 			Assert.Equal(0U, reference.Timestamp);
 
-			var sourceServer = new PdbSourceServerCustomDebugInfo(new byte[] { 1, 2 });
+			var sourceServer = new PdbSourceServerCustomDebugInfo([1, 2]);
 			Assert.Equal(PdbCustomDebugInfoKind.SourceServer, sourceServer.Kind);
 			Assert.Equal(Guid.Empty, sourceServer.Guid);
 			Assert.Equal(new byte[] { 1, 2 }, sourceServer.FileBlob);

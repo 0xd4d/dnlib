@@ -127,7 +127,7 @@ namespace dnlib.Tests.Win32Resources {
 		[Fact]
 		public void ResourcesInTheOptionsReplaceTheModulesResources() {
 			var newResources = new Win32ResourcesUser { Root = new ResourceDirectoryUser(0) };
-			Add(newResources.Root, 10, "CUSTOM", CreateData(1033, new byte[] { 1, 2, 3 }));
+			Add(newResources.Root, 10, "CUSTOM", CreateData(1033, [1, 2, 3]));
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var written = PEWin32Resources.Read(Write(module, options => options.Win32Resources = newResources));
 
@@ -143,12 +143,12 @@ namespace dnlib.Tests.Win32Resources {
 		public void DirectoryEntriesAreSortedNamesFirst() {
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var root = module.Win32Resources!.Root!;
-				Add(root, 3, 2, CreateData(0, new byte[] { 1 }));
-				Add(root, 3, 1, CreateData(1033, new byte[] { 2 }));
-				Add(root, 3, 1, CreateData(1031, new byte[] { 3 }));
-				Add(root, 3, "ZNAME", CreateData(0, new byte[] { 4 }));
-				Add(root, 3, "ANAME", CreateData(0, new byte[] { 5 }));
-				Add(root, "TYPENAME", 1, CreateData(0, new byte[] { 6 }));
+				Add(root, 3, 2, CreateData(0, [1]));
+				Add(root, 3, 1, CreateData(1033, [2]));
+				Add(root, 3, 1, CreateData(1031, [3]));
+				Add(root, 3, "ZNAME", CreateData(0, [4]));
+				Add(root, 3, "ANAME", CreateData(0, [5]));
+				Add(root, "TYPENAME", 1, CreateData(0, [6]));
 
 				var written = Write(module);
 
@@ -178,7 +178,7 @@ namespace dnlib.Tests.Win32Resources {
 					using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 						var root = module.Win32Resources!.Root!;
 						foreach (var name in new[] { "TITLE", "TIP", "Tj", "T_", "ti", "tI" })
-							Add(root, 3, name, CreateData(0, new byte[] { 1 }));
+							Add(root, 3, name, CreateData(0, [1]));
 						return Write(module);
 					}
 				}
@@ -201,7 +201,7 @@ namespace dnlib.Tests.Win32Resources {
 				for (int i = 0; i < count; i++) {
 					// "SAME" and "same" are the same name
 					var nameDirectory = new ResourceDirectoryUser(i % 2 == 0 ? "SAME" : "same");
-					nameDirectory.Data.Add(CreateData(0, new byte[] { (byte)i }));
+					nameDirectory.Data.Add(CreateData(0, [(byte)i]));
 					typeDirectory.Directories.Add(nameDirectory);
 				}
 
@@ -358,7 +358,7 @@ namespace dnlib.Tests.Win32Resources {
 		public void ResourcesAreFoundByTypeNameAndLanguage() {
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var resources = module.Win32Resources!;
-				Add(resources.Root!, 3, "NAME", CreateData(1033, new byte[] { 1, 2, 3 }));
+				Add(resources.Root!, 3, "NAME", CreateData(1033, [1, 2, 3]));
 
 				Assert.Equal(new ResourceName(3), resources.Find(3)!.Name);
 				Assert.Equal(new ResourceName("NAME"), resources.Find(3, "NAME")!.Name);
@@ -377,7 +377,7 @@ namespace dnlib.Tests.Win32Resources {
 		public void WriterKnowsWhereEveryPartOfTheTreeWasWritten() {
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var root = module.Win32Resources!.Root!;
-				var data = CreateData(1033, new byte[] { 1, 2, 3, 4, 5 });
+				var data = CreateData(1033, [1, 2, 3, 4, 5]);
 				Add(root, 3, "SOMENAME", data);
 				var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
 				var stream = new MemoryStream();
@@ -431,7 +431,7 @@ namespace dnlib.Tests.Win32Resources {
 			byte[] image;
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var root = module.Win32Resources!.Root!;
-				Add(root, 3, "SOMENAME", CreateData(1033, new byte[] { 1, 2, 3 }));
+				Add(root, 3, "SOMENAME", CreateData(1033, [1, 2, 3]));
 				var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
 				var stream = new MemoryStream();
 				writer.Write(stream);
@@ -478,8 +478,8 @@ namespace dnlib.Tests.Win32Resources {
 			byte[] written;
 			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
 				var root = module.Win32Resources!.Root!;
-				Add(root, "FIRSTTYPE", "SHARED", CreateData(1033, new byte[] { 1 }));
-				Add(root, "SECONDTYPE", "SHARED", CreateData(1033, new byte[] { 2 }));
+				Add(root, "FIRSTTYPE", "SHARED", CreateData(1033, [1]));
+				Add(root, "SECONDTYPE", "SHARED", CreateData(1033, [2]));
 				written = Write(module);
 			}
 
@@ -544,7 +544,7 @@ namespace dnlib.Tests.Win32Resources {
 		static Win32ResourcesUser CreateResourcesThatCanNotBeWritten(string what) {
 			var resources = new Win32ResourcesUser();
 			var root = resources.Root!;
-			var data = CreateData(new ResourceName(1033), new byte[] { 1, 2, 3 });
+			var data = CreateData(new ResourceName(1033), [1, 2, 3]);
 			switch (what) {
 			case "no root directory": resources.Root = null; break;
 			case "name with 65536 chars": Add(root, new ResourceName(new string('a', 0x10000)), new ResourceName(1), data); break;
@@ -552,7 +552,7 @@ namespace dnlib.Tests.Win32Resources {
 				var typeDirectory = new ResourceDirectoryUser(new ResourceName(versionType));
 				root.Directories.Add(typeDirectory);
 				for (int i = 0x10000 - 1; i >= 0; i--)
-					typeDirectory.Data.Add(CreateData(new ResourceName(i), new byte[] { 1 }));
+					typeDirectory.Data.Add(CreateData(new ResourceName(i), [1]));
 				break;
 			}
 			default: throw new ArgumentException(what);

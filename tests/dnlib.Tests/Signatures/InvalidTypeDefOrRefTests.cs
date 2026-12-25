@@ -158,13 +158,13 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void ReaderCreatesItIfATypeTokenCanNotBeRead() {
 			// CLASS without a token, VALUETYPE with a token of a row that doesn't exist
-			Assert.True(Assert.IsType<ClassSig>(SignatureReader.ReadTypeSig(module, Types, new byte[] { 0x12 })).TypeDefOrRef.IsInvalid());
-			Assert.True(Assert.IsType<ValueTypeSig>(SignatureReader.ReadTypeSig(module, Types, new byte[] { 0x11, 0x83, 0xFC })).TypeDefOrRef.IsInvalid());
+			Assert.True(Assert.IsType<ClassSig>(SignatureReader.ReadTypeSig(module, Types, [0x12])).TypeDefOrRef.IsInvalid());
+			Assert.True(Assert.IsType<ValueTypeSig>(SignatureReader.ReadTypeSig(module, Types, [0x11, 0x83, 0xFC])).TypeDefOrRef.IsInvalid());
 			// A required modifier without a token, of an int
-			var modifier = Assert.IsType<CModReqdSig>(SignatureReader.ReadTypeSig(module, Types, new byte[] { 0x1F, 0xFF, 0x08 }));
+			var modifier = Assert.IsType<CModReqdSig>(SignatureReader.ReadTypeSig(module, Types, [0x1F, 0xFF, 0x08]));
 			Assert.True(modifier.Modifier.IsInvalid());
 			// A generic instance of a class whose row doesn't exist, with one generic argument (int)
-			var genericInst = Assert.IsType<GenericInstSig>(SignatureReader.ReadTypeSig(module, Types, new byte[] { 0x15, 0x12, 0x83, 0xFC, 0x01, 0x08 }));
+			var genericInst = Assert.IsType<GenericInstSig>(SignatureReader.ReadTypeSig(module, Types, [0x15, 0x12, 0x83, 0xFC, 0x01, 0x08]));
 			Assert.True(genericInst.GenericType.TypeDefOrRef.IsInvalid());
 			Assert.Equal(ElementType.I4, genericInst.GenericArguments[0].ElementType);
 		}

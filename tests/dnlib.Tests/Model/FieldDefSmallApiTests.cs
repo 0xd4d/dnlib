@@ -38,7 +38,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(field.HasLayoutInfo);
 			Assert.Equal(ElementType.End, field.ElementType);
 
-			field.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), new byte[] { 1 }));
+			field.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.NewGuid(), [1]));
 			var implMap = new ImplMapUser(new ModuleRefUser(null, "native"), "Name", PInvokeAttributes.NoMangle);
 			field.ImplMap = implMap;
 			field.FieldOffset = 8;
@@ -75,7 +75,7 @@ namespace dnlib.Tests.Model {
 			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class Holder { public int First; public int Second; }").Image)) {
 				module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
 				var second = module.Find("Holder", isReflectionName: true)!.FindField("Second")!;
-				second.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, new byte[] { 1, 2, 3 }));
+				second.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 				written = RoundTrip.WriteWithPortablePdb(module);
 			}
 

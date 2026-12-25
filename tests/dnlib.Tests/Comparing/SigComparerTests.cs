@@ -479,15 +479,15 @@ namespace dnlib.Tests.Comparing {
 		public void ArraysWithOtherBoundsAreDifferent() {
 			var module = CreateModule("A");
 			ArraySig CreateArray(uint[] sizes, int[] lowerBounds) => new ArraySig(module.CorLibTypes.Int32, 2U, sizes, lowerBounds);
-			var array = CreateArray(new uint[] { 3, 4 }, new[] { 0, 1 });
+			var array = CreateArray([3, 4], [0, 1]);
 			var comparer = new SigComparer();
 
-			Assert.True(comparer.Equals(array, CreateArray(new uint[] { 3, 4 }, new[] { 0, 1 })));
-			Assert.Equal(comparer.GetHashCode(array), comparer.GetHashCode(CreateArray(new uint[] { 3, 4 }, new[] { 0, 1 })));
-			Assert.False(comparer.Equals(array, CreateArray(new uint[] { 3, 5 }, new[] { 0, 1 })));
-			Assert.False(comparer.Equals(array, CreateArray(new uint[] { 3 }, new[] { 0, 1 })));
-			Assert.False(comparer.Equals(array, CreateArray(new uint[] { 3, 4 }, new[] { 0, 2 })));
-			Assert.False(comparer.Equals(array, CreateArray(new uint[] { 3, 4 }, new[] { 0 })));
+			Assert.True(comparer.Equals(array, CreateArray([3, 4], [0, 1])));
+			Assert.Equal(comparer.GetHashCode(array), comparer.GetHashCode(CreateArray([3, 4], [0, 1])));
+			Assert.False(comparer.Equals(array, CreateArray([3, 5], [0, 1])));
+			Assert.False(comparer.Equals(array, CreateArray([3], [0, 1])));
+			Assert.False(comparer.Equals(array, CreateArray([3, 4], [0, 2])));
+			Assert.False(comparer.Equals(array, CreateArray([3, 4], [0])));
 			Assert.False(comparer.Equals(array, new ArraySig(module.CorLibTypes.Int32, 3U, new uint[] { 3, 4 }, new[] { 0, 1 })));
 		}
 
@@ -636,7 +636,7 @@ namespace dnlib.Tests.Comparing {
 			var typeRef = new TypeRefUser(module, "Ns", "Type", module);
 			var methodSig = MethodSig.CreateStatic(module.CorLibTypes.Void);
 			var genericMethodRef = new MemberRefUser(module, "Generic", MethodSig.CreateStaticGeneric(1, module.CorLibTypes.Void), typeRef);
-			return new object[] {
+			return [
 				new TypeDefUser("Ns", "Type"), typeRef, new TypeSpecUser(new SZArraySig(int32)), int32,
 				new ExportedTypeUser(module, 0, "Ns", "Type", dnlib.DotNet.TypeAttributes.Public, new AssemblyRefUser("Other")),
 				new MethodDefUser("Method", methodSig), new FieldDefUser("Field", new FieldSig(int32)),
@@ -647,7 +647,7 @@ namespace dnlib.Tests.Comparing {
 				typeof(SigComparerTests), typeof(SigComparerTests).GetMethod(nameof(CreateSamples), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!,
 				typeof(SigComparerTests).GetField(nameof(SampleField))!, typeof(SigComparerTests).GetProperty(nameof(SampleProperty))!,
 				typeof(SigComparerTests).GetEvent(nameof(SampleEvent))!,
-			};
+			];
 		}
 
 		// SigComparer has more than 70 Equals() methods, one for every pair of things that can be compared. For each of
@@ -667,7 +667,7 @@ namespace dnlib.Tests.Comparing {
 				var second = samples.FirstOrDefault(a => parameters[1].ParameterType.IsInstanceOfType(a));
 				Assert.True(first is not null && second is not null, $"The test has no sample for {equals}");
 				// A new comparer every time: it's a struct, and Invoke() would change a copy
-				bool Equals(object? a, object? b) => (bool)equals.Invoke(new SigComparer(), new[] { a, b })!;
+				bool Equals(object? a, object? b) => (bool)equals.Invoke(new SigComparer(), [a, b])!;
 
 				Assert.True(Equals(null, null), equals.ToString());
 				Assert.False(Equals(first, null), equals.ToString());

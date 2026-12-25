@@ -37,18 +37,18 @@ namespace dnlib.Tests.IO {
 		/// All <see cref="DataStreamKind"/> values, for tests that have other test data and loop over the kinds
 		/// </summary>
 		public static readonly DataStreamKind[] KindValues = BitConverter.IsLittleEndian ?
-			new[] {
+			[
 				DataStreamKind.UnalignedByteArray,
 				DataStreamKind.AlignedByteArray,
 				DataStreamKind.UnalignedNativeMemory,
 				DataStreamKind.AlignedNativeMemory,
-			} :
+			] :
 			// The unaligned streams copy numbers from memory, so they're only for (and only used by) little
 			// endian CPUs
-			new[] {
+			[
 				DataStreamKind.AlignedByteArray,
 				DataStreamKind.AlignedNativeMemory,
-			};
+			];
 
 		/// <summary>
 		/// A reader positioned at the first of the bytes that were passed to <see cref="Create"/>.

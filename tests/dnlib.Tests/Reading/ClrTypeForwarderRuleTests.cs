@@ -33,8 +33,8 @@ public class C { }";
 			var patcher = new MetadataPatcher(baseImage);
 			uint row = patcher.FindRow(Table.ExportedType, "TypeName", "Encoder");
 			uint rowOfIDisposable = patcher.FindRow(Table.ExportedType, "TypeName", "IDisposable");
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				patcher.SetCell(Table.ExportedType, row, parts[0], parts[1] == "of IDisposable" ? patcher.GetCell(Table.ExportedType, rowOfIDisposable, parts[0]) :
 					parts[1] == "itself" ? (row << 2) | 2 :
 					parts[1] == "the row of IDisposable" ? (rowOfIDisposable << 2) | 2 :

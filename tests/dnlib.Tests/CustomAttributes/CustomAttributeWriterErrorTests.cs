@@ -239,16 +239,16 @@ namespace dnlib.Tests.CustomAttributes {
 
 		[Fact]
 		public void RawAttributeWithArgumentsIsAnError() {
-			var attribute = new CustomAttribute(CreateConstructor(Types.Int32), new byte[] { 1, 0, 5, 0, 0, 0, 0, 0 });
+			var attribute = new CustomAttribute(CreateConstructor(Types.Int32), [1, 0, 5, 0, 0, 0, 0, 0]);
 			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
 
 			AssertIsAWriterError(attribute, "Raw custom attribute contains arguments");
 		}
 
-		static readonly Type[] primitiveTypes = {
+		static readonly Type[] primitiveTypes = [
 			typeof(bool), typeof(char), typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int),
 			typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double),
-		};
+		];
 
 		// 65 as a value of the type ('A' as a char, true as a bool)
 		static object CreateValue(Type type) =>
@@ -501,7 +501,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// A parameter without a type: the type of the argument is used
 		[Fact]
 		public void AParameterWithoutATypeIsAnError() {
-			var constructor = new MemberRefUser(created.Module, ".ctor", MethodSig.CreateInstance(Types.Void, new TypeSig?[] { null }), Types.GetTypeRef("System", "SomeAttribute"));
+			var constructor = new MemberRefUser(created.Module, ".ctor", MethodSig.CreateInstance(Types.Void, [null]), Types.GetTypeRef("System", "SomeAttribute"));
 			var attribute = new CustomAttribute(constructor);
 			attribute.ConstructorArguments.Add(new CAArgument(Types.Int32, 5));
 

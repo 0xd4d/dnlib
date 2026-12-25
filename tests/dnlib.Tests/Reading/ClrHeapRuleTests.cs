@@ -124,7 +124,7 @@ public static class Marker {
 			case "length byte 0xE0": heap.Data[1] = 0xE0; break;
 			case "heap that ends in the string": heap.Data = heap.Data.Take(12).ToArray(); break;
 			case "heap that ends after the length": heap.Data = heap.Data.Take(2).ToArray(); break;
-			case "heap with 0 bytes": heap.Data = new byte[0]; break;
+			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #US stream": block.RemoveStream("#US"); break;
 			default:
 				Assert.StartsWith("ldstr", change, StringComparison.Ordinal);
@@ -300,7 +300,7 @@ public static class Marker {
 			case "index 2 of 1 and 15 bytes": heap.Data = heap.Data.Concat(bytesOfSecond.Take(15)).ToArray(); break;
 			case "heap with 20 bytes": heap.Data = heap.Data.Concat(new byte[4]).ToArray(); break;
 			case "heap with 15 bytes": heap.Data = heap.Data.Take(15).ToArray(); break;
-			case "heap with 0 bytes": heap.Data = new byte[0]; break;
+			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #GUID stream": block.RemoveStream("#GUID"); break;
 			default: throw new ArgumentException(change);
 			}
@@ -375,7 +375,7 @@ public static class Marker {
 			case "name with 1023 chars": heap.Data = heap.Data.Concat(new byte[1023].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
 			case "name with 1024 chars": heap.Data = heap.Data.Concat(new byte[1024].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
 			case "name with 5000 chars": heap.Data = heap.Data.Concat(new byte[5000].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
-			case "heap with 0 bytes": heap.Data = new byte[0]; break;
+			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #Strings stream": block.RemoveStream("#Strings"); break;
 			default:
 				Assert.StartsWith("offset", change, StringComparison.Ordinal);

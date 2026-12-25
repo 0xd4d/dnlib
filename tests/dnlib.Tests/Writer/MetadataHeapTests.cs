@@ -58,14 +58,14 @@ namespace dnlib.Tests.Writer {
 			return stream.ToArray();
 		}
 
-		static readonly byte[] customData = { 1, 2, 3, 4, 5, 6, 7, 8 };
+		static readonly byte[] customData = [1, 2, 3, 4, 5, 6, 7, 8];
 
 		// The compiled file with two more streams, and all streams in the reverse order
 		static byte[] CreateImageWithCustomHeapsInAnotherOrder() {
 			using (var module = ModuleDefMD.Load(CompiledImage)) {
 				return Write(module, options => {
 					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#First", customData));
-					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Second", new byte[] { 9, 9, 9, 9 }));
+					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Second", [9, 9, 9, 9]));
 					options.MetadataOptions.MetadataHeapsAdded += (sender, e) => e.Heaps.Reverse();
 				});
 			}
@@ -110,7 +110,7 @@ namespace dnlib.Tests.Writer {
 				using (var writtenModule = ModuleDefMD.Load(written)) {
 					var expected = addCustomHeaps ?
 						new[] { "#Second", "#First", "#Blob", "#GUID", "#US", "#Strings", "#~" } :
-						new[] { "#Blob", "#GUID", "#US", "#Strings", "#~" };
+						["#Blob", "#GUID", "#US", "#Strings", "#~"];
 					Assert.Equal(expected, GetStreamNames(writtenModule));
 					if (addCustomHeaps)
 						Assert.Equal(customData, writtenModule.Metadata.AllStreams.Single(a => a.Name == "#First").CreateReader().ToArray());
@@ -128,7 +128,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(CompiledImage)) {
 				image = Write(module, options => {
 					// A second #Strings stream with other content, after the real one
-					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Strings", new byte[] { 0, (byte)'X', 0, 0 }));
+					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Strings", [0, (byte)'X', 0, 0]));
 				});
 			}
 			image = new MetadataPatcher(image).RenameStream("#~", "#-").ToArray();

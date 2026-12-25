@@ -121,7 +121,7 @@ namespace dnlib.AotTests {
 		}
 
 		static void ReadInvalidFile() {
-			foreach (var data in new[] { new byte[0], new byte[] { (byte)'M', (byte)'Z' }, new byte[0x1000] }) {
+			foreach (var data in new[] { [], [(byte)'M', (byte)'Z'], new byte[0x1000] }) {
 				try {
 					ModuleDefMD.Load(data).Dispose();
 					Check(false, "reading invalid data must throw");
@@ -137,7 +137,7 @@ namespace dnlib.AotTests {
 			var module = CreateModule();
 			module.SetPdbState(new PdbState(module, PdbFileKind.PortablePDB));
 			var document = new PdbDocument("/src/Calculator.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft,
-				PdbDocumentConstants.DocumentTypeText, Guid.Empty, new byte[0]);
+				PdbDocumentConstants.DocumentTypeText, Guid.Empty, []);
 			var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
 			method.Body!.SetSequencePoint(method.Body.Instructions[0], new SequencePoint(document, 10, 5, 10, 25));
 			method.Body.SetSequencePoint(method.Body.Instructions[5], new SequencePoint(document, 11, 1, 11, 2));
@@ -194,7 +194,7 @@ namespace dnlib.AotTests {
 			var arrayOfString = importer.ImportAsTypeSigOrNull(typeof(string[,]));
 			Check(arrayOfString?.FullName == "System.String[0...,0...]", "imported string[,]: " + arrayOfString?.FullName);
 
-			var concat = importer.ImportOrNull(typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string) }));
+			var concat = importer.ImportOrNull(typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)]));
 			Check(concat?.FullName == "System.String System.String::Concat(System.String,System.String)", "imported string.Concat: " + concat?.FullName);
 
 			// A method of a generic type: without metadata tokens, dnlib must find the method in List<T> another way
@@ -234,10 +234,10 @@ namespace dnlib.AotTests {
 			Check(!comparer.Equals(listOfInt, typeof(List<string>)), "List<int> doesn't equal typeof(List<string>)");
 			Check(comparer.GetHashCode(listOfInt) == comparer.GetHashCode(typeof(List<int>)), "same hash code");
 
-			var concatInfo = typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string) });
+			var concatInfo = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)]);
 			var concat = importer.ImportOrNull(concatInfo) as MemberRef;
 			Check(comparer.Equals(concat, concatInfo), "string.Concat equals its MethodInfo");
-			var concat3Info = typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(string), typeof(string), typeof(string) });
+			var concat3Info = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string), typeof(string)]);
 			Check(!comparer.Equals(concat, concat3Info), "string.Concat(2 args) doesn't equal string.Concat(3 args)");
 		}
 

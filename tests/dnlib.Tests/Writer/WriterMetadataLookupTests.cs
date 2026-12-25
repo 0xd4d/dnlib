@@ -209,10 +209,10 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(0U, metadata.GetRid(new ModuleRefUser(module, "NotInTheModule")));
 				Assert.Equal(0U, metadata.GetRid(new FileDefUser("NotInTheModule", 0, null)));
 				Assert.Equal(0U, metadata.GetRid(new ExportedTypeUser(module, 0, "Ns", "NotInTheModule", 0, null)));
-				Assert.Equal(0U, metadata.GetManifestResourceRid(new EmbeddedResource("NotInTheModule", new byte[0])));
+				Assert.Equal(0U, metadata.GetManifestResourceRid(new EmbeddedResource("NotInTheModule", [])));
 				Assert.Equal(0U, metadata.GetCustomAttributeRid(new dnlib.DotNet.CustomAttribute(null)));
 				Assert.Equal(0U, metadata.GetRid(new DeclSecurityUser()));
-			}, change: module => module.Resources.Add(new EmbeddedResource("Added.bin", new byte[] { 1, 2, 3 })));
+			}, change: module => module.Resources.Add(new EmbeddedResource("Added.bin", [1, 2, 3])));
 
 			foreach (var table in new[] { Table.CustomAttribute, Table.ClassLayout, Table.NestedClass, Table.EventMap, Table.PropertyMap,
 				Table.Constant, Table.FieldMarshal, Table.FieldLayout, Table.FieldRVA, Table.MethodSemantics, Table.ImplMap,
@@ -416,7 +416,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(0U, metadata.GetLocalVarSigToken(null));
 				Assert.Null(metadata.GetInitialValueChunk(null));
 				Assert.Null(metadata.GetChunk(null));
-			}, change: module => module.Resources.Add(new EmbeddedResource("Added.Resource", new byte[] { 1, 2, 3, 4, 5 }, dnlib.DotNet.ManifestResourceAttributes.Public)));
+			}, change: module => module.Resources.Add(new EmbeddedResource("Added.Resource", [1, 2, 3, 4, 5], dnlib.DotNet.ManifestResourceAttributes.Public)));
 
 			Assert.NotEmpty(initialValues);
 			Assert.NotEmpty(resources);

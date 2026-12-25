@@ -113,7 +113,7 @@ public class Target { }
 			attribute.ConstructorArguments.Add(Text("text € \0 end"));
 
 			WriteAndRead(attribute, created =>
-				Assert.Equal(new object[] { true, '€', (sbyte)-5, (byte)250, (short)-300, (ushort)60000, int.MinValue, uint.MaxValue, long.MinValue, ulong.MaxValue, 1.5f, -2.25, "text € \0 end" },
+				Assert.Equal([true, '€', (sbyte)-5, (byte)250, (short)-300, (ushort)60000, int.MinValue, uint.MaxValue, long.MinValue, ulong.MaxValue, 1.5f, -2.25, "text € \0 end"],
 					GetConstructorArguments(created)));
 		}
 

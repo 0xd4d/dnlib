@@ -106,7 +106,7 @@ namespace dnlib.Tests.Model {
 
 			// Another method: the collections above now exist, these Has*() properties are the first use
 			method = new MethodDefUser("Method");
-			method.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, new byte[0]));
+			method.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(Guid.Empty, []));
 			method.ParamDefs.Add(new ParamDefUser("arg", 1));
 			Assert.True(method.HasCustomDebugInfos);
 			Assert.True(method.HasParamDefs);

@@ -15,7 +15,7 @@ namespace dnlib.Tests.Pdb {
 	/// <see cref="Instruction"/> has no reference to its sequence point.
 	/// </summary>
 	public class BodySequencePointTests {
-		static readonly PdbDocument document = new PdbDocument("a.cs", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, new byte[0]);
+		static readonly PdbDocument document = new PdbDocument("a.cs", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, []);
 
 		static SequencePoint NewSequencePoint(int line) => new SequencePoint(document, line, 1, line, 2);
 

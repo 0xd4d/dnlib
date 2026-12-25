@@ -92,7 +92,7 @@ namespace dnlib.Tests.Emit {
 
 			var copy = new Local?[3];
 			locals.CopyTo(copy!, 1);
-			Assert.Equal(new[] { null, a, b }, copy);
+			Assert.Equal([null, a, b], copy);
 			var enumerated = new List<Local>();
 			foreach (var local in locals)
 				enumerated.Add(local);

@@ -29,7 +29,7 @@ namespace dnlib.Tests.Reading {
 			var newStrings = original.GetStream("#Strings").Data.ToList();
 			var newBlobs = original.GetStream("#Blob").Data.ToList();
 			var patcher = new MetadataPatcher(baseImage);
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
 				int index = change.IndexOf(" = ", StringComparison.Ordinal);
 				string column = change.Substring(0, index), value = change.Substring(index + 3);
 				uint cell;
@@ -39,7 +39,7 @@ namespace dnlib.Tests.Reading {
 					newStrings.Add(0);
 				}
 				else if (value.StartsWith("[", StringComparison.Ordinal)) {
-					var bytes = value.Trim('[', ']').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+					var bytes = value.Trim('[', ']').Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
 					Assert.True(bytes.Length < 0x80);
 					cell = (uint)newBlobs.Count;
 					newBlobs.Add((byte)bytes.Length);

@@ -22,9 +22,9 @@ namespace dnlib.Tests.Reading {
 		// Three resources: R1 (4 bytes), R2 (3 bytes) and R3 (2 bytes)
 		static byte[] Compile() {
 			var options = new CSharpCompilerOptions();
-			options.Resources.Add("R1", new byte[] { 0x11, 0x12, 0x13, 0x14 });
-			options.Resources.Add("R2", new byte[] { 0x21, 0x22, 0x23 });
-			options.Resources.Add("R3", new byte[] { 0x31, 0x32 });
+			options.Resources.Add("R1", [0x11, 0x12, 0x13, 0x14]);
+			options.Resources.Add("R2", [0x21, 0x22, 0x23]);
+			options.Resources.Add("R3", [0x31, 0x32]);
 			return CSharpCompiler.Compile("public class C { }", options).Image;
 		}
 		static readonly byte[] baseImage = Compile();
@@ -42,8 +42,8 @@ namespace dnlib.Tests.Reading {
 			}
 			var patcher = new MetadataPatcher(baseImage);
 			long lengthOffset = resourcesOffset + patcher.GetCell(Table.ManifestResource, 1, "Offset");
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				string what = parts[0];
 				uint original = what == "Length" ? LittleEndian.ToUInt32(baseImage, (int)lengthOffset) :
 					what == "Size" ? LittleEndian.ToUInt32(baseImage, (int)sizeOffset) :

@@ -149,7 +149,7 @@ namespace dnlib.Tests.Resolving {
 			Directory.CreateDirectory(shimDir);
 			File.WriteAllText(Path.Combine(shimDir, exeName), "");
 			var env = new Dictionary<string, string> {
-				["PATH"] = string.Join(Path.PathSeparator.ToString(), new[] { "", Path.Combine(temp.Path, "missing"), shimDir, "\"" + root + "\"" }),
+				["PATH"] = string.Join(Path.PathSeparator.ToString(), ["", Path.Combine(temp.Path, "missing"), shimDir, "\"" + root + "\""]),
 				["ProgramFiles"] = Path.Combine(temp.Path, "missing"),
 			};
 			Assert.Equal(Path.GetFullPath(root), FindRoot(DiscoveryOptions(rid, env, os, osArch)));

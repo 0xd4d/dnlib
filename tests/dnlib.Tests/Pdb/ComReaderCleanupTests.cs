@@ -89,7 +89,7 @@ namespace dnlib.Tests.Pdb {
 		// Reads a Windows PDB with the fake COM reader and returns what was destroyed and disposed, in order
 		static string[] ReadPdb(Func<int> initializeComReader) {
 			// The PDB of another module: its GUID isn't the one in the PE file
-			var pdb = CraftedWindowsPdb.Create(new byte[] { 0 }, Array.Empty<CraftedWindowsPdb.NamedStream>(), (new byte[] { 0 }, Array.Empty<uint>()));
+			var pdb = CraftedWindowsPdb.Create([0], Array.Empty<CraftedWindowsPdb.NamedStream>(), (new byte[] { 0 }, Array.Empty<uint>()));
 			var comClass = typeof(SymbolReaderWriterFactory).GetField("CorSymReader_Type", BindingFlags.Static | BindingFlags.NonPublic)!;
 			var oldComClass = comClass.GetValue(null);
 			events.Clear();

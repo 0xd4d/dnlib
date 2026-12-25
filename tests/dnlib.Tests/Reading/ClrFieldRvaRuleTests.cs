@@ -32,7 +32,7 @@ public class C {
 		static FieldDef[] GetDataFields(ModuleDefMD module) {
 			var fields = module.GetTypes().SelectMany(a => a.Fields).Where(a => a.HasFieldRVA).ToArray();
 			Assert.Equal(2, fields.Length);
-			return Describe(fields[0].InitialValue) == "11 12 13 14" ? fields : new[] { fields[1], fields[0] };
+			return Describe(fields[0].InitialValue) == "11 12 13 14" ? fields : [fields[1], fields[0]];
 		}
 
 		// "What = value", separated by "; ". 'What' is "RVA" or "Field" (the columns of the FieldRVA row of
@@ -48,8 +48,8 @@ public class C {
 			var patcher = new MetadataPatcher(baseImage);
 			uint rowA = Enumerable.Range(1, 2).Select(a => (uint)a).Single(a => patcher.GetCell(Table.FieldRVA, a, "Field") == fieldA);
 			uint rowB = 3 - rowA;
-			foreach (var change in changes.Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries)) {
-				var parts = change.Split(new[] { " = " }, StringSplitOptions.None);
+			foreach (var change in changes.Split(["; "], StringSplitOptions.RemoveEmptyEntries)) {
+				var parts = change.Split([" = "], StringSplitOptions.None);
 				string what = parts[0], value = parts[1];
 				if (what == "Flags") {
 					uint flags = patcher.GetCell(Table.Field, fieldA, "Flags");

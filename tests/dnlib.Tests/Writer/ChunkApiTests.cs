@@ -26,9 +26,9 @@ namespace dnlib.Tests.Writer {
 		// the first chunk here was at file offset 0x20C (2 bytes after the start of the list) but at RVA 0x2000.
 		[Fact]
 		public void ChunkListAlignsByRvaAndTheFileOffsetGetsTheSamePadding() {
-			var a = new ByteArrayChunk(new byte[] { 1 });
-			var b = new ByteArrayChunk(new byte[] { 2, 3 });
-			var c = new ByteArrayChunk(new byte[] { 4 });
+			var a = new ByteArrayChunk([1]);
+			var b = new ByteArrayChunk([2, 3]);
+			var c = new ByteArrayChunk([4]);
 			var list = new ChunkList<ByteArrayChunk>();
 			list.Add(a, 4);
 			list.Add(b, 4);
@@ -78,8 +78,8 @@ namespace dnlib.Tests.Writer {
 		// in the list returns null.
 		[Fact]
 		public void ChunkListCanOnlyBeChangedBeforeItsOffsetIsSet() {
-			var a = new ByteArrayChunk(new byte[] { 1, 2 });
-			var b = new ByteArrayChunk(new byte[] { 3 });
+			var a = new ByteArrayChunk([1, 2]);
+			var b = new ByteArrayChunk([3]);
 			var list = new ChunkList<ByteArrayChunk>();
 			list.Add(a, 4);
 			list.Add(null, 4);
@@ -96,7 +96,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Null(unique.Add(null, 4));
 			// The same data with the same alignment is only added once
 			Assert.Same(a, unique.Add(a, 4));
-			Assert.Same(a, unique.Add(new ByteArrayChunk(new byte[] { 1, 2 }), 4));
+			Assert.Same(a, unique.Add(new ByteArrayChunk([1, 2]), 4));
 			Assert.Equal(new byte[] { 1, 2 }, a.Data);
 			unique.SetOffset((FileOffset)0x200, (RVA)0x2000);
 			Assert.Equal(new byte[] { 1, 2 }, WriteChunk(unique));
@@ -106,11 +106,11 @@ namespace dnlib.Tests.Writer {
 		// The data of a DataReaderChunk can be replaced, but only by data of the same size once its offset is set
 		[Fact]
 		public void DataOfADataReaderChunkCanOnlyBeReplacedByDataOfTheSameSizeAfterSetOffset() {
-			var chunk = new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2 }));
-			chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 3, 4, 5 }));
+			var chunk = new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader([1, 2]));
+			chunk.SetData(ByteArrayDataReaderFactory.CreateReader([3, 4, 5]));
 			chunk.SetOffset((FileOffset)0x200, (RVA)0x2000);
-			chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 6, 7, 8 }));
-			Assert.Throws<InvalidOperationException>(() => chunk.SetData(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1 })));
+			chunk.SetData(ByteArrayDataReaderFactory.CreateReader([6, 7, 8]));
+			Assert.Throws<InvalidOperationException>(() => chunk.SetData(ByteArrayDataReaderFactory.CreateReader([1])));
 			Assert.Equal(new byte[] { 6, 7, 8 }, WriteChunk(chunk));
 		}
 
@@ -118,7 +118,7 @@ namespace dnlib.Tests.Writer {
 		// offsets are set
 		[Fact]
 		public void MethodBodiesCanBeSharedAndRemoved() {
-			var tiny = new MethodBody(new byte[] { 0x0A, 0x2A });
+			var tiny = new MethodBody([0x0A, 0x2A]);
 			var fatCode = new byte[] { 0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2A };
 			var fat = new MethodBody(fatCode, null);
 			Assert.Same(tiny.Code, tiny.Code);
@@ -129,16 +129,16 @@ namespace dnlib.Tests.Writer {
 
 			var chunks = new MethodBodyChunks(shareBodies: true);
 			Assert.Same(tiny, chunks.Add(tiny));
-			Assert.Same(tiny, chunks.Add(new MethodBody(new byte[] { 0x0A, 0x2A })));
+			Assert.Same(tiny, chunks.Add(new MethodBody([0x0A, 0x2A])));
 			Assert.Equal((uint)tiny.GetApproximateSizeOfMethodBody(), chunks.SavedBytes);
 			Assert.Same(fat, chunks.Add(fat));
-			var removed = new MethodBody(new byte[] { 0x06, 0x2A });
+			var removed = new MethodBody([0x06, 0x2A]);
 			chunks.Add(removed);
 			Assert.True(chunks.Remove(removed));
 			Assert.False(chunks.Remove(removed));
 			Assert.Throws<ArgumentNullException>(() => chunks.Remove(null!));
 			// Found by mutation testing: removing a fat body wasn't tested
-			var removedFat = new MethodBody(new byte[] { 0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, null);
+			var removedFat = new MethodBody([0x13, 0x30, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], null);
 			Assert.Same(removedFat, chunks.Add(removedFat));
 			Assert.True(chunks.Remove(removedFat));
 			Assert.False(chunks.Remove(removedFat));
@@ -177,15 +177,15 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void ResourcesAndDebugEntriesCanOnlyBeAddedBeforeSetOffset() {
 			var resources = new NetResources(8);
-			resources.Add(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1, 2, 3 }));
+			resources.Add(ByteArrayDataReaderFactory.CreateReader([1, 2, 3]));
 			resources.SetOffset((FileOffset)0x200, (RVA)0x2000);
-			Assert.Throws<InvalidOperationException>(() => resources.Add(ByteArrayDataReaderFactory.CreateReader(new byte[] { 1 })));
+			Assert.Throws<InvalidOperationException>(() => resources.Add(ByteArrayDataReaderFactory.CreateReader([1])));
 
 			var debugDir = new DebugDirectory();
-			var entry = debugDir.Add(new byte[] { 1, 2, 3, 4 });
+			var entry = debugDir.Add([1, 2, 3, 4]);
 			Assert.Equal(new byte[] { 1, 2, 3, 4 }, ((ByteArrayChunk)entry.Chunk).Data);
 			debugDir.SetOffset((FileOffset)0x200, (RVA)0x2000);
-			Assert.Throws<InvalidOperationException>(() => debugDir.Add(new byte[] { 1 }));
+			Assert.Throws<InvalidOperationException>(() => debugDir.Add([1]));
 		}
 
 		// The section alignment and the file alignment must be powers of two and the file alignment can't be
@@ -237,7 +237,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(header.GetFileLength(), (uint)WriteChunk(header).Length);
 
 			var blob = new BlobHeap();
-			blob.Add(new byte[] { 1, 2, 3 });
+			blob.Add([1, 2, 3]);
 			blob.SetOffset((FileOffset)0x300, (RVA)0x3000);
 			Assert.Equal((RVA)0x3000, blob.RVA);
 			Assert.Equal(8U, blob.GetVirtualSize());
