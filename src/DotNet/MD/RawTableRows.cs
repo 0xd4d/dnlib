@@ -5,20 +5,12 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Module table row
 	/// </summary>
-	public readonly struct RawModuleRow {
-		public readonly ushort Generation;
-		public readonly uint Name;
-		public readonly uint Mvid;
-		public readonly uint EncId;
-		public readonly uint EncBaseId;
-
-		public RawModuleRow(ushort Generation, uint Name, uint Mvid, uint EncId, uint EncBaseId) {
-			this.Generation = Generation;
-			this.Name = Name;
-			this.Mvid = Mvid;
-			this.EncId = EncId;
-			this.EncBaseId = EncBaseId;
-		}
+	public readonly struct RawModuleRow(ushort Generation, uint Name, uint Mvid, uint EncId, uint EncBaseId) {
+		public readonly ushort Generation = Generation;
+		public readonly uint Name = Name;
+		public readonly uint Mvid = Mvid;
+		public readonly uint EncId = EncId;
+		public readonly uint EncBaseId = EncBaseId;
 
 		/// <summary>
 		/// Gets a column
@@ -39,16 +31,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed TypeRef table row
 	/// </summary>
-	public readonly struct RawTypeRefRow {
-		public readonly uint ResolutionScope;
-		public readonly uint Name;
-		public readonly uint Namespace;
-
-		public RawTypeRefRow(uint ResolutionScope, uint Name, uint Namespace) {
-			this.ResolutionScope = ResolutionScope;
-			this.Name = Name;
-			this.Namespace = Namespace;
-		}
+	public readonly struct RawTypeRefRow(uint ResolutionScope, uint Name, uint Namespace) {
+		public readonly uint ResolutionScope = ResolutionScope;
+		public readonly uint Name = Name;
+		public readonly uint Namespace = Namespace;
 
 		/// <summary>
 		/// Gets a column
@@ -67,22 +53,13 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed TypeDef table row
 	/// </summary>
-	public readonly struct RawTypeDefRow {
-		public readonly uint Flags;
-		public readonly uint Name;
-		public readonly uint Namespace;
-		public readonly uint Extends;
-		public readonly uint FieldList;
-		public readonly uint MethodList;
-
-		public RawTypeDefRow(uint Flags, uint Name, uint Namespace, uint Extends, uint FieldList, uint MethodList) {
-			this.Flags = Flags;
-			this.Name = Name;
-			this.Namespace = Namespace;
-			this.Extends = Extends;
-			this.FieldList = FieldList;
-			this.MethodList = MethodList;
-		}
+	public readonly struct RawTypeDefRow(uint Flags, uint Name, uint Namespace, uint Extends, uint FieldList, uint MethodList) {
+		public readonly uint Flags = Flags;
+		public readonly uint Name = Name;
+		public readonly uint Namespace = Namespace;
+		public readonly uint Extends = Extends;
+		public readonly uint FieldList = FieldList;
+		public readonly uint MethodList = MethodList;
 
 		/// <summary>
 		/// Gets a column
@@ -104,10 +81,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed FieldPtr table row
 	/// </summary>
-	public readonly struct RawFieldPtrRow {
-		public readonly uint Field;
-
-		public RawFieldPtrRow(uint Field) => this.Field = Field;
+	public readonly struct RawFieldPtrRow(uint Field) {
+		public readonly uint Field = Field;
 
 		/// <summary>
 		/// Gets a column
@@ -124,16 +99,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Field table row
 	/// </summary>
-	public readonly struct RawFieldRow {
-		public readonly ushort Flags;
-		public readonly uint Name;
-		public readonly uint Signature;
-
-		public RawFieldRow(ushort Flags, uint Name, uint Signature) {
-			this.Flags = Flags;
-			this.Name = Name;
-			this.Signature = Signature;
-		}
+	public readonly struct RawFieldRow(ushort Flags, uint Name, uint Signature) {
+		public readonly ushort Flags = Flags;
+		public readonly uint Name = Name;
+		public readonly uint Signature = Signature;
 
 		/// <summary>
 		/// Gets a column
@@ -152,10 +121,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MethodPtr table row
 	/// </summary>
-	public readonly struct RawMethodPtrRow {
-		public readonly uint Method;
-
-		public RawMethodPtrRow(uint Method) => this.Method = Method;
+	public readonly struct RawMethodPtrRow(uint Method) {
+		public readonly uint Method = Method;
 
 		/// <summary>
 		/// Gets a column
@@ -172,22 +139,13 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Method table row
 	/// </summary>
-	public readonly struct RawMethodRow {
-		public readonly uint RVA;
-		public readonly ushort ImplFlags;
-		public readonly ushort Flags;
-		public readonly uint Name;
-		public readonly uint Signature;
-		public readonly uint ParamList;
-
-		public RawMethodRow(uint RVA, ushort ImplFlags, ushort Flags, uint Name, uint Signature, uint ParamList) {
-			this.RVA = RVA;
-			this.ImplFlags = ImplFlags;
-			this.Flags = Flags;
-			this.Name = Name;
-			this.Signature = Signature;
-			this.ParamList = ParamList;
-		}
+	public readonly struct RawMethodRow(uint RVA, ushort ImplFlags, ushort Flags, uint Name, uint Signature, uint ParamList) {
+		public readonly uint RVA = RVA;
+		public readonly ushort ImplFlags = ImplFlags;
+		public readonly ushort Flags = Flags;
+		public readonly uint Name = Name;
+		public readonly uint Signature = Signature;
+		public readonly uint ParamList = ParamList;
 
 		/// <summary>
 		/// Gets a column
@@ -209,10 +167,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ParamPtr table row
 	/// </summary>
-	public readonly struct RawParamPtrRow {
-		public readonly uint Param;
-
-		public RawParamPtrRow(uint Param) => this.Param = Param;
+	public readonly struct RawParamPtrRow(uint Param) {
+		public readonly uint Param = Param;
 
 		/// <summary>
 		/// Gets a column
@@ -229,16 +185,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Param table row
 	/// </summary>
-	public readonly struct RawParamRow {
-		public readonly ushort Flags;
-		public readonly ushort Sequence;
-		public readonly uint Name;
-
-		public RawParamRow(ushort Flags, ushort Sequence, uint Name) {
-			this.Flags = Flags;
-			this.Sequence = Sequence;
-			this.Name = Name;
-		}
+	public readonly struct RawParamRow(ushort Flags, ushort Sequence, uint Name) {
+		public readonly ushort Flags = Flags;
+		public readonly ushort Sequence = Sequence;
+		public readonly uint Name = Name;
 
 		/// <summary>
 		/// Gets a column
@@ -257,14 +207,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed InterfaceImpl table row
 	/// </summary>
-	public readonly struct RawInterfaceImplRow {
-		public readonly uint Class;
-		public readonly uint Interface;
-
-		public RawInterfaceImplRow(uint Class, uint Interface) {
-			this.Class = Class;
-			this.Interface = Interface;
-		}
+	public readonly struct RawInterfaceImplRow(uint Class, uint Interface) {
+		public readonly uint Class = Class;
+		public readonly uint Interface = Interface;
 
 		/// <summary>
 		/// Gets a column
@@ -282,16 +227,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MemberRef table row
 	/// </summary>
-	public readonly struct RawMemberRefRow {
-		public readonly uint Class;
-		public readonly uint Name;
-		public readonly uint Signature;
-
-		public RawMemberRefRow(uint Class, uint Name, uint Signature) {
-			this.Class = Class;
-			this.Name = Name;
-			this.Signature = Signature;
-		}
+	public readonly struct RawMemberRefRow(uint Class, uint Name, uint Signature) {
+		public readonly uint Class = Class;
+		public readonly uint Name = Name;
+		public readonly uint Signature = Signature;
 
 		/// <summary>
 		/// Gets a column
@@ -310,18 +249,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Constant table row
 	/// </summary>
-	public readonly struct RawConstantRow {
-		public readonly byte Type;
-		public readonly byte Padding;
-		public readonly uint Parent;
-		public readonly uint Value;
-
-		public RawConstantRow(byte Type, byte Padding, uint Parent, uint Value) {
-			this.Type = Type;
-			this.Padding = Padding;
-			this.Parent = Parent;
-			this.Value = Value;
-		}
+	public readonly struct RawConstantRow(byte Type, byte Padding, uint Parent, uint Value) {
+		public readonly byte Type = Type;
+		public readonly byte Padding = Padding;
+		public readonly uint Parent = Parent;
+		public readonly uint Value = Value;
 
 		/// <summary>
 		/// Gets a column
@@ -341,16 +273,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed CustomAttribute table row
 	/// </summary>
-	public readonly struct RawCustomAttributeRow {
-		public readonly uint Parent;
-		public readonly uint Type;
-		public readonly uint Value;
-
-		public RawCustomAttributeRow(uint Parent, uint Type, uint Value) {
-			this.Parent = Parent;
-			this.Type = Type;
-			this.Value = Value;
-		}
+	public readonly struct RawCustomAttributeRow(uint Parent, uint Type, uint Value) {
+		public readonly uint Parent = Parent;
+		public readonly uint Type = Type;
+		public readonly uint Value = Value;
 
 		/// <summary>
 		/// Gets a column
@@ -369,14 +295,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed FieldMarshal table row
 	/// </summary>
-	public readonly struct RawFieldMarshalRow {
-		public readonly uint Parent;
-		public readonly uint NativeType;
-
-		public RawFieldMarshalRow(uint Parent, uint NativeType) {
-			this.Parent = Parent;
-			this.NativeType = NativeType;
-		}
+	public readonly struct RawFieldMarshalRow(uint Parent, uint NativeType) {
+		public readonly uint Parent = Parent;
+		public readonly uint NativeType = NativeType;
 
 		/// <summary>
 		/// Gets a column
@@ -394,16 +315,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed DeclSecurity table row
 	/// </summary>
-	public readonly struct RawDeclSecurityRow {
-		public readonly short Action;
-		public readonly uint Parent;
-		public readonly uint PermissionSet;
-
-		public RawDeclSecurityRow(short Action, uint Parent, uint PermissionSet) {
-			this.Action = Action;
-			this.Parent = Parent;
-			this.PermissionSet = PermissionSet;
-		}
+	public readonly struct RawDeclSecurityRow(short Action, uint Parent, uint PermissionSet) {
+		public readonly short Action = Action;
+		public readonly uint Parent = Parent;
+		public readonly uint PermissionSet = PermissionSet;
 
 		/// <summary>
 		/// Gets a column
@@ -423,16 +338,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ClassLayout table row
 	/// </summary>
-	public readonly struct RawClassLayoutRow {
-		public readonly ushort PackingSize;
-		public readonly uint ClassSize;
-		public readonly uint Parent;
-
-		public RawClassLayoutRow(ushort PackingSize, uint ClassSize, uint Parent) {
-			this.PackingSize = PackingSize;
-			this.ClassSize = ClassSize;
-			this.Parent = Parent;
-		}
+	public readonly struct RawClassLayoutRow(ushort PackingSize, uint ClassSize, uint Parent) {
+		public readonly ushort PackingSize = PackingSize;
+		public readonly uint ClassSize = ClassSize;
+		public readonly uint Parent = Parent;
 
 		/// <summary>
 		/// Gets a column
@@ -451,14 +360,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed FieldLayout table row
 	/// </summary>
-	public readonly struct RawFieldLayoutRow {
-		public readonly uint OffSet;
-		public readonly uint Field;
-
-		public RawFieldLayoutRow(uint OffSet, uint Field) {
-			this.OffSet = OffSet;
-			this.Field = Field;
-		}
+	public readonly struct RawFieldLayoutRow(uint OffSet, uint Field) {
+		public readonly uint OffSet = OffSet;
+		public readonly uint Field = Field;
 
 		/// <summary>
 		/// Gets a column
@@ -476,10 +380,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed StandAloneSig table row
 	/// </summary>
-	public readonly struct RawStandAloneSigRow {
-		public readonly uint Signature;
-
-		public RawStandAloneSigRow(uint Signature) => this.Signature = Signature;
+	public readonly struct RawStandAloneSigRow(uint Signature) {
+		public readonly uint Signature = Signature;
 
 		/// <summary>
 		/// Gets a column
@@ -496,14 +398,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed EventMap table row
 	/// </summary>
-	public readonly struct RawEventMapRow {
-		public readonly uint Parent;
-		public readonly uint EventList;
-
-		public RawEventMapRow(uint Parent, uint EventList) {
-			this.Parent = Parent;
-			this.EventList = EventList;
-		}
+	public readonly struct RawEventMapRow(uint Parent, uint EventList) {
+		public readonly uint Parent = Parent;
+		public readonly uint EventList = EventList;
 
 		/// <summary>
 		/// Gets a column
@@ -521,10 +418,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed EventPtr table row
 	/// </summary>
-	public readonly struct RawEventPtrRow {
-		public readonly uint Event;
-
-		public RawEventPtrRow(uint Event) => this.Event = Event;
+	public readonly struct RawEventPtrRow(uint Event) {
+		public readonly uint Event = Event;
 
 		/// <summary>
 		/// Gets a column
@@ -541,16 +436,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Event table row
 	/// </summary>
-	public readonly struct RawEventRow {
-		public readonly ushort EventFlags;
-		public readonly uint Name;
-		public readonly uint EventType;
-
-		public RawEventRow(ushort EventFlags, uint Name, uint EventType) {
-			this.EventFlags = EventFlags;
-			this.Name = Name;
-			this.EventType = EventType;
-		}
+	public readonly struct RawEventRow(ushort EventFlags, uint Name, uint EventType) {
+		public readonly ushort EventFlags = EventFlags;
+		public readonly uint Name = Name;
+		public readonly uint EventType = EventType;
 
 		/// <summary>
 		/// Gets a column
@@ -569,14 +458,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed PropertyMap table row
 	/// </summary>
-	public readonly struct RawPropertyMapRow {
-		public readonly uint Parent;
-		public readonly uint PropertyList;
-
-		public RawPropertyMapRow(uint Parent, uint PropertyList) {
-			this.Parent = Parent;
-			this.PropertyList = PropertyList;
-		}
+	public readonly struct RawPropertyMapRow(uint Parent, uint PropertyList) {
+		public readonly uint Parent = Parent;
+		public readonly uint PropertyList = PropertyList;
 
 		/// <summary>
 		/// Gets a column
@@ -594,10 +478,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed PropertyPtr table row
 	/// </summary>
-	public readonly struct RawPropertyPtrRow {
-		public readonly uint Property;
-
-		public RawPropertyPtrRow(uint Property) => this.Property = Property;
+	public readonly struct RawPropertyPtrRow(uint Property) {
+		public readonly uint Property = Property;
 
 		/// <summary>
 		/// Gets a column
@@ -614,16 +496,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Property table row
 	/// </summary>
-	public readonly struct RawPropertyRow {
-		public readonly ushort PropFlags;
-		public readonly uint Name;
-		public readonly uint Type;
-
-		public RawPropertyRow(ushort PropFlags, uint Name, uint Type) {
-			this.PropFlags = PropFlags;
-			this.Name = Name;
-			this.Type = Type;
-		}
+	public readonly struct RawPropertyRow(ushort PropFlags, uint Name, uint Type) {
+		public readonly ushort PropFlags = PropFlags;
+		public readonly uint Name = Name;
+		public readonly uint Type = Type;
 
 		/// <summary>
 		/// Gets a column
@@ -642,16 +518,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MethodSemantics table row
 	/// </summary>
-	public readonly struct RawMethodSemanticsRow {
-		public readonly ushort Semantic;
-		public readonly uint Method;
-		public readonly uint Association;
-
-		public RawMethodSemanticsRow(ushort Semantic, uint Method, uint Association) {
-			this.Semantic = Semantic;
-			this.Method = Method;
-			this.Association = Association;
-		}
+	public readonly struct RawMethodSemanticsRow(ushort Semantic, uint Method, uint Association) {
+		public readonly ushort Semantic = Semantic;
+		public readonly uint Method = Method;
+		public readonly uint Association = Association;
 
 		/// <summary>
 		/// Gets a column
@@ -670,16 +540,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MethodImpl table row
 	/// </summary>
-	public readonly struct RawMethodImplRow {
-		public readonly uint Class;
-		public readonly uint MethodBody;
-		public readonly uint MethodDeclaration;
-
-		public RawMethodImplRow(uint Class, uint MethodBody, uint MethodDeclaration) {
-			this.Class = Class;
-			this.MethodBody = MethodBody;
-			this.MethodDeclaration = MethodDeclaration;
-		}
+	public readonly struct RawMethodImplRow(uint Class, uint MethodBody, uint MethodDeclaration) {
+		public readonly uint Class = Class;
+		public readonly uint MethodBody = MethodBody;
+		public readonly uint MethodDeclaration = MethodDeclaration;
 
 		/// <summary>
 		/// Gets a column
@@ -698,10 +562,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ModuleRef table row
 	/// </summary>
-	public readonly struct RawModuleRefRow {
-		public readonly uint Name;
-
-		public RawModuleRefRow(uint Name) => this.Name = Name;
+	public readonly struct RawModuleRefRow(uint Name) {
+		public readonly uint Name = Name;
 
 		/// <summary>
 		/// Gets a column
@@ -718,10 +580,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed TypeSpec table row
 	/// </summary>
-	public readonly struct RawTypeSpecRow {
-		public readonly uint Signature;
-
-		public RawTypeSpecRow(uint Signature) => this.Signature = Signature;
+	public readonly struct RawTypeSpecRow(uint Signature) {
+		public readonly uint Signature = Signature;
 
 		/// <summary>
 		/// Gets a column
@@ -738,18 +598,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ImplMap table row
 	/// </summary>
-	public readonly struct RawImplMapRow {
-		public readonly ushort MappingFlags;
-		public readonly uint MemberForwarded;
-		public readonly uint ImportName;
-		public readonly uint ImportScope;
-
-		public RawImplMapRow(ushort MappingFlags, uint MemberForwarded, uint ImportName, uint ImportScope) {
-			this.MappingFlags = MappingFlags;
-			this.MemberForwarded = MemberForwarded;
-			this.ImportName = ImportName;
-			this.ImportScope = ImportScope;
-		}
+	public readonly struct RawImplMapRow(ushort MappingFlags, uint MemberForwarded, uint ImportName, uint ImportScope) {
+		public readonly ushort MappingFlags = MappingFlags;
+		public readonly uint MemberForwarded = MemberForwarded;
+		public readonly uint ImportName = ImportName;
+		public readonly uint ImportScope = ImportScope;
 
 		/// <summary>
 		/// Gets a column
@@ -769,14 +622,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed FieldRVA table row
 	/// </summary>
-	public readonly struct RawFieldRVARow {
-		public readonly uint RVA;
-		public readonly uint Field;
-
-		public RawFieldRVARow(uint RVA, uint Field) {
-			this.RVA = RVA;
-			this.Field = Field;
-		}
+	public readonly struct RawFieldRVARow(uint RVA, uint Field) {
+		public readonly uint RVA = RVA;
+		public readonly uint Field = Field;
 
 		/// <summary>
 		/// Gets a column
@@ -794,14 +642,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ENCLog table row
 	/// </summary>
-	public readonly struct RawENCLogRow {
-		public readonly uint Token;
-		public readonly uint FuncCode;
-
-		public RawENCLogRow(uint Token, uint FuncCode) {
-			this.Token = Token;
-			this.FuncCode = FuncCode;
-		}
+	public readonly struct RawENCLogRow(uint Token, uint FuncCode) {
+		public readonly uint Token = Token;
+		public readonly uint FuncCode = FuncCode;
 
 		/// <summary>
 		/// Gets a column
@@ -819,10 +662,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ENCMap table row
 	/// </summary>
-	public readonly struct RawENCMapRow {
-		public readonly uint Token;
-
-		public RawENCMapRow(uint Token) => this.Token = Token;
+	public readonly struct RawENCMapRow(uint Token) {
+		public readonly uint Token = Token;
 
 		/// <summary>
 		/// Gets a column
@@ -839,28 +680,16 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Assembly table row
 	/// </summary>
-	public readonly struct RawAssemblyRow {
-		public readonly uint HashAlgId;
-		public readonly ushort MajorVersion;
-		public readonly ushort MinorVersion;
-		public readonly ushort BuildNumber;
-		public readonly ushort RevisionNumber;
-		public readonly uint Flags;
-		public readonly uint PublicKey;
-		public readonly uint Name;
-		public readonly uint Locale;
-
-		public RawAssemblyRow(uint HashAlgId, ushort MajorVersion, ushort MinorVersion, ushort BuildNumber, ushort RevisionNumber, uint Flags, uint PublicKey, uint Name, uint Locale) {
-			this.HashAlgId = HashAlgId;
-			this.MajorVersion = MajorVersion;
-			this.MinorVersion = MinorVersion;
-			this.BuildNumber = BuildNumber;
-			this.RevisionNumber = RevisionNumber;
-			this.Flags = Flags;
-			this.PublicKey = PublicKey;
-			this.Name = Name;
-			this.Locale = Locale;
-		}
+	public readonly struct RawAssemblyRow(uint HashAlgId, ushort MajorVersion, ushort MinorVersion, ushort BuildNumber, ushort RevisionNumber, uint Flags, uint PublicKey, uint Name, uint Locale) {
+		public readonly uint HashAlgId = HashAlgId;
+		public readonly ushort MajorVersion = MajorVersion;
+		public readonly ushort MinorVersion = MinorVersion;
+		public readonly ushort BuildNumber = BuildNumber;
+		public readonly ushort RevisionNumber = RevisionNumber;
+		public readonly uint Flags = Flags;
+		public readonly uint PublicKey = PublicKey;
+		public readonly uint Name = Name;
+		public readonly uint Locale = Locale;
 
 		/// <summary>
 		/// Gets a column
@@ -885,10 +714,8 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed AssemblyProcessor table row
 	/// </summary>
-	public readonly struct RawAssemblyProcessorRow {
-		public readonly uint Processor;
-
-		public RawAssemblyProcessorRow(uint Processor) => this.Processor = Processor;
+	public readonly struct RawAssemblyProcessorRow(uint Processor) {
+		public readonly uint Processor = Processor;
 
 		/// <summary>
 		/// Gets a column
@@ -905,16 +732,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed AssemblyOS table row
 	/// </summary>
-	public readonly struct RawAssemblyOSRow {
-		public readonly uint OSPlatformId;
-		public readonly uint OSMajorVersion;
-		public readonly uint OSMinorVersion;
-
-		public RawAssemblyOSRow(uint OSPlatformId, uint OSMajorVersion, uint OSMinorVersion) {
-			this.OSPlatformId = OSPlatformId;
-			this.OSMajorVersion = OSMajorVersion;
-			this.OSMinorVersion = OSMinorVersion;
-		}
+	public readonly struct RawAssemblyOSRow(uint OSPlatformId, uint OSMajorVersion, uint OSMinorVersion) {
+		public readonly uint OSPlatformId = OSPlatformId;
+		public readonly uint OSMajorVersion = OSMajorVersion;
+		public readonly uint OSMinorVersion = OSMinorVersion;
 
 		/// <summary>
 		/// Gets a column
@@ -933,28 +754,16 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed AssemblyRef table row
 	/// </summary>
-	public readonly struct RawAssemblyRefRow {
-		public readonly ushort MajorVersion;
-		public readonly ushort MinorVersion;
-		public readonly ushort BuildNumber;
-		public readonly ushort RevisionNumber;
-		public readonly uint Flags;
-		public readonly uint PublicKeyOrToken;
-		public readonly uint Name;
-		public readonly uint Locale;
-		public readonly uint HashValue;
-
-		public RawAssemblyRefRow(ushort MajorVersion, ushort MinorVersion, ushort BuildNumber, ushort RevisionNumber, uint Flags, uint PublicKeyOrToken, uint Name, uint Locale, uint HashValue) {
-			this.MajorVersion = MajorVersion;
-			this.MinorVersion = MinorVersion;
-			this.BuildNumber = BuildNumber;
-			this.RevisionNumber = RevisionNumber;
-			this.Flags = Flags;
-			this.PublicKeyOrToken = PublicKeyOrToken;
-			this.Name = Name;
-			this.Locale = Locale;
-			this.HashValue = HashValue;
-		}
+	public readonly struct RawAssemblyRefRow(ushort MajorVersion, ushort MinorVersion, ushort BuildNumber, ushort RevisionNumber, uint Flags, uint PublicKeyOrToken, uint Name, uint Locale, uint HashValue) {
+		public readonly ushort MajorVersion = MajorVersion;
+		public readonly ushort MinorVersion = MinorVersion;
+		public readonly ushort BuildNumber = BuildNumber;
+		public readonly ushort RevisionNumber = RevisionNumber;
+		public readonly uint Flags = Flags;
+		public readonly uint PublicKeyOrToken = PublicKeyOrToken;
+		public readonly uint Name = Name;
+		public readonly uint Locale = Locale;
+		public readonly uint HashValue = HashValue;
 
 		/// <summary>
 		/// Gets a column
@@ -979,14 +788,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed AssemblyRefProcessor table row
 	/// </summary>
-	public readonly struct RawAssemblyRefProcessorRow {
-		public readonly uint Processor;
-		public readonly uint AssemblyRef;
-
-		public RawAssemblyRefProcessorRow(uint Processor, uint AssemblyRef) {
-			this.Processor = Processor;
-			this.AssemblyRef = AssemblyRef;
-		}
+	public readonly struct RawAssemblyRefProcessorRow(uint Processor, uint AssemblyRef) {
+		public readonly uint Processor = Processor;
+		public readonly uint AssemblyRef = AssemblyRef;
 
 		/// <summary>
 		/// Gets a column
@@ -1004,18 +808,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed AssemblyRefOS table row
 	/// </summary>
-	public readonly struct RawAssemblyRefOSRow {
-		public readonly uint OSPlatformId;
-		public readonly uint OSMajorVersion;
-		public readonly uint OSMinorVersion;
-		public readonly uint AssemblyRef;
-
-		public RawAssemblyRefOSRow(uint OSPlatformId, uint OSMajorVersion, uint OSMinorVersion, uint AssemblyRef) {
-			this.OSPlatformId = OSPlatformId;
-			this.OSMajorVersion = OSMajorVersion;
-			this.OSMinorVersion = OSMinorVersion;
-			this.AssemblyRef = AssemblyRef;
-		}
+	public readonly struct RawAssemblyRefOSRow(uint OSPlatformId, uint OSMajorVersion, uint OSMinorVersion, uint AssemblyRef) {
+		public readonly uint OSPlatformId = OSPlatformId;
+		public readonly uint OSMajorVersion = OSMajorVersion;
+		public readonly uint OSMinorVersion = OSMinorVersion;
+		public readonly uint AssemblyRef = AssemblyRef;
 
 		/// <summary>
 		/// Gets a column
@@ -1035,16 +832,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed File table row
 	/// </summary>
-	public readonly struct RawFileRow {
-		public readonly uint Flags;
-		public readonly uint Name;
-		public readonly uint HashValue;
-
-		public RawFileRow(uint Flags, uint Name, uint HashValue) {
-			this.Flags = Flags;
-			this.Name = Name;
-			this.HashValue = HashValue;
-		}
+	public readonly struct RawFileRow(uint Flags, uint Name, uint HashValue) {
+		public readonly uint Flags = Flags;
+		public readonly uint Name = Name;
+		public readonly uint HashValue = HashValue;
 
 		/// <summary>
 		/// Gets a column
@@ -1063,20 +854,12 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ExportedType table row
 	/// </summary>
-	public readonly struct RawExportedTypeRow {
-		public readonly uint Flags;
-		public readonly uint TypeDefId;
-		public readonly uint TypeName;
-		public readonly uint TypeNamespace;
-		public readonly uint Implementation;
-
-		public RawExportedTypeRow(uint Flags, uint TypeDefId, uint TypeName, uint TypeNamespace, uint Implementation) {
-			this.Flags = Flags;
-			this.TypeDefId = TypeDefId;
-			this.TypeName = TypeName;
-			this.TypeNamespace = TypeNamespace;
-			this.Implementation = Implementation;
-		}
+	public readonly struct RawExportedTypeRow(uint Flags, uint TypeDefId, uint TypeName, uint TypeNamespace, uint Implementation) {
+		public readonly uint Flags = Flags;
+		public readonly uint TypeDefId = TypeDefId;
+		public readonly uint TypeName = TypeName;
+		public readonly uint TypeNamespace = TypeNamespace;
+		public readonly uint Implementation = Implementation;
 
 		/// <summary>
 		/// Gets a column
@@ -1097,18 +880,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ManifestResource table row
 	/// </summary>
-	public readonly struct RawManifestResourceRow {
-		public readonly uint Offset;
-		public readonly uint Flags;
-		public readonly uint Name;
-		public readonly uint Implementation;
-
-		public RawManifestResourceRow(uint Offset, uint Flags, uint Name, uint Implementation) {
-			this.Offset = Offset;
-			this.Flags = Flags;
-			this.Name = Name;
-			this.Implementation = Implementation;
-		}
+	public readonly struct RawManifestResourceRow(uint Offset, uint Flags, uint Name, uint Implementation) {
+		public readonly uint Offset = Offset;
+		public readonly uint Flags = Flags;
+		public readonly uint Name = Name;
+		public readonly uint Implementation = Implementation;
 
 		/// <summary>
 		/// Gets a column
@@ -1128,14 +904,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed NestedClass table row
 	/// </summary>
-	public readonly struct RawNestedClassRow {
-		public readonly uint NestedClass;
-		public readonly uint EnclosingClass;
-
-		public RawNestedClassRow(uint NestedClass, uint EnclosingClass) {
-			this.NestedClass = NestedClass;
-			this.EnclosingClass = EnclosingClass;
-		}
+	public readonly struct RawNestedClassRow(uint NestedClass, uint EnclosingClass) {
+		public readonly uint NestedClass = NestedClass;
+		public readonly uint EnclosingClass = EnclosingClass;
 
 		/// <summary>
 		/// Gets a column
@@ -1195,14 +966,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MethodSpec table row
 	/// </summary>
-	public readonly struct RawMethodSpecRow {
-		public readonly uint Method;
-		public readonly uint Instantiation;
-
-		public RawMethodSpecRow(uint Method, uint Instantiation) {
-			this.Method = Method;
-			this.Instantiation = Instantiation;
-		}
+	public readonly struct RawMethodSpecRow(uint Method, uint Instantiation) {
+		public readonly uint Method = Method;
+		public readonly uint Instantiation = Instantiation;
 
 		/// <summary>
 		/// Gets a column
@@ -1220,14 +986,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed GenericParamConstraint table row
 	/// </summary>
-	public readonly struct RawGenericParamConstraintRow {
-		public readonly uint Owner;
-		public readonly uint Constraint;
-
-		public RawGenericParamConstraintRow(uint Owner, uint Constraint) {
-			this.Owner = Owner;
-			this.Constraint = Constraint;
-		}
+	public readonly struct RawGenericParamConstraintRow(uint Owner, uint Constraint) {
+		public readonly uint Owner = Owner;
+		public readonly uint Constraint = Constraint;
 
 		/// <summary>
 		/// Gets a column
@@ -1245,18 +1006,11 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed Document table row
 	/// </summary>
-	public readonly struct RawDocumentRow {
-		public readonly uint Name;
-		public readonly uint HashAlgorithm;
-		public readonly uint Hash;
-		public readonly uint Language;
-
-		public RawDocumentRow(uint Name, uint HashAlgorithm, uint Hash, uint Language) {
-			this.Name = Name;
-			this.HashAlgorithm = HashAlgorithm;
-			this.Hash = Hash;
-			this.Language = Language;
-		}
+	public readonly struct RawDocumentRow(uint Name, uint HashAlgorithm, uint Hash, uint Language) {
+		public readonly uint Name = Name;
+		public readonly uint HashAlgorithm = HashAlgorithm;
+		public readonly uint Hash = Hash;
+		public readonly uint Language = Language;
 
 		/// <summary>
 		/// Gets a column
@@ -1276,14 +1030,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed MethodDebugInformation table row
 	/// </summary>
-	public readonly struct RawMethodDebugInformationRow {
-		public readonly uint Document;
-		public readonly uint SequencePoints;
-
-		public RawMethodDebugInformationRow(uint Document, uint SequencePoints) {
-			this.Document = Document;
-			this.SequencePoints = SequencePoints;
-		}
+	public readonly struct RawMethodDebugInformationRow(uint Document, uint SequencePoints) {
+		public readonly uint Document = Document;
+		public readonly uint SequencePoints = SequencePoints;
 
 		/// <summary>
 		/// Gets a column
@@ -1301,22 +1050,13 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed LocalScope table row
 	/// </summary>
-	public readonly struct RawLocalScopeRow {
-		public readonly uint Method;
-		public readonly uint ImportScope;
-		public readonly uint VariableList;
-		public readonly uint ConstantList;
-		public readonly uint StartOffset;
-		public readonly uint Length;
-
-		public RawLocalScopeRow(uint Method, uint ImportScope, uint VariableList, uint ConstantList, uint StartOffset, uint Length) {
-			this.Method = Method;
-			this.ImportScope = ImportScope;
-			this.VariableList = VariableList;
-			this.ConstantList = ConstantList;
-			this.StartOffset = StartOffset;
-			this.Length = Length;
-		}
+	public readonly struct RawLocalScopeRow(uint Method, uint ImportScope, uint VariableList, uint ConstantList, uint StartOffset, uint Length) {
+		public readonly uint Method = Method;
+		public readonly uint ImportScope = ImportScope;
+		public readonly uint VariableList = VariableList;
+		public readonly uint ConstantList = ConstantList;
+		public readonly uint StartOffset = StartOffset;
+		public readonly uint Length = Length;
 
 		/// <summary>
 		/// Gets a column
@@ -1338,16 +1078,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed LocalVariable table row
 	/// </summary>
-	public readonly struct RawLocalVariableRow {
-		public readonly ushort Attributes;
-		public readonly ushort Index;
-		public readonly uint Name;
-
-		public RawLocalVariableRow(ushort Attributes, ushort Index, uint Name) {
-			this.Attributes = Attributes;
-			this.Index = Index;
-			this.Name = Name;
-		}
+	public readonly struct RawLocalVariableRow(ushort Attributes, ushort Index, uint Name) {
+		public readonly ushort Attributes = Attributes;
+		public readonly ushort Index = Index;
+		public readonly uint Name = Name;
 
 		/// <summary>
 		/// Gets a column
@@ -1366,14 +1100,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed LocalConstant table row
 	/// </summary>
-	public readonly struct RawLocalConstantRow {
-		public readonly uint Name;
-		public readonly uint Signature;
-
-		public RawLocalConstantRow(uint Name, uint Signature) {
-			this.Name = Name;
-			this.Signature = Signature;
-		}
+	public readonly struct RawLocalConstantRow(uint Name, uint Signature) {
+		public readonly uint Name = Name;
+		public readonly uint Signature = Signature;
 
 		/// <summary>
 		/// Gets a column
@@ -1391,14 +1120,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed ImportScope table row
 	/// </summary>
-	public readonly struct RawImportScopeRow {
-		public readonly uint Parent;
-		public readonly uint Imports;
-
-		public RawImportScopeRow(uint Parent, uint Imports) {
-			this.Parent = Parent;
-			this.Imports = Imports;
-		}
+	public readonly struct RawImportScopeRow(uint Parent, uint Imports) {
+		public readonly uint Parent = Parent;
+		public readonly uint Imports = Imports;
 
 		/// <summary>
 		/// Gets a column
@@ -1416,14 +1140,9 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed StateMachineMethod table row
 	/// </summary>
-	public readonly struct RawStateMachineMethodRow {
-		public readonly uint MoveNextMethod;
-		public readonly uint KickoffMethod;
-
-		public RawStateMachineMethodRow(uint MoveNextMethod, uint KickoffMethod) {
-			this.MoveNextMethod = MoveNextMethod;
-			this.KickoffMethod = KickoffMethod;
-		}
+	public readonly struct RawStateMachineMethodRow(uint MoveNextMethod, uint KickoffMethod) {
+		public readonly uint MoveNextMethod = MoveNextMethod;
+		public readonly uint KickoffMethod = KickoffMethod;
 
 		/// <summary>
 		/// Gets a column
@@ -1441,16 +1160,10 @@ namespace dnlib.DotNet.MD {
 	/// <summary>
 	/// Raw contents of an uncompressed CustomDebugInformation table row
 	/// </summary>
-	public readonly struct RawCustomDebugInformationRow {
-		public readonly uint Parent;
-		public readonly uint Kind;
-		public readonly uint Value;
-
-		public RawCustomDebugInformationRow(uint Parent, uint Kind, uint Value) {
-			this.Parent = Parent;
-			this.Kind = Kind;
-			this.Value = Value;
-		}
+	public readonly struct RawCustomDebugInformationRow(uint Parent, uint Kind, uint Value) {
+		public readonly uint Parent = Parent;
+		public readonly uint Kind = Kind;
+		public readonly uint Value = Value;
 
 		/// <summary>
 		/// Gets a column

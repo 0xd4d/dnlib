@@ -286,8 +286,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="version">A version or <c>null</c> to be treated as no version (65535.65535.65535.65535)</param>
 		internal static bool HasVersionNumberWithoutValue(Version? version) =>
-			version is null || (version.Major == ushort.MaxValue || version.Minor == ushort.MaxValue ||
-			GetMetadataVersionValue(version.Build) == ushort.MaxValue || GetMetadataVersionValue(version.Revision) == ushort.MaxValue);
+			version is null || version.Major == ushort.MaxValue || version.Minor == ushort.MaxValue ||
+			GetMetadataVersionValue(version.Build) == ushort.MaxValue || GetMetadataVersionValue(version.Revision) == ushort.MaxValue;
 
 		/// <summary>
 		/// Parses the version of an assembly name like System.Reflection.AssemblyName does: 2 to 4 numbers from

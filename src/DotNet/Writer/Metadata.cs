@@ -665,7 +665,7 @@ namespace dnlib.DotNet.Writer {
 				if (toRid is not null)
 					return toRid;
 				var infos = this.infos;
-				toRid = new Dictionary<T, uint>(infos.Count);
+				toRid = new(infos.Count);
 				if (isSorted) {
 					for (int i = 0; i < infos.Count; i++)
 						toRid[infos[i].data] = (uint)i + 1;
@@ -714,7 +714,7 @@ namespace dnlib.DotNet.Writer {
 		private protected virtual void ReserveRows(ModuleDefMD readerModule) {
 			var tables = readerModule.TablesStream;
 			int methods = (int)tables.MethodTable.Rows;
-			methodToBody = new Dictionary<MethodDef, MethodBody>(methods);
+			methodToBody = new(methods);
 			methodBodies.Reserve(methods);
 			// A guess: it doesn't know how many strings or blobs there are, only their total size
 			stringsHeap.Reserve((int)(readerModule.StringsStream.StreamLength / 16));
@@ -728,7 +728,7 @@ namespace dnlib.DotNet.Writer {
 			// that was read): the dictionary isn't resized again and again
 			public void Reserve(int capacity) {
 				if (capacity > 0 && dict.Count == 0)
-					dict = new Dictionary<T, uint>(capacity);
+					dict = new(capacity);
 			}
 
 			public int Count => dict.Count;
@@ -909,13 +909,13 @@ namespace dnlib.DotNet.Writer {
 			this.options = options ?? new MetadataOptions();
 			metadataHeader = new MetadataHeader(isStandaloneDebugMetadata ? this.options.DebugMetadataHeaderOptions : this.options.MetadataHeaderOptions);
 			tablesHeap = new TablesHeap(this, isStandaloneDebugMetadata ? this.options.DebugTablesHeapOptions : this.options.TablesHeapOptions);
-			stringsHeap = new StringsHeap();
+			stringsHeap = new();
 			stringsHeap.InvalidStringError = s => Error("String '{0}' contains a NUL byte. Strings in the #Strings heap can't contain NUL bytes.", s.String.Replace("\0", "\\0"));
-			usHeap = new USHeap();
+			usHeap = new();
 			usHeap.TooBigError = () => Error("#US heap is too big: a string's offset must be at most 0xFFFFFF. The strings that don't fit are written as empty strings.");
-			guidHeap = new GuidHeap();
-			blobHeap = new BlobHeap();
-			pdbHeap = new PdbHeap();
+			guidHeap = new();
+			blobHeap = new();
+			pdbHeap = new();
 
 			errorContext = new MetadataErrorContext();
 
@@ -930,7 +930,7 @@ namespace dnlib.DotNet.Writer {
 			case DebugMetadataKind.Standalone:
 				Debug2.Assert(!isStandaloneDebugMetadata);
 				//TODO: Refactor this into a smaller class
-				debugMetadata = new NormalMetadata(module, constants, methodBodies, netResources, options, DebugMetadataKind.None, true);
+				debugMetadata = new(module, constants, methodBodies, netResources, options, DebugMetadataKind.None, true);
 				debugMetadata.debugMetadataOwner = this;
 				break;
 
@@ -1734,7 +1734,7 @@ namespace dnlib.DotNet.Writer {
 
 				if (type is null)
 					continue;
-				if (type.HasCustomAttributes || (hasDebugMetadata && type.HasCustomDebugInfos)) {
+				if (type.HasCustomAttributes || (HasDebugMetadata && type.HasCustomDebugInfos)) {
 					rid = GetRid(type);
 					AddCustomAttributes(Table.TypeDef, rid, type);
 					AddCustomDebugInformationList(Table.TypeDef, rid, type);
@@ -1746,7 +1746,7 @@ namespace dnlib.DotNet.Writer {
 					var field = fields[i];
 					if (field is null)
 						continue;
-					if (field.HasCustomAttributes || (hasDebugMetadata && field.HasCustomDebugInfos)) {
+					if (field.HasCustomAttributes || (HasDebugMetadata && field.HasCustomDebugInfos)) {
 						rid = GetRid(field);
 						AddCustomAttributes(Table.Field, rid, field);
 						AddCustomDebugInformationList(Table.Field, rid, field);
@@ -1771,7 +1771,7 @@ namespace dnlib.DotNet.Writer {
 						var pd = paramDefs[j];
 						if (pd is null)
 							continue;
-						if (pd.HasCustomAttributes || (hasDebugMetadata && pd.HasCustomDebugInfos)) {
+						if (pd.HasCustomAttributes || (HasDebugMetadata && pd.HasCustomDebugInfos)) {
 							rid = GetRid(pd);
 							AddCustomAttributes(Table.Param, rid, pd);
 							AddCustomDebugInformationList(Table.Param, rid, pd);
@@ -1784,7 +1784,7 @@ namespace dnlib.DotNet.Writer {
 					var evt = events[i];
 					if (evt is null)
 						continue;
-					if (evt.HasCustomAttributes || (hasDebugMetadata && evt.HasCustomDebugInfos)) {
+					if (evt.HasCustomAttributes || (HasDebugMetadata && evt.HasCustomDebugInfos)) {
 						rid = GetRid(evt);
 						AddCustomAttributes(Table.Event, rid, evt);
 						AddCustomDebugInformationList(Table.Event, rid, evt);
@@ -1796,7 +1796,7 @@ namespace dnlib.DotNet.Writer {
 					var prop = properties[i];
 					if (prop is null)
 						continue;
-					if (prop.HasCustomAttributes || (hasDebugMetadata && prop.HasCustomDebugInfos)) {
+					if (prop.HasCustomAttributes || (HasDebugMetadata && prop.HasCustomDebugInfos)) {
 						rid = GetRid(prop);
 						AddCustomAttributes(Table.Property, rid, prop);
 						AddCustomDebugInformationList(Table.Property, rid, prop);
@@ -1986,7 +1986,7 @@ namespace dnlib.DotNet.Writer {
 			// two rows (eg. an InterfaceImpl that is in the Interfaces list of two types)
 			for (int i = 0; i < interfaceImplInfos.infos.Count; i++) {
 				var info = interfaceImplInfos.infos[i];
-				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
+				if (info.data.HasCustomAttributes || (HasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.InterfaceImpl, rid, info.data);
 					AddCustomDebugInformationList(Table.InterfaceImpl, rid, info.data);
@@ -1994,7 +1994,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			for (int i = 0; i < declSecurityInfos.infos.Count; i++) {
 				var info = declSecurityInfos.infos[i];
-				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
+				if (info.data.HasCustomAttributes || (HasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.DeclSecurity, rid, info.data);
 					AddCustomDebugInformationList(Table.DeclSecurity, rid, info.data);
@@ -2002,7 +2002,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			for (int i = 0; i < genericParamInfos.infos.Count; i++) {
 				var info = genericParamInfos.infos[i];
-				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
+				if (info.data.HasCustomAttributes || (HasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParam, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParam, rid, info.data);
@@ -2037,7 +2037,7 @@ namespace dnlib.DotNet.Writer {
 				tablesHeap.GenericParamConstraintTable.Create(info.row);
 			for (int i = 0; i < genericParamConstraintInfos.infos.Count; i++) {
 				var info = genericParamConstraintInfos.infos[i];
-				if (info.data.HasCustomAttributes || (hasDebugMetadata && info.data.HasCustomDebugInfos)) {
+				if (info.data.HasCustomAttributes || (HasDebugMetadata && info.data.HasCustomDebugInfos)) {
 					uint rid = (uint)i + 1;
 					AddCustomAttributes(Table.GenericParamConstraint, rid, info.data);
 					AddCustomDebugInformationList(Table.GenericParamConstraint, rid, info.data);
@@ -4456,7 +4456,7 @@ namespace dnlib.DotNet.Writer {
 
 		// HasCustomDebugInfos creates the (empty) list of every type, field, param, etc. Don't call it
 		// if no portable PDB is written: nothing would be done with the list.
-		bool hasDebugMetadata => debugMetadata is not null;
+		bool HasDebugMetadata => debugMetadata is not null;
 
 		/// <summary>
 		/// Gets the <see cref="ParamDef"/>s sorted by sequence, same order as <see cref="Sort(IEnumerable{ParamDef})"/>.

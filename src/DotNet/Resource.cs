@@ -196,7 +196,7 @@ namespace dnlib.DotNet {
 		public DataReader CreateReader() => dataReaderFactory.CreateReader(resourceStartOffset, Length);
 
 		/// <inheritdoc/>
-		public override string ToString() => $"{UTF8String.ToSystemStringOrEmpty(Name)} - size: {(Length)}";
+		public override string ToString() => $"{UTF8String.ToSystemStringOrEmpty(Name)} - size: {Length}";
 	}
 
 	sealed class EmbeddedResourceMD : EmbeddedResource, IMDTokenProviderMD {

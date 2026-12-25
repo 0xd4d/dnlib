@@ -149,7 +149,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="modules"/></summary>
 		[MemberNotNull(nameof(modules))]
 		protected virtual void InitializeModules() =>
-			Interlocked.CompareExchange(ref modules, new LazyList<ModuleDef>(this), null);
+			Interlocked.CompareExchange(ref modules, new(this), null);
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -1008,7 +1008,7 @@ namespace dnlib.DotNet {
 				throw new ArgumentNullException(nameof(name));
 			if (locale is null)
 				throw new ArgumentNullException(nameof(locale));
-			modules = new LazyList<ModuleDef>(this);
+			modules = new(this);
 			this.name = UTF8String.EmptyIfNull(name);
 			this.version = version ?? throw new ArgumentNullException(nameof(version));
 			this.publicKey = publicKey ?? new PublicKey();
@@ -1038,7 +1038,7 @@ namespace dnlib.DotNet {
 		public AssemblyDefUser(IAssembly asmName) {
 			if (asmName is null)
 				throw new ArgumentNullException(nameof(asmName));
-			modules = new LazyList<ModuleDef>(this);
+			modules = new(this);
 			name = UTF8String.EmptyIfNull(asmName.Name);
 			version = asmName.Version;
 			publicKey = asmName.PublicKeyOrToken as PublicKey ?? new PublicKey();
@@ -1305,7 +1305,7 @@ namespace dnlib.DotNet {
 			this.rid = rid;
 			this.readerModule = readerModule;
 			if (rid != 1)
-				modules = new LazyList<ModuleDef>(this);
+				modules = new(this);
 			bool b = readerModule.TablesStream.TryReadAssemblyRow(OrigRid, out var row);
 			Debug2.Assert(b);
 			hashAlgorithm = (AssemblyHashAlgorithm)row.HashAlgId;

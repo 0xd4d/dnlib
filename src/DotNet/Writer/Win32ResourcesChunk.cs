@@ -455,7 +455,7 @@ namespace dnlib.DotNet.Writer {
 		static ulong GetBlockOffset(ulong offset, DataBlock block) {
 			offset = AlignUp(offset, RESOURCE_DATA_ALIGNMENT);
 			if (block.HasInnerStarts)
-				offset += unchecked((block.Start - offset)) & (RESOURCE_DATA_ALIGNMENT - 1);
+				offset += unchecked(block.Start - offset) & (RESOURCE_DATA_ALIGNMENT - 1);
 			return offset;
 		}
 

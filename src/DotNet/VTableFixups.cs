@@ -13,7 +13,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	[DebuggerDisplay("RVA = {RVA}, Count = {VTables.Count}")]
 	public sealed class VTableFixups : IEnumerable<VTable> {
-		IList<VTable> vtables;
+		List<VTable> vtables;
 
 		/// <summary>
 		/// Gets/sets the RVA of the vtable fixups
@@ -54,7 +54,7 @@ namespace dnlib.DotNet {
 				return;
 			}
 			reader.Position = ToPosition(offset, reader.Length);
-			vtables = new List<VTable>((int)(Math.Min(info.Size, reader.BytesLeft) / 8));
+			vtables = new((int)(Math.Min(info.Size, reader.BytesLeft) / 8));
 			ulong endPos = (ulong)reader.Position + info.Size;
 			// Limit the total number of slots, including the null slots of tables that can't be read.
 			// A small file could otherwise use many GBs since all tables could use the same data, and

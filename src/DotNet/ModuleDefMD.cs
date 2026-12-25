@@ -1269,7 +1269,7 @@ namespace dnlib.DotNet {
 
 				// The same types as ModuleDef.Types: no nested types and no deleted types. The rids are sorted.
 				var nonNestedRids = module.Metadata.GetNonNestedClassRidList();
-				firstRid = new Dictionary<int, uint>(nonNestedRids.Count);
+				firstRid = new(nonNestedRids.Count);
 				// Add them in reverse order so the rows with the same hash are returned in rid order
 				for (int i = nonNestedRids.Count - 1; i >= 0; i--) {
 					uint rid = nonNestedRids[i];
@@ -2036,49 +2036,49 @@ namespace dnlib.DotNet {
 
 		internal LazyList<FieldDef> CreateFieldList(RidList list, IListListener<FieldDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<FieldDef>(listener);
+				return new(listener);
 			return new LazyList<FieldDef, RidList>(list.Count, listener, list, resolveFieldListElem ??= (list2, index) => ResolveField(list2[index])!);
 		}
 
 		internal LazyList<MethodDef> CreateMethodList(RidList list, IListListener<MethodDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<MethodDef>(listener);
+				return new(listener);
 			return new LazyList<MethodDef, RidList>(list.Count, listener, list, resolveMethodListElem ??= (list2, index) => ResolveMethod(list2[index])!);
 		}
 
 		internal LazyList<ParamDef> CreateParamList(RidList list, IListListener<ParamDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<ParamDef>(listener);
+				return new(listener);
 			return new LazyList<ParamDef, RidList>(list.Count, listener, list, resolveParamListElem ??= (list2, index) => ResolveParam(list2[index])!);
 		}
 
 		internal LazyList<GenericParam> CreateGenericParamList(RidList list, IListListener<GenericParam>? listener) {
 			if (list.Count == 0)
-				return new LazyList<GenericParam>(listener);
+				return new(listener);
 			return new LazyList<GenericParam, RidList>(list.Count, listener, list, resolveGenericParamListElem ??= (list2, index) => ResolveGenericParam(list2[index])!);
 		}
 
 		internal LazyList<DeclSecurity> CreateDeclSecurityList(RidList list, IListListener<DeclSecurity>? listener) {
 			if (list.Count == 0)
-				return new LazyList<DeclSecurity>(listener);
+				return new(listener);
 			return new LazyList<DeclSecurity, RidList>(list.Count, listener, list, resolveDeclSecurityListElem ??= (list2, index) => ResolveDeclSecurity(list2[index])!);
 		}
 
 		internal LazyList<EventDef> CreateEventList(RidList list, IListListener<EventDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<EventDef>(listener);
+				return new(listener);
 			return new LazyList<EventDef, RidList>(list.Count, listener, list, resolveEventListElem ??= (list2, index) => ResolveEvent(list2[index])!);
 		}
 
 		internal LazyList<PropertyDef> CreatePropertyList(RidList list, IListListener<PropertyDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<PropertyDef>(listener);
+				return new(listener);
 			return new LazyList<PropertyDef, RidList>(list.Count, listener, list, resolvePropertyListElem ??= (list2, index) => ResolveProperty(list2[index])!);
 		}
 
 		internal LazyList<TypeDef> CreateTypeDefList(RidList list, IListListener<TypeDef>? listener) {
 			if (list.Count == 0)
-				return new LazyList<TypeDef>(listener);
+				return new(listener);
 			return new LazyList<TypeDef, RidList>(list.Count, listener, list, resolveTypeDefListElem ??= (list2, index) => ResolveTypeDef(list2[index])!);
 		}
 

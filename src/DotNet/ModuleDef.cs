@@ -201,7 +201,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="types"/></summary>
 		[MemberNotNull(nameof(types))]
 		protected virtual void InitializeTypes() =>
-			Interlocked.CompareExchange(ref types, new LazyList<TypeDef>(this), null);
+			Interlocked.CompareExchange(ref types, new(this), null);
 
 		/// <summary>
 		/// Gets a list of all <see cref="ExportedType"/>s
@@ -1574,11 +1574,11 @@ namespace dnlib.DotNet {
 			cor20HeaderFlags = (int)ComImageFlags.ILOnly;
 			Cor20HeaderRuntimeVersion = 0x00020005; // .NET Framework 2.0 or later should use 2.5
 			TablesHeaderVersion = 0x0200;           // .NET Framework 2.0 or later should use 2.0
-			types = new LazyList<TypeDef>(this);
+			types = new(this);
 			exportedTypes = new LazyList<ExportedType>();
 			resources = [];
 			corLibTypes = new CorLibTypes(this, corLibAssemblyRef);
-			types = new LazyList<TypeDef>(this);
+			types = new(this);
 			this.name = UTF8String.EmptyIfNull(name);
 			this.mvid = mvid;
 			types.Add(CreateModuleType());

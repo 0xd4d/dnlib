@@ -317,7 +317,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				}
 
 				var pos = writer.Position;
-				var recLen = (pos - recordPos);
+				var recLen = pos - recordPos;
 				var alignedLen = (recLen + 3) & ~3;
 				if (alignedLen > uint.MaxValue) {
 					Error("Custom debug info record is too big");

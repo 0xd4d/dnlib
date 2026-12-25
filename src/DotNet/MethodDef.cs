@@ -132,7 +132,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="paramDefs"/></summary>
 		[MemberNotNull(nameof(paramDefs))]
 		protected virtual void InitializeParamDefs() =>
-			Interlocked.CompareExchange(ref paramDefs, new LazyList<ParamDef>(this), null);
+			Interlocked.CompareExchange(ref paramDefs, new(this), null);
 
 		/// <inheritdoc/>
 		public IList<GenericParam> GenericParameters {
@@ -147,7 +147,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="genericParameters"/></summary>
 		[MemberNotNull(nameof(genericParameters))]
 		protected virtual void InitializeGenericParameters() =>
-			Interlocked.CompareExchange(ref genericParameters, new LazyList<GenericParam>(this), null);
+			Interlocked.CompareExchange(ref genericParameters, new(this), null);
 
 		/// <inheritdoc/>
 		public IList<DeclSecurity> DeclSecurities {
@@ -1058,9 +1058,9 @@ namespace dnlib.DotNet {
 		/// Default constructor
 		/// </summary>
 		public MethodDefUser() {
-			paramDefs = new LazyList<ParamDef>(this);
-			genericParameters = new LazyList<GenericParam>(this);
-			parameterList = new ParameterList(this, null);
+			paramDefs = new(this);
+			genericParameters = new(this);
+			parameterList = new(this, null);
 			semAttrs = 0 | SEMATTRS_INITD;
 		}
 
@@ -1111,11 +1111,11 @@ namespace dnlib.DotNet {
 		public MethodDefUser(UTF8String? name, MethodSig? methodSig, MethodImplAttributes implFlags, MethodAttributes flags) {
 			this.name = UTF8String.EmptyIfNull(name);
 			signature = methodSig;
-			paramDefs = new LazyList<ParamDef>(this);
-			genericParameters = new LazyList<GenericParam>(this);
+			paramDefs = new(this);
+			genericParameters = new(this);
 			implAttributes = (int)implFlags;
 			attributes = (int)flags;
-			parameterList = new ParameterList(this, null);
+			parameterList = new(this, null);
 			semAttrs = 0 | SEMATTRS_INITD;
 		}
 

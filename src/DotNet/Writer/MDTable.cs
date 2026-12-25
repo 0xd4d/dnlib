@@ -97,7 +97,7 @@ namespace dnlib.DotNet.Writer {
 		public MDTable(Table table, IEqualityComparer<TRow> equalityComparer) {
 			Table = table;
 			this.equalityComparer = equalityComparer;
-			cachedDict = new Dictionary<TRow, uint>(equalityComparer);
+			cachedDict = new(equalityComparer);
 			cached = [];
 		}
 

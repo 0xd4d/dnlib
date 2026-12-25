@@ -1013,7 +1013,7 @@ namespace dnlib.DotNet {
 				var path = GetCodeBasePath(href, baseDirectory, mustBeInBaseDirectory: !isStrongNamed);
 				if (path is null)
 					continue;
-				if (hrefs.Count > 1 && !(tried ??= new HashSet<string>(StringComparer.Ordinal)).Add(path))
+				if (hrefs.Count > 1 && !(tried ??= new(StringComparer.Ordinal)).Add(path))
 					continue;
 				if (File2.Exists(path))
 					files.Add(path);
@@ -1357,7 +1357,7 @@ namespace dnlib.DotNet {
 				searchPaths.Add(dirName);
 				// A module's config file has no <assemblyBinding appliesTo> that is used
 				var config = AppConfigFile.Load(configFileName, MDHeaderRuntimeVersion.MS_CLR_40);
-				AddPrivatePaths(searchPaths, new HashSet<string>(StringComparer.Ordinal) { dirName }, dirName, baseDir, config);
+				AddPrivatePaths(searchPaths, new(StringComparer.Ordinal) { dirName }, dirName, baseDir, config);
 			}
 			catch (Exception ex) when (ex is ArgumentException or IOException) {
 			}

@@ -17,8 +17,8 @@ namespace dnlib.DotNet.Pdb.Dss {
 			// We could get these from the metadata tables but it's just easier to get name,
 			// declaring type etc using TypeDef and MethodDef.
 
-			tokenToTypeDef = new Dictionary<uint, TypeDef>(metadata.TablesHeap.TypeDefTable.Rows);
-			tokenToMethodDef = new Dictionary<uint, MethodDef>(metadata.TablesHeap.MethodTable.Rows);
+			tokenToTypeDef = new(metadata.TablesHeap.TypeDefTable.Rows);
+			tokenToMethodDef = new(metadata.TablesHeap.MethodTable.Rows);
 			foreach (var type in metadata.Module.GetTypes()) {
 				if (type is null)
 					continue;

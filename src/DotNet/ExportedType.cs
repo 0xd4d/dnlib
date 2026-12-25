@@ -709,7 +709,7 @@ namespace dnlib.DotNet {
 			this.rid = rid;
 			this.readerModule = readerModule;
 			module = readerModule;
-			bool b = readerModule.TablesStream.TryReadExportedTypeRow(OrigRid, out var row);
+			readerModule.TablesStream.TryReadExportedTypeRow(OrigRid, out var row);
 			implementationRid = row.Implementation;
 			attributes = unchecked((int)row.Flags);
 			typeDefId = row.TypeDefId;

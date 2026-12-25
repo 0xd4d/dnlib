@@ -28,7 +28,7 @@ namespace dnlib.DotNet.Writer {
 				return;
 			cachedDict = new Dictionary<UTF8String, uint>(strings, UTF8StringEqualityComparer.Instance);
 			toStringsOffsetInfo = new Dictionary<UTF8String, StringsOffsetInfo>(strings, UTF8StringEqualityComparer.Instance);
-			offsetIdToInfo = new Dictionary<uint, StringsOffsetInfo>(strings);
+			offsetIdToInfo = new(strings);
 		}
 		readonly List<StringsOffsetInfo> stringsOffsetInfos = [];
 		const uint STRINGS_ID_FLAG = 0x80000000;

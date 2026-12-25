@@ -21,7 +21,7 @@ namespace dnlib.DotNet {
 			const int CAPACITY = 0x4000;
 			this.module = module;
 			this.cancellationToken = cancellationToken;
-			seen = new Dictionary<object, bool>(CAPACITY);
+			seen = new(CAPACITY);
 			stack = new Stack<object>(CAPACITY);
 		}
 

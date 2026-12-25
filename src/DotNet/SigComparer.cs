@@ -1719,7 +1719,7 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.Name);
 			if (a.ResolutionScope is TypeRef enclosingType)
-				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
+				hash = unchecked(hash + HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType));
 			else
 				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
 			return hash;
@@ -1770,7 +1770,7 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.TypeName);
 			if (a.Implementation is ExportedType enclosingType)
-				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
+				hash = unchecked(hash + HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType));
 			else
 				hash = unchecked(hash + GetHashCode_TypeNamespace(a.TypeNamespace));
 			return hash;
@@ -1842,7 +1842,7 @@ exit:;
 			int hash;
 			hash = GetHashCode_TypeName(a.Name);
 			if (a.DeclaringType is TypeDef enclosingType)
-				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType)));
+				hash = unchecked(hash + HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(enclosingType));
 			else
 				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
 			return hash;

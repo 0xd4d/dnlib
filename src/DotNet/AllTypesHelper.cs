@@ -115,7 +115,7 @@ namespace dnlib.DotNet {
 		// Creates the set of owners the first time the stack is deep enough to check for a cycle
 		static bool IsOnStack(Frame[] stack, int depth, ref HashSet<TypeDef>? owners, TypeDef type) {
 			if (owners is null) {
-				owners = new HashSet<TypeDef>();
+				owners = new();
 				for (int i = 0; i < depth; i++) {
 					if (stack[i].Owner is TypeDef owner)
 						owners.Add(owner);

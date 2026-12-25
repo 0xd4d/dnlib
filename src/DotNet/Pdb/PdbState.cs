@@ -28,12 +28,11 @@ namespace dnlib.DotNet.Pdb {
 		readonly Dictionary<DocumentKey, PdbDocument> valueIndex = [];
 		readonly Dictionary<DocumentKey, PdbDocument> readerIndex = [];
 		readonly Dictionary<MDToken, PdbDocument> tokenToDocument = [];
-		readonly PdbFileKind originalPdbFileKind;
 
 		/// <summary>
 		/// The kind of the PDB that was read. <see cref="PdbFileKind"/> is the kind that's written.
 		/// </summary>
-		internal PdbFileKind OriginalPdbFileKind => originalPdbFileKind;
+		internal PdbFileKind OriginalPdbFileKind { get; }
 		readonly object readerOriginOwner = new();
 
 		sealed class ReferenceComparer : IEqualityComparer<PdbDocument> {
@@ -164,7 +163,7 @@ namespace dnlib.DotNet.Pdb {
 				throw new ArgumentNullException(nameof(module));
 			Compiler = Compiler.Other;
 			PdbFileKind = pdbFileKind;
-			originalPdbFileKind = pdbFileKind;
+			OriginalPdbFileKind = pdbFileKind;
 		}
 
 		/// <summary>
@@ -178,7 +177,7 @@ namespace dnlib.DotNet.Pdb {
 			this.reader = reader ?? throw new ArgumentNullException(nameof(reader));
 			reader.Initialize(module);
 			PdbFileKind = reader.PdbFileKind;
-			originalPdbFileKind = reader.PdbFileKind;
+			OriginalPdbFileKind = reader.PdbFileKind;
 
 			UserEntryPoint = module.ResolveToken(reader.UserEntryPoint) as MethodDef;
 
@@ -542,7 +541,7 @@ namespace dnlib.DotNet.Pdb {
 			// Don't use recursive calls
 			var stack = new Stack<CreateScopeState>();
 			var state = new CreateScopeState() { SymScope = symScope };
-			int endIsInclusiveValue = PdbUtils.IsEndInclusive(originalPdbFileKind, Compiler) ? 1 : 0;
+			int endIsInclusiveValue = PdbUtils.IsEndInclusive(OriginalPdbFileKind, Compiler) ? 1 : 0;
 recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
@@ -641,7 +640,7 @@ recursive_call:
 						break;
 					case ElementType.String:
 						// Use the kind of the PDB that was read, PdbFileKind can be changed to write another kind
-						if (originalPdbFileKind == PdbFileKind.WindowsPDB) {
+						if (OriginalPdbFileKind == PdbFileKind.WindowsPDB) {
 							// "" is stored as null, and null is stored as (int)0
 							if (constant.Value is int && (int)constant.Value == 0)
 								constant.Value = null;
@@ -649,7 +648,7 @@ recursive_call:
 								constant.Value ??= string.Empty;
 						}
 						else
-							Debug2.Assert(originalPdbFileKind is PdbFileKind.PortablePDB or PdbFileKind.EmbeddedPortablePDB);
+							Debug2.Assert(OriginalPdbFileKind is PdbFileKind.PortablePDB or PdbFileKind.EmbeddedPortablePDB);
 						break;
 					case ElementType.Object:
 					case ElementType.Class:

@@ -326,7 +326,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				// what Roslyn does when it writes them: add a root scope without locals that contains them all and
 				// that uses the same import scope.
 				if (NeedsRootScope(scopesRidList, out uint rootEnd, out uint rootImportScope)) {
-					rootScopeOrNull = new SymbolScopeImpl(this, null, 0, (int)rootEnd, Array2.Empty<PdbCustomDebugInfo>());
+					rootScopeOrNull = new(this, null, 0, (int)rootEnd, Array2.Empty<PdbCustomDebugInfo>());
 					rootScopeOrNull.importScope = GetPdbImportScope(rootImportScope);
 					stack.Add(rootScopeOrNull);
 				}

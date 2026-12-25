@@ -79,8 +79,8 @@ namespace dnlib.DotNet.Writer {
 				return;
 			if (shareBodies) {
 				// It's not known how many are tiny and how many of them are the same
-				tinyMethodsDict = new Dictionary<MethodBody, MethodBody>(methods / 2);
-				fatMethodsDict = new Dictionary<MethodBody, MethodBody>(methods / 2);
+				tinyMethodsDict = new(methods / 2);
+				fatMethodsDict = new(methods / 2);
 			}
 		}
 

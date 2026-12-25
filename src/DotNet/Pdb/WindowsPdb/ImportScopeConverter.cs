@@ -86,7 +86,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		public WindowsPdbImports? Convert(MethodDef method, PdbImportScope importScope) {
 			var methodNamespace = IsVisualBasic ? GetNamespace(method) : string.Empty;
 			if (!scopeToImports.TryGetValue(importScope, out var namespaceToImports))
-				scopeToImports.Add(importScope, namespaceToImports = new Dictionary<string, WindowsPdbImports>(StringComparer.Ordinal));
+				scopeToImports.Add(importScope, namespaceToImports = new(StringComparer.Ordinal));
 			if (namespaceToImports.TryGetValue(methodNamespace, out var imports))
 				return imports;
 

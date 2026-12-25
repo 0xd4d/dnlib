@@ -99,7 +99,6 @@ namespace dnlib.DotNet.MD {
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
 		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
 			MetadataBase? md = null;
-			DataReaderFactory? mdReaderFactory = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
 				// Mono doesn't check that the Size field is >= 0x48
@@ -117,7 +116,7 @@ namespace dnlib.DotNet.MD {
 				if (peImage.ToFileOffset(mdRva) == 0)
 					throw new BadImageFormatException("Invalid .NET metadata RVA");
 				// Don't use the size field, Mono ignores it. Create a reader that can read to EOF.
-				mdReaderFactory = CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
+				var mdReaderFactory = CreateReaderFactoryWithZeros(peImage, cor20Header.Metadata);
 				var mdHeaderReader = mdReaderFactory is null ? peImage.CreateReader(mdRva) : CreateReader(mdReaderFactory, (uint)peImage.ToFileOffset(mdRva));
 				var mdHeader = new MetadataHeader(ref mdHeaderReader, runtime, verify);
 				if (verify) {

@@ -585,8 +585,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var name = nestedType.Name.String;
 				if (!TryGetStateMachineMethodName(name, out var methodName) || nestedType.FindMethod("MoveNext") is null)
 					continue;
-				typeNameToType ??= new Dictionary<string, TypeDef>(StringComparer.Ordinal);
-				methodNameToType ??= new Dictionary<string, TypeDef?>(StringComparer.Ordinal);
+				typeNameToType ??= new(StringComparer.Ordinal);
+				methodNameToType ??= new(StringComparer.Ordinal);
 				// Merged files can have more than one type with the same name. The PDB only has the name, so it can be any of them.
 				if (!typeNameToType.ContainsKey(name))
 					typeNameToType.Add(name, nestedType);

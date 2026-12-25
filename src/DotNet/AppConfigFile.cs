@@ -339,7 +339,7 @@ namespace dnlib.DotNet {
 			foreach (var codeBase in element.CodeBases)
 				codeBase.Architecture = element.Architecture;
 			if (!dependentAssemblies.TryGetValue(pending.Name, out var byIdentity))
-				dependentAssemblies.Add(pending.Name, byIdentity = new Dictionary<string, DependentAssembly>(StringComparer.Ordinal));
+				dependentAssemblies.Add(pending.Name, byIdentity = new(StringComparer.Ordinal));
 			if (!byIdentity.TryGetValue(pending.IdentityKey, out var info))
 				byIdentity.Add(pending.IdentityKey, info = new DependentAssembly());
 			// All <dependentAssembly> of an assembly are used, in file order

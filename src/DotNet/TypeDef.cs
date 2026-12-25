@@ -241,7 +241,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="fields"/></summary>
 		[MemberNotNull(nameof(fields))]
 		protected virtual void InitializeFields() =>
-			Interlocked.CompareExchange(ref fields, new LazyList<FieldDef>(this), null);
+			Interlocked.CompareExchange(ref fields, new(this), null);
 
 		/// <summary>
 		/// From column TypeDef.MethodList
@@ -258,7 +258,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="methods"/></summary>
 		[MemberNotNull(nameof(methods))]
 		protected virtual void InitializeMethods() =>
-			Interlocked.CompareExchange(ref methods, new LazyList<MethodDef>(this), null);
+			Interlocked.CompareExchange(ref methods, new(this), null);
 
 		/// <inheritdoc/>
 		public IList<GenericParam> GenericParameters {
@@ -273,7 +273,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="genericParameters"/></summary>
 		[MemberNotNull(nameof(genericParameters))]
 		protected virtual void InitializeGenericParameters() =>
-			Interlocked.CompareExchange(ref genericParameters, new LazyList<GenericParam>(this), null);
+			Interlocked.CompareExchange(ref genericParameters, new(this), null);
 
 		/// <summary>
 		/// Gets the interfaces
@@ -454,7 +454,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="nestedTypes"/></summary>
 		[MemberNotNull(nameof(nestedTypes))]
 		protected virtual void InitializeNestedTypes() =>
-			Interlocked.CompareExchange(ref nestedTypes, new LazyList<TypeDef>(this), null);
+			Interlocked.CompareExchange(ref nestedTypes, new(this), null);
 
 		/// <summary>
 		/// Gets all events
@@ -471,7 +471,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="events"/></summary>
 		[MemberNotNull(nameof(events))]
 		protected virtual void InitializeEvents() =>
-			Interlocked.CompareExchange(ref events, new LazyList<EventDef>(this), null);
+			Interlocked.CompareExchange(ref events, new(this), null);
 
 		/// <summary>
 		/// Gets all properties
@@ -488,7 +488,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="properties"/></summary>
 		[MemberNotNull(nameof(properties))]
 		protected virtual void InitializeProperties() =>
-			Interlocked.CompareExchange(ref properties, new LazyList<PropertyDef>(this), null);
+			Interlocked.CompareExchange(ref properties, new(this), null);
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -2567,12 +2567,12 @@ namespace dnlib.DotNet {
 		/// <param name="name">Name</param>
 		/// <param name="baseType">Base class or <c>null</c> if it's an interface</param>
 		public TypeDefUser(UTF8String? @namespace, UTF8String? name, ITypeDefOrRef? baseType) {
-			fields = new LazyList<FieldDef>(this);
-			methods = new LazyList<MethodDef>(this);
-			genericParameters = new LazyList<GenericParam>(this);
-			nestedTypes = new LazyList<TypeDef>(this);
-			events = new LazyList<EventDef>(this);
-			properties = new LazyList<PropertyDef>(this);
+			fields = new(this);
+			methods = new(this);
+			genericParameters = new(this);
+			nestedTypes = new(this);
+			events = new(this);
+			properties = new(this);
 			this.@namespace = UTF8String.EmptyIfNull(@namespace);
 			this.name = UTF8String.EmptyIfNull(name);
 			this.baseType = baseType;
@@ -2931,7 +2931,7 @@ namespace dnlib.DotNet {
 						list.Add(method);
 					return;
 				}
-				set = new HashSet<MethodDef>(list);
+				set = new(list);
 			}
 			if (set.Add(method))
 				list.Add(method);

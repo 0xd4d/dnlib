@@ -122,7 +122,7 @@ namespace dnlib.DotNet {
 		/// <summary>Initializes <see cref="genericParamConstraints"/></summary>
 		[MemberNotNull(nameof(genericParamConstraints))]
 		protected virtual void InitializeGenericParamConstraints() =>
-			Interlocked.CompareExchange(ref genericParamConstraints, new LazyList<GenericParamConstraint>(this), null);
+			Interlocked.CompareExchange(ref genericParamConstraints, new(this), null);
 
 		/// <summary>
 		/// Gets all custom attributes
@@ -367,7 +367,7 @@ namespace dnlib.DotNet {
 		/// <param name="flags">Flags</param>
 		/// <param name="name">Name</param>
 		public GenericParamUser(ushort number, GenericParamAttributes flags, UTF8String? name) {
-			genericParamConstraints = new LazyList<GenericParamConstraint>(this);
+			genericParamConstraints = new(this);
 			this.number = number;
 			attributes = (int)flags;
 			this.name = UTF8String.EmptyIfNull(name);

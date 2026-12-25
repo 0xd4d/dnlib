@@ -8,8 +8,6 @@ using System.IO;
 using System.IO.MemoryMappedFiles;
 #endif
 using System.Runtime.InteropServices;
-#if NET35
-#endif
 using System.Threading;
 #if NET35
 using Microsoft.Win32.SafeHandles;

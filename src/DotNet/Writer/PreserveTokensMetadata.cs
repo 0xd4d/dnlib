@@ -94,8 +94,8 @@ namespace dnlib.DotNet.Writer {
 
 			// capacity: the number of rows of the original module, there are usually about as many now
 			public MemberDefDict(Func<T, bool> isOriginalDef, bool preserveRids, bool enableRidToInfo, uint capacity) {
-				defToInfo = new Dictionary<T, MemberDefInfo<T>>((int)capacity);
-				defs = new List<MemberDefInfo<T>>((int)capacity);
+				defToInfo = new((int)capacity);
+				defs = new((int)capacity);
 				this.isOriginalDef = isOriginalDef;
 				this.preserveRids = preserveRids;
 				this.enableRidToInfo = enableRidToInfo;
@@ -202,7 +202,7 @@ namespace dnlib.DotNet.Writer {
 					TableSize = defs.Count;
 
 				if (enableRidToInfo) {
-					ridToInfo = new Dictionary<uint, MemberDefInfo<T>>(defs.Count);
+					ridToInfo = new(defs.Count);
 					foreach (var info in defs)
 						ridToInfo.Add(info.Rid, info);
 				}
@@ -867,7 +867,7 @@ namespace dnlib.DotNet.Writer {
 		// type) and a counter. It's not random, so the output is deterministic, and it won't clash with a real type's name.
 		string GetDummyTypeName(uint rid) {
 			if (usedDummyTypeNames is null) {
-				usedDummyTypeNames = new HashSet<string>(StringComparer.Ordinal);
+				usedDummyTypeNames = new(StringComparer.Ordinal);
 				foreach (var type in module.GetTypes()) {
 					if (type is not null)
 						usedDummyTypeNames.Add(UTF8String.ToSystemStringOrEmpty(type.Name));

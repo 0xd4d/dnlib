@@ -123,7 +123,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					if (name is null)
 						break;
 					var data = reader.ReadBytes((int)(end - reader.Position));
-					oemInfos ??= new List<OemInfo>(1);
+					oemInfos ??= new(1);
 					oemInfos.Add(new OemInfo(name, data));
 					break;
 				case SymbolType.S_MANCONSTANT:

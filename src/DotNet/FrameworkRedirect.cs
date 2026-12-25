@@ -24,8 +24,8 @@ namespace dnlib.DotNet {
 		}
 
 		static FrameworkRedirect() {
-			frmRedir2 = new Dictionary<string, FrameworkRedirectInfo>(StringComparer.OrdinalIgnoreCase);
-			frmRedir4 = new Dictionary<string, FrameworkRedirectInfo>(StringComparer.OrdinalIgnoreCase);
+			frmRedir2 = new(StringComparer.OrdinalIgnoreCase);
+			frmRedir4 = new(StringComparer.OrdinalIgnoreCase);
 			InitFrameworkRedirectV2();
 			InitFrameworkRedirectV4();
 		}

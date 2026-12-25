@@ -320,7 +320,7 @@ namespace dnlib.DotNet.Writer {
 		/// <see cref="origSections"/>.
 		/// </summary>
 		void CreateRawSections() {
-			origSections = new List<OrigSection>(peImage.ImageSectionHeaders.Count);
+			origSections = new(peImage.ImageSectionHeaders.Count);
 
 			foreach (var peSection in peImage.ImageSectionHeaders) {
 				var newSection = new OrigSection(peSection);

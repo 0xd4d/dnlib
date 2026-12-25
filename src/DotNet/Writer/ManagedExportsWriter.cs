@@ -257,7 +257,7 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			public NamesBlob(bool dummy) {
-				nameOffsets = new Dictionary<byte[], NameInfo>(ByteArrayEqualityComparer.Instance);
+				nameOffsets = new(ByteArrayEqualityComparer.Instance);
 				names = [];
 				methodNameOffsets = [];
 				currentOffset = 0;

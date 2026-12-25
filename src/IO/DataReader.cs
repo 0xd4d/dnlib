@@ -602,7 +602,7 @@ namespace dnlib.IO {
 				if ((b & 1) != 0)
 					value = -0x40 | (b >> 1);
 				else
-					value = (b >> 1);
+					value = b >> 1;
 				this.currentOffset = currentOffset;
 				VerifyState();
 				return true;

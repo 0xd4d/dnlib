@@ -135,7 +135,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ReadStringTable();
 			var tokenMapStream = ReadModules();
 
-			documents = new Dictionary<string, DbiDocument>(StringComparer.OrdinalIgnoreCase);
+			documents = new(StringComparer.OrdinalIgnoreCase);
 			documentsByNameId = [];
 			documentStreams = [];
 			// Writers don't make modules share a stream. A small file could otherwise use many GBs since each module creates all
