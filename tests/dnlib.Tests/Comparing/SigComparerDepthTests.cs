@@ -58,26 +58,20 @@ namespace dnlib.Tests.Comparing {
 			TypeSig Def() => new ClassSig(nested);
 			TypeSig Ref() => new ClassSig(NestedRef());
 			TypeSig Spec(TypeSig sig) => new ClassSig(new TypeSpecUser(sig));
-			switch (leaf) {
-			case "TypeDef/TypeRef": return (Def(), Ref());
-			case "TypeRef/TypeRef": return (Ref(), Ref());
-			case "TypeDef/TypeDef": return (Def(), Def());
-			case "TypeSpec/TypeSpec": return (Spec(Ref()), Spec(Ref()));
-			case "TypeDef/TypeSpec": return (Def(), Spec(Ref()));
-			case "TypeRef/TypeSpec": return (Ref(), Spec(Def()));
-			case "function pointer":
-				return (new FnPtrSig(MethodSig.CreateStatic(Def(), Ref())), new FnPtrSig(MethodSig.CreateStatic(Ref(), Def())));
-			case "generic instance":
-				return (new GenericInstSig((ClassSig)Def(), Ref()), new GenericInstSig((ClassSig)Ref(), Def()));
-			case "generic method instance":
-				return (new GenericMVar(0, genericMethod), new GenericMVar(0, genericMethod));
-			case "modifier":
-				return (new CModReqdSig(nested, Ref()), new CModReqdSig(NestedRef(), Def()));
-			case "array":
-				return (new ArraySig(Def(), 2), new ArraySig(Ref(), 2));
-			default:
-				throw new ArgumentException(leaf);
-			}
+			return leaf switch {
+				"TypeDef/TypeRef" => (Def(), Ref()),
+				"TypeRef/TypeRef" => (Ref(), Ref()),
+				"TypeDef/TypeDef" => (Def(), Def()),
+				"TypeSpec/TypeSpec" => (Spec(Ref()), Spec(Ref())),
+				"TypeDef/TypeSpec" => (Def(), Spec(Ref())),
+				"TypeRef/TypeSpec" => (Ref(), Spec(Def())),
+				"function pointer" => (new FnPtrSig(MethodSig.CreateStatic(Def(), Ref())), new FnPtrSig(MethodSig.CreateStatic(Ref(), Def()))),
+				"generic instance" => (new GenericInstSig((ClassSig)Def(), Ref()), new GenericInstSig((ClassSig)Ref(), Def())),
+				"generic method instance" => (new GenericMVar(0, genericMethod), new GenericMVar(0, genericMethod)),
+				"modifier" => (new CModReqdSig(nested, Ref()), new CModReqdSig(NestedRef(), Def())),
+				"array" => (new ArraySig(Def(), 2), new ArraySig(Ref(), 2)),
+				_ => throw new ArgumentException(leaf),
+			};
 		}
 
 		// 'depth' levels of arrays around the type

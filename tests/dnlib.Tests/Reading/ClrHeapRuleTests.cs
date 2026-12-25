@@ -179,22 +179,22 @@ public static class Marker {
 
 		static byte[] CreateImageWithAnotherConstant(string change) {
 			// The value of the constant is a blob: its length (4) and the 4 bytes of the Int32
-			switch (change) {
-			case "4 bytes": return SetConstant(null, 4, 0x44, 0x33, 0x22, 0x11);
-			case "5 bytes": return SetConstant(null, 5, 0x44, 0x33, 0x22, 0x11, 0x55);
-			case "3 bytes": return SetConstant(null, 3, 0x44, 0x33, 0x22);
-			case "3 bytes and a byte after them": return SetConstant(null, 3, 0x44, 0x33, 0x22, 0x99, 0x99, 0x99, 0x99);
-			case "0 bytes": return SetConstant(null, 0);
-			case "0 bytes and bytes after them": return SetConstant(null, 0, 0x44, 0x33, 0x22, 0x11);
-			case "length in 2 bytes": return SetConstant(null, 0x80, 4, 0x44, 0x33, 0x22, 0x11);
-			case "length in 4 bytes": return SetConstant(null, 0xC0, 0, 0, 4, 0x44, 0x33, 0x22, 0x11);
-			case "length that ends after the heap": return SetConstant(null, 0x7F, 0x44, 0x33, 0x22, 0x11);
-			case "length byte 0xFF": return SetConstant(null, 0xFF, 0x44, 0x33, 0x22, 0x11);
-			case "offset 0": return SetConstant(0);
-			case "offset of the end of the heap": return SetConstant(null);
-			case "offset after the heap": return SetConstant(0x8000);
-			default: throw new ArgumentException(change);
-			}
+			return change switch {
+				"4 bytes" => SetConstant(null, 4, 0x44, 0x33, 0x22, 0x11),
+				"5 bytes" => SetConstant(null, 5, 0x44, 0x33, 0x22, 0x11, 0x55),
+				"3 bytes" => SetConstant(null, 3, 0x44, 0x33, 0x22),
+				"3 bytes and a byte after them" => SetConstant(null, 3, 0x44, 0x33, 0x22, 0x99, 0x99, 0x99, 0x99),
+				"0 bytes" => SetConstant(null, 0),
+				"0 bytes and bytes after them" => SetConstant(null, 0, 0x44, 0x33, 0x22, 0x11),
+				"length in 2 bytes" => SetConstant(null, 0x80, 4, 0x44, 0x33, 0x22, 0x11),
+				"length in 4 bytes" => SetConstant(null, 0xC0, 0, 0, 4, 0x44, 0x33, 0x22, 0x11),
+				"length that ends after the heap" => SetConstant(null, 0x7F, 0x44, 0x33, 0x22, 0x11),
+				"length byte 0xFF" => SetConstant(null, 0xFF, 0x44, 0x33, 0x22, 0x11),
+				"offset 0" => SetConstant(0),
+				"offset of the end of the heap" => SetConstant(null),
+				"offset after the heap" => SetConstant(0x8000),
+				_ => throw new ArgumentException(change),
+			};
 		}
 
 		static byte[] SetConstant(uint? offset, params byte[] blob) => SetBlob(Table.Constant, 1, "Value", offset, blob);
@@ -230,19 +230,19 @@ public static class Marker {
 
 		static byte[] CreateImageWithAnotherSignature(string change) {
 			// The signature of Text(): a static method (0), 0 parameters, returns a string (0x0E)
-			switch (change) {
-			case "3 bytes": return SetSignature(null, 3, 0, 0, 0x0E);
-			case "length in 2 bytes": return SetSignature(null, 0x80, 3, 0, 0, 0x0E);
-			case "length in 4 bytes": return SetSignature(null, 0xC0, 0, 0, 3, 0, 0, 0x0E);
-			case "a byte after the signature": return SetSignature(null, 4, 0, 0, 0x0E, 0x08);
-			case "length without the return type": return SetSignature(null, 2, 0, 0, 0x0E);
-			case "length 0": return SetSignature(null, 0, 0, 0, 0x0E);
-			case "parameter count in 2 bytes": return SetSignature(null, 4, 0, 0x80, 0, 0x0E);
-			case "length that ends after the heap": return SetSignature(null, 0x7F, 0, 0, 0x0E);
-			case "offset 0": return SetSignature(0);
-			case "offset after the heap": return SetSignature(0x8000);
-			default: throw new ArgumentException(change);
-			}
+			return change switch {
+				"3 bytes" => SetSignature(null, 3, 0, 0, 0x0E),
+				"length in 2 bytes" => SetSignature(null, 0x80, 3, 0, 0, 0x0E),
+				"length in 4 bytes" => SetSignature(null, 0xC0, 0, 0, 3, 0, 0, 0x0E),
+				"a byte after the signature" => SetSignature(null, 4, 0, 0, 0x0E, 0x08),
+				"length without the return type" => SetSignature(null, 2, 0, 0, 0x0E),
+				"length 0" => SetSignature(null, 0, 0, 0, 0x0E),
+				"parameter count in 2 bytes" => SetSignature(null, 4, 0, 0x80, 0, 0x0E),
+				"length that ends after the heap" => SetSignature(null, 0x7F, 0, 0, 0x0E),
+				"offset 0" => SetSignature(0),
+				"offset after the heap" => SetSignature(0x8000),
+				_ => throw new ArgumentException(change),
+			};
 		}
 
 		static byte[] SetSignature(uint? offset, params byte[] blob) => SetBlob(Table.Method, textMethodRid, "Signature", offset, blob);

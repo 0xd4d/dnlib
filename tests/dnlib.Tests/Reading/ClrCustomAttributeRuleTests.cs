@@ -108,13 +108,13 @@ public class Marker { }
 		}
 
 		static string DescribeRuntimeValue(object? value) {
-			switch (value) {
-			case null: return "null";
-			case string text: return Quote(text);
-			case Type type: return $"typeof({type.FullName})";
-			case IEnumerable list: return "[" + string.Join(",", list.Cast<object?>().Select(DescribeRuntimeValue)) + "]";
-			default: return DescribeNumber(value.GetType().Name, value);
-			}
+			return value switch {
+				null => "null",
+				string text => Quote(text),
+				Type type => $"typeof({type.FullName})",
+				IEnumerable list => "[" + string.Join(",", list.Cast<object?>().Select(DescribeRuntimeValue)) + "]",
+				_ => DescribeNumber(value.GetType().Name, value),
+			};
 		}
 
 		static readonly string[] memberNames = ["Named", "Field", "Any"];
@@ -270,15 +270,15 @@ public class Marker { }
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				constructorRid = module.Find("A", isReflectionName: true)!.FindMethod(".ctor")!.Rid;
 				var genericParameters = module.Find("G`2", isReflectionName: true)!.GenericParameters;
-				switch (parameterType) {
-				case "System.__Canon (3E)": type = [0x3E]; break;
-				case "generic parameter T of G (3B)": type = [0x3B, (byte)genericParameters[0].Rid]; break;
-				case "generic parameter U of G, a value type (3B)": type = [0x3B, (byte)genericParameters[1].Rid]; break;
-				case "native Int32 (3D 08)": type = [0x3D, 0x08]; break;
-				case "native Object (3D 1C)": type = [0x3D, 0x1C]; break;
-				// Any other type: the bytes of the type in the parentheses
-				default: type = ParseBytes(parameterType.Substring(parameterType.LastIndexOf('(') + 1).TrimEnd(')')); break;
-				}
+				type = parameterType switch {
+					"System.__Canon (3E)" => [0x3E],
+					"generic parameter T of G (3B)" => [0x3B, (byte)genericParameters[0].Rid],
+					"generic parameter U of G, a value type (3B)" => [0x3B, (byte)genericParameters[1].Rid],
+					"native Int32 (3D 08)" => [0x3D, 0x08],
+					"native Object (3D 1C)" => [0x3D, 0x1C],
+					// Any other type: the bytes of the type in the parentheses
+					_ => ParseBytes(parameterType.Substring(parameterType.LastIndexOf('(') + 1).TrimEnd(')')),
+				};
 			}
 			var bytes = ParseBytes(attributeBytes);
 			// An instance method with 1 parameter that returns void
@@ -393,23 +393,21 @@ public class Marker { }
 			uint value;
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				uint Method(string typeName, string name) => module.Find(typeName, isReflectionName: true)!.FindMethod(name)!.Rid << 3 | 2;
-				switch (constructor) {
-				case "constructor of A": value = normal; break;
-				case "constructor of B": value = Method("B", ".ctor"); break;
-				case "constructor of a class that isn't an attribute": value = Method("NotAnAttribute", ".ctor"); break;
-				case "method that isn't a constructor": value = Method("A", "NotAConstructor"); break;
-				case "reference to the constructor of System.Attribute":
-					value = module.GetMemberRefs().First(a => a.FullName.Contains("System.Attribute::.ctor")).Rid << 3 | 3;
-					break;
-				case "method row 0": value = 2; break;
-				case "method row that doesn't exist": value = 1000 << 3 | 2; break;
-				case "reference row that doesn't exist": value = 1000 << 3 | 3; break;
-				case "table 0": value = (normal & ~7U) | 0; break;
-				case "table 1": value = (normal & ~7U) | 1; break;
-				case "table 4": value = (normal & ~7U) | 4; break;
-				case "table 7": value = (normal & ~7U) | 7; break;
-				default: throw new ArgumentException(constructor);
-				}
+				value = constructor switch {
+					"constructor of A" => normal,
+					"constructor of B" => Method("B", ".ctor"),
+					"constructor of a class that isn't an attribute" => Method("NotAnAttribute", ".ctor"),
+					"method that isn't a constructor" => Method("A", "NotAConstructor"),
+					"reference to the constructor of System.Attribute" => module.GetMemberRefs().First(a => a.FullName.Contains("System.Attribute::.ctor")).Rid << 3 | 3,
+					"method row 0" => 2,
+					"method row that doesn't exist" => 1000 << 3 | 2,
+					"reference row that doesn't exist" => 1000 << 3 | 3,
+					"table 0" => (normal & ~7U) | 0,
+					"table 1" => (normal & ~7U) | 1,
+					"table 4" => (normal & ~7U) | 4,
+					"table 7" => (normal & ~7U) | 7,
+					_ => throw new ArgumentException(constructor),
+				};
 			}
 			return patcher.SetCell(Table.CustomAttribute, attributeRid, "Type", value).ToArray();
 		}

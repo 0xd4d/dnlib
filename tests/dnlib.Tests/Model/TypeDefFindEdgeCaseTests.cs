@@ -157,20 +157,17 @@ namespace dnlib.Tests.Model {
 			var derived = new TypeDefUser("", "Derived", new TypeRefUser(module, "", "Derived", module));
 			module.Types.Add(derived);
 			resolver.Type = derived;
-
-			object? found;
-			switch (search) {
-			case "method by name": found = derived.FindMethodCheckBaseType("Missing"); break;
-			case "method by signature": found = derived.FindMethodCheckBaseType("Missing", MethodSig.CreateStatic(CorLib.Void)); break;
-			case "field by name": found = derived.FindFieldCheckBaseType("Missing"); break;
-			case "field by signature": found = derived.FindFieldCheckBaseType("Missing", new FieldSig(CorLib.Int32)); break;
-			case "event by name": found = derived.FindEventCheckBaseType("Missing"); break;
-			case "event by type": found = derived.FindEventCheckBaseType("Missing", CorLib.Object.TypeDefOrRef); break;
-			case "property by name": found = derived.FindPropertyCheckBaseType("Missing"); break;
-			case "property by signature": found = derived.FindPropertyCheckBaseType("Missing", PropertySig.CreateStatic(CorLib.Int32)); break;
-			default: throw new ArgumentOutOfRangeException(nameof(search));
-			}
-
+			object? found = search switch {
+				"method by name" => derived.FindMethodCheckBaseType("Missing"),
+				"method by signature" => derived.FindMethodCheckBaseType("Missing", MethodSig.CreateStatic(CorLib.Void)),
+				"field by name" => derived.FindFieldCheckBaseType("Missing"),
+				"field by signature" => derived.FindFieldCheckBaseType("Missing", new FieldSig(CorLib.Int32)),
+				"event by name" => derived.FindEventCheckBaseType("Missing"),
+				"event by type" => derived.FindEventCheckBaseType("Missing", CorLib.Object.TypeDefOrRef),
+				"property by name" => derived.FindPropertyCheckBaseType("Missing"),
+				"property by signature" => derived.FindPropertyCheckBaseType("Missing", PropertySig.CreateStatic(CorLib.Int32)),
+				_ => throw new ArgumentOutOfRangeException(nameof(search)),
+			};
 			Assert.Null(found);
 			// The base type of every type that was searched was read
 			Assert.Equal(1000, resolver.Count);

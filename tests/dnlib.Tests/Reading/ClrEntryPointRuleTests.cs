@@ -43,22 +43,22 @@ public class Program {
 			uint token;
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				var type = module.Find("Program", isReflectionName: true)!;
-				switch (entryPoint) {
-				case "Main": token = type.FindMethod("Main")!.MDToken.Raw; break;
-				case "Other": token = type.FindMethod("Other")!.MDToken.Raw; break;
-				case "Instance": token = type.FindMethod("Instance")!.MDToken.Raw; break;
-				case "Generic": token = type.FindMethod("Generic")!.MDToken.Raw; break;
-				case ".ctor": token = type.FindMethod(".ctor")!.MDToken.Raw; break;
-				case "Field": token = type.FindField("Field")!.MDToken.Raw; break;
-				case "Program": token = type.MDToken.Raw; break;
-				case "method row 0": token = new MDToken(Table.Method, 0).Raw; break;
-				case "method row that doesn't exist": token = new MDToken(Table.Method, 1000).Raw; break;
-				case "file row that doesn't exist": token = new MDToken(Table.File, 1).Raw; break;
-				case "member reference": token = new MDToken(Table.MemberRef, 1).Raw; break;
-				case "0": token = 0; break;
-				case "table that doesn't exist": token = 0x7F000001; break;
-				default: throw new ArgumentException(entryPoint);
-				}
+				token = entryPoint switch {
+					"Main" => type.FindMethod("Main")!.MDToken.Raw,
+					"Other" => type.FindMethod("Other")!.MDToken.Raw,
+					"Instance" => type.FindMethod("Instance")!.MDToken.Raw,
+					"Generic" => type.FindMethod("Generic")!.MDToken.Raw,
+					".ctor" => type.FindMethod(".ctor")!.MDToken.Raw,
+					"Field" => type.FindField("Field")!.MDToken.Raw,
+					"Program" => type.MDToken.Raw,
+					"method row 0" => new MDToken(Table.Method, 0).Raw,
+					"method row that doesn't exist" => new MDToken(Table.Method, 1000).Raw,
+					"file row that doesn't exist" => new MDToken(Table.File, 1).Raw,
+					"member reference" => new MDToken(Table.MemberRef, 1).Raw,
+					"0" => 0,
+					"table that doesn't exist" => 0x7F000001,
+					_ => throw new ArgumentException(entryPoint),
+				};
 			}
 			LittleEndian.GetBytes(token).CopyTo(image, headerOffset + EntryPointOffset);
 			uint flags = LittleEndian.ToUInt32(image, headerOffset + FlagsOffset) | flagsToSet;

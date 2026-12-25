@@ -86,17 +86,17 @@ namespace dnlib.TestUtils.Dumping {
 		/// Returns the type and value of a primitive value (eg. <c>Int32:123</c>), a string or a byte array
 		/// </summary>
 		public static string Value(object? value) {
-			switch (value) {
-			case null: return "null";
-			case string s: return Quote(s);
-			case UTF8String s: return "utf8:" + Quote(s);
-			case byte[] data: return Hex(data);
-			case float f: return Bits(f);
-			case double d: return Bits(d);
-			case char c: return "Char:" + ((int)c).ToString("X4", CultureInfo.InvariantCulture);
-			case IConvertible convertible: return value.GetType().Name + ":" + convertible.ToString(CultureInfo.InvariantCulture);
-			default: return "unknown value of type " + value.GetType().Name;
-			}
+			return value switch {
+				null => "null",
+				string s => Quote(s),
+				UTF8String s => "utf8:" + Quote(s),
+				byte[] data => Hex(data),
+				float f => Bits(f),
+				double d => Bits(d),
+				char c => "Char:" + ((int)c).ToString("X4", CultureInfo.InvariantCulture),
+				IConvertible convertible => value.GetType().Name + ":" + convertible.ToString(CultureInfo.InvariantCulture),
+				_ => "unknown value of type " + value.GetType().Name,
+			};
 		}
 	}
 }

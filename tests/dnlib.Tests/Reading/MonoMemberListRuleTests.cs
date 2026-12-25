@@ -118,14 +118,11 @@ static class Program {
 		// What was read, without the types or methods that have what the compiler gave them ("normal" if all of
 		// them have that). The kinds are the test methods of ClrMemberListRuleTests.
 		static string ReadWithDnlib(string kind, byte[] image) {
-			switch (kind) {
-			case "members":
-				return ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadMembersWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalMembers);
-			case "parameters":
-				return ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadParametersWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalParameters);
-			default:
-				return ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadPropertiesWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalProperties);
-			}
+			return kind switch {
+				"members" => ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadMembersWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalMembers),
+				"parameters" => ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadParametersWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalParameters),
+				_ => ClrMemberListRuleTests.OnlyChanges(ClrMemberListRuleTests.ReadPropertiesWithDnlib(image, CLRRuntimeReaderKind.Mono), ClrMemberListRuleTests.normalProperties),
+			};
 		}
 
 		string ReadWithMono(string kind, byte[] image) {

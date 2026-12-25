@@ -93,13 +93,13 @@ namespace dnlib.TestUtils {
 		// The second uint32 of the public key is the Windows ID of the hash algorithm. A key made by 'sn -k' has
 		// SHA-1, the keys of "enhanced strong naming" have SHA-256 or more.
 		static HashAlgorithmName GetHashAlgorithm(byte[] publicKey) {
-			switch (LittleEndian.ToUInt32(publicKey, 4)) {
-			case 0x800C: return HashAlgorithmName.SHA256;
-			case 0x800D: return HashAlgorithmName.SHA384;
-			case 0x800E: return HashAlgorithmName.SHA512;
-			// 0x8004, and 0 means the default
-			default: return HashAlgorithmName.SHA1;
-			}
+			return LittleEndian.ToUInt32(publicKey, 4) switch {
+				0x800C => HashAlgorithmName.SHA256,
+				0x800D => HashAlgorithmName.SHA384,
+				0x800E => HashAlgorithmName.SHA512,
+				// 0x8004, and 0 means the default
+				_ => HashAlgorithmName.SHA1,
+			};
 		}
 
 		static HashAlgorithm CreateHashAlgorithm(HashAlgorithmName name) {

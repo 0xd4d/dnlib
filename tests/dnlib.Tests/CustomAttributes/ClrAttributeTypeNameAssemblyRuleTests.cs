@@ -90,18 +90,13 @@ public class Program {
 			var attribute = module.Find("Holder", isReflectionName: true)!.CustomAttributes[0];
 			if (attribute.IsRawBlob)
 				return "raw blob";
-			switch (attribute.ConstructorArguments[0].Value) {
-			case null:
-				return "null";
-			case CorLibTypeSig:
-				return "type of the corlib";
-			case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeDef type && type.Module == module:
-				return type.FullName == "Ns.MyType" ? "own type" : "another type";
-			case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeRef typeRef:
-				return "reference to " + typeRef.DefinitionAssembly?.Name;
-			default:
-				return "another type";
-			}
+			return attribute.ConstructorArguments[0].Value switch {
+				null => "null",
+				CorLibTypeSig => "type of the corlib",
+				TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeDef type && type.Module == module => type.FullName == "Ns.MyType" ? "own type" : "another type",
+				TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeRef typeRef => "reference to " + typeRef.DefinitionAssembly?.Name,
+				_ => "another type",
+			};
 		}
 
 		// Reads the attribute in an AppDomain whose directory is the directory of the file

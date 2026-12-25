@@ -107,18 +107,17 @@ public class Marker {
 
 		// The EventType column of the event's row
 		static byte[] CreateImageWithEventType(string eventType) {
-			uint token;
-			switch (eventType) {
-			case "System.Action": token = actionToken; break;
-			case "Marker": token = markerToken; break;
-			case "System.Object": token = Convert.ToUInt32(objectToken, 16); break;
-			case "0": token = 0; break;
-			case "table 3": token = (actionToken & ~3U) | 3; break;
-			case "type row that doesn't exist": token = 1000 << 2; break;
-			case "type reference row that doesn't exist": token = 1000 << 2 | 1; break;
-			case "type specification row that doesn't exist": token = 1 << 2 | 2; break;
-			default: throw new ArgumentException(eventType);
-			}
+			uint token = eventType switch {
+				"System.Action" => actionToken,
+				"Marker" => markerToken,
+				"System.Object" => Convert.ToUInt32(objectToken, 16),
+				"0" => 0,
+				"table 3" => (actionToken & ~3U) | 3,
+				"type row that doesn't exist" => 1000 << 2,
+				"type reference row that doesn't exist" => 1000 << 2 | 1,
+				"type specification row that doesn't exist" => 1 << 2 | 2,
+				_ => throw new ArgumentException(eventType),
+			};
 			return new MetadataPatcher(baseImage).SetCell(Table.Event, 1, "EventType", token).ToArray();
 		}
 

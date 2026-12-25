@@ -72,24 +72,16 @@ public static class Marker {
 		// arguments.
 		static string ReadWithDnlib(ModuleDefMD module, uint token) {
 			var resolved = module.ResolveToken(token);
-			switch (resolved) {
-			case null:
-				return "none";
-			case ITypeDefOrRef type:
-				return "type " + DescribeType(type);
-			case MethodDef method:
-				return $"method {DescribeType(method.DeclaringType)}::{method.Name}({method.MethodSig?.Params.Count})";
-			case FieldDef field:
-				return $"field {DescribeType(field.DeclaringType)}::{field.Name}";
-			case MemberRef memberRef when memberRef.IsFieldRef:
-				return $"field {DescribeType(memberRef.DeclaringType)}::{memberRef.Name}";
-			case MemberRef memberRef:
-				return $"method {DescribeType(memberRef.DeclaringType)}::{memberRef.Name}({memberRef.MethodSig?.Params.Count})";
-			case MethodSpec methodSpec:
-				return $"method {DescribeType(methodSpec.DeclaringType)}::{methodSpec.Name}({methodSpec.Method?.MethodSig?.Params.Count})<{methodSpec.GenericInstMethodSig?.GenericArguments.Count}>";
-			default:
-				return resolved.GetType().Name;
-			}
+			return resolved switch {
+				null => "none",
+				ITypeDefOrRef type => "type " + DescribeType(type),
+				MethodDef method => $"method {DescribeType(method.DeclaringType)}::{method.Name}({method.MethodSig?.Params.Count})",
+				FieldDef field => $"field {DescribeType(field.DeclaringType)}::{field.Name}",
+				MemberRef memberRef when memberRef.IsFieldRef => $"field {DescribeType(memberRef.DeclaringType)}::{memberRef.Name}",
+				MemberRef memberRef => $"method {DescribeType(memberRef.DeclaringType)}::{memberRef.Name}({memberRef.MethodSig?.Params.Count})",
+				MethodSpec methodSpec => $"method {DescribeType(methodSpec.DeclaringType)}::{methodSpec.Name}({methodSpec.Method?.MethodSig?.Params.Count})<{methodSpec.GenericInstMethodSig?.GenericArguments.Count}>",
+				_ => resolved.GetType().Name,
+			};
 		}
 
 		static string DescribeType(Type? type) => type is null ? "no type" : WithoutAssemblyNames(type.FullName ?? type.ToString());

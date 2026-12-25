@@ -164,18 +164,16 @@ namespace dnlib.TestUtils.Dumping {
 			// They return another property's value or throw if it's null
 			if (name.EndsWith("OrThrow", StringComparison.Ordinal))
 				return true;
-			switch (name) {
-			// Not compared: tokens. The writer can give everything a new token.
-			case nameof(IMDTokenProvider.MDToken):
-			case nameof(IMDTokenProvider.Rid):
-			// Calculated from other properties, or the same for all instances of a class
-			case nameof(IHasCustomDebugInformation.HasCustomDebugInfos):
-			case nameof(IHasCustomDebugInformation.HasCustomDebugInformationTag):
-			case nameof(PdbImportScope.HasImports):
-				return true;
-			default:
-				return false;
-			}
+			return name switch {
+				// Not compared: tokens. The writer can give everything a new token.
+				nameof(IMDTokenProvider.MDToken) or
+				nameof(IMDTokenProvider.Rid) => true,
+				// Calculated from other properties, or the same for all instances of a class
+				nameof(IHasCustomDebugInformation.HasCustomDebugInfos) or
+				nameof(IHasCustomDebugInformation.HasCustomDebugInformationTag) or
+				nameof(PdbImportScope.HasImports) => true,
+				_ => false,
+			};
 		}
 	}
 }

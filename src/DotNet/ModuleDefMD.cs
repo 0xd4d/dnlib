@@ -1975,18 +1975,13 @@ namespace dnlib.DotNet {
 			// The CLR reads the signature of any row that has one, except MemberRef.
 			// See coreclr: md/runtime/mdinternalro.cpp / GetSigFromToken()
 			uint rid = MDToken.ToRID(token);
-			switch (MDToken.ToTable(token)) {
-			case Table.StandAloneSig:
-				return TablesStream.TryReadStandAloneSigRow(rid, out var standAloneSigRow) ? SignatureReader.ReadCalliSig(this, standAloneSigRow.Signature, gpContext) : null;
-			case Table.TypeSpec:
-				return TablesStream.TryReadTypeSpecRow(rid, out var typeSpecRow) ? SignatureReader.ReadCalliSig(this, typeSpecRow.Signature, gpContext) : null;
-			case Table.Method:
-				return TablesStream.TryReadMethodRow(rid, out var methodRow) ? SignatureReader.ReadCalliSig(this, methodRow.Signature, gpContext) : null;
-			case Table.Field:
-				return TablesStream.TryReadFieldRow(rid, out var fieldRow) ? SignatureReader.ReadCalliSig(this, fieldRow.Signature, gpContext) : null;
-			default:
-				return null;
-			}
+			return MDToken.ToTable(token) switch {
+				Table.StandAloneSig => TablesStream.TryReadStandAloneSigRow(rid, out var standAloneSigRow) ? SignatureReader.ReadCalliSig(this, standAloneSigRow.Signature, gpContext) : null,
+				Table.TypeSpec => TablesStream.TryReadTypeSpecRow(rid, out var typeSpecRow) ? SignatureReader.ReadCalliSig(this, typeSpecRow.Signature, gpContext) : null,
+				Table.Method => TablesStream.TryReadMethodRow(rid, out var methodRow) ? SignatureReader.ReadCalliSig(this, methodRow.Signature, gpContext) : null,
+				Table.Field => TablesStream.TryReadFieldRow(rid, out var fieldRow) ? SignatureReader.ReadCalliSig(this, fieldRow.Signature, gpContext) : null,
+				_ => null,
+			};
 		}
 
 		// Rows in tables whose MD instances aren't cached when they contain generic parameters (TypeSpec,

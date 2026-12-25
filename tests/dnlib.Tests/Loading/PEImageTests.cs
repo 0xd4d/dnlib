@@ -309,13 +309,13 @@ namespace dnlib.Tests.Loading {
 			int length;
 			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
 				var headers = peReader.PEHeaders;
-				switch (where) {
-				case "in the DOS header": length = 0x20; break;
-				case "in the file header": length = headers.CoffHeaderStartOffset + 10; break;
-				case "in the optional header": length = headers.PEHeaderStartOffset + 0x40; break;
-				case "in the section headers": length = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + 0x28 + 0x10; break;
-				default: throw new ArgumentException(where);
-				}
+				length = where switch {
+					"in the DOS header" => 0x20,
+					"in the file header" => headers.CoffHeaderStartOffset + 10,
+					"in the optional header" => headers.PEHeaderStartOffset + 0x40,
+					"in the section headers" => headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + 0x28 + 0x10,
+					_ => throw new ArgumentException(where),
+				};
 			}
 			var image = new byte[length];
 			Array.Copy(Image, image, length);

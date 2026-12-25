@@ -469,14 +469,14 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		MethodSig Create(CtorSig kind) {
-			switch (kind) {
-			case CtorSig.Default: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void);
-			case CtorSig.OneParameter: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void, CorLib.Int32);
-			case CtorSig.NoThis: return new MethodSig(CallingConvention.Default, 0, CorLib.Void);
-			case CtorSig.ReturnsInt32: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Int32);
-			case CtorSig.GenericParameter: return new MethodSig(CallingConvention.HasThis | CallingConvention.Generic, 1, CorLib.Void);
-			default: throw new ArgumentOutOfRangeException(nameof(kind));
-			}
+			return kind switch {
+				CtorSig.Default => new MethodSig(CallingConvention.HasThis, 0, CorLib.Void),
+				CtorSig.OneParameter => new MethodSig(CallingConvention.HasThis, 0, CorLib.Void, CorLib.Int32),
+				CtorSig.NoThis => new MethodSig(CallingConvention.Default, 0, CorLib.Void),
+				CtorSig.ReturnsInt32 => new MethodSig(CallingConvention.HasThis, 0, CorLib.Int32),
+				CtorSig.GenericParameter => new MethodSig(CallingConvention.HasThis | CallingConvention.Generic, 1, CorLib.Void),
+				_ => throw new ArgumentOutOfRangeException(nameof(kind)),
+			};
 		}
 
 		// The first of two default constructors is found: the runtime has the last 'instance void .ctor()' before

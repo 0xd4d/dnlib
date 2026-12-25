@@ -58,28 +58,18 @@ public class Marker {
 			using var module = ModuleDefMD.Load(image);
 			var marshalType = module.Find("Marker", isReflectionName: true)!.FindField("Field")!.MarshalType;
 			int nativeType = marshalType is null ? 0 : (int)marshalType.NativeType;
-			switch (marshalType) {
-			case null:
-				return "none";
-			case RawMarshalType:
-				// dnlib couldn't read the blob: it has the bytes (RawMarshalType.Data)
-				return "only the bytes";
-			case FixedSysStringMarshalType type:
-				return Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0));
-			case FixedArrayMarshalType type:
-				return Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0), ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null));
-			case ArrayMarshalType type:
-				return Describe(nativeType, ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null),
-					("parameter", type.IsParamNumberValid ? type.ParamNumber : 0), ("size", type.IsSizeValid ? type.Size : 0));
-			case SafeArrayMarshalType type:
-				return Describe(nativeType, ("variant", type.IsVariantTypeValid ? (int)type.VariantType : 0), ("type", type.UserDefinedSubType?.FullName));
-			case CustomMarshalType type:
-				return Describe(nativeType, ("marshaler", type.CustomMarshaler?.FullName), ("cookie", type.Cookie?.String));
-			case InterfaceMarshalType type:
-				return Describe(nativeType, ("iid", type.IsIidParamIndexValid ? type.IidParamIndex : 0));
-			default:
-				return Describe(nativeType);
-			}
+			return marshalType switch {
+				null => "none",
+				RawMarshalType => "only the bytes", // dnlib couldn't read the blob: it has the bytes (RawMarshalType.Data)
+				FixedSysStringMarshalType type => Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0)),
+				FixedArrayMarshalType type => Describe(nativeType, ("size", type.IsSizeValid ? type.Size : 0), ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null)),
+				ArrayMarshalType type => Describe(nativeType, ("element", type.IsElementTypeValid ? ((int)type.ElementType).ToString("X2", CultureInfo.InvariantCulture) : null),
+					("parameter", type.IsParamNumberValid ? type.ParamNumber : 0), ("size", type.IsSizeValid ? type.Size : 0)),
+				SafeArrayMarshalType type => Describe(nativeType, ("variant", type.IsVariantTypeValid ? (int)type.VariantType : 0), ("type", type.UserDefinedSubType?.FullName)),
+				CustomMarshalType type => Describe(nativeType, ("marshaler", type.CustomMarshaler?.FullName), ("cookie", type.Cookie?.String)),
+				InterfaceMarshalType type => Describe(nativeType, ("iid", type.IsIidParamIndexValid ? type.IidParamIndex : 0)),
+				_ => Describe(nativeType),
+			};
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
@@ -90,25 +80,16 @@ public class Marker {
 				if (attribute is null)
 					return "none";
 				int nativeType = (int)attribute.Value;
-				switch (attribute.Value) {
-				case UnmanagedType.ByValTStr:
-					return Describe(nativeType, ("size", attribute.SizeConst));
-				case UnmanagedType.ByValArray:
-					return Describe(nativeType, ("size", attribute.SizeConst), ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture)));
-				case UnmanagedType.LPArray:
-					return Describe(nativeType, ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture)),
-						("parameter", (int)attribute.SizeParamIndex), ("size", attribute.SizeConst));
-				case UnmanagedType.SafeArray:
-					return Describe(nativeType, ("variant", (int)attribute.SafeArraySubType), ("type", attribute.SafeArrayUserDefinedSubType?.FullName));
-				case UnmanagedType.CustomMarshaler:
-					return Describe(nativeType, ("marshaler", attribute.MarshalTypeRef?.FullName ?? attribute.MarshalType), ("cookie", attribute.MarshalCookie));
-				case UnmanagedType.IUnknown:
-				case UnmanagedType.IDispatch:
-				case UnmanagedType.Interface:
-					return Describe(nativeType, ("iid", attribute.IidParameterIndex));
-				default:
-					return Describe(nativeType);
-				}
+				return attribute.Value switch {
+					UnmanagedType.ByValTStr => Describe(nativeType, ("size", attribute.SizeConst)),
+					UnmanagedType.ByValArray => Describe(nativeType, ("size", attribute.SizeConst), ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture))),
+					UnmanagedType.LPArray => Describe(nativeType, ("element", attribute.ArraySubType == 0 ? null : ((int)attribute.ArraySubType).ToString("X2", CultureInfo.InvariantCulture)),
+						("parameter", (int)attribute.SizeParamIndex), ("size", attribute.SizeConst)),
+					UnmanagedType.SafeArray => Describe(nativeType, ("variant", (int)attribute.SafeArraySubType), ("type", attribute.SafeArrayUserDefinedSubType?.FullName)),
+					UnmanagedType.CustomMarshaler => Describe(nativeType, ("marshaler", attribute.MarshalTypeRef?.FullName ?? attribute.MarshalType), ("cookie", attribute.MarshalCookie)),
+					UnmanagedType.IUnknown or UnmanagedType.IDispatch or UnmanagedType.Interface => Describe(nativeType, ("iid", attribute.IidParameterIndex)),
+					_ => Describe(nativeType),
+				};
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;

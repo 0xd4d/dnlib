@@ -100,60 +100,32 @@ public static class Marker {
 
 		static byte[] CreateImageWithHeader(string header) {
 			var code = Return(0x1234);
-			switch (header) {
-			case "tiny":
-				// The size of the code in the 6 high bits
-				return CreateImage(Concat([(byte)(code.Length << 2 | 2)], code));
-			case "tiny, code size 0":
-				return CreateImage(Concat([2], code));
-			case "tiny, code size 63":
-				return CreateImage(Concat([63 << 2 | 2], new byte[63 - code.Length], code));
-			case "fat":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code));
-			case "fat, address isn't a multiple of 4":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code), rvaChange: 1);
-			case "fat, header size 4":
-				// 4 more bytes in the header. If they aren't skipped, the method returns 1.
-				return CreateImage(Concat(FatHeader(0x4000 | Fat, 8, 6), [ldc_i4_1, ret, nop, nop], code));
-			case "fat, header size 15":
-				return CreateImage(Concat(FatHeader(0xF000 | Fat, 8, 6), new byte[48], code));
-			case "fat, header size 2":
-				// The code starts at the last 4 bytes of the header (the token of the locals: 0 = 4 nops)
-				return CreateImage(Concat(FatHeader(0x2000 | Fat, 8, 10), code));
-			case "fat, header size 0":
-				return CreateImage(Concat(FatHeader(Fat, 8, 6), code));
-			case "fat, max stack 0":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 0, 6), code));
-			case "fat, max stack 0xFFFF":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 0xFFFF, 6), code));
-			case "fat, code size 0":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 0), code));
-			case "fat, code that ends after the file":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 0x100000), code));
-			case "fat, init locals without locals":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | InitLocals | Fat, 8, 6), code));
-			case "fat, flag 4":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | 4 | Fat, 8, 6), code));
-			case "fat, unknown flags":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | 0xFE0 | Fat, 8, 6), code));
-			case "fat, locals token of a type":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6, objectToken), code));
-			case "fat, locals token of a row that doesn't exist":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6, 0x11000099), code));
-			case "fat, more sections flag without a section":
-				// Zero bytes after the code
-				return CreateImage(Concat(FatHeader(HeaderSize3 | MoreSections | Fat, 8, 6), code, new byte[32]));
-			case "format 0":
-				return CreateImage(Concat([0x18], code));
-			case "format 1":
-				return CreateImage(Concat([0x19], code));
-			case "RVA 0":
-				return new MetadataPatcher(baseImage).SetCell(Table.Method, methodRid, "RVA", 0).ToArray();
-			case "RVA that isn't in the file":
-				return new MetadataPatcher(baseImage).SetCell(Table.Method, methodRid, "RVA", 0x12345678).ToArray();
-			default:
-				throw new ArgumentException(header);
-			}
+			return header switch {
+				"tiny" => CreateImage(Concat([(byte)(code.Length << 2 | 2)], code)), // The size of the code in the 6 high bits
+				"tiny, code size 0" => CreateImage(Concat([2], code)),
+				"tiny, code size 63" => CreateImage(Concat([63 << 2 | 2], new byte[63 - code.Length], code)),
+				"fat" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code)),
+				"fat, address isn't a multiple of 4" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6), code), rvaChange: 1),
+				"fat, header size 4" => CreateImage(Concat(FatHeader(0x4000 | Fat, 8, 6), [ldc_i4_1, ret, nop, nop], code)), // 4 more bytes in the header. If they aren't skipped, the method returns 1.
+				"fat, header size 15" => CreateImage(Concat(FatHeader(0xF000 | Fat, 8, 6), new byte[48], code)),
+				"fat, header size 2" => CreateImage(Concat(FatHeader(0x2000 | Fat, 8, 10), code)), // The code starts at the last 4 bytes of the header (the token of the locals: 0 = 4 nops)
+				"fat, header size 0" => CreateImage(Concat(FatHeader(Fat, 8, 6), code)),
+				"fat, max stack 0" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 0, 6), code)),
+				"fat, max stack 0xFFFF" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 0xFFFF, 6), code)),
+				"fat, code size 0" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 0), code)),
+				"fat, code that ends after the file" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 0x100000), code)),
+				"fat, init locals without locals" => CreateImage(Concat(FatHeader(HeaderSize3 | InitLocals | Fat, 8, 6), code)),
+				"fat, flag 4" => CreateImage(Concat(FatHeader(HeaderSize3 | 4 | Fat, 8, 6), code)),
+				"fat, unknown flags" => CreateImage(Concat(FatHeader(HeaderSize3 | 0xFE0 | Fat, 8, 6), code)),
+				"fat, locals token of a type" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6, objectToken), code)),
+				"fat, locals token of a row that doesn't exist" => CreateImage(Concat(FatHeader(HeaderSize3 | Fat, 8, 6, 0x11000099), code)),
+				"fat, more sections flag without a section" => CreateImage(Concat(FatHeader(HeaderSize3 | MoreSections | Fat, 8, 6), code, new byte[32])), // Zero bytes after the code
+				"format 0" => CreateImage(Concat([0x18], code)),
+				"format 1" => CreateImage(Concat([0x19], code)),
+				"RVA 0" => new MetadataPatcher(baseImage).SetCell(Table.Method, methodRid, "RVA", 0).ToArray(),
+				"RVA that isn't in the file" => new MetadataPatcher(baseImage).SetCell(Table.Method, methodRid, "RVA", 0x12345678).ToArray(),
+				_ => throw new ArgumentException(header),
+			};
 		}
 
 		[Theory]
@@ -229,69 +201,39 @@ public static class Marker {
 
 		static byte[] CreateImageWithSections(string sections) {
 			var header = FatHeader(HeaderSize3 | MoreSections | InitLocals | Fat, 2, CodeSize);
-			switch (sections) {
-			case "small":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "fat":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 28, FatHandler())));
-			case "small, header doesn't say that there are sections":
-				return CreateImage(Concat(FatHeader(HeaderSize3 | InitLocals | Fat, 2, CodeSize), codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "small, size without the 4 bytes of the header":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 12, SmallHandler())));
-			case "small, size 15":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 15, SmallHandler())));
-			case "small, size 27, zero bytes after the handler":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 27, SmallHandler()), new byte[12]));
-			// The handler of the try block that does nothing is the first one: the method only returns 0xCA if
-			// the second handler is read too
-			case "small, 2 handlers":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 28, SecondSmallHandler(), SmallHandler())));
-			case "small, 2 handlers, size 27":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 27, SecondSmallHandler(), SmallHandler())));
-			case "small, 2 handlers, size 24":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 24, SecondSmallHandler(), SmallHandler())));
-			case "small, 2 handlers, size 23":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 23, SecondSmallHandler(), SmallHandler())));
-			case "fat, 2 handlers":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 52, SecondFatHandler(), FatHandler())));
-			case "fat, 2 handlers, size 48":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 48, SecondFatHandler(), FatHandler())));
-			case "fat, 2 handlers, size 47":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 47, SecondFatHandler(), FatHandler())));
-			case "small, size 0":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 0, SmallHandler())));
-			case "small, reserved bytes aren't 0":
-				return CreateImage(Concat(header, codeWithTryBlocks, [ExceptionHandlers, 16, 0xFF, 0xFF], SmallHandler()));
-			case "fat, size without the 4 bytes of the header":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 24, FatHandler())));
-			case "fat, size 27":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 27, FatHandler())));
-			case "fat, size 0":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 0, FatHandler())));
-			case "fat, kind without the exception handler bit":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(FatSection, 28, FatHandler())));
-			case "small, kind 0":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(0, 16, SmallHandler())));
-			case "small, kind 2":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(2, 16, SmallHandler())));
-			case "small, unknown bits in the kind":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | 0x3E, 16, SmallHandler())));
-			case "small, not at a multiple of 4":
-				// Without the bytes after the code
-				return CreateImage(Concat(header, [.. codeWithTryBlocks.Take(CodeSize)], CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "small, more sections follow but there are none":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 16, SmallHandler()), new byte[32]));
-			case "section of kind 2, then small":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(2 | MoreSectionsFollow, 8, new byte[4]), CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "section of kind 0, then small":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(MoreSectionsFollow, 8, new byte[4]), CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "empty small section, then small":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 4), CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
-			case "small, then a section of kind 2":
-				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 16, SmallHandler()), CreateSmallSection(2, 8, new byte[4])));
-			default:
-				throw new ArgumentException(sections);
-			}
+			return sections switch {
+				"small" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))),
+				"fat" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 28, FatHandler()))),
+				"small, header doesn't say that there are sections" => CreateImage(Concat(FatHeader(HeaderSize3 | InitLocals | Fat, 2, CodeSize), codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))),
+				"small, size without the 4 bytes of the header" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 12, SmallHandler()))),
+				"small, size 15" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 15, SmallHandler()))),
+				"small, size 27, zero bytes after the handler" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 27, SmallHandler()), new byte[12])),
+				// The handler of the try block that does nothing is the first one: the method only returns 0xCA if
+				// the second handler is read too
+				"small, 2 handlers" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 28, SecondSmallHandler(), SmallHandler()))),
+				"small, 2 handlers, size 27" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 27, SecondSmallHandler(), SmallHandler()))),
+				"small, 2 handlers, size 24" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 24, SecondSmallHandler(), SmallHandler()))),
+				"small, 2 handlers, size 23" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 23, SecondSmallHandler(), SmallHandler()))),
+				"fat, 2 handlers" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 52, SecondFatHandler(), FatHandler()))),
+				"fat, 2 handlers, size 48" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 48, SecondFatHandler(), FatHandler()))),
+				"fat, 2 handlers, size 47" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 47, SecondFatHandler(), FatHandler()))),
+				"small, size 0" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers, 0, SmallHandler()))),
+				"small, reserved bytes aren't 0" => CreateImage(Concat(header, codeWithTryBlocks, [ExceptionHandlers, 16, 0xFF, 0xFF], SmallHandler())),
+				"fat, size without the 4 bytes of the header" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 24, FatHandler()))),
+				"fat, size 27" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 27, FatHandler()))),
+				"fat, size 0" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(ExceptionHandlers | FatSection, 0, FatHandler()))),
+				"fat, kind without the exception handler bit" => CreateImage(Concat(header, codeWithTryBlocks, CreateFatSection(FatSection, 28, FatHandler()))),
+				"small, kind 0" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(0, 16, SmallHandler()))),
+				"small, kind 2" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(2, 16, SmallHandler()))),
+				"small, unknown bits in the kind" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | 0x3E, 16, SmallHandler()))),
+				"small, not at a multiple of 4" => CreateImage(Concat(header, [.. codeWithTryBlocks.Take(CodeSize)], CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))), // Without the bytes after the code
+				"small, more sections follow but there are none" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 16, SmallHandler()), new byte[32])),
+				"section of kind 2, then small" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(2 | MoreSectionsFollow, 8, new byte[4]), CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))),
+				"section of kind 0, then small" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(MoreSectionsFollow, 8, new byte[4]), CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))),
+				"empty small section, then small" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 4), CreateSmallSection(ExceptionHandlers, 16, SmallHandler()))),
+				"small, then a section of kind 2" => CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 16, SmallHandler()), CreateSmallSection(2, 8, new byte[4]))),
+				_ => throw new ArgumentException(sections),
+			};
 		}
 
 		static string ReadHandlersWithDnlib(byte[] image) {

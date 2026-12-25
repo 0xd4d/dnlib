@@ -22,57 +22,33 @@ namespace dnlib.TestUtils.Dumping {
 			if (depth > MaxDepth)
 				return TooDeep;
 			depth++;
-			switch (reference) {
-			case null:
-				return "null";
-			case TypeSig typeSig:
-				return FormatTypeSig(typeSig, depth);
-			case TypeDef typeDef:
-				return "typedef:" + FormatTypeDefName(typeDef);
-			case TypeRef typeRef:
-				return "typeref:" + DumpText.Quote(typeRef.Namespace) + "." + DumpText.Quote(typeRef.Name) + " in " + Format(typeRef.ResolutionScope, depth);
-			case TypeSpec typeSpec:
-				return "typespec(" + FormatTypeSig(typeSpec.TypeSig, depth) + ")";
-			case FieldDef field:
-				return "fielddef:" + FormatTypeDefName(field.DeclaringType) + "::" + DumpText.Quote(field.Name) + " " + Format(field.FieldSig, depth);
-			case MethodDef method:
-				return "methoddef:" + FormatTypeDefName(method.DeclaringType) + "::" + DumpText.Quote(method.Name) + " " + Format(method.MethodSig, depth);
-			case MemberRef memberRef:
-				return "memberref:" + Format(memberRef.Class, depth) + "::" + DumpText.Quote(memberRef.Name) + " " + Format(memberRef.Signature, depth);
-			case MethodSpec methodSpec:
-				return "methodspec:" + Format(methodSpec.Method, depth) + " " + Format(methodSpec.GenericInstMethodSig, depth);
-			case StandAloneSig standAloneSig:
-				return "standalonesig:" + Format(standAloneSig.Signature, depth);
-			case EventDef @event:
-				return "eventdef:" + FormatTypeDefName(@event.DeclaringType) + "::" + DumpText.Quote(@event.Name) + " " + Format(@event.EventType, depth);
-			case PropertyDef property:
-				return "propertydef:" + FormatTypeDefName(property.DeclaringType) + "::" + DumpText.Quote(property.Name) + " " + Format(property.PropertySig, depth);
-			case AssemblyRef assemblyRef:
-				return FormatAssemblyRef(assemblyRef);
-			case AssemblyDef assembly:
-				return "assembly:" + DumpText.Quote(assembly.Name);
-			case ModuleRef moduleRef:
-				return "moduleref:" + DumpText.Quote(moduleRef.Name);
-			case ModuleDef module:
-				return "module:" + DumpText.Quote(module.Name);
-			case ExportedType exportedType:
-				return "exportedtype:" + DumpText.Quote(exportedType.TypeNamespace) + "." + DumpText.Quote(exportedType.TypeName) + " in " + Format(exportedType.Implementation, depth);
-			case FileDef file:
-				return "file:" + DumpText.Quote(file.Name) + " hash=" + DumpText.Hex(file.HashValue) + " metadata=" + file.ContainsMetadata;
-			case MethodSig methodSig:
-				return FormatMethodSig(methodSig, depth);
-			case FieldSig fieldSig:
-				return "fieldsig(" + fieldSig.GetCallingConvention() + " " + FormatTypeSig(fieldSig.Type, depth) + ")";
-			case PropertySig propertySig:
-				return "propertysig(" + propertySig.CallingConvention + " genparams=" + propertySig.GenParamCount.ToString(CultureInfo.InvariantCulture) +
-					" " + FormatTypeSig(propertySig.RetType, depth) + " (" + FormatTypeSigs(propertySig.Params, depth) + "))";
-			case LocalSig localSig:
-				return "localsig(" + localSig.GetCallingConvention() + " " + FormatTypeSigs(localSig.Locals, depth) + ")";
-			case GenericInstMethodSig genericInstMethodSig:
-				return "genericinstmethodsig(" + genericInstMethodSig.GetCallingConvention() + " <" + FormatTypeSigs(genericInstMethodSig.GenericArguments, depth) + ">)";
-			default:
-				return "unknown reference of type " + reference.GetType().Name;
-			}
+			return reference switch {
+				null => "null",
+				TypeSig typeSig => FormatTypeSig(typeSig, depth),
+				TypeDef typeDef => "typedef:" + FormatTypeDefName(typeDef),
+				TypeRef typeRef => "typeref:" + DumpText.Quote(typeRef.Namespace) + "." + DumpText.Quote(typeRef.Name) + " in " + Format(typeRef.ResolutionScope, depth),
+				TypeSpec typeSpec => "typespec(" + FormatTypeSig(typeSpec.TypeSig, depth) + ")",
+				FieldDef field => "fielddef:" + FormatTypeDefName(field.DeclaringType) + "::" + DumpText.Quote(field.Name) + " " + Format(field.FieldSig, depth),
+				MethodDef method => "methoddef:" + FormatTypeDefName(method.DeclaringType) + "::" + DumpText.Quote(method.Name) + " " + Format(method.MethodSig, depth),
+				MemberRef memberRef => "memberref:" + Format(memberRef.Class, depth) + "::" + DumpText.Quote(memberRef.Name) + " " + Format(memberRef.Signature, depth),
+				MethodSpec methodSpec => "methodspec:" + Format(methodSpec.Method, depth) + " " + Format(methodSpec.GenericInstMethodSig, depth),
+				StandAloneSig standAloneSig => "standalonesig:" + Format(standAloneSig.Signature, depth),
+				EventDef @event => "eventdef:" + FormatTypeDefName(@event.DeclaringType) + "::" + DumpText.Quote(@event.Name) + " " + Format(@event.EventType, depth),
+				PropertyDef property => "propertydef:" + FormatTypeDefName(property.DeclaringType) + "::" + DumpText.Quote(property.Name) + " " + Format(property.PropertySig, depth),
+				AssemblyRef assemblyRef => FormatAssemblyRef(assemblyRef),
+				AssemblyDef assembly => "assembly:" + DumpText.Quote(assembly.Name),
+				ModuleRef moduleRef => "moduleref:" + DumpText.Quote(moduleRef.Name),
+				ModuleDef module => "module:" + DumpText.Quote(module.Name),
+				ExportedType exportedType => "exportedtype:" + DumpText.Quote(exportedType.TypeNamespace) + "." + DumpText.Quote(exportedType.TypeName) + " in " + Format(exportedType.Implementation, depth),
+				FileDef file => "file:" + DumpText.Quote(file.Name) + " hash=" + DumpText.Hex(file.HashValue) + " metadata=" + file.ContainsMetadata,
+				MethodSig methodSig => FormatMethodSig(methodSig, depth),
+				FieldSig fieldSig => "fieldsig(" + fieldSig.GetCallingConvention() + " " + FormatTypeSig(fieldSig.Type, depth) + ")",
+				PropertySig propertySig => "propertysig(" + propertySig.CallingConvention + " genparams=" + propertySig.GenParamCount.ToString(CultureInfo.InvariantCulture) +
+					" " + FormatTypeSig(propertySig.RetType, depth) + " (" + FormatTypeSigs(propertySig.Params, depth) + "))",
+				LocalSig localSig => "localsig(" + localSig.GetCallingConvention() + " " + FormatTypeSigs(localSig.Locals, depth) + ")",
+				GenericInstMethodSig genericInstMethodSig => "genericinstmethodsig(" + genericInstMethodSig.GetCallingConvention() + " <" + FormatTypeSigs(genericInstMethodSig.GenericArguments, depth) + ">)",
+				_ => "unknown reference of type " + reference.GetType().Name,
+			};
 		}
 
 		/// <summary>
@@ -124,47 +100,28 @@ namespace dnlib.TestUtils.Dumping {
 			if (depth > MaxDepth)
 				return TooDeep;
 			depth++;
-			switch (typeSig) {
-			case null:
-				return "null";
-			case CorLibTypeSig corLibTypeSig:
-				return corLibTypeSig.ElementType + ":" + Format(corLibTypeSig.TypeDefOrRef, depth);
-			case ClassSig classSig:
-				return "class " + Format(classSig.TypeDefOrRef, depth);
-			case ValueTypeSig valueTypeSig:
-				return "valuetype " + Format(valueTypeSig.TypeDefOrRef, depth);
-			case GenericVar genericVar:
-				return "!" + genericVar.Number.ToString(CultureInfo.InvariantCulture);
-			case GenericMVar genericMVar:
-				return "!!" + genericMVar.Number.ToString(CultureInfo.InvariantCulture);
-			case SentinelSig:
-				return "sentinel";
-			case FnPtrSig fnPtrSig:
-				return "fnptr " + Format(fnPtrSig.MethodSig, depth);
-			case GenericInstSig genericInstSig:
-				return FormatTypeSig(genericInstSig.GenericType, depth) + "<" + FormatTypeSigs(genericInstSig.GenericArguments, depth) + ">";
-			case PtrSig:
-				return FormatTypeSig(typeSig.Next, depth) + "*";
-			case ByRefSig:
-				return FormatTypeSig(typeSig.Next, depth) + "&";
-			case ArraySig arraySig:
-				return FormatTypeSig(typeSig.Next, depth) + "[rank=" + arraySig.Rank.ToString(CultureInfo.InvariantCulture) +
-					" sizes=" + Join(arraySig.Sizes) + " lowerbounds=" + Join(arraySig.LowerBounds) + "]";
-			case SZArraySig:
-				return FormatTypeSig(typeSig.Next, depth) + "[]";
-			case CModReqdSig modifier:
-				return FormatTypeSig(typeSig.Next, depth) + " modreq(" + Format(modifier.Modifier, depth) + ")";
-			case CModOptSig modifier:
-				return FormatTypeSig(typeSig.Next, depth) + " modopt(" + Format(modifier.Modifier, depth) + ")";
-			case PinnedSig:
-				return FormatTypeSig(typeSig.Next, depth) + " pinned";
-			case ValueArraySig valueArraySig:
-				return FormatTypeSig(typeSig.Next, depth) + " valuearray(" + valueArraySig.Size.ToString(CultureInfo.InvariantCulture) + ")";
-			case ModuleSig moduleSig:
-				return FormatTypeSig(typeSig.Next, depth) + " module(" + moduleSig.Index.ToString(CultureInfo.InvariantCulture) + ")";
-			default:
-				return "unknown type sig of type " + typeSig.GetType().Name;
-			}
+			return typeSig switch {
+				null => "null",
+				CorLibTypeSig corLibTypeSig => corLibTypeSig.ElementType + ":" + Format(corLibTypeSig.TypeDefOrRef, depth),
+				ClassSig classSig => "class " + Format(classSig.TypeDefOrRef, depth),
+				ValueTypeSig valueTypeSig => "valuetype " + Format(valueTypeSig.TypeDefOrRef, depth),
+				GenericVar genericVar => "!" + genericVar.Number.ToString(CultureInfo.InvariantCulture),
+				GenericMVar genericMVar => "!!" + genericMVar.Number.ToString(CultureInfo.InvariantCulture),
+				SentinelSig => "sentinel",
+				FnPtrSig fnPtrSig => "fnptr " + Format(fnPtrSig.MethodSig, depth),
+				GenericInstSig genericInstSig => FormatTypeSig(genericInstSig.GenericType, depth) + "<" + FormatTypeSigs(genericInstSig.GenericArguments, depth) + ">",
+				PtrSig => FormatTypeSig(typeSig.Next, depth) + "*",
+				ByRefSig => FormatTypeSig(typeSig.Next, depth) + "&",
+				ArraySig arraySig => FormatTypeSig(typeSig.Next, depth) + "[rank=" + arraySig.Rank.ToString(CultureInfo.InvariantCulture) +
+					" sizes=" + Join(arraySig.Sizes) + " lowerbounds=" + Join(arraySig.LowerBounds) + "]",
+				SZArraySig => FormatTypeSig(typeSig.Next, depth) + "[]",
+				CModReqdSig modifier => FormatTypeSig(typeSig.Next, depth) + " modreq(" + Format(modifier.Modifier, depth) + ")",
+				CModOptSig modifier => FormatTypeSig(typeSig.Next, depth) + " modopt(" + Format(modifier.Modifier, depth) + ")",
+				PinnedSig => FormatTypeSig(typeSig.Next, depth) + " pinned",
+				ValueArraySig valueArraySig => FormatTypeSig(typeSig.Next, depth) + " valuearray(" + valueArraySig.Size.ToString(CultureInfo.InvariantCulture) + ")",
+				ModuleSig moduleSig => FormatTypeSig(typeSig.Next, depth) + " module(" + moduleSig.Index.ToString(CultureInfo.InvariantCulture) + ")",
+				_ => "unknown type sig of type " + typeSig.GetType().Name,
+			};
 		}
 
 		static string Join<T>(IList<T> values) {

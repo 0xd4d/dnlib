@@ -300,15 +300,15 @@ namespace dnlib.Tests.Pdb {
 			ushort leaf = ReadUInt16(data, offset);
 			if (leaf < 0x8000)
 				return 2;
-			switch (leaf) {
-			case 0x8000: return 3;// LF_CHAR
-			case 0x8001: case 0x8002: return 4;// LF_SHORT, LF_USHORT
-			case 0x8003: case 0x8004: case 0x8005: return 6;// LF_LONG, LF_ULONG, LF_REAL32
-			case 0x8006: case 0x8009: case 0x800A: case 0x801A: return 10;// LF_REAL64, LF_QUADWORD, LF_UQUADWORD, LF_DATE
-			case 0x8010: return 4 + ReadUInt16(data, offset + 2);// LF_VARSTRING
-			case 0x8019: return 18;// LF_DECIMAL
-			default: throw new InvalidOperationException($"Unknown numeric leaf 0x{leaf:X4}");
-			}
+			return leaf switch {
+				0x8000 => 3, // LF_CHAR
+				0x8001 or 0x8002 => 4, // LF_SHORT, LF_USHORT
+				0x8003 or 0x8004 or 0x8005 => 6, // LF_LONG, LF_ULONG, LF_REAL32
+				0x8006 or 0x8009 or 0x800A or 0x801A => 10, // LF_REAL64, LF_QUADWORD, LF_UQUADWORD, LF_DATE
+				0x8010 => 4 + ReadUInt16(data, offset + 2), // LF_VARSTRING
+				0x8019 => 18, // LF_DECIMAL
+				_ => throw new InvalidOperationException($"Unknown numeric leaf 0x{leaf:X4}"),
+			};
 		}
 
 		/// <summary>

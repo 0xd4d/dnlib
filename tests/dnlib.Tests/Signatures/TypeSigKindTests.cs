@@ -29,31 +29,31 @@ namespace dnlib.Tests.Signatures {
 		static TypeSig Create(string kind) {
 			var int32 = module.CorLibTypes.Int32;
 			var typeRef = new TypeRefUser(module, "Ns", "Type", module.CorLibTypes.AssemblyRef);
-			switch (kind) {
-			case "core library type": return int32;
-			case "class": return new ClassSig(typeRef);
-			case "value type": return new ValueTypeSig(typeRef);
-			case "type parameter": return new GenericVar(0);
-			case "method parameter": return new GenericMVar(0);
-			case "sentinel": return new SentinelSig();
-			case "function pointer": return new FnPtrSig(MethodSig.CreateStatic(module.CorLibTypes.Void));
-			case "generic instance": return new GenericInstSig(new ClassSig(typeRef), int32);
-			case "pointer": return new PtrSig(int32);
-			case "reference": return new ByRefSig(int32);
-			case "array with bounds": return new ArraySig(int32, 2);
-			case "array": return new SZArraySig(int32);
-			case "required modifier": return new CModReqdSig(typeRef, int32);
-			case "optional modifier": return new CModOptSig(typeRef, int32);
-			case "pinned": return new PinnedSig(int32);
-			case "value array": return new ValueArraySig(int32, 4);
-			case "module": return new ModuleSig(1, int32);
-			case "generic parameter row": return new VarZapSig(1, module);
-			case "native view": return new NativeValueTypeZapSig(int32);
-			case "canonical type": return new CanonZapSig(module);
-			// Users can't create it: it's the type of everything that got null instead of a type
-			case "invalid": return new PtrSig(null).Next;
-			default: throw new ArgumentException(kind);
-			}
+			return kind switch {
+				"core library type" => int32,
+				"class" => new ClassSig(typeRef),
+				"value type" => new ValueTypeSig(typeRef),
+				"type parameter" => new GenericVar(0),
+				"method parameter" => new GenericMVar(0),
+				"sentinel" => new SentinelSig(),
+				"function pointer" => new FnPtrSig(MethodSig.CreateStatic(module.CorLibTypes.Void)),
+				"generic instance" => new GenericInstSig(new ClassSig(typeRef), int32),
+				"pointer" => new PtrSig(int32),
+				"reference" => new ByRefSig(int32),
+				"array with bounds" => new ArraySig(int32, 2),
+				"array" => new SZArraySig(int32),
+				"required modifier" => new CModReqdSig(typeRef, int32),
+				"optional modifier" => new CModOptSig(typeRef, int32),
+				"pinned" => new PinnedSig(int32),
+				"value array" => new ValueArraySig(int32, 4),
+				"module" => new ModuleSig(1, int32),
+				"generic parameter row" => new VarZapSig(1, module),
+				"native view" => new NativeValueTypeZapSig(int32),
+				"canonical type" => new CanonZapSig(module),
+				// Users can't create it: it's the type of everything that got null instead of a type
+				"invalid" => new PtrSig(null).Next,
+				_ => throw new ArgumentException(kind),
+			};
 		}
 
 		[Theory]

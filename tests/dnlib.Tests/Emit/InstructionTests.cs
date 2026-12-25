@@ -17,22 +17,13 @@ namespace dnlib.Tests.Emit {
 
 		// The size of the operand of every operand type, ECMA-335 III.1.2 - III.1.9
 		static int GetOperandSize(OperandType operandType) {
-			switch (operandType) {
-			case OperandType.InlineNone:
-				return 0;
-			case OperandType.ShortInlineBrTarget:
-			case OperandType.ShortInlineI:
-			case OperandType.ShortInlineVar:
-				return 1;
-			case OperandType.InlineVar:
-				return 2;
-			case OperandType.InlineI8:
-			case OperandType.InlineR:
-				return 8;
-			default:
-				// A 32-bit number or branch offset, a float, or a token
-				return 4;
-			}
+			return operandType switch {
+				OperandType.InlineNone => 0,
+				OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+				OperandType.InlineVar => 2,
+				OperandType.InlineI8 or OperandType.InlineR => 8,
+				_ => 4, // A 32-bit number or branch offset, a float, or a token
+			};
 		}
 
 		// Without the entries of the tables that aren't opcodes (unused values and prefix bytes)

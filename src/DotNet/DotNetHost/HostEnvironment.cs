@@ -611,20 +611,20 @@ namespace dnlib.DotNet.DotNetHost {
 
 		// The name of an architecture in a RID, or null if it's not known
 		static string? GetArchitectureName(Architecture architecture) {
-			switch (architecture) {
-			case Architecture.X64: return "x64";
-			case Architecture.X86: return "x86";
-			case Architecture.Arm64: return "arm64";
-			case Architecture.Arm: return "arm";
-			// The .NET Standard build (eg. used by a .NET 8 app) doesn't have the newer names
-			case (Architecture)4: return "wasm";
-			case (Architecture)5: return "s390x";
-			case (Architecture)6: return "loongarch64";
-			case (Architecture)7: return "armv6";
-			case (Architecture)8: return "ppc64le";
-			case (Architecture)9: return "riscv64";
-			default: return null;
-			}
+			return architecture switch {
+				Architecture.X64 => "x64",
+				Architecture.X86 => "x86",
+				Architecture.Arm64 => "arm64",
+				Architecture.Arm => "arm",
+				// The .NET Standard build (eg. used by a .NET 8 app) doesn't have the newer names
+				(Architecture)4 => "wasm",
+				(Architecture)5 => "s390x",
+				(Architecture)6 => "loongarch64",
+				(Architecture)7 => "armv6",
+				(Architecture)8 => "ppc64le",
+				(Architecture)9 => "riscv64",
+				_ => null,
+			};
 		}
 #endif
 
