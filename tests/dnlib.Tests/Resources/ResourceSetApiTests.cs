@@ -22,7 +22,7 @@ namespace dnlib.Tests.Resources {
 
 		static ResourceElementSet WriteAndRead(ModuleDef module, ResourceElementSet set, ResourceDataFactory factory) {
 			var stream = new MemoryStream();
-			ResourceWriter.Write(module, factory, stream, set);
+			ResourceWriter.Write(factory, stream, set);
 			return ResourceReader.Read(CreateModule(), ByteArrayDataReaderFactory.CreateReader(stream.ToArray()));
 		}
 

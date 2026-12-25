@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 
@@ -33,12 +34,23 @@ namespace dnlib.DotNet.Resources {
 		/// <summary>
 		/// Write .NET resources
 		/// </summary>
-		/// <param name="module">Owner module</param>
 		/// <param name="typeCreator">User type factory</param>
 		/// <param name="stream">Output stream</param>
 		/// <param name="resources">.NET resources</param>
-		public static void Write(ModuleDef module, ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) =>
+		public static void Write(ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) =>
 			new ResourceWriter(typeCreator, stream, resources).Write();
+
+		/// <summary>
+		/// Write .NET resources
+		/// </summary>
+		/// <param name="module">Not used</param>
+		/// <param name="typeCreator">User type factory</param>
+		/// <param name="stream">Output stream</param>
+		/// <param name="resources">.NET resources</param>
+		[Obsolete("Use " + nameof(Write) + "(ResourceDataFactory, Stream, ResourceElementSet) instead")]
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public static void Write(ModuleDef module, ResourceDataFactory typeCreator, Stream stream, ResourceElementSet resources) =>
+			Write(typeCreator, stream, resources);
 
 		void Write() {
 			if (resources.FormatVersion is not 1 and not 2)

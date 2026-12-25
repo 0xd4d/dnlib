@@ -638,7 +638,7 @@ namespace dnlib.Tests.Resources {
 			var data = new byte[] { 0xAB, 0xCD, 0xEF };
 			set.Add(new ResourceElement("value", factory.CreateSerialized(data, SerializationFormat.TypeConverterByteArray, factory.CreateUserResourceType(UserTypeName))));
 			var stream = new MemoryStream();
-			ResourceWriter.Write(module, factory, stream, set);
+			ResourceWriter.Write(factory, stream, set);
 			var file = stream.ToArray();
 			// The value is the type code, the format, the length and the data
 			int dataOffset = file.Length - data.Length;

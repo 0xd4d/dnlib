@@ -7325,6 +7325,8 @@ namespace dnlib.DotNet.Resources
     public sealed class ResourceWriter
     {
         public static void Write(dnlib.DotNet.ModuleDef module, System.IO.Stream stream, dnlib.DotNet.Resources.ResourceElementSet resources) { }
+        public static void Write(dnlib.DotNet.Resources.ResourceDataFactory typeCreator, System.IO.Stream stream, dnlib.DotNet.Resources.ResourceElementSet resources) { }
+        [System.Obsolete("Use Write(ResourceDataFactory, Stream, ResourceElementSet) instead")]
         public static void Write(dnlib.DotNet.ModuleDef module, dnlib.DotNet.Resources.ResourceDataFactory typeCreator, System.IO.Stream stream, dnlib.DotNet.Resources.ResourceElementSet resources) { }
     }
     public enum SerializationFormat
