@@ -87,8 +87,8 @@ namespace dnlib.Tests.Pdb {
 
 				Assert.NotNull(method.Body);
 				if (fail != "cdi")
-					Assert.Null(method.Body!.PdbMethod);
-				Assert.DoesNotContain(method.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
+					Assert.Null(method.Body.PdbMethod);
+				Assert.DoesNotContain(method.Body.GetSequencePointOfEveryInstruction(), a => a is not null);
 				Assert.Empty(method.CustomDebugInfos);
 			}
 		}

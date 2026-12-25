@@ -1,0 +1,9 @@
+<Project>
+
+  <!-- IDE0370 (unnecessary x!): the reference assemblies of the other target frameworks have no nullable annotations, so
+       it also reports suppressions that the net10.0 build needs. -->
+  <PropertyGroup Condition=" '$(TargetFramework)' != 'net10.0' ">
+    <NoWarn>$(NoWarn);IDE0370</NoWarn>
+  </PropertyGroup>
+
+</Project>

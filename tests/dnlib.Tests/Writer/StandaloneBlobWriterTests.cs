@@ -144,7 +144,7 @@ namespace dnlib.Tests.Writer {
 			Assert.NotNull(signature.ParamsAfterSentinel);
 			Assert.Equal(paramsAfterSentinelCount, signature.ParamsAfterSentinel.Count);
 			var fnPtr = Assert.IsType<FnPtrSig>(signature.Params[paramCount - 1]);
-			Assert.Null(fnPtr.MethodSig!.ParamsAfterSentinel);
+			Assert.Null(fnPtr.MethodSig.ParamsAfterSentinel);
 			Assert.Null(signature.ExtraData);
 			Assert.Equal(blob, SignatureWriter.Write(helper, signature));
 			Assert.Empty(helper.Errors);

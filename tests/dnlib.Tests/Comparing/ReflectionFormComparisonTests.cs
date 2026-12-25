@@ -263,8 +263,8 @@ namespace dnlib.Tests.Comparing {
 		public void PropertyIsStaticIfItsAccessorIsStatic() {
 			var comparer = new SigComparer();
 			var types = module.CorLibTypes;
-			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
-			var staticProperty = typeof(Environment).GetProperty(nameof(Environment.ExitCode))!;
+			var major = typeof(Version).GetProperty(nameof(Version.Major));
+			var staticProperty = typeof(Environment).GetProperty(nameof(Environment.ExitCode));
 			PropertyDef Property(string name, bool isStatic, bool hasGetter, bool hasSetter) {
 				var attributes = MethodAttributes.Public | (isStatic ? MethodAttributes.Static : 0);
 				// The signature is always an instance property so only the accessors say whether it's static
@@ -283,7 +283,7 @@ namespace dnlib.Tests.Comparing {
 			Assert.True(comparer.Equals(Property("ExitCode", true, false, true), staticProperty));
 			Assert.False(comparer.Equals(Property("ExitCode", false, true, true), staticProperty));
 			Assert.False(comparer.Equals(Property("ExitCode", false, false, true), staticProperty));
-			var setOnly = typeof(SetOnlyProperties).GetProperty(nameof(SetOnlyProperties.Static))!;
+			var setOnly = typeof(SetOnlyProperties).GetProperty(nameof(SetOnlyProperties.Static));
 			Assert.True(comparer.Equals(Property("Static", true, false, true), setOnly));
 			Assert.False(comparer.Equals(Property("Static", false, false, true), setOnly));
 		}
@@ -292,8 +292,8 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void NamesOfPropertiesAndEventsAreCompared() {
 			var types = module.CorLibTypes;
-			var major = typeof(Version).GetProperty(nameof(Version.Major))!;
-			var processExit = typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))!;
+			var major = typeof(Version).GetProperty(nameof(Version.Major));
+			var processExit = typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit));
 			var eventHandler = CreateTypeRef(typeof(EventHandler));
 			PropertyDef Property(string name) => new PropertyDefUser(name, PropertySig.CreateInstance(types.Int32));
 			EventDef Event(string name) => new EventDefUser(name, eventHandler);
@@ -599,9 +599,9 @@ namespace dnlib.Tests.Comparing {
 		public void MethodSignatureWithAnotherCallingConventionIsNotTheReflectionMethod() {
 			var types = module.CorLibTypes;
 			var comparer = new SigComparer();
-			var instance = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Instance))!;
-			var @static = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Static))!;
-			var varArgs = typeof(CallingConventions).GetMethod(nameof(CallingConventions.VarArgs))!;
+			var instance = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Instance));
+			var @static = typeof(CallingConventions).GetMethod(nameof(CallingConventions.Static));
+			var varArgs = typeof(CallingConventions).GetMethod(nameof(CallingConventions.VarArgs));
 			var explicitThis = MethodSig.CreateInstance(types.Void);
 			explicitThis.ExplicitThis = true;
 			var varArgSig = MethodSig.CreateStatic(types.Void);
@@ -650,7 +650,7 @@ namespace dnlib.Tests.Comparing {
 			var property = new PropertyDefUser(nameof(Uri.Host), null);
 
 			Assert.False(comparer.Equals((IMethod)invalidMethod, typeof(Uri).GetMethod(nameof(Uri.IsBaseOf))));
-			Assert.True(property.PropertySig!.IsInvalid);
+			Assert.True(property.PropertySig.IsInvalid);
 			Assert.False(comparer.Equals(property, typeof(Uri).GetProperty(nameof(Uri.Host))));
 		}
 

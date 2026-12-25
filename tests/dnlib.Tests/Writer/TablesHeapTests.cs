@@ -36,7 +36,7 @@ namespace dnlib.Tests.Writer {
 
 			// Rows can't be added after the module has been written
 			Assert.NotNull(tablesHeap);
-			Assert.All(tablesHeap!.Tables, table => Assert.True(table.IsReadOnly, table.Table.ToString()));
+			Assert.All(tablesHeap.Tables, table => Assert.True(table.IsReadOnly, table.Table.ToString()));
 			Assert.Throws<ModuleWriterException>(() => tablesHeap.ModuleRefTable.Create(new RawModuleRefRow(0)));
 			Assert.Throws<ModuleWriterException>(() => tablesHeap.TypeDefTable.Add(new RawTypeDefRow(0, 0, 0, 0, 1, 1)));
 		}

@@ -414,7 +414,7 @@ namespace dnlib.Tests.Signatures {
 			void Check(MethodBaseSig? signature) {
 				Assert.NotNull(signature);
 				Assert.Equal((uint)count, signature.GenParamCount);
-				Assert.Equal("System.Int32", signature.RetType!.FullName);
+				Assert.Equal("System.Int32", signature.RetType.FullName);
 				Assert.Equal("System.String", Assert.Single(signature.Params).FullName);
 			}
 

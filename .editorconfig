@@ -128,6 +128,9 @@ dotnet_diagnostic.IDE0062.severity = warning
 dotnet_diagnostic.IDE0090.severity = warning
 # IDE0340: nameof(List<>) instead of nameof(List<int>)
 dotnet_diagnostic.IDE0340.severity = warning
+# IDE0370: Suppression (x!) is unnecessary. Only the net10.0 builds report it, see NoWarn in src/dnlib.csproj and
+# tests/Directory.Build.targets.
+dotnet_diagnostic.IDE0370.severity = warning
 csharp_style_throw_expression = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
 csharp_style_var_for_built_in_types = false:none

@@ -78,7 +78,7 @@ namespace dnlib.DotNet {
 				throw new ArgumentOutOfRangeException(nameof(opCode), "The first byte of an experimental opcode must be 0xF0..0xFB");
 			ref var slot = ref experimentalOpCodes[high - 0xF0];
 			// Two threads could register opcodes with the same first byte: they must use the same array
-			var array = slot ?? Interlocked.CompareExchange(ref slot, new OpCode?[256], null) ?? slot!;
+			var array = slot ?? Interlocked.CompareExchange(ref slot, new OpCode?[256], null) ?? slot;
 
 			array[low] = opCode;
 		}

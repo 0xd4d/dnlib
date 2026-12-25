@@ -230,7 +230,7 @@ namespace dnlib.Tests.Writer {
 
 			foreach (var image in WriteAllWays(module)) {
 				using (var read = ModuleDefMD.Load(image)) {
-					static string GenericTypeName(TypeSpec typeSpec) => ((GenericInstSig)typeSpec.TypeSig!).GenericType.TypeDefOrRef.Name;
+					static string GenericTypeName(TypeSpec typeSpec) => ((GenericInstSig)typeSpec.TypeSig).GenericType.TypeDefOrRef.Name;
 					var byName = GetRows<TypeSpec>(read, Table.TypeSpec).ToDictionary(GenericTypeName, StringComparer.Ordinal);
 					Assert.Equal(ChainLength, byName.Count);
 					for (int i = 0; i < ChainLength; i++) {

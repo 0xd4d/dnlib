@@ -62,6 +62,12 @@ For better *Windows PDB* writer support, you should add a reference to `Microsof
     <NoWarn>$(NoWarn);CS8620</NoWarn>
   </PropertyGroup>
 
+  <!-- IDE0370 (unnecessary x!): the reference assemblies of the other target frameworks have no nullable annotations, so
+       it also reports suppressions that the net10.0 build needs. -->
+  <PropertyGroup Condition=" '$(TargetFramework)' != 'net10.0' ">
+    <NoWarn>$(NoWarn);IDE0370</NoWarn>
+  </PropertyGroup>
+
   <!-- Test builds only (tests/test.sh checked): integer overflow in dnlib's arithmetic and conversions throws an
        OverflowException. Code that relies on wrap-around or on a truncating conversion uses unchecked().
        The asserts and the other DEBUG checks are enabled too (it's still an optimized build), except the asserts

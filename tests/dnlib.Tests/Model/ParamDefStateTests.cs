@@ -55,11 +55,11 @@ namespace dnlib.Tests.Model {
 			Assert.Equal(0, param.GetMarshalTypeCalls);
 
 			param.CallResetConstant();
-			Assert.Equal(123, param.Constant!.Value);
+			Assert.Equal(123, param.Constant.Value);
 			Assert.Same(marshalType, param.MarshalType);
 
 			param.CallResetMarshalType();
-			Assert.Equal(NativeType.Boolean, param.MarshalType!.NativeType);
+			Assert.Equal(NativeType.Boolean, param.MarshalType.NativeType);
 
 			// They're read once
 			Assert.Same(param.Constant, param.Constant);

@@ -163,9 +163,9 @@ public class InMain {
 
 		// A path in the test's directory without the directory
 		string ToRelativePath(string? path) {
-			if (string.IsNullOrEmpty(path))
+			if (path is null || path.Length == 0)
 				return "no path";
-			return path!.StartsWith(testDirectory, StringComparison.OrdinalIgnoreCase) ? path.Substring(testDirectory.Length + 1).Replace('\\', '/') : "another directory";
+			return path.StartsWith(testDirectory, StringComparison.OrdinalIgnoreCase) ? path.Substring(testDirectory.Length + 1).Replace('\\', '/') : "another directory";
 		}
 
 		static string ToText(byte[] data) => string.Concat(Encoding.ASCII.GetString(data).Select(a => a is >= (char)0x20 and <= (char)0x7E ? a.ToString() : "?"));

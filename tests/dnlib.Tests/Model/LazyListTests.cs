@@ -241,7 +241,7 @@ namespace dnlib.Tests.Model {
 
 			// A row without custom attributes that gets one, with or without having read the collection
 			using var module2 = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
-			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig!.Params.Count == 0);
+			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig.Params.Count == 0);
 			var method2 = module2.GetTypes().SelectMany(a => a.Methods).First(a => !a.HasCustomAttributes);
 			method2.CustomAttributes.Add(new CustomAttribute(ctor));
 			Assert.True(method2.HasCustomAttributes);
@@ -283,7 +283,7 @@ namespace dnlib.Tests.Model {
 			Assert.False(method.HasGenericParameters);
 			method.DeclSecurities.Add(new DeclSecurityUser());
 			Assert.True(method.HasDeclSecurities);
-			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig!.Params.Count == 0);
+			var ctor = module2.GetTypes().SelectMany(a => a.Methods).First(a => a.IsInstanceConstructor && a.MethodSig.Params.Count == 0);
 			method.CustomAttributes.Add(new CustomAttribute(ctor));
 			Assert.True(method.HasCustomAttributes);
 			var type = module2.GetTypes().First(a => !a.HasGenericParameters && !a.HasDeclSecurities);

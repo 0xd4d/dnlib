@@ -41,7 +41,7 @@ public class NamedArgument { }
 		static FieldDef GetValueField(ModuleDef module, string enumName) => module.Find(enumName, isReflectionName: true)!.Fields.Single(a => !a.IsStatic);
 
 		static void SetUnderlyingType(ModuleDef module, string enumName, string underlyingEnumName) =>
-			GetValueField(module, enumName).FieldSig!.Type = module.Find(underlyingEnumName, isReflectionName: true)!.ToTypeSig();
+			GetValueField(module, enumName).FieldSig.Type = module.Find(underlyingEnumName, isReflectionName: true).ToTypeSig();
 
 		// E's underlying type is Middle. Middle's underlying type is Inner (a normal enum), or G<int>.Nested (a
 		// normal enum in a generic type) if 'generic' is true. Every class gets an attribute with the value: as an

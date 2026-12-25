@@ -827,7 +827,7 @@ namespace dnlib.DotNet {
 					// The CLR only checks the prolog and reads the first string (FriendAssemblyDescriptor::
 					// CreateFriendAssemblyDescriptor()), it doesn't check the constructor or the rest of the blob: a blob
 					// that dnlib couldn't parse still names a friend assembly
-					asmName = ReadFirstString(ca.RawData!);
+					asmName = ReadFirstString(ca.RawData);
 				}
 				else {
 					if (ca.ConstructorArguments.Count == 0)

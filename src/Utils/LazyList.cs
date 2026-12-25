@@ -151,7 +151,7 @@ namespace dnlib.Utils {
 			if (count < items.Length)
 				return;
 			int newLength = items.Length == 0 ? 4 : items.Length * 2;
-			Array.Resize(ref items!, newLength);
+			Array.Resize(ref items, newLength);
 			if (origIndexes is not null)
 				Array.Resize(ref origIndexes, newLength);
 		}

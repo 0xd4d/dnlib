@@ -973,7 +973,7 @@ namespace dnlib.Tests.Comparing {
 		public void GlobalTypeIsOnlyEqualToAReferenceWithItsNameWithTypeRefCanReferenceGlobalType() {
 			var module = CreateModule("A");
 			var other = CreateModule("B");
-			var global = module.GlobalType!;
+			var global = module.GlobalType;
 			var typeRef = CreateTypeRef(other, "", "<Module>", "A");
 			var exported = new ExportedTypeUser(other, 0, "", "<Module>", TypeAttributes.Public, new AssemblyRefUser("A", new Version(1, 0, 0, 0)));
 			var canReference = new SigComparer(SigComparerOptions.TypeRefCanReferenceGlobalType);

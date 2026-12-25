@@ -572,7 +572,7 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void ExistingAssemblyRefOfTheModuleIsTheScopeOfTheImportedType() {
 			var module = thisModule.Value;
-			var existing = module.GetAssemblyRef(typeof(Assert).Assembly.GetName().Name!);
+			var existing = module.GetAssemblyRef(typeof(Assert).Assembly.GetName().Name);
 			Assert.NotNull(existing);
 
 			var imported = Assert.IsType<TypeRef>(new Importer(module, ImporterOptions.TryToUseExistingAssemblyRefs).Import(typeof(Assert)), exactMatch: false);

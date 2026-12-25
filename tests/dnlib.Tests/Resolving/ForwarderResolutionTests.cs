@@ -73,8 +73,8 @@ namespace dnlib.Tests.Resolving {
 				_ => null,
 			};
 
-			Assert.Same(moved, new TypeRefUser(module, "Ns", "Moved", resolutionScope!).Resolve());
-			Assert.Same(other, new TypeRefUser(module, "Ns", "Other", resolutionScope!).Resolve());
+			Assert.Same(moved, new TypeRefUser(module, "Ns", "Moved", resolutionScope).Resolve());
+			Assert.Same(other, new TypeRefUser(module, "Ns", "Other", resolutionScope).Resolve());
 		}
 
 		[Fact]

@@ -76,7 +76,7 @@ namespace dnlib.Tests.Model {
 			method.CallResetImplMap();
 
 			Assert.NotSame(written, method.ImplMap);
-			Assert.Equal("read", method.ImplMap!.Name);
+			Assert.Equal("read", method.ImplMap.Name);
 			Assert.Equal(2, method.GetImplMapCalls);
 		}
 
