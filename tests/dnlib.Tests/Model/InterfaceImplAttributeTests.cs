@@ -23,7 +23,7 @@ namespace dnlib.Tests.Model {
 
 		sealed class InterfaceImplWithALazyAttribute : InterfaceImpl {
 			protected override void InitializeCustomAttributes() =>
-				customAttributes = new CustomAttributeCollection { new CustomAttribute(null) };
+				customAttributes = [new CustomAttribute(null)];
 		}
 
 		// Found by mutation testing: a subclass can create the list of custom attributes when it's needed, and

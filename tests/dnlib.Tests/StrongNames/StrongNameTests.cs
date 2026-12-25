@@ -207,7 +207,7 @@ namespace dnlib.Tests.StrongNames {
 			}
 		}
 
-		static StrongNamePublicKey CreatePublicKey() => new StrongNamePublicKey(new StrongNameKey(keyPair).PublicKey);
+		static StrongNamePublicKey CreatePublicKey() => new(new StrongNameKey(keyPair).PublicKey);
 
 		[Fact]
 		public void DelaySignedAssemblyHasThePublicKeyAndRoomForTheSignature() {

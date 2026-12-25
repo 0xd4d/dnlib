@@ -20,7 +20,7 @@ namespace dnlib.Tests.Pdb {
 	/// also run on other OSes than Windows. Only what dnlib's managed reader reads is written.
 	/// </summary>
 	static class CraftedWindowsPdb {
-		public static readonly Guid Guid = new Guid("11111111-2222-3333-4444-555555555555");
+		public static readonly Guid Guid = new("11111111-2222-3333-4444-555555555555");
 		public const uint Age = 1;
 
 		// Streams 0..3 are the old directory, the PDB info stream, TPI and DBI
@@ -153,8 +153,8 @@ namespace dnlib.Tests.Pdb {
 		/// position of the string.
 		/// </summary>
 		public sealed class Strings {
-			readonly MemoryStream data = new MemoryStream();
-			readonly List<uint> positions = new List<uint>();
+			readonly MemoryStream data = new();
+			readonly List<uint> positions = [];
 
 			public Strings() => data.WriteByte(0);
 
@@ -256,7 +256,7 @@ namespace dnlib.Tests.Pdb {
 			return ms.ToArray();
 		}
 
-		public static byte[] Concat(params byte[][] arrays) => arrays.SelectMany(a => a).ToArray();
+		public static byte[] Concat(params byte[][] arrays) => [.. arrays.SelectMany(a => a)];
 
 		static byte[] CreatePdbInfo(byte[] nameData, NamedStream[] namedStreams) {
 			var ms = new MemoryStream();

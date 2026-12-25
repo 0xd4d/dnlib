@@ -213,7 +213,7 @@ public class Box<T> { }
 		[Fact]
 		public void MethodSignature() {
 			var original = MethodSig.CreateInstanceGeneric(2, Thing, Value, new GenericMVar(1), SourceTypes.Int32);
-			original.ParamsAfterSentinel = new List<TypeSig> { Thing };
+			original.ParamsAfterSentinel = [Thing];
 
 			var imported = importer.Import(original);
 

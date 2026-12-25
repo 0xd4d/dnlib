@@ -16,12 +16,12 @@ namespace dnlib.Tests.Loading {
 	/// </summary>
 	public class MachineTests {
 		// The numbers of pedecoder.h
-		static readonly Dictionary<string, int> operatingSystems = new Dictionary<string, int> {
+		static readonly Dictionary<string, int> operatingSystems = new() {
 			{ "Apple", 0x4644 }, { "FreeBSD", 0xADC4 }, { "OpenBSD", 0xADC5 }, { "Linux", 0x7B79 }, { "NetBSD", 0x1993 }, { "Sun", 0x1992 },
 		};
 
 		// The processors that have values for other operating systems, and the processor number they use
-		static readonly Dictionary<string, Machine> processors = new Dictionary<string, Machine> {
+		static readonly Dictionary<string, Machine> processors = new() {
 			{ "I386", Machine.I386 }, { "AMD64", Machine.AMD64 }, { "ARMNT", Machine.ARMNT }, { "ARM64", Machine.ARM64 },
 			{ "LOONGARCH64", Machine.LOONGARCH64 }, { "RISCV64", Machine.RISCV64 },
 			// These two have no number of their own on Windows

@@ -239,7 +239,7 @@ namespace dnlib.Tests.Importing {
 			var user = CreateModule("User");
 			var typeRef = new TypeRefUser(user, "Ns", "Source", new AssemblyRefUser("Source", new Version(1, 2, 3, 4)));
 			var callSiteSig = new MethodSig(CallingConvention.VarArg, 0, user.CorLibTypes.Void, user.CorLibTypes.Int32) {
-				ParamsAfterSentinel = new List<TypeSig> { user.CorLibTypes.String, user.CorLibTypes.Int64 },
+				ParamsAfterSentinel = [user.CorLibTypes.String, user.CorLibTypes.Int64],
 			};
 			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
 
@@ -557,7 +557,7 @@ namespace dnlib.Tests.Importing {
 			var source = CreateModule("Source");
 			var signature = MethodSig.CreateStatic(source.CorLibTypes.Void, source.CorLibTypes.Int32);
 			signature.CallingConvention |= CallingConvention.VarArg;
-			signature.ParamsAfterSentinel = new List<TypeSig> { source.CorLibTypes.String, source.CorLibTypes.Double };
+			signature.ParamsAfterSentinel = [source.CorLibTypes.String, source.CorLibTypes.Double];
 
 			var imported = new Importer(CreateModule("Target")).ImportOrNull(signature);
 

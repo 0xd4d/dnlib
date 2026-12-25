@@ -58,10 +58,10 @@ namespace dnlib.Tests.RoundTrips {
 			case Table.TypeSpec: items = operands.OfType<TypeSpec>(); break;
 			case Table.MethodSpec: items = operands.OfType<MethodSpec>(); break;
 			// The signatures of the locals
-			case Table.StandAloneSig: return bodies.Where(a => a.LocalVarSigTok != 0).Select(a => new MDToken(a.LocalVarSigTok)).ToList();
+			case Table.StandAloneSig: return [.. bodies.Where(a => a.LocalVarSigTok != 0).Select(a => new MDToken(a.LocalVarSigTok))];
 			default: throw new ArgumentException("Unknown table: " + table);
 			}
-			return items.Select(a => a.MDToken).ToList();
+			return [.. items.Select(a => a.MDToken)];
 		}
 
 		[Theory]

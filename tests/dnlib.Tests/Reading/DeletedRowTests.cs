@@ -50,9 +50,9 @@ public class _DeletedType { }
 			}
 		}
 
-		static string[] GetTypeNames(ModuleDef module) => module.Types.Select(a => a.Name.String).ToArray();
-		static string[] GetFieldNames(ModuleDef module) => module.Find("Kept", isReflectionName: true)!.Fields.Select(a => a.Name.String).ToArray();
-		static string[] GetMethodNames(ModuleDef module) => module.Find("Kept", isReflectionName: true)!.Methods.Select(a => a.Name.String).ToArray();
+		static string[] GetTypeNames(ModuleDef module) => [.. module.Types.Select(a => a.Name.String)];
+		static string[] GetFieldNames(ModuleDef module) => [.. module.Find("Kept", isReflectionName: true)!.Fields.Select(a => a.Name.String)];
+		static string[] GetMethodNames(ModuleDef module) => [.. module.Find("Kept", isReflectionName: true)!.Methods.Select(a => a.Name.String)];
 
 		[Fact]
 		public void DeletedTypesAndMembersAreNotInTheLists() {

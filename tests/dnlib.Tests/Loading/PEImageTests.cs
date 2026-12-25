@@ -24,8 +24,8 @@ namespace dnlib.Tests.Loading {
 	public sealed class PEImageTests : IDisposable {
 		static byte[] Image => Fixtures.Fixtures.Features.Image;
 
-		readonly TempDirectory directory = new TempDirectory();
-		readonly List<IntPtr> allocatedMemory = new List<IntPtr>();
+		readonly TempDirectory directory = new();
+		readonly List<IntPtr> allocatedMemory = [];
 
 		public void Dispose() {
 			foreach (var memory in allocatedMemory)

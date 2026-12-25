@@ -98,7 +98,7 @@ namespace dnlib.Tests.Model {
 		static AssemblyDef WriteAndReadWithAttribute(string attributeNamespace, string attributeName, params string[] arguments) {
 			var assembly = CreateAssembly(out var module);
 			var attributeType = new TypeRefUser(module, attributeNamespace, attributeName, module.CorLibTypes.AssemblyRef);
-			var signature = MethodSig.CreateInstance(module.CorLibTypes.Void, arguments.Select(a => (TypeSig)module.CorLibTypes.String).ToArray());
+			var signature = MethodSig.CreateInstance(module.CorLibTypes.Void, [.. arguments.Select(a => (TypeSig)module.CorLibTypes.String)]);
 			var attribute = new CustomAttribute(new MemberRefUser(module, ".ctor", signature, attributeType));
 			foreach (var argument in arguments)
 				attribute.ConstructorArguments.Add(new CAArgument(module.CorLibTypes.String, new UTF8String(argument)));

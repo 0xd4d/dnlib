@@ -8,7 +8,7 @@ namespace dnlib.TestUtils.Dumping {
 	/// is below its method and indented more than the method.
 	/// </summary>
 	sealed class DumpWriter {
-		readonly StringBuilder text = new StringBuilder();
+		readonly StringBuilder text = new();
 		int indentation;
 
 		public void Indent() => indentation++;

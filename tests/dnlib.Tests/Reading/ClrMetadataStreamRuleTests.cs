@@ -75,7 +75,7 @@ public static class Marker {
 			case "#Strings": Replace(decoy.Data, Encoding.ASCII.GetBytes("Marker"), Encoding.ASCII.GetBytes("Decoy1")); break;
 			case "#US": Replace(decoy.Data, Encoding.Unicode.GetBytes("UserString"), Encoding.Unicode.GetBytes("FakeString")); break;
 			case "#Blob": Replace(decoy.Data, [0x44, 0x33, 0x22, 0x11], [0x88, 0x77, 0x66, 0x55]); break;
-			case "#GUID": decoy.Data = Enumerable.Repeat((byte)0x11, decoy.Data.Length).ToArray(); break;
+			case "#GUID": decoy.Data = [.. Enumerable.Repeat((byte)0x11, decoy.Data.Length)]; break;
 			default: throw new ArgumentException(name);
 			}
 			decoy.Name = newName ?? name;
@@ -85,11 +85,11 @@ public static class Marker {
 		static readonly string[] heapNames = ["#Strings", "#US", "#Blob", "#GUID"];
 
 		static List<MetadataBlockStream> CreateDecoys(MetadataBlock block, Func<string, string>? rename = null) =>
-			heapNames.Select(name => CreateDecoy(block, name, rename?.Invoke(name))).ToList();
+			[.. heapNames.Select(name => CreateDecoy(block, name, rename?.Invoke(name)))];
 
 		// One letter for each of the four values: R if it's the real value, D if it's the value of the decoy
 		internal static string Describe(string? typeName, string? text, object? number, Guid? mvid) {
-			char Letter(bool isReal, bool isDecoy) => isReal ? 'R' : isDecoy ? 'D' : '?';
+			static char Letter(bool isReal, bool isDecoy) => isReal ? 'R' : isDecoy ? 'D' : '?';
 			return new string([
 				Letter(typeName == "Marker", typeName == "Decoy1"),
 				Letter(text == "UserString", text == "FakeString"),
@@ -225,7 +225,7 @@ public static class Marker {
 		}
 
 		static byte[] Insert(byte[] data, int offset, params byte[] bytes) =>
-			data.Take(offset).Concat(bytes).Concat(data.Skip(offset)).ToArray();
+			[.. data.Take(offset), .. bytes, .. data.Skip(offset)];
 
 		// The header of the tables stream: 4 reserved bytes, the version (2 bytes), the flags, a reserved
 		// byte, a 64-bit mask with a bit for every table that the file has, a 64-bit mask of the sorted
@@ -305,14 +305,14 @@ public static class Marker {
 				tables.Data[7] = 0xDE;
 				break;
 			case "strings heap that doesn't end with a zero byte":
-				strings.Data = strings.Data.Concat(Encoding.ASCII.GetBytes("NoEnd")).ToArray();
+				strings.Data = [.. strings.Data, .. Encoding.ASCII.GetBytes("NoEnd")];
 				break;
 			case "name at the end of the strings heap without a zero byte": {
 				// The name of the class is now a new string at the end of the heap
 				var patched = new MetadataPatcher(baseImage).SetCell(Table.TypeDef, markerRid, "Name", (uint)strings.Data.Length).ToArray();
 				block = new MetadataBlock(patched).RemoveStream("#Pad");
 				strings = block.GetStream("#Strings");
-				strings.Data = strings.Data.Concat(Encoding.ASCII.GetBytes("Marker")).ToArray();
+				strings.Data = [.. strings.Data, .. Encoding.ASCII.GetBytes("Marker")];
 				break;
 			}
 			case "heap that's bigger than the metadata":
@@ -328,7 +328,7 @@ public static class Marker {
 				tables.SizeInHeader = (uint)GetEndOfRowCounts(tables.Data) + 16;
 				break;
 			case "tables stream that's longer than its tables":
-				tables.Data = tables.Data.Concat(new byte[0x40]).ToArray();
+				tables.Data = [.. tables.Data, .. new byte[0x40]];
 				break;
 			case "tables stream that ends in its header":
 				tables.SizeInHeader = RowCountsOffset + 4;

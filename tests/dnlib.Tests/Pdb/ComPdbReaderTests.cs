@@ -103,7 +103,7 @@ namespace dnlib.Tests.Pdb {
 		}
 #endif
 
-		static readonly Lazy<CompiledAssembly> otherAssembly = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> otherAssembly = new(() =>
 			CSharpCompiler.Compile("public static class Code { public static int Sum(int count) { return count; } }",
 				new CSharpCompilerOptions { AssemblyName = "DebugInfo", PdbKind = PdbKind.Windows, Optimize = false }));
 

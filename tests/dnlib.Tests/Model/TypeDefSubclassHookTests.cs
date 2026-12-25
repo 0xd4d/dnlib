@@ -24,17 +24,19 @@ namespace dnlib.Tests.Model {
 			protected override TypeDef? GetDeclaringType2_NoLock() => isNested ? new TypeDefUser("Outer") : null;
 
 			protected override void InitializeDeclSecurities() =>
-				Interlocked.CompareExchange(ref declSecurities, new List<DeclSecurity> { new DeclSecurityUser() }, null);
+				Interlocked.CompareExchange(ref declSecurities, [new DeclSecurityUser()], null);
 
 			protected override void InitializeCustomAttributes() {
-				var attributes = new CustomAttributeCollection();
-				attributes.Add(new CustomAttribute(null));
+				var attributes = new CustomAttributeCollection {
+					new CustomAttribute(null)
+				};
 				Interlocked.CompareExchange(ref customAttributes, attributes, null);
 			}
 
 			protected override void InitializeGenericParameters() {
-				var parameters = new LazyList<GenericParam>(this);
-				parameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+				var parameters = new LazyList<GenericParam>(this) {
+					new GenericParamUser(0, GenericParamAttributes.NonVariant, "T")
+				};
 				Interlocked.CompareExchange(ref genericParameters, parameters, null);
 			}
 		}

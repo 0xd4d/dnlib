@@ -120,7 +120,7 @@ public static class Marker {
 			}
 		}
 
-		public static TheoryData<string> Tables => new TheoryData<string> { "TypeDef", "TypeRef", "TypeSpec", "Field", "Method", "MemberRef", "MethodSpec" };
+		public static TheoryData<string> Tables => ["TypeDef", "TypeRef", "TypeSpec", "Field", "Method", "MemberRef", "MethodSpec"];
 
 		// Every row of the table, and the rows 0, the one after the last one and the biggest row number
 		[Theory, MemberData(nameof(Tables))]

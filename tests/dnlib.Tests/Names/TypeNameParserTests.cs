@@ -530,7 +530,7 @@ namespace dnlib.Tests.Names {
 		}
 
 		// Not a real key: only the public key token is compared
-		static readonly PublicKey TestKey = new PublicKey(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 160), i => (byte)i)));
+		static readonly PublicKey TestKey = new(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 160), i => (byte)i)));
 
 		static ModuleDefUser CreateModuleWithAType(Version assemblyVersion, bool strongName = false) {
 			var module = new ModuleDefUser("Test.dll");

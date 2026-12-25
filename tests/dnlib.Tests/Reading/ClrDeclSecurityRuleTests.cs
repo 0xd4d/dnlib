@@ -54,7 +54,7 @@ public class Second { }
 
 		static byte[] WithLength(IEnumerable<byte> bytes) {
 			var array = bytes.ToArray();
-			return CompressedNumber(array.Length).Concat(array).ToArray();
+			return [.. CompressedNumber(array.Length), .. array];
 		}
 
 		// Creates a blob. The words of the text:
@@ -72,7 +72,7 @@ public class Second { }
 			foreach (var word in text.Split([' '], StringSplitOptions.RemoveEmptyEntries)) {
 				if (word == "[") {
 					stack.Push(bytes);
-					bytes = new List<byte>();
+					bytes = [];
 				}
 				else if (word == "]") {
 					var inner = bytes;
@@ -94,7 +94,7 @@ public class Second { }
 				else
 					bytes.Add(Convert.ToByte(word, 16));
 			}
-			return bytes.ToArray();
+			return [.. bytes];
 		}
 
 		// The row of the DeclSecurity table with the attributes of the method Marker.Method or of the type Second
@@ -141,7 +141,7 @@ public class Second { }
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(WithLength(bytes)).ToArray();
+			heap.Data = [.. heap.Data, .. WithLength(bytes)];
 			return block.Write();
 		}
 

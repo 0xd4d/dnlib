@@ -87,7 +87,7 @@ namespace dnlib.Tests.Pdb {
 			var pdb = written.Pdb!;
 			int markerIndex = IndexOf(pdb, Marker);
 			Assert.True(markerIndex >= 0);
-			Assert.Equal(-1, IndexOf(pdb.Skip(markerIndex + 1).ToArray(), Marker));
+			Assert.Equal(-1, IndexOf([.. pdb.Skip(markerIndex + 1)], Marker));
 			// Header: version, kind, 0, size of the padding, size of the record
 			int header = markerIndex + Marker.Length;
 			Assert.Equal((byte)Patched, pdb[header + 1]);
@@ -99,7 +99,7 @@ namespace dnlib.Tests.Pdb {
 				check(DebugInfoSource.GetMethod(module, "Sum"));
 		}
 
-		static PdbCustomDebugInfoKind[] GetKinds(MethodDef method) => method.CustomDebugInfos.Select(a => a.Kind).ToArray();
+		static PdbCustomDebugInfoKind[] GetKinds(MethodDef method) => [.. method.CustomDebugInfos.Select(a => a.Kind)];
 
 		// The record of `kind` is ignored and the records before and after it are read
 		static void AssertRecordIsIgnored(PdbReaderOptions readerOptions, PdbCustomDebugInfoKind kind, byte[] payload) =>
@@ -268,7 +268,7 @@ public static class StateMachines {
 }
 ";
 
-		static readonly Lazy<CompiledAssembly> stateMachines = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> stateMachines = new(() =>
 			CSharpCompiler.Compile(StateMachineSource, new CSharpCompilerOptions { AssemblyName = "StateMachines", PdbKind = PdbKind.Windows, Optimize = false }));
 
 		static TypeDef GetType(ModuleDef module) => module.Find("StateMachines", isReflectionName: true)!;
@@ -380,7 +380,7 @@ public static class StateMachines {
 			var name = Encoding.Unicode.GetBytes("asyncMethodInfo\0");
 			int index = IndexOf(pdb, name);
 			Assert.True(index >= 0);
-			Assert.Equal(-1, IndexOf(pdb.Skip(index + 1).ToArray(), name));
+			Assert.Equal(-1, IndexOf([.. pdb.Skip(index + 1)], name));
 			// Kickoff method, catch handler offset, step count, the steps (yield offset, breakpoint method, breakpoint offset)
 			int data = index + name.Length;
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb, PdbReaderOptions.None)) {

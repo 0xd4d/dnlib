@@ -47,7 +47,7 @@ namespace dnlib.Tests.Resolving {
 				data.AddRange(new byte[20]);
 			}
 			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-			File.WriteAllBytes(path, data.ToArray());
+			File.WriteAllBytes(path, [.. data]);
 		}
 
 		[Theory]
@@ -98,7 +98,7 @@ namespace dnlib.Tests.Resolving {
 			data.AddRange(System.Text.Encoding.UTF8.GetBytes(appPath));
 			data.AddRange(new byte[1024]);
 			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-			File.WriteAllBytes(path, data.ToArray());
+			File.WriteAllBytes(path, [.. data]);
 		}
 
 		// An app that ships its .NET: the app host's app-relative .NET directory (.NET 9+) is used (it must have a
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Resolving {
 			var data = kind switch {
 				"short" => [(byte)'M', (byte)'Z', 1, 2],
 				"text" => System.Text.Encoding.ASCII.GetBytes(new string('x', 100)),
-				_ => new byte[] { 0x7F, (byte)'E', (byte)'L', (byte)'F' }.Concat(Enumerable.Repeat((byte)'A', 600)).ToArray(),
+				_ => [0x7F, (byte)'E', (byte)'L', (byte)'F', .. Enumerable.Repeat((byte)'A', 600)],
 			};
 			File.WriteAllBytes(Path.Combine(AppDir, "App.exe"), data);
 			var root = CreateRoot("other", "8.0.2");
@@ -229,13 +229,13 @@ namespace dnlib.Tests.Resolving {
 			var data = new System.Collections.Generic.List<byte> { (byte)'M', (byte)'Z', 0 };
 			data.AddRange(System.Text.Encoding.UTF8.GetBytes(new string('a', 1100) + "/app/App.dll"));
 			data.AddRange(new byte[100]);
-			File.WriteAllBytes(appHost, data.ToArray());
+			File.WriteAllBytes(appHost, [.. data]);
 			Assert.Null(AssemblyResolverFactory.FindApp(appHost));
 
 			data.AddRange(System.Text.Encoding.UTF8.GetBytes("app/App.dll"));
 			data.AddRange(new byte[100]);
 			data.AddRange(System.Text.Encoding.UTF8.GetBytes("x.abcd"));
-			File.WriteAllBytes(appHost, data.ToArray());
+			File.WriteAllBytes(appHost, [.. data]);
 			Assert.Equal(Path.GetFullPath(app), AssemblyResolverFactory.FindApp(appHost));
 		}
 
@@ -253,7 +253,7 @@ namespace dnlib.Tests.Resolving {
 				data.AddRange(new byte[] { 0xFF, (byte)'.', (byte)'d', (byte)'l', (byte)'l', 0 });
 			data.AddRange(System.Text.Encoding.UTF8.GetBytes("app/App.dll"));
 			data.AddRange(new byte[100]);
-			File.WriteAllBytes(appHost, data.ToArray());
+			File.WriteAllBytes(appHost, [.. data]);
 			Assert.Equal(found ? Path.GetFullPath(app) : null, AssemblyResolverFactory.FindApp(appHost));
 		}
 

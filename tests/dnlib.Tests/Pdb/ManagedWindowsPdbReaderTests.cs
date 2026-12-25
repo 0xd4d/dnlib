@@ -57,7 +57,7 @@ public static class Program {
 	}
 }";
 
-		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> compiled = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions {
 				AssemblyName = "ManagedWindowsPdbReaderTests",
 				OutputKind = OutputKind.ConsoleApplication,
@@ -91,10 +91,9 @@ public static class Program {
 
 		// The sequence points of all methods: method, IL offset, document and line
 		static List<string> GetSequencePoints(ModuleDef module) =>
-			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
+			[.. module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
 				.SelectMany(method => method.Body!.GetSequencePoints()
-					.Select(a => $"{method.Name} {a.Key.Offset:X4} {Path.GetFileName(a.Value.Document.Url)} {a.Value.StartLine}"))
-				.ToList();
+					.Select(a => $"{method.Name} {a.Key.Offset:X4} {Path.GetFileName(a.Value.Document.Url)} {a.Value.StartLine}"))];
 
 		static bool IsLoaded(byte[] image, byte[] pdb, PdbReaderOptions options = PdbReaderOptions.None) {
 			using (var module = Load(image, pdb, options))
@@ -378,7 +377,7 @@ public static class Program {
 				original = GetSequencePoints(module);
 
 			// The PDB says that Main is Other and that Other is Main
-			void SwapMainAndOther(WindowsPdbFile file) {
+			static void SwapMainAndOther(WindowsPdbFile file) {
 				var stream = CodeModuleStream(file);
 				var functions = file.GetFunctions();
 				WindowsPdbFile.WriteUInt32(stream, functions[MainToken].Offset + WindowsPdbFile.FunctionTokenOffset, OtherToken);
@@ -599,7 +598,7 @@ public static class Program {
 			SkipUnlessWindows();
 			List<string> original;
 			using (var module = Load(Compiled.Pdb!))
-				original = GetSequencePoints(module).Where(a => !a.StartsWith("Other ", StringComparison.Ordinal)).ToList();
+				original = [.. GetSequencePoints(module).Where(a => !a.StartsWith("Other ", StringComparison.Ordinal))];
 
 			using (var module = Load(AddFunctionWithNestedScopes(depth))) {
 				Assert.NotNull(module.PdbState);
@@ -666,7 +665,7 @@ public static class Program {
 
 			List<string> expected;
 			using (var module = Load(pdb))
-				expected = GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal) && !a.StartsWith("TwoFiles 0009 ", StringComparison.Ordinal)).ToList();
+				expected = [.. GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal) && !a.StartsWith("TwoFiles 0009 ", StringComparison.Ordinal))];
 			Assert.Equal(6, expected.Count);
 			Assert.Contains("TwoFiles 0005 second.cs 100", expected);
 
@@ -674,7 +673,7 @@ public static class Program {
 			using (var module = Load(pdb)) {
 				module.MethodDecrypter = new MethodDecrypter(source, TwoFilesToken & 0x00FFFFFF);
 				var method = GetMethod(module, "TwoFiles");
-				Assert.Equal(expected, GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal)).ToList());
+				Assert.Equal(expected, [.. GetSequencePoints(module).Where(a => a.StartsWith("TwoFiles ", StringComparison.Ordinal))]);
 				var scope = method.Body!.PdbMethod!.Scope!;
 				Assert.Same(method.Body.Instructions[0], scope.Start);
 				Assert.Null(scope.End);
@@ -735,7 +734,7 @@ public static class Program {
 		}
 
 		static List<string> GetDocuments(ModuleDef module) =>
-			module.PdbState!.Documents.Select(a => $"{Path.GetFileName(a.Url)} {a.Language} {a.LanguageVendor} {a.DocumentType} {a.CheckSumAlgorithmId} {BitConverter.ToString(a.CheckSum)} {a.CustomDebugInfos.Count}").ToList();
+			[.. module.PdbState!.Documents.Select(a => $"{Path.GetFileName(a.Url)} {a.Language} {a.LanguageVendor} {a.DocumentType} {a.CheckSumAlgorithmId} {BitConverter.ToString(a.CheckSum)} {a.CustomDebugInfos.Count}")];
 
 		static CompiledAssembly WriteWithUnusedDocument(byte[] checkSum, byte[] sourceCode) {
 			using (var module = Load(Compiled.Pdb!)) {
@@ -791,7 +790,7 @@ public static class Program {
 				original = GetSequencePoints(module);
 			var pdb = Change(written.Pdb!, file => {
 				int index = file.GetNamedStream("/src/headerblock");
-				file.Streams[index] = size < 0 ? null : file.Streams[index]!.Take(size).ToArray();
+				file.Streams[index] = size < 0 ? null : [.. file.Streams[index]!.Take(size)];
 			});
 			using (var module = Load(written.Image, pdb)) {
 				Assert.Equal(original, GetSequencePoints(module));

@@ -20,7 +20,7 @@ namespace dnlib.Tests.Threading {
 	/// </summary>
 	public class ConcurrentReadTests {
 		const int Threads = 8;
-		static readonly ModuleDumpOptions dumpOptions = new ModuleDumpOptions { MaxStack = true, Pdb = true };
+		static readonly ModuleDumpOptions dumpOptions = new() { MaxStack = true, Pdb = true };
 
 		// Dumps the module on several threads at once and returns each thread's dump
 		static List<string> DumpOnManyThreads(ModuleDef module, TimeSpan timeout) {

@@ -18,23 +18,23 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class HeapBytesTests {
 		static StringsStream StringsStreamOf(params byte[] data) =>
-			new StringsStream(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#Strings"));
+			new(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#Strings"));
 
 		static USStream USStreamOf(params byte[] data) =>
-			new USStream(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#US"));
+			new(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#US"));
 
 		static BlobStream BlobStreamOf(params byte[] data) =>
-			new BlobStream(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#Blob"));
+			new(ByteArrayDataReaderFactory.Create(data, null), 0, new StreamHeader(0, (uint)data.Length, "#Blob"));
 
 		// The bytes of the heap without the padding that aligns it to 4 bytes
 		static byte[] GetBytes(HeapBase heap) {
 			heap.SetReadOnly();
 			var stream = new MemoryStream();
 			heap.WriteTo(new DataWriter(stream));
-			return stream.ToArray().Take((int)heap.GetRawLength()).ToArray();
+			return [.. stream.ToArray().Take((int)heap.GetRawLength())];
 		}
 
-		static byte[] Concat(params byte[][] arrays) => arrays.SelectMany(a => a).ToArray();
+		static byte[] Concat(params byte[][] arrays) => [.. arrays.SelectMany(a => a)];
 
 		// A user string: its length (2 bytes per char + 1), its UTF-16 chars and the byte that says if it has special chars
 		static byte[] UserString(string s, byte last = 0) => Concat([(byte)(s.Length * 2 + 1)], Encoding.Unicode.GetBytes(s), [last]);
@@ -47,7 +47,7 @@ namespace dnlib.Tests.Writer {
 			foreach (var guid in guids)
 				heap.Add(guid);
 			Assert.Equal(new uint[] { 0, 16, 32 }, heap.GetAllRawData().Select(a => a.Key).ToArray());
-			Assert.Equal(guids.Select(a => a.ToByteArray()).ToArray(), heap.GetAllRawData().Select(a => a.Value).ToArray());
+			Assert.Equal(guids.Select(a => a.ToByteArray()).ToArray(), [.. heap.GetAllRawData().Select(a => a.Value)]);
 
 			var second = Guid.NewGuid();
 			var third = Guid.NewGuid();

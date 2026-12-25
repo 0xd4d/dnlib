@@ -37,13 +37,13 @@ namespace dnlib.Tests.Model {
 			yield return new FileDefUser("File", 0, null);
 		}
 
-		public static TheoryData<Type> ObjectTypes() => new TheoryData<Type>(CreateObjects().Select(a => a.GetType()));
+		public static TheoryData<Type> ObjectTypes() => [.. CreateObjects().Select(a => a.GetType())];
 
 		// Every bool property that can be set
 		static List<PropertyInfo> GetFlagProperties(Type type) =>
-			type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+			[.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
 				.Where(a => a.PropertyType == typeof(bool) && a.CanWrite && a.GetIndexParameters().Length == 0)
-				.OrderBy(a => a.Name, StringComparer.Ordinal).ToList();
+				.OrderBy(a => a.Name, StringComparer.Ordinal)];
 
 		// The values of all bool properties, eg. "IsStatic=True IsFinal=False ..."
 		static string GetValues(object obj, List<PropertyInfo> properties) =>

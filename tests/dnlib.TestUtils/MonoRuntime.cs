@@ -11,7 +11,7 @@ namespace dnlib.TestUtils {
 	/// if it doesn't like the metadata of a file, so a test can't ask the Mono that runs the tests.
 	/// </summary>
 	public static class MonoRuntime {
-		static readonly Lazy<string?> monoFile = new Lazy<string?>(FindMono);
+		static readonly Lazy<string?> monoFile = new(FindMono);
 
 		/// <summary>
 		/// <c>true</c> if the <c>mono</c> command exists
@@ -64,7 +64,7 @@ namespace dnlib.TestUtils {
 	/// </summary>
 	public sealed class MonoProgram : IDisposable {
 		const string ResultMarker = "<result>";
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 		readonly string source;
 		string? program;
 		int files;

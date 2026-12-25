@@ -129,7 +129,7 @@ public class Second { public int SecondProperty { get; set; } }
 ";
 
 		static string[] GetPropertyNames(ModuleDef module, string typeName) =>
-			module.Find(typeName, isReflectionName: true)!.Properties.Select(a => a.Name.String).ToArray();
+			[.. module.Find(typeName, isReflectionName: true)!.Properties.Select(a => a.Name.String)];
 
 		// A PropertyMap row has a type and the first row of its properties. Its properties end where the
 		// properties of the next PropertyMap row start.

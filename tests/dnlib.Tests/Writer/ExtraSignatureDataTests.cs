@@ -51,7 +51,7 @@ namespace dnlib.Tests.Writer {
 			var instructions = method.Body!.Instructions;
 			var methodSpec = (MethodSpec)instructions[0].Operand!;
 			var typeSpec = (TypeSpec)instructions[2].Operand!;
-			bool HasExtraData(byte[]? data) {
+			static bool HasExtraData(byte[]? data) {
 				if (data is null)
 					return false;
 				Assert.Equal(extraData, data);

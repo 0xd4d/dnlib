@@ -24,7 +24,7 @@ namespace dnlib.Tests.Resources {
 		const string CoreLibrary = ", mscorlib, Version=1.0.5000.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
 
 		// The values of every type that version 1 stores without a serializer
-		static readonly Dictionary<string, object?> values = new Dictionary<string, object?> {
+		static readonly Dictionary<string, object?> values = new() {
 			{ "String", "text" },
 			{ "Int32", -123456 },
 			{ "Byte", (byte)200 },

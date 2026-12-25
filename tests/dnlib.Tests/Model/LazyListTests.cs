@@ -14,7 +14,7 @@ namespace dnlib.Tests.Model {
 	/// A list can't be changed while it's enumerated.
 	/// </summary>
 	public class LazyListTests {
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
+		static readonly Lazy<ModuleDefMD> module = new(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
 
 		[Fact]
 		public void AListThatIsChangedWhileItIsEnumeratedThrows() {
@@ -49,7 +49,8 @@ namespace dnlib.Tests.Model {
 			var last = methods[methods.Count - 1];
 			Assert.Equal(methods.Count - 1, methods.IndexOf(last));
 			Assert.Contains(last, methods);
-			Assert.Equal(methods.OrderBy(a => a.Rid).ToList(), methods.ToList());
+			var methodsCopy = methods.ToList();
+			Assert.Equal([.. methods.OrderBy(a => a.Rid)], methodsCopy);
 			var copy = new MethodDef[methods.Count + 1];
 			methods.CopyTo(copy, 1);
 			Assert.Same(methods[0], copy[1]);
@@ -58,7 +59,7 @@ namespace dnlib.Tests.Model {
 		// A list with lazy items ("item0", "item1", ...) that counts how many times each item is read. The
 		// strings are interned: the list finds an item by reference, like the lists of a module.
 		static LazyList<string, string> CreateLazyList(int length, int[] readCounts) =>
-			new LazyList<string, string>(length, "item", (context, index) => {
+			new(length, "item", (context, index) => {
 				readCounts[index]++;
 				return string.Intern(context + index);
 			});
@@ -190,8 +191,10 @@ namespace dnlib.Tests.Model {
 						}
 						break;
 					default:
-						if (random.Next(0, 4) == 0)
-							Assert.Equal(expected, list.ToList());
+						if (random.Next(0, 4) == 0) {
+							var listCopy = list.ToList();
+							Assert.Equal(expected, listCopy);
+						}
 						break;
 					}
 					Assert.Equal(expected.Count, list.Count);
@@ -199,7 +202,8 @@ namespace dnlib.Tests.Model {
 				var copy = new string[expected.Count];
 				list.CopyTo(copy, 0);
 				Assert.Equal(expected, copy);
-				Assert.Equal(expected, new List<string>(list));
+				var listCopy2 = new List<string>(list);
+				Assert.Equal(expected, listCopy2);
 				Assert.All(readCounts, a => Assert.InRange(a, 0, 1));
 			}
 		}

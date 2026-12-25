@@ -34,8 +34,8 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void FixtureWithNativeExportsHasTheSameTablesAfterAWrite() => AssertSameTablesAfterAWrite(Fixtures.Fixtures.Exports.Image);
 
-		public static TheoryData<string> SampleFiles => new TheoryData<string>(FrameworkCorpus.GetSampleFiles());
-		public static TheoryData<string> AllFiles => new TheoryData<string>(FrameworkCorpus.GetAllFiles());
+		public static TheoryData<string> SampleFiles => [.. FrameworkCorpus.GetSampleFiles()];
+		public static TheoryData<string> AllFiles => [.. FrameworkCorpus.GetAllFiles()];
 
 		[Theory, MemberData(nameof(SampleFiles))]
 		public void SampleHasTheSameTablesAfterAWrite(string file) => AssertSameTablesAfterAWrite(File.ReadAllBytes(file));

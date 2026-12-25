@@ -38,14 +38,14 @@ public static class Code {
 }
 ";
 
-		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> compiled = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "ConstantBlobs", PdbKind = PdbKind.Portable }));
 
 		// The element types of the blob
 		const byte I4 = 0x08, Ptr = 0x0F, ByRef = 0x10, ValueType = 0x11, Class = 0x12, CModOpt = 0x20;
 
 		// Coded TypeDefOrRef tokens of types of the module: Decimal, DateTime, Int32 (TypeRefs), MyStruct (a TypeDef)
-		static readonly Lazy<Dictionary<string, int>> types = new Lazy<Dictionary<string, int>>(() => {
+		static readonly Lazy<Dictionary<string, int>> types = new(() => {
 			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Value.Image))) {
 				var metadata = peReader.GetMetadataReader();
 				var result = new Dictionary<string, int>();
@@ -217,7 +217,7 @@ public static class Code {
 			var modifier = Blob((b, t) => { b.WriteByte(CModOpt); b.WriteCompressedInteger(t["MyStruct"]); });
 			var prefixes = new[] {
 				[], modifier, [Ptr], [ByRef], [Ptr, Ptr],
-				modifier.Concat(new byte[] { Ptr }).ToArray(), new byte[] { Ptr }.Concat(modifier).ToArray(),
+				[.. modifier, Ptr], [Ptr, .. modifier],
 			};
 			var constants = prefixes.SelectMany((prefix, i) => cores.Select(a => ($"{i} {a.Item1}", prefix.Concat(a.Item2).ToArray()))).ToArray();
 

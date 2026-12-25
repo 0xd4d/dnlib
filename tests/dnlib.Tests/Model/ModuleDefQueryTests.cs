@@ -41,7 +41,7 @@ namespace dnlib.Tests.Model {
 			return stream.ToArray();
 		}
 
-		static readonly Lazy<byte[]> image = new Lazy<byte[]>(CreateImage);
+		static readonly Lazy<byte[]> image = new(CreateImage);
 
 		[Fact]
 		public void AllReferencesOfEveryKindAreReturned() {

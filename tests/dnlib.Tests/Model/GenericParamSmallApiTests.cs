@@ -20,8 +20,9 @@ namespace dnlib.Tests.Model {
 		// A subclass can create the custom attributes when they're needed, like dnlib's own class for a row of a file
 		sealed class GenericParamWithLazyAttribute : GenericParam {
 			protected override void InitializeCustomAttributes() {
-				var attributes = new CustomAttributeCollection();
-				attributes.Add(new CustomAttribute(null));
+				var attributes = new CustomAttributeCollection {
+					new CustomAttribute(null)
+				};
 				Interlocked.CompareExchange(ref customAttributes, attributes, null);
 			}
 		}

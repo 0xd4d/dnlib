@@ -20,13 +20,13 @@ namespace dnlib.Tests.Resolving {
 		const string NetCoreApp = "Microsoft.NETCore.App";
 		const string AspNetCoreApp = "Microsoft.AspNetCore.App";
 
-		readonly TempDirectory temp = new TempDirectory();
+		readonly TempDirectory temp = new();
 		string Root => Path.Combine(temp.Path, "dotnet");
 		string AppDir => Path.Combine(temp.Path, "app");
 
 		public void Dispose() => temp.Dispose();
 
-		static readonly Dictionary<string, byte[]> images = new Dictionary<string, byte[]>();
+		static readonly Dictionary<string, byte[]> images = [];
 
 		// An assembly with a name and version (and maybe culture). Compiled once per process.
 		static byte[] GetImage(string name, string version, string? culture = null) {
@@ -112,13 +112,13 @@ namespace dnlib.Tests.Resolving {
 }}");
 		}
 
-		DotNetAssemblyResolverOptions Options(string? rid = "linux-x64") => new DotNetAssemblyResolverOptions {
+		DotNetAssemblyResolverOptions Options(string? rid = "linux-x64") => new() {
 			DotNetRoot = Root,
 			RuntimeIdentifier = rid,
 			UseEnvironmentVariables = false,
 		};
 
-		DotNetAssemblyResolver Create(string path, DotNetAssemblyResolverOptions? options = null) => new DotNetAssemblyResolver(path, options ?? Options());
+		DotNetAssemblyResolver Create(string path, DotNetAssemblyResolverOptions? options = null) => new(path, options ?? Options());
 
 		static string Fx(DotNetAssemblyResolver r) => string.Join(";", r.Frameworks.Select(a => $"{a.Name} {a.Version}{(a.IsRollForwardMatch ? "" : " (closest)")}"));
 
@@ -708,7 +708,7 @@ namespace dnlib.Tests.Resolving {
 			var names = Enumerable.Range(0, 40).Select(i => "Fx" + i.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 			// Each one references the next 15 (a runtimeconfig.json has at most 16 references)
 			for (int i = 0; i < names.Length; i++)
-				AddFramework(names[i], "8.0.1", [(names[i] + ".Lib", "8.0.0.0")], Enumerable.Range(i + 1, 15).Select(j => (names[j % names.Length], "8.0.0")).ToArray(), writeFiles: false);
+				AddFramework(names[i], "8.0.1", [(names[i] + ".Lib", "8.0.0.0")], [.. Enumerable.Range(i + 1, 15).Select(j => (names[j % names.Length], "8.0.0"))], writeFiles: false);
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""frameworks"": [{{""name"": {Json(names[0])}, ""version"": ""8.0.0""}}]}}}}");
 			var r = Create(app);
 			Assert.Equal(16, r.Frameworks.Count);
@@ -1018,12 +1018,12 @@ namespace dnlib.Tests.Resolving {
 
 			// Without FrameworkList.xml a pack's assembly replaces an assembly without a version (like the host's merge)
 			File.Delete(Path.Combine(Root, "packs", NetCoreApp + ".Ref", "8.0.11", "data", "FrameworkList.xml"));
-			tpa = RelTpa(Create(lib, options)).ToList();
+			tpa = [.. RelTpa(Create(lib, options))];
 			Assert.Contains("dotnet/packs/Microsoft.NETCore.App.Ref/8.0.11/ref/net8.0/System.Runtime.dll", tpa);
 			Assert.Contains("app/System.Text.Json.dll", tpa);
 			// An invalid FrameworkList.xml is like a missing one
 			WriteText(Path.Combine(Root, "packs", NetCoreApp + ".Ref", "8.0.11", "data", "FrameworkList.xml"), "<FileList><File");
-			Assert.Equal(tpa, RelTpa(Create(lib, options)).ToList());
+			Assert.Equal(tpa, [.. RelTpa(Create(lib, options))]);
 		}
 
 		// DOTNET_DISABLE_RUNTIME_VERSIONS only disables runtime versions

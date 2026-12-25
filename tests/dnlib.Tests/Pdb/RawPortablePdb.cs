@@ -23,7 +23,7 @@ namespace dnlib.Tests.Pdb {
 		/// </summary>
 		public const string MethodName = "Method";
 
-		static readonly System.Lazy<byte[]> image = new System.Lazy<byte[]>(CreateImage);
+		static readonly System.Lazy<byte[]> image = new(CreateImage);
 
 		/// <summary>
 		/// A module with one method (its rid is 1): <c>nop</c> instructions at the offsets 0, 1, 2 and a
@@ -76,7 +76,7 @@ namespace dnlib.Tests.Pdb {
 			ImmutableArray<int> moduleRowCounts;
 			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Image))) {
 				var metadata = peReader.GetMetadataReader();
-				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => (TableIndex)a == TableIndex.MethodDef && methodRowCount is int count ? count : metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
+				moduleRowCounts = [.. Enumerable.Range(0, MetadataTokens.TableCount).Select(a => (TableIndex)a == TableIndex.MethodDef && methodRowCount is int count ? count : metadata.GetTableRowCount((TableIndex)a))];
 				addRows(builder, metadata);
 			}
 

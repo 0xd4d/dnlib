@@ -24,7 +24,7 @@ namespace dnlib.Tests.CustomAttributes {
 		const string UnresolvedGenericEnum = "Ns.Outer`1+Enum[[Ns.Arg, Missing, Culture=neutral, PublicKeyToken=null]], Missing, Culture=neutral, PublicKeyToken=null";
 
 		readonly ModuleDefUser module;
-		readonly List<string> errors = new List<string>();
+		readonly List<string> errors = [];
 
 		public CustomAttributeReadWriteTests() => module = CreateModule(canResolveCorLib: false);
 
@@ -48,12 +48,12 @@ namespace dnlib.Tests.CustomAttributes {
 		static byte[] Text(string text) {
 			var bytes = Encoding.UTF8.GetBytes(text);
 			byte[] length = bytes.Length < 0x80 ? [(byte)bytes.Length] : [(byte)(0x80 | (bytes.Length >> 8)), (byte)bytes.Length];
-			return length.Concat(bytes).ToArray();
+			return [.. length, .. bytes];
 		}
 
 		// The prolog, the argument and no named arguments
 		static byte[] Blob(params byte[][] argument) =>
-			new byte[] { 1, 0 }.Concat(argument.SelectMany(a => a)).Concat(new byte[] { 0, 0 }).ToArray();
+			[1, 0, .. argument.SelectMany(a => a), 0, 0];
 
 		// A type whose name starts with a dot has the full name ".X", but .NET finds the type "X" by that name. All runtimes
 		// find the type ".X" by "..X" (also .NET Framework, which finds it by ".X" too).
@@ -154,7 +154,7 @@ namespace dnlib.Tests.CustomAttributes {
 			module.Write(stream);
 			var image = stream.ToArray();
 
-			string Read(byte[] image) {
+			static string Read(byte[] image) {
 				using (var module = ModuleDefMD.Load(image))
 					return ((TypeSig)module.Find("TestAttribute", isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!).FullName;
 			}
@@ -319,7 +319,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 			foreach (var parameter in parameters) {
 				bool isString = parameter == types.String || parameter == stringClass;
-				Check(parameter, new CAArgument(stringClass, "abc"), isString ? Text("abc") : new[] { String }.Concat(Text("abc")).ToArray());
+				Check(parameter, new CAArgument(stringClass, "abc"), isString ? Text("abc") : [String, .. Text("abc")]);
 				if (!isString)
 					Check(parameter, new CAArgument(objectClass, new CAArgument(types.Int32, 1)), [BoxedObject, I4, 1, 0, 0, 0]);
 			}
@@ -367,7 +367,7 @@ namespace dnlib.Tests.CustomAttributes {
 				var value = Enumerable.Repeat(new byte[] { SzArray, BoxedObject, 1, 0, 0, 0 }, depth).SelectMany(a => a).Concat(new byte[] { I4, 7, 0, 0, 0 }).ToArray();
 				// One named argument: FIELD, its type, its name, its value
 				var blob = isNamedArgument ?
-					new byte[] { 1, 0, 1, 0, 0x53, BoxedObject }.Concat(Text("F")).Concat(value).ToArray() :
+					[1, 0, 1, 0, 0x53, BoxedObject, .. Text("F"), .. value] :
 					Blob(value);
 				var parameters = isNamedArgument ? Array.Empty<TypeSig>() : [module.CorLibTypes.Object];
 				if (CustomAttributeReader.Read(module, blob, CreateConstructor(module, parameters)).IsRawBlob)

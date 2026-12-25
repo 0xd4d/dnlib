@@ -23,7 +23,7 @@ namespace dnlib.Tests.Loading {
 		static byte[] Compile(Platform platform, OutputKind outputKind) =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Platform = platform, OutputKind = outputKind, Win32Resources = true }).Image;
 
-		public static TheoryData<Platform, OutputKind> Files => new TheoryData<Platform, OutputKind> {
+		public static TheoryData<Platform, OutputKind> Files => new() {
 			{ Platform.AnyCpu, OutputKind.DynamicallyLinkedLibrary },
 			{ Platform.AnyCpu, OutputKind.ConsoleApplication },
 			{ Platform.X86, OutputKind.ConsoleApplication },

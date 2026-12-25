@@ -13,7 +13,7 @@ namespace dnlib.Tests.Model {
 	/// can't be added to another list. A call that throws must not change anything.
 	/// </summary>
 	public class CollectionOwnerTests {
-		static MethodDefUser CreateMethod(string name) => new MethodDefUser(name, MethodSig.CreateStatic(null));
+		static MethodDefUser CreateMethod(string name) => new(name, MethodSig.CreateStatic(null));
 
 		[Fact]
 		public void AddSetsTheOwnerAndRemoveResetsIt() {
@@ -191,7 +191,7 @@ namespace dnlib.Tests.Model {
 
 		// Every list of a type that owns its items: an item that another type owns can't be added, and Clear()
 		// resets the owner of all items
-		public static TheoryData<string> TypeLists => new TheoryData<string> { "Fields", "Methods", "Events", "Properties", "GenericParameters", "NestedTypes" };
+		public static TheoryData<string> TypeLists => ["Fields", "Methods", "Events", "Properties", "GenericParameters", "NestedTypes"];
 
 		static object CreateItem(string list, string name) => list switch {
 			"Fields" => new FieldDefUser(name, new FieldSig(new ModuleDefUser().CorLibTypes.Int32)),
@@ -210,7 +210,7 @@ namespace dnlib.Tests.Model {
 			public Func<int> Count = null!;
 		}
 
-		static AnyList Wrap<T>(IList<T> list) => new AnyList { Add = a => list.Add((T)a), Clear = list.Clear, Count = () => list.Count };
+		static AnyList Wrap<T>(IList<T> list) => new() { Add = a => list.Add((T)a), Clear = list.Clear, Count = () => list.Count };
 
 		static AnyList GetList(TypeDef type, string list) => list switch {
 			"Fields" => Wrap(type.Fields),
@@ -297,7 +297,7 @@ namespace dnlib.Tests.Model {
 
 		// The lists of a method and of a generic parameter own their items too: an item of another owner can't be
 		// added, Remove() and Clear() reset the owner
-		public static TheoryData<string> OtherLists => new TheoryData<string> { "MethodGenericParameters", "ParamDefs", "GenericParamConstraints" };
+		public static TheoryData<string> OtherLists => ["MethodGenericParameters", "ParamDefs", "GenericParamConstraints"];
 
 		static object CreateOwner(string list) => list == "GenericParamConstraints" ? new GenericParamUser(0, GenericParamAttributes.NonVariant, "T") : CreateMethod("Owner");
 
@@ -315,7 +315,7 @@ namespace dnlib.Tests.Model {
 			public Func<int> Count = null!;
 		}
 
-		static RemovableList WrapRemovable<T>(IList<T> list) => new RemovableList { Add = a => list.Add((T)a), Remove = a => list.Remove((T)a), Clear = list.Clear, Count = () => list.Count };
+		static RemovableList WrapRemovable<T>(IList<T> list) => new() { Add = a => list.Add((T)a), Remove = a => list.Remove((T)a), Clear = list.Clear, Count = () => list.Count };
 
 		static RemovableList GetOtherList(object owner, string list) => list switch {
 			"MethodGenericParameters" => WrapRemovable(((MethodDef)owner).GenericParameters),

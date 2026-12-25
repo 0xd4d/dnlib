@@ -17,7 +17,7 @@ namespace dnlib.Tests.CustomAttributes {
 	/// if the logger ignores the error, it still writes a file that can be read.
 	/// </summary>
 	public class CustomAttributeWriterErrorTests {
-		readonly CreatedModule created = new CreatedModule();
+		readonly CreatedModule created = new();
 
 		ICorLibTypes Types => created.Module.CorLibTypes;
 		TypeSig SystemType => new ClassSig(Types.GetTypeRef("System", "Type"));
@@ -174,7 +174,7 @@ namespace dnlib.Tests.CustomAttributes {
 		public void ConstructorWithParametersAfterTheSentinel() {
 			var signature = MethodSig.CreateInstance(Types.Void);
 			signature.CallingConvention |= CallingConvention.VarArg;
-			signature.ParamsAfterSentinel = new List<TypeSig> { Types.Int32 };
+			signature.ParamsAfterSentinel = [Types.Int32];
 			var constructor = new MemberRefUser(created.Module, ".ctor", signature, Types.GetTypeRef("System", "SomeAttribute"));
 
 			AssertIsAWriterError(new CustomAttribute(constructor), "parameters after the sentinel");

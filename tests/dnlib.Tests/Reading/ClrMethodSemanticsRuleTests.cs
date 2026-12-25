@@ -86,7 +86,7 @@ public static class Second {
 				var properties = type.Properties.Select(a => Describe(a.Name, a.GetMethod?.Name, a.SetMethod?.Name, a.OtherMethods.Select(b => b.Name.String)));
 				var events = type.Events.Select(a => Describe(a.Name, a.AddMethod?.Name, a.RemoveMethod?.Name,
 					(a.InvokeMethod is null ? new string[0] : ["raise:" + a.InvokeMethod.Name]).Concat(a.OtherMethods.Select(b => b.Name.String))));
-				return properties.Concat(events).ToArray();
+				return [.. properties, .. events];
 			}
 		}
 
@@ -106,7 +106,7 @@ public static class Second {
 						return Describe(a.Name, a.GetAddMethod(true)?.Name, a.GetRemoveMethod(true)?.Name,
 							(raise is null ? new string[0] : ["raise:" + raise.Name]).Concat(a.GetOtherMethods(true).Select(b => b.Name)));
 					});
-					return properties.Concat(events).ToArray();
+					return [.. properties, .. events];
 				}
 			}
 			catch (Exception ex) {

@@ -27,10 +27,10 @@ namespace dnlib.Tests.Resolving {
 		static string Root => Environment.GetEnvironmentVariable(RootVariable)!;
 
 		// The tests use other names so the resolver can't find an assembly of an earlier test
-		static readonly PublicKey TestKey = new PublicKey(Enumerable.Range(0, 160).Select(i => (byte)i).ToArray());
+		static readonly PublicKey TestKey = new([.. Enumerable.Range(0, 160).Select(i => (byte)i)]);
 		const string Version = "1.2.3.4";
 
-		readonly List<string> writtenFiles = new List<string>();
+		readonly List<string> writtenFiles = [];
 
 		public MonoAssemblyResolverTests() =>
 			Assert.SkipUnless(Type.GetType("Mono.Runtime") is not null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RootVariable)),
@@ -65,7 +65,7 @@ namespace dnlib.Tests.Resolving {
 			Path.Combine(Path.Combine(gac, name), $"{Version}__{TestKey.Token}");
 
 		static AssemblyRefUser CreateReference(string name, string version = Version) =>
-			new AssemblyRefUser(name, new Version(version), TestKey.Token);
+			new(name, new Version(version), TestKey.Token);
 
 		// Resolves the reference and returns the file that was found, or null
 		static string? Resolve(AssemblyResolver resolver, IAssembly reference, ModuleDef? sourceModule = null) {

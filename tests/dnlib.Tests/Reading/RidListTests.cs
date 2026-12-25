@@ -86,7 +86,7 @@ namespace dnlib.Tests.Reading {
 			var created = new CreatedModule();
 			var int32 = created.Module.CorLibTypes.Int32;
 			for (int i = 0; i < methodCount; i++) {
-				var signature = MethodSig.CreateStatic(created.Module.CorLibTypes.Void, Enumerable.Repeat<TypeSig>(int32, parameterCount).ToArray());
+				var signature = MethodSig.CreateStatic(created.Module.CorLibTypes.Void, [.. Enumerable.Repeat<TypeSig>(int32, parameterCount)]);
 				var method = new MethodDefUser("Method" + i, signature, MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static);
 				method.Body = new CilBody();
 				method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());

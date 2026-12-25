@@ -26,7 +26,7 @@ namespace dnlib.TestUtils {
 			Data = data;
 		}
 
-		public MetadataBlockStream Clone() => new MetadataBlockStream(Name, (byte[])Data.Clone());
+		public MetadataBlockStream Clone() => new(Name, (byte[])Data.Clone());
 
 		public override string ToString() => $"{Name} ({Data.Length} bytes)";
 	}
@@ -73,7 +73,7 @@ namespace dnlib.TestUtils {
 		/// </summary>
 		public ushort? StreamCount { get; set; }
 
-		public List<MetadataBlockStream> Streams { get; } = new List<MetadataBlockStream>();
+		public List<MetadataBlockStream> Streams { get; } = [];
 
 		public MetadataBlock(byte[] image) {
 			this.image = (byte[])image.Clone();
@@ -92,7 +92,7 @@ namespace dnlib.TestUtils {
 			MinorVersion = LittleEndian.ToUInt16(image, position + 6);
 			Reserved = LittleEndian.ToUInt32(image, position + 8);
 			int versionLength = LittleEndian.ToInt32(image, position + 12);
-			VersionString = image.Skip(position + 16).Take(versionLength).ToArray();
+			VersionString = [.. image.Skip(position + 16).Take(versionLength)];
 			position += 16 + versionLength;
 			StorageFlags = image[position];
 			StorageReserved = image[position + 1];
@@ -103,7 +103,7 @@ namespace dnlib.TestUtils {
 				int size = LittleEndian.ToInt32(image, position + 4);
 				int nameEnd = Array.IndexOf(image, (byte)0, position + 8);
 				string name = Encoding.ASCII.GetString(image, position + 8, nameEnd - (position + 8));
-				Streams.Add(new MetadataBlockStream(name, image.Skip(metadataOffset + offset).Take(size).ToArray()));
+				Streams.Add(new MetadataBlockStream(name, [.. image.Skip(metadataOffset + offset).Take(size)]));
 				position = Align(nameEnd + 1 - metadataOffset) + metadataOffset;
 			}
 		}

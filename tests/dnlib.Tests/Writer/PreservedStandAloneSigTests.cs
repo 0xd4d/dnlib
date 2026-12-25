@@ -26,7 +26,7 @@ public static unsafe class C {
 }";
 
 		sealed class RecordingLogger : ILogger {
-			public readonly List<string> Warnings = new List<string>();
+			public readonly List<string> Warnings = [];
 
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)

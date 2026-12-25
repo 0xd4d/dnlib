@@ -14,11 +14,11 @@ namespace dnlib.Tests.Model {
 	/// </summary>
 	static class ObjectGraph {
 		// Classes in other namespaces (eg. the metadata tables, the PE image) aren't part of the object model
-		static readonly HashSet<string> modelNamespaces = new HashSet<string> {
+		static readonly HashSet<string> modelNamespaces = [
 			"dnlib.DotNet",
 			"dnlib.DotNet.Emit",
 			"dnlib.DotNet.Pdb",
-		};
+		];
 
 		/// <summary>
 		/// <c>true</c> if it's a class of the object model
@@ -88,7 +88,7 @@ namespace dnlib.Tests.Model {
 					}
 				}
 			}
-			return new List<object>(found);
+			return [.. found];
 		}
 
 		// The value itself, or its elements if it's a list
@@ -107,7 +107,7 @@ namespace dnlib.Tests.Model {
 		}
 
 		sealed class ReferenceComparer : IEqualityComparer<object> {
-			public static readonly ReferenceComparer Instance = new ReferenceComparer();
+			public static readonly ReferenceComparer Instance = new();
 			bool IEqualityComparer<object>.Equals(object? x, object? y) => ReferenceEquals(x, y);
 			int IEqualityComparer<object>.GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
 		}

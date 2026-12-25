@@ -38,7 +38,7 @@ namespace dnlib.Tests.Emit {
 			return reader.GetMethod();
 		}
 
-		static Code[] GetCodes(MethodDef method) => method.Body!.Instructions.Select(a => a.OpCode.Code).ToArray();
+		static Code[] GetCodes(MethodDef method) => [.. method.Body!.Instructions.Select(a => a.OpCode.Code)];
 
 		[Fact]
 		public void ArgumentsAndArithmetic() {
@@ -247,9 +247,9 @@ namespace dnlib.Tests.Emit {
 			var dynamicMethod = new DynamicMethod("Generic", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
 			var il = dynamicMethod.GetILGenerator();
 			il.Emit(ReflectionOpCodes.Ldc_I4_3);
-			il.Emit(ReflectionOpCodes.Stsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!);
-			il.Emit(ReflectionOpCodes.Ldsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!);
-			il.Emit(ReflectionOpCodes.Call, typeof(GenericHolder<int>).GetMethod(nameof(GenericHolder<int>.Echo))!);
+			il.Emit(ReflectionOpCodes.Stsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<>.Value))!);
+			il.Emit(ReflectionOpCodes.Ldsfld, typeof(GenericHolder<int>).GetField(nameof(GenericHolder<>.Value))!);
+			il.Emit(ReflectionOpCodes.Call, typeof(GenericHolder<int>).GetMethod(nameof(GenericHolder<>.Echo))!);
 			il.Emit(ReflectionOpCodes.Ret);
 			var generic = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			Assert.Equal(3, generic());
@@ -332,20 +332,22 @@ namespace dnlib.Tests.Emit {
 			var exceptionToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(Exception).TypeHandle));
 			byte[] handlers;
 			if (fatExceptionHandlers) {
-				handlers = new byte[] {
+				handlers = [
 					0x41, 28, 0, 0,                 // fat exception handlers, 4 + 24 bytes
 					0, 0, 0, 0,                     // catch
 					0, 0, 0, 0, 3, 0, 0, 0,         // try: offset 0, 3 bytes
-					3, 0, 0, 0, 3, 0, 0, 0,         // handler: offset 3, 3 bytes
-				}.Concat(exceptionToken).ToArray();
+					3, 0, 0, 0, 3, 0, 0, 0,
+					.. exceptionToken,         // handler: offset 3, 3 bytes
+				];
 			}
 			else {
-				handlers = new byte[] {
+				handlers = [
 					0x01, 16, 0, 0,                 // exception handlers, 4 + 12 bytes
 					0, 0,                           // catch
 					0, 0, 3,                        // try: offset 0, 3 bytes
-					3, 0, 3,                        // handler: offset 3, 3 bytes
-				}.Concat(exceptionToken).ToArray();
+					3, 0, 3,
+					.. exceptionToken,                        // handler: offset 3, 3 bytes
+				];
 			}
 			info.SetExceptions(handlers);
 			return (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
@@ -621,7 +623,7 @@ namespace dnlib.Tests.Emit {
 			byte codedToken = checked((byte)((modifier & 0x00FFFFFF) << 2));
 			Assert.InRange(codedToken, 4, 0x7F);
 			var sigToken = LittleEndian.GetBytes(info.GetTokenFor([0x00, 0x00, 0x20, codedToken, 0x08]));
-			info.SetCode(new byte[] { 0x14, 0x29 }.Concat(sigToken).Concat(new byte[] { 0x26, 0x2A }).ToArray(), 1);
+			info.SetCode([0x14, 0x29, .. sigToken, 0x26, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 
 			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
@@ -642,8 +644,7 @@ namespace dnlib.Tests.Emit {
 			var stringToken = WithTable(info.GetTokenFor("hello"), 0x06);
 			var typeToken = WithTable(info.GetTokenFor(typeof(long).TypeHandle), 0x01);
 			// ldsfld StaticField; ldstr "hello"; pop; sizeof int64; add; ret
-			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x72 }).Concat(stringToken).Concat(new byte[] { 0x26, 0xFE, 0x1C }).Concat(typeToken)
-				.Concat(new byte[] { 0x58, 0x2A }).ToArray(), 2);
+			info.SetCode([0x7E, .. fieldToken, 0x72, .. stringToken, 0x26, 0xFE, 0x1C, .. typeToken, 0x58, 0x2A], 2);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			var compiled = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			if (TestRuntime.IsCoreClr)
@@ -747,7 +748,7 @@ namespace dnlib.Tests.Emit {
 			var fieldToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(DynamicMethodBodyReaderTests).GetField(nameof(StaticField))!.FieldHandle));
 			var methodToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(DynamicMethodBodyReaderTests).GetMethod(nameof(Twice))!.MethodHandle));
 			// ldsfld StaticField; call Twice; ret
-			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x28 }).Concat(methodToken).Concat(new byte[] { 0x2A }).ToArray(), 1);
+			info.SetCode([0x7E, .. fieldToken, 0x28, .. methodToken, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			var handles = (Func<int>)dynamicMethod.CreateDelegate(typeof(Func<int>));
 			Assert.Equal(StaticField * 2, handles());
@@ -796,7 +797,7 @@ namespace dnlib.Tests.Emit {
 
 			// A tiny header and the same code
 			using var loadedModule = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
-			var body = MethodBodyReader.CreateCilBody(loadedModule, ByteArrayDataReaderFactory.CreateReader(new[] { (byte)(code.Length << 2 | 2) }.Concat(code).ToArray()), null,
+			var body = MethodBodyReader.CreateCilBody(loadedModule, ByteArrayDataReaderFactory.CreateReader([(byte)(code.Length << 2 | 2), .. code]), null,
 				Array.Empty<Parameter>(), new GenericParamContext(), null, MethodBodyReaderOptions.NoPrefixHasNoOperand);
 			Assert.Equal(expected, Describe(body.Instructions));
 
@@ -862,12 +863,13 @@ namespace dnlib.Tests.Emit {
 			info.SetCode(code, 2);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			var exceptionToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(Exception).TypeHandle));
-			info.SetExceptions(new byte[] {
+			info.SetExceptions([
 				0x01, 16, 0, 0,     // exception handlers, 4 + 12 bytes
 				0, 0,               // catch
 				0, 0, 15,           // try: offset 0, 15 bytes
-				15, 0, 3,           // handler: offset 15, 3 bytes
-			}.Concat(exceptionToken).ToArray());
+				15, 0, 3,
+				.. exceptionToken,           // handler: offset 15, 3 bytes
+			]);
 			var module = CreateModule();
 
 			var reader = new DynamicMethodBodyReader(module, dynamicMethod);
@@ -910,7 +912,7 @@ namespace dnlib.Tests.Emit {
 				}
 				bytes.AddRange(LittleEndian.GetBytes(0));
 			}
-			return bytes.ToArray();
+			return [.. bytes];
 		}
 
 		// The number of exception handlers is calculated from the size in the header like the runtime does it:
@@ -958,7 +960,7 @@ namespace dnlib.Tests.Emit {
 			var stringToken = LittleEndian.GetBytes(info.GetTokenFor("text"));
 			var badToken = LittleEndian.GetBytes(0x70000000 | 0x123456);
 			// ldstr "text"; pop; ldstr bad; pop; ret
-			info.SetCode(new byte[] { 0x72 }.Concat(stringToken).Concat(new byte[] { 0x26, 0x72 }).Concat(badToken).Concat(new byte[] { 0x26, 0x2A }).ToArray(), 1);
+			info.SetCode([0x72, .. stringToken, 0x26, 0x72, .. badToken, 0x26, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 
 			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
@@ -979,9 +981,9 @@ namespace dnlib.Tests.Emit {
 			SkipOnMono();
 			var dynamicMethod = new DynamicMethod("FieldHandle", typeof(int), Type.EmptyTypes, typeof(DynamicMethodBodyReaderTests).Module);
 			var info = dynamicMethod.GetDynamicILInfo();
-			var fieldToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(GenericHolder<int>).GetField(nameof(GenericHolder<int>.Value))!.FieldHandle));
+			var fieldToken = LittleEndian.GetBytes(info.GetTokenFor(typeof(GenericHolder<int>).GetField(nameof(GenericHolder<>.Value))!.FieldHandle));
 			// ldsfld GenericHolder<int>.Value; ret
-			info.SetCode(new byte[] { 0x7E }.Concat(fieldToken).Concat(new byte[] { 0x2A }).ToArray(), 1);
+			info.SetCode([0x7E, .. fieldToken, 0x2A], 1);
 			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
 			var module = CreateModule();
 			var options = guessDeclaringType ? DynamicMethodBodyReaderOptions.GuessDeclaringType : DynamicMethodBodyReaderOptions.None;

@@ -43,7 +43,7 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		static TypeRefUser CreateTypeRef(ModuleDef module, string @namespace, string name, string assemblyName) =>
-			new TypeRefUser(module, @namespace, name, new AssemblyRefUser(assemblyName, new Version(1, 0, 0, 0)));
+			new(module, @namespace, name, new AssemblyRefUser(assemblyName, new Version(1, 0, 0, 0)));
 
 		// Fixed in this commit: exponential time. Every TypeSpec has several modifiers that are the next TypeSpec.
 		[Theory]
@@ -298,7 +298,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void MethodSpecWhoseDeclaringTypeUsesTheCallersGenericParameterHasTheHashCodeOfTheReflectionMethod() {
 			var callerArguments = typeof(Caller).GetMethod(nameof(Caller.Call))!.GetGenericArguments();
-			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<int>.Method))!
+			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<>.Method))!
 				.MakeGenericMethod(callerArguments[1], callerArguments[0]);
 			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module.FullyQualifiedName)) {
 				var methodSpec = Assert.IsType<MethodSpec>(new Importer(module).Import(reflectionMethod), exactMatch: false);
@@ -375,7 +375,7 @@ namespace dnlib.Tests.Comparing {
 				var signature = MethodSig.CreateStatic(corLib.Void);
 				signature.CallingConvention |= CallingConvention.VarArg;
 				if (afterSentinel is not null)
-					signature.ParamsAfterSentinel = new List<TypeSig> { afterSentinel };
+					signature.ParamsAfterSentinel = [afterSentinel];
 				return new FnPtrSig(signature);
 			}
 			var comparer = new SigComparer();
@@ -391,7 +391,7 @@ namespace dnlib.Tests.Comparing {
 			MethodSig Create(TypeSig afterSentinel) {
 				var signature = MethodSig.CreateStatic(corLib.Void);
 				signature.CallingConvention |= CallingConvention.VarArg;
-				signature.ParamsAfterSentinel = new List<TypeSig> { afterSentinel };
+				signature.ParamsAfterSentinel = [afterSentinel];
 				return signature;
 			}
 
@@ -423,7 +423,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void UnmanagedCallingConventionsOfFunctionPointersAreEqualWithIgnoreModifiers() {
 			var corLib = CreateModule("A").CorLibTypes;
-			FnPtrSig Create(CallingConvention callingConvention) => new FnPtrSig(new MethodSig(callingConvention, 0, corLib.Void));
+			FnPtrSig Create(CallingConvention callingConvention) => new(new MethodSig(callingConvention, 0, corLib.Void));
 
 			Assert.False(new SigComparer().Equals(Create(CallingConvention.C), Create(CallingConvention.StdCall)));
 			var comparer = new SigComparer(SigComparerOptions.IgnoreModifiers);
@@ -478,7 +478,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void ArraysWithOtherBoundsAreDifferent() {
 			var module = CreateModule("A");
-			ArraySig CreateArray(uint[] sizes, int[] lowerBounds) => new ArraySig(module.CorLibTypes.Int32, 2U, sizes, lowerBounds);
+			ArraySig CreateArray(uint[] sizes, int[] lowerBounds) => new(module.CorLibTypes.Int32, 2U, sizes, lowerBounds);
 			var array = CreateArray([3, 4], [0, 1]);
 			var comparer = new SigComparer();
 
@@ -866,7 +866,7 @@ namespace dnlib.Tests.Comparing {
 		public void PropertySigWithANonPropertyCallingConventionIsComparedLikeAMethodSig(CallingConvention callingConvention) {
 			var module = CreateModule("A");
 			var corLib = module.CorLibTypes;
-			PropertySig Sig(TypeSig param) => new PropertySig(true, corLib.Int32, param) { CallingConvention = callingConvention | CallingConvention.HasThis };
+			PropertySig Sig(TypeSig param) => new(true, corLib.Int32, param) { CallingConvention = callingConvention | CallingConvention.HasThis };
 			var comparer = new SigComparer();
 
 			Assert.True(comparer.Equals((CallingConventionSig)Sig(corLib.String), Sig(corLib.String)));
@@ -887,7 +887,7 @@ namespace dnlib.Tests.Comparing {
 		public void ParametersAfterTheSentinelAreHashedWithCompareSentinelParams() {
 			var corLib = CreateModule("A").CorLibTypes;
 			MethodSig VarArg(TypeSig afterSentinel) =>
-				new MethodSig(CallingConvention.VarArg, 0, corLib.Void, new[] { corLib.Int32 }, new[] { afterSentinel });
+				new(CallingConvention.VarArg, 0, corLib.Void, new[] { corLib.Int32 }, new[] { afterSentinel });
 			var compareThem = new SigComparer(SigComparerOptions.CompareSentinelParams);
 
 			Assert.Equal(new SigComparer().GetHashCode(VarArg(corLib.String)), new SigComparer().GetHashCode(VarArg(corLib.Int64)));

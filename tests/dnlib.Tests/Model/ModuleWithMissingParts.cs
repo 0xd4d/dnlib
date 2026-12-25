@@ -34,7 +34,7 @@ namespace dnlib.Tests.Model {
 			type.Interfaces.Add(new InterfaceImplUser(null));
 			type.GenericParameters.Add(new GenericParamUser(0));
 			type.GenericParameters[0].GenericParamConstraints.Add(new GenericParamConstraintUser(null));
-			type.DeclSecurities.Add(new DeclSecurityUser(SecurityAction.Demand, new System.Collections.Generic.List<SecurityAttribute> { new SecurityAttribute(null) }));
+			type.DeclSecurities.Add(new DeclSecurityUser(SecurityAction.Demand, [new(null)]));
 
 			// Custom attributes: no constructor, and arguments that have no type or whose value is an argument
 			type.CustomAttributes.Add(new CustomAttribute(null));
@@ -42,7 +42,7 @@ namespace dnlib.Tests.Model {
 			var attribute = new CustomAttribute(constructor);
 			attribute.ConstructorArguments.Add(new CAArgument(types.Object, new CAArgument(types.Int32, 1)));
 			attribute.ConstructorArguments.Add(new CAArgument(null, null));
-			attribute.ConstructorArguments.Add(new CAArgument(new SZArraySig(types.Object), new System.Collections.Generic.List<CAArgument> { new CAArgument(types.Object, null) }));
+			attribute.ConstructorArguments.Add(new CAArgument(new SZArraySig(types.Object), new System.Collections.Generic.List<CAArgument> { new(types.Object, null) }));
 			attribute.NamedArguments.Add(new CANamedArgument(true, null, null, new CAArgument(null, null)));
 			type.CustomAttributes.Add(attribute);
 

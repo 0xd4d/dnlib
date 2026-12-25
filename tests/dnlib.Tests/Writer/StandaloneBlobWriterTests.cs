@@ -22,7 +22,7 @@ namespace dnlib.Tests.Writer {
 		// What a blob writer needs to know: the token of a type in the module that the blob is written for,
 		// and whether a type name in a custom attribute needs its assembly
 		sealed class Helper : ICustomAttributeWriterHelper, ISignatureWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 
 			public void Error(string message) => Errors.Add(message);
 
@@ -38,7 +38,7 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		public static TheoryData<Table, string> SignatureColumns => new TheoryData<Table, string> {
+		public static TheoryData<Table, string> SignatureColumns => new() {
 			{ Table.Field, "Signature" },
 			{ Table.Method, "Signature" },
 			{ Table.MemberRef, "Signature" },
@@ -187,7 +187,7 @@ namespace dnlib.Tests.Writer {
 
 		// A helper that returns a coded token that doesn't fit in a compressed number (29 bits)
 		sealed class TooBigTokenHelper : ISignatureWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 			public void Error(string message) => Errors.Add(message);
 			public bool MustUseAssemblyName(IType? type) => false;
 			public uint ToEncodedToken(ITypeDefOrRef typeDefOrRef) => 0x20000000;
@@ -443,7 +443,7 @@ namespace dnlib.Tests.Writer {
 		static readonly byte[] prolog = [1, 0];
 		static readonly byte[] noNamedArguments = [0, 0];
 
-		static byte[] Concat(params byte[][] parts) => parts.SelectMany(a => a).ToArray();
+		static byte[] Concat(params byte[][] parts) => [.. parts.SelectMany(a => a)];
 
 		// A reference to a constructor of an attribute class that doesn't exist: only its signature is needed
 		static MemberRef CreateConstructor(params TypeSig[] parameters) {
@@ -514,7 +514,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new[] { "Infinite recursion" }, helper.Errors);
 			int arrays = (written.Length - prolog.Length - noNamedArguments.Length) / 4;
 			Assert.InRange(arrays, 50, 149);
-			Assert.Equal(Concat(prolog, Enumerable.Repeat(new byte[] { 1, 0, 0, 0 }, arrays).SelectMany(a => a).ToArray(), noNamedArguments), written);
+			Assert.Equal(Concat(prolog, [.. Enumerable.Repeat(new byte[] { 1, 0, 0, 0 }, arrays).SelectMany(a => a)], noNamedArguments), written);
 		}
 
 		// Found by mutation testing: a value false for a number argument wasn't tested. It's an error, and false is
@@ -578,7 +578,7 @@ namespace dnlib.Tests.Writer {
 			Assert.Single(helper.Errors);
 		}
 
-		public static TheoryData<Type, byte> BoxedTypes => new TheoryData<Type, byte> {
+		public static TheoryData<Type, byte> BoxedTypes => new() {
 			{ typeof(bool), (byte)SerializationType.Boolean },
 			{ typeof(char), (byte)SerializationType.Char },
 			{ typeof(sbyte), (byte)SerializationType.I1 },
@@ -675,7 +675,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		static SecurityAttribute CreateSecurityAttribute(IList<CANamedArgument>? namedArguments) =>
-			new SecurityAttribute(module.CorLibTypes.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute"), namedArguments);
+			new(module.CorLibTypes.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute"), namedArguments);
 
 		// Found by mutation testing: the limit of the number of named arguments of a security attribute wasn't tested.
 		// The number is a compressed integer: up to 0x1FFFFFFF arguments are written (the writer reads them), more is
@@ -729,9 +729,9 @@ namespace dnlib.Tests.Writer {
 		public void TypeNameInASecurityAttributeHasItsAssemblyByDefault() {
 			var types = module.CorLibTypes;
 			var systemType = new ClassSig(types.GetTypeRef("System", "Type"));
-			var attribute = CreateSecurityAttribute(new List<CANamedArgument> {
-				new CANamedArgument(isField: false, systemType, "Type", new CAArgument(systemType, types.Int32)),
-			});
+			var attribute = CreateSecurityAttribute([
+				new(isField: false, systemType, "Type", new CAArgument(systemType, types.Int32)),
+			]);
 			var attributes = new[] { attribute };
 			string coreLibrary = types.AssemblyRef.FullName;
 			var helper = new Helper();

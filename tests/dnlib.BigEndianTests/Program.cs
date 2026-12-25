@@ -33,7 +33,7 @@ namespace dnlib.BigEndianTests {
 	/// of them at the same time (an emulated CPU is slow). The parts have about the same number of bytes.
 	/// </summary>
 	static class Program {
-		static readonly List<string> failures = new List<string>();
+		static readonly List<string> failures = [];
 		static string currentFile = string.Empty;
 
 		static int Main(string[] args) {

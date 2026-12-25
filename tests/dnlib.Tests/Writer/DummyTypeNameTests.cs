@@ -21,7 +21,7 @@ public class Second { }
 public class Third { }
 ";
 
-		static readonly Lazy<byte[]> original = new Lazy<byte[]>(() => CSharpCompiler.Compile(Source).Image);
+		static readonly Lazy<byte[]> original = new(() => CSharpCompiler.Compile(Source).Image);
 
 		// Removes Second and First.Removed() and writes the module with PreserveAll
 		static byte[] WriteWithoutSecond(Guid? mvid = null) {
@@ -42,7 +42,7 @@ public class Third { }
 		static string[] GetDummyTypeNames(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				// The name of the dummy ptr type's namespace is "dummy_ptr"
-				return module.Types.Where(a => UTF8String.ToSystemString(a.Namespace) is "dummy" or "dummy_ptr").Select(a => a.Name.String).ToArray();
+				return [.. module.Types.Where(a => UTF8String.ToSystemString(a.Namespace) is "dummy" or "dummy_ptr").Select(a => a.Name.String)];
 			}
 		}
 

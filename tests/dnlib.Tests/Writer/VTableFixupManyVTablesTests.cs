@@ -40,7 +40,7 @@ namespace dnlib.Tests.Writer {
 			source.AppendLine("}");
 			return source.ToString();
 		}
-		static readonly Lazy<byte[]> image = new Lazy<byte[]>(() => IlAssembler.Assemble(CreateSource()).Image);
+		static readonly Lazy<byte[]> image = new(() => IlAssembler.Assemble(CreateSource()).Image);
 
 		// The numbers of the methods of every vtable, eg. "1,2 | 3" for Method1 and Method2 in the first vtable
 		// and Method3 in the second one

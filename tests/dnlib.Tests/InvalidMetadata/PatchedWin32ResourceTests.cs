@@ -16,7 +16,7 @@ namespace dnlib.Tests.InvalidMetadata {
 	/// dnlib may do with such a file. The other tests of this directory use a file without Win32 resources.
 	/// </summary>
 	public class PatchedWin32ResourceTests {
-		static readonly Lazy<byte[]> validImage = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> validImage = new(() =>
 			CSharpCompiler.Compile("public class Program { public static void Main() { } }", new CSharpCompilerOptions {
 				OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication,
 				Win32Resources = true,

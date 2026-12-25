@@ -112,7 +112,7 @@ namespace dnlib.Tests.Model {
 
 		static CustomAttribute Attribute(ModuleDef module, string ns, string name, params string[] args) {
 			var type = new TypeRefUser(module, ns, name, module.CorLibTypes.AssemblyRef);
-			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, args.Select(a => (TypeSig)module.CorLibTypes.String).ToArray()), type);
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, [.. args.Select(a => (TypeSig)module.CorLibTypes.String)]), type);
 			return new CustomAttribute(ctor, args.Select(a => new CAArgument(module.CorLibTypes.String, a)).ToArray());
 		}
 

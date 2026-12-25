@@ -24,8 +24,8 @@ namespace dnlib.Tests.Model {
 	/// <c>New.netmodule</c>.
 	/// </summary>
 	public class ModuleFileNameTests {
-		readonly ModuleDefUser main = new ModuleDefUser("Lib.dll") { Location = Path.Combine(Path.GetTempPath(), "MainFile.dll") };
-		readonly ModuleDefUser renamed = new ModuleDefUser("Old.netmodule") { Location = Path.Combine(Path.GetTempPath(), "New.netmodule") };
+		readonly ModuleDefUser main = new("Lib.dll") { Location = Path.Combine(Path.GetTempPath(), "MainFile.dll") };
+		readonly ModuleDefUser renamed = new("Old.netmodule") { Location = Path.Combine(Path.GetTempPath(), "New.netmodule") };
 		readonly TypeDef type = new TypeDefUser("Ns", "Type") { Attributes = TypeAttributes.Public };
 		readonly TypeDef mainType = new TypeDefUser("Ns", "Main") { Attributes = TypeAttributes.Public };
 		readonly MethodDef globalMethod;
@@ -122,7 +122,7 @@ namespace dnlib.Tests.Model {
 		// name in the manifest module's metadata. A type of the module the importer imports to is in that module.
 		[Fact]
 		public void ImportedTypeOfAnotherModuleHasAModuleRefWithTheNameOfTheModule() {
-			string ModuleRefName(ITypeDefOrRef? imported) =>
+			static string ModuleRefName(ITypeDefOrRef? imported) =>
 				Assert.IsType<ModuleRef>(Assert.IsType<TypeRef>(imported, exactMatch: false).ResolutionScope, exactMatch: false).Name;
 
 			Assert.Equal("New.netmodule", ModuleRefName(new Importer(main).Import(type)));

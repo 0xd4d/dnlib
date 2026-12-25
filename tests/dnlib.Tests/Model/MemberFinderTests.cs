@@ -315,7 +315,7 @@ public class Marked { }
 
 			var created = new dnlib.Tests.Writer.CreatedModule();
 			var operands = new object[] { other.Type, otherField, otherMethod, otherEvent, otherProperty, otherTypeRef, otherMemberRef, otherMethodSpec, otherExportedType, otherTypeSig, otherTypeSpec };
-			var method = created.AddMethod("Method", operands.Select(a => new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldtoken, a)).ToArray());
+			var method = created.AddMethod("Method", [.. operands.Select(a => new dnlib.DotNet.Emit.Instruction(dnlib.DotNet.Emit.OpCodes.Ldtoken, a))]);
 			// TypeSpecs of the module itself and TypeSpecs without a module are found
 			Assert.Same(created.Module, created.Module.UpdateRowId(new TypeSpecUser(new SZArraySig(created.Module.CorLibTypes.Int32))).Module);
 

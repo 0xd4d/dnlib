@@ -43,7 +43,7 @@ public class G<T> {
 
 		static List<uint> GetOperandTokens(byte[] image, string method) {
 			using (var module = ModuleDefMD.Load(image))
-				return GetMethod(module, method).Body!.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw).ToList();
+				return [.. GetMethod(module, method).Body!.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw)];
 		}
 
 		// Two calls of A<T>.X() use one MemberRef row. The second call's MemberRef is another object that is changed:

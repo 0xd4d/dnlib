@@ -31,7 +31,7 @@ namespace dnlib.Tests.IO {
 		/// <summary>
 		/// All <see cref="DataStreamKind"/> values, for <c>[MemberData]</c>
 		/// </summary>
-		public static TheoryData<DataStreamKind> AllKinds => new TheoryData<DataStreamKind>(KindValues);
+		public static TheoryData<DataStreamKind> AllKinds => [.. KindValues];
 
 		/// <summary>
 		/// All <see cref="DataStreamKind"/> values, for tests that have other test data and loop over the kinds

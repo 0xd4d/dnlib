@@ -67,10 +67,10 @@ public class Target { }
 		MethodDef GetConstructor(string? firstParameterType) =>
 			attributeType.FindConstructors().Single(a => a.MethodSig.Params.FirstOrDefault()?.FullName == firstParameterType);
 
-		CAArgument Argument(TypeSig type, object? value) => new CAArgument(type, value);
-		CAArgument Text(string? value) => new CAArgument(Types.String, value is null ? null : new UTF8String(value));
+		CAArgument Argument(TypeSig type, object? value) => new(type, value);
+		CAArgument Text(string? value) => new(Types.String, value is null ? null : new UTF8String(value));
 		// An array's value is a list of arguments
-		CAArgument Array(TypeSig elementType, params CAArgument[] elements) => new CAArgument(new SZArraySig(elementType), elements.ToList());
+		CAArgument Array(TypeSig elementType, params CAArgument[] elements) => new(new SZArraySig(elementType), elements.ToList());
 		// A value for an 'object' parameter, field or array element is an argument with the type of the value:
 		// the parameter's type (object) is in the constructor's signature, or in the named argument
 		static CAArgument Boxed(CAArgument value) => value;
@@ -191,8 +191,8 @@ public class Target { }
 		}
 
 		// declaredType: the type of the field or property if it isn't the type of the value (it's 'object')
-		CANamedArgument Field(string name, CAArgument argument, TypeSig? declaredType = null) => new CANamedArgument(isField: true, declaredType ?? argument.Type, name, argument);
-		CANamedArgument Property(string name, CAArgument argument, TypeSig? declaredType = null) => new CANamedArgument(isField: false, declaredType ?? argument.Type, name, argument);
+		CANamedArgument Field(string name, CAArgument argument, TypeSig? declaredType = null) => new(isField: true, declaredType ?? argument.Type, name, argument);
+		CANamedArgument Property(string name, CAArgument argument, TypeSig? declaredType = null) => new(isField: false, declaredType ?? argument.Type, name, argument);
 
 		[Fact]
 		public void NamedFieldsAndProperties() {

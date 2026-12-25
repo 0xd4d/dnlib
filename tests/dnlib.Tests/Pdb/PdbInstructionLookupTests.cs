@@ -83,7 +83,7 @@ namespace dnlib.Tests.Pdb {
 					offset += (uint)random.Next(1, 6);
 				}
 				if (!isSorted)
-					instructions = instructions.OrderBy(a => random.Next()).ToList();
+					instructions = [.. instructions.OrderBy(a => random.Next())];
 
 				int index = 0;
 				for (int o = -1; o <= offset + 1; o++) {

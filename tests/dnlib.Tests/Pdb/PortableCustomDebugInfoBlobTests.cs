@@ -31,7 +31,7 @@ public abstract class Code {
 }
 ";
 
-		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> compiled = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "CustomDebugInfoBlobs", PdbKind = PdbKind.Portable }));
 
 		static ModuleDefMD Load(Action<MetadataBuilder, MetadataReader> addRows) =>

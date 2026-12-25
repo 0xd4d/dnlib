@@ -47,7 +47,7 @@ public class Marker {
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.Property, 1, "Type", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 

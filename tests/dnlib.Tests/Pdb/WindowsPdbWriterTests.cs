@@ -33,8 +33,8 @@ namespace dnlib.Tests.Pdb {
 			});
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
-			public readonly List<string> Warnings = new List<string>();
+			public readonly List<string> Errors = [];
+			public readonly List<string> Warnings = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
@@ -725,7 +725,7 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal("EntryPoint", module.PdbState!.UserEntryPoint?.Name);
 		}
 
-		static readonly Lazy<CompiledAssembly> vbWithImports = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> vbWithImports = new(() =>
 			VisualBasicCompiler.Compile(@"
 Imports System
 Imports System.Collections.Generic
@@ -748,7 +748,7 @@ End Class
 		// The namespaces are in the first scope that has any
 		static List<string> GetNamespaces(MethodDef method) {
 			var scope = method.Body!.PdbMethod!.Scope!;
-			return (scope.Namespaces.Count == 0 && scope.Scopes.Count != 0 ? scope.Scopes[0] : scope).Namespaces.ToList();
+			return [.. (scope.Namespaces.Count == 0 && scope.Scopes.Count != 0 ? scope.Scopes[0] : scope).Namespaces];
 		}
 
 		static MethodDef GetForwardedMethod(MethodDef method) {
@@ -780,7 +780,7 @@ End Class
 				nameWithNamespaces = withNamespaces.Name;
 				namespaces = GetNamespaces(withNamespaces);
 				Assert.Contains("@F:System.Collections.Generic", namespaces);
-				others = new[] { "First", "Second", "Third" }.Where(a => a != nameWithNamespaces).ToArray();
+				others = [.. new[] { "First", "Second", "Third" }.Where(a => a != nameWithNamespaces)];
 				foreach (var other in others)
 					Assert.Same(withNamespaces, GetForwardedMethod(type.FindMethod(other)!));
 
@@ -813,7 +813,7 @@ End Class
 						Assert.Equal(namespaces, GetNamespaces(GetForwardedMethod(method)));
 					}
 					else
-						Assert.Equal(what == "removed" ? namespaces : new List<string>(), GetNamespaces(method));
+						Assert.Equal(what == "removed" ? namespaces : [], GetNamespaces(method));
 				}
 			}
 		}
@@ -896,7 +896,7 @@ End Class
 				var image = new MemoryStream();
 				if (isFile) {
 					// An old file that's bigger than the PDB
-					File.WriteAllBytes(file, Enumerable.Repeat((byte)0xFF, 1024 * 1024).ToArray());
+					File.WriteAllBytes(file, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
 					using (var stream = new FileStream(file, FileMode.Open, FileAccess.Write)) {
 						options.PdbStream = stream;
 						module.Write(image, options);
@@ -923,7 +923,7 @@ End Class
 			using (var directory = new TempDirectory())
 			using (var module = Load()) {
 				var pdbFile = directory.GetPath("written.pdb");
-				File.WriteAllBytes(pdbFile, Enumerable.Repeat((byte)0xFF, 1024 * 1024).ToArray());
+				File.WriteAllBytes(pdbFile, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
 				var options = CreateOptions(module, null);
 				options.PdbFileName = pdbFile;
 				var image = new MemoryStream();

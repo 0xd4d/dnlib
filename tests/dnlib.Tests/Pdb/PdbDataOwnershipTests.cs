@@ -31,7 +31,7 @@ namespace dnlib.Tests.Pdb {
 			return stream.ToArray();
 		}
 
-		static ModuleCreationOptions Options(TrackingFactory pdbData) => new ModuleCreationOptions { PdbFileOrData = pdbData };
+		static ModuleCreationOptions Options(TrackingFactory pdbData) => new() { PdbFileOrData = pdbData };
 
 		[Fact]
 		public void DisposedIfTheDataIsNotAModule() {

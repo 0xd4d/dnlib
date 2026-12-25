@@ -208,7 +208,7 @@ namespace dnlib.Tests.Pdb {
 			Assert.Contains($"Expected a {name} constant", exception.Message, StringComparison.Ordinal);
 		}
 
-		public static TheoryData<object?, string> ValuesOfEveryConstantType() => new TheoryData<object?, string> {
+		public static TheoryData<object?, string> ValuesOfEveryConstantType() => new() {
 			{ true, "System.Boolean" },
 			{ 'c', "System.Char" },
 			{ (sbyte)-1, "System.SByte" },
@@ -279,7 +279,7 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		public static TheoryData<string, object, string> ValuesOfTheWrongType() => new TheoryData<string, object, string> {
+		public static TheoryData<string, object, string> ValuesOfTheWrongType() => new() {
 			{ "Int32", "text", "Expected an Int32 constant" },
 			{ "Boolean", 1, "Expected a Boolean constant" },
 			{ "Single", 1.5, "Expected a Single constant" },
@@ -465,7 +465,7 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		public static TheoryData<string, string> InvalidConstants => new TheoryData<string, string> {
+		public static TheoryData<string, string> InvalidConstants => new() {
 			{ "enum with a Single underlying type", "Invalid enum underlying type" },
 			{ "generic enum with a Single underlying type", "Invalid enum underlying type" },
 			{ "class with a string value", "Expected a null constant" },

@@ -37,3 +37,8 @@ dotnet_diagnostic.CA1310.severity = warning
 dotnet_diagnostic.CA1311.severity = warning
 # CA2022: Avoid inexact read with Stream.Read
 dotnet_diagnostic.CA2022.severity = warning
+
+# Code style rules. The other ones are in ../.editorconfig.
+
+# IDE0028: Collection initialization can be simplified. Not in src, see ../.editorconfig.
+dotnet_diagnostic.IDE0028.severity = warning

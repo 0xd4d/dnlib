@@ -15,12 +15,12 @@ namespace dnlib.Tests.Resolving {
 	/// of Windows that has the metadata of Windows itself (<c>System32\WinMetadata</c>).
 	/// </summary>
 	public sealed class WinMDResolutionTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 
 		static AssemblyRefUser CreateReference(string name, bool isWindowsRuntime) =>
-			new AssemblyRefUser(name, new Version(255, 255, 255, 255)) {
+			new(name, new Version(255, 255, 255, 255)) {
 				Attributes = isWindowsRuntime ? AssemblyAttributes.ContentType_WindowsRuntime : AssemblyAttributes.None,
 			};
 

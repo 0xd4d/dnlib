@@ -150,7 +150,7 @@ namespace dnlib.Tests.Resources {
 		// The BinaryTypeEnumeration of member S (String)
 		const int UserTypeMemberTypeOffset = 128;
 
-		static byte[] HexToBytes(string hex) => Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
+		static byte[] HexToBytes(string hex) => [.. Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16))];
 
 		// The type of a value that BinaryFormatter serialized is in the data: it's read from the records, nothing is deserialized
 		[Fact]

@@ -29,7 +29,7 @@ public class C { }
 				block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Strings");
 			uint offset = (uint)heap.Data.Length;
-			heap.Data = heap.Data.Concat(Encoding.UTF8.GetBytes(text)).Concat(new byte[1]).ToArray();
+			heap.Data = [.. heap.Data, .. Encoding.UTF8.GetBytes(text), .. new byte[1]];
 			image = block.Write();
 			return offset;
 		}

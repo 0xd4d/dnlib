@@ -114,8 +114,6 @@ public static class Marker {
 ";
 		static readonly byte[] image = CSharpCompiler.Compile(Source).Image;
 
-		const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-
 		// Every type, method and field that the code uses: the dnlib object and the reflection object of the same token
 		static List<(string where, object dnlib, object reflection)> GetOperands(ModuleDefMD module, Module reflectionModule) {
 			var operands = new List<(string, object, object)>();

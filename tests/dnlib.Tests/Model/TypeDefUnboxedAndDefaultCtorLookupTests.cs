@@ -68,7 +68,7 @@ namespace dnlib.Tests.Model {
 		MethodSig Create(CtorSig kind) {
 			switch (kind) {
 			case CtorSig.Default: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void);
-			case CtorSig.DefaultWithEmptySentinelList: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void) { ParamsAfterSentinel = new List<TypeSig>() };
+			case CtorSig.DefaultWithEmptySentinelList: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void) { ParamsAfterSentinel = [] };
 			case CtorSig.OneParameter: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Void, CorLib.Int32);
 			case CtorSig.NoThis: return new MethodSig(CallingConvention.Default, 0, CorLib.Void);
 			case CtorSig.ReturnsInt32: return new MethodSig(CallingConvention.HasThis, 0, CorLib.Int32);

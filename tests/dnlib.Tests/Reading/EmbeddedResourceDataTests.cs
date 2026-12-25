@@ -82,9 +82,9 @@ namespace dnlib.Tests.Reading {
 			Assert.InRange(size, 4U + (uint)resourceContent.Length, 16U);
 		}
 
-		public static TheoryData<string> InvalidOffsets => new TheoryData<string> {
+		public static TheoryData<string> InvalidOffsets => [
 			"its length is the last 2 bytes of the block", "the end of the block", "after the block", "after the file", "0xFFFFFFFF",
-		};
+		];
 
 		[Theory, MemberData(nameof(InvalidOffsets))]
 		public void ResourceWithAnOffsetThatIsNotInTheBlockHasNoData(string where) {

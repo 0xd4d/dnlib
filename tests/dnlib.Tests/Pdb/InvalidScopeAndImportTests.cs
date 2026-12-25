@@ -14,7 +14,7 @@ namespace dnlib.Tests.Pdb {
 	/// read with the PDB, only the invalid part is ignored.
 	/// </summary>
 	public class InvalidScopeAndImportTests {
-		static readonly Guid stateMachineHoistedLocalScopes = new Guid("6DA9A61E-F8C7-4874-BE62-68BC5630DF71");
+		static readonly Guid stateMachineHoistedLocalScopes = new("6DA9A61E-F8C7-4874-BE62-68BC5630DF71");
 
 		// The method of the module has 4 bytes of code
 		const int CodeSize = 4;

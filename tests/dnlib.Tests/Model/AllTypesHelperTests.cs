@@ -47,8 +47,8 @@ namespace Ns {
 
 		[Fact]
 		public void EmptyList() {
-			Assert.Empty(AllTypesHelper.Types(new List<TypeDef>()));
-			Assert.Empty(AllTypesHelper.TypesReverse(new List<TypeDef>()));
+			Assert.Empty(AllTypesHelper.Types([]));
+			Assert.Empty(AllTypesHelper.TypesReverse([]));
 		}
 
 		// More nested types than the depth where the walk starts to check for a cycle

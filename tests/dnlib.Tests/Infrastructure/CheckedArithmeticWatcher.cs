@@ -19,8 +19,8 @@ namespace dnlib.Tests.Infrastructure {
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Assembly)]
 	public sealed class CheckedArithmeticWatcher : BeforeAfterTestAttribute {
-		static readonly object lockObj = new object();
-		static List<string> overflows = new List<string>();
+		static readonly object lockObj = new();
+		static List<string> overflows = [];
 		[ThreadStatic]
 		static bool isInHandler;
 		[ThreadStatic]
@@ -90,7 +90,7 @@ namespace dnlib.Tests.Infrastructure {
 		static List<string> TakeOverflows() {
 			lock (lockObj) {
 				var result = overflows;
-				overflows = new List<string>();
+				overflows = [];
 				return result;
 			}
 		}

@@ -56,7 +56,7 @@ public static class Generic<T> {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 

@@ -87,7 +87,7 @@ public class Second<U> {
 		}
 
 		// Compiles the code and adds a custom attribute to each of the 4 rows
-		static readonly Lazy<byte[]> imageWithAttributes = new Lazy<byte[]>(() => {
+		static readonly Lazy<byte[]> imageWithAttributes = new(() => {
 			// Not optimized: the compiler keeps the locals
 			var image = CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Optimize = false }).Image;
 			using (var module = ModuleDefMD.Load(image)) {

@@ -10,8 +10,8 @@ namespace dnlib.Tests.RoundTrips {
 	/// same modules. See <see cref="FrameworkCorpus"/>.
 	/// </summary>
 	public class FrameworkRoundTripTests {
-		public static TheoryData<string> SampleFiles => new TheoryData<string>(FrameworkCorpus.GetSampleFiles());
-		public static TheoryData<string> AllFiles => new TheoryData<string>(FrameworkCorpus.GetAllFiles());
+		public static TheoryData<string> SampleFiles => [.. FrameworkCorpus.GetSampleFiles()];
+		public static TheoryData<string> AllFiles => [.. FrameworkCorpus.GetAllFiles()];
 
 		[Theory, MemberData(nameof(SampleFiles))]
 		public void SampleSurvivesAWriteWithNewMetadata(string file) =>

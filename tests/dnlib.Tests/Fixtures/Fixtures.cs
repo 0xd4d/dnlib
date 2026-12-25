@@ -16,7 +16,7 @@ namespace dnlib.Tests.Fixtures {
 		/// <c>Main()</c> returns 0 if its code works
 		/// </summary>
 		public static CompiledAssembly Features => features.Value;
-		static readonly Lazy<CompiledAssembly> features = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> features = new(() =>
 			CSharpCompiler.Compile(ReadSource("Features.cs"), new CSharpCompilerOptions {
 				AssemblyName = "Features",
 				OutputKind = OutputKind.ConsoleApplication,
@@ -28,7 +28,7 @@ namespace dnlib.Tests.Fixtures {
 		/// The code is the same as in <see cref="Features"/>.
 		/// </summary>
 		public static CompiledAssembly FeaturesWithWindowsPdb => featuresWithWindowsPdb.Value;
-		static readonly Lazy<CompiledAssembly> featuresWithWindowsPdb = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> featuresWithWindowsPdb = new(() =>
 			CSharpCompiler.Compile(ReadSource("Features.cs"), new CSharpCompilerOptions {
 				AssemblyName = "Features",
 				OutputKind = OutputKind.ConsoleApplication,
@@ -40,7 +40,7 @@ namespace dnlib.Tests.Fixtures {
 		/// Its <c>Main</c> method returns 0 if everything works.
 		/// </summary>
 		public static CompiledAssembly VbFeatures => vbFeatures.Value;
-		static readonly Lazy<CompiledAssembly> vbFeatures = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> vbFeatures = new(() =>
 			VisualBasicCompiler.Compile(ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",
 				OutputKind = OutputKind.ConsoleApplication,
@@ -52,7 +52,7 @@ namespace dnlib.Tests.Fixtures {
 		/// a field with data in the PE file.
 		/// </summary>
 		public static CompiledAssembly Exports => exports.Value;
-		static readonly Lazy<CompiledAssembly> exports = new Lazy<CompiledAssembly>(() => IlAssembler.Assemble(ReadSource("Exports.il")));
+		static readonly Lazy<CompiledAssembly> exports = new(() => IlAssembler.Assemble(ReadSource("Exports.il")));
 
 		/// <summary>
 		/// Returns the text of a file in the <c>Sources</c> directory

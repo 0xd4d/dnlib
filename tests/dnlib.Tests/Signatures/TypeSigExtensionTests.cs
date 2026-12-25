@@ -13,7 +13,7 @@ namespace dnlib.Tests.Signatures {
 	/// and the <c>Get...()</c> methods read a property of a signature that can be null.
 	/// </summary>
 	public class TypeSigExtensionTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 		readonly TypeRefUser classRef;
 		readonly TypeRefUser structRef;
 
@@ -43,11 +43,11 @@ namespace dnlib.Tests.Signatures {
 			};
 		}
 
-		static readonly string[] conversions = typeof(dnlib.DotNet.Extensions).GetMethods()
+		static readonly string[] conversions = [.. typeof(dnlib.DotNet.Extensions).GetMethods()
 			.Where(a => a.Name.StartsWith("To", StringComparison.Ordinal) && a.Name.EndsWith("Sig", StringComparison.Ordinal)
 				|| a.Name == nameof(dnlib.DotNet.Extensions.ToGenericVar) || a.Name == nameof(dnlib.DotNet.Extensions.ToGenericMVar))
 			.Where(a => a.GetParameters().Length == 1 && a.GetParameters()[0].ParameterType == typeof(TypeSig))
-			.Select(a => a.Name).Distinct().OrderBy(a => a, StringComparer.Ordinal).ToArray();
+			.Select(a => a.Name).Distinct().OrderBy(a => a, StringComparer.Ordinal)];
 
 		static TypeSig? Convert(string conversion, TypeSig? signature) =>
 			(TypeSig?)typeof(dnlib.DotNet.Extensions).GetMethod(conversion, [typeof(TypeSig)])!.Invoke(null, [signature]);

@@ -45,14 +45,14 @@ namespace dnlib.Tests.Comparing {
 		}
 
 		static TypeRefUser NestedRef() =>
-			new TypeRefUser(module, "", "Nested", new TypeRefUser(module, "Ns", "Outer", new AssemblyRefUser(library.Assembly!)));
+			new(module, "", "Nested", new TypeRefUser(module, "Ns", "Outer", new AssemblyRefUser(library.Assembly!)));
 
 		// The kinds of types at the bottom of the nested signatures. Each pair is the same type: once as it's
 		// defined, once as a reference, so that every kind of comparison is used.
-		public static TheoryData<string> Leaves => new TheoryData<string> {
+		public static TheoryData<string> Leaves => [
 			"TypeDef/TypeRef", "TypeRef/TypeRef", "TypeDef/TypeDef", "TypeSpec/TypeSpec", "TypeDef/TypeSpec", "TypeRef/TypeSpec",
 			"function pointer", "generic instance", "generic method instance", "modifier", "array",
-		};
+		];
 
 		static (TypeSig, TypeSig) CreateLeaves(string leaf) {
 			TypeSig Def() => new ClassSig(nested);
@@ -111,7 +111,7 @@ namespace dnlib.Tests.Comparing {
 				comparer.Equals(new TypeSpecUser(deepA), new TypeSpecUser(deepB));
 				comparer.Equals((IType)new TypeSpecUser(deepA), new TypeSpecUser(deepB));
 				comparer.GetHashCode((IType)new TypeSpecUser(deepA));
-				comparer.Equals(new List<TypeSig> { deepA }, new List<TypeSig> { deepB });
+				comparer.Equals([deepA], [deepB]);
 				comparer.Equals(new FieldSig(deepA), new FieldSig(deepB));
 				comparer.GetHashCode(new FieldSig(deepA));
 				comparer.Equals(MethodSig.CreateStatic(deepA), MethodSig.CreateStatic(deepB));
@@ -241,12 +241,12 @@ namespace dnlib.Tests.Comparing {
 			Assert.Contains("<<<INFRECURSION>>>", tooDeepExported.FullName, StringComparison.Ordinal);
 		}
 
-		static readonly Lazy<ModuleDefMD> testModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module.FullyQualifiedName));
+		static readonly Lazy<ModuleDefMD> testModule = new(() => ModuleDefMD.Load(typeof(SigComparerDepthTests).Module.FullyQualifiedName));
 
 		// The kinds of types at the bottom of the nested signatures and the reflection types that they are
-		public static TheoryData<string> ReflectionLeaves => new TheoryData<string> {
+		public static TheoryData<string> ReflectionLeaves => [
 			"TypeDef", "TypeRef", "TypeSpec", "generic instance", "corlib type",
-		};
+		];
 
 
 		static (TypeSig, Type) CreateReflectionLeaves(string leaf) {

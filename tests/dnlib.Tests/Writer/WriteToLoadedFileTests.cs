@@ -18,7 +18,7 @@ namespace dnlib.Tests.Writer {
 	/// writer throws an <see cref="IOException"/> before it changes the file.
 	/// </summary>
 	public sealed class WriteToLoadedFileTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 		readonly string fileName;
 
 		public WriteToLoadedFileTests() {
@@ -194,7 +194,7 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
 				module.Write(fileName);
 			Assert.Equal(new FileInfo(fileName).Length, WrittenLength());
-			long WrittenLength() {
+			static long WrittenLength() {
 				using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
 					var stream = new MemoryStream();
 					module.Write(stream);

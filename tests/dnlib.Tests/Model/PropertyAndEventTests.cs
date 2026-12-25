@@ -15,7 +15,7 @@ namespace dnlib.Tests.Model {
 	/// methods, a property with a constant), write them and read them again.
 	/// </summary>
 	public class PropertyAndEventTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 		readonly TypeDefUser type;
 
 		public PropertyAndEventTests() {
@@ -282,7 +282,7 @@ namespace dnlib.Tests.Model {
 			public int InitializeCount;
 			protected override void InitializePropertyMethods_NoLock() {
 				InitializeCount++;
-				otherMethods = new List<MethodDef>();
+				otherMethods = [];
 			}
 			public void Reset() => ResetMethods();
 		}
@@ -291,7 +291,7 @@ namespace dnlib.Tests.Model {
 			public int InitializeCount;
 			protected override void InitializeEventMethods_NoLock() {
 				InitializeCount++;
-				otherMethods = new List<MethodDef>();
+				otherMethods = [];
 			}
 			public void Reset() => ResetMethods();
 		}

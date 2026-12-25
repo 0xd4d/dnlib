@@ -22,7 +22,7 @@ namespace dnlib.Tests.Resources {
 	public class ResourcesFileTests {
 		// One resource of every type the format has a type code for. The value of "stream" is the content of
 		// the stream, and a null value is the resource "null".
-		static readonly Dictionary<string, object?> values = new Dictionary<string, object?> {
+		static readonly Dictionary<string, object?> values = new() {
 			{ "string", "text € \0 end" },
 			{ "empty string", "" },
 			{ "true", true },
@@ -461,7 +461,7 @@ namespace dnlib.Tests.Resources {
 				resources.Add(("empty" + i, Array.Empty<byte>()));
 				resources.Add(("big" + i, Enumerable.Repeat((byte)(i + 1), 1000).ToArray()));
 			}
-			var file = WriteUserTypeResources(resources.ToArray());
+			var file = WriteUserTypeResources([.. resources]);
 
 			var read = ReadWithDnlib(file);
 

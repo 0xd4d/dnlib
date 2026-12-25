@@ -35,8 +35,8 @@ public static class Functions {
 		static readonly string[] original = ["10 ExportA", "11 ExportB", "12", "13 NativeFunction", "15 " + ForwarderTarget];
 
 		sealed class Logger : ILogger {
-			public readonly List<string> Warnings = new List<string>();
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Warnings = [];
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) =>
 				(loggerEvent == LoggerEvent.Error ? Errors : Warnings).Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
@@ -46,7 +46,7 @@ public static class Functions {
 			var headers = peReader.PEHeaders;
 			Assert.True(headers.TryGetDirectoryOffset(headers.PEHeader!.ExportTableDirectory, out int directoryOffset));
 			var image = peReader.GetEntireImage().GetContent();
-			return ToOffset(peReader, LittleEndian.ToInt32(image.ToArray(), directoryOffset + 28));
+			return ToOffset(peReader, LittleEndian.ToInt32([.. image], directoryOffset + 28));
 		}
 
 		static int ToOffset(PEReader peReader, int rva) {
@@ -90,7 +90,7 @@ public static class Functions {
 		}
 
 		static string[] GetExports(byte[] image) =>
-			PEExports.GetFunctions(image).Select(a => a.Value is null ? a.Key.ToString(CultureInfo.InvariantCulture) : $"{a.Key} {a.Value}").ToArray();
+			[.. PEExports.GetFunctions(image).Select(a => a.Value is null ? a.Key.ToString(CultureInfo.InvariantCulture) : $"{a.Key} {a.Value}")];
 
 		// The RVA of every exported function, or the string if it's a forwarder. Key = ordinal
 		static Dictionary<int, string> GetTargets(byte[] image) {
@@ -143,7 +143,7 @@ public static class Functions {
 					.Select(a => $"{a.Name} {a.ExportInfo!.Ordinal} {a.ExportInfo.Name}"));
 			}
 		}
-		static readonly Dictionary<int, int> sameOrdinals = new Dictionary<int, int>();
+		static readonly Dictionary<int, int> sameOrdinals = [];
 
 		[Fact]
 		public void CreatedFileHasAllKindsOfExports() {
@@ -171,7 +171,7 @@ public static class Functions {
 		}
 
 		static List<int> Find(byte[] data, byte[] pattern) =>
-			Enumerable.Range(0, data.Length - pattern.Length + 1).Where(a => data[a] == pattern[0] && data.Skip(a).Take(pattern.Length).SequenceEqual(pattern)).ToList();
+			[.. Enumerable.Range(0, data.Length - pattern.Length + 1).Where(a => data[a] == pattern[0] && data.Skip(a).Take(pattern.Length).SequenceEqual(pattern))];
 
 		// ilasm writes the name with the bytes of the source file, eg. in an ANSI code page. Both names here are "Export\uFFFD".
 		// Fixed in this commit: ModuleWriter wrote U+FFFD, and reported an error since it's the same name.
@@ -215,7 +215,7 @@ public static class Functions {
 		// The offsets of the RVAs of the names
 		static int GetNamesOffset(PEReader peReader) {
 			var directory = ToOffset(peReader, peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress);
-			return ToOffset(peReader, LittleEndian.ToInt32(peReader.GetEntireImage().GetContent().ToArray(), directory + 32));
+			return ToOffset(peReader, LittleEndian.ToInt32([.. peReader.GetEntireImage().GetContent()], directory + 32));
 		}
 
 		// Fixed in this commit: each export decoded the name again. A small file with many exports that use one long name

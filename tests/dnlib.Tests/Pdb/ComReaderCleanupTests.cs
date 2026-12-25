@@ -33,7 +33,7 @@ namespace dnlib.Tests.Pdb {
 
 		// What the fake COM reader does and the events of the current test
 		static Func<int> initialize = () => 0;
-		static readonly List<string> events = new List<string>();
+		static readonly List<string> events = [];
 
 		sealed class PdbStream : DataReaderFactory {
 			readonly DataReaderFactory factory;
@@ -102,7 +102,7 @@ namespace dnlib.Tests.Pdb {
 					Assert.Null(SymbolReaderWriterFactory.Create(context, module.Metadata, new PdbStream(pdb), out bool noComReader));
 					Assert.False(noComReader);
 				}
-				return events.ToArray();
+				return [.. events];
 			}
 			finally {
 				comClass.SetValue(null, oldComClass);

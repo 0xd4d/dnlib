@@ -20,12 +20,12 @@ namespace dnlib.Tests.Resolving {
 	/// directories (<c>&lt;probing&gt;</c>). The tests write small assemblies and config files to a temporary directory.
 	/// </summary>
 	public sealed class AssemblyResolverApplicationTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
-		readonly List<AssemblyResolver> resolvers = new List<AssemblyResolver>();
-		readonly List<ModuleDefMD> modules = new List<ModuleDefMD>();
+		readonly TempDirectory directory = new();
+		readonly List<AssemblyResolver> resolvers = [];
+		readonly List<ModuleDefMD> modules = [];
 
 		// Not a real key: the resolver only compares public key tokens
-		static readonly PublicKey Key = new PublicKey(Enumerable.Range(0, 160).Select(i => (byte)i).ToArray());
+		static readonly PublicKey Key = new([.. Enumerable.Range(0, 160).Select(i => (byte)i)]);
 		static string Token => Key.Token!.ToString();
 
 		const string Ns = " xmlns=\"urn:schemas-microsoft-com:asm.v1\"";
@@ -444,7 +444,7 @@ namespace dnlib.Tests.Resolving {
 			Write("second", "Lib", "1.0.0.0", strongName: true);
 			var redirected = Write("first", "Other", "2.0.0.0", strongName: true);
 			Write("second", "Other", "3.0.0.0", strongName: true);
-			string WithArchitecture(string name, string content) =>
+			static string WithArchitecture(string name, string content) =>
 				$"<dependentAssembly><assemblyIdentity name=\"{name}\" publicKeyToken=\"{Token}\" processorArchitecture=\"amd64\" />{content}</dependentAssembly>";
 			WriteConfig(appFile, WithArchitecture("Lib", CodeBase("1.0.0.0", "..\\first\\Lib.dll")) + DependentAssembly("Lib", strongName: true, CodeBase("1.0.0.0", "..\\second\\Lib.dll")) +
 				DependentAssembly("Other", strongName: true, Redirect("1.0.0.0", "2.0.0.0") + CodeBase("2.0.0.0", "..\\first\\Other.dll") + CodeBase("3.0.0.0", "..\\second\\Other.dll")) +

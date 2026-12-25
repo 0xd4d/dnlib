@@ -11,7 +11,7 @@ namespace dnlib.Tests.Model {
 	/// <c>Has*</c> properties, the flags, and a raise method that is set before the methods of the event were read.
 	/// </summary>
 	public class EventDefSmallApiTests {
-		static MethodDefUser CreateMethod(string name) => new MethodDefUser(name, MethodSig.CreateStatic(new CorLibTypeSig(new TypeRefUser(null, "System", "Void"), ElementType.Void)));
+		static MethodDefUser CreateMethod(string name) => new(name, MethodSig.CreateStatic(new CorLibTypeSig(new TypeRefUser(null, "System", "Void"), ElementType.Void)));
 
 		// Found by mutation testing: an event with one method (any kind) isn't empty
 		[Theory, InlineData("add"), InlineData("remove"), InlineData("raise"), InlineData("other")]

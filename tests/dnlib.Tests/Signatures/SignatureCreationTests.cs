@@ -12,10 +12,10 @@ namespace dnlib.Tests.Signatures {
 	/// a type reference (<see cref="ITypeDefOrRef"/>) and a type signature (<see cref="TypeSig"/>)
 	/// </summary>
 	public class SignatureCreationTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
-		static string[] ParameterNames(MethodBaseSig signature) => signature.Params.Select(a => a.FullName).ToArray();
+		static string[] ParameterNames(MethodBaseSig signature) => [.. signature.Params.Select(a => a.FullName)];
 
 		[Fact]
 		public void StaticAndInstanceMethodSignatures() {
@@ -223,7 +223,7 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void CloneCopiesAMethodSignature() {
 			var original = MethodSig.CreateInstanceGeneric(1, Types.Int32, Types.String);
-			original.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig> { Types.Byte };
+			original.ParamsAfterSentinel = [Types.Byte];
 
 			var clone = original.Clone();
 
@@ -327,7 +327,7 @@ namespace dnlib.Tests.Signatures {
 		[Fact]
 		public void PartsOfASignatureThatCanBeNull() {
 			var method = MethodSig.CreateStaticGeneric(2, Types.Void, Types.Int32, Types.String);
-			method.ParamsAfterSentinel = new List<TypeSig> { Types.Object };
+			method.ParamsAfterSentinel = [Types.Object];
 			var field = new FieldSig(Types.Int64);
 			var locals = new LocalSig(Types.Int32, Types.String);
 			var typeArguments = new GenericInstMethodSig(Types.Int32);

@@ -11,7 +11,7 @@ namespace dnlib.TestUtils.Dumping {
 		// Branch targets, exception handler ranges and scopes are shown as instruction indexes: the writer can
 		// change the offsets (eg. when it uses a shorter instruction). These are the indexes of the instructions
 		// of the method that's being written.
-		readonly Dictionary<Instruction, int> instructionIndexes = new Dictionary<Instruction, int>();
+		readonly Dictionary<Instruction, int> instructionIndexes = [];
 
 		void SetCurrentMethodBody(CilBody? body) {
 			instructionIndexes.Clear();

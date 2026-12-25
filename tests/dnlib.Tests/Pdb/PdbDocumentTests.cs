@@ -18,7 +18,7 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class PdbDocumentTests {
 		static PdbDocument CreateDocument(string url) =>
-			new PdbDocument(url, PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, Array.Empty<byte>());
+			new(url, PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, Array.Empty<byte>());
 
 		static IEnumerable<PdbDocument> GetDocumentsOfSequencePoints(ModuleDef module) =>
 			module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction()).Select(a => a?.Document).OfType<PdbDocument>().Distinct();
@@ -26,7 +26,7 @@ namespace dnlib.Tests.Pdb {
 		static List<string> ReadDocumentNamesWithSrm(byte[] pdb) {
 			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb))) {
 				var reader = provider.GetMetadataReader();
-				return reader.Documents.Select(a => reader.GetString(reader.GetDocument(a).Name)).ToList();
+				return [.. reader.Documents.Select(a => reader.GetString(reader.GetDocument(a).Name))];
 			}
 		}
 

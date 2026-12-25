@@ -47,7 +47,7 @@ public static class Marker {
 		static MetadataBlock CreateBlock(byte[] image) => new MetadataBlock(image).RemoveStream(ClrReaderComparison.PaddingStreamName);
 
 		static byte[] Insert(byte[] data, int offset, params byte[] bytes) =>
-			data.Take(offset).Concat(bytes).Concat(data.Skip(offset)).ToArray();
+			[.. data.Take(offset), .. bytes, .. data.Skip(offset)];
 
 		// A string with every char that isn't a printable ASCII char as \uXXXX
 		static string Quote(string? text) {
@@ -122,8 +122,8 @@ public static class Marker {
 			case "length that ends one byte after the heap": heap.Data[1] = (byte)(heap.Data.Length - 1); break;
 			case "length byte 0xFF": heap.Data[1] = 0xFF; break;
 			case "length byte 0xE0": heap.Data[1] = 0xE0; break;
-			case "heap that ends in the string": heap.Data = heap.Data.Take(12).ToArray(); break;
-			case "heap that ends after the length": heap.Data = heap.Data.Take(2).ToArray(); break;
+			case "heap that ends in the string": heap.Data = [.. heap.Data.Take(12)]; break;
+			case "heap that ends after the length": heap.Data = [.. heap.Data.Take(2)]; break;
 			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #US stream": block.RemoveStream("#US"); break;
 			default:
@@ -175,7 +175,7 @@ public static class Marker {
 			int heapLength = new MetadataBlock(baseImage).GetStream("#Blob").Data.Length;
 			var block = CreateBlock(new MetadataPatcher(baseImage).SetCell(table, rid, column, offset ?? (uint)heapLength).ToArray());
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(blob).ToArray();
+			heap.Data = [.. heap.Data, .. blob];
 			return block.Write();
 		}
 
@@ -296,10 +296,10 @@ public static class Marker {
 			case "index 0":
 			case "index 2 of 1":
 				break;
-			case "index 2 of 2": heap.Data = heap.Data.Concat(bytesOfSecond).ToArray(); break;
-			case "index 2 of 1 and 15 bytes": heap.Data = heap.Data.Concat(bytesOfSecond.Take(15)).ToArray(); break;
-			case "heap with 20 bytes": heap.Data = heap.Data.Concat(new byte[4]).ToArray(); break;
-			case "heap with 15 bytes": heap.Data = heap.Data.Take(15).ToArray(); break;
+			case "index 2 of 2": heap.Data = [.. heap.Data, .. bytesOfSecond]; break;
+			case "index 2 of 1 and 15 bytes": heap.Data = [.. heap.Data, .. bytesOfSecond.Take(15)]; break;
+			case "heap with 20 bytes": heap.Data = [.. heap.Data, .. new byte[4]]; break;
+			case "heap with 15 bytes": heap.Data = [.. heap.Data.Take(15)]; break;
 			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #GUID stream": block.RemoveStream("#GUID"); break;
 			default: throw new ArgumentException(change);
@@ -309,8 +309,8 @@ public static class Marker {
 
 		static byte[] SetMvidIndex(uint index) => new MetadataPatcher(baseImage).SetCell(Table.Module, 1, "Mvid", index).ToArray();
 
-		static readonly Guid firstGuid = new Guid("11111111-1111-1111-1111-111111111111");
-		static readonly Guid secondGuid = new Guid("22222222-2222-2222-2222-222222222222");
+		static readonly Guid firstGuid = new("11111111-1111-1111-1111-111111111111");
+		static readonly Guid secondGuid = new("22222222-2222-2222-2222-222222222222");
 
 		static string Describe(Guid? guid) =>
 			guid is null ? "null" :
@@ -370,11 +370,11 @@ public static class Marker {
 				break;
 			case "char in more bytes than needed":
 				// 'M' (0x4D) in 2 bytes, and then "a"
-				heap.Data = heap.Data.Concat(new byte[] { 0xC1, 0x8D, (byte)'a', 0 }).ToArray();
+				heap.Data = [.. heap.Data, 0xC1, 0x8D, (byte)'a', 0];
 				break;
-			case "name with 1023 chars": heap.Data = heap.Data.Concat(new byte[1023].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
-			case "name with 1024 chars": heap.Data = heap.Data.Concat(new byte[1024].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
-			case "name with 5000 chars": heap.Data = heap.Data.Concat(new byte[5000].Select(a => (byte)'N')).Concat(new byte[1]).ToArray(); break;
+			case "name with 1023 chars": heap.Data = [.. heap.Data, .. new byte[1023].Select(a => (byte)'N'), .. new byte[1]]; break;
+			case "name with 1024 chars": heap.Data = [.. heap.Data, .. new byte[1024].Select(a => (byte)'N'), .. new byte[1]]; break;
+			case "name with 5000 chars": heap.Data = [.. heap.Data, .. new byte[5000].Select(a => (byte)'N'), .. new byte[1]]; break;
 			case "heap with 0 bytes": heap.Data = []; break;
 			case "no #Strings stream": block.RemoveStream("#Strings"); break;
 			default:

@@ -18,7 +18,7 @@ namespace dnlib.Tests.Reading {
 		static readonly ModuleDefMD module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
 
 		// One method of ModuleDefMD for every kind of coded token
-		static readonly Dictionary<CodedToken, Func<uint, object?>> resolvers = new Dictionary<CodedToken, Func<uint, object?>> {
+		static readonly Dictionary<CodedToken, Func<uint, object?>> resolvers = new() {
 			{ CodedToken.TypeDefOrRef, a => module.ResolveTypeDefOrRef(a) },
 			{ CodedToken.HasConstant, a => module.ResolveHasConstant(a) },
 			{ CodedToken.HasCustomAttribute, a => module.ResolveHasCustomAttribute(a) },
@@ -188,8 +188,8 @@ namespace dnlib.Tests.Reading {
 			Assert.Contains(bodyWithoutOwner.Instructions, a => a.Operand is IField field && field.DeclaringType!.FullName.Contains("<!0>"));
 
 			// No code: an empty body
-			Assert.Empty(module.ReadCilBody(new List<Parameter>(), 0).Instructions);
-			Assert.Empty(module.ReadCilBody(new List<Parameter>(), (dnlib.PE.RVA)0x7FFFFFF0).Instructions);
+			Assert.Empty(module.ReadCilBody([], 0).Instructions);
+			Assert.Empty(module.ReadCilBody([], (dnlib.PE.RVA)0x7FFFFFF0).Instructions);
 		}
 
 		[Fact]

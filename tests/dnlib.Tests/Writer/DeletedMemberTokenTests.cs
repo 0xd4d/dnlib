@@ -44,7 +44,7 @@ public class After {
 }
 ";
 
-		static readonly Lazy<byte[]> original = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> original = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image);
 
 		// Removes every member of Program whose name has "Unused" (with the accessors of the property and

@@ -14,7 +14,7 @@ namespace dnlib.Tests.Dumping {
 	/// <see cref="ModuleDumpOptions.Pdb"/> is set: each test changes one thing and checks that it's reported.
 	/// </summary>
 	public class ModuleComparerPdbTests {
-		static readonly ModuleDumpOptions pdbOptions = new ModuleDumpOptions { Pdb = true };
+		static readonly ModuleDumpOptions pdbOptions = new() { Pdb = true };
 
 		static ModuleDefMD LoadFeatures() => RoundTrip.LoadWithPdb(Fixtures.Fixtures.Features.Image, Fixtures.Fixtures.Features.Pdb!);
 

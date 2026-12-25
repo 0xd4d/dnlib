@@ -59,12 +59,12 @@ public class Marker { }
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
 		// "_" in the text is a space.
 		static byte[] ParseBytes(string bytes) =>
-			bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
+			[.. bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
 				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2).Replace('_', ' '));
 				return new[] { (byte)text.Length }.Concat(text);
-			}).ToArray();
+			})];
 
 		// Adds the bytes to the end of the #Blob heap. They are then the value of the attribute.
 		static byte[] CreateImage(string attributeBytes) {
@@ -74,7 +74,7 @@ public class Marker { }
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.CustomAttribute, attributeRid, "Value", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 
@@ -292,7 +292,7 @@ public class Marker { }
 				.SetCell(Table.Method, constructorRid, "Signature", (uint)(heapLength + 1 + bytes.Length)).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).Concat(new[] { (byte)signature.Length }).Concat(signature).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes, (byte)signature.Length, .. signature];
 			return block.Write();
 		}
 

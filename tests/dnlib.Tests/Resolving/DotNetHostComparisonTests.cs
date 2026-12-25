@@ -17,8 +17,8 @@ namespace dnlib.Tests.Resolving {
 
 		static string[] GetPaths(string name) {
 			var value = AppContext.GetData(name) as string ?? string.Empty;
-			return value.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-				.Select(a => Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar)).Distinct(PathComparer).OrderBy(a => a, PathComparer).ToArray();
+			return [.. value.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+				.Select(a => Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar)).Distinct(PathComparer).OrderBy(a => a, PathComparer)];
 		}
 
 		static DotNetAssemblyResolver CreateResolverOfThisApp() {

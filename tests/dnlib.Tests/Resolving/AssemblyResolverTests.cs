@@ -14,7 +14,7 @@ namespace dnlib.Tests.Resolving {
 	/// and remembers it. The tests write small assemblies to a temporary directory.
 	/// </summary>
 	public sealed class AssemblyResolverTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 		// Assemblies in the GAC or in the runtime directory can't get in the way: these names don't exist there
 		const string LibraryName = "DnlibTestLibrary";
 
@@ -40,13 +40,13 @@ namespace dnlib.Tests.Resolving {
 			return resolver;
 		}
 
-		static AssemblyRefUser CreateReference(string name, string version) => new AssemblyRefUser(name, new Version(version));
+		static AssemblyRefUser CreateReference(string name, string version) => new(name, new Version(version));
 
 		// The CLR only checks the version of a reference with a public key (token): the tests of versions use
 		// assemblies with this key (it's not a real key, the resolver only compares public key tokens)
-		static readonly PublicKey TestKey = new PublicKey(Enumerable.Range(0, 160).Select(i => (byte)i).ToArray());
+		static readonly PublicKey TestKey = new([.. Enumerable.Range(0, 160).Select(i => (byte)i)]);
 
-		static AssemblyRefUser CreateReferenceWithToken(string name, string version) => new AssemblyRefUser(name, new Version(version), TestKey.Token);
+		static AssemblyRefUser CreateReferenceWithToken(string name, string version) => new(name, new Version(version), TestKey.Token);
 
 		// Creates the directory 'directoryName' with an assembly 'name' that has the version and the public key
 		string WriteLibraryWithPublicKey(string directoryName, string name, string version) {
@@ -190,7 +190,7 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		static AssemblyRefUser CreateReference(string name, string version, string culture) =>
-			new AssemblyRefUser(name, new Version(version), null, culture);
+			new(name, new Version(version), null, culture);
 
 		// The resources of a program for a language are in a "satellite assembly": App.resources.dll in a directory
 		// with the name of the culture. The runtime finds an assembly with a culture there, and so does the resolver.

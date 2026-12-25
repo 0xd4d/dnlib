@@ -63,29 +63,29 @@ namespace dnlib.TestUtils {
 		/// <summary>
 		/// Embedded resources: name and content
 		/// </summary>
-		public Dictionary<string, byte[]> Resources { get; } = new Dictionary<string, byte[]>();
+		public Dictionary<string, byte[]> Resources { get; } = [];
 
 		/// <summary>
 		/// Extra assemblies the code can use, eg. another test assembly
 		/// </summary>
-		public List<byte[]> References { get; } = new List<byte[]>();
+		public List<byte[]> References { get; } = [];
 
 		/// <summary>
 		/// Extra assemblies with an alias, eg. for <c>extern alias Name;</c>. The key is the alias.
 		/// </summary>
-		public Dictionary<string, byte[]> AliasedReferences { get; } = new Dictionary<string, byte[]>();
+		public Dictionary<string, byte[]> AliasedReferences { get; } = [];
 
 		/// <summary>
 		/// Modules (compiled with <see cref="OutputKind.NetModule"/>) that become other files of the assembly: the
 		/// code can use their types
 		/// </summary>
-		public List<byte[]> ModuleReferences { get; } = new List<byte[]>();
+		public List<byte[]> ModuleReferences { get; } = [];
 
 		/// <summary>
 		/// Resources that are other files of the assembly: the name of the resource, and the name and content
 		/// of its file. The assembly only has the name and a hash of the file.
 		/// </summary>
-		public Dictionary<string, KeyValuePair<string, byte[]>> LinkedResources { get; } = new Dictionary<string, KeyValuePair<string, byte[]>>();
+		public Dictionary<string, KeyValuePair<string, byte[]>> LinkedResources { get; } = [];
 	}
 
 	/// <summary>
@@ -164,7 +164,7 @@ namespace dnlib.TestUtils {
 			return new CompiledAssembly(imageStream.ToArray(), pdbStream?.ToArray());
 		}
 
-		static readonly Lazy<List<MetadataReference>> runtimeReferences = new Lazy<List<MetadataReference>>(GetRuntimeReferences);
+		static readonly Lazy<List<MetadataReference>> runtimeReferences = new(GetRuntimeReferences);
 
 		// Also used by VisualBasicCompiler
 		internal static List<MetadataReference> RuntimeReferences => runtimeReferences.Value;

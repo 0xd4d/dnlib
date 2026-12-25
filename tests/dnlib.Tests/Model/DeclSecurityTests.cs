@@ -122,7 +122,7 @@ public class WithoutSecurity {
 		}
 
 		static DeclSecurity AddXmlDeclSecurity(ModuleDef module, TypeDef type) {
-			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { SecurityAttribute.CreateFromXml(module, PermissionSetXml) });
+			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, [SecurityAttribute.CreateFromXml(module, PermissionSetXml)]);
 			type.DeclSecurities.Add(declSecurity);
 			return declSecurity;
 		}
@@ -134,7 +134,7 @@ public class WithoutSecurity {
 		public void AnXmlPropertyThatIsNotAStringIsNotTheXmlText() {
 			var module = new ModuleDefUser("Test.dll");
 			var attribute = SecurityAttribute.CreateFromXml(module, PermissionSetXml);
-			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { attribute });
+			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, [attribute]);
 			Assert.Equal(PermissionSetXml, declSecurity.GetNet1xXmlString());
 
 			attribute.NamedArguments[0].Type = module.CorLibTypes.Int32;
@@ -190,7 +190,7 @@ public class WithoutSecurity {
 			xml = System.Text.RegularExpressions.Regex.Unescape(xml);
 			byte[] written;
 			using (var module = ModuleDefMD.Load(image)) {
-				var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { SecurityAttribute.CreateFromXml(module, xml) });
+				var declSecurity = new DeclSecurityUser(SecurityAction.Demand, [SecurityAttribute.CreateFromXml(module, xml)]);
 				module.Find("WithoutSecurity", isReflectionName: true)!.DeclSecurities.Add(declSecurity);
 				Assert.Equal(xml, declSecurity.GetNet1xXmlString());
 				var stream = new MemoryStream();
@@ -230,7 +230,7 @@ public class WithoutSecurity {
 			var types = new ModuleDefUser("Test.dll").CorLibTypes;
 			var field = new CANamedArgument(true, types.Int32, "Field", new CAArgument(types.Int32, 1));
 			var property = new CANamedArgument(false, types.Int32, "Property", new CAArgument(types.Int32, 2));
-			var attribute = new SecurityAttribute(types.GetTypeRef("Ns", "MyPermissionAttribute"), new List<CANamedArgument> { field, property });
+			var attribute = new SecurityAttribute(types.GetTypeRef("Ns", "MyPermissionAttribute"), [field, property]);
 
 			Assert.Equal(new[] { field }, attribute.Fields);
 			Assert.Equal(new[] { property }, attribute.Properties);
@@ -255,7 +255,7 @@ public class WithoutSecurity {
 				// code access permissions (eg. this one), and that one had its own action. .NET Framework doesn't
 				// enforce this XML text if the action is Demand.
 				var action = asXml ? SecurityAction.NonCasDemand : SecurityAction.Demand;
-				method.DeclSecurities.Add(new DeclSecurityUser(action, new List<SecurityAttribute> { CreatePrincipalPermission(module, userName, asXml) }));
+				method.DeclSecurities.Add(new DeclSecurityUser(action, [CreatePrincipalPermission(module, userName, asXml)]));
 				// The CLR only looks for security attributes if the method has this flag
 				method.HasSecurity = hasSecurityFlag;
 				var stream = new MemoryStream();
@@ -290,24 +290,24 @@ public class WithoutSecurity {
 			var permissionSetAttribute = types.GetTypeRef("System.Security.Permissions", "PermissionSetAttribute");
 			var otherAttribute = types.GetTypeRef("System.Security.Permissions", "SecurityPermissionAttribute");
 
-			string? GetXml(params SecurityAttribute[] attributes) => new DeclSecurityUser(SecurityAction.Demand, attributes.ToList()).GetNet1xXmlString();
+			static string? GetXml(params SecurityAttribute[] attributes) => new DeclSecurityUser(SecurityAction.Demand, [.. attributes]).GetNet1xXmlString();
 
 			Assert.Equal(PermissionSetXml, GetXml(xmlAttribute));
 			Assert.Null(GetXml());
 			Assert.Null(GetXml(xmlAttribute, xmlAttribute));
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { name })));
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { xmlField })));
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0], name })));
-			Assert.Null(GetXml(new SecurityAttribute(otherAttribute, new List<CANamedArgument> { xmlAttribute.NamedArguments[0] })));
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [name])));
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [xmlField])));
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [xmlAttribute.NamedArguments[0], name])));
+			Assert.Null(GetXml(new SecurityAttribute(otherAttribute, [xmlAttribute.NamedArguments[0]])));
 			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute)));
 			// The value must be a string
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> {
-				new CANamedArgument(false, types.String, "XML", new CAArgument(types.Int32, 1)) })));
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [
+				new(false, types.String, "XML", new CAArgument(types.Int32, 1)) ])));
 			// The value can be a string too
 			var withString = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, PermissionSetXml));
-			Assert.Equal(PermissionSetXml, GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { withString })));
+			Assert.Equal(PermissionSetXml, GetXml(new SecurityAttribute(permissionSetAttribute, [withString])));
 			var withInt32 = new CANamedArgument(false, types.String, "XML", new CAArgument(types.String, 123));
-			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, new List<CANamedArgument> { withInt32 })));
+			Assert.Null(GetXml(new SecurityAttribute(permissionSetAttribute, [withInt32])));
 		}
 
 		// A blob that doesn't start with '.' is UTF-16 text. A binary blob that can't be read has no attributes.

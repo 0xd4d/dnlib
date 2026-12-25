@@ -30,7 +30,7 @@ namespace dnlib.DotNet.Writer {
 
 		public MetadataEvent Event { get; set; }
 
-		public ErrorSource SetSource(object source) => new ErrorSource(this, source);
+		public ErrorSource SetSource(object source) => new(this, source);
 
 		public void Append(string errorLevel, ref string message, ref object?[] args) {
 			int count = 1;

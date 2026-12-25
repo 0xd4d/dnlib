@@ -61,7 +61,7 @@ public class Program {
 			}
 		}
 
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 

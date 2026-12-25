@@ -646,7 +646,7 @@ namespace dnlib.Tests.Writer {
 
 		static uint[] GetSectionRvas(byte[] image) {
 			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress).ToArray();
+				return [.. peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress)];
 		}
 
 		// .text ends after both other sections: .sdata overlaps it, and so does .reloc, which starts after the end of
@@ -754,7 +754,7 @@ namespace dnlib.Tests.Writer {
 				}
 				LittleEndian.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
 				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
-				return image.Take(dataStart).Concat(new byte[2]).Concat(image.Skip(dataStart)).ToArray();
+				return [.. image.Take(dataStart), .. new byte[2], .. image.Skip(dataStart)];
 			}
 		}
 

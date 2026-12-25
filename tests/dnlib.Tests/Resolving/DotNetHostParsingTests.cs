@@ -230,7 +230,7 @@ namespace dnlib.Tests.Resolving {
 			using (var temp = new TempDirectory()) {
 				var dir = temp.Path;
 				// 20 levels: .NET Framework can't create a path longer than 260 chars (a long missing path is fine)
-				var deep = Path.Combine(dir, Path.Combine(Enumerable.Range(0, 20).Select(i => "d" + i).ToArray()));
+				var deep = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
 				Directory.CreateDirectory(deep);
 				File.WriteAllText(Path.Combine(deep, "x.dll"), "");
 				File.WriteAllText(Path.Combine(dir, "file.dll"), "");
@@ -238,7 +238,7 @@ namespace dnlib.Tests.Resolving {
 				cache.AddRoot(dir);
 				Assert.True(cache.FileExists(Path.Combine(deep, "x.dll")));
 				Assert.False(cache.FileExists(Path.Combine(deep, "y.dll")));
-				var missing = Path.Combine(dir, Path.Combine(Enumerable.Range(0, 100).Select(i => "m" + i).ToArray()));
+				var missing = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 100).Select(i => "m" + i)]));
 				for (int i = 0; i < 1000; i++)
 					Assert.False(cache.FileExists(Path.Combine(missing, "x" + i + ".dll")));
 				// A file isn't a directory
@@ -253,11 +253,11 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void TheFileExistenceCacheStartsAtTheDeepestListedDirectory() {
 			using (var temp = new TempDirectory()) {
-				var deep = Path.Combine(temp.Path, Path.Combine(Enumerable.Range(0, 20).Select(i => "d" + i).ToArray()));
+				var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
 				Directory.CreateDirectory(deep);
 				var cache = new FileExistenceCache();
 				cache.AddRoot(temp.Path);
-				var missing = Path.Combine(deep, Path.Combine(Enumerable.Range(0, 12).Select(i => "m" + i).ToArray()));
+				var missing = Path.Combine(deep, Path.Combine([.. Enumerable.Range(0, 12).Select(i => "m" + i)]));
 				Assert.False(cache.FileExists(Path.Combine(missing, "x.dll")));
 				Assert.Equal(21, cache.WalkSteps);
 				for (int i = 0; i < 10; i++)
@@ -359,7 +359,7 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void TheFileExistenceCacheCanHaveADriveRootAsARoot() {
 			using (var temp = new TempDirectory()) {
-				var deep = Path.Combine(temp.Path, Path.Combine(Enumerable.Range(0, 20).Select(i => "d" + i).ToArray()));
+				var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
 				Directory.CreateDirectory(deep);
 				for (int i = 0; i < 10; i++)
 					File.WriteAllText(Path.Combine(deep, "x" + i + ".dll"), "");
@@ -380,7 +380,7 @@ namespace dnlib.Tests.Resolving {
 		// A long string with escapes is decoded (the buffer for its UTF-8 bytes grows)
 		[Fact]
 		public void ALongJsonStringWithEscapesIsDecoded() {
-			string x = new string('x', 100), y = new string('y', 200);
+			string x = new('x', 100), y = new('y', 200);
 			Assert.Equal(x + "\n\u00e9" + y, Parse("{\"a\": \"" + x + "\\n\u00e9" + y + "\"}")?.GetString("a"));
 		}
 

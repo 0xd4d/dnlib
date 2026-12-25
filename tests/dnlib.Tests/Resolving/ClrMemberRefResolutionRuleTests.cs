@@ -96,8 +96,8 @@ namespace dnlib.Tests.Resolving {
 			return field;
 		}
 
-		MemberRefUser MethodRef(ITypeDefOrRef type, string name, MethodSig signature) => new MemberRefUser(module, name, signature, type);
-		MemberRefUser FieldRef(ITypeDefOrRef type, string name, TypeSig fieldType) => new MemberRefUser(module, name, new FieldSig(fieldType), type);
+		MemberRefUser MethodRef(ITypeDefOrRef type, string name, MethodSig signature) => new(module, name, signature, type);
+		MemberRefUser FieldRef(ITypeDefOrRef type, string name, TypeSig fieldType) => new(module, name, new FieldSig(fieldType), type);
 
 		// Adds the type "References" with a method that uses the reference. A method reference: 'static void Use()',
 		// which is never called. A field reference: 'static RuntimeFieldHandle Use()', which returns the field.

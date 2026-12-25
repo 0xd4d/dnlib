@@ -135,7 +135,7 @@ namespace dnlib.Tests.Writer {
 			void Add(Table table, uint rid) {
 				Assert.NotEqual(0U, rid);
 				if (!rids.TryGetValue(table, out var list))
-					rids.Add(table, list = new List<uint>());
+					rids.Add(table, list = []);
 				list.Add(rid);
 			}
 			var written = Write((module, metadata) => {
@@ -478,7 +478,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));

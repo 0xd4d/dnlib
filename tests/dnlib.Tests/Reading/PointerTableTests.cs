@@ -22,7 +22,7 @@ namespace dnlib.Tests.Reading {
 	/// </summary>
 	public class PointerTableTests {
 		// The fixture with its types in another order, and fields, methods and parameters that keep their rows
-		static readonly Lazy<byte[]> imageWithPointerTables = new Lazy<byte[]>(() => {
+		static readonly Lazy<byte[]> imageWithPointerTables = new(() => {
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
 				MoveLastTypeToTheFront(module);
 				var options = new ModuleWriterOptions(module);
@@ -100,7 +100,7 @@ namespace dnlib.Tests.Reading {
 
 		// The same for parameters, events and properties: they keep their rows but the methods and the types
 		// don't, so the file gets a ParamPtr, an EventPtr and a PropertyPtr table
-		static readonly Lazy<byte[]> imageWithOtherPointerTables = new Lazy<byte[]>(() => {
+		static readonly Lazy<byte[]> imageWithOtherPointerTables = new(() => {
 			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
 				MoveLastTypeToTheFront(module);
 				// The methods of every type in the opposite order: the parameters aren't in the order of their methods
@@ -135,7 +135,7 @@ namespace dnlib.Tests.Reading {
 				Assert.True(tables.EventPtrTable.Rows > 0 && tables.PropertyPtrTable.Rows > 10 && tables.ParamPtrTable.Rows > 10);
 
 				// The members are the members of the same types, with the row numbers they had
-				string Key(IMemberDef member) => member.DeclaringType!.FullName + "::" + member.Name;
+				static string Key(IMemberDef member) => member.DeclaringType!.FullName + "::" + member.Name;
 				var originalProperties = original.GetTypes().SelectMany(a => a.Properties).ToDictionary(Key, a => a.MDToken);
 				var originalEvents = original.GetTypes().SelectMany(a => a.Events).ToDictionary(Key, a => a.MDToken);
 				Assert.Equal(originalProperties, module.GetTypes().SelectMany(a => a.Properties).ToDictionary(Key, a => a.MDToken));
@@ -165,7 +165,7 @@ namespace dnlib.Tests.Reading {
 			using (var otherModule = ModuleDefMD.Load(imageWithOtherPointerTables.Value)) {
 				var tables = module.TablesStream;
 				var otherTables = otherModule.TablesStream;
-				uint Expected(TablesStream stream, MDTable table, uint rid) {
+				static uint Expected(TablesStream stream, MDTable table, uint rid) {
 					Assert.True(stream.TryReadColumn(table, rid, 0, out uint value));
 					return value;
 				}

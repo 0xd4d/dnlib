@@ -85,7 +85,7 @@ namespace dnlib.Tests.Emit {
 
 		// The same backwards: branch i jumps back over 123 bytes and branch i - 1
 		static List<Instruction> BackwardChain(int count) {
-			var list = new List<Instruction> { new Instruction(OpCodes.Nop) };
+			var list = new List<Instruction> { new(OpCodes.Nop) };
 			var branches = new List<Instruction>();
 			var targets = new List<Instruction> { list[0] };
 			for (int i = 0; i < count; i++) {
@@ -269,9 +269,9 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void NullInstructionIsSkipped() {
 			var ret = new Instruction(OpCodes.Ret);
-			var list = new List<Instruction> { new Instruction(OpCodes.Br, ret), new Instruction(OpCodes.Ldc_I4, 2), null!, new Instruction(OpCodes.Pop), ret };
+			var list = new List<Instruction> { new(OpCodes.Br, ret), new(OpCodes.Ldc_I4, 2), null!, new(OpCodes.Pop), ret };
 
-			list.SimplifyMacros(new List<dnlib.DotNet.Emit.Local>(), new List<dnlib.DotNet.Parameter>());
+			list.SimplifyMacros([], []);
 			list.SimplifyBranches();
 			list.OptimizeMacros();
 			list.OptimizeBranches();
@@ -289,9 +289,9 @@ namespace dnlib.Tests.Emit {
 		public void InstructionWithoutAnOpCodeIsSkipped() {
 			var ret = new Instruction(OpCodes.Ret);
 			var noOpCode = new Instruction(OpCodes.Nop) { OpCode = null! };
-			var list = new List<Instruction> { new Instruction(OpCodes.Br, ret), new Instruction(OpCodes.Ldc_I4, 2), noOpCode, new Instruction(OpCodes.Pop), ret };
+			var list = new List<Instruction> { new(OpCodes.Br, ret), new(OpCodes.Ldc_I4, 2), noOpCode, new(OpCodes.Pop), ret };
 
-			list.SimplifyMacros(new List<dnlib.DotNet.Emit.Local>(), new List<dnlib.DotNet.Parameter>());
+			list.SimplifyMacros([], []);
 			list.SimplifyBranches();
 			list.OptimizeMacros();
 			list.OptimizeBranches();

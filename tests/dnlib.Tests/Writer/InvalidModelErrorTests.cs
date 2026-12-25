@@ -18,7 +18,7 @@ namespace dnlib.Tests.Writer {
 	/// file that can be read.
 	/// </summary>
 	public class InvalidModelErrorTests {
-		readonly CreatedModule created = new CreatedModule();
+		readonly CreatedModule created = new();
 
 		ICorLibTypes Types => created.Module.CorLibTypes;
 
@@ -331,7 +331,7 @@ namespace dnlib.Tests.Writer {
 				instructions.Add(OpCodes.Pop.ToInstruction());
 			}
 			instructions.Add(OpCodes.Ret.ToInstruction());
-			created.AddMethod("Method", instructions.ToArray());
+			created.AddMethod("Method", [.. instructions]);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
 			Assert.Contains("#US heap is too big", exception.Message, StringComparison.Ordinal);

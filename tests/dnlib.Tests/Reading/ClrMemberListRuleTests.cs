@@ -107,10 +107,10 @@ public static class C {
 
 		internal static string[] ReadMembersWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
-				return typeNames.Select(name => {
+				return [.. typeNames.Select(name => {
 					var type = module.Types.Single(a => a.Name == name);
-					return Describe(name, type.Fields.Select(a => a.Name.String).ToArray(), type.Methods.Select(a => a.Name.String).ToArray());
-				}).ToArray();
+					return Describe(name, [.. type.Fields.Select(a => a.Name.String)], [.. type.Methods.Select(a => a.Name.String)]);
+				})];
 			}
 		}
 
@@ -119,7 +119,7 @@ public static class C {
 			try {
 				using (var loaded = new LoadedAssembly(image)) {
 					var module = loaded.Assembly.ManifestModule;
-					return typeNames.Select(name => {
+					return [.. typeNames.Select(name => {
 						if (name == "<Module>")
 							return $"{name}[{Names(() => module.GetFields(Declared))}; {Names(() => module.GetMethods(Declared))}]";
 						try {
@@ -129,7 +129,7 @@ public static class C {
 						catch (Exception ex) {
 							return $"{name}[throws {ex.GetType().Name}]";
 						}
-					}).ToArray();
+					})];
 				}
 			}
 			catch (Exception ex) {
@@ -138,7 +138,7 @@ public static class C {
 		}
 
 		// The names of the members in the order of their rows
-		static string[] InOrder(MemberInfo[] members) => members.OrderBy(a => a.MetadataToken).Select(a => a.Name).ToArray();
+		static string[] InOrder(MemberInfo[] members) => [.. members.OrderBy(a => a.MetadataToken).Select(a => a.Name)];
 
 		// What was read, without the types or methods that have what the compiler gave them ("normal" if all
 		// of them have that)
@@ -189,10 +189,10 @@ public static class C {
 		internal static string[] ReadParametersWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
 				var methods = module.Types.SelectMany(a => a.Methods).ToArray();
-				return methodNames.Select(name => {
+				return [.. methodNames.Select(name => {
 					var method = methods.First(a => a.Name == name);
 					return $"{name}({string.Join(",", method.Parameters.Select(a => a.Name))})";
-				}).ToArray();
+				})];
 			}
 		}
 
@@ -200,7 +200,7 @@ public static class C {
 			try {
 				using (var loaded = new LoadedAssembly(image)) {
 					var methods = loaded.Assembly.GetTypes().SelectMany(a => a.GetMethods(Declared)).ToArray();
-					return methodNames.Select(name => {
+					return [.. methodNames.Select(name => {
 						var method = methods.Single(a => a.Name == name);
 						try {
 							return $"{name}({string.Join(",", method.GetParameters().Select(a => a.Name))})";
@@ -208,7 +208,7 @@ public static class C {
 						catch (BadImageFormatException) {
 							return $"{name}(throws)";
 						}
-					}).ToArray();
+					})];
 				}
 			}
 			catch (Exception ex) {
@@ -255,20 +255,20 @@ public static class C {
 
 		internal static string[] ReadPropertiesWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
-				return classNames.Select(name => {
+				return [.. classNames.Select(name => {
 					var type = module.Types.Single(a => a.Name == name);
-					return Describe(name, type.Properties.Select(a => a.Name.String).ToArray(), type.Events.Select(a => a.Name.String).ToArray());
-				}).ToArray();
+					return Describe(name, [.. type.Properties.Select(a => a.Name.String)], [.. type.Events.Select(a => a.Name.String)]);
+				})];
 			}
 		}
 
 		static string[] ReadPropertiesWithTheRuntime(byte[] image) {
 			try {
 				using (var loaded = new LoadedAssembly(image)) {
-					return classNames.Select(name => {
+					return [.. classNames.Select(name => {
 						var type = loaded.Assembly.GetType(name, throwOnError: true)!;
 						return $"{name}[{Names(() => type.GetProperties(Declared))}; {Names(() => type.GetEvents(Declared))}]";
-					}).ToArray();
+					})];
 				}
 			}
 			catch (Exception ex) {

@@ -151,7 +151,7 @@ namespace dnlib.Tests.Pdb {
 		// second sequence point is written as a hidden one.
 		[Fact]
 		public void StartLineThatIsTooFarFromTheLastOneIsAnErrorAndIsWrittenAsAHiddenSequencePoint() {
-			void Change(ModuleDefMD module) {
+			static void Change(ModuleDefMD module) {
 				var sequencePoints = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().ToList();
 				SetPosition(sequencePoints[0], line: 1, column: 1);
 				sequencePoints[0].EndColumn = 2;
@@ -573,14 +573,13 @@ public enum CharEnum : ushort { }
 		// points were written. Now only that one is left out, like the Windows PDB writer does.
 		[Fact]
 		public void OnlyTheSequencePointWithoutADocumentIsLeftOut() {
-			string[] GetSequencePoints(ModuleDef module) =>
-				DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints()
-					.Select(a => $"{a.Key.OpCode} {a.Value.StartLine}").ToArray();
+			static string[] GetSequencePoints(ModuleDef module) =>
+				[.. DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().Select(a => $"{a.Key.OpCode} {a.Value.StartLine}")];
 			string[] expected;
 			using (var module = DebugInfoSource.Load()) {
 				var all = GetSequencePoints(module);
 				Assert.True(all.Length >= 3);
-				expected = all.Where((a, i) => i != 1).ToArray();
+				expected = [.. all.Where((a, i) => i != 1)];
 			}
 
 			var written = ChangeAndWrite(module => DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().ElementAt(1).Value.Document = null!,
@@ -743,7 +742,7 @@ public class Members {
 				Assert.Equal("sum", DebugInfoSource.GetRootScope(module, "Sum").Variables.Single().Name);
 				Assert.Equal("sum", DebugInfoSource.GetRootScope(module, "Copy").Variables.Single().Name);
 				static string[] GetConstants(ModuleDef module, string name) =>
-					DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, name)).SelectMany(a => a.Constants).Select(a => $"{a.Name} {a.Value}").ToArray();
+					[.. DebugInfoSource.GetScopes(DebugInfoSource.GetRootScope(module, name)).SelectMany(a => a.Constants).Select(a => $"{a.Name} {a.Value}")];
 				Assert.NotEmpty(GetConstants(module, "Constants"));
 				Assert.Equal(GetConstants(module, "Constants"), GetConstants(module, "NoLocals"));
 			}
@@ -779,9 +778,8 @@ public class Members {
 		// NullReferenceException or an ArgumentNullException.
 		[Fact]
 		public void NullInstructionIsLeftOutAndTheSequencePointsKeepTheirInstructions() {
-			string[] GetSequencePoints(ModuleDef module) =>
-				DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints()
-					.Select(a => $"{a.Key.OpCode} {a.Value.StartLine}").ToArray();
+			static string[] GetSequencePoints(ModuleDef module) =>
+				[.. DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePoints().Select(a => $"{a.Key.OpCode} {a.Value.StartLine}")];
 			string[] expected;
 			using (var module = DebugInfoSource.Load())
 				expected = GetSequencePoints(module);
@@ -827,8 +825,7 @@ public class Members {
 			uint rid = GetMethodRid("Sum");
 			using (var provider = OpenWithSrm(pdb)) {
 				var reader = provider.GetMetadataReader();
-				return reader.GetLocalScopes(MetadataTokens.MethodDefinitionHandle((int)rid)).Select(a => reader.GetLocalScope(a))
-					.Select(a => (a.StartOffset, a.Length)).ToArray();
+				return [.. reader.GetLocalScopes(MetadataTokens.MethodDefinitionHandle((int)rid)).Select(a => reader.GetLocalScope(a)).Select(a => (a.StartOffset, a.Length))];
 			}
 		}
 
@@ -951,7 +948,7 @@ public class Members {
 		// error, like in the Windows PDB writer (a reader doesn't make it a child of that scope again).
 		[Fact]
 		public void ScopeThatIsAfterItsParentScopeIsAnErrorAndIsWritten() {
-			void Change(ModuleDefMD module) {
+			static void Change(ModuleDefMD module) {
 				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
 				var root = DebugInfoSource.GetRootScope(module, "Sum");
 				root.Scopes.Clear();

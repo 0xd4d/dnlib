@@ -24,7 +24,7 @@ namespace dnlib.Tests.Importing {
 			return module;
 		}
 
-		static Importer CreateImporter() => new Importer(CreateModule());
+		static Importer CreateImporter() => new(CreateModule());
 
 		public class Generic<T> {
 			public T Value = default!;
@@ -32,12 +32,12 @@ namespace dnlib.Tests.Importing {
 			public volatile int Counter;
 			public volatile Generic<T>? VolatileSelf;
 			public T Echo(T value) => value;
-			public TResult Convert<TResult>(T value) where TResult : new() => new TResult();
-			public static Generic<T> Create() => new Generic<T>();
+			public TResult Convert<TResult>(T value) where TResult : new() => new();
+			public static Generic<T> Create() => new();
 		}
 
 		// The test assembly read by dnlib: the reflection types and members of this assembly are its definitions
-		static readonly Lazy<ModuleDefMD> thisModule = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(typeof(ReflectionImporterTests).Module.FullyQualifiedName));
+		static readonly Lazy<ModuleDefMD> thisModule = new(() => ModuleDefMD.Load(typeof(ReflectionImporterTests).Module.FullyQualifiedName));
 
 		[Fact]
 		public void TypesAndMembersOfTheModuleItselfAreItsDefinitionsWithTheOption() {
@@ -46,8 +46,8 @@ namespace dnlib.Tests.Importing {
 
 			var type = Assert.IsType<TypeDef>(importer.Import(typeof(Generic<>)), exactMatch: false);
 			Assert.Same(module.Find(typeof(Generic<>).FullName!, isReflectionName: true), type);
-			Assert.IsType<FieldDef>(importer.Import(typeof(Generic<>).GetField(nameof(Generic<int>.Value))), exactMatch: false);
-			Assert.IsType<MethodDef>(importer.Import(typeof(Generic<>).GetMethod(nameof(Generic<int>.Create))), exactMatch: false);
+			Assert.IsType<FieldDef>(importer.Import(typeof(Generic<>).GetField(nameof(Generic<>.Value))), exactMatch: false);
+			Assert.IsType<MethodDef>(importer.Import(typeof(Generic<>).GetMethod(nameof(Generic<>.Create))), exactMatch: false);
 			// Also the members of a type that isn't generic
 			Assert.IsType<MethodDef>(importer.Import(typeof(ReflectionImporterTests).GetMethod(nameof(CreateImporter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)), exactMatch: false);
 			Assert.IsType<FieldDef>(importer.Import(typeof(ReflectionImporterTests).GetField(nameof(thisModule), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)), exactMatch: false);
@@ -120,7 +120,7 @@ namespace dnlib.Tests.Importing {
 		// instantiated: 'instance !0 Generic`1<int32>::Echo(!0)'
 		[Fact]
 		public void MethodOfAGenericType() {
-			var imported = CreateImporter().Import(typeof(Generic<int>).GetMethod(nameof(Generic<int>.Echo)));
+			var imported = CreateImporter().Import(typeof(Generic<int>).GetMethod(nameof(Generic<>.Echo)));
 
 			var memberRef = Assert.IsType<MemberRef>(imported, exactMatch: false);
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1<System.Int32>", Assert.IsType<TypeSpec>(memberRef.Class, exactMatch: false).FullName);
@@ -134,7 +134,7 @@ namespace dnlib.Tests.Importing {
 		// through 'Generic`1<!0>'
 		[Fact]
 		public void MethodOfAGenericTypeDefinition() {
-			var imported = CreateImporter().Import(typeof(Generic<>).GetMethod(nameof(Generic<int>.Echo)));
+			var imported = CreateImporter().Import(typeof(Generic<>).GetMethod(nameof(Generic<>.Echo)));
 
 			var memberRef = Assert.IsType<MemberRef>(imported, exactMatch: false);
 			Assert.Equal("dnlib.Tests.Importing.ReflectionImporterTests/Generic`1", Assert.IsType<TypeRef>(memberRef.Class, exactMatch: false).FullName);
@@ -169,7 +169,7 @@ namespace dnlib.Tests.Importing {
 		public void GenericMethodDefinitionAsAnOperandIsAnInstanceWithItsOwnParameters() {
 			var importer = CreateImporter();
 			var empty = typeof(Array).GetMethod(nameof(Array.Empty))!;
-			var convert = typeof(Generic<>).GetMethod(nameof(Generic<int>.Convert))!;
+			var convert = typeof(Generic<>).GetMethod(nameof(Generic<>.Convert))!;
 
 			var methodSpec = Assert.IsType<MethodSpec>(importer.ImportAsOperand(empty), exactMatch: false);
 			Assert.Equal("System.Array::Empty", methodSpec.Method!.DeclaringType!.FullName + "::" + methodSpec.Method.Name);
@@ -189,8 +189,8 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void MemberOfAGenericTypeDefinitionAsAnOperandIsAMemberOfTheInstance() {
 			var importer = CreateImporter();
-			var method = typeof(Generic<>).GetMethod(nameof(Generic<int>.Echo));
-			var field = typeof(KeyValuePairHolder<>).GetField(nameof(KeyValuePairHolder<int>.Value));
+			var method = typeof(Generic<>).GetMethod(nameof(Generic<>.Echo));
+			var field = typeof(KeyValuePairHolder<>).GetField(nameof(KeyValuePairHolder<>.Value));
 
 			var methodRef = Assert.IsType<MemberRef>(importer.ImportAsOperand(method), exactMatch: false);
 			var methodOwner = Assert.IsType<TypeSpec>(methodRef.Class, exactMatch: false);
@@ -215,7 +215,7 @@ namespace dnlib.Tests.Importing {
 
 		[Fact]
 		public void InstantiatedGenericMethodIsAMethodSpec() {
-			var method = typeof(Generic<int>).GetMethod(nameof(Generic<int>.Convert))!.MakeGenericMethod(typeof(List<string>));
+			var method = typeof(Generic<int>).GetMethod(nameof(Generic<>.Convert))!.MakeGenericMethod(typeof(List<string>));
 
 			var methodSpec = Assert.IsType<MethodSpec>(CreateImporter().Import(method), exactMatch: false);
 
@@ -234,18 +234,18 @@ namespace dnlib.Tests.Importing {
 		public void DeclaringTypeInASignatureOfItsOwnMemberIsAGenericInstance() {
 			var importer = CreateImporter();
 
-			var create = Assert.IsType<MemberRef>(importer.Import(typeof(Generic<>).GetMethod(nameof(Generic<int>.Create))), exactMatch: false);
+			var create = Assert.IsType<MemberRef>(importer.Import(typeof(Generic<>).GetMethod(nameof(Generic<>.Create))), exactMatch: false);
 			var returnType = Assert.IsType<GenericInstSig>(create.MethodSig!.RetType);
 			Assert.Equal(ElementType.Var, Assert.Single(returnType.GenericArguments).ElementType);
 
-			var self = importer.Import(typeof(Generic<>).GetField(nameof(Generic<int>.Self))!);
+			var self = importer.Import(typeof(Generic<>).GetField(nameof(Generic<>.Self))!);
 			var fieldType = Assert.IsType<GenericInstSig>(self.FieldSig!.Type);
 			Assert.Equal(ElementType.Var, Assert.Single(fieldType.GenericArguments).ElementType);
 		}
 
 		[Fact]
 		public void FieldOfAGenericType() {
-			var imported = CreateImporter().Import(typeof(Generic<string>).GetField(nameof(Generic<int>.Value))!);
+			var imported = CreateImporter().Import(typeof(Generic<string>).GetField(nameof(Generic<>.Value))!);
 
 			Assert.Equal("Value", imported.Name);
 			Assert.Equal(ElementType.Var, imported.FieldSig!.Type.ElementType);
@@ -291,7 +291,7 @@ namespace dnlib.Tests.Importing {
 		// FieldInfo.GetModifiedFieldType() (.NET 8) does, and the importer uses it.
 		[Fact]
 		public void VolatileFieldHasItsRequiredModifier() {
-			var imported = CreateImporter().Import(typeof(Generic<int>).GetField(nameof(Generic<int>.Counter))!);
+			var imported = CreateImporter().Import(typeof(Generic<int>).GetField(nameof(Generic<>.Counter))!);
 
 			var modifier = Assert.IsType<CModReqdSig>(imported.FieldSig!.Type);
 			Assert.Equal("System.Runtime.CompilerServices.IsVolatile", modifier.Modifier.FullName);
@@ -302,7 +302,7 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void ModifiedTypeIsImportedWithItsModifiers() {
 			var importer = CreateImporter();
-			var modifiedType = typeof(Generic<int>).GetField(nameof(Generic<int>.Counter))!.GetModifiedFieldType();
+			var modifiedType = typeof(Generic<int>).GetField(nameof(Generic<>.Counter))!.GetModifiedFieldType();
 
 			Assert.Equal("System.Int32 modreq(System.Runtime.CompilerServices.IsVolatile)", importer.ImportAsTypeSig(modifiedType).FullName);
 			Assert.Equal("System.Int32 modopt(System.Runtime.CompilerServices.IsConst)",
@@ -385,7 +385,7 @@ namespace dnlib.Tests.Importing {
 			// Another return type, other parameters, and parameters after a sentinel (reflection doesn't have them)
 			Assert.False(comparer.Equals(Field("Managed", MethodSig.CreateStatic(types.Int32, types.Int32, types.String)), managed));
 			Assert.False(comparer.Equals(Field("Managed", MethodSig.CreateStatic(types.Void, types.Int32)), managed));
-			var varArg = new MethodSig(CallingConvention.VarArg, 0, types.Void, types.Int32, types.String) { ParamsAfterSentinel = new List<TypeSig> { types.Int32 } };
+			var varArg = new MethodSig(CallingConvention.VarArg, 0, types.Void, types.Int32, types.String) { ParamsAfterSentinel = [types.Int32] };
 			Assert.False(comparer.Equals(Field("Managed", varArg), managed));
 		}
 
@@ -404,7 +404,7 @@ namespace dnlib.Tests.Importing {
 		// a custom modifier
 		[Fact]
 		public void DeclaringTypeWithAModifierInASignatureOfItsOwnMemberIsAGenericInstance() {
-			var imported = CreateImporter().Import(typeof(Generic<>).GetField(nameof(Generic<int>.VolatileSelf))!);
+			var imported = CreateImporter().Import(typeof(Generic<>).GetField(nameof(Generic<>.VolatileSelf))!);
 
 			var modifier = Assert.IsType<CModReqdSig>(imported.FieldSig!.Type);
 			var fieldType = Assert.IsType<GenericInstSig>(modifier.Next);
@@ -537,7 +537,7 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void PartOfATypeThatIsTooDeepIsNotImported() {
 			var importer = CreateImporter();
-			Type Arrays(int depth) {
+			static Type Arrays(int depth) {
 				var type = typeof(int);
 				for (int i = 0; i < depth; i++)
 					type = type.MakeArrayType();

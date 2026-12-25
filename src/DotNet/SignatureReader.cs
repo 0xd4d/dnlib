@@ -943,7 +943,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		void SkipType() {
 			var stack = new List<SkipItem> {
-				new SkipItem(SkipKind.Types, 1)
+				new(SkipKind.Types, 1)
 			};
 			SkipItems(stack);
 		}

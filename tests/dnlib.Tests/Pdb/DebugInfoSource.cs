@@ -68,11 +68,11 @@ public static class Code {
 }
 ";
 
-		static readonly Lazy<CompiledAssembly> compiled = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> compiled = new(() =>
 			// Not optimized: the compiler keeps all locals and their scopes
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "DebugInfo", PdbKind = PdbKind.Portable, Optimize = false }));
 
-		static readonly Lazy<CompiledAssembly> compiledWithWindowsPdb = new Lazy<CompiledAssembly>(() =>
+		static readonly Lazy<CompiledAssembly> compiledWithWindowsPdb = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { AssemblyName = "DebugInfo", PdbKind = PdbKind.Windows, Optimize = false }));
 
 		/// <summary>

@@ -20,7 +20,7 @@ namespace dnlib.TestUtils {
 	public static class CppCliCompiler {
 		const string RequiredComponent = "Microsoft.VisualStudio.Component.VC.CLI.Support";
 
-		static readonly Lazy<string?> vcvarsFile = new Lazy<string?>(FindVcvars);
+		static readonly Lazy<string?> vcvarsFile = new(FindVcvars);
 
 		/// <summary>
 		/// <c>null</c> if the compiler can be used, else the reason why it can't
@@ -65,7 +65,7 @@ namespace dnlib.TestUtils {
 			return Compile(source, is32Bit ? "x64_x86" : "x64", "");
 		}
 
-		static readonly Lazy<string?> arm64LibraryDirectory = new Lazy<string?>(FindArm64LibraryDirectory);
+		static readonly Lazy<string?> arm64LibraryDirectory = new(FindArm64LibraryDirectory);
 
 		/// <summary>
 		/// <c>null</c> if the compiler can create ARM64 files (see <see cref="CompileArm64(string)"/>), else the

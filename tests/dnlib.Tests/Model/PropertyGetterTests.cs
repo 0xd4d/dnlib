@@ -17,9 +17,9 @@ namespace dnlib.Tests.Model {
 	/// the parts of the writer: most of their values only exist while the writer writes.
 	/// </summary>
 	public class PropertyGetterTests {
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
+		static readonly Lazy<ModuleDefMD> module = new(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
 
-		public static TheoryData<string> ObjectKinds => new TheoryData<string> { "module", "user", "debug info" };
+		public static TheoryData<string> ObjectKinds => ["module", "user", "debug info"];
 
 		// The method bodies, signatures, custom attributes and the debug info of a module with a PDB
 		internal static IEnumerable<object> GetDebugInfoObjects(ModuleDefMD module) {

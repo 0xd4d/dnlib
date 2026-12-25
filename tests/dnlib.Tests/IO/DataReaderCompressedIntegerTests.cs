@@ -11,7 +11,7 @@ namespace dnlib.Tests.IO {
 		public static TheoryData<DataStreamKind> Kinds => TestDataReader.AllKinds;
 
 		// The examples in ECMA-335 II.23.2 and the limits of each size
-		public static TheoryData<byte[], uint> UnsignedValues => new TheoryData<byte[], uint> {
+		public static TheoryData<byte[], uint> UnsignedValues => new() {
 			{ new byte[] { 0x00 }, 0x00 },
 			{ new byte[] { 0x03 }, 0x03 },
 			{ new byte[] { 0x7F }, 0x7F },
@@ -52,13 +52,13 @@ namespace dnlib.Tests.IO {
 			}
 		}
 
-		public static TheoryData<byte[]> TruncatedValues => new TheoryData<byte[]> {
+		public static TheoryData<byte[]> TruncatedValues => [
 			new byte[] { },
 			new byte[] { 0x80 },
 			new byte[] { 0xC0 },
 			new byte[] { 0xC0, 0x00 },
 			new byte[] { 0xC0, 0x00, 0x40 },
-		};
+		];
 
 		[Theory, MemberData(nameof(TruncatedValues))]
 		public void TruncatedCompressedUInt32IsNotRead(byte[] bytes) {
@@ -75,7 +75,7 @@ namespace dnlib.Tests.IO {
 		}
 
 		// The examples in ECMA-335 II.23.2 and the limits of each size
-		public static TheoryData<byte[], int> SignedValues => new TheoryData<byte[], int> {
+		public static TheoryData<byte[], int> SignedValues => new() {
 			{ new byte[] { 0x00 }, 0 },
 			{ new byte[] { 0x06 }, 3 },
 			{ new byte[] { 0x7B }, -3 },
@@ -129,7 +129,7 @@ namespace dnlib.Tests.IO {
 			}
 		}
 
-		public static TheoryData<byte[], uint> SevenBitValues => new TheoryData<byte[], uint> {
+		public static TheoryData<byte[], uint> SevenBitValues => new() {
 			{ new byte[] { 0x00 }, 0 },
 			{ new byte[] { 0x7F }, 0x7F },
 			{ new byte[] { 0x80, 0x01 }, 0x80 },

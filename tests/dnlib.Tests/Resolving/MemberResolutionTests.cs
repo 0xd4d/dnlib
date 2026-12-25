@@ -160,7 +160,7 @@ public class WithStaticConstructor {
 			Assert.Null(a.FindMethodCheckBaseType("M"));
 		}
 
-		MemberRefUser CreateMethodRef(TypeDef type, string name, MethodSig signature) => new MemberRefUser(module, name, signature, type);
+		MemberRefUser CreateMethodRef(TypeDef type, string name, MethodSig signature) => new(module, name, signature, type);
 
 		[Fact]
 		public void MemberRefResolvesToAMethodOfItsType() {

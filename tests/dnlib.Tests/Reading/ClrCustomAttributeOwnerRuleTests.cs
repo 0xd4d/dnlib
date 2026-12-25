@@ -65,17 +65,17 @@ public class Marker<T> : I where T : IDisposable {
 				var type = module.Find("Marker`1", false)!;
 				var method = type.FindMethod("M")!;
 				var owners = new List<KeyValuePair<string, IHasCustomAttribute?>> {
-					new KeyValuePair<string, IHasCustomAttribute?>("type", type),
-					new KeyValuePair<string, IHasCustomAttribute?>("field", type.FindField("F")),
-					new KeyValuePair<string, IHasCustomAttribute?>("method", method),
-					new KeyValuePair<string, IHasCustomAttribute?>("parameter", method.ParamDefs.Single()),
-					new KeyValuePair<string, IHasCustomAttribute?>("property", type.FindProperty("P")),
-					new KeyValuePair<string, IHasCustomAttribute?>("event", type.FindEvent("E")),
-					new KeyValuePair<string, IHasCustomAttribute?>("generic parameter", type.GenericParameters.Single()),
-					new KeyValuePair<string, IHasCustomAttribute?>("module", module),
-					new KeyValuePair<string, IHasCustomAttribute?>("assembly", module.Assembly),
-					new KeyValuePair<string, IHasCustomAttribute?>("constraint", type.GenericParameters.Single().GenericParamConstraints.Single()),
-					new KeyValuePair<string, IHasCustomAttribute?>("interface", type.Interfaces.Single()),
+					new("type", type),
+					new("field", type.FindField("F")),
+					new("method", method),
+					new("parameter", method.ParamDefs.Single()),
+					new("property", type.FindProperty("P")),
+					new("event", type.FindEvent("E")),
+					new("generic parameter", type.GenericParameters.Single()),
+					new("module", module),
+					new("assembly", module.Assembly),
+					new("constraint", type.GenericParameters.Single().GenericParamConstraints.Single()),
+					new("interface", type.Interfaces.Single()),
 				};
 				foreach (var typeRef in module.GetTypeRefs())
 					owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a TypeRef", typeRef));

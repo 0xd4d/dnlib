@@ -45,7 +45,7 @@ namespace dnlib.Tests.Emit {
 			public bool AddHandler(ExceptionHandler handler) => Add(handler);
 		}
 
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 		ICorLibTypes Types => module.CorLibTypes;
 
 		const byte nop = 0x00, ldloc1 = 0x07, ldstr = 0x72, call = 0x28, pop = 0x26, brS = 0x2B, ret = 0x2A;

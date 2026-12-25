@@ -144,7 +144,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) => Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

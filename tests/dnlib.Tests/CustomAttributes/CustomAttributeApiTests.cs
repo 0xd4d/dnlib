@@ -12,12 +12,12 @@ namespace dnlib.Tests.CustomAttributes {
 	/// property that's set). These tests are about the classes themselves, not about reading and writing.
 	/// </summary>
 	public class CustomAttributeApiTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 
 		ICorLibTypes Types => module.CorLibTypes;
 
 		MemberRefUser CreateConstructor(params TypeSig[] parameters) =>
-			new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
+			new(module, ".ctor", MethodSig.CreateInstance(Types.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
 
 		[Fact]
 		public void AttributeTypeIsTheTypeOfItsConstructor() {
@@ -59,8 +59,8 @@ namespace dnlib.Tests.CustomAttributes {
 		[Fact]
 		public void EveryConstructorCopiesItsArguments() {
 			var constructor = CreateConstructor(Types.Int32);
-			var arguments = new List<CAArgument> { new CAArgument(Types.Int32, 5) };
-			var namedArguments = new List<CANamedArgument> { new CANamedArgument(true, Types.Int32, "Field", new CAArgument(Types.Int32, 6)) };
+			var arguments = new List<CAArgument> { new(Types.Int32, 5) };
+			var namedArguments = new List<CANamedArgument> { new(true, Types.Int32, "Field", new CAArgument(Types.Int32, 6)) };
 
 			var withArguments = new CustomAttribute(constructor, arguments);
 			var withNamedArguments = new CustomAttribute(constructor, namedArguments);
@@ -135,8 +135,8 @@ namespace dnlib.Tests.CustomAttributes {
 		// A copy of an array argument has its own list and its own elements, also if arrays are in arrays
 		[Fact]
 		public void CloneOfAnArrayArgumentIsADeepCopy() {
-			var inner = new List<CAArgument> { new CAArgument(Types.Int32, 1), new CAArgument(Types.Int32, 2) };
-			var outer = new List<CAArgument> { new CAArgument(new SZArraySig(Types.Int32), inner), new CAArgument(Types.String, new UTF8String("text")) };
+			var inner = new List<CAArgument> { new(Types.Int32, 1), new(Types.Int32, 2) };
+			var outer = new List<CAArgument> { new(new SZArraySig(Types.Int32), inner), new(Types.String, new UTF8String("text")) };
 			var argument = new CAArgument(new SZArraySig(Types.Object), outer);
 
 			var clone = argument.Clone();
@@ -159,7 +159,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// own copy of it
 		[Fact]
 		public void CloneOfABoxedArgumentCopiesTheBoxedArgument() {
-			var array = new List<CAArgument> { new CAArgument(Types.Int32, 1) };
+			var array = new List<CAArgument> { new(Types.Int32, 1) };
 			var argument = new CAArgument(Types.Object, new CAArgument(new SZArraySig(Types.Int32), array));
 
 			var clone = argument.Clone();
@@ -206,7 +206,7 @@ namespace dnlib.Tests.CustomAttributes {
 
 		[Fact]
 		public void CloneOfANamedArgumentHasItsOwnArgument() {
-			var values = new List<CAArgument> { new CAArgument(Types.Int32, 1) };
+			var values = new List<CAArgument> { new(Types.Int32, 1) };
 			var named = new CANamedArgument(isField: false, new SZArraySig(Types.Int32), "Values", new CAArgument(new SZArraySig(Types.Int32), values));
 
 			var clone = named.Clone();

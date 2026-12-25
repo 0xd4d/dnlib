@@ -13,7 +13,7 @@ namespace dnlib.Tests.Signatures {
 	/// <c>!!0</c>) only is a number: if the signature was read from a type or method, it also knows that owner.
 	/// </summary>
 	public class TypeSigKindTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 
 		static readonly string[] kindProperties = [
 			nameof(TypeSig.IsTypeDefOrRef), nameof(TypeSig.IsCorLibType), nameof(TypeSig.IsClassSig),

@@ -167,7 +167,7 @@ public static class Functions {
 		// more than 65536 functions. If the error is ignored, nothing is exported.
 		[Fact]
 		public void TooManyExportedFunctionsAreAWriterError() {
-			void SetExportInfo(TypeDef functions) {
+			static void SetExportInfo(TypeDef functions) {
 				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0);
 				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second", 0xFFFF);
 				// It gets the next ordinal, 0x10000
@@ -185,7 +185,7 @@ public static class Functions {
 		// ordinal isn't 0, an ordinal greater than 65535 was written without an error. dnlib read it as ordinal 0.
 		[Fact]
 		public void OrdinalGreaterThan65535IsAWriterError() {
-			void SetExportInfo(TypeDef functions) {
+			static void SetExportInfo(TypeDef functions) {
 				functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("First", 0xFFFF);
 				// It gets the next ordinal, 0x10000
 				functions.FindMethod("Second")!.ExportInfo = new MethodExportInfo("Second");
@@ -239,7 +239,7 @@ public static class Functions {
 					var bytes = new List<byte>();
 					for (byte b; (b = name.ReadByte()) != 0;)
 						bytes.Add(b);
-					return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
+					return System.Text.Encoding.UTF8.GetString([.. bytes]);
 				}
 			}
 

@@ -17,7 +17,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class CppInitializersTests {
 		sealed class WarningCollector : ILogger {
-			public readonly List<string> Warnings = new List<string>();
+			public readonly List<string> Warnings = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) => Warnings.Add(format);
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Warning;
 		}

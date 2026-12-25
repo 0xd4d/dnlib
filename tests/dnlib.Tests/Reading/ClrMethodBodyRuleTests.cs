@@ -53,7 +53,7 @@ public static class Marker {
 				.SetCell(Table.Method, methodRid, "RVA", (uint)(bodyRva + rvaChange))
 				.ToArray();
 
-		static byte[] Concat(params byte[][] parts) => parts.SelectMany(a => a).ToArray();
+		static byte[] Concat(params byte[][] parts) => [.. parts.SelectMany(a => a)];
 		static byte[] Int32(uint value) => LittleEndian.GetBytes(value);
 		static byte[] Int16(int value) => LittleEndian.GetBytes((ushort)value);
 
@@ -281,7 +281,7 @@ public static class Marker {
 				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | 0x3E, 16, SmallHandler())));
 			case "small, not at a multiple of 4":
 				// Without the bytes after the code
-				return CreateImage(Concat(header, codeWithTryBlocks.Take(CodeSize).ToArray(), CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
+				return CreateImage(Concat(header, [.. codeWithTryBlocks.Take(CodeSize)], CreateSmallSection(ExceptionHandlers, 16, SmallHandler())));
 			case "small, more sections follow but there are none":
 				return CreateImage(Concat(header, codeWithTryBlocks, CreateSmallSection(ExceptionHandlers | MoreSectionsFollow, 16, SmallHandler()), new byte[32]));
 			case "section of kind 2, then small":

@@ -34,7 +34,7 @@ namespace dnlib.Tests.Writer {
 
 		static byte[] ReadAt(byte[] image, uint rva, int size) {
 			using (var peReader = new PEReader(new MemoryStream(image)))
-				return peReader.GetSectionData((int)rva).GetContent(0, size).ToArray();
+				return [.. peReader.GetSectionData((int)rva).GetContent(0, size)];
 		}
 
 		// Fixed in this commit: the native writer reuses the location of the original method body. It used the RVA of the method and the
@@ -394,7 +394,7 @@ public class C {
 		}
 
 		sealed class WarningLogger : ILogger {
-			public readonly System.Collections.Generic.List<string> Warnings = new System.Collections.Generic.List<string>();
+			public readonly System.Collections.Generic.List<string> Warnings = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					throw new ModuleWriterException(string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));

@@ -15,7 +15,7 @@ namespace dnlib.Tests.Model {
 	/// and the ones created with the API. Each property is set to the value it has, so nothing changes.
 	/// </summary>
 	public class PropertySetterTests {
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
+		static readonly Lazy<ModuleDefMD> module = new(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
 
 		internal static IEnumerable<object> GetObjectsOfTheModule(ModuleDefMD module) {
 			yield return module;
@@ -168,7 +168,7 @@ namespace dnlib.Tests.Model {
 			Assert.Equal("CustomMarshaler (guid, native, System.Object, cookie)", new CustomMarshalType("guid", "native", type, "cookie").ToString());
 		}
 
-		public static TheoryData<string> ObjectKinds => new TheoryData<string> { "module", "user", "debug info" };
+		public static TheoryData<string> ObjectKinds => ["module", "user", "debug info"];
 
 		static IEnumerable<PropertyInfo> GetSettableProperties(Type type) =>
 			type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -178,7 +178,7 @@ namespace dnlib.Tests.Model {
 		public void EveryPropertyKeepsTheValueItIsSetTo(string kind) {
 			using var debugInfoModule = kind == "debug info" ? dnlib.Tests.Pdb.DebugInfoSource.Load() : null;
 			var objects = kind == "module" ? GetObjectsOfTheModule(module.Value).ToList() :
-				kind == "user" ? GetUserObjects().ToList() : PropertyGetterTests.GetDebugInfoObjects(debugInfoModule!).ToList();
+				kind == "user" ? [.. GetUserObjects()] : [.. PropertyGetterTests.GetDebugInfoObjects(debugInfoModule!)];
 			int properties = 0;
 			foreach (var o in objects) {
 				foreach (var property in GetSettableProperties(o.GetType())) {

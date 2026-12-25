@@ -21,13 +21,13 @@ namespace dnlib.Tests.Win32Resources {
 	public class Win32ResourcesTests {
 		const string Source = "public class Program { public static void Main() { } }";
 		// The C# compiler can add a version resource (type 16), and a manifest (type 24) if it's an EXE
-		static readonly Lazy<byte[]> compiledExe = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> compiledExe = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication, Win32Resources = true }).Image);
 
 		const int versionType = 16;
 		const int manifestType = 24;
 
-		static string[] GetPaths(byte[] image) => PEWin32Resources.Read(image).Select(a => a.Path).ToArray();
+		static string[] GetPaths(byte[] image) => [.. PEWin32Resources.Read(image).Select(a => a.Path)];
 
 		static byte[] Write(ModuleDef module, Action<ModuleWriterOptions>? changeOptions = null) {
 			var options = new ModuleWriterOptions(module);
@@ -38,7 +38,7 @@ namespace dnlib.Tests.Win32Resources {
 		}
 
 		static ResourceData CreateData(ResourceName language, byte[] data) =>
-			new ResourceData(language, ByteArrayDataReaderFactory.Create(data, filename: null), 0, (uint)data.Length);
+			new(language, ByteArrayDataReaderFactory.Create(data, filename: null), 0, (uint)data.Length);
 
 		// Adds a resource to the tree and creates its type and name directories if they don't exist
 		static void Add(ResourceDirectory root, ResourceName type, ResourceName name, ResourceData data) {
@@ -171,7 +171,7 @@ namespace dnlib.Tests.Win32Resources {
 		// depended on the computer's language. In Turkish, "i" and "I" aren't the same letter.
 		[Fact]
 		public void OrderOfNamesDoesNotDependOnTheCulture() {
-			byte[] WriteWithCulture(string cultureName) {
+			static byte[] WriteWithCulture(string cultureName) {
 				var oldCulture = CultureInfo.CurrentCulture;
 				CultureInfo.CurrentCulture = new CultureInfo(cultureName);
 				try {
@@ -574,7 +574,7 @@ namespace dnlib.Tests.Win32Resources {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));

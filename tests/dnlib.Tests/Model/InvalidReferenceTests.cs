@@ -20,7 +20,7 @@ namespace dnlib.Tests.Model {
 	/// reference can be, it can't be changed and the writer reports an error when it finds it.
 	/// </summary>
 	public class InvalidReferenceTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
 		const string Source = @"
@@ -345,7 +345,7 @@ public class C {
 		sealed class OwnMethodBaseSig : MethodBaseSig {
 			public OwnMethodBaseSig() {
 				retType = null;
-				parameters = new System.Collections.Generic.List<TypeSig>();
+				parameters = [];
 			}
 		}
 

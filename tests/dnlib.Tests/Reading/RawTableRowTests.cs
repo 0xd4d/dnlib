@@ -125,8 +125,8 @@ namespace dnlib.Tests.Reading {
 			foreach (var comparerInterface in typeof(RawRowEqualityComparer).GetInterfaces()) {
 				// IEqualityComparer<RawTypeDefRow> etc
 				var rowType = comparerInterface.GetGenericArguments()[0];
-				var equals = comparerInterface.GetMethod(nameof(System.Collections.Generic.IEqualityComparer<int>.Equals))!;
-				var getHashCode = comparerInterface.GetMethod(nameof(System.Collections.Generic.IEqualityComparer<int>.GetHashCode))!;
+				var equals = comparerInterface.GetMethod(nameof(System.Collections.Generic.IEqualityComparer<>.Equals))!;
+				var getHashCode = comparerInterface.GetMethod(nameof(System.Collections.Generic.IEqualityComparer<>.GetHashCode))!;
 				// The constructor with a parameter for every column (GenericParam has a second one)
 				var constructor = rowType.GetConstructors().OrderByDescending(a => a.GetParameters().Length).First();
 				var parameters = constructor.GetParameters();

@@ -195,10 +195,6 @@ namespace dnlib.DotNet {
 		/// <see cref="GenericMVar"/>.</returns>
 		public static bool ContainsGenericParameter([NotNullWhen(true)] ExportedType? type) => ContainsGenericParameterInternal(type);
 
-		static bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeDef? type) => false;
-
-		static bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeRef? type) => false;
-
 		bool ContainsGenericParameterInternal([NotNullWhen(true)] TypeSpec? type) {
 			if (type is null)
 				return false;

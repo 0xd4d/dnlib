@@ -11,7 +11,7 @@ namespace dnlib.Tests.Resolving {
 	/// The environment variables of the .NET host and how the .NET installation is found
 	/// </summary>
 	public sealed partial class DotNetAssemblyResolverTests {
-		DotNetAssemblyResolverOptions EnvOptions(Dictionary<string, string> env, string? rid = "linux-x64") => new DotNetAssemblyResolverOptions {
+		DotNetAssemblyResolverOptions EnvOptions(Dictionary<string, string> env, string? rid = "linux-x64") => new() {
 			RuntimeIdentifier = rid,
 			EnvironmentVariables = name => env.TryGetValue(name, out var value) ? value : null,
 		};
@@ -283,7 +283,7 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void TheDotNetInstallationIsFoundWithoutAnOption() {
 			var app = WriteFrameworkDependentApp("8.0.0", "LatestMajor");
-			var r = Create(app, EnvOptions(new Dictionary<string, string>(), System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier));
+			var r = Create(app, EnvOptions([], System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier));
 			Assert.NotNull(r.DotNetRoot);
 			Assert.True(Directory.Exists(Path.Combine(r.DotNetRoot, "shared", NetCoreApp)));
 			Assert.NotEmpty(r.Frameworks);

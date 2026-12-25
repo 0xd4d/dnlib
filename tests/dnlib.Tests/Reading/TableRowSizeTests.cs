@@ -31,15 +31,14 @@ namespace dnlib.Tests.Reading {
 		const int FirstDebugTable = (int)Table.Document;
 
 		// The tables of the specification, without the ones that only uncompressed metadata (#-) has
-		static readonly Table[] typeSystemTables = Enumerable.Range(0, FirstDebugTable).Select(a => (Table)a)
+		static readonly Table[] typeSystemTables = [.. Enumerable.Range(0, FirstDebugTable).Select(a => (Table)a)
 			.Where(a => Enum.IsDefined(typeof(Table), a))
 			.Where(a => a is not Table.FieldPtr and not Table.MethodPtr and not Table.ParamPtr and not Table.EventPtr and not Table.PropertyPtr)
 			.Where(a => a is not Table.ENCLog and not Table.ENCMap)
 			// No compiler writes these tables, and System.Reflection.Metadata rejects a file that has them
-			.Where(a => a is not Table.AssemblyProcessor and not Table.AssemblyOS and not Table.AssemblyRefProcessor and not Table.AssemblyRefOS)
-			.ToArray();
+			.Where(a => a is not Table.AssemblyProcessor and not Table.AssemblyOS and not Table.AssemblyRefProcessor and not Table.AssemblyRefOS)];
 
-		static readonly Table[] debugTables = Enumerable.Range(FirstDebugTable, (int)Table.CustomDebugInformation + 1 - FirstDebugTable).Select(a => (Table)a).ToArray();
+		static readonly Table[] debugTables = [.. Enumerable.Range(FirstDebugTable, (int)Table.CustomDebugInformation + 1 - FirstDebugTable).Select(a => (Table)a)];
 
 		// A table's rows around the number where a column that has a row of that table gets bigger:
 		// 0x10000 rows, and 0x10000 >> bits for the coded tokens (they have 1 to 5 bits)

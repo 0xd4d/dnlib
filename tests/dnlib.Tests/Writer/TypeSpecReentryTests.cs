@@ -91,7 +91,7 @@ namespace dnlib.Tests.Writer {
 			y.CustomAttributes.Add(new CustomAttribute(constructor2, [new CAArgument(module.CorLibTypes.Int32, 1)]));
 			module.Types.Add(new TypeDefUser("Ns", "Derived", typeSpec));
 
-			byte[] Write(ModuleDef moduleToWrite, bool preserve) {
+			static byte[] Write(ModuleDef moduleToWrite, bool preserve) {
 				var logger = new ErrorCollector();
 				var options = new ModuleWriterOptions(moduleToWrite) { Logger = logger };
 				if (preserve)
@@ -133,7 +133,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));

@@ -20,7 +20,7 @@ namespace dnlib.Tests.Resolving {
 		// Nothing is found unless a test adds it: the process architecture never matches (the .NET that runs the
 		// tests isn't used) and FreeBSD's default location doesn't exist on the test computers
 		DotNetAssemblyResolverOptions DiscoveryOptions(string rid, Dictionary<string, string>? systemEnv = null, HostOS os = HostOS.FreeBSD, string osArch = "x64") {
-			systemEnv ??= new Dictionary<string, string>();
+			systemEnv ??= [];
 			return new DotNetAssemblyResolverOptions {
 				RuntimeIdentifier = rid,
 				EnvironmentVariables = name => null,

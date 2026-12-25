@@ -8,7 +8,7 @@ namespace dnlib.TestUtils {
 	/// A stream that can only be written to, like a pipe: it can't be read and has no position
 	/// </summary>
 	public sealed class WriteOnlyStream : Stream {
-		readonly MemoryStream written = new MemoryStream();
+		readonly MemoryStream written = new();
 
 		/// <summary>
 		/// Gets everything that was written to the stream

@@ -160,11 +160,11 @@ public class Twin {
 			Assert.Contains(MethodSig.CreateStatic(Types.Void, membersRefSig), new HashSet<MethodSig>(comparer) { MethodSig.CreateStatic(Types.Void, membersSig) });
 			Assert.DoesNotContain(MethodSig.CreateInstance(Types.Void, membersRefSig), new HashSet<MethodSig>(comparer) { MethodSig.CreateStatic(Types.Void, membersSig) });
 			Assert.Contains(MethodSig.CreateStatic(Types.Void, membersRefSig), new HashSet<MethodBaseSig>(comparer) { MethodSig.CreateStatic(Types.Void, membersSig) });
-			Assert.Contains(new FieldSig(membersRefSig), new HashSet<FieldSig>(comparer) { new FieldSig(membersSig) });
+			Assert.Contains(new FieldSig(membersRefSig), new HashSet<FieldSig>(comparer) { new(membersSig) });
 			Assert.Contains(PropertySig.CreateInstance(membersRefSig), new HashSet<PropertySig>(comparer) { PropertySig.CreateInstance(membersSig) });
-			Assert.Contains(new LocalSig(membersRefSig, Types.Int32), new HashSet<LocalSig>(comparer) { new LocalSig(membersSig, Types.Int32) });
-			Assert.DoesNotContain(new LocalSig(membersRefSig), new HashSet<LocalSig>(comparer) { new LocalSig(membersSig, Types.Int32) });
-			Assert.Contains(new GenericInstMethodSig(membersRefSig), new HashSet<GenericInstMethodSig>(comparer) { new GenericInstMethodSig(membersSig) });
+			Assert.Contains(new LocalSig(membersRefSig, Types.Int32), new HashSet<LocalSig>(comparer) { new(membersSig, Types.Int32) });
+			Assert.DoesNotContain(new LocalSig(membersRefSig), new HashSet<LocalSig>(comparer) { new(membersSig, Types.Int32) });
+			Assert.Contains(new GenericInstMethodSig(membersRefSig), new HashSet<GenericInstMethodSig>(comparer) { new(membersSig) });
 
 			// Any signature: its kind is compared too
 			var signatures = new HashSet<CallingConventionSig>(comparer) { new FieldSig(membersSig), MethodSig.CreateStatic(membersSig) };
@@ -173,8 +173,8 @@ public class Twin {
 			Assert.DoesNotContain(PropertySig.CreateStatic(membersRefSig), signatures);
 
 			var upperCase = new ClassSig(CreateTypeRef("MEMBERS"));
-			Assert.DoesNotContain(new FieldSig(upperCase), new HashSet<FieldSig>(comparer) { new FieldSig(membersSig) });
-			Assert.Contains(new FieldSig(upperCase), new HashSet<FieldSig>(SignatureEqualityComparer.CaseInsensitive) { new FieldSig(membersSig) });
+			Assert.DoesNotContain(new FieldSig(upperCase), new HashSet<FieldSig>(comparer) { new(membersSig) });
+			Assert.Contains(new FieldSig(upperCase), new HashSet<FieldSig>(SignatureEqualityComparer.CaseInsensitive) { new(membersSig) });
 		}
 
 		// With RawSignatureCompare, two signatures are equal if their bytes in the file would be: a type is its

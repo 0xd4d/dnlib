@@ -17,7 +17,7 @@ namespace dnlib.Tests.Loading {
 	/// loads them when it's read. The tests write such an assembly to a directory.
 	/// </summary>
 	public sealed class MultiModuleAssemblyTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 

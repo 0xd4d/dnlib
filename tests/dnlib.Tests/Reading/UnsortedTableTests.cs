@@ -23,11 +23,11 @@ namespace dnlib.Tests.Reading {
 		static byte[] ValidImage => Fixtures.Fixtures.Features.Image;
 
 		// The tables that are sorted in a normal file (the test input has no DeclSecurity rows)
-		public static TheoryData<Table> SortedTables => new TheoryData<Table> {
+		public static TheoryData<Table> SortedTables => [
 			Table.InterfaceImpl, Table.Constant, Table.CustomAttribute, Table.FieldMarshal, Table.ClassLayout,
 			Table.FieldLayout, Table.MethodSemantics, Table.MethodImpl, Table.ImplMap, Table.FieldRVA,
 			Table.NestedClass, Table.GenericParam, Table.GenericParamConstraint,
-		};
+		];
 
 		// The same without GenericParam: other rows have the numbers of its rows (the constraints and the custom
 		// attributes of a generic parameter), so the rows can't be moved without changing the module
@@ -183,7 +183,7 @@ namespace dnlib.Tests.Reading {
 
 		static int[] GetGenericParameterCounts(byte[] image) {
 			using (var module = ModuleDefMD.Load(image))
-				return module.Types.Where(a => a.Name.StartsWith("G")).OrderBy(a => a.Name.String, StringComparer.Ordinal).Select(a => a.GenericParameters.Count).ToArray();
+				return [.. module.Types.Where(a => a.Name.StartsWith("G")).OrderBy(a => a.Name.String, StringComparer.Ordinal).Select(a => a.GenericParameters.Count)];
 		}
 
 		// Found by mutation testing: if the header says that a table is sorted, the reader believes it and does a
@@ -384,7 +384,7 @@ public class Last { }
 		static string ReadMembersWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var type = module.Find("Members", isReflectionName: true)!;
-				string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+				static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
 				return $"{Join(type.Fields.Select(a => a.Name.String))} {Join(type.Methods.Where(a => !a.IsConstructor).Select(a => a.Name.String))} " +
 					$"{string.Join(",", type.FindMethod("Method")?.ParamDefs.OrderBy(a => a.Sequence).Select(a => a.Name.String) ?? new string[0])} " +
 					$"{Join(type.Properties.Select(a => a.Name + ":" + a.GetMethod?.Name))} {Join(type.Events.Select(a => a.Name + ":" + a.AddMethod?.Name))}";
@@ -394,7 +394,7 @@ public class Last { }
 		static string ReadMembersWithTheRuntime(byte[] image) {
 			using (var loaded = new LoadedAssembly(image)) {
 				var type = loaded.Assembly.GetType("Members", throwOnError: true)!;
-				string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+				static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
 				const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
 				return $"{Join(type.GetFields(Flags).Select(a => a.Name))} {Join(type.GetMethods(Flags).Select(a => a.Name))} " +
 					$"{string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))} " +
@@ -422,7 +422,7 @@ public class Last { }
 		public void HighBitsInPointerTablesAndTheirLists(string column, uint highBits) {
 			var baseImage = CreateImageWithBigColumns(PointerTableSource, module => {
 				var type = module.Find("Members", isReflectionName: true)!;
-				void MoveFirstToEnd<T>(System.Collections.Generic.IList<T> list) {
+				static void MoveFirstToEnd<T>(System.Collections.Generic.IList<T> list) {
 					var first = list[0];
 					list.RemoveAt(0);
 					list.Add(first);

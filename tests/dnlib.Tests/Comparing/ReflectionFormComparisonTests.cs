@@ -23,13 +23,13 @@ namespace dnlib.Tests.Comparing {
 
 		static readonly ModuleDefUser module = CreateModule();
 
-		static AssemblyRefUser AssemblyOf(Type type) => new AssemblyRefUser(type.Assembly.GetName());
+		static AssemblyRefUser AssemblyOf(Type type) => new(type.Assembly.GetName());
 
 		// References to a type that isn't nested and isn't generic
 		static TypeRef CreateTypeRef(Type type) => new TypeRefUser(module, type.Namespace, type.Name, AssemblyOf(type));
 		static ExportedType CreateExportedType(Type type) => new ExportedTypeUser(module, 0, type.Namespace, type.Name, TypeAttributes.Public, AssemblyOf(type));
 
-		public static TheoryData<Type> SimpleTypes => new TheoryData<Type> { typeof(Uri), typeof(Version), typeof(List<>), typeof(IDisposable), typeof(DayOfWeek) };
+		public static TheoryData<Type> SimpleTypes => [typeof(Uri), typeof(Version), typeof(List<>), typeof(IDisposable), typeof(DayOfWeek)];
 
 		[Theory, MemberData(nameof(SimpleTypes))]
 		public void ReferencesEqualTheReflectionType(Type type) {
@@ -201,20 +201,20 @@ namespace dnlib.Tests.Comparing {
 			var comparer = new SigComparer();
 			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module.FullyQualifiedName)) {
 				var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
-				var value = holder.FindProperty(nameof(Holder<int>.Value));
+				var value = holder.FindProperty(nameof(Holder<>.Value));
 				var indexer = holder.FindProperty("Item");
-				var changed = holder.FindEvent(nameof(Holder<int>.Changed));
+				var changed = holder.FindEvent(nameof(Holder<>.Changed));
 
 				foreach (var type in new[] { typeof(Holder<>), typeof(Holder<int>), typeof(Holder<string[]>) }) {
-					Assert.True(comparer.Equals(value, type.GetProperty(nameof(Holder<int>.Value))), type.ToString());
-					Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty(nameof(Holder<int>.Value))));
+					Assert.True(comparer.Equals(value, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
+					Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty(nameof(Holder<>.Value))));
 					Assert.True(comparer.Equals(indexer, type.GetProperty("Item")), type.ToString());
-					Assert.True(comparer.Equals(changed, type.GetEvent(nameof(Holder<int>.Changed))), type.ToString());
-					Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent(nameof(Holder<int>.Changed))));
+					Assert.True(comparer.Equals(changed, type.GetEvent(nameof(Holder<>.Changed))), type.ToString());
+					Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent(nameof(Holder<>.Changed))));
 
 					// Other members
 					Assert.False(comparer.Equals(value, type.GetProperty("Item")), type.ToString());
-					Assert.False(comparer.Equals(indexer, type.GetProperty(nameof(Holder<int>.Value))), type.ToString());
+					Assert.False(comparer.Equals(indexer, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
 				}
 				Assert.False(comparer.Equals(value, typeof(Uri).GetProperty(nameof(Uri.Host))));
 				Assert.False(comparer.Equals(changed, typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))));
@@ -503,13 +503,13 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(comparer.Equals(FieldRef(unmanaged.Name, CallingConvention.StdCall), unmanaged));
 
 			var varArg = FieldRef(cdecl.Name, CallingConvention.C, int32);
-			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
+			((FnPtrSig)((FieldSig)varArg.Signature).Type).MethodSig.ParamsAfterSentinel = [int32];
 			Assert.False(comparer.Equals(varArg, cdecl));
 
 			// Fixed in this commit: the CLR ignores a sentinel in the signature of a function pointer, so the params
 			// after it are params of the type it creates. A signature with params after a sentinel was never equal.
 			var sentinel = FieldRef(cdecl.Name, CallingConvention.C);
-			((FnPtrSig)((FieldSig)sentinel.Signature).Type).MethodSig.ParamsAfterSentinel = new List<TypeSig> { int32 };
+			((FnPtrSig)((FieldSig)sentinel.Signature).Type).MethodSig.ParamsAfterSentinel = [int32];
 			Assert.True(comparer.Equals(sentinel, cdecl));
 		}
 #endif
@@ -528,13 +528,13 @@ namespace dnlib.Tests.Comparing {
 		// definition.
 		[Fact]
 		public void FieldWhoseTypeIsAGenericInstanceWithTheParametersOfItsOwnTypeDefinition() {
-			var field = typeof(Node<>).GetField(nameof(Node<int>.Next))!.FieldType.GetField(nameof(Link<int>.Back))!;
+			var field = typeof(Node<>).GetField(nameof(Node<>.Next))!.FieldType.GetField(nameof(Link<>.Back))!;
 			Assert.True(field.FieldType.IsGenericTypeDefinition);
 			var node = new TypeRefUser(module, "", "Node`1", new TypeRefUser(module, typeof(ReflectionFormComparisonTests).Namespace, nameof(ReflectionFormComparisonTests), AssemblyOf(typeof(ReflectionFormComparisonTests))));
 			var link = new TypeRefUser(module, "", "Link`1", node.ResolutionScope);
 			// Link`1<!0>, the !0 is Node's T
 			var declaringType = new TypeSpecUser(new GenericInstSig(new ClassSig(link), new GenericVar(0)));
-			var genericInstance = new MemberRefUser(module, nameof(Link<int>.Back), new FieldSig(new GenericInstSig(new ClassSig(node), new GenericVar(0))), declaringType);
+			var genericInstance = new MemberRefUser(module, nameof(Link<>.Back), new FieldSig(new GenericInstSig(new ClassSig(node), new GenericVar(0))), declaringType);
 			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
 
 			Assert.True(comparer.Equals(genericInstance, field));
@@ -580,7 +580,7 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void MethodSignatureIsComparedWithTheDefinitionOfAMethodOfAGenericInstance() {
 			var comparer = new SigComparer();
-			var convert = typeof(GenericType<int>).GetMethod(nameof(GenericType<int>.Convert))!.MakeGenericMethod(typeof(string));
+			var convert = typeof(GenericType<int>).GetMethod(nameof(GenericType<>.Convert))!.MakeGenericMethod(typeof(string));
 
 			Assert.True(comparer.Equals(MethodSig.CreateInstanceGeneric(1, new GenericMVar(0), new GenericVar(0)), convert));
 			Assert.False(comparer.Equals(MethodSig.CreateInstanceGeneric(1, module.CorLibTypes.String, module.CorLibTypes.Int32), convert));

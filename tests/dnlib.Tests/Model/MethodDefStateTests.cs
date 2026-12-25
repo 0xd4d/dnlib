@@ -37,7 +37,7 @@ namespace dnlib.Tests.Model {
 
 		static readonly ModuleDef module = new ModuleDefUser("Module.dll");
 
-		static MethodDefUser Create(MethodSig sig) => new MethodDefUser("Method", sig);
+		static MethodDefUser Create(MethodSig sig) => new("Method", sig);
 
 		// Found by mutation testing: an ImplMap that was written is the one that's read, it's not replaced by the
 		// (missing) one of GetImplMap_NoLock(), and HasImplMap is true if there is one

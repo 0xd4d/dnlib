@@ -15,15 +15,16 @@ namespace dnlib.Tests.Model {
 		// A subclass can create the custom attributes when they're needed, like dnlib's own class for a property of a file
 		sealed class PropertyWithLazyAttribute : PropertyDef {
 			protected override void InitializeCustomAttributes() {
-				var attributes = new CustomAttributeCollection();
-				attributes.Add(new CustomAttribute(null));
+				var attributes = new CustomAttributeCollection {
+					new CustomAttribute(null)
+				};
 				Interlocked.CompareExchange(ref customAttributes, attributes, null);
 			}
 		}
 
 		static TypeSig Int32 => new CorLibTypeSig(new TypeRefUser(null, "System", "Int32"), ElementType.I4);
 
-		static MethodDefUser CreateMethod(string name) => new MethodDefUser(name, MethodSig.CreateStatic(Int32));
+		static MethodDefUser CreateMethod(string name) => new(name, MethodSig.CreateStatic(Int32));
 
 		// Found by mutation testing: a property with one method (any kind) isn't empty
 		[Theory, InlineData("get"), InlineData("set"), InlineData("other")]

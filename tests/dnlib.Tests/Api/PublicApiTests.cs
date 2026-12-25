@@ -34,7 +34,7 @@ namespace dnlib.Tests.Api {
 		// PublicApiGenerator 11.5.4 shows a volatile bool field as "volatile bool?" if the nullable context is
 		// "annotated": it uses a nullable flag for the modreq(IsVolatile) bool as if it were a reference type.
 		// C# doesn't allow volatile on Nullable<T>, so "volatile <value type>?" is always that bug.
-		static readonly Regex volatileValueTypeRegex = new Regex(@"\bvolatile (bool|byte|sbyte|short|ushort|int|uint|char|float|nint|nuint)\?", RegexOptions.CultureInvariant);
+		static readonly Regex volatileValueTypeRegex = new(@"\bvolatile (bool|byte|sbyte|short|ushort|int|uint|char|float|nint|nuint)\?", RegexOptions.CultureInvariant);
 		static string FixVolatileValueTypes(string text) => volatileValueTypeRegex.Replace(text, "volatile $1");
 
 		// The same text whatever the OS and git's line ending settings are

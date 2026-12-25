@@ -11,7 +11,7 @@ namespace dnlib.Tests.Model {
 	/// </summary>
 	public class IsCorLibTests {
 		static AssemblyRefUser CreateReference(string name, string culture = "") =>
-			new AssemblyRefUser(name, new Version(4, 0, 0, 0), null, culture);
+			new(name, new Version(4, 0, 0, 0), null, culture);
 
 		[Theory]
 		[InlineData("mscorlib")]

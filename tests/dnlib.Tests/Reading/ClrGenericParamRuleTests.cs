@@ -76,8 +76,8 @@ public static class Other<TC> { }
 
 		static string[] ReadWithDnlib(byte[] image) {
 			using (var module = ModuleDefMD.Load(image)) {
-				string Read(string name, ITypeOrMethodDef owner) =>
-					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String).ToArray())))}]";
+				static string Read(string name, ITypeOrMethodDef owner) =>
+					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, [.. a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String)])))}]";
 				return [
 					Read("Marker", module.ResolveTypeDef(MarkerRid)!),
 					Read("M", module.ResolveMethod(MethodRid)!),
@@ -91,9 +91,9 @@ public static class Other<TC> { }
 			try {
 				using (var loaded = new LoadedAssembly(image)) {
 					var module = loaded.Assembly.ManifestModule;
-					string Read(string name, Func<Type[]> getParameters) {
+					static string Read(string name, Func<Type[]> getParameters) {
 						try {
-							return $"{name}[{string.Join(" ", getParameters().Select(a => Describe(a.GenericParameterPosition, a.Name, a.GetGenericParameterConstraints().Select(b => b.Name).ToArray())))}]";
+							return $"{name}[{string.Join(" ", getParameters().Select(a => Describe(a.GenericParameterPosition, a.Name, [.. a.GetGenericParameterConstraints().Select(b => b.Name)])))}]";
 						}
 						catch (Exception ex) {
 							return $"{name}[throws {ex.GetType().Name}]";

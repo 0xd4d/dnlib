@@ -442,10 +442,10 @@ namespace dnlib.Tests.Writer {
 			block.RemoveStream(PaddingHeap.HeapName);
 			var blobHeap = block.GetStream("#Blob");
 			int blobLength = blobHeap.Data.Length;
-			blobHeap.Data = blobHeap.Data.Concat(new byte[] { 0x01, 0x42, 0xC0, 0x00 }).ToArray();
+			blobHeap.Data = [.. blobHeap.Data, 0x01, 0x42, 0xC0, 0x00];
 			var usHeap = block.GetStream("#US");
 			int usLength = usHeap.Data.Length;
-			usHeap.Data = usHeap.Data.Concat(new byte[] { 0x03, 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80 }).ToArray();
+			usHeap.Data = [.. usHeap.Data, 0x03, 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80];
 			var module = ModuleDefMD.Load(block.Write());
 
 			var blob = new BlobHeap();

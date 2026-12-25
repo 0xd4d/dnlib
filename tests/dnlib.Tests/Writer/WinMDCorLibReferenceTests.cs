@@ -28,7 +28,7 @@ namespace dnlib.Tests.Writer {
 
 		static string[] GetAssemblyRefNames(byte[] image) {
 			using var module = ModuleDefMD.Load(image);
-			return module.GetAssemblyRefs().Select(a => a.Name.String).ToArray();
+			return [.. module.GetAssemblyRefs().Select(a => a.Name.String)];
 		}
 
 		static byte[] Write(ModuleDef module, bool preserveAll) {

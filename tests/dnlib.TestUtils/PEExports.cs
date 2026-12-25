@@ -36,7 +36,7 @@ namespace dnlib.TestUtils {
 					var bytes = new List<byte>();
 					for (byte b = name.ReadByte(); b != 0; b = name.ReadByte())
 						bytes.Add(b);
-					names.Add(Encoding.UTF8.GetString(bytes.ToArray()));
+					names.Add(Encoding.UTF8.GetString([.. bytes]));
 				}
 			}
 			return names;

@@ -74,7 +74,7 @@ namespace dnlib.Tests.Pdb {
 		// debug info. Many old PDBs have a token map. The kickoff method and the method with the using info were other methods.
 		[Fact]
 		public void MethodTokensInTheDebugInfoOfAMethodAreMapped() {
-			byte[] I4(params int[] values) => Concat(values.Select(a => LittleEndian.GetBytes(a)).ToArray());
+			static byte[] I4(params int[] values) => Concat([.. values.Select(a => LittleEndian.GetBytes(a))]);
 			// Kickoff method M1, no catch handler, one step: yield offset 0, breakpoint method M2 and offset 1
 			var asyncInfo = I4(0x06000002, -1, 1, 0, 0x06000001, 1);
 			// Version 4, 2 records. A record has a version, a kind (1 = forward method info, 2 = forward module info), 2 bytes and a size.

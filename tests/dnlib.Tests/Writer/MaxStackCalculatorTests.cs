@@ -33,7 +33,7 @@ namespace dnlib.Tests.Writer {
 			Array,
 		}
 
-		public static TheoryData<Kind> Kinds => new TheoryData<Kind> { Kind.NoOffsets, Kind.ValidOffsets, Kind.ReversedOffsets, Kind.Array };
+		public static TheoryData<Kind> Kinds => [Kind.NoOffsets, Kind.ValidOffsets, Kind.ReversedOffsets, Kind.Array];
 
 		static IList<Instruction> Prepare(Kind kind, Instruction[] instructions) {
 			var list = new List<Instruction>(instructions);
@@ -85,7 +85,7 @@ namespace dnlib.Tests.Writer {
 				else
 					list.Add((Instruction)part);
 			}
-			return list.ToArray();
+			return [.. list];
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
@@ -148,7 +148,7 @@ namespace dnlib.Tests.Writer {
 				list.Add(i + 1 < blocks ? OpCodes.Br.ToInstruction(starts[i + 1]) : OpCodes.Br.ToInstruction(end));
 			}
 			list.Add(end);
-			Assert.Equal((true, (uint)blocks), Calculate(kind, list.ToArray()));
+			Assert.Equal((true, (uint)blocks), Calculate(kind, [.. list]));
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
@@ -326,9 +326,9 @@ namespace dnlib.Tests.Writer {
 			var first = Push();
 			var handlers = new ExceptionHandler[] {
 				null!,
-				new ExceptionHandler(ExceptionHandlerType.Catch),
-				new ExceptionHandler(ExceptionHandlerType.Catch) { TryStart = Ret(), HandlerStart = Ret() },
-				new ExceptionHandler(ExceptionHandlerType.Finally) { TryStart = first },
+				new(ExceptionHandlerType.Catch),
+				new(ExceptionHandlerType.Catch) { TryStart = Ret(), HandlerStart = Ret() },
+				new(ExceptionHandlerType.Finally) { TryStart = first },
 			};
 			Assert.Equal((true, 1U), Calculate(kind, [first, null!, Pop(), null!, Ret(), null!], handlers));
 		}
@@ -374,7 +374,7 @@ namespace dnlib.Tests.Writer {
 				list.Add(OpCodes.Br.ToInstruction(end));
 			}
 			list.Add(end);
-			Assert.Equal((true, 2U), Calculate(kind, list.ToArray()));
+			Assert.Equal((true, 2U), Calculate(kind, [.. list]));
 		}
 
 		static CilBody CreateBody(Instruction[] instructions) {
@@ -448,7 +448,7 @@ namespace dnlib.Tests.Writer {
 				list.Add(Instruction.CreateLdcI4(i));
 			list.Add(Instruction.CreateLdcI4(0));
 			list.Add(OpCodes.Br.ToInstruction(label1));
-			main.Body = CreateBody(list.ToArray());
+			main.Body = CreateBody([.. list]);
 
 			var stream = new MemoryStream();
 			module.Write(stream);

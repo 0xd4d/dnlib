@@ -9,7 +9,7 @@ namespace dnlib.Tests.Model {
 	/// type in the signature (the scope type), eg. <c>List`1</c> for <c>List&lt;int&gt;</c>.
 	/// </summary>
 	public class TypeSpecTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 		readonly TypeDefUser outer;
 		readonly TypeDefUser nested;
 

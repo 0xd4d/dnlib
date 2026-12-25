@@ -73,7 +73,7 @@ public static class Marker {
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.StandAloneSig, signatureRid, "Signature", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)(blobLength ?? bytes.Length) }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)(blobLength ?? bytes.Length), .. bytes];
 			return block.Write();
 		}
 

@@ -21,7 +21,7 @@ namespace dnlib.TestUtils.Dumping {
 	/// </remarks>
 	public sealed class PortablePdbTableDumper {
 		readonly MetadataReader reader;
-		readonly StringBuilder text = new StringBuilder();
+		readonly StringBuilder text = new();
 		// The number of each LocalScope row in the text, 0 if the row isn't in the text. Index 0 is row 1.
 		readonly int[] localScopeNumbers;
 

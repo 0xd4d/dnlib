@@ -60,13 +60,13 @@ public class G<T> {
 		static List<uint> GetCallTokens(byte[] image, string method) {
 			using (var module = ModuleDefMD.Load(image)) {
 				var body = module.Find("G`1", isReflectionName: true)!.FindMethod(method)!.Body!;
-				return body.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw).ToList();
+				return [.. body.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw)];
 			}
 		}
 
 		static List<uint> GetColumn(byte[] image, Table table, string column) {
 			var patcher = new MetadataPatcher(image);
-			return Enumerable.Range(1, (int)patcher.GetRowCount(table)).Select(a => patcher.GetCell(table, (uint)a, column)).ToList();
+			return [.. Enumerable.Range(1, (int)patcher.GetRowCount(table)).Select(a => patcher.GetCell(table, (uint)a, column))];
 		}
 
 		[Fact]

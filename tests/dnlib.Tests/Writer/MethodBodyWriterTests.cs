@@ -296,7 +296,7 @@ namespace dnlib.Tests.Writer {
 			for (int i = 0; i < handlerCount; i++)
 				AddTryFinally(instructions, handlers, i == 0 ? nopsBefore : 0, tryLength, handlerLength);
 			instructions.Add(OpCodes.Ret.ToInstruction());
-			var method = created.AddMethod("M", instructions.ToArray());
+			var method = created.AddMethod("M", [.. instructions]);
 			foreach (var handler in handlers)
 				method.Body!.ExceptionHandlers.Add(handler);
 
@@ -434,7 +434,7 @@ namespace dnlib.Tests.Writer {
 			var ret = OpCodes.Ret.ToInstruction();
 			var pop = OpCodes.Pop.ToInstruction();
 			// A local that isn't a local of the method, with any index
-			Local LocalWithIndex(int index) => new Local(module.CorLibTypes.Int32, null, index);
+			Local LocalWithIndex(int index) => new(module.CorLibTypes.Int32, null, index);
 			switch (what) {
 			case "ldc.i4 with a string": return [new Instruction(OpCodes.Ldc_I4, "text"), pop, ret];
 			case "ldc.i8 with an int": return [new Instruction(OpCodes.Ldc_I8, 5), pop, ret];
@@ -453,10 +453,10 @@ namespace dnlib.Tests.Writer {
 				return [OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Jmp, target), ret];
 			}
 			case "short branch to an instruction that is 200 bytes away": {
-				var instructions = new List<Instruction> { new Instruction(OpCodes.Br_S, ret) };
+				var instructions = new List<Instruction> { new(OpCodes.Br_S, ret) };
 				instructions.AddRange(Enumerable.Range(0, 200).Select(a => OpCodes.Nop.ToInstruction()));
 				instructions.Add(ret);
-				return instructions.ToArray();
+				return [.. instructions];
 			}
 			default: throw new ArgumentException(what);
 			}
@@ -537,7 +537,7 @@ namespace dnlib.Tests.Writer {
 			for (int i = 0; i < 0x10000; i++)
 				instructions.Add(OpCodes.Pop.ToInstruction());
 			instructions.Add(OpCodes.Ret.ToInstruction());
-			created.AddMethod("M", instructions.ToArray());
+			created.AddMethod("M", [.. instructions]);
 
 			var exception = Assert.Throws<ModuleWriterException>(() => created.Write());
 			Assert.Contains("MaxStack is too big", exception.Message, StringComparison.Ordinal);
@@ -629,7 +629,7 @@ namespace dnlib.Tests.Writer {
 			created.Module.Write(stream);
 			var image = stream.ToArray();
 
-			string Read(ModuleDefMD module, string name) => string.Join("; ", CreatedModule.GetType(module).FindMethod(name)!.Body!.Instructions);
+			static string Read(ModuleDefMD module, string name) => string.Join("; ", CreatedModule.GetType(module).FindMethod(name)!.Body!.Instructions);
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.Equal("IL_0000: br.s IL_0005; IL_0002: no.; IL_0004: nop; IL_0005: ret", Read(module, "WithoutOperand"));
 				Assert.Same(OpCodes.NoWithoutOperand, CreatedModule.GetType(module).FindMethod("WithoutOperand")!.Body!.Instructions[1].OpCode);

@@ -20,11 +20,11 @@ namespace dnlib.Tests.Signatures {
 	/// invalid signature and the writer reports an error when it finds it.
 	/// </summary>
 	public class InvalidSignatureTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
 		sealed class Helper : ISignatureWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 			public void Error(string message) => Errors.Add(message);
 			public uint ToEncodedToken(ITypeDefOrRef typeDefOrRef) => 0;
 		}

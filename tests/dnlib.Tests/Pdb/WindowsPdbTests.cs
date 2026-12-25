@@ -282,7 +282,7 @@ namespace dnlib.Tests.Pdb {
 				var all = stream.ToArray();
 				Assert.Equal(dataBeforePdb, all.Take(dataBeforePdb.Length));
 				Assert.Equal(stream.Length, stream.Position);
-				var written = new CompiledAssembly(image.ToArray(), all.Skip(dataBeforePdb.Length).ToArray());
+				var written = new CompiledAssembly(image.ToArray(), [.. all.Skip(dataBeforePdb.Length)]);
 				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
 				using (var reloaded = Load(written))
 					Assert.Equal(GetSourceLevelDebugInfo(module), GetSourceLevelDebugInfo(reloaded));
@@ -437,7 +437,7 @@ namespace dnlib.Tests.Pdb {
 				module.CustomDebugInfos.Add(new PdbSourceLinkCustomDebugInfo(sourceLink));
 				module.CustomDebugInfos.Add(new PdbSourceServerCustomDebugInfo(sourceServer));
 				var document = module.PdbState!.Documents.First();
-				document.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(new byte[] { 0, 0, 0, 0 }.Concat(Encoding.UTF8.GetBytes("class C { }")).ToArray()));
+				document.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo([0, 0, 0, 0, .. Encoding.UTF8.GetBytes("class C { }")]));
 				written = Write(module, PdbFileKind.WindowsPDB);
 			}
 
@@ -545,10 +545,9 @@ namespace dnlib.Tests.Pdb {
 
 		// The source file and the line of every sequence point, in the order of the instructions
 		static List<string> GetSequencePointDocuments(ModuleDef module) =>
-			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
+			[.. module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null)
 				.SelectMany(method => method.Body!.GetSequencePointOfEveryInstruction().Where(a => a is not null)
-					.Select(a => $"{method.FullName}: {a!.Document.Url} line {a.StartLine}"))
-				.ToList();
+					.Select(a => $"{method.FullName}: {a!.Document.Url} line {a.StartLine}"))];
 
 		// The native writer wants the sequence points of a method one source file at a time, so the writer
 		// sorts them by file. 27fd6c2c changed how (it looked at all instructions once for every file).
@@ -582,7 +581,7 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		static readonly System.Lazy<CompiledAssembly> vbWithWindowsPdb = new System.Lazy<CompiledAssembly>(() =>
+		static readonly System.Lazy<CompiledAssembly> vbWithWindowsPdb = new(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",
 				OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication,
@@ -658,7 +657,7 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
@@ -767,7 +766,7 @@ namespace dnlib.Tests.Pdb {
 			var tooLong = "U" + new string('N', 2700);
 			List<string> expected;
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb))
-				expected = GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList();
+				expected = [.. GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces)];
 			Assert.NotEmpty(expected);
 
 			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
@@ -782,7 +781,7 @@ namespace dnlib.Tests.Pdb {
 			}
 			Assert.Single(errors.Errors);
 			using (var module = Load(written, readerOptions))
-				Assert.Equal(expected, GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces).ToList());
+				Assert.Equal(expected, [.. GetScopes(DebugInfoSource.GetRootScope(module, "Sum")).SelectMany(a => a.Namespaces)]);
 		}
 
 		// Fixed in this commit: a pointer, byref or function pointer constant has no value (null, like in a portable
@@ -969,7 +968,7 @@ public static class StateMachines {
 				Assert.Equal(expected, GetKickoffMethods(module));
 		}
 
-		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new System.Lazy<CompiledAssembly>(() =>
+		static readonly System.Lazy<CompiledAssembly> vbWithPortablePdb = new(() =>
 			VisualBasicCompiler.Compile(Fixtures.Fixtures.ReadSource("VbFeatures.vb"), new VisualBasicCompilerOptions {
 				AssemblyName = "VbFeatures",
 				OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication,
@@ -1026,7 +1025,7 @@ public static class StateMachines {
 		static string[] GetInnerScopes(CompiledAssembly assembly, string method) {
 			var line = GetScopeOffsetsInThePdbFile(assembly).Split('\n').Single(a => a.Contains(" " + method + "(")).Trim();
 			var scopes = line.Substring(line.LastIndexOf("):", System.StringComparison.Ordinal) + 2).Trim().Split(' ');
-			return scopes.Where(a => !a.StartsWith("0-", StringComparison.Ordinal)).ToArray();
+			return [.. scopes.Where(a => !a.StartsWith("0-", StringComparison.Ordinal))];
 		}
 
 		// What the tests above are about: in the Windows PDB, the scopes inside a method end one byte earlier
@@ -1034,7 +1033,7 @@ public static class StateMachines {
 		[Fact]
 		public void CompilersWriteTheEndOfAScopeInDifferentWays() {
 			SkipUnlessWindows();
-			string OneLess(string scope) {
+			static string OneLess(string scope) {
 				var offsets = scope.Split('-');
 				return offsets[0] + "-" + (int.Parse(offsets[1], CultureInfo.InvariantCulture) - 1);
 			}
@@ -1264,7 +1263,7 @@ public class Program {
 			List<string> expectedSteps;
 			var written = new MemoryStream();
 			var writtenPdb = new MemoryStream();
-			string DescribeStep(PdbAsyncStepInfo step) => $"{step.YieldInstruction.Offset:X} {step.BreakpointMethod.FullName} {step.BreakpointInstruction.Offset:X}";
+			static string DescribeStep(PdbAsyncStepInfo step) => $"{step.YieldInstruction.Offset:X} {step.BreakpointMethod.FullName} {step.BreakpointInstruction.Offset:X}";
 			using (var module = Load(Windows)) {
 				var method = module.GetTypes().SelectMany(a => a.Methods).First(a => a.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>().Any(b => b.StepInfos.Count >= 2));
 				methodName = method.FullName;
@@ -1282,7 +1281,7 @@ public class Program {
 					steps[1] = new PdbAsyncStepInfo(steps[0].YieldInstruction, steps[1].BreakpointMethod, steps[1].BreakpointInstruction);
 					break;
 				}
-				expectedSteps = steps.Select(DescribeStep).OrderBy(a => a, System.StringComparer.Ordinal).ToList();
+				expectedSteps = [.. steps.Select(DescribeStep).OrderBy(a => a, System.StringComparer.Ordinal)];
 				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = writtenPdb, PdbFileName = "written.pdb" };
 
 				if (!isWritten) {
@@ -1298,7 +1297,7 @@ public class Program {
 				var asyncMethod = method.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>().Single();
 				Assert.NotNull(asyncMethod.KickoffMethod);
 				// Sorted by the yield offset
-				Assert.Equal(expectedSteps, asyncMethod.StepInfos.Select(DescribeStep).ToList());
+				Assert.Equal(expectedSteps, [.. asyncMethod.StepInfos.Select(DescribeStep)]);
 			}
 		}
 

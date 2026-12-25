@@ -77,7 +77,7 @@ namespace dnlib.Tests.Pdb {
 		public void DebugHeaderCanBeTooShortForATokenMapStream(int size) {
 			const int DebugHeaderSizeOffset = 48;
 			var file = new WindowsPdbFile(CreateWithOneMethod());
-			var dbi = Concat(file.Streams[WindowsPdbFile.DbiStream]!, Enumerable.Repeat((byte)0xFF, size).ToArray());
+			var dbi = Concat(file.Streams[WindowsPdbFile.DbiStream]!, [.. Enumerable.Repeat((byte)0xFF, size)]);
 			WindowsPdbFile.WriteUInt32(dbi, DebugHeaderSizeOffset, (uint)size);
 			file.Streams[WindowsPdbFile.DbiStream] = dbi;
 			AssertSequencePointIsRead(file.ToArray());
@@ -104,13 +104,13 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(4096)]
 		[InlineData(10000)]
 		public void DataAfterTheLastPageIsIgnored(int size) =>
-			AssertSequencePointIsRead(Concat(CreateWithOneMethod(), Enumerable.Repeat((byte)0xFF, size).ToArray()));
+			AssertSequencePointIsRead(Concat(CreateWithOneMethod(), [.. Enumerable.Repeat((byte)0xFF, size)]));
 
 		[Fact]
 		public void FileWithoutItsLastPageIsInvalid() {
 			var pdb = CreateWithOneMethod();
-			Assert.Throws<PdbException>(() => Read(pdb.Take(pdb.Length - 1).ToArray()));
-			Assert.Throws<PdbException>(() => Read(pdb.Take(pdb.Length - 4096).ToArray()));
+			Assert.Throws<PdbException>(() => Read([.. pdb.Take(pdb.Length - 1)]));
+			Assert.Throws<PdbException>(() => Read([.. pdb.Take(pdb.Length - 4096)]));
 		}
 
 		// LF_UTF8STRING (0x801B) is a numeric leaf with a zero-terminated UTF-8 string (see cvdump)
@@ -194,7 +194,7 @@ namespace dnlib.Tests.Pdb {
 				symbols.Add(Function(0x06000001 + (uint)i, (uint)i * 2, 2, offset));
 				offset += symbols[i].Length;
 			}
-			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), Concat(symbols.ToArray()), lines);
+			var pdb = CreateWithModules(1000, Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), Concat([.. symbols]), lines);
 			AssertSequencePointIsRead(pdb);
 #if !NETFRAMEWORK
 			long allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -210,12 +210,12 @@ namespace dnlib.Tests.Pdb {
 			var lines = OneMethodLines(strings);
 			var data = new byte[] { 1, 2, 3 };
 			var nameData = new StringBuilder("/names\0");
-			var names = new List<NamedStream> { new NamedStream(0, StringTableStream) };
+			var names = new List<NamedStream> { new(0, StringTableStream) };
 			for (int i = 1; i <= 5; i++) {
 				names.Add(new NamedStream((uint)nameData.Length, 6));
 				nameData.Append("sourcelink$").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
 			}
-			var pdb = Create(Encoding.ASCII.GetBytes(nameData.ToString()), names.ToArray(), strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data);
+			var pdb = Create(Encoding.ASCII.GetBytes(nameData.ToString()), [.. names], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data);
 			using (var module = LoadOneMethodModule(pdb))
 				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
 		}

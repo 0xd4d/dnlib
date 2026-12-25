@@ -100,7 +100,7 @@ namespace dnlib.Tests.Model {
 		public void GenericParameterIsOnlyFoundUpToTheRecursionLimit() {
 			var int32 = new ModuleDefUser("Test.dll").CorLibTypes.Int32;
 			var genericType = new ClassSig(new TypeRefUser(null, "Ns", "Generic`1"));
-			TypeSig Wrap(TypeSig sig, int depth) {
+			static TypeSig Wrap(TypeSig sig, int depth) {
 				for (int i = 0; i < depth; i++)
 					sig = new SZArraySig(sig);
 				return sig;

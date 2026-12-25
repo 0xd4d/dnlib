@@ -15,9 +15,9 @@ namespace dnlib.Tests.Loading {
 	/// at once, eg. before the file is closed.
 	/// </summary>
 	public class LoadEverythingTests {
-		public static TheoryData<string> SampleFiles => new TheoryData<string>(FrameworkCorpus.GetSampleFiles());
+		public static TheoryData<string> SampleFiles => [.. FrameworkCorpus.GetSampleFiles()];
 
-		static readonly ModuleDumpOptions allOptions = new ModuleDumpOptions { MaxStack = true, Pdb = true };
+		static readonly ModuleDumpOptions allOptions = new() { MaxStack = true, Pdb = true };
 
 		[Fact]
 		public void ModuleIsTheSameAsWhenItIsReadOnDemand() {

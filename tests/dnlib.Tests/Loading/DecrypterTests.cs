@@ -31,7 +31,7 @@ public abstract class Program {
 		// Returns a body with "return 42" for one method, and remembers what it was asked for
 		sealed class MethodDecrypter : IMethodDecrypter {
 			readonly uint ridToReplace;
-			public List<(uint Rid, RVA Rva, int Parameters)> Calls { get; } = new List<(uint, RVA, int)>();
+			public List<(uint Rid, RVA Rva, int Parameters)> Calls { get; } = [];
 
 			public MethodDecrypter(uint ridToReplace) => this.ridToReplace = ridToReplace;
 
@@ -52,7 +52,7 @@ public abstract class Program {
 		// Returns another string for the string "original"
 		sealed class StringDecrypter : IStringDecrypter {
 			readonly ModuleDefMD module;
-			public List<uint> Tokens { get; } = new List<uint>();
+			public List<uint> Tokens { get; } = [];
 
 			public StringDecrypter(ModuleDefMD module) => this.module = module;
 

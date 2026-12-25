@@ -33,7 +33,7 @@ namespace dnlib.Tests.Pdb {
 		/// <summary>
 		/// The content of every stream, null if it's deleted (its size is 0xFFFFFFFF)
 		/// </summary>
-		public readonly List<byte[]?> Streams = new List<byte[]?>();
+		public readonly List<byte[]?> Streams = [];
 
 		public WindowsPdbFile(byte[] pdb) {
 			Assert.Equal(Signature, Encoding.ASCII.GetString(pdb, 0, Signature.Length));
@@ -77,10 +77,11 @@ namespace dnlib.Tests.Pdb {
 		/// streams, the root directory and the page with the numbers of the root directory's pages
 		/// </summary>
 		public byte[] ToArray() {
-			var pages = new List<byte[]>();
-			pages.Add(new byte[PageSize]);
-			pages.Add(new byte[PageSize]);
-			pages.Add(new byte[PageSize]);
+			var pages = new List<byte[]> {
+				new byte[PageSize],
+				new byte[PageSize],
+				new byte[PageSize]
+			};
 
 			var root = new MemoryStream();
 			var rootWriter = new BinaryWriter(root);

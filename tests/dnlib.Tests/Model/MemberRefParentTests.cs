@@ -11,8 +11,8 @@ namespace dnlib.Tests.Model {
 	/// another module of the assembly). <see cref="MemberRef.DeclaringType"/> and the names must work for all.
 	/// </summary>
 	public class MemberRefParentTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Asm.dll");
-		readonly ModuleDefUser otherModule = new ModuleDefUser("other.netmodule");
+		readonly ModuleDefUser module = new("Asm.dll");
+		readonly ModuleDefUser otherModule = new("other.netmodule");
 		readonly MethodSig signature;
 
 		public MemberRefParentTests() {

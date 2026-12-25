@@ -17,14 +17,14 @@ namespace dnlib.Tests.Signatures {
 	/// an error when it finds it. It behaves like <c>null</c> did: it has no name and no <c>TypeDefOrRef</c>.
 	/// </summary>
 	public class InvalidTypeSigTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
 		// The only way to get it: pass null where a type is needed
 		static TypeSig Invalid => new PtrSig(null).Next;
 
 		sealed class Helper : ISignatureWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 			public void Error(string message) => Errors.Add(message);
 			public uint ToEncodedToken(ITypeDefOrRef typeDefOrRef) => 0;
 		}

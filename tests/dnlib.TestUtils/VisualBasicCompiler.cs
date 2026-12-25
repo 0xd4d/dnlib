@@ -42,7 +42,7 @@ namespace dnlib.TestUtils {
 		/// <summary>
 		/// Imports of the project, eg. <c>System</c> or <c>IO=System.IO</c>
 		/// </summary>
-		public System.Collections.Generic.List<string> GlobalImports { get; } = new System.Collections.Generic.List<string>();
+		public System.Collections.Generic.List<string> GlobalImports { get; } = [];
 	}
 
 	/// <summary>

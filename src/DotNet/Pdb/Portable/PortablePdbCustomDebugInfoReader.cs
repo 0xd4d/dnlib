@@ -136,7 +136,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return new PdbDynamicLocalVariablesCustomDebugInfo(flags);
 		}
 
-		PdbEmbeddedSourceCustomDebugInfo ReadEmbeddedSource() => new PdbEmbeddedSourceCustomDebugInfo(reader.ReadRemainingBytes());
+		PdbEmbeddedSourceCustomDebugInfo ReadEmbeddedSource() => new(reader.ReadRemainingBytes());
 
 		PdbEditAndContinueLambdaMapCustomDebugInfo ReadEncLambdaAndClosureMap(long recPosEnd) {
 			var data = reader.ReadBytes((int)(recPosEnd - reader.Position));
@@ -148,7 +148,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return new PdbEditAndContinueLocalSlotMapCustomDebugInfo(data);
 		}
 
-		PdbSourceLinkCustomDebugInfo ReadSourceLink() => new PdbSourceLinkCustomDebugInfo(reader.ReadRemainingBytes());
+		PdbSourceLinkCustomDebugInfo ReadSourceLink() => new(reader.ReadRemainingBytes());
 
 		PdbStateMachineHoistedLocalScopesCustomDebugInfo? ReadStateMachineHoistedLocalScopes() {
 			if (bodyOpt is null)
@@ -273,7 +273,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		PrimaryConstructorInformationBlobDebugInfo ReadPrimaryConstructorInformationBlob() =>
-			new PrimaryConstructorInformationBlobDebugInfo(reader.ReadRemainingBytes());
+			new(reader.ReadRemainingBytes());
 
 		Instruction? GetInstruction(uint offset) {
 			return PdbUtils.GetInstruction(bodyOpt!.Instructions, offset, ref bodyOffsetsSorted);

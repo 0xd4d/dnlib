@@ -11,7 +11,7 @@ namespace dnlib.Tests.Reflection {
 	/// member of an assembly, see <see cref="ReflectionComparison"/>
 	/// </summary>
 	public class ReflectionComparisonTests {
-		public static TheoryData<SigComparerOptions> Options => new TheoryData<SigComparerOptions> {
+		public static TheoryData<SigComparerOptions> Options => new() {
 			0,
 			SigComparerOptions.CompareDeclaringTypes,
 			SigComparerOptions.CompareDeclaringTypes | SigComparerOptions.CompareAssemblyPublicKeyToken | SigComparerOptions.CompareAssemblyVersion | SigComparerOptions.CompareAssemblyLocale,

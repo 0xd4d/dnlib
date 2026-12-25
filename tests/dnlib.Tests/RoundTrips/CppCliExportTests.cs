@@ -24,8 +24,8 @@ namespace dnlib.Tests.RoundTrips {
 	/// The compiler needs Windows and Visual Studio with C++/CLI support, the tests are skipped without it.
 	/// </summary>
 	public class CppCliExportTests {
-		static readonly Lazy<byte[]> image64 = new Lazy<byte[]>(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp")));
-		static readonly Lazy<byte[]> image32 = new Lazy<byte[]>(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp"), is32Bit: true));
+		static readonly Lazy<byte[]> image64 = new(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp")));
+		static readonly Lazy<byte[]> image32 = new(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp"), is32Bit: true));
 
 		static byte[] GetImage(bool is32Bit) {
 			Assert.SkipWhen(CppCliCompiler.WhyNotAvailable is not null, CppCliCompiler.WhyNotAvailable ?? "");
@@ -38,8 +38,8 @@ namespace dnlib.Tests.RoundTrips {
 
 		// "ordinal name" of every method that is exported
 		static List<string> GetExportedMethods(ModuleDef module) =>
-			module.GetTypes().SelectMany(a => a.Methods).Where(a => a.ExportInfo is not null)
-				.Select(a => $"{a.ExportInfo!.Ordinal} {a.ExportInfo.Name} = {a.Name}").OrderBy(a => a, StringComparer.Ordinal).ToList();
+			[.. module.GetTypes().SelectMany(a => a.Methods).Where(a => a.ExportInfo is not null)
+				.Select(a => $"{a.ExportInfo!.Ordinal} {a.ExportInfo.Name} = {a.Name}").OrderBy(a => a, StringComparer.Ordinal)];
 
 		[Theory, InlineData(false), InlineData(true)]
 		public void CompiledFileIsForTheProcessor(bool is32Bit) {
@@ -170,7 +170,7 @@ namespace dnlib.Tests.RoundTrips {
 		// The same DLL for ARM64. Its stubs are other code again, and ilasm has none for ARM64: dnlib writes the
 		// stub of this compiler. The compiler is another component of Visual Studio, and the DLL can't be loaded
 		// by this process, so the functions aren't called. Added for issue 165: no ARM64 file had its exports.
-		static readonly Lazy<byte[]> imageArm64 = new Lazy<byte[]>(() => CppCliCompiler.CompileArm64(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp")));
+		static readonly Lazy<byte[]> imageArm64 = new(() => CppCliCompiler.CompileArm64(Fixtures.Fixtures.ReadSource("MixedModeExports.cpp")));
 
 		static byte[] GetArm64Image() {
 			Assert.SkipWhen(CppCliCompiler.WhyArm64NotAvailable is not null, CppCliCompiler.WhyArm64NotAvailable ?? "");

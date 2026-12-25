@@ -48,7 +48,7 @@ namespace dnlib.Tests.Writer {
 			public void WriteTo(DataWriter writer) => writer.WriteBytes(data);
 		}
 
-		static string[] GetStreamNames(ModuleDefMD module) => module.Metadata.MetadataHeader.StreamHeaders.Select(a => a.Name).ToArray();
+		static string[] GetStreamNames(ModuleDefMD module) => [.. module.Metadata.MetadataHeader.StreamHeaders.Select(a => a.Name)];
 
 		static byte[] Write(ModuleDefMD module, System.Action<ModuleWriterOptions> changeOptions) {
 			var options = new ModuleWriterOptions(module);

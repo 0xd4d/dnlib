@@ -74,7 +74,7 @@ namespace dnlib.Tests.Emit {
 			var opCode = code.ToOpCodeOrThrow();
 			var instructions = new List<Instruction> { OpCodes.Ldc_I4_1.ToInstruction(), opCode.ToInstruction() };
 
-			Assert.Throws<ArgumentException>(() => instructions.SimplifyMacros(new List<Local>(), new List<Parameter>()));
+			Assert.Throws<ArgumentException>(() => instructions.SimplifyMacros([], []));
 			Assert.Throws<ArgumentException>(() => instructions.SimplifyMacros(null!, null!));
 
 			// The instructions before it were converted
@@ -144,14 +144,14 @@ namespace dnlib.Tests.Emit {
 			Assert.Same(target, branch.Operand);
 
 			// SimplifyMacros() also replaces the short branches
-			body.Instructions.SimplifyMacros(new List<Local>(), new List<Parameter>());
+			body.Instructions.SimplifyMacros([], []);
 			Assert.Equal(longName, branch.OpCode.Name);
 		}
 
 		// The operand of ldc.i4.s is an sbyte, of ldc.i4 an int: both get the shortest form
 		[Theory, InlineData(1, "ldc.i4.1"), InlineData(-1, "ldc.i4.m1"), InlineData(100, "ldc.i4.s")]
 		public void AnSByteOperandUsesTheShortestForm(int value, string expectedName) {
-			var instructions = new List<Instruction> { new Instruction(OpCodes.Ldc_I4_S, (sbyte)value), OpCodes.Ret.ToInstruction() };
+			var instructions = new List<Instruction> { new(OpCodes.Ldc_I4_S, (sbyte)value), OpCodes.Ret.ToInstruction() };
 
 			instructions.OptimizeMacros();
 
@@ -226,7 +226,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Equal(expectedShortForm, instruction.OpCode.Name);
 			Assert.Equal(value, instruction.GetLdcI4Value());
 
-			body.SimplifyMacros(new List<Parameter>());
+			body.SimplifyMacros([]);
 			Assert.Equal("ldc.i4", instruction.OpCode.Name);
 			Assert.Equal(value, instruction.Operand);
 		}
@@ -352,14 +352,14 @@ namespace dnlib.Tests.Emit {
 				OpCodes.Ret.ToInstruction(),
 			};
 
-			Assert.Equal(3U, MaxStackCalculator.GetMaxStack(instructions, new List<ExceptionHandler>()));
+			Assert.Equal(3U, MaxStackCalculator.GetMaxStack(instructions, []));
 		}
 
 		[Fact]
 		public void MaxStackCanNotBeCalculatedIfTheCodePopsFromAnEmptyStack() {
 			var instructions = new List<Instruction> { OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction() };
 
-			Assert.False(MaxStackCalculator.GetMaxStack(instructions, new List<ExceptionHandler>(), out _));
+			Assert.False(MaxStackCalculator.GetMaxStack(instructions, [], out _));
 		}
 	}
 }

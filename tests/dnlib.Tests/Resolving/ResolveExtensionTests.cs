@@ -58,7 +58,7 @@ namespace dnlib.Tests.Resolving {
 		}
 
 		TypeSpecUser CreateInstanceOfGenericType() =>
-			new TypeSpecUser(new GenericInstSig(new ClassSig(new TypeRefUser(app, "Ns", "Generic`1", new AssemblyRefUser(library.Assembly!))), CorLib.Int32));
+			new(new GenericInstSig(new ClassSig(new TypeRefUser(app, "Ns", "Generic`1", new AssemblyRefUser(library.Assembly!))), CorLib.Int32));
 
 		[Fact]
 		public void ResolveTypeDef() {

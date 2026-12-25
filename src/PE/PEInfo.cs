@@ -58,7 +58,7 @@ namespace dnlib.PE {
 					// coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckNTHeaders()).
 					endOffset = isMemoryLayout ? Math.Min(section.PointerToRawData, uint.MaxValue - 0x10) + 0x10 : section.PointerToRawData;
 			}
-			ImageSectionHeaders = sections.ToArray();
+			ImageSectionHeaders = [.. sections];
 		}
 
 		/// <summary>

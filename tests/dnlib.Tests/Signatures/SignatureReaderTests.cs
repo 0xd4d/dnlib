@@ -240,8 +240,8 @@ namespace dnlib.Tests.Signatures {
 			data.Add("generic parameter row", [VarZapSig, 0x81, 0x00]);
 			data.Add("native view", [NativeValueTypeZapSig, I4]);
 			data.Add("canonical type", [CanonZapSig]);
-			data.Add("internal", new byte[] { Internal }.Concat(new byte[IntPtr.Size]).ToArray());
-			data.Add("internal modifier", new byte[] { CModInternal, 1 }.Concat(new byte[IntPtr.Size]).Concat(new byte[] { I4 }).ToArray());
+			data.Add("internal", [Internal, .. new byte[IntPtr.Size]]);
+			data.Add("internal modifier", [CModInternal, 1, .. new byte[IntPtr.Size], I4]);
 			// The byte before the generic type's token isn't CLASS or VALUETYPE (the CLR ignores it)
 			data.Add("generic instance of an int", [GenericInst, I4, classToken, 1, I4]);
 			data.Add("array without dimensions", [Array, I4, 0]);
@@ -259,7 +259,7 @@ namespace dnlib.Tests.Signatures {
 			signature.AddRange(innermostType);
 			signature.Add(String);
 
-			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.ToArray()));
+			var methodSig = Assert.IsType<MethodSig>(ReadSig([.. signature]));
 
 			Assert.Equal(2, methodSig.Params.Count);
 			Assert.Equal(ElementType.String, methodSig.Params[1].ElementType);
@@ -410,7 +410,7 @@ namespace dnlib.Tests.Signatures {
 		[InlineData(new byte[] { 0xC0, 0x01, 0x00, 0x00 }, 0x10000)]
 		[InlineData(new byte[] { 0xDF, 0xFF, 0xFF, 0xFF }, 0x1FFFFFFF)]
 		public void SignatureCanHaveAnyGenericParameterCount(byte[] compressedCount, int count) {
-			byte[] Sig(byte callingConvention) => new[] { (byte)(callingConvention | GenericFlag) }.Concat(compressedCount).Concat(new byte[] { 1, I4, String }).ToArray();
+			byte[] Sig(byte callingConvention) => [(byte)(callingConvention | GenericFlag), .. compressedCount, 1, I4, String];
 			void Check(MethodBaseSig? signature) {
 				Assert.NotNull(signature);
 				Assert.Equal((uint)count, signature.GenParamCount);
@@ -420,7 +420,7 @@ namespace dnlib.Tests.Signatures {
 
 			Check(ReadSig(Sig(DefaultCall)) as MethodSig);
 			Check(ReadSig(Sig(PropertyCall)) as PropertySig);
-			var fnPtr = Assert.IsType<FnPtrSig>(ReadType(new[] { FnPtr }.Concat(Sig(DefaultCall)).ToArray()));
+			var fnPtr = Assert.IsType<FnPtrSig>(ReadType([FnPtr, .. Sig(DefaultCall)]));
 			Check(fnPtr.MethodSig);
 		}
 
@@ -443,7 +443,7 @@ namespace dnlib.Tests.Signatures {
 				if (hasReturnType)
 					signature.Add(Void);
 				signature.AddRange(Enumerable.Repeat(I4, count));
-				return signature.ToArray();
+				return [.. signature];
 			}
 			static IList<TypeSig> GetElements(CallingConventionSig? signature) => signature switch {
 				MethodBaseSig methodBaseSig => methodBaseSig.Params,
@@ -585,7 +585,7 @@ namespace dnlib.Tests.Signatures {
 		// A function pointer whose signature has a function pointer ... nested too deeply: the reader skips the
 		// signature at the limit, so the parameters after it are still read. Every kind of signature can be at
 		// the limit.
-		public static TheoryData<string, byte[]> InnermostSignatures => new TheoryData<string, byte[]> {
+		public static TheoryData<string, byte[]> InnermostSignatures => new() {
 			{ "method", new byte[] { DefaultCall, 2, Void, I4, String } },
 			{ "generic method", new byte[] { GenericFlag, 1, 1, Void, MVar, 0 } },
 			{ "generic method with more than 65535 generic parameters", new byte[] { GenericFlag, 0xC0, 0x01, 0x00, 0x00, 1, Void, MVar, 0 } },
@@ -613,7 +613,7 @@ namespace dnlib.Tests.Signatures {
 			signature.AddRange(innermostSignature);
 			signature.Add(String);
 
-			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.ToArray()));
+			var methodSig = Assert.IsType<MethodSig>(ReadSig([.. signature]));
 
 			Assert.Equal(2, methodSig.Params.Count);
 			Assert.Equal(ElementType.String, methodSig.Params[1].ElementType);
@@ -621,7 +621,7 @@ namespace dnlib.Tests.Signatures {
 
 		// A truncated type or signature at the limit is skipped up to the end of the signature without reading
 		// past it: the last parameter is the arrays of nothing, like any type at the limit
-		public static TheoryData<string, byte[]> TruncatedInnermostTypes => new TheoryData<string, byte[]> {
+		public static TheoryData<string, byte[]> TruncatedInnermostTypes => new() {
 			{ "module without its number", new byte[] { Module } },
 			{ "array without a rank", new byte[] { Array, I4 } },
 			{ "array without the number of sizes", new byte[] { Array, I4, 2 } },
@@ -642,7 +642,7 @@ namespace dnlib.Tests.Signatures {
 			var signature = new List<byte> { DefaultCall, 2, Void, I4 };
 			signature.AddRange(Enumerable.Repeat(SZArray, 300));
 
-			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.Concat(innermostType).ToArray()));
+			var methodSig = Assert.IsType<MethodSig>(ReadSig([.. signature, .. innermostType]));
 
 			Assert.Equal(2, methodSig.Params.Count);
 			Assert.Equal(ElementType.I4, methodSig.Params[0].ElementType);
@@ -656,7 +656,7 @@ namespace dnlib.Tests.Signatures {
 
 		// Arrays whose sizes or lower bounds are truncated before the end of the signature: the reader reads up to
 		// the end, so nothing can follow them
-		public static TheoryData<string, byte[]> ArraysTruncatedBeforeTheEnd => new TheoryData<string, byte[]> {
+		public static TheoryData<string, byte[]> ArraysTruncatedBeforeTheEnd => new() {
 			{ "more sizes than bytes left", new byte[] { Array, I4, 2, 5 } },
 			{ "more lower bounds than bytes left", new byte[] { Array, I4, 2, 0, 5 } },
 			// 0xE0 starts a compressed unsigned number (the CLR treats it as 0xC0) but not a signed one
@@ -679,8 +679,8 @@ namespace dnlib.Tests.Signatures {
 			nested.Add(String);
 
 			// The signature has a parameter less than its count: it's invalid in both cases
-			Assert.Null(ReadSig(normal.ToArray()));
-			Assert.Null(ReadSig(nested.ToArray()));
+			Assert.Null(ReadSig([.. normal]));
+			Assert.Null(ReadSig([.. nested]));
 		}
 
 		// An element type that doesn't start a type (END) is skipped as one byte at the limit, like the CLR's
@@ -692,7 +692,7 @@ namespace dnlib.Tests.Signatures {
 			signature.Add(0x00);
 			signature.Add(String);
 
-			var methodSig = Assert.IsType<MethodSig>(ReadSig(signature.ToArray()));
+			var methodSig = Assert.IsType<MethodSig>(ReadSig([.. signature]));
 
 			Assert.Equal(ElementType.String, methodSig.Params[1].ElementType);
 		}
@@ -760,13 +760,13 @@ namespace dnlib.Tests.Signatures {
 			var helper = new AddressHelper(module);
 			var corLib = module.CorLibTypes;
 
-			Assert.Equal("System.Int64", SignatureReader.ReadTypeSig(helper, corLib, new byte[] { Internal }.Concat(Address(0x1234)).ToArray()).FullName);
-			var required = SignatureReader.ReadTypeSig(helper, corLib, new byte[] { CModInternal, 1 }.Concat(Address(0x1234)).Concat(new[] { I4 }).ToArray());
+			Assert.Equal("System.Int64", SignatureReader.ReadTypeSig(helper, corLib, [Internal, .. Address(0x1234)]).FullName);
+			var required = SignatureReader.ReadTypeSig(helper, corLib, [CModInternal, 1, .. Address(0x1234), I4]);
 			Assert.Equal("System.Int64", Assert.IsType<CModReqdSig>(required).Modifier.FullName);
-			var optional = SignatureReader.ReadTypeSig(helper, corLib, new byte[] { CModInternal, 0 }.Concat(Address(0x1234)).Concat(new[] { I4 }).ToArray());
+			var optional = SignatureReader.ReadTypeSig(helper, corLib, [CModInternal, 0, .. Address(0x1234), I4]);
 			Assert.Equal("System.Int64", Assert.IsType<CModOptSig>(optional).Modifier.FullName);
 			// An address that the helper doesn't know
-			AssertInvalid(SignatureReader.ReadTypeSig(helper, corLib, new byte[] { Internal }.Concat(Address(0x4321)).ToArray()));
+			AssertInvalid(SignatureReader.ReadTypeSig(helper, corLib, [Internal, .. Address(0x4321)]));
 		}
 
 		sealed class ThrowingHelper : ISignatureReaderHelper {

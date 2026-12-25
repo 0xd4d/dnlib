@@ -87,15 +87,15 @@ public class Program {
 		// Three versions of the library, without and with a strong name. The main assembly references the first one.
 		static readonly string[] versions = [ReferencedVersion, "2.0.0.0", "3.0.0.0"];
 		static readonly StrongNameKey key = CreateKey();
-		static readonly byte[][] libraryImages = versions.Select(CompileLibrary).ToArray();
-		static readonly byte[][] signedLibraryImages = libraryImages.Select(Sign).ToArray();
+		static readonly byte[][] libraryImages = [.. versions.Select(CompileLibrary)];
+		static readonly byte[][] signedLibraryImages = [.. libraryImages.Select(Sign)];
 		// The libraries with a strong name for a 64-bit CPU (x64)
-		static readonly byte[][] signedX64LibraryImages = libraryImages.Select(a => Sign(a, dnlib.PE.Machine.AMD64)).ToArray();
+		static readonly byte[][] signedX64LibraryImages = [.. libraryImages.Select(a => Sign(a, dnlib.PE.Machine.AMD64))];
 		static readonly byte[] mainImage = CompileMain(libraryImages[0]);
 		static readonly byte[] signedMainImage = CompileMain(signedLibraryImages[0]);
 		static readonly string token = new PublicKey(key.PublicKey).Token!.ToString();
 
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 

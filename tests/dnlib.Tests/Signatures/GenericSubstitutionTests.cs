@@ -10,10 +10,10 @@ namespace dnlib.Tests.Signatures {
 	/// parameters of a type (<c>!0</c>, <c>!1</c>) with the type arguments, in every part of a signature.
 	/// </summary>
 	public class GenericSubstitutionTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes CorLib => module.CorLibTypes;
 		static readonly IList<TypeSig> Args = new TypeSig[] { CorLib.Int32, CorLib.String };
-		static readonly TypeRefUser modifier = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsVolatile");
+		static readonly TypeRefUser modifier = new(module, "System.Runtime.CompilerServices", "IsVolatile");
 
 		static string? Substitute(TypeSig sig) => GenericTypeArgsSubstitutor.Substitute(sig, Args)?.FullName;
 
@@ -62,7 +62,7 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal(ElementType.String, property.RetType.ElementType);
 			Assert.Equal(ElementType.I4, property.Params[0].ElementType);
 
-			var list = GenericTypeArgsSubstitutor.Substitute(new List<TypeSig> { new GenericVar(1), CorLib.Boolean }, Args);
+			var list = GenericTypeArgsSubstitutor.Substitute([new GenericVar(1), CorLib.Boolean], Args);
 			Assert.Equal(new[] { ElementType.String, ElementType.Boolean }, [list[0].ElementType, list[1].ElementType]);
 
 			var field = (FieldSig)GenericTypeArgsSubstitutor.Substitute((CallingConventionSig)new FieldSig(new GenericVar(0)), Args);

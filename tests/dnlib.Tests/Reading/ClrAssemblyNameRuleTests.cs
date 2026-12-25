@@ -51,8 +51,8 @@ namespace dnlib.Tests.Reading {
 			}
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
-			block.GetStream("#Strings").Data = newStrings.ToArray();
-			block.GetStream("#Blob").Data = newBlobs.ToArray();
+			block.GetStream("#Strings").Data = [.. newStrings];
+			block.GetStream("#Blob").Data = [.. newBlobs];
 			return block.Write();
 		}
 

@@ -69,7 +69,7 @@ namespace dnlib.Tests.Writer {
 		ret
 	}
 }";
-		static readonly Lazy<byte[]> image = new Lazy<byte[]>(() => IlAssembler.Assemble(Source).Image);
+		static readonly Lazy<byte[]> image = new(() => IlAssembler.Assemble(Source).Image);
 
 		const string OriginalVTables = "Method1,Method2 | Method3 | Method4,Method5";
 
@@ -235,7 +235,7 @@ namespace dnlib.Tests.Writer {
 			}
 		}
 
-		public static TheoryData<string, string> ChangesThatDoNotFit => new TheoryData<string, string> {
+		public static TheoryData<string, string> ChangesThatDoNotFit => new() {
 			{ "a vtable gets another method", "doesn't fit in an original vtable location" },
 			{ "a vtable is moved", "doesn't fit in an original vtable location" },
 			{ "a vtable is added", "VTable fixups don't fit in the original vtable fixups location" },

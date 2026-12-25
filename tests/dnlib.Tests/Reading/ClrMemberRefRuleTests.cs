@@ -187,7 +187,7 @@ public class C {
 			var block = new MetadataBlock(new MetadataPatcher(paddedImage).SetCell(Table.MethodSpec, methodSpecRow, "Instantiation", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 

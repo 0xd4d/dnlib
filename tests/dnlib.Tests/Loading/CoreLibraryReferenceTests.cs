@@ -14,8 +14,8 @@ namespace dnlib.Tests.Loading {
 	/// gets a reference to the mscorlib of the runtime it was compiled for.
 	/// </summary>
 	public class CoreLibraryReferenceTests {
-		static readonly PublicKeyToken frameworkToken = new PublicKeyToken("b77a5c561934e089");
-		static readonly PublicKeyToken contractsToken = new PublicKeyToken("b03f5f7f11d50a3a");
+		static readonly PublicKeyToken frameworkToken = new("b77a5c561934e089");
+		static readonly PublicKeyToken contractsToken = new("b03f5f7f11d50a3a");
 
 		// Creates a module with a class for every reference (the class's base type is in that assembly),
 		// writes it and loads it
@@ -31,7 +31,7 @@ namespace dnlib.Tests.Loading {
 			return written;
 		}
 
-		static AssemblyRefUser Reference(string name, string version, PublicKeyToken token) => new AssemblyRefUser(name, new Version(version), token);
+		static AssemblyRefUser Reference(string name, string version, PublicKeyToken token) => new(name, new Version(version), token);
 
 		static string GetCoreLibrary(ModuleDefMD module) {
 			var reference = module.CorLibTypes.AssemblyRef;

@@ -14,9 +14,9 @@ namespace dnlib.Tests.Emit {
 	/// the list keeps <see cref="Local.Index"/> of every local up to date when locals are added or removed.
 	/// </summary>
 	public class LocalListTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 
-		Local CreateLocal(string? name = null) => new Local(module.CorLibTypes.Int32, name);
+		Local CreateLocal(string? name = null) => new(module.CorLibTypes.Int32, name);
 
 		static void AssertIndexesAreThePositions(LocalList locals) {
 			for (int i = 0; i < locals.Count; i++)

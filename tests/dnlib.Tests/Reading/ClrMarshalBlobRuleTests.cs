@@ -30,12 +30,12 @@ public class Marker {
 
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
 		static byte[] ParseBytes(string bytes) =>
-			bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
+			[.. bytes.Split([' '], StringSplitOptions.RemoveEmptyEntries).SelectMany(a => {
 				if (!a.StartsWith("S:", StringComparison.Ordinal))
 					return new[] { Convert.ToByte(a, 16) };
 				var text = Encoding.UTF8.GetBytes(a.Substring(2));
 				return new[] { (byte)text.Length }.Concat(text);
-			}).ToArray();
+			})];
 
 		// Adds the bytes to the end of the #Blob heap. They are then the marshalling info of the field.
 		static byte[] CreateImage(string blob) {
@@ -44,7 +44,7 @@ public class Marker {
 			var block = new MetadataBlock(new MetadataPatcher(baseImage).SetCell(Table.FieldMarshal, 1, "NativeType", (uint)heapLength).ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 

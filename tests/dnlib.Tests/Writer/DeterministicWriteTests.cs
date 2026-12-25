@@ -18,7 +18,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class DeterministicWriteTests {
 		const string Source = "public class C { public static int M() => 123; }";
-		static readonly Lazy<byte[]> compiledImage = new Lazy<byte[]>(() => CSharpCompiler.Compile(Source).Image);
+		static readonly Lazy<byte[]> compiledImage = new(() => CSharpCompiler.Compile(Source).Image);
 
 		static byte[] Write(Action<ModuleDefMD>? change = null, Action<ModuleWriterOptions>? changeOptions = null, Stream? stream = null) {
 			using (var module = ModuleDefMD.Load(compiledImage.Value)) {

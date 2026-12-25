@@ -20,8 +20,8 @@ namespace dnlib.Tests.Comparing {
 	/// <c>Lib</c> whose main module is <c>Lib.dll</c>.
 	/// </summary>
 	public class TypeScopeComparisonTests {
-		readonly ModuleDefUser libMain = new ModuleDefUser("Lib.dll");
-		readonly ModuleDefUser libSecond = new ModuleDefUser("Lib2.netmodule");
+		readonly ModuleDefUser libMain = new("Lib.dll");
+		readonly ModuleDefUser libSecond = new("Lib2.netmodule");
 		readonly ModuleDefUser app = CreateAssembly("App");
 		readonly ModuleDefUser facade = CreateAssembly("Facade");
 
@@ -37,7 +37,7 @@ namespace dnlib.Tests.Comparing {
 			return module;
 		}
 
-		static AssemblyRefUser AssemblyReference(string name) => new AssemblyRefUser(name, new Version(1, 0, 0, 0));
+		static AssemblyRefUser AssemblyReference(string name) => new(name, new Version(1, 0, 0, 0));
 
 		// The references to Ns.Type
 		TypeRef FromAnotherAssembly => new TypeRefUser(app, "Ns", "Type", AssemblyReference("Lib"));
@@ -297,7 +297,7 @@ namespace dnlib.Tests.Comparing {
 		// the type with its name in another corlib
 		[Fact]
 		public void TypesOfTwoCorLibsAreEqual() {
-			ModuleDefUser CorLib(string name) {
+			static ModuleDefUser CorLib(string name) {
 				var module = new ModuleDefUser(name + ".dll");
 				new AssemblyDefUser(name, new Version(4, 0, 0, 0)).Modules.Add(module);
 				return module;

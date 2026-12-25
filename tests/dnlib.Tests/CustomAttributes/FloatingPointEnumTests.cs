@@ -33,7 +33,7 @@ public class NamedArgument { }
 ";
 		static readonly byte[] baseImage = ClrReaderComparison.CreateBaseImage(Source);
 
-		public static TheoryData<object> Values() => new TheoryData<object> { 1.5f, -2.25 };
+		public static TheoryData<object> Values() => [1.5f, -2.25];
 
 		// Found by mutation testing: nothing read an enum whose underlying type is bool, the first of the primitive
 		// types that are allowed. char is the other one that C# doesn't have.

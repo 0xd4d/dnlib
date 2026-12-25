@@ -81,9 +81,9 @@ namespace dnlib.Tests.Performance {
 		}
 
 		sealed class Measurements {
-			public Measurement Write = new Measurement();
-			public Measurement Read = new Measurement();
-			public Measurement WritePreserved = new Measurement();
+			public Measurement Write = new();
+			public Measurement Read = new();
+			public Measurement WritePreserved = new();
 		}
 
 		// createModule: creates the module with 'size' items

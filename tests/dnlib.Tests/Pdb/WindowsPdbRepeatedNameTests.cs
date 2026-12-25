@@ -22,7 +22,7 @@ namespace dnlib.Tests.Pdb {
 	/// PDB took 8 seconds).
 	/// </summary>
 	public class WindowsPdbRepeatedNameTests {
-		static readonly CraftedWindowsPdb.NamedStream NamesStream = new CraftedWindowsPdb.NamedStream(0, StringTableStream);
+		static readonly CraftedWindowsPdb.NamedStream NamesStream = new(0, StringTableStream);
 		static readonly byte[] NamesName = Encoding.ASCII.GetBytes("/names\0");
 
 		static byte[] SourceLinkData(byte[] pdb) {
@@ -189,7 +189,7 @@ namespace dnlib.Tests.Pdb {
 			Assert.Fail(failure);
 		}
 
-		static readonly CraftedWindowsPdb.NamedStream NamesStream = new CraftedWindowsPdb.NamedStream(0, StringTableStream);
+		static readonly CraftedWindowsPdb.NamedStream NamesStream = new(0, StringTableStream);
 		static readonly byte[] NamesName = Encoding.ASCII.GetBytes("/names\0");
 
 		[Fact]

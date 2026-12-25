@@ -21,29 +21,32 @@ namespace dnlib.Tests.Writer {
 		// Marshal types with every combination of optional values that can be stored: a value can only be
 		// there if all values before it are there. The text is what ToString() returns.
 		public static TheoryData<MarshalType, string> MarshalTypes() {
-			var data = new TheoryData<MarshalType, string>();
-			data.Add(new MarshalType(NativeType.Boolean), "Boolean");
-			data.Add(new MarshalType(NativeType.LPWStr), "LPWStr");
-			data.Add(new FixedSysStringMarshalType(), "FixedSysString (<no size>)");
-			data.Add(new FixedSysStringMarshalType(16), "FixedSysString (16)");
-			data.Add(new SafeArrayMarshalType(), "SafeArray (NotInitialized)");
-			data.Add(new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)");
-			data.Add(new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)");
-			data.Add(new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)");
-			data.Add(new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)");
-			data.Add(new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)");
-			data.Add(new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)");
-			data.Add(new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)");
-			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)");
-			data.Add(new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)");
-			// The marshaler is a class: the runtime loads it, so it must exist
-			data.Add(new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
-				"CustomMarshaler (guid, native type, " + typeof(Uri).AssemblyQualifiedName + ", cookie)");
-			data.Add(new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)");
-			data.Add(new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)");
-			data.Add(new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)");
-			// Bytes that are written as they are. These can't be read: a string with a size that ends too early.
-			data.Add(new RawMarshalType([(byte)NativeType.FixedSysString, 0xFF]), "RawBlob");
+			var data = new TheoryData<MarshalType, string> {
+				{ new MarshalType(NativeType.Boolean), "Boolean" },
+				{ new MarshalType(NativeType.LPWStr), "LPWStr" },
+				{ new FixedSysStringMarshalType(), "FixedSysString (<no size>)" },
+				{ new FixedSysStringMarshalType(16), "FixedSysString (16)" },
+				{ new SafeArrayMarshalType(), "SafeArray (NotInitialized)" },
+				{ new SafeArrayMarshalType(VariantType.I4), "SafeArray (I4)" },
+				{ new FixedArrayMarshalType(), "FixedArray (0, NotInitialized)" },
+				{ new FixedArrayMarshalType(4), "FixedArray (4, NotInitialized)" },
+				{ new FixedArrayMarshalType(4, NativeType.I2), "FixedArray (4, I2)" },
+				{ new ArrayMarshalType(), "Array (NotInitialized, -1, -1, -1)" },
+				{ new ArrayMarshalType(NativeType.I4), "Array (I4, -1, -1, -1)" },
+				{ new ArrayMarshalType(NativeType.I4, 2), "Array (I4, 2, -1, -1)" },
+				{ new ArrayMarshalType(NativeType.I4, 2, 10), "Array (I4, 2, 10, -1)" },
+				{ new ArrayMarshalType(NativeType.I4, 2, 10, 1), "Array (I4, 2, 10, 1)" },
+				// The marshaler is a class: the runtime loads it, so it must exist
+				{
+					new CustomMarshalType("guid", "native type", typeof(Uri).AssemblyQualifiedName, null, "cookie"),
+					"CustomMarshaler (guid, native type, " + typeof(Uri).AssemblyQualifiedName + ", cookie)"
+				},
+				{ new InterfaceMarshalType(NativeType.IUnknown), "IUnknown (-1)" },
+				{ new InterfaceMarshalType(NativeType.IDispatch, 3), "IDispatch (3)" },
+				{ new InterfaceMarshalType(NativeType.IntF, 1), "IntF (1)" },
+				// Bytes that are written as they are. These can't be read: a string with a size that ends too early.
+				{ new RawMarshalType([(byte)NativeType.FixedSysString, 0xFF]), "RawBlob" }
+			};
 			return data;
 		}
 
@@ -178,7 +181,7 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void EveryValueAfterAMissingValueIsAnError() {
 			var module = new CreatedModule().Module;
-			string Error(string field) => $"MarshalType field {field} is valid even though a previous field was invalid.";
+			static string Error(string field) => $"MarshalType field {field} is valid even though a previous field was invalid.";
 			var errors = new List<string>();
 
 			var blob = MarshalBlobWriter.Write(module, new SafeArrayMarshalType { UserDefinedSubTypeName = "Ns.Record" }, new ErrorList(errors));

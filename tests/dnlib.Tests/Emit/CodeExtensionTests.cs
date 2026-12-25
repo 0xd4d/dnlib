@@ -12,7 +12,7 @@ namespace dnlib.Tests.Emit {
 	/// (0xF0xx-0xFBxx) that a <see cref="ModuleContext"/> knows.
 	/// </summary>
 	public class CodeExtensionTests {
-		static readonly OpCode experimental = new OpCode("experimental", 0xF1, 0x02, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
+		static readonly OpCode experimental = new("experimental", 0xF1, 0x02, OperandType.InlineNone, FlowControl.Next, StackBehaviour.Push0, StackBehaviour.Pop0);
 
 		[Fact]
 		public void TheOpCodeOfACodeIsFound() {

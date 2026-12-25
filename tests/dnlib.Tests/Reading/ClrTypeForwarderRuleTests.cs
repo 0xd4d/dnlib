@@ -109,7 +109,7 @@ public class C { }";
 		}
 
 		sealed class ChainResolver : IAssemblyResolver {
-			public readonly Dictionary<string, AssemblyDef> Assemblies = new Dictionary<string, AssemblyDef>();
+			public readonly Dictionary<string, AssemblyDef> Assemblies = [];
 			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) =>
 				assembly is not null && Assemblies.TryGetValue(assembly.Name, out var result) ? result : null;
 		}

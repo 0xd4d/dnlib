@@ -16,7 +16,7 @@ namespace dnlib.Tests.IO {
 	/// if nothing has a reference to the module any more.
 	/// </summary>
 	public class MappedFileLifetimeTests {
-		static readonly byte[] resourceData = Enumerable.Range(0, 5000).Select(a => (byte)(a * 7)).ToArray();
+		static readonly byte[] resourceData = [.. Enumerable.Range(0, 5000).Select(a => (byte)(a * 7))];
 
 		static string CreateFile(TempDirectory dir) {
 			var module = new ModuleDefUser("test.dll");

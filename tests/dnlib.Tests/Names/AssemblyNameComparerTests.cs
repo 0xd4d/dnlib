@@ -17,7 +17,7 @@ namespace dnlib.Tests.Names {
 
 		static AssemblyNameInfo Create(string name = "Lib", string version = "1.2.3.4", string culture = "", string? token = Token,
 			AssemblyAttributes contentType = AssemblyAttributes.ContentType_Default) =>
-			new AssemblyNameInfo {
+			new() {
 				Name = name,
 				Version = new Version(version),
 				Culture = culture,
@@ -26,7 +26,7 @@ namespace dnlib.Tests.Names {
 			};
 
 		// An assembly that differs from Create() in one part, and the flag of that part
-		public static TheoryData<string, AssemblyNameComparerFlags> Parts => new TheoryData<string, AssemblyNameComparerFlags> {
+		public static TheoryData<string, AssemblyNameComparerFlags> Parts => new() {
 			{ "name", AssemblyNameComparerFlags.Name },
 			{ "version", AssemblyNameComparerFlags.Version },
 			{ "token", AssemblyNameComparerFlags.PublicKeyToken },

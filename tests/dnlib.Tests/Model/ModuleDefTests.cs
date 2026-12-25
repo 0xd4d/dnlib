@@ -26,7 +26,7 @@ namespace dnlib.Tests.Model {
 	/// </summary>
 	public class ModuleDefTests {
 		const string Source = "public class Program { public static int Main() { return 0; } public static void Other() { } }";
-		static readonly Lazy<byte[]> compiledExe = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> compiledExe = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image);
 
 		static ModuleDefMD Load() => ModuleDefMD.Load(compiledExe.Value);

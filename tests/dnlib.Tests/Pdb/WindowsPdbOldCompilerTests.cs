@@ -94,7 +94,7 @@ public class C {
 			ReadPdb(module => start => {
 				var body = GetMethod(module).Body!;
 				uint first = body.Instructions[1].Offset, second = body.Instructions[2].Offset, codeSize = GetCodeSize(body);
-				return CustomDebugInfo(3, Concat(new uint[] { 4, first, second - 1, 0, 0, second, second - 1, codeSize, codeSize - 1 }.Select(a => LittleEndian.GetBytes(a)).ToArray()));
+				return CustomDebugInfo(3, Concat([.. new uint[] { 4, first, second - 1, 0, 0, second, second - 1, codeSize, codeSize - 1 }.Select(a => LittleEndian.GetBytes(a))]));
 			}, method => {
 				var scopes = Assert.IsType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>(Assert.Single(method.CustomDebugInfos)).Scopes;
 				var instructions = method.Body!.Instructions;
@@ -128,7 +128,7 @@ public class C {
 			ReadPdb(module => start => {
 				uint codeSize = GetCodeSize(GetMethod(module).Body!);
 				// All scopes end at the end of the last one
-				return Concat(Enumerable.Range(0, depth).Select(a => Block(start + depth * BlockSize, 0, codeSize)).ToArray());
+				return Concat([.. Enumerable.Range(0, depth).Select(a => Block(start + depth * BlockSize, 0, codeSize))]);
 			}, method => {
 				int count = -1;
 				for (var scope = method.Body!.PdbMethod!.Scope; scope is not null; scope = scope.Scopes.SingleOrDefault())
@@ -175,7 +175,7 @@ public class C {
 			var functions = new[] { (token: 0x06000002U, size: 0U), (token: 0x06000001U, size: 2U) };
 			if (!emptyMethodIsFirst)
 				Array.Reverse(functions);
-			var symbols = Concat(functions.Select((a, i) => Function(a.token, 0, a.size, 4 + i * recordSize)).ToArray());
+			var symbols = Concat([.. functions.Select((a, i) => Function(a.token, 0, a.size, 4 + i * recordSize))]);
 			var lines = OneMethodLines(strings);
 			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), symbols, lines);
 

@@ -21,15 +21,15 @@ namespace dnlib.Tests.CustomAttributes {
 	public class CustomAttributeArrayTests {
 		const byte SzArray = 0x1D, BoxedObject = 0x51, I4 = 0x08;
 
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 
 		MemberRefUser Ctor(params TypeSig[] parameters) =>
-			new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
+			new(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
 
 		CustomAttribute Read(byte[] blob, ICustomAttributeType ctor) => CustomAttributeReader.Read(module, blob, ctor);
 
 		sealed class BlobBuilder {
-			readonly MemoryStream stream = new MemoryStream();
+			readonly MemoryStream stream = new();
 			readonly BinaryWriter writer;
 			public BlobBuilder() {
 				writer = new BinaryWriter(stream);

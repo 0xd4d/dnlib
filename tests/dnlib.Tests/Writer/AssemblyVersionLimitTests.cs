@@ -17,7 +17,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class AssemblyVersionLimitTests {
 		sealed class RecordingLogger : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
@@ -35,12 +35,13 @@ namespace dnlib.Tests.Writer {
 		static Version GetAssemblyRefVersion(ModuleDefMD module) => module.GetAssemblyRefs().Single(a => a.Name == "Other").Version;
 
 		public static TheoryData<Version> TooBigVersions() {
-			var data = new TheoryData<Version>();
-			data.Add(new Version(65536, 0, 0, 0));
-			data.Add(new Version(1, 70000, 0, 0));
-			data.Add(new Version(1, 2, 0x10000, 4));
-			data.Add(new Version(1, 2, 3, int.MaxValue));
-			return data;
+			Version[] versions = [
+				new(65536, 0, 0, 0),
+				new(1, 70000, 0, 0),
+				new(1, 2, 0x10000, 4),
+				new(1, 2, 3, int.MaxValue)
+			];
+			return [.. versions];
 		}
 
 		[Theory]

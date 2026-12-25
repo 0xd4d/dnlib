@@ -33,8 +33,8 @@ public class Other {
 
 		// Returns rows for some methods, and false for all other rows
 		sealed class MethodRowReader : IRowReader<RawMethodRow> {
-			public Dictionary<uint, RawMethodRow> Rows { get; } = new Dictionary<uint, RawMethodRow>();
-			public List<uint> Calls { get; } = new List<uint>();
+			public Dictionary<uint, RawMethodRow> Rows { get; } = [];
+			public List<uint> Calls { get; } = [];
 
 			public bool TryReadRow(uint rid, out RawMethodRow row) {
 				Calls.Add(rid);
@@ -44,8 +44,8 @@ public class Other {
 
 		// Returns values for some cells, and false for all others
 		sealed class ColumnReader : IColumnReader {
-			public Dictionary<(Table, uint, string), uint> Values { get; } = new Dictionary<(Table, uint, string), uint>();
-			public HashSet<(Table, string)> ColumnsRead { get; } = new HashSet<(Table, string)>();
+			public Dictionary<(Table, uint, string), uint> Values { get; } = [];
+			public HashSet<(Table, string)> ColumnsRead { get; } = [];
 
 			public bool ReadColumn(MDTable table, uint rid, ColumnInfo column, out uint value) {
 				ColumnsRead.Add((table.Table, column.Name));

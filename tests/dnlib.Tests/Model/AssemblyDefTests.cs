@@ -28,7 +28,7 @@ namespace Ns {
 	}
 }
 ";
-		static readonly Lazy<byte[]> libraryImage = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> libraryImage = new(() =>
 			CSharpCompiler.Compile(LibrarySource, new CSharpCompilerOptions { AssemblyName = "Library" }).Image);
 
 		static AssemblyDef LoadLibrary() => AssemblyDef.Load(libraryImage.Value);
@@ -181,8 +181,8 @@ namespace Ns {
 			Assert.Equal(isFriendWithAnotherAttributeForIt, CreateAssembly("Friend").IsFriendAssemblyOf(library));
 		}
 
-		static readonly PublicKey friendKey = new PublicKey([1, 2, 3, 4]);
-		static readonly PublicKey otherKey = new PublicKey([9, 9, 9, 9]);
+		static readonly PublicKey friendKey = new([1, 2, 3, 4]);
+		static readonly PublicKey otherKey = new([9, 9, 9, 9]);
 
 		// A library with InternalsVisibleTo attributes. {key} is friendKey, {other} is otherKey.
 		static AssemblyDefUser CreateLibrary(bool signed, params string[] friendNames) {

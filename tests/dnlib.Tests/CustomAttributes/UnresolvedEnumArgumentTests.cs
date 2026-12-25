@@ -13,7 +13,7 @@ namespace dnlib.Tests.CustomAttributes {
 	/// the reader can't read the arguments: the attribute only has its bytes.
 	/// </summary>
 	public class UnresolvedEnumArgumentTests {
-		public static TheoryData<object, byte[]> ValuesOfEveryUnderlyingType() => new TheoryData<object, byte[]> {
+		public static TheoryData<object, byte[]> ValuesOfEveryUnderlyingType() => new() {
 			{ true, new byte[] { 1 } },
 			{ 'A', new byte[] { 0x41, 0 } },
 			{ (sbyte)-2, new byte[] { 0xFE } },

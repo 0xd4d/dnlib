@@ -18,7 +18,7 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class PdbFileTests {
 		static ModuleWriterOptions CreateOptions(ModuleDefMD module) =>
-			new ModuleWriterOptions(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
+			new(module) { WritePdb = true, PdbOptions = PdbWriterOptions.None };
 
 		[Fact]
 		public void PdbFileIsCreatedNextToTheModuleByDefault() {
@@ -124,7 +124,7 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly System.Collections.Generic.List<string> Errors = new System.Collections.Generic.List<string>();
+			public readonly System.Collections.Generic.List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));

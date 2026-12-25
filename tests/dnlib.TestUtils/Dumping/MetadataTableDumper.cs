@@ -24,9 +24,9 @@ namespace dnlib.TestUtils.Dumping {
 	/// </remarks>
 	public sealed class MetadataTableDumper {
 		readonly MetadataReader reader;
-		readonly StringBuilder text = new StringBuilder();
+		readonly StringBuilder text = new();
 		// The AssemblyRef and ModuleRef rows that other rows reference (see Row())
-		readonly System.Collections.Generic.HashSet<Handle> referenced = new System.Collections.Generic.HashSet<Handle>();
+		readonly System.Collections.Generic.HashSet<Handle> referenced = [];
 
 		MetadataTableDumper(MetadataReader reader) => this.reader = reader;
 

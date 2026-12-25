@@ -38,7 +38,7 @@ public class Generic<T> { }
 		const int TablesVersionOffset = 4, TablesFlagsOffset = 6, ValidMaskOffset = 8, SortedMaskOffset = 16, RowCountsOffset = 24;
 
 		static byte[] Insert(byte[] data, int offset, params byte[] bytes) =>
-			data.Take(offset).Concat(bytes).Concat(data.Skip(offset)).ToArray();
+			[.. data.Take(offset), .. bytes, .. data.Skip(offset)];
 
 		// ----- The header of the tables stream -----
 
@@ -97,7 +97,7 @@ public class Generic<T> { }
 			int endOfRowCounts = RowCountsOffset + 4 * CountBits(LittleEndian.ToUInt64(tables.Data, ValidMaskOffset));
 			tables.Data = Insert(tables.Data, endOfRowCounts, 5, 0, 0, 0);
 			tables.Data[ValidMaskOffset + (int)Table.Document / 8] |= (byte)(1 << ((int)Table.Document % 8));
-			tables.Data = tables.Data.Concat(new byte[0x40]).ToArray();
+			tables.Data = [.. tables.Data, .. new byte[0x40]];
 
 			using (var module = Load(block.Write(), runtime)) {
 				Assert.Equal(expectedRows, module.TablesStream.DocumentTable.Rows);
@@ -368,7 +368,7 @@ public class Generic<T> { }
 
 		// A stream header: the offset and the size of the stream and its name with zero bytes up to a multiple of 4
 		static byte[] CreateStreamHeader(uint offset, uint size, string name) =>
-			LittleEndian.GetBytes(offset).Concat(LittleEndian.GetBytes(size)).Concat(Encoding.ASCII.GetBytes(name)).Concat(new byte[4 - name.Length % 4]).ToArray();
+			[.. LittleEndian.GetBytes(offset), .. LittleEndian.GetBytes(size), .. Encoding.ASCII.GetBytes(name), .. new byte[4 - name.Length % 4]];
 
 		// Found by mutation testing: a stream with no bytes is a valid stream
 		[Fact]
@@ -416,7 +416,7 @@ public class Generic<T> { }
 				lastStreamSize = lastStream.StreamLength;
 				Assert.NotEqual(0U, lastStreamSize);
 				// The file ends after the last byte of the last stream
-				image = baseImage.Take((int)lastStream.EndOffset).ToArray();
+				image = [.. baseImage.Take((int)lastStream.EndOffset)];
 			}
 
 			foreach (var verify in new[] { true, false }) {

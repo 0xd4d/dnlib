@@ -21,10 +21,10 @@ namespace dnlib.Tests.Examples {
 	/// </summary>
 	[Collection(CurrentDirectoryCollection.Name)]
 	public sealed class ExampleTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 		readonly string oldCurrentDirectory = Environment.CurrentDirectory;
 		readonly TextWriter oldConsoleOut = Console.Out;
-		readonly StringWriter consoleOutput = new StringWriter();
+		readonly StringWriter consoleOutput = new();
 
 		public ExampleTests() {
 			Environment.CurrentDirectory = directory.Path;

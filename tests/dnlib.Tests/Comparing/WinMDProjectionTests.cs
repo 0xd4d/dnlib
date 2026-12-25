@@ -14,15 +14,15 @@ namespace dnlib.Tests.Comparing {
 	/// <see cref="SigComparerOptions.DontProjectWinMDRefs"/> is set.
 	/// </summary>
 	public class WinMDProjectionTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 
 		public WinMDProjectionTests() => new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
 
 		// A reference to an assembly that is Windows Runtime metadata
 		static AssemblyRefUser WindowsRuntimeAssembly() =>
-			new AssemblyRefUser("Windows", new Version(255, 255, 255, 255)) { ContentType = AssemblyAttributes.ContentType_WindowsRuntime };
+			new("Windows", new Version(255, 255, 255, 255)) { ContentType = AssemblyAttributes.ContentType_WindowsRuntime };
 
-		TypeRefUser WindowsRuntimeType(string @namespace, string name) => new TypeRefUser(module, @namespace, name, WindowsRuntimeAssembly());
+		TypeRefUser WindowsRuntimeType(string @namespace, string name) => new(module, @namespace, name, WindowsRuntimeAssembly());
 
 		[Theory]
 		[InlineData("Windows.Foundation", "Uri", "System.Uri", "System.Runtime", false)]

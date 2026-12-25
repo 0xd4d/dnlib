@@ -62,8 +62,8 @@ public static class Marker {
 		// The bytes as hex numbers. {Object}, {List}, {DateTime}, {Nullable} and {Marker} are the tokens of these types,
 		// {TypeSpec} is the token of the first row of the TypeSpec table.
 		static byte[] ParseSignature(string signature) =>
-			signature.Replace("{Object}", objectToken).Replace("{List}", listToken).Replace("{DateTime}", dateTimeToken).Replace("{Marker}", markerToken).Replace("{Nullable}", nullableToken).Replace("{TypeSpec}", "06")
-				.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray();
+			[.. signature.Replace("{Object}", objectToken).Replace("{List}", listToken).Replace("{DateTime}", dateTimeToken).Replace("{Marker}", markerToken).Replace("{Nullable}", nullableToken).Replace("{TypeSpec}", "06")
+				.Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16))];
 
 		// Adds the signature to the end of the #Blob heap. The field or the method then has that signature.
 		static byte[] CreateImage(string signature, Table table = Table.Field, int? blobLength = null) {
@@ -83,7 +83,7 @@ public static class Marker {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)(blobLength ?? bytes.Length) }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)(blobLength ?? bytes.Length), .. bytes];
 			return block.Write();
 		}
 
@@ -246,7 +246,7 @@ public static class Marker {
 				if (sig.IsInvalid)
 					return "no signature";
 				// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
-				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig or VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
+				static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig or VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
 				var parameters = sig.Params.Select(Name);
 				if (sig.ParamsAfterSentinel is not null)
 					parameters = parameters.Concat(new[] { "..." }).Concat(sig.ParamsAfterSentinel.Select(Name));
@@ -258,7 +258,7 @@ public static class Marker {
 			try {
 				using (var loaded = new LoadedAssembly(image)) {
 					var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-					string Name(Type type) => WithoutAssemblyNames(type.FullName ?? type.ToString());
+					static string Name(Type type) => WithoutAssemblyNames(type.FullName ?? type.ToString());
 					return $"{Name(method.ReturnType)}({string.Join(",", method.GetParameters().Select(a => Name(a.ParameterType)))})";
 				}
 			}
@@ -449,7 +449,7 @@ public static class Marker {
 				var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
 				var imported = new Importer(new ModuleDefUser("Importer.dll")).Import(method);
 				var sig = imported.MethodSig!;
-				string Name(TypeSig? type) => WithoutAssemblyNames(type!.ReflectionFullName);
+				static string Name(TypeSig? type) => WithoutAssemblyNames(type!.ReflectionFullName);
 				Assert.Equal(expected, $"{Name(sig.RetType)}({string.Join(",", sig.Params.Select(Name))})");
 				var types = sig.Params.Count == 0 ? new[] { (sig.RetType, method.ReturnType) } : new[] { (sig.Params[0], method.GetParameters()[0].ParameterType) };
 				var (importedType, reflectionType) = types[0];
@@ -512,7 +512,7 @@ public static class Marker {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 
@@ -522,7 +522,7 @@ public static class Marker {
 				var sig = module.ResolveProperty(1)!.PropertySig;
 				if (sig.IsInvalid)
 					return "no signature";
-				string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
+				static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
 				return $"{Name(sig.RetType)} [{string.Join(",", sig.Params.Select(Name))}]";
 			}
 		}
@@ -576,7 +576,7 @@ public static class Marker {
 			var block = new MetadataBlock(patcher.ToArray());
 			block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Blob");
-			heap.Data = heap.Data.Concat(new[] { (byte)bytes.Length }).Concat(bytes).ToArray();
+			heap.Data = [.. heap.Data, (byte)bytes.Length, .. bytes];
 			return block.Write();
 		}
 

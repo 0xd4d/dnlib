@@ -26,7 +26,7 @@ namespace dnlib.Tests.CustomAttributes {
 				Facade is not null && assembly.Name == Facade.Name ? Facade : null;
 		}
 
-		readonly CoreLibraryResolver resolver = new CoreLibraryResolver();
+		readonly CoreLibraryResolver resolver = new();
 		readonly ModuleDefUser module;
 
 		public AttributeTypeNameScopeTests() {
@@ -62,7 +62,7 @@ namespace dnlib.Tests.CustomAttributes {
 			blob.AddRange(nameBytes);
 			blob.AddRange(new byte[] { 0, 0 });
 
-			var attribute = CustomAttributeReader.Read(module, blob.ToArray(), constructor);
+			var attribute = CustomAttributeReader.Read(module, [.. blob], constructor);
 
 			Assert.False(attribute.IsRawBlob);
 			var type = Assert.IsType<TypeSig>(attribute.ConstructorArguments.Single().Value, exactMatch: false);

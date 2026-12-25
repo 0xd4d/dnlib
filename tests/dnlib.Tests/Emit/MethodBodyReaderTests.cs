@@ -23,7 +23,7 @@ namespace dnlib.Tests.Emit {
 	/// </summary>
 	public class MethodBodyReaderTests {
 		// Any module: the test bodies have no tokens except the ones that are meant to be invalid
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image));
+		static readonly Lazy<ModuleDefMD> module = new(() => ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image));
 
 		const byte nop = 0x00;
 		const byte ret = 0x2A;
@@ -32,10 +32,10 @@ namespace dnlib.Tests.Emit {
 		static CilBody Read(byte[] body, MethodBodyReaderOptions options = MethodBodyReaderOptions.None, uint startOffset = 0) {
 			var reader = ByteArrayDataReaderFactory.CreateReader(body);
 			reader.Position = startOffset;
-			return MethodBodyReader.CreateCilBody(module.Value, reader, null, new List<Parameter>(), new GenericParamContext(), null, options);
+			return MethodBodyReader.CreateCilBody(module.Value, reader, null, [], new GenericParamContext(), null, options);
 		}
 
-		static byte[] Concat(params byte[][] parts) => parts.SelectMany(a => a).ToArray();
+		static byte[] Concat(params byte[][] parts) => [.. parts.SelectMany(a => a)];
 
 		static byte[] UInt16(int value) => LittleEndian.GetBytes((ushort)value);
 		static byte[] UInt32(uint value) => LittleEndian.GetBytes(value);
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void CodeCanStartInsideTheFatHeader() {
 			// The header says it's 2 dwords (8 bytes), so the 2 bytes of code are where the locals' token would be
-			var bytes = Concat(FatHeader(2, headerDwords: 2, hasMoreSections: true).Take(8).ToArray(), [nop, ret, 0, 0]);
+			var bytes = Concat([.. FatHeader(2, headerDwords: 2, hasMoreSections: true).Take(8)], [nop, ret, 0, 0]);
 
 			var body = Read(bytes);
 			Assert.Equal(new[] { OpCodes.Nop, OpCodes.Ret }, body.Instructions.Select(a => a.OpCode));
@@ -359,7 +359,7 @@ namespace dnlib.Tests.Emit {
 				var method = loaded.Assembly.GetType("C")!.GetMethod("M")!;
 				var instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
 				try {
-					return method.Invoke(instance, Enumerable.Repeat<object>(7, method.GetParameters().Length).ToArray())!.ToString()!;
+					return method.Invoke(instance, [.. Enumerable.Repeat<object>(7, method.GetParameters().Length)])!.ToString()!;
 				}
 				catch (System.Reflection.TargetInvocationException ex) {
 					return ex.InnerException!.GetType().Name;
@@ -445,7 +445,7 @@ public static class C {
 				var calli = module.Find("C", isReflectionName: true)!.FindMethod("Caller")!.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
 				standAloneSigToken = ((MethodSig)calli.Operand!).OriginalToken;
 			}
-			int offset = FindOnlyMatch(image, new byte[] { 0x29 }.Concat(LittleEndian.GetBytes(standAloneSigToken)).ToArray());
+			int offset = FindOnlyMatch(image, [0x29, .. LittleEndian.GetBytes(standAloneSigToken)]);
 			LittleEndian.GetBytes(new MDToken(table, rid).Raw).CopyTo(image, offset + 1);
 
 			using (var module = ModuleDefMD.Load(image)) {
@@ -474,7 +474,7 @@ public static class C {
 		// ITokenResolver2 is optional: without it, the operand is null
 		[Fact]
 		public void AnOperandResolverCanReadCalliSignatures() {
-			object? ReadCalliOperand(IInstructionOperandResolver resolver) {
+			static object? ReadCalliOperand(IInstructionOperandResolver resolver) {
 				var instructions = MethodBodyReader.CreateCilBody(resolver, ByteArrayDataReaderFactory.CreateReader(calliMethodToken), Array.Empty<Parameter>()).Instructions;
 				Assert.Equal("Ldnull Calli Ret", string.Join(" ", instructions.Select(a => a.OpCode.Code)));
 				return instructions[1].Operand;
@@ -592,7 +592,7 @@ public static class C {
 		// A header that isn't a method header can't be read
 		[Fact]
 		public void ABodyThatIsNotAMethodBodyIsNotRead() {
-			var reader = new MethodBodyReader(module.Value, ByteArrayDataReaderFactory.CreateReader([0]), new List<Parameter>());
+			var reader = new MethodBodyReader(module.Value, ByteArrayDataReaderFactory.CreateReader([0]), []);
 
 			Assert.False(reader.Read());
 		}
@@ -645,7 +645,7 @@ public static class Handlers {
 				for (int i = 0; i < headers.SectionHeaders.Length; i++)
 					LittleEndian.GetBytes((uint)(headers.SectionHeaders[i].PointerToRawData + extraBytes)).CopyTo(image, sectionHeaders + i * 0x28 + 0x14);
 				int dataStart = headers.SectionHeaders[0].PointerToRawData;
-				return image.Take(dataStart).Concat(new byte[extraBytes]).Concat(image.Skip(dataStart)).ToArray();
+				return [.. image.Take(dataStart), .. new byte[extraBytes], .. image.Skip(dataStart)];
 			}
 		}
 

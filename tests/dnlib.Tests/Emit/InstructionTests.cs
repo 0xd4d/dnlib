@@ -12,7 +12,7 @@ namespace dnlib.Tests.Emit {
 	/// the helper methods that find the local or parameter an instruction uses
 	/// </summary>
 	public class InstructionTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes CorLibTypes => module.CorLibTypes;
 
 		// The size of the operand of every operand type, ECMA-335 III.1.2 - III.1.9
@@ -59,7 +59,7 @@ namespace dnlib.Tests.Emit {
 			var target = OpCodes.Nop.ToInstruction();
 
 			// The opcode, the number of targets and 4 bytes for each target
-			Assert.Equal(1 + 4, Instruction.Create(OpCodes.Switch, new List<Instruction>()).GetSize());
+			Assert.Equal(1 + 4, Instruction.Create(OpCodes.Switch, []).GetSize());
 			Assert.Equal(1 + 4 + 3 * 4, Instruction.Create(OpCodes.Switch, new[] { target, target, target }).GetSize());
 			Assert.Equal(1 + 4, new Instruction(OpCodes.Switch, null).GetSize());
 		}
@@ -80,7 +80,7 @@ namespace dnlib.Tests.Emit {
 			Assert.Throws<System.ArgumentException>(() => Instruction.Create(OpCodes.Ldc_I4, 5L));
 			Assert.Throws<System.ArgumentException>(() => Instruction.Create(OpCodes.Ldstr, 1.5));
 			Assert.Throws<System.ArgumentException>(() => Instruction.Create(OpCodes.Ldc_I4, "text"));
-			Assert.Throws<System.ArgumentException>(() => Instruction.Create(OpCodes.Br, new List<Instruction>()));
+			Assert.Throws<System.ArgumentException>(() => Instruction.Create(OpCodes.Br, []));
 		}
 
 		// The same for the operands that are a part of a module: types, members, signatures, locals, parameters
@@ -211,7 +211,7 @@ namespace dnlib.Tests.Emit {
 
 			var body = new CilBody();
 			body.Instructions.Add(instruction);
-			body.SimplifyMacros(new List<Parameter>());
+			body.SimplifyMacros([]);
 			Assert.Equal(Code.Ldc_I4, instruction.OpCode.Code);
 			Assert.Equal(expectedValue, instruction.Operand);
 
@@ -262,7 +262,7 @@ namespace dnlib.Tests.Emit {
 		}
 
 		static MemberRefUser CreateMethodRef(MethodSig signature) =>
-			new MemberRefUser(module, "Method", signature, CorLibTypes.GetTypeRef("System", "Console"));
+			new(module, "Method", signature, CorLibTypes.GetTypeRef("System", "Console"));
 
 		// A call removes the arguments (and the object of an instance method) and puts the return value on the stack
 		[Fact]
@@ -395,7 +395,7 @@ namespace dnlib.Tests.Emit {
 			var field = new MemberRefUser(module, "Field", new FieldSig(types.Int32), types.GetTypeRef("System", "Console"));
 			var local = new Local(types.Int32, "count");
 			var unnamedLocal = new Local(types.Int32, null, 3);
-			string Operand(OpCode opCode, object? operand) => InstructionPrinter.GetOperandString(new Instruction(opCode, operand));
+			static string Operand(OpCode opCode, object? operand) => InstructionPrinter.GetOperandString(new Instruction(opCode, operand));
 
 			Assert.Equal("", Operand(OpCodes.Nop, null));
 			Assert.Equal("System.Int32 System.Console::Field", Operand(OpCodes.Ldsfld, field));

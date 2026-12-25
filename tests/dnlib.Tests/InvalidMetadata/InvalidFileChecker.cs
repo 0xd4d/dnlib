@@ -69,7 +69,7 @@ namespace dnlib.Tests.InvalidMetadata {
 			}
 		}
 		// The key is the valid file that the invalid files are made from
-		static readonly Dictionary<byte[], long> allocationLimits = new Dictionary<byte[], long>();
+		static readonly Dictionary<byte[], long> allocationLimits = [];
 
 		static long MeasureAllocatedBytes(Action action) {
 #if NET

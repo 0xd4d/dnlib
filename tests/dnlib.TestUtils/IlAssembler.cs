@@ -24,7 +24,7 @@ namespace dnlib.TestUtils {
 		/// Extra ilasm options, eg. <c>-PE64</c>, <c>-X64</c>, <c>-MDV=v1.1.4322</c>, <c>-MSV=1.0</c>, <c>-FLAGS=2</c>.
 		/// Run <c>ilasm</c> without arguments to see all of them.
 		/// </summary>
-		public List<string> ExtraArguments { get; } = new List<string>();
+		public List<string> ExtraArguments { get; } = [];
 	}
 
 	/// <summary>

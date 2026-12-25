@@ -43,7 +43,7 @@ namespace dnlib.Tests.Writer {
 			method.ParamDefs.Add(new ParamDefUser("arg", 1, ParamAttributes.HasDefault) { Constant = new ConstantUser(null, ElementType.Void) });
 			created.Type.Methods.Add(method);
 
-			void Check(ModuleDef module) {
+			static void Check(ModuleDef module) {
 				var type = CreatedModule.GetType(module);
 				foreach (var constant in new[] { type.FindField("Field")!.Constant!, type.FindMethod("Method")!.ParamDefs[0].Constant! }) {
 					Assert.Equal(ElementType.Void, constant.Type);

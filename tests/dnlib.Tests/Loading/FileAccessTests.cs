@@ -15,7 +15,7 @@ namespace dnlib.Tests.Loading {
 	/// files that can't be mapped or that are in use.
 	/// </summary>
 	public sealed class FileAccessTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 
@@ -34,7 +34,7 @@ namespace dnlib.Tests.Loading {
 		[InlineData(63)]
 		[InlineData(64)]
 		public void FileThatIsTooShortIsNotAModule(int length) {
-			var file = WriteFile(image.Take(length).ToArray());
+			var file = WriteFile([.. image.Take(length)]);
 
 			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(file));
 			Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(file));

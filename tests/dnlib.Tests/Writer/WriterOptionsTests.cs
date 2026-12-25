@@ -22,7 +22,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class WriterOptionsTests {
 		const string Source = "public class Program { public static int Main() { return 0; } }";
-		static readonly Lazy<byte[]> compiledExe = new Lazy<byte[]>(() =>
+		static readonly Lazy<byte[]> compiledExe = new(() =>
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image);
 
 		static byte[] Write(Action<ModuleWriterOptions> changeOptions) {

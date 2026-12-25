@@ -11,7 +11,7 @@ namespace dnlib.Tests.Model {
 	/// </summary>
 	public class ExportedTypeFlagAndNameTests {
 		static ExportedTypeUser Create(TypeAttributes flags, string name = "Type", ModuleDef? module = null) =>
-			new ExportedTypeUser(module, 0, "Ns", name, flags, new AssemblyRefUser("Other", new Version(1, 0, 0, 0)));
+			new(module, 0, "Ns", name, flags, new AssemblyRefUser("Other", new Version(1, 0, 0, 0)));
 
 		// Found by mutation testing: every visibility property is true for its own visibility only, whatever the
 		// other flags are.

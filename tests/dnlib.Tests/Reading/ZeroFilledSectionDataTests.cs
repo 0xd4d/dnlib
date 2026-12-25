@@ -150,11 +150,11 @@ namespace dnlib.Tests.Reading {
 				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
 				rid = method.Rid;
 				int start = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
-				data = image.Skip(start).Take((int)method.Body!.MetadataBodySize).ToArray();
+				data = [.. image.Skip(start).Take((int)method.Body!.MetadataBodySize)];
 			}
 			// A small section with one handler
 			Assert.Equal(new byte[4], data.Skip(data.Length - 4));
-			image = AddSection(image, data.Take(data.Length - 4).ToArray(), out uint rva);
+			image = AddSection(image, [.. data.Take(data.Length - 4)], out uint rva);
 			image = new MetadataPatcher(image).SetCell(Table.Method, rid, "RVA", rva).ToArray();
 
 			using (var module = ModuleDefMD.Load(image)) {
@@ -188,7 +188,7 @@ namespace dnlib.Tests.Reading {
 		static byte[] AddSectionBeforeOtherData(byte[] image, byte[] data, bool addOtherData, out uint rva) {
 			// The headers of the compiler's files have no space for two sections
 			image = AddSection(image, data, out rva);
-			return addOtherData ? image.Concat(Enumerable.Repeat((byte)0xCC, 0x200)).ToArray() : image;
+			return addOtherData ? [.. image, .. Enumerable.Repeat((byte)0xCC, 0x200)] : image;
 		}
 
 		// The last fields of the .NET header are usually 0. The file couldn't be read, or the fields had the bytes that follow
@@ -204,13 +204,13 @@ namespace dnlib.Tests.Reading {
 			byte[] header;
 			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 				var headers = peReader.PEHeaders;
-				header = image.Skip(headers.CorHeaderStartOffset).Take(0x48).ToArray();
+				header = [.. image.Skip(headers.CorHeaderStartOffset).Take(0x48)];
 				Assert.Equal(PEMagic.PE32, headers.PEHeader!.Magic);
 				directoryOffset = headers.PEHeaderStartOffset + 96 + 14 * 8;
 			}
 			Assert.All(header.Skip(0x48 - missingBytes), a => Assert.Equal(0, a));
 			int headerOffset = image.Length;
-			image = AddSectionBeforeOtherData(image, header.Take(0x48 - missingBytes).ToArray(), addOtherData, out uint rva);
+			image = AddSectionBeforeOtherData(image, [.. header.Take(0x48 - missingBytes)], addOtherData, out uint rva);
 			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
 
 			using (var module = ModuleDefMD.Load(image)) {
@@ -237,7 +237,7 @@ namespace dnlib.Tests.Reading {
 			int directoryOffset;
 			using (var peReader = new PEReader(ImmutableArray.Create(image)))
 				directoryOffset = peReader.PEHeaders.PEHeaderStartOffset + 96 + 6 * 8;
-			image = AddSectionBeforeOtherData(image, entries.Take(entries.Length - 12).ToArray(), addOtherData, out uint rva);
+			image = AddSectionBeforeOtherData(image, [.. entries.Take(entries.Length - 12)], addOtherData, out uint rva);
 			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
 			LittleEndian.GetBytes((uint)entries.Length).CopyTo(image, directoryOffset + 4);
 
@@ -284,7 +284,7 @@ namespace dnlib.Tests.Reading {
 		[InlineData(false)]
 		[InlineData(true)]
 		public void AWin32ResourceCanEndInTheZerosAfterTheSectionsData(bool addOtherData) {
-			var image = CreateImageWithWin32Resource(new byte[1], rva => CreateWin32ResourceSection(rva, 8, 1).Concat(new byte[] { 1, 2, 3 }).ToArray(), addOtherData);
+			var image = CreateImageWithWin32Resource(new byte[1], rva => [.. CreateWin32ResourceSection(rva, 8, 1), 1, 2, 3], addOtherData);
 
 			using (var peImage = new PEImage(image)) {
 				var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data.Single();
@@ -309,7 +309,7 @@ namespace dnlib.Tests.Reading {
 		public void TheTotalSizeOfWin32ResourcesThatEndInTheZerosIsLimited() {
 			const int Entries = 10000, DataSize = 0x1000;
 			// All data: up to the end of the zeros
-			byte[] Create(uint rva) {
+			static byte[] Create(uint rva) {
 				var section = CreateWin32ResourceSection(rva, DataSize, Entries);
 				var data = new byte[0x20000];
 				section.CopyTo(data, 0);
@@ -341,13 +341,13 @@ namespace dnlib.Tests.Reading {
 			var userStrings = block.GetStream("#US");
 			block.RemoveStream("#US");
 			block.Streams.Add(userStrings);
-			userStrings.Data = userStrings.Data.Concat(new byte[8]).ToArray();
+			userStrings.Data = [.. userStrings.Data, .. new byte[8]];
 			var metadata = block.CreateMetadata();
 			int length = metadata.Length;
 			while (metadata[length - 1] == 0)
 				length--;
 			Assert.True(metadata.Length - length > 8);
-			image = AddSection(image, metadata.Take(length).ToArray(), out uint rva);
+			image = AddSection(image, [.. metadata.Take(length)], out uint rva);
 			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
 				// The metadata directory in the .NET header
 				int offset = peReader.PEHeaders.CorHeaderStartOffset + 8;
@@ -447,7 +447,7 @@ namespace dnlib.Tests.Reading {
 			}
 			var image = stream.ToArray();
 			uint dataOffset = (uint)image.Length;
-			image = image.Concat(new byte[0x100]).ToArray();
+			image = [.. image, .. new byte[0x100]];
 			LittleEndian.GetBytes(0x180U).CopyTo(image, (int)dataOffset + 0x20);
 			AddSectionHeader(image, virtualSize: 0x1000, rva: 0xFFFFFFF0, sizeOfRawData: 0x100, pointerToRawData: dataOffset, sizeOfImage: 0xFFFFFFFF);
 			using (var module = ModuleDefMD.Load(image)) {
@@ -515,7 +515,7 @@ namespace dnlib.Tests.Reading {
 			var image = stream.ToArray();
 			uint dataOffset = (uint)image.Length;
 			// The section has 0x100 bytes of data, the bytes after it aren't in a section
-			image = image.Concat(LittleEndian.GetBytes(resourceLength)).Concat(new byte[0xFC]).Concat(Enumerable.Repeat((byte)0xCC, 0x1000)).ToArray();
+			image = [.. image, .. LittleEndian.GetBytes(resourceLength), .. new byte[0xFC], .. Enumerable.Repeat((byte)0xCC, 0x1000)];
 			AddSectionHeader(image, virtualSize: 0x04000000, rva: 0x01000000, sizeOfRawData: 0x100, pointerToRawData: dataOffset, sizeOfImage: 0x08000000);
 			using (var module = ModuleDefMD.Load(image)) {
 				int offset = (int)module.Metadata.ImageCor20Header.StartOffset + 24;
@@ -539,7 +539,7 @@ namespace dnlib.Tests.Reading {
 		public void DataInSectionsThatOverlapIsNotRead() {
 			var image = CSharpCompiler.Compile("public class C { }").Image;
 			uint length = (uint)image.Length;
-			image = image.Concat(Enumerable.Repeat((byte)1, 0x2000)).ToArray();
+			image = [.. image, .. Enumerable.Repeat((byte)1, 0x2000)];
 			AddSectionHeader(image, virtualSize: 0x2000, rva: 0x01000000, sizeOfRawData: 0x2000, pointerToRawData: length, sizeOfImage: 0x02000000);
 			using (var module = ModuleDefMD.Load(image))
 				Assert.Equal(image.Skip((int)length).Concat(new byte[0x80]), module.ReadDataAt((RVA)0x01000000, 0x2080));

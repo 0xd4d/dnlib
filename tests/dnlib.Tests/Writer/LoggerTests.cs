@@ -17,7 +17,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class LoggerTests {
 		sealed class RecordingLogger : ILogger {
-			public readonly List<string> Messages = new List<string>();
+			public readonly List<string> Messages = [];
 			public object? LastSender;
 
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
@@ -53,7 +53,7 @@ namespace dnlib.Tests.Writer {
 				var logger = new RecordingLogger();
 				arguments[0] = logger;
 
-				method.Invoke(null, arguments.ToArray());
+				method.Invoke(null, [.. arguments]);
 
 				var expected = method.Name + ": message" + string.Concat(values.Select(a => " " + a));
 				Assert.Equal(new[] { expected }, logger.Messages);

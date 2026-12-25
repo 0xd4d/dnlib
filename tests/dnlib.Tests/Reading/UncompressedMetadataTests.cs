@@ -220,15 +220,15 @@ public class C {
 					List<uint> found;
 					switch (table) {
 					case Table.LocalScope:
-						found = metadata.GetLocalScopeRidList(owner).ToList();
+						found = [.. metadata.GetLocalScopeRidList(owner)];
 						break;
 					case Table.StateMachineMethod:
-						found = new List<uint> { metadata.GetStateMachineMethodRid(owner) };
-						expected = expected.Take(1).ToList();
+						found = [metadata.GetStateMachineMethodRid(owner)];
+						expected = [.. expected.Take(1)];
 						break;
 					default:
 						Assert.True(CodedToken.HasCustomDebugInformation.Decode(owner, out MDToken token));
-						found = metadata.GetCustomDebugInformationRidList(token.Table, token.Rid).ToList();
+						found = [.. metadata.GetCustomDebugInformationRidList(token.Table, token.Rid)];
 						break;
 					}
 					Assert.Equal(expected, found.OrderBy(a => a));
@@ -255,7 +255,7 @@ public class C {
 			var unsortedPdb = ReverseRowsOfPdbTable(pdb, Table.LocalScope);
 
 			static string DumpScopes(ModuleDef module) {
-				string Dump(dnlib.DotNet.Pdb.PdbScope scope) => $"[{scope.Start?.Offset}-{scope.End?.Offset}{string.Concat(scope.Scopes.Select(Dump))}]";
+				static string Dump(dnlib.DotNet.Pdb.PdbScope scope) => $"[{scope.Start?.Offset}-{scope.End?.Offset}{string.Concat(scope.Scopes.Select(Dump))}]";
 				return string.Join(" ", module.Find("C", isReflectionName: true)!.Methods.Where(a => a.Body?.PdbMethod?.Scope is not null).Select(a => a.Name + Dump(a.Body!.PdbMethod!.Scope!)));
 			}
 			string expected, unsorted;

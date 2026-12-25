@@ -39,7 +39,7 @@ public static class Program {
 			}
 		}
 
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 
@@ -235,20 +235,20 @@ public static class Program {
 			uint stamp;
 			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
 				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
-				data = compiled.Image.Skip(entry.DataPointer).Take(entry.DataSize).ToArray();
+				data = [.. compiled.Image.Skip(entry.DataPointer).Take(entry.DataSize)];
 				stamp = entry.Stamp;
 			}
 			var nativeData = (byte[])data.Clone();
 			// Another GUID and another name
 			nativeData[4] ^= 0xFF;
 			nativeData[CodeViewNameOffset] = (byte)'N';
-			var image = ReplaceDebugDirectory(entries.Select(a => a switch {
+			var image = ReplaceDebugDirectory([.. entries.Select(a => a switch {
 				'P' => (PortableMinorVersion, stamp, data),
 				'W' => ((ushort)0, stamp, data),
 				'N' => ((ushort)0, stamp, nativeData),
 				'X' => ((ushort)0, stamp, new byte[data.Length]),
 				_ => throw new ArgumentException(entries),
-			}).ToArray());
+			})]);
 			string modulePath = WriteFile("Renamed.exe", image);
 			WriteFile(CodeViewName, compiled.Pdb!);
 
@@ -372,7 +372,7 @@ public static class Program {
 				AssertHasDebugInfo(module);
 		}
 
-		public static TheoryData<string> LoadPdbOverloads => new TheoryData<string> { "file name", "bytes", "stream", "file name and options", "bytes and options", "stream and options" };
+		public static TheoryData<string> LoadPdbOverloads => ["file name", "bytes", "stream", "file name and options", "bytes and options", "stream and options"];
 
 		[Theory, MemberData(nameof(LoadPdbOverloads))]
 		public void PdbCanBeLoadedAfterTheModule(string overload) {
@@ -476,7 +476,7 @@ public static class Program {
 	// The tests change the current directory
 	[Collection(Examples.CurrentDirectoryCollection.Name)]
 	public sealed class PdbFileNameWithADriveTests : IDisposable {
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 		readonly string oldCurrentDirectory = Environment.CurrentDirectory;
 
 		public void Dispose() {

@@ -17,7 +17,7 @@ namespace dnlib.Tests.Resolving {
 		const string MicrosoftToken = "b03f5f7f11d50a3a";
 
 		static AssemblyRefUser CreateReference(string name, string version, string publicKeyToken, string culture = "") =>
-			new AssemblyRefUser(name, new Version(version), new PublicKeyToken(publicKeyToken), culture);
+			new(name, new Version(version), new PublicKeyToken(publicKeyToken), culture);
 
 		[Fact]
 		public void OlderFrameworkAssemblyIsRedirectedToVersion4() {

@@ -34,7 +34,7 @@ namespace Ns {
 
 		public void Dispose() => module.Dispose();
 
-		public static TheoryData<bool> ModuleOrAssembly => new TheoryData<bool> { false, true };
+		public static TheoryData<bool> ModuleOrAssembly => [false, true];
 
 		ITypeDefFinder GetFinder(bool assembly) => assembly ? module.Assembly! : module;
 

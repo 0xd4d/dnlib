@@ -166,7 +166,7 @@ namespace dnlib.Tests.Writer {
 		public void SizeOfTheHeapDoesNotDependOnTheOrder() {
 			var names = new[] { "Name", "ame", "LongName", "Other", "ther", "r", "Another" };
 			WriteFields(out var heap, names);
-			WriteFields(out var reversedHeap, names.Reverse().ToArray());
+			WriteFields(out var reversedHeap, [.. names.Reverse()]);
 
 			Assert.Equal(heap.Length, reversedHeap.Length);
 			// "LongName", "Another" and "Other" are stored ("Other" isn't the end of "Another": 'O' and 'o')

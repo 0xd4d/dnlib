@@ -40,7 +40,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		static MemberRefUser CreateConstructor(ModuleDef module, IMemberRefParent declaringType) =>
-			new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void), declaringType);
+			new(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void), declaringType);
 
 		// Ns.T0 .. Ns.T{n-1}, each Ti has an attribute whose constructor is declared in Ti+1
 		static TypeRefUser[] CreateTypeRefChain(ModuleDef module, AssemblyRef library, int length) {
@@ -53,7 +53,7 @@ namespace dnlib.Tests.Writer {
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
 				if (loggerEvent == LoggerEvent.Error)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));

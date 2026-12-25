@@ -11,7 +11,7 @@ namespace dnlib.Tests.Model {
 	/// </summary>
 	public class ImplMapTests {
 		static ImplMapUser Create(string dllName, string function) =>
-			new ImplMapUser(new ModuleRefUser(new ModuleDefUser("M"), dllName), function, PInvokeAttributes.CallConvWinapi);
+			new(new ModuleRefUser(new ModuleDefUser("M"), dllName), function, PInvokeAttributes.CallConvWinapi);
 
 		[Theory]
 		[InlineData("kernel32.dll", "GetTickCount", "kernel32", "GetTickCount", true, true)]

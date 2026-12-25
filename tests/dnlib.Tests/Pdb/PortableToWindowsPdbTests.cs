@@ -200,7 +200,7 @@ End Namespace
 					if (strings.Count == 1 && strings[0].Length > 1 && strings[0][0] == '@' && strings[0][1] is >= '0' and <= '9') {
 						forwards++;
 						var method = (MethodDef)module.ResolveToken(uint.Parse(strings[0].Substring(1), CultureInfo.InvariantCulture))!;
-						strings = reader.GetMethod(method, 1)!.RootScope!.Children[0].Namespaces.Select(a => a.Name).ToList();
+						strings = [.. reader.GetMethod(method, 1)!.RootScope!.Children[0].Namespaces.Select(a => a.Name)];
 						Assert.True(strings.Count > 1);
 					}
 					return strings;
@@ -298,7 +298,7 @@ End Namespace
 		}
 
 		sealed class ErrorCollector : ILogger {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) => Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}

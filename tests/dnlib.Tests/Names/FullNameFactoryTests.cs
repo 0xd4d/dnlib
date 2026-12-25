@@ -14,8 +14,8 @@ namespace dnlib.Tests.Names {
 	/// <see cref="StringBuilder"/> to write the name to.
 	/// </summary>
 	public class FullNameFactoryTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
-		readonly ModuleDefUser library = new ModuleDefUser("Library.dll");
+		readonly ModuleDefUser module = new("Test.dll");
+		readonly ModuleDefUser library = new("Library.dll");
 		readonly TypeDefUser nested;
 		readonly TypeRefUser nestedRef;
 
@@ -180,7 +180,7 @@ namespace dnlib.Tests.Names {
 
 			// The parameters after the sentinel of a call to a method with a variable number of arguments
 			var varArgSig = new MethodSig(CallingConvention.VarArg, 0, CorLib.Void, CorLib.Int32);
-			varArgSig.ParamsAfterSentinel = new System.Collections.Generic.List<TypeSig> { CorLib.String };
+			varArgSig.ParamsAfterSentinel = [CorLib.String];
 			Assert.Equal("System.Void (System.Int32,...,System.String)", FullNameFactory.MethodBaseSigFullName(varArgSig));
 		}
 
@@ -482,7 +482,7 @@ namespace dnlib.Tests.Names {
 
 		// Says that every type needs the assembly name, and remembers the types it was asked about
 		sealed class RecordingHelper : IFullNameFactoryHelper {
-			public readonly List<IType?> Types = new List<IType?>();
+			public readonly List<IType?> Types = [];
 			public bool MustUseAssemblyName(IType? type) {
 				Types.Add(type);
 				return true;

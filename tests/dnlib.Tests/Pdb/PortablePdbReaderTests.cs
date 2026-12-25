@@ -50,8 +50,8 @@ namespace dnlib.Tests.Pdb {
 		// offset: such sequence points were lost.
 		[Fact]
 		public void SequencePointsOfADecryptedBodyWithUnsortedOffsetsAreFound() {
-			string[] GetSequencePoints(MethodDef method) =>
-				method.Body!.GetSequencePoints().Select(a => $"{a.Key.Offset:X4} {a.Value.StartLine}").OrderBy(a => a, StringComparer.Ordinal).ToArray();
+			static string[] GetSequencePoints(MethodDef method) =>
+				[.. method.Body!.GetSequencePoints().Select(a => $"{a.Key.Offset:X4} {a.Value.StartLine}").OrderBy(a => a, StringComparer.Ordinal)];
 			string[] expected;
 			uint rid;
 			using (var module = DebugInfoSource.Load()) {
@@ -77,7 +77,7 @@ namespace dnlib.Tests.Pdb {
 		public void CustomDebugInfosOfADecryptedBodyWithUnsortedOffsetsAreFound() {
 			static MethodDef GetMoveNext(ModuleDef module) =>
 				module.Find("Code", isReflectionName: true)!.NestedTypes.Single(a => a.Name.Contains("<Async>")).FindMethod("MoveNext")!;
-			string[] GetOffsets(MethodDef method) {
+			static string[] GetOffsets(MethodDef method) {
 				var body = method.Body!;
 				var result = new List<string>();
 				foreach (var info in method.CustomDebugInfos) {
@@ -88,7 +88,7 @@ namespace dnlib.Tests.Pdb {
 					else if (info is PdbStateMachineHoistedLocalScopesCustomDebugInfo scopes)
 						result.AddRange(scopes.Scopes.Select(a => $"scope {a.Start?.Offset:X4} {a.End?.Offset:X4}"));
 				}
-				return result.ToArray();
+				return [.. result];
 			}
 			string[] expected;
 			uint rid;
@@ -161,7 +161,7 @@ namespace dnlib.Tests.Pdb {
 		// The indexes of the flags that are true
 		static int[] GetDynamicParts(PdbLocal local) {
 			var flags = Assert.IsType<PdbDynamicLocalVariablesCustomDebugInfo>(Assert.Single(local.CustomDebugInfos)).Flags;
-			return Enumerable.Range(0, flags.Length).Where(a => flags[a]).ToArray();
+			return [.. Enumerable.Range(0, flags.Length).Where(a => flags[a])];
 		}
 
 		[Fact]
@@ -181,7 +181,7 @@ namespace dnlib.Tests.Pdb {
 
 		// The kinds of custom debug info of all methods of the module
 		internal static HashSet<PdbCustomDebugInfoKind> GetMethodCustomDebugInfoKinds(ModuleDef module) =>
-			new HashSet<PdbCustomDebugInfoKind>(module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.CustomDebugInfos).Select(a => a.Kind));
+			[.. module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.CustomDebugInfos).Select(a => a.Kind)];
 
 		// The compiler writes this for a debug build, so the debugger can change the code of a running program
 		[Fact]
@@ -218,7 +218,7 @@ namespace dnlib.Tests.Pdb {
 			ImmutableArray<int> moduleRowCounts;
 			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Image))) {
 				var metadata = peReader.GetMetadataReader();
-				moduleRowCounts = Enumerable.Range(0, MetadataTokens.TableCount).Select(a => metadata.GetTableRowCount((TableIndex)a)).ToImmutableArray();
+				moduleRowCounts = [.. Enumerable.Range(0, MetadataTokens.TableCount).Select(a => metadata.GetTableRowCount((TableIndex)a))];
 
 				// The rows must be sorted by method, then by start offset, then by length (longest first)
 				int nextLocal = 1;

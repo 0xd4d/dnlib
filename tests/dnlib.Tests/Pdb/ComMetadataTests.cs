@@ -17,7 +17,7 @@ namespace dnlib.Tests.Pdb {
 	/// <see cref="MDEmitter"/> for a module that's written) are plain .NET code, so they're tested on every OS.
 	/// </summary>
 	public unsafe class ComMetadataTests {
-		static readonly Lazy<ModuleDefMD> module = new Lazy<ModuleDefMD>(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
+		static readonly Lazy<ModuleDefMD> module = new(() => ModuleDefMD.Load(Fixtures.Fixtures.Features.Image));
 
 		// A name is copied with a zero char at its end, but only as many chars as fit
 		static string GetName(Action<IntPtr, uint, IntPtr> getName, uint bufferLength, out uint requiredLength) {
@@ -27,7 +27,7 @@ namespace dnlib.Tests.Pdb {
 				getName((IntPtr)p, bufferLength, (IntPtr)(&length));
 			requiredLength = length;
 			int end = Array.IndexOf(buffer, (ushort)0);
-			return new string(buffer.Take(end < 0 ? buffer.Length : end).Select(a => (char)a).ToArray());
+			return new string([.. buffer.Take(end < 0 ? buffer.Length : end).Select(a => (char)a)]);
 		}
 
 		[Fact]

@@ -35,7 +35,7 @@ namespace dnlib.Tests.Model {
 			var created = new CreatedModule();
 			created.Module.SetPdbState(new PdbState(created.Module, PdbFileKind.PortablePDB));
 			var attributeType = new TypeRefUser(created.Module, "System.Security.Permissions", "SecurityPermissionAttribute", created.Module.CorLibTypes.AssemblyRef);
-			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, new List<SecurityAttribute> { new SecurityAttribute(attributeType) });
+			var declSecurity = new DeclSecurityUser(SecurityAction.Demand, [new(attributeType)]);
 			var guid = new Guid("B1B5A1F5-97B5-4E0C-A1E7-1F0C7C1D4B6A");
 			declSecurity.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo(guid, [1, 2, 3]));
 			created.Type.DeclSecurities.Add(declSecurity);

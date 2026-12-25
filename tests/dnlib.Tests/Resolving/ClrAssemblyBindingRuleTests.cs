@@ -49,7 +49,7 @@ public class Program {
 	}
 }
 ";
-		static readonly CSharpCompilerOptions libraryOptions = new CSharpCompilerOptions { AssemblyName = "Lib" };
+		static readonly CSharpCompilerOptions libraryOptions = new() { AssemblyName = "Lib" };
 		static readonly byte[] libraryImage = CSharpCompiler.Compile("[assembly: System.Reflection.AssemblyVersion(\"1.2.3.4\")]" + LibrarySource, libraryOptions).Image;
 		static readonly byte[] germanLibraryImage = CSharpCompiler.Compile("[assembly: System.Reflection.AssemblyVersion(\"1.2.3.4\")]" + GermanLibrarySource, libraryOptions).Image;
 		static readonly byte[] baseImage = ClrReaderComparison.CreateBaseImage(MainSource, compilerOptions: CreateOptions(libraryImage));
@@ -88,7 +88,7 @@ public class Program {
 			}
 		}
 
-		readonly TempDirectory directory = new TempDirectory();
+		readonly TempDirectory directory = new();
 
 		public void Dispose() => directory.Dispose();
 
@@ -112,7 +112,7 @@ public class Program {
 				block.RemoveStream(ClrReaderComparison.PaddingStreamName);
 			var heap = block.GetStream("#Strings");
 			uint offset = (uint)heap.Data.Length;
-			heap.Data = heap.Data.Concat(Encoding.UTF8.GetBytes(text)).Concat(new byte[1]).ToArray();
+			heap.Data = [.. heap.Data, .. Encoding.UTF8.GetBytes(text), .. new byte[1]];
 			image = block.Write();
 			return offset;
 		}
@@ -125,7 +125,7 @@ public class Program {
 			var heap = block.GetStream("#Blob");
 			uint offset = (uint)heap.Data.Length;
 			byte[] length = blob.Length < 0x80 ? [(byte)blob.Length] : [(byte)(0x80 | (blob.Length >> 8)), (byte)blob.Length];
-			heap.Data = heap.Data.Concat(length).Concat(blob).ToArray();
+			heap.Data = [.. heap.Data, .. length, .. blob];
 			image = block.Write();
 			return offset;
 		}
@@ -146,7 +146,7 @@ public class Program {
 				if (parts[1].StartsWith("'", StringComparison.Ordinal))
 					value = AddString(ref image, parts[1].Substring(1, parts[1].Length - 2).Replace("{dir}", directory.GetPath("app")));
 				else if (parts[1].StartsWith("[", StringComparison.Ordinal))
-					value = AddBlob(ref image, parts[1].Trim('[', ']').Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16)).ToArray());
+					value = AddBlob(ref image, [.. parts[1].Trim('[', ']').Split([' '], StringSplitOptions.RemoveEmptyEntries).Select(a => Convert.ToByte(a, 16))]);
 				else if (parts[1] == "the public key")
 					value = AddBlob(ref image, key.PublicKey);
 				else
@@ -356,7 +356,7 @@ public class Program {
 
 		// Remembers the names it was asked to search for, and finds nothing
 		sealed class RecordingResolver : AssemblyResolver {
-			public readonly List<IAssembly> Searched = new List<IAssembly>();
+			public readonly List<IAssembly> Searched = [];
 
 			public RecordingResolver() => UseGAC = false;
 

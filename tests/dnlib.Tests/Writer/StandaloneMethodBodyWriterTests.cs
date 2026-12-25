@@ -29,8 +29,8 @@ namespace dnlib.Tests.Writer {
 		/// </summary>
 		sealed class Tokens : ITokenProvider, IInstructionOperandResolver {
 			readonly ModuleDefMD module;
-			readonly List<string> strings = new List<string>();
-			public readonly List<string> Errors = new List<string>();
+			readonly List<string> strings = [];
+			public readonly List<string> Errors = [];
 			const uint stringTokenBase = 0x70000000;
 
 			public Tokens(ModuleDefMD module) => this.module = module;
@@ -54,7 +54,7 @@ namespace dnlib.Tests.Writer {
 			}
 
 			// The body's locals keep the token they have in the module
-			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new MDToken(origToken);
+			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new(origToken);
 
 			public void Error(string message) => Errors.Add(message);
 
@@ -68,7 +68,7 @@ namespace dnlib.Tests.Writer {
 			var lines = new List<string> { $"max stack {body.MaxStack}, init locals {body.InitLocals}" };
 			lines.AddRange(body.Variables.Select(a => $"local {a.Index}: {a.Type}"));
 			lines.AddRange(body.Instructions.Select(a => a.ToString()));
-			string Offset(Instruction? instruction) => instruction is null ? "end" : instruction.Offset.ToString("X4", CultureInfo.InvariantCulture);
+			static string Offset(Instruction? instruction) => instruction is null ? "end" : instruction.Offset.ToString("X4", CultureInfo.InvariantCulture);
 			lines.AddRange(body.ExceptionHandlers.Select(a =>
 				$"{a.HandlerType} try {Offset(a.TryStart)}-{Offset(a.TryEnd)} handler {Offset(a.HandlerStart)}-{Offset(a.HandlerEnd)} filter {Offset(a.FilterStart)} catch {a.CatchType}"));
 			return string.Join("\n", lines);
@@ -114,7 +114,7 @@ namespace dnlib.Tests.Writer {
 			ushort calculated = method.Body!.MaxStack;
 			method.Body.MaxStack = 123;
 
-			ushort Write(MethodBodyWriter writer) {
+			static ushort Write(MethodBodyWriter writer) {
 				writer.Write();
 				// A body with locals has a fat header: flags and size (2 bytes), then max stack (2 bytes)
 				return LittleEndian.ToUInt16(writer.Code, 2);
@@ -165,7 +165,7 @@ namespace dnlib.Tests.Writer {
 		/// change the method while it's written
 		/// </summary>
 		sealed class CallbackTokens : ITokenProvider {
-			public readonly List<string> Errors = new List<string>();
+			public readonly List<string> Errors = [];
 			public Action? OnGetToken;
 
 			public MDToken GetToken(object? o) {
@@ -173,7 +173,7 @@ namespace dnlib.Tests.Writer {
 				return new MDToken(0x70000001);
 			}
 
-			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new MDToken(origToken);
+			public MDToken GetToken(IList<TypeSig> locals, uint origToken) => new(origToken);
 
 			public void Error(string message) => Errors.Add(message);
 		}
@@ -185,7 +185,7 @@ namespace dnlib.Tests.Writer {
 			ValidOffsets,
 		}
 
-		public static TheoryData<OffsetKind> OffsetKinds => new TheoryData<OffsetKind> { OffsetKind.NoOffsets, OffsetKind.ValidOffsets };
+		public static TheoryData<OffsetKind> OffsetKinds => [OffsetKind.NoOffsets, OffsetKind.ValidOffsets];
 
 		// Found by mutation testing: the instructions of a body that aren't a List<T> (here an array) weren't
 		// tested, and neither was ErrorDetected of a body that has no error.
@@ -198,7 +198,7 @@ namespace dnlib.Tests.Writer {
 				instructions[1].Offset = 5;
 				instructions[2].Offset = 6;
 			}
-			var body = new CilBody(true, instructions, new List<ExceptionHandler>(), new List<Local>());
+			var body = new CilBody(true, instructions, [], []);
 			var tokens = new CallbackTokens();
 			var writer = new MethodBodyWriter(tokens, body);
 

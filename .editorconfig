@@ -113,8 +113,21 @@ dotnet_diagnostic.IDE0078.severity = warning
 # IDE0300: collection expressions ([a, b]) instead of new[] { a, b } etc. A warning, the build checks it. Only if the
 # type is exactly the same: with when_types_loosely_match, an array converted to an interface (eg. IList<T>) could
 # become another type. An explicit cast, eg. (IEnumerable<int>)new[] { 1 }, is still converted.
-dotnet_style_prefer_collection_expression = when_types_exactly_match:suggestion
+# No ':suggestion' after the value: the build would use it instead of the severities below and report nothing.
+dotnet_style_prefer_collection_expression = when_types_exactly_match
 dotnet_diagnostic.IDE0300.severity = warning
+# IDE0305: [.. x] instead of x.ToArray(), x.ToList() etc.
+dotnet_diagnostic.IDE0305.severity = warning
+# IDE0028 ([] instead of new List<T>()) is only on in tests/.editorconfig: it also reports new List<T>(collection) if the
+# target is an IList<T>, and its fix, [with(collection)], doesn't compile.
+# IDE0051: Private member is unused
+dotnet_diagnostic.IDE0051.severity = warning
+# IDE0062: Local function can be made static
+dotnet_diagnostic.IDE0062.severity = warning
+# IDE0090: new(...) instead of new T(...) if the type is apparent
+dotnet_diagnostic.IDE0090.severity = warning
+# IDE0340: nameof(List<>) instead of nameof(List<int>)
+dotnet_diagnostic.IDE0340.severity = warning
 csharp_style_throw_expression = true:suggestion
 csharp_style_var_elsewhere = true:suggestion
 csharp_style_var_for_built_in_types = false:none

@@ -44,7 +44,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData('a', new[] { "ሴ", "b" }, new[] { 1, 0, 1 }, "baሴab")]     // a part that isn't ASCII
 		[InlineData('/', new[] { "a/b", "c" }, new[] { 0, 1 }, "a/b/c")]                // a separator in a part
 		public void NameIsItsPartsWithTheSeparatorBetweenThem(char separator, string[] parts, int[] partIndexes, string expected) {
-			var pdb = RawPortablePdb.WriteDocumentName(parts.Select(Utf8).ToArray(), offsets => {
+			var pdb = RawPortablePdb.WriteDocumentName([.. parts.Select(Utf8)], offsets => {
 				var name = new BlobBuilder();
 				name.WriteByte((byte)separator);
 				foreach (int index in partIndexes)

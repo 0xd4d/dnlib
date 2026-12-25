@@ -15,7 +15,7 @@ namespace dnlib.Tests.Names {
 	/// The expected names come from <see cref="Type"/>.
 	/// </summary>
 	public unsafe class ReflectionTypeNameTests {
-		public static TheoryData<Type> Types => new TheoryData<Type> {
+		public static TheoryData<Type> Types => [
 			typeof(int),
 			typeof(string),
 			typeof(object),
@@ -62,7 +62,7 @@ namespace dnlib.Tests.Names {
 			typeof(Outer<>.Inner<>),
 			typeof(Outer<int[]>.Inner<List<string>>.Innermost),
 			typeof(Outer<int>.NotGeneric),
-		};
+		];
 
 		public class Outer<T> {
 			public class Inner<U> {
@@ -112,7 +112,7 @@ namespace dnlib.Tests.Names {
 		public static TheoryData<Type> TypesWithAGenericParameter {
 			get {
 				var u = typeof(ReflectionTypeNameTests).GetMethod(nameof(GenericMethod), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetGenericArguments()[0];
-				return new TheoryData<Type> {
+				return [
 					u,
 					u.MakeArrayType(),
 					u.MakePointerType().MakeByRefType(),
@@ -121,7 +121,7 @@ namespace dnlib.Tests.Names {
 					typeof(Dictionary<,>).MakeGenericType(typeof(int), typeof(List<>).MakeGenericType(u)),
 					typeof(List<>).MakeGenericType(u).MakeArrayType(),
 					typeof(Outer<>.Inner<>).MakeGenericType(typeof(int), u),
-				};
+				];
 			}
 		}
 

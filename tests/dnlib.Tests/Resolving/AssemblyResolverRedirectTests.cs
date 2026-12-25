@@ -20,7 +20,7 @@ namespace dnlib.Tests.Resolving {
 
 		// Remembers the names it was asked to search for, and finds nothing
 		sealed class RecordingResolver : AssemblyResolver {
-			public readonly List<IAssembly> Searched = new List<IAssembly>();
+			public readonly List<IAssembly> Searched = [];
 
 			public RecordingResolver() => UseGAC = false;
 
@@ -35,7 +35,7 @@ namespace dnlib.Tests.Resolving {
 			return ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
 		}
 
-		static AssemblyRefUser SystemRuntime40 => new AssemblyRefUser("System.Runtime", new Version(4, 0, 0, 0), new PublicKeyToken(MicrosoftToken));
+		static AssemblyRefUser SystemRuntime40 => new("System.Runtime", new Version(4, 0, 0, 0), new PublicKeyToken(MicrosoftToken));
 
 		static Version? GetSearchedVersion(Action<RecordingResolver> configure, ModuleDef sourceModule) {
 			var resolver = new RecordingResolver();

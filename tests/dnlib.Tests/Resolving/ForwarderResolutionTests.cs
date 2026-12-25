@@ -14,13 +14,13 @@ namespace dnlib.Tests.Resolving {
 	public class ForwarderResolutionTests {
 		// Finds the assemblies that a test has created, by their name
 		sealed class CreatedAssemblyResolver : IAssemblyResolver {
-			public readonly Dictionary<string, AssemblyDef> Assemblies = new Dictionary<string, AssemblyDef>();
+			public readonly Dictionary<string, AssemblyDef> Assemblies = [];
 
 			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) =>
 				assembly is not null && Assemblies.TryGetValue(assembly.Name, out var found) ? found : null;
 		}
 
-		readonly CreatedAssemblyResolver assemblyResolver = new CreatedAssemblyResolver();
+		readonly CreatedAssemblyResolver assemblyResolver = new();
 		readonly ModuleContext context;
 
 		public ForwarderResolutionTests() {
@@ -206,7 +206,7 @@ namespace dnlib.Tests.Resolving {
 
 		// Returns a new assembly for each reference, like a resolver that doesn't cache
 		sealed class NoCacheResolver : IAssemblyResolver {
-			public readonly Dictionary<string, Func<AssemblyDef>> Creators = new Dictionary<string, Func<AssemblyDef>>();
+			public readonly Dictionary<string, Func<AssemblyDef>> Creators = [];
 			public int Calls;
 
 			public AssemblyDef? Resolve(IAssembly? assembly, ModuleDef? sourceModule) {
@@ -283,7 +283,7 @@ namespace dnlib.Tests.Resolving {
 			var manifestModule = CreateAssembly("Asm");
 			var otherModule = new ModuleDefUser("other.netmodule") { Context = context };
 			manifestModule.Assembly!.Modules.Add(otherModule);
-			MethodDefUser AddGlobalMethod(ModuleDef module) {
+			static MethodDefUser AddGlobalMethod(ModuleDef module) {
 				var method = new MethodDefUser("Global", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Static | MethodAttributes.Public);
 				module.GlobalType!.Methods.Add(method);
 				return method;

@@ -14,21 +14,21 @@ namespace dnlib.Tests.CustomAttributes {
 	/// underlying type isn't an integer) is kept as raw bytes, so it can be written again as it is.
 	/// </summary>
 	public class CustomAttributeBlobReaderTests {
-		readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		readonly ModuleDefUser module = new("Test.dll");
 
 		ICorLibTypes Types => module.CorLibTypes;
 
 		MemberRefUser Ctor(params TypeSig?[] parameters) =>
-			new MemberRefUser(module, ".ctor", new MethodSig(CallingConvention.HasThis, 0, Types.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
+			new(module, ".ctor", new MethodSig(CallingConvention.HasThis, 0, Types.Void, parameters), new TypeRefUser(module, "Ns", "SomeAttribute", module));
 
 		// The prolog (1, 0), the fixed arguments, and the number of named arguments
-		static byte[] Blob(params byte[] arguments) => new byte[] { 1, 0 }.Concat(arguments).ToArray();
-		static byte[] SerString(string value) => new[] { (byte)value.Length }.Concat(System.Text.Encoding.UTF8.GetBytes(value)).ToArray();
+		static byte[] Blob(params byte[] arguments) => [1, 0, .. arguments];
+		static byte[] SerString(string value) => [(byte)value.Length, .. System.Text.Encoding.UTF8.GetBytes(value)];
 
 		CustomAttribute Read(byte[] blob, ICustomAttributeType ctor) => CustomAttributeReader.Read(module, blob, ctor);
 
 		sealed class WriterHelper : dnlib.DotNet.Writer.ICustomAttributeWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 			public void Error(string message) => Errors.Add(message);
 			public bool MustUseAssemblyName(IType? type) => false;
 		}
@@ -40,7 +40,7 @@ namespace dnlib.Tests.CustomAttributes {
 			var stringClass = new ClassSig(Types.GetTypeRef("System", "String"));
 			var objectClass = new ClassSig(Types.GetTypeRef("System", "Object"));
 			// "hi", then a boxed int (0x08) 5
-			var blob = Blob(SerString("hi").Concat(new byte[] { 0x08, 5, 0, 0, 0, 0, 0 }).ToArray());
+			var blob = Blob([.. SerString("hi"), 0x08, 5, 0, 0, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor(stringClass, objectClass));
 
@@ -79,7 +79,7 @@ namespace dnlib.Tests.CustomAttributes {
 		public void ANamedEnumArgumentHasItsTypeName() {
 			// 1 named argument: a field (0x53) of type enum (0x55) 'Ns.Color' named 'Color' with value 2 (an int: the
 			// enum can't be resolved, its value has the size of an int)
-			var blob = Blob(new byte[] { 1, 0, 0x53, 0x55 }.Concat(SerString("Ns.Color")).Concat(SerString("Color")).Concat(new byte[] { 2, 0, 0, 0 }).ToArray());
+			var blob = Blob([1, 0, 0x53, 0x55, .. SerString("Ns.Color"), .. SerString("Color"), 2, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor());
 
@@ -155,7 +155,7 @@ namespace dnlib.Tests.CustomAttributes {
 			for (int i = 0; i < depth; i++)
 				arguments.AddRange(new byte[] { 0x1D, 0x51, 1, 0, 0, 0 });
 			arguments.AddRange(new byte[] { 0x08, 1, 0, 0, 0 });
-			return Blob(arguments.Concat(new byte[] { 0, 0 }).ToArray());
+			return Blob([.. arguments, 0, 0]);
 		}
 
 		// Nested arrays are read, but not when they're nested too deeply
@@ -170,7 +170,7 @@ namespace dnlib.Tests.CustomAttributes {
 		// be resolved)
 		[Fact]
 		public void ABoxedEnumHasItsTypeName() {
-			var blob = Blob(new byte[] { 0x55 }.Concat(SerString("Ns.Color")).Concat(new byte[] { 3, 0, 0, 0, 0, 0 }).ToArray());
+			var blob = Blob([0x55, .. SerString("Ns.Color"), 3, 0, 0, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor(Types.Object));
 
@@ -206,7 +206,7 @@ namespace dnlib.Tests.CustomAttributes {
 		[Fact]
 		public void FewerNamedArgumentsThanTheCountSaysCanNotBeRead() {
 			// Two named arguments, but only one: a field (0x53) of type int (0x08) named 'F' with value 7
-			var blob = Blob(new byte[] { 2, 0, 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+			var blob = Blob([2, 0, 0x53, 0x08, .. SerString("F"), 7, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor());
 
@@ -222,7 +222,7 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData(0x8000)]
 		[InlineData(0xFFFF)]
 		public void NegativeNumberOfNamedArgumentsIsNoNamedArguments(int count) {
-			var blob = Blob(new byte[] { 5, 0, 0, 0, (byte)count, (byte)(count >> 8), 0x53, 0x08 }.Concat(SerString("F")).Concat(new byte[] { 7, 0, 0, 0 }).ToArray());
+			var blob = Blob([5, 0, 0, 0, (byte)count, (byte)(count >> 8), 0x53, 0x08, .. SerString("F"), 7, 0, 0, 0]);
 
 			var ca = Read(blob, Ctor(Types.Int32));
 
@@ -242,7 +242,7 @@ namespace dnlib.Tests.CustomAttributes {
 				// object[] with 1 element
 				(Blob(1, 0, 0, 0, 0x51, 0x08, 5, 0, 0, 0, 0, 0), Ctor(new SZArraySig(Types.Object)), 1),
 				// A named argument: a field of type object (0x51) named 'F'
-				(Blob(new byte[] { 1, 0, 0x53, 0x51 }.Concat(SerString("F")).Concat(new byte[] { 0x51, 0x08, 5, 0, 0, 0 }).ToArray()), Ctor(), 1),
+				(Blob([1, 0, 0x53, 0x51, .. SerString("F"), 0x51, 0x08, 5, 0, 0, 0]), Ctor(), 1),
 			};
 
 			foreach (var (blob, ctor, boxes) in cases) {
@@ -283,15 +283,15 @@ namespace dnlib.Tests.CustomAttributes {
 			foreach (var name in new[] { "Ns.MyClass", "Ns.MyStruct" }) {
 				// A boxed enum value (0x55), and the same value boxed again (0x08) like dnlib read it for a class
 				foreach (var value in new byte[][] { [5, 0, 0, 0], [0x08, 5, 0, 0, 0] }) {
-					var boxed = Blob(new byte[] { 0x55 }.Concat(SerString(name)).Concat(value).Concat(new byte[] { 0, 0 }).ToArray());
+					var boxed = Blob([0x55, .. SerString(name), .. value, 0, 0]);
 					Assert.True(Read(boxed, Ctor(Types.Object)).IsRawBlob, name);
 					// A named argument: a field of type enum named 'F'
-					var named = Blob(new byte[] { 1, 0, 0x53, 0x55 }.Concat(SerString(name)).Concat(SerString("F")).Concat(value).ToArray());
+					var named = Blob([1, 0, 0x53, 0x55, .. SerString(name), .. SerString("F"), .. value]);
 					Assert.True(Read(named, Ctor()).IsRawBlob, name);
 				}
 			}
 
-			var ca = Read(Blob(new byte[] { 0x55 }.Concat(SerString("Ns.MyEnum")).Concat(new byte[] { 5, 0, 0, 0, 0, 0 }).ToArray()), Ctor(Types.Object));
+			var ca = Read(Blob([0x55, .. SerString("Ns.MyEnum"), 5, 0, 0, 0, 0, 0]), Ctor(Types.Object));
 			Assert.False(ca.IsRawBlob);
 			Assert.Same(myEnum, ca.ConstructorArguments[0].Type.ToTypeDefOrRef().ResolveTypeDef());
 			Assert.Equal(5, ca.ConstructorArguments[0].Value);

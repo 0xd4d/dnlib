@@ -50,7 +50,7 @@ namespace dnlib.Tests.Reading {
 
 		// The names of the types that have a declaring type, with the name of that type ("Outer+Inner")
 		static List<string> GetNestedTypes(ModuleDef module) =>
-			module.GetTypes().Where(a => a.DeclaringType is not null).Select(a => a.DeclaringType!.Name + "+" + a.Name).OrderBy(a => a, StringComparer.Ordinal).ToList();
+			[.. module.GetTypes().Where(a => a.DeclaringType is not null).Select(a => a.DeclaringType!.Name + "+" + a.Name).OrderBy(a => a, StringComparer.Ordinal)];
 
 		[Fact]
 		public void OnlyTheTypesWhoseRowsABinarySearchFindsAreNested() {
@@ -85,8 +85,7 @@ namespace dnlib.Tests.Reading {
 					// it returns the types that it could load
 					types = ex.Types;
 				}
-				expected = types.Where(a => a?.DeclaringType is not null).Select(a => a!.DeclaringType!.Name + "+" + a.Name)
-					.OrderBy(a => a, StringComparer.Ordinal).ToList();
+				expected = [.. types.Where(a => a?.DeclaringType is not null).Select(a => a!.DeclaringType!.Name + "+" + a.Name).OrderBy(a => a, StringComparer.Ordinal)];
 			}
 
 			using (var module = ModuleDefMD.Load(image))

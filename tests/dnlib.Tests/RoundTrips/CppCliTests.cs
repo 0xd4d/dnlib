@@ -20,7 +20,7 @@ namespace dnlib.Tests.RoundTrips {
 	/// The compiled file is for .NET Framework, so it's only loaded and run by the .NET Framework test runs.
 	/// </summary>
 	public class CppCliTests {
-		static readonly Lazy<byte[]> image = new Lazy<byte[]>(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedMode.cpp")));
+		static readonly Lazy<byte[]> image = new(() => CppCliCompiler.Compile(Fixtures.Fixtures.ReadSource("MixedMode.cpp")));
 
 		static void SkipWithoutTheCompiler() =>
 			Assert.SkipWhen(CppCliCompiler.WhyNotAvailable is not null, CppCliCompiler.WhyNotAvailable ?? "");

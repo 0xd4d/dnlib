@@ -199,7 +199,7 @@ namespace dnlib.AotTests {
 
 			// A method of a generic type: without metadata tokens, dnlib must find the method in List<T> another way
 			// The parameter type in the signature must be the generic parameter (!0) and not int.
-			var add = importer.ImportOrNull(typeof(List<int>).GetMethod(nameof(List<int>.Add)));
+			var add = importer.ImportOrNull(typeof(List<int>).GetMethod(nameof(List<>.Add)));
 			Check(add?.MethodSig?.Params[0] is GenericVar { Number: 0 }, "imported List<int>.Add has parameter type " + add?.MethodSig?.Params[0]);
 			Check(add?.DeclaringType?.FullName == "System.Collections.Generic.List`1<System.Int32>", "imported List<int>.Add is in " + add?.DeclaringType?.FullName);
 

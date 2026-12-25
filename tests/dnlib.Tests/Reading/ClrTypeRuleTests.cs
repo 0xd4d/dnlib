@@ -79,7 +79,7 @@ public class Marker : Base, I1, I2 {
 			using (var module = ModuleDefMD.Load(image)) {
 				var marker = module.ResolveTypeDef(MarkerRid)!;
 				var nested = module.ResolveTypeDef(NestedRid)!;
-				return Describe(marker.BaseType?.ReflectionFullName, marker.Interfaces.Select(a => a.Interface.IsInvalid() ? "null" : a.Interface.ReflectionFullName).ToArray(),
+				return Describe(marker.BaseType?.ReflectionFullName, [.. marker.Interfaces.Select(a => a.Interface.IsInvalid() ? "null" : a.Interface.ReflectionFullName)],
 					marker.DeclaringType?.Name, nested.DeclaringType?.Name);
 			}
 		}
@@ -90,7 +90,7 @@ public class Marker : Base, I1, I2 {
 					var module = loaded.Assembly.ManifestModule;
 					var marker = module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32());
 					var nested = module.ResolveType(new MDToken(Table.TypeDef, NestedRid).ToInt32());
-					return Describe(marker.BaseType?.FullName, marker.GetInterfaces().Select(a => a.FullName!).OrderBy(a => a, StringComparer.Ordinal).ToArray(),
+					return Describe(marker.BaseType?.FullName, [.. marker.GetInterfaces().Select(a => a.FullName!).OrderBy(a => a, StringComparer.Ordinal)],
 						marker.DeclaringType?.Name, nested.DeclaringType?.Name);
 				}
 			}

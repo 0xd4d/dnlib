@@ -18,14 +18,14 @@ namespace dnlib.Tests.CustomAttributes {
 		static ModuleDefMD LoadWrittenFeatures() => ModuleDefMD.Load(RoundTrip.CheckWithNewMetadata(Fixtures.Fixtures.Features.Image));
 
 		// The tests run with the original module and with the module after dnlib wrote it
-		public static TheoryData<bool> OriginalAndWritten => new TheoryData<bool> { false, true };
+		public static TheoryData<bool> OriginalAndWritten => [false, true];
 
 		static ModuleDefMD Load(bool written) => written ? LoadWrittenFeatures() : LoadFeatures();
 
 		static List<CustomAttribute> GetAttributes(ModuleDef module, string attributeTypeFullName) {
 			var user = module.Find("Features.GenericAttributeUser", isReflectionName: true);
 			Assert.NotNull(user);
-			return user.CustomAttributes.Where(a => a.AttributeType?.FullName == attributeTypeFullName).ToList();
+			return [.. user.CustomAttributes.Where(a => a.AttributeType?.FullName == attributeTypeFullName)];
 		}
 
 		static CustomAttribute GetAttribute(ModuleDef module, string attributeTypeFullName) =>

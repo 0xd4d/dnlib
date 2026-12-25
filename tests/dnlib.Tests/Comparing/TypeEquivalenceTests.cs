@@ -48,7 +48,7 @@ namespace Interop {{
 		readonly ModuleDefMD second;
 		readonly ModuleDefMD different;
 		// Modules that a test created
-		readonly List<ModuleDefMD> otherModules = new List<ModuleDefMD>();
+		readonly List<ModuleDefMD> otherModules = [];
 
 		public TypeEquivalenceTests() {
 			first = Compile("First", "int");
@@ -312,7 +312,7 @@ namespace Interop {{
 		// A signature that uses the types: 'Point Method(Color)'
 		[Fact]
 		public void MethodSignaturesWithEquivalentTypesAreEqual() {
-			MethodSig CreateSignature(ModuleDef module) =>
+			static MethodSig CreateSignature(ModuleDef module) =>
 				MethodSig.CreateStatic(Find(module, "Point").ToTypeSig(), Find(module, "Color").ToTypeSig());
 
 			Assert.True(new SigComparer().Equals(CreateSignature(first), CreateSignature(second)));
@@ -344,7 +344,7 @@ namespace Interop {{
 			var type = new TypeDefUser(@namespace, name, types.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout };
 			module.Types.Add(type);
 			var attributeType = types.GetTypeRef("System.Runtime.InteropServices", "TypeIdentifierAttribute");
-			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, arguments.Select(a => a.Type).ToArray()), attributeType);
+			var ctor = new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(types.Void, [.. arguments.Select(a => a.Type)]), attributeType);
 			var attribute = new CustomAttribute(ctor);
 			foreach (var argument in arguments)
 				attribute.ConstructorArguments.Add(argument);
@@ -545,7 +545,7 @@ namespace Interop {
 		[InlineData("Color")]
 		[InlineData("Callback")]
 		public void EquivalentTypesInsideTooManyArraysAreNotEqual(string typeName) {
-			TypeSig Wrap(TypeDef type, int depth) {
+			static TypeSig Wrap(TypeDef type, int depth) {
 				TypeSig sig = type.ToTypeSig()!;
 				for (int i = 0; i < depth; i++)
 					sig = new SZArraySig(sig);

@@ -138,7 +138,7 @@ namespace dnlib.DotNet.Resources {
 		/// <param name="mscorlibVersion">mscorlib assembly version</param>
 		/// <param name="formatVersion">Resource format version, the default is 2</param>
 		public static ResourceElementSet CreateForResourceReader(Version mscorlibVersion, int formatVersion = 2) =>
-			new ResourceElementSet(
+			new(
 				$"System.Resources.ResourceReader, mscorlib, Version={mscorlibVersion.ToString(4)}, Culture=neutral, PublicKeyToken=b77a5c561934e089",
 				"System.Resources.RuntimeResourceSet", ResourceReaderType.ResourceReader) {
 				FormatVersion = formatVersion

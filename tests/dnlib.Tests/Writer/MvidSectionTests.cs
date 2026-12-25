@@ -16,7 +16,7 @@ namespace dnlib.Tests.Writer {
 	/// default for a module that was read from a file with that section.
 	/// </summary>
 	public class MvidSectionTests {
-		static readonly Guid mvid = new Guid("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0");
+		static readonly Guid mvid = new("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0");
 
 		static byte[] Write(ModuleDef module, bool? addMvidSection) {
 			var options = new ModuleWriterOptions(module);
@@ -44,7 +44,7 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(".mvid", peReader.PEHeaders.SectionHeaders[0].Name);
 				Assert.Equal(SectionCharacteristics.ContainsInitializedData | SectionCharacteristics.MemRead | SectionCharacteristics.MemDiscardable, section.SectionCharacteristics);
 				Assert.Equal(16, section.VirtualSize);
-				return image.Skip(section.PointerToRawData).Take(section.VirtualSize).ToArray();
+				return [.. image.Skip(section.PointerToRawData).Take(section.VirtualSize)];
 			}
 		}
 

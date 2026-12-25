@@ -50,7 +50,7 @@ public class Original {
 			public override ITypeDefOrRef? Map(Type source) => source == typeof(Uri) ? test.replacement : null;
 		}
 
-		Importer CreateImporter(ImportMapper mapper) => new Importer(target, 0, new GenericParamContext(), mapper);
+		Importer CreateImporter(ImportMapper mapper) => new(target, 0, new GenericParamContext(), mapper);
 
 		[Fact]
 		public void WithoutAMapperTheOriginalsAreReferenced() {

@@ -19,7 +19,7 @@ namespace dnlib.TestUtils.Dumping {
 	/// </summary>
 	public sealed partial class ModuleDumper {
 		readonly ModuleDumpOptions options;
-		readonly DumpWriter writer = new DumpWriter();
+		readonly DumpWriter writer = new();
 
 		ModuleDumper(ModuleDumpOptions options) => this.options = options;
 

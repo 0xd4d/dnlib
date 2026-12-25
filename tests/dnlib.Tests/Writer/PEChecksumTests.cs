@@ -16,7 +16,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class PEChecksumTests {
 		const string Source = "public class C { public static int M() => 123; }";
-		static readonly Lazy<byte[]> compiledImage = new Lazy<byte[]>(() => CSharpCompiler.Compile(Source).Image);
+		static readonly Lazy<byte[]> compiledImage = new(() => CSharpCompiler.Compile(Source).Image);
 
 		static void AssertHasValidChecksum(byte[] image) {
 			Assert.NotEqual(0U, PEChecksum.Read(image));
@@ -92,7 +92,7 @@ namespace dnlib.Tests.Writer {
 
 				var all = stream.ToArray();
 				Assert.Equal(dataBeforeFile, all.Take(dataBeforeFile.Length));
-				AssertHasValidChecksum(all.Skip(dataBeforeFile.Length).ToArray());
+				AssertHasValidChecksum([.. all.Skip(dataBeforeFile.Length)]);
 			}
 		}
 

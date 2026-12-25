@@ -23,14 +23,14 @@ namespace dnlib.Tests.Signatures {
 	/// the type of an event, the catch type of an exception handler) is still <c>null</c> if there's none.
 	/// </summary>
 	public class InvalidTypeDefOrRefTests {
-		static readonly ModuleDefUser module = new ModuleDefUser("Test.dll");
+		static readonly ModuleDefUser module = new("Test.dll");
 		static ICorLibTypes Types => module.CorLibTypes;
 
 		// The only way to get it: pass null where a type is needed
 		static ITypeDefOrRef Invalid => new ClassSig(null).TypeDefOrRef;
 
 		sealed class Helper : ISignatureWriterHelper {
-			public List<string> Errors { get; } = new List<string>();
+			public List<string> Errors { get; } = [];
 			public void Error(string message) => Errors.Add(message);
 			public uint ToEncodedToken(ITypeDefOrRef typeDefOrRef) => 0x1234;
 		}

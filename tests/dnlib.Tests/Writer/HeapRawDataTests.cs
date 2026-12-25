@@ -19,7 +19,7 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class HeapRawDataTests {
 		const int Number = 0x12345678;
-		static readonly Guid NewMvid = new Guid("01234567-89ab-cdef-0123-456789abcdef");
+		static readonly Guid NewMvid = new("01234567-89ab-cdef-0123-456789abcdef");
 
 		// Ns.Type has a field "Hello" with the constant Number and a method that loads the string "Hello"
 		static CreatedModule CreateModule() {
@@ -98,8 +98,8 @@ namespace dnlib.Tests.Writer {
 				var heap = metadata.BlobHeap;
 				var value = LittleEndian.GetBytes(Number);
 				Assert.Equal(5, heap.GetRawDataSize(value));
-				var constant = Find(heap, new byte[] { 4 }.Concat(value).ToArray());
-				heap.SetRawData(constant.Key, new byte[] { 4 }.Concat(LittleEndian.GetBytes(42)).ToArray());
+				var constant = Find(heap, [4, .. value]);
+				heap.SetRawData(constant.Key, [4, .. LittleEndian.GetBytes(42)]);
 			});
 
 			using (var module = ModuleDefMD.Load(image))
@@ -129,7 +129,7 @@ namespace dnlib.Tests.Writer {
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.BlobHeap;
-				heap.SetRawData(Find(heap, new byte[] { 4 }.Concat(LittleEndian.GetBytes(Number)).ToArray()).Key, [1, 2]);
+				heap.SetRawData(Find(heap, [4, .. LittleEndian.GetBytes(Number)]).Key, [1, 2]);
 			}));
 			Assert.Throws<InvalidOperationException>(() => Write(CreateModule(), metadata => {
 				var heap = metadata.USHeap;
