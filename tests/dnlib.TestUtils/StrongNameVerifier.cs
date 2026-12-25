@@ -28,32 +28,30 @@ namespace dnlib.TestUtils {
 		/// that signed the file, or <c>null</c> if it's the public key in the assembly's metadata. It's another
 		/// key if the assembly has an AssemblySignatureKeyAttribute ("key migration").</param>
 		public static bool IsValid(byte[] image, byte[]? signaturePublicKey) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var corHeader = peReader.PEHeaders.CorHeader;
-				if (corHeader is null || corHeader.StrongNameSignatureDirectory.Size == 0)
-					return false;
-				if (!peReader.PEHeaders.TryGetDirectoryOffset(corHeader.StrongNameSignatureDirectory, out int signatureOffset))
-					return false;
-				int signatureSize = corHeader.StrongNameSignatureDirectory.Size;
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var corHeader = peReader.PEHeaders.CorHeader;
+			if (corHeader is null || corHeader.StrongNameSignatureDirectory.Size == 0)
+				return false;
+			if (!peReader.PEHeaders.TryGetDirectoryOffset(corHeader.StrongNameSignatureDirectory, out int signatureOffset))
+				return false;
+			int signatureSize = corHeader.StrongNameSignatureDirectory.Size;
 
-				var metadata = peReader.GetMetadataReader();
-				var publicKey = signaturePublicKey ?? metadata.GetBlobBytes(metadata.GetAssemblyDefinition().PublicKey);
-				if (publicKey.Length == 0)
-					return false;
+			var metadata = peReader.GetMetadataReader();
+			var publicKey = signaturePublicKey ?? metadata.GetBlobBytes(metadata.GetAssemblyDefinition().PublicKey);
+			if (publicKey.Length == 0)
+				return false;
 
-				var hashAlgorithm = GetHashAlgorithm(publicKey);
-				var hash = HashFile(image, peReader.PEHeaders, signatureOffset, signatureSize, hashAlgorithm);
+			var hashAlgorithm = GetHashAlgorithm(publicKey);
+			var hash = HashFile(image, peReader.PEHeaders, signatureOffset, signatureSize, hashAlgorithm);
 
-				// The signature is stored with the least significant byte first, RSA wants it the other way
-				var signature = new byte[signatureSize];
-				Array.Copy(image, signatureOffset, signature, 0, signatureSize);
-				Array.Reverse(signature);
+			// The signature is stored with the least significant byte first, RSA wants it the other way
+			var signature = new byte[signatureSize];
+			Array.Copy(image, signatureOffset, signature, 0, signatureSize);
+			Array.Reverse(signature);
 
-				using (var rsa = RSA.Create()) {
-					rsa.ImportParameters(ParsePublicKey(publicKey));
-					return rsa.VerifyHash(hash, signature, hashAlgorithm, RSASignaturePadding.Pkcs1);
-				}
-			}
+			using var rsa = RSA.Create();
+			rsa.ImportParameters(ParsePublicKey(publicKey));
+			return rsa.VerifyHash(hash, signature, hashAlgorithm, RSASignaturePadding.Pkcs1);
 		}
 
 		// What's hashed: the headers (DOS header, PE headers, section headers) and the data of every section,
@@ -72,25 +70,24 @@ namespace dnlib.TestUtils {
 			int dataDirectoriesOffset = headers.PEHeaderStartOffset + optionalHeaderSize - 16 * 8;
 			Array.Clear(data, dataDirectoriesOffset + 4 * 8, 8);
 
-			using (var hasher = CreateHashAlgorithm(hashAlgorithm)) {
-				// The headers end after the last section header. The padding that follows isn't hashed.
-				const int sectionHeaderSize = 40;
-				int headersEnd = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + headers.SectionHeaders.Length * sectionHeaderSize;
-				hasher.TransformBlock(data, 0, headersEnd, null, 0);
-				foreach (var section in headers.SectionHeaders) {
-					int start = section.PointerToRawData;
-					int end = start + section.SizeOfRawData;
-					if (signatureOffset >= start && signatureOffset < end) {
-						hasher.TransformBlock(data, start, signatureOffset - start, null, 0);
-						int afterSignature = signatureOffset + signatureSize;
-						hasher.TransformBlock(data, afterSignature, end - afterSignature, null, 0);
-					}
-					else
-						hasher.TransformBlock(data, start, end - start, null, 0);
+			using var hasher = CreateHashAlgorithm(hashAlgorithm);
+			// The headers end after the last section header. The padding that follows isn't hashed.
+			const int sectionHeaderSize = 40;
+			int headersEnd = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + headers.SectionHeaders.Length * sectionHeaderSize;
+			hasher.TransformBlock(data, 0, headersEnd, null, 0);
+			foreach (var section in headers.SectionHeaders) {
+				int start = section.PointerToRawData;
+				int end = start + section.SizeOfRawData;
+				if (signatureOffset >= start && signatureOffset < end) {
+					hasher.TransformBlock(data, start, signatureOffset - start, null, 0);
+					int afterSignature = signatureOffset + signatureSize;
+					hasher.TransformBlock(data, afterSignature, end - afterSignature, null, 0);
 				}
-				hasher.TransformFinalBlock(data, 0, 0);
-				return hasher.Hash!;
+				else
+					hasher.TransformBlock(data, start, end - start, null, 0);
 			}
+			hasher.TransformFinalBlock(data, 0, 0);
+			return hasher.Hash!;
 		}
 
 		// The second uint32 of the public key is the Windows ID of the hash algorithm. A key made by 'sn -k' has
@@ -129,10 +126,9 @@ namespace dnlib.TestUtils {
 				hash = algorithm.ComputeHash(signaturePublicKey);
 			var signature = (byte[])counterSignature.Clone();
 			Array.Reverse(signature);
-			using (var rsa = RSA.Create()) {
-				rsa.ImportParameters(ParsePublicKey(identityPublicKey));
-				return rsa.VerifyHash(hash, signature, hashAlgorithm, RSASignaturePadding.Pkcs1);
-			}
+			using var rsa = RSA.Create();
+			rsa.ImportParameters(ParsePublicKey(identityPublicKey));
+			return rsa.VerifyHash(hash, signature, hashAlgorithm, RSASignaturePadding.Pkcs1);
 		}
 
 		// The public key in metadata: 3 uint32 (signature algorithm, hash algorithm, size of the rest), then a

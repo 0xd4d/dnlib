@@ -16,44 +16,41 @@ namespace dnlib.Tests.Model {
 
 		[Fact]
 		public void FreedBodyIsReadAgainFromTheFile() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var main = GetMain(module);
-				var body = main.Body!;
-				var codes = body.Instructions.Select(a => a.OpCode.Code).ToList();
-				Assert.Same(body, main.Body);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var main = GetMain(module);
+			var body = main.Body!;
+			var codes = body.Instructions.Select(a => a.OpCode.Code).ToList();
+			Assert.Same(body, main.Body);
 
-				main.FreeMethodBody();
+			main.FreeMethodBody();
 
-				Assert.NotSame(body, main.Body);
-				Assert.Equal(codes.ToArray(), [.. main.Body!.Instructions.Select(a => a.OpCode.Code)]);
-				Assert.Same(main.Body, main.Body);
-			}
+			Assert.NotSame(body, main.Body);
+			Assert.Equal(codes.ToArray(), [.. main.Body!.Instructions.Select(a => a.OpCode.Code)]);
+			Assert.Same(main.Body, main.Body);
 		}
 
 		// The changes of a body that's freed are lost: it's the caller's job not to free such a body
 		[Fact]
 		public void ChangedBodyThatIsFreedIsTheOriginalBodyAgain() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var main = GetMain(module);
-				int originalCount = main.Body!.Instructions.Count;
-				main.Body.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var main = GetMain(module);
+			int originalCount = main.Body!.Instructions.Count;
+			main.Body.Instructions.Insert(0, OpCodes.Nop.ToInstruction());
 
-				main.FreeMethodBody();
+			main.FreeMethodBody();
 
-				Assert.Equal(originalCount, main.Body.Instructions.Count);
-			}
+			Assert.Equal(originalCount, main.Body.Instructions.Count);
 		}
 
 		[Fact]
 		public void FreeingABodyThatWasNotReadDoesNothing() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var main = GetMain(module);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var main = GetMain(module);
 
-				main.FreeMethodBody();
-				main.FreeMethodBody();
+			main.FreeMethodBody();
+			main.FreeMethodBody();
 
-				Assert.NotEmpty(main.Body!.Instructions);
-			}
+			Assert.NotEmpty(main.Body!.Instructions);
 		}
 
 		// The body of a method created with the API can't be read again from a file, so it isn't freed.
@@ -75,12 +72,11 @@ namespace dnlib.Tests.Model {
 		// The native body is read with the IL body: a method with an IL body has no native body
 		[Fact]
 		public void NativeBodyOfAReadMethodIsReadWithItsBody() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var main = GetMain(module);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var main = GetMain(module);
 
-				Assert.Null(main.NativeBody);
-				Assert.NotNull(main.Body);
-			}
+			Assert.Null(main.NativeBody);
+			Assert.NotNull(main.Body);
 		}
 	}
 }

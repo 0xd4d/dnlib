@@ -18,12 +18,11 @@ namespace dnlib.Tests.Dumping {
 
 		// Loads the module twice, changes one of them and returns what the comparer reports
 		static string GetDifference(Action<ModuleDefMD> change, ModuleDumpOptions? options = null) {
-			using (var original = LoadFeatures())
-			using (var changed = LoadFeatures()) {
-				change(changed);
-				var exception = Assert.Throws<ModuleDifferenceException>(() => ModuleComparer.AssertEqual(original, changed, options));
-				return exception.Message;
-			}
+			using var original = LoadFeatures();
+			using var changed = LoadFeatures();
+			change(changed);
+			var exception = Assert.Throws<ModuleDifferenceException>(() => ModuleComparer.AssertEqual(original, changed, options));
+			return exception.Message;
 		}
 
 		static TypeDef FindType(ModuleDef module, string name) =>
@@ -34,9 +33,9 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void SameModuleLoadedTwiceIsEqual() {
-			using (var first = LoadFeatures())
-			using (var second = LoadFeatures())
-				ModuleComparer.AssertEqual(first, second);
+			using var first = LoadFeatures();
+			using var second = LoadFeatures();
+			ModuleComparer.AssertEqual(first, second);
 		}
 
 		[Fact]
@@ -177,11 +176,10 @@ namespace dnlib.Tests.Dumping {
 			Action<ModuleDefMD> change = module => FindMethod(module, "Features.Code", "Locals").Body!.MaxStack = 100;
 
 			Assert.Contains("maxstack=100", GetDifference(change, new ModuleDumpOptions { MaxStack = true }), StringComparison.Ordinal);
-			using (var original = LoadFeatures())
-			using (var changed = LoadFeatures()) {
-				change(changed);
-				ModuleComparer.AssertEqual(original, changed);
-			}
+			using var original = LoadFeatures();
+			using var changed = LoadFeatures();
+			change(changed);
+			ModuleComparer.AssertEqual(original, changed);
 		}
 
 		[Fact]

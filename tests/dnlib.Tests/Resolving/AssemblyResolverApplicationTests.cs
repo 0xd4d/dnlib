@@ -965,15 +965,14 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void Factory_sets_the_application_of_an_exe_module() {
 			var appFile = WriteApp();
-			using (var appModule = ModuleDefMD.Load(appFile)) {
-				var resolver = Assert.IsType<AssemblyResolver>(AssemblyResolverFactory.Create(appModule));
-				// The module is in the resolver's cache, it's disposed here
-				resolver.Remove(appModule);
-				resolvers.Add(resolver);
+			using var appModule = ModuleDefMD.Load(appFile);
+			var resolver = Assert.IsType<AssemblyResolver>(AssemblyResolverFactory.Create(appModule));
+			// The module is in the resolver's cache, it's disposed here
+			resolver.Remove(appModule);
+			resolvers.Add(resolver);
 
-				Assert.Equal(Path.GetDirectoryName(appFile), resolver.ApplicationBase);
-				Assert.Equal(appFile + ".config", resolver.ConfigurationFile);
-			}
+			Assert.Equal(Path.GetDirectoryName(appFile), resolver.ApplicationBase);
+			Assert.Equal(appFile + ".config", resolver.ConfigurationFile);
 		}
 
 		// The application of a DLL isn't known

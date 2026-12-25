@@ -26,15 +26,14 @@ namespace dnlib.Tests.Pdb {
 
 		// Changes the module that DebugInfoSource creates and writes it. The methods keep their tokens.
 		static CompiledAssembly ChangeAndWrite(Action<ModuleDefMD> change, Action<ModuleWriterOptions>? changeOptions = null) {
-			using (var module = DebugInfoSource.Load()) {
-				change(module);
-				return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, changeOptions);
-			}
+			using var module = DebugInfoSource.Load();
+			change(module);
+			return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, changeOptions);
 		}
 
 		static uint GetMethodRid(string methodName) {
-			using (var module = DebugInfoSource.Load())
-				return DebugInfoSource.GetMethod(module, methodName).Rid;
+			using var module = DebugInfoSource.Load();
+			return DebugInfoSource.GetMethod(module, methodName).Rid;
 		}
 
 		// Fixed in 155e7de3: the MethodDebugInformation table was empty if no method had sequence points. That's
@@ -114,12 +113,11 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static void AssertFirstSequencePointOfSum(CompiledAssembly written, int startLine, int startColumn, int endLine, int endColumn) {
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
 
-				Assert.Equal((startLine, startColumn, endLine, endColumn),
-					(sequencePoint.StartLine, sequencePoint.StartColumn, sequencePoint.EndLine, sequencePoint.EndColumn));
-			}
+			Assert.Equal((startLine, startColumn, endLine, endColumn),
+				(sequencePoint.StartLine, sequencePoint.StartColumn, sequencePoint.EndLine, sequencePoint.EndColumn));
 		}
 
 		// The biggest valid lines and columns, and the lines next to the "hidden" line, are written as they are
@@ -272,8 +270,8 @@ namespace dnlib.Tests.Pdb {
 				((PdbDynamicLocalVariablesCustomDebugInfo)local.CustomDebugInfos.Single()).Flags = flags;
 			});
 
-			using (var pdb = OpenWithSrm(written.Pdb!))
-				Assert.Equal(expectedData, GetCustomDebugInfoOfLocal(pdb.GetMetadataReader(), "anything"));
+			using var pdb = OpenWithSrm(written.Pdb!);
+			Assert.Equal(expectedData, GetCustomDebugInfoOfLocal(pdb.GetMetadataReader(), "anything"));
 		}
 
 		// Fixed in 9ebc3145: a null name was a writer error. The compiler writes an empty string for a tuple
@@ -285,8 +283,8 @@ namespace dnlib.Tests.Pdb {
 				((PortablePdbTupleElementNamesCustomDebugInfo)local.CustomDebugInfos.Single()).Names[0] = null!;
 			});
 
-			using (var pdb = OpenWithSrm(written.Pdb!))
-				Assert.Equal(Encoding.ASCII.GetBytes("\0second\0"), GetCustomDebugInfoOfLocal(pdb.GetMetadataReader(), "pair"));
+			using var pdb = OpenWithSrm(written.Pdb!);
+			Assert.Equal(Encoding.ASCII.GetBytes("\0second\0"), GetCustomDebugInfoOfLocal(pdb.GetMetadataReader(), "pair"));
 		}
 
 		static byte[] GetConstantSignature(MetadataReader reader, string constantName) {
@@ -330,10 +328,9 @@ namespace dnlib.Tests.Pdb {
 			var written = ChangeAndWrite(module =>
 				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Native", module.CorLibTypes.IntPtr, 0x12345678)));
 
-			using (var pdb = OpenWithSrm(written.Pdb!)) {
-				var signature = GetConstantSignature(pdb.GetMetadataReader(), "Native");
-				Assert.Equal(new byte[] { (byte)ElementType.I4, 0x78, 0x56, 0x34, 0x12 }, signature);
-			}
+			using var pdb = OpenWithSrm(written.Pdb!);
+			var signature = GetConstantSignature(pdb.GetMetadataReader(), "Native");
+			Assert.Equal(new byte[] { (byte)ElementType.I4, 0x78, 0x56, 0x34, 0x12 }, signature);
 		}
 
 		const string EnumLibrarySource = @"
@@ -375,25 +372,23 @@ public enum CharEnum : ushort { }
 		[InlineData("BoolEnum", (short)1, new byte[] { (byte)ElementType.Boolean, 1 })]
 		[InlineData("CharEnum", (ushort)'x', new byte[] { (byte)ElementType.Char, (byte)'x', 0 })]
 		public void EnumConstantWithA16BitValueIsWrittenAsItsUnderlyingType(string enumName, object valueInWindowsPdb, byte[] expectedStart) {
-			using (var library = LoadEnumLibrary()) {
-				var written = ChangeAndWrite(module => {
-					module.Context = new ModuleContext(new OneAssemblyResolver(library.Assembly!));
-					module.Context.Resolver = new Resolver(module.Context.AssemblyResolver);
-					var enumType = new TypeRefUser(module, string.Empty, enumName, library.Assembly.ToAssemblyRef());
-					DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("EnumConstant", new ValueTypeSig(enumType), valueInWindowsPdb));
-				});
+			using var library = LoadEnumLibrary();
+			var written = ChangeAndWrite(module => {
+				module.Context = new ModuleContext(new OneAssemblyResolver(library.Assembly!));
+				module.Context.Resolver = new Resolver(module.Context.AssemblyResolver);
+				var enumType = new TypeRefUser(module, string.Empty, enumName, library.Assembly.ToAssemblyRef());
+				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("EnumConstant", new ValueTypeSig(enumType), valueInWindowsPdb));
+			});
 
-				using (var pdb = OpenWithSrm(written.Pdb!)) {
-					var signature = GetConstantSignature(pdb.GetMetadataReader(), "EnumConstant");
-					Assert.Equal(expectedStart, signature.Take(expectedStart.Length));
-					// The rest is the compressed token of the enum type (1 or 2 bytes)
-					unsafe {
-						fixed (byte* p = signature) {
-							var blobReader = new BlobReader(p + expectedStart.Length, signature.Length - expectedStart.Length);
-							Assert.Equal(HandleKind.TypeReference, blobReader.ReadTypeHandle().Kind);
-							Assert.Equal(0, blobReader.RemainingBytes);
-						}
-					}
+			using var pdb = OpenWithSrm(written.Pdb!);
+			var signature = GetConstantSignature(pdb.GetMetadataReader(), "EnumConstant");
+			Assert.Equal(expectedStart, signature.Take(expectedStart.Length));
+			// The rest is the compressed token of the enum type (1 or 2 bytes)
+			unsafe {
+				fixed (byte* p = signature) {
+					var blobReader = new BlobReader(p + expectedStart.Length, signature.Length - expectedStart.Length);
+					Assert.Equal(HandleKind.TypeReference, blobReader.ReadTypeHandle().Kind);
+					Assert.Equal(0, blobReader.RemainingBytes);
 				}
 			}
 		}
@@ -565,8 +560,8 @@ public enum CharEnum : ushort { }
 			var written = ChangeAndWrite(module => MakePdbInfoInvalid(module, what), options => options.Logger = DummyLogger.NoThrowInstance);
 			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
 				Assert.Contains(DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
-			using (var pdb = OpenWithSrm(written.Pdb!))
-				Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
+			using var pdb = OpenWithSrm(written.Pdb!);
+			Assert.True(pdb.GetMetadataReader().MethodDebugInformation.Count > 0);
 		}
 
 		// Fixed in this commit: a sequence point without a document is an error, and then none of the method's sequence
@@ -604,24 +599,22 @@ public class Members {
 		static readonly CompiledAssembly members = CSharpCompiler.Compile(MembersSource, new CSharpCompilerOptions { PdbKind = PdbKind.Portable, Optimize = false, SourcePath = "/src/Members.cs" });
 
 		static CompiledAssembly ChangeMembersAndWrite(Action<TypeDef> change) {
-			using (var module = RoundTrip.LoadWithPdb(members.Image, members.Pdb!)) {
-				change(module.Find("Members", isReflectionName: true)!);
-				return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
-			}
+			using var module = RoundTrip.LoadWithPdb(members.Image, members.Pdb!);
+			change(module.Find("Members", isReflectionName: true)!);
+			return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
 		}
 
 		// The start line of the first sequence point of every method with a body, read with SRM
 		static Dictionary<string, int> GetStartLines(CompiledAssembly assembly) {
-			using (var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(assembly.Image)))
-			using (var pdb = OpenWithSrm(assembly.Pdb!)) {
-				var reader = pe.GetMetadataReader();
-				var pdbReader = pdb.GetMetadataReader();
-				Assert.Equal(reader.GetTableRowCount(TableIndex.MethodDef), pdbReader.MethodDebugInformation.Count);
-				return reader.MethodDefinitions.Where(a => reader.GetMethodDefinition(a).RelativeVirtualAddress != 0)
-					.Select(a => (name: reader.GetString(reader.GetMethodDefinition(a).Name), points: pdbReader.GetMethodDebugInformation(a).GetSequencePoints().ToList()))
-					.Where(a => a.points.Count != 0)
-					.ToDictionary(a => a.name, a => a.points[0].StartLine);
-			}
+			using var pe = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(assembly.Image));
+			using var pdb = OpenWithSrm(assembly.Pdb!);
+			var reader = pe.GetMetadataReader();
+			var pdbReader = pdb.GetMetadataReader();
+			Assert.Equal(reader.GetTableRowCount(TableIndex.MethodDef), pdbReader.MethodDebugInformation.Count);
+			return reader.MethodDefinitions.Where(a => reader.GetMethodDefinition(a).RelativeVirtualAddress != 0)
+				.Select(a => (name: reader.GetString(reader.GetMethodDefinition(a).Name), points: pdbReader.GetMethodDebugInformation(a).GetSequencePoints().ToList()))
+				.Where(a => a.points.Count != 0)
+				.ToDictionary(a => a.name, a => a.points[0].StartLine);
 		}
 
 		static void Reverse<T>(IList<T> list) {
@@ -710,8 +703,8 @@ public class Members {
 			}
 			Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
-			using (var pdb = OpenWithSrm(written.Pdb!))
-				Assert.True(pdb.GetMetadataReader().DebugMetadataHeader!.EntryPoint.IsNil);
+			using var pdb = OpenWithSrm(written.Pdb!);
+			Assert.True(pdb.GetMetadataReader().DebugMetadataHeader!.EntryPoint.IsNil);
 		}
 
 		// Fixed in this commit: it was only an error if another sequence point of the method had a document
@@ -724,8 +717,8 @@ public class Members {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
 			Assert.Contains("PDB document is null", exception.Message, StringComparison.Ordinal);
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
-			using (var pdb = OpenWithSrm(written.Pdb!))
-				Assert.True(pdb.GetMetadataReader().GetMethodDebugInformation(MetadataTokens.MethodDebugInformationHandle((int)GetMethodRid("Sum"))).SequencePointsBlob.IsNil);
+			using var pdb = OpenWithSrm(written.Pdb!);
+			Assert.True(pdb.GetMetadataReader().GetMethodDebugInformation(MetadataTokens.MethodDebugInformationHandle((int)GetMethodRid("Sum"))).SequencePointsBlob.IsNil);
 		}
 
 		// Fixed in this commit: it threw an ArgumentException. Without a PDB, the module could be written.
@@ -768,10 +761,9 @@ public class Members {
 			var exception = Assert.Throws<ModuleWriterException>(() => ChangeAndWrite(Change));
 			Assert.Contains($"Custom debug info {kind} is only allowed on a method", exception.Message, StringComparison.Ordinal);
 			var written = ChangeAndWrite(Change, options => options.Logger = DummyLogger.NoThrowInstance);
-			using (var pdb = OpenWithSrm(written.Pdb!)) {
-				var reader = pdb.GetMetadataReader();
-				Assert.All(reader.MethodDebugInformation, a => Assert.True(reader.GetMethodDebugInformation(a).GetStateMachineKickoffMethod().IsNil));
-			}
+			using var pdb = OpenWithSrm(written.Pdb!);
+			var reader = pdb.GetMetadataReader();
+			Assert.All(reader.MethodDebugInformation, a => Assert.True(reader.GetMethodDebugInformation(a).GetStateMachineKickoffMethod().IsNil));
 		}
 
 		// The method body writer leaves out a null instruction. Fixed in this commit: the PDB writer threw a
@@ -823,17 +815,15 @@ public class Members {
 		// The start and the length of the LocalScope rows of the method Sum, in the order of the table
 		static (int start, int length)[] GetScopeRangesOfSum(byte[] pdb) {
 			uint rid = GetMethodRid("Sum");
-			using (var provider = OpenWithSrm(pdb)) {
-				var reader = provider.GetMetadataReader();
-				return [.. reader.GetLocalScopes(MetadataTokens.MethodDefinitionHandle((int)rid)).Select(a => reader.GetLocalScope(a)).Select(a => (a.StartOffset, a.Length))];
-			}
+			using var provider = OpenWithSrm(pdb);
+			var reader = provider.GetMetadataReader();
+			return [.. reader.GetLocalScopes(MetadataTokens.MethodDefinitionHandle((int)rid)).Select(a => reader.GetLocalScope(a)).Select(a => (a.StartOffset, a.Length))];
 		}
 
 		static int GetCodeSizeOfSum() {
-			using (var module = DebugInfoSource.Load()) {
-				var last = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions.Last();
-				return (int)last.Offset + last.GetSize();
-			}
+			using var module = DebugInfoSource.Load();
+			var last = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions.Last();
+			return (int)last.Offset + last.GetSize();
 		}
 
 		// The first scope of a method must span all of its instructions. The root scope of the method is
@@ -870,10 +860,9 @@ public class Members {
 			});
 
 			Assert.Equal(original, GetScopeRangesOfSum(written.Pdb!));
-			using (var provider = OpenWithSrm(written.Pdb!)) {
-				var reader = provider.GetMetadataReader();
-				Assert.DoesNotContain(reader.LocalConstants, a => reader.GetString(reader.GetLocalConstant(a).Name) == "InEmptyScope");
-			}
+			using var provider = OpenWithSrm(written.Pdb!);
+			var reader = provider.GetMetadataReader();
+			Assert.DoesNotContain(reader.LocalConstants, a => reader.GetString(reader.GetLocalConstant(a).Name) == "InEmptyScope");
 		}
 
 		// A root scope without anything in it (no locals, constants, namespaces, import scope, scopes, custom debug
@@ -1117,19 +1106,18 @@ public class Members {
 		[Fact]
 		public void DeterministicPdbIsWrittenToAStreamThatCanNotBeRead() {
 			var expected = ChangeAndWrite(module => { }, options => options.PdbOptions |= PdbWriterOptions.Deterministic);
-			using (var directory = new TempDirectory()) {
-				var path = directory.GetPath("written.pdb");
-				File.WriteAllBytes(path, new byte[expected.Pdb!.Length + 1000]);
-				using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write)) {
-					Assert.False(stream.CanRead);
-					ChangeAndWrite(module => { }, options => {
-						options.PdbOptions |= PdbWriterOptions.Deterministic;
-						options.PdbStream = stream;
-					});
-				}
-
-				Assert.Equal(expected.Pdb, File.ReadAllBytes(path));
+			using var directory = new TempDirectory();
+			var path = directory.GetPath("written.pdb");
+			File.WriteAllBytes(path, new byte[expected.Pdb!.Length + 1000]);
+			using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write)) {
+				Assert.False(stream.CanRead);
+				ChangeAndWrite(module => { }, options => {
+					options.PdbOptions |= PdbWriterOptions.Deterministic;
+					options.PdbStream = stream;
+				});
 			}
+
+			Assert.Equal(expected.Pdb, File.ReadAllBytes(path));
 		}
 
 		// The PDB's ID is in the PE file, and a checksum of the PDB too if the original file had one. dnlib
@@ -1223,8 +1211,8 @@ public class Members {
 			bool IsLoadedWithAChangedPdb(PdbReaderOptions pdbOptions) {
 				var changedPdb = ChangeTheNameOfTheSourceFile(written.Pdb!);
 				var options = new ModuleCreationOptions { PdbFileOrData = changedPdb, PdbOptions = pdbOptions, TryToLoadPdbFromDisk = false };
-				using (var module = ModuleDefMD.Load(written.Image, options))
-					return module.PdbState is not null;
+				using var module = ModuleDefMD.Load(written.Image, options);
+				return module.PdbState is not null;
 			}
 
 			Assert.False(IsLoadedWithAChangedPdb(PdbReaderOptions.ValidatePdbChecksum));
@@ -1299,8 +1287,8 @@ public class Members {
 
 			var written = Write(new ErrorCollector(errors));
 			Assert.Single(errors);
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-				Assert.Equal("Ns.AddedLater", ((TypeRef)module.ResolveToken(token)!).FullName);
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Equal("Ns.AddedLater", ((TypeRef)module.ResolveToken(token)!).FullName);
 		}
 
 		sealed class ErrorCollector : ILogger {

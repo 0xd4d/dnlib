@@ -35,22 +35,20 @@ public class Marker : Base, I1, I2 {
 		// The tests use row numbers, so the file must only have the types of the source code: the compiler
 		// can add other types (attributes that the target framework doesn't have)
 		static byte[] Compile() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var names = new[] { "I1", "I2", "Base", "Marker" };
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !names.Contains(a.Name.String)).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var names = new[] { "I1", "I2", "Base", "Marker" };
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !names.Contains(a.Name.String)).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		static ClrTypeRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				Assert.Equal(new[] { "<Module>", "I1", "I2", "Base", "Marker", "Nested" }, module.GetTypes().OrderBy(a => a.Rid).Select(a => a.Name.String).ToArray());
-				objectRid = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid;
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			Assert.Equal(new[] { "<Module>", "I1", "I2", "Base", "Marker", "Nested" }, module.GetTypes().OrderBy(a => a.Rid).Select(a => a.Name.String).ToArray());
+			objectRid = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid;
 		}
 
 		// "Table.Column of N = value": writes the value to that column of row N. A token of a type is the
@@ -76,23 +74,21 @@ public class Marker : Base, I1, I2 {
 			$"Marker : {markerBase ?? "null"} [{string.Join(" ", markerInterfaces)}] in {markerEnclosing ?? "null"}, Nested in {nestedEnclosing ?? "null"}";
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var marker = module.ResolveTypeDef(MarkerRid)!;
-				var nested = module.ResolveTypeDef(NestedRid)!;
-				return Describe(marker.BaseType?.ReflectionFullName, [.. marker.Interfaces.Select(a => a.Interface.IsInvalid() ? "null" : a.Interface.ReflectionFullName)],
-					marker.DeclaringType?.Name, nested.DeclaringType?.Name);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var marker = module.ResolveTypeDef(MarkerRid)!;
+			var nested = module.ResolveTypeDef(NestedRid)!;
+			return Describe(marker.BaseType?.ReflectionFullName, [.. marker.Interfaces.Select(a => a.Interface.IsInvalid() ? "null" : a.Interface.ReflectionFullName)],
+				marker.DeclaringType?.Name, nested.DeclaringType?.Name);
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var module = loaded.Assembly.ManifestModule;
-					var marker = module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32());
-					var nested = module.ResolveType(new MDToken(Table.TypeDef, NestedRid).ToInt32());
-					return Describe(marker.BaseType?.FullName, [.. marker.GetInterfaces().Select(a => a.FullName!).OrderBy(a => a, StringComparer.Ordinal)],
-						marker.DeclaringType?.Name, nested.DeclaringType?.Name);
-				}
+				using var loaded = new LoadedAssembly(image);
+				var module = loaded.Assembly.ManifestModule;
+				var marker = module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32());
+				var nested = module.ResolveType(new MDToken(Table.TypeDef, NestedRid).ToInt32());
+				return Describe(marker.BaseType?.FullName, [.. marker.GetInterfaces().Select(a => a.FullName!).OrderBy(a => a, StringComparer.Ordinal)],
+					marker.DeclaringType?.Name, nested.DeclaringType?.Name);
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;

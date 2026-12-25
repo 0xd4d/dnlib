@@ -46,8 +46,8 @@ namespace dnlib.TestUtils.Dumping {
 		/// constants and an import scope, and to number the rows without them. The C# compiler writes such rows.
 		/// dnlib doesn't write one if it's the method's only scope: it has no information.</param>
 		public static string Dump(byte[] pdb, bool skipEmptyLocalScopes = false) {
-			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb)))
-				return new PortablePdbTableDumper(provider.GetMetadataReader(), skipEmptyLocalScopes).Dump();
+			using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb));
+			return new PortablePdbTableDumper(provider.GetMetadataReader(), skipEmptyLocalScopes).Dump();
 		}
 
 		string Dump() {

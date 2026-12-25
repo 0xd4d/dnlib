@@ -178,21 +178,19 @@ namespace dnlib.Tests.Resolving {
 			var image = Write(module);
 			if (patch is not null)
 				image = patch(image);
-			using (var written = ModuleDefMD.Load(image, CreateContextWithTheCoreLibrary())) {
-				var writtenReference = GetReference(written);
-				string dnlib = Describe(written, writtenReference.DeclaringType.ResolveTypeDef()?.Resolve(writtenReference) as IMemberDef);
-				Func<string> askRuntime = () => {
-					using (var loaded = new LoadedAssembly(image)) {
-						var runtimeModule = loaded.Assembly.ManifestModule;
-						Func<string> resolve = () => ResolveWithTheRuntime(written, runtimeModule, runtimeModule, writtenReference);
-						return longChain ? AskWithLoadedLongChain(loaded.Assembly, resolve) : resolve();
-					}
-				};
-				if (longChain || askOnlyDotNet)
-					ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, dnlib, expectedRuntime, askRuntime);
-				else
-					ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, askRuntime);
-			}
+			using var written = ModuleDefMD.Load(image, CreateContextWithTheCoreLibrary());
+			var writtenReference = GetReference(written);
+			string dnlib = Describe(written, writtenReference.DeclaringType.ResolveTypeDef()?.Resolve(writtenReference) as IMemberDef);
+			Func<string> askRuntime = () => {
+				using var loaded = new LoadedAssembly(image);
+				var runtimeModule = loaded.Assembly.ManifestModule;
+				Func<string> resolve = () => ResolveWithTheRuntime(written, runtimeModule, runtimeModule, writtenReference);
+				return longChain ? AskWithLoadedLongChain(loaded.Assembly, resolve) : resolve();
+			};
+			if (longChain || askOnlyDotNet)
+				ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, dnlib, expectedRuntime, askRuntime);
+			else
+				ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, askRuntime);
 		}
 
 		// Method names
@@ -668,48 +666,47 @@ namespace dnlib.Tests.Resolving {
 			var targetImage = Write(target);
 			var otherImage = Write(other);
 
-			using (var writtenTarget = ModuleDefMD.Load(targetImage))
-			using (var writtenOther = ModuleDefMD.Load(otherImage)) {
-				var writtenHolder = writtenTarget.Find("Holder", isReflectionName: true)!;
-				var writtenOwnReference = GetReference(writtenTarget);
-				var writtenOtherReference = GetReference(writtenOther);
-				Assert.Same(writtenOther, writtenOtherReference.Module);
-				string Find(ModuleDef sourceModule) => Describe(writtenTarget, isField ?
-					writtenHolder.FindField("Member", (FieldSig)writtenOtherReference.Signature!, 0, sourceModule) :
-					writtenHolder.FindMethod("Member", (MethodSig)writtenOtherReference.Signature!, 0, sourceModule));
-				string dnlib = Describe(writtenTarget, writtenHolder.Resolve(writtenOtherReference) as IMemberDef);
-				Assert.Equal(dnlib, Describe(writtenTarget, writtenHolder.Resolve(writtenOwnReference) as IMemberDef));
+			using var writtenTarget = ModuleDefMD.Load(targetImage);
+			using var writtenOther = ModuleDefMD.Load(otherImage);
+			var writtenHolder = writtenTarget.Find("Holder", isReflectionName: true)!;
+			var writtenOwnReference = GetReference(writtenTarget);
+			var writtenOtherReference = GetReference(writtenOther);
+			Assert.Same(writtenOther, writtenOtherReference.Module);
+			string Find(ModuleDef sourceModule) => Describe(writtenTarget, isField ?
+				writtenHolder.FindField("Member", (FieldSig)writtenOtherReference.Signature!, 0, sourceModule) :
+				writtenHolder.FindMethod("Member", (MethodSig)writtenOtherReference.Signature!, 0, sourceModule));
+			string dnlib = Describe(writtenTarget, writtenHolder.Resolve(writtenOtherReference) as IMemberDef);
+			Assert.Equal(dnlib, Describe(writtenTarget, writtenHolder.Resolve(writtenOwnReference) as IMemberDef));
 
-				// The assemblies stay loaded: an assembly that can be unloaded can only be used by one that can be unloaded too
-				LoadedAssembly? loadedTarget = null, loadedOther = null;
-				ResolveEventHandler resolve = (sender, e) => new System.Reflection.AssemblyName(e.Name).Name == targetName ? loadedTarget?.Assembly : null;
-				void Load() {
-					loadedTarget ??= new LoadedAssembly(targetImage, canBeUnloaded: false);
-					loadedOther ??= new LoadedAssembly(otherImage, canBeUnloaded: false);
-				}
-				string Use(bool fromOwnModule) {
-					Load();
-					try {
-						Call((fromOwnModule ? loadedTarget : loadedOther)!.Assembly, "References", "Get");
-						return "used";
-					}
-					catch (MemberAccessException) {
-						return "no access";
-					}
-				}
-				string Resolve() {
-					Load();
-					return ResolveWithTheRuntime(writtenTarget, loadedTarget!.Assembly.ManifestModule, loadedOther!.Assembly.ManifestModule, writtenOtherReference);
-				}
-				AppDomain.CurrentDomain.AssemblyResolve += resolve;
+			// The assemblies stay loaded: an assembly that can be unloaded can only be used by one that can be unloaded too
+			LoadedAssembly? loadedTarget = null, loadedOther = null;
+			ResolveEventHandler resolve = (sender, e) => new System.Reflection.AssemblyName(e.Name).Name == targetName ? loadedTarget?.Assembly : null;
+			void Load() {
+				loadedTarget ??= new LoadedAssembly(targetImage, canBeUnloaded: false);
+				loadedOther ??= new LoadedAssembly(otherImage, canBeUnloaded: false);
+			}
+			string Use(bool fromOwnModule) {
+				Load();
 				try {
-					ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, Resolve);
-					ClrReaderComparison.AssertRead(expectedDnlibFind, Find(writtenOther), expectedRuntimeUse, () => Use(fromOwnModule: false));
-					ClrReaderComparison.AssertRead(expectedDnlibFindFromOwnModule, Find(writtenTarget), expectedRuntimeUseFromOwnModule, () => Use(fromOwnModule: true));
+					Call((fromOwnModule ? loadedTarget : loadedOther)!.Assembly, "References", "Get");
+					return "used";
 				}
-				finally {
-					AppDomain.CurrentDomain.AssemblyResolve -= resolve;
+				catch (MemberAccessException) {
+					return "no access";
 				}
+			}
+			string Resolve() {
+				Load();
+				return ResolveWithTheRuntime(writtenTarget, loadedTarget!.Assembly.ManifestModule, loadedOther!.Assembly.ManifestModule, writtenOtherReference);
+			}
+			AppDomain.CurrentDomain.AssemblyResolve += resolve;
+			try {
+				ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, Resolve);
+				ClrReaderComparison.AssertRead(expectedDnlibFind, Find(writtenOther), expectedRuntimeUse, () => Use(fromOwnModule: false));
+				ClrReaderComparison.AssertRead(expectedDnlibFindFromOwnModule, Find(writtenTarget), expectedRuntimeUseFromOwnModule, () => Use(fromOwnModule: true));
+			}
+			finally {
+				AppDomain.CurrentDomain.AssemblyResolve -= resolve;
 			}
 		}
 
@@ -741,21 +738,19 @@ namespace dnlib.Tests.Resolving {
 			}
 			var image = Write(module);
 
-			using (var written = ModuleDefMD.Load(image)) {
-				var writtenType = written.Find("Holder", isReflectionName: true)!;
-				string dnlib = Describe(written, isStatic ? writtenType.FindStaticConstructor() : writtenType.FindDefaultConstructor());
-				Func<string> askRuntime = () => {
-					using (var loaded = new LoadedAssembly(image)) {
-						var runtimeType = loaded.Assembly.GetType("Holder", throwOnError: true)!;
-						if (!isStatic)
-							Activator.CreateInstance(runtimeType);
-						// Reading the field runs the class constructor
-						int number = (int)runtimeType.GetField("Ran")!.GetValue(null)!;
-						return "Holder method " + number.ToString(CultureInfo.InvariantCulture);
-					}
-				};
-				ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, askRuntime);
-			}
+			using var written = ModuleDefMD.Load(image);
+			var writtenType = written.Find("Holder", isReflectionName: true)!;
+			string dnlib = Describe(written, isStatic ? writtenType.FindStaticConstructor() : writtenType.FindDefaultConstructor());
+			Func<string> askRuntime = () => {
+				using var loaded = new LoadedAssembly(image);
+				var runtimeType = loaded.Assembly.GetType("Holder", throwOnError: true)!;
+				if (!isStatic)
+					Activator.CreateInstance(runtimeType);
+				// Reading the field runs the class constructor
+				int number = (int)runtimeType.GetField("Ran")!.GetValue(null)!;
+				return "Holder method " + number.ToString(CultureInfo.InvariantCulture);
+			};
+			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, askRuntime);
 		}
 	}
 }

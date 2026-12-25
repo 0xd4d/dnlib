@@ -35,19 +35,18 @@ public class _DeletedType { }
 ";
 
 		static byte[] CreateImage(bool hasDeletedRows, Action<TypeDef>? changeKeptType = null) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var kept = module.Find("Kept", isReflectionName: true)!;
-				kept.FindField("_DeletedField")!.Attributes |= FieldAttributes.RTSpecialName;
-				kept.FindMethod("_DeletedMethod")!.Attributes |= MethodAttributes.RTSpecialName;
-				changeKeptType?.Invoke(kept);
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var kept = module.Find("Kept", isReflectionName: true)!;
+			kept.FindField("_DeletedField")!.Attributes |= FieldAttributes.RTSpecialName;
+			kept.FindMethod("_DeletedMethod")!.Attributes |= MethodAttributes.RTSpecialName;
+			changeKeptType?.Invoke(kept);
 
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.TablesHeapOptions.UseENC = true;
-				options.MetadataOptions.TablesHeapOptions.HasDeletedRows = hasDeletedRows;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.TablesHeapOptions.UseENC = true;
+			options.MetadataOptions.TablesHeapOptions.HasDeletedRows = hasDeletedRows;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		static string[] GetTypeNames(ModuleDef module) => [.. module.Types.Select(a => a.Name.String)];
@@ -56,16 +55,15 @@ public class _DeletedType { }
 
 		[Fact]
 		public void DeletedTypesAndMembersAreNotInTheLists() {
-			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true))) {
-				Assert.False(module.Metadata.IsCompressed);
-				Assert.True(module.TablesStream.HasDelete);
+			using var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true));
+			Assert.False(module.Metadata.IsCompressed);
+			Assert.True(module.TablesStream.HasDelete);
 
-				// With .NET Framework references, the compiler adds types for attributes it needs
-				Assert.Contains("Kept", GetTypeNames(module));
-				Assert.DoesNotContain("_DeletedType", GetTypeNames(module));
-				Assert.Equal(new[] { "KeptField", "_DeletedFieldWithoutTheFlag" }, GetFieldNames(module));
-				Assert.Equal(new[] { "KeptMethod", "_DeletedMethodWithoutTheFlag", ".ctor" }, GetMethodNames(module));
-			}
+			// With .NET Framework references, the compiler adds types for attributes it needs
+			Assert.Contains("Kept", GetTypeNames(module));
+			Assert.DoesNotContain("_DeletedType", GetTypeNames(module));
+			Assert.Equal(new[] { "KeptField", "_DeletedFieldWithoutTheFlag" }, GetFieldNames(module));
+			Assert.Equal(new[] { "KeptMethod", "_DeletedMethodWithoutTheFlag", ".ctor" }, GetMethodNames(module));
 		}
 
 		// Events and properties are deleted like methods (the name and RTSpecialName), and an exported type only by
@@ -171,21 +169,19 @@ public class Second { public int s1, s2; }
 			// The runtime skips the same field. Only up to .NET 11: .NET 12 no longer skips deleted members at all
 			// (dotnet/runtime PR 137789, which isn't in .NET 10 or 11), so it has all fields of both classes.
 			if (!TestRuntime.IsMono && Environment.Version.Major < 12) {
-				using (var loaded = new LoadedAssembly(image)) {
-					const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
-					Assert.Equal(new[] { "s2" }, loaded.Assembly.GetType("Second", throwOnError: true)!.GetFields(declared).Select(a => a.Name));
-					Assert.Equal(new[] { "_Deleted", "f2" }, loaded.Assembly.GetType("First", throwOnError: true)!.GetFields(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
-				}
+				using var loaded = new LoadedAssembly(image);
+				const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+				Assert.Equal(new[] { "s2" }, loaded.Assembly.GetType("Second", throwOnError: true)!.GetFields(declared).Select(a => a.Name));
+				Assert.Equal(new[] { "_Deleted", "f2" }, loaded.Assembly.GetType("First", throwOnError: true)!.GetFields(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
 			}
 		}
 
 		// The rows are still there and can be read by their tokens
 		[Fact]
 		public void DeletedRowsAreStillResolvedByToken() {
-			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true))) {
-				Assert.Contains(Enumerable.Range(1, (int)module.TablesStream.TypeDefTable.Rows), rid => module.ResolveTypeDef((uint)rid)!.Name == "_DeletedType");
-				Assert.Contains(Enumerable.Range(1, (int)module.TablesStream.FieldTable.Rows), rid => module.ResolveField((uint)rid)!.Name == "_DeletedField");
-			}
+			using var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true));
+			Assert.Contains(Enumerable.Range(1, (int)module.TablesStream.TypeDefTable.Rows), rid => module.ResolveTypeDef((uint)rid)!.Name == "_DeletedType");
+			Assert.Contains(Enumerable.Range(1, (int)module.TablesStream.FieldTable.Rows), rid => module.ResolveField((uint)rid)!.Name == "_DeletedField");
 		}
 
 		// AUD-14: the NestedClass row number was checked instead of the nested type, so the row with the same number as
@@ -213,21 +209,20 @@ public class Second { public int s1, s2; }
 			var stream = new MemoryStream();
 			module.Write(stream, options);
 
-			using (var read = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal(4U, read.TablesStream.NestedClassTable.Rows);
-				Assert.Equal(new[] { "<Module>", "Outer" }, GetTypeNames(read));
-				var readOuter = read.Types[1];
-				Assert.Equal(new[] { "In1", "In2" }, readOuter.NestedTypes.Select(a => a.Name.String));
-				Assert.All(readOuter.NestedTypes, a => Assert.Same(readOuter, a.DeclaringType));
-				// The rows can still be read by their tokens
-				var deletedNested = read.ResolveTypeDef(6)!;
-				Assert.Equal("_DeletedNested", deletedNested.Name);
-				Assert.Same(readOuter, deletedNested.DeclaringType);
-				// A type nested in a deleted type stays nested in it (dnlib only: .NET 10 doesn't load such a file)
-				var inner = read.ResolveTypeDef(8)!;
-				Assert.Equal("_DeletedOuter", inner.DeclaringType!.Name);
-				Assert.Equal(new[] { "Inner" }, inner.DeclaringType.NestedTypes.Select(a => a.Name.String));
-			}
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(4U, read.TablesStream.NestedClassTable.Rows);
+			Assert.Equal(new[] { "<Module>", "Outer" }, GetTypeNames(read));
+			var readOuter = read.Types[1];
+			Assert.Equal(new[] { "In1", "In2" }, readOuter.NestedTypes.Select(a => a.Name.String));
+			Assert.All(readOuter.NestedTypes, a => Assert.Same(readOuter, a.DeclaringType));
+			// The rows can still be read by their tokens
+			var deletedNested = read.ResolveTypeDef(6)!;
+			Assert.Equal("_DeletedNested", deletedNested.Name);
+			Assert.Same(readOuter, deletedNested.DeclaringType);
+			// A type nested in a deleted type stays nested in it (dnlib only: .NET 10 doesn't load such a file)
+			var inner = read.ResolveTypeDef(8)!;
+			Assert.Equal("_DeletedOuter", inner.DeclaringType!.Name);
+			Assert.Equal(new[] { "Inner" }, inner.DeclaringType.NestedTypes.Select(a => a.Name.String));
 		}
 
 		// The fast search by name (used when the type cache isn't enabled) found a deleted type, the normal search
@@ -236,14 +231,13 @@ public class Second { public int s1, s2; }
 		[InlineData(false)]
 		[InlineData(true)]
 		public void DeletedTypeIsNotFoundByItsReflectionName(bool enableTypeDefFindCache) {
-			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true))) {
-				module.EnableTypeDefFindCache = enableTypeDefFindCache;
-				var assemblyName = module.Assembly!.FullName;
+			using var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: true));
+			module.EnableTypeDefFindCache = enableTypeDefFindCache;
+			var assemblyName = module.Assembly!.FullName;
 
-				Assert.Same(module.Find("Kept", isReflectionName: true), TypeNameParser.ParseReflection(module, "Kept, " + assemblyName, null));
-				Assert.Null(module.Find("_DeletedType", isReflectionName: true));
-				Assert.False(TypeNameParser.ParseReflection(module, "_DeletedType, " + assemblyName, null) is TypeDef);
-			}
+			Assert.Same(module.Find("Kept", isReflectionName: true), TypeNameParser.ParseReflection(module, "Kept, " + assemblyName, null));
+			Assert.Null(module.Find("_DeletedType", isReflectionName: true));
+			Assert.False(TypeNameParser.ParseReflection(module, "_DeletedType, " + assemblyName, null) is TypeDef);
 		}
 
 		// AUD-18: the name was compared with the current culture, which ignores some characters (eg. a soft hyphen),
@@ -256,20 +250,19 @@ public class Second { public int s1, s2; }
 			using (var module = ModuleDefMD.Load(image))
 				Assert.Contains(name, GetTypeNames(module));
 			if (!TestRuntime.IsMono) {
-				using (var loaded = new LoadedAssembly(image))
-					Assert.Contains(name, loaded.Assembly.GetTypes().Select(a => a.Name));
+				using var loaded = new LoadedAssembly(image);
+				Assert.Contains(name, loaded.Assembly.GetTypes().Select(a => a.Name));
 			}
 		}
 
 		[Fact]
 		public void NothingIsDeletedIfTheHeaderFlagIsNotSet() {
-			using (var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: false))) {
-				Assert.False(module.TablesStream.HasDelete);
+			using var module = ModuleDefMD.Load(CreateImage(hasDeletedRows: false));
+			Assert.False(module.TablesStream.HasDelete);
 
-				Assert.Contains("_DeletedType", GetTypeNames(module));
-				Assert.Contains("_DeletedField", GetFieldNames(module));
-				Assert.Contains("_DeletedMethod", GetMethodNames(module));
-			}
+			Assert.Contains("_DeletedType", GetTypeNames(module));
+			Assert.Contains("_DeletedField", GetFieldNames(module));
+			Assert.Contains("_DeletedMethod", GetMethodNames(module));
 		}
 
 		// Mono doesn't use the header flag. It only skips a field whose name is exactly _Deleted and that has
@@ -282,11 +275,10 @@ public class Second { public int s1, s2; }
 				field.Attributes |= FieldAttributes.SpecialName | FieldAttributes.RTSpecialName;
 			});
 
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono))) {
-				Assert.Contains("_DeletedType", GetTypeNames(module));
-				Assert.Equal(new[] { "_DeletedField", "_DeletedFieldWithoutTheFlag" }, GetFieldNames(module));
-				Assert.Contains("_DeletedMethod", GetMethodNames(module));
-			}
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+			Assert.Contains("_DeletedType", GetTypeNames(module));
+			Assert.Equal(new[] { "_DeletedField", "_DeletedFieldWithoutTheFlag" }, GetFieldNames(module));
+			Assert.Contains("_DeletedMethod", GetMethodNames(module));
 		}
 
 		// .NET 12 removed the special case for these names
@@ -296,28 +288,26 @@ public class Second { public int s1, s2; }
 		public void DeletedRowsAreInTheListsIfTheyShouldBeShown(CLRRuntimeReaderKind runtime) {
 			var image = CreateImage(hasDeletedRows: true);
 			var options = new ModuleCreationOptions(runtime) { MetadataReaderOptions = MetadataReaderOptions.ShowDeletedRows };
-			using (var expected = ModuleDefMD.Load(CreateImage(hasDeletedRows: false)))
-			using (var module = ModuleDefMD.Load(image, options)) {
-				Assert.Contains("_DeletedType", GetTypeNames(module));
-				Assert.Contains("_DeletedMethod", GetMethodNames(module));
-				Assert.Equal(GetTypeNames(expected), GetTypeNames(module));
-				Assert.Equal(GetFieldNames(expected), GetFieldNames(module));
-				Assert.Equal(GetMethodNames(expected), GetMethodNames(module));
-			}
+			using var expected = ModuleDefMD.Load(CreateImage(hasDeletedRows: false));
+			using var module = ModuleDefMD.Load(image, options);
+			Assert.Contains("_DeletedType", GetTypeNames(module));
+			Assert.Contains("_DeletedMethod", GetMethodNames(module));
+			Assert.Equal(GetTypeNames(expected), GetTypeNames(module));
+			Assert.Equal(GetFieldNames(expected), GetFieldNames(module));
+			Assert.Equal(GetMethodNames(expected), GetMethodNames(module));
 		}
 
 		// What the runtime that runs the tests does with the same file
 		[Fact]
 		public void RuntimeSkipsTheSameRows() {
 			Assert.SkipWhen(TestRuntime.IsMono, "Mono has other rules, see MonoOnlyDeletesFieldsThatAreNamedDeleted");
-			using (var loaded = new LoadedAssembly(CreateImage(hasDeletedRows: true))) {
-				var kept = loaded.Assembly.GetType("Kept", throwOnError: true)!;
-				const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+			using var loaded = new LoadedAssembly(CreateImage(hasDeletedRows: true));
+			var kept = loaded.Assembly.GetType("Kept", throwOnError: true)!;
+			const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-				Assert.Equal(new[] { "KeptField", "_DeletedFieldWithoutTheFlag" }, kept.GetFields(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
-				Assert.Equal(new[] { "KeptMethod", "_DeletedMethodWithoutTheFlag" }, kept.GetMethods(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
-				Assert.DoesNotContain("_DeletedType", loaded.Assembly.GetTypes().Select(a => a.Name));
-			}
+			Assert.Equal(new[] { "KeptField", "_DeletedFieldWithoutTheFlag" }, kept.GetFields(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal(new[] { "KeptMethod", "_DeletedMethodWithoutTheFlag" }, kept.GetMethods(declared).Select(a => a.Name).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.DoesNotContain("_DeletedType", loaded.Assembly.GetTypes().Select(a => a.Name));
 		}
 	}
 }

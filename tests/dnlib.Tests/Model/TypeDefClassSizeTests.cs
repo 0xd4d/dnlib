@@ -196,15 +196,14 @@ namespace dnlib.Tests.Model {
 			for (int i = 0; i < types.Length; i++)
 				patcher.SetCell(Table.TypeDef, firstRid + (uint)i, "FieldList", i % 2 == 0 ? 1U : structCount + 1);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				Assert.Equal(structCount, readModule.Find("S0", isReflectionName: true)!.Fields.Count);
-				Assert.Equal(structCount, readModule.Find("S2", isReflectionName: true)!.Fields.Count);
-				var fields = readModule.Find("Holder", isReflectionName: true)!.Fields;
-				Assert.Equal(dataFieldCount, fields.Count);
-				foreach (var field in fields)
-					_ = field.InitialValue;
-				Assert.True(fields[0].GetFieldSize(out _));
-			}
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			Assert.Equal(structCount, readModule.Find("S0", isReflectionName: true)!.Fields.Count);
+			Assert.Equal(structCount, readModule.Find("S2", isReflectionName: true)!.Fields.Count);
+			var fields = readModule.Find("Holder", isReflectionName: true)!.Fields;
+			Assert.Equal(dataFieldCount, fields.Count);
+			foreach (var field in fields)
+				_ = field.InitialValue;
+			Assert.True(fields[0].GetFieldSize(out _));
 		}
 
 		// The field of an inline array is repeated

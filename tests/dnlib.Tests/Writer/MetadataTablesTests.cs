@@ -14,13 +14,12 @@ namespace dnlib.Tests.Writer {
 	/// </summary>
 	public class MetadataTablesTests {
 		static byte[] WriteWithPreservedMetadata(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		static void AssertSameTablesAfterAWrite(byte[] image) =>

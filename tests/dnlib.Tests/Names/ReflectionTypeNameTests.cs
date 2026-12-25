@@ -181,30 +181,29 @@ namespace Ns {
 		public void GenericTypeWithItsOwnTypeParametersIsTheGenericTypeDefinition() {
 			var image = CSharpCompiler.Compile(GenericTypesSource, new CSharpCompilerOptions { AssemblyName = "GenericTypes" + Guid.NewGuid().ToString("N") }).Image;
 			var assembly = System.Reflection.Assembly.Load(image);
-			using (var module = ModuleDefMD.Load(image)) {
-				int checkedFields = 0;
-				// Not the attributes that the compiler adds if the core library doesn't have them (eg. Mono's)
-				foreach (var type in module.GetTypes().Where(a => a.ReflectionFullName.StartsWith("Ns.", StringComparison.Ordinal))) {
-					foreach (var field in type.Fields) {
-						var reflectionType = assembly.GetType(type.ReflectionFullName, true)!.GetField(field.Name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.FieldType;
-						var sig = field.FieldSig!.Type;
-						var where = type.ReflectionFullName + "." + field.Name;
-						Assert.True((reflectionType.FullName ?? string.Empty) == sig.ReflectionFullName, where + ": " + reflectionType.FullName + " != " + sig.ReflectionFullName);
-						Assert.Equal(sig.ReflectionFullName, new TypeSpecUser(sig).ReflectionFullName);
-						// Mono's AssemblyQualifiedName isn't null if FullName is
-						if (reflectionType.FullName is not null || !Reading.ClrReaderComparison.IsMono) {
-							Assert.True((reflectionType.AssemblyQualifiedName ?? string.Empty) == sig.AssemblyQualifiedName, where + ": " + reflectionType.AssemblyQualifiedName + " != " + sig.AssemblyQualifiedName);
-							Assert.Equal(sig.AssemblyQualifiedName, new TypeSpecUser(sig).AssemblyQualifiedName);
-						}
-						checkedFields++;
+			using var module = ModuleDefMD.Load(image);
+			int checkedFields = 0;
+			// Not the attributes that the compiler adds if the core library doesn't have them (eg. Mono's)
+			foreach (var type in module.GetTypes().Where(a => a.ReflectionFullName.StartsWith("Ns.", StringComparison.Ordinal))) {
+				foreach (var field in type.Fields) {
+					var reflectionType = assembly.GetType(type.ReflectionFullName, true)!.GetField(field.Name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.FieldType;
+					var sig = field.FieldSig!.Type;
+					var where = type.ReflectionFullName + "." + field.Name;
+					Assert.True((reflectionType.FullName ?? string.Empty) == sig.ReflectionFullName, where + ": " + reflectionType.FullName + " != " + sig.ReflectionFullName);
+					Assert.Equal(sig.ReflectionFullName, new TypeSpecUser(sig).ReflectionFullName);
+					// Mono's AssemblyQualifiedName isn't null if FullName is
+					if (reflectionType.FullName is not null || !Reading.ClrReaderComparison.IsMono) {
+						Assert.True((reflectionType.AssemblyQualifiedName ?? string.Empty) == sig.AssemblyQualifiedName, where + ": " + reflectionType.AssemblyQualifiedName + " != " + sig.AssemblyQualifiedName);
+						Assert.Equal(sig.AssemblyQualifiedName, new TypeSpecUser(sig).AssemblyQualifiedName);
 					}
+					checkedFields++;
 				}
-				Assert.Equal(14, checkedFields);
-				var self = module.Find("Ns.G`1", isReflectionName: true)!.FindField("Self")!.FieldSig!.Type;
-				Assert.Equal("Ns.G`1", self.ReflectionFullName);
-				// Its own name (FullName) has the generic arguments
-				Assert.Equal("Ns.G`1<T>", self.FullName);
 			}
+			Assert.Equal(14, checkedFields);
+			var self = module.Find("Ns.G`1", isReflectionName: true)!.FindField("Self")!.FieldSig!.Type;
+			Assert.Equal("Ns.G`1", self.ReflectionFullName);
+			// Its own name (FullName) has the generic arguments
+			Assert.Equal("Ns.G`1<T>", self.FullName);
 		}
 
 		// System.Type.Name of a generic parameter is its name, Type.Namespace is the namespace of the type that

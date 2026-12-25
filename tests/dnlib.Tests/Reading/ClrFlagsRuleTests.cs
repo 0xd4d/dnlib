@@ -27,35 +27,33 @@ public class E { public event System.EventHandler X; }";
 		static readonly byte[] baseImage = CSharpCompiler.Compile(Source).Image;
 
 		static string ReadWithDnlib(byte[] image, string column) {
-			using (var module = ModuleDefMD.Load(image)) {
-				uint flags = column switch {
-					"TypeDef.Flags" => (uint)module.Find("T", false)!.Attributes,
-					"Field.Flags" => (uint)module.Find("F", false)!.FindField("X")!.Attributes,
-					"Method.Flags" => (uint)module.Find("M", false)!.FindMethod("X")!.Attributes,
-					"Method.ImplFlags" => (uint)module.Find("M", false)!.FindMethod("X")!.ImplAttributes,
-					"Property.PropFlags" => (uint)module.Find("P", false)!.FindProperty("X")!.Attributes,
-					"Event.EventFlags" => (uint)module.Find("E", false)!.FindEvent("X")!.Attributes,
-					_ => throw new ArgumentException(column),
-				};
-				return flags.ToString("X", CultureInfo.InvariantCulture);
-			}
+			using var module = ModuleDefMD.Load(image);
+			uint flags = column switch {
+				"TypeDef.Flags" => (uint)module.Find("T", false)!.Attributes,
+				"Field.Flags" => (uint)module.Find("F", false)!.FindField("X")!.Attributes,
+				"Method.Flags" => (uint)module.Find("M", false)!.FindMethod("X")!.Attributes,
+				"Method.ImplFlags" => (uint)module.Find("M", false)!.FindMethod("X")!.ImplAttributes,
+				"Property.PropFlags" => (uint)module.Find("P", false)!.FindProperty("X")!.Attributes,
+				"Event.EventFlags" => (uint)module.Find("E", false)!.FindEvent("X")!.Attributes,
+				_ => throw new ArgumentException(column),
+			};
+			return flags.ToString("X", CultureInfo.InvariantCulture);
 		}
 
 		static string ReadWithTheRuntime(byte[] image, string column) {
 			const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-			using (var loaded = new LoadedAssembly(image)) {
-				var assembly = loaded.Assembly;
-				uint flags = column switch {
-					"TypeDef.Flags" => (uint)assembly.GetType("T", throwOnError: true)!.Attributes,
-					"Field.Flags" => (uint)assembly.GetType("F", throwOnError: true)!.GetFields(All).Single().Attributes,
-					"Method.Flags" => (uint)assembly.GetType("M", throwOnError: true)!.GetMethods(All).Single(a => a.Name == "X").Attributes,
-					"Method.ImplFlags" => (uint)assembly.GetType("M", throwOnError: true)!.GetMethods(All).Single(a => a.Name == "X").GetMethodImplementationFlags(),
-					"Property.PropFlags" => (uint)assembly.GetType("P", throwOnError: true)!.GetProperties(All).Single().Attributes,
-					"Event.EventFlags" => (uint)assembly.GetType("E", throwOnError: true)!.GetEvents(All).Single().Attributes,
-					_ => throw new ArgumentException(column),
-				};
-				return flags.ToString("X", CultureInfo.InvariantCulture);
-			}
+			using var loaded = new LoadedAssembly(image);
+			var assembly = loaded.Assembly;
+			uint flags = column switch {
+				"TypeDef.Flags" => (uint)assembly.GetType("T", throwOnError: true)!.Attributes,
+				"Field.Flags" => (uint)assembly.GetType("F", throwOnError: true)!.GetFields(All).Single().Attributes,
+				"Method.Flags" => (uint)assembly.GetType("M", throwOnError: true)!.GetMethods(All).Single(a => a.Name == "X").Attributes,
+				"Method.ImplFlags" => (uint)assembly.GetType("M", throwOnError: true)!.GetMethods(All).Single(a => a.Name == "X").GetMethodImplementationFlags(),
+				"Property.PropFlags" => (uint)assembly.GetType("P", throwOnError: true)!.GetProperties(All).Single().Attributes,
+				"Event.EventFlags" => (uint)assembly.GetType("E", throwOnError: true)!.GetEvents(All).Single().Attributes,
+				_ => throw new ArgumentException(column),
+			};
+			return flags.ToString("X", CultureInfo.InvariantCulture);
 		}
 
 		[Theory]

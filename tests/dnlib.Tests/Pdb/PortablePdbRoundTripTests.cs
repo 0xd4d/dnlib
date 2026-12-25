@@ -44,37 +44,36 @@ namespace dnlib.Tests.Pdb {
 		// pass too, so check that the things the fixture has were read.
 		[Fact]
 		public void TheFixturesDebugInfoIsRead() {
-			using (var module = RoundTrip.LoadWithPdb(Features.Image, Features.Pdb!)) {
-				Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
-				var document = Assert.Single(module.PdbState.Documents);
-				Assert.Equal("Features.cs", document.Url);
-				Assert.Equal(PdbDocumentConstants.LanguageCSharp, document.Language);
-				Assert.NotEmpty(document.CheckSum);
+			using var module = RoundTrip.LoadWithPdb(Features.Image, Features.Pdb!);
+			Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
+			var document = Assert.Single(module.PdbState.Documents);
+			Assert.Equal("Features.cs", document.Url);
+			Assert.Equal(PdbDocumentConstants.LanguageCSharp, document.Language);
+			Assert.NotEmpty(document.CheckSum);
 
-				var locals = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!;
-				var body = locals.Body!;
-				Assert.Contains(body.GetSequencePointOfEveryInstruction(), a => a is not null);
-				Assert.Contains(body.Variables, a => a.Name == "buffer");
+			var locals = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!;
+			var body = locals.Body!;
+			Assert.Contains(body.GetSequencePointOfEveryInstruction(), a => a is not null);
+			Assert.Contains(body.Variables, a => a.Name == "buffer");
 
-				var rootScope = body.PdbMethod!.Scope!;
-				Assert.Same(body.Instructions[0], rootScope.Start);
-				Assert.NotNull(rootScope.ImportScope);
-				var constants = rootScope.Constants.ToDictionary(a => a.Name, a => a.Value);
-				Assert.Equal(3, constants["Factor"]);
-				Assert.Equal("label", constants["Label"]);
-				Assert.Equal(0.5, constants["Half"]);
-				Assert.Equal((byte)2, constants["Favorite"]);
-				Assert.Null(constants["NoObject"]);
-				// 'money' is declared in the fixed statement's block, which has its own scope
-				Assert.DoesNotContain(rootScope.Variables, a => a.Name == "money");
-				Assert.Contains(GetNestedScopes(rootScope).SelectMany(a => a.Variables), a => a.Name == "money");
+			var rootScope = body.PdbMethod!.Scope!;
+			Assert.Same(body.Instructions[0], rootScope.Start);
+			Assert.NotNull(rootScope.ImportScope);
+			var constants = rootScope.Constants.ToDictionary(a => a.Name, a => a.Value);
+			Assert.Equal(3, constants["Factor"]);
+			Assert.Equal("label", constants["Label"]);
+			Assert.Equal(0.5, constants["Half"]);
+			Assert.Equal((byte)2, constants["Favorite"]);
+			Assert.Null(constants["NoObject"]);
+			// 'money' is declared in the fixed statement's block, which has its own scope
+			Assert.DoesNotContain(rootScope.Variables, a => a.Name == "money");
+			Assert.Contains(GetNestedScopes(rootScope).SelectMany(a => a.Variables), a => a.Name == "money");
 
-				// The compiler stores extra info for async methods and iterators
-				var customDebugInfos = module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.CustomDebugInfos).ToList();
-				Assert.Contains(customDebugInfos, a => a is PdbAsyncMethodCustomDebugInfo);
-				Assert.Contains(customDebugInfos, a => a is PdbStateMachineHoistedLocalScopesCustomDebugInfo);
-				Assert.Contains(customDebugInfos, a => a is PdbIteratorMethodCustomDebugInfo);
-			}
+			// The compiler stores extra info for async methods and iterators
+			var customDebugInfos = module.GetTypes().SelectMany(a => a.Methods).SelectMany(a => a.CustomDebugInfos).ToList();
+			Assert.Contains(customDebugInfos, a => a is PdbAsyncMethodCustomDebugInfo);
+			Assert.Contains(customDebugInfos, a => a is PdbStateMachineHoistedLocalScopesCustomDebugInfo);
+			Assert.Contains(customDebugInfos, a => a is PdbIteratorMethodCustomDebugInfo);
 		}
 	}
 }

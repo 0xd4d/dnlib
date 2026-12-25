@@ -34,11 +34,10 @@ namespace dnlib.Tests.Pdb {
 			file.Streams[WindowsPdbFile.PdbInfoStream] = newInfo;
 
 			// The string table is a named stream, so the document is only found if the entries were read
-			using (var module = CraftedWindowsPdb.LoadOneMethodModule(file.ToArray())) {
-				var sequencePoint = CraftedWindowsPdb.GetOneMethodSequencePoint(module)!;
-				Assert.Equal(CraftedWindowsPdb.OneMethodLine, sequencePoint.StartLine);
-				Assert.Equal("a.cs", sequencePoint.Document.Url);
-			}
+			using var module = CraftedWindowsPdb.LoadOneMethodModule(file.ToArray());
+			var sequencePoint = CraftedWindowsPdb.GetOneMethodSequencePoint(module)!;
+			Assert.Equal(CraftedWindowsPdb.OneMethodLine, sequencePoint.StartLine);
+			Assert.Equal("a.cs", sequencePoint.Document.Url);
 		}
 
 		// The deleted bit vector must fit in the stream

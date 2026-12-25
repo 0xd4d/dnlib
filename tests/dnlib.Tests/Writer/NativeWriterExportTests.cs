@@ -117,12 +117,11 @@ public static class Functions {
 		}
 
 		static byte[] NativeWrite(byte[] image, Action<TypeDef> change, Logger logger) {
-			using (var module = ModuleDefMD.Load(image)) {
-				change(module.Find("Functions", isReflectionName: true)!);
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger });
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			change(module.Find("Functions", isReflectionName: true)!);
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger });
+			return stream.ToArray();
 		}
 
 		static MethodExportInfo? GetExportInfo(TypeDef type, string name) => type.FindMethod(name)!.ExportInfo;
@@ -138,10 +137,9 @@ public static class Functions {
 			// The loader does a binary search
 			var names = PEExports.GetNames(written);
 			Assert.Equal(names.OrderBy(a => a, StringComparer.Ordinal), names);
-			using (var module = ModuleDefMD.Load(written)) {
-				Assert.Equal(expectedExportInfos, module.Find("Functions", isReflectionName: true)!.Methods.Where(a => a.ExportInfo is not null)
-					.Select(a => $"{a.Name} {a.ExportInfo!.Ordinal} {a.ExportInfo.Name}"));
-			}
+			using var module = ModuleDefMD.Load(written);
+			Assert.Equal(expectedExportInfos, module.Find("Functions", isReflectionName: true)!.Methods.Where(a => a.ExportInfo is not null)
+				.Select(a => $"{a.Name} {a.ExportInfo!.Ordinal} {a.ExportInfo.Name}"));
 		}
 		static readonly Dictionary<int, int> sameOrdinals = [];
 
@@ -150,10 +148,9 @@ public static class Functions {
 			var image = CreateImage(Machine.AMD64);
 			Assert.Equal(original, GetExports(image));
 			Assert.Equal(ForwarderTarget, GetTargets(image)[15]);
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Functions", isReflectionName: true)!;
-				Assert.Equal(new[] { "A", "B", "C" }, type.Methods.Where(a => a.ExportInfo is not null).Select(a => a.Name.String));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Functions", isReflectionName: true)!;
+			Assert.Equal(new[] { "A", "B", "C" }, type.Methods.Where(a => a.ExportInfo is not null).Select(a => a.Name.String));
 		}
 
 		[Fact]
@@ -231,12 +228,11 @@ public static class Functions {
 				int names = GetNamesOffset(peReader);
 				Array.Copy(image, names, image, names + 4, 4);
 			}
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Functions", isReflectionName: true)!;
-				var name = type.FindMethod("A")!.ExportInfo!.Name;
-				Assert.Equal(isValidUtf8 ? "ExportA" : "Export\uFFFD", name);
-				Assert.Same(name, type.FindMethod("B")!.ExportInfo!.Name);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Functions", isReflectionName: true)!;
+			var name = type.FindMethod("A")!.ExportInfo!.Name;
+			Assert.Equal(isValidUtf8 ? "ExportA" : "Export\uFFFD", name);
+			Assert.Same(name, type.FindMethod("B")!.ExportInfo!.Name);
 		}
 
 		// Fixed in this commit: the ordinals were added again for each table. N exports with the same slot and M tables with that
@@ -258,10 +254,9 @@ public static class Functions {
 				LittleEndian.GetBytes(section.VirtualAddress + start).CopyTo(image, headers.CorHeaderStartOffset + 48);
 				LittleEndian.GetBytes(copies * table.Length).CopyTo(image, headers.CorHeaderStartOffset + 52);
 			}
-			using (var module = ModuleDefMD.Load(image)) {
-				var functions = new MethodExportInfoProvider(module, keepFunctions: true).Functions!;
-				Assert.Equal(new[] { "A 10", "B 11", "C 12" }, functions.Select(a => $"{((MethodDef)module.ResolveToken(a.Token)!).Name} {string.Join(",", a.Ordinals)}"));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var functions = new MethodExportInfoProvider(module, keepFunctions: true).Functions!;
+			Assert.Equal(new[] { "A 10", "B 11", "C 12" }, functions.Select(a => $"{((MethodDef)module.ResolveToken(a.Token)!).Name} {string.Join(",", a.Ordinals)}"));
 		}
 
 		// Fixed in this commit: the search for the end of a name without a terminator wasn't counted, so many names could search
@@ -338,10 +333,9 @@ public static class Functions {
 				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true));
 				image = stream.ToArray();
 			}
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				Assert.Equal(0, peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress);
-				Assert.Equal(0, peReader.PEHeaders.PEHeader.ExportTableDirectory.Size);
-			}
+			using var peReader = new PEReader(new MemoryStream(image));
+			Assert.Equal(0, peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress);
+			Assert.Equal(0, peReader.PEHeaders.PEHeader.ExportTableDirectory.Size);
 		}
 
 		[Theory]

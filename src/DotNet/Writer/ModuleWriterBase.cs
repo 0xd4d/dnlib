@@ -673,18 +673,17 @@ namespace dnlib.DotNet.Writer {
 			// opened, so it can still write to another file if this one can't be written (eg. it's memory mapped).
 			ThrowIfWritten();
 			ThrowIfModuleIsMemoryMappedFrom(fileName);
-			using (var dest = new FileStream(fileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite)) {
-				SetWritten();
-				dest.SetLength(0);
-				try {
-					WriteCore(dest);
-				}
-				catch {
-					// Writing failed. Delete the file since it's useless.
-					dest.Close();
-					DeleteFileNoThrow(fileName);
-					throw;
-				}
+			using var dest = new FileStream(fileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+			SetWritten();
+			dest.SetLength(0);
+			try {
+				WriteCore(dest);
+			}
+			catch {
+				// Writing failed. Delete the file since it's useless.
+				dest.Close();
+				DeleteFileNoThrow(fileName);
+				throw;
 			}
 		}
 
@@ -1225,40 +1224,39 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 
-			using (var pdbWriter = new WindowsPdbWriter(symWriter, pdbState, metadata)) {
-				pdbWriter.Logger = TheOptions.Logger;
-				pdbWriter.Write();
+			using var pdbWriter = new WindowsPdbWriter(symWriter, pdbState, metadata);
+			pdbWriter.Logger = TheOptions.Logger;
+			pdbWriter.Write();
 
-				var pdbAge = PdbAge;
-				bool hasContentId = pdbWriter.GetDebugInfo(TheOptions.PdbChecksumAlgorithm, ref pdbAge, out var pdbGuid, out uint stamp, out var idd, out var codeViewData);
-				if (hasContentId) {
-					debugDirectory!.Add(GetCodeViewData(pdbGuid, pdbAge, codeViewName),
-						type: ImageDebugType.CodeView,
-						majorVersion: 0,
-						minorVersion: 0,
-						timeDateStamp: stamp);
-				}
-				else {
-					Debug.Fail("Failed to get the PDB content ID");
-					if (codeViewData is null)
-						throw new InvalidOperationException();
-					var entry = debugDirectory!.Add(codeViewData);
-					entry.DebugDirectory = idd;
-					entry.DebugDirectory.TimeDateStamp = GetTimeDateStamp();
-				}
-
-				// Same order as the entries of a file with a portable PDB: CodeView, PDB checksum, reproducible.
-				// The checksum is of the whole file (without its GUID and timestamp), so the PDB is closed first.
-				if (addPdbChecksumDebugDirectoryEntry) {
-					var checksumBytes = pdbWriter.CloseAndGetPdbChecksum(TheOptions.PdbChecksumAlgorithm);
-					if (checksumBytes is not null)
-						AddPdbChecksumDebugDirectoryEntry(checksumBytes, TheOptions.PdbChecksumAlgorithm);
-					else
-						Error("Could not calculate the checksum of the PDB file");
-				}
-				if (symWriter.IsDeterministic)
-					AddReproduciblePdbDebugDirectoryEntry();
+			var pdbAge = PdbAge;
+			bool hasContentId = pdbWriter.GetDebugInfo(TheOptions.PdbChecksumAlgorithm, ref pdbAge, out var pdbGuid, out uint stamp, out var idd, out var codeViewData);
+			if (hasContentId) {
+				debugDirectory!.Add(GetCodeViewData(pdbGuid, pdbAge, codeViewName),
+					type: ImageDebugType.CodeView,
+					majorVersion: 0,
+					minorVersion: 0,
+					timeDateStamp: stamp);
 			}
+			else {
+				Debug.Fail("Failed to get the PDB content ID");
+				if (codeViewData is null)
+					throw new InvalidOperationException();
+				var entry = debugDirectory!.Add(codeViewData);
+				entry.DebugDirectory = idd;
+				entry.DebugDirectory.TimeDateStamp = GetTimeDateStamp();
+			}
+
+			// Same order as the entries of a file with a portable PDB: CodeView, PDB checksum, reproducible.
+			// The checksum is of the whole file (without its GUID and timestamp), so the PDB is closed first.
+			if (addPdbChecksumDebugDirectoryEntry) {
+				var checksumBytes = pdbWriter.CloseAndGetPdbChecksum(TheOptions.PdbChecksumAlgorithm);
+				if (checksumBytes is not null)
+					AddPdbChecksumDebugDirectoryEntry(checksumBytes, TheOptions.PdbChecksumAlgorithm);
+				else
+					Error("Could not calculate the checksum of the PDB file");
+			}
+			if (symWriter.IsDeterministic)
+				AddReproduciblePdbDebugDirectoryEntry();
 		}
 
 		/// <summary>

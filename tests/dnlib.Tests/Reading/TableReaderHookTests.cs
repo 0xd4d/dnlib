@@ -54,15 +54,14 @@ public class Other {
 		}
 
 		static uint GetMethodRid(string name) {
-			using (var module = ModuleDefMD.Load(image))
-				return module.Find("Program", isReflectionName: true)!.FindMethod(name)!.Rid;
+			using var module = ModuleDefMD.Load(image);
+			return module.Find("Program", isReflectionName: true)!.FindMethod(name)!.Rid;
 		}
 
 		static RawMethodRow ReadMethodRowOfTheFile(uint rid) {
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.True(module.TablesStream.TryReadMethodRow(rid, out var row));
-				return row;
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.True(module.TablesStream.TryReadMethodRow(rid, out var row));
+			return row;
 		}
 
 		// The reader gives One() the row of Two() with its own name, and the other way round: the code is swapped
@@ -79,27 +78,26 @@ public class Other {
 		[Fact]
 		public void MethodRowOfTheReaderIsUsed() {
 			var reader = CreateReaderThatSwapsTheCode();
-			using (var module = ModuleDefMD.Load(image)) {
-				module.TablesStream.MethodRowReader = reader;
-				Assert.Same(reader, module.TablesStream.MethodRowReader);
-				var program = module.Find("Program", isReflectionName: true)!;
+			using var module = ModuleDefMD.Load(image);
+			module.TablesStream.MethodRowReader = reader;
+			Assert.Same(reader, module.TablesStream.MethodRowReader);
+			var program = module.Find("Program", isReflectionName: true)!;
 
-				Assert.Equal(2, program.FindMethod("One")!.Body!.Instructions[0].GetLdcI4Value());
-				Assert.Equal(1, program.FindMethod("Two")!.Body!.Instructions[0].GetLdcI4Value());
-				// The reader had no row for Main: the row of the file
-				Assert.Equal(Code.Call, program.FindMethod("Main")!.Body!.Instructions[0].OpCode.Code);
-				Assert.Contains(program.FindMethod("Main")!.Rid, reader.Calls);
+			Assert.Equal(2, program.FindMethod("One")!.Body!.Instructions[0].GetLdcI4Value());
+			Assert.Equal(1, program.FindMethod("Two")!.Body!.Instructions[0].GetLdcI4Value());
+			// The reader had no row for Main: the row of the file
+			Assert.Equal(Code.Call, program.FindMethod("Main")!.Body!.Instructions[0].OpCode.Code);
+			Assert.Contains(program.FindMethod("Main")!.Rid, reader.Calls);
 
-				// The method that reads a raw row returns the reader's row too
-				uint one = program.FindMethod("One")!.Rid;
-				Assert.True(module.TablesStream.TryReadMethodRow(one, out var row));
-				Assert.Equal(reader.Rows[one].RVA, row.RVA);
-				// A row that doesn't exist isn't asked for
-				reader.Calls.Clear();
-				Assert.False(module.TablesStream.TryReadMethodRow(module.TablesStream.MethodTable.Rows + 1, out _));
-				Assert.False(module.TablesStream.TryReadMethodRow(0, out _));
-				Assert.Empty(reader.Calls);
-			}
+			// The method that reads a raw row returns the reader's row too
+			uint one = program.FindMethod("One")!.Rid;
+			Assert.True(module.TablesStream.TryReadMethodRow(one, out var row));
+			Assert.Equal(reader.Rows[one].RVA, row.RVA);
+			// A row that doesn't exist isn't asked for
+			reader.Calls.Clear();
+			Assert.False(module.TablesStream.TryReadMethodRow(module.TablesStream.MethodTable.Rows + 1, out _));
+			Assert.False(module.TablesStream.TryReadMethodRow(0, out _));
+			Assert.Empty(reader.Calls);
 		}
 
 		[Fact]
@@ -118,19 +116,18 @@ public class Other {
 		[Fact]
 		public void ColumnReaderThatHasNoValuesChangesNothing() {
 			var reader = new ColumnReader();
-			using (var expected = ModuleDefMD.Load(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				module.TablesStream.ColumnReader = reader;
-				Assert.Same(reader, module.TablesStream.ColumnReader);
+			using var expected = ModuleDefMD.Load(image);
+			using var module = ModuleDefMD.Load(image);
+			module.TablesStream.ColumnReader = reader;
+			Assert.Same(reader, module.TablesStream.ColumnReader);
 
-				ModuleComparer.AssertEqual(expected, module);
+			ModuleComparer.AssertEqual(expected, module);
 
-				// It's asked for the columns that say where the members of a type and the parameters of a
-				// method start
-				Assert.Contains((Table.TypeDef, "FieldList"), reader.ColumnsRead);
-				Assert.Contains((Table.TypeDef, "MethodList"), reader.ColumnsRead);
-				Assert.Contains((Table.Method, "ParamList"), reader.ColumnsRead);
-			}
+			// It's asked for the columns that say where the members of a type and the parameters of a
+			// method start
+			Assert.Contains((Table.TypeDef, "FieldList"), reader.ColumnsRead);
+			Assert.Contains((Table.TypeDef, "MethodList"), reader.ColumnsRead);
+			Assert.Contains((Table.Method, "ParamList"), reader.ColumnsRead);
 		}
 
 		// The methods of a type are the rows from its MethodList up to the MethodList of the next type. If
@@ -138,34 +135,33 @@ public class Other {
 		// Program has no methods: they're methods of the type before it.
 		[Fact]
 		public void ColumnOfTheReaderIsUsed() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var tables = module.TablesStream;
-				uint program = Enumerable.Range(1, (int)tables.TypeDefTable.Rows).Select(a => (uint)a).Single(rid => {
-					Assert.True(tables.TryReadTypeDefRow(rid, out var row));
-					return module.StringsStream.ReadNoNull(row.Name) == "Program";
-				});
-				Assert.True(tables.TryReadTypeDefRow(program + 1, out var nextType));
-				var reader = new ColumnReader();
-				reader.Values[(Table.TypeDef, program, "MethodList")] = nextType.MethodList;
-				tables.ColumnReader = reader;
+			using var module = ModuleDefMD.Load(image);
+			var tables = module.TablesStream;
+			uint program = Enumerable.Range(1, (int)tables.TypeDefTable.Rows).Select(a => (uint)a).Single(rid => {
+				Assert.True(tables.TryReadTypeDefRow(rid, out var row));
+				return module.StringsStream.ReadNoNull(row.Name) == "Program";
+			});
+			Assert.True(tables.TryReadTypeDefRow(program + 1, out var nextType));
+			var reader = new ColumnReader();
+			reader.Values[(Table.TypeDef, program, "MethodList")] = nextType.MethodList;
+			tables.ColumnReader = reader;
 
-				Assert.Empty(module.Find("Program", isReflectionName: true)!.Methods);
-				var typeBeforeProgram = module.ResolveTypeDef(program - 1)!;
-				Assert.Equal(new[] { "One", "Two", "Main" }, typeBeforeProgram.Methods.Select(a => a.Name.String).Reverse().Take(3).Reverse().ToArray());
-				Assert.Equal(new[] { "Method", ".ctor" }, module.Find("Other", isReflectionName: true)!.Methods.Select(a => a.Name.String).ToArray());
+			Assert.Empty(module.Find("Program", isReflectionName: true)!.Methods);
+			var typeBeforeProgram = module.ResolveTypeDef(program - 1)!;
+			Assert.Equal(new[] { "One", "Two", "Main" }, typeBeforeProgram.Methods.Select(a => a.Name.String).Reverse().Take(3).Reverse().ToArray());
+			Assert.Equal(new[] { "Method", ".ctor" }, module.Find("Other", isReflectionName: true)!.Methods.Select(a => a.Name.String).ToArray());
 
-				// Reading the column returns the reader's value, reading the whole row returns the row of the file
-				var methodList = tables.TypeDefTable.Columns.Single(a => a.Name == "MethodList");
-				Assert.True(tables.TryReadColumn(tables.TypeDefTable, program, methodList, out uint value));
-				Assert.Equal(nextType.MethodList, value);
-				Assert.True(tables.TryReadColumn(tables.TypeDefTable, program, methodList.Index, out value));
-				Assert.Equal(nextType.MethodList, value);
-				Assert.True(tables.TryReadTypeDefRow(program, out var rowOfTheFile));
-				Assert.NotEqual(nextType.MethodList, rowOfTheFile.MethodList);
-				// A row that doesn't exist isn't asked for
-				Assert.False(tables.TryReadColumn(tables.TypeDefTable, tables.TypeDefTable.Rows + 1, methodList, out value));
-				Assert.Equal(0U, value);
-			}
+			// Reading the column returns the reader's value, reading the whole row returns the row of the file
+			var methodList = tables.TypeDefTable.Columns.Single(a => a.Name == "MethodList");
+			Assert.True(tables.TryReadColumn(tables.TypeDefTable, program, methodList, out uint value));
+			Assert.Equal(nextType.MethodList, value);
+			Assert.True(tables.TryReadColumn(tables.TypeDefTable, program, methodList.Index, out value));
+			Assert.Equal(nextType.MethodList, value);
+			Assert.True(tables.TryReadTypeDefRow(program, out var rowOfTheFile));
+			Assert.NotEqual(nextType.MethodList, rowOfTheFile.MethodList);
+			// A row that doesn't exist isn't asked for
+			Assert.False(tables.TryReadColumn(tables.TypeDefTable, tables.TypeDefTable.Rows + 1, methodList, out value));
+			Assert.Equal(0U, value);
 		}
 	}
 }

@@ -23,13 +23,12 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void EmbeddedResourceIsRead() {
-			using (var module = ModuleDefMD.Load(CompileWithResource())) {
-				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
+			using var module = ModuleDefMD.Load(CompileWithResource());
+			var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 
-				Assert.Equal("My.Resource", resource.Name);
-				Assert.Equal(resourceContent, resource.CreateReader().ToArray());
-				Assert.True(resource.IsPublic);
-			}
+			Assert.Equal("My.Resource", resource.Name);
+			Assert.Equal(resourceContent, resource.CreateReader().ToArray());
+			Assert.True(resource.IsPublic);
 		}
 
 		// Fixed in 4ce8f4e5: the Implementation column says where the resource is (a file, another assembly).
@@ -39,12 +38,11 @@ namespace dnlib.Tests.Reading {
 			// The coded token has 2 tag bits, tag 3 doesn't exist
 			var image = new MetadataPatcher(CompileWithResource()).SetCell(Table.ManifestResource, 1, "Implementation", 3).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
+			using var module = ModuleDefMD.Load(image);
+			var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
 
-				Assert.Equal("My.Resource", resource.Name);
-				Assert.Equal(resourceContent, resource.CreateReader().ToArray());
-			}
+			Assert.Equal("My.Resource", resource.Name);
+			Assert.Equal(resourceContent, resource.CreateReader().ToArray());
 		}
 
 		[Fact]
@@ -54,12 +52,11 @@ namespace dnlib.Tests.Reading {
 			Assert.True(CodedToken.Implementation.Encode(new MDToken(Table.AssemblyRef, 1), out uint implementation));
 			var image = new MetadataPatcher(validImage).SetCell(Table.ManifestResource, 1, "Implementation", implementation).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsType<AssemblyLinkedResource>(Assert.Single(module.Resources), exactMatch: false);
+			using var module = ModuleDefMD.Load(image);
+			var resource = Assert.IsType<AssemblyLinkedResource>(Assert.Single(module.Resources), exactMatch: false);
 
-				Assert.Equal("My.Resource", resource.Name);
-				Assert.Same(module.ResolveAssemblyRef(1), resource.Assembly);
-			}
+			Assert.Equal("My.Resource", resource.Name);
+			Assert.Same(module.ResolveAssemblyRef(1), resource.Assembly);
 		}
 
 		// Fixed in f367ac3f: the CLR only checks that a GUID starts in the #GUID heap
@@ -82,19 +79,18 @@ namespace dnlib.Tests.Reading {
 			var validImage = CSharpCompiler.Compile("public class C { }").Image;
 			var image = new MetadataPatcher(validImage).SetStreamSize("#GUID", 0).ToArray();
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Null(module.Mvid);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Null(module.Mvid);
 		}
 
 		// Fixed in b16ec6c5: offset 0 of the #Blob heap is the empty blob
 		[Fact]
 		public void BlobAtOffsetZeroIsEmpty() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				Assert.Equal(0U, module.BlobStream.CreateReader(0).Length);
-				Assert.True(module.BlobStream.TryCreateReader(0, out var reader));
-				Assert.Equal(0U, reader.Length);
-				Assert.Empty(module.BlobStream.ReadNoNull(0));
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+			Assert.Equal(0U, module.BlobStream.CreateReader(0).Length);
+			Assert.True(module.BlobStream.TryCreateReader(0, out var reader));
+			Assert.Equal(0U, reader.Length);
+			Assert.Empty(module.BlobStream.ReadNoNull(0));
 		}
 
 		// Fixed in a3fbb019 (#598): the size of the data is the size of the field's type, and the type of an
@@ -115,12 +111,11 @@ namespace dnlib.Tests.Reading {
 .data EnumData = bytearray (34 12)
 .data IntData = bytearray (78 56 34 12)
 ";
-			using (var module = ModuleDefMD.Load(IlAssembler.Assemble(source).Image)) {
-				var type = module.Find("C", isReflectionName: true)!;
+			using var module = ModuleDefMD.Load(IlAssembler.Assemble(source).Image);
+			var type = module.Find("C", isReflectionName: true)!;
 
-				Assert.Equal(new byte[] { 0x34, 0x12 }, type.FindField("EnumField")!.InitialValue);
-				Assert.Equal(new byte[] { 0x78, 0x56, 0x34, 0x12 }, type.FindField("IntField")!.InitialValue);
-			}
+			Assert.Equal(new byte[] { 0x34, 0x12 }, type.FindField("EnumField")!.InitialValue);
+			Assert.Equal(new byte[] { 0x78, 0x56, 0x34, 0x12 }, type.FindField("IntField")!.InitialValue);
 		}
 
 		const string PropertiesSource = @"
@@ -140,10 +135,9 @@ public class Second { public int SecondProperty { get; set; } }
 			Assert.Equal(1U, patcher.GetCell(Table.PropertyMap, 1, "PropertyList"));
 			Assert.Equal(2U, patcher.GetCell(Table.PropertyMap, 2, "PropertyList"));
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(new[] { "FirstProperty" }, GetPropertyNames(module, "First"));
-				Assert.Equal(new[] { "SecondProperty" }, GetPropertyNames(module, "Second"));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(new[] { "FirstProperty" }, GetPropertyNames(module, "First"));
+			Assert.Equal(new[] { "SecondProperty" }, GetPropertyNames(module, "Second"));
 		}
 
 		// Fixed in d4173a88: the CLR reads a property list (and an event list) that starts at row 0 as if it
@@ -170,11 +164,10 @@ public class Second { public int SecondProperty { get; set; } }
 			uint rowCount = patcher.GetRowCount(Table.TypeDef);
 			var image = patcher.SetRowCount(Table.TypeDef, rowCount | 0xFF000000).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(rowCount, module.TablesStream.TypeDefTable.Rows);
-				Assert.Equal(new[] { "FirstProperty" }, GetPropertyNames(module, "First"));
-				Assert.Equal(new[] { "SecondProperty" }, GetPropertyNames(module, "Second"));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(rowCount, module.TablesStream.TypeDefTable.Rows);
+			Assert.Equal(new[] { "FirstProperty" }, GetPropertyNames(module, "First"));
+			Assert.Equal(new[] { "SecondProperty" }, GetPropertyNames(module, "Second"));
 		}
 
 		// Fixed in fd386ee8: Mono doesn't check the size of a stream, the CLR doesn't load such a file. The
@@ -186,12 +179,11 @@ public class Second { public int SecondProperty { get; set; } }
 			uint sizeUpToTheEndOfTheFile = (uint)(validImage.Length - patcher.GetStreamFileOffset("#Blob"));
 			var image = patcher.SetStreamSize("#Blob", sizeUpToTheEndOfTheFile + 16).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(sizeUpToTheEndOfTheFile, module.BlobStream.StreamLength);
-				// The signatures are in the #Blob stream
-				var property = module.Find("First", isReflectionName: true)!.Properties.Single();
-				Assert.Equal(ElementType.I4, property.PropertySig.RetType.ElementType);
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(sizeUpToTheEndOfTheFile, module.BlobStream.StreamLength);
+			// The signatures are in the #Blob stream
+			var property = module.Find("First", isReflectionName: true)!.Properties.Single();
+			Assert.Equal(ElementType.I4, property.PropertySig.RetType.ElementType);
 		}
 
 		const string ExplicitImplementationSource = @"
@@ -218,18 +210,17 @@ public class Third { public void Another() { } }
 			// The methods of the last type now start at the implementation, which is still a method of First
 			var image = patcher.SetCell(Table.TypeDef, third, "MethodList", implementation).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var firstType = module.Find("First", isReflectionName: true)!;
-				var thirdType = module.Find("Third", isReflectionName: true)!;
-				Assert.Contains(firstType.Methods, a => a.Name == "IInterface.Method");
+			using var module = ModuleDefMD.Load(image);
+			var firstType = module.Find("First", isReflectionName: true)!;
+			var thirdType = module.Find("Third", isReflectionName: true)!;
+			Assert.Contains(firstType.Methods, a => a.Name == "IInterface.Method");
 
-				// The method moves to the type whose list is read last
-				var method = Assert.Single(thirdType.Methods, a => a.Name == "IInterface.Method");
-				Assert.Same(thirdType, method.DeclaringType);
-				Assert.DoesNotContain(method, firstType.Methods);
-				// The MethodImpl row is a row of First
-				Assert.Empty(method.Overrides);
-			}
+			// The method moves to the type whose list is read last
+			var method = Assert.Single(thirdType.Methods, a => a.Name == "IInterface.Method");
+			Assert.Same(thirdType, method.DeclaringType);
+			Assert.DoesNotContain(method, firstType.Methods);
+			// The MethodImpl row is a row of First
+			Assert.Empty(method.Overrides);
 		}
 	}
 }

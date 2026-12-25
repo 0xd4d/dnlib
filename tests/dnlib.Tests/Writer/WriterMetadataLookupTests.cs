@@ -29,17 +29,16 @@ namespace dnlib.Tests.Writer {
 		// Loads the fixture with its PDB, writes it with a portable PDB and calls 'ask' at the writer's last event
 		static CompiledAssembly Write(Action<ModuleDefMD, Metadata> ask, bool writePdb = true, Action<ModuleDefMD>? change = null) {
 			var fixture = Fixtures.Fixtures.Features;
-			using (var module = RoundTrip.LoadWithPdb(fixture.Image, fixture.Pdb!)) {
-				change?.Invoke(module);
-				var options = new ModuleWriterOptions(module) { WritePdb = writePdb, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
-				options.WriterEvent += (sender, e) => {
-					if (e.Event == ModuleWriterEvent.End)
-						ask(module, e.Writer.Metadata);
-				};
-				var image = new MemoryStream();
-				module.Write(image, options);
-				return new CompiledAssembly(image.ToArray(), writePdb ? ((MemoryStream)options.PdbStream).ToArray() : null);
-			}
+			using var module = RoundTrip.LoadWithPdb(fixture.Image, fixture.Pdb!);
+			change?.Invoke(module);
+			var options = new ModuleWriterOptions(module) { WritePdb = writePdb, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.End)
+					ask(module, e.Writer.Metadata);
+			};
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), writePdb ? ((MemoryStream)options.PdbStream).ToArray() : null);
 		}
 
 		[Fact]
@@ -67,13 +66,12 @@ namespace dnlib.Tests.Writer {
 			});
 
 			Assert.True(expected.Count > 100);
-			using (var writtenModule = ModuleDefMD.Load(written.Image)) {
-				foreach (var item in expected) {
-					var parts = item.Key.Split(' ');
-					var table = (Table)Enum.Parse(typeof(Table), parts[0]);
-					var resolved = Assert.IsType<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1], CultureInfo.InvariantCulture))), exactMatch: false);
-					Assert.Equal(item.Value, resolved.FullName);
-				}
+			using var writtenModule = ModuleDefMD.Load(written.Image);
+			foreach (var item in expected) {
+				var parts = item.Key.Split(' ');
+				var table = (Table)Enum.Parse(typeof(Table), parts[0]);
+				var resolved = Assert.IsType<IFullName>(writtenModule.ResolveToken(new MDToken(table, uint.Parse(parts[1], CultureInfo.InvariantCulture))), exactMatch: false);
+				Assert.Equal(item.Value, resolved.FullName);
 			}
 		}
 
@@ -111,13 +109,12 @@ namespace dnlib.Tests.Writer {
 
 			Assert.True(interfaces > 0 && constraints > 0);
 			Assert.DoesNotContain(0U, parameters.Keys);
-			using (var writtenModule = ModuleDefMD.Load(written.Image)) {
-				Assert.All(parameters, a => Assert.Equal(a.Value, writtenModule.ResolveParam(a.Key)!.Name.String));
-				Assert.All(genericParameters, a => Assert.Equal(a.Value, writtenModule.ResolveGenericParam(a.Key)!.Name.String));
-				Assert.All(assemblyReferences, a => Assert.Equal(a.Value, writtenModule.ResolveAssemblyRef(a.Key)!.Name.String));
-				Assert.Equal((int)writtenModule.TablesStream.InterfaceImplTable.Rows, interfaces);
-				Assert.Equal((int)writtenModule.TablesStream.GenericParamConstraintTable.Rows, constraints);
-			}
+			using var writtenModule = ModuleDefMD.Load(written.Image);
+			Assert.All(parameters, a => Assert.Equal(a.Value, writtenModule.ResolveParam(a.Key)!.Name.String));
+			Assert.All(genericParameters, a => Assert.Equal(a.Value, writtenModule.ResolveGenericParam(a.Key)!.Name.String));
+			Assert.All(assemblyReferences, a => Assert.Equal(a.Value, writtenModule.ResolveAssemblyRef(a.Key)!.Name.String));
+			Assert.Equal((int)writtenModule.TablesStream.InterfaceImplTable.Rows, interfaces);
+			Assert.Equal((int)writtenModule.TablesStream.GenericParamConstraintTable.Rows, constraints);
 		}
 
 		// The rows that belong to a type or a member: constants, custom attributes, marshal info, layouts, the
@@ -218,22 +215,21 @@ namespace dnlib.Tests.Writer {
 				Table.Constant, Table.FieldMarshal, Table.FieldLayout, Table.FieldRVA, Table.MethodSemantics, Table.ImplMap,
 				Table.ExportedType, Table.ManifestResource })
 				Assert.True(rids.ContainsKey(table), table.ToString());
-			using (var writtenModule = ModuleDefMD.Load(written.Image)) {
-				foreach (var item in rids) {
-					var rows = writtenModule.TablesStream.Get(item.Key)!.Rows;
-					Assert.All(item.Value, rid => Assert.InRange(rid, 1U, rows));
-					Assert.Equal(item.Value.Count, item.Value.Distinct().Count());
-				}
-				Assert.All(constants, a => Assert.Equal(a.Value, writtenModule.ResolveConstant(a.Key)!.Value));
-				Assert.All(moduleRefs, a => Assert.Equal(a.Value, writtenModule.ResolveModuleRef(a.Key)!.Name.String));
-				Assert.All(exportedTypes, a => Assert.Equal(a.Value, writtenModule.ResolveExportedType(a.Key)!.FullName));
-				Assert.All(resources, a => Assert.Equal(a.Value, writtenModule.ResolveManifestResource(a.Key)!.Name.String));
-				Assert.All(implMaps, a => Assert.Equal(a.Value, writtenModule.ResolveImplMap(a.Key)!.Name.String));
-				Assert.All(classLayouts, a => {
-					var row = writtenModule.ResolveClassLayout(a.Key)!;
-					Assert.Equal(a.Value, (row.PackingSize, row.ClassSize));
-				});
+			using var writtenModule = ModuleDefMD.Load(written.Image);
+			foreach (var item in rids) {
+				var rows = writtenModule.TablesStream.Get(item.Key)!.Rows;
+				Assert.All(item.Value, rid => Assert.InRange(rid, 1U, rows));
+				Assert.Equal(item.Value.Count, item.Value.Distinct().Count());
 			}
+			Assert.All(constants, a => Assert.Equal(a.Value, writtenModule.ResolveConstant(a.Key)!.Value));
+			Assert.All(moduleRefs, a => Assert.Equal(a.Value, writtenModule.ResolveModuleRef(a.Key)!.Name.String));
+			Assert.All(exportedTypes, a => Assert.Equal(a.Value, writtenModule.ResolveExportedType(a.Key)!.FullName));
+			Assert.All(resources, a => Assert.Equal(a.Value, writtenModule.ResolveManifestResource(a.Key)!.Name.String));
+			Assert.All(implMaps, a => Assert.Equal(a.Value, writtenModule.ResolveImplMap(a.Key)!.Name.String));
+			Assert.All(classLayouts, a => {
+				var row = writtenModule.ResolveClassLayout(a.Key)!;
+				Assert.Equal(a.Value, (row.PackingSize, row.ClassSize));
+			});
 		}
 
 		// The rows of the references that instructions use (TypeRef, MemberRef, TypeSpec, MethodSpec), also when
@@ -362,17 +358,16 @@ namespace dnlib.Tests.Writer {
 
 			Assert.NotEmpty(locals);
 			Assert.NotEmpty(constants);
-			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
-				var reader = provider.GetMetadataReader();
-				Assert.All(documents, a => Assert.Equal(a.Value, reader.GetString(reader.GetDocument(MetadataTokens.DocumentHandle((int)a.Key)).Name)));
-				Assert.All(locals, a => Assert.Equal(a.Value, reader.GetString(reader.GetLocalVariable(MetadataTokens.LocalVariableHandle((int)a.Key)).Name)));
-				Assert.All(constants, a => Assert.Equal(a.Value, reader.GetString(reader.GetLocalConstant(MetadataTokens.LocalConstantHandle((int)a.Key)).Name)));
-				// A scope without locals, constants and imports has no row (rid 0)
-				Assert.All(scopeRids, rid => Assert.InRange(rid, 0U, (uint)reader.LocalScopes.Count));
-				Assert.Contains(scopeRids, rid => rid != 0);
-				Assert.NotEmpty(importScopeRids);
-				Assert.All(importScopeRids, rid => Assert.InRange(rid, 1U, (uint)reader.ImportScopes.Count));
-			}
+			using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb));
+			var reader = provider.GetMetadataReader();
+			Assert.All(documents, a => Assert.Equal(a.Value, reader.GetString(reader.GetDocument(MetadataTokens.DocumentHandle((int)a.Key)).Name)));
+			Assert.All(locals, a => Assert.Equal(a.Value, reader.GetString(reader.GetLocalVariable(MetadataTokens.LocalVariableHandle((int)a.Key)).Name)));
+			Assert.All(constants, a => Assert.Equal(a.Value, reader.GetString(reader.GetLocalConstant(MetadataTokens.LocalConstantHandle((int)a.Key)).Name)));
+			// A scope without locals, constants and imports has no row (rid 0)
+			Assert.All(scopeRids, rid => Assert.InRange(rid, 0U, (uint)reader.LocalScopes.Count));
+			Assert.Contains(scopeRids, rid => rid != 0);
+			Assert.NotEmpty(importScopeRids);
+			Assert.All(importScopeRids, rid => Assert.InRange(rid, 1U, (uint)reader.ImportScopes.Count));
 		}
 
 		[Fact]
@@ -420,49 +415,47 @@ namespace dnlib.Tests.Writer {
 
 			Assert.NotEmpty(initialValues);
 			Assert.NotEmpty(resources);
-			using (var writtenModule = ModuleDefMD.Load(written.Image)) {
-				var methods = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName);
-				Assert.All(bodyOffsets, a => Assert.Equal(a.Value, (uint)methods[a.Key].RVA));
-				Assert.All(localSignatures, a => Assert.Equal(a.Value, methods[a.Key].Body!.LocalVarSigTok));
-				// The bytes at the file offset the writer gave
-				Assert.All(initialValues, a => Assert.Equal(a.Value.Value, written.Image.Skip((int)a.Value.Key).Take(a.Value.Value.Length)));
-				foreach (var resource in writtenModule.Resources.OfType<EmbeddedResource>()) {
-					// A resource is stored as its length (4 bytes) and its bytes. The chunk is the bytes.
-					int offset = (int)resources[resource.Name];
-					Assert.Equal((int)resource.Length, LittleEndian.ToInt32(written.Image, offset - 4));
-					Assert.Equal(resource.CreateReader().ToArray(), written.Image.Skip(offset).Take((int)resource.Length));
-				}
+			using var writtenModule = ModuleDefMD.Load(written.Image);
+			var methods = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName);
+			Assert.All(bodyOffsets, a => Assert.Equal(a.Value, (uint)methods[a.Key].RVA));
+			Assert.All(localSignatures, a => Assert.Equal(a.Value, methods[a.Key].Body!.LocalVarSigTok));
+			// The bytes at the file offset the writer gave
+			Assert.All(initialValues, a => Assert.Equal(a.Value.Value, written.Image.Skip((int)a.Value.Key).Take(a.Value.Value.Length)));
+			foreach (var resource in writtenModule.Resources.OfType<EmbeddedResource>()) {
+				// A resource is stored as its length (4 bytes) and its bytes. The chunk is the bytes.
+				int offset = (int)resources[resource.Name];
+				Assert.Equal((int)resource.Length, LittleEndian.ToInt32(written.Image, offset - 4));
+				Assert.Equal(resource.CreateReader().ToArray(), written.Image.Skip(offset).Take((int)resource.Length));
 			}
 		}
 
 		// Metadata has a read-only bool property for most flags of MetadataFlags, with the name of the flag
 		[Fact]
 		public void FlagPropertiesReturnTheFlagsOfTheOptions() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var options = new ModuleWriterOptions(module);
-				int count = 0;
-				options.WriterEvent += (sender, e) => {
-					if (e.Event != ModuleWriterEvent.End)
-						return;
-					var metadata = e.Writer.Metadata;
-					var flagNames = Enum.GetNames(typeof(MetadataFlags));
-					foreach (var property in typeof(Metadata).GetProperties().Where(a => a.PropertyType == typeof(bool) && flagNames.Contains(a.Name))) {
-						Assert.False(property.CanWrite, property.Name);
-						var flag = (MetadataFlags)Enum.Parse(typeof(MetadataFlags), property.Name);
-						var before = options.MetadataOptions.Flags;
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var options = new ModuleWriterOptions(module);
+			int count = 0;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.End)
+					return;
+				var metadata = e.Writer.Metadata;
+				var flagNames = Enum.GetNames(typeof(MetadataFlags));
+				foreach (var property in typeof(Metadata).GetProperties().Where(a => a.PropertyType == typeof(bool) && flagNames.Contains(a.Name))) {
+					Assert.False(property.CanWrite, property.Name);
+					var flag = (MetadataFlags)Enum.Parse(typeof(MetadataFlags), property.Name);
+					var before = options.MetadataOptions.Flags;
 
-						options.MetadataOptions.Flags = before | flag;
-						Assert.True((bool)property.GetValue(metadata)!, property.Name);
-						options.MetadataOptions.Flags = before & ~flag;
-						Assert.False((bool)property.GetValue(metadata)!, property.Name);
+					options.MetadataOptions.Flags = before | flag;
+					Assert.True((bool)property.GetValue(metadata)!, property.Name);
+					options.MetadataOptions.Flags = before & ~flag;
+					Assert.False((bool)property.GetValue(metadata)!, property.Name);
 
-						options.MetadataOptions.Flags = before;
-						count++;
-					}
-				};
-				module.Write(new MemoryStream(), options);
-				Assert.Equal(24, count);
-			}
+					options.MetadataOptions.Flags = before;
+					count++;
+				}
+			};
+			module.Write(new MemoryStream(), options);
+			Assert.Equal(24, count);
 		}
 
 		// Null isn't in the module, it has no rid
@@ -533,25 +526,24 @@ namespace dnlib.Tests.Writer {
 		// unless the options have a metadata logger
 		[Fact]
 		public void TheChunksOfTheMetadataAreTheOnesOfTheWriter() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var options = new ModuleWriterOptions(module);
-				int asked = 0;
-				options.WriterEvent += (sender, e) => {
-					if (e.Event != ModuleWriterEvent.End)
-						return;
-					var metadata = e.Writer.Metadata;
-					Assert.Same(options.MetadataLogger ?? e.Writer, metadata.Logger);
-					Assert.Same(e.Writer.Constants, metadata.Constants);
-					Assert.Same(e.Writer.MethodBodies, metadata.MethodBodyChunks);
-					Assert.Same(e.Writer.NetResources, metadata.NetResources);
-					Assert.Equal(metadata.FileOffset, metadata.MetadataHeader.FileOffset);
-					asked++;
-				};
-				module.Write(new MemoryStream(), options);
-				options.MetadataLogger = DummyLogger.NoThrowInstance;
-				module.Write(new MemoryStream(), options);
-				Assert.Equal(2, asked);
-			}
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var options = new ModuleWriterOptions(module);
+			int asked = 0;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.End)
+					return;
+				var metadata = e.Writer.Metadata;
+				Assert.Same(options.MetadataLogger ?? e.Writer, metadata.Logger);
+				Assert.Same(e.Writer.Constants, metadata.Constants);
+				Assert.Same(e.Writer.MethodBodies, metadata.MethodBodyChunks);
+				Assert.Same(e.Writer.NetResources, metadata.NetResources);
+				Assert.Equal(metadata.FileOffset, metadata.MetadataHeader.FileOffset);
+				asked++;
+			};
+			module.Write(new MemoryStream(), options);
+			options.MetadataLogger = DummyLogger.NoThrowInstance;
+			module.Write(new MemoryStream(), options);
+			Assert.Equal(2, asked);
 		}
 
 		// Argument validation of the metadata's public methods

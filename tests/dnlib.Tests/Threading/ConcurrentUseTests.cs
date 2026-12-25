@@ -108,22 +108,21 @@ public static class User {
 				var context = new ModuleContext(resolver);
 				resolver.DefaultModuleContext = context;
 				context.Resolver = new Resolver(resolver);
-				using (var library = ModuleDefMD.Load(libraryImage, context))
-				using (var user = ModuleDefMD.Load(userImage, context)) {
-					resolver.AddToCache(library);
-					var results = new string[Threads];
+				using var library = ModuleDefMD.Load(libraryImage, context);
+				using var user = ModuleDefMD.Load(userImage, context);
+				resolver.AddToCache(library);
+				var results = new string[Threads];
 
-					RunOnManyThreads(index => {
-						var importTarget = new ModuleDefUser("Target" + index + ".dll");
-						new AssemblyDefUser("Target" + index).Modules.Add(importTarget);
-						results[index] = ResolveImportAndCompare(user, importTarget);
-					});
+				RunOnManyThreads(index => {
+					var importTarget = new ModuleDefUser("Target" + index + ".dll");
+					new AssemblyDefUser("Target" + index).Modules.Add(importTarget);
+					results[index] = ResolveImportAndCompare(user, importTarget);
+				});
 
-					expected ??= results[0];
-					Assert.Contains("Library.Shape -> Library.Shape in ThreadLibrary.dll", expected, StringComparison.Ordinal);
-					Assert.Contains("Library.Shape::Name()", expected, StringComparison.Ordinal);
-					Assert.All(results, a => Assert.Equal(expected, a));
-				}
+				expected ??= results[0];
+				Assert.Contains("Library.Shape -> Library.Shape in ThreadLibrary.dll", expected, StringComparison.Ordinal);
+				Assert.Contains("Library.Shape::Name()", expected, StringComparison.Ordinal);
+				Assert.All(results, a => Assert.Equal(expected, a));
 			}
 		}
 
@@ -131,42 +130,41 @@ public static class User {
 		[Fact]
 		public void ThreadsEditDifferentTypesOfAModule() {
 			const int membersPerType = 50;
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var types = new TypeDef[Threads];
-				for (int i = 0; i < Threads; i++) {
-					types[i] = new TypeDefUser("Edited", "Type" + i, module.CorLibTypes.Object.TypeDefOrRef);
-					module.Types.Add(types[i]);
-				}
-
-				RunOnManyThreads(index => {
-					var type = types[index];
-					for (int i = 0; i < membersPerType; i++) {
-						type.Fields.Add(new FieldDefUser("Field" + i, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.Static));
-						var method = new MethodDefUser("Method" + i, MethodSig.CreateStatic(module.CorLibTypes.Int32), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static);
-						method.Body = new CilBody();
-						method.Body.Instructions.Add(OpCodes.Ldsfld.ToInstruction(type.Fields[i]));
-						method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
-						type.Methods.Add(method);
-						var nested = new TypeDefUser("Nested" + i, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
-						type.NestedTypes.Add(nested);
-					}
-					type.Name = "Renamed" + index;
-				});
-
-				var stream = new MemoryStream();
-				module.Write(stream);
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					for (int i = 0; i < Threads; i++) {
-						var type = written.Find("Edited.Renamed" + i, isReflectionName: true);
-						Assert.NotNull(type);
-						Assert.Equal(membersPerType, type.Fields.Count);
-						Assert.Equal(membersPerType, type.Methods.Count);
-						Assert.Equal(membersPerType, type.NestedTypes.Count);
-						Assert.Same(type.Fields[membersPerType - 1], type.Methods[membersPerType - 1].Body!.Instructions[0].Operand);
-					}
-				}
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(stream.ToArray()));
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var types = new TypeDef[Threads];
+			for (int i = 0; i < Threads; i++) {
+				types[i] = new TypeDefUser("Edited", "Type" + i, module.CorLibTypes.Object.TypeDefOrRef);
+				module.Types.Add(types[i]);
 			}
+
+			RunOnManyThreads(index => {
+				var type = types[index];
+				for (int i = 0; i < membersPerType; i++) {
+					type.Fields.Add(new FieldDefUser("Field" + i, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public | FieldAttributes.Static));
+					var method = new MethodDefUser("Method" + i, MethodSig.CreateStatic(module.CorLibTypes.Int32), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static);
+					method.Body = new CilBody();
+					method.Body.Instructions.Add(OpCodes.Ldsfld.ToInstruction(type.Fields[i]));
+					method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					type.Methods.Add(method);
+					var nested = new TypeDefUser("Nested" + i, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+					type.NestedTypes.Add(nested);
+				}
+				type.Name = "Renamed" + index;
+			});
+
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using (var written = ModuleDefMD.Load(stream.ToArray())) {
+				for (int i = 0; i < Threads; i++) {
+					var type = written.Find("Edited.Renamed" + i, isReflectionName: true);
+					Assert.NotNull(type);
+					Assert.Equal(membersPerType, type.Fields.Count);
+					Assert.Equal(membersPerType, type.Methods.Count);
+					Assert.Equal(membersPerType, type.NestedTypes.Count);
+					Assert.Same(type.Fields[membersPerType - 1], type.Methods[membersPerType - 1].Body!.Instructions[0].Operand);
+				}
+			}
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(stream.ToArray()));
 		}
 
 		// Threads read a module for the first time while another thread writes it
@@ -181,27 +179,26 @@ public static class User {
 			}
 
 			for (int iteration = 0; iteration < 20; iteration++) {
-				using (var module = ModuleDefMD.Load(image)) {
-					byte[]? written = null;
+				using var module = ModuleDefMD.Load(image);
+				byte[]? written = null;
 
-					RunOnManyThreads(index => {
-						// One thread writes, the others read everything
-						if (index == 0) {
-							var stream = new MemoryStream();
-							module.Write(stream);
-							written = stream.ToArray();
+				RunOnManyThreads(index => {
+					// One thread writes, the others read everything
+					if (index == 0) {
+						var stream = new MemoryStream();
+						module.Write(stream);
+						written = stream.ToArray();
+					}
+					else {
+						foreach (var type in module.GetTypes()) {
+							foreach (var method in type.Methods)
+								GC.KeepAlive(method.Body?.Instructions.Count);
+							GC.KeepAlive(type.CustomAttributes.Count + type.Fields.Count + type.Properties.Count + type.Events.Count);
 						}
-						else {
-							foreach (var type in module.GetTypes()) {
-								foreach (var method in type.Methods)
-									GC.KeepAlive(method.Body?.Instructions.Count);
-								GC.KeepAlive(type.CustomAttributes.Count + type.Fields.Count + type.Properties.Count + type.Events.Count);
-							}
-						}
-					});
+					}
+				});
 
-					Assert.Equal(expected, written);
-				}
+				Assert.Equal(expected, written);
 			}
 		}
 	}

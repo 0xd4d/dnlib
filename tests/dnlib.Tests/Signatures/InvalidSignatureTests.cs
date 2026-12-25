@@ -353,31 +353,30 @@ public class C {
 			uint concatRid = patcher.FindRow(Table.MemberRef, "Name", "Concat");
 			patcher.SetCell(Table.MemberRef, concatRid, "Signature", 0);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				var type = readModule.Find("C", isReflectionName: true)!;
-				var field = type.FindField("Field")!;
-				var method = type.FindMethod("Method")!;
-				var property = type.FindProperty("Property")!;
-				var methodSpec = readModule.ResolveMethodSpec(1)!;
-				var standAloneSig = readModule.ResolveStandAloneSig(1)!;
-				var memberRef = readModule.ResolveMemberRef(concatRid)!;
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			var type = readModule.Find("C", isReflectionName: true)!;
+			var field = type.FindField("Field")!;
+			var method = type.FindMethod("Method")!;
+			var property = type.FindProperty("Property")!;
+			var methodSpec = readModule.ResolveMethodSpec(1)!;
+			var standAloneSig = readModule.ResolveStandAloneSig(1)!;
+			var memberRef = readModule.ResolveMemberRef(concatRid)!;
 
-				Assert.True(field.FieldSig.IsInvalid);
-				Assert.True(field.FieldType.IsInvalid);
-				Assert.True(method.MethodSig.IsInvalid);
-				Assert.True(method.ReturnType.IsInvalid);
-				Assert.Empty(method.Parameters);
-				Assert.True(property.PropertySig.IsInvalid);
-				Assert.True(methodSpec.GenericInstMethodSig.IsInvalid);
-				Assert.True(standAloneSig.Signature.IsInvalid);
-				Assert.IsType<LocalSig>(standAloneSig.Signature);
-				Assert.True(memberRef.Signature.IsInvalid);
-				Assert.True(memberRef.IsMethodRef);
-				// A valid signature isn't invalid
-				Assert.False(type.FindMethod("Generic")!.MethodSig.IsInvalid);
-				// The method whose locals can't be read has no locals
-				Assert.Empty(method.Body!.Variables);
-			}
+			Assert.True(field.FieldSig.IsInvalid);
+			Assert.True(field.FieldType.IsInvalid);
+			Assert.True(method.MethodSig.IsInvalid);
+			Assert.True(method.ReturnType.IsInvalid);
+			Assert.Empty(method.Parameters);
+			Assert.True(property.PropertySig.IsInvalid);
+			Assert.True(methodSpec.GenericInstMethodSig.IsInvalid);
+			Assert.True(standAloneSig.Signature.IsInvalid);
+			Assert.IsType<LocalSig>(standAloneSig.Signature);
+			Assert.True(memberRef.Signature.IsInvalid);
+			Assert.True(memberRef.IsMethodRef);
+			// A valid signature isn't invalid
+			Assert.False(type.FindMethod("Generic")!.MethodSig.IsInvalid);
+			// The method whose locals can't be read has no locals
+			Assert.Empty(method.Body!.Variables);
 		}
 
 		// The signature of a field must be a field signature, etc. The signature of another kind isn't used.
@@ -404,20 +403,19 @@ public class C {
 			uint concatRid = patcher.FindRow(Table.MemberRef, "Name", "Concat");
 			patcher.SetCell(Table.MemberRef, concatRid, "Signature", localSig);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				var type = readModule.Find("C", isReflectionName: true)!;
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			var type = readModule.Find("C", isReflectionName: true)!;
 
-				Assert.True(type.FindField("Field")!.FieldSig.IsInvalid);
-				Assert.True(type.FindMethod("Method")!.MethodSig.IsInvalid);
-				// Except this one, the CLR reads a property with a field signature
-				Assert.Equal("System.Int32", type.FindProperty("Property")!.PropertySig.RetType.FullName);
-				Assert.True(readModule.ResolveMethodSpec(1)!.GenericInstMethodSig.IsInvalid);
-				var memberRef = readModule.ResolveMemberRef(concatRid)!;
-				Assert.True(memberRef.Signature.IsInvalid);
-				Assert.True(memberRef.IsMethodRef);
-				// The locals signature is still valid
-				Assert.False(readModule.ResolveStandAloneSig(1)!.Signature.IsInvalid);
-			}
+			Assert.True(type.FindField("Field")!.FieldSig.IsInvalid);
+			Assert.True(type.FindMethod("Method")!.MethodSig.IsInvalid);
+			// Except this one, the CLR reads a property with a field signature
+			Assert.Equal("System.Int32", type.FindProperty("Property")!.PropertySig.RetType.FullName);
+			Assert.True(readModule.ResolveMethodSpec(1)!.GenericInstMethodSig.IsInvalid);
+			var memberRef = readModule.ResolveMemberRef(concatRid)!;
+			Assert.True(memberRef.Signature.IsInvalid);
+			Assert.True(memberRef.IsMethodRef);
+			// The locals signature is still valid
+			Assert.False(readModule.ResolveStandAloneSig(1)!.Signature.IsInvalid);
 		}
 
 		[Fact]

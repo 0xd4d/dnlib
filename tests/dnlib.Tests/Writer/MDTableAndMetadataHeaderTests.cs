@@ -46,11 +46,10 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var header = module.Metadata.MetadataHeader;
-				Assert.Equal(expectedLength, header.StringLength);
-				Assert.Equal(version, header.VersionString);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var header = module.Metadata.MetadataHeader;
+			Assert.Equal(expectedLength, header.StringLength);
+			Assert.Equal(version, header.VersionString);
 		}
 
 		// Found by mutation testing: char 0xFF is the last one that is written as one byte, and a heap without a

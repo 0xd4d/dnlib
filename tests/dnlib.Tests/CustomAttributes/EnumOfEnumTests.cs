@@ -47,62 +47,60 @@ public class NamedArgument { }
 		// normal enum in a generic type) if 'generic' is true. Every class gets an attribute with the value: as an
 		// argument, in an array, boxed and as a named argument.
 		static byte[] CreateImage(bool generic) {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				// .NET Framework remembers the assembly that an AssemblyResolve handler returned for a name
-				module.Assembly!.Name = generic ? "EnumOfGenericEnum" : "EnumOfEnum";
-				SetUnderlyingType(module, "E", "Middle");
-				if (generic) {
-					var nested = new ValueTypeSig(module.Find("G`1+Nested", isReflectionName: true)!);
-					GetValueField(module, "Middle").FieldSig!.Type = new GenericInstSig(nested, module.CorLibTypes.Int32);
-				}
-				else
-					SetUnderlyingType(module, "Middle", "Inner");
-				var enumType = module.Find("E", isReflectionName: true)!.ToTypeSig();
-				var attributeType = module.Find("A", isReflectionName: true)!;
-				var enumValue = new CAArgument(enumType, Value);
-
-				CustomAttribute Add(string typeName, Func<TypeSig, bool> isParameterType, CAArgument argument) {
-					var constructor = attributeType.FindConstructors().Single(a => isParameterType(a.MethodSig!.Params[0]));
-					var attribute = new CustomAttribute(constructor, new[] { argument });
-					module.Find(typeName, isReflectionName: true)!.CustomAttributes.Add(attribute);
-					return attribute;
-				}
-
-				Add("Argument", a => a is ValueTypeSig, enumValue);
-				Add("ArrayArgument", a => a is SZArraySig, new CAArgument(new SZArraySig(enumType), new List<CAArgument> { enumValue, enumValue }));
-				Add("BoxedArgument", a => a.ElementType == ElementType.Object, enumValue);
-				Add("NamedArgument", a => a is ValueTypeSig, enumValue).NamedArguments.Add(new CANamedArgument(false, enumType, "Named", enumValue));
-
-				// Throws if there's a writer error
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
+			using var module = ModuleDefMD.Load(baseImage);
+			// .NET Framework remembers the assembly that an AssemblyResolve handler returned for a name
+			module.Assembly!.Name = generic ? "EnumOfGenericEnum" : "EnumOfEnum";
+			SetUnderlyingType(module, "E", "Middle");
+			if (generic) {
+				var nested = new ValueTypeSig(module.Find("G`1+Nested", isReflectionName: true)!);
+				GetValueField(module, "Middle").FieldSig!.Type = new GenericInstSig(nested, module.CorLibTypes.Int32);
 			}
+			else
+				SetUnderlyingType(module, "Middle", "Inner");
+			var enumType = module.Find("E", isReflectionName: true)!.ToTypeSig();
+			var attributeType = module.Find("A", isReflectionName: true)!;
+			var enumValue = new CAArgument(enumType, Value);
+
+			CustomAttribute Add(string typeName, Func<TypeSig, bool> isParameterType, CAArgument argument) {
+				var constructor = attributeType.FindConstructors().Single(a => isParameterType(a.MethodSig!.Params[0]));
+				var attribute = new CustomAttribute(constructor, new[] { argument });
+				module.Find(typeName, isReflectionName: true)!.CustomAttributes.Add(attribute);
+				return attribute;
+			}
+
+			Add("Argument", a => a is ValueTypeSig, enumValue);
+			Add("ArrayArgument", a => a is SZArraySig, new CAArgument(new SZArraySig(enumType), new List<CAArgument> { enumValue, enumValue }));
+			Add("BoxedArgument", a => a.ElementType == ElementType.Object, enumValue);
+			Add("NamedArgument", a => a is ValueTypeSig, enumValue).NamedArguments.Add(new CANamedArgument(false, enumType, "Named", enumValue));
+
+			// Throws if there's a writer error
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
 		public void ValuesAreRead(bool generic) {
-			using (var module = ModuleDefMD.Load(CreateImage(generic))) {
-				CustomAttribute Read(string typeName) {
-					var attribute = module.Find(typeName, isReflectionName: true)!.CustomAttributes.Single();
-					Assert.False(attribute.IsRawBlob);
-					return attribute;
-				}
-				void Check(CAArgument argument) {
-					Assert.Equal("E", argument.Type.FullName);
-					Assert.Equal(Value, argument.Value);
-				}
-
-				Check(Read("Argument").ConstructorArguments.Single());
-				var elements = Assert.IsType<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
-				Assert.Equal(2, elements.Count);
-				Assert.All(elements, Check);
-				Check(Read("BoxedArgument").ConstructorArguments.Single());
-				Check(Read("NamedArgument").ConstructorArguments.Single());
-				Check(Read("NamedArgument").NamedArguments.Single().Argument);
+			using var module = ModuleDefMD.Load(CreateImage(generic));
+			CustomAttribute Read(string typeName) {
+				var attribute = module.Find(typeName, isReflectionName: true)!.CustomAttributes.Single();
+				Assert.False(attribute.IsRawBlob);
+				return attribute;
 			}
+			void Check(CAArgument argument) {
+				Assert.Equal("E", argument.Type.FullName);
+				Assert.Equal(Value, argument.Value);
+			}
+
+			Check(Read("Argument").ConstructorArguments.Single());
+			var elements = Assert.IsType<IList<CAArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
+			Assert.Equal(2, elements.Count);
+			Assert.All(elements, Check);
+			Check(Read("BoxedArgument").ConstructorArguments.Single());
+			Check(Read("NamedArgument").ConstructorArguments.Single());
+			Check(Read("NamedArgument").NamedArguments.Single().Argument);
 		}
 
 		[Theory]
@@ -110,30 +108,29 @@ public class NamedArgument { }
 		[InlineData(true)]
 		public void ReflectionReadsTheValues(bool generic) {
 			Assert.SkipWhen(TestRuntime.IsMono, "Mono hangs when it loads an enum whose underlying type is an enum");
-			using (var loaded = new LoadedAssembly(CreateImage(generic))) {
-				// .NET Framework loads the assembly of an enum argument's type by name, and it doesn't find an
-				// assembly that was loaded from bytes
-				ResolveEventHandler resolve = (sender, e) => e.Name == loaded.Assembly.FullName ? loaded.Assembly : null;
-				AppDomain.CurrentDomain.AssemblyResolve += resolve;
-				try {
-					CustomAttributeData Read(string typeName) => loaded.Assembly.GetType(typeName, throwOnError: true)!.GetCustomAttributesData().Single();
-					void Check(CustomAttributeTypedArgument argument) {
-						Assert.Equal("E", argument.ArgumentType.FullName);
-						Assert.Same(loaded.Assembly, argument.ArgumentType.Assembly);
-						Assert.Equal(Value, argument.Value);
-					}
+			using var loaded = new LoadedAssembly(CreateImage(generic));
+			// .NET Framework loads the assembly of an enum argument's type by name, and it doesn't find an
+			// assembly that was loaded from bytes
+			ResolveEventHandler resolve = (sender, e) => e.Name == loaded.Assembly.FullName ? loaded.Assembly : null;
+			AppDomain.CurrentDomain.AssemblyResolve += resolve;
+			try {
+				CustomAttributeData Read(string typeName) => loaded.Assembly.GetType(typeName, throwOnError: true)!.GetCustomAttributesData().Single();
+				void Check(CustomAttributeTypedArgument argument) {
+					Assert.Equal("E", argument.ArgumentType.FullName);
+					Assert.Same(loaded.Assembly, argument.ArgumentType.Assembly);
+					Assert.Equal(Value, argument.Value);
+				}
 
-					Check(Read("Argument").ConstructorArguments.Single());
-					var elements = Assert.IsType<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
-					Assert.Equal(2, elements.Count);
-					Assert.All(elements, Check);
-					Check(Read("BoxedArgument").ConstructorArguments.Single());
-					Check(Read("NamedArgument").ConstructorArguments.Single());
-					Check(Read("NamedArgument").NamedArguments.Single().TypedValue);
-				}
-				finally {
-					AppDomain.CurrentDomain.AssemblyResolve -= resolve;
-				}
+				Check(Read("Argument").ConstructorArguments.Single());
+				var elements = Assert.IsType<IList<CustomAttributeTypedArgument>>(Read("ArrayArgument").ConstructorArguments.Single().Value, exactMatch: false);
+				Assert.Equal(2, elements.Count);
+				Assert.All(elements, Check);
+				Check(Read("BoxedArgument").ConstructorArguments.Single());
+				Check(Read("NamedArgument").ConstructorArguments.Single());
+				Check(Read("NamedArgument").NamedArguments.Single().TypedValue);
+			}
+			finally {
+				AppDomain.CurrentDomain.AssemblyResolve -= resolve;
 			}
 		}
 

@@ -34,15 +34,14 @@ namespace dnlib.Tests.Reading {
 		// The nested types of a type are found in the NestedClass table. A type without nested types has none.
 		[Fact]
 		public void TheNestedTypesOfATypeAreFound() {
-			using (var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-			using (var newModule = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var outer = expected.GetTypes().First(a => a.NestedTypes.Count > 0);
-				var withoutNestedTypes = expected.GetTypes().First(a => a.NestedTypes.Count == 0);
-				// The module's types haven't been read, so this creates the list of nested types
-				var nested = newModule.Metadata.GetNestedClassRidList(outer.Rid);
-				Assert.Equal(outer.NestedTypes.Select(a => a.Rid).OrderBy(a => a), Enumerable.Range(0, nested.Count).Select(i => nested[i]).OrderBy(a => a));
-				Assert.Equal(0, newModule.Metadata.GetNestedClassRidList(withoutNestedTypes.Rid).Count);
-			}
+			using var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			using var newModule = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var outer = expected.GetTypes().First(a => a.NestedTypes.Count > 0);
+			var withoutNestedTypes = expected.GetTypes().First(a => a.NestedTypes.Count == 0);
+			// The module's types haven't been read, so this creates the list of nested types
+			var nested = newModule.Metadata.GetNestedClassRidList(outer.Rid);
+			Assert.Equal(outer.NestedTypes.Select(a => a.Rid).OrderBy(a => a), Enumerable.Range(0, nested.Count).Select(i => nested[i]).OrderBy(a => a));
+			Assert.Equal(0, newModule.Metadata.GetNestedClassRidList(withoutNestedTypes.Rid).Count);
 		}
 
 		// A row of a table that can't have custom debug info has none
@@ -76,42 +75,40 @@ namespace dnlib.Tests.Reading {
 		// The owner of a parameter, a generic parameter or a constraint is found, a row that doesn't exist has no owner
 		[Fact]
 		public void TheOwnerOfAParameterOrAGenericParameterThatDoesNotExistIsNoRow() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var metadata = module.Metadata;
-				var method = module.GetTypes().SelectMany(a => a.Methods).First(a => a.ParamDefs.Count > 0);
-				var constraint = module.GetTypes().SelectMany(a => a.GenericParameters).First(a => a.GenericParamConstraints.Count > 0);
-				var owner = (TypeDef)constraint.Owner!;
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var metadata = module.Metadata;
+			var method = module.GetTypes().SelectMany(a => a.Methods).First(a => a.ParamDefs.Count > 0);
+			var constraint = module.GetTypes().SelectMany(a => a.GenericParameters).First(a => a.GenericParamConstraints.Count > 0);
+			var owner = (TypeDef)constraint.Owner!;
 
-				Assert.Equal(method.Rid, metadata.GetOwnerOfParam(method.ParamDefs[0].Rid));
-				Assert.True(CodedToken.TypeOrMethodDef.Decode(metadata.GetOwnerOfGenericParam(constraint.Rid), out MDToken token));
-				Assert.Equal(owner.MDToken, token);
-				Assert.Equal(constraint.Rid, metadata.GetOwnerOfGenericParamConstraint(constraint.GenericParamConstraints[0].Rid));
-				Assert.Equal(0U, metadata.GetOwnerOfParam(0xFFFFFF));
-				Assert.Equal(0U, metadata.GetOwnerOfGenericParam(0xFFFFFF));
-				Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(0xFFFFFF));
-			}
+			Assert.Equal(method.Rid, metadata.GetOwnerOfParam(method.ParamDefs[0].Rid));
+			Assert.True(CodedToken.TypeOrMethodDef.Decode(metadata.GetOwnerOfGenericParam(constraint.Rid), out MDToken token));
+			Assert.Equal(owner.MDToken, token);
+			Assert.Equal(constraint.Rid, metadata.GetOwnerOfGenericParamConstraint(constraint.GenericParamConstraints[0].Rid));
+			Assert.Equal(0U, metadata.GetOwnerOfParam(0xFFFFFF));
+			Assert.Equal(0U, metadata.GetOwnerOfGenericParam(0xFFFFFF));
+			Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(0xFFFFFF));
 		}
 
 		// Found by mutation testing: the row after the last row of a table has no owner either. It's the first row
 		// number that isn't in the lists of the owners.
 		[Fact]
 		public void TheRowAfterTheLastOneHasNoOwner() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				var metadata = (MetadataBase)module.Metadata;
-				var tables = metadata.TablesStream;
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			var metadata = (MetadataBase)module.Metadata;
+			var tables = metadata.TablesStream;
 
-				Assert.Equal(0U, metadata.GetOwnerTypeOfField(tables.FieldTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerTypeOfMethod(tables.MethodTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerTypeOfEvent(tables.EventTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerTypeOfProperty(tables.PropertyTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerOfParam(tables.ParamTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerOfGenericParam(tables.GenericParamTable.Rows + 1));
-				Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(tables.GenericParamConstraintTable.Rows + 1));
-				// The last generic parameter is a parameter of its owner, the row after it isn't
-				Assert.True(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows, out _));
-				Assert.False(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows + 1, out ushort index));
-				Assert.Equal(0, index);
-			}
+			Assert.Equal(0U, metadata.GetOwnerTypeOfField(tables.FieldTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerTypeOfMethod(tables.MethodTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerTypeOfEvent(tables.EventTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerTypeOfProperty(tables.PropertyTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerOfParam(tables.ParamTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerOfGenericParam(tables.GenericParamTable.Rows + 1));
+			Assert.Equal(0U, metadata.GetOwnerOfGenericParamConstraint(tables.GenericParamConstraintTable.Rows + 1));
+			// The last generic parameter is a parameter of its owner, the row after it isn't
+			Assert.True(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows, out _));
+			Assert.False(metadata.TryGetGenericParamIndex(tables.GenericParamTable.Rows + 1, out ushort index));
+			Assert.Equal(0, index);
 		}
 
 		// Found by mutation testing: the metadata can be disposed more than once, and a table of disposed metadata
@@ -301,11 +298,10 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal("#~", streamHeader.Name);
 			Assert.Equal(tablesHeader.Offset, streamHeader.Offset);
 
-			using (var tables = new TablesStream(peImage.DataReaderFactory, mdOffset, streamHeader)) {
-				tables.Initialize(null);
-				Assert.Equal(Metadata.TablesStream.TypeDefTable.Rows, tables.TypeDefTable.Rows);
-				Assert.Throws<System.Exception>(() => tables.Initialize(null));
-			}
+			using var tables = new TablesStream(peImage.DataReaderFactory, mdOffset, streamHeader);
+			tables.Initialize(null);
+			Assert.Equal(Metadata.TablesStream.TypeDefTable.Rows, tables.TypeDefTable.Rows);
+			Assert.Throws<System.Exception>(() => tables.Initialize(null));
 		}
 
 		// The metadata can be created without checking the PE file
@@ -320,13 +316,12 @@ namespace dnlib.Tests.Reading {
 		// A stream that was created without data has no name and no data
 		[Fact]
 		public void AStreamWithoutDataIsEmpty() {
-			using (var stream = new CustomDotNetStream()) {
-				Assert.Equal(string.Empty, stream.Name);
-				Assert.Null(stream.StreamHeader);
-				Assert.Equal(0U, stream.StreamLength);
-				Assert.True(stream.IsValidIndex(0));
-				Assert.False(stream.IsValidIndex(1));
-			}
+			using var stream = new CustomDotNetStream();
+			Assert.Equal(string.Empty, stream.Name);
+			Assert.Null(stream.StreamHeader);
+			Assert.Equal(0U, stream.StreamLength);
+			Assert.True(stream.IsValidIndex(0));
+			Assert.False(stream.IsValidIndex(1));
 		}
 	}
 }

@@ -68,8 +68,8 @@ public static class Marker {
 		}
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return (string)module.Find("Marker", isReflectionName: true)!.FindMethod("Text")!.Body!.Instructions.First(a => a.Operand is string).Operand!;
+			using var module = ModuleDefMD.Load(image);
+			return (string)module.Find("Marker", isReflectionName: true)!.FindMethod("Text")!.Body!.Instructions.First(a => a.Operand is string).Operand!;
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {

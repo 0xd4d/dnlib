@@ -66,11 +66,10 @@ namespace dnlib.Tests.Threading {
 
 			// A new module every time: the threads only race the first time something is read
 			for (int iteration = 0; iteration < 50; iteration++) {
-				using (var module = RoundTrip.LoadWithPdb(features.Image, features.Pdb!)) {
-					// It normally needs less than a second, but Mono can stop all threads for more than a minute if the CPU is busy
-					foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(5)))
-						Assert.Equal(expected, dump);
-				}
+				using var module = RoundTrip.LoadWithPdb(features.Image, features.Pdb!);
+				// It normally needs less than a second, but Mono can stop all threads for more than a minute if the CPU is busy
+				foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(5)))
+					Assert.Equal(expected, dump);
 			}
 		}
 
@@ -82,10 +81,9 @@ namespace dnlib.Tests.Threading {
 				expected = ModuleDumper.Dump(module, dumpOptions);
 
 			for (int iteration = 0; iteration < 3; iteration++) {
-				using (var module = ModuleDefMD.Load(image)) {
-					foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(10)))
-						Assert.True(expected == dump, "A thread read something else than a single thread does");
-				}
+				using var module = ModuleDefMD.Load(image);
+				foreach (var dump in DumpOnManyThreads(module, TimeSpan.FromMinutes(10)))
+					Assert.True(expected == dump, "A thread read something else than a single thread does");
 			}
 		}
 	}

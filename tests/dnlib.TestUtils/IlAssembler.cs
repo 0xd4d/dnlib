@@ -51,8 +51,8 @@ namespace dnlib.TestUtils {
 			foreach (var argument in options.ExtraArguments)
 				key.Append(argument).Append('\n');
 			key.Append(source);
-			using (var sha256 = System.Security.Cryptography.SHA256.Create())
-				return Path.Combine(directory, BitConverter.ToString(sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key.ToString()))).Replace("-", ""));
+			using var sha256 = System.Security.Cryptography.SHA256.Create();
+			return Path.Combine(directory, BitConverter.ToString(sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key.ToString()))).Replace("-", ""));
 		}
 
 		// The saved result of an earlier run: the image (and the PDB), or ilasm's error message
@@ -94,14 +94,14 @@ namespace dnlib.TestUtils {
 			if (!HasIlasm && ReadCache(cacheFile) is CompiledAssembly cached)
 				return cached;
 
-			using (var tempDirectory = new TempDirectory()) {
-				var sourceFile = tempDirectory.GetPath("test.il");
-				var imageFile = tempDirectory.GetPath(options.Dll ? "test.dll" : "test.exe");
-				var pdbFile = tempDirectory.GetPath("test.pdb");
-				File.WriteAllText(sourceFile, source);
+			using var tempDirectory = new TempDirectory();
+			var sourceFile = tempDirectory.GetPath("test.il");
+			var imageFile = tempDirectory.GetPath(options.Dll ? "test.dll" : "test.exe");
+			var pdbFile = tempDirectory.GetPath("test.pdb");
+			File.WriteAllText(sourceFile, source);
 
-				// ilasm accepts '-' options on all operating systems, but '/' options only on Windows
-				var arguments = new List<string> {
+			// ilasm accepts '-' options on all operating systems, but '/' options only on Windows
+			var arguments = new List<string> {
 					"-NOLOGO",
 					"-QUIET",
 					// The same input always gives the same file
@@ -109,26 +109,25 @@ namespace dnlib.TestUtils {
 					options.Dll ? "-DLL" : "-EXE",
 					"-OUTPUT=" + imageFile,
 				};
-				if (options.Pdb)
-					arguments.Add("-PDB");
-				foreach (var argument in options.ExtraArguments)
-					arguments.Add("-" + argument.TrimStart('/', '-'));
-				arguments.Add(sourceFile);
+			if (options.Pdb)
+				arguments.Add("-PDB");
+			foreach (var argument in options.ExtraArguments)
+				arguments.Add("-" + argument.TrimStart('/', '-'));
+			arguments.Add(sourceFile);
 
-				var output = Run(arguments, out int exitCode);
-				if (exitCode != 0 || !File.Exists(imageFile)) {
-					var message = "ilasm failed:" + Environment.NewLine + output;
-					WriteCache(cacheFile, ".error", a => File.WriteAllText(a, message));
-					throw new InvalidOperationException(message);
-				}
-
-				var image = File.ReadAllBytes(imageFile);
-				var pdb = options.Pdb && File.Exists(pdbFile) ? File.ReadAllBytes(pdbFile) : null;
-				if (pdb is not null)
-					WriteCache(cacheFile, ".pdb", a => File.WriteAllBytes(a, pdb));
-				WriteCache(cacheFile, ".image", a => File.WriteAllBytes(a, image));
-				return new CompiledAssembly(image, pdb);
+			var output = Run(arguments, out int exitCode);
+			if (exitCode != 0 || !File.Exists(imageFile)) {
+				var message = "ilasm failed:" + Environment.NewLine + output;
+				WriteCache(cacheFile, ".error", a => File.WriteAllText(a, message));
+				throw new InvalidOperationException(message);
 			}
+
+			var image = File.ReadAllBytes(imageFile);
+			var pdb = options.Pdb && File.Exists(pdbFile) ? File.ReadAllBytes(pdbFile) : null;
+			if (pdb is not null)
+				WriteCache(cacheFile, ".pdb", a => File.WriteAllBytes(a, pdb));
+			WriteCache(cacheFile, ".image", a => File.WriteAllBytes(a, image));
+			return new CompiledAssembly(image, pdb);
 		}
 
 		static string Run(List<string> arguments, out int exitCode) {
@@ -139,13 +138,12 @@ namespace dnlib.TestUtils {
 				CreateNoWindow = true,
 				Arguments = QuoteArguments(arguments),
 			};
-			using (var process = Process.Start(startInfo)!) {
-				// ilasm prints little, so reading one stream after the other can't block it
-				var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-				process.WaitForExit();
-				exitCode = process.ExitCode;
-				return output;
-			}
+			using var process = Process.Start(startInfo)!;
+			// ilasm prints little, so reading one stream after the other can't block it
+			var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+			process.WaitForExit();
+			exitCode = process.ExitCode;
+			return output;
 		}
 
 		static string QuoteArguments(List<string> arguments) {

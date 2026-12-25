@@ -40,40 +40,40 @@ namespace dnlib.Tests.Loading {
 
 		[Fact]
 		public void NewestMscorlibIsTheCoreLibrary() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
-					Reference("mscorlib", "2.0.0.0", frameworkToken), Reference("mscorlib", "4.0.0.0", frameworkToken), Reference("System", "4.0.0.0", frameworkToken)))
-				Assert.Equal("mscorlib 4.0.0.0", GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("mscorlib", "2.0.0.0", frameworkToken), Reference("mscorlib", "4.0.0.0", frameworkToken), Reference("System", "4.0.0.0", frameworkToken));
+			Assert.Equal("mscorlib 4.0.0.0", GetCoreLibrary(module));
 		}
 
 		// A .NET Standard library that also references the facade of .NET: System.Runtime comes first
 		[Fact]
 		public void SystemRuntimeIsPreferredToNetstandardAndMscorlib() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
 					Reference("netstandard", "2.0.0.0", new PublicKeyToken("cc7b13ffcd2ddd51")), Reference("System.Runtime", "4.2.0.0", contractsToken),
-					Reference("mscorlib", "9.9.9.9", new PublicKeyToken("0102030405060708"))))
-				Assert.Equal("System.Runtime 4.2.0.0", GetCoreLibrary(module));
+					Reference("mscorlib", "9.9.9.9", new PublicKeyToken("0102030405060708")));
+			Assert.Equal("System.Runtime 4.2.0.0", GetCoreLibrary(module));
 		}
 
 		[Fact]
 		public void SystemPrivateCoreLibIsPreferredToSystemRuntime() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
-					Reference("System.Runtime", "10.0.0.0", contractsToken), Reference("System.Private.CoreLib", "10.0.0.0", new PublicKeyToken("7cec85d7bea7798e"))))
-				Assert.Equal("System.Private.CoreLib 10.0.0.0", GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("System.Runtime", "10.0.0.0", contractsToken), Reference("System.Private.CoreLib", "10.0.0.0", new PublicKeyToken("7cec85d7bea7798e")));
+			Assert.Equal("System.Private.CoreLib 10.0.0.0", GetCoreLibrary(module));
 		}
 
 		[Fact]
 		public void HighestVersionOfTheSameCoreLibraryIsUsed() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
-					Reference("System.Runtime", "4.0.0.0", contractsToken), Reference("System.Runtime", "8.0.0.0", contractsToken), Reference("System.Runtime", "6.0.0.0", contractsToken)))
-				Assert.Equal("System.Runtime 8.0.0.0", GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("System.Runtime", "4.0.0.0", contractsToken), Reference("System.Runtime", "8.0.0.0", contractsToken), Reference("System.Runtime", "6.0.0.0", contractsToken));
+			Assert.Equal("System.Runtime 8.0.0.0", GetCoreLibrary(module));
 		}
 
 		// Found by mutation testing: a netstandard reference comes before an mscorlib that isn't a known one
 		[Fact]
 		public void NetstandardIsPreferredToAnUnknownMscorlib() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
-					Reference("mscorlib", "9.9.9.9", new PublicKeyToken("0102030405060708")), Reference("netstandard", "2.0.0.0", new PublicKeyToken("cc7b13ffcd2ddd51"))))
-				Assert.Equal("netstandard 2.0.0.0", GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_40,
+					Reference("mscorlib", "9.9.9.9", new PublicKeyToken("0102030405060708")), Reference("netstandard", "2.0.0.0", new PublicKeyToken("cc7b13ffcd2ddd51")));
+			Assert.Equal("netstandard 2.0.0.0", GetCoreLibrary(module));
 		}
 
 		const string silverlightToken = "7cec85d7bea7798e";
@@ -89,18 +89,18 @@ namespace dnlib.Tests.Loading {
 		[InlineData("2.0.0.0", compactFrameworkToken, "3.5.0.0", zuneToken, "mscorlib 3.5.0.0")]
 		[InlineData("1.0.3300.0", "b77a5c561934e089", "3.5.0.0", compactFrameworkToken, "mscorlib 3.5.0.0")]
 		public void KnownMscorlibWithTheHighestPriorityIsTheCoreLibrary(string version1, string token1, string version2, string token2, string expected) {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_20,
-					Reference("mscorlib", version1, new PublicKeyToken(token1)), Reference("mscorlib", version2, new PublicKeyToken(token2))))
-				Assert.Equal(expected, GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_20,
+					Reference("mscorlib", version1, new PublicKeyToken(token1)), Reference("mscorlib", version2, new PublicKeyToken(token2)));
+			Assert.Equal(expected, GetCoreLibrary(module));
 		}
 
 		// Found by mutation testing: .NET Framework 1.0's mscorlib and the Compact Framework's 2.0.0.0 have the same
 		// priority, so it's the first one
 		[Fact]
 		public void FirstOfTwoKnownMscorlibsWithTheSamePriorityIsTheCoreLibrary() {
-			using (var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_10,
-					Reference("mscorlib", "1.0.3300.0", frameworkToken), Reference("mscorlib", "2.0.0.0", new PublicKeyToken(compactFrameworkToken))))
-				Assert.Equal("mscorlib 1.0.3300.0", GetCoreLibrary(module));
+			using var module = CreateModule(MDHeaderRuntimeVersion.MS_CLR_10,
+					Reference("mscorlib", "1.0.3300.0", frameworkToken), Reference("mscorlib", "2.0.0.0", new PublicKeyToken(compactFrameworkToken)));
+			Assert.Equal("mscorlib 1.0.3300.0", GetCoreLibrary(module));
 		}
 
 		// Found by mutation testing: the caller can say which reference is the core library
@@ -128,13 +128,12 @@ namespace dnlib.Tests.Loading {
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_40, "mscorlib 4.0.0.0")]
 		[InlineData("an unknown version", "mscorlib 4.0.0.0")]
 		public void ModuleWithoutACoreLibraryReferenceGetsTheMscorlibOfItsRuntime(string runtimeVersion, string expected) {
-			using (var module = CreateModule(runtimeVersion, Reference("SomeLibrary", "1.0.0.0", frameworkToken))) {
-				Assert.Equal(expected, GetCoreLibrary(module));
-				// The reference is new: it's not a row of the file
-				Assert.Equal(1U, module.TablesStream.AssemblyRefTable.Rows);
-				Assert.Equal("System.Int32", module.CorLibTypes.Int32.FullName);
-				Assert.Equal("mscorlib", module.CorLibTypes.Int32.DefinitionAssembly!.Name);
-			}
+			using var module = CreateModule(runtimeVersion, Reference("SomeLibrary", "1.0.0.0", frameworkToken));
+			Assert.Equal(expected, GetCoreLibrary(module));
+			// The reference is new: it's not a row of the file
+			Assert.Equal(1U, module.TablesStream.AssemblyRefTable.Rows);
+			Assert.Equal("System.Int32", module.CorLibTypes.Int32.FullName);
+			Assert.Equal("mscorlib", module.CorLibTypes.Int32.DefinitionAssembly!.Name);
 		}
 
 		// "corefx" (an old name, no known assembly uses it) is just some library, even with the public key token of
@@ -160,10 +159,9 @@ namespace dnlib.Tests.Loading {
 			var stream = new MemoryStream();
 			module.Write(stream);
 
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal("MyCoreLibrary 3.2.1.0", GetCoreLibrary(written));
-				Assert.True(written.IsCoreLibraryModule);
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal("MyCoreLibrary 3.2.1.0", GetCoreLibrary(written));
+			Assert.True(written.IsCoreLibraryModule);
 		}
 	}
 }

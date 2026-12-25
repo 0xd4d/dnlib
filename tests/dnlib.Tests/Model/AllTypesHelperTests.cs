@@ -174,19 +174,18 @@ namespace Ns {
 		// Without the cache, the type name parser can't use its fast search, which only knows the original types.
 		[Theory, InlineData(false), InlineData(true)]
 		public void TypeNameFindsTheTypeThatCodeAddedWithTheNameOfAnOriginalType(bool useCache) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				module.EnableTypeDefFindCache = useCache;
-				var original = module.Find("Ns.G", isReflectionName: true)!;
-				string withAssembly = "Ns.G, " + module.Assembly!.FullName;
-				Assert.Same(original, TypeNameParser.ParseReflection(module, withAssembly, null));
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			module.EnableTypeDefFindCache = useCache;
+			var original = module.Find("Ns.G", isReflectionName: true)!;
+			string withAssembly = "Ns.G, " + module.Assembly!.FullName;
+			Assert.Same(original, TypeNameParser.ParseReflection(module, withAssembly, null));
 
-				var added = new TypeDefUser("Ns", "G");
-				module.Types.Add(added);
-				module.ResetTypeDefFindCache();
-				Assert.Same(added, module.Find("Ns.G", isReflectionName: true));
-				Assert.Same(added, TypeNameParser.ParseReflection(module, withAssembly, null));
-				Assert.Same(added, module.Find(new TypeRefUser(module, "Ns", "G")));
-			}
+			var added = new TypeDefUser("Ns", "G");
+			module.Types.Add(added);
+			module.ResetTypeDefFindCache();
+			Assert.Same(added, module.Find("Ns.G", isReflectionName: true));
+			Assert.Same(added, TypeNameParser.ParseReflection(module, withAssembly, null));
+			Assert.Same(added, module.Find(new TypeRefUser(module, "Ns", "G")));
 		}
 	}
 }

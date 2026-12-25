@@ -17,10 +17,9 @@ namespace dnlib.TestUtils {
 			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				return false;
 			try {
-				using (var process = Process.Start(new ProcessStartInfo("mkfifo", "\"" + path + "\"") { UseShellExecute = false })!) {
-					process.WaitForExit();
-					return process.ExitCode == 0;
-				}
+				using var process = Process.Start(new ProcessStartInfo("mkfifo", "\"" + path + "\"") { UseShellExecute = false })!;
+				process.WaitForExit();
+				return process.ExitCode == 0;
 			}
 			catch (System.ComponentModel.Win32Exception) {
 				return false;
@@ -34,10 +33,9 @@ namespace dnlib.TestUtils {
 			if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 				return false;
 			try {
-				using (var process = Process.Start(new ProcessStartInfo("ln", "-s \"" + target + "\" \"" + link + "\"") { UseShellExecute = false })!) {
-					process.WaitForExit();
-					return process.ExitCode == 0;
-				}
+				using var process = Process.Start(new ProcessStartInfo("ln", "-s \"" + target + "\" \"" + link + "\"") { UseShellExecute = false })!;
+				process.WaitForExit();
+				return process.ExitCode == 0;
 			}
 			catch (System.ComponentModel.Win32Exception) {
 				return false;

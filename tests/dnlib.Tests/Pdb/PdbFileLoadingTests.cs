@@ -33,10 +33,9 @@ public static class Program {
 
 		// The name of the PDB file that the compiler stored in the PE file
 		static string GetPdbNameInTheDebugDirectory(byte[] image) {
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
-				return peReader.ReadCodeViewDebugDirectoryData(entry).Path;
-			}
+			using var peReader = new PEReader(new MemoryStream(image));
+			var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+			return peReader.ReadCodeViewDebugDirectoryData(entry).Path;
 		}
 
 		readonly TempDirectory directory = new();
@@ -66,8 +65,8 @@ public static class Program {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);
 			WriteFile(pdbName, compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(modulePath);
+			AssertHasDebugInfo(module);
 		}
 
 		// The CodeView entry of the debug directory: "RSDS", a GUID, the age and then the name of the PDB file,
@@ -113,8 +112,8 @@ public static class Program {
 			string modulePath = WriteFile("Renamed.exe", image);
 			WriteFile("x", compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(modulePath);
+			AssertHasDebugInfo(module);
 		}
 
 		// No name at all: the PDB file has the name of the module
@@ -125,8 +124,8 @@ public static class Program {
 			string modulePath = WriteFile("Renamed.exe", image);
 			WriteFile("Renamed.pdb", compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(modulePath);
+			AssertHasDebugInfo(module);
 		}
 
 		// The data ends in the GUID or in the age: without them, dnlib can't know that a PDB file is the
@@ -190,31 +189,30 @@ public static class Program {
 			string modulePath = WriteFile("TestAssembly.exe", image);
 			WriteFile(CodeViewName, compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(modulePath);
+			AssertHasDebugInfo(module);
 		}
 
 		// Returns the file with other entries in its debug directory. The data is added to the end of the file.
 		static byte[] ReplaceDebugDirectory(params (ushort minorVersion, uint stamp, byte[] data)[] codeViewEntries) {
-			using (var peReader = new PEReader(new MemoryStream(compiled.Image))) {
-				Assert.True(codeViewEntries.Length <= peReader.ReadDebugDirectory().Length);
-				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
-				var image = compiled.Image.ToList();
-				var table = new byte[peReader.ReadDebugDirectory().Length * 28];
-				for (int i = 0; i < codeViewEntries.Length; i++) {
-					var (minorVersion, stamp, data) = codeViewEntries[i];
-					int offset = i * 28;
-					LittleEndian.GetBytes(stamp).CopyTo(table, offset + 4);
-					LittleEndian.GetBytes(0x0100 | ((uint)minorVersion << 16)).CopyTo(table, offset + 8);
-					LittleEndian.GetBytes((int)DebugDirectoryEntryType.CodeView).CopyTo(table, offset + 12);
-					LittleEndian.GetBytes(data.Length).CopyTo(table, offset + 16);
-					LittleEndian.GetBytes(image.Count).CopyTo(table, offset + 24);
-					image.AddRange(data);
-				}
-				var result = image.ToArray();
-				table.CopyTo(result, tableOffset);
-				return result;
+			using var peReader = new PEReader(new MemoryStream(compiled.Image));
+			Assert.True(codeViewEntries.Length <= peReader.ReadDebugDirectory().Length);
+			Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+			var image = compiled.Image.ToList();
+			var table = new byte[peReader.ReadDebugDirectory().Length * 28];
+			for (int i = 0; i < codeViewEntries.Length; i++) {
+				var (minorVersion, stamp, data) = codeViewEntries[i];
+				int offset = i * 28;
+				LittleEndian.GetBytes(stamp).CopyTo(table, offset + 4);
+				LittleEndian.GetBytes(0x0100 | ((uint)minorVersion << 16)).CopyTo(table, offset + 8);
+				LittleEndian.GetBytes((int)DebugDirectoryEntryType.CodeView).CopyTo(table, offset + 12);
+				LittleEndian.GetBytes(data.Length).CopyTo(table, offset + 16);
+				LittleEndian.GetBytes(image.Count).CopyTo(table, offset + 24);
+				image.AddRange(data);
 			}
+			var result = image.ToArray();
+			table.CopyTo(result, tableOffset);
+			return result;
 		}
 
 		// NGEN and crossgen2 add a CodeView entry for the PDB of the native code (eg. System.Linq.ni.pdb), before the
@@ -263,8 +261,8 @@ public static class Program {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);
 			WriteFile("Renamed.pdb", compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(modulePath);
+			AssertHasDebugInfo(module);
 		}
 
 		[Fact]
@@ -272,10 +270,9 @@ public static class Program {
 			string modulePath = WriteFile("Renamed.exe", compiled.Image);
 			WriteFile("Other.pdb", compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath)) {
-				Assert.Null(module.PdbState);
-				Assert.Equal(0, module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Variables.Count(a => a.Name == "value"));
-			}
+			using var module = ModuleDefMD.Load(modulePath);
+			Assert.Null(module.PdbState);
+			Assert.Equal(0, module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body!.Variables.Count(a => a.Name == "value"));
 		}
 
 		[Fact]
@@ -283,13 +280,12 @@ public static class Program {
 			string modulePath = WriteFile("TestAssembly.exe", compiled.Image);
 			WriteFile("TestAssembly.pdb", compiled.Pdb!);
 
-			using (var module = ModuleDefMD.Load(modulePath, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
-				Assert.Null(module.PdbState);
+			using var module = ModuleDefMD.Load(modulePath, new ModuleCreationOptions { TryToLoadPdbFromDisk = false });
+			Assert.Null(module.PdbState);
 
-				// LoadPdb() without a file name looks for the same file
-				module.LoadPdb();
-				AssertHasDebugInfo(module);
-			}
+			// LoadPdb() without a file name looks for the same file
+			module.LoadPdb();
+			AssertHasDebugInfo(module);
 		}
 
 		// A file that isn't a PDB, and an empty file
@@ -300,8 +296,8 @@ public static class Program {
 			string modulePath = WriteFile("TestAssembly.exe", compiled.Image);
 			WriteFile("TestAssembly.pdb", content);
 
-			using (var module = ModuleDefMD.Load(modulePath))
-				Assert.Null(module.PdbState);
+			using var module = ModuleDefMD.Load(modulePath);
+			Assert.Null(module.PdbState);
 		}
 
 		[Fact]
@@ -339,8 +335,8 @@ public static class Program {
 			string pdbPath = WriteFile("TestAssembly.pdb", compiled.Pdb!);
 
 			using (new FileStream(pdbPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
-				using (var module = ModuleDefMD.Load(modulePath))
-					Assert.Null(module.PdbState);
+				using var module = ModuleDefMD.Load(modulePath);
+				Assert.Null(module.PdbState);
 			}
 			using (var module = ModuleDefMD.Load(modulePath))
 				AssertHasDebugInfo(module);
@@ -354,22 +350,21 @@ public static class Program {
 			using (var peImage = new dnlib.PE.PEImage(noPdb.Image))
 				Assert.DoesNotContain(peImage.ImageDebugDirectories, a => a.Type == dnlib.PE.ImageDebugType.CodeView);
 
-			using (var module = ModuleDefMD.Load(noPdb.Image)) {
-				module.LoadPdb(pdbPath);
-				Assert.Null(module.PdbState);
-				module.LoadPdb(compiled.Pdb!);
-				Assert.Null(module.PdbState);
-				module.LoadPdb(ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null));
-				Assert.Null(module.PdbState);
-			}
+			using var module = ModuleDefMD.Load(noPdb.Image);
+			module.LoadPdb(pdbPath);
+			Assert.Null(module.PdbState);
+			module.LoadPdb(compiled.Pdb!);
+			Assert.Null(module.PdbState);
+			module.LoadPdb(ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null));
+			Assert.Null(module.PdbState);
 		}
 
 		[Fact]
 		public void PdbStreamOfTheOptionsIsLoaded() {
 			var options = new ModuleCreationOptions { PdbFileOrData = ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null) };
 
-			using (var module = ModuleDefMD.Load(compiled.Image, options))
-				AssertHasDebugInfo(module);
+			using var module = ModuleDefMD.Load(compiled.Image, options);
+			AssertHasDebugInfo(module);
 		}
 
 		public static TheoryData<string> LoadPdbOverloads => ["file name", "bytes", "stream", "file name and options", "bytes and options", "stream and options"];
@@ -377,41 +372,39 @@ public static class Program {
 		[Theory, MemberData(nameof(LoadPdbOverloads))]
 		public void PdbCanBeLoadedAfterTheModule(string overload) {
 			string pdbPath = WriteFile("Some.pdb", compiled.Pdb!);
-			using (var module = ModuleDefMD.Load(compiled.Image)) {
-				Assert.Null(module.PdbState);
+			using var module = ModuleDefMD.Load(compiled.Image);
+			Assert.Null(module.PdbState);
 
-				switch (overload) {
-				case "file name": module.LoadPdb(pdbPath); break;
-				case "bytes": module.LoadPdb(compiled.Pdb!); break;
-				case "stream": module.LoadPdb(ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null)); break;
-				case "file name and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, pdbPath); break;
-				case "bytes and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, compiled.Pdb!); break;
-				case "stream and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null)); break;
-				default: throw new ArgumentException(overload);
-				}
-
-				AssertHasDebugInfo(module);
-				// A module has one PDB
-				Assert.Throws<InvalidOperationException>(() => module.LoadPdb(compiled.Pdb!));
+			switch (overload) {
+			case "file name": module.LoadPdb(pdbPath); break;
+			case "bytes": module.LoadPdb(compiled.Pdb!); break;
+			case "stream": module.LoadPdb(ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null)); break;
+			case "file name and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, pdbPath); break;
+			case "bytes and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, compiled.Pdb!); break;
+			case "stream and options": module.LoadPdb(PdbReaderOptions.NoDiaSymReader, ByteArrayDataReaderFactory.Create(compiled.Pdb!, filename: null)); break;
+			default: throw new ArgumentException(overload);
 			}
+
+			AssertHasDebugInfo(module);
+			// A module has one PDB
+			Assert.Throws<InvalidOperationException>(() => module.LoadPdb(compiled.Pdb!));
 		}
 
 		[Fact]
 		public void PdbThatCanNotBeLoadedLaterIsIgnored() {
-			using (var module = ModuleDefMD.Load(compiled.Image)) {
-				module.LoadPdb(PathOf("DoesNotExist.pdb"));
-				Assert.Null(module.PdbState);
-				module.LoadPdb([1, 2, 3, 4, 5, 6, 7, 8]);
-				Assert.Null(module.PdbState);
-				module.LoadPdb((dnlib.DotNet.Pdb.Symbols.SymbolReader?)null);
-				Assert.Null(module.PdbState);
-				// No file name is known for a module that was loaded from bytes
-				module.LoadPdb();
-				Assert.Null(module.PdbState);
+			using var module = ModuleDefMD.Load(compiled.Image);
+			module.LoadPdb(PathOf("DoesNotExist.pdb"));
+			Assert.Null(module.PdbState);
+			module.LoadPdb([1, 2, 3, 4, 5, 6, 7, 8]);
+			Assert.Null(module.PdbState);
+			module.LoadPdb((dnlib.DotNet.Pdb.Symbols.SymbolReader?)null);
+			Assert.Null(module.PdbState);
+			// No file name is known for a module that was loaded from bytes
+			module.LoadPdb();
+			Assert.Null(module.PdbState);
 
-				module.LoadPdb(compiled.Pdb!);
-				AssertHasDebugInfo(module);
-			}
+			module.LoadPdb(compiled.Pdb!);
+			AssertHasDebugInfo(module);
 		}
 
 		// The files of a module that was disposed can be deleted (Windows doesn't delete a file that's open)
@@ -506,8 +499,8 @@ public static class Program {
 			File.WriteAllBytes(Path.Combine(moduleDir, "Dbg.pdb"), compiled.Pdb!);
 			File.WriteAllBytes(Path.Combine(otherDir, "Dbg.pdb"), new byte[100]);
 			Environment.CurrentDirectory = otherDir;
-			using (var module = ModuleDefMD.Load(modulePath))
-				Assert.Equal("/src/C.cs", Assert.Single(module.PdbState!.Documents).Url);
+			using var module = ModuleDefMD.Load(modulePath);
+			Assert.Equal("/src/C.cs", Assert.Single(module.PdbState!.Documents).Url);
 		}
 	}
 }

@@ -61,10 +61,10 @@ public class Marker<T> : I where T : IDisposable {
 
 		// Everything in the module that has the attribute
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Marker`1", false)!;
-				var method = type.FindMethod("M")!;
-				var owners = new List<KeyValuePair<string, IHasCustomAttribute?>> {
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Marker`1", false)!;
+			var method = type.FindMethod("M")!;
+			var owners = new List<KeyValuePair<string, IHasCustomAttribute?>> {
 					new("type", type),
 					new("field", type.FindField("F")),
 					new("method", method),
@@ -77,24 +77,23 @@ public class Marker<T> : I where T : IDisposable {
 					new("constraint", type.GenericParameters.Single().GenericParamConstraints.Single()),
 					new("interface", type.Interfaces.Single()),
 				};
-				foreach (var typeRef in module.GetTypeRefs())
-					owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a TypeRef", typeRef));
-				foreach (var memberRef in module.GetMemberRefs())
-					owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a MemberRef", memberRef));
-				foreach (var assemblyRef in module.GetAssemblyRefs())
-					owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("an AssemblyRef", assemblyRef));
-				var found = owners.Where(a => HasMark(a.Value)).Select(a => a.Key).Distinct().ToArray();
-				return found.Length == 0 ? "nothing" : string.Join(", ", found);
-			}
+			foreach (var typeRef in module.GetTypeRefs())
+				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a TypeRef", typeRef));
+			foreach (var memberRef in module.GetMemberRefs())
+				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("a MemberRef", memberRef));
+			foreach (var assemblyRef in module.GetAssemblyRefs())
+				owners.Add(new KeyValuePair<string, IHasCustomAttribute?>("an AssemblyRef", assemblyRef));
+			var found = owners.Where(a => HasMark(a.Value)).Select(a => a.Key).Distinct().ToArray();
+			return found.Length == 0 ? "nothing" : string.Join(", ", found);
 		}
 
 		static bool HasMark(IList<CustomAttributeData> attributes) => attributes.Any(a => a.Constructor.DeclaringType!.Name == "Mark");
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var type = loaded.Assembly.GetType("Marker`1")!;
-				var method = type.GetMethod("M")!;
-				var owners = new[] {
+			using var loaded = new LoadedAssembly(image);
+			var type = loaded.Assembly.GetType("Marker`1")!;
+			var method = type.GetMethod("M")!;
+			var owners = new[] {
 					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("type", () => type.GetCustomAttributesData()),
 					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("field", () => type.GetField("F")!.GetCustomAttributesData()),
 					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("method", () => method.GetCustomAttributesData()),
@@ -105,9 +104,8 @@ public class Marker<T> : I where T : IDisposable {
 					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("module", () => loaded.Assembly.ManifestModule.GetCustomAttributesData()),
 					new KeyValuePair<string, Func<IList<CustomAttributeData>>>("assembly", () => loaded.Assembly.GetCustomAttributesData()),
 				};
-				var found = owners.Where(a => HasMark(a.Value())).Select(a => a.Key).ToArray();
-				return found.Length == 0 ? "nothing" : string.Join(", ", found);
-			}
+			var found = owners.Where(a => HasMark(a.Value())).Select(a => a.Key).ToArray();
+			return found.Length == 0 ? "nothing" : string.Join(", ", found);
 		}
 
 		[Theory]

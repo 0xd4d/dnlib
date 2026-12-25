@@ -147,19 +147,18 @@ namespace dnlib.Tests.Model {
 		// The token of a member that was read is its table and its row
 		[Fact]
 		public void MembersOfAModuleHaveTheTokenOfTheirRow() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				Assert.Equal(new MDToken(Table.Module, 1), module.MDToken);
-				Assert.Equal(new MDToken(Table.Assembly, 1), module.Assembly!.MDToken);
-				Assert.Equal(new MDToken(Table.TypeDef, 1), module.GlobalType!.MDToken);
-				uint rid = 0;
-				foreach (var type in module.GetTypes().OrderBy(a => a.Rid)) {
-					Assert.Equal(new MDToken(Table.TypeDef, ++rid), type.MDToken);
-					Assert.Same(type, module.ResolveToken(type.MDToken));
-					Assert.Same(type, module.ResolveToken(type.MDToken.Raw));
-					Assert.Same(type, module.ResolveToken(type.MDToken.ToInt32()));
-				}
-				Assert.Equal(module.TablesStream.TypeDefTable.Rows, rid);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			Assert.Equal(new MDToken(Table.Module, 1), module.MDToken);
+			Assert.Equal(new MDToken(Table.Assembly, 1), module.Assembly!.MDToken);
+			Assert.Equal(new MDToken(Table.TypeDef, 1), module.GlobalType!.MDToken);
+			uint rid = 0;
+			foreach (var type in module.GetTypes().OrderBy(a => a.Rid)) {
+				Assert.Equal(new MDToken(Table.TypeDef, ++rid), type.MDToken);
+				Assert.Same(type, module.ResolveToken(type.MDToken));
+				Assert.Same(type, module.ResolveToken(type.MDToken.Raw));
+				Assert.Same(type, module.ResolveToken(type.MDToken.ToInt32()));
 			}
+			Assert.Equal(module.TablesStream.TypeDefTable.Rows, rid);
 		}
 	}
 }

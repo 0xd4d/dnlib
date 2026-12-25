@@ -201,11 +201,10 @@ namespace dnlib.Tests.Emit {
 			var stream = new System.IO.MemoryStream();
 			module.Write(stream);
 
-			using (var loaded = new dnlib.TestUtils.LoadedAssembly(stream.ToArray())) {
-				var runtimeMethod = loaded.Assembly.GetType("Ns.Type")!.GetMethod("Handlers")!;
-				Assert.Equal(1, runtimeMethod.Invoke(null, [0]));
-				Assert.Equal(101, runtimeMethod.Invoke(null, [1]));
-			}
+			using var loaded = new dnlib.TestUtils.LoadedAssembly(stream.ToArray());
+			var runtimeMethod = loaded.Assembly.GetType("Ns.Type")!.GetMethod("Handlers")!;
+			Assert.Equal(1, runtimeMethod.Invoke(null, [0]));
+			Assert.Equal(101, runtimeMethod.Invoke(null, [1]));
 		}
 
 		public class GenericHolder<T> {

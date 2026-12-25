@@ -176,19 +176,18 @@ namespace dnlib.DotNet.DotNetHost {
 			if (!RegularFile.HasData(path))
 				return null;
 			try {
-				using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-					if (stream.Length is > MaxFileSize or < 64)
+				using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+				if (stream.Length is > MaxFileSize or < 64)
+					return null;
+				var data = new byte[stream.Length];
+				int offset = 0;
+				while (offset < data.Length) {
+					int read = stream.Read(data, offset, data.Length - offset);
+					if (read <= 0)
 						return null;
-					var data = new byte[stream.Length];
-					int offset = 0;
-					while (offset < data.Length) {
-						int read = stream.Read(data, offset, data.Length - offset);
-						if (read <= 0)
-							return null;
-						offset += read;
-					}
-					return data;
+					offset += read;
 				}
+				return data;
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) {
 				return null;

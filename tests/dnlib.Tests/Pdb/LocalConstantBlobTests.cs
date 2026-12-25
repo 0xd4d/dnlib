@@ -46,25 +46,24 @@ public static class Code {
 
 		// Coded TypeDefOrRef tokens of types of the module: Decimal, DateTime, Int32 (TypeRefs), MyStruct (a TypeDef)
 		static readonly Lazy<Dictionary<string, int>> types = new(() => {
-			using (var peReader = new PEReader(ImmutableArray.Create(compiled.Value.Image))) {
-				var metadata = peReader.GetMetadataReader();
-				var result = new Dictionary<string, int>();
-				foreach (var handle in metadata.TypeReferences)
-					result[metadata.GetString(metadata.GetTypeReference(handle).Name)] = (MetadataTokens.GetRowNumber(handle) << 2) | 1;
-				// The generic parameters of a method are TypeSpecs: MVAR and the index
-				for (int rid = 1; rid <= metadata.GetTableRowCount(TableIndex.TypeSpec); rid++) {
-					var handle = MetadataTokens.TypeSpecificationHandle(rid);
-					var sig = metadata.GetBlobBytes(metadata.GetTypeSpecification(handle).Signature);
-					int token = (MetadataTokens.GetRowNumber(handle) << 2) | 2;
-					if (sig.Length == 2 && sig[0] == 0x1E)
-						result["!!" + sig[1]] = token;
-					else
-						result["TypeSpec" + rid] = token;
-				}
-				foreach (var handle in metadata.TypeDefinitions)
-					result[metadata.GetString(metadata.GetTypeDefinition(handle).Name)] = MetadataTokens.GetRowNumber(handle) << 2;
-				return result;
+			using var peReader = new PEReader(ImmutableArray.Create(compiled.Value.Image));
+			var metadata = peReader.GetMetadataReader();
+			var result = new Dictionary<string, int>();
+			foreach (var handle in metadata.TypeReferences)
+				result[metadata.GetString(metadata.GetTypeReference(handle).Name)] = (MetadataTokens.GetRowNumber(handle) << 2) | 1;
+			// The generic parameters of a method are TypeSpecs: MVAR and the index
+			for (int rid = 1; rid <= metadata.GetTableRowCount(TableIndex.TypeSpec); rid++) {
+				var handle = MetadataTokens.TypeSpecificationHandle(rid);
+				var sig = metadata.GetBlobBytes(metadata.GetTypeSpecification(handle).Signature);
+				int token = (MetadataTokens.GetRowNumber(handle) << 2) | 2;
+				if (sig.Length == 2 && sig[0] == 0x1E)
+					result["!!" + sig[1]] = token;
+				else
+					result["TypeSpec" + rid] = token;
 			}
+			foreach (var handle in metadata.TypeDefinitions)
+				result[metadata.GetString(metadata.GetTypeDefinition(handle).Name)] = MetadataTokens.GetRowNumber(handle) << 2;
+			return result;
 		});
 
 		static byte[] Blob(Action<BlobBuilder, Dictionary<string, int>> write) {
@@ -92,10 +91,9 @@ public static class Code {
 					builder.AddLocalConstant(builder.GetOrAddString(name), builder.GetOrAddBlob(blob));
 			});
 
-			using (var module = RoundTrip.LoadWithPdb(image, pdb)) {
-				var scope = module.Find("Code", isReflectionName: true)!.FindMethod(methodName)!.Body!.PdbMethod!.Scope!;
-				check(module, scope.Constants.ToDictionary(a => a.Name));
-			}
+			using var module = RoundTrip.LoadWithPdb(image, pdb);
+			var scope = module.Find("Code", isReflectionName: true)!.FindMethod(methodName)!.Body!.PdbMethod!.Scope!;
+			check(module, scope.Constants.ToDictionary(a => a.Name));
 		}
 
 		// A valid constant that every test adds, so it's known that the PDB was read
@@ -171,8 +169,8 @@ public static class Code {
 			Read(compiled.Value.Image, "Method", (module, read) => {
 				Check(read);
 				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-					Check(writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name));
+				using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+				Check(writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name));
 			}, constants);
 
 			void Check(Dictionary<string, PdbConstant> read) {
@@ -226,16 +224,15 @@ public static class Code {
 				Assert.InRange(read.Count, constants.Length * 9 / 10, constants.Length);
 				// Throws if there's a writer error
 				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-					var readAgain = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name);
-					Assert.Equal(read.Count, readAgain.Count);
-					foreach (var kv in read) {
-						Assert.True(kv.Value.Type is not null, kv.Key);
-						Assert.Equal($"{kv.Key}: {kv.Value.Type!.FullName}", $"{kv.Key}: {readAgain[kv.Key].Type?.FullName}");
-						// A Windows PDB stores the value of a byte enum as an Int16, and the writer converts it to a byte
-						var value = kv.Value.Value is short number && kv.Value.Type.FullName.Contains("ByteEnum") ? (byte)number : kv.Value.Value;
-						Assert.True(Equals(value, readAgain[kv.Key].Value) || (value is byte[] bytes && bytes.SequenceEqual((byte[])readAgain[kv.Key].Value!)), kv.Key);
-					}
+				using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+				var readAgain = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Method")!.Body!.PdbMethod!.Scope!.Constants.ToDictionary(a => a.Name);
+				Assert.Equal(read.Count, readAgain.Count);
+				foreach (var kv in read) {
+					Assert.True(kv.Value.Type is not null, kv.Key);
+					Assert.Equal($"{kv.Key}: {kv.Value.Type!.FullName}", $"{kv.Key}: {readAgain[kv.Key].Type?.FullName}");
+					// A Windows PDB stores the value of a byte enum as an Int16, and the writer converts it to a byte
+					var value = kv.Value.Value is short number && kv.Value.Type.FullName.Contains("ByteEnum") ? (byte)number : kv.Value.Value;
+					Assert.True(Equals(value, readAgain[kv.Key].Value) || (value is byte[] bytes && bytes.SequenceEqual((byte[])readAgain[kv.Key].Value!)), kv.Key);
 				}
 			}, constants);
 		}
@@ -338,11 +335,10 @@ public static class Code {
 					var writtenConstants = writtenModule.Find("Code", isReflectionName: true)!.FindMethod("Generic")!.Body!.PdbMethod!.Scope!.Constants;
 					Assert.Equal(new[] { "Struct: TStruct", "Class: TClass" }, writtenConstants.Select(a => $"{a.Name}: {a.Type!.FullName}"));
 				}
-				using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
-					var reader = provider.GetMetadataReader();
-					// The first byte of the blobs: VALUETYPE and CLASS
-					Assert.Equal(new byte[] { ValueType, Class }, reader.LocalConstants.Select(a => reader.GetBlobBytes(reader.GetLocalConstant(a).Signature)[0]));
-				}
+				using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb));
+				var reader = provider.GetMetadataReader();
+				// The first byte of the blobs: VALUETYPE and CLASS
+				Assert.Equal(new byte[] { ValueType, Class }, reader.LocalConstants.Select(a => reader.GetBlobBytes(reader.GetLocalConstant(a).Signature)[0]));
 			},
 				("Struct", Blob((b, t) => { b.WriteByte(ValueType); b.WriteCompressedInteger(t["!!0"]); })),
 				("Class", Blob((b, t) => { b.WriteByte(Class); b.WriteCompressedInteger(t["!!1"]); })));

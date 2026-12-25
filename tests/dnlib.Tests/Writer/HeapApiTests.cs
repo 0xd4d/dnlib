@@ -162,11 +162,10 @@ namespace dnlib.Tests.Writer {
 
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.True(module.TablesStream.HasBigGUID);
-				Assert.False(module.TablesStream.HasBigStrings);
-				Assert.Equal(mvid, module.Mvid);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.True(module.TablesStream.HasBigGUID);
+			Assert.False(module.TablesStream.HasBigStrings);
+			Assert.Equal(mvid, module.Mvid);
 		}
 
 		// The name of a stream in the metadata header has at most 32 bytes, with its NUL byte. Fixed in this commit: a
@@ -199,10 +198,9 @@ namespace dnlib.Tests.Writer {
 				// The other streams are read at the right offsets
 				Assert.NotNull(CreatedModule.GetType(module));
 			}
-			using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(stream.ToArray()))) {
-				var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
-				Assert.NotEmpty(mdReader.TypeDefinitions);
-			}
+			using var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(stream.ToArray()));
+			var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+			Assert.NotEmpty(mdReader.TypeDefinitions);
 		}
 
 		// The reader reads each byte of a heap name as one char. Fixed in this commit: the writer wrote the name with
@@ -254,8 +252,8 @@ namespace dnlib.Tests.Writer {
 			options.Logger = DummyLogger.NoThrowInstance;
 			var stream = new MemoryStream();
 			created.Module.Write(stream, options);
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Contains(module.Metadata.AllStreams, a => a.Name == "#?x");
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Contains(module.Metadata.AllStreams, a => a.Name == "#?x");
 		}
 
 		// Add() returns the rid of the first equal row. The writer only uses Create() to add rows to some

@@ -99,25 +99,23 @@ namespace dnlib.Tests.Writer {
 					options.Logger = logger;
 				module.NativeWrite(stream, options);
 			}
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				vtableFixupsDirectory = written.Metadata.ImageCor20Header.VTableFixups;
-				// The data after the vtables wasn't overwritten
-				Assert.Equal(new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4 }, written.Find("Functions", isReflectionName: true)!.FindField("Data")!.InitialValue);
-				return GetVTables(written);
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			vtableFixupsDirectory = written.Metadata.ImageCor20Header.VTableFixups;
+			// The data after the vtables wasn't overwritten
+			Assert.Equal(new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4 }, written.Find("Functions", isReflectionName: true)!.FindField("Data")!.InitialValue);
+			return GetVTables(written);
 		}
 
 		[Fact]
 		public void InputHasThreeVTablesThatFollowEachOther() {
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				Assert.Equal(OriginalVTables, GetVTables(module));
-				var vtables = module.VTableFixups!.VTables;
-				Assert.All(vtables, a => Assert.True(a.Is32Bit));
-				Assert.Equal((uint)vtables[0].RVA + 8, (uint)vtables[1].RVA);
-				Assert.Equal((uint)vtables[1].RVA + 4, (uint)vtables[2].RVA);
-				// Each vtable has an 8 byte header in the vtable fixups directory
-				Assert.Equal(3 * 8U, module.Metadata.ImageCor20Header.VTableFixups.Size);
-			}
+			using var module = ModuleDefMD.Load(image.Value);
+			Assert.Equal(OriginalVTables, GetVTables(module));
+			var vtables = module.VTableFixups!.VTables;
+			Assert.All(vtables, a => Assert.True(a.Is32Bit));
+			Assert.Equal((uint)vtables[0].RVA + 8, (uint)vtables[1].RVA);
+			Assert.Equal((uint)vtables[1].RVA + 4, (uint)vtables[2].RVA);
+			// Each vtable has an 8 byte header in the vtable fixups directory
+			Assert.Equal(3 * 8U, module.Metadata.ImageCor20Header.VTableFixups.Size);
 		}
 
 		[Fact]

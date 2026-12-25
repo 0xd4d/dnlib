@@ -165,13 +165,12 @@ namespace dnlib.Tests.Resolving {
 			var appFile = WriteLibrary("app", "DnlibTestApp", "1.0.0.0");
 			var resolver = CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext)) {
-					var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
 
-					Assert.NotNull(assembly);
-					Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
-					Assert.Null(resolver.Resolve(CreateReference(LibraryName + "2", "1.0.0.0"), app));
-				}
+				Assert.NotNull(assembly);
+				Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
+				Assert.Null(resolver.Resolve(CreateReference(LibraryName + "2", "1.0.0.0"), app));
 			}
 			finally {
 				DisposeAll(resolver);
@@ -205,19 +204,18 @@ namespace dnlib.Tests.Resolving {
 			string frenchFile = WriteLibraryWithCulture(Path.Combine(inASearchPath ? "other" : "app", "fr"), "DnlibTestApp.resources", "fr");
 			var resolver = inASearchPath ? CreateResolver(directory.GetPath("other")) : CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext)) {
-					// Only the directory of the reference's culture is searched. (This is asked first: an assembly with
-					// the same name that was found before is the closest match of a reference with another culture.)
-					Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "es"), app));
-					Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources2", "1.0.0.0", "de"), app));
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				// Only the directory of the reference's culture is searched. (This is asked first: an assembly with
+				// the same name that was found before is the closest match of a reference with another culture.)
+				Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "es"), app));
+				Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources2", "1.0.0.0", "de"), app));
 
-					var german = resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "de"), app);
-					var french = resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "fr"), app);
+				var german = resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "de"), app);
+				var french = resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "fr"), app);
 
-					Assert.Equal(germanFile, german?.ManifestModule!.Location);
-					Assert.Equal("de", german!.Culture);
-					Assert.Equal(frenchFile, french?.ManifestModule!.Location);
-				}
+				Assert.Equal(germanFile, german?.ManifestModule!.Location);
+				Assert.Equal("de", german!.Culture);
+				Assert.Equal(frenchFile, french?.ManifestModule!.Location);
 			}
 			finally {
 				DisposeAll(resolver);
@@ -231,10 +229,9 @@ namespace dnlib.Tests.Resolving {
 			WriteLibraryWithCulture(Path.Combine("app", "de"), "DnlibTestApp.resources", "de");
 			var resolver = CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext)) {
-					Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0"), app));
-					Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "neutral"), app));
-				}
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0"), app));
+				Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", "neutral"), app));
 			}
 			finally {
 				DisposeAll(resolver);
@@ -253,8 +250,8 @@ namespace dnlib.Tests.Resolving {
 			WriteLibrary("", "DnlibTestApp.resources", "1.0.0.0");
 			var resolver = CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext))
-					Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", culture), app));
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				Assert.Null(resolver.Resolve(CreateReference("DnlibTestApp.resources", "1.0.0.0", culture), app));
 			}
 			finally {
 				DisposeAll(resolver);
@@ -279,14 +276,13 @@ namespace dnlib.Tests.Resolving {
 </configuration>");
 			var resolver = CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext)) {
-					var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
 
-					Assert.NotNull(assembly);
-					Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
-					Assert.Null(resolver.Resolve(CreateReference(LibraryName + "Outside", "1.0.0.0"), app));
-					Assert.Null(resolver.Resolve(CreateReference(LibraryName + "NotListed", "1.0.0.0"), app));
-				}
+				Assert.NotNull(assembly);
+				Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
+				Assert.Null(resolver.Resolve(CreateReference(LibraryName + "Outside", "1.0.0.0"), app));
+				Assert.Null(resolver.Resolve(CreateReference(LibraryName + "NotListed", "1.0.0.0"), app));
 			}
 			finally {
 				DisposeAll(resolver);
@@ -301,12 +297,11 @@ namespace dnlib.Tests.Resolving {
 			File.WriteAllText(appFile + ".config", "<configuration><not closed>");
 			var resolver = CreateResolver();
 			try {
-				using (var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext)) {
-					var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
+				using var app = ModuleDefMD.Load(appFile, resolver.DefaultModuleContext);
+				var assembly = resolver.Resolve(CreateReference(LibraryName, "1.0.0.0"), app);
 
-					Assert.NotNull(assembly);
-					Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
-				}
+				Assert.NotNull(assembly);
+				Assert.Equal(libraryFile, assembly.ManifestModule!.Location);
 			}
 			finally {
 				DisposeAll(resolver);

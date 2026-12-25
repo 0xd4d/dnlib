@@ -49,10 +49,9 @@ namespace dnlib.Tests.Pdb {
 			AddScope(metadata, 0, CodeSize, metadata.AddImportScope(default, metadata.GetOrAddBlob(imports)));
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var import = Assert.Single(RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports);
-				Assert.Equal("First", Assert.IsType<PdbImportNamespace>(import).TargetNamespace);
-			}
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var import = Assert.Single(RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports);
+			Assert.Equal("First", Assert.IsType<PdbImportNamespace>(import).TargetNamespace);
 		}
 
 		// The type of an ImportType import is a TypeDefOrRef coded token. Its tag is 2 bits, and the tag 3 is no
@@ -68,13 +67,12 @@ namespace dnlib.Tests.Pdb {
 			AddScope(metadata, 0, CodeSize, metadata.AddImportScope(default, metadata.GetOrAddBlob(imports)));
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
-				Assert.Equal(2, importList.Count);
-				// It has the invalid type reference
-				Assert.True(dnlib.DotNet.Extensions.IsInvalid(Assert.IsType<PdbImportType>(importList[0]).TargetType));
-				Assert.Equal("After", Assert.IsType<PdbImportNamespace>(importList[1]).TargetNamespace);
-			}
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
+			Assert.Equal(2, importList.Count);
+			// It has the invalid type reference
+			Assert.True(dnlib.DotNet.Extensions.IsInvalid(Assert.IsType<PdbImportType>(importList[0]).TargetType));
+			Assert.Equal("After", Assert.IsType<PdbImportNamespace>(importList[1]).TargetNamespace);
 		}
 
 		// The namespace of an import is the offset of a blob. An offset after the end of the #Blob heap is an
@@ -90,10 +88,9 @@ namespace dnlib.Tests.Pdb {
 			AddScope(metadata, 0, CodeSize, metadata.AddImportScope(default, metadata.GetOrAddBlob(imports)));
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
-				Assert.Equal(new[] { "", "After" }, importList.Select(a => Assert.IsType<PdbImportNamespace>(a).TargetNamespace));
-			}
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var importList = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope!.Imports;
+			Assert.Equal(new[] { "", "After" }, importList.Select(a => Assert.IsType<PdbImportNamespace>(a).TargetNamespace));
 		}
 
 		// A scope's import scope is a row of the ImportScope table, and so is the parent of an import scope.
@@ -131,17 +128,16 @@ namespace dnlib.Tests.Pdb {
 			AddScope(metadata, 0, CodeSize, scopeOfTheMethod);
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var importScope = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope;
-				if (kind == "valid") {
-					Assert.NotNull(importScope);
-					Assert.Equal("Ns", Assert.IsType<PdbImportNamespace>(Assert.Single(importScope.Imports)).TargetNamespace);
-					Assert.NotNull(importScope.Parent);
-					Assert.Null(importScope.Parent.Parent);
-				}
-				else
-					Assert.Null(importScope);
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var importScope = RawPortablePdb.GetMethod(module).Body!.PdbMethod!.Scope!.ImportScope;
+			if (kind == "valid") {
+				Assert.NotNull(importScope);
+				Assert.Equal("Ns", Assert.IsType<PdbImportNamespace>(Assert.Single(importScope.Imports)).TargetNamespace);
+				Assert.NotNull(importScope.Parent);
+				Assert.Null(importScope.Parent.Parent);
 			}
+			else
+				Assert.Null(importScope);
 		}
 
 		// The start and the end of a scope are in [0, 0x80000000). System.Reflection.Metadata returns them as
@@ -165,13 +161,12 @@ namespace dnlib.Tests.Pdb {
 				AddScope(metadata, start, length);
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var body = RawPortablePdb.GetMethod(module).Body!;
-				var root = body.PdbMethod!.Scope!;
-				Assert.Same(body.Instructions[0], root.Start);
-				Assert.Null(root.End);
-				Assert.Empty(root.Scopes);
-			}
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var body = RawPortablePdb.GetMethod(module).Body!;
+			var root = body.PdbMethod!.Scope!;
+			Assert.Same(body.Instructions[0], root.Start);
+			Assert.Null(root.End);
+			Assert.Empty(root.Scopes);
 		}
 
 		// The biggest valid scope ends at 0x7FFFFFFF. It isn't in the first scope, so dnlib adds a scope
@@ -183,13 +178,12 @@ namespace dnlib.Tests.Pdb {
 			AddScope(metadata, 1, 0x7FFFFFFE);
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var body = RawPortablePdb.GetMethod(module).Body!;
-				var scopes = body.PdbMethod!.Scope!.Scopes;
-				Assert.Equal(2, scopes.Count);
-				Assert.Same(body.Instructions[0], scopes[0].Start);
-				Assert.Same(body.Instructions[1], scopes[1].Start);
-			}
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var body = RawPortablePdb.GetMethod(module).Body!;
+			var scopes = body.PdbMethod!.Scope!.Scopes;
+			Assert.Equal(2, scopes.Count);
+			Assert.Same(body.Instructions[0], scopes[0].Start);
+			Assert.Same(body.Instructions[1], scopes[1].Start);
 		}
 
 		// The same range for the scopes of the locals that are fields of a state machine
@@ -208,18 +202,17 @@ namespace dnlib.Tests.Pdb {
 			metadata.AddCustomDebugInformation(MetadataTokens.MethodDefinitionHandle(1), metadata.GetOrAddGuid(stateMachineHoistedLocalScopes), metadata.GetOrAddBlob(scopes));
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb)) {
-				var method = RawPortablePdb.GetMethod(module);
-				var body = method.Body!;
-				var infos = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().ToArray();
-				if (valid) {
-					var scope = Assert.Single(Assert.Single(infos).Scopes);
-					Assert.Same(body.Instructions[1], scope.Start);
-					Assert.Same(start + length == 3 ? body.Instructions[3] : null, scope.End);
-				}
-				else
-					Assert.Empty(infos);
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			var method = RawPortablePdb.GetMethod(module);
+			var body = method.Body!;
+			var infos = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().ToArray();
+			if (valid) {
+				var scope = Assert.Single(Assert.Single(infos).Scopes);
+				Assert.Same(body.Instructions[1], scope.Start);
+				Assert.Same(start + length == 3 ? body.Instructions[3] : null, scope.End);
 			}
+			else
+				Assert.Empty(infos);
 		}
 	}
 }

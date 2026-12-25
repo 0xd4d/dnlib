@@ -50,16 +50,15 @@ public class C {
 		}
 
 		static void ReadPdb(Func<ModuleDef, Func<int, byte[]>> records, Action<MethodDef> check, Action<ModuleDef>? change = null, bool isCSharp = false) {
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
-				change?.Invoke(module);
-				byte[] pdb;
-				using (var other = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false }))
-					pdb = CreatePdb(other, records(other), isCSharp);
-				module.LoadPdb(Read(pdb));
-				var method = GetMethod(module);
-				_ = method.Body;
-				check(method);
-			}
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false });
+			change?.Invoke(module);
+			byte[] pdb;
+			using (var other = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false }))
+				pdb = CreatePdb(other, records(other), isCSharp);
+			module.LoadPdb(Read(pdb));
+			var method = GetMethod(module);
+			_ = method.Body;
+			check(method);
 		}
 
 		// The custom debug info of a method: version 4, the number of records, and a record of version 4
@@ -179,8 +178,8 @@ public class C {
 			var lines = OneMethodLines(strings);
 			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), symbols, lines);
 
-			using (var module = LoadOneMethodModule(pdb))
-				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)?.StartLine);
 		}
 
 		// Fixed in this commit: if there's one block too many, it was the block of a function with another size

@@ -82,31 +82,30 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void OtherMethodsOfAPropertyAndAnEventAreRead() {
-			using (var module = ModuleDefMD.Load(image))
-				AssertAccessors(module);
+			using var module = ModuleDefMD.Load(image);
+			AssertAccessors(module);
 		}
 
 		// System.Reflection.Metadata reads the same methods from the file
 		[Fact]
 		public void AnotherReaderReadsTheSameOtherMethods() {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var reader = peReader.GetMetadataReader();
-				string Name(MethodDefinitionHandle method) => reader.GetString(reader.GetMethodDefinition(method).Name);
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var reader = peReader.GetMetadataReader();
+			string Name(MethodDefinitionHandle method) => reader.GetString(reader.GetMethodDefinition(method).Name);
 
-				var property = reader.GetPropertyDefinition(reader.PropertyDefinitions.Single()).GetAccessors();
-				Assert.Equal("let_Value", Name(property.Others.Single()));
-				var eventDef = reader.GetEventDefinition(reader.EventDefinitions.Single()).GetAccessors();
-				Assert.Equal("raise_Changed", Name(eventDef.Raiser));
-				Assert.Equal(otherMethodsOfTheEvent, eventDef.Others.Select(Name));
-			}
+			var property = reader.GetPropertyDefinition(reader.PropertyDefinitions.Single()).GetAccessors();
+			Assert.Equal("let_Value", Name(property.Others.Single()));
+			var eventDef = reader.GetEventDefinition(reader.EventDefinitions.Single()).GetAccessors();
+			Assert.Equal("raise_Changed", Name(eventDef.Raiser));
+			Assert.Equal(otherMethodsOfTheEvent, eventDef.Others.Select(Name));
 		}
 
 		[Theory, InlineData(false), InlineData(true)]
 		public void OtherMethodsAreWritten(bool preserveMetadata) {
 			var written = preserveMetadata ? RoundTrip.CheckWithPreservedMetadata(image) : RoundTrip.CheckWithNewMetadata(image);
 
-			using (var module = ModuleDefMD.Load(written))
-				AssertAccessors(module);
+			using var module = ModuleDefMD.Load(written);
+			AssertAccessors(module);
 		}
 
 		// A property and an event with many rows in the MethodSemantics table, some with the same method. Each
@@ -159,16 +158,15 @@ namespace dnlib.Tests.Reading {
 			foreach (var list in new[] { getters, propertyOthers, eventOthers })
 				Assert.True(list.Distinct().Count() < list.Count && list.Distinct().Count() > 8);
 
-			using (var read = ModuleDefMD.Load(patcher.ToArray())) {
-				var readType = read.Types.Single(a => a.Name == "Many");
-				var readProperty = readType.Properties.Single();
-				var readEvent = readType.Events.Single();
-				Assert.Equal(getters.Distinct(), readProperty.GetMethods.Select(a => a.Rid));
-				Assert.Empty(readProperty.SetMethods);
-				Assert.Equal(propertyOthers.Distinct(), readProperty.OtherMethods.Select(a => a.Rid));
-				Assert.Equal(eventOthers.Distinct(), readEvent.OtherMethods.Select(a => a.Rid));
-				Assert.True(readEvent.OtherMethods.Count < count);
-			}
+			using var read = ModuleDefMD.Load(patcher.ToArray());
+			var readType = read.Types.Single(a => a.Name == "Many");
+			var readProperty = readType.Properties.Single();
+			var readEvent = readType.Events.Single();
+			Assert.Equal(getters.Distinct(), readProperty.GetMethods.Select(a => a.Rid));
+			Assert.Empty(readProperty.SetMethods);
+			Assert.Equal(propertyOthers.Distinct(), readProperty.OtherMethods.Select(a => a.Rid));
+			Assert.Equal(eventOthers.Distinct(), readEvent.OtherMethods.Select(a => a.Rid));
+			Assert.True(readEvent.OtherMethods.Count < count);
 		}
 	}
 }

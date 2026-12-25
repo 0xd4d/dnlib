@@ -40,14 +40,13 @@ namespace dnlib.Tests.Reading {
 		/// that stream with <see cref="MetadataBlock.RemoveStream"/> and can then add 16 KB to the metadata.
 		/// </summary>
 		public static byte[] CreateBaseImage(string source, Action<ModuleWriterOptions>? changeOptions = null, CSharpCompilerOptions? compilerOptions = null) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, compilerOptions).Image)) {
-				var options = new ModuleWriterOptions(module);
-				changeOptions?.Invoke(options);
-				options.MetadataOptions.CustomHeaps.Add(new PaddingHeap());
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, compilerOptions).Image);
+			var options = new ModuleWriterOptions(module);
+			changeOptions?.Invoke(options);
+			options.MetadataOptions.CustomHeaps.Add(new PaddingHeap());
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		public static bool IsMono => TestRuntime.IsMono;
@@ -170,21 +169,20 @@ namespace dnlib.Tests.Reading {
 				};
 				startInfo.EnvironmentVariables[ChildCaseVariable] = id;
 				startInfo.EnvironmentVariables[ChildResultVariable] = resultFile;
-				using (var process = System.Diagnostics.Process.Start(startInfo)!) {
-					process.OutputDataReceived += (sender, e) => { };
-					process.ErrorDataReceived += (sender, e) => { };
-					process.BeginOutputReadLine();
-					process.BeginErrorReadLine();
-					if (!process.WaitForExit(120000)) {
-						process.Kill();
-						Assert.Fail("The other process didn't end");
-					}
-					process.WaitForExit();
-					if (orReadsOtherMemory && File.Exists(resultFile))
-						return;
-					Assert.False(File.Exists(resultFile), $"The runtime didn't stop the process: it reads '{(File.Exists(resultFile) ? File.ReadAllText(resultFile) : "")}'");
-					Assert.NotEqual(0, process.ExitCode);
+				using var process = System.Diagnostics.Process.Start(startInfo)!;
+				process.OutputDataReceived += (sender, e) => { };
+				process.ErrorDataReceived += (sender, e) => { };
+				process.BeginOutputReadLine();
+				process.BeginErrorReadLine();
+				if (!process.WaitForExit(120000)) {
+					process.Kill();
+					Assert.Fail("The other process didn't end");
 				}
+				process.WaitForExit();
+				if (orReadsOtherMemory && File.Exists(resultFile))
+					return;
+				Assert.False(File.Exists(resultFile), $"The runtime didn't stop the process: it reads '{(File.Exists(resultFile) ? File.ReadAllText(resultFile) : "")}'");
+				Assert.NotEqual(0, process.ExitCode);
 			}
 			finally {
 				File.Delete(resultFile);

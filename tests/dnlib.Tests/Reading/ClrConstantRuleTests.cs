@@ -28,8 +28,8 @@ public static class Marker {
 		static readonly uint markerRid;
 
 		static ClrConstantRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage))
-				markerRid = module.Find("Marker", isReflectionName: true)!.Rid;
+			using var module = ModuleDefMD.Load(baseImage);
+			markerRid = module.Find("Marker", isReflectionName: true)!.Rid;
 		}
 
 		// The row of the constant of a field: its Parent column is the row of the field (in the high bits)
@@ -89,19 +89,17 @@ public static class Marker {
 		}
 
 		static string ReadWithDnlib(byte[] image, string fieldName) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var field = module.ResolveTypeDef(markerRid)!.FindField(fieldName)!;
-				return field.Constant is null ? "no constant" : Describe(field.Constant.Value);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var field = module.ResolveTypeDef(markerRid)!.FindField(fieldName)!;
+			return field.Constant is null ? "no constant" : Describe(field.Constant.Value);
 		}
 
 		static string ReadWithTheRuntime(byte[] image, string fieldName) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
-					var field = type.GetField(fieldName, BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)!;
-					return Describe(field.GetRawConstantValue());
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
+				var field = type.GetField(fieldName, BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)!;
+				return Describe(field.GetRawConstantValue());
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;

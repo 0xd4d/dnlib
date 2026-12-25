@@ -53,35 +53,34 @@ namespace dnlib.Tests.Comparing {
 		public void GlobalDefinitionsEqualTheReflectionMembersOfTheModule() {
 			Assert.SkipWhen(TestRuntime.IsMono, "On Mono, the declaring type of a global member is the type <Module>, not null");
 
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				var reflectionModule = loaded.Assembly.ManifestModule;
-				var globalMethod = reflectionModule.GetMethod("GlobalMethod")!;
-				var globalField = reflectionModule.GetField("GlobalField");
-				var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
-				var fieldInClass = loaded.Assembly.GetType("Ns.C")!.GetField("GlobalField");
-				Assert.Null(globalMethod.DeclaringType);
-				Assert.Equal(123, globalMethod.Invoke(null, [123]));
-				var comparer = new SigComparer(CompareDeclaringTypes);
-				var methodDef = module.GlobalType!.FindMethod("GlobalMethod");
-				var fieldDef = module.GlobalType.FindField("GlobalField");
-				var type = module.Find("Ns.C", isReflectionName: true)!;
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var reflectionModule = loaded.Assembly.ManifestModule;
+			var globalMethod = reflectionModule.GetMethod("GlobalMethod")!;
+			var globalField = reflectionModule.GetField("GlobalField");
+			var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
+			var fieldInClass = loaded.Assembly.GetType("Ns.C")!.GetField("GlobalField");
+			Assert.Null(globalMethod.DeclaringType);
+			Assert.Equal(123, globalMethod.Invoke(null, [123]));
+			var comparer = new SigComparer(CompareDeclaringTypes);
+			var methodDef = module.GlobalType!.FindMethod("GlobalMethod");
+			var fieldDef = module.GlobalType.FindField("GlobalField");
+			var type = module.Find("Ns.C", isReflectionName: true)!;
 
-				Assert.True(comparer.Equals(methodDef, globalMethod));
-				Assert.True(comparer.Equals(globalMethod, methodDef));
-				Assert.True(comparer.Equals(fieldDef, globalField));
-				Assert.True(comparer.Equals(globalField, fieldDef));
-				Assert.Equal(comparer.GetHashCode(globalMethod), comparer.GetHashCode(methodDef));
-				Assert.Equal(comparer.GetHashCode(globalField), comparer.GetHashCode(fieldDef));
+			Assert.True(comparer.Equals(methodDef, globalMethod));
+			Assert.True(comparer.Equals(globalMethod, methodDef));
+			Assert.True(comparer.Equals(fieldDef, globalField));
+			Assert.True(comparer.Equals(globalField, fieldDef));
+			Assert.Equal(comparer.GetHashCode(globalMethod), comparer.GetHashCode(methodDef));
+			Assert.Equal(comparer.GetHashCode(globalField), comparer.GetHashCode(fieldDef));
 
-				// The members of the class have the same names and signatures: only the declaring type is different
-				Assert.False(comparer.Equals(methodDef, methodInClass));
-				Assert.False(comparer.Equals(type.FindMethod("GlobalMethod"), globalMethod));
-				Assert.False(comparer.Equals(fieldDef, fieldInClass));
-				Assert.False(comparer.Equals(type.FindField("GlobalField"), globalField));
-				Assert.True(new SigComparer().Equals(methodDef, methodInClass));
-				Assert.True(new SigComparer().Equals(fieldDef, fieldInClass));
-			}
+			// The members of the class have the same names and signatures: only the declaring type is different
+			Assert.False(comparer.Equals(methodDef, methodInClass));
+			Assert.False(comparer.Equals(type.FindMethod("GlobalMethod"), globalMethod));
+			Assert.False(comparer.Equals(fieldDef, fieldInClass));
+			Assert.False(comparer.Equals(type.FindField("GlobalField"), globalField));
+			Assert.True(new SigComparer().Equals(methodDef, methodInClass));
+			Assert.True(new SigComparer().Equals(fieldDef, fieldInClass));
 		}
 
 		// The parent of a reference to a global member is a ModuleRef with the name of the module
@@ -89,70 +88,67 @@ namespace dnlib.Tests.Comparing {
 		public void ReferenceWithAModuleRefParentEqualsTheGlobalReflectionMember() {
 			Assert.SkipWhen(TestRuntime.IsMono, "On Mono, the declaring type of a global member is the type <Module>, not null");
 
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				var reflectionModule = loaded.Assembly.ManifestModule;
-				var globalMethod = reflectionModule.GetMethod("GlobalMethod");
-				var globalField = reflectionModule.GetField("GlobalField");
-				var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
-				var comparer = new SigComparer(CompareDeclaringTypes);
-				var methodSig = MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.Int32);
-				var fieldSig = new FieldSig(module.CorLibTypes.Int32);
-				var thisModule = new ModuleRefUser(module, ModuleName);
-				var methodRef = new MemberRefUser(module, "GlobalMethod", methodSig, thisModule);
-				var fieldRef = new MemberRefUser(module, "GlobalField", fieldSig, thisModule);
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var reflectionModule = loaded.Assembly.ManifestModule;
+			var globalMethod = reflectionModule.GetMethod("GlobalMethod");
+			var globalField = reflectionModule.GetField("GlobalField");
+			var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
+			var comparer = new SigComparer(CompareDeclaringTypes);
+			var methodSig = MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.Int32);
+			var fieldSig = new FieldSig(module.CorLibTypes.Int32);
+			var thisModule = new ModuleRefUser(module, ModuleName);
+			var methodRef = new MemberRefUser(module, "GlobalMethod", methodSig, thisModule);
+			var fieldRef = new MemberRefUser(module, "GlobalField", fieldSig, thisModule);
 
-				Assert.True(comparer.Equals(methodRef, globalMethod));
-				Assert.True(comparer.Equals(globalMethod, (IMethod)methodRef));
-				Assert.True(comparer.Equals(fieldRef, globalField));
-				Assert.True(comparer.Equals(globalField, (IField)fieldRef));
+			Assert.True(comparer.Equals(methodRef, globalMethod));
+			Assert.True(comparer.Equals(globalMethod, (IMethod)methodRef));
+			Assert.True(comparer.Equals(fieldRef, globalField));
+			Assert.True(comparer.Equals(globalField, (IField)fieldRef));
 
-				// A method of a class isn't a method of the module
-				Assert.False(comparer.Equals(methodRef, methodInClass));
-				// Another module of the assembly, and the reference to the class
-				var otherModule = new ModuleRefUser(module, "Other.netmodule");
-				Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, otherModule), globalMethod));
-				Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalField", fieldSig, otherModule), globalField));
-				var classRef = new TypeRefUser(module, "Ns", "C", module);
-				Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, classRef), globalMethod));
-				Assert.True(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, classRef), methodInClass));
-				// Without the option, only the name and the signature are compared
-				Assert.True(new SigComparer().Equals(new MemberRefUser(module, "GlobalMethod", methodSig, otherModule), globalMethod));
-				Assert.False(new SigComparer().Equals(new MemberRefUser(module, "Other", methodSig, thisModule), globalMethod));
-			}
+			// A method of a class isn't a method of the module
+			Assert.False(comparer.Equals(methodRef, methodInClass));
+			// Another module of the assembly, and the reference to the class
+			var otherModule = new ModuleRefUser(module, "Other.netmodule");
+			Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, otherModule), globalMethod));
+			Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalField", fieldSig, otherModule), globalField));
+			var classRef = new TypeRefUser(module, "Ns", "C", module);
+			Assert.False(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, classRef), globalMethod));
+			Assert.True(comparer.Equals(new MemberRefUser(module, "GlobalMethod", methodSig, classRef), methodInClass));
+			// Without the option, only the name and the signature are compared
+			Assert.True(new SigComparer().Equals(new MemberRefUser(module, "GlobalMethod", methodSig, otherModule), globalMethod));
+			Assert.False(new SigComparer().Equals(new MemberRefUser(module, "Other", methodSig, thisModule), globalMethod));
 		}
 
 		// The parent can also be the method's definition (that's what a call of a vararg method has): the
 		// member is in the type of that method
 		[Fact]
 		public void ReferenceWithAMethodDefParentIsInTheTypeOfThatMethod() {
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				var globalMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod");
-				var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
-				var comparer = new SigComparer(CompareDeclaringTypes);
-				var methodDefInClass = module.Find("Ns.C", isReflectionName: true)!.FindMethod("GlobalMethod")!;
-				var methodRef = new MemberRefUser(module, "GlobalMethod", methodDefInClass.MethodSig, methodDefInClass);
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var globalMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod");
+			var methodInClass = loaded.Assembly.GetType("Ns.C")!.GetMethod("GlobalMethod");
+			var comparer = new SigComparer(CompareDeclaringTypes);
+			var methodDefInClass = module.Find("Ns.C", isReflectionName: true)!.FindMethod("GlobalMethod")!;
+			var methodRef = new MemberRefUser(module, "GlobalMethod", methodDefInClass.MethodSig, methodDefInClass);
 
-				Assert.True(comparer.Equals(methodRef, methodInClass));
-				Assert.True(comparer.Equals(methodInClass, methodRef));
-				Assert.False(comparer.Equals(methodRef, globalMethod));
-				Assert.False(comparer.Equals(methodRef, typeof(Math).GetMethod("Abs", [typeof(int)])));
-			}
+			Assert.True(comparer.Equals(methodRef, methodInClass));
+			Assert.True(comparer.Equals(methodInClass, methodRef));
+			Assert.False(comparer.Equals(methodRef, globalMethod));
+			Assert.False(comparer.Equals(methodRef, typeof(Math).GetMethod("Abs", [typeof(int)])));
 		}
 
 		// The global type itself: Reflection has no Type for it that a member returns
 		[Fact]
 		public void GlobalTypeIsNotAReflectionType() {
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				var comparer = new SigComparer();
-				var reflectionClass = loaded.Assembly.GetType("Ns.C");
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var comparer = new SigComparer();
+			var reflectionClass = loaded.Assembly.GetType("Ns.C");
 
-				Assert.False(comparer.Equals(module.GlobalType, reflectionClass));
-				Assert.True(comparer.Equals(module.Find("Ns.C", isReflectionName: true), reflectionClass));
-				Assert.DoesNotContain(loaded.Assembly.GetTypes(), a => a.Name == "<Module>");
-			}
+			Assert.False(comparer.Equals(module.GlobalType, reflectionClass));
+			Assert.True(comparer.Equals(module.Find("Ns.C", isReflectionName: true), reflectionClass));
+			Assert.DoesNotContain(loaded.Assembly.GetTypes(), a => a.Name == "<Module>");
 		}
 	}
 }

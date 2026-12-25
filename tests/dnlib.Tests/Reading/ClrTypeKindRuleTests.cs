@@ -201,21 +201,19 @@ public class Outer {
 			resolver.PostSearchPaths.Add(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!);
 			var context = new ModuleContext(resolver);
 			context.Resolver = new Resolver(resolver);
-			using (var module = ModuleDefMD.Load(image, context)) {
-				var type = module.Find(typeName, isReflectionName: true)!;
-				return Describe(type.IsValueType, type.IsEnum, type.GetEnumUnderlyingType()?.TypeName ?? "none", type.IsDelegate,
-					type.Methods.Count(a => a.IsInstanceConstructor), type.FindStaticConstructor() is not null, type.IsNested, type.DeclaringType?.Name);
-			}
+			using var module = ModuleDefMD.Load(image, context);
+			var type = module.Find(typeName, isReflectionName: true)!;
+			return Describe(type.IsValueType, type.IsEnum, type.GetEnumUnderlyingType()?.TypeName ?? "none", type.IsDelegate,
+				type.Methods.Count(a => a.IsInstanceConstructor), type.FindStaticConstructor() is not null, type.IsNested, type.DeclaringType?.Name);
 		}
 
 		// "delegate": the base type is System.MulticastDelegate. That's the CLR's rule (MethodTableBuilder).
 		static string ReadWithTheRuntime(byte[] image, string typeName) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType(typeName, throwOnError: true)!;
-					return Describe(type.IsValueType, type.IsEnum, type.IsEnum ? Enum.GetUnderlyingType(type).Name : "none", type.BaseType == typeof(MulticastDelegate),
-						type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Length, type.TypeInitializer is not null, type.IsNested, type.DeclaringType?.Name);
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType(typeName, throwOnError: true)!;
+				return Describe(type.IsValueType, type.IsEnum, type.IsEnum ? Enum.GetUnderlyingType(type).Name : "none", type.BaseType == typeof(MulticastDelegate),
+					type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Length, type.TypeInitializer is not null, type.IsNested, type.DeclaringType?.Name);
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;

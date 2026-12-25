@@ -59,35 +59,33 @@ namespace dnlib.Tests.IO {
 		// Fixed in this commit: the file was unmapped when the module was garbage collected
 		[Fact]
 		public void FileIsMappedWhileThereIsAReader() {
-			using (var dir = new TempDirectory())
-				Assert.Equal(resourceData, ReadAfterCollection(CreateFile(dir)));
+			using var dir = new TempDirectory();
+			Assert.Equal(resourceData, ReadAfterCollection(CreateFile(dir)));
 		}
 
 		// Fixed in this commit: the file was unmapped when the module was garbage collected
 		[Fact]
 		public void FileIsMappedWhileThereIsAStream() {
-			using (var dir = new TempDirectory()) {
-				var fileName = CreateFile(dir);
-				var stream = GetStream(fileName);
-				Collect();
-				// Reading unmapped memory would crash the process
-				Assert.True(IsMapped(fileName));
-				var data = new MemoryStream();
-				stream.CopyTo(data);
-				Assert.Equal(resourceData, data.ToArray());
-			}
+			using var dir = new TempDirectory();
+			var fileName = CreateFile(dir);
+			var stream = GetStream(fileName);
+			Collect();
+			// Reading unmapped memory would crash the process
+			Assert.True(IsMapped(fileName));
+			var data = new MemoryStream();
+			stream.CopyTo(data);
+			Assert.Equal(resourceData, data.ToArray());
 		}
 
 		// A reader mustn't keep the file mapped for ever
 		[Fact]
 		public void FileIsUnmappedAfterTheLastReader() {
 			Assert.SkipWhen(TestRuntime.IsMono, "Mono's garbage collector can find old references on the stack");
-			using (var dir = new TempDirectory()) {
-				var fileName = CreateFile(dir);
-				Assert.Equal(resourceData, ReadAfterCollection(fileName));
-				Collect();
-				Assert.False(IsMapped(fileName));
-			}
+			using var dir = new TempDirectory();
+			var fileName = CreateFile(dir);
+			Assert.Equal(resourceData, ReadAfterCollection(fileName));
+			Collect();
+			Assert.False(IsMapped(fileName));
 		}
 	}
 }

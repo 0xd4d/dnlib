@@ -479,10 +479,9 @@ namespace dnlib.Tests.Resolving {
 			WriteAssembly(Path.Combine(AppDir, "de", "Lib.resources.dll"), "Lib.resources", "1.0.0.0", "de");
 			var r = Create(WriteFrameworkDependentApp());
 			Assert.Empty(r.ResourceDirectories);
-			using (var parent = ModuleDefMD.Load(GetImage("Lib", "1.0.0.0"))) {
-				r.AddToCache(parent);
-				Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null));
-			}
+			using var parent = ModuleDefMD.Load(GetImage("Lib", "1.0.0.0"));
+			r.AddToCache(parent);
+			Assert.Null(r.Resolve(new AssemblyRefUser("Lib.resources", new Version(1, 0, 0, 0), null, "de"), null));
 		}
 
 		// A file with the assembly's name that is a module without an assembly (a netmodule) isn't the assembly
@@ -1154,20 +1153,19 @@ namespace dnlib.Tests.Resolving {
 		[Fact]
 		public void AModuleFromAByteArrayOnlyUsesTheFrameworks() {
 			AddNetCoreApp("8.0.1");
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("[assembly: System.Runtime.Versioning.TargetFramework(\".NETCoreApp,Version=v8.0\")] public class C { }").Image)) {
-				var r = new DotNetAssemblyResolver(module, Options());
-				Assert.Null(r.AppDirectory);
-				Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("[assembly: System.Runtime.Versioning.TargetFramework(\".NETCoreApp,Version=v8.0\")] public class C { }").Image);
+			var r = new DotNetAssemblyResolver(module, Options());
+			Assert.Null(r.AppDirectory);
+			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
 
-				// The .NET installation is found without an app host
-				var options = Options();
-				options.DotNetRoot = null;
-				options.UseEnvironmentVariables = true;
-				options.EnvironmentVariables = name => name == "DOTNET_ROOT" ? Root : null;
-				r = new DotNetAssemblyResolver(module, options);
-				Assert.Equal(Path.GetFullPath(Root), r.DotNetRoot);
-				Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
-			}
+			// The .NET installation is found without an app host
+			var options = Options();
+			options.DotNetRoot = null;
+			options.UseEnvironmentVariables = true;
+			options.EnvironmentVariables = name => name == "DOTNET_ROOT" ? Root : null;
+			r = new DotNetAssemblyResolver(module, options);
+			Assert.Equal(Path.GetFullPath(Root), r.DotNetRoot);
+			Assert.Equal("Microsoft.NETCore.App 8.0.1", Fx(r));
 		}
 
 		// A relative path to a missing app (in the current directory): there's no app host, the frameworks are guessed
@@ -1360,7 +1358,7 @@ namespace dnlib.Tests.Resolving {
 				() => AssemblyResolverFactory.Create(lib, options),
 				() => AssemblyResolverFactory.CreateForApp(lib, options),
 				() => {
-					using (var module = ModuleDefMD.Load(lib))
+					using var module = ModuleDefMD.Load(lib);
 						return AssemblyResolverFactory.Create(module, options);
 				},
 			}) {
@@ -1465,8 +1463,8 @@ namespace dnlib.Tests.Resolving {
 			var lib = Path.Combine(temp.Path, "lib", "Lib.dll");
 			WriteAssembly(lib, "Lib", "1.0.0.0");
 			Assert.Equal(Path.GetFullPath(lib), Create(lib).AppPath);
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(app)))
-				Assert.Null(new DotNetAssemblyResolver(module, Options()).AppPath);
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(app));
+			Assert.Null(new DotNetAssemblyResolver(module, Options()).AppPath);
 		}
 
 		// Linux autofs and macOS automount: a lookup of /net/<host> mounts the host's NFS exports. A path from an app's
@@ -1506,28 +1504,27 @@ namespace dnlib.Tests.Resolving {
 		// pipe, /proc/self/fd/0 is "pipe:[123]"): the link can't be resolved, it isn't read (reading blocks)
 		[Fact]
 		public void ALinkToAPipeIsNotRead() {
-			using (var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out)) {
-				var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
-				Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
-				AddNetCoreApp("8.0.1");
-				var app = WriteFrameworkDependentApp();
-				var link = Path.Combine(AppDir, "Foo.dll");
-				Assert.True(Fifo.TryCreateSymbolicLink(link, target));
-				Assert.True(Fifo.TryCreateSymbolicLink(Path.Combine(AppDir, "App.deps.json"), target));
-				Assert.False(dnlib.IO.RegularFile.HasData(link));
-				Assert.True(Fifo.RunWithTimeout(() => {
-					var r = Create(app);
-					return r.Resolve(new AssemblyRefUser("Foo"), null);
-				}, out var asm));
-				Assert.Null(asm);
-				// The .NET Framework resolver (a search path)
-				Assert.True(Fifo.RunWithTimeout(() => {
-					var r = new AssemblyResolver { FindExactMatch = true };
-					r.PreSearchPaths.Add(AppDir);
-					return r.Resolve(new AssemblyRefUser("Foo"), null);
-				}, out var asm2));
-				Assert.Null(asm2);
-			}
+			using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+			var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+			Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
+			AddNetCoreApp("8.0.1");
+			var app = WriteFrameworkDependentApp();
+			var link = Path.Combine(AppDir, "Foo.dll");
+			Assert.True(Fifo.TryCreateSymbolicLink(link, target));
+			Assert.True(Fifo.TryCreateSymbolicLink(Path.Combine(AppDir, "App.deps.json"), target));
+			Assert.False(dnlib.IO.RegularFile.HasData(link));
+			Assert.True(Fifo.RunWithTimeout(() => {
+				var r = Create(app);
+				return r.Resolve(new AssemblyRefUser("Foo"), null);
+			}, out var asm));
+			Assert.Null(asm);
+			// The .NET Framework resolver (a search path)
+			Assert.True(Fifo.RunWithTimeout(() => {
+				var r = new AssemblyResolver { FindExactMatch = true };
+				r.PreSearchPaths.Add(AppDir);
+				return r.Resolve(new AssemblyRefUser("Foo"), null);
+			}, out var asm2));
+			Assert.Null(asm2);
 		}
 
 		// The OS architecture (all builds, .NET Framework/Mono get it with RuntimeInformation or IsWow64Process2)

@@ -36,8 +36,8 @@ namespace dnlib.Tests.CustomAttributes {
 			var options = new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance };
 			var stream = new MemoryStream();
 			created.Module.Write(stream, options);
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.NotNull(CreatedModule.GetType(module));
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.NotNull(CreatedModule.GetType(module));
 		}
 
 		[Fact]
@@ -47,10 +47,9 @@ namespace dnlib.Tests.CustomAttributes {
 			attribute.ConstructorArguments.Add(new CAArgument(Types.String, new UTF8String("text")));
 			created.Type.CustomAttributes.Add(attribute);
 
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.Equal(new object[] { 5, new UTF8String("text") }, read.ConstructorArguments.Select(a => a.Value));
-			}
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.Equal(new object[] { 5, new UTF8String("text") }, read.ConstructorArguments.Select(a => a.Value));
 		}
 
 		[Fact]
@@ -197,11 +196,10 @@ namespace dnlib.Tests.CustomAttributes {
 				attribute.NamedArguments.Add(new CANamedArgument(isField: true, Types.Int32, "F", new CAArgument(Types.Int32, i)));
 			created.Type.CustomAttributes.Add(attribute);
 
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.Equal(0xFFFF, read.NamedArguments.Count);
-				Assert.Equal(0xFFFE, read.NamedArguments[0xFFFE].Value);
-			}
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.Equal(0xFFFF, read.NamedArguments.Count);
+			Assert.Equal(0xFFFE, read.NamedArguments[0xFFFE].Value);
 		}
 
 		// An attribute can be the bytes of its value: they're written as they are
@@ -210,12 +208,11 @@ namespace dnlib.Tests.CustomAttributes {
 			var rawData = new byte[] { 1, 0, 5, 0, 0, 0, 0, 0 };
 			created.Type.CustomAttributes.Add(new CustomAttribute(CreateConstructor(Types.Int32), rawData));
 
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				// The bytes are a valid value for this constructor, so the reader decodes them
-				Assert.False(read.IsRawBlob);
-				Assert.Equal(5, read.ConstructorArguments.Single().Value);
-			}
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			// The bytes are a valid value for this constructor, so the reader decodes them
+			Assert.False(read.IsRawBlob);
+			Assert.Equal(5, read.ConstructorArguments.Single().Value);
 		}
 
 		// Bytes that aren't a valid value are kept as raw data by the reader, and written again unchanged
@@ -224,17 +221,16 @@ namespace dnlib.Tests.CustomAttributes {
 			var rawData = new byte[] { 0xFF, 0xFE, 0xFD };
 			created.Type.CustomAttributes.Add(new CustomAttribute(CreateConstructor(Types.Int32), rawData));
 
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.True(read.IsRawBlob);
-				Assert.Equal(rawData, read.RawData);
-				Assert.Empty(read.ConstructorArguments);
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.True(read.IsRawBlob);
+			Assert.Equal(rawData, read.RawData);
+			Assert.Empty(read.ConstructorArguments);
 
-				var stream = new MemoryStream();
-				module.Write(stream);
-				using (var writtenAgain = ModuleDefMD.Load(stream.ToArray()))
-					Assert.Equal(rawData, Assert.Single(CreatedModule.GetType(writtenAgain).CustomAttributes).RawData);
-			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var writtenAgain = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(rawData, Assert.Single(CreatedModule.GetType(writtenAgain).CustomAttributes).RawData);
 		}
 
 		[Fact]
@@ -281,12 +277,11 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				// A bool is 1 as a number
-				object expected = actual == typeof(bool) ? Convert.ChangeType(1, declared, CultureInfo.InvariantCulture) : CreateValue(declared);
-				Assert.Equal(expected, Assert.Single(read.ConstructorArguments).Value);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			// A bool is 1 as a number
+			object expected = actual == typeof(bool) ? Convert.ChangeType(1, declared, CultureInfo.InvariantCulture) : CreateValue(declared);
+			Assert.Equal(expected, Assert.Single(read.ConstructorArguments).Value);
 		}
 
 		CustomAttribute WriteAndReadAttribute(CustomAttribute attribute) {
@@ -323,12 +318,11 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Type.CustomAttributes.Add(attribute);
 
 			// The constructor's parameters are read with the module's types
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.Equal(5, read.ConstructorArguments[0].Value);
-				Assert.Equal(ElementType.I4, read.ConstructorArguments[0].Type.ElementType);
-				Assert.Equal("x", ((UTF8String)read.ConstructorArguments[1].Value!).String);
-			}
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.Equal(5, read.ConstructorArguments[0].Value);
+			Assert.Equal(ElementType.I4, read.ConstructorArguments[0].Type.ElementType);
+			Assert.Equal("x", ((UTF8String)read.ConstructorArguments[1].Value!).String);
 		}
 
 		// An enum nested in a generic type that can't be resolved: the value is written as an integer without an error
@@ -341,10 +335,9 @@ namespace dnlib.Tests.CustomAttributes {
 			created.Type.CustomAttributes.Add(attribute);
 			var image = created.Write();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.Equal(7, read.ConstructorArguments[0].Value);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.Equal(7, read.ConstructorArguments[0].Value);
 		}
 
 		// Named arguments of type object with a value of every small primitive type have the type of the value
@@ -491,11 +484,10 @@ namespace dnlib.Tests.CustomAttributes {
 			attribute.ConstructorArguments.Add(new CAArgument(instance, 3));
 			created.Type.CustomAttributes.Add(attribute);
 
-			using (var module = created.WriteAndRead()) {
-				var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
-				Assert.Equal(3, read.ConstructorArguments[0].Value);
-				Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type.FullName);
-			}
+			using var module = created.WriteAndRead();
+			var read = Assert.Single(CreatedModule.GetType(module).CustomAttributes);
+			Assert.Equal(3, read.ConstructorArguments[0].Value);
+			Assert.Equal("Ns.Enum`1<System.Int32>", read.ConstructorArguments[0].Type.FullName);
 		}
 
 		// A parameter without a type: the type of the argument is used
@@ -526,11 +518,10 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
-				object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared, CultureInfo.InvariantCulture);
-				Assert.Equal(expected, read);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+			object expected = declared == typeof(float) ? float.NaN : declared == typeof(double) ? double.NaN : Convert.ChangeType(0, declared, CultureInfo.InvariantCulture);
+			Assert.Equal(expected, read);
 		}
 
 		// The type of a number argument (here an int) must be the parameter's type (here a double)
@@ -554,10 +545,9 @@ namespace dnlib.Tests.CustomAttributes {
 
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
-				Assert.Equal(UTF8String.Empty, read);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var read = Assert.Single(Assert.Single(CreatedModule.GetType(module).CustomAttributes).ConstructorArguments).Value;
+			Assert.Equal(UTF8String.Empty, read);
 		}
 	}
 }

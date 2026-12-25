@@ -53,8 +53,8 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(LittleEndian.ToUInt16(image, storageHeader + 2), header.Streams);
 			Assert.Equal(header.Streams, header.StreamHeaders.Count);
 
-			using (var peReader = new PEReader(new MemoryStream(image)))
-				Assert.Equal(peReader.GetMetadataReader().MetadataVersion, header.VersionString);
+			using var peReader = new PEReader(new MemoryStream(image));
+			Assert.Equal(peReader.GetMetadataReader().MetadataVersion, header.VersionString);
 		}
 
 		// A stream header is the offset of the stream in the metadata, its size, and its name with zero
@@ -93,13 +93,12 @@ namespace dnlib.Tests.Reading {
 				Assert.Contains(stream, metadata.AllStreams);
 			}
 
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var reader = peReader.GetMetadataReader();
-				Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.String), (uint)metadata.StringsStream.StartOffset);
-				Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.UserString), (uint)metadata.USStream.StartOffset);
-				Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.Guid), (uint)metadata.GuidStream.StartOffset);
-				Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.Blob), (uint)metadata.BlobStream.StartOffset);
-			}
+			using var peReader = new PEReader(new MemoryStream(image));
+			var reader = peReader.GetMetadataReader();
+			Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.String), (uint)metadata.StringsStream.StartOffset);
+			Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.UserString), (uint)metadata.USStream.StartOffset);
+			Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.Guid), (uint)metadata.GuidStream.StartOffset);
+			Assert.Equal(MetadataOffset + (uint)reader.GetHeapMetadataOffset(HeapIndex.Blob), (uint)metadata.BlobStream.StartOffset);
 		}
 
 		[Fact]
@@ -164,26 +163,25 @@ namespace dnlib.Tests.Reading {
 		[Fact]
 		public void TablesHaveTheRowsAndSizesThatSystemReflectionMetadataReads() {
 			var tables = module.TablesStream;
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var reader = peReader.GetMetadataReader();
-				uint nextOffset = 0;
-				foreach (var table in tables.MDTables) {
-					// SRM doesn't know the tables after the last one of the specification
-					if ((int)table.Table > (int)TableIndex.CustomDebugInformation || !Enum.IsDefined(typeof(Table), table.Table))
-						continue;
-					var index = (TableIndex)(int)table.Table;
-					Assert.Equal((uint)reader.GetTableRowCount(index), table.Rows);
-					Assert.Equal(table.Table.ToString(), table.Name);
-					Assert.Equal((uint)table.StartOffset + table.Rows * table.RowSize, (uint)table.EndOffset);
-					if (table.Rows == 0)
-						continue;
-					Assert.True((uint)reader.GetTableRowSize(index) == table.RowSize, $"The row size of {table.Table}");
-					Assert.Equal(MetadataOffset + (uint)reader.GetTableMetadataOffset(index), (uint)table.StartOffset);
-					// The tables follow each other
-					if (nextOffset != 0)
-						Assert.Equal(nextOffset, (uint)table.StartOffset);
-					nextOffset = (uint)table.EndOffset;
-				}
+			using var peReader = new PEReader(new MemoryStream(image));
+			var reader = peReader.GetMetadataReader();
+			uint nextOffset = 0;
+			foreach (var table in tables.MDTables) {
+				// SRM doesn't know the tables after the last one of the specification
+				if ((int)table.Table > (int)TableIndex.CustomDebugInformation || !Enum.IsDefined(typeof(Table), table.Table))
+					continue;
+				var index = (TableIndex)(int)table.Table;
+				Assert.Equal((uint)reader.GetTableRowCount(index), table.Rows);
+				Assert.Equal(table.Table.ToString(), table.Name);
+				Assert.Equal((uint)table.StartOffset + table.Rows * table.RowSize, (uint)table.EndOffset);
+				if (table.Rows == 0)
+					continue;
+				Assert.True((uint)reader.GetTableRowSize(index) == table.RowSize, $"The row size of {table.Table}");
+				Assert.Equal(MetadataOffset + (uint)reader.GetTableMetadataOffset(index), (uint)table.StartOffset);
+				// The tables follow each other
+				if (nextOffset != 0)
+					Assert.Equal(nextOffset, (uint)table.StartOffset);
+				nextOffset = (uint)table.EndOffset;
 			}
 		}
 

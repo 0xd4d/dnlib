@@ -99,19 +99,18 @@ namespace dnlib.Tests.CustomAttributes {
 			}
 
 			foreach (var file in new[] { image, stream.ToArray() }) {
-				using (var writtenModule = ModuleDefMD.Load(file))
-				using (var loaded = new LoadedAssembly(file)) {
-					for (int i = 0; i < arguments.Length; i++) {
-						var argument = (TypeSig)writtenModule.Find("User" + i, isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!;
-						var expectedType = i < types.Count ? types[i] : dotX;
-						Assert.Equal(expectedType.FullName, (argument is SZArraySig ? argument.Next! : argument).ToTypeDefOrRef().ResolveTypeDefOrThrow().FullName);
-						if (ClrReaderComparison.IsMono)
-							continue;
-						var runtimeType = (Type)loaded.Assembly.GetType("User" + i, throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
-						if (runtimeType.IsArray)
-							runtimeType = runtimeType.GetElementType()!;
-						Assert.Equal(expectedType.FullName, writtenModule.ResolveToken(runtimeType.MetadataToken) is TypeDef typeDef ? typeDef.FullName : null);
-					}
+				using var writtenModule = ModuleDefMD.Load(file);
+				using var loaded = new LoadedAssembly(file);
+				for (int i = 0; i < arguments.Length; i++) {
+					var argument = (TypeSig)writtenModule.Find("User" + i, isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!;
+					var expectedType = i < types.Count ? types[i] : dotX;
+					Assert.Equal(expectedType.FullName, (argument is SZArraySig ? argument.Next! : argument).ToTypeDefOrRef().ResolveTypeDefOrThrow().FullName);
+					if (ClrReaderComparison.IsMono)
+						continue;
+					var runtimeType = (Type)loaded.Assembly.GetType("User" + i, throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
+					if (runtimeType.IsArray)
+						runtimeType = runtimeType.GetElementType()!;
+					Assert.Equal(expectedType.FullName, writtenModule.ResolveToken(runtimeType.MetadataToken) is TypeDef typeDef ? typeDef.FullName : null);
 				}
 			}
 			// The names that aren't parsed by the runtime don't change
@@ -155,8 +154,8 @@ namespace dnlib.Tests.CustomAttributes {
 			var image = stream.ToArray();
 
 			static string Read(byte[] image) {
-				using (var module = ModuleDefMD.Load(image))
-					return ((TypeSig)module.Find("TestAttribute", isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!).FullName;
+				using var module = ModuleDefMD.Load(image);
+				return ((TypeSig)module.Find("TestAttribute", isReflectionName: true)!.CustomAttributes.Single().ConstructorArguments.Single().Value!).FullName;
 			}
 			Assert.Equal(expectedType, Read(image));
 			// Every runtime finds the type after dnlib wrote its name
@@ -166,10 +165,9 @@ namespace dnlib.Tests.CustomAttributes {
 			}
 			Assert.Equal(expectedType, Read(stream.ToArray()));
 			if (types != "Y" && !ClrReaderComparison.IsMono) {
-				using (var loaded = new LoadedAssembly(stream.ToArray())) {
-					var type = (Type)loaded.Assembly.GetType("TestAttribute", throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
-					Assert.Equal(expectedType, (type.DeclaringType is null ? "" : type.DeclaringType.Name + "/") + type.Name);
-				}
+				using var loaded = new LoadedAssembly(stream.ToArray());
+				var type = (Type)loaded.Assembly.GetType("TestAttribute", throwOnError: true)!.GetCustomAttributesData().Single().ConstructorArguments.Single().Value!;
+				Assert.Equal(expectedType, (type.DeclaringType is null ? "" : type.DeclaringType.Name + "/") + type.Name);
 			}
 		}
 

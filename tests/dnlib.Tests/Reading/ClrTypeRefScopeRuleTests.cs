@@ -68,26 +68,24 @@ public class C {
 		}
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image, ModuleDef.CreateModuleContext())) {
-				var typeRef = (TypeRef)module.Find("C", false)!.FindField("F")!.FieldSig.Type.ToTypeDefOrRef();
-				var scope = typeRef.ResolutionScope;
-				string scopeText = scope is null ? "nothing" :
+			using var module = ModuleDefMD.Load(image, ModuleDef.CreateModuleContext());
+			var typeRef = (TypeRef)module.Find("C", false)!.FindField("F")!.FieldSig.Type.ToTypeDefOrRef();
+			var scope = typeRef.ResolutionScope;
+			string scopeText = scope is null ? "nothing" :
 					scope is AssemblyRef ? "the core library" :
 					scope is ModuleDef ? "this module" :
 					scope is TypeRef enclosing ? "TypeRef " + enclosing.Name :
 					scope.GetType().Name;
-				// The type that the reference is resolved to, if it's a type of this module
-				var resolved = typeRef.Resolve();
-				string resolvedText = resolved?.Module == module ? ", found in this module" : "";
-				return $"{typeRef.Namespace}.{typeRef.Name} in {scopeText}{resolvedText}";
-			}
+			// The type that the reference is resolved to, if it's a type of this module
+			var resolved = typeRef.Resolve();
+			string resolvedText = resolved?.Module == module ? ", found in this module" : "";
+			return $"{typeRef.Namespace}.{typeRef.Name} in {scopeText}{resolvedText}";
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var type = loaded.Assembly.GetType("C")!.GetField("F")!.FieldType;
-				return type.FullName + " in " + (type.Assembly == loaded.Assembly ? "this module" : type.Assembly == typeof(object).Assembly ? "the core library" : type.Assembly.GetName().Name);
-			}
+			using var loaded = new LoadedAssembly(image);
+			var type = loaded.Assembly.GetType("C")!.GetField("F")!.FieldType;
+			return type.FullName + " in " + (type.Assembly == loaded.Assembly ? "this module" : type.Assembly == typeof(object).Assembly ? "the core library" : type.Assembly.GetName().Name);
 		}
 
 		[Theory]

@@ -62,20 +62,19 @@ namespace dnlib.Tests.Writer {
 
 		// The compiled file with two more streams, and all streams in the reverse order
 		static byte[] CreateImageWithCustomHeapsInAnotherOrder() {
-			using (var module = ModuleDefMD.Load(CompiledImage)) {
-				return Write(module, options => {
-					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#First", customData));
-					options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Second", [9, 9, 9, 9]));
-					options.MetadataOptions.MetadataHeapsAdded += (sender, e) => e.Heaps.Reverse();
-				});
-			}
+			using var module = ModuleDefMD.Load(CompiledImage);
+			return Write(module, options => {
+				options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#First", customData));
+				options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#Second", [9, 9, 9, 9]));
+				options.MetadataOptions.MetadataHeapsAdded += (sender, e) => e.Heaps.Reverse();
+			});
 		}
 
 		[Fact]
 		public void DefaultOrderOfTheStreams() {
-			using (var module = ModuleDefMD.Load(CompiledImage))
-			using (var written = ModuleDefMD.Load(Write(module, options => { })))
-				Assert.Equal(new[] { "#~", "#Strings", "#US", "#GUID", "#Blob" }, GetStreamNames(written));
+			using var module = ModuleDefMD.Load(CompiledImage);
+			using var written = ModuleDefMD.Load(Write(module, options => { }));
+			Assert.Equal(new[] { "#~", "#Strings", "#US", "#GUID", "#Blob" }, GetStreamNames(written));
 		}
 
 		[Fact]
@@ -97,26 +96,24 @@ namespace dnlib.Tests.Writer {
 		// Without PreserveHeapOrder(), the writer creates the default streams in the default order
 		[Fact]
 		public void CustomHeapsAndTheOrderAreNotKeptByDefault() {
-			using (var module = ModuleDefMD.Load(CreateImageWithCustomHeapsInAnotherOrder()))
-			using (var written = ModuleDefMD.Load(Write(module, options => { })))
-				Assert.Equal(new[] { "#~", "#Strings", "#US", "#GUID", "#Blob" }, GetStreamNames(written));
+			using var module = ModuleDefMD.Load(CreateImageWithCustomHeapsInAnotherOrder());
+			using var written = ModuleDefMD.Load(Write(module, options => { }));
+			Assert.Equal(new[] { "#~", "#Strings", "#US", "#GUID", "#Blob" }, GetStreamNames(written));
 		}
 
 		[Theory, InlineData(false), InlineData(true)]
 		public void PreserveHeapOrderKeepsTheOrderAndTheCustomHeaps(bool addCustomHeaps) {
-			using (var module = ModuleDefMD.Load(CreateImageWithCustomHeapsInAnotherOrder())) {
-				var written = Write(module, options => options.MetadataOptions.PreserveHeapOrder(module, addCustomHeaps));
+			using var module = ModuleDefMD.Load(CreateImageWithCustomHeapsInAnotherOrder());
+			var written = Write(module, options => options.MetadataOptions.PreserveHeapOrder(module, addCustomHeaps));
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					var expected = addCustomHeaps ?
+			using var writtenModule = ModuleDefMD.Load(written);
+			var expected = addCustomHeaps ?
 						new[] { "#Second", "#First", "#Blob", "#GUID", "#US", "#Strings", "#~" } :
 						["#Blob", "#GUID", "#US", "#Strings", "#~"];
-					Assert.Equal(expected, GetStreamNames(writtenModule));
-					if (addCustomHeaps)
-						Assert.Equal(customData, writtenModule.Metadata.AllStreams.Single(a => a.Name == "#First").CreateReader().ToArray());
-					ModuleComparer.AssertEqual(module, writtenModule);
-				}
-			}
+			Assert.Equal(expected, GetStreamNames(writtenModule));
+			if (addCustomHeaps)
+				Assert.Equal(customData, writtenModule.Metadata.AllStreams.Single(a => a.Name == "#First").CreateReader().ToArray());
+			ModuleComparer.AssertEqual(module, writtenModule);
 		}
 
 		// Fixed in ed37d6b4: in "uncompressed" metadata (the tables stream is called #-), the CLR uses the first
@@ -140,11 +137,10 @@ namespace dnlib.Tests.Writer {
 
 				var written = Write(module, options => options.MetadataOptions.PreserveHeapOrder(module, addCustomHeaps: true));
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Single(GetStreamNames(writtenModule), "#Strings");
-					Assert.NotNull(writtenModule.Find("C", isReflectionName: true));
-					ModuleComparer.AssertEqual(module, writtenModule);
-				}
+				using var writtenModule = ModuleDefMD.Load(written);
+				Assert.Single(GetStreamNames(writtenModule), "#Strings");
+				Assert.NotNull(writtenModule.Find("C", isReflectionName: true));
+				ModuleComparer.AssertEqual(module, writtenModule);
 			}
 		}
 	}

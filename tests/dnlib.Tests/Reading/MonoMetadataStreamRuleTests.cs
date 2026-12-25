@@ -267,17 +267,16 @@ public static class Second {
 					image = patcher.ToArray();
 				}
 				else {
-					using (var peImage = new dnlib.PE.PEImage(image)) {
-						// The .NET header starts with its size. The address and the size of the metadata are at offset 8.
-						var directory = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
-						long headerOffset = (long)peImage.ToFileOffset(directory.VirtualAddress);
-						if (parts[0] == ".NET header size")
-							image = SetUInt32(image, headerOffset, value);
-						else if (parts[0] == "metadata size")
-							image = SetUInt32(image, headerOffset + 12, value);
-						else
-							throw new ArgumentException(change);
-					}
+					using var peImage = new dnlib.PE.PEImage(image);
+					// The .NET header starts with its size. The address and the size of the metadata are at offset 8.
+					var directory = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
+					long headerOffset = (long)peImage.ToFileOffset(directory.VirtualAddress);
+					if (parts[0] == ".NET header size")
+						image = SetUInt32(image, headerOffset, value);
+					else if (parts[0] == "metadata size")
+						image = SetUInt32(image, headerOffset + 12, value);
+					else
+						throw new ArgumentException(change);
 				}
 			}
 			return image;

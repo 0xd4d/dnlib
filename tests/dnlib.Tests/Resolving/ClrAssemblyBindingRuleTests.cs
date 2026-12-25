@@ -68,24 +68,22 @@ public class Program {
 
 		// A new key pair in the format of an .snk file
 		static StrongNameKey CreateKey() {
-			using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
-				// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return new StrongNameKey(blob);
-			}
+			using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
+			// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return new StrongNameKey(blob);
 		}
 
 		static byte[] Sign(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
-				options.InitializeStrongNameSigning(module, key);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
+			options.InitializeStrongNameSigning(module, key);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		readonly TempDirectory directory = new();
@@ -167,18 +165,17 @@ public class Program {
 		string ReadWithDnlib(string mainFile, bool findExactMatch = false) {
 			var context = ModuleDef.CreateModuleContext();
 			((AssemblyResolver)context.AssemblyResolver).FindExactMatch = findExactMatch;
-			using (var module = ModuleDefMD.Load(mainFile, context)) {
-				var reference = module.GetAssemblyRefs().Single(a => a.Name != module.CorLibTypes.AssemblyRef.Name);
-				var assembly = context.AssemblyResolver.Resolve(reference, module);
-				if (assembly is null)
-					return "null";
-				try {
-					return ToRelativePath(assembly.ManifestModule!.Location, directory.Path);
-				}
-				finally {
-					foreach (var other in assembly.Modules)
-						other.Dispose();
-				}
+			using var module = ModuleDefMD.Load(mainFile, context);
+			var reference = module.GetAssemblyRefs().Single(a => a.Name != module.CorLibTypes.AssemblyRef.Name);
+			var assembly = context.AssemblyResolver.Resolve(reference, module);
+			if (assembly is null)
+				return "null";
+			try {
+				return ToRelativePath(assembly.ManifestModule!.Location, directory.Path);
+			}
+			finally {
+				foreach (var other in assembly.Modules)
+					other.Dispose();
 			}
 		}
 
@@ -328,15 +325,14 @@ public class Program {
 			var resolver = new ResolverWithVisibleFiles();
 			resolver.PreSearchPaths.Add(directory.GetPath("app"));
 			resolver.PostSearchPaths.Add(directory.GetPath("app"));
-			using (var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver))) {
-				var reference = new AssemblyRefUser(name.Replace("{dir}", directory.GetPath("app")), new Version(1, 2, 3, 4));
+			using var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver));
+			var reference = new AssemblyRefUser(name.Replace("{dir}", directory.GetPath("app")), new Version(1, 2, 3, 4));
 
-				var files = resolver.GetFiles(reference, module);
+			var files = resolver.GetFiles(reference, module);
 
-				Assert.Equal(isSearched, files.Count != 0);
-				Assert.Equal(isSearched, resolver.Resolve(reference, module) is not null);
-				resolver.Clear();
-			}
+			Assert.Equal(isSearched, files.Count != 0);
+			Assert.Equal(isSearched, resolver.Resolve(reference, module) is not null);
+			resolver.Clear();
 		}
 
 		// Windows finds a file or a directory if the name has other upper and lower case letters
@@ -369,12 +365,11 @@ public class Program {
 		// The assembly that the resolver searches for the main file's reference
 		static string GetSearchedAssembly(string mainFile) {
 			var resolver = new RecordingResolver();
-			using (var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver))) {
-				// The row of the reference to the library (the test can change its name to "mscorlib")
-				var reference = module.ResolveAssemblyRef(new MetadataPatcher(netFrameworkBaseImage).FindRow(Table.AssemblyRef, "Name", "Lib"));
-				resolver.Resolve(reference, module);
-				return resolver.Searched[0].FullNameToken;
-			}
+			using var module = ModuleDefMD.Load(mainFile, new ModuleContext(resolver));
+			// The row of the reference to the library (the test can change its name to "mscorlib")
+			var reference = module.ResolveAssemblyRef(new MetadataPatcher(netFrameworkBaseImage).FindRow(Table.AssemblyRef, "Name", "Lib"));
+			resolver.Resolve(reference, module);
+			return resolver.Searched[0].FullNameToken;
 		}
 
 		// The CLR loads the assembly of .NET Framework for a reference to an assembly of another framework: one

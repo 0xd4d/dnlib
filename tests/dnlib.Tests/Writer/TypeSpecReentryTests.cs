@@ -32,15 +32,14 @@ namespace dnlib.Tests.Writer {
 		}
 
 		static void AssertIsWrittenCorrectly(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				// One TypeSpec row: the base type and the declaring type of the attribute's constructor
-				Assert.Equal(1U, module.TablesStream.TypeSpecTable.Rows);
-				var baseType = Assert.IsType<TypeSpec>(module.Find("Ns.Derived", isReflectionName: true)!.BaseType, exactMatch: false);
-				Assert.Equal("Ns.Base`1<System.Int32>", baseType.FullName);
-				var baseRef = module.GetTypeRefs().Single(a => a.Name == "Base`1");
-				var attribute = Assert.Single(baseRef.CustomAttributes);
-				Assert.Same(baseType, attribute.Constructor.DeclaringType);
-			}
+			using var module = ModuleDefMD.Load(image);
+			// One TypeSpec row: the base type and the declaring type of the attribute's constructor
+			Assert.Equal(1U, module.TablesStream.TypeSpecTable.Rows);
+			var baseType = Assert.IsType<TypeSpec>(module.Find("Ns.Derived", isReflectionName: true)!.BaseType, exactMatch: false);
+			Assert.Equal("Ns.Base`1<System.Int32>", baseType.FullName);
+			var baseRef = module.GetTypeRefs().Single(a => a.Name == "Base`1");
+			var attribute = Assert.Single(baseRef.CustomAttributes);
+			Assert.Same(baseType, attribute.Constructor.DeclaringType);
 		}
 
 		// Fixed in 8b44feab: it was the error "TypeSpec has an infinite TypeSig loop"
@@ -60,14 +59,13 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			CreateModule(out _).Write(stream);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var writtenAgain = new MemoryStream();
-				module.Write(writtenAgain, options);
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var writtenAgain = new MemoryStream();
+			module.Write(writtenAgain, options);
 
-				AssertIsWrittenCorrectly(writtenAgain.ToArray());
-			}
+			AssertIsWrittenCorrectly(writtenAgain.ToArray());
 		}
 
 		// The TypeSpec is Base<X, Y>, and the references to X and to Y each have an attribute whose constructor is a
@@ -104,8 +102,8 @@ namespace dnlib.Tests.Writer {
 
 			var image = Write(module, false);
 			if (preserveTokens) {
-				using (var read = ModuleDefMD.Load(image))
-					image = Write(read, true);
+				using var read = ModuleDefMD.Load(image);
+				image = Write(read, true);
 			}
 
 			using (var read = ModuleDefMD.Load(image)) {
@@ -149,22 +147,21 @@ namespace dnlib.Tests.Writer {
 		public void TypeSpecThatIsInItsOwnSignatureIsAnInfiniteLoop(bool preserveTokens) {
 			var stream = new MemoryStream();
 			CreateModule(out _).Write(stream);
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var typeSpec = new TypeSpecUser();
-				typeSpec.TypeSig = new SZArraySig(new ClassSig(typeSpec));
-				module.Types.Add(new TypeDefUser("Ns", "Looping", typeSpec));
-				var logger = new ErrorCollector();
-				var options = new ModuleWriterOptions(module) { Logger = logger };
-				if (preserveTokens)
-					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var written = new MemoryStream();
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var typeSpec = new TypeSpecUser();
+			typeSpec.TypeSig = new SZArraySig(new ClassSig(typeSpec));
+			module.Types.Add(new TypeDefUser("Ns", "Looping", typeSpec));
+			var logger = new ErrorCollector();
+			var options = new ModuleWriterOptions(module) { Logger = logger };
+			if (preserveTokens)
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var written = new MemoryStream();
 
-				module.Write(written, options);
+			module.Write(written, options);
 
-				Assert.Contains(logger.Errors, a => a.Contains("has an infinite TypeSig loop"));
-				using (var read = ModuleDefMD.Load(written.ToArray()))
-					Assert.NotNull(read.Find("Ns.Looping", isReflectionName: true));
-			}
+			Assert.Contains(logger.Errors, a => a.Contains("has an infinite TypeSig loop"));
+			using var read = ModuleDefMD.Load(written.ToArray());
+			Assert.NotNull(read.Find("Ns.Looping", isReflectionName: true));
 		}
 	}
 }

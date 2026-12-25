@@ -19,14 +19,13 @@ namespace dnlib.Tests.Dumping {
 		static ModuleDefMD LoadFeatures() => RoundTrip.LoadWithPdb(Fixtures.Fixtures.Features.Image, Fixtures.Fixtures.Features.Pdb!);
 
 		static string GetDifference(Action<ModuleDefMD> change) {
-			using (var original = LoadFeatures())
-			using (var changed = LoadFeatures()) {
-				change(changed);
-				var exception = Assert.Throws<ModuleDifferenceException>(() => ModuleComparer.AssertEqual(original, changed, pdbOptions));
-				// The same change isn't reported if debug info isn't compared
-				ModuleComparer.AssertEqual(original, changed);
-				return exception.Message;
-			}
+			using var original = LoadFeatures();
+			using var changed = LoadFeatures();
+			change(changed);
+			var exception = Assert.Throws<ModuleDifferenceException>(() => ModuleComparer.AssertEqual(original, changed, pdbOptions));
+			// The same change isn't reported if debug info isn't compared
+			ModuleComparer.AssertEqual(original, changed);
+			return exception.Message;
 		}
 
 		static MethodDef FindMethod(ModuleDef module, string name) =>
@@ -36,9 +35,9 @@ namespace dnlib.Tests.Dumping {
 
 		[Fact]
 		public void SameModuleLoadedTwiceIsEqual() {
-			using (var first = LoadFeatures())
-			using (var second = LoadFeatures())
-				ModuleComparer.AssertEqual(first, second, pdbOptions);
+			using var first = LoadFeatures();
+			using var second = LoadFeatures();
+			ModuleComparer.AssertEqual(first, second, pdbOptions);
 		}
 
 		[Fact]

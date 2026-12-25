@@ -146,12 +146,11 @@ public static class Marker {
 			// with generic parameters of the method that uses it: the runtime needs to know that method). Those
 			// aren't compared.
 			ClrReaderComparison.AssertSameAsTheRuntime(string.Join("\n", dnlib), () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					return string.Join("\n", tokens.Select((a, i) => {
-						string runtime = $"{a:X8} {ReadWithTheRuntime(loaded.Assembly.ManifestModule, a)}";
-						return runtime.EndsWith(" none", StringComparison.Ordinal) ? dnlib[i] : runtime;
-					}));
-				}
+				using var loaded = new LoadedAssembly(image);
+				return string.Join("\n", tokens.Select((a, i) => {
+					string runtime = $"{a:X8} {ReadWithTheRuntime(loaded.Assembly.ManifestModule, a)}";
+					return runtime.EndsWith(" none", StringComparison.Ordinal) ? dnlib[i] : runtime;
+				}));
 			});
 		}
 	}

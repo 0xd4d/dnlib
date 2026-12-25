@@ -298,11 +298,10 @@ namespace dnlib.Tests.Model {
 		// The ResolveToken() extension method of an ITokenResolver uses an empty generic parameter context
 		[Fact]
 		public void ResolveTokenWithoutAGenericParameterContext() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				ITokenResolver resolver = module;
-				var type = module.Types[1];
-				Assert.Same(type, resolver.ResolveToken(type.MDToken.Raw));
-			}
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			ITokenResolver resolver = module;
+			var type = module.Types[1];
+			Assert.Same(type, resolver.ResolveToken(type.MDToken.Raw));
 		}
 	}
 }

@@ -57,20 +57,19 @@ namespace dnlib.Tests.Pdb {
 					return;
 				// The test skips itself if this isn't Windows
 #pragma warning disable CA1416
-				using (var symbolWriter = SymbolReaderWriterFactory.Create(PdbWriterOptions.None, pdb, "test.pdb")!) {
+				using var symbolWriter = SymbolReaderWriterFactory.Create(PdbWriterOptions.None, pdb, "test.pdb")!;
 #pragma warning restore CA1416
-					symbolWriter.Initialize(e.Writer.Metadata);
-					var documents = DefineDocuments(symbolWriter, new MDToken(dnlib.DotNet.MD.Table.Method, e.Writer.Metadata.GetRid(method)));
+				symbolWriter.Initialize(e.Writer.Metadata);
+				var documents = DefineDocuments(symbolWriter, new MDToken(dnlib.DotNet.MD.Table.Method, e.Writer.Metadata.GetRid(method)));
 
-					GC.Collect();
-					GC.WaitForPendingFinalizers();
-					GC.Collect();
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				GC.Collect();
 
-					aliveCount = documents.Count(a => a.IsAlive);
-					// It would crash the process
-					if (aliveCount == DocumentCount)
-						symbolWriter.Close();
-				}
+				aliveCount = documents.Count(a => a.IsAlive);
+				// It would crash the process
+				if (aliveCount == DocumentCount)
+					symbolWriter.Close();
 			};
 			module.Write(new MemoryStream(), options);
 

@@ -35,8 +35,8 @@ namespace dnlib.TestUtils.Dumping {
 		/// </summary>
 		/// <param name="image">A PE file with .NET metadata</param>
 		public static string Dump(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return new MetadataTableDumper(peReader.GetMetadataReader()).Dump();
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return new MetadataTableDumper(peReader.GetMetadataReader()).Dump();
 		}
 
 		// Eg. "TypeReference 12", or "nil" if it doesn't reference a row

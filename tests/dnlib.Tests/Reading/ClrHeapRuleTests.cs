@@ -37,11 +37,10 @@ public static class Marker {
 		static readonly uint markerRid, textMethodRid;
 
 		static ClrHeapRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				markerRid = type.Rid;
-				textMethodRid = type.FindMethod("Text")!.Rid;
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			markerRid = type.Rid;
+			textMethodRid = type.FindMethod("Text")!.Rid;
 		}
 
 		static MetadataBlock CreateBlock(byte[] image) => new MetadataBlock(image).RemoveStream(ClrReaderComparison.PaddingStreamName);
@@ -66,10 +65,9 @@ public static class Marker {
 		// Reads a value of the Marker class with the runtime. An exception is "throws" and its name.
 		static string ReadWithTheRuntime(byte[] image, Func<Module, Type, string> read) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var module = loaded.Assembly.ManifestModule;
-					return read(module, module.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32()));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var module = loaded.Assembly.ManifestModule;
+				return read(module, module.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32()));
 			}
 			catch (TargetInvocationException ex) {
 				return "throws " + ex.InnerException!.GetType().Name;

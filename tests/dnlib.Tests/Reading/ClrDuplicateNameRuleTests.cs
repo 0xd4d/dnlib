@@ -48,9 +48,9 @@ namespace dnlib.Tests.Reading {
 				dnlib = ((EmbeddedResource)module.Resources.Find(name)!).CreateReader().ReadByte().ToString(CultureInfo.InvariantCulture);
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
-				using (var loaded = new LoadedAssembly(image))
-				using (var stream = loaded.Assembly.GetManifestResourceStream(name)!)
-					return stream.ReadByte().ToString(CultureInfo.InvariantCulture);
+				using var loaded = new LoadedAssembly(image);
+				using var stream = loaded.Assembly.GetManifestResourceStream(name)!;
+				return stream.ReadByte().ToString(CultureInfo.InvariantCulture);
 			});
 		}
 
@@ -75,8 +75,8 @@ namespace dnlib.Tests.Reading {
 			string dnlib = FindWithEveryWay(image, name);
 
 			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType(name, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetType(name, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
 			});
 		}
 
@@ -93,8 +93,8 @@ namespace dnlib.Tests.Reading {
 			string dnlib = FindWithEveryWay(image, "Ns.T3");
 
 			ClrReaderComparison.AssertRead("5", dnlib, "5", () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType("Ns.T3", throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetType("Ns.T3", throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
 			});
 		}
 
@@ -121,21 +121,20 @@ namespace dnlib.Tests.Reading {
 			string dnlib = FindWithEveryWay(image, reflectionName);
 
 			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType(reflectionName, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetType(reflectionName, throwOnError: true)!.GetField("Number")!.GetRawConstantValue()!.ToString()!;
 			});
 		}
 
 		static byte[] CompileOnlyNamespaceNs(string source) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				// Only these classes: the compiler can add other types
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Namespace != "Ns").ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			// Only these classes: the compiler can add other types
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Namespace != "Ns").ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// Finds the type in every way dnlib has: Find() with both kinds of names and with a TypeRef, with and
@@ -186,20 +185,19 @@ public static class Marker {
 		static readonly byte[] memberImage = CreateMemberImage();
 
 		static byte[] CreateMemberImage() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(MemberSource).Image)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				foreach (var method in new[] { type.FindMethod("CallMethod")!, type.FindMethod("ReadField")! }) {
-					foreach (var instruction in method.Body!.Instructions) {
-						if (instruction.Operand is MethodDef target)
-							instruction.Operand = new MemberRefUser(module, target.Name, target.MethodSig, type);
-						else if (instruction.Operand is FieldDef field)
-							instruction.Operand = new MemberRefUser(module, field.Name, field.FieldSig, type);
-					}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(MemberSource).Image);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			foreach (var method in new[] { type.FindMethod("CallMethod")!, type.FindMethod("ReadField")! }) {
+				foreach (var instruction in method.Body!.Instructions) {
+					if (instruction.Operand is MethodDef target)
+						instruction.Operand = new MemberRefUser(module, target.Name, target.MethodSig, type);
+					else if (instruction.Operand is FieldDef field)
+						instruction.Operand = new MemberRefUser(module, field.Name, field.FieldSig, type);
 				}
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
 			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// The member 'renamed' (2: Get2 or F2) gets the name of the member 'name', and the reference of
@@ -239,8 +237,8 @@ public static class Marker {
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType("Marker", throwOnError: true)!.GetMethod(caller)!.Invoke(null, null)!.ToString()!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetType("Marker", throwOnError: true)!.GetMethod(caller)!.Invoke(null, null)!.ToString()!;
 			});
 		}
 	}

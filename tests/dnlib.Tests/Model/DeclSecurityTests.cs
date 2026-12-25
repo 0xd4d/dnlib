@@ -41,77 +41,74 @@ public class WithoutSecurity {
 
 		[Fact]
 		public void AttributesWithTheSameActionAreOneDeclSecurity() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("WithDemand", isReflectionName: true)!;
-				var method = type.FindMethod("Method")!;
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("WithDemand", isReflectionName: true)!;
+			var method = type.FindMethod("Method")!;
 
-				var demand = Assert.Single(type.DeclSecurities);
-				Assert.Equal(SecurityAction.Demand, demand.Action);
-				var attribute = Assert.Single(demand.SecurityAttributes);
-				Assert.Equal("System.Security.Permissions.SecurityPermissionAttribute", attribute.TypeFullName);
-				var property = Assert.Single(attribute.NamedArguments);
-				Assert.True(property.IsProperty);
-				Assert.Equal("UnmanagedCode", property.Name);
-				Assert.Equal(true, property.Value);
-				Assert.True(type.HasSecurity);
-				Assert.True(type.HasDeclSecurities);
-				Assert.True(demand.HasSecurityAttributes);
+			var demand = Assert.Single(type.DeclSecurities);
+			Assert.Equal(SecurityAction.Demand, demand.Action);
+			var attribute = Assert.Single(demand.SecurityAttributes);
+			Assert.Equal("System.Security.Permissions.SecurityPermissionAttribute", attribute.TypeFullName);
+			var property = Assert.Single(attribute.NamedArguments);
+			Assert.True(property.IsProperty);
+			Assert.Equal("UnmanagedCode", property.Name);
+			Assert.Equal(true, property.Value);
+			Assert.True(type.HasSecurity);
+			Assert.True(type.HasDeclSecurities);
+			Assert.True(demand.HasSecurityAttributes);
 
-				Assert.Equal(2, method.DeclSecurities.Count);
-				var assert = method.DeclSecurities.Single(a => a.Action == SecurityAction.Assert);
-				Assert.Equal(2, assert.SecurityAttributes.Count);
-				Assert.Equal(new[] { "UnmanagedCode", "SkipVerification" }, assert.SecurityAttributes[0].NamedArguments.Select(a => a.Name!.String).ToArray());
-				Assert.Equal("Flags", assert.SecurityAttributes[1].NamedArguments.Single().Name);
-				// An enum value is its number: Execution = 8
-				Assert.Equal(8, assert.SecurityAttributes[1].NamedArguments.Single().Value);
-				var linkDemand = method.DeclSecurities.Single(a => a.Action == SecurityAction.LinkDemand);
-				Assert.Equal("Unrestricted", linkDemand.SecurityAttributes.Single().NamedArguments.Single().Name);
+			Assert.Equal(2, method.DeclSecurities.Count);
+			var assert = method.DeclSecurities.Single(a => a.Action == SecurityAction.Assert);
+			Assert.Equal(2, assert.SecurityAttributes.Count);
+			Assert.Equal(new[] { "UnmanagedCode", "SkipVerification" }, assert.SecurityAttributes[0].NamedArguments.Select(a => a.Name!.String).ToArray());
+			Assert.Equal("Flags", assert.SecurityAttributes[1].NamedArguments.Single().Name);
+			// An enum value is its number: Execution = 8
+			Assert.Equal(8, assert.SecurityAttributes[1].NamedArguments.Single().Value);
+			var linkDemand = method.DeclSecurities.Single(a => a.Action == SecurityAction.LinkDemand);
+			Assert.Equal("Unrestricted", linkDemand.SecurityAttributes.Single().NamedArguments.Single().Name);
 
-				var withoutSecurity = module.Find("WithoutSecurity", isReflectionName: true)!;
-				Assert.Empty(withoutSecurity.DeclSecurities);
-				Assert.False(withoutSecurity.HasDeclSecurities);
-				Assert.False(withoutSecurity.HasSecurity);
-				Assert.False(withoutSecurity.FindMethod("Method")!.HasDeclSecurities);
-			}
+			var withoutSecurity = module.Find("WithoutSecurity", isReflectionName: true)!;
+			Assert.Empty(withoutSecurity.DeclSecurities);
+			Assert.False(withoutSecurity.HasDeclSecurities);
+			Assert.False(withoutSecurity.HasSecurity);
+			Assert.False(withoutSecurity.FindMethod("Method")!.HasDeclSecurities);
 		}
 
 		// The compiler adds [assembly: SecurityPermission(SecurityAction.RequestMinimum, SkipVerification = true)]
 		// if unsafe code is allowed
 		[Fact]
 		public void AssemblyCanHaveSecurityAttributes() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var declSecurity = Assert.Single(module.Assembly!.DeclSecurities);
+			using var module = ModuleDefMD.Load(image);
+			var declSecurity = Assert.Single(module.Assembly!.DeclSecurities);
 
-				Assert.Equal(SecurityAction.RequestMinimum, declSecurity.Action);
-				var attribute = Assert.Single(declSecurity.SecurityAttributes);
-				Assert.Equal("System.Security.Permissions.SecurityPermissionAttribute", attribute.TypeFullName);
-				Assert.Equal("SkipVerification", Assert.Single(attribute.NamedArguments).Name);
-				Assert.True(module.Assembly.HasDeclSecurities);
-			}
+			Assert.Equal(SecurityAction.RequestMinimum, declSecurity.Action);
+			var attribute = Assert.Single(declSecurity.SecurityAttributes);
+			Assert.Equal("System.Security.Permissions.SecurityPermissionAttribute", attribute.TypeFullName);
+			Assert.Equal("SkipVerification", Assert.Single(attribute.NamedArguments).Name);
+			Assert.True(module.Assembly.HasDeclSecurities);
 		}
 
 		// The rows as System.Reflection.Metadata reads them
 		[Fact]
 		public void RowsHaveTheActionParentAndBlobOfTheFile() {
-			using (var module = ModuleDefMD.Load(image))
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var reader = peReader.GetMetadataReader();
-				// The three in the source, and the one that the compiler adds to an assembly that allows unsafe code
-				Assert.Equal(4, reader.DeclarativeSecurityAttributes.Count);
-				Assert.Equal(4U, module.TablesStream.DeclSecurityTable.Rows);
-				uint rid = 0;
-				foreach (var handle in reader.DeclarativeSecurityAttributes) {
-					var expected = reader.GetDeclarativeSecurityAttribute(handle);
-					var declSecurity = module.ResolveDeclSecurity(++rid)!;
+			using var module = ModuleDefMD.Load(image);
+			using var peReader = new PEReader(new MemoryStream(image));
+			var reader = peReader.GetMetadataReader();
+			// The three in the source, and the one that the compiler adds to an assembly that allows unsafe code
+			Assert.Equal(4, reader.DeclarativeSecurityAttributes.Count);
+			Assert.Equal(4U, module.TablesStream.DeclSecurityTable.Rows);
+			uint rid = 0;
+			foreach (var handle in reader.DeclarativeSecurityAttributes) {
+				var expected = reader.GetDeclarativeSecurityAttribute(handle);
+				var declSecurity = module.ResolveDeclSecurity(++rid)!;
 
-					Assert.Equal((int)expected.Action, (int)declSecurity.Action);
-					Assert.Equal(reader.GetBlobBytes(expected.PermissionSet), declSecurity.GetBlob());
-					// The binary format starts with a '.'
-					Assert.Equal((byte)'.', declSecurity.GetBlob()![0]);
-					Assert.Null(declSecurity.GetNet1xXmlString());
-					var parent = (IHasDeclSecurity)module.ResolveToken((uint)MetadataTokens.GetToken(expected.Parent))!;
-					Assert.Contains(declSecurity, parent.DeclSecurities);
-				}
+				Assert.Equal((int)expected.Action, (int)declSecurity.Action);
+				Assert.Equal(reader.GetBlobBytes(expected.PermissionSet), declSecurity.GetBlob());
+				// The binary format starts with a '.'
+				Assert.Equal((byte)'.', declSecurity.GetBlob()![0]);
+				Assert.Null(declSecurity.GetNet1xXmlString());
+				var parent = (IHasDeclSecurity)module.ResolveToken((uint)MetadataTokens.GetToken(expected.Parent))!;
+				Assert.Contains(declSecurity, parent.DeclSecurities);
 			}
 		}
 
@@ -267,16 +264,15 @@ public class WithoutSecurity {
 				Assert.Equal(asXml ? (byte)'<' : (byte)'.', blob[0]);
 			}
 
-			using (var loaded = new LoadedAssembly(written)) {
-				var type = loaded.Assembly.GetType("WithoutSecurity", throwOnError: true)!;
-				var instance = Activator.CreateInstance(type);
-				Action call = () => type.GetMethod("Method")!.Invoke(instance, null);
+			using var loaded = new LoadedAssembly(written);
+			var type = loaded.Assembly.GetType("WithoutSecurity", throwOnError: true)!;
+			var instance = Activator.CreateInstance(type);
+			Action call = () => type.GetMethod("Method")!.Invoke(instance, null);
 
-				if (isDenied)
-					Assert.IsType<System.Security.SecurityException>(Assert.Throws<System.Reflection.TargetInvocationException>(call).InnerException);
-				else
-					call();
-			}
+			if (isDenied)
+				Assert.IsType<System.Security.SecurityException>(Assert.Throws<System.Reflection.TargetInvocationException>(call).InnerException);
+			else
+				call();
 		}
 
 		// Only one PermissionSetAttribute with only the XML property is the old format

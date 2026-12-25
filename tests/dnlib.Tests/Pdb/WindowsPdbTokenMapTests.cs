@@ -63,11 +63,10 @@ namespace dnlib.Tests.Pdb {
 			var created = new CreatedModule();
 			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			created.AddMethod("M2", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
-			using (var module = ModuleDefMD.Load(created.Write())) {
-				module.LoadPdb(Read(CreatePdb(0, 0, 0, 0, 0)));
-				Assert.Equal(1000, GetLine(module, "M1"));
-				Assert.Equal(1, GetLine(module, "M2"));
-			}
+			using var module = ModuleDefMD.Load(created.Write());
+			module.LoadPdb(Read(CreatePdb(0, 0, 0, 0, 0)));
+			Assert.Equal(1000, GetLine(module, "M1"));
+			Assert.Equal(1, GetLine(module, "M2"));
 		}
 
 		// Fixed in this commit: only the tokens of the methods were mapped, not the method tokens in the async method info and in the custom
@@ -82,18 +81,17 @@ namespace dnlib.Tests.Pdb {
 			var created = new CreatedModule();
 			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			created.AddMethod("M2", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
-			using (var module = ModuleDefMD.Load(created.Write())) {
-				module.LoadPdb(Read(CreatePdb(Concat(Attribute("asyncMethodInfo", asyncInfo), Attribute("MD2", customInfo)), 0, 0, 0, 0, 0)));
-				var type = CreatedModule.GetType(module);
-				var m1 = type.FindMethod("M1")!;
-				var m2 = type.FindMethod("M2")!;
-				_ = m2.Body;
-				var async = Assert.Single(m2.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
-				Assert.Same(m1, async.KickoffMethod);
-				Assert.Same(m2, Assert.Single(async.StepInfos).BreakpointMethod);
-				Assert.Same(m1, Assert.Single(m2.CustomDebugInfos.OfType<PdbForwardMethodInfoCustomDebugInfo>()).Method);
-				Assert.Same(m2, Assert.Single(m2.CustomDebugInfos.OfType<PdbForwardModuleInfoCustomDebugInfo>()).Method);
-			}
+			using var module = ModuleDefMD.Load(created.Write());
+			module.LoadPdb(Read(CreatePdb(Concat(Attribute("asyncMethodInfo", asyncInfo), Attribute("MD2", customInfo)), 0, 0, 0, 0, 0)));
+			var type = CreatedModule.GetType(module);
+			var m1 = type.FindMethod("M1")!;
+			var m2 = type.FindMethod("M2")!;
+			_ = m2.Body;
+			var async = Assert.Single(m2.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
+			Assert.Same(m1, async.KickoffMethod);
+			Assert.Same(m2, Assert.Single(async.StepInfos).BreakpointMethod);
+			Assert.Same(m1, Assert.Single(m2.CustomDebugInfos.OfType<PdbForwardMethodInfoCustomDebugInfo>()).Method);
+			Assert.Same(m2, Assert.Single(m2.CustomDebugInfos.OfType<PdbForwardModuleInfoCustomDebugInfo>()).Method);
 		}
 
 		// The sum of the sizes is 0x2_0000_0000: the 32-bit sum is 0, the offset of the debug header if all

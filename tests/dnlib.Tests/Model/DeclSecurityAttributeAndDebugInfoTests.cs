@@ -42,18 +42,17 @@ namespace dnlib.Tests.Model {
 
 			var written = RoundTrip.WriteWithPortablePdb(created.Module);
 
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var read = Assert.Single(CreatedModule.GetType(module).DeclSecurities);
-				Assert.Equal(SecurityAction.Demand, read.Action);
-				Assert.False(read.HasCustomAttributes);
-				Assert.Empty(read.CustomAttributes);
-				Assert.False(read.HasCustomAttributes);
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var read = Assert.Single(CreatedModule.GetType(module).DeclSecurities);
+			Assert.Equal(SecurityAction.Demand, read.Action);
+			Assert.False(read.HasCustomAttributes);
+			Assert.Empty(read.CustomAttributes);
+			Assert.False(read.HasCustomAttributes);
 
-				Assert.True(read.HasCustomDebugInfos);
-				var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(read.CustomDebugInfos));
-				Assert.Equal(guid, info.Guid);
-				Assert.Equal(new byte[] { 1, 2, 3 }, info.Data);
-			}
+			Assert.True(read.HasCustomDebugInfos);
+			var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(read.CustomDebugInfos));
+			Assert.Equal(guid, info.Guid);
+			Assert.Equal(new byte[] { 1, 2, 3 }, info.Data);
 		}
 	}
 }

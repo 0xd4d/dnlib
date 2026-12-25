@@ -29,12 +29,11 @@ namespace dnlib.Tests.Reading {
 
 		// File offset of the last section header, found without dnlib
 		static int GetLastSectionHeaderOffset(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var headers = peReader.PEHeaders;
-				Assert.Equal(".reloc", headers.SectionHeaders.Last().Name);
-				int firstSectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
-				return firstSectionHeader + (headers.SectionHeaders.Length - 1) * sectionHeaderSize;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var headers = peReader.PEHeaders;
+			Assert.Equal(".reloc", headers.SectionHeaders.Last().Name);
+			int firstSectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+			return firstSectionHeader + (headers.SectionHeaders.Length - 1) * sectionHeaderSize;
 		}
 
 		static byte[] CreateImageWhoseLastSectionStartsAtFileOffset0() {
@@ -48,41 +47,39 @@ namespace dnlib.Tests.Reading {
 		[Fact]
 		public void SectionWithPointerToRawData0HasTheDataAtTheStartOfTheFile() {
 			var image = CreateImageWhoseLastSectionStartsAtFileOffset0();
-			using (var peImage = new PEImage(image)) {
-				var section = peImage.ImageSectionHeaders.Last();
-				Assert.Equal(0U, section.PointerToRawData);
-				Assert.NotEqual(0U, section.SizeOfRawData);
+			using var peImage = new PEImage(image);
+			var section = peImage.ImageSectionHeaders.Last();
+			Assert.Equal(0U, section.PointerToRawData);
+			Assert.NotEqual(0U, section.SizeOfRawData);
 
-				Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress));
-				Assert.Equal((FileOffset)3, peImage.ToFileOffset(section.VirtualAddress + 3));
-				Assert.Equal(section.VirtualAddress + 3, peImage.ToRVA((FileOffset)3));
-				// The file starts with "MZ"
-				var reader = peImage.CreateReader(section.VirtualAddress, 2);
-				Assert.Equal(new[] { (byte)'M', (byte)'Z' }, reader.ReadBytes(2));
-			}
+			Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress));
+			Assert.Equal((FileOffset)3, peImage.ToFileOffset(section.VirtualAddress + 3));
+			Assert.Equal(section.VirtualAddress + 3, peImage.ToRVA((FileOffset)3));
+			// The file starts with "MZ"
+			var reader = peImage.CreateReader(section.VirtualAddress, 2);
+			Assert.Equal(new[] { (byte)'M', (byte)'Z' }, reader.ReadBytes(2));
 		}
 
 		[Fact]
 		public void ModuleWithSuchASectionIsTheSameModuleAndCanBeWritten() {
 			var image = CreateImageWhoseLastSectionStartsAtFileOffset0();
-			using (var original = ModuleDefMD.Load(ValidImage))
-			using (var module = ModuleDefMD.Load(image)) {
-				ModuleComparer.AssertEqual(original, module);
+			using var original = ModuleDefMD.Load(ValidImage);
+			using var module = ModuleDefMD.Load(image);
+			ModuleComparer.AssertEqual(original, module);
 
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false));
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false));
 
-				// The section has data in the written file: a copy of the bytes it had, the start of the file
-				using (var written = new PEImage(stream.ToArray())) {
-					// The writer adds its sections after the original ones
-					var section = written.ImageSectionHeaders[module.Metadata.PEImage.ImageSectionHeaders.Count - 1];
-					Assert.NotEqual(0U, section.PointerToRawData);
-					var reader = written.CreateReader(section.VirtualAddress, 2);
-					Assert.Equal(new[] { (byte)'M', (byte)'Z' }, reader.ReadBytes(2));
-				}
-				using (var writtenModule = ModuleDefMD.Load(stream.ToArray()))
-					ModuleComparer.AssertEqual(original, writtenModule);
+			// The section has data in the written file: a copy of the bytes it had, the start of the file
+			using (var written = new PEImage(stream.ToArray())) {
+				// The writer adds its sections after the original ones
+				var section = written.ImageSectionHeaders[module.Metadata.PEImage.ImageSectionHeaders.Count - 1];
+				Assert.NotEqual(0U, section.PointerToRawData);
+				var reader = written.CreateReader(section.VirtualAddress, 2);
+				Assert.Equal(new[] { (byte)'M', (byte)'Z' }, reader.ReadBytes(2));
 			}
+			using var writtenModule = ModuleDefMD.Load(stream.ToArray());
+			ModuleComparer.AssertEqual(original, writtenModule);
 		}
 
 		// Fixed in this commit: the end of the section in memory was computed with 32-bit math, so a section that
@@ -92,15 +89,14 @@ namespace dnlib.Tests.Reading {
 			var image = (byte[])ValidImage.Clone();
 			int headerOffset = GetLastSectionHeaderOffset(image);
 			LittleEndian.GetBytes(0xFFFFF000).CopyTo(image, headerOffset + virtualSizeOffset);
-			using (var peImage = new PEImage(image)) {
-				var section = peImage.ImageSectionHeaders.Last();
-				Assert.Equal(0xFFFFF000, section.VirtualSize);
+			using var peImage = new PEImage(image);
+			var section = peImage.ImageSectionHeaders.Last();
+			Assert.Equal(0xFFFFF000, section.VirtualSize);
 
-				Assert.Same(section, peImage.ToImageSectionHeader(section.VirtualAddress + 3));
-				Assert.Equal((FileOffset)section.PointerToRawData + 3, peImage.ToFileOffset(section.VirtualAddress + 3));
-				var reader = peImage.CreateReader(section.VirtualAddress, 4);
-				Assert.Equal(image.Skip((int)section.PointerToRawData).Take(4), reader.ReadBytes(4));
-			}
+			Assert.Same(section, peImage.ToImageSectionHeader(section.VirtualAddress + 3));
+			Assert.Equal((FileOffset)section.PointerToRawData + 3, peImage.ToFileOffset(section.VirtualAddress + 3));
+			var reader = peImage.CreateReader(section.VirtualAddress, 4);
+			Assert.Equal(image.Skip((int)section.PointerToRawData).Take(4), reader.ReadBytes(4));
 		}
 
 		// Fixed in this commit: with a bogus PointerToRawData, the file offset of an RVA in the section could be past
@@ -112,16 +108,15 @@ namespace dnlib.Tests.Reading {
 			var image = (byte[])ValidImage.Clone();
 			int headerOffset = GetLastSectionHeaderOffset(image);
 			LittleEndian.GetBytes(0xFFFFFF00).CopyTo(image, headerOffset + pointerToRawDataOffset);
-			using (var peImage = new PEImage(image)) {
-				var section = peImage.ImageSectionHeaders.Last();
-				Assert.Equal(0xFFFFFF00, section.PointerToRawData);
-				Assert.True(section.SizeOfRawData > 0x180, "the section must have more than 0x100 bytes of data");
+			using var peImage = new PEImage(image);
+			var section = peImage.ImageSectionHeaders.Last();
+			Assert.Equal(0xFFFFFF00, section.PointerToRawData);
+			Assert.True(section.SizeOfRawData > 0x180, "the section must have more than 0x100 bytes of data");
 
-				// Before 4 GB: the offset is past the end of the file, but it's the section's offset
-				Assert.Equal((FileOffset)0xFFFFFF10, peImage.ToFileOffset(section.VirtualAddress + 0x10));
-				// It used to be 0x80 (in the headers)
-				Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress + 0x180));
-			}
+			// Before 4 GB: the offset is past the end of the file, but it's the section's offset
+			Assert.Equal((FileOffset)0xFFFFFF10, peImage.ToFileOffset(section.VirtualAddress + 0x10));
+			// It used to be 0x80 (in the headers)
+			Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress + 0x180));
 		}
 	}
 }

@@ -34,27 +34,26 @@ public static class C {
 		// parameters and security attributes for it, and the next answer is the same
 		[Fact]
 		public void HasPropertiesGiveTheSameAnswerEveryTime() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var plain = module.Find("A", isReflectionName: true)!.FindMethod("MA1")!;
-				var generic = module.Find("C", isReflectionName: true)!.FindMethod("MC1")!;
-				var withAttribute = module.Find("C", isReflectionName: true)!.FindMethod("MC2")!;
+			using var module = ModuleDefMD.Load(image);
+			var plain = module.Find("A", isReflectionName: true)!.FindMethod("MA1")!;
+			var generic = module.Find("C", isReflectionName: true)!.FindMethod("MC1")!;
+			var withAttribute = module.Find("C", isReflectionName: true)!.FindMethod("MC2")!;
 
-				for (int i = 0; i < 3; i++) {
-					Assert.False(plain.HasCustomAttributes);
-					Assert.False(plain.HasGenericParameters);
-					Assert.False(plain.HasDeclSecurities);
-					Assert.True(generic.HasGenericParameters);
-					Assert.False(generic.HasCustomAttributes);
-					Assert.True(withAttribute.HasCustomAttributes);
-					Assert.False(withAttribute.HasGenericParameters);
-				}
-
-				Assert.Empty(plain.CustomAttributes);
-				Assert.Empty(plain.GenericParameters);
-				Assert.Empty(plain.DeclSecurities);
-				Assert.Equal("T", Assert.Single(generic.GenericParameters).Name);
-				Assert.Equal("System.ObsoleteAttribute", Assert.Single(withAttribute.CustomAttributes).TypeFullName);
+			for (int i = 0; i < 3; i++) {
+				Assert.False(plain.HasCustomAttributes);
+				Assert.False(plain.HasGenericParameters);
+				Assert.False(plain.HasDeclSecurities);
+				Assert.True(generic.HasGenericParameters);
+				Assert.False(generic.HasCustomAttributes);
+				Assert.True(withAttribute.HasCustomAttributes);
+				Assert.False(withAttribute.HasGenericParameters);
 			}
+
+			Assert.Empty(plain.CustomAttributes);
+			Assert.Empty(plain.GenericParameters);
+			Assert.Empty(plain.DeclSecurities);
+			Assert.Equal("T", Assert.Single(generic.GenericParameters).Name);
+			Assert.Equal("System.ObsoleteAttribute", Assert.Single(withAttribute.CustomAttributes).TypeFullName);
 		}
 
 		// Found by mutation testing: invalid metadata can have a Method row that is in the method list of two
@@ -68,31 +67,30 @@ public static class C {
 			uint firstMethodOfC = patcher.GetCell(Table.TypeDef, patcher.FindRow(Table.TypeDef, "Name", "C"), "MethodList");
 			patcher.SetCell(Table.TypeDef, patcher.FindRow(Table.TypeDef, "Name", "B"), "MethodList", firstMethodOfC + 1);
 
-			using (var module = ModuleDefMD.Load(patcher.ToArray())) {
-				var typeA = module.Find("A", isReflectionName: true)!;
-				var typeC = module.Find("C", isReflectionName: true)!;
-				Assert.Equal(new[] { "MA1", "MA2", "MB1", "MB2", "MC1" }, typeA.Methods.Select(a => a.Name.String));
-				Assert.Equal(new[] { "MC1", "MC2" }, typeC.Methods.Select(a => a.Name.String));
-				Assert.Empty(module.Find("B", isReflectionName: true)!.Methods);
+			using var module = ModuleDefMD.Load(patcher.ToArray());
+			var typeA = module.Find("A", isReflectionName: true)!;
+			var typeC = module.Find("C", isReflectionName: true)!;
+			Assert.Equal(new[] { "MA1", "MA2", "MB1", "MB2", "MC1" }, typeA.Methods.Select(a => a.Name.String));
+			Assert.Equal(new[] { "MC1", "MC2" }, typeC.Methods.Select(a => a.Name.String));
+			Assert.Empty(module.Find("B", isReflectionName: true)!.Methods);
 
-				var methodOfA = typeA.FindMethod("MC1")!;
-				var methodOfC = typeC.FindMethod("MC1")!;
-				Assert.NotSame(methodOfA, methodOfC);
-				Assert.Same(typeA, methodOfA.DeclaringType);
-				Assert.Same(typeC, methodOfC.DeclaringType);
+			var methodOfA = typeA.FindMethod("MC1")!;
+			var methodOfC = typeC.FindMethod("MC1")!;
+			Assert.NotSame(methodOfA, methodOfC);
+			Assert.Same(typeA, methodOfA.DeclaringType);
+			Assert.Same(typeC, methodOfC.DeclaringType);
 
-				foreach (var method in new[] { methodOfA, methodOfC }) {
-					Assert.True(method.HasGenericParameters);
-					var genericParam = Assert.Single(method.GenericParameters);
-					Assert.Equal("T", genericParam.Name);
-					Assert.Same(method, genericParam.Owner);
-					var param = Assert.Single(method.ParamDefs);
-					Assert.Equal("value", param.Name);
-					Assert.Same(method, param.DeclaringMethod);
-				}
-				Assert.NotSame(methodOfA.GenericParameters[0], methodOfC.GenericParameters[0]);
-				Assert.NotSame(methodOfA.ParamDefs[0], methodOfC.ParamDefs[0]);
+			foreach (var method in new[] { methodOfA, methodOfC }) {
+				Assert.True(method.HasGenericParameters);
+				var genericParam = Assert.Single(method.GenericParameters);
+				Assert.Equal("T", genericParam.Name);
+				Assert.Same(method, genericParam.Owner);
+				var param = Assert.Single(method.ParamDefs);
+				Assert.Equal("value", param.Name);
+				Assert.Same(method, param.DeclaringMethod);
 			}
+			Assert.NotSame(methodOfA.GenericParameters[0], methodOfC.GenericParameters[0]);
+			Assert.NotSame(methodOfA.ParamDefs[0], methodOfC.ParamDefs[0]);
 		}
 	}
 }

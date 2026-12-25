@@ -39,8 +39,8 @@ namespace dnlib.DotNet.Writer {
 		/// <c>null</c></returns>
 		[return: NotNullIfNotNull(nameof(marshalType))]
 		public static byte[]? Write(ModuleDef module, MarshalType? marshalType, IWriterError helper, bool optimizeCustomAttributeSerializedTypeNames) {
-			using (var writer = new MarshalBlobWriter(module, helper, optimizeCustomAttributeSerializedTypeNames))
-				return writer.Write(marshalType);
+			using var writer = new MarshalBlobWriter(module, helper, optimizeCustomAttributeSerializedTypeNames);
+			return writer.Write(marshalType);
 		}
 
 		MarshalBlobWriter(ModuleDef module, IWriterError helper, bool optimizeCustomAttributeSerializedTypeNames) {

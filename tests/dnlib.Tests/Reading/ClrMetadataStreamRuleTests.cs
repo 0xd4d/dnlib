@@ -49,8 +49,8 @@ public static class Marker {
 			});
 
 		static uint GetMarkerRid() {
-			using (var module = ModuleDefMD.Load(baseImage))
-				return module.Find("Marker", isReflectionName: true)!.Rid;
+			using var module = ModuleDefMD.Load(baseImage);
+			return module.Find("Marker", isReflectionName: true)!.Rid;
 		}
 
 		// The metadata of the file without the padding stream
@@ -118,14 +118,13 @@ public static class Marker {
 
 		static string ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var module = loaded.Assembly.ManifestModule;
-					var type = module.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
-					const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
-					var text = (string?)type.GetMethods(flags).Single(a => a.ReturnType == typeof(string)).Invoke(null, null);
-					var number = type.GetFields(flags).Single(a => a.IsLiteral).GetRawConstantValue();
-					return Describe(type.Name, text, number, module.ModuleVersionId);
-				}
+				using var loaded = new LoadedAssembly(image);
+				var module = loaded.Assembly.ManifestModule;
+				var type = module.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
+				const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
+				var text = (string?)type.GetMethods(flags).Single(a => a.ReturnType == typeof(string)).Invoke(null, null);
+				var number = type.GetFields(flags).Single(a => a.IsLiteral).GetRawConstantValue();
+				return Describe(type.Name, text, number, module.ModuleVersionId);
 			}
 			catch (BadImageFormatException) {
 				return "rejected";
@@ -461,10 +460,9 @@ public static class Marker {
 				Assert.Equal("Marker", metadata.StringsStream.Read(row.Name));
 			}
 
-			using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image))) {
-				var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
-				Assert.Contains(mdReader.TypeDefinitions, a => mdReader.GetString(mdReader.GetTypeDefinition(a).Name) == "Marker");
-			}
+			using var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image));
+			var mdReader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+			Assert.Contains(mdReader.TypeDefinitions, a => mdReader.GetString(mdReader.GetTypeDefinition(a).Name) == "Marker");
 		}
 
 		// Without verification, at most 1024 chars of a long name are kept (the reader can read to the end of the
@@ -485,8 +483,8 @@ public static class Marker {
 				Assert.Equal("Marker", metadata.StringsStream.Read(row.Name));
 			}
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal("Marker", module.ResolveTypeDef(markerRid)!.Name);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal("Marker", module.ResolveTypeDef(markerRid)!.Name);
 		}
 
 		// A stream name without a NUL byte before the end of the metadata is read to the end. Without verification,
@@ -519,15 +517,14 @@ public static class Marker {
 
 		[Fact]
 		public void StringAfterTheLastZeroByteOfTheStringsHeapIsNotRead() {
-			using (var module = ModuleDefMD.Load(CreateImageWithAnotherHeader("name at the end of the strings heap without a zero byte"))) {
-				var type = module.ResolveTypeDef(markerRid)!;
+			using var module = ModuleDefMD.Load(CreateImageWithAnotherHeader("name at the end of the strings heap without a zero byte"));
+			var type = module.ResolveTypeDef(markerRid)!;
 
-				Assert.Equal("", type.Name);
-				Assert.True(module.TablesStream.TryReadTypeDefRow(markerRid, out var row));
-				Assert.Null(module.StringsStream.Read(row.Name));
-				// The other strings are read
-				Assert.Equal("Text", type.Methods.Single(a => a.Name == "Text").Name);
-			}
+			Assert.Equal("", type.Name);
+			Assert.True(module.TablesStream.TryReadTypeDefRow(markerRid, out var row));
+			Assert.Null(module.StringsStream.Read(row.Name));
+			// The other strings are read
+			Assert.Equal("Text", type.Methods.Single(a => a.Name == "Text").Name);
 		}
 
 		// A #JTD stream says that every column that can have 2 or 4 bytes has 4 bytes. The CLR only looks for
@@ -577,8 +574,8 @@ public static class Marker {
 		}
 
 		static string GetAssemblyName(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return module.Assembly!.Name;
+			using var module = ModuleDefMD.Load(image);
+			return module.Assembly!.Name;
 		}
 
 		[Fact]

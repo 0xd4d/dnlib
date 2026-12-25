@@ -182,24 +182,23 @@ public class Third { }";
 			// The methods of the last type now start at Generic, which is still a method of First
 			var image = patcher.SetCell(Table.TypeDef, third, "MethodList", generic).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var firstMethod = Assert.Single(module.Find("First", isReflectionName: true)!.Methods, a => a.Name == "Generic");
-				var thirdType = module.Find("Third", isReflectionName: true)!;
-				var thirdMethod = Assert.Single(thirdType.Methods, a => a.Name == "Generic");
-				Assert.NotSame(firstMethod, thirdMethod);
-				Assert.Same(thirdType, thirdMethod.DeclaringType);
+			using var module = ModuleDefMD.Load(image);
+			var firstMethod = Assert.Single(module.Find("First", isReflectionName: true)!.Methods, a => a.Name == "Generic");
+			var thirdType = module.Find("Third", isReflectionName: true)!;
+			var thirdMethod = Assert.Single(thirdType.Methods, a => a.Name == "Generic");
+			Assert.NotSame(firstMethod, thirdMethod);
+			Assert.Same(thirdType, thirdMethod.DeclaringType);
 
-				foreach (var method in new[] { thirdMethod, firstMethod }) {
-					var genericParam = Assert.Single(method.GenericParameters);
-					Assert.Same(method, genericParam.Owner);
-					Assert.Equal("T", genericParam.Name);
-					var constraint = Assert.Single(genericParam.GenericParamConstraints);
-					Assert.Same(genericParam, constraint.Owner);
-					Assert.Equal("System.IComparable`1<T>", constraint.Constraint!.FullName);
-				}
-				Assert.NotSame(firstMethod.GenericParameters[0], thirdMethod.GenericParameters[0]);
-				Assert.NotSame(firstMethod.GenericParameters[0].GenericParamConstraints[0], thirdMethod.GenericParameters[0].GenericParamConstraints[0]);
+			foreach (var method in new[] { thirdMethod, firstMethod }) {
+				var genericParam = Assert.Single(method.GenericParameters);
+				Assert.Same(method, genericParam.Owner);
+				Assert.Equal("T", genericParam.Name);
+				var constraint = Assert.Single(genericParam.GenericParamConstraints);
+				Assert.Same(genericParam, constraint.Owner);
+				Assert.Equal("System.IComparable`1<T>", constraint.Constraint!.FullName);
 			}
+			Assert.NotSame(firstMethod.GenericParameters[0], thirdMethod.GenericParameters[0]);
+			Assert.NotSame(firstMethod.GenericParameters[0].GenericParamConstraints[0], thirdMethod.GenericParameters[0].GenericParamConstraints[0]);
 		}
 	}
 }

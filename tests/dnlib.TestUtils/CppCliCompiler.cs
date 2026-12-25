@@ -110,16 +110,15 @@ namespace dnlib.TestUtils {
 
 		// compiler: the argument of vcvarsall.bat: the compiler's processor and the processor of its files
 		static byte[] Compile(string source, string compiler, string linkerOptions) {
-			using (var tempDirectory = new TempDirectory()) {
-				File.WriteAllText(tempDirectory.GetPath("test.cpp"), source);
-				// /clr: C++/CLI for .NET Framework, /LD: create a DLL, /Zi isn't used: no PDB is needed
-				string command = $"\"\"{vcvarsFile.Value}\" {compiler} >nul && cl /nologo /clr /LD /Fe:test.dll test.cpp{linkerOptions}\"";
-				int exitCode = Run("cmd.exe", "/s /c " + command, tempDirectory.Path, out var output);
-				var imageFile = tempDirectory.GetPath("test.dll");
-				if (exitCode != 0 || !File.Exists(imageFile))
-					throw new InvalidOperationException($"The C++/CLI compiler failed with exit code {exitCode}:{Environment.NewLine}{output}");
-				return File.ReadAllBytes(imageFile);
-			}
+			using var tempDirectory = new TempDirectory();
+			File.WriteAllText(tempDirectory.GetPath("test.cpp"), source);
+			// /clr: C++/CLI for .NET Framework, /LD: create a DLL, /Zi isn't used: no PDB is needed
+			string command = $"\"\"{vcvarsFile.Value}\" {compiler} >nul && cl /nologo /clr /LD /Fe:test.dll test.cpp{linkerOptions}\"";
+			int exitCode = Run("cmd.exe", "/s /c " + command, tempDirectory.Path, out var output);
+			var imageFile = tempDirectory.GetPath("test.dll");
+			if (exitCode != 0 || !File.Exists(imageFile))
+				throw new InvalidOperationException($"The C++/CLI compiler failed with exit code {exitCode}:{Environment.NewLine}{output}");
+			return File.ReadAllBytes(imageFile);
 		}
 
 		static int Run(string fileName, string arguments, string workingDirectory, out string output) {
@@ -130,16 +129,15 @@ namespace dnlib.TestUtils {
 				RedirectStandardOutput = true,
 				RedirectStandardError = true,
 			};
-			using (var process = Process.Start(startInfo)!) {
-				// Read stderr on another thread: a full pipe would block the compiler
-				string errors = "";
-				process.ErrorDataReceived += (sender, e) => errors += e.Data + Environment.NewLine;
-				process.BeginErrorReadLine();
-				output = process.StandardOutput.ReadToEnd();
-				process.WaitForExit();
-				output += errors;
-				return process.ExitCode;
-			}
+			using var process = Process.Start(startInfo)!;
+			// Read stderr on another thread: a full pipe would block the compiler
+			string errors = "";
+			process.ErrorDataReceived += (sender, e) => errors += e.Data + Environment.NewLine;
+			process.BeginErrorReadLine();
+			output = process.StandardOutput.ReadToEnd();
+			process.WaitForExit();
+			output += errors;
+			return process.ExitCode;
 		}
 	}
 }

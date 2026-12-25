@@ -175,10 +175,9 @@ End Namespace
 		}
 
 		static CompiledAssembly Convert(CompiledAssembly portable) {
-			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
-				Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
-				return Write(module);
-			}
+			using var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
+			Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
+			return Write(module);
 		}
 
 		static string Quote(IEnumerable<string> strings) => string.Join(",", strings.Select(a => "'" + a + "'"));
@@ -358,14 +357,13 @@ End Namespace
 		public void UnsupportedInfoOfAMethodWithoutDebugInfoIsAnError() {
 			SkipUnlessWindows();
 			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
-			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
-				var method = module.Find("Outer", isReflectionName: true)!.FindInstanceConstructors().Single();
-				Assert.Empty(method.Body!.GetSequencePoints());
-				method.CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
-				var logger = new ErrorCollector();
-				Write(module, logger);
-				Assert.Equal(new[] { "Custom debug info DefaultNamespace isn't supported by Windows PDB files" }, logger.Errors);
-			}
+			using var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
+			var method = module.Find("Outer", isReflectionName: true)!.FindInstanceConstructors().Single();
+			Assert.Empty(method.Body!.GetSequencePoints());
+			method.CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
+			var logger = new ErrorCollector();
+			Write(module, logger);
+			Assert.Equal(new[] { "Custom debug info DefaultNamespace isn't supported by Windows PDB files" }, logger.Errors);
 		}
 
 		// Debuggers need a flag for each part of the type, also if the last ones are 0
@@ -373,11 +371,10 @@ End Namespace
 		public void AllDynamicFlagsAreWritten() {
 			SkipUnlessWindows();
 			var written = Convert(CompileCSharp(PdbKind.Portable, optimize: false, aliases: false));
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var info = module.Find("A.Deep.C", isReflectionName: true)!.FindMethod("Dynamic")!.CustomDebugInfos.OfType<PdbDynamicLocalsCustomDebugInfo>().Single();
-				// Dictionary<dynamic, object>
-				Assert.Equal(new byte[] { 0, 1, 0, 0, 0, 0, 0, 0 }, info.Locals.Single(a => a.Name == "trailing").Flags);
-			}
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var info = module.Find("A.Deep.C", isReflectionName: true)!.FindMethod("Dynamic")!.CustomDebugInfos.OfType<PdbDynamicLocalsCustomDebugInfo>().Single();
+			// Dictionary<dynamic, object>
+			Assert.Equal(new byte[] { 0, 1, 0, 0, 0, 0, 0, 0 }, info.Locals.Single(a => a.Name == "trailing").Flags);
 		}
 
 		// Portable PDBs of older compilers don't have the kickoff method of iterators. It's found with the attribute, or with the

@@ -68,11 +68,10 @@ namespace dnlib.Tests.Writer {
 				heap.SetRawData(hello.Key, Encoding.UTF8.GetBytes("Jello\0"));
 			});
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = CreatedModule.GetType(module);
-				Assert.NotNull(type.FindField("Jello"));
-				Assert.Null(type.FindField("Hello"));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = CreatedModule.GetType(module);
+			Assert.NotNull(type.FindField("Jello"));
+			Assert.Null(type.FindField("Hello"));
 		}
 
 		// A user string is stored as its length, UTF-16 characters and a byte that says if it has special characters
@@ -85,10 +84,9 @@ namespace dnlib.Tests.Writer {
 				heap.SetRawData(hello.Key, Replace(hello.Value, Encoding.Unicode.GetBytes("H"), Encoding.Unicode.GetBytes("Y")));
 			});
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = CreatedModule.GetType(module).FindMethod("Method")!;
-				Assert.Equal("Yello", method.Body!.Instructions[0].Operand);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var method = CreatedModule.GetType(module).FindMethod("Method")!;
+			Assert.Equal("Yello", method.Body!.Instructions[0].Operand);
 		}
 
 		// A blob is stored as its compressed length and its bytes
@@ -102,8 +100,8 @@ namespace dnlib.Tests.Writer {
 				heap.SetRawData(constant.Key, [4, .. LittleEndian.GetBytes(42)]);
 			});
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(42, CreatedModule.GetType(module).FindField("Hello")!.Constant!.Value);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(42, CreatedModule.GetType(module).FindField("Hello")!.Constant!.Value);
 		}
 
 		// A GUID is stored as its 16 bytes. The offset is the GUID's index.
@@ -117,8 +115,8 @@ namespace dnlib.Tests.Writer {
 				heap.SetRawData(mvid.Key, NewMvid.ToByteArray());
 			});
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(NewMvid, module.Mvid);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(NewMvid, module.Mvid);
 		}
 
 		[Fact]

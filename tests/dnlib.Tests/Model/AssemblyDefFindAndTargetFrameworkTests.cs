@@ -52,15 +52,14 @@ namespace dnlib.Tests.Model {
 		// Found by mutation testing: the exception of Load(fileName) for a netmodule says which file it is.
 		[Fact]
 		public void LoadOfANetModuleFileSaysWhichFileItIs() {
-			using (var directory = new TempDirectory()) {
-				var fileName = directory.GetPath("Module.netmodule");
-				File.WriteAllBytes(fileName, CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
+			using var directory = new TempDirectory();
+			var fileName = directory.GetPath("Module.netmodule");
+			File.WriteAllBytes(fileName, CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
 
-				var exception = Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(fileName));
+			var exception = Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(fileName));
 
-				Assert.Contains(fileName, exception.Message, StringComparison.Ordinal);
-				Assert.Contains("is only a .NET module", exception.Message, StringComparison.Ordinal);
-			}
+			Assert.Contains(fileName, exception.Message, StringComparison.Ordinal);
+			Assert.Contains("is only a .NET module", exception.Message, StringComparison.Ordinal);
 		}
 
 		// Found by mutation testing: the modules of an assembly that was read are in the order of the File rows that
@@ -72,25 +71,23 @@ namespace dnlib.Tests.Model {
 			manifestModule.Resources.Add(new LinkedResource("First", new FileDefUser("First.netmodule", FileAttributes.ContainsMetadata, null), ManifestResourceAttributes.Public));
 			manifestModule.Resources.Add(new LinkedResource("Second", new FileDefUser("Second.netmodule", FileAttributes.ContainsMetadata, null), ManifestResourceAttributes.Public));
 
-			using (var directory = new TempDirectory()) {
-				var fileName = directory.GetPath("Main.dll");
-				manifestModule.Write(fileName);
-				File.WriteAllBytes(directory.GetPath("First.netmodule"), [1, 2, 3]);
-				File.WriteAllBytes(directory.GetPath("Second.netmodule"), [1, 2, 3]);
+			using var directory = new TempDirectory();
+			var fileName = directory.GetPath("Main.dll");
+			manifestModule.Write(fileName);
+			File.WriteAllBytes(directory.GetPath("First.netmodule"), [1, 2, 3]);
+			File.WriteAllBytes(directory.GetPath("Second.netmodule"), [1, 2, 3]);
 
-				using (var module = ModuleDefMD.Load(fileName)) {
-					var read = module.Assembly!;
-					var first = module.ResolveFile(1)!;
-					var second = module.ResolveFile(2)!;
-					Assert.Equal("First.netmodule", first.Name);
-					Assert.Equal("Second.netmodule", second.Name);
+			using var module = ModuleDefMD.Load(fileName);
+			var read = module.Assembly!;
+			var first = module.ResolveFile(1)!;
+			var second = module.ResolveFile(2)!;
+			Assert.Equal("First.netmodule", first.Name);
+			Assert.Equal("Second.netmodule", second.Name);
 
-					Assert.Equal(3, read.Modules.Count);
-					Assert.Same(read.Modules[1], read.FindModule(first));
-					Assert.Same(read.Modules[2], read.FindModule(second));
-					Assert.NotSame(read.Modules[1], read.Modules[2]);
-				}
-			}
+			Assert.Equal(3, read.Modules.Count);
+			Assert.Same(read.Modules[1], read.FindModule(first));
+			Assert.Same(read.Modules[2], read.FindModule(second));
+			Assert.NotSame(read.Modules[1], read.Modules[2]);
 		}
 
 		// An assembly with one custom attribute whose constructor is a MemberRef with string parameters. It's written
@@ -191,14 +188,13 @@ using System.Runtime.Versioning;
 			var resolver = new CountingAssemblyResolver();
 			var context = new ModuleContext(resolver);
 			context.Resolver = new Resolver(resolver);
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, options).Image, context)) {
-				Assert.True(module.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source, options).Image, context);
+			Assert.True(module.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
 
-				Assert.Equal(".NETFramework", framework);
-				Assert.Equal(new Version(4, 8, 0, 0), version);
-				Assert.Equal(0, resolver.ResolveCalls);
-				Assert.Contains(module.Assembly.CustomAttributes, a => a.TypeFullName.StartsWith("MarkerAttribute`1<", StringComparison.Ordinal));
-			}
+			Assert.Equal(".NETFramework", framework);
+			Assert.Equal(new Version(4, 8, 0, 0), version);
+			Assert.Equal(0, resolver.ResolveCalls);
+			Assert.Contains(module.Assembly.CustomAttributes, a => a.TypeFullName.StartsWith("MarkerAttribute`1<", StringComparison.Ordinal));
 		}
 	}
 }

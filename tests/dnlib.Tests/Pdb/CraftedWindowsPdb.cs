@@ -136,10 +136,9 @@ namespace dnlib.Tests.Pdb {
 		/// The method of <see cref="LoadOneMethodModule"/> is read but it has no sequence point
 		/// </summary>
 		public static void AssertMethodHasNoSequencePoint(byte[] pdb) {
-			using (var module = LoadOneMethodModule(pdb)) {
-				Assert.Null(GetOneMethodSequencePoint(module));
-				Assert.NotNull(CreatedModule.GetType(module).FindMethod("M1")!.Body!.PdbMethod);
-			}
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Null(GetOneMethodSequencePoint(module));
+			Assert.NotNull(CreatedModule.GetType(module).FindMethod("M1")!.Body!.PdbMethod);
 		}
 
 		public static PdbReader Read(byte[] pdb) {

@@ -22,23 +22,21 @@ namespace dnlib.Tests.Reflection {
 		[Theory, MemberData(nameof(Options))]
 		public void FeaturesFixture(SigComparerOptions options) {
 			var image = Fixtures.Fixtures.Features.Image;
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				int checkedMembers = ReflectionComparison.Check(loaded.Assembly, module, options);
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			int checkedMembers = ReflectionComparison.Check(loaded.Assembly, module, options);
 
-				// Make sure the members were found
-				Assert.True(checkedMembers > 150, $"Only {checkedMembers} members were checked");
-			}
+			// Make sure the members were found
+			Assert.True(checkedMembers > 150, $"Only {checkedMembers} members were checked");
 		}
 
 		[Theory, MemberData(nameof(Options))]
 		public void CoreLibrary(SigComparerOptions options) {
 			var assembly = typeof(object).Assembly;
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(assembly.Location))) {
-				int checkedMembers = ReflectionComparison.Check(assembly, module, options);
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(assembly.Location));
+			int checkedMembers = ReflectionComparison.Check(assembly, module, options);
 
-				Assert.True(checkedMembers > 10000, $"Only {checkedMembers} members were checked");
-			}
+			Assert.True(checkedMembers > 10000, $"Only {checkedMembers} members were checked");
 		}
 	}
 }

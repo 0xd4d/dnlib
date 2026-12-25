@@ -37,12 +37,11 @@ namespace dnlib.Tests.Reading {
 		public ZeroFilledSectionDataTests() {
 			using (var module = ModuleDefMD.Load(ValidImage))
 				fieldRva = (uint)GetField(module).RVA;
-			using (var peReader = new PEReader(ImmutableArray.Create(ValidImage))) {
-				var headers = peReader.PEHeaders;
-				int sectionIndex = headers.GetContainingSectionIndex((int)fieldRva);
-				fieldOffsetInSection = fieldRva - (uint)headers.SectionHeaders[sectionIndex].VirtualAddress;
-				sectionHeaderOffset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + sectionIndex * sectionHeaderSize;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(ValidImage));
+			var headers = peReader.PEHeaders;
+			int sectionIndex = headers.GetContainingSectionIndex((int)fieldRva);
+			fieldOffsetInSection = fieldRva - (uint)headers.SectionHeaders[sectionIndex].VirtualAddress;
+			sectionHeaderOffset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + sectionIndex * sectionHeaderSize;
 		}
 
 		// The image with another size of the data of the field's section in the file (and in memory)
@@ -56,34 +55,31 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void DataInTheFileIsRead() {
-			using (var module = ModuleDefMD.Load(ValidImage)) {
-				Assert.Equal(fieldData, GetField(module).InitialValue);
-				Assert.Equal(fieldData, module.ReadDataAt((RVA)fieldRva, 8));
-				Assert.Equal(new byte[] { 0xBE, 0xEF, 1 }, module.ReadDataAt((RVA)(fieldRva + 2), 3));
-				Assert.Null(module.ReadDataAt((RVA)fieldRva, -1));
-			}
+			using var module = ModuleDefMD.Load(ValidImage);
+			Assert.Equal(fieldData, GetField(module).InitialValue);
+			Assert.Equal(fieldData, module.ReadDataAt((RVA)fieldRva, 8));
+			Assert.Equal(new byte[] { 0xBE, 0xEF, 1 }, module.ReadDataAt((RVA)(fieldRva + 2), 3));
+			Assert.Null(module.ReadDataAt((RVA)fieldRva, -1));
 		}
 
 		[Fact]
 		public void DataThatIsOnlyPartlyInTheFileEndsWithZeros() {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection + 4);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var expected = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0, 0, 0, 0 };
-				Assert.Equal(expected, GetField(module).InitialValue);
-				Assert.Equal(expected, module.ReadDataAt((RVA)fieldRva, 8));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var expected = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0, 0, 0, 0 };
+			Assert.Equal(expected, GetField(module).InitialValue);
+			Assert.Equal(expected, module.ReadDataAt((RVA)fieldRva, 8));
 		}
 
 		[Fact]
 		public void DataThatIsNotInTheFileIsAllZeros() {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(new byte[8], GetField(module).InitialValue);
-				Assert.Equal(new byte[8], module.ReadDataAt((RVA)fieldRva, 8));
-				Assert.Equal(new byte[3], module.ReadDataAt((RVA)(fieldRva + 4), 3));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(new byte[8], GetField(module).InitialValue);
+			Assert.Equal(new byte[8], module.ReadDataAt((RVA)fieldRva, 8));
+			Assert.Equal(new byte[3], module.ReadDataAt((RVA)(fieldRva + 4), 3));
 		}
 
 		// The zeros aren't in the file, so a small file can have a huge section. dnlib doesn't allocate more
@@ -92,15 +88,14 @@ namespace dnlib.Tests.Reading {
 		public void ZeroFilledDataThatIsTooBigIsNotRead() {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(new byte[8], module.ReadDataAt((RVA)fieldRva, 8));
-				const int MaxZeros = 16 * 1024 * 1024;
-				Assert.True(image.Length < 262144);
-				Assert.Equal(new byte[262144], module.ReadDataAt((RVA)fieldRva, 262144));
-				Assert.Equal(MaxZeros, module.ReadDataAt((RVA)fieldRva, MaxZeros)?.Length);
-				Assert.Null(module.ReadDataAt((RVA)fieldRva, MaxZeros + 1));
-				Assert.Null(module.ReadDataAt((RVA)fieldRva, 0x08000000));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(new byte[8], module.ReadDataAt((RVA)fieldRva, 8));
+			const int MaxZeros = 16 * 1024 * 1024;
+			Assert.True(image.Length < 262144);
+			Assert.Equal(new byte[262144], module.ReadDataAt((RVA)fieldRva, 262144));
+			Assert.Equal(MaxZeros, module.ReadDataAt((RVA)fieldRva, MaxZeros)?.Length);
+			Assert.Null(module.ReadDataAt((RVA)fieldRva, MaxZeros + 1));
+			Assert.Null(module.ReadDataAt((RVA)fieldRva, 0x08000000));
 		}
 
 		// The CLR uses an RVA that isn't in a section as a file offset, also if it's not in the image
@@ -113,30 +108,28 @@ namespace dnlib.Tests.Reading {
 			ValidImage.CopyTo(image, 0);
 			fieldData.CopyTo(image, (int)sizeOfImage + 0x10);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(fieldData, module.ReadDataAt((RVA)(sizeOfImage + 0x10), 8));
-				Assert.Null(module.ReadDataAt((RVA)(uint)image.Length, 1));
-				Assert.Null(module.ReadDataAt((RVA)(uint)(image.Length - 4), 8));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(fieldData, module.ReadDataAt((RVA)(sizeOfImage + 0x10), 8));
+			Assert.Null(module.ReadDataAt((RVA)(uint)image.Length, 1));
+			Assert.Null(module.ReadDataAt((RVA)(uint)(image.Length - 4), 8));
 		}
 
 		// Adds a last section with the data. Its size in memory is 0x1000 bytes: the data is followed by zeros.
 		static byte[] AddSection(byte[] image, byte[] data, out uint rva) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var headers = peReader.PEHeaders;
-				int count = headers.SectionHeaders.Length;
-				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
-				Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
-				rva = (uint)headers.PEHeader.SizeOfImage;
-				var newImage = image.Concat(data).ToArray();
-				LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(newImage, headers.CoffHeaderStartOffset + 2);
-				LittleEndian.GetBytes(rva + 0x2000).CopyTo(newImage, headers.PEHeaderStartOffset + 56);
-				LittleEndian.GetBytes(0x1000U).CopyTo(newImage, offset + virtualSizeOffset);
-				LittleEndian.GetBytes(rva).CopyTo(newImage, offset + 12);
-				LittleEndian.GetBytes((uint)data.Length).CopyTo(newImage, offset + sizeOfRawDataOffset);
-				LittleEndian.GetBytes((uint)image.Length).CopyTo(newImage, offset + 20);
-				return newImage;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var headers = peReader.PEHeaders;
+			int count = headers.SectionHeaders.Length;
+			int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
+			Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
+			rva = (uint)headers.PEHeader.SizeOfImage;
+			var newImage = image.Concat(data).ToArray();
+			LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(newImage, headers.CoffHeaderStartOffset + 2);
+			LittleEndian.GetBytes(rva + 0x2000).CopyTo(newImage, headers.PEHeaderStartOffset + 56);
+			LittleEndian.GetBytes(0x1000U).CopyTo(newImage, offset + virtualSizeOffset);
+			LittleEndian.GetBytes(rva).CopyTo(newImage, offset + 12);
+			LittleEndian.GetBytes((uint)data.Length).CopyTo(newImage, offset + sizeOfRawDataOffset);
+			LittleEndian.GetBytes((uint)image.Length).CopyTo(newImage, offset + 20);
+			return newImage;
 		}
 
 		// The CLR only checks that a method is in the section's memory if it maps the image (Windows, or .NET on Linux if a
@@ -213,14 +206,13 @@ namespace dnlib.Tests.Reading {
 			image = AddSectionBeforeOtherData(image, [.. header.Take(0x48 - missingBytes)], addOtherData, out uint rva);
 			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.NotNull(module.Find("C", isReflectionName: true));
-				var cor20Header = module.Metadata.ImageCor20Header;
-				Assert.Equal((uint)headerOffset, (uint)cor20Header.StartOffset);
-				foreach (var directory in new[] { cor20Header.VTableFixups, cor20Header.ExportAddressTableJumps, cor20Header.ManagedNativeHeader }) {
-					Assert.Equal(0U, (uint)directory.VirtualAddress);
-					Assert.Equal(0U, directory.Size);
-				}
+			using var module = ModuleDefMD.Load(image);
+			Assert.NotNull(module.Find("C", isReflectionName: true));
+			var cor20Header = module.Metadata.ImageCor20Header;
+			Assert.Equal((uint)headerOffset, (uint)cor20Header.StartOffset);
+			foreach (var directory in new[] { cor20Header.VTableFixups, cor20Header.ExportAddressTableJumps, cor20Header.ManagedNativeHeader }) {
+				Assert.Equal(0U, (uint)directory.VirtualAddress);
+				Assert.Equal(0U, directory.Size);
 			}
 		}
 
@@ -241,11 +233,10 @@ namespace dnlib.Tests.Reading {
 			LittleEndian.GetBytes(rva).CopyTo(image, directoryOffset);
 			LittleEndian.GetBytes((uint)entries.Length).CopyTo(image, directoryOffset + 4);
 
-			using (var peImage = new PEImage(image)) {
-				Assert.Equal(new[] { 13U, 16U }, peImage.ImageDebugDirectories.Select(a => (uint)a.Type));
-				Assert.Equal(new[] { 0x10U, 0U }, peImage.ImageDebugDirectories.Select(a => a.SizeOfData));
-				Assert.Equal(0U, (uint)peImage.ImageDebugDirectories[1].PointerToRawData);
-			}
+			using var peImage = new PEImage(image);
+			Assert.Equal(new[] { 13U, 16U }, peImage.ImageDebugDirectories.Select(a => (uint)a.Type));
+			Assert.Equal(new[] { 0x10U, 0U }, peImage.ImageDebugDirectories.Select(a => a.SizeOfData));
+			Assert.Equal(0U, (uint)peImage.ImageDebugDirectories[1].PointerToRawData);
 		}
 
 		// A Win32 resource (type 10, name 1, language 0): the end of its data and the last fields of its data entry
@@ -286,10 +277,9 @@ namespace dnlib.Tests.Reading {
 		public void AWin32ResourceCanEndInTheZerosAfterTheSectionsData(bool addOtherData) {
 			var image = CreateImageWithWin32Resource(new byte[1], rva => [.. CreateWin32ResourceSection(rva, 8, 1), 1, 2, 3], addOtherData);
 
-			using (var peImage = new PEImage(image)) {
-				var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data.Single();
-				Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, data.CreateReader().ToArray());
-			}
+			using var peImage = new PEImage(image);
+			var data = peImage.Win32Resources!.Root!.Directories.Single().Directories.Single().Data.Single();
+			Assert.Equal(new byte[] { 1, 2, 3, 0, 0, 0, 0, 0 }, data.CreateReader().ToArray());
 		}
 
 		// The limit is only for the data that the resources keep: the same data can be read any number of times
@@ -297,11 +287,10 @@ namespace dnlib.Tests.Reading {
 		public void CreateReaderAlwaysReadsTheZerosAfterTheSectionsData() {
 			const uint DataSize = 0xF00;
 			var image = AddSection(CSharpCompiler.Compile("public static class C { }").Image, [1, 2, 3], out uint rva);
-			using (var peImage = new PEImage(image))
-			using (var resources = new Win32ResourcesPE(peImage)) {
-				for (uint i = 0; i <= 16 * 1024 * 1024 / DataSize + 1; i++)
-					Assert.Equal(DataSize, resources.CreateReader((RVA)rva, DataSize).Length);
-			}
+			using var peImage = new PEImage(image);
+			using var resources = new Win32ResourcesPE(peImage);
+			for (uint i = 0; i <= 16 * 1024 * 1024 / DataSize + 1; i++)
+				Assert.Equal(DataSize, resources.CreateReader((RVA)rva, DataSize).Length);
 		}
 
 		// Many entries can have the same data that ends in the zeros: at most 16 MB are allocated
@@ -355,10 +344,9 @@ namespace dnlib.Tests.Reading {
 				LittleEndian.GetBytes((uint)metadata.Length).CopyTo(image, offset + 4);
 			}
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal("UserString", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[0].Operand);
-				Assert.Equal((uint)userStrings.Data.Length, module.USStream.StreamLength);
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal("UserString", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[0].Operand);
+			Assert.Equal((uint)userStrings.Data.Length, module.USStream.StreamLength);
 		}
 
 		// Data that ends in the next section: the first section's data, the zeros after it and the data of the next
@@ -377,28 +365,26 @@ namespace dnlib.Tests.Reading {
 				Array.Copy(ValidImage, next.PointerToRawData, expected, expected.Length - 8, 8);
 			}
 
-			using (var module = ModuleDefMD.Load(ValidImage)) {
-				Assert.Equal(expected, module.ReadDataAt((RVA)(sectionRva + dataSize - 8), expected.Length));
-				// It starts in the zeros
-				Assert.Equal(expected.Skip(expected.Length - 16), module.ReadDataAt((RVA)(nextRva - 8), 16));
-				Assert.Null(module.ReadDataAt((RVA)nextRva, 0x7FFFFFF0));
-			}
+			using var module = ModuleDefMD.Load(ValidImage);
+			Assert.Equal(expected, module.ReadDataAt((RVA)(sectionRva + dataSize - 8), expected.Length));
+			// It starts in the zeros
+			Assert.Equal(expected.Skip(expected.Length - 16), module.ReadDataAt((RVA)(nextRva - 8), 16));
+			Assert.Null(module.ReadDataAt((RVA)nextRva, 0x7FFFFFF0));
 		}
 
 		// Adds a section header (the caller knows that there's space for it)
 		static void AddSectionHeader(byte[] image, uint virtualSize, uint rva, uint sizeOfRawData, uint pointerToRawData, uint sizeOfImage) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var headers = peReader.PEHeaders;
-				int count = headers.SectionHeaders.Length;
-				int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
-				Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
-				LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(image, headers.CoffHeaderStartOffset + 2);
-				LittleEndian.GetBytes(sizeOfImage).CopyTo(image, headers.PEHeaderStartOffset + 56);
-				LittleEndian.GetBytes(virtualSize).CopyTo(image, offset + virtualSizeOffset);
-				LittleEndian.GetBytes(rva).CopyTo(image, offset + 12);
-				LittleEndian.GetBytes(sizeOfRawData).CopyTo(image, offset + sizeOfRawDataOffset);
-				LittleEndian.GetBytes(pointerToRawData).CopyTo(image, offset + 20);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var headers = peReader.PEHeaders;
+			int count = headers.SectionHeaders.Length;
+			int offset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + count * sectionHeaderSize;
+			Assert.True(offset + sectionHeaderSize <= headers.PEHeader!.SizeOfHeaders);
+			LittleEndian.GetBytes((ushort)(count + 1)).CopyTo(image, headers.CoffHeaderStartOffset + 2);
+			LittleEndian.GetBytes(sizeOfImage).CopyTo(image, headers.PEHeaderStartOffset + 56);
+			LittleEndian.GetBytes(virtualSize).CopyTo(image, offset + virtualSizeOffset);
+			LittleEndian.GetBytes(rva).CopyTo(image, offset + 12);
+			LittleEndian.GetBytes(sizeOfRawData).CopyTo(image, offset + sizeOfRawDataOffset);
+			LittleEndian.GetBytes(pointerToRawData).CopyTo(image, offset + 20);
 		}
 
 		// The bytes of a method up to where its section's data in the file ends, the rest is zeros: the code of a tiny and a fat
@@ -417,11 +403,10 @@ namespace dnlib.Tests.Reading {
 			var image = AddSection(CSharpCompiler.Compile("public static class C { public static void M() { } }").Image, data, out uint rva);
 			image = new MetadataPatcher(image).SetCell(Table.Method, 1, "RVA", rva).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var body = ((MethodDef)module.ResolveToken(0x06000001)!).Body!;
-				Assert.Equal(instructions, body.Instructions.Count);
-				Assert.Equal(exceptionHandlers, body.ExceptionHandlers.Count);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var body = ((MethodDef)module.ResolveToken(0x06000001)!).Body!;
+			Assert.Equal(instructions, body.Instructions.Count);
+			Assert.Equal(exceptionHandlers, body.ExceptionHandlers.Count);
 		}
 
 		// The file offset of the method is less than its RVA mod 4
@@ -433,8 +418,8 @@ namespace dnlib.Tests.Reading {
 			AddSectionHeader(image, virtualSize: 0x200, rva: 0x00100003, sizeOfRawData: 0x100, pointerToRawData: 2, sizeOfImage: 0x00200000);
 			image = new MetadataPatcher(image).SetCell(Table.Method, 1, "RVA", 0x00100003).ToArray();
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Empty(((MethodDef)module.ResolveToken(0x06000001)!).Body!.Instructions);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Empty(((MethodDef)module.ResolveToken(0x06000001)!).Body!.Instructions);
 		}
 
 		// The RVA of the resource's data is past 4 GB: it isn't wrapped to a small RVA (other data)
@@ -469,15 +454,14 @@ namespace dnlib.Tests.Reading {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
 			const int MaxZeros = 16 * 1024 * 1024;
 
-			using (var module = ModuleDefMD.Load(image)) {
-				for (int i = 0; i < 16; i++)
-					Assert.NotNull(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
-				Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
-				Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, image.Length + 1));
-				// Never more than the file: always allowed
-				Assert.Equal(new byte[8], module.ReadDataAtOnce((RVA)fieldRva, 8));
-				Assert.NotNull(module.ReadDataAt((RVA)fieldRva, MaxZeros));
-			}
+			using var module = ModuleDefMD.Load(image);
+			for (int i = 0; i < 16; i++)
+				Assert.NotNull(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
+			Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, MaxZeros));
+			Assert.Null(module.ReadDataAtOnce((RVA)fieldRva, image.Length + 1));
+			// Never more than the file: always allowed
+			Assert.Equal(new byte[8], module.ReadDataAtOnce((RVA)fieldRva, 8));
+			Assert.NotNull(module.ReadDataAt((RVA)fieldRva, MaxZeros));
 		}
 
 		// Only values that were read are included in the total size
@@ -561,26 +545,24 @@ namespace dnlib.Tests.Reading {
 		public void ZerosFarAfterTheDataInTheFileAreRead() {
 			var image = CreateImage(sizeOfRawData: fieldOffsetInSection, virtualSize: 0x10000000);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + (uint)image.Length), 8));
-				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + 0x08000000), 8));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + (uint)image.Length), 8));
+			Assert.Equal(new byte[8], module.ReadDataAt((RVA)(fieldRva + 0x08000000), 8));
 		}
 
 		// Found by mutation testing: all the data of the first section in the file and some of the zeros after it.
 		// The section has more data than there is in the file before it.
 		[Fact]
 		public void AllDataOfASectionAndTheZerosAfterItAreRead() {
-			using (var peReader = new PEReader(ImmutableArray.Create(ValidImage))) {
-				var section = peReader.PEHeaders.SectionHeaders[0];
-				Assert.True(section.SizeOfRawData > section.PointerToRawData);
-				Assert.True(section.SizeOfRawData + 8 <= peReader.PEHeaders.PEHeader!.SectionAlignment);
-				var expected = new byte[section.SizeOfRawData + 8];
-				Array.Copy(ValidImage, section.PointerToRawData, expected, 0, section.SizeOfRawData);
+			using var peReader = new PEReader(ImmutableArray.Create(ValidImage));
+			var section = peReader.PEHeaders.SectionHeaders[0];
+			Assert.True(section.SizeOfRawData > section.PointerToRawData);
+			Assert.True(section.SizeOfRawData + 8 <= peReader.PEHeaders.PEHeader!.SectionAlignment);
+			var expected = new byte[section.SizeOfRawData + 8];
+			Array.Copy(ValidImage, section.PointerToRawData, expected, 0, section.SizeOfRawData);
 
-				using (var module = ModuleDefMD.Load(ValidImage))
-					Assert.Equal(expected, module.ReadDataAt((RVA)section.VirtualAddress, expected.Length));
-			}
+			using var module = ModuleDefMD.Load(ValidImage);
+			Assert.Equal(expected, module.ReadDataAt((RVA)section.VirtualAddress, expected.Length));
 		}
 
 		// Found by mutation testing: the section's data in the file ends after the end of the file (the file was
@@ -592,11 +574,10 @@ namespace dnlib.Tests.Reading {
 			uint sizeOfRawData = (uint)ValidImage.Length + 0x200;
 			var image = CreateImage(sizeOfRawData, virtualSize: sizeOfRawData + 0x200);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(fieldData, module.ReadDataAt((RVA)fieldRva, 8));
-				Assert.Equal(new byte[8], module.ReadDataAt((RVA)(sectionRva + sizeOfRawData), 8));
-				Assert.Null(module.ReadDataAt((RVA)(sectionRva + sizeOfRawData - 4), 8));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(fieldData, module.ReadDataAt((RVA)fieldRva, 8));
+			Assert.Equal(new byte[8], module.ReadDataAt((RVA)(sectionRva + sizeOfRawData), 8));
+			Assert.Null(module.ReadDataAt((RVA)(sectionRva + sizeOfRawData - 4), 8));
 		}
 	}
 }

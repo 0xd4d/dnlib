@@ -269,14 +269,13 @@ namespace dnlib.DotNet.DotNetHost {
 			try {
 				if (!File.Exists(mapsFile))
 					return false;
-				using (var reader = new StreamReader(mapsFile)) {
-					string? line;
-					while ((line = reader.ReadLine()) is not null) {
-						// eg. "... /lib/ld-musl-x86_64.so.1"
-						int i = line.LastIndexOf('/');
-						if (i >= 0 && line.IndexOf("ld-musl-", i, StringComparison.Ordinal) == i + 1)
-							return true;
-					}
+				using var reader = new StreamReader(mapsFile);
+				string? line;
+				while ((line = reader.ReadLine()) is not null) {
+					// eg. "... /lib/ld-musl-x86_64.so.1"
+					int i = line.LastIndexOf('/');
+					if (i >= 0 && line.IndexOf("ld-musl-", i, StringComparison.Ordinal) == i + 1)
+						return true;
 				}
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
@@ -483,13 +482,12 @@ namespace dnlib.DotNet.DotNetHost {
 				if (!File.Exists(path))
 					return null;
 				fileFound = true;
-				using (var reader = new StreamReader(path)) {
-					var line = reader.ReadLine();
-					if (line is null)
-						return null;
-					line = line.Trim();
-					return line.Length == 0 ? null : line;
-				}
+				using var reader = new StreamReader(path);
+				var line = reader.ReadLine();
+				if (line is null)
+					return null;
+				line = line.Trim();
+				return line.Length == 0 ? null : line;
 			}
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
 			}
@@ -532,10 +530,9 @@ namespace dnlib.DotNet.DotNetHost {
 					return key?.GetValue("InstallLocation") as string;
 				}
 #else
-				using (var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32))
-				using (var key = baseKey.OpenSubKey(subKey)) {
-					return key?.GetValue("InstallLocation") as string;
-				}
+				using var baseKey = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32);
+				using var key = baseKey.OpenSubKey(subKey);
+				return key?.GetValue("InstallLocation") as string;
 #endif
 			}
 			catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or PlatformNotSupportedException) {

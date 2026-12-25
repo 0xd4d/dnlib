@@ -17,13 +17,12 @@ namespace dnlib.Tests.StrongNames {
 	public class StrongNameKeyTests {
 		// A new key pair as a .snk file would have it
 		static byte[] CreateKeyPair() {
-			using (var rsa = new RSACryptoServiceProvider(2048)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				// .NET exports a "key exchange" key (0xA400), strong name keys are signature keys (0x2400)
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return blob;
-			}
+			using var rsa = new RSACryptoServiceProvider(2048);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			// .NET exports a "key exchange" key (0xA400), strong name keys are signature keys (0x2400)
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return blob;
 		}
 
 		static readonly byte[] keyPair = CreateKeyPair();
@@ -50,14 +49,13 @@ namespace dnlib.Tests.StrongNames {
 
 		[Fact]
 		public void KeyPairIsReadFromAStreamAndAFile() {
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("key.snk");
-				File.WriteAllBytes(file, keyPair);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("key.snk");
+			File.WriteAllBytes(file, keyPair);
 
-				Assert.Equal(keyPair, new StrongNameKey(file).CreateStrongName());
-				Assert.Equal(keyPair, new StrongNameKey(new MemoryStream(keyPair)).CreateStrongName());
-				Assert.Equal(keyPair, new StrongNameKey(new BinaryReader(new MemoryStream(keyPair))).CreateStrongName());
-			}
+			Assert.Equal(keyPair, new StrongNameKey(file).CreateStrongName());
+			Assert.Equal(keyPair, new StrongNameKey(new MemoryStream(keyPair)).CreateStrongName());
+			Assert.Equal(keyPair, new StrongNameKey(new BinaryReader(new MemoryStream(keyPair))).CreateStrongName());
 		}
 
 		// The RSA object that signs with the key has the key's numbers
@@ -65,12 +63,11 @@ namespace dnlib.Tests.StrongNames {
 		public void RsaObjectHasTheKey() {
 			var key = new StrongNameKey(keyPair);
 
-			using (var rsa = key.CreateRSA()) {
-				var parameters = rsa.ExportParameters(includePrivateParameters: true);
-				Assert.Equal(key.Modulus, parameters.Modulus);
-				Assert.Equal(key.PrivateExponent, parameters.D);
-				Assert.Equal(key.Prime1, parameters.P);
-			}
+			using var rsa = key.CreateRSA();
+			var parameters = rsa.ExportParameters(includePrivateParameters: true);
+			Assert.Equal(key.Modulus, parameters.Modulus);
+			Assert.Equal(key.PrivateExponent, parameters.D);
+			Assert.Equal(key.Prime1, parameters.P);
 		}
 
 		[Fact]
@@ -148,12 +145,11 @@ namespace dnlib.Tests.StrongNames {
 		[Fact]
 		public void PublicKeyIsReadFromAFile() {
 			var blob = new StrongNameKey(keyPair).PublicKey;
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("public.snk");
-				File.WriteAllBytes(file, blob);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("public.snk");
+			File.WriteAllBytes(file, blob);
 
-				Assert.Equal(blob, new StrongNamePublicKey(file).CreatePublicKey());
-			}
+			Assert.Equal(blob, new StrongNamePublicKey(file).CreatePublicKey());
 		}
 
 		[Fact]

@@ -72,17 +72,16 @@ namespace dnlib.Tests.Loading {
 		public void OnlyTheManifestModuleIsWrittenWithAnAssemblyRow() {
 			var mainFile = WriteAssembly();
 
-			using (var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile)))
-			using (var other = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("Other.netmodule")))) {
-				Assert.Equal(1U, main.TablesStream.AssemblyTable.Rows);
-				Assert.Equal("Main", main.Assembly!.Name);
+			using var main = ModuleDefMD.Load(File.ReadAllBytes(mainFile));
+			using var other = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("Other.netmodule")));
+			Assert.Equal(1U, main.TablesStream.AssemblyTable.Rows);
+			Assert.Equal("Main", main.Assembly!.Name);
 
-				Assert.Equal(0U, other.TablesStream.AssemblyTable.Rows);
-				Assert.Null(other.Assembly);
-				Assert.Equal(ModuleKind.NetModule, other.Kind);
-				Assert.Equal("Other.netmodule", other.Name);
-				Assert.NotNull(other.Find("Ns.InOther", isReflectionName: true));
-			}
+			Assert.Equal(0U, other.TablesStream.AssemblyTable.Rows);
+			Assert.Null(other.Assembly);
+			Assert.Equal(ModuleKind.NetModule, other.Kind);
+			Assert.Equal("Other.netmodule", other.Name);
+			Assert.NotNull(other.Find("Ns.InOther", isReflectionName: true));
 		}
 
 		// Fixed in this commit: a module without an Assembly row had space for a strong name signature if its assembly
@@ -108,12 +107,11 @@ namespace dnlib.Tests.Loading {
 				var stream = new MemoryStream();
 				module.Write(stream, options);
 
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					var header = written.Metadata.ImageCor20Header;
-					Assert.Equal(isMain, header.StrongNameSignature.VirtualAddress != 0);
-					Assert.Equal(isMain, header.StrongNameSignature.Size != 0);
-					Assert.Equal(isMain && sign, (header.Flags & ComImageFlags.StrongNameSigned) != 0);
-				}
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				var header = written.Metadata.ImageCor20Header;
+				Assert.Equal(isMain, header.StrongNameSignature.VirtualAddress != 0);
+				Assert.Equal(isMain, header.StrongNameSignature.Size != 0);
+				Assert.Equal(isMain && sign, (header.Flags & ComImageFlags.StrongNameSigned) != 0);
 			}
 		}
 

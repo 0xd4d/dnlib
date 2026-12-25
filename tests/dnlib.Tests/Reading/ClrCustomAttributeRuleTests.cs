@@ -45,15 +45,14 @@ public class Marker { }
 		static readonly uint markerRid, attributeRid;
 
 		static ClrCustomAttributeRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				markerRid = type.Rid;
-				// The row of the attribute: its Parent column is the row of the class (in the high bits) and
-				// 3 (in the 5 low bits: the parent is a type)
-				var patcher = new MetadataPatcher(baseImage);
-				attributeRid = Enumerable.Range(1, (int)patcher.GetRowCount(Table.CustomAttribute)).Select(a => (uint)a)
-					.Single(a => patcher.GetCell(Table.CustomAttribute, a, "Parent") == (markerRid << 5 | 3));
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			markerRid = type.Rid;
+			// The row of the attribute: its Parent column is the row of the class (in the high bits) and
+			// 3 (in the 5 low bits: the parent is a type)
+			var patcher = new MetadataPatcher(baseImage);
+			attributeRid = Enumerable.Range(1, (int)patcher.GetRowCount(Table.CustomAttribute)).Select(a => (uint)a)
+				.Single(a => patcher.GetCell(Table.CustomAttribute, a, "Parent") == (markerRid << 5 | 3));
 		}
 
 		// The bytes as hex numbers. "S:text" is a string: its length (1 byte) and its UTF-8 bytes.
@@ -122,33 +121,31 @@ public class Marker { }
 
 		// The constructor argument, and then the named arguments that have a value
 		static string ReadWithDnlib(byte[] image, ModuleContext? context = null) {
-			using (var module = ModuleDefMD.Load(image, context)) {
-				var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
-				if (attribute.IsRawBlob)
-					return "not read";
-				var result = DescribeDnlibValue(attribute.ConstructorArguments.Single());
-				foreach (var name in memberNames) {
-					foreach (var argument in attribute.NamedArguments.Where(a => a.Name == name))
-						result += $" {name}={DescribeDnlibValue(argument.Argument)}";
-				}
-				return result;
+			using var module = ModuleDefMD.Load(image, context);
+			var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
+			if (attribute.IsRawBlob)
+				return "not read";
+			var result = DescribeDnlibValue(attribute.ConstructorArguments.Single());
+			foreach (var name in memberNames) {
+				foreach (var argument in attribute.NamedArguments.Where(a => a.Name == name))
+					result += $" {name}={DescribeDnlibValue(argument.Argument)}";
 			}
+			return result;
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
-					var attribute = type.GetCustomAttributes(false).Single();
-					var attributeType = attribute.GetType();
-					var result = DescribeRuntimeValue(attributeType.GetField("Value")!.GetValue(attribute));
-					foreach (var name in memberNames) {
-						var value = name == "Field" ? attributeType.GetField(name)!.GetValue(attribute) : attributeType.GetProperty(name)!.GetValue(attribute, null);
-						if (value is not null && !Equals(value, 0))
-							result += $" {name}={DescribeRuntimeValue(value)}";
-					}
-					return result;
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
+				var attribute = type.GetCustomAttributes(false).Single();
+				var attributeType = attribute.GetType();
+				var result = DescribeRuntimeValue(attributeType.GetField("Value")!.GetValue(attribute));
+				foreach (var name in memberNames) {
+					var value = name == "Field" ? attributeType.GetField(name)!.GetValue(attribute) : attributeType.GetProperty(name)!.GetValue(attribute, null);
+					if (value is not null && !Equals(value, 0))
+						result += $" {name}={DescribeRuntimeValue(value)}";
 				}
+				return result;
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -304,10 +301,9 @@ public class Marker { }
 		// as a value of another type
 		static string ReadDataWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
-					return DescribeRuntimeArgument(CustomAttributeData.GetCustomAttributes(type).Single().ConstructorArguments.Single());
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
+				return DescribeRuntimeArgument(CustomAttributeData.GetCustomAttributes(type).Single().ConstructorArguments.Single());
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -338,14 +334,13 @@ public class Marker { }
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadDataWithTheRuntime(image));
 
 			// The writer writes the same bytes: dnlib reads the same from the file that it wrote
-			using (var module = ModuleDefMD.Load(image)) {
-				var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
-				bool wasRead = !attribute.IsRawBlob;
-				var stream = new System.IO.MemoryStream();
-				module.Write(stream);
-				Assert.Equal(expectedDnlib, ReadWithDnlib(stream.ToArray()));
-				Assert.Equal(expectedDnlib != "not read", wasRead);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
+			bool wasRead = !attribute.IsRawBlob;
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			Assert.Equal(expectedDnlib, ReadWithDnlib(stream.ToArray()));
+			Assert.Equal(expectedDnlib != "not read", wasRead);
 		}
 
 		// Fixed in this commit: a constructor parameter whose type is a pointer, a function pointer, a by-ref type
@@ -380,14 +375,13 @@ public class Marker { }
 			ClrReaderComparison.AssertRead(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => ReadDataWithTheRuntime(image));
 
 			// The writer writes the same bytes: dnlib reads the same from the file that it wrote
-			using (var module = ModuleDefMD.Load(image)) {
-				var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
-				bool wasRead = !attribute.IsRawBlob;
-				var stream = new System.IO.MemoryStream();
-				module.Write(stream);
-				Assert.Equal(expectedDnlib, ReadWithDnlib(stream.ToArray()));
-				Assert.Equal(expectedDnlib != "not read", wasRead);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var attribute = module.ResolveTypeDef(markerRid)!.CustomAttributes.Single();
+			bool wasRead = !attribute.IsRawBlob;
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			Assert.Equal(expectedDnlib, ReadWithDnlib(stream.ToArray()));
+			Assert.Equal(expectedDnlib != "not read", wasRead);
 		}
 
 		// The Type column of the attribute's row is the token of its constructor: the row * 8 + the table
@@ -422,17 +416,15 @@ public class Marker { }
 
 		// The type of the attribute, and its value if dnlib could read it
 		static string ReadTypeWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var attributes = module.ResolveTypeDef(markerRid)!.CustomAttributes;
-				return string.Join(" ", attributes.Select(a => (a.AttributeType?.Name.String ?? "no type") + (a.IsRawBlob ? "" : $"({string.Join(",", a.ConstructorArguments.Select(b => DescribeDnlibValue(b)))})")));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var attributes = module.ResolveTypeDef(markerRid)!.CustomAttributes;
+			return string.Join(" ", attributes.Select(a => (a.AttributeType?.Name.String ?? "no type") + (a.IsRawBlob ? "" : $"({string.Join(",", a.ConstructorArguments.Select(b => DescribeDnlibValue(b)))})")));
 		}
 
 		static string ReadTypeWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
-				return string.Join(" ", type.GetCustomAttributes(false).Select(a => a.GetType().Name));
-			}
+			using var loaded = new LoadedAssembly(image);
+			var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeDef, markerRid).ToInt32());
+			return string.Join(" ", type.GetCustomAttributes(false).Select(a => a.GetType().Name));
 		}
 
 		[Theory]

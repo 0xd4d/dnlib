@@ -26,19 +26,18 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void RenamedTablesStreamIsReadAsUncompressedMetadata() {
-			using (var original = ModuleDefMD.Load(ValidImage))
-			using (var uncompressed = ModuleDefMD.Load(CreateUncompressedImage())) {
-				Assert.True(original.Metadata.IsCompressed);
-				Assert.False(uncompressed.Metadata.IsCompressed);
-				Assert.Equal(original.TablesStream.MethodTable.Rows, uncompressed.TablesStream.MethodTable.Rows);
-			}
+			using var original = ModuleDefMD.Load(ValidImage);
+			using var uncompressed = ModuleDefMD.Load(CreateUncompressedImage());
+			Assert.True(original.Metadata.IsCompressed);
+			Assert.False(uncompressed.Metadata.IsCompressed);
+			Assert.Equal(original.TablesStream.MethodTable.Rows, uncompressed.TablesStream.MethodTable.Rows);
 		}
 
 		[Fact]
 		public void UncompressedMetadataIsTheSameModule() {
-			using (var original = ModuleDefMD.Load(ValidImage))
-			using (var uncompressed = ModuleDefMD.Load(CreateUncompressedImage()))
-				ModuleComparer.AssertEqual(original, uncompressed, new ModuleDumpOptions { MaxStack = true });
+			using var original = ModuleDefMD.Load(ValidImage);
+			using var uncompressed = ModuleDefMD.Load(CreateUncompressedImage());
+			ModuleComparer.AssertEqual(original, uncompressed, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		[Fact]
@@ -57,15 +56,14 @@ namespace dnlib.Tests.Reading {
 		// The fixture written as uncompressed metadata with a #JTD stream. If there's such a stream, the CLR
 		// reads every heap offset and every row number in the tables as 4 bytes, also in a small file.
 		static byte[] CreateImageWithJtdStream() {
-			using (var module = ModuleDefMD.Load(ValidImage)) {
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.TablesHeapOptions.UseENC = true;
-				options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
-				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(ValidImage);
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.TablesHeapOptions.UseENC = true;
+			options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		[Fact]
@@ -97,13 +95,12 @@ namespace dnlib.Tests.Reading {
 		[Fact]
 		public void MonoReaderReadsTheSameModule() {
 			var monoOptions = new ModuleCreationOptions(CLRRuntimeReaderKind.Mono);
-			using (var original = ModuleDefMD.Load(ValidImage))
-			using (var uncompressed = ModuleDefMD.Load(CreateUncompressedImage(), monoOptions))
-			using (var withJtdStream = ModuleDefMD.Load(CreateImageWithJtdStream(), monoOptions)) {
-				Assert.False(uncompressed.Metadata.IsCompressed);
-				ModuleComparer.AssertEqual(original, uncompressed, new ModuleDumpOptions { MaxStack = true });
-				ModuleComparer.AssertEqual(original, withJtdStream, new ModuleDumpOptions { MaxStack = true });
-			}
+			using var original = ModuleDefMD.Load(ValidImage);
+			using var uncompressed = ModuleDefMD.Load(CreateUncompressedImage(), monoOptions);
+			using var withJtdStream = ModuleDefMD.Load(CreateImageWithJtdStream(), monoOptions);
+			Assert.False(uncompressed.Metadata.IsCompressed);
+			ModuleComparer.AssertEqual(original, uncompressed, new ModuleDumpOptions { MaxStack = true });
+			ModuleComparer.AssertEqual(original, withJtdStream, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// Fixed in 8092684a: the CLR reads the 4 bytes of an offset in the #Blob heap but only uses the low 16
@@ -135,13 +132,12 @@ namespace dnlib.Tests.Reading {
 			Assert.InRange(nameOffset, 0, 0x100);
 			pdb[nameOffset + 1] = (byte)'-';
 
-			using (var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb))
-			using (var module = RoundTrip.LoadWithPdb(compiled.Image, pdb)) {
-				var scope = Pdb.DebugInfoSource.GetRootScope(module, "Constants");
-				Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));
-				Assert.Equal("twice", Pdb.DebugInfoSource.GetLocal(module, "Sum", "twice").Name);
-				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { Pdb = true });
-			}
+			using var original = RoundTrip.LoadWithPdb(compiled.Image, compiled.Pdb);
+			using var module = RoundTrip.LoadWithPdb(compiled.Image, pdb);
+			var scope = Pdb.DebugInfoSource.GetRootScope(module, "Constants");
+			Assert.Contains(scope.Constants, a => a.Name == "Price" && Equals(a.Value, 12.5m));
+			Assert.Equal("twice", Pdb.DebugInfoSource.GetLocal(module, "Sum", "twice").Name);
+			ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { Pdb = true });
 		}
 
 		static void AssertHasEveryStream(dnlib.DotNet.MD.Metadata metadata) {
@@ -159,11 +155,10 @@ namespace dnlib.Tests.Reading {
 		[InlineData(CLRRuntimeReaderKind.CLR)]
 		[InlineData(CLRRuntimeReaderKind.Mono)]
 		public void AllStreamsOfUncompressedMetadataAreListed(CLRRuntimeReaderKind runtime) {
-			using (var module = ModuleDefMD.Load(CreateUncompressedImage(), new ModuleCreationOptions(runtime))) {
-				Assert.False(module.Metadata.IsCompressed);
-				Assert.Equal(5, module.Metadata.AllStreams.Count);
-				AssertHasEveryStream(module.Metadata);
-			}
+			using var module = ModuleDefMD.Load(CreateUncompressedImage(), new ModuleCreationOptions(runtime));
+			Assert.False(module.Metadata.IsCompressed);
+			Assert.Equal(5, module.Metadata.AllStreams.Count);
+			AssertHasEveryStream(module.Metadata);
 		}
 
 		// Found by mutation testing: a portable PDB file also has a #Pdb stream, which is one of its streams
@@ -175,12 +170,11 @@ namespace dnlib.Tests.Reading {
 			if (uncompressed)
 				pdb[IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]) + 1] = (byte)'-';
 
-			using (var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true)) {
-				Assert.Equal(!uncompressed, metadata.IsCompressed);
-				Assert.NotNull(metadata.PdbStream);
-				Assert.Contains(metadata.PdbStream, metadata.AllStreams);
-				AssertHasEveryStream(metadata);
-			}
+			using var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true);
+			Assert.Equal(!uncompressed, metadata.IsCompressed);
+			Assert.NotNull(metadata.PdbStream);
+			Assert.Contains(metadata.PdbStream, metadata.AllStreams);
+			AssertHasEveryStream(metadata);
 		}
 
 		// Changed in this commit: the LocalScope, StateMachineMethod and CustomDebugInformation tables of a portable PDB
@@ -204,35 +198,34 @@ public class C {
 			pdb[IndexOf(pdb, [(byte)'#', (byte)'~', 0, 0]) + 1] = (byte)'-';
 			pdb = ReverseRowsOfPdbTable(pdb, table);
 
-			using (var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true)) {
-				var tables = metadata.TablesStream;
-				var mdTable = tables.Get(table)!;
-				Assert.False(tables.IsSorted(mdTable));
-				// Every row is in the list of its owner, the value of its first column
-				var owners = new List<uint>();
-				for (uint rid = 1; rid <= mdTable.Rows; rid++) {
-					Assert.True(tables.TryReadColumn(mdTable, rid, 0, out uint owner));
-					owners.Add(owner);
+			using var metadata = MetadataFactory.CreateStandalonePortablePDB(ByteArrayDataReaderFactory.Create(pdb, filename: null), verify: true);
+			var tables = metadata.TablesStream;
+			var mdTable = tables.Get(table)!;
+			Assert.False(tables.IsSorted(mdTable));
+			// Every row is in the list of its owner, the value of its first column
+			var owners = new List<uint>();
+			for (uint rid = 1; rid <= mdTable.Rows; rid++) {
+				Assert.True(tables.TryReadColumn(mdTable, rid, 0, out uint owner));
+				owners.Add(owner);
+			}
+			Assert.NotEqual(owners.OrderBy(a => a), owners);
+			foreach (uint owner in owners.Distinct()) {
+				var expected = Enumerable.Range(1, owners.Count).Where(a => owners[a - 1] == owner).Select(a => (uint)a).ToList();
+				List<uint> found;
+				switch (table) {
+				case Table.LocalScope:
+					found = [.. metadata.GetLocalScopeRidList(owner)];
+					break;
+				case Table.StateMachineMethod:
+					found = [metadata.GetStateMachineMethodRid(owner)];
+					expected = [.. expected.Take(1)];
+					break;
+				default:
+					Assert.True(CodedToken.HasCustomDebugInformation.Decode(owner, out MDToken token));
+					found = [.. metadata.GetCustomDebugInformationRidList(token.Table, token.Rid)];
+					break;
 				}
-				Assert.NotEqual(owners.OrderBy(a => a), owners);
-				foreach (uint owner in owners.Distinct()) {
-					var expected = Enumerable.Range(1, owners.Count).Where(a => owners[a - 1] == owner).Select(a => (uint)a).ToList();
-					List<uint> found;
-					switch (table) {
-					case Table.LocalScope:
-						found = [.. metadata.GetLocalScopeRidList(owner)];
-						break;
-					case Table.StateMachineMethod:
-						found = [metadata.GetStateMachineMethodRid(owner)];
-						expected = [.. expected.Take(1)];
-						break;
-					default:
-						Assert.True(CodedToken.HasCustomDebugInformation.Decode(owner, out MDToken token));
-						found = [.. metadata.GetCustomDebugInformationRidList(token.Table, token.Rid)];
-						break;
-					}
-					Assert.Equal(expected, found.OrderBy(a => a));
-				}
+				Assert.Equal(expected, found.OrderBy(a => a));
 			}
 		}
 
@@ -306,12 +299,11 @@ public class C {
 			block.GetStream("#~").Name = "#-";
 			block.Streams.Add(new MetadataBlockStream("#Pdb", new byte[4]));
 
-			using (var module = ModuleDefMD.Load(block.Write(), new ModuleCreationOptions(runtime))) {
-				Assert.False(module.Metadata.IsCompressed);
-				Assert.Null(module.Metadata.PdbStream);
-				Assert.IsType<CustomDotNetStream>(module.Metadata.AllStreams.Single(a => a.Name == "#Pdb"));
-				Assert.NotNull(module.Find("C", isReflectionName: true));
-			}
+			using var module = ModuleDefMD.Load(block.Write(), new ModuleCreationOptions(runtime));
+			Assert.False(module.Metadata.IsCompressed);
+			Assert.Null(module.Metadata.PdbStream);
+			Assert.IsType<CustomDotNetStream>(module.Metadata.AllStreams.Single(a => a.Name == "#Pdb"));
+			Assert.NotNull(module.Find("C", isReflectionName: true));
 		}
 
 		static int IndexOf(byte[] data, byte[] value) {

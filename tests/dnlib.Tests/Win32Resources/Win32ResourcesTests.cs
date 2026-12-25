@@ -56,19 +56,18 @@ namespace dnlib.Tests.Win32Resources {
 			Assert.Equal(new[] { "16/1/0", "24/1/0" }, GetPaths(compiledExe.Value));
 			var expected = PEWin32Resources.Read(compiledExe.Value);
 
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var resources = module.Win32Resources!;
-				Assert.Equal(new[] { versionType, manifestType }, resources.Root!.Directories.Select(a => a.Name.Id));
-				var version = resources.Find(versionType, 1, 0)!;
-				Assert.Equal(expected[0].Data, version.CreateReader().ToArray());
-				var manifest = module.FindWin32ResourceData(manifestType, 1, 0)!;
-				Assert.Equal(expected[1].Data, manifest.CreateReader().ToArray());
-				Assert.Contains("<assembly", System.Text.Encoding.UTF8.GetString(manifest.CreateReader().ToArray()), StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var resources = module.Win32Resources!;
+			Assert.Equal(new[] { versionType, manifestType }, resources.Root!.Directories.Select(a => a.Name.Id));
+			var version = resources.Find(versionType, 1, 0)!;
+			Assert.Equal(expected[0].Data, version.CreateReader().ToArray());
+			var manifest = module.FindWin32ResourceData(manifestType, 1, 0)!;
+			Assert.Equal(expected[1].Data, manifest.CreateReader().ToArray());
+			Assert.Contains("<assembly", System.Text.Encoding.UTF8.GetString(manifest.CreateReader().ToArray()), StringComparison.Ordinal);
 
-				Assert.Null(resources.Find(3));
-				Assert.Null(resources.Find(versionType, 2));
-				Assert.Null(resources.Find(versionType, 1, 1033));
-			}
+			Assert.Null(resources.Find(3));
+			Assert.Null(resources.Find(versionType, 2));
+			Assert.Null(resources.Find(versionType, 1, 1033));
 		}
 
 		// Windows doesn't use the size of the resources in the data directory
@@ -85,20 +84,19 @@ namespace dnlib.Tests.Win32Resources {
 				LittleEndian.GetBytes(size).CopyTo(image, (int)peImage.ImageNTHeaders.OptionalHeader.StartOffset + 96 + 2 * 8 + 4);
 			}
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => module.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => module.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
 		}
 
 		[Fact]
 		public void ResourcesSurviveAWrite() {
 			var expected = PEWin32Resources.Read(compiledExe.Value);
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var written = PEWin32Resources.Read(Write(module));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var written = PEWin32Resources.Read(Write(module));
 
-				Assert.Equal(expected.Select(a => a.Path), written.Select(a => a.Path));
-				Assert.Equal(expected.Select(a => a.Data), written.Select(a => a.Data));
-				Assert.Equal(expected.Select(a => a.CodePage), written.Select(a => a.CodePage));
-			}
+			Assert.Equal(expected.Select(a => a.Path), written.Select(a => a.Path));
+			Assert.Equal(expected.Select(a => a.Data), written.Select(a => a.Data));
+			Assert.Equal(expected.Select(a => a.CodePage), written.Select(a => a.CodePage));
 		}
 
 		// Fixed in this commit: the resources are aligned by RVA. If FileAlignment is less than 4, their file offset
@@ -108,51 +106,49 @@ namespace dnlib.Tests.Win32Resources {
 		[InlineData(2U)]
 		public void ResourcesSurviveAWriteWithASmallFileAlignment(uint fileAlignment) {
 			var expected = PEWin32Resources.Read(compiledExe.Value);
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var image = Write(module, options => options.PEHeadersOptions.FileAlignment = fileAlignment);
-				var written = PEWin32Resources.Read(image);
-				Assert.Equal(expected.Select(a => a.Path), written.Select(a => a.Path));
-				Assert.Equal(expected.Select(a => a.Data), written.Select(a => a.Data));
-				using (var writtenModule = ModuleDefMD.Load(image))
-					Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => writtenModule.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
-			}
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var image = Write(module, options => options.PEHeadersOptions.FileAlignment = fileAlignment);
+			var written = PEWin32Resources.Read(image);
+			Assert.Equal(expected.Select(a => a.Path), written.Select(a => a.Path));
+			Assert.Equal(expected.Select(a => a.Data), written.Select(a => a.Data));
+			using var writtenModule = ModuleDefMD.Load(image);
+			Assert.Equal(expected.Select(a => a.Data), new[] { versionType, manifestType }.Select(a => writtenModule.FindWin32ResourceData(a, 1, 0)!.CreateReader().ToArray()));
 		}
 
 		[Fact]
 		public void NoWin32ResourcesOptionRemovesThem() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value))
-				Assert.Empty(PEWin32Resources.Read(Write(module, options => options.NoWin32Resources = true)));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			Assert.Empty(PEWin32Resources.Read(Write(module, options => options.NoWin32Resources = true)));
 		}
 
 		[Fact]
 		public void ResourcesInTheOptionsReplaceTheModulesResources() {
 			var newResources = new Win32ResourcesUser { Root = new ResourceDirectoryUser(0) };
 			Add(newResources.Root, 10, "CUSTOM", CreateData(1033, [1, 2, 3]));
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var written = PEWin32Resources.Read(Write(module, options => options.Win32Resources = newResources));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var written = PEWin32Resources.Read(Write(module, options => options.Win32Resources = newResources));
 
-				var resource = Assert.Single(written);
-				Assert.Equal("10/\"CUSTOM\"/1033", resource.Path);
-				Assert.Equal(new byte[] { 1, 2, 3 }, resource.Data);
-			}
+			var resource = Assert.Single(written);
+			Assert.Equal("10/\"CUSTOM\"/1033", resource.Path);
+			Assert.Equal(new byte[] { 1, 2, 3 }, resource.Data);
 		}
 
 		// Windows finds a resource with a binary search: in every directory, the entries with a name come first,
 		// sorted by name, then the entries with an ID, sorted by ID
 		[Fact]
 		public void DirectoryEntriesAreSortedNamesFirst() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var root = module.Win32Resources!.Root!;
-				Add(root, 3, 2, CreateData(0, [1]));
-				Add(root, 3, 1, CreateData(1033, [2]));
-				Add(root, 3, 1, CreateData(1031, [3]));
-				Add(root, 3, "ZNAME", CreateData(0, [4]));
-				Add(root, 3, "ANAME", CreateData(0, [5]));
-				Add(root, "TYPENAME", 1, CreateData(0, [6]));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var root = module.Win32Resources!.Root!;
+			Add(root, 3, 2, CreateData(0, [1]));
+			Add(root, 3, 1, CreateData(1033, [2]));
+			Add(root, 3, 1, CreateData(1031, [3]));
+			Add(root, 3, "ZNAME", CreateData(0, [4]));
+			Add(root, 3, "ANAME", CreateData(0, [5]));
+			Add(root, "TYPENAME", 1, CreateData(0, [6]));
 
-				var written = Write(module);
+			var written = Write(module);
 
-				Assert.Equal(new[] {
+			Assert.Equal(new[] {
 					"\"TYPENAME\"/1/0",
 					"3/\"ANAME\"/0",
 					"3/\"ZNAME\"/0",
@@ -162,9 +158,8 @@ namespace dnlib.Tests.Win32Resources {
 					"16/1/0",
 					"24/1/0",
 				}, GetPaths(written));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.Equal(new byte[] { 5 }, writtenModule.FindWin32ResourceData(3, "ANAME", 0)!.CreateReader().ToArray());
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(new byte[] { 5 }, writtenModule.FindWin32ResourceData(3, "ANAME", 0)!.CreateReader().ToArray());
 		}
 
 		// Fixed in b57bea79: the names were compared with the rules of the current culture, so the order
@@ -175,12 +170,11 @@ namespace dnlib.Tests.Win32Resources {
 				var oldCulture = CultureInfo.CurrentCulture;
 				CultureInfo.CurrentCulture = new CultureInfo(cultureName);
 				try {
-					using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-						var root = module.Win32Resources!.Root!;
-						foreach (var name in new[] { "TITLE", "TIP", "Tj", "T_", "ti", "tI" })
-							Add(root, 3, name, CreateData(0, [1]));
-						return Write(module);
-					}
+					using var module = ModuleDefMD.Load(compiledExe.Value);
+					var root = module.Win32Resources!.Root!;
+					foreach (var name in new[] { "TITLE", "TIP", "Tj", "T_", "ti", "tI" })
+						Add(root, 3, name, CreateData(0, [1]));
+					return Write(module);
 				}
 				finally {
 					CultureInfo.CurrentCulture = oldCulture;
@@ -195,20 +189,19 @@ namespace dnlib.Tests.Win32Resources {
 		[Fact]
 		public void EntriesWithTheSameNameKeepTheirOrder() {
 			const int count = 40;
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var typeDirectory = new ResourceDirectoryUser(3);
-				module.Win32Resources!.Root!.Directories.Add(typeDirectory);
-				for (int i = 0; i < count; i++) {
-					// "SAME" and "same" are the same name
-					var nameDirectory = new ResourceDirectoryUser(i % 2 == 0 ? "SAME" : "same");
-					nameDirectory.Data.Add(CreateData(0, [(byte)i]));
-					typeDirectory.Directories.Add(nameDirectory);
-				}
-
-				var written = PEWin32Resources.Read(Write(module)).Where(a => a.Path.StartsWith("3/", StringComparison.Ordinal)).ToList();
-
-				Assert.Equal(Enumerable.Range(0, count), written.Select(a => (int)a.Data[0]));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var typeDirectory = new ResourceDirectoryUser(3);
+			module.Win32Resources!.Root!.Directories.Add(typeDirectory);
+			for (int i = 0; i < count; i++) {
+				// "SAME" and "same" are the same name
+				var nameDirectory = new ResourceDirectoryUser(i % 2 == 0 ? "SAME" : "same");
+				nameDirectory.Data.Add(CreateData(0, [(byte)i]));
+				typeDirectory.Directories.Add(nameDirectory);
 			}
+
+			var written = PEWin32Resources.Read(Write(module)).Where(a => a.Path.StartsWith("3/", StringComparison.Ordinal)).ToList();
+
+			Assert.Equal(Enumerable.Range(0, count), written.Select(a => (int)a.Data[0]));
 		}
 
 		// Fixed in bb32c99a: the reader creates a ResourceData for every entry, and the writer wrote the data
@@ -252,27 +245,26 @@ namespace dnlib.Tests.Win32Resources {
 
 		[Fact]
 		public void NativeWriterKeepsTheResources() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value))
-				Assert.Equal(new[] { "16/1/0", "24/1/0" }, GetPaths(NativeWrite(module, options => { })));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			Assert.Equal(new[] { "16/1/0", "24/1/0" }, GetPaths(NativeWrite(module, options => { })));
 		}
 
 		// Fixed in ec6462be: the original resources were still in the file
 		[Fact]
 		public void NativeWriterRemovesTheResourcesIfNoWin32ResourcesIsSet() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value))
-				Assert.Empty(GetPaths(NativeWrite(module, options => options.NoWin32Resources = true)));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			Assert.Empty(GetPaths(NativeWrite(module, options => options.NoWin32Resources = true)));
 		}
 
 		[Fact]
 		public void KeepWin32ResourcesWinsOverNoWin32Resources() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var written = NativeWrite(module, options => {
-					options.NoWin32Resources = true;
-					options.KeepWin32Resources = true;
-				});
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var written = NativeWrite(module, options => {
+				options.NoWin32Resources = true;
+				options.KeepWin32Resources = true;
+			});
 
-				Assert.Equal(new[] { "16/1/0", "24/1/0" }, GetPaths(written));
-			}
+			Assert.Equal(new[] { "16/1/0", "24/1/0" }, GetPaths(written));
 		}
 
 		[Fact]
@@ -342,84 +334,81 @@ namespace dnlib.Tests.Win32Resources {
 		// with its name
 		[Fact]
 		public void TheDataOfAResourceIsFoundInThePEImage() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var peImage = module.Metadata.PEImage;
-				var version = peImage.Win32Resources!.Find(versionType)!;
-				var name = Assert.IsType<ResourceDirectory>(version.Directories[0], exactMatch: false);
-				var data = name.Data[0];
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var peImage = module.Metadata.PEImage;
+			var version = peImage.Win32Resources!.Find(versionType)!;
+			var name = Assert.IsType<ResourceDirectory>(version.Directories[0], exactMatch: false);
+			var data = name.Data[0];
 
-				Assert.Same(data, peImage.FindWin32ResourceData(versionType, name.Name, data.Name));
-				Assert.Null(peImage.FindWin32ResourceData(99, 1, 0));
-				Assert.Equal(name.Name.ToString(), name.ToString());
-			}
+			Assert.Same(data, peImage.FindWin32ResourceData(versionType, name.Name, data.Name));
+			Assert.Null(peImage.FindWin32ResourceData(99, 1, 0));
+			Assert.Equal(name.Name.ToString(), name.ToString());
 		}
 
 		[Fact]
 		public void ResourcesAreFoundByTypeNameAndLanguage() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var resources = module.Win32Resources!;
-				Add(resources.Root!, 3, "NAME", CreateData(1033, [1, 2, 3]));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var resources = module.Win32Resources!;
+			Add(resources.Root!, 3, "NAME", CreateData(1033, [1, 2, 3]));
 
-				Assert.Equal(new ResourceName(3), resources.Find(3)!.Name);
-				Assert.Equal(new ResourceName("NAME"), resources.Find(3, "NAME")!.Name);
-				Assert.Equal(new byte[] { 1, 2, 3 }, resources.Find(3, "NAME", 1033)!.CreateReader().ToArray());
-				Assert.Null(resources.Find(3, "NAME", 1031));
-				Assert.Null(resources.Find(3, "OTHER"));
-				Assert.Null(resources.Find(3, "OTHER", 1033));
-				Assert.Null(resources.Find(99));
-				Assert.Null(resources.Find(99, 1));
-				Assert.Null(resources.Find(99, 1, 0));
-			}
+			Assert.Equal(new ResourceName(3), resources.Find(3)!.Name);
+			Assert.Equal(new ResourceName("NAME"), resources.Find(3, "NAME")!.Name);
+			Assert.Equal(new byte[] { 1, 2, 3 }, resources.Find(3, "NAME", 1033)!.CreateReader().ToArray());
+			Assert.Null(resources.Find(3, "NAME", 1031));
+			Assert.Null(resources.Find(3, "OTHER"));
+			Assert.Null(resources.Find(3, "OTHER", 1033));
+			Assert.Null(resources.Find(99));
+			Assert.Null(resources.Find(99, 1));
+			Assert.Null(resources.Find(99, 1, 0));
 		}
 
 		// After a write, the writer knows where it wrote every directory, every data entry and every name
 		[Fact]
 		public void WriterKnowsWhereEveryPartOfTheTreeWasWritten() {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var root = module.Win32Resources!.Root!;
-				var data = CreateData(1033, [1, 2, 3, 4, 5]);
-				Add(root, 3, "SOMENAME", data);
-				var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
-				var stream = new MemoryStream();
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var root = module.Win32Resources!.Root!;
+			var data = CreateData(1033, [1, 2, 3, 4, 5]);
+			Add(root, 3, "SOMENAME", data);
+			var writer = new ModuleWriter(module, new ModuleWriterOptions(module));
+			var stream = new MemoryStream();
 
-				writer.Write(stream);
+			writer.Write(stream);
 
-				var image = stream.ToArray();
-				var chunk = writer.Win32Resources!;
-				// The root directory is the start of the resources. A directory has the number of its entries
-				// with a name at offset 12, and the number of those with an ID at offset 14.
-				Assert.True(chunk.GetFileOffsetAndRvaOf(root, out var rootOffset, out var rootRva));
-				Assert.Equal(chunk.FileOffset, rootOffset);
-				Assert.Equal(chunk.RVA, rootRva);
-				Assert.Equal(root.Directories.Count, LittleEndian.ToUInt16(image, (int)rootOffset + 12) + LittleEndian.ToUInt16(image, (int)rootOffset + 14));
-				var typeDirectory = root.FindDirectory(3)!;
-				Assert.True(chunk.GetFileOffset(typeDirectory) > rootOffset);
-				Assert.Equal((uint)chunk.GetFileOffset(typeDirectory) - (uint)rootOffset, (uint)chunk.GetRVA(typeDirectory) - (uint)rootRva);
-				// The same through the base class of directories and data entries
-				Assert.Equal(chunk.GetFileOffset(typeDirectory), chunk.GetFileOffset((ResourceDirectoryEntry)typeDirectory));
-				Assert.Equal(chunk.GetRVA(typeDirectory), chunk.GetRVA((ResourceDirectoryEntry)typeDirectory));
+			var image = stream.ToArray();
+			var chunk = writer.Win32Resources!;
+			// The root directory is the start of the resources. A directory has the number of its entries
+			// with a name at offset 12, and the number of those with an ID at offset 14.
+			Assert.True(chunk.GetFileOffsetAndRvaOf(root, out var rootOffset, out var rootRva));
+			Assert.Equal(chunk.FileOffset, rootOffset);
+			Assert.Equal(chunk.RVA, rootRva);
+			Assert.Equal(root.Directories.Count, LittleEndian.ToUInt16(image, (int)rootOffset + 12) + LittleEndian.ToUInt16(image, (int)rootOffset + 14));
+			var typeDirectory = root.FindDirectory(3)!;
+			Assert.True(chunk.GetFileOffset(typeDirectory) > rootOffset);
+			Assert.Equal((uint)chunk.GetFileOffset(typeDirectory) - (uint)rootOffset, (uint)chunk.GetRVA(typeDirectory) - (uint)rootRva);
+			// The same through the base class of directories and data entries
+			Assert.Equal(chunk.GetFileOffset(typeDirectory), chunk.GetFileOffset((ResourceDirectoryEntry)typeDirectory));
+			Assert.Equal(chunk.GetRVA(typeDirectory), chunk.GetRVA((ResourceDirectoryEntry)typeDirectory));
 
-				// A data entry is the RVA and the size of its data
-				int dataEntryOffset = (int)chunk.GetFileOffset(data);
-				Assert.Equal(5U, LittleEndian.ToUInt32(image, dataEntryOffset + 4));
-				Assert.Equal(chunk.GetFileOffset(data), chunk.GetFileOffset((ResourceDirectoryEntry)data));
-				Assert.NotEqual(0U, (uint)chunk.GetRVA(data));
+			// A data entry is the RVA and the size of its data
+			int dataEntryOffset = (int)chunk.GetFileOffset(data);
+			Assert.Equal(5U, LittleEndian.ToUInt32(image, dataEntryOffset + 4));
+			Assert.Equal(chunk.GetFileOffset(data), chunk.GetFileOffset((ResourceDirectoryEntry)data));
+			Assert.NotEqual(0U, (uint)chunk.GetRVA(data));
 
-				// A name is its length and its UTF-16 chars
-				int nameOffset = (int)chunk.GetFileOffset("SOMENAME");
-				Assert.Equal(8, LittleEndian.ToUInt16(image, nameOffset));
-				Assert.Equal("SOMENAME", System.Text.Encoding.Unicode.GetString(image, nameOffset + 2, 16));
-				Assert.NotEqual(0U, (uint)chunk.GetRVA("SOMENAME"));
+			// A name is its length and its UTF-16 chars
+			int nameOffset = (int)chunk.GetFileOffset("SOMENAME");
+			Assert.Equal(8, LittleEndian.ToUInt16(image, nameOffset));
+			Assert.Equal("SOMENAME", System.Text.Encoding.Unicode.GetString(image, nameOffset + 2, 16));
+			Assert.NotEqual(0U, (uint)chunk.GetRVA("SOMENAME"));
 
-				// Things that aren't in the tree
-				Assert.False(chunk.GetFileOffsetAndRvaOf(new ResourceDirectoryUser(5), out var noOffset, out var noRva));
-				Assert.Equal(0U, (uint)noOffset + (uint)noRva);
-				Assert.False(chunk.GetFileOffsetAndRvaOf(CreateData(0, new byte[1]), out _, out _));
-				Assert.False(chunk.GetFileOffsetAndRvaOf("OTHERNAME", out _, out _));
-				Assert.False(chunk.GetFileOffsetAndRvaOf((ResourceDirectoryEntry?)null, out _, out _));
-				Assert.Equal(0U, (uint)chunk.GetFileOffset("OTHERNAME"));
-				Assert.Equal(0U, (uint)chunk.GetRVA((ResourceData?)null));
-			}
+			// Things that aren't in the tree
+			Assert.False(chunk.GetFileOffsetAndRvaOf(new ResourceDirectoryUser(5), out var noOffset, out var noRva));
+			Assert.Equal(0U, (uint)noOffset + (uint)noRva);
+			Assert.False(chunk.GetFileOffsetAndRvaOf(CreateData(0, new byte[1]), out _, out _));
+			Assert.False(chunk.GetFileOffsetAndRvaOf("OTHERNAME", out _, out _));
+			Assert.False(chunk.GetFileOffsetAndRvaOf((ResourceDirectoryEntry?)null, out _, out _));
+			Assert.Equal(0U, (uint)chunk.GetFileOffset("OTHERNAME"));
+			Assert.Equal(0U, (uint)chunk.GetRVA((ResourceData?)null));
 		}
 
 		// A name that can't be read (its offset or its length is past the end of the resources) is an empty name
@@ -516,27 +505,26 @@ namespace dnlib.Tests.Win32Resources {
 		public void ResourcesThatCanNotBeWrittenAreAnError(string what, string expectedError) {
 			foreach (bool native in new[] { false, true }) {
 				var resources = CreateResourcesThatCanNotBeWritten(what);
-				using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-					Action<ModuleWriterOptionsBase> setResources = options => options.Win32Resources = resources;
-					var exception = Assert.Throws<ModuleWriterException>(() => WriteAny(module, native, setResources, null));
-					Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
+				using var module = ModuleDefMD.Load(compiledExe.Value);
+				Action<ModuleWriterOptionsBase> setResources = options => options.Win32Resources = resources;
+				var exception = Assert.Throws<ModuleWriterException>(() => WriteAny(module, native, setResources, null));
+				Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
 
-					var logger = new ErrorCollector();
-					var image = WriteAny(module, native, setResources, logger);
-					Assert.Contains(expectedError, Assert.Single(logger.Errors), StringComparison.Ordinal);
-					var paths = GetPaths(image);
-					switch (what) {
-					case "no root directory":
-						Assert.Empty(paths);
-						break;
-					case "name with 65536 chars":
-						Assert.Equal(new[] { "\"" + new string('a', 0xFFFF) + "\"/1/1033" }, paths);
-						break;
-					case "65536 entries in a directory":
-						// The ids are sorted, the last one isn't written
-						Assert.Equal(Enumerable.Range(0, 0xFFFF).Select(i => "16/" + i), paths);
-						break;
-					}
+				var logger = new ErrorCollector();
+				var image = WriteAny(module, native, setResources, logger);
+				Assert.Contains(expectedError, Assert.Single(logger.Errors), StringComparison.Ordinal);
+				var paths = GetPaths(image);
+				switch (what) {
+				case "no root directory":
+					Assert.Empty(paths);
+					break;
+				case "name with 65536 chars":
+					Assert.Equal(new[] { "\"" + new string('a', 0xFFFF) + "\"/1/1033" }, paths);
+					break;
+				case "65536 entries in a directory":
+					// The ids are sorted, the last one isn't written
+					Assert.Equal(Enumerable.Range(0, 0xFFFF).Select(i => "16/" + i), paths);
+					break;
 				}
 			}
 		}
@@ -605,54 +593,52 @@ namespace dnlib.Tests.Win32Resources {
 		[Fact]
 		public void ResourcesAreReadFromTheCallersReaders() {
 			var image = compiledExe.Value;
-			using (var peImage = new PEImage(image)) {
-				var dataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
-				uint rsrcOffset = (uint)peImage.ToFileOffset(dataDir.VirtualAddress);
-				var expected = peImage.Win32Resources!.Find(versionType)!.Directories[0];
-				var expectedData = ((ResourceDirectory)expected).Data[0];
-				var expectedBytes = expectedData.CreateReader().ToArray();
+			using var peImage = new PEImage(image);
+			var dataDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2];
+			uint rsrcOffset = (uint)peImage.ToFileOffset(dataDir.VirtualAddress);
+			var expected = peImage.Win32Resources!.Find(versionType)!.Directories[0];
+			var expectedData = ((ResourceDirectory)expected).Data[0];
+			var expectedBytes = expectedData.CreateReader().ToArray();
 
-				var resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, false,
+			var resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, false,
 					ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, true);
-				resources.Dispose();
-				// The resource section reader starts at the section
-				using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true,
-					ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, true)) {
-					var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
-					Assert.Equal(expectedData.Name, data.Name);
-					Assert.Equal(expectedBytes, data.CreateReader().ToArray());
-					Assert.Equal(expectedBytes, resources.CreateReader(peImage.ToRVA((FileOffset)data.CreateReader().StartOffset), (uint)expectedBytes.Length).ToArray());
-				}
-				// Only the resource section reader is the caller's
-				using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true)) {
-					var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
-					Assert.Equal(expectedBytes, data.CreateReader().ToArray());
-				}
-
-				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
-				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, null!, 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
-				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, null!, 0, 0, false));
-				Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!));
+			resources.Dispose();
+			// The resource section reader starts at the section
+			using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true,
+				ByteArrayDataReaderFactory.Create(image, filename: null), 0, (uint)image.Length, true)) {
+				var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
+				Assert.Equal(expectedData.Name, data.Name);
+				Assert.Equal(expectedBytes, data.CreateReader().ToArray());
+				Assert.Equal(expectedBytes, resources.CreateReader(peImage.ToRVA((FileOffset)data.CreateReader().StartOffset), (uint)expectedBytes.Length).ToArray());
 			}
+			// Only the resource section reader is the caller's
+			using (resources = new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), rsrcOffset, dataDir.Size, true)) {
+				var data = ((ResourceDirectory)resources.Find(versionType)!.Directories[0]).Data[0];
+				Assert.Equal(expectedBytes, data.CreateReader().ToArray());
+			}
+
+			Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
+			Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, null!, 0, 0, false, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false));
+			Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(peImage, ByteArrayDataReaderFactory.Create(image, filename: null), 0, 0, false, null!, 0, 0, false));
+			Assert.Throws<ArgumentNullException>(() => new Win32ResourcesPE(null!));
 		}
 
 		// A PE image without a resource section has an empty resource tree. Disposed resources have no tree.
 		[Fact]
 		public void ImageWithoutResourcesHasAnEmptyTree() {
-			using (var peImage = new PEImage(CSharpCompiler.Compile(Source).Image)) {
-				Assert.Equal(0U, (uint)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2].VirtualAddress);
-				var resources = new Win32ResourcesPE(peImage);
-				var root = resources.Root!;
-				Assert.Empty(root.Directories);
-				Assert.Empty(root.Data);
-				// Setting the same tree changes nothing
-				resources.Root = root;
-				Assert.Same(root, resources.Root);
+			using var peImage = new PEImage(CSharpCompiler.Compile(Source).Image);
+			Assert.Equal(0U, (uint)peImage.ImageNTHeaders.OptionalHeader.DataDirectories[2].VirtualAddress);
+			var resources = new Win32ResourcesPE(peImage);
+			var root = resources.Root!;
+			Assert.Empty(root.Directories);
+			Assert.Empty(root.Data);
+			// Setting the same tree changes nothing
+			resources.Root = root;
+			Assert.Same(root, resources.Root);
 
-				resources.Dispose();
-				Assert.Null(resources.Root);
-				Assert.Null(resources.Find(versionType));
-			}
+			resources.Dispose();
+			Assert.Null(resources.Root);
+			Assert.Null(resources.Find(versionType));
 		}
 	}
 }

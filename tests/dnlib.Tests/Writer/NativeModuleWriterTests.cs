@@ -44,18 +44,17 @@ namespace dnlib.Tests.Writer {
 
 		[Theory, InlineData(false), InlineData(true)]
 		public void ModuleIsTheSameAfterANativeWrite(bool optimizeImageSize) {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var writtenImage = NativeWrite(original, optimizeImageSize);
+			using var original = ModuleDefMD.Load(Image);
+			var writtenImage = NativeWrite(original, optimizeImageSize);
 
-				using (var written = ModuleDefMD.Load(writtenImage)) {
-					ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
-					Assert.False(written.IsILOnly);
-					Assert.Equal(original.VTableFixups!.VTables.Count, written.VTableFixups!.VTables.Count);
-					Assert.Equal("Add", Assert.Single(written.VTableFixups.VTables[0].Methods)!.Name);
-				}
-				// The export directory is native data that's kept as it is
-				Assert.Equal(new[] { "Add" }, PEExports.GetNames(writtenImage));
+			using (var written = ModuleDefMD.Load(writtenImage)) {
+				ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
+				Assert.False(written.IsILOnly);
+				Assert.Equal(original.VTableFixups!.VTables.Count, written.VTableFixups!.VTables.Count);
+				Assert.Equal("Add", Assert.Single(written.VTableFixups.VTables[0].Methods)!.Name);
 			}
+			// The export directory is native data that's kept as it is
+			Assert.Equal(new[] { "Add" }, PEExports.GetNames(writtenImage));
 		}
 
 		[Fact]
@@ -73,52 +72,47 @@ namespace dnlib.Tests.Writer {
 
 		[Fact]
 		public void ChangedMethodBodyIsWritten() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var notExported = module.Find("Exports.Functions", isReflectionName: true)!.FindMethod("NotExported")!;
-				// Make the method bigger, so it doesn't fit where it was
-				for (int i = 0; i < 100; i++)
-					notExported.Body!.Instructions.Insert(0, dnlib.DotNet.Emit.OpCodes.Nop.ToInstruction());
+			using var module = ModuleDefMD.Load(Image);
+			var notExported = module.Find("Exports.Functions", isReflectionName: true)!.FindMethod("NotExported")!;
+			// Make the method bigger, so it doesn't fit where it was
+			for (int i = 0; i < 100; i++)
+				notExported.Body!.Instructions.Insert(0, dnlib.DotNet.Emit.OpCodes.Nop.ToInstruction());
 
-				using (var written = ModuleDefMD.Load(NativeWrite(module, optimizeImageSize: true))) {
-					var writtenMethod = written.Find("Exports.Functions", isReflectionName: true)!.FindMethod("NotExported")!;
-					Assert.Equal(102, writtenMethod.Body!.Instructions.Count);
-					// The other method wasn't changed
-					Assert.Equal(4, written.Find("Exports.Functions", isReflectionName: true)!.FindMethod("Add")!.Body!.Instructions.Count);
-				}
-			}
+			using var written = ModuleDefMD.Load(NativeWrite(module, optimizeImageSize: true));
+			var writtenMethod = written.Find("Exports.Functions", isReflectionName: true)!.FindMethod("NotExported")!;
+			Assert.Equal(102, writtenMethod.Body!.Instructions.Count);
+			// The other method wasn't changed
+			Assert.Equal(4, written.Find("Exports.Functions", isReflectionName: true)!.FindMethod("Add")!.Body!.Instructions.Count);
 		}
 
 		[Fact]
 		public void NativeWriteOfAnILOnlyModuleWorksToo() {
 			var image = Fixtures.Fixtures.Features.Image;
-			using (var original = ModuleDefMD.Load(image)) {
-				var writtenImage = NativeWrite(original, optimizeImageSize: true);
+			using var original = ModuleDefMD.Load(image);
+			var writtenImage = NativeWrite(original, optimizeImageSize: true);
 
-				using (var written = ModuleDefMD.Load(writtenImage))
-					ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(writtenImage));
-			}
+			using (var written = ModuleDefMD.Load(writtenImage))
+				ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(writtenImage));
 		}
 
 		// Without values in the options, the writer calculates the characteristics (32 or 64 bit, DLL or EXE), and
 		// the entry point can be set in the options
 		[Fact]
 		public void HeaderValuesThatTheOptionsDoNotHaveAreCalculated() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				options.PEHeadersOptions.Characteristics = null;
-				options.Cor20HeaderOptions.EntryPoint = 0;
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			options.PEHeadersOptions.Characteristics = null;
+			options.Cor20HeaderOptions.EntryPoint = 0;
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					var headers = peReader.PEHeaders;
-					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll);
-					Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine);
-					Assert.Equal(System.Reflection.PortableExecutable.Subsystem.WindowsCui, headers.PEHeader!.Subsystem);
-					Assert.Equal(0, headers.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
-				}
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			var headers = peReader.PEHeaders;
+			Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Dll);
+			Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, headers.CoffHeader.Characteristics & System.Reflection.PortableExecutable.Characteristics.Bit32Machine);
+			Assert.Equal(System.Reflection.PortableExecutable.Subsystem.WindowsCui, headers.PEHeader!.Subsystem);
+			Assert.Equal(0, headers.CorHeader!.EntryPointTokenOrRelativeVirtualAddress);
 		}
 
 		// The characteristics of a 64-bit EXE: not a 32-bit machine and not a DLL
@@ -126,143 +120,134 @@ namespace dnlib.Tests.Writer {
 		public void CharacteristicsOfA64BitExeAreCalculated() {
 			var compiled = CSharpCompiler.Compile("public static class Program { public static void Main() { } }",
 				new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication, Platform = Microsoft.CodeAnalysis.Platform.X64 });
-			using (var module = ModuleDefMD.Load(compiled.Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				options.PEHeadersOptions.Characteristics = null;
-				// The module's characteristics say the opposite
-				module.Characteristics |= dnlib.PE.Characteristics.Bit32Machine | dnlib.PE.Characteristics.Dll;
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(compiled.Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			options.PEHeadersOptions.Characteristics = null;
+			// The module's characteristics say the opposite
+			module.Characteristics |= dnlib.PE.Characteristics.Bit32Machine | dnlib.PE.Characteristics.Dll;
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					var characteristics = peReader.PEHeaders.CoffHeader.Characteristics;
-					Assert.Equal(System.Reflection.PortableExecutable.Characteristics.ExecutableImage, characteristics & (System.Reflection.PortableExecutable.Characteristics.ExecutableImage | System.Reflection.PortableExecutable.Characteristics.Dll | System.Reflection.PortableExecutable.Characteristics.Bit32Machine));
-					Assert.Equal(PEMagic.PE32Plus, peReader.PEHeaders.PEHeader!.Magic);
-				}
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			var characteristics = peReader.PEHeaders.CoffHeader.Characteristics;
+			Assert.Equal(System.Reflection.PortableExecutable.Characteristics.ExecutableImage, characteristics & (System.Reflection.PortableExecutable.Characteristics.ExecutableImage | System.Reflection.PortableExecutable.Characteristics.Dll | System.Reflection.PortableExecutable.Characteristics.Bit32Machine));
+			Assert.Equal(PEMagic.PE32Plus, peReader.PEHeaders.PEHeader!.Magic);
 		}
 
 		// The values of the optional header that are null in the options are the values of the original file. The
 		// subsystem too: it isn't the one of the module's kind (a GUI app here, the file is a console DLL).
 		[Fact]
 		public void NullHeaderOptionsKeepTheValuesOfTheFile() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				module.Kind = ModuleKind.Windows;
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				var peOptions = options.PEHeadersOptions;
-				peOptions.MajorLinkerVersion = null;
-				peOptions.MinorLinkerVersion = null;
-				peOptions.MajorOperatingSystemVersion = null;
-				peOptions.MajorImageVersion = null;
-				peOptions.Subsystem = null;
-				peOptions.DllCharacteristics = null;
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(Image);
+			module.Kind = ModuleKind.Windows;
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			var peOptions = options.PEHeadersOptions;
+			peOptions.MajorLinkerVersion = null;
+			peOptions.MinorLinkerVersion = null;
+			peOptions.MajorOperatingSystemVersion = null;
+			peOptions.MajorImageVersion = null;
+			peOptions.Subsystem = null;
+			peOptions.DllCharacteristics = null;
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				using (var original = new PEReader(ImmutableArray.Create(Image)))
-				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					var a = original.PEHeaders.PEHeader!;
-					var b = written.PEHeaders.PEHeader!;
-					Assert.Equal(a.MajorLinkerVersion, b.MajorLinkerVersion);
-					Assert.Equal(a.MinorLinkerVersion, b.MinorLinkerVersion);
-					Assert.Equal(a.MajorOperatingSystemVersion, b.MajorOperatingSystemVersion);
-					Assert.Equal(a.MajorImageVersion, b.MajorImageVersion);
-					Assert.Equal(a.Subsystem, b.Subsystem);
-					Assert.Equal(a.DllCharacteristics, b.DllCharacteristics);
-				}
-			}
+			using var original = new PEReader(ImmutableArray.Create(Image));
+			using var written = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			var a = original.PEHeaders.PEHeader!;
+			var b = written.PEHeaders.PEHeader!;
+			Assert.Equal(a.MajorLinkerVersion, b.MajorLinkerVersion);
+			Assert.Equal(a.MinorLinkerVersion, b.MinorLinkerVersion);
+			Assert.Equal(a.MajorOperatingSystemVersion, b.MajorOperatingSystemVersion);
+			Assert.Equal(a.MajorImageVersion, b.MajorImageVersion);
+			Assert.Equal(a.Subsystem, b.Subsystem);
+			Assert.Equal(a.DllCharacteristics, b.DllCharacteristics);
 		}
 
 		// Fixed in this commit: a 64-bit option that doesn't fit in the file's 32-bit header was truncated (4 GB + 1
 		// was written as 1). It's ignored like an option that is null: the file keeps its value.
 		[Fact]
 		public void HeaderOptionsThatDoNotFitInA32BitHeaderKeepTheValuesOfTheFile() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				var peOptions = options.PEHeadersOptions;
-				peOptions.ImageBase = 0x1_8000_0000;
-				peOptions.SizeOfStackReserve = 0x1_0000_0001;
-				peOptions.SizeOfStackCommit = ulong.MaxValue;
-				peOptions.SizeOfHeapReserve = 0x1_0000_0000;
-				// It fits
-				peOptions.SizeOfHeapCommit = 0x3000;
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			var peOptions = options.PEHeadersOptions;
+			peOptions.ImageBase = 0x1_8000_0000;
+			peOptions.SizeOfStackReserve = 0x1_0000_0001;
+			peOptions.SizeOfStackCommit = ulong.MaxValue;
+			peOptions.SizeOfHeapReserve = 0x1_0000_0000;
+			// It fits
+			peOptions.SizeOfHeapCommit = 0x3000;
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				using (var original = new PEReader(ImmutableArray.Create(Image)))
-				using (var written = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					var a = original.PEHeaders.PEHeader!;
-					var b = written.PEHeaders.PEHeader!;
-					Assert.Equal(PEMagic.PE32, a.Magic);
-					Assert.Equal(a.ImageBase, b.ImageBase);
-					Assert.Equal(a.SizeOfStackReserve, b.SizeOfStackReserve);
-					Assert.Equal(a.SizeOfStackCommit, b.SizeOfStackCommit);
-					Assert.Equal(a.SizeOfHeapReserve, b.SizeOfHeapReserve);
-					Assert.Equal(0x3000UL, b.SizeOfHeapCommit);
-				}
-			}
+			using var original = new PEReader(ImmutableArray.Create(Image));
+			using var written = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			var a = original.PEHeaders.PEHeader!;
+			var b = written.PEHeaders.PEHeader!;
+			Assert.Equal(PEMagic.PE32, a.Magic);
+			Assert.Equal(a.ImageBase, b.ImageBase);
+			Assert.Equal(a.SizeOfStackReserve, b.SizeOfStackReserve);
+			Assert.Equal(a.SizeOfStackCommit, b.SizeOfStackCommit);
+			Assert.Equal(a.SizeOfHeapReserve, b.SizeOfHeapReserve);
+			Assert.Equal(0x3000UL, b.SizeOfHeapCommit);
 		}
 
 		// The sections of the original file and the writer's parts, while the module is written. They don't exist
 		// before Write().
 		[Fact]
 		public void TheOriginalSectionsAreKnownWhileTheModuleIsWritten() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				var writer = new NativeModuleWriter(module, options);
-				Assert.Throws<InvalidOperationException>(() => writer.Sections);
-				Assert.Throws<InvalidOperationException>(() => writer.OrigSections);
-				Assert.Throws<InvalidOperationException>(() => writer.TextSection);
-				Assert.Same(module, writer.ModuleDefMD);
-				Assert.True(writer.IsNativeWriter);
-				bool asked = false;
-				// The original sections are freed when the file has been written: they're asked for before that
-				options.WriterEvent += (sender, e) => {
-					if (e.Event != ModuleWriterEvent.BeginWriteChunks)
-						return;
-					var nativeWriter = Assert.IsType<NativeModuleWriter>(e.Writer);
-					Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Count, nativeWriter.OrigSections.Count);
-					Assert.All(nativeWriter.OrigSections, a => Assert.Contains("FO:", a.ToString(), StringComparison.Ordinal));
-					// Sections has the sections that the writer adds to the original ones
-					Assert.NotNull(nativeWriter.Sections);
-					Assert.NotNull(nativeWriter.TextSection);
-					Assert.Same(options, nativeWriter.Options);
-					_ = nativeWriter.RsrcSection;
-					asked = true;
-				};
-				var stream = new MemoryStream();
-				writer.Write(stream);
-				Assert.True(asked);
-				// The options can be replaced
-				var otherOptions = new NativeModuleWriterOptions(module, optimizeImageSize: false);
-				writer.Options = otherOptions;
-				Assert.Same(otherOptions, writer.Options);
-			}
+			using var module = ModuleDefMD.Load(Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			var writer = new NativeModuleWriter(module, options);
+			Assert.Throws<InvalidOperationException>(() => writer.Sections);
+			Assert.Throws<InvalidOperationException>(() => writer.OrigSections);
+			Assert.Throws<InvalidOperationException>(() => writer.TextSection);
+			Assert.Same(module, writer.ModuleDefMD);
+			Assert.True(writer.IsNativeWriter);
+			bool asked = false;
+			// The original sections are freed when the file has been written: they're asked for before that
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.BeginWriteChunks)
+					return;
+				var nativeWriter = Assert.IsType<NativeModuleWriter>(e.Writer);
+				Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Count, nativeWriter.OrigSections.Count);
+				Assert.All(nativeWriter.OrigSections, a => Assert.Contains("FO:", a.ToString(), StringComparison.Ordinal));
+				// Sections has the sections that the writer adds to the original ones
+				Assert.NotNull(nativeWriter.Sections);
+				Assert.NotNull(nativeWriter.TextSection);
+				Assert.Same(options, nativeWriter.Options);
+				_ = nativeWriter.RsrcSection;
+				asked = true;
+			};
+			var stream = new MemoryStream();
+			writer.Write(stream);
+			Assert.True(asked);
+			// The options can be replaced
+			var otherOptions = new NativeModuleWriterOptions(module, optimizeImageSize: false);
+			writer.Options = otherOptions;
+			Assert.Same(otherOptions, writer.Options);
 		}
 
 		// AddSection() adds a section after the original sections and the sections that the native writer adds
 		[Fact]
 		public void AddSectionAddsASectionAfterTheNewSections() {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				var section = new PESection(".added", 0x40000040);
-				section.Add(new ByteArrayChunk([1, 2, 3]), 4);
-				options.WriterEvent += (sender, e) => {
-					if (e.Event == ModuleWriterEvent.PESectionsCreated)
-						e.Writer.AddSection(section);
-				};
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			var section = new PESection(".added", 0x40000040);
+			section.Add(new ByteArrayChunk([1, 2, 3]), 4);
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == ModuleWriterEvent.PESectionsCreated)
+					e.Writer.AddSection(section);
+			};
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					var names = peReader.PEHeaders.SectionHeaders.Select(a => a.Name).ToList();
-					// The new .text section is empty (everything fits in the original sections), so it's not written
-					Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Select(a => a.DisplayName).Concat(new[] { ".added" }), names);
-					Assert.Equal(".added", names[names.Count - 1]);
-					var header = peReader.PEHeaders.SectionHeaders[names.Count - 1];
-					Assert.Equal(new byte[] { 1, 2, 3 }, peReader.GetSectionData(header.VirtualAddress).GetContent(0, 3));
-				}
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			var names = peReader.PEHeaders.SectionHeaders.Select(a => a.Name).ToList();
+			// The new .text section is empty (everything fits in the original sections), so it's not written
+			Assert.Equal(module.Metadata.PEImage.ImageSectionHeaders.Select(a => a.DisplayName).Concat(new[] { ".added" }), names);
+			Assert.Equal(".added", names[names.Count - 1]);
+			var header = peReader.PEHeaders.SectionHeaders[names.Count - 1];
+			Assert.Equal(new byte[] { 1, 2, 3 }, peReader.GetSectionData(header.VirtualAddress).GetContent(0, 3));
 		}
 
 		// The body of Overlapping starts inside the body of Number: its tiny header is the operand of ldc.i4.s (6 = a
@@ -352,17 +337,15 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void FatBodiesAreWrittenWhereTheyWere() {
 			var image = IlAssembler.Assemble(ReusedBodiesSource).Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
-				Assert.Contains(fatMethods, a => GetRva(module, a) % 8 == 4);
-				var written = NativeWrite(module, optimizeImageSize: true);
+			using var module = ModuleDefMD.Load(image);
+			Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
+			Assert.Contains(fatMethods, a => GetRva(module, a) % 8 == 4);
+			var written = NativeWrite(module, optimizeImageSize: true);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					foreach (var name in fatMethods)
-						Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
-					Assert.Equal(new[] { 1001, 1002, 1003, 1004 }, new[] { "Fat1", "Fat2", "Fat3", "Fat4" }.Select(a => GetNumber(writtenModule, a)));
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			foreach (var name in fatMethods)
+				Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
+			Assert.Equal(new[] { 1001, 1002, 1003, 1004 }, new[] { "Fat1", "Fat2", "Fat3", "Fat4" }.Select(a => GetNumber(writtenModule, a)));
 		}
 
 		// Two methods whose bodies have the same RVA in the original file
@@ -443,48 +426,45 @@ namespace dnlib.Tests.Writer {
 			// The size of data directory 14 (.NET header)
 			LittleEndian.GetBytes(0x40U).CopyTo(image, GetOptionalHeaderOffset(image) + 96 + 14 * 8 + 4);
 			byte[] written;
-			using (var module = ModuleDefMD.Load(image)) {
-				module.Types.Add(new TypeDefUser("Ns", "AddedTypeWithAVeryLongNameSoThatTheMetadataDoesNotFitWhereItWas", module.CorLibTypes.Object.TypeDefOrRef));
-				Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
-				written = NativeWrite(module, optimizeImageSize: true);
+			using var module = ModuleDefMD.Load(image);
+			module.Types.Add(new TypeDefUser("Ns", "AddedTypeWithAVeryLongNameSoThatTheMetadataDoesNotFitWhereItWas", module.CorLibTypes.Object.TypeDefOrRef));
+			Assert.All(fatMethods, a => Assert.Equal(12, GetFunctions(module).FindMethod(a)!.Body!.HeaderSize));
+			written = NativeWrite(module, optimizeImageSize: true);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
-					foreach (var name in fatMethods)
-						Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
-					Assert.Equal(1234, GetNumber(writtenModule, "AfterHandler"));
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+			foreach (var name in fatMethods)
+				Assert.Equal(GetRva(module, name), GetRva(writtenModule, name));
+			Assert.Equal(1234, GetNumber(writtenModule, "AfterHandler"));
 		}
 
 		// Found by mutation testing: MethodBodyChunks.Remove() while bodies are written where they were wasn't
 		// tested. It's an error: the body could be at its old location.
 		[Theory, InlineData(false), InlineData(true)]
 		public void MethodBodyCanOnlyBeRemovedIfBodiesAreNotWrittenWhereTheyWere(bool optimizeImageSize) {
-			using (var module = ModuleDefMD.Load(IlAssembler.Assemble(ReusedBodiesSource).Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize);
-				Exception? exception = null;
-				bool? removed = null;
-				options.WriterEvent += (sender, e) => {
-					if (e.Event != ModuleWriterEvent.ChunksCreated)
-						return;
-					try {
-						removed = e.Writer.MethodBodies.Remove(new MethodBody([0x0A, 0x2A]));
-					}
-					catch (InvalidOperationException ex) {
-						exception = ex;
-					}
-				};
-				module.NativeWrite(new MemoryStream(), options);
+			using var module = ModuleDefMD.Load(IlAssembler.Assemble(ReusedBodiesSource).Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize);
+			Exception? exception = null;
+			bool? removed = null;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.ChunksCreated)
+					return;
+				try {
+					removed = e.Writer.MethodBodies.Remove(new MethodBody([0x0A, 0x2A]));
+				}
+				catch (InvalidOperationException ex) {
+					exception = ex;
+				}
+			};
+			module.NativeWrite(new MemoryStream(), options);
 
-				if (optimizeImageSize) {
-					Assert.Null(removed);
-					Assert.Equal("Reusing old body locations is enabled. Can't remove bodies.", exception?.Message);
-				}
-				else {
-					Assert.Null(exception);
-					Assert.False(removed);
-				}
+			if (optimizeImageSize) {
+				Assert.Null(removed);
+				Assert.Equal("Reusing old body locations is enabled. Can't remove bodies.", exception?.Message);
+			}
+			else {
+				Assert.Null(exception);
+				Assert.False(removed);
 			}
 		}
 
@@ -492,17 +472,16 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void NativeWriteToAFileOrAStream() {
 			var image = Fixtures.Fixtures.Features.Image;
-			using (var original = ModuleDefMD.Load(image))
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Written.exe");
-				original.NativeWrite(file, null);
-				var stream = new MemoryStream();
-				original.NativeWrite(stream);
+			using var original = ModuleDefMD.Load(image);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Written.exe");
+			original.NativeWrite(file, null);
+			var stream = new MemoryStream();
+			original.NativeWrite(stream);
 
-				using (var fromFile = ModuleDefMD.Load(File.ReadAllBytes(file)))
-					ModuleComparer.AssertEqual(original, fromFile, new ModuleDumpOptions { MaxStack = true });
-				Assert.Equal(File.ReadAllBytes(file), stream.ToArray());
-			}
+			using (var fromFile = ModuleDefMD.Load(File.ReadAllBytes(file)))
+				ModuleComparer.AssertEqual(original, fromFile, new ModuleDumpOptions { MaxStack = true });
+			Assert.Equal(File.ReadAllBytes(file), stream.ToArray());
 		}
 
 		// The offsets of fields in the PE optional header (PE32, the fixture is a 32-bit file)
@@ -511,10 +490,9 @@ namespace dnlib.Tests.Writer {
 		const int numberOfRvaAndSizesOffset = 92;
 
 		static int GetOptionalHeaderOffset(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				Assert.Equal(PEMagic.PE32, peReader.PEHeaders.PEHeader!.Magic);
-				return peReader.PEHeaders.PEHeaderStartOffset;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			Assert.Equal(PEMagic.PE32, peReader.PEHeaders.PEHeader!.Magic);
+			return peReader.PEHeaders.PEHeaderStartOffset;
 		}
 
 		static uint ReadNumberOfRvaAndSizes(byte[] image) => LittleEndian.ToUInt32(image, GetOptionalHeaderOffset(image) + numberOfRvaAndSizesOffset);
@@ -533,13 +511,12 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void NumberOfDataDirectoriesIsKept() {
 			var image = CreateImageWith15DataDirectories();
-			using (var module = ModuleDefMD.Load(image)) {
-				var written = NativeWrite(module, optimizeImageSize: true);
+			using var module = ModuleDefMD.Load(image);
+			var written = NativeWrite(module, optimizeImageSize: true);
 
-				Assert.Equal(15U, ReadNumberOfRvaAndSizes(written));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
-			}
+			Assert.Equal(15U, ReadNumberOfRvaAndSizes(written));
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		[Theory]
@@ -548,12 +525,11 @@ namespace dnlib.Tests.Writer {
 		// There's only room for 16
 		[InlineData(17U)]
 		public void InvalidNumberOfDataDirectoriesIsAnError(uint count) {
-			using (var module = ModuleDefMD.Load(Image)) {
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
-				options.PEHeadersOptions.NumberOfRvaAndSizes = count;
+			using var module = ModuleDefMD.Load(Image);
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true);
+			options.PEHeadersOptions.NumberOfRvaAndSizes = count;
 
-				Assert.Throws<ModuleWriterException>(() => module.NativeWrite(new MemoryStream(), options));
-			}
+			Assert.Throws<ModuleWriterException>(() => module.NativeWrite(new MemoryStream(), options));
 		}
 
 		// Fixed in 1bdc408a: the writer threw OverflowException. Fixed in this commit: it threw even if the logger
@@ -571,20 +547,19 @@ namespace dnlib.Tests.Writer {
 			if (sectionAlignment is uint newSectionAlignment)
 				LittleEndian.GetBytes(newSectionAlignment).CopyTo(image, GetOptionalHeaderOffset(image) + sectionAlignmentOffset);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
-				Assert.Contains("Invalid PE alignment", exception.Message, StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(image);
+			var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+			Assert.Contains("Invalid PE alignment", exception.Message, StringComparison.Ordinal);
 
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
-				var written = stream.ToArray();
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+			var written = stream.ToArray();
 
-				int writtenOffset = GetOptionalHeaderOffset(written);
-				Assert.Equal(expectedSectionAlignment, LittleEndian.ToUInt32(written, writtenOffset + sectionAlignmentOffset));
-				Assert.Equal(expectedFileAlignment, LittleEndian.ToUInt32(written, writtenOffset + fileAlignmentOffset));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
-			}
+			int writtenOffset = GetOptionalHeaderOffset(written);
+			Assert.Equal(expectedSectionAlignment, LittleEndian.ToUInt32(written, writtenOffset + sectionAlignmentOffset));
+			Assert.Equal(expectedFileAlignment, LittleEndian.ToUInt32(written, writtenOffset + fileAlignmentOffset));
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// Fixed in this commit: an original section whose raw data is past the end of the file kept its SizeOfRawData,
@@ -645,8 +620,8 @@ namespace dnlib.Tests.Writer {
 		}
 
 		static uint[] GetSectionRvas(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return [.. peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress)];
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return [.. peReader.PEHeaders.SectionHeaders.Select(a => (uint)a.VirtualAddress)];
 		}
 
 		// .text ends after both other sections: .sdata overlaps it, and so does .reloc, which starts after the end of
@@ -654,17 +629,16 @@ namespace dnlib.Tests.Writer {
 		[Fact]
 		public void EverySectionThatOverlapsAnEarlierSectionIsAnError() {
 			var image = CreateImageWithSectionVirtualSize(0, 0x10000);
-			using (var module = ModuleDefMD.Load(image)) {
-				var errors = new System.Collections.Generic.List<string>();
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = new ErrorCollector(errors) };
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
+			using var module = ModuleDefMD.Load(image);
+			var errors = new System.Collections.Generic.List<string>();
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = new ErrorCollector(errors) };
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
 
-				Assert.Equal(2, errors.Count);
-				Assert.Contains("Section .sdata (RVA ", errors[0], StringComparison.Ordinal);
-				Assert.Contains("Section .reloc (RVA ", errors[1], StringComparison.Ordinal);
-				Assert.Equal(GetSectionRvas(image), GetSectionRvas(stream.ToArray()).Take(3));
-			}
+			Assert.Equal(2, errors.Count);
+			Assert.Contains("Section .sdata (RVA ", errors[0], StringComparison.Ordinal);
+			Assert.Contains("Section .reloc (RVA ", errors[1], StringComparison.Ordinal);
+			Assert.Equal(GetSectionRvas(image), GetSectionRvas(stream.ToArray()).Take(3));
 		}
 
 		sealed class ErrorCollector : ILogger {
@@ -684,21 +658,20 @@ namespace dnlib.Tests.Writer {
 		[InlineData(1, ".reloc")]
 		public void SectionThatOverlapsTheNextSectionInMemoryIsAnError(int sectionIndex, string overlappedSection) {
 			var image = CreateImageWithSectionVirtualSize(sectionIndex, 0x10000);
-			using (var module = ModuleDefMD.Load(image)) {
-				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
-				Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message, StringComparison.Ordinal);
-				Assert.Contains("overlaps the headers or another section in memory", exception.Message, StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(image);
+			var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+			Assert.Contains($"Section {overlappedSection} (RVA ", exception.Message, StringComparison.Ordinal);
+			Assert.Contains("overlaps the headers or another section in memory", exception.Message, StringComparison.Ordinal);
 
-				var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance };
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, options);
-				var written = stream.ToArray();
+			var options = new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance };
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, options);
+			var written = stream.ToArray();
 
-				var origRvas = GetSectionRvas(image);
-				Assert.Equal(origRvas, GetSectionRvas(written).Take(origRvas.Length));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
-			}
+			var origRvas = GetSectionRvas(image);
+			Assert.Equal(origRvas, GetSectionRvas(written).Take(origRvas.Length));
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// Fixed in this commit: the end of the section is past 4 GB, and computing the RVA of the new sections threw
@@ -715,30 +688,28 @@ namespace dnlib.Tests.Writer {
 			using (var peReader = new PEReader(ImmutableArray.Create(Image)))
 				dataSize = (uint)peReader.PEHeaders.SectionHeaders[2].SizeOfRawData;
 			if (sizeOfRawData is uint rawSize) {
-				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-					int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
-					LittleEndian.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
-				}
+				using var peReader = new PEReader(ImmutableArray.Create(image));
+				int sectionHeaderOffset = peReader.PEHeaders.PEHeaderStartOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader + 2 * 0x28;
+				LittleEndian.GetBytes(rawSize).CopyTo(image, sectionHeaderOffset + 0x10);
 			}
-			using (var module = ModuleDefMD.Load(image)) {
-				var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
-				// VirtualSize 0 means SizeOfRawData
-				Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message, StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(image);
+			var exception = Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: true));
+			// VirtualSize 0 means SizeOfRawData
+			Assert.Contains("Section .reloc (RVA 00006000, VirtualSize FFFFF000) ends past 4 GB in memory", exception.Message, StringComparison.Ordinal);
 
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
-				var written = stream.ToArray();
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+			var written = stream.ToArray();
 
-				using (var peReader = new PEReader(ImmutableArray.Create(written))) {
-					var reloc = peReader.PEHeaders.SectionHeaders[2];
-					Assert.Equal(".reloc", reloc.Name);
-					Assert.Equal(0x6000, reloc.VirtualAddress);
-					Assert.Equal((int)dataSize, reloc.SizeOfRawData);
-					Assert.Equal((int)dataSize, reloc.VirtualSize);
-				}
-				using (var writtenModule = ModuleDefMD.Load(written))
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var reloc = peReader.PEHeaders.SectionHeaders[2];
+				Assert.Equal(".reloc", reloc.Name);
+				Assert.Equal(0x6000, reloc.VirtualAddress);
+				Assert.Equal((int)dataSize, reloc.SizeOfRawData);
+				Assert.Equal((int)dataSize, reloc.VirtualSize);
 			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// The fixture with FileAlignment 1 and the file data of every section 2 bytes later: a file offset in a section
@@ -746,16 +717,15 @@ namespace dnlib.Tests.Writer {
 		static byte[] CreateImageWithUnalignedSectionData() {
 			var image = (byte[])Image.Clone();
 			int optionalHeaderOffset = GetOptionalHeaderOffset(image);
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
-				for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
-					int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
-					LittleEndian.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
-				}
-				LittleEndian.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
-				int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
-				return [.. image.Take(dataStart), .. new byte[2], .. image.Skip(dataStart)];
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			int firstSectionHeader = optionalHeaderOffset + peReader.PEHeaders.CoffHeader.SizeOfOptionalHeader;
+			for (int i = 0; i < peReader.PEHeaders.SectionHeaders.Length; i++) {
+				int pointerToRawDataOffset = firstSectionHeader + i * 0x28 + 0x14;
+				LittleEndian.GetBytes(LittleEndian.ToUInt32(image, pointerToRawDataOffset) + 2).CopyTo(image, pointerToRawDataOffset);
 			}
+			LittleEndian.GetBytes(1U).CopyTo(image, optionalHeaderOffset + fileAlignmentOffset);
+			int dataStart = peReader.PEHeaders.SectionHeaders[0].PointerToRawData;
+			return [.. image.Take(dataStart), .. new byte[2], .. image.Skip(dataStart)];
 		}
 
 		// Fixed in this commit: the metadata is written where it was (it fits), and the file offsets of the heaps were
@@ -771,12 +741,11 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(2, (int)module.Metadata.MetadataHeader.StartOffset & 3);
 				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
 				writtenOnce = NativeWrite(module, optimizeImageSize: true);
-				using (var written = ModuleDefMD.Load(writtenOnce)) {
-					// Written where it was
-					Assert.Equal(module.Metadata.MetadataHeader.StartOffset, written.Metadata.MetadataHeader.StartOffset);
-					ModuleComparer.AssertEqual(module, written, new ModuleDumpOptions { MaxStack = true });
-					writtenTwice = NativeWrite(written, optimizeImageSize: true);
-				}
+				using var written = ModuleDefMD.Load(writtenOnce);
+				// Written where it was
+				Assert.Equal(module.Metadata.MetadataHeader.StartOffset, written.Metadata.MetadataHeader.StartOffset);
+				ModuleComparer.AssertEqual(module, written, new ModuleDumpOptions { MaxStack = true });
+				writtenTwice = NativeWrite(written, optimizeImageSize: true);
 			}
 			Assert.Equal(writtenOnce, writtenTwice);
 		}
@@ -789,19 +758,17 @@ namespace dnlib.Tests.Writer {
 		[InlineData(true)]
 		public void MetadataInANewSectionIsWrittenIfFileAlignmentIs1(bool optimizeImageSize) {
 			var image = CreateImageWithUnalignedSectionData();
-			using (var module = ModuleDefMD.Load(image)) {
-				// It doesn't fit in the old location
-				if (optimizeImageSize)
-					module.Find("Exports.Functions", isReflectionName: true)!.Name = new string('a', 0x2000);
-				var written = NativeWrite(module, optimizeImageSize);
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
-					var writtenTwice = NativeWrite(writtenModule, optimizeImageSize);
-					using (var writtenTwiceModule = ModuleDefMD.Load(writtenTwice))
-						ModuleComparer.AssertEqual(module, writtenTwiceModule, new ModuleDumpOptions { MaxStack = true });
-				}
-			}
+			using var module = ModuleDefMD.Load(image);
+			// It doesn't fit in the old location
+			if (optimizeImageSize)
+				module.Find("Exports.Functions", isReflectionName: true)!.Name = new string('a', 0x2000);
+			var written = NativeWrite(module, optimizeImageSize);
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.NotEqual(module.Metadata.MetadataHeader.StartOffset, writtenModule.Metadata.MetadataHeader.StartOffset);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			var writtenTwice = NativeWrite(writtenModule, optimizeImageSize);
+			using var writtenTwiceModule = ModuleDefMD.Load(writtenTwice);
+			ModuleComparer.AssertEqual(module, writtenTwiceModule, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// The size of the debug directory and its data is only read if the old location can be used again. SizeOfData can be
@@ -827,11 +794,10 @@ namespace dnlib.Tests.Writer {
 				LittleEndian.GetBytes(i == 0 ? endRva : 0).CopyTo(image, offset + i * 0x1C + 20);
 			}
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var written = NativeWrite(module, optimizeImageSize: true);
-				using (var writtenModule = ModuleDefMD.Load(written))
-					ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
-			}
+			using var module = ModuleDefMD.Load(image);
+			var written = NativeWrite(module, optimizeImageSize: true);
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(module, writtenModule, new ModuleDumpOptions { MaxStack = true });
 		}
 	}
 }

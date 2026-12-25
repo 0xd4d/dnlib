@@ -92,20 +92,18 @@ public class C {
 			string dnlib;
 			using (var module = ModuleDefMD.Load(baseImage)) {
 				var originalFields = GetDataFields(module);
-				using (var patched = ModuleDefMD.Load(image)) {
-					var a = patched.ResolveField(originalFields[0].Rid)!;
-					var b = patched.ResolveField(originalFields[1].Rid)!;
-					dnlib = Describe(a.InitialValue) + " / " + Describe(b.InitialValue);
-				}
+				using var patched = ModuleDefMD.Load(image);
+				var a = patched.ResolveField(originalFields[0].Rid)!;
+				var b = patched.ResolveField(originalFields[1].Rid)!;
+				dnlib = Describe(a.InitialValue) + " / " + Describe(b.InitialValue);
 			}
 
 			Func<string> readWithTheRuntime = () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("C")!;
-					var a = (int[])type.GetField("A")!.GetValue(null)!;
-					var b = (int[])type.GetField("B")!.GetValue(null)!;
-					return string.Join(" ", a.Select(x => x.ToString("X", CultureInfo.InvariantCulture))) + " / " + string.Join(" ", b.Select(x => x.ToString("X", CultureInfo.InvariantCulture)));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("C")!;
+				var a = (int[])type.GetField("A")!.GetValue(null)!;
+				var b = (int[])type.GetField("B")!.GetValue(null)!;
+				return string.Join(" ", a.Select(x => x.ToString("X", CultureInfo.InvariantCulture))) + " / " + string.Join(" ", b.Select(x => x.ToString("X", CultureInfo.InvariantCulture)));
 			};
 			// .NET reads the memory at the address also if it isn't in the file: a fatal error stops the process if
 			// there's no memory, else the field has the values that are there

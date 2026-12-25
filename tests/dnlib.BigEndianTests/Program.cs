@@ -120,13 +120,12 @@ namespace dnlib.BigEndianTests {
 			}
 
 			foreach (var flags in new[] { (MetadataFlags)0, MetadataFlags.PreserveAll }) {
-				using (var module = Load()!) {
-					yield return Try(() => {
-						var stream = new MemoryStream();
-						module.Write(stream, new ModuleWriterOptions(module) { MetadataOptions = { Flags = flags }, Logger = DummyLogger.NoThrowInstance });
-						return Hash(stream.ToArray());
-					});
-				}
+				using var module = Load()!;
+				yield return Try(() => {
+					var stream = new MemoryStream();
+					module.Write(stream, new ModuleWriterOptions(module) { MetadataOptions = { Flags = flags }, Logger = DummyLogger.NoThrowInstance });
+					return Hash(stream.ToArray());
+				});
 			}
 
 			using (var module = Load()!) {
@@ -157,8 +156,8 @@ namespace dnlib.BigEndianTests {
 		}
 
 		static string Hash(byte[] data) {
-			using (var sha256 = SHA256.Create())
-				return BitConverter.ToString(sha256.ComputeHash(data), 0, 8).Replace("-", "");
+			using var sha256 = SHA256.Create();
+			return BitConverter.ToString(sha256.ComputeHash(data), 0, 8).Replace("-", "");
 		}
 	}
 }

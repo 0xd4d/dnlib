@@ -83,13 +83,12 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			created.AddMethod("Empty");
 
-			using (var module = created.WriteAndRead()) {
-				var method = CreatedModule.GetType(module).FindMethod("Empty")!;
+			using var module = created.WriteAndRead();
+			var method = CreatedModule.GetType(module).FindMethod("Empty")!;
 
-				Assert.NotEqual(0U, (uint)method.RVA);
-				Assert.NotNull(method.Body);
-				Assert.Empty(method.Body.Instructions);
-			}
+			Assert.NotEqual(0U, (uint)method.RVA);
+			Assert.NotNull(method.Body);
+			Assert.Empty(method.Body.Instructions);
 		}
 
 		[Fact]
@@ -98,12 +97,11 @@ namespace dnlib.Tests.Writer {
 			var method = created.AddMethod("NoBody");
 			method.Body = null;
 
-			using (var module = created.WriteAndRead()) {
-				var written = CreatedModule.GetType(module).FindMethod("NoBody")!;
+			using var module = created.WriteAndRead();
+			var written = CreatedModule.GetType(module).FindMethod("NoBody")!;
 
-				Assert.Equal(0U, (uint)written.RVA);
-				Assert.Null(written.Body);
-			}
+			Assert.Equal(0U, (uint)written.RVA);
+			Assert.Null(written.Body);
 		}
 
 		// Fixed in da49fdd2: a tiny header has no InitLocals bit, so the localloc memory wasn't zeroed anymore
@@ -178,10 +176,9 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains("Exception handler is null", Assert.Throws<ModuleWriterException>(() => created.Write()).Message, StringComparison.Ordinal);
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var handler = Assert.Single(CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers);
-				Assert.Equal(ExceptionHandlerType.Finally, handler.HandlerType);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var handler = Assert.Single(CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers);
+			Assert.Equal(ExceptionHandlerType.Finally, handler.HandlerType);
 		}
 
 		// Fixed in this commit: the CLR (and the reader) only uses the low 16 bits of the number of handlers, but the
@@ -197,8 +194,8 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains("Too many exception handlers", Assert.Throws<ModuleWriterException>(() => created.Write()).Message, StringComparison.Ordinal);
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Equal(ushort.MaxValue, CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers.Count);
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(ushort.MaxValue, CreatedModule.GetType(module).FindMethod("M")!.Body!.ExceptionHandlers.Count);
 		}
 
 		// Fixed in 2f821c55: a small exception clause has 16-bit flags, the upper bits were lost
@@ -263,14 +260,13 @@ namespace dnlib.Tests.Writer {
 		// The first byte of the exception handler section of a method with a fat header: 0x01 = it has the
 		// exception handlers, 0x40 = they're in the big format
 		static bool HasFatExceptionClauses(byte[] image, MethodDef method) {
-			using (var peImage = new dnlib.PE.PEImage(image)) {
-				int offset = (int)peImage.ToFileOffset(method.RVA);
-				Assert.Equal(0x3003, dnlib.TestUtils.LittleEndian.ToUInt16(image, offset) & 0xF003);
-				int codeSize = dnlib.TestUtils.LittleEndian.ToInt32(image, offset + 4);
-				int sectionOffset = (offset + FatHeaderSize + codeSize + 3) & ~3;
-				Assert.Equal(1, image[sectionOffset] & 0x3F);
-				return (image[sectionOffset] & 0x40) != 0;
-			}
+			using var peImage = new dnlib.PE.PEImage(image);
+			int offset = (int)peImage.ToFileOffset(method.RVA);
+			Assert.Equal(0x3003, dnlib.TestUtils.LittleEndian.ToUInt16(image, offset) & 0xF003);
+			int codeSize = dnlib.TestUtils.LittleEndian.ToInt32(image, offset + 4);
+			int sectionOffset = (offset + FatHeaderSize + codeSize + 3) & ~3;
+			Assert.Equal(1, image[sectionOffset] & 0x3F);
+			return (image[sectionOffset] & 0x40) != 0;
 		}
 
 		// An exception handler is written in the small format (12 bytes) or in the big one (24 bytes). All
@@ -302,24 +298,23 @@ namespace dnlib.Tests.Writer {
 
 			var image = created.Write();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var written = CreatedModule.GetType(module).FindMethod("M")!;
-				Assert.Equal(fat, HasFatExceptionClauses(image, written));
-				var body = written.Body!;
-				Assert.Equal(handlerCount, body.ExceptionHandlers.Count);
-				body.UpdateInstructionOffsets();
-				method.Body!.UpdateInstructionOffsets();
-				for (int i = 0; i < handlerCount; i++) {
-					var expected = method.Body.ExceptionHandlers[i];
-					var actual = body.ExceptionHandlers[i];
-					Assert.Equal(ExceptionHandlerType.Finally, actual.HandlerType);
-					Assert.Equal((expected.TryStart!.Offset, expected.TryEnd!.Offset, expected.HandlerStart!.Offset, expected.HandlerEnd!.Offset),
-						(actual.TryStart!.Offset, actual.TryEnd!.Offset, actual.HandlerStart!.Offset, actual.HandlerEnd!.Offset));
-				}
-				Assert.Equal((uint)nopsBefore, body.ExceptionHandlers[0].TryStart!.Offset);
-				Assert.Equal((uint)tryLength, body.ExceptionHandlers[0].TryEnd!.Offset - body.ExceptionHandlers[0].TryStart!.Offset);
-				Assert.Equal((uint)handlerLength, body.ExceptionHandlers[0].HandlerEnd!.Offset - body.ExceptionHandlers[0].HandlerStart!.Offset);
+			using var module = ModuleDefMD.Load(image);
+			var written = CreatedModule.GetType(module).FindMethod("M")!;
+			Assert.Equal(fat, HasFatExceptionClauses(image, written));
+			var body = written.Body!;
+			Assert.Equal(handlerCount, body.ExceptionHandlers.Count);
+			body.UpdateInstructionOffsets();
+			method.Body!.UpdateInstructionOffsets();
+			for (int i = 0; i < handlerCount; i++) {
+				var expected = method.Body.ExceptionHandlers[i];
+				var actual = body.ExceptionHandlers[i];
+				Assert.Equal(ExceptionHandlerType.Finally, actual.HandlerType);
+				Assert.Equal((expected.TryStart!.Offset, expected.TryEnd!.Offset, expected.HandlerStart!.Offset, expected.HandlerEnd!.Offset),
+					(actual.TryStart!.Offset, actual.TryEnd!.Offset, actual.HandlerStart!.Offset, actual.HandlerEnd!.Offset));
 			}
+			Assert.Equal((uint)nopsBefore, body.ExceptionHandlers[0].TryStart!.Offset);
+			Assert.Equal((uint)tryLength, body.ExceptionHandlers[0].TryEnd!.Offset - body.ExceptionHandlers[0].TryStart!.Offset);
+			Assert.Equal((uint)handlerLength, body.ExceptionHandlers[0].HandlerEnd!.Offset - body.ExceptionHandlers[0].HandlerStart!.Offset);
 		}
 
 		// The writer finds a branch target with Instruction.Offset if the instructions are sorted by it,
@@ -489,8 +484,8 @@ namespace dnlib.Tests.Writer {
 			// With a logger that doesn't throw, the method is written with some other operand
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Equal(Code.Ret, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Last().OpCode.Code);
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(Code.Ret, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Last().OpCode.Code);
 		}
 
 		// An experimental opcode (0xF0-0xFB followed by a byte) is written; one with an InlinePhi operand
@@ -596,17 +591,16 @@ namespace dnlib.Tests.Writer {
 
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal(1U, module.TablesStream.StandAloneSigTable.Rows);
-				var standAloneSig = module.ResolveStandAloneSig(1)!;
-				Assert.Equal(isFieldSignature ? "System.String" : "System.Int32 (System.String)", isFieldSignature ? (standAloneSig.Signature as FieldSig)?.Type?.FullName : standAloneSig.MethodSig?.ToString());
-				var instruction = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions[2];
-				// The operand of the instruction is the signature of that row if it's a method signature
-				if (isFieldSignature)
-					Assert.Null(instruction.Operand);
-				else
-					Assert.True(new SigComparer().Equals(signature, instruction.Operand as CallingConventionSig), $"The operand is {instruction.Operand}");
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(1U, module.TablesStream.StandAloneSigTable.Rows);
+			var standAloneSig = module.ResolveStandAloneSig(1)!;
+			Assert.Equal(isFieldSignature ? "System.String" : "System.Int32 (System.String)", isFieldSignature ? (standAloneSig.Signature as FieldSig)?.Type?.FullName : standAloneSig.MethodSig?.ToString());
+			var instruction = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions[2];
+			// The operand of the instruction is the signature of that row if it's a method signature
+			if (isFieldSignature)
+				Assert.Null(instruction.Operand);
+			else
+				Assert.True(new SigComparer().Equals(signature, instruction.Operand as CallingConventionSig), $"The operand is {instruction.Operand}");
 		}
 
 		// The no. prefix (FE 19) has two forms: ECMA-335's with a 1-byte operand (OpCodes.No, what Mono reads) and the
@@ -643,8 +637,8 @@ namespace dnlib.Tests.Writer {
 				// A module that was read like that is written with the operand again
 				var stream2 = new MemoryStream();
 				module.Write(stream2);
-				using (var module2 = ModuleDefMD.Load(stream2.ToArray(), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)))
-					Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no. 31; IL_0005: nop; IL_0006: ret", Read(module2, "WithOperand"));
+				using var module2 = ModuleDefMD.Load(stream2.ToArray(), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+				Assert.Equal("IL_0000: br.s IL_0006; IL_0002: no. 31; IL_0005: nop; IL_0006: ret", Read(module2, "WithOperand"));
 			}
 		}
 	}

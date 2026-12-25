@@ -35,17 +35,16 @@ namespace dnlib.Tests.Writer {
 
 		// The data of the .mvid section or null if the file has no such section
 		static byte[]? GetMvidSection(byte[] image) {
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var sections = peReader.PEHeaders.SectionHeaders.Where(a => a.Name == ".mvid").ToArray();
-				if (sections.Length == 0)
-					return null;
-				var section = Assert.Single(sections);
-				// It's the first section, and it's read-only data that can be discarded
-				Assert.Equal(".mvid", peReader.PEHeaders.SectionHeaders[0].Name);
-				Assert.Equal(SectionCharacteristics.ContainsInitializedData | SectionCharacteristics.MemRead | SectionCharacteristics.MemDiscardable, section.SectionCharacteristics);
-				Assert.Equal(16, section.VirtualSize);
-				return [.. image.Skip(section.PointerToRawData).Take(section.VirtualSize)];
-			}
+			using var peReader = new PEReader(new MemoryStream(image));
+			var sections = peReader.PEHeaders.SectionHeaders.Where(a => a.Name == ".mvid").ToArray();
+			if (sections.Length == 0)
+				return null;
+			var section = Assert.Single(sections);
+			// It's the first section, and it's read-only data that can be discarded
+			Assert.Equal(".mvid", peReader.PEHeaders.SectionHeaders[0].Name);
+			Assert.Equal(SectionCharacteristics.ContainsInitializedData | SectionCharacteristics.MemRead | SectionCharacteristics.MemDiscardable, section.SectionCharacteristics);
+			Assert.Equal(16, section.VirtualSize);
+			return [.. image.Skip(section.PointerToRawData).Take(section.VirtualSize)];
 		}
 
 		[Fact]
@@ -53,8 +52,8 @@ namespace dnlib.Tests.Writer {
 			var image = CreateImage(addMvidSection: true);
 
 			Assert.Equal(mvid.ToByteArray(), GetMvidSection(image));
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(mvid, module.Mvid);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(mvid, module.Mvid);
 		}
 
 		[Fact]
@@ -103,11 +102,10 @@ namespace dnlib.Tests.Writer {
 			Assert.True(result.Success);
 			var image = stream.ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal(module.Mvid!.Value.ToByteArray(), GetMvidSection(image));
-				Assert.True(new ModuleWriterOptions(module).AddMvidSection);
-				Assert.Equal(module.Mvid.Value.ToByteArray(), GetMvidSection(Write(module, addMvidSection: null)));
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(module.Mvid!.Value.ToByteArray(), GetMvidSection(image));
+			Assert.True(new ModuleWriterOptions(module).AddMvidSection);
+			Assert.Equal(module.Mvid.Value.ToByteArray(), GetMvidSection(Write(module, addMvidSection: null)));
 		}
 	}
 }

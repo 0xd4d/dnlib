@@ -138,10 +138,9 @@ public class C {
 			}
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("C")!;
-					return "M: " + ReadWithTheRuntime(type.GetMethod("M")!) + ", Normal: " + ReadWithTheRuntime(type.GetMethod("Normal")!);
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("C")!;
+				return "M: " + ReadWithTheRuntime(type.GetMethod("M")!) + ", Normal: " + ReadWithTheRuntime(type.GetMethod("Normal")!);
 			});
 		}
 	}

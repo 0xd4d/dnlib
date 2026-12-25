@@ -45,23 +45,21 @@ public class C { }";
 
 		// Every row (sorted): its name, "forwarder" if it has the flag, and where the type is
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				return string.Join(", ", module.ExportedTypes.Select(a => {
-					string implementation = a.Implementation.IsInvalid() ? "null" :
+			using var module = ModuleDefMD.Load(image);
+			return string.Join(", ", module.ExportedTypes.Select(a => {
+				string implementation = a.Implementation.IsInvalid() ? "null" :
 						a.Implementation is AssemblyRef ? "the core library" :
 						a.Implementation is ExportedType exportedType ? "exported type " + exportedType.TypeName :
 						a.Implementation.GetType().Name;
-					return a.TypeNamespace + "." + a.TypeName + (a.IsForwarder ? " forwarder" : "") + " in " + implementation;
-				}).OrderBy(a => a, StringComparer.Ordinal));
-			}
+				return a.TypeNamespace + "." + a.TypeName + (a.IsForwarder ? " forwarder" : "") + " in " + implementation;
+			}).OrderBy(a => a, StringComparer.Ordinal));
 		}
 
 		// The types that the assembly has for some names
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var names = new[] { "System.Text.Encoder", "System.IDisposable", "System.Text.IDisposable", "System.Encoder", "Encoder", "System.Text." };
-				return string.Join(", ", names.Select(a => a + ": " + Find(loaded.Assembly, a)));
-			}
+			using var loaded = new LoadedAssembly(image);
+			var names = new[] { "System.Text.Encoder", "System.IDisposable", "System.Text.IDisposable", "System.Encoder", "Encoder", "System.Text." };
+			return string.Join(", ", names.Select(a => a + ": " + Find(loaded.Assembly, a)));
 		}
 		static string Find(System.Reflection.Assembly assembly, string name) {
 			try {

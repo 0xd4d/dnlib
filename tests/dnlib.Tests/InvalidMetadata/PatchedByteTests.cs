@@ -36,32 +36,29 @@ namespace dnlib.Tests.InvalidMetadata {
 		// The file offset of the first metadata table row. Everything from the metadata header to here is
 		// header data: the metadata header, the stream headers and the header of the tables stream (#~).
 		static void GetMetadataHeaders(out int start, out int end) {
-			using (var peImage = new PEImage((byte[])ValidImage.Clone())) {
-				var metadata = MetadataFactory.CreateMetadata(peImage);
-				start = (int)metadata.MetadataHeader.StartOffset;
-				end = int.MaxValue;
-				foreach (var table in metadata.TablesStream.MDTables) {
-					if (!table.IsEmpty)
-						end = Math.Min(end, (int)table.StartOffset);
-				}
+			using var peImage = new PEImage((byte[])ValidImage.Clone());
+			var metadata = MetadataFactory.CreateMetadata(peImage);
+			start = (int)metadata.MetadataHeader.StartOffset;
+			end = int.MaxValue;
+			foreach (var table in metadata.TablesStream.MDTables) {
+				if (!table.IsEmpty)
+					end = Math.Min(end, (int)table.StartOffset);
 			}
 		}
 
 		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
 		public void PEHeaders() {
 			// The DOS header, the PE headers and the section headers are at the start of the file
-			using (var peImage = new PEImage((byte[])ValidImage.Clone())) {
-				int end = (int)peImage.ImageSectionHeaders[peImage.ImageSectionHeaders.Count - 1].EndOffset;
-				PatchBytes(0, end, allValues);
-			}
+			using var peImage = new PEImage((byte[])ValidImage.Clone());
+			int end = (int)peImage.ImageSectionHeaders[peImage.ImageSectionHeaders.Count - 1].EndOffset;
+			PatchBytes(0, end, allValues);
 		}
 
 		[Fact]
 		public void DotNetHeader() {
-			using (var peImage = new PEImage((byte[])ValidImage.Clone())) {
-				var cor20Header = MetadataFactory.CreateMetadata(peImage).ImageCor20Header;
-				PatchBytes((int)cor20Header.StartOffset, (int)cor20Header.EndOffset, allValues);
-			}
+			using var peImage = new PEImage((byte[])ValidImage.Clone());
+			var cor20Header = MetadataFactory.CreateMetadata(peImage).ImageCor20Header;
+			PatchBytes((int)cor20Header.StartOffset, (int)cor20Header.EndOffset, allValues);
 		}
 
 		[Fact]

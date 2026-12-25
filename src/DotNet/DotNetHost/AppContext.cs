@@ -167,8 +167,8 @@ namespace dnlib.DotNet.DotNetHost {
 				appHostPath = appPath;
 				appPath = appOfAppHost;
 			}
-			using (var lazyModule = new LazyModule(appPath, module, GetAppDllPath(appPath)))
-				return Create(appPath, appHostPath, lazyModule, options, jsonCache);
+			using var lazyModule = new LazyModule(appPath, module, GetAppDllPath(appPath));
+			return Create(appPath, appHostPath, lazyModule, options, jsonCache);
 		}
 
 		// The app host of an app: the given one, else the one next to the app (app.exe, or app on Linux and macOS)

@@ -53,13 +53,12 @@ namespace dnlib.Tests.Resources {
 		// Written by .NET
 		static byte[] WriteWithSystemWriter() {
 			var stream = new MemoryStream();
-			using (var writer = new SystemResourceWriter(stream)) {
-				foreach (var pair in values)
-					writer.AddResource(pair.Key, pair.Value);
-				writer.AddResource(StreamName, new MemoryStream(streamContent));
-				writer.Generate();
-				return stream.ToArray();
-			}
+			using var writer = new SystemResourceWriter(stream);
+			foreach (var pair in values)
+				writer.AddResource(pair.Key, pair.Value);
+			writer.AddResource(StreamName, new MemoryStream(streamContent));
+			writer.Generate();
+			return stream.ToArray();
 		}
 
 		// Written by dnlib
@@ -333,20 +332,19 @@ namespace dnlib.Tests.Resources {
 		public void UnpairedSurrogateInAStringValueIsWrittenLikeDotNetWritesIt() {
 			const string value = "a\uD800b";
 			var expected = new MemoryStream();
-			using (var writer = new SystemResourceWriter(expected)) {
-				writer.AddResource("Name", value);
-				writer.Generate();
-				var module = CreateModule();
-				var set = ResourceElementSet.CreateForResourceReader(module);
-				set.Add(new ResourceElement("Name", new ResourceDataFactory(module).Create(value)));
-				var stream = new MemoryStream();
-				ResourceWriter.Write(module, stream, set);
-				var file = stream.ToArray();
-				var bytes = new byte[] { 5, (byte)'a', 0xEF, 0xBF, 0xBD, (byte)'b' };
-				Assert.Equal(bytes, expected.ToArray().Skip((int)expected.Length - bytes.Length));
-				Assert.Equal(bytes, file.Skip(file.Length - bytes.Length));
-				Assert.Equal("a\uFFFDb", ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
-			}
+			using var writer = new SystemResourceWriter(expected);
+			writer.AddResource("Name", value);
+			writer.Generate();
+			var module = CreateModule();
+			var set = ResourceElementSet.CreateForResourceReader(module);
+			set.Add(new ResourceElement("Name", new ResourceDataFactory(module).Create(value)));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(module, stream, set);
+			var file = stream.ToArray();
+			var bytes = new byte[] { 5, (byte)'a', 0xEF, 0xBF, 0xBD, (byte)'b' };
+			Assert.Equal(bytes, expected.ToArray().Skip((int)expected.Length - bytes.Length));
+			Assert.Equal(bytes, file.Skip(file.Length - bytes.Length));
+			Assert.Equal("a\uFFFDb", ((BuiltInResourceData)ReadWithDnlib(file)["Name"]).Data);
 		}
 
 		// An unpaired surrogate that's encoded as UTF-8 (ED A0 80) isn't kept by .NET's reader, and the number of U+FFFD
@@ -550,13 +548,12 @@ namespace dnlib.Tests.Resources {
 
 		// Reads the file with ResourceManager, as an embedded resource of an assembly
 		static void WithResourceManager(byte[] file, Action<System.Resources.ResourceManager> action) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image)) {
-				module.Resources.Add(new EmbeddedResource("R.resources", file));
-				var stream = new MemoryStream();
-				module.Write(stream);
-				using (var loaded = new LoadedAssembly(stream.ToArray()))
-					action(new System.Resources.ResourceManager("R", loaded.Assembly));
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+			module.Resources.Add(new EmbeddedResource("R.resources", file));
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			action(new System.Resources.ResourceManager("R", loaded.Assembly));
 		}
 
 		// The length of a resource's name is a 7-bit encoded number. If it's negative, the resource is invalid.

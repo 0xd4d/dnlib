@@ -47,19 +47,18 @@ public static class Program {
 		// The PDB in the PE file or null if it has none: the entry's data is "MPDB", the size of the PDB and
 		// the PDB compressed with Deflate
 		static byte[]? GetEmbeddedPdb(byte[] image) {
-			using (var peReader = new PEReader(new MemoryStream(image))) {
-				var entries = peReader.ReadDebugDirectory().Where(a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb).ToArray();
-				if (entries.Length == 0)
-					return null;
-				var entry = Assert.Single(entries);
-				Assert.Equal("MPDB", System.Text.Encoding.ASCII.GetString(image, entry.DataPointer, 4));
-				int size = LittleEndian.ToInt32(image, entry.DataPointer + 4);
-				var pdb = new MemoryStream();
-				using (var deflate = new DeflateStream(new MemoryStream(image, entry.DataPointer + 8, entry.DataSize - 8), CompressionMode.Decompress))
-					deflate.CopyTo(pdb);
-				Assert.Equal(size, pdb.Length);
-				return pdb.ToArray();
-			}
+			using var peReader = new PEReader(new MemoryStream(image));
+			var entries = peReader.ReadDebugDirectory().Where(a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb).ToArray();
+			if (entries.Length == 0)
+				return null;
+			var entry = Assert.Single(entries);
+			Assert.Equal("MPDB", System.Text.Encoding.ASCII.GetString(image, entry.DataPointer, 4));
+			int size = LittleEndian.ToInt32(image, entry.DataPointer + 4);
+			var pdb = new MemoryStream();
+			using (var deflate = new DeflateStream(new MemoryStream(image, entry.DataPointer + 8, entry.DataSize - 8), CompressionMode.Decompress))
+				deflate.CopyTo(pdb);
+			Assert.Equal(size, pdb.Length);
+			return pdb.ToArray();
 		}
 
 		static byte[] Write(ModuleDef module, Action<ModuleWriterOptions>? changeOptions = null) {
@@ -73,22 +72,21 @@ public static class Program {
 		[Fact]
 		public void EmbeddedPdbIsReadWhenTheModuleIsLoaded() {
 			var withPdbFile = Compile(PdbKind.Portable);
-			using (var expected = RoundTrip.LoadWithPdb(withPdbFile.Image, withPdbFile.Pdb!))
-			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb)) {
-				Assert.NotNull(module.PdbState);
-				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState.PdbFileKind);
-				Assert.Equal(PdbFileKind.PortablePDB, expected.PdbState!.PdbFileKind);
-				var document = Assert.Single(module.PdbState.Documents);
-				Assert.Equal("/src/Program.cs", document.Url);
+			using var expected = RoundTrip.LoadWithPdb(withPdbFile.Image, withPdbFile.Pdb!);
+			using var module = ModuleDefMD.Load(imageWithEmbeddedPdb);
+			Assert.NotNull(module.PdbState);
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState.PdbFileKind);
+			Assert.Equal(PdbFileKind.PortablePDB, expected.PdbState!.PdbFileKind);
+			var document = Assert.Single(module.PdbState.Documents);
+			Assert.Equal("/src/Program.cs", document.Url);
 
-				// The same debug info as in the PDB file of the same program
-				var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
-				var expectedMain = expected.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
-				Assert.Equal(ModuleDumper.DumpType(expectedMain.DeclaringType!, new ModuleDumpOptions { Pdb = true }),
-					ModuleDumper.DumpType(main.DeclaringType!, new ModuleDumpOptions { Pdb = true }));
-				Assert.Contains(main.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
-				Assert.Contains(main.Body!.Variables, a => a.Name == "square");
-			}
+			// The same debug info as in the PDB file of the same program
+			var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+			var expectedMain = expected.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+			Assert.Equal(ModuleDumper.DumpType(expectedMain.DeclaringType!, new ModuleDumpOptions { Pdb = true }),
+				ModuleDumper.DumpType(main.DeclaringType!, new ModuleDumpOptions { Pdb = true }));
+			Assert.Contains(main.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
+			Assert.Contains(main.Body!.Variables, a => a.Name == "square");
 		}
 
 		// The data of the entry: "MPDB", the size of the PDB (4 bytes) and the compressed PDB. If the size isn't
@@ -135,30 +133,28 @@ public static class Program {
 				}
 			}
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Null(module.PdbState);
-				Assert.NotNull(module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body);
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Null(module.PdbState);
+			Assert.NotNull(module.Find("Program", isReflectionName: true)!.FindMethod("Main")!.Body);
 		}
 
 		// The option is for both: a PDB file on the disk and a PDB in the PE file
 		[Fact]
 		public void EmbeddedPdbIsNotReadIfTryToLoadPdbFromDiskIsFalse() {
 			var options = new ModuleCreationOptions { TryToLoadPdbFromDisk = false };
-			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options)) {
-				Assert.Null(module.PdbState);
-				var program = module.Find("Program", isReflectionName: true)!;
-				var bodyReadWithoutPdb = program.FindMethod("Throw")!.Body!;
-				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
+			using var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options);
+			Assert.Null(module.PdbState);
+			var program = module.Find("Program", isReflectionName: true)!;
+			var bodyReadWithoutPdb = program.FindMethod("Throw")!.Body!;
+			Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
 
-				// It can be loaded later. Only the method bodies that are read after that have debug info.
-				module.LoadPdb();
+			// It can be loaded later. Only the method bodies that are read after that have debug info.
+			module.LoadPdb();
 
-				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
-				Assert.Contains(program.FindMethod("Main")!.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
-				Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
-				Assert.Throws<InvalidOperationException>(() => module.LoadPdb());
-			}
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
+			Assert.Contains(program.FindMethod("Main")!.Body!.GetSequencePointOfEveryInstruction(), a => a is not null);
+			Assert.DoesNotContain(bodyReadWithoutPdb.GetSequencePointOfEveryInstruction(), a => a is not null);
+			Assert.Throws<InvalidOperationException>(() => module.LoadPdb());
 		}
 
 		[Fact]
@@ -181,26 +177,24 @@ public static class Program {
 			var pdb = GetEmbeddedPdb(imageWithEmbeddedPdb);
 			var options = new ModuleCreationOptions { PdbFileOrData = pdb, TryToLoadPdbFromDisk = false };
 
-			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options)) {
-				Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
-				Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
-			}
+			using var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options);
+			Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
+			Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
 		}
 
 		// The same for a PDB file that's next to the file
 		[Fact]
 		public void PdbFileOnTheDiskIsPreferredToTheEmbeddedPdb() {
-			using (var directory = new TempDirectory()) {
-				var fileName = directory.GetPath("Program.dll");
-				File.WriteAllBytes(fileName, imageWithEmbeddedPdb);
-				using (var module = ModuleDefMD.Load(fileName))
-					Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
+			using var directory = new TempDirectory();
+			var fileName = directory.GetPath("Program.dll");
+			File.WriteAllBytes(fileName, imageWithEmbeddedPdb);
+			using (var module = ModuleDefMD.Load(fileName))
+				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
 
-				File.WriteAllBytes(Path.ChangeExtension(fileName, "pdb"), GetEmbeddedPdb(imageWithEmbeddedPdb)!);
-				using (var module = ModuleDefMD.Load(fileName)) {
-					Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
-					Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
-				}
+			File.WriteAllBytes(Path.ChangeExtension(fileName, "pdb"), GetEmbeddedPdb(imageWithEmbeddedPdb)!);
+			using (var module = ModuleDefMD.Load(fileName)) {
+				Assert.Equal(PdbFileKind.PortablePDB, module.PdbState!.PdbFileKind);
+				Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
 			}
 		}
 
@@ -210,10 +204,9 @@ public static class Program {
 			var otherPdb = CSharpCompiler.Compile("public class Other { public void M() { } }", new CSharpCompilerOptions { PdbKind = PdbKind.Portable, SourcePath = "/src/Other.cs" }).Pdb;
 			var options = new ModuleCreationOptions { PdbFileOrData = otherPdb, TryToLoadPdbFromDisk = false };
 
-			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options)) {
-				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
-				Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
-			}
+			using var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options);
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
+			Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
 		}
 
 		// Fixed in this commit: no PDB was read. System.Reflection.Metadata and the runtime's stack traces read it: they
@@ -255,15 +248,15 @@ public static class Program {
 					Assert.Null(path);
 					provider!.Dispose();
 				}
-				using (var module = ModuleDefMD.Load(fileName))
-					Check(module);
+				using var module = ModuleDefMD.Load(fileName);
+				Check(module);
 			}
 			using (var module = ModuleDefMD.Load(image))
 				Check(module);
 			// The same PDB as a file: it isn't the file's PDB
 			foreach (var pdbFileOrData in new object[] { pdb, dnlib.IO.ByteArrayDataReaderFactory.Create(pdb, filename: null), "doesn't exist.pdb" }) {
-				using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdbFileOrData, TryToLoadPdbFromDisk = false }))
-					Check(module);
+				using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdbFileOrData, TryToLoadPdbFromDisk = false });
+				Check(module);
 			}
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
 				Assert.Null(module.PdbState);
@@ -291,10 +284,9 @@ public static class Program {
 			};
 			var options = new ModuleCreationOptions { PdbFileOrData = pdbFileOrData, TryToLoadPdbFromDisk = false };
 
-			using (var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options)) {
-				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
-				Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
-			}
+			using var module = ModuleDefMD.Load(imageWithEmbeddedPdb, options);
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, module.PdbState!.PdbFileKind);
+			Assert.Equal("/src/Program.cs", Assert.Single(module.PdbState.Documents).Url);
 		}
 
 		// The reader first allocates 4 times the size of the compressed data, and all of the size that's in the
@@ -313,30 +305,28 @@ public static class Program {
 				var entry = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
 				Assert.True(GetEmbeddedPdb(written)!.Length > (entry.DataSize - 8) * 4);
 			}
-			using (var module = ModuleDefMD.Load(written)) {
-				var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
-				var info = Assert.Single(main.CustomDebugInfos.OfType<PdbUnknownCustomDebugInfo>(), a => a.Guid == guid);
-				Assert.Equal(data, info.Data);
-			}
+			using var module = ModuleDefMD.Load(written);
+			var main = module.Find("Program", isReflectionName: true)!.FindMethod("Main")!;
+			var info = Assert.Single(main.CustomDebugInfos.OfType<PdbUnknownCustomDebugInfo>(), a => a.Guid == guid);
+			Assert.Equal(data, info.Data);
 		}
 
 		[Fact]
 		public void EmbeddedPdbIsWrittenIntoTheNewFile() {
-			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb)) {
-				var written = Write(original);
+			using var original = ModuleDefMD.Load(imageWithEmbeddedPdb);
+			var written = Write(original);
 
-				var pdb = GetEmbeddedPdb(written);
-				Assert.NotNull(pdb);
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(PdbFileKind.EmbeddedPortablePDB, writtenModule.PdbState!.PdbFileKind);
-					ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
-				}
-				// A stream for a PDB file isn't used
-				var pdbStream = new MemoryStream();
-				Assert.NotNull(GetEmbeddedPdb(Write(original, options => options.PdbStream = pdbStream)));
-				Assert.Equal(0, pdbStream.Length);
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+			var pdb = GetEmbeddedPdb(written);
+			Assert.NotNull(pdb);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				Assert.Equal(PdbFileKind.EmbeddedPortablePDB, writtenModule.PdbState!.PdbFileKind);
+				ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
 			}
+			// A stream for a PDB file isn't used
+			var pdbStream = new MemoryStream();
+			Assert.NotNull(GetEmbeddedPdb(Write(original, options => options.PdbStream = pdbStream)));
+			Assert.Equal(0, pdbStream.Length);
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
 
 		// The other entries of the debug directory are the same as for a PDB file: the id of the PDB and its checksum
@@ -347,35 +337,34 @@ public static class Program {
 				written = Write(original, options => options.PdbOptions |= PdbWriterOptions.PdbChecksum);
 
 			var pdb = GetEmbeddedPdb(written)!;
-			using (var peReader = new PEReader(new MemoryStream(written)))
-			using (var pdbProvider = MetadataReaderProvider.FromPortablePdbStream(new MemoryStream(pdb))) {
-				var entries = peReader.ReadDebugDirectory();
-				var codeViewEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.CodeView);
-				Assert.True(codeViewEntry.IsPortableCodeView);
-				var codeView = peReader.ReadCodeViewDebugDirectoryData(codeViewEntry);
-				var pdbId = new BlobContentId(pdbProvider.GetMetadataReader().DebugMetadataHeader!.Id);
-				Assert.Equal(pdbId.Guid, codeView.Guid);
-				Assert.Equal(pdbId.Stamp, codeViewEntry.Stamp);
-				Assert.Equal(1, codeView.Age);
+			using var peReader = new PEReader(new MemoryStream(written));
+			using var pdbProvider = MetadataReaderProvider.FromPortablePdbStream(new MemoryStream(pdb));
+			var entries = peReader.ReadDebugDirectory();
+			var codeViewEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.CodeView);
+			Assert.True(codeViewEntry.IsPortableCodeView);
+			var codeView = peReader.ReadCodeViewDebugDirectoryData(codeViewEntry);
+			var pdbId = new BlobContentId(pdbProvider.GetMetadataReader().DebugMetadataHeader!.Id);
+			Assert.Equal(pdbId.Guid, codeView.Guid);
+			Assert.Equal(pdbId.Stamp, codeViewEntry.Stamp);
+			Assert.Equal(1, codeView.Age);
 
-				var embeddedEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
-				Assert.Equal(0x0100, embeddedEntry.MajorVersion);
-				Assert.Equal(0x0100, embeddedEntry.MinorVersion);
-				Assert.Equal(0U, embeddedEntry.Stamp);
-				// System.Reflection.Metadata reads it from the PE file too
-				using (var embeddedProvider = peReader.ReadEmbeddedPortablePdbDebugDirectoryData(embeddedEntry))
-					Assert.Single(embeddedProvider.GetMetadataReader().Documents);
+			var embeddedEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
+			Assert.Equal(0x0100, embeddedEntry.MajorVersion);
+			Assert.Equal(0x0100, embeddedEntry.MinorVersion);
+			Assert.Equal(0U, embeddedEntry.Stamp);
+			// System.Reflection.Metadata reads it from the PE file too
+			using (var embeddedProvider = peReader.ReadEmbeddedPortablePdbDebugDirectoryData(embeddedEntry))
+				Assert.Single(embeddedProvider.GetMetadataReader().Documents);
 
-				// The checksum is the hash of the PDB with an id of zeroes
-				var checksumEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.PdbChecksum);
-				var checksum = peReader.ReadPdbChecksumDebugDirectoryData(checksumEntry);
-				Assert.Equal("SHA256", checksum.AlgorithmName);
-				var pdbWithoutId = (byte[])pdb.Clone();
-				int idOffset = FindId(pdb, pdbId);
-				Array.Clear(pdbWithoutId, idOffset, 20);
-				using (var sha256 = System.Security.Cryptography.SHA256.Create())
-					Assert.Equal(sha256.ComputeHash(pdbWithoutId), checksum.Checksum.ToArray());
-			}
+			// The checksum is the hash of the PDB with an id of zeroes
+			var checksumEntry = Assert.Single(entries, a => a.Type == DebugDirectoryEntryType.PdbChecksum);
+			var checksum = peReader.ReadPdbChecksumDebugDirectoryData(checksumEntry);
+			Assert.Equal("SHA256", checksum.AlgorithmName);
+			var pdbWithoutId = (byte[])pdb.Clone();
+			int idOffset = FindId(pdb, pdbId);
+			Array.Clear(pdbWithoutId, idOffset, 20);
+			using var sha256 = System.Security.Cryptography.SHA256.Create();
+			Assert.Equal(sha256.ComputeHash(pdbWithoutId), checksum.Checksum.ToArray());
 		}
 
 		// The offset of the 20 bytes of the PDB id (a GUID and a 32-bit stamp) in the PDB
@@ -391,52 +380,47 @@ public static class Program {
 		[Fact]
 		public void PdbFileCanBeWrittenAsAnEmbeddedPdb() {
 			var withPdbFile = Compile(PdbKind.Portable);
-			using (var original = RoundTrip.LoadWithPdb(withPdbFile.Image, withPdbFile.Pdb!)) {
-				original.PdbState!.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
-				var pdbStream = new MemoryStream();
+			using var original = RoundTrip.LoadWithPdb(withPdbFile.Image, withPdbFile.Pdb!);
+			original.PdbState!.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
+			var pdbStream = new MemoryStream();
 
-				var written = Write(original, options => options.PdbStream = pdbStream);
+			var written = Write(original, options => options.PdbStream = pdbStream);
 
-				// Nothing is written to the stream of the PDB file
-				Assert.Equal(0, pdbStream.Length);
-				Assert.NotNull(GetEmbeddedPdb(written));
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(PdbFileKind.EmbeddedPortablePDB, writtenModule.PdbState!.PdbFileKind);
-					ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
-				}
-			}
+			// Nothing is written to the stream of the PDB file
+			Assert.Equal(0, pdbStream.Length);
+			Assert.NotNull(GetEmbeddedPdb(written));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(PdbFileKind.EmbeddedPortablePDB, writtenModule.PdbState!.PdbFileKind);
+			ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
 		}
 
 		[Fact]
 		public void EmbeddedPdbCanBeWrittenAsAPdbFile() {
-			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb)) {
-				original.PdbState!.PdbFileKind = PdbFileKind.PortablePDB;
+			using var original = ModuleDefMD.Load(imageWithEmbeddedPdb);
+			original.PdbState!.PdbFileKind = PdbFileKind.PortablePDB;
 
-				var written = RoundTrip.WriteWithPortablePdb(original);
+			var written = RoundTrip.WriteWithPortablePdb(original);
 
-				Assert.Null(GetEmbeddedPdb(written.Image));
-				Assert.NotEmpty(written.Pdb!);
-				// The same PDB as the one that's written into the PE file
-				original.PdbState.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
-				var embeddedPdb = GetEmbeddedPdb(Write(original))!;
-				Assert.Equal(PortablePdbTableDumper.Dump(written.Pdb!), PortablePdbTableDumper.Dump(embeddedPdb));
-				original.PdbState.PdbFileKind = PdbFileKind.PortablePDB;
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-					Assert.Equal(PdbFileKind.PortablePDB, writtenModule.PdbState!.PdbFileKind);
-					ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
-				}
-			}
+			Assert.Null(GetEmbeddedPdb(written.Image));
+			Assert.NotEmpty(written.Pdb!);
+			// The same PDB as the one that's written into the PE file
+			original.PdbState.PdbFileKind = PdbFileKind.EmbeddedPortablePDB;
+			var embeddedPdb = GetEmbeddedPdb(Write(original))!;
+			Assert.Equal(PortablePdbTableDumper.Dump(written.Pdb!), PortablePdbTableDumper.Dump(embeddedPdb));
+			original.PdbState.PdbFileKind = PdbFileKind.PortablePDB;
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Equal(PdbFileKind.PortablePDB, writtenModule.PdbState!.PdbFileKind);
+			ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true });
 		}
 
 		[Fact]
 		public void EmbeddedPdbIsNotWrittenWithoutWritePdb() {
-			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb)) {
-				var written = Write(original, options => options.WritePdb = false);
+			using var original = ModuleDefMD.Load(imageWithEmbeddedPdb);
+			var written = Write(original, options => options.WritePdb = false);
 
-				Assert.Null(GetEmbeddedPdb(written));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.Null(writtenModule.PdbState);
-			}
+			Assert.Null(GetEmbeddedPdb(written));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Null(writtenModule.PdbState);
 		}
 
 		// The name in the CodeView entry isn't needed to find an embedded PDB. It's the name of the options
@@ -449,10 +433,9 @@ public static class Program {
 			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb))
 				written = Write(original, options => options.PdbFileName = pdbFileName);
 
-			using (var peReader = new PEReader(new MemoryStream(written))) {
-				var codeViewEntry = Assert.Single(peReader.ReadDebugDirectory(), a => a.Type == DebugDirectoryEntryType.CodeView);
-				Assert.Equal(expected, peReader.ReadCodeViewDebugDirectoryData(codeViewEntry).Path);
-			}
+			using var peReader = new PEReader(new MemoryStream(written));
+			var codeViewEntry = Assert.Single(peReader.ReadDebugDirectory(), a => a.Type == DebugDirectoryEntryType.CodeView);
+			Assert.Equal(expected, peReader.ReadCodeViewDebugDirectoryData(codeViewEntry).Path);
 		}
 
 		// The runtime uses the embedded PDB that dnlib wrote for the line numbers of a stack trace
@@ -464,11 +447,10 @@ public static class Program {
 			using (var original = ModuleDefMD.Load(imageWithEmbeddedPdb))
 				written = Write(original);
 
-			using (var loaded = new LoadedAssembly(written)) {
-				var method = loaded.Assembly.GetType("Program")!.GetMethod("Throw")!;
-				var exception = Assert.Throws<System.Reflection.TargetInvocationException>(() => method.Invoke(null, ["message"]));
-				Assert.Contains("Program.cs:line 15", exception.InnerException!.StackTrace, StringComparison.Ordinal);
-			}
+			using var loaded = new LoadedAssembly(written);
+			var method = loaded.Assembly.GetType("Program")!.GetMethod("Throw")!;
+			var exception = Assert.Throws<System.Reflection.TargetInvocationException>(() => method.Invoke(null, ["message"]));
+			Assert.Contains("Program.cs:line 15", exception.InnerException!.StackTrace, StringComparison.Ordinal);
 		}
 	}
 }

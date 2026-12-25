@@ -50,14 +50,13 @@ namespace dnlib.Tests.CustomAttributes {
 		[Theory]
 		[MemberData(nameof(ValuesOfEveryUnderlyingType))]
 		public void ValueOfAnEnumThatCanNotBeFoundIsWrittenAsTheTypeOfTheValue(object value, byte[] expectedBytes) {
-			using (var written = WriteAndRead(value)) {
-				// The bytes in the file (the only row of the CustomAttribute table)
-				Assert.True(written.TablesStream.TryReadCustomAttributeRow(1, out var row));
-				var blob = written.BlobStream.Read(row.Value);
+			using var written = WriteAndRead(value);
+			// The bytes in the file (the only row of the CustomAttribute table)
+			Assert.True(written.TablesStream.TryReadCustomAttributeRow(1, out var row));
+			var blob = written.BlobStream.Read(row.Value);
 
-				// 01 00 starts every custom attribute, and the number of named arguments (00 00) ends it
-				Assert.Equal(new byte[] { 1, 0 }.Concat(expectedBytes).Concat(new byte[] { 0, 0 }), blob);
-			}
+			// 01 00 starts every custom attribute, and the number of named arguments (00 00) ends it
+			Assert.Equal(new byte[] { 1, 0 }.Concat(expectedBytes).Concat(new byte[] { 0, 0 }), blob);
 		}
 
 		// The reader assumes that the enum is an Int32, like most enums
@@ -65,12 +64,11 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData(-2)]
 		[InlineData(0x12345678)]
 		public void ReaderReadsA32BitValueOfAnEnumThatCanNotBeFound(int value) {
-			using (var written = WriteAndRead(value)) {
-				var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
+			using var written = WriteAndRead(value);
+			var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
 
-				Assert.False(read.IsRawBlob);
-				Assert.Equal(value, Assert.Single(read.ConstructorArguments).Value);
-			}
+			Assert.False(read.IsRawBlob);
+			Assert.Equal(value, Assert.Single(read.ConstructorArguments).Value);
 		}
 
 		// With another size, that assumption is wrong: too few bytes, or bytes are left over. The attribute's
@@ -86,17 +84,16 @@ namespace dnlib.Tests.CustomAttributes {
 		[InlineData('A', 2)]
 		[InlineData(-2L, 8)]
 		public void ReaderKeepsTheBytesIfTheValueIsNot32Bits(object value, int valueSize) {
-			using (var written = WriteAndRead(value)) {
-				var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
-				Assert.True(read.IsRawBlob);
-				Assert.Equal(2 + valueSize + 2, read.RawData.Length);
-				var blob = read.RawData;
+			using var written = WriteAndRead(value);
+			var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
+			Assert.True(read.IsRawBlob);
+			Assert.Equal(2 + valueSize + 2, read.RawData.Length);
+			var blob = read.RawData;
 
-				var stream = new System.IO.MemoryStream();
-				written.Write(stream);
-				using (var writtenAgain = ModuleDefMD.Load(stream.ToArray()))
-					Assert.Equal(blob, Assert.Single(CreatedModule.GetType(writtenAgain).CustomAttributes).RawData);
-			}
+			var stream = new System.IO.MemoryStream();
+			written.Write(stream);
+			using var writtenAgain = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(blob, Assert.Single(CreatedModule.GetType(writtenAgain).CustomAttributes).RawData);
 		}
 
 		// 4 bytes of arguments without the number of named arguments: it could be a 32-bit value written by a
@@ -105,12 +102,11 @@ namespace dnlib.Tests.CustomAttributes {
 		public void FourBytesWithoutTheNumberOfNamedArgumentsAreNotReadAsA32BitValue() {
 			var attributeBytes = new byte[] { 1, 0, 0x78, 0x56, 0x34, 0x12 };
 
-			using (var written = WriteAndRead(0, attributeBytes)) {
-				var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
+			using var written = WriteAndRead(0, attributeBytes);
+			var read = Assert.Single(CreatedModule.GetType(written).CustomAttributes);
 
-				Assert.True(read.IsRawBlob);
-				Assert.Equal(attributeBytes, read.RawData);
-			}
+			Assert.True(read.IsRawBlob);
+			Assert.Equal(attributeBytes, read.RawData);
 		}
 	}
 }

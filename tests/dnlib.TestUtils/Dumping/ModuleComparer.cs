@@ -30,20 +30,19 @@ namespace dnlib.TestUtils.Dumping {
 			AssertSameDump("module header", ModuleDumper.DumpModuleHeader(expected, options), ModuleDumper.DumpModuleHeader(actual, options));
 
 			// One type at a time, so the dump of a big module is never in memory as one string
-			using (var expectedTypes = expected.GetTypes().GetEnumerator())
-			using (var actualTypes = actual.GetTypes().GetEnumerator()) {
-				for (int index = 0; ; index++) {
-					bool hasExpected = expectedTypes.MoveNext();
-					bool hasActual = actualTypes.MoveNext();
-					if (!hasExpected && !hasActual)
-						break;
-					if (!hasExpected)
-						throw new ModuleDifferenceException($"Extra type: {actualTypes.Current.FullName} (the expected module has {index} types)");
-					if (!hasActual)
-						throw new ModuleDifferenceException($"Missing type: {expectedTypes.Current.FullName} (the actual module has {index} types)");
-					AssertSameDump($"type #{index} {expectedTypes.Current.FullName}",
-						ModuleDumper.DumpType(expectedTypes.Current, options), ModuleDumper.DumpType(actualTypes.Current, options));
-				}
+			using var expectedTypes = expected.GetTypes().GetEnumerator();
+			using var actualTypes = actual.GetTypes().GetEnumerator();
+			for (int index = 0; ; index++) {
+				bool hasExpected = expectedTypes.MoveNext();
+				bool hasActual = actualTypes.MoveNext();
+				if (!hasExpected && !hasActual)
+					break;
+				if (!hasExpected)
+					throw new ModuleDifferenceException($"Extra type: {actualTypes.Current.FullName} (the expected module has {index} types)");
+				if (!hasActual)
+					throw new ModuleDifferenceException($"Missing type: {expectedTypes.Current.FullName} (the actual module has {index} types)");
+				AssertSameDump($"type #{index} {expectedTypes.Current.FullName}",
+					ModuleDumper.DumpType(expectedTypes.Current, options), ModuleDumper.DumpType(actualTypes.Current, options));
 			}
 		}
 

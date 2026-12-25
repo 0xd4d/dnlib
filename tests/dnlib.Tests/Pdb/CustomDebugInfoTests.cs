@@ -20,10 +20,9 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class CustomDebugInfoTests {
 		static CompiledAssembly ChangeAndWrite(Action<ModuleDefMD> change, Action<ModuleWriterOptions>? changeOptions = null) {
-			using (var module = DebugInfoSource.Load()) {
-				change(module);
-				return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, changeOptions);
-			}
+			using var module = DebugInfoSource.Load();
+			change(module);
+			return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, changeOptions);
 		}
 
 		static T Single<T>(IList<PdbCustomDebugInfo> infos) where T : PdbCustomDebugInfo => Assert.Single(infos.OfType<T>());
@@ -139,13 +138,12 @@ namespace dnlib.Tests.Pdb {
 				Assert.Empty(Single<PdbUnknownCustomDebugInfo>(module.CustomDebugInfos).Data);
 			}
 			// The same row read with System.Reflection.Metadata
-			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
-				var reader = provider.GetMetadataReader();
-				var rows = reader.CustomDebugInformation.Select(reader.GetCustomDebugInformation).Where(a => reader.GetGuid(a.Kind) == guid).ToList();
-				Assert.Equal(2, rows.Count);
-				Assert.Contains(rows, a => a.Parent.Kind == HandleKind.MethodDefinition && reader.GetBlobBytes(a.Value).SequenceEqual(data));
-				Assert.Contains(rows, a => a.Parent.Kind == HandleKind.ModuleDefinition);
-			}
+			using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb));
+			var reader = provider.GetMetadataReader();
+			var rows = reader.CustomDebugInformation.Select(reader.GetCustomDebugInformation).Where(a => reader.GetGuid(a.Kind) == guid).ToList();
+			Assert.Equal(2, rows.Count);
+			Assert.Contains(rows, a => a.Parent.Kind == HandleKind.MethodDefinition && reader.GetBlobBytes(a.Value).SequenceEqual(data));
+			Assert.Contains(rows, a => a.Parent.Kind == HandleKind.ModuleDefinition);
 		}
 
 		[Fact]

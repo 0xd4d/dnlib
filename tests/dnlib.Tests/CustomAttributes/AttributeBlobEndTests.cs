@@ -29,29 +29,27 @@ public class NoArgumentsAttribute : Attribute { }
 
 		// Replaces the bytes of the attribute of a class and writes the module
 		static byte[] WriteWithAttributeBytes(string className, byte[] attributeBytes) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var attributes = module.Find(className, isReflectionName: true)!.CustomAttributes;
-				attributes[0] = new CustomAttribute(attributes[0].Constructor, attributeBytes);
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var attributes = module.Find(className, isReflectionName: true)!.CustomAttributes;
+			attributes[0] = new CustomAttribute(attributes[0].Constructor, attributeBytes);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// The value that the runtime's attribute object has (the name of an enum value), "no value" if it has
 		// no Value field, or null if the runtime can't create the attribute
 		static string? GetValueFromTheRuntime(byte[] image, string className) {
-			using (var loaded = new LoadedAssembly(image)) {
-				object attribute;
-				try {
-					attribute = loaded.Assembly.GetType(className)!.GetCustomAttributes(false).Single();
-				}
-				catch (System.Reflection.CustomAttributeFormatException) {
-					return null;
-				}
-				var field = attribute.GetType().GetField("Value");
-				return field is null ? "no value" : Convert.ToString(field.GetValue(attribute), System.Globalization.CultureInfo.InvariantCulture);
+			using var loaded = new LoadedAssembly(image);
+			object attribute;
+			try {
+				attribute = loaded.Assembly.GetType(className)!.GetCustomAttributes(false).Single();
 			}
+			catch (System.Reflection.CustomAttributeFormatException) {
+				return null;
+			}
+			var field = attribute.GetType().GetField("Value");
+			return field is null ? "no value" : Convert.ToString(field.GetValue(attribute), System.Globalization.CultureInfo.InvariantCulture);
 		}
 
 		// Mono and .NET Framework accept other files than .NET
@@ -70,14 +68,13 @@ public class NoArgumentsAttribute : Attribute { }
 			if (IsDotNet)
 				Assert.Equal(expectedValue, GetValueFromTheRuntime(image, className));
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
+			using var module = ModuleDefMD.Load(image);
+			var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
 
-				Assert.False(attribute.IsRawBlob);
-				var value = attribute.ConstructorArguments.Count == 0 ? "no value" : attribute.ConstructorArguments[0].Value;
-				// dnlib returns the number of an enum value
-				Assert.Equal(expectedValue == "Low" ? "-2" : expectedValue, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
-			}
+			Assert.False(attribute.IsRawBlob);
+			var value = attribute.ConstructorArguments.Count == 0 ? "no value" : attribute.ConstructorArguments[0].Value;
+			// dnlib returns the number of an enum value
+			Assert.Equal(expectedValue == "Low" ? "-2" : expectedValue, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
 		}
 
 		// dnlib returns such an attribute with its bytes (and writes the same bytes again)
@@ -91,12 +88,11 @@ public class NoArgumentsAttribute : Attribute { }
 			if (IsDotNet)
 				Assert.Null(GetValueFromTheRuntime(image, className));
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
+			using var module = ModuleDefMD.Load(image);
+			var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
 
-				Assert.True(attribute.IsRawBlob);
-				Assert.Equal(attributeBytes, attribute.RawData);
-			}
+			Assert.True(attribute.IsRawBlob);
+			Assert.Equal(attributeBytes, attribute.RawData);
 		}
 
 		// dnlib reads more than the runtime does: these aren't created by .NET, but the arguments can be read
@@ -109,12 +105,11 @@ public class NoArgumentsAttribute : Attribute { }
 			if (IsDotNet)
 				Assert.Null(GetValueFromTheRuntime(image, className));
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
+			using var module = ModuleDefMD.Load(image);
+			var attribute = module.Find(className, isReflectionName: true)!.CustomAttributes[0];
 
-				Assert.False(attribute.IsRawBlob);
-				Assert.Equal(expectedValue, attribute.ConstructorArguments[0].Value);
-			}
+			Assert.False(attribute.IsRawBlob);
+			Assert.Equal(expectedValue, attribute.ConstructorArguments[0].Value);
 		}
 	}
 }

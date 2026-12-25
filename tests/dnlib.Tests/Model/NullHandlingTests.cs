@@ -92,11 +92,10 @@ namespace dnlib.Tests.Model {
 			created.AddField(null!, created.Module.CorLibTypes.Int32);
 			created.AddMethod(null!, OpCodes.Ret.ToInstruction());
 
-			using (var module = created.WriteAndRead()) {
-				var type = CreatedModule.GetType(module);
-				Assert.Equal(UTF8String.Empty, Assert.Single(type.Fields).Name);
-				Assert.Equal(UTF8String.Empty, Assert.Single(type.Methods).Name);
-			}
+			using var module = created.WriteAndRead();
+			var type = CreatedModule.GetType(module);
+			Assert.Equal(UTF8String.Empty, Assert.Single(type.Fields).Name);
+			Assert.Equal(UTF8String.Empty, Assert.Single(type.Methods).Name);
 		}
 
 		// Fixed in 0a1c72ee: some lists accepted null and failed later, most threw NullReferenceException

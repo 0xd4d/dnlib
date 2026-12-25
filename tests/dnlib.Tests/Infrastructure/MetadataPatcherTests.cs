@@ -18,12 +18,11 @@ public class Derived : Base { }
 			var patcher = new MetadataPatcher(validImage);
 			uint rid = patcher.FindRow(Table.TypeDef, "Name", "Derived");
 
-			using (var module = ModuleDefMD.Load(validImage)) {
-				var row = module.TablesStream.TryReadTypeDefRow(rid, out var typeDefRow);
-				Assert.True(row);
-				Assert.Equal(typeDefRow.Extends, patcher.GetCell(Table.TypeDef, rid, "Extends"));
-				Assert.Equal(typeDefRow.Flags, patcher.GetCell(Table.TypeDef, rid, "Flags"));
-			}
+			using var module = ModuleDefMD.Load(validImage);
+			var row = module.TablesStream.TryReadTypeDefRow(rid, out var typeDefRow);
+			Assert.True(row);
+			Assert.Equal(typeDefRow.Extends, patcher.GetCell(Table.TypeDef, rid, "Extends"));
+			Assert.Equal(typeDefRow.Flags, patcher.GetCell(Table.TypeDef, rid, "Flags"));
 		}
 
 		[Fact]
@@ -43,10 +42,9 @@ public class Derived : Base { }
 					differentBytes++;
 			}
 			Assert.InRange(differentBytes, 1, 4);
-			using (var module = ModuleDefMD.Load(patchedImage)) {
-				Assert.Equal("System.Object", module.Find("Derived", isReflectionName: true)!.BaseType!.FullName);
-				Assert.Equal("System.Object", module.Find("Base", isReflectionName: true)!.BaseType!.FullName);
-			}
+			using var module = ModuleDefMD.Load(patchedImage);
+			Assert.Equal("System.Object", module.Find("Derived", isReflectionName: true)!.BaseType!.FullName);
+			Assert.Equal("System.Object", module.Find("Base", isReflectionName: true)!.BaseType!.FullName);
 		}
 
 		[Fact]
@@ -63,10 +61,9 @@ public class Derived : Base { }
 		public void RenameStreamRenamesTheTablesStream() {
 			var patchedImage = new MetadataPatcher(validImage).RenameStream("#~", "#-").ToArray();
 
-			using (var module = ModuleDefMD.Load(patchedImage)) {
-				Assert.False(module.Metadata.IsCompressed);
-				Assert.NotNull(module.Find("Derived", isReflectionName: true));
-			}
+			using var module = ModuleDefMD.Load(patchedImage);
+			Assert.False(module.Metadata.IsCompressed);
+			Assert.NotNull(module.Find("Derived", isReflectionName: true));
 		}
 
 		[Fact]

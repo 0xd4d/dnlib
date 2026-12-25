@@ -23,73 +23,71 @@ namespace dnlib.Tests.Pdb {
 		// Replaces the imports of the method Sum by one import of every kind, in a new scope whose parent
 		// is the scope the compiler created
 		static CompiledAssembly WriteWithEveryKindOfImport() {
-			using (var module = DebugInfoSource.Load()) {
-				var coreLibrary = module.CorLibTypes.AssemblyRef;
-				var type = module.CorLibTypes.GetTypeRef("System", "Console");
-				var scope = DebugInfoSource.GetRootScope(module, "Sum");
-				var imports = new PdbImportScope { Parent = scope.ImportScope };
-				imports.Imports.Add(new PdbImportNamespace("Imported.Namespace"));
-				imports.Imports.Add(new PdbImportAssemblyNamespace(coreLibrary, "Assembly.Namespace"));
-				imports.Imports.Add(new PdbImportType(type));
-				imports.Imports.Add(new PdbImportXmlNamespace("xml", "http://example.com/xml"));
-				imports.Imports.Add(new PdbImportAssemblyReferenceAlias("ExternAlias"));
-				imports.Imports.Add(new PdbAliasAssemblyReference("AssemblyAlias", coreLibrary));
-				imports.Imports.Add(new PdbAliasNamespace("NamespaceAlias", "Aliased.Namespace"));
-				imports.Imports.Add(new PdbAliasAssemblyNamespace("AssemblyNamespaceAlias", coreLibrary, "Aliased.Assembly.Namespace"));
-				imports.Imports.Add(new PdbAliasType("TypeAlias", type));
-				scope.ImportScope = imports;
-				return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
-			}
+			using var module = DebugInfoSource.Load();
+			var coreLibrary = module.CorLibTypes.AssemblyRef;
+			var type = module.CorLibTypes.GetTypeRef("System", "Console");
+			var scope = DebugInfoSource.GetRootScope(module, "Sum");
+			var imports = new PdbImportScope { Parent = scope.ImportScope };
+			imports.Imports.Add(new PdbImportNamespace("Imported.Namespace"));
+			imports.Imports.Add(new PdbImportAssemblyNamespace(coreLibrary, "Assembly.Namespace"));
+			imports.Imports.Add(new PdbImportType(type));
+			imports.Imports.Add(new PdbImportXmlNamespace("xml", "http://example.com/xml"));
+			imports.Imports.Add(new PdbImportAssemblyReferenceAlias("ExternAlias"));
+			imports.Imports.Add(new PdbAliasAssemblyReference("AssemblyAlias", coreLibrary));
+			imports.Imports.Add(new PdbAliasNamespace("NamespaceAlias", "Aliased.Namespace"));
+			imports.Imports.Add(new PdbAliasAssemblyNamespace("AssemblyNamespaceAlias", coreLibrary, "Aliased.Assembly.Namespace"));
+			imports.Imports.Add(new PdbAliasType("TypeAlias", type));
+			scope.ImportScope = imports;
+			return RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
 		}
 
 		[Fact]
 		public void EveryKindOfImportIsWrittenAndRead() {
 			var written = WriteWithEveryKindOfImport();
 
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var scope = DebugInfoSource.GetRootScope(module, "Sum").ImportScope!;
-				var imports = scope.Imports;
-				Assert.Equal(new[] {
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var scope = DebugInfoSource.GetRootScope(module, "Sum").ImportScope!;
+			var imports = scope.Imports;
+			Assert.Equal(new[] {
 					"ImportNamespace", "ImportAssemblyNamespace", "ImportType", "ImportXmlNamespace", "ImportAssemblyReferenceAlias",
 					"AliasAssemblyReference", "AliasNamespace", "AliasAssemblyNamespace", "AliasType",
 				}, imports.Select(a => a.Kind.ToString()));
-				string coreLibraryName = module.CorLibTypes.AssemblyRef.Name;
+			string coreLibraryName = module.CorLibTypes.AssemblyRef.Name;
 
-				Assert.Equal("Imported.Namespace", ((PdbImportNamespace)imports[0]).TargetNamespace);
+			Assert.Equal("Imported.Namespace", ((PdbImportNamespace)imports[0]).TargetNamespace);
 
-				var assemblyNamespace = (PdbImportAssemblyNamespace)imports[1];
-				Assert.Equal(coreLibraryName, assemblyNamespace.TargetAssembly!.Name);
-				Assert.Equal("Assembly.Namespace", assemblyNamespace.TargetNamespace);
+			var assemblyNamespace = (PdbImportAssemblyNamespace)imports[1];
+			Assert.Equal(coreLibraryName, assemblyNamespace.TargetAssembly!.Name);
+			Assert.Equal("Assembly.Namespace", assemblyNamespace.TargetNamespace);
 
-				Assert.Equal("System.Console", ((PdbImportType)imports[2]).TargetType.FullName);
+			Assert.Equal("System.Console", ((PdbImportType)imports[2]).TargetType.FullName);
 
-				var xmlNamespace = (PdbImportXmlNamespace)imports[3];
-				Assert.Equal("xml", xmlNamespace.Alias);
-				Assert.Equal("http://example.com/xml", xmlNamespace.TargetNamespace);
+			var xmlNamespace = (PdbImportXmlNamespace)imports[3];
+			Assert.Equal("xml", xmlNamespace.Alias);
+			Assert.Equal("http://example.com/xml", xmlNamespace.TargetNamespace);
 
-				Assert.Equal("ExternAlias", ((PdbImportAssemblyReferenceAlias)imports[4]).Alias);
+			Assert.Equal("ExternAlias", ((PdbImportAssemblyReferenceAlias)imports[4]).Alias);
 
-				var assemblyAlias = (PdbAliasAssemblyReference)imports[5];
-				Assert.Equal("AssemblyAlias", assemblyAlias.Alias);
-				Assert.Equal(coreLibraryName, assemblyAlias.TargetAssembly!.Name);
+			var assemblyAlias = (PdbAliasAssemblyReference)imports[5];
+			Assert.Equal("AssemblyAlias", assemblyAlias.Alias);
+			Assert.Equal(coreLibraryName, assemblyAlias.TargetAssembly!.Name);
 
-				var namespaceAlias = (PdbAliasNamespace)imports[6];
-				Assert.Equal("NamespaceAlias", namespaceAlias.Alias);
-				Assert.Equal("Aliased.Namespace", namespaceAlias.TargetNamespace);
+			var namespaceAlias = (PdbAliasNamespace)imports[6];
+			Assert.Equal("NamespaceAlias", namespaceAlias.Alias);
+			Assert.Equal("Aliased.Namespace", namespaceAlias.TargetNamespace);
 
-				var assemblyNamespaceAlias = (PdbAliasAssemblyNamespace)imports[7];
-				Assert.Equal("AssemblyNamespaceAlias", assemblyNamespaceAlias.Alias);
-				Assert.Equal(coreLibraryName, assemblyNamespaceAlias.TargetAssembly!.Name);
-				Assert.Equal("Aliased.Assembly.Namespace", assemblyNamespaceAlias.TargetNamespace);
+			var assemblyNamespaceAlias = (PdbAliasAssemblyNamespace)imports[7];
+			Assert.Equal("AssemblyNamespaceAlias", assemblyNamespaceAlias.Alias);
+			Assert.Equal(coreLibraryName, assemblyNamespaceAlias.TargetAssembly!.Name);
+			Assert.Equal("Aliased.Assembly.Namespace", assemblyNamespaceAlias.TargetNamespace);
 
-				var typeAlias = (PdbAliasType)imports[8];
-				Assert.Equal("TypeAlias", typeAlias.Alias);
-				Assert.Equal("System.Console", typeAlias.TargetType.FullName);
+			var typeAlias = (PdbAliasType)imports[8];
+			Assert.Equal("TypeAlias", typeAlias.Alias);
+			Assert.Equal("System.Console", typeAlias.TargetType.FullName);
 
-				// The scope the compiler created is the parent, the other methods still use it
-				Assert.NotNull(scope.Parent);
-				Assert.Same(scope.Parent, DebugInfoSource.GetRootScope(module, "NoLocals").ImportScope);
-			}
+			// The scope the compiler created is the parent, the other methods still use it
+			Assert.NotNull(scope.Parent);
+			Assert.Same(scope.Parent, DebugInfoSource.GetRootScope(module, "NoLocals").ImportScope);
 		}
 
 		// The same file read with System.Reflection.Metadata
@@ -97,20 +95,20 @@ namespace dnlib.Tests.Pdb {
 		public void WrittenImportsAreReadBySystemReflectionMetadata() {
 			var written = WriteWithEveryKindOfImport();
 
-			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb))) {
-				var reader = provider.GetMetadataReader();
-				var scope = reader.ImportScopes.Select(reader.GetImportScope).Single(a => a.GetImports().Count() == 9);
-				var texts = new List<string>();
-				foreach (var import in scope.GetImports()) {
-					string alias = import.Alias.IsNil ? "" : Encoding.UTF8.GetString(reader.GetBlobBytes(import.Alias));
-					bool hasType = import.Kind is ImportDefinitionKind.ImportType or ImportDefinitionKind.AliasType;
-					// Reading a property that the kind of import doesn't have throws
-					bool hasNamespace = import.Kind.ToString().EndsWith("Namespace", StringComparison.Ordinal);
-					string target = hasNamespace ? Encoding.UTF8.GetString(reader.GetBlobBytes(import.TargetNamespace)) : "";
-					texts.Add($"{import.Kind} alias='{alias}' namespace='{target}' assembly={!import.TargetAssembly.IsNil} type={hasType && !import.TargetType.IsNil}");
-				}
+			using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(written.Pdb));
+			var reader = provider.GetMetadataReader();
+			var scope = reader.ImportScopes.Select(reader.GetImportScope).Single(a => a.GetImports().Count() == 9);
+			var texts = new List<string>();
+			foreach (var import in scope.GetImports()) {
+				string alias = import.Alias.IsNil ? "" : Encoding.UTF8.GetString(reader.GetBlobBytes(import.Alias));
+				bool hasType = import.Kind is ImportDefinitionKind.ImportType or ImportDefinitionKind.AliasType;
+				// Reading a property that the kind of import doesn't have throws
+				bool hasNamespace = import.Kind.ToString().EndsWith("Namespace", StringComparison.Ordinal);
+				string target = hasNamespace ? Encoding.UTF8.GetString(reader.GetBlobBytes(import.TargetNamespace)) : "";
+				texts.Add($"{import.Kind} alias='{alias}' namespace='{target}' assembly={!import.TargetAssembly.IsNil} type={hasType && !import.TargetType.IsNil}");
+			}
 
-				Assert.Equal(new[] {
+			Assert.Equal(new[] {
 					"ImportNamespace alias='' namespace='Imported.Namespace' assembly=False type=False",
 					"ImportAssemblyNamespace alias='' namespace='Assembly.Namespace' assembly=True type=False",
 					"ImportType alias='' namespace='' assembly=False type=True",
@@ -121,8 +119,7 @@ namespace dnlib.Tests.Pdb {
 					"AliasAssemblyNamespace alias='AssemblyNamespaceAlias' namespace='Aliased.Assembly.Namespace' assembly=True type=False",
 					"AliasType alias='TypeAlias' namespace='' assembly=False type=True",
 				}, texts);
-				Assert.False(scope.Parent.IsNil);
-			}
+			Assert.False(scope.Parent.IsNil);
 		}
 
 		// The constructors without arguments create an import whose properties are set later
@@ -164,8 +161,8 @@ namespace dnlib.Tests.Pdb {
 			using (var module = DebugInfoSource.Load()) {
 				addImport(module);
 				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
-				using (var read = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-					Assert.Single(DebugInfoSource.GetRootScope(read, "Sum").ImportScope!.Imports);
+				using var read = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+				Assert.Single(DebugInfoSource.GetRootScope(read, "Sum").ImportScope!.Imports);
 			}
 		}
 	}

@@ -97,14 +97,13 @@ namespace dnlib.AotTests {
 
 		static void CreateWriteAndRead() {
 			var image = Write(CreateModule());
-			using (var module = ModuleDefMD.Load(image)) {
-				CheckCreatedModule(module);
-				// Write what was read (other writer code is used when the module was read from a file)
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				using (var module2 = ModuleDefMD.Load(Write(module, options)))
-					CheckCreatedModule(module2);
-			}
+			using var module = ModuleDefMD.Load(image);
+			CheckCreatedModule(module);
+			// Write what was read (other writer code is used when the module was read from a file)
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			using var module2 = ModuleDefMD.Load(Write(module, options));
+			CheckCreatedModule(module2);
 		}
 
 		static void ReadFromFile() {
@@ -112,8 +111,8 @@ namespace dnlib.AotTests {
 			var file = Path.Combine(AppContext.BaseDirectory, "dnlib-aot-test-" + Guid.NewGuid().ToString("N") + ".dll");
 			File.WriteAllBytes(file, Write(CreateModule()));
 			try {
-				using (var module = ModuleDefMD.Load(file))
-					CheckCreatedModule(module);
+				using var module = ModuleDefMD.Load(file);
+				CheckCreatedModule(module);
 			}
 			finally {
 				File.Delete(file);
@@ -159,16 +158,15 @@ namespace dnlib.AotTests {
 				PdbOptions = pdbOptions,
 				TryToLoadPdbFromDisk = false,
 			};
-			using (var module = ModuleDefMD.Load(image, options)) {
-				Check(module.PdbState is not null, "the PDB was loaded");
-				var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
-				var sequencePoint = method.Body!.GetSequencePoint(method.Body.Instructions[0]);
-				Check(sequencePoint is not null, "the first instruction has a sequence point");
-				Check(sequencePoint!.StartLine == 10 && sequencePoint.StartColumn == 5 && sequencePoint.EndColumn == 25, "sequence point position");
-				Check(sequencePoint.Document.Url == "/src/Calculator.cs", "document name");
-				Check(method.Body.GetSequencePoint(method.Body.Instructions[1]) is null, "the second instruction has no sequence point");
-				Check(method.Body.GetSequencePoint(method.Body.Instructions[5])?.StartLine == 11, "the last instruction's sequence point");
-			}
+			using var module = ModuleDefMD.Load(image, options);
+			Check(module.PdbState is not null, "the PDB was loaded");
+			var method = module.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!;
+			var sequencePoint = method.Body!.GetSequencePoint(method.Body.Instructions[0]);
+			Check(sequencePoint is not null, "the first instruction has a sequence point");
+			Check(sequencePoint!.StartLine == 10 && sequencePoint.StartColumn == 5 && sequencePoint.EndColumn == 25, "sequence point position");
+			Check(sequencePoint.Document.Url == "/src/Calculator.cs", "document name");
+			Check(method.Body.GetSequencePoint(method.Body.Instructions[1]) is null, "the second instruction has no sequence point");
+			Check(method.Body.GetSequencePoint(method.Body.Instructions[5])?.StartLine == 11, "the last instruction's sequence point");
 		}
 
 		static void WriteAndReadPortablePdb() {
@@ -216,10 +214,9 @@ namespace dnlib.AotTests {
 			method.Body.Instructions.Add(OpCodes.Call.ToInstruction(concat!));
 			method.Body.Instructions.Add(OpCodes.Pop.ToInstruction());
 			method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
-			using (var written = ModuleDefMD.Load(Write(module))) {
-				var operand = written.Types.First(a => a.Name == "Calculator").FindMethod("UseImports")!.Body!.Instructions[2].Operand as IMethod;
-				Check(operand?.FullName == concat!.FullName, "the imported method is in the written module");
-			}
+			using var written = ModuleDefMD.Load(Write(module));
+			var operand = written.Types.First(a => a.Name == "Calculator").FindMethod("UseImports")!.Body!.Instructions[2].Operand as IMethod;
+			Check(operand?.FullName == concat!.FullName, "the imported method is in the written module");
 		}
 
 		static void CompareWithReflectionObjects() {

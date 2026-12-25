@@ -19,10 +19,9 @@ namespace dnlib.Tests.Pdb {
 		const int DbiAgeOffset = 8;
 
 		static bool MatchesModule(byte[] pdb, Guid moduleGuid, uint moduleAge) {
-			using (var reader = new PdbReader(moduleGuid, moduleAge)) {
-				reader.Read(ByteArrayDataReaderFactory.CreateReader(pdb));
-				return reader.MatchesModule;
-			}
+			using var reader = new PdbReader(moduleGuid, moduleAge);
+			reader.Read(ByteArrayDataReaderFactory.CreateReader(pdb));
+			return reader.MatchesModule;
 		}
 
 		static byte[] CreatePdb(uint pdbAge, uint dbiAge) {
@@ -74,8 +73,8 @@ namespace dnlib.Tests.Pdb {
 		// A PDB that was changed after the build is read like any other PDB
 		[Fact]
 		public void PdbWithAHigherPdbAgeIsRead() {
-			using (var module = CraftedWindowsPdb.LoadOneMethodModule(CreatePdb(CraftedWindowsPdb.Age + 1, CraftedWindowsPdb.Age)))
-				Assert.Equal(CraftedWindowsPdb.OneMethodLine, CraftedWindowsPdb.GetOneMethodSequencePoint(module)!.StartLine);
+			using var module = CraftedWindowsPdb.LoadOneMethodModule(CreatePdb(CraftedWindowsPdb.Age + 1, CraftedWindowsPdb.Age));
+			Assert.Equal(CraftedWindowsPdb.OneMethodLine, CraftedWindowsPdb.GetOneMethodSequencePoint(module)!.StartLine);
 		}
 	}
 }

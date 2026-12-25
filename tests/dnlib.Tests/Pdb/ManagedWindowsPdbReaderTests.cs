@@ -96,8 +96,8 @@ public static class Program {
 					.Select(a => $"{method.Name} {a.Key.Offset:X4} {Path.GetFileName(a.Value.Document.Url)} {a.Value.StartLine}"))];
 
 		static bool IsLoaded(byte[] image, byte[] pdb, PdbReaderOptions options = PdbReaderOptions.None) {
-			using (var module = Load(image, pdb, options))
-				return module.PdbState is not null;
+			using var module = Load(image, pdb, options);
+			return module.PdbState is not null;
 		}
 
 		// Changes the compiler's PDB and returns the new file
@@ -156,16 +156,16 @@ public static class Program {
 
 		// The compiler can add other methods (eg. on .NET Framework), so the tokens aren't always the same
 		static uint GetToken(string method) {
-			using (var module = ModuleDefMD.Load(Compiled.Image))
-				return GetMethod(module, method).MDToken.Raw;
+			using var module = ModuleDefMD.Load(Compiled.Image);
+			return GetMethod(module, method).MDToken.Raw;
 		}
 		static uint MainToken => GetToken("Main");
 		static uint OtherToken => GetToken("Other");
 		static uint TwoFilesToken => GetToken("TwoFiles");
 		static int MethodCount {
 			get {
-				using (var module = ModuleDefMD.Load(Compiled.Image))
-					return (int)module.TablesStream.MethodTable.Rows;
+				using var module = ModuleDefMD.Load(Compiled.Image);
+				return (int)module.TablesStream.MethodTable.Rows;
 			}
 		}
 
@@ -175,15 +175,14 @@ public static class Program {
 		[Fact]
 		public void ConstantsHaveTheTypesOfTheirSignatures() {
 			SkipUnlessWindows();
-			using (var module = Load(Compiled.Pdb!)) {
-				var constants = GetConstants(module);
-				Assert.Equal((sbyte)5, constants["PositiveSByte"]);
-				Assert.Equal((byte)200, constants["Byte"]);
-				Assert.Equal(3000000000U, constants["BigUInt"]);
-				Assert.Equal((sbyte)5, constants["Enum"]);
-				Assert.Equal(100000, constants["Big"]);
-				Assert.Equal(12.5m, constants["Price"]);
-			}
+			using var module = Load(Compiled.Pdb!);
+			var constants = GetConstants(module);
+			Assert.Equal((sbyte)5, constants["PositiveSByte"]);
+			Assert.Equal((byte)200, constants["Byte"]);
+			Assert.Equal(3000000000U, constants["BigUInt"]);
+			Assert.Equal((sbyte)5, constants["Enum"]);
+			Assert.Equal(100000, constants["Big"]);
+			Assert.Equal(12.5m, constants["Price"]);
 		}
 
 		static CompiledAssembly Write(ModuleDefMD module, PdbWriterOptions pdbOptions = PdbWriterOptions.None) {
@@ -443,12 +442,11 @@ public static class Program {
 				}
 			});
 
-			using (var module = Load(pdb)) {
-				var constants = GetConstants(module);
-				Assert.False(constants.ContainsKey("Big"));
-				Assert.Equal((byte)200, constants["Byte"]);
-				Assert.Equal(12.5m, constants["Price"]);
-			}
+			using var module = Load(pdb);
+			var constants = GetConstants(module);
+			Assert.False(constants.ContainsKey("Big"));
+			Assert.Equal((byte)200, constants["Byte"]);
+			Assert.Equal(12.5m, constants["Price"]);
 		}
 
 		// Fixed in this commit: the managed reader read each byte of an unpaired surrogate (U+D800 is ED A0 80 in the file) as
@@ -472,9 +470,9 @@ public static class Program {
 			}
 			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, offset + 5);
 
-			using (var module = Load(Compiled.Image, pdb, options))
-				// The native reader also returns the terminating zero of LF_UTF8STRING
-				Assert.Equal(zeroTerminated ? "a\uD800bcd" + (options == PdbReaderOptions.None ? "" : "\0") : "a\uD800bc", GetConstants(module)["Text"]);
+			using var module = Load(Compiled.Image, pdb, options);
+			// The native reader also returns the terminating zero of LF_UTF8STRING
+			Assert.Equal(zeroTerminated ? "a\uD800bcd" + (options == PdbReaderOptions.None ? "" : "\0") : "a\uD800bc", GetConstants(module)["Text"]);
 		}
 
 		// A decimal is stored as a DECIMAL. A scale (the number of digits after the point) above 28 isn't
@@ -491,11 +489,10 @@ public static class Program {
 				stream[record.Offset + 12] = 29;
 			});
 
-			using (var module = Load(pdb)) {
-				var constants = GetConstants(module);
-				Assert.True(constants.ContainsKey("Price"));
-				Assert.Null(constants["Price"]);
-			}
+			using var module = Load(pdb);
+			var constants = GetConstants(module);
+			Assert.True(constants.ContainsKey("Price"));
+			Assert.Null(constants["Price"]);
 		}
 
 		// The name of a constant ends at its zero byte or at the end of its record. If there's no zero byte in
@@ -516,12 +513,11 @@ public static class Program {
 					CutRecord(stream, record, nameOffset);
 			});
 
-			using (var module = Load(pdb)) {
-				var constants = GetConstants(module);
-				Assert.False(constants.ContainsKey("Zero"));
-				Assert.Equal(0, constants[""]);
-				Assert.Equal(100000, constants["Big"]);
-			}
+			using var module = Load(pdb);
+			var constants = GetConstants(module);
+			Assert.False(constants.ContainsKey("Zero"));
+			Assert.Equal(0, constants[""]);
+			Assert.Equal(100000, constants["Big"]);
 		}
 
 		// If the lines of a method are stored twice, the first ones are used
@@ -737,13 +733,12 @@ public static class Program {
 			[.. module.PdbState!.Documents.Select(a => $"{Path.GetFileName(a.Url)} {a.Language} {a.LanguageVendor} {a.DocumentType} {a.CheckSumAlgorithmId} {BitConverter.ToString(a.CheckSum)} {a.CustomDebugInfos.Count}")];
 
 		static CompiledAssembly WriteWithUnusedDocument(byte[] checkSum, byte[] sourceCode) {
-			using (var module = Load(Compiled.Pdb!)) {
-				var unused = new PdbDocument(@"C:\dir\Unused.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft,
+			using var module = Load(Compiled.Pdb!);
+			var unused = new PdbDocument(@"C:\dir\Unused.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft,
 					PdbDocumentConstants.DocumentTypeText, PdbDocumentConstants.HashSHA256, checkSum);
-				unused.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
-				module.PdbState!.Add(unused);
-				return Write(module);
-			}
+			unused.CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(sourceCode));
+			module.PdbState!.Add(unused);
+			return Write(module);
 		}
 
 		// A document that no sequence point uses (eg. a file with only enums or interfaces) is written, and it's
@@ -806,12 +801,11 @@ public static class Program {
 		public void EmptyDbiStreamHasNoModules() {
 			SkipUnlessWindows();
 			var pdb = Change(file => file.Streams[WindowsPdbFile.DbiStream] = Array.Empty<byte>());
-			using (var module = Load(pdb)) {
-				Assert.NotNull(module.PdbState);
-				Assert.Empty(GetSequencePoints(module));
-				// The documents aren't in the DBI stream
-				Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)));
-			}
+			using var module = Load(pdb);
+			Assert.NotNull(module.PdbState);
+			Assert.Empty(GetSequencePoints(module));
+			// The documents aren't in the DBI stream
+			Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)));
 		}
 
 		// Invalid PDBs that aren't used: a stream that must exist doesn't, or the name map can't be read
@@ -883,17 +877,16 @@ public static class Program {
 					throw new InvalidOperationException();
 				}
 			});
-			using (var module = Load(Compiled.Image, pdb)) {
-				Assert.NotNull(module.PdbState);
-				var bodies = module.GetTypes().SelectMany(a => a.Methods).Select(a => a.Body).Where(a => a is not null).ToList();
-				Assert.Contains(bodies, a => a!.PdbMethod is not null);
-				bool hasSequencePoints = bodies.Any(a => a!.GetSequencePointOfEveryInstruction().Any(b => b is not null));
-				Assert.Equal(change != "no string table", hasSequencePoints);
-				if (change != "no string table") {
-					// Only one of them has a checksum
-					Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)).OrderBy(a => a, StringComparer.Ordinal));
-					Assert.Single(module.PdbState.Documents, a => a.CheckSum.Length != 0);
-				}
+			using var module = Load(Compiled.Image, pdb);
+			Assert.NotNull(module.PdbState);
+			var bodies = module.GetTypes().SelectMany(a => a.Methods).Select(a => a.Body).Where(a => a is not null).ToList();
+			Assert.Contains(bodies, a => a!.PdbMethod is not null);
+			bool hasSequencePoints = bodies.Any(a => a!.GetSequencePointOfEveryInstruction().Any(b => b is not null));
+			Assert.Equal(change != "no string table", hasSequencePoints);
+			if (change != "no string table") {
+				// Only one of them has a checksum
+				Assert.Equal(new[] { "first.cs", "second.cs" }, module.PdbState.Documents.Select(a => Path.GetFileName(a.Url)).OrderBy(a => a, StringComparer.Ordinal));
+				Assert.Single(module.PdbState.Documents, a => a.CheckSum.Length != 0);
 			}
 		}
 	}

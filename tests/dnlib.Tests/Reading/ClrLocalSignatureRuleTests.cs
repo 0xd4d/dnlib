@@ -41,26 +41,25 @@ public static class Marker {
 		static readonly byte[] baseImageWithoutUsedVariables;
 
 		static ClrLocalSignatureRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var method = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!;
-				methodRid = method.Rid;
-				Assert.Equal(2, method.Body!.Variables.Count);
-				signatureRid = new MDToken(method.Body.LocalVarSigTok).Rid;
-				// The token of a type in a signature: the row and (in the 2 low bits) the table
-				uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
-				Assert.True(token < 0x80);
-				objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
+			using var module = ModuleDefMD.Load(baseImage);
+			var method = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!;
+			methodRid = method.Rid;
+			Assert.Equal(2, method.Body!.Variables.Count);
+			signatureRid = new MDToken(method.Body.LocalVarSigTok).Rid;
+			// The token of a type in a signature: the row and (in the 2 low bits) the table
+			uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
+			Assert.True(token < 0x80);
+			objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
 
-				// It has variables, so it has a fat header (12 bytes) with the size of the code at offset 4
-				int bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
-				Assert.Equal(0x3003, (baseImage[bodyOffset] | baseImage[bodyOffset + 1] << 8) & 0xF007);
-				int codeSize = LittleEndian.ToInt32(baseImage, bodyOffset + 4);
-				// nops, ldnull, ret
-				var code = new byte[codeSize];
-				code[codeSize - 2] = 0x14;
-				code[codeSize - 1] = 0x2A;
-				baseImageWithoutUsedVariables = new MetadataPatcher(baseImage).SetBytes(bodyOffset + 12, code).ToArray();
-			}
+			// It has variables, so it has a fat header (12 bytes) with the size of the code at offset 4
+			int bodyOffset = (int)module.Metadata.PEImage.ToFileOffset(method.RVA);
+			Assert.Equal(0x3003, (baseImage[bodyOffset] | baseImage[bodyOffset + 1] << 8) & 0xF007);
+			int codeSize = LittleEndian.ToInt32(baseImage, bodyOffset + 4);
+			// nops, ldnull, ret
+			var code = new byte[codeSize];
+			code[codeSize - 2] = 0x14;
+			code[codeSize - 1] = 0x2A;
+			baseImageWithoutUsedVariables = new MetadataPatcher(baseImage).SetBytes(bodyOffset + 12, code).ToArray();
 		}
 
 		// The bytes as hex numbers. {Object} is the token of System.Object. The signature is added to the
@@ -82,31 +81,29 @@ public static class Marker {
 
 		// The types of the variables, "pinned" before a pinned one
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var body = module.ResolveMethod(methodRid)!.Body;
-				if (body is null)
-					return "no body";
-				if (body.Variables.Count == 0)
-					return "none";
-				return string.Join(", ", body.Variables.Select(a => {
-					// For the CLR a variable is pinned if 'pinned' is the first thing after the modifiers
-					var type = a.Type.RemoveModifiers();
-					bool isPinned = type is PinnedSig;
-					if (type is PinnedSig pinned)
-						type = pinned.Next;
-					return (isPinned ? "pinned " : "") + (type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
-				}));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var body = module.ResolveMethod(methodRid)!.Body;
+			if (body is null)
+				return "no body";
+			if (body.Variables.Count == 0)
+				return "none";
+			return string.Join(", ", body.Variables.Select(a => {
+				// For the CLR a variable is pinned if 'pinned' is the first thing after the modifiers
+				var type = a.Type.RemoveModifiers();
+				bool isPinned = type is PinnedSig;
+				if (type is PinnedSig pinned)
+					type = pinned.Next;
+				return (isPinned ? "pinned " : "") + (type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName));
+			}));
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-				var variables = method.GetMethodBody()!.LocalVariables;
-				if (variables.Count == 0)
-					return "none";
-				return string.Join(", ", variables.OrderBy(a => a.LocalIndex).Select(a => (a.IsPinned ? "pinned " : "") + WithoutAssemblyNames(a.LocalType.FullName ?? a.LocalType.ToString())));
-			}
+			using var loaded = new LoadedAssembly(image);
+			var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+			var variables = method.GetMethodBody()!.LocalVariables;
+			if (variables.Count == 0)
+				return "none";
+			return string.Join(", ", variables.OrderBy(a => a.LocalIndex).Select(a => (a.IsPinned ? "pinned " : "") + WithoutAssemblyNames(a.LocalType.FullName ?? a.LocalType.ToString())));
 		}
 
 		[Theory]
@@ -162,24 +159,22 @@ public static class Marker {
 		// The number of variables of the signature, or "invalid" if it's not a signature of local variables
 		// that dnlib can read
 		static string ReadSignatureWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var localSig = module.ResolveStandAloneSig(signatureRid)!.LocalSig;
-				int variables = module.ResolveMethod(methodRid)!.Body!.Variables.Count;
-				if (localSig is null || localSig.IsInvalid) {
-					Assert.Equal(0, variables);
-					return "invalid";
-				}
-				Assert.Equal(localSig.Locals.Count, variables);
-				return localSig.Locals.Count + " variables";
+			using var module = ModuleDefMD.Load(image);
+			var localSig = module.ResolveStandAloneSig(signatureRid)!.LocalSig;
+			int variables = module.ResolveMethod(methodRid)!.Body!.Variables.Count;
+			if (localSig is null || localSig.IsInvalid) {
+				Assert.Equal(0, variables);
+				return "invalid";
 			}
+			Assert.Equal(localSig.Locals.Count, variables);
+			return localSig.Locals.Count + " variables";
 		}
 
 		static string CallWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-					return "returns " + (method.Invoke(null, null) ?? "null");
-				}
+				using var loaded = new LoadedAssembly(image);
+				var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+				return "returns " + (method.Invoke(null, null) ?? "null");
 			}
 			catch (TargetInvocationException ex) {
 				return "throws " + ex.InnerException!.GetType().Name;
@@ -198,8 +193,8 @@ public static class Marker {
 			var image = CreateImage("07 02 08 0E", baseImage, blobLength);
 
 			ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadWithDnlib(image), expectedRuntime, () => CallWithTheRuntime(image));
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Null(module.ResolveStandAloneSig(signatureRid)!.Signature?.ExtraData);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Null(module.ResolveStandAloneSig(signatureRid)!.Signature?.ExtraData);
 		}
 
 		// A signature without variables (the number is 0) is a valid signature and not the same as a signature

@@ -77,18 +77,17 @@ namespace dnlib.Tests.RoundTrips {
 		[InlineData(MetadataFlags.PreserveMethodSpecRids, Table.MethodSpec)]
 		[InlineData(MetadataFlags.PreserveStandAloneSigRids, Table.StandAloneSig)]
 		public void FlagKeepsTheTokensOfItsTable(MetadataFlags flag, Table table) {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var expectedTokens = GetTokens(original, table);
-				Assert.NotEmpty(expectedTokens);
+			using var original = ModuleDefMD.Load(Image);
+			var expectedTokens = GetTokens(original, table);
+			Assert.NotEmpty(expectedTokens);
 
-				var written = Write(original, flag);
+			var written = Write(original, flag);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					ModuleComparer.AssertEqual(original, writtenModule);
-					Assert.Equal(expectedTokens, GetTokens(writtenModule, table));
-				}
-				RunUnlessMonoCanNotLoadIt(written);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				ModuleComparer.AssertEqual(original, writtenModule);
+				Assert.Equal(expectedTokens, GetTokens(writtenModule, table));
 			}
+			RunUnlessMonoCanNotLoadIt(written);
 		}
 
 		// The offset of every string and blob in the heaps
@@ -110,101 +109,93 @@ namespace dnlib.Tests.RoundTrips {
 		// (eg. "Value" in "get_Value").
 		[Fact]
 		public void PreserveStringsOffsetsKeepsTheOriginalHeap() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, MetadataFlags.PreserveStringsOffsets);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, MetadataFlags.PreserveStringsOffsets);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(original.StringsStream.CreateReader().ToArray(), writtenModule.StringsStream.CreateReader().ToArray());
-					ModuleComparer.AssertEqual(original, writtenModule);
-				}
-				RunUnlessMonoCanNotLoadIt(written);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				Assert.Equal(original.StringsStream.CreateReader().ToArray(), writtenModule.StringsStream.CreateReader().ToArray());
+				ModuleComparer.AssertEqual(original, writtenModule);
 			}
+			RunUnlessMonoCanNotLoadIt(written);
 		}
 
 		// If the rows keep their place too, every row has the offset it had
 		[Fact]
 		public void PreserveStringsOffsetsKeepsTheOffsetOfEveryName() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, MetadataFlags.PreserveStringsOffsets | MetadataFlags.PreserveRids);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, MetadataFlags.PreserveStringsOffsets | MetadataFlags.PreserveRids);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					foreach (var table in new[] { Table.Module, Table.TypeRef, Table.TypeDef, Table.Field, Table.Method, Table.Param, Table.MemberRef, Table.Property })
-						Assert.Equal(GetHeapOffsets(original, table, "Name"), GetHeapOffsets(writtenModule, table, "Name"));
-					Assert.Equal(GetHeapOffsets(original, Table.TypeDef, "Namespace"), GetHeapOffsets(writtenModule, Table.TypeDef, "Namespace"));
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			foreach (var table in new[] { Table.Module, Table.TypeRef, Table.TypeDef, Table.Field, Table.Method, Table.Param, Table.MemberRef, Table.Property })
+				Assert.Equal(GetHeapOffsets(original, table, "Name"), GetHeapOffsets(writtenModule, table, "Name"));
+			Assert.Equal(GetHeapOffsets(original, Table.TypeDef, "Namespace"), GetHeapOffsets(writtenModule, Table.TypeDef, "Namespace"));
 		}
 
 		// A new name that's the end of a name in the original heap uses the bytes of that name, a name that
 		// isn't is added after the original heap.
 		[Fact]
 		public void PreserveStringsOffsetsUsesTheEndOfAnOriginalString() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var originalHeap = original.StringsStream.CreateReader().ToArray();
-				string longName = original.Types.Select(type => type.Name.String).OrderByDescending(name => name.Length).First();
-				string endOfName = longName.Substring(1);
-				Assert.DoesNotContain(original.GetTypes(), type => type.Name == endOfName);
-				original.Types.Add(new TypeDefUser("", endOfName, original.CorLibTypes.Object.TypeDefOrRef));
+			using var original = ModuleDefMD.Load(Image);
+			var originalHeap = original.StringsStream.CreateReader().ToArray();
+			string longName = original.Types.Select(type => type.Name.String).OrderByDescending(name => name.Length).First();
+			string endOfName = longName.Substring(1);
+			Assert.DoesNotContain(original.GetTypes(), type => type.Name == endOfName);
+			original.Types.Add(new TypeDefUser("", endOfName, original.CorLibTypes.Object.TypeDefOrRef));
 
-				var withEndOfName = Write(original, MetadataFlags.PreserveStringsOffsets);
-				using (var writtenModule = ModuleDefMD.Load(withEndOfName)) {
-					Assert.Equal(originalHeap, writtenModule.StringsStream.CreateReader().ToArray());
-					Assert.NotNull(writtenModule.Find(endOfName, isReflectionName: false));
-				}
+			var withEndOfName = Write(original, MetadataFlags.PreserveStringsOffsets);
+			using (var writtenModule = ModuleDefMD.Load(withEndOfName)) {
+				Assert.Equal(originalHeap, writtenModule.StringsStream.CreateReader().ToArray());
+				Assert.NotNull(writtenModule.Find(endOfName, isReflectionName: false));
+			}
 
-				original.Types.Add(new TypeDefUser("", "NotInTheOriginalHeap", original.CorLibTypes.Object.TypeDefOrRef));
-				var withNewName = Write(original, MetadataFlags.PreserveStringsOffsets);
-				using (var writtenModule = ModuleDefMD.Load(withNewName)) {
-					var heap = writtenModule.StringsStream.CreateReader().ToArray();
-					Assert.True(StartsWith(heap, originalHeap));
-					// The new name, its terminating zero and the padding to a multiple of 4 bytes
-					var added = heap.Skip(originalHeap.Length).ToArray();
-					Assert.Equal("NotInTheOriginalHeap", System.Text.Encoding.UTF8.GetString(added).TrimEnd('\0'));
-					Assert.InRange(added.Length, "NotInTheOriginalHeap".Length + 1, "NotInTheOriginalHeap".Length + 4);
-					Assert.NotNull(writtenModule.Find("NotInTheOriginalHeap", isReflectionName: false));
-				}
+			original.Types.Add(new TypeDefUser("", "NotInTheOriginalHeap", original.CorLibTypes.Object.TypeDefOrRef));
+			var withNewName = Write(original, MetadataFlags.PreserveStringsOffsets);
+			using (var writtenModule = ModuleDefMD.Load(withNewName)) {
+				var heap = writtenModule.StringsStream.CreateReader().ToArray();
+				Assert.True(StartsWith(heap, originalHeap));
+				// The new name, its terminating zero and the padding to a multiple of 4 bytes
+				var added = heap.Skip(originalHeap.Length).ToArray();
+				Assert.Equal("NotInTheOriginalHeap", System.Text.Encoding.UTF8.GetString(added).TrimEnd('\0'));
+				Assert.InRange(added.Length, "NotInTheOriginalHeap".Length + 1, "NotInTheOriginalHeap".Length + 4);
+				Assert.NotNull(writtenModule.Find("NotInTheOriginalHeap", isReflectionName: false));
 			}
 		}
 
 		[Fact]
 		public void PreserveBlobOffsetsKeepsTheOriginalHeap() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, MetadataFlags.PreserveBlobOffsets);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, MetadataFlags.PreserveBlobOffsets);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.True(StartsWith(writtenModule.BlobStream.CreateReader().ToArray(), original.BlobStream.CreateReader().ToArray()));
-					ModuleComparer.AssertEqual(original, writtenModule);
-				}
-				RunUnlessMonoCanNotLoadIt(written);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				Assert.True(StartsWith(writtenModule.BlobStream.CreateReader().ToArray(), original.BlobStream.CreateReader().ToArray()));
+				ModuleComparer.AssertEqual(original, writtenModule);
 			}
+			RunUnlessMonoCanNotLoadIt(written);
 		}
 
 		// A signature has the tokens of the types it uses. If all tokens are kept, every signature is found in
 		// the original heap and keeps its offset.
 		[Fact]
 		public void SignaturesKeepTheirOffsetsIfAllTokensAreKept() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, MetadataFlags.PreserveAll);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, MetadataFlags.PreserveAll);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(GetHeapOffsets(original, Table.Method, "Signature"), GetHeapOffsets(writtenModule, Table.Method, "Signature"));
-					Assert.Equal(GetHeapOffsets(original, Table.Field, "Signature"), GetHeapOffsets(writtenModule, Table.Field, "Signature"));
-					Assert.Equal(GetHeapOffsets(original, Table.MemberRef, "Signature"), GetHeapOffsets(writtenModule, Table.MemberRef, "Signature"));
-					Assert.Equal(original.BlobStream.StreamLength, writtenModule.BlobStream.StreamLength);
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(GetHeapOffsets(original, Table.Method, "Signature"), GetHeapOffsets(writtenModule, Table.Method, "Signature"));
+			Assert.Equal(GetHeapOffsets(original, Table.Field, "Signature"), GetHeapOffsets(writtenModule, Table.Field, "Signature"));
+			Assert.Equal(GetHeapOffsets(original, Table.MemberRef, "Signature"), GetHeapOffsets(writtenModule, Table.MemberRef, "Signature"));
+			Assert.Equal(original.BlobStream.StreamLength, writtenModule.BlobStream.StreamLength);
 		}
 
 		// The token of a string in the code is its offset in the #US heap
 		[Fact]
 		public void PreserveUSOffsetsKeepsTheWholeUserStringsHeap() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, MetadataFlags.PreserveUSOffsets);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, MetadataFlags.PreserveUSOffsets);
 
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.Equal(original.USStream.CreateReader().ToArray(), writtenModule.USStream.CreateReader().ToArray());
-				RunUnlessMonoCanNotLoadIt(written);
-			}
+			using (var writtenModule = ModuleDefMD.Load(written))
+				Assert.Equal(original.USStream.CreateReader().ToArray(), writtenModule.USStream.CreateReader().ToArray());
+			RunUnlessMonoCanNotLoadIt(written);
 		}
 
 		[Theory]
@@ -216,14 +207,12 @@ namespace dnlib.Tests.RoundTrips {
 		[InlineData(MetadataFlags.NoFieldData)]
 		[InlineData(MetadataFlags.OptimizeCustomAttributeSerializedTypeNames)]
 		public void ModuleIsWrittenWithTheFlag(MetadataFlags flag) {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var written = Write(original, flag);
+			using var original = ModuleDefMD.Load(Image);
+			var written = Write(original, flag);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(original.GetTypes().Count(), writtenModule.GetTypes().Count());
-					Assert.Equal(original.EntryPoint!.FullName, writtenModule.EntryPoint!.FullName);
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(original.GetTypes().Count(), writtenModule.GetTypes().Count());
+			Assert.Equal(original.EntryPoint!.FullName, writtenModule.EntryPoint!.FullName);
 		}
 
 		// A removed member leaves a gap: the writer fills it with an unused row so the other rows keep their numbers
@@ -240,61 +229,58 @@ namespace dnlib.Tests.RoundTrips {
 				imageWithUnusedMethod = Write(module, 0);
 			}
 
-			using (var original = ModuleDefMD.Load(imageWithUnusedMethod)) {
-				var type = original.Find("Features.Code", isReflectionName: true)!;
-				var removedMethod = type.FindMethod("Unused")!;
-				var remainingTokens = original.GetTypes().SelectMany(a => a.Methods).Where(a => a != removedMethod).Select(a => (a.FullName, a.MDToken)).ToList();
-				Assert.Contains(remainingTokens, a => a.MDToken.Rid > removedMethod.Rid);
-				type.Remove(removedMethod);
+			using var original = ModuleDefMD.Load(imageWithUnusedMethod);
+			var type = original.Find("Features.Code", isReflectionName: true)!;
+			var removedMethod = type.FindMethod("Unused")!;
+			var remainingTokens = original.GetTypes().SelectMany(a => a.Methods).Where(a => a != removedMethod).Select(a => (a.FullName, a.MDToken)).ToList();
+			Assert.Contains(remainingTokens, a => a.MDToken.Rid > removedMethod.Rid);
+			type.Remove(removedMethod);
 
-				var written = Write(original, MetadataFlags.PreserveAll);
+			var written = Write(original, MetadataFlags.PreserveAll);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					var writtenTokens = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
-					foreach (var (fullName, token) in remainingTokens)
-						Assert.Equal(token, writtenTokens[fullName]);
-					Assert.Equal(original.TablesStream.MethodTable.Rows, writtenModule.TablesStream.MethodTable.Rows);
-				}
-				RunUnlessMonoCanNotLoadIt(written);
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				var writtenTokens = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
+				foreach (var (fullName, token) in remainingTokens)
+					Assert.Equal(token, writtenTokens[fullName]);
+				Assert.Equal(original.TablesStream.MethodTable.Rows, writtenModule.TablesStream.MethodTable.Rows);
 			}
+			RunUnlessMonoCanNotLoadIt(written);
 		}
 
 		// New members are added after the rows of the old ones, which keep their numbers
 		[Fact]
 		public void NewMembersGetRowsAfterTheOldRows() {
-			using (var original = ModuleDefMD.Load(Image)) {
-				var type = original.Find("Features.Code", isReflectionName: true)!;
-				var oldTokens = original.GetTypes().SelectMany(a => a.Methods).Select(a => (a.FullName, a.MDToken)).ToList();
-				var types = original.CorLibTypes;
-				for (int i = 0; i < 3; i++) {
-					type.Fields.Add(new FieldDefUser("NewField" + i, new FieldSig(types.Int32), FieldAttributes.Public | FieldAttributes.Static));
-					var method = new MethodDefUser("NewMethod" + i, MethodSig.CreateStatic(types.Void, types.Int32), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static);
-					method.Body = new dnlib.DotNet.Emit.CilBody();
-					method.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
-					method.ParamDefs.Add(new ParamDefUser("value" + i, 1));
-					type.Methods.Add(method);
-					type.Properties.Add(new PropertyDefUser("NewProperty" + i, PropertySig.CreateStatic(types.Int32)));
-					type.Events.Add(new EventDefUser("NewEvent" + i, types.GetTypeRef("System", "Action")));
-				}
-
-				var written = Write(original, MetadataFlags.PreserveAll);
-
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					var writtenTokens = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
-					foreach (var (fullName, token) in oldTokens)
-						Assert.Equal(token, writtenTokens[fullName]);
-					var writtenType = writtenModule.Find("Features.Code", isReflectionName: true)!;
-					var newMethods = Enumerable.Range(0, 3).Select(a => writtenType.FindMethod("NewMethod" + a)!).ToList();
-					Assert.True(newMethods.All(a => a.Rid > oldTokens.Max(b => b.MDToken.Rid)));
-					// In the order they were added
-					Assert.Equal(newMethods[0].Rid + 1, newMethods[1].Rid);
-					Assert.Equal(newMethods[0].Rid + 2, newMethods[2].Rid);
-					Assert.NotNull(writtenType.FindField("NewField2"));
-					Assert.NotNull(writtenType.FindProperty("NewProperty2"));
-					Assert.NotNull(writtenType.FindEvent("NewEvent2"));
-					Assert.Equal("value2", newMethods[2].ParamDefs.Single().Name);
-				}
+			using var original = ModuleDefMD.Load(Image);
+			var type = original.Find("Features.Code", isReflectionName: true)!;
+			var oldTokens = original.GetTypes().SelectMany(a => a.Methods).Select(a => (a.FullName, a.MDToken)).ToList();
+			var types = original.CorLibTypes;
+			for (int i = 0; i < 3; i++) {
+				type.Fields.Add(new FieldDefUser("NewField" + i, new FieldSig(types.Int32), FieldAttributes.Public | FieldAttributes.Static));
+				var method = new MethodDefUser("NewMethod" + i, MethodSig.CreateStatic(types.Void, types.Int32), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static);
+				method.Body = new dnlib.DotNet.Emit.CilBody();
+				method.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+				method.ParamDefs.Add(new ParamDefUser("value" + i, 1));
+				type.Methods.Add(method);
+				type.Properties.Add(new PropertyDefUser("NewProperty" + i, PropertySig.CreateStatic(types.Int32)));
+				type.Events.Add(new EventDefUser("NewEvent" + i, types.GetTypeRef("System", "Action")));
 			}
+
+			var written = Write(original, MetadataFlags.PreserveAll);
+
+			using var writtenModule = ModuleDefMD.Load(written);
+			var writtenTokens = writtenModule.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
+			foreach (var (fullName, token) in oldTokens)
+				Assert.Equal(token, writtenTokens[fullName]);
+			var writtenType = writtenModule.Find("Features.Code", isReflectionName: true)!;
+			var newMethods = Enumerable.Range(0, 3).Select(a => writtenType.FindMethod("NewMethod" + a)!).ToList();
+			Assert.True(newMethods.All(a => a.Rid > oldTokens.Max(b => b.MDToken.Rid)));
+			// In the order they were added
+			Assert.Equal(newMethods[0].Rid + 1, newMethods[1].Rid);
+			Assert.Equal(newMethods[0].Rid + 2, newMethods[2].Rid);
+			Assert.NotNull(writtenType.FindField("NewField2"));
+			Assert.NotNull(writtenType.FindProperty("NewProperty2"));
+			Assert.NotNull(writtenType.FindEvent("NewEvent2"));
+			Assert.Equal("value2", newMethods[2].ParamDefs.Single().Name);
 		}
 	}
 }

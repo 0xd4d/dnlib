@@ -90,59 +90,55 @@ public class Second<U> {
 		static readonly Lazy<byte[]> imageWithAttributes = new(() => {
 			// Not optimized: the compiler keeps the locals
 			var image = CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Optimize = false }).Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				foreach (var row in new RowObjects(module, "First`1").All)
-					row.CustomAttributes.Add(CreateAttribute(module));
-				return Write(module, preserveMetadata: true);
-			}
+			using var module = ModuleDefMD.Load(image);
+			foreach (var row in new RowObjects(module, "First`1").All)
+				row.CustomAttributes.Add(CreateAttribute(module));
+			return Write(module, preserveMetadata: true);
 		});
 
 		static int CountCustomAttributeRows(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return (int)module.TablesStream.CustomAttributeTable.Rows;
+			using var module = ModuleDefMD.Load(image);
+			return (int)module.TablesStream.CustomAttributeTable.Rows;
 		}
 
 		[Fact]
 		public void BothMethodsUseTheSameRows() {
-			using (var module = ModuleDefMD.Load(imageWithAttributes.Value)) {
-				var first = new RowObjects(module, "First`1");
-				var second = new RowObjects(module, "Second`1");
+			using var module = ModuleDefMD.Load(imageWithAttributes.Value);
+			var first = new RowObjects(module, "First`1");
+			var second = new RowObjects(module, "Second`1");
 
-				for (int i = 0; i < first.All.Length; i++) {
-					Assert.Equal(first.All[i].MDToken, second.All[i].MDToken);
-					// Another object: its generic parameter is the one of the other type
-					Assert.NotSame(first.All[i], second.All[i]);
-				}
+			for (int i = 0; i < first.All.Length; i++) {
+				Assert.Equal(first.All[i].MDToken, second.All[i].MDToken);
+				// Another object: its generic parameter is the one of the other type
+				Assert.NotSame(first.All[i], second.All[i]);
 			}
 		}
 
 		// Fixed in 75af5295 (TypeSpec: c079c951)
 		[Fact]
 		public void ObjectsOfTheSameRowShareTheCustomAttributes() {
-			using (var module = ModuleDefMD.Load(imageWithAttributes.Value)) {
-				var first = new RowObjects(module, "First`1");
-				var second = new RowObjects(module, "Second`1");
+			using var module = ModuleDefMD.Load(imageWithAttributes.Value);
+			var first = new RowObjects(module, "First`1");
+			var second = new RowObjects(module, "Second`1");
 
-				for (int i = 0; i < first.All.Length; i++) {
-					Assert.Single(first.All[i].CustomAttributes);
-					Assert.Same(first.All[i].CustomAttributes, second.All[i].CustomAttributes);
-				}
+			for (int i = 0; i < first.All.Length; i++) {
+				Assert.Single(first.All[i].CustomAttributes);
+				Assert.Same(first.All[i].CustomAttributes, second.All[i].CustomAttributes);
 			}
 		}
 
 		// Reads both methods, so both objects of every row exist, and writes the module
 		static byte[] ReadBothMethodsAndWrite(bool preserveMetadata) {
-			using (var module = ModuleDefMD.Load(imageWithAttributes.Value)) {
-				_ = new RowObjects(module, "First`1");
-				_ = new RowObjects(module, "Second`1");
-				return Write(module, preserveMetadata);
-			}
+			using var module = ModuleDefMD.Load(imageWithAttributes.Value);
+			_ = new RowObjects(module, "First`1");
+			_ = new RowObjects(module, "Second`1");
+			return Write(module, preserveMetadata);
 		}
 
 		static void AssertSameRowCount(Func<TablesStream, MDTable> getTable, byte[] expectedImage, byte[] actualImage) {
-			using (var expected = ModuleDefMD.Load(expectedImage))
-			using (var actual = ModuleDefMD.Load(actualImage))
-				Assert.Equal(getTable(expected.TablesStream).Rows, getTable(actual.TablesStream).Rows);
+			using var expected = ModuleDefMD.Load(expectedImage);
+			using var actual = ModuleDefMD.Load(actualImage);
+			Assert.Equal(getTable(expected.TablesStream).Rows, getTable(actual.TablesStream).Rows);
 		}
 
 		// Fixed in 75af5295, c079c951 and ef9b164d: every object's attributes were written, so the number of
@@ -156,10 +152,9 @@ public class Second<U> {
 			AssertSameRowCount(a => a.MemberRefTable, imageWithAttributes.Value, written);
 			AssertSameRowCount(a => a.MethodSpecTable, imageWithAttributes.Value, written);
 			AssertSameRowCount(a => a.TypeSpecTable, imageWithAttributes.Value, written);
-			using (var module = ModuleDefMD.Load(written)) {
-				foreach (var row in new RowObjects(module, "Second`1").All)
-					Assert.Single(row.CustomAttributes);
-			}
+			using var module = ModuleDefMD.Load(written);
+			foreach (var row in new RowObjects(module, "Second`1").All)
+				Assert.Single(row.CustomAttributes);
 		}
 
 		// If the tokens aren't preserved, the writer creates the signature of a method's locals from the locals
@@ -169,13 +164,12 @@ public class Second<U> {
 			var written = ReadBothMethodsAndWrite(preserveMetadata: false);
 
 			Assert.Equal(CountCustomAttributeRows(imageWithAttributes.Value) - 1, CountCustomAttributeRows(written));
-			using (var module = ModuleDefMD.Load(written)) {
-				var rows = new RowObjects(module, "Second`1");
-				Assert.Single(rows.MemberRef.CustomAttributes);
-				Assert.Single(rows.TypeSpec.CustomAttributes);
-				Assert.Single(rows.MethodSpec.CustomAttributes);
-				Assert.Empty(rows.StandAloneSig.CustomAttributes);
-			}
+			using var module = ModuleDefMD.Load(written);
+			var rows = new RowObjects(module, "Second`1");
+			Assert.Single(rows.MemberRef.CustomAttributes);
+			Assert.Single(rows.TypeSpec.CustomAttributes);
+			Assert.Single(rows.MethodSpec.CustomAttributes);
+			Assert.Empty(rows.StandAloneSig.CustomAttributes);
 		}
 
 		[Fact]
@@ -208,13 +202,12 @@ public class Second<U> {
 				written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata);
 			}
 
-			using (var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(written.Pdb!))) {
-				var reader = provider.GetMetadataReader();
-				var rows = reader.CustomDebugInformation.Select(a => reader.GetCustomDebugInformation(a)).Where(a => reader.GetGuid(a.Kind) == kind).ToList();
-				var row = Assert.Single(rows);
-				Assert.Equal(System.Reflection.Metadata.HandleKind.MemberReference, row.Parent.Kind);
-				Assert.Equal(new byte[] { 1, 2, 3 }, reader.GetBlobBytes(row.Value));
-			}
+			using var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(written.Pdb!));
+			var reader = provider.GetMetadataReader();
+			var rows = reader.CustomDebugInformation.Select(a => reader.GetCustomDebugInformation(a)).Where(a => reader.GetGuid(a.Kind) == kind).ToList();
+			var row = Assert.Single(rows);
+			Assert.Equal(System.Reflection.Metadata.HandleKind.MemberReference, row.Parent.Kind);
+			Assert.Equal(new byte[] { 1, 2, 3 }, reader.GetBlobBytes(row.Value));
 		}
 	}
 }

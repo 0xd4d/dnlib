@@ -145,30 +145,28 @@ namespace dnlib.IO {
 			const int NO_ERROR = 0;
 
 			public static void Mmap(MemoryMappedDataReaderFactory creator) {
-				using (var fileHandle = CreateFile(creator.filename!, GENERIC_READ, FILE_SHARE_READ, IntPtr.Zero, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, IntPtr.Zero)) {
-					if (fileHandle.IsInvalid) {
-						// The caller reads the file with File.ReadAllBytes() which throws the correct exception (eg. FileNotFoundException)
-						throw new MemoryMappedIONotSupportedException($"Could not open file {creator.filename} for reading. Error: {Marshal.GetLastWin32Error():X8}");
-					}
-
-					uint sizeLo = GetFileSize(fileHandle, out uint sizeHi);
-					int hr;
-					if (sizeLo == INVALID_FILE_SIZE && (hr = Marshal.GetLastWin32Error()) != NO_ERROR)
-						throw new MemoryMappedIONotSupportedException($"Could not get file size. File: {creator.filename}, error: {hr:X8}");
-					var fileSize = ((long)sizeHi << 32) | sizeLo;
-
-					using (var fileMapping = CreateFileMapping(fileHandle, IntPtr.Zero, PAGE_READONLY, 0, 0, null)) {
-						if (fileMapping.IsInvalid)
-							throw new MemoryMappedIONotSupportedException($"Could not create a file mapping object. File: {creator.filename}, error: {Marshal.GetLastWin32Error():X8}");
-						creator.data = MapViewOfFile(fileMapping, FILE_MAP_READ, 0, 0, UIntPtr.Zero);
-						if (creator.data == IntPtr.Zero)
-							throw new MemoryMappedIONotSupportedException($"Could not map file {creator.filename}. Error: {Marshal.GetLastWin32Error():X8}");
-						// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
-						creator.length = (uint)Math.Min(fileSize, uint.MaxValue);
-						creator.osType = OSType.Windows;
-						creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
-					}
+				using var fileHandle = CreateFile(creator.filename!, GENERIC_READ, FILE_SHARE_READ, IntPtr.Zero, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, IntPtr.Zero);
+				if (fileHandle.IsInvalid) {
+					// The caller reads the file with File.ReadAllBytes() which throws the correct exception (eg. FileNotFoundException)
+					throw new MemoryMappedIONotSupportedException($"Could not open file {creator.filename} for reading. Error: {Marshal.GetLastWin32Error():X8}");
 				}
+
+				uint sizeLo = GetFileSize(fileHandle, out uint sizeHi);
+				int hr;
+				if (sizeLo == INVALID_FILE_SIZE && (hr = Marshal.GetLastWin32Error()) != NO_ERROR)
+					throw new MemoryMappedIONotSupportedException($"Could not get file size. File: {creator.filename}, error: {hr:X8}");
+				var fileSize = ((long)sizeHi << 32) | sizeLo;
+
+				using var fileMapping = CreateFileMapping(fileHandle, IntPtr.Zero, PAGE_READONLY, 0, 0, null);
+				if (fileMapping.IsInvalid)
+					throw new MemoryMappedIONotSupportedException($"Could not create a file mapping object. File: {creator.filename}, error: {Marshal.GetLastWin32Error():X8}");
+				creator.data = MapViewOfFile(fileMapping, FILE_MAP_READ, 0, 0, UIntPtr.Zero);
+				if (creator.data == IntPtr.Zero)
+					throw new MemoryMappedIONotSupportedException($"Could not map file {creator.filename}. Error: {Marshal.GetLastWin32Error():X8}");
+				// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
+				creator.length = (uint)Math.Min(fileSize, uint.MaxValue);
+				creator.osType = OSType.Windows;
+				creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
 			}
 
 			public static void Dispose(IntPtr addr) {

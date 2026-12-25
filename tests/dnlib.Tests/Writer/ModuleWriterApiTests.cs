@@ -119,8 +119,8 @@ namespace dnlib.Tests.Writer {
 
 			created.Module.Write(stream, options);
 
-			using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
-				Assert.Equal(new[] { ".text", ".added", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			Assert.Equal(new[] { ".text", ".added", ".reloc" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
 		}
 
 		// A 64-bit file has no relocations, so a listener can remove the .reloc section. AddSection() then adds the
@@ -143,8 +143,8 @@ namespace dnlib.Tests.Writer {
 
 			created.Module.Write(stream, options);
 
-			using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
-				Assert.Equal(new[] { ".text", ".added" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			Assert.Equal(new[] { ".text", ".added" }, peReader.PEHeaders.SectionHeaders.Select(a => a.Name));
 		}
 
 		// A section that's added after the .reloc section (not with AddSection()) is an error
@@ -209,8 +209,8 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(42, peReader.PEHeaders.PEHeader!.MajorLinkerVersion);
 				Assert.Equal(7, peReader.PEHeaders.CorHeader!.MinorRuntimeVersion);
 			}
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Equal("v4.0.12345", module.RuntimeVersion);
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal("v4.0.12345", module.RuntimeVersion);
 		}
 
 		// An entry point in the options is written instead of the module's entry point: any token (here another
@@ -232,13 +232,12 @@ namespace dnlib.Tests.Writer {
 
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal(entryPoint, module.Metadata.ImageCor20Header.EntryPointToken_or_RVA);
-				if (otherMethod)
-					Assert.Equal("Method", Assert.IsType<MethodDef>(module.ManagedEntryPoint, exactMatch: false).Name);
-				else
-					Assert.Null(module.ManagedEntryPoint);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(entryPoint, module.Metadata.ImageCor20Header.EntryPointToken_or_RVA);
+			if (otherMethod)
+				Assert.Equal("Method", Assert.IsType<MethodDef>(module.ManagedEntryPoint, exactMatch: false).Name);
+			else
+				Assert.Null(module.ManagedEntryPoint);
 		}
 
 		// The other constructors of the metadata options
@@ -287,11 +286,10 @@ namespace dnlib.Tests.Writer {
 				image = stream.ToArray();
 			}
 
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var codeView = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
-				Assert.Equal(id, peReader.ReadCodeViewDebugDirectoryData(codeView).Guid);
-				Assert.Equal(0x12345678U, codeView.Stamp);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var codeView = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+			Assert.Equal(id, peReader.ReadCodeViewDebugDirectoryData(codeView).Guid);
+			Assert.Equal(0x12345678U, codeView.Stamp);
 		}
 
 		// The debug directory is a chunk of the writer: it's at the place of the PE file's debug directory
@@ -312,12 +310,11 @@ namespace dnlib.Tests.Writer {
 			}
 
 			Assert.NotNull(debugDirectory);
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var directory = peReader.PEHeaders.PEHeader!.DebugTableDirectory;
-				Assert.Equal(directory.RelativeVirtualAddress, (int)debugDirectory!.RVA);
-				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(directory, out int offset));
-				Assert.Equal(offset, (int)debugDirectory.FileOffset);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var directory = peReader.PEHeaders.PEHeader!.DebugTableDirectory;
+			Assert.Equal(directory.RelativeVirtualAddress, (int)debugDirectory!.RVA);
+			Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(directory, out int offset));
+			Assert.Equal(offset, (int)debugDirectory.FileOffset);
 		}
 
 		// A writer writes the module once: its state isn't reset for another write
@@ -330,28 +327,26 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			Assert.Throws<InvalidOperationException>(() => writer.Write(stream));
 			Assert.Equal(0, stream.Length);
-			using (var dir = new TempDirectory()) {
-				// The file isn't truncated
-				var fileName = dir.GetPath("existing.dll");
-				File.WriteAllBytes(fileName, [1, 2, 3]);
-				Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
-				Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(fileName));
-			}
+			using var dir = new TempDirectory();
+			// The file isn't truncated
+			var fileName = dir.GetPath("existing.dll");
+			File.WriteAllBytes(fileName, [1, 2, 3]);
+			Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
+			Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(fileName));
 		}
 
 		[Fact]
 		public void AWriterThatWroteToAFileCanNotWriteAgain() {
 			var created = CreateModule();
 			var writer = new ModuleWriter(created.Module, new ModuleWriterOptions(created.Module));
-			using (var dir = new TempDirectory()) {
-				var fileName = dir.GetPath("written.dll");
-				writer.Write(fileName);
-				var written = File.ReadAllBytes(fileName);
+			using var dir = new TempDirectory();
+			var fileName = dir.GetPath("written.dll");
+			writer.Write(fileName);
+			var written = File.ReadAllBytes(fileName);
 
-				Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
-				Assert.Equal(written, File.ReadAllBytes(fileName));
-				Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
-			}
+			Assert.Throws<InvalidOperationException>(() => writer.Write(fileName));
+			Assert.Equal(written, File.ReadAllBytes(fileName));
+			Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
 		}
 
 		// A file that can't be opened doesn't use up the writer since nothing was written
@@ -359,13 +354,12 @@ namespace dnlib.Tests.Writer {
 		public void AWriterThatCouldNotOpenTheFileCanWriteAgain() {
 			var created = CreateModule();
 			var writer = new ModuleWriter(created.Module, new ModuleWriterOptions(created.Module));
-			using (var dir = new TempDirectory()) {
-				Assert.Throws<DirectoryNotFoundException>(() => writer.Write(dir.GetPath(Path.Combine("missing", "written.dll"))));
+			using var dir = new TempDirectory();
+			Assert.Throws<DirectoryNotFoundException>(() => writer.Write(dir.GetPath(Path.Combine("missing", "written.dll"))));
 
-				var fileName = dir.GetPath("written.dll");
-				writer.Write(fileName);
-				Assert.True(new FileInfo(fileName).Length > 0);
-			}
+			var fileName = dir.GetPath("written.dll");
+			writer.Write(fileName);
+			Assert.True(new FileInfo(fileName).Length > 0);
 		}
 
 		// A write that failed counts too since the writer's state isn't reset
@@ -384,11 +378,10 @@ namespace dnlib.Tests.Writer {
 
 		[Fact]
 		public void ANativeWriterCanOnlyWriteOnce() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image)) {
-				var writer = new NativeModuleWriter(module, new NativeModuleWriterOptions(module, optimizeImageSize: true));
-				writer.Write(new MemoryStream());
-				Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
-			}
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image);
+			var writer = new NativeModuleWriter(module, new NativeModuleWriterOptions(module, optimizeImageSize: true));
+			writer.Write(new MemoryStream());
+			Assert.Throws<InvalidOperationException>(() => writer.Write(new MemoryStream()));
 		}
 
 		// A new timestamp is used by the PE header and the PDB ID (and so the debug directory), and it isn't saved
@@ -414,11 +407,10 @@ namespace dnlib.Tests.Writer {
 
 				Assert.Null(options.PEHeadersOptions.TimeDateStamp);
 				Assert.NotNull(pdbIdTimestamp);
-				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()))) {
-					Assert.Equal((int)pdbIdTimestamp!.Value, peReader.PEHeaders.CoffHeader.TimeDateStamp);
-					var codeView = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
-					Assert.Equal(pdbIdTimestamp.Value, codeView.Stamp);
-				}
+				using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+				Assert.Equal((int)pdbIdTimestamp!.Value, peReader.PEHeaders.CoffHeader.TimeDateStamp);
+				var codeView = peReader.ReadDebugDirectory().Single(a => a.Type == DebugDirectoryEntryType.CodeView);
+				Assert.Equal(pdbIdTimestamp.Value, codeView.Stamp);
 			}
 		}
 
@@ -433,22 +425,21 @@ namespace dnlib.Tests.Writer {
 		[InlineData(true, ModuleWriterEvent.EndCalculateRvasAndFileOffsets)]
 		[InlineData(true, ModuleWriterEvent.BeginWriteChunks)]
 		public void AListenerCanSetTheTimeDateStamp(bool native, ModuleWriterEvent writerEvent) {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image)) {
-				ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
-				options.PEHeadersOptions.TimeDateStamp = null;
-				options.WriterEvent += (sender, e) => {
-					if (e.Event == writerEvent)
-						options.PEHeadersOptions.TimeDateStamp = 0x11223344;
-				};
-				var stream = new MemoryStream();
-				if (native)
-					new NativeModuleWriter(module, (NativeModuleWriterOptions)options).Write(stream);
-				else
-					new ModuleWriter(module, (ModuleWriterOptions)options).Write(stream);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image);
+			ModuleWriterOptionsBase options = native ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+			options.PEHeadersOptions.TimeDateStamp = null;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event == writerEvent)
+					options.PEHeadersOptions.TimeDateStamp = 0x11223344;
+			};
+			var stream = new MemoryStream();
+			if (native)
+				new NativeModuleWriter(module, (NativeModuleWriterOptions)options).Write(stream);
+			else
+				new ModuleWriter(module, (ModuleWriterOptions)options).Write(stream);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(stream.ToArray())))
-					Assert.Equal(0x11223344, peReader.PEHeaders.CoffHeader.TimeDateStamp);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+			Assert.Equal(0x11223344, peReader.PEHeaders.CoffHeader.TimeDateStamp);
 		}
 
 		[Fact]

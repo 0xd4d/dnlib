@@ -45,30 +45,28 @@ namespace dnlib.Tests.Model {
 
 		[Fact]
 		public void AllReferencesOfEveryKindAreReturned() {
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				var tables = module.TablesStream;
+			using var module = ModuleDefMD.Load(image.Value);
+			var tables = module.TablesStream;
 
-				Assert.Equal(new[] { "Library 1.0.0.0", "Library 2.0.0.0" },
-					module.GetAssemblyRefs().Select(a => a.Name + " " + a.Version).OrderBy(a => a, StringComparer.Ordinal));
-				Assert.Equal(new[] { "Native.dll", "Other.netmodule" }, module.GetModuleRefs().Select(a => a.Name.String).OrderBy(a => a, StringComparer.Ordinal));
-				Assert.Equal(new[] { "Ns.Base", "Ns.InModule", "Ns.Newer" }, module.GetTypeRefs().Select(a => a.FullName).OrderBy(a => a, StringComparer.Ordinal));
-				Assert.Equal(new[] { "NativeFunction" }, module.GetMemberRefs().Select(a => a.Name.String));
-				// Every row of the tables
-				Assert.Equal((int)tables.AssemblyRefTable.Rows, module.GetAssemblyRefs().Count());
-				Assert.Equal((int)tables.ModuleRefTable.Rows, module.GetModuleRefs().Count());
-				Assert.Equal((int)tables.TypeRefTable.Rows, module.GetTypeRefs().Count());
-				Assert.Equal((int)tables.MemberRefTable.Rows, module.GetMemberRefs().Count());
-			}
+			Assert.Equal(new[] { "Library 1.0.0.0", "Library 2.0.0.0" },
+				module.GetAssemblyRefs().Select(a => a.Name + " " + a.Version).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal(new[] { "Native.dll", "Other.netmodule" }, module.GetModuleRefs().Select(a => a.Name.String).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal(new[] { "Ns.Base", "Ns.InModule", "Ns.Newer" }, module.GetTypeRefs().Select(a => a.FullName).OrderBy(a => a, StringComparer.Ordinal));
+			Assert.Equal(new[] { "NativeFunction" }, module.GetMemberRefs().Select(a => a.Name.String));
+			// Every row of the tables
+			Assert.Equal((int)tables.AssemblyRefTable.Rows, module.GetAssemblyRefs().Count());
+			Assert.Equal((int)tables.ModuleRefTable.Rows, module.GetModuleRefs().Count());
+			Assert.Equal((int)tables.TypeRefTable.Rows, module.GetTypeRefs().Count());
+			Assert.Equal((int)tables.MemberRefTable.Rows, module.GetMemberRefs().Count());
 		}
 
 		[Fact]
 		public void AssemblyReferenceWithTheHighestVersionIsFoundByName() {
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				Assert.Equal(new Version(2, 0, 0, 0), module.GetAssemblyRef("Library")!.Version);
-				Assert.Null(module.GetAssemblyRef("library"));
-				Assert.Null(module.GetAssemblyRef("Missing"));
-				Assert.Null(module.GetAssemblyRef(null));
-			}
+			using var module = ModuleDefMD.Load(image.Value);
+			Assert.Equal(new Version(2, 0, 0, 0), module.GetAssemblyRef("Library")!.Version);
+			Assert.Null(module.GetAssemblyRef("library"));
+			Assert.Null(module.GetAssemblyRef("Missing"));
+			Assert.Null(module.GetAssemblyRef(null));
 		}
 
 		// Fixed in this commit (issue 349): a version number that is 65535 has no value. The CLR then takes an
@@ -112,25 +110,24 @@ namespace dnlib.Tests.Model {
 
 		[Fact]
 		public void TypeOfTheModuleIsFoundFromAnyFormOfAReferenceToIt() {
-			using (var module = ModuleDefMD.Load(image.Value))
-			using (var otherModule = ModuleDefMD.Load(image.Value)) {
-				var type = module.Find("Ns.Test", isReflectionName: true)!;
-				var typeRef = new TypeRefUser(module, "Ns", "Test", module);
+			using var module = ModuleDefMD.Load(image.Value);
+			using var otherModule = ModuleDefMD.Load(image.Value);
+			var type = module.Find("Ns.Test", isReflectionName: true)!;
+			var typeRef = new TypeRefUser(module, "Ns", "Test", module);
 
-				Assert.Same(type, module.Find((ITypeDefOrRef)type));
-				Assert.Same(type, module.Find((ITypeDefOrRef)typeRef));
-				Assert.Same(type, module.Find(new TypeSpecUser(new ClassSig(type))));
-				Assert.Same(type, module.Find(new TypeSpecUser(new ClassSig(typeRef))));
+			Assert.Same(type, module.Find((ITypeDefOrRef)type));
+			Assert.Same(type, module.Find((ITypeDefOrRef)typeRef));
+			Assert.Same(type, module.Find(new TypeSpecUser(new ClassSig(type))));
+			Assert.Same(type, module.Find(new TypeSpecUser(new ClassSig(typeRef))));
 
-				// A type of another module, a type that's made of the type, and no type
-				Assert.Null(module.Find((ITypeDefOrRef)otherModule.Find("Ns.Test", isReflectionName: true)!));
-				Assert.Null(module.Find(new TypeSpecUser(new ClassSig(otherModule.Find("Ns.Test", isReflectionName: true)))));
-				Assert.Null(module.Find(new TypeSpecUser(new SZArraySig(new ClassSig(type)))));
-				Assert.Null(module.Find(new TypeSpecUser()));
-				Assert.Null(module.Find(new TypeSpecUser(new ClassSig(new TypeSpecUser(new ClassSig(type))))));
-				Assert.Null(module.Find((ITypeDefOrRef?)null));
-				Assert.Null(module.Find((ITypeDefOrRef)new TypeRefUser(module, "Ns", "Missing", module)));
-			}
+			// A type of another module, a type that's made of the type, and no type
+			Assert.Null(module.Find((ITypeDefOrRef)otherModule.Find("Ns.Test", isReflectionName: true)!));
+			Assert.Null(module.Find(new TypeSpecUser(new ClassSig(otherModule.Find("Ns.Test", isReflectionName: true)))));
+			Assert.Null(module.Find(new TypeSpecUser(new SZArraySig(new ClassSig(type)))));
+			Assert.Null(module.Find(new TypeSpecUser()));
+			Assert.Null(module.Find(new TypeSpecUser(new ClassSig(new TypeSpecUser(new ClassSig(type))))));
+			Assert.Null(module.Find((ITypeDefOrRef?)null));
+			Assert.Null(module.Find((ITypeDefOrRef)new TypeRefUser(module, "Ns", "Missing", module)));
 		}
 
 		// The metadata version string of a Windows Runtime file (.winmd) has two parts

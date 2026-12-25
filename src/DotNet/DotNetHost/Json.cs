@@ -285,18 +285,17 @@ namespace dnlib.DotNet.DotNetHost {
 				return null;
 			byte[] data;
 			try {
-				using (var stream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-					if (stream.Length > MaxFileSize || stream.Length > budget)
+				using var stream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
+				if (stream.Length > MaxFileSize || stream.Length > budget)
+					return null;
+				budget -= stream.Length;
+				data = new byte[stream.Length];
+				int offset = 0;
+				while (offset < data.Length) {
+					int read = stream.Read(data, offset, data.Length - offset);
+					if (read <= 0)
 						return null;
-					budget -= stream.Length;
-					data = new byte[stream.Length];
-					int offset = 0;
-					while (offset < data.Length) {
-						int read = stream.Read(data, offset, data.Length - offset);
-						if (read <= 0)
-							return null;
-						offset += read;
-					}
+					offset += read;
 				}
 			}
 			// ArgumentException: invalid path chars, NotSupportedException: eg. a ':' in the path on .NET Framework

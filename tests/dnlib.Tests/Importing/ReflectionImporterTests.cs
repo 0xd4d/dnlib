@@ -453,51 +453,48 @@ namespace dnlib.Tests.Importing {
 		[Fact]
 		public void GlobalMethodIsReferencedThroughItsModule() {
 			SkipOnMono();
-			using (var loaded = new LoadedAssembly(CreateImageWithGlobalMethod())) {
-				var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod")!;
-				Assert.Equal(5, reflectionMethod.Invoke(null, null));
-				// Another module of the same assembly
-				var otherModule = new ModuleDefUser("Other.netmodule");
-				new AssemblyDefUser("Created").Modules.Add(otherModule);
+			using var loaded = new LoadedAssembly(CreateImageWithGlobalMethod());
+			var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod")!;
+			Assert.Equal(5, reflectionMethod.Invoke(null, null));
+			// Another module of the same assembly
+			var otherModule = new ModuleDefUser("Other.netmodule");
+			new AssemblyDefUser("Created").Modules.Add(otherModule);
 
-				var imported = Assert.IsType<MemberRef>(new Importer(otherModule).Import(reflectionMethod), exactMatch: false);
+			var imported = Assert.IsType<MemberRef>(new Importer(otherModule).Import(reflectionMethod), exactMatch: false);
 
-				Assert.Equal("GlobalMethod", imported.Name);
-				var moduleRef = Assert.IsType<ModuleRef>(imported.Class, exactMatch: false);
-				Assert.Equal("Created.dll", moduleRef.Name);
-			}
+			Assert.Equal("GlobalMethod", imported.Name);
+			var moduleRef = Assert.IsType<ModuleRef>(imported.Class, exactMatch: false);
+			Assert.Equal("Created.dll", moduleRef.Name);
 		}
 
 		// Fixed in 60e384cc: an instantiated generic method has no declaring type either, which wasn't expected
 		[Fact]
 		public void InstantiatedGenericGlobalMethodIsAMethodSpecOfAReferenceThroughItsModule() {
 			SkipOnMono();
-			using (var loaded = new LoadedAssembly(CreateImageWithGlobalMethod())) {
-				var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GenericGlobalMethod")!.MakeGenericMethod(typeof(string));
-				Assert.Equal("text", reflectionMethod.Invoke(null, ["text"]));
-				var otherModule = new ModuleDefUser("Other.netmodule");
-				new AssemblyDefUser("Created").Modules.Add(otherModule);
+			using var loaded = new LoadedAssembly(CreateImageWithGlobalMethod());
+			var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GenericGlobalMethod")!.MakeGenericMethod(typeof(string));
+			Assert.Equal("text", reflectionMethod.Invoke(null, ["text"]));
+			var otherModule = new ModuleDefUser("Other.netmodule");
+			new AssemblyDefUser("Created").Modules.Add(otherModule);
 
-				var imported = Assert.IsType<MethodSpec>(new Importer(otherModule).Import(reflectionMethod), exactMatch: false);
+			var imported = Assert.IsType<MethodSpec>(new Importer(otherModule).Import(reflectionMethod), exactMatch: false);
 
-				var genericMethod = Assert.IsType<MemberRef>(imported.Method, exactMatch: false);
-				Assert.Equal("GenericGlobalMethod", genericMethod.Name);
-				Assert.Equal("Created.dll", Assert.IsType<ModuleRef>(genericMethod.Class, exactMatch: false).Name);
-				Assert.Equal(new[] { "System.String" }, imported.GenericInstMethodSig.GenericArguments.Select(a => a.FullName));
+			var genericMethod = Assert.IsType<MemberRef>(imported.Method, exactMatch: false);
+			Assert.Equal("GenericGlobalMethod", genericMethod.Name);
+			Assert.Equal("Created.dll", Assert.IsType<ModuleRef>(genericMethod.Class, exactMatch: false).Name);
+			Assert.Equal(new[] { "System.String" }, imported.GenericInstMethodSig.GenericArguments.Select(a => a.FullName));
 
-				Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
-			}
+			Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
 		}
 
 		// A global method of another assembly can't be referenced: there's no way to name its "class"
 		[Fact]
 		public void GlobalMethodOfAnotherAssemblyCanNotBeImported() {
 			SkipOnMono();
-			using (var loaded = new LoadedAssembly(CreateImageWithGlobalMethod())) {
-				var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod");
+			using var loaded = new LoadedAssembly(CreateImageWithGlobalMethod());
+			var reflectionMethod = loaded.Assembly.ManifestModule.GetMethod("GlobalMethod");
 
-				Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
-			}
+			Assert.Throws<ImportException>(() => CreateImporter().Import(reflectionMethod));
 		}
 
 		// .NET's reflection escapes the characters of type names that have a meaning in a type name ('A\,B'), and the
@@ -510,26 +507,25 @@ namespace dnlib.Tests.Importing {
 			created.Module.Types.Add(withComma);
 			var nested = new TypeDefUser("InnerNs", "Inner", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
 			created.Type.NestedTypes.Add(nested);
-			using (var loaded = new LoadedAssembly(created.Write())) {
-				var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A", StringComparison.Ordinal));
-				var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
-				// Mono doesn't escape the name
-				Assert.Equal(!TestRuntime.IsMono ? "A\\,B" : "A,B", reflectionWithComma.Name);
+			using var loaded = new LoadedAssembly(created.Write());
+			var reflectionWithComma = loaded.Assembly.GetTypes().Single(a => a.Name.StartsWith("A", StringComparison.Ordinal));
+			var reflectionNested = loaded.Assembly.GetTypes().Single(a => a.IsNested);
+			// Mono doesn't escape the name
+			Assert.Equal(!TestRuntime.IsMono ? "A\\,B" : "A,B", reflectionWithComma.Name);
 
-				var importer = CreateImporter();
-				var importedWithComma = Assert.IsType<TypeRef>(importer.Import(reflectionWithComma), exactMatch: false);
-				var importedNested = Assert.IsType<TypeRef>(importer.Import(reflectionNested), exactMatch: false);
+			var importer = CreateImporter();
+			var importedWithComma = Assert.IsType<TypeRef>(importer.Import(reflectionWithComma), exactMatch: false);
+			var importedNested = Assert.IsType<TypeRef>(importer.Import(reflectionNested), exactMatch: false);
 
-				Assert.Equal("Ns", importedWithComma.Namespace);
-				Assert.Equal("A,B", importedWithComma.Name);
-				Assert.True(new SigComparer().Equals(withComma, reflectionWithComma));
-				Assert.True(new SigComparer().Equals(importedWithComma, reflectionWithComma));
-				Assert.Equal("Inner", importedNested.Name);
-				Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
-				// Mono's full name of the nested type has no namespace
-				if (!TestRuntime.IsMono)
-					Assert.Equal("InnerNs", importedNested.Namespace);
-			}
+			Assert.Equal("Ns", importedWithComma.Namespace);
+			Assert.Equal("A,B", importedWithComma.Name);
+			Assert.True(new SigComparer().Equals(withComma, reflectionWithComma));
+			Assert.True(new SigComparer().Equals(importedWithComma, reflectionWithComma));
+			Assert.Equal("Inner", importedNested.Name);
+			Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
+			// Mono's full name of the nested type has no namespace
+			if (!TestRuntime.IsMono)
+				Assert.Equal("InnerNs", importedNested.Namespace);
 		}
 
 		// A type in more arrays than the importer's recursion limit: the part that's too deep isn't imported, it's

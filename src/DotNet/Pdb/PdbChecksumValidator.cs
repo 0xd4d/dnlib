@@ -167,23 +167,22 @@ namespace dnlib.DotNet.Pdb {
 
 		static byte[] Hash(ChecksumAlgorithm algorithm, DataReader pdbData, ZeroedRange[] zeroedRanges) {
 			var buffer = new byte[(int)Math.Min(0x10000, pdbData.Length)];
-			using (var hasher = Hasher.CreateHasher(algorithm)) {
-				pdbData.Position = 0;
-				while (pdbData.BytesLeft > 0) {
-					uint pos = pdbData.Position;
-					int len = (int)Math.Min((uint)buffer.Length, pdbData.BytesLeft);
-					pdbData.ReadBytes(buffer, 0, len);
-					foreach (var range in zeroedRanges) {
-						ulong start = Math.Max(range.Offset, pos);
-						ulong end = Math.Min((ulong)range.Offset + range.Length, (ulong)pos + (uint)len);
-						for (ulong i = start; i < end; i++)
-							buffer[(int)(i - pos)] = 0;
-					}
-					hasher.TransformBlock(buffer, 0, len, buffer, 0);
+			using var hasher = Hasher.CreateHasher(algorithm);
+			pdbData.Position = 0;
+			while (pdbData.BytesLeft > 0) {
+				uint pos = pdbData.Position;
+				int len = (int)Math.Min((uint)buffer.Length, pdbData.BytesLeft);
+				pdbData.ReadBytes(buffer, 0, len);
+				foreach (var range in zeroedRanges) {
+					ulong start = Math.Max(range.Offset, pos);
+					ulong end = Math.Min((ulong)range.Offset + range.Length, (ulong)pos + (uint)len);
+					for (ulong i = start; i < end; i++)
+						buffer[(int)(i - pos)] = 0;
 				}
-				hasher.TransformFinalBlock(Array2.Empty<byte>(), 0, 0);
-				return hasher.Hash!;
+				hasher.TransformBlock(buffer, 0, len, buffer, 0);
 			}
+			hasher.TransformFinalBlock(Array2.Empty<byte>(), 0, 0);
+			return hasher.Hash!;
 		}
 
 		/// <summary>

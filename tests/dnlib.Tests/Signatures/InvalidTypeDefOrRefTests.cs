@@ -179,14 +179,13 @@ public class C<T> : I where T : I { }");
 			patcher.SetCell(Table.InterfaceImpl, 1, "Interface", (1000 << 2) | 1);
 			patcher.SetCell(Table.GenericParamConstraint, 1, "Constraint", (1000 << 2) | 1);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				var type = readModule.Find("C`1", isReflectionName: true)!;
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			var type = readModule.Find("C`1", isReflectionName: true)!;
 
-				Assert.True(Assert.Single(type.Interfaces).Interface.IsInvalid());
-				Assert.True(Assert.Single(type.GenericParameters[0].GenericParamConstraints).Constraint.IsInvalid());
-				// The token is still not found
-				Assert.Null(readModule.ResolveTypeDefOrRef((1000 << 2) | 1));
-			}
+			Assert.True(Assert.Single(type.Interfaces).Interface.IsInvalid());
+			Assert.True(Assert.Single(type.GenericParameters[0].GenericParamConstraints).Constraint.IsInvalid());
+			// The token is still not found
+			Assert.Null(readModule.ResolveTypeDefOrRef((1000 << 2) | 1));
 		}
 
 		// A type that's optional is still null if its token can't be read
@@ -199,13 +198,12 @@ public class C : Base { public event System.Action E; }");
 			patcher.SetCell(Table.TypeDef, patcher.FindRow(Table.TypeDef, "Name", "C"), "Extends", (1000 << 2) | 1);
 			patcher.SetCell(Table.Event, 1, "EventType", (1000 << 2) | 1);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				var type = readModule.Find("C", isReflectionName: true)!;
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			var type = readModule.Find("C", isReflectionName: true)!;
 
-				Assert.Null(type.BaseType);
-				Assert.Null(type.Events[0].EventType);
-				Assert.Throws<NullValueException>(() => type.Events[0].EventTypeOrThrow);
-			}
+			Assert.Null(type.BaseType);
+			Assert.Null(type.Events[0].EventType);
+			Assert.Throws<NullValueException>(() => type.Events[0].EventTypeOrThrow);
 		}
 
 		[Fact]
@@ -288,8 +286,8 @@ public class C : Base { public event System.Action E; }");
 			// With a logger that doesn't throw, the module is written and can be read
 			var stream = new System.IO.MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var readModule = ModuleDefMD.Load(stream.ToArray()))
-				Assert.NotNull(CreatedModule.GetType(readModule));
+			using var readModule = ModuleDefMD.Load(stream.ToArray());
+			Assert.NotNull(CreatedModule.GetType(readModule));
 		}
 
 		// Code that has a type that isn't a TypeDef, TypeRef or TypeSpec does what it does with null

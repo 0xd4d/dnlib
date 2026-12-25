@@ -34,17 +34,16 @@ namespace dnlib.Tests.Reading {
 		// not a nested type of another type
 		[Fact]
 		public void EveryTypeIsATypeOfTheModuleOrANestedType() {
-			using (var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable())) {
-				var types = module.GetTypes().ToList();
+			using var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable());
+			var types = module.GetTypes().ToList();
 
-				Assert.Equal((int)module.TablesStream.TypeDefTable.Rows, types.Count);
-				Assert.Equal(types.Count, types.Distinct().Count());
-				foreach (var type in types) {
-					if (type.DeclaringType is null)
-						Assert.Contains(type, module.Types);
-					else
-						Assert.Contains(type, type.DeclaringType.NestedTypes);
-				}
+			Assert.Equal((int)module.TablesStream.TypeDefTable.Rows, types.Count);
+			Assert.Equal(types.Count, types.Distinct().Count());
+			foreach (var type in types) {
+				if (type.DeclaringType is null)
+					Assert.Contains(type, module.Types);
+				else
+					Assert.Contains(type, type.DeclaringType.NestedTypes);
 			}
 		}
 
@@ -58,14 +57,13 @@ namespace dnlib.Tests.Reading {
 			using (var original = ModuleDefMD.Load(ValidImage))
 				originalNestedTypes = GetNestedTypes(original);
 
-			using (var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable())) {
-				var nestedTypes = GetNestedTypes(module);
+			using var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable());
+			var nestedTypes = GetNestedTypes(module);
 
-				// Some rows are still found (eg. the one in the middle), and those types are in the same types
-				Assert.NotEmpty(nestedTypes);
-				Assert.True(nestedTypes.Count < originalNestedTypes.Count, $"{nestedTypes.Count} of {originalNestedTypes.Count} nested types");
-				Assert.All(nestedTypes, a => Assert.Contains(a, originalNestedTypes));
-			}
+			// Some rows are still found (eg. the one in the middle), and those types are in the same types
+			Assert.NotEmpty(nestedTypes);
+			Assert.True(nestedTypes.Count < originalNestedTypes.Count, $"{nestedTypes.Count} of {originalNestedTypes.Count} nested types");
+			Assert.All(nestedTypes, a => Assert.Contains(a, originalNestedTypes));
 		}
 
 		// The runtime's reflection agrees about which types are nested
@@ -88,27 +86,25 @@ namespace dnlib.Tests.Reading {
 				expected = [.. types.Where(a => a?.DeclaringType is not null).Select(a => a!.DeclaringType!.Name + "+" + a.Name).OrderBy(a => a, StringComparer.Ordinal)];
 			}
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(expected, GetNestedTypes(module));
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(expected, GetNestedTypes(module));
 		}
 
 		// Also fixed in 36a53aa1: the writer failed because the lost types were still used by the module
 		[Theory, InlineData(false), InlineData(true)]
 		public void ModuleWithSuchATableCanBeWritten(bool preserveMetadata) {
-			using (var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable())) {
-				var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
-				if (preserveMetadata)
-					options.MetadataOptions.Flags |= dnlib.DotNet.Writer.MetadataFlags.PreserveAll;
-				var stream = new System.IO.MemoryStream();
+			using var module = ModuleDefMD.Load(CreateImageWithReversedNestedClassTable());
+			var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
+			if (preserveMetadata)
+				options.MetadataOptions.Flags |= dnlib.DotNet.Writer.MetadataFlags.PreserveAll;
+			var stream = new System.IO.MemoryStream();
 
-				module.Write(stream, options);
+			module.Write(stream, options);
 
-				// The written file has a sorted table: the same types are nested, in the same types
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					Assert.Equal(module.GetTypes().Count(), written.GetTypes().Count());
-					Assert.Equal(GetNestedTypes(module), GetNestedTypes(written));
-				}
-			}
+			// The written file has a sorted table: the same types are nested, in the same types
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(module.GetTypes().Count(), written.GetTypes().Count());
+			Assert.Equal(GetNestedTypes(module), GetNestedTypes(written));
 		}
 	}
 }

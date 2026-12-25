@@ -223,8 +223,8 @@ namespace dnlib.DotNet {
 						return Empty;
 					// A file with a DTD isn't read (the default setting). Nothing else is opened.
 					var settings = new XmlReaderSettings { XmlResolver = null, CloseInput = false };
-					using (var reader = XmlReader.Create(xmlStream, settings))
-						config.Read(reader, runtimeVersion);
+					using var reader = XmlReader.Create(xmlStream, settings);
+					config.Read(reader, runtimeVersion);
 				}
 				foreach (var byIdentity in config.dependentAssemblies.Values) {
 					foreach (var info in byIdentity.Values)

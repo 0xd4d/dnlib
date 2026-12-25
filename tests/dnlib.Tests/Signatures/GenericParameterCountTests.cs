@@ -34,8 +34,8 @@ namespace dnlib.Tests.Signatures {
 			// Mono doesn't ignore the number: "Could not resolve signature of method"
 			if (ClrReaderComparison.IsMono)
 				return;
-			using (var assembly = new LoadedAssembly(image))
-				Assert.Equal(42, assembly.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Run")!.Invoke(null, null));
+			using var assembly = new LoadedAssembly(image);
+			Assert.Equal(42, assembly.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Run")!.Invoke(null, null));
 		}
 
 		// Fixed in this commit: dnlib couldn't read the signatures if the number was bigger than 0xFFFF, and the module

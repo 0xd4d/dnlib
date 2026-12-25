@@ -39,22 +39,21 @@ public static class Functions {
 		// logger: gets the writer's errors, the writer throws if it's null
 		static byte[] WriteWithExports(Machine machine, Action<TypeDef> setExportInfo, ILogger? logger = null) {
 			var image = CSharpCompiler.Compile(Source).Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				setExportInfo(module.Find("Functions", isReflectionName: true)!);
+			using var module = ModuleDefMD.Load(image);
+			setExportInfo(module.Find("Functions", isReflectionName: true)!);
 
-				var options = new ModuleWriterOptions(module);
-				options.Logger = logger;
-				options.PEHeadersOptions.Machine = machine;
-				// A module with native stubs isn't IL only
-				options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
-				if (machine != Machine.I386) {
-					options.Cor20HeaderOptions.Flags = 0;
-					options.ModuleKind = ModuleKind.Dll;
-				}
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
+			var options = new ModuleWriterOptions(module);
+			options.Logger = logger;
+			options.PEHeadersOptions.Machine = machine;
+			// A module with native stubs isn't IL only
+			options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
+			if (machine != Machine.I386) {
+				options.Cor20HeaderOptions.Flags = 0;
+				options.ModuleKind = ModuleKind.Dll;
 			}
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		[Theory, InlineData(Machine.I386), InlineData(Machine.AMD64), InlineData(Machine.ARMNT), InlineData(Machine.ARM64), InlineData(Machine.IA64)]
@@ -66,20 +65,19 @@ public static class Functions {
 
 		[Theory, InlineData(Machine.I386), InlineData(Machine.AMD64), InlineData(Machine.ARMNT), InlineData(Machine.ARM64), InlineData(Machine.IA64)]
 		public void ExportInfoIsReadFromTheWrittenFile(Machine machine) {
-			using (var module = ModuleDefMD.Load(WriteWithExports(machine))) {
-				var functions = module.Find("Functions", isReflectionName: true)!;
+			using var module = ModuleDefMD.Load(WriteWithExports(machine));
+			var functions = module.Find("Functions", isReflectionName: true)!;
 
-				Assert.False(module.IsILOnly);
-				Assert.Equal(machine, module.Machine);
-				var first = functions.FindMethod("First")!.ExportInfo;
-				Assert.NotNull(first);
-				Assert.Equal("ExportedFirst", first.Name);
-				Assert.Equal((ushort)5, first.Ordinal);
-				Assert.Equal("ExportedSecond", functions.FindMethod("Second")!.ExportInfo?.Name);
-				Assert.Null(functions.FindMethod("NotExported")!.ExportInfo);
-				// Every exported method has a vtable slot
-				Assert.Equal(2, System.Linq.Enumerable.Sum(module.VTableFixups!.VTables, a => a.Methods.Count));
-			}
+			Assert.False(module.IsILOnly);
+			Assert.Equal(machine, module.Machine);
+			var first = functions.FindMethod("First")!.ExportInfo;
+			Assert.NotNull(first);
+			Assert.Equal("ExportedFirst", first.Name);
+			Assert.Equal((ushort)5, first.Ordinal);
+			Assert.Equal("ExportedSecond", functions.FindMethod("Second")!.ExportInfo?.Name);
+			Assert.Null(functions.FindMethod("NotExported")!.ExportInfo);
+			// Every exported method has a vtable slot
+			Assert.Equal(2, System.Linq.Enumerable.Sum(module.VTableFixups!.VTables, a => a.Methods.Count));
 		}
 
 		[Fact]
@@ -215,15 +213,14 @@ public static class Functions {
 			}
 
 			Assert.Equal(new[] { "Exported" }, PEExports.GetNames(written));
-			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
-				var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
-				// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12, AddressOfNames at offset 32
-				directory.Offset = 12;
-				int nameRva = directory.ReadInt32();
-				directory.Offset = 32;
-				int addressOfNames = directory.ReadInt32();
-				Assert.Equal(nameRva, peReader.GetSectionData(addressOfNames).GetReader().ReadInt32());
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(written));
+			var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
+			// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12, AddressOfNames at offset 32
+			directory.Offset = 12;
+			int nameRva = directory.ReadInt32();
+			directory.Offset = 32;
+			int addressOfNames = directory.ReadInt32();
+			Assert.Equal(nameRva, peReader.GetSectionData(addressOfNames).GetReader().ReadInt32());
 		}
 
 		// The DLL name in the export directory is the output file name (w/o path), like ilasm and native linkers
@@ -231,34 +228,32 @@ public static class Functions {
 		[Fact]
 		public void ExportDirectoryDllNameIsTheOutputFileName() {
 			static string GetDllName(byte[] image) {
-				using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-					var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
-					// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12
-					directory.Offset = 12;
-					var name = peReader.GetSectionData(directory.ReadInt32()).GetReader();
-					var bytes = new List<byte>();
-					for (byte b; (b = name.ReadByte()) != 0;)
-						bytes.Add(b);
-					return System.Text.Encoding.UTF8.GetString([.. bytes]);
-				}
+				using var peReader = new PEReader(ImmutableArray.Create(image));
+				var directory = peReader.GetSectionData(peReader.PEHeaders.PEHeader!.ExportTableDirectory.RelativeVirtualAddress).GetReader();
+				// IMAGE_EXPORT_DIRECTORY: Name (the RVA of the DLL's name) is at offset 12
+				directory.Offset = 12;
+				var name = peReader.GetSectionData(directory.ReadInt32()).GetReader();
+				var bytes = new List<byte>();
+				for (byte b; (b = name.ReadByte()) != 0;)
+					bytes.Add(b);
+				return System.Text.Encoding.UTF8.GetString([.. bytes]);
 			}
 
 			using var dir = new TempDirectory();
 			var image = CSharpCompiler.Compile(Source).Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				module.Name = "NameInMetadata.dll";
-				module.Find("Functions", isReflectionName: true)!.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
-				var options = new ModuleWriterOptions(module);
-				options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
+			using var module = ModuleDefMD.Load(image);
+			module.Name = "NameInMetadata.dll";
+			module.Find("Functions", isReflectionName: true)!.FindMethod("First")!.ExportInfo = new MethodExportInfo("Exported");
+			var options = new ModuleWriterOptions(module);
+			options.Cor20HeaderOptions.Flags = ComImageFlags.Bit32Required;
 
-				var file = dir.GetPath("Output.dll");
-				module.Write(file, options);
-				Assert.Equal("Output.dll", GetDllName(File.ReadAllBytes(file)));
+			var file = dir.GetPath("Output.dll");
+			module.Write(file, options);
+			Assert.Equal("Output.dll", GetDllName(File.ReadAllBytes(file)));
 
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				Assert.Equal("NameInMetadata.dll", GetDllName(stream.ToArray()));
-			}
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			Assert.Equal("NameInMetadata.dll", GetDllName(stream.ToArray()));
 		}
 
 		// While the module is written, the export directory and the vtable fixups are chunks of the PE headers and
@@ -288,16 +283,15 @@ public static class Functions {
 			Assert.NotNull(vtableFixups);
 			Assert.Equal(0U, exportDirectory!.CalculateAlignment());
 			Assert.Equal(0U, vtableFixups!.CalculateAlignment());
-			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
-				var exports = peReader.PEHeaders.PEHeader!.ExportTableDirectory;
-				Assert.Equal(exports.RelativeVirtualAddress, (int)exportDirectory.RVA);
-				Assert.Equal(exports.Size, (int)exportDirectory.GetFileLength());
-				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(exports, out int offset));
-				Assert.Equal(offset, (int)exportDirectory.FileOffset);
-				Assert.Equal(peReader.PEHeaders.CorHeader!.VtableFixupsDirectory.RelativeVirtualAddress, (int)vtableFixups.RVA);
-				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.CorHeader.VtableFixupsDirectory, out offset));
-				Assert.Equal(offset, (int)vtableFixups.FileOffset);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(written));
+			var exports = peReader.PEHeaders.PEHeader!.ExportTableDirectory;
+			Assert.Equal(exports.RelativeVirtualAddress, (int)exportDirectory.RVA);
+			Assert.Equal(exports.Size, (int)exportDirectory.GetFileLength());
+			Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(exports, out int offset));
+			Assert.Equal(offset, (int)exportDirectory.FileOffset);
+			Assert.Equal(peReader.PEHeaders.CorHeader!.VtableFixupsDirectory.RelativeVirtualAddress, (int)vtableFixups.RVA);
+			Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.CorHeader.VtableFixupsDirectory, out offset));
+			Assert.Equal(offset, (int)vtableFixups.FileOffset);
 		}
 
 		[Fact]
@@ -311,26 +305,24 @@ public static class Functions {
 		public void Arm64FileWithExportsHasNoRelocations() {
 			var written = WriteWithExports(Machine.ARM64);
 
-			using (var peImage = new PEImage(written)) {
-				Assert.DoesNotContain(peImage.ImageSectionHeaders, a => a.DisplayName == ".reloc");
-				Assert.Contains(peImage.ImageSectionHeaders, a => a.DisplayName == ".sdata");
-				Assert.All(peImage.ImageSectionHeaders, a => Assert.NotEqual(0U, a.VirtualSize));
-				var relocations = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[5];
-				Assert.Equal(0U, (uint)relocations.VirtualAddress);
-				Assert.Equal(0U, relocations.Size);
-			}
+			using var peImage = new PEImage(written);
+			Assert.DoesNotContain(peImage.ImageSectionHeaders, a => a.DisplayName == ".reloc");
+			Assert.Contains(peImage.ImageSectionHeaders, a => a.DisplayName == ".sdata");
+			Assert.All(peImage.ImageSectionHeaders, a => Assert.NotEqual(0U, a.VirtualSize));
+			var relocations = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[5];
+			Assert.Equal(0U, (uint)relocations.VirtualAddress);
+			Assert.Equal(0U, relocations.Size);
 		}
 
 		[Theory, InlineData(Machine.I386), InlineData(Machine.AMD64), InlineData(Machine.ARMNT), InlineData(Machine.IA64)]
 		public void FileWithExportsForOtherProcessorsHasRelocations(Machine machine) {
 			var written = WriteWithExports(machine);
 
-			using (var peImage = new PEImage(written)) {
-				var section = Assert.Single(peImage.ImageSectionHeaders, a => a.DisplayName == ".reloc");
-				var relocations = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[5];
-				Assert.Equal(section.VirtualAddress, relocations.VirtualAddress);
-				Assert.NotEqual(0U, relocations.Size);
-			}
+			using var peImage = new PEImage(written);
+			var section = Assert.Single(peImage.ImageSectionHeaders, a => a.DisplayName == ".reloc");
+			var relocations = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[5];
+			Assert.Equal(section.VirtualAddress, relocations.VirtualAddress);
+			Assert.NotEqual(0U, relocations.Size);
 		}
 
 		// A file with exported methods isn't IL only: Windows calls its entry point, which is a stub that jumps
@@ -339,19 +331,18 @@ public static class Functions {
 		public void EntryPointOfAFileWithExportsJumpsToTheImportedFunction(Machine machine) {
 			var written = WriteWithExports(machine);
 
-			using (var peImage = new PEImage(written)) {
-				Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
-				var optionalHeader = peImage.ImageNTHeaders.OptionalHeader;
-				var importedAddresses = optionalHeader.DataDirectories[12];
-				Assert.NotEqual(0U, (uint)importedAddresses.VirtualAddress);
-				Assert.NotEqual(0U, (uint)optionalHeader.AddressOfEntryPoint);
-				var reader = peImage.CreateReader();
-				reader.Position = (uint)peImage.ToFileOffset(optionalHeader.AddressOfEntryPoint);
+			using var peImage = new PEImage(written);
+			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
+			var optionalHeader = peImage.ImageNTHeaders.OptionalHeader;
+			var importedAddresses = optionalHeader.DataDirectories[12];
+			Assert.NotEqual(0U, (uint)importedAddresses.VirtualAddress);
+			Assert.NotEqual(0U, (uint)optionalHeader.AddressOfEntryPoint);
+			var reader = peImage.CreateReader();
+			reader.Position = (uint)peImage.ToFileOffset(optionalHeader.AddressOfEntryPoint);
 
-				Assert.True(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
+			Assert.True(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
 
-				Assert.Equal((uint)importedAddresses.VirtualAddress, slotRva);
-			}
+			Assert.Equal((uint)importedAddresses.VirtualAddress, slotRva);
 		}
 
 		// An exported method needs a few bytes of native code that jump to it. dnlib has that code for x86, x64,
@@ -365,10 +356,9 @@ public static class Functions {
 			var written = WriteWithExports(Machine.RISCV64, functions => functions.FindMethod("First")!.ExportInfo = new MethodExportInfo("ExportedFirst"),
 				DummyLogger.NoThrowInstance);
 			Assert.Empty(PEExports.GetNames(written));
-			using (var module = ModuleDefMD.Load(written)) {
-				Assert.Equal(Machine.RISCV64, module.Machine);
-				Assert.NotNull(module.Find("Functions", isReflectionName: true)!.FindMethod("First"));
-			}
+			using var module = ModuleDefMD.Load(written);
+			Assert.Equal(Machine.RISCV64, module.Machine);
+			Assert.NotNull(module.Find("Functions", isReflectionName: true)!.FindMethod("First"));
 		}
 
 		// The options of an exported method are the flags of its vtable: methods with other options are in
@@ -424,10 +414,9 @@ public static class Functions {
 		[InlineData("AddressOfFunctions", 0xFFFFFF00)]
 		[InlineData("vtable fixups RVA", 0xFFFFFF00)]
 		public void InvalidExportDirectoryHasNoExports(string field, uint value) {
-			using (var module = ModuleDefMD.Load(PatchExports(field, value))) {
-				Assert.Null(GetExportInfo(module, "First"));
-				Assert.Null(GetExportInfo(module, "Second"));
-			}
+			using var module = ModuleDefMD.Load(PatchExports(field, value));
+			Assert.Null(GetExportInfo(module, "First"));
+			Assert.Null(GetExportInfo(module, "Second"));
 		}
 
 		// Windows finds the exported functions (GetProcAddress()) whatever the size of the directory is
@@ -438,10 +427,9 @@ public static class Functions {
 		[InlineData(0x28)]
 		[InlineData(0xFFFFFFFF)]
 		public void SizeOfTheExportDirectoryIsIgnored(uint size) {
-			using (var module = ModuleDefMD.Load(PatchExports("export directory size", size))) {
-				Assert.Equal("ExportedFirst", GetExportInfo(module, "First")!.Name);
-				Assert.Equal("ExportedSecond", GetExportInfo(module, "Second")!.Name);
-			}
+			using var module = ModuleDefMD.Load(PatchExports("export directory size", size));
+			Assert.Equal("ExportedFirst", GetExportInfo(module, "First")!.Name);
+			Assert.Equal("ExportedSecond", GetExportInfo(module, "Second")!.Name);
 		}
 
 		// Without the table of names, the exports only have their ordinals. A name whose RVA is 0 is empty.

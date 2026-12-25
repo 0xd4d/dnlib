@@ -67,27 +67,25 @@ public class C {
 
 		// The flags of the parameters and the constants of the parameters, of the fields and of the property
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("C", false)!;
-				var parameters = type.FindMethod("M")!.ParamDefs.Select(a => Describe(a.Name, a.IsIn, a.IsOut, a.IsOptional, a.HasDefault, a.Constant?.Value));
-				var others = new[] { "F" + ValueText(type.FindField("F")!.Constant), "G" + ValueText(type.FindField("G")!.Constant), "P" + ValueText(type.FindProperty("P")!.Constant) };
-				return string.Join(", ", parameters.Concat(others));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("C", false)!;
+			var parameters = type.FindMethod("M")!.ParamDefs.Select(a => Describe(a.Name, a.IsIn, a.IsOut, a.IsOptional, a.HasDefault, a.Constant?.Value));
+			var others = new[] { "F" + ValueText(type.FindField("F")!.Constant), "G" + ValueText(type.FindField("G")!.Constant), "P" + ValueText(type.FindProperty("P")!.Constant) };
+			return string.Join(", ", parameters.Concat(others));
 		}
 		static string ValueText(Constant? constant) => constant?.Value is null ? "" : " = " + ((int)constant.Value).ToString("X", CultureInfo.InvariantCulture);
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var type = loaded.Assembly.GetType("C")!;
-				var parameters = type.GetMethod("M")!.GetParameters().Select(a =>
+			using var loaded = new LoadedAssembly(image);
+			var type = loaded.Assembly.GetType("C")!;
+			var parameters = type.GetMethod("M")!.GetParameters().Select(a =>
 					Describe(a.Name!, a.IsIn, a.IsOut, a.IsOptional, (a.Attributes & ParameterAttributes.HasDefault) != 0, a.RawDefaultValue is int ? a.RawDefaultValue : null));
-				var others = new[] {
+			var others = new[] {
 					"F" + ValueText(() => type.GetField("F")!.GetRawConstantValue()),
 					"G" + ValueText(() => type.GetField("G")!.GetRawConstantValue()),
 					"P" + ValueText(() => type.GetProperty("P")!.GetRawConstantValue()),
 				};
-				return string.Join(", ", parameters.Concat(others));
-			}
+			return string.Join(", ", parameters.Concat(others));
 		}
 		// A member without a constant throws InvalidOperationException
 		static string ValueText(Func<object?> getValue) {

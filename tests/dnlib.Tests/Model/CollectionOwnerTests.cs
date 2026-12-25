@@ -164,29 +164,27 @@ namespace dnlib.Tests.Model {
 		[Fact]
 		public void ClearingNestedTypesResetsTheirModule() {
 			var image = CSharpCompiler.Compile("public class Outer { public class Inner { } }").Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				var outer = module.Find("Outer", isReflectionName: true)!;
-				var inner = Assert.Single(outer.NestedTypes);
+			using var module = ModuleDefMD.Load(image);
+			var outer = module.Find("Outer", isReflectionName: true)!;
+			var inner = Assert.Single(outer.NestedTypes);
 
-				outer.NestedTypes.Clear();
+			outer.NestedTypes.Clear();
 
-				Assert.Null(inner.DeclaringType);
-				Assert.Null(inner.Module);
-			}
+			Assert.Null(inner.DeclaringType);
+			Assert.Null(inner.Module);
 		}
 
 		[Fact]
 		public void RemovingANestedTypeResetsItsModule() {
 			var image = CSharpCompiler.Compile("public class Outer { public class Inner { } }").Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				var outer = module.Find("Outer", isReflectionName: true)!;
-				var inner = Assert.Single(outer.NestedTypes);
+			using var module = ModuleDefMD.Load(image);
+			var outer = module.Find("Outer", isReflectionName: true)!;
+			var inner = Assert.Single(outer.NestedTypes);
 
-				outer.NestedTypes.Remove(inner);
+			outer.NestedTypes.Remove(inner);
 
-				Assert.Null(inner.DeclaringType);
-				Assert.Null(inner.Module);
-			}
+			Assert.Null(inner.DeclaringType);
+			Assert.Null(inner.Module);
 		}
 
 		// Every list of a type that owns its items: an item that another type owns can't be added, and Clear()

@@ -176,27 +176,26 @@ public class InMain {
 		// resources: name, and "embedded" and its content or the name of its file
 		string ReadWithDnlib(string mainFile) {
 			var context = ModuleDef.CreateModuleContext();
-			using (var module = ModuleDefMD.Load(mainFile, context)) {
-				var assembly = module.Assembly!;
-				((AssemblyResolver)context.AssemblyResolver).AddToCache(assembly);
-				var modules = assembly.Modules.ToArray();
-				try {
-					var types = TypeNames.Select(a => assembly.Find(a, isReflectionName: true)).Where(a => a is not null).Select(a => Describe(a!));
-					var exportedTypes = module.ExportedTypes.Select(a => {
-						string implementation = a.Implementation is FileDef file ? "file " + file.Name.String.Replace(GetPath("app"), "{dir}") : a.Implementation.IsInvalid() ? "null" : a.Implementation.GetType().Name;
-						return $"{a.ReflectionFullName} in {implementation} = {(a.Resolve() is TypeDef resolved ? Describe(resolved) : "null")}";
-					});
-					var resources = module.Resources.Select(a => a.Name + ": " + (
+			using var module = ModuleDefMD.Load(mainFile, context);
+			var assembly = module.Assembly!;
+			((AssemblyResolver)context.AssemblyResolver).AddToCache(assembly);
+			var modules = assembly.Modules.ToArray();
+			try {
+				var types = TypeNames.Select(a => assembly.Find(a, isReflectionName: true)).Where(a => a is not null).Select(a => Describe(a!));
+				var exportedTypes = module.ExportedTypes.Select(a => {
+					string implementation = a.Implementation is FileDef file ? "file " + file.Name.String.Replace(GetPath("app"), "{dir}") : a.Implementation.IsInvalid() ? "null" : a.Implementation.GetType().Name;
+					return $"{a.ReflectionFullName} in {implementation} = {(a.Resolve() is TypeDef resolved ? Describe(resolved) : "null")}";
+				});
+				var resources = module.Resources.Select(a => a.Name + ": " + (
 						a is EmbeddedResource embedded ? "embedded '" + ToText(embedded.CreateReader().ToArray()) + "'" :
 						a is LinkedResource linked ? "file " + linked.File?.Name :
 						a.ResourceType.ToString()));
-					return $"modules: {string.Join(", ", modules.Select(a => a.Location.Length == 0 ? a.Name.String : ToRelativePath(a.Location)))}; types: {string.Join(", ", types)}; " +
-						$"exported: {string.Join(", ", exportedTypes)}; resources: {string.Join(", ", resources)}";
-				}
-				finally {
-					foreach (var other in modules)
-						other.Dispose();
-				}
+				return $"modules: {string.Join(", ", modules.Select(a => a.Location.Length == 0 ? a.Name.String : ToRelativePath(a.Location)))}; types: {string.Join(", ", types)}; " +
+					$"exported: {string.Join(", ", exportedTypes)}; resources: {string.Join(", ", resources)}";
+			}
+			finally {
+				foreach (var other in modules)
+					other.Dispose();
 			}
 		}
 
@@ -231,13 +230,12 @@ public class InMain {
 					if (info is null)
 						return "no info";
 					string where = string.IsNullOrEmpty(info.FileName) ? "embedded" : "file " + info.FileName;
-					using (var stream = assembly.GetManifestResourceStream(name)) {
-						if (stream is null)
-							return where + " null";
-						var data = new MemoryStream();
-						stream.CopyTo(data);
-						return where + " '" + ToText(data.ToArray()) + "'";
-					}
+					using var stream = assembly.GetManifestResourceStream(name);
+					if (stream is null)
+						return where + " null";
+					var data = new MemoryStream();
+					stream.CopyTo(data);
+					return where + " '" + ToText(data.ToArray()) + "'";
 				}))));
 				return $"types: {types}; modules: {modules}; resources: {resources}";
 			}

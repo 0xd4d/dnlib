@@ -278,10 +278,9 @@ public static class StateMachines {
 		[Theory, InlineData(PdbReaderOptions.None), InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void StateMachineClassOfAGenericMethodIsFound(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var module = Load(stateMachines.Value, readerOptions)) {
-				var info = Assert.Single(GetType(module).FindMethod("Repeat")!.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>());
-				Assert.Equal("<Repeat>d__0`1", info.Type.Name);
-			}
+			using var module = Load(stateMachines.Value, readerOptions);
+			var info = Assert.Single(GetType(module).FindMethod("Repeat")!.CustomDebugInfos.OfType<PdbStateMachineTypeNameCustomDebugInfo>());
+			Assert.Equal("<Repeat>d__0`1", info.Type.Name);
 		}
 
 		// Only a "`" followed by digits is a generic parameter count: a nested class with the same name followed by
@@ -309,13 +308,12 @@ public static class StateMachines {
 		[Theory, InlineData(PdbReaderOptions.None), InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void CatchHandlerOfAnAsyncVoidMethodIsRead(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var module = Load(stateMachines.Value, readerOptions)) {
-				var moveNext = GetType(module).NestedTypes.Single(a => a.Name.StartsWith("<Fire>")).FindMethod("MoveNext")!;
-				var info = Assert.Single(moveNext.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
-				Assert.Same(GetType(module).FindMethod("Fire"), info.KickoffMethod);
-				Assert.NotNull(info.CatchHandlerInstruction);
-				Assert.Contains(moveNext.Body!.ExceptionHandlers, a => a.HandlerStart == info.CatchHandlerInstruction && a.HandlerType == ExceptionHandlerType.Catch);
-			}
+			using var module = Load(stateMachines.Value, readerOptions);
+			var moveNext = GetType(module).NestedTypes.Single(a => a.Name.StartsWith("<Fire>")).FindMethod("MoveNext")!;
+			var info = Assert.Single(moveNext.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
+			Assert.Same(GetType(module).FindMethod("Fire"), info.KickoffMethod);
+			Assert.NotNull(info.CatchHandlerInstruction);
+			Assert.Contains(moveNext.Body!.ExceptionHandlers, a => a.HandlerStart == info.CatchHandlerInstruction && a.HandlerType == ExceptionHandlerType.Catch);
 		}
 
 		// A constant has the scope that it's in. The compiler writes the tuple element names of a constant with
@@ -323,16 +321,15 @@ public static class StateMachines {
 		[Theory, InlineData(PdbReaderOptions.None), InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void TupleElementNamesOfAConstantHaveItsScope(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var module = Load(stateMachines.Value, readerOptions)) {
-				var method = GetType(module).FindMethod("TupleConstant")!;
-				var names = Assert.Single(Assert.Single(method.CustomDebugInfos.OfType<PdbTupleElementNamesCustomDebugInfo>()).Names);
-				Assert.True(names.IsConstant);
-				Assert.Equal("Pairs", names.Name);
-				Assert.Equal(new[] { "first", "second" }, names.TupleElementNames);
-				var instructions = method.Body!.Instructions;
-				Assert.Same(instructions[0], names.ScopeStart);
-				Assert.True(names.ScopeEnd is null || instructions.Contains(names.ScopeEnd));
-			}
+			using var module = Load(stateMachines.Value, readerOptions);
+			var method = GetType(module).FindMethod("TupleConstant")!;
+			var names = Assert.Single(Assert.Single(method.CustomDebugInfos.OfType<PdbTupleElementNamesCustomDebugInfo>()).Names);
+			Assert.True(names.IsConstant);
+			Assert.Equal("Pairs", names.Name);
+			Assert.Equal(new[] { "first", "second" }, names.TupleElementNames);
+			var instructions = method.Body!.Instructions;
+			Assert.Same(instructions[0], names.ScopeStart);
+			Assert.True(names.ScopeEnd is null || instructions.Contains(names.ScopeEnd));
 		}
 
 		// A step of an async method can continue in another method than the one that waits

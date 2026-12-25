@@ -283,44 +283,43 @@ namespace dnlib.DotNet {
 		/// file layout) is readable.</param>
 		internal static ImageLayout GetImageLayout(IntPtr addr, bool canHaveHoles) {
 			try {
-				using (var peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, verify: true)) {
-					var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
-					if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
-						return ImageLayout.Memory;
-					const uint headerSize = 0x48;
-					var cor20Rva = dataDirs[14].VirtualAddress;
-					var cor20Offset = peImage.ToFileOffset(cor20Rva);
-					if (cor20Offset == 0)
-						return ImageLayout.Memory;
+				using var peImage = PEImage.LoadUnsafe(addr, ImageLayout.File, verify: true);
+				var dataDirs = peImage.ImageNTHeaders.OptionalHeader.DataDirectories;
+				if (dataDirs.Length <= 14 || dataDirs[14].VirtualAddress == 0)
+					return ImageLayout.Memory;
+				const uint headerSize = 0x48;
+				var cor20Rva = dataDirs[14].VirtualAddress;
+				var cor20Offset = peImage.ToFileOffset(cor20Rva);
+				if (cor20Offset == 0)
+					return ImageLayout.Memory;
 
-					if (canHaveHoles && !peImage.IsInLoadedImage((uint)cor20Offset, headerSize)) {
-						// It's only in memory if it's the file layout. Check if it's at the RVA.
-						if (!peImage.IsInFile((uint)cor20Rva, headerSize))
-							return ImageLayout.Memory;
-						return IsDotNetHeader(peImage, (FileOffset)(uint)cor20Rva) ? ImageLayout.Memory : ImageLayout.File;
-					}
-
-					var reader = peImage.CreateReader(cor20Offset, headerSize);
-					// Its size field isn't checked, Mono ignores it
-					reader.Position = 8;
-					var metadataRva = (RVA)reader.ReadUInt32();
-					var metadataOffset = peImage.ToFileOffset(metadataRva);
-					if (metadataOffset == 0)
+				if (canHaveHoles && !peImage.IsInLoadedImage((uint)cor20Offset, headerSize)) {
+					// It's only in memory if it's the file layout. Check if it's at the RVA.
+					if (!peImage.IsInFile((uint)cor20Rva, headerSize))
 						return ImageLayout.Memory;
-					// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
-					if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
-						return GetImageLayoutFromNativeData(peImage, canHaveHoles);
-					if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4)) {
-						// It's only in memory if it's the file layout. Check which header is valid.
-						if ((uint)cor20Offset == (uint)cor20Rva)
-							return ImageLayout.Memory;
-						bool isFile = IsDotNetHeader(peImage, cor20Offset) ||
-							(peImage.IsInFile((uint)cor20Rva, headerSize) && !HasMetadataAddress(peImage, (FileOffset)(uint)cor20Rva));
-						return isFile ? ImageLayout.File : ImageLayout.Memory;
-					}
-					// "BSJB"
-					return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
+					return IsDotNetHeader(peImage, (FileOffset)(uint)cor20Rva) ? ImageLayout.Memory : ImageLayout.File;
 				}
+
+				var reader = peImage.CreateReader(cor20Offset, headerSize);
+				// Its size field isn't checked, Mono ignores it
+				reader.Position = 8;
+				var metadataRva = (RVA)reader.ReadUInt32();
+				var metadataOffset = peImage.ToFileOffset(metadataRva);
+				if (metadataOffset == 0)
+					return ImageLayout.Memory;
+				// The same positions in both layouts. The sections after them can still have different positions (C++/CLI files).
+				if ((uint)cor20Offset == (uint)cor20Rva && (uint)metadataOffset == (uint)metadataRva)
+					return GetImageLayoutFromNativeData(peImage, canHaveHoles);
+				if (canHaveHoles && !peImage.IsInLoadedImage((uint)metadataOffset, 4)) {
+					// It's only in memory if it's the file layout. Check which header is valid.
+					if ((uint)cor20Offset == (uint)cor20Rva)
+						return ImageLayout.Memory;
+					bool isFile = IsDotNetHeader(peImage, cor20Offset) ||
+							(peImage.IsInFile((uint)cor20Rva, headerSize) && !HasMetadataAddress(peImage, (FileOffset)(uint)cor20Rva));
+					return isFile ? ImageLayout.File : ImageLayout.Memory;
+				}
+				// "BSJB"
+				return peImage.CreateReader(metadataOffset, 4).ReadUInt32() == 0x424A5342 ? ImageLayout.File : ImageLayout.Memory;
 			}
 			catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException) {
 				// Not valid at the file offsets

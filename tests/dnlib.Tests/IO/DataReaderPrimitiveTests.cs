@@ -16,16 +16,15 @@ namespace dnlib.Tests.IO {
 		// Reads a value and checks it. Then checks that reading fails, and doesn't move the reader, when the
 		// last byte of the value is missing.
 		static void CheckRead<T>(DataStreamKind kind, byte[] bytes, T expected, ReadValue<T> read) {
-			using (var source = TestDataReader.Create(kind, bytes)) {
-				var reader = source.Reader;
-				Assert.Equal(expected, read(ref reader));
-				Assert.Equal((uint)bytes.Length, reader.Position);
-				Assert.Equal(0U, reader.BytesLeft);
+			using var source = TestDataReader.Create(kind, bytes);
+			var reader = source.Reader;
+			Assert.Equal(expected, read(ref reader));
+			Assert.Equal((uint)bytes.Length, reader.Position);
+			Assert.Equal(0U, reader.BytesLeft);
 
-				var truncated = source.Reader.Slice(0, bytes.Length - 1);
-				Assert.Throws<DataReaderException>(() => read(ref truncated));
-				Assert.Equal(0U, truncated.Position);
-			}
+			var truncated = source.Reader.Slice(0, bytes.Length - 1);
+			Assert.Throws<DataReaderException>(() => read(ref truncated));
+			Assert.Equal(0U, truncated.Position);
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
@@ -105,21 +104,19 @@ namespace dnlib.Tests.IO {
 			// The biggest valid scale is 28
 			var bytes = new byte[16];
 			bytes[14] = 29;
-			using (var source = TestDataReader.Create(kind, bytes)) {
-				var reader = source.Reader;
-				Assert.Throws<DataReaderException>(() => reader.ReadDecimal());
-			}
+			using var source = TestDataReader.Create(kind, bytes);
+			var reader = source.Reader;
+			Assert.Throws<DataReaderException>(() => reader.ReadDecimal());
 		}
 
 		[Theory, MemberData(nameof(Kinds))]
 		public void ValuesAreReadOneAfterTheOther(DataStreamKind kind) {
-			using (var source = TestDataReader.Create(kind, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07)) {
-				var reader = source.Reader;
-				Assert.Equal(0x01, reader.ReadByte());
-				Assert.Equal(0x0302, reader.ReadUInt16());
-				Assert.Equal(0x07060504U, reader.ReadUInt32());
-				Assert.Throws<DataReaderException>(() => reader.ReadByte());
-			}
+			using var source = TestDataReader.Create(kind, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07);
+			var reader = source.Reader;
+			Assert.Equal(0x01, reader.ReadByte());
+			Assert.Equal(0x0302, reader.ReadUInt16());
+			Assert.Equal(0x07060504U, reader.ReadUInt32());
+			Assert.Throws<DataReaderException>(() => reader.ReadByte());
 		}
 	}
 }

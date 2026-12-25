@@ -52,14 +52,13 @@ public class Generic<T> { }
 			var flags = MDStreamFlags.Padding | MDStreamFlags.DeltaOnly | MDStreamFlags.HasDelete;
 			block.GetStream("#~").Data[TablesFlagsOffset] |= (byte)flags;
 
-			using (var module = Load(block.Write(), runtime)) {
-				var tables = module.TablesStream;
-				Assert.Equal(flags, tables.Flags);
-				Assert.Equal(expected, tables.HasPadding);
-				Assert.Equal(expected, tables.HasDeltaOnly);
-				Assert.Equal(expected, tables.HasDelete);
-				Assert.Equal("Marker", module.Find("Marker", isReflectionName: true)!.Name);
-			}
+			using var module = Load(block.Write(), runtime);
+			var tables = module.TablesStream;
+			Assert.Equal(flags, tables.Flags);
+			Assert.Equal(expected, tables.HasPadding);
+			Assert.Equal(expected, tables.HasDeltaOnly);
+			Assert.Equal(expected, tables.HasDelete);
+			Assert.Equal("Marker", module.Find("Marker", isReflectionName: true)!.Name);
 		}
 
 		// Found by mutation testing: version 1.0 of the tables has no tables for generics. The CLR reads their row
@@ -99,12 +98,11 @@ public class Generic<T> { }
 			tables.Data[ValidMaskOffset + (int)Table.Document / 8] |= (byte)(1 << ((int)Table.Document % 8));
 			tables.Data = [.. tables.Data, .. new byte[0x40]];
 
-			using (var module = Load(block.Write(), runtime)) {
-				Assert.Equal(expectedRows, module.TablesStream.DocumentTable.Rows);
-				// The tables before it are where they were
-				Assert.Equal(1U, module.TablesStream.GenericParamTable.Rows);
-				Assert.Equal("Marker", module.Find("Marker", isReflectionName: true)!.Name);
-			}
+			using var module = Load(block.Write(), runtime);
+			Assert.Equal(expectedRows, module.TablesStream.DocumentTable.Rows);
+			// The tables before it are where they were
+			Assert.Equal(1U, module.TablesStream.GenericParamTable.Rows);
+			Assert.Equal("Marker", module.Find("Marker", isReflectionName: true)!.Name);
 		}
 
 		static int CountBits(ulong value) {
@@ -177,59 +175,55 @@ public class Generic<T> { }
 			var block = CreateBlock();
 			LittleEndian.GetBytes(SortedMask).CopyTo(block.GetStream("#~").Data, SortedMaskOffset);
 
-			using (var module = Load(block.Write(), runtime)) {
-				var tables = module.TablesStream;
-				bool isMono = runtime == CLRRuntimeReaderKind.Mono;
-				Assert.Equal(isMono ? ulong.MaxValue : SortedMask, tables.SortedMask);
-				foreach (var table in tables.MDTables) {
-					bool expected = isMono || (SortedMask & (1UL << (int)table.Table)) != 0;
-					Assert.True(expected == tables.IsSorted(table), $"Table {table.Table}");
-				}
-
-				var tableInfo = tables.ModuleTable.TableInfo;
-				Assert.Equal(isMono, tables.IsSorted(new MDTable((Table)0, 1, tableInfo)));
-				Assert.True(tables.IsSorted(new MDTable((Table)63, 1, tableInfo)));
-				Assert.False(tables.IsSorted(new MDTable((Table)64, 1, tableInfo)));
-				Assert.False(tables.IsSorted(new MDTable((Table)65, 1, tableInfo)));
-				Assert.False(tables.IsSorted(new MDTable((Table)255, 1, tableInfo)));
+			using var module = Load(block.Write(), runtime);
+			var tables = module.TablesStream;
+			bool isMono = runtime == CLRRuntimeReaderKind.Mono;
+			Assert.Equal(isMono ? ulong.MaxValue : SortedMask, tables.SortedMask);
+			foreach (var table in tables.MDTables) {
+				bool expected = isMono || (SortedMask & (1UL << (int)table.Table)) != 0;
+				Assert.True(expected == tables.IsSorted(table), $"Table {table.Table}");
 			}
+
+			var tableInfo = tables.ModuleTable.TableInfo;
+			Assert.Equal(isMono, tables.IsSorted(new MDTable((Table)0, 1, tableInfo)));
+			Assert.True(tables.IsSorted(new MDTable((Table)63, 1, tableInfo)));
+			Assert.False(tables.IsSorted(new MDTable((Table)64, 1, tableInfo)));
+			Assert.False(tables.IsSorted(new MDTable((Table)65, 1, tableInfo)));
+			Assert.False(tables.IsSorted(new MDTable((Table)255, 1, tableInfo)));
 		}
 
 		// Found by mutation testing: there are no tables after the last table of a portable PDB
 		[Fact]
 		public void TheTableAfterTheLastOneDoesNotExist() {
-			using (var module = Load(baseImage, CLRRuntimeReaderKind.CLR)) {
-				var tables = module.TablesStream;
-				Assert.True(tables.HasTable(Table.CustomDebugInformation));
-				Assert.NotNull(tables.Get(Table.CustomDebugInformation));
-				Assert.False(tables.HasTable(Table.CustomDebugInformation + 1));
-				Assert.Null(tables.Get(Table.CustomDebugInformation + 1));
-			}
+			using var module = Load(baseImage, CLRRuntimeReaderKind.CLR);
+			var tables = module.TablesStream;
+			Assert.True(tables.HasTable(Table.CustomDebugInformation));
+			Assert.NotNull(tables.Get(Table.CustomDebugInformation));
+			Assert.False(tables.HasTable(Table.CustomDebugInformation + 1));
+			Assert.Null(tables.Get(Table.CustomDebugInformation + 1));
 		}
 
 		// Found by mutation testing: a tables stream that is created by its constructor reads the columns with the
 		// sizes that the header and the row counts give them, like the tables stream of the metadata
 		[Fact]
 		public void ATablesStreamThatIsInitializedByTheCallerHasTheColumnSizesOfTheFile() {
-			using (var module = Load(baseImage, CLRRuntimeReaderKind.CLR)) {
-				var expected = module.TablesStream;
-				uint metadataOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Metadata.VirtualAddress);
+			using var module = Load(baseImage, CLRRuntimeReaderKind.CLR);
+			var expected = module.TablesStream;
+			uint metadataOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Metadata.VirtualAddress);
 
-				using (var tables = new TablesStream(module.Metadata.PEImage.DataReaderFactory, metadataOffset, expected.StreamHeader!)) {
-					tables.Initialize(null);
+			using var tables = new TablesStream(module.Metadata.PEImage.DataReaderFactory, metadataOffset, expected.StreamHeader!);
+			tables.Initialize(null);
 
-					Assert.False(expected.HasBigStrings);
-					for (int i = 0; i < expected.MDTables.Length; i++) {
-						Assert.Equal(expected.MDTables[i].RowSize, tables.MDTables[i].RowSize);
-						Assert.Equal(expected.MDTables[i].Rows, tables.MDTables[i].Rows);
-						Assert.Equal(expected.MDTables[i].StartOffset, tables.MDTables[i].StartOffset);
-					}
-					// The name of the module is an offset in the #Strings heap with 2 bytes
-					Assert.Equal(2, tables.ModuleTable.Columns[1].Size);
-					Assert.True(tables.TryReadModuleRow(1, out var row));
-					Assert.Equal(module.Name, module.StringsStream.ReadNoNull(row.Name));
-				}
+			Assert.False(expected.HasBigStrings);
+			for (int i = 0; i < expected.MDTables.Length; i++) {
+				Assert.Equal(expected.MDTables[i].RowSize, tables.MDTables[i].RowSize);
+				Assert.Equal(expected.MDTables[i].Rows, tables.MDTables[i].Rows);
+				Assert.Equal(expected.MDTables[i].StartOffset, tables.MDTables[i].StartOffset);
 			}
+			// The name of the module is an offset in the #Strings heap with 2 bytes
+			Assert.Equal(2, tables.ModuleTable.Columns[1].Size);
+			Assert.True(tables.TryReadModuleRow(1, out var row));
+			Assert.Equal(module.Name, module.StringsStream.ReadNoNull(row.Name));
 		}
 
 		// ----- Streams -----
@@ -291,19 +285,18 @@ public class Generic<T> { }
 		// 0 is "no GUID". Only the GUIDs of the heap exist.
 		[Fact]
 		public void AGuidIndexIsValidIfTheGuidIsInTheHeap() {
-			using (var heap = CreateGuidStream(heapSize: 32)) {
-				Assert.True(heap.IsValidIndex(0));
-				Assert.Null(heap.Read(0));
-				Assert.True(heap.IsValidIndex(1));
-				Assert.Equal(guids[0], heap.Read(1));
-				Assert.True(heap.IsValidIndex(2));
-				Assert.Equal(guids[1], heap.Read(2));
-				// The third GUID follows the heap in the file
-				Assert.False(heap.IsValidIndex(3));
-				Assert.Null(heap.Read(3));
-				Assert.False(heap.IsValidIndex(4));
-				Assert.Null(heap.Read(4));
-			}
+			using var heap = CreateGuidStream(heapSize: 32);
+			Assert.True(heap.IsValidIndex(0));
+			Assert.Null(heap.Read(0));
+			Assert.True(heap.IsValidIndex(1));
+			Assert.Equal(guids[0], heap.Read(1));
+			Assert.True(heap.IsValidIndex(2));
+			Assert.Equal(guids[1], heap.Read(2));
+			// The third GUID follows the heap in the file
+			Assert.False(heap.IsValidIndex(3));
+			Assert.Null(heap.Read(3));
+			Assert.False(heap.IsValidIndex(4));
+			Assert.Null(heap.Read(4));
 		}
 
 		// Found by mutation testing: the offset of a GUID is (index - 1) * 16. It has 32 bits, so an index that's
@@ -314,10 +307,9 @@ public class Generic<T> { }
 		[InlineData(0x20000001)]
 		[InlineData(0xFFFFFFFF)]
 		public void AGuidIndexWhoseOffsetNeedsMoreThan32BitsIsInvalid(uint index) {
-			using (var heap = CreateGuidStream(heapSize: 32)) {
-				Assert.False(heap.IsValidIndex(index));
-				Assert.Null(heap.Read(index));
-			}
+			using var heap = CreateGuidStream(heapSize: 32);
+			Assert.False(heap.IsValidIndex(index));
+			Assert.Null(heap.Read(index));
 		}
 
 		// Found by mutation testing: like the CLR, a GUID only has to start in the heap: the rest of it is read
@@ -334,34 +326,32 @@ public class Generic<T> { }
 		[InlineData(40, GuidHeapOffset + 40, 8)]
 		[InlineData(33, GuidHeapOffset + 33, 1)]
 		public void AGuidThatStartsInTheHeapIsRead(uint heapSize, int fileSize, int bytesInFile) {
-			using (var heap = CreateGuidStream(heapSize, fileSize)) {
-				Assert.Equal(heapSize, heap.StreamLength);
-				Assert.Equal(guids[1], heap.Read(2));
-				Assert.True(heap.IsValidIndex(3));
-				var expected = guids[2].ToByteArray();
-				Array.Clear(expected, bytesInFile, 16 - bytesInFile);
-				Assert.Equal(new Guid(expected), heap.Read(3));
-				Assert.False(heap.IsValidIndex(4));
-				Assert.Null(heap.Read(4));
-			}
+			using var heap = CreateGuidStream(heapSize, fileSize);
+			Assert.Equal(heapSize, heap.StreamLength);
+			Assert.Equal(guids[1], heap.Read(2));
+			Assert.True(heap.IsValidIndex(3));
+			var expected = guids[2].ToByteArray();
+			Array.Clear(expected, bytesInFile, 16 - bytesInFile);
+			Assert.Equal(new Guid(expected), heap.Read(3));
+			Assert.False(heap.IsValidIndex(4));
+			Assert.Null(heap.Read(4));
 		}
 
 		// Found by mutation testing: data is in a stream if its last byte is in the stream
 		[Fact]
 		public void DataThatEndsAtTheEndOfAStreamIsInTheStream() {
-			using (var heap = CreateGuidStream(heapSize: 32)) {
-				Assert.True(heap.IsValidOffset(0, 32));
-				Assert.True(heap.IsValidOffset(16, 16));
-				Assert.True(heap.IsValidOffset(31, 1));
-				Assert.False(heap.IsValidOffset(0, 33));
-				Assert.False(heap.IsValidOffset(17, 16));
-				Assert.False(heap.IsValidOffset(32, 1));
-				Assert.False(heap.IsValidOffset(0xFFFFFFFF, 16));
-				Assert.False(heap.IsValidOffset(16, -1));
-				// No data: the offset must be in the stream (or 0)
-				Assert.True(heap.IsValidOffset(31, 0));
-				Assert.False(heap.IsValidOffset(32, 0));
-			}
+			using var heap = CreateGuidStream(heapSize: 32);
+			Assert.True(heap.IsValidOffset(0, 32));
+			Assert.True(heap.IsValidOffset(16, 16));
+			Assert.True(heap.IsValidOffset(31, 1));
+			Assert.False(heap.IsValidOffset(0, 33));
+			Assert.False(heap.IsValidOffset(17, 16));
+			Assert.False(heap.IsValidOffset(32, 1));
+			Assert.False(heap.IsValidOffset(0xFFFFFFFF, 16));
+			Assert.False(heap.IsValidOffset(16, -1));
+			// No data: the offset must be in the stream (or 0)
+			Assert.True(heap.IsValidOffset(31, 0));
+			Assert.False(heap.IsValidOffset(32, 0));
 		}
 
 		// ----- Stream headers -----
@@ -420,13 +410,12 @@ public class Generic<T> { }
 			}
 
 			foreach (var verify in new[] { true, false }) {
-				using (var peImage = new PEImage(image))
-				using (var metadata = MetadataFactory.CreateMetadata(peImage, verify)) {
-					var lastStream = metadata.AllStreams.Single(a => a.Name == lastStreamName);
-					Assert.Equal(lastStreamSize, lastStream.StreamLength);
-					Assert.Equal((uint)image.Length, (uint)lastStream.EndOffset);
-					Assert.DoesNotContain(metadata.AllStreams, a => a.Name == "<invalid>");
-				}
+				using var peImage = new PEImage(image);
+				using var metadata = MetadataFactory.CreateMetadata(peImage, verify);
+				var lastStream = metadata.AllStreams.Single(a => a.Name == lastStreamName);
+				Assert.Equal(lastStreamSize, lastStream.StreamLength);
+				Assert.Equal((uint)image.Length, (uint)lastStream.EndOffset);
+				Assert.DoesNotContain(metadata.AllStreams, a => a.Name == "<invalid>");
 			}
 		}
 
@@ -528,25 +517,23 @@ public class Generic<T> { }
 				LittleEndian.GetBytes(RvaOutsideTheImage).CopyTo(image, dotNetHeaderOffset + 8);
 			}
 
-			using (var peImage = new PEImage(image, verify: false)) {
-				// The header at the start of the file is a metadata header that could be used
-				var copyReader = peImage.CreateReader((FileOffset)0);
-				var copy = new MetadataHeader(ref copyReader, verify: true);
-				Assert.Equal(new[] { "#~", "#Strings" }, copy.StreamHeaders.Select(a => a.Name).ToArray());
+			using var peImage = new PEImage(image, verify: false);
+			// The header at the start of the file is a metadata header that could be used
+			var copyReader = peImage.CreateReader((FileOffset)0);
+			var copy = new MetadataHeader(ref copyReader, verify: true);
+			Assert.Equal(new[] { "#~", "#Strings" }, copy.StreamHeaders.Select(a => a.Name).ToArray());
 
-				Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, verify: false));
-				Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, verify: true));
-				Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, CLRRuntimeReaderKind.Mono, verify: false));
-			}
+			Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, verify: false));
+			Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, verify: true));
+			Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage, CLRRuntimeReaderKind.Mono, verify: false));
 		}
 
 		// Found by mutation testing: a file can only be read like the CLR or like Mono
 		[Fact]
 		public void AnUnknownRuntimeKindIsRejected() {
-			using (var peImage = new PEImage(baseImage)) {
-				Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)2));
-				Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)(-1), verify: false));
-			}
+			using var peImage = new PEImage(baseImage);
+			Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)2));
+			Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)(-1), verify: false));
 		}
 	}
 }

@@ -41,12 +41,11 @@ namespace dnlib.Tests.Api {
 		static string Normalize(string text) => text.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
 
 		static string? ReadBaseline() {
-			using (var stream = typeof(PublicApiTests).Assembly.GetManifestResourceStream("Api/Baselines/" + BaselineFileName)) {
-				if (stream is null)
-					return null;
-				using (var reader = new StreamReader(stream))
-					return Normalize(reader.ReadToEnd());
-			}
+			using var stream = typeof(PublicApiTests).Assembly.GetManifestResourceStream("Api/Baselines/" + BaselineFileName);
+			if (stream is null)
+				return null;
+			using var reader = new StreamReader(stream);
+			return Normalize(reader.ReadToEnd());
 		}
 
 		// The directory of this source file, to update the baseline on a developer's computer

@@ -37,13 +37,12 @@ public static class Marker {
 		static readonly uint bodyRva;
 
 		static ClrMethodBodyRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				methodRid = module.Find("Marker", isReflectionName: true)!.FindMethod("Value")!.Rid;
-				objectToken = module.GetTypeRefs().Single(a => a.FullName == "System.Object").MDToken.Raw;
-				bodyOffset = new MetadataPatcher(baseImage).GetStreamFileOffset(ClrReaderComparison.PaddingStreamName) + 16;
-				bodyRva = (uint)module.Metadata.PEImage.ToRVA((FileOffset)bodyOffset);
-				Assert.Equal(0U, bodyRva % 4);
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			methodRid = module.Find("Marker", isReflectionName: true)!.FindMethod("Value")!.Rid;
+			objectToken = module.GetTypeRefs().Single(a => a.FullName == "System.Object").MDToken.Raw;
+			bodyOffset = new MetadataPatcher(baseImage).GetStreamFileOffset(ClrReaderComparison.PaddingStreamName) + 16;
+			bodyRva = (uint)module.Metadata.PEImage.ToRVA((FileOffset)bodyOffset);
+			Assert.Equal(0U, bodyRva % 4);
 		}
 
 		// Writes the body to the file. The RVA of the method is the address of the body + rvaChange.
@@ -73,25 +72,23 @@ public static class Marker {
 
 		// What the method returns if it is 'ldc.i4 X; ret' with any number of nops before it
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				if (method.Body is null)
-					return "no body";
-				var instructions = method.Body.Instructions.SkipWhile(a => a.OpCode == OpCodes.Nop).ToArray();
-				if (instructions.Length == 0)
-					return "empty body";
-				if (instructions.Length >= 2 && instructions[0].IsLdcI4() && instructions[1].OpCode == OpCodes.Ret)
-					return Hex(instructions[0].GetLdcI4Value());
-				return "other code";
-			}
+			using var module = ModuleDefMD.Load(image);
+			var method = module.ResolveMethod(methodRid)!;
+			if (method.Body is null)
+				return "no body";
+			var instructions = method.Body.Instructions.SkipWhile(a => a.OpCode == OpCodes.Nop).ToArray();
+			if (instructions.Length == 0)
+				return "empty body";
+			if (instructions.Length >= 2 && instructions[0].IsLdcI4() && instructions[1].OpCode == OpCodes.Ret)
+				return Hex(instructions[0].GetLdcI4Value());
+			return "other code";
 		}
 
 		static string CallWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-					return Hex(method.Invoke(null, null));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+				return Hex(method.Invoke(null, null));
 			}
 			catch (TargetInvocationException ex) {
 				return "throws " + ex.InnerException!.GetType().Name;
@@ -298,21 +295,20 @@ public static class Marker {
 		}
 
 		static string ReadHandlersWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var body = module.ResolveMethod(methodRid)!.Body;
-				if (body is null)
-					return "no body";
-				if (body.Instructions.Count == 0)
-					return "empty body";
-				if (body.ExceptionHandlers.Count == 0)
-					return "no handler";
-				// Every handler as "try block, catch block"
-				return string.Join(" ", body.ExceptionHandlers.Select(a => {
-					Assert.Equal(ExceptionHandlerType.Catch, a.HandlerType);
-					Assert.Equal("System.Object", a.CatchType!.FullName);
-					return $"{a.TryStart!.Offset}-{a.TryEnd!.Offset},{a.HandlerStart!.Offset}-{a.HandlerEnd!.Offset}";
-				}));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var body = module.ResolveMethod(methodRid)!.Body;
+			if (body is null)
+				return "no body";
+			if (body.Instructions.Count == 0)
+				return "empty body";
+			if (body.ExceptionHandlers.Count == 0)
+				return "no handler";
+			// Every handler as "try block, catch block"
+			return string.Join(" ", body.ExceptionHandlers.Select(a => {
+				Assert.Equal(ExceptionHandlerType.Catch, a.HandlerType);
+				Assert.Equal("System.Object", a.CatchType!.FullName);
+				return $"{a.TryStart!.Offset}-{a.TryEnd!.Offset},{a.HandlerStart!.Offset}-{a.HandlerEnd!.Offset}";
+			}));
 		}
 
 		// "returns 0xCA": the runtime read the handler

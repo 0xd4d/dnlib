@@ -59,25 +59,24 @@ namespace dnlib.Tests.Model {
 		// The same for everything that a compiled file has
 		[Fact]
 		public void MembersReadFromAFileSayWhatTheyAre() {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				foreach (var type in module.GetTypes()) {
-					Assert.Equal("TypeDef type", GetKinds(type));
-					Assert.All(type.Methods, a => Assert.Equal("MethodDef method", GetKinds(a)));
-					Assert.All(type.Fields, a => Assert.Equal("FieldDef field", GetKinds(a)));
-					Assert.All(type.Properties, a => Assert.Equal("PropertyDef", GetKinds(a)));
-					Assert.All(type.Events, a => Assert.Equal("EventDef", GetKinds(a)));
-					Assert.All(type.GenericParameters, a => Assert.Equal("GenericParam", GetKinds(a)));
-				}
-				Assert.All(module.GetTypeRefs(), a => Assert.Equal("TypeRef type", GetKinds(a)));
-				Assert.All(module.GetMemberRefs(), a => Assert.Equal(a.IsMethodRef ? "MemberRef method" : "MemberRef field", GetKinds(a)));
-				Assert.Contains(module.GetMemberRefs(), a => a.IsFieldRef);
-				var tables = module.TablesStream;
-				for (uint rid = 1; rid <= tables.TypeSpecTable.Rows; rid++)
-					Assert.Equal("TypeSpec type", GetKinds(module.ResolveTypeSpec(rid)!));
-				for (uint rid = 1; rid <= tables.MethodSpecTable.Rows; rid++)
-					Assert.Equal("MethodSpec method", GetKinds(module.ResolveMethodSpec(rid)!));
-				Assert.True(tables.TypeSpecTable.Rows > 0 && tables.MethodSpecTable.Rows > 0);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			foreach (var type in module.GetTypes()) {
+				Assert.Equal("TypeDef type", GetKinds(type));
+				Assert.All(type.Methods, a => Assert.Equal("MethodDef method", GetKinds(a)));
+				Assert.All(type.Fields, a => Assert.Equal("FieldDef field", GetKinds(a)));
+				Assert.All(type.Properties, a => Assert.Equal("PropertyDef", GetKinds(a)));
+				Assert.All(type.Events, a => Assert.Equal("EventDef", GetKinds(a)));
+				Assert.All(type.GenericParameters, a => Assert.Equal("GenericParam", GetKinds(a)));
 			}
+			Assert.All(module.GetTypeRefs(), a => Assert.Equal("TypeRef type", GetKinds(a)));
+			Assert.All(module.GetMemberRefs(), a => Assert.Equal(a.IsMethodRef ? "MemberRef method" : "MemberRef field", GetKinds(a)));
+			Assert.Contains(module.GetMemberRefs(), a => a.IsFieldRef);
+			var tables = module.TablesStream;
+			for (uint rid = 1; rid <= tables.TypeSpecTable.Rows; rid++)
+				Assert.Equal("TypeSpec type", GetKinds(module.ResolveTypeSpec(rid)!));
+			for (uint rid = 1; rid <= tables.MethodSpecTable.Rows; rid++)
+				Assert.Equal("MethodSpec method", GetKinds(module.ResolveMethodSpec(rid)!));
+			Assert.True(tables.TypeSpecTable.Rows > 0 && tables.MethodSpecTable.Rows > 0);
 		}
 	}
 }

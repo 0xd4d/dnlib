@@ -187,11 +187,10 @@ namespace dnlib.Tests.Writer {
 			// With a logger that doesn't throw, a file is written and can be read
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var type = CreatedModule.GetType(module);
-				Assert.Equal(created.Type.Fields.Count, type.Fields.Count);
-				Assert.Equal(created.Type.Methods.Count, type.Methods.Count);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var type = CreatedModule.GetType(module);
+			Assert.Equal(created.Type.Fields.Count, type.Fields.Count);
+			Assert.Equal(created.Type.Methods.Count, type.Methods.Count);
 		}
 
 		// Most lists of a module can't have null: adding it throws
@@ -265,11 +264,10 @@ namespace dnlib.Tests.Writer {
 
 			var stream = new MemoryStream();
 			module.Write(stream, new ModuleWriterOptions(module) { Logger = DummyLogger.NoThrowInstance });
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				var writtenMethod = CreatedModule.GetType(written).FindMethod("Method")!;
-				Assert.Equal(2, writtenMethod.Body!.Instructions.Count);
-				Assert.Empty(writtenMethod.Body.ExceptionHandlers);
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenMethod = CreatedModule.GetType(written).FindMethod("Method")!;
+			Assert.Equal(2, writtenMethod.Body!.Instructions.Count);
+			Assert.Empty(writtenMethod.Body.ExceptionHandlers);
 		}
 
 		// A module where almost everything is missing: the writer reports the errors, and with a logger
@@ -285,38 +283,35 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			module.Write(stream, new ModuleWriterOptions(module) { Logger = logger, MetadataLogger = logger });
 			Assert.True(errors.Count >= 5, string.Join("\n", errors));
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				var type = written.Find("Ns.Type", isReflectionName: true)!;
-				Assert.Equal(2, type.Fields.Count);
-				Assert.Equal(3, type.Methods.Count);
-				Assert.Equal(3, written.Resources.Count);
-				written.LoadEverything();
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var type = written.Find("Ns.Type", isReflectionName: true)!;
+			Assert.Equal(2, type.Fields.Count);
+			Assert.Equal(3, type.Methods.Count);
+			Assert.Equal(3, written.Resources.Count);
+			written.LoadEverything();
 		}
 
 		// Fixed in this commit: a module without types (not even the global <Module> type) threw even if the logger
 		// ignores errors, and with preserved tokens an ArgumentOutOfRangeException
 		[Theory, InlineData(false), InlineData(true)]
 		public void ModuleWithoutTypesIsAnError(bool preserveTokens) {
-			using (var module = ModuleDefMD.Load(created.Write())) {
-				module.Types.Clear();
-				ModuleWriterOptions CreateOptions(ILogger? logger) {
-					var options = new ModuleWriterOptions(module) { Logger = logger };
-					if (preserveTokens)
-						options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-					return options;
-				}
-
-				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
-				Assert.Contains("Missing global <Module> type", exception.Message, StringComparison.Ordinal);
-
-				var stream = new MemoryStream();
-				module.Write(stream, CreateOptions(DummyLogger.NoThrowInstance));
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					Assert.Empty(written.Types);
-					Assert.Equal(module.Name, written.Name);
-				}
+			using var module = ModuleDefMD.Load(created.Write());
+			module.Types.Clear();
+			ModuleWriterOptions CreateOptions(ILogger? logger) {
+				var options = new ModuleWriterOptions(module) { Logger = logger };
+				if (preserveTokens)
+					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+				return options;
 			}
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), CreateOptions(null)));
+			Assert.Contains("Missing global <Module> type", exception.Message, StringComparison.Ordinal);
+
+			var stream = new MemoryStream();
+			module.Write(stream, CreateOptions(DummyLogger.NoThrowInstance));
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Empty(written.Types);
+			Assert.Equal(module.Name, written.Name);
 		}
 
 		// An offset in #US has 24 bits (it's in a token). Fixed in this commit: more strings threw even if the logger
@@ -341,11 +336,10 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = logger, MetadataLogger = logger });
 			Assert.Single(errors);
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				var loaded = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			var loaded = CreatedModule.GetType(module).FindMethod("Method")!.Body!.Instructions
 					.Where(a => a.OpCode == OpCodes.Ldstr).Select(a => (string)a.Operand!).ToArray();
-				Assert.Equal(new[] { strings[0], strings[1], string.Empty, string.Empty }, loaded);
-			}
+			Assert.Equal(new[] { strings[0], strings[1], string.Empty, string.Empty }, loaded);
 		}
 
 		// The CustomAttribute table is sorted when the tables are created. A new row that is first used after that
@@ -375,33 +369,31 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			module.Write(stream, CreateOptions(new ErrorCollector(errors)));
 			Assert.Single(errors);
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				var writtenTypeRef = (TypeRef)written.ResolveToken(token)!;
-				Assert.Equal("Ns.AddedLater", writtenTypeRef.FullName);
-				Assert.Empty(writtenTypeRef.CustomAttributes);
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenTypeRef = (TypeRef)written.ResolveToken(token)!;
+			Assert.Equal("Ns.AddedLater", writtenTypeRef.FullName);
+			Assert.Empty(writtenTypeRef.CustomAttributes);
 		}
 
 		// The writer that keeps the tokens of a module that was read from a file finds a loop of type references too
 		[Fact]
 		public void TypeReferencesNestedInEachOtherAreAnErrorWhenTheTokensArePreserved() {
-			using (var module = ModuleDefMD.Load(created.Write())) {
-				var first = new TypeRefUser(module, "Ns", "First");
-				first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
-				var type = CreatedModule.GetType(module);
-				type.Fields.Add(new FieldDefUser("Field", new FieldSig(new ClassSig(first)), FieldAttributes.Public | FieldAttributes.Static));
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			using var module = ModuleDefMD.Load(created.Write());
+			var first = new TypeRefUser(module, "Ns", "First");
+			first.ResolutionScope = new TypeRefUser(module, "Ns", "Second", first);
+			var type = CreatedModule.GetType(module);
+			type.Fields.Add(new FieldDefUser("Field", new FieldSig(new ClassSig(first)), FieldAttributes.Public | FieldAttributes.Static));
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
 
-				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-				Assert.Contains("infinite ResolutionScope loop", exception.Message, StringComparison.Ordinal);
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+			Assert.Contains("infinite ResolutionScope loop", exception.Message, StringComparison.Ordinal);
 
-				options.Logger = DummyLogger.NoThrowInstance;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				using (var written = ModuleDefMD.Load(stream.ToArray()))
-					Assert.NotNull(CreatedModule.GetType(written).FindField("Field"));
-			}
+			options.Logger = DummyLogger.NoThrowInstance;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.NotNull(CreatedModule.GetType(written).FindField("Field"));
 		}
 
 		sealed class ErrorCollector : ILogger {
@@ -424,17 +416,16 @@ namespace dnlib.Tests.Writer {
 				new Instruction(OpCodes.Ldtoken, created.Module.Assembly), OpCodes.Pop.ToInstruction(),
 				OpCodes.Ret.ToInstruction());
 
-			using (var module = created.WriteAndRead()) {
-				var method = CreatedModule.GetType(module).FindMethod("Method")!;
-				// A tiny header (1 byte), then ldtoken (0xD0) and its token
-				var code = module.Metadata.PEImage.CreateReader(method.RVA);
-				code.ReadByte();
-				Assert.Equal(0xD0, code.ReadByte());
-				Assert.Equal(Table.StandAloneSig, new MDToken(code.ReadUInt32()).Table);
-				code.ReadByte();
-				Assert.Equal(0xD0, code.ReadByte());
-				Assert.Equal(new MDToken(Table.Assembly, 1), new MDToken(code.ReadUInt32()));
-			}
+			using var module = created.WriteAndRead();
+			var method = CreatedModule.GetType(module).FindMethod("Method")!;
+			// A tiny header (1 byte), then ldtoken (0xD0) and its token
+			var code = module.Metadata.PEImage.CreateReader(method.RVA);
+			code.ReadByte();
+			Assert.Equal(0xD0, code.ReadByte());
+			Assert.Equal(Table.StandAloneSig, new MDToken(code.ReadUInt32()).Table);
+			code.ReadByte();
+			Assert.Equal(0xD0, code.ReadByte());
+			Assert.Equal(new MDToken(Table.Assembly, 1), new MDToken(code.ReadUInt32()));
 		}
 
 		// The same resource object twice in the list of resources has one row
@@ -449,10 +440,9 @@ namespace dnlib.Tests.Writer {
 			foreach (var resource in new Resource[] { embedded, inAssembly, inFile, alsoInFile, embedded, inAssembly, inFile })
 				created.Module.Resources.Add(resource);
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal(4U, module.TablesStream.ManifestResourceTable.Rows);
-				Assert.Equal(1U, module.TablesStream.FileTable.Rows);
-			}
+			using var module = created.WriteAndRead();
+			Assert.Equal(4U, module.TablesStream.ManifestResourceTable.Rows);
+			Assert.Equal(1U, module.TablesStream.FileTable.Rows);
 		}
 	}
 }

@@ -300,14 +300,13 @@ namespace dnlib.Tests.Comparing {
 			var callerArguments = typeof(Caller).GetMethod(nameof(Caller.Call))!.GetGenericArguments();
 			var reflectionMethod = typeof(GenericOwner<>).MakeGenericType(callerArguments[0]).GetMethod(nameof(GenericOwner<>.Method))!
 				.MakeGenericMethod(callerArguments[1], callerArguments[0]);
-			using (var module = ModuleDefMD.Load(typeof(SigComparerTests).Module.FullyQualifiedName)) {
-				var methodSpec = Assert.IsType<MethodSpec>(new Importer(module).Import(reflectionMethod), exactMatch: false);
-				Assert.Equal("System.Void dnlib.Tests.Comparing.SigComparerTests/GenericOwner`1<!!0>::Method<!!1,!!0>(!!1,!!0,!!0)", methodSpec.FullName);
-				var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+			using var module = ModuleDefMD.Load(typeof(SigComparerTests).Module.FullyQualifiedName);
+			var methodSpec = Assert.IsType<MethodSpec>(new Importer(module).Import(reflectionMethod), exactMatch: false);
+			Assert.Equal("System.Void dnlib.Tests.Comparing.SigComparerTests/GenericOwner`1<!!0>::Method<!!1,!!0>(!!1,!!0,!!0)", methodSpec.FullName);
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
 
-				Assert.True(comparer.Equals(methodSpec, reflectionMethod));
-				Assert.Equal(comparer.GetHashCode(reflectionMethod), comparer.GetHashCode(methodSpec));
-			}
+			Assert.True(comparer.Equals(methodSpec, reflectionMethod));
+			Assert.Equal(comparer.GetHashCode(reflectionMethod), comparer.GetHashCode(methodSpec));
 		}
 
 		// Fixed in fb5145e0: the reference of a call to a vararg method can have the method itself as its parent
@@ -464,14 +463,13 @@ namespace dnlib.Tests.Comparing {
 		// Fixed in 7deb112b: the type definition List<T> equalled typeof(List<int>)
 		[Fact]
 		public void GenericTypeDefinitionDoesNotEqualAGenericInstanceType() {
-			using (var coreLibrary = ModuleDefMD.Load(File.ReadAllBytes(typeof(object).Assembly.Location))) {
-				var list = coreLibrary.Find("System.Collections.Generic.List`1", isReflectionName: true);
-				var comparer = new SigComparer();
+			using var coreLibrary = ModuleDefMD.Load(File.ReadAllBytes(typeof(object).Assembly.Location));
+			var list = coreLibrary.Find("System.Collections.Generic.List`1", isReflectionName: true);
+			var comparer = new SigComparer();
 
-				Assert.True(comparer.Equals(list, typeof(List<>)));
-				Assert.False(comparer.Equals(list, typeof(List<int>)));
-				Assert.False(comparer.Equals(list, typeof(List<>).GetGenericArguments()[0]));
-			}
+			Assert.True(comparer.Equals(list, typeof(List<>)));
+			Assert.False(comparer.Equals(list, typeof(List<int>)));
+			Assert.False(comparer.Equals(list, typeof(List<>).GetGenericArguments()[0]));
 		}
 
 		// The sizes and the lower bounds of the dimensions are a part of an array type
@@ -698,19 +696,18 @@ namespace dnlib.Tests.Comparing {
 			Assert.NotEqual(0x02000001, reflectionGlobal.MakeArrayType(2).MetadataToken);
 			Assert.NotEqual(0x02000001, reflectionGlobal.MakePointerType().MetadataToken);
 			Assert.True(reflectionGlobal.MakeByRefType().HasElementType);
-			using (var module = ModuleDefMD.Load(data)) {
-				var globalType = module.GlobalType!;
-				var nested = globalType.NestedTypes.Single();
-				var comparer = new SigComparer();
+			using var module = ModuleDefMD.Load(data);
+			var globalType = module.GlobalType!;
+			var nested = globalType.NestedTypes.Single();
+			var comparer = new SigComparer();
 
-				Assert.True(comparer.Equals(globalType, reflectionGlobal));
-				Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode(reflectionGlobal));
-				Assert.True(comparer.Equals(nested, reflectionNested));
-				Assert.Equal(comparer.GetHashCode(nested), comparer.GetHashCode(reflectionNested));
-				var typeRef = new TypeRefUser(module, "", "<Module>", module);
-				Assert.False(comparer.Equals(typeRef, reflectionGlobal));
-				Assert.False(comparer.Equals(typeRef, globalType));
-			}
+			Assert.True(comparer.Equals(globalType, reflectionGlobal));
+			Assert.Equal(comparer.GetHashCode(globalType), comparer.GetHashCode(reflectionGlobal));
+			Assert.True(comparer.Equals(nested, reflectionNested));
+			Assert.Equal(comparer.GetHashCode(nested), comparer.GetHashCode(reflectionNested));
+			var typeRef = new TypeRefUser(module, "", "<Module>", module);
+			Assert.False(comparer.Equals(typeRef, reflectionGlobal));
+			Assert.False(comparer.Equals(typeRef, globalType));
 		}
 
 		// Reflection has no type for the global methods and fields of a module: their DeclaringType is null, which is the
@@ -753,18 +750,17 @@ namespace dnlib.Tests.Comparing {
 			// .NET: null, Mono: the <Module> type (see ReflectionGlobalTypeHasTheGlobalTypeDefsHashCode)
 			Assert.True(reflectionMethod.DeclaringType is null || reflectionMethod.DeclaringType.MetadataToken == 0x02000001);
 			Assert.True(reflectionField.DeclaringType is null || reflectionField.DeclaringType.MetadataToken == 0x02000001);
-			using (var loaded = ModuleDefMD.Load(data)) {
-				var method = loaded.GlobalType!.FindMethod("GlobalMethod")!;
-				var field = loaded.GlobalType.FindField("GlobalField")!;
-				foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
-					var comparer = new SigComparer(options);
-					Assert.True(comparer.Equals(method, reflectionMethod));
-					Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(reflectionMethod));
-					Assert.True(comparer.Equals(field, reflectionField));
-					Assert.Equal(comparer.GetHashCode(field), comparer.GetHashCode(reflectionField));
-					// A method of another type isn't equal
-					Assert.False(comparer.Equals(method, typeof(object).GetMethod("GetHashCode")!));
-				}
+			using var loaded = ModuleDefMD.Load(data);
+			var method = loaded.GlobalType!.FindMethod("GlobalMethod")!;
+			var field = loaded.GlobalType.FindField("GlobalField")!;
+			foreach (var options in new[] { SigComparerOptions.CompareMethodFieldDeclaringType, SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.TypeRefCanReferenceGlobalType }) {
+				var comparer = new SigComparer(options);
+				Assert.True(comparer.Equals(method, reflectionMethod));
+				Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(reflectionMethod));
+				Assert.True(comparer.Equals(field, reflectionField));
+				Assert.Equal(comparer.GetHashCode(field), comparer.GetHashCode(reflectionField));
+				// A method of another type isn't equal
+				Assert.False(comparer.Equals(method, typeof(object).GetMethod("GetHashCode")!));
 			}
 		}
 

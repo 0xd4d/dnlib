@@ -36,8 +36,8 @@ namespace dnlib.Tests.Resolving {
 		[InlineData("Silverlight,Version=v5.0", TargetRuntime.Unknown)]
 		[InlineData(".NETCore,Version=v5.0", TargetRuntime.Unknown)]
 		public void TheTargetFrameworkAttributeIsUsed(string targetFramework, TargetRuntime expected) {
-			using (var module = CompileWithTargetFramework(targetFramework))
-				Assert.Equal(expected, TargetRuntimeDetector.Detect(module));
+			using var module = CompileWithTargetFramework(targetFramework);
+			Assert.Equal(expected, TargetRuntimeDetector.Detect(module));
 		}
 
 		// The core library name doesn't decide it if there's a target framework, eg. a portable class library references System.Runtime
@@ -89,13 +89,12 @@ namespace dnlib.Tests.Resolving {
 			var resolver = new AssemblyResolver { UseGAC = false };
 			var ctx = new ModuleContext(resolver);
 			resolver.DefaultModuleContext = ctx;
-			using (var loaded = ModuleDefMD.Load(image.ToArray(), ctx)) {
-				Assert.Equal(TargetRuntime.DotNet, TargetRuntimeDetector.Detect(loaded));
-				Assert.Null(resolver.Resolve(new AssemblyRefUser("Other", new Version(1, 0, 0, 0)), loaded));
-				Assert.True(loaded.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
-				Assert.Equal(".NETCoreApp", framework);
-				Assert.Equal(new Version(8, 0, 0, 0), version);
-			}
+			using var loaded = ModuleDefMD.Load(image.ToArray(), ctx);
+			Assert.Equal(TargetRuntime.DotNet, TargetRuntimeDetector.Detect(loaded));
+			Assert.Null(resolver.Resolve(new AssemblyRefUser("Other", new Version(1, 0, 0, 0)), loaded));
+			Assert.True(loaded.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
+			Assert.Equal(".NETCoreApp", framework);
+			Assert.Equal(new Version(8, 0, 0, 0), version);
 		}
 
 		[Fact]
@@ -104,14 +103,13 @@ namespace dnlib.Tests.Resolving {
 		// The core library references itself
 		[Fact]
 		public void TheCoreLibraryOfTheRuntimeIsDetected() {
-			using (var module = ModuleDefMD.Load(typeof(object).Module.FullyQualifiedName)) {
+			using var module = ModuleDefMD.Load(typeof(object).Module.FullyQualifiedName);
 #if NETFRAMEWORK
 				var expected = TargetRuntime.NetFramework;
 #else
-				var expected = TargetRuntime.DotNet;
+			var expected = TargetRuntime.DotNet;
 #endif
-				Assert.Equal(expected, TargetRuntimeDetector.Detect(module));
-			}
+			Assert.Equal(expected, TargetRuntimeDetector.Detect(module));
 		}
 	}
 }

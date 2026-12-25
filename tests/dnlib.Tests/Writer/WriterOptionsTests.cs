@@ -26,18 +26,17 @@ namespace dnlib.Tests.Writer {
 			CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image);
 
 		static byte[] Write(Action<ModuleWriterOptions> changeOptions) {
-			using (var module = ModuleDefMD.Load(compiledExe.Value)) {
-				var options = new ModuleWriterOptions(module);
-				changeOptions(options);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var options = new ModuleWriterOptions(module);
+			changeOptions(options);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		static T ReadHeaders<T>(byte[] image, Func<PEHeaders, T> read) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return read(peReader.PEHeaders);
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return read(peReader.PEHeaders);
 		}
 
 		// Fixed in this commit: a FileAlignment less than 8 was the error "Chunk alignment is too big". The chunks in a
@@ -52,10 +51,9 @@ namespace dnlib.Tests.Writer {
 			using (var original = ModuleDefMD.Load(compiledExe.Value))
 			using (var module = ModuleDefMD.Load(written))
 				ModuleComparer.AssertEqual(original, module, new ModuleDumpOptions { MaxStack = true });
-			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
-				var reader = peReader.GetMetadataReader();
-				Assert.Contains("Program", reader.TypeDefinitions.Select(a => reader.GetString(reader.GetTypeDefinition(a).Name)));
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(written));
+			var reader = peReader.GetMetadataReader();
+			Assert.Contains("Program", reader.TypeDefinitions.Select(a => reader.GetString(reader.GetTypeDefinition(a).Name)));
 		}
 
 		[Fact]
@@ -99,8 +97,8 @@ namespace dnlib.Tests.Writer {
 			Assert.All(sections, a => Assert.Equal(0, a.VirtualAddress % 0x4000));
 			Assert.All(sections, a => Assert.Equal(0, a.PointerToRawData % 0x1000));
 			Assert.Equal(0, written.Length % 0x1000);
-			using (var module = ModuleDefMD.Load(written))
-				Assert.Equal("Main", module.EntryPoint!.Name);
+			using var module = ModuleDefMD.Load(written);
+			Assert.Equal("Main", module.EntryPoint!.Name);
 		}
 
 		[Fact]
@@ -141,10 +139,9 @@ namespace dnlib.Tests.Writer {
 
 			using (var peReader = new PEReader(ImmutableArray.Create(written)))
 				Assert.Equal("v9.8.7", System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader).MetadataVersion);
-			using (var module = ModuleDefMD.Load(written)) {
-				Assert.Equal("v9.8.7", module.RuntimeVersion);
-				Assert.Equal((ushort)0x0200, module.TablesHeaderVersion);
-			}
+			using var module = ModuleDefMD.Load(written);
+			Assert.Equal("v9.8.7", module.RuntimeVersion);
+			Assert.Equal((ushort)0x0200, module.TablesHeaderVersion);
 		}
 
 		// The writer tells listeners what it's doing: the events are raised in the order of the enum

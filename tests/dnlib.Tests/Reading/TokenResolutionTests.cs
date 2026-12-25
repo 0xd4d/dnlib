@@ -224,24 +224,23 @@ namespace dnlib.Tests.Reading {
 		// The same blobs as System.Reflection.Metadata reads
 		[Fact]
 		public void ReadBlobReturnsWhatAnotherReaderReturns() {
-			using (var peReader = new System.Reflection.PortableExecutable.PEReader(System.Collections.Immutable.ImmutableArray.Create(Fixtures.Fixtures.Features.Image))) {
-				var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
-				foreach (var handle in reader.MethodDefinitions) {
-					int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-					Assert.Equal(reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature), module.ReadBlob((uint)token));
-				}
-				foreach (var handle in reader.FieldDefinitions) {
-					int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-					Assert.Equal(reader.GetBlobBytes(reader.GetFieldDefinition(handle).Signature), module.ReadBlob((uint)token));
-				}
-				foreach (var handle in reader.MemberReferences) {
-					int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-					Assert.Equal(reader.GetBlobBytes(reader.GetMemberReference(handle).Signature), module.ReadBlob((uint)token));
-				}
-				foreach (var handle in reader.CustomAttributes) {
-					int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-					Assert.Equal(reader.GetBlobBytes(reader.GetCustomAttribute(handle).Value), module.ReadBlob((uint)token));
-				}
+			using var peReader = new System.Reflection.PortableExecutable.PEReader(System.Collections.Immutable.ImmutableArray.Create(Fixtures.Fixtures.Features.Image));
+			var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+			foreach (var handle in reader.MethodDefinitions) {
+				int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
+				Assert.Equal(reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature), module.ReadBlob((uint)token));
+			}
+			foreach (var handle in reader.FieldDefinitions) {
+				int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
+				Assert.Equal(reader.GetBlobBytes(reader.GetFieldDefinition(handle).Signature), module.ReadBlob((uint)token));
+			}
+			foreach (var handle in reader.MemberReferences) {
+				int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
+				Assert.Equal(reader.GetBlobBytes(reader.GetMemberReference(handle).Signature), module.ReadBlob((uint)token));
+			}
+			foreach (var handle in reader.CustomAttributes) {
+				int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
+				Assert.Equal(reader.GetBlobBytes(reader.GetCustomAttribute(handle).Value), module.ReadBlob((uint)token));
 			}
 		}
 
@@ -254,12 +253,11 @@ namespace dnlib.Tests.Reading {
 			var hash = new byte[] { 1, 2, 3, 4 };
 			created.Module.Resources.Add(new LinkedResource("Linked", new FileDefUser("Linked.bin", dnlib.DotNet.FileAttributes.ContainsNoMetadata, hash), ManifestResourceAttributes.Public));
 
-			using (var read = created.WriteAndRead()) {
-				Assert.Equal(new[] { (byte)NativeType.I4 }, read.ReadBlob(new MDToken(Table.FieldMarshal, 1).Raw));
-				Assert.Equal(hash, read.ReadBlob(new MDToken(Table.File, 1).Raw));
-				Assert.Null(read.ReadBlob(new MDToken(Table.FieldMarshal, 2).Raw));
-				Assert.Null(read.ReadBlob(new MDToken(Table.File, 2).Raw));
-			}
+			using var read = created.WriteAndRead();
+			Assert.Equal(new[] { (byte)NativeType.I4 }, read.ReadBlob(new MDToken(Table.FieldMarshal, 1).Raw));
+			Assert.Equal(hash, read.ReadBlob(new MDToken(Table.File, 1).Raw));
+			Assert.Null(read.ReadBlob(new MDToken(Table.FieldMarshal, 2).Raw));
+			Assert.Null(read.ReadBlob(new MDToken(Table.File, 2).Raw));
 		}
 
 		[Fact]

@@ -106,10 +106,9 @@ namespace dnlib.Tests.Resolving {
 		// A version that isn't known is the newest known version below it
 		[InlineData(".NETFramework,Version=v4.9", FrameworkRedirectVersion.Net481)]
 		public void FrameworkVersionOfAModuleIsInItsTargetFrameworkAttribute(string targetFramework, FrameworkRedirectVersion expected) {
-			using (var module = CompileWithTargetFramework(targetFramework)) {
-				Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out var version));
-				Assert.Equal(expected, version);
-			}
+			using var module = CompileWithTargetFramework(targetFramework);
+			Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out var version));
+			Assert.Equal(expected, version);
 		}
 
 		[Fact]
@@ -122,35 +121,33 @@ namespace dnlib.Tests.Resolving {
 		// Without the attribute, the CLR version in the metadata header decides
 		[Fact]
 		public void ModuleWithoutTheAttributeUsesItsRuntimeVersion() {
-			using (var module = CompileWithTargetFramework(null)) {
-				Assert.True(module.IsClr40);
-				Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out var version));
-				Assert.Equal(FrameworkRedirectVersion.Net40, version);
+			using var module = CompileWithTargetFramework(null);
+			Assert.True(module.IsClr40);
+			Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out var version));
+			Assert.Equal(FrameworkRedirectVersion.Net40, version);
 
-				module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20;
-				Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out version));
-				Assert.Equal(FrameworkRedirectVersion.Net20, version);
-			}
+			module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20;
+			Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out version));
+			Assert.Equal(FrameworkRedirectVersion.Net20, version);
 		}
 
 		// With a module instead of a framework version, only the module's CLR version is used: the versions
 		// of .NET Framework 4.0/4.5 for a CLR 4.0 module, and of 2.0-3.5 for a CLR 2.0 module
 		[Fact]
 		public void ReferenceIsRedirectedForTheModulesRuntimeVersion() {
-			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.5.1")) {
-				IAssembly reference = CreateReference("mscorlib", "2.0.0.0", EcmaToken);
-				FrameworkRedirect.ApplyFrameworkRedirect(ref reference, module);
-				Assert.Equal(new Version(4, 0, 0, 0), reference.Version);
+			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.5.1");
+			IAssembly reference = CreateReference("mscorlib", "2.0.0.0", EcmaToken);
+			FrameworkRedirect.ApplyFrameworkRedirect(ref reference, module);
+			Assert.Equal(new Version(4, 0, 0, 0), reference.Version);
 
-				module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20;
-				reference = CreateReference("mscorlib", "1.0.5000.0", EcmaToken);
-				FrameworkRedirect.ApplyFrameworkRedirect(ref reference, module);
-				Assert.Equal(new Version(2, 0, 0, 0), reference.Version);
+			module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_20;
+			reference = CreateReference("mscorlib", "1.0.5000.0", EcmaToken);
+			FrameworkRedirect.ApplyFrameworkRedirect(ref reference, module);
+			Assert.Equal(new Version(2, 0, 0, 0), reference.Version);
 
-				reference = CreateReference("mscorlib", "1.0.5000.0", EcmaToken);
-				FrameworkRedirect.ApplyFrameworkRedirect(ref reference, (ModuleDef?)null);
-				Assert.Equal(new Version(1, 0, 5000, 0), reference.Version);
-			}
+			reference = CreateReference("mscorlib", "1.0.5000.0", EcmaToken);
+			FrameworkRedirect.ApplyFrameworkRedirect(ref reference, (ModuleDef?)null);
+			Assert.Equal(new Version(1, 0, 5000, 0), reference.Version);
 		}
 
 		// Every .NET Framework 4 version has a table: System.Runtime has the version of that framework

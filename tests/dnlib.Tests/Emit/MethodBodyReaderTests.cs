@@ -271,13 +271,12 @@ namespace dnlib.Tests.Emit {
 			const byte fieldCallingConvention = 6;
 			image[offset + 1] = fieldCallingConvention;
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = CreatedModule.GetType(module).FindMethod("Method")!;
-				var calli = method.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
-				var operand = Assert.IsType<MethodSig>(calli.Operand);
-				Assert.Equal(3, operand.Params.Count);
-				Assert.Equal(ElementType.I8, operand.RetType.ElementType);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var method = CreatedModule.GetType(module).FindMethod("Method")!;
+			var calli = method.Body!.Instructions.Single(a => a.OpCode == OpCodes.Calli);
+			var operand = Assert.IsType<MethodSig>(calli.Operand);
+			Assert.Equal(3, operand.Params.Count);
+			Assert.Equal(ElementType.I8, operand.RetType.ElementType);
 		}
 
 		// FE 19 is the no. prefix with a 1-byte operand in ECMA-335 and Mono, but an unused opcode without an operand in the
@@ -294,8 +293,8 @@ namespace dnlib.Tests.Emit {
 			new byte[] { 7 << 2 | 2, 0x2B, 2, 0xFE, 0x19, 0x1F, 77, 0x2A }.CopyTo(image, offset);
 
 			string Read(byte[] file) {
-				using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions(runtime)))
-					return string.Join("; ", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions);
+				using var module = ModuleDefMD.Load(file, new ModuleCreationOptions(runtime));
+				return string.Join("; ", module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions);
 			}
 			if (runtime == CLRRuntimeReaderKind.Mono) {
 				Assert.Equal("IL_0000: br.s null; IL_0002: no. 31; IL_0005: ldind.i; IL_0006: ret", Read(image));
@@ -310,8 +309,8 @@ namespace dnlib.Tests.Emit {
 				Assert.Equal(Expected, Read(stream.ToArray()));
 			}
 			if (TestRuntime.IsCoreClr) {
-				using (var loaded = new LoadedAssembly(image))
-					Assert.Equal(77, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, null));
+				using var loaded = new LoadedAssembly(image);
+				Assert.Equal(77, loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, null));
 			}
 		}
 
@@ -350,20 +349,19 @@ namespace dnlib.Tests.Emit {
 		}
 
 		static string ReadStarg(byte[] image, ModuleCreationOptions? options = null) {
-			using (var module = ModuleDefMD.Load(image, options ?? new ModuleCreationOptions()))
-				return module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[1].ToString();
+			using var module = ModuleDefMD.Load(image, options ?? new ModuleCreationOptions());
+			return module.Find("C", isReflectionName: true)!.FindMethod("M")!.Body!.Instructions[1].ToString();
 		}
 
 		static string CallStarg(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var method = loaded.Assembly.GetType("C")!.GetMethod("M")!;
-				var instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
-				try {
-					return method.Invoke(instance, [.. Enumerable.Repeat<object>(7, method.GetParameters().Length)])!.ToString()!;
-				}
-				catch (System.Reflection.TargetInvocationException ex) {
-					return ex.InnerException!.GetType().Name;
-				}
+			using var loaded = new LoadedAssembly(image);
+			var method = loaded.Assembly.GetType("C")!.GetMethod("M")!;
+			var instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
+			try {
+				return method.Invoke(instance, [.. Enumerable.Repeat<object>(7, method.GetParameters().Length)])!.ToString()!;
+			}
+			catch (System.Reflection.TargetInvocationException ex) {
+				return ex.InnerException!.GetType().Name;
 			}
 		}
 
@@ -390,14 +388,13 @@ namespace dnlib.Tests.Emit {
 			if (TestRuntime.IsCoreClr)
 				Assert.Equal(expectedResult, CallStarg(image));
 			if (!expected.EndsWith("null", StringComparison.Ordinal)) {
-				using (var module = ModuleDefMD.Load(image)) {
-					var stream = new MemoryStream();
-					module.Write(stream);
-					var written = stream.ToArray();
-					Assert.Equal("IL_0002: " + expected, ReadStarg(written));
-					// Every runtime can call the method that was written: it's stloc now
-					Assert.Equal(expectedResult, CallStarg(written));
-				}
+				using var module = ModuleDefMD.Load(image);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				var written = stream.ToArray();
+				Assert.Equal("IL_0002: " + expected, ReadStarg(written));
+				// Every runtime can call the method that was written: it's stloc now
+				Assert.Equal(expectedResult, CallStarg(written));
 			}
 		}
 
@@ -413,12 +410,11 @@ namespace dnlib.Tests.Emit {
 		[Fact]
 		public void StargIsNotReadAsStlocIfTheParametersAreNotKnown() {
 			var image = CreateImageWithStarg(2, isInstance: false, isShort: true, 1);
-			using (var module = ModuleDefMD.Load(image)) {
-				var reader = module.Metadata.PEImage.CreateReader(module.Find("C", isReflectionName: true)!.FindMethod("M")!.RVA);
-				var body = MethodBodyReader.CreateCilBody(module, reader, (IList<Parameter>)null!);
-				Assert.Equal(3, body.Variables.Count);
-				Assert.Equal("IL_0002: starg.s null", body.Instructions[1].ToString());
-			}
+			using var module = ModuleDefMD.Load(image);
+			var reader = module.Metadata.PEImage.CreateReader(module.Find("C", isReflectionName: true)!.FindMethod("M")!.RVA);
+			var body = MethodBodyReader.CreateCilBody(module, reader, (IList<Parameter>)null!);
+			Assert.Equal(3, body.Variables.Count);
+			Assert.Equal("IL_0002: starg.s null", body.Instructions[1].ToString());
 		}
 
 		// The CLR reads the signature of any row that has one. dnlib returned null.
@@ -637,16 +633,15 @@ public static class Handlers {
 		// The file data of all sections is moved and FileAlignment is 1
 		static byte[] MoveSectionData(byte[] original, int extraBytes) {
 			var image = (byte[])original.Clone();
-			using (var peReader = new PEReader(ImmutableArray.Create(original))) {
-				var headers = peReader.PEHeaders;
-				const int fileAlignmentOffset = 36;
-				LittleEndian.GetBytes(1U).CopyTo(image, headers.PEHeaderStartOffset + fileAlignmentOffset);
-				int sectionHeaders = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
-				for (int i = 0; i < headers.SectionHeaders.Length; i++)
-					LittleEndian.GetBytes((uint)(headers.SectionHeaders[i].PointerToRawData + extraBytes)).CopyTo(image, sectionHeaders + i * 0x28 + 0x14);
-				int dataStart = headers.SectionHeaders[0].PointerToRawData;
-				return [.. image.Take(dataStart), .. new byte[extraBytes], .. image.Skip(dataStart)];
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(original));
+			var headers = peReader.PEHeaders;
+			const int fileAlignmentOffset = 36;
+			LittleEndian.GetBytes(1U).CopyTo(image, headers.PEHeaderStartOffset + fileAlignmentOffset);
+			int sectionHeaders = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+			for (int i = 0; i < headers.SectionHeaders.Length; i++)
+				LittleEndian.GetBytes((uint)(headers.SectionHeaders[i].PointerToRawData + extraBytes)).CopyTo(image, sectionHeaders + i * 0x28 + 0x14);
+			int dataStart = headers.SectionHeaders[0].PointerToRawData;
+			return [.. image.Take(dataStart), .. new byte[extraBytes], .. image.Skip(dataStart)];
 		}
 
 		// Fixed in this commit: the exception handler table is aligned by RVA but its position was calculated with the
@@ -660,20 +655,18 @@ public static class Handlers {
 			var image = CSharpCompiler.Compile(handlersSource).Image;
 			// A fat header is also aligned if its RVA is
 			var options = new ModuleCreationOptions { MethodBodyReaderOptions = MethodBodyReaderOptions.DontAllowUnalignedFatHeader };
-			using (var original = ModuleDefMD.Load(image))
-			using (var moved = ModuleDefMD.Load(MoveSectionData(image, extraBytes), options)) {
-				Assert.Equal((uint)extraBytes, GetAlignmentDifference(moved));
-				AssertBodiesAreEqual(original, moved);
+			using var original = ModuleDefMD.Load(image);
+			using var moved = ModuleDefMD.Load(MoveSectionData(image, extraBytes), options);
+			Assert.Equal((uint)extraBytes, GetAlignmentDifference(moved));
+			AssertBodiesAreEqual(original, moved);
 
-				// dnlib can write such files: the bodies are in a new section after the original file data
-				var stream = new MemoryStream();
-				moved.NativeWrite(stream, new NativeModuleWriterOptions(moved, optimizeImageSize: false));
-				using (var written = ModuleDefMD.Load(stream.ToArray(), options)) {
-					Assert.NotEqual(moved.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA, written.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA);
-					Assert.Equal((uint)extraBytes, GetAlignmentDifference(written));
-					AssertBodiesAreEqual(original, written);
-				}
-			}
+			// dnlib can write such files: the bodies are in a new section after the original file data
+			var stream = new MemoryStream();
+			moved.NativeWrite(stream, new NativeModuleWriterOptions(moved, optimizeImageSize: false));
+			using var written = ModuleDefMD.Load(stream.ToArray(), options);
+			Assert.NotEqual(moved.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA, written.Find("Handlers", isReflectionName: true)!.FindMethod("A")!.RVA);
+			Assert.Equal((uint)extraBytes, GetAlignmentDifference(written));
+			AssertBodiesAreEqual(original, written);
 		}
 	}
 }

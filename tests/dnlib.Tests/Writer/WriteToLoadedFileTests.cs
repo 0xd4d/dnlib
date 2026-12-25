@@ -52,8 +52,8 @@ namespace dnlib.Tests.Writer {
 
 				var otherFileName = directory.GetPath("Other.dll");
 				writer.Write(otherFileName);
-				using (var written = ModuleDefMD.Load(File.ReadAllBytes(otherFileName)))
-					ModuleComparer.AssertEqual(module, written);
+				using var written = ModuleDefMD.Load(File.ReadAllBytes(otherFileName));
+				ModuleComparer.AssertEqual(module, written);
 			}
 			AssertFileIsUnchanged();
 		}
@@ -195,11 +195,10 @@ namespace dnlib.Tests.Writer {
 				module.Write(fileName);
 			Assert.Equal(new FileInfo(fileName).Length, WrittenLength());
 			static long WrittenLength() {
-				using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-					var stream = new MemoryStream();
-					module.Write(stream);
-					return stream.Length;
-				}
+				using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				return stream.Length;
 			}
 		}
 
@@ -231,8 +230,8 @@ namespace dnlib.Tests.Writer {
 				Assert.Throws<InvalidOperationException>(() => ModuleDefMD.Load(mapped, options));
 
 			// The writer throws if the file is still mapped
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-				module.Write(fileName);
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			module.Write(fileName);
 		}
 
 		// A file name that isn't a valid path isn't the loaded file: creating the file fails like it does for any module
@@ -249,8 +248,8 @@ namespace dnlib.Tests.Writer {
 			using (var module = ModuleDefMD.Load(fileName)) {
 				module.Write(otherFile);
 
-				using (var written = ModuleDefMD.Load(File.ReadAllBytes(otherFile)))
-					ModuleComparer.AssertEqual(module, written);
+				using var written = ModuleDefMD.Load(File.ReadAllBytes(otherFile));
+				ModuleComparer.AssertEqual(module, written);
 			}
 			AssertFileIsUnchanged();
 		}
@@ -267,11 +266,10 @@ namespace dnlib.Tests.Writer {
 				module.Write(fileName);
 			}
 
-			using (var written = ModuleDefMD.Load(File.ReadAllBytes(fileName)))
-			using (var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				expected.Name = "Renamed.dll";
-				ModuleComparer.AssertEqual(expected, written);
-			}
+			using var written = ModuleDefMD.Load(File.ReadAllBytes(fileName));
+			using var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			expected.Name = "Renamed.dll";
+			ModuleComparer.AssertEqual(expected, written);
 		}
 
 		// The file is created first and deleted again if the module can't be written

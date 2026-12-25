@@ -152,15 +152,14 @@ namespace dnlib.Tests.Resolving {
 			AddType(created, "Stays");
 			var stream = new System.IO.MemoryStream();
 			created.Write(stream);
-			using (var module = ModuleDefMD.Load(stream.ToArray(), context)) {
-				module.EnableTypeDefFindCache = enableTypeDefFindCache;
+			using var module = ModuleDefMD.Load(stream.ToArray(), context);
+			module.EnableTypeDefFindCache = enableTypeDefFindCache;
 
-				var moved = TypeNameParser.ParseReflection(module, "Ns.Moved, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
-				Assert.IsType<TypeRefUser>(moved);
-				Assert.Null(module.Assembly!.Find((TypeRef)moved));
-				var stays = TypeNameParser.ParseReflection(module, "Ns.Stays, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
-				Assert.Same(module.Find("Ns.Stays", isReflectionName: true), stays);
-			}
+			var moved = TypeNameParser.ParseReflection(module, "Ns.Moved, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+			Assert.IsType<TypeRefUser>(moved);
+			Assert.Null(module.Assembly!.Find((TypeRef)moved));
+			var stays = TypeNameParser.ParseReflection(module, "Ns.Stays, Old, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null", null);
+			Assert.Same(module.Find("Ns.Stays", isReflectionName: true), stays);
 		}
 
 		[Fact]

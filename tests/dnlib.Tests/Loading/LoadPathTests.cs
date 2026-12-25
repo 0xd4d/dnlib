@@ -31,25 +31,23 @@ namespace dnlib.Tests.Loading {
 
 		[Fact]
 		public void FileName() {
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Features.exe");
-				File.WriteAllBytes(file, Image);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Features.exe");
+			File.WriteAllBytes(file, Image);
 
-				using (var module = ModuleDefMD.Load(file)) {
-					Assert.Equal(file, module.Location);
-					AssertIsTheExpectedModule(module);
-				}
-				// The file isn't locked anymore
-				File.Delete(file);
+			using (var module = ModuleDefMD.Load(file)) {
+				Assert.Equal(file, module.Location);
+				AssertIsTheExpectedModule(module);
 			}
+			// The file isn't locked anymore
+			File.Delete(file);
 		}
 
 		[Fact]
 		public void Stream() {
-			using (var module = ModuleDefMD.Load(new MemoryStream(Image))) {
-				Assert.Equal(string.Empty, module.Location);
-				AssertIsTheExpectedModule(module);
-			}
+			using var module = ModuleDefMD.Load(new MemoryStream(Image));
+			Assert.Equal(string.Empty, module.Location);
+			AssertIsTheExpectedModule(module);
 		}
 
 		// The whole stream is read, whatever its position is
@@ -58,8 +56,8 @@ namespace dnlib.Tests.Loading {
 			var stream = new MemoryStream(Image);
 			stream.Position = 100;
 
-			using (var module = ModuleDefMD.Load(stream))
-				AssertIsTheExpectedModule(module);
+			using var module = ModuleDefMD.Load(stream);
+			AssertIsTheExpectedModule(module);
 		}
 
 		// A stream that says it's longer than 2 GB
@@ -85,8 +83,8 @@ namespace dnlib.Tests.Loading {
 
 		[Fact]
 		public void PEImageOfAByteArray() {
-			using (var module = ModuleDefMD.Load(new PEImage(Image)))
-				AssertIsTheExpectedModule(module);
+			using var module = ModuleDefMD.Load(new PEImage(Image));
+			AssertIsTheExpectedModule(module);
 		}
 
 		[Fact]
@@ -95,8 +93,8 @@ namespace dnlib.Tests.Loading {
 			try {
 				Marshal.Copy(Image, 0, memory, Image.Length);
 
-				using (var module = ModuleDefMD.LoadUnsafe(memory, (ModuleCreationOptions?)null, ImageLayout.File))
-					AssertIsTheExpectedModule(module);
+				using var module = ModuleDefMD.LoadUnsafe(memory, (ModuleCreationOptions?)null, ImageLayout.File);
+				AssertIsTheExpectedModule(module);
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -106,14 +104,13 @@ namespace dnlib.Tests.Loading {
 		// What the OS does when it loads a PE file: the headers stay at the start, and every section is copied
 		// to its address (RVA)
 		static byte[] CreateMemoryLayout(byte[] fileImage) {
-			using (var peReader = new PEReader(ImmutableArray.Create(fileImage))) {
-				var headers = peReader.PEHeaders;
-				var memoryImage = new byte[headers.PEHeader!.SizeOfImage];
-				Array.Copy(fileImage, memoryImage, headers.PEHeader.SizeOfHeaders);
-				foreach (var section in headers.SectionHeaders)
-					Array.Copy(fileImage, section.PointerToRawData, memoryImage, section.VirtualAddress, Math.Min(section.SizeOfRawData, section.VirtualSize));
-				return memoryImage;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(fileImage));
+			var headers = peReader.PEHeaders;
+			var memoryImage = new byte[headers.PEHeader!.SizeOfImage];
+			Array.Copy(fileImage, memoryImage, headers.PEHeader.SizeOfHeaders);
+			foreach (var section in headers.SectionHeaders)
+				Array.Copy(fileImage, section.PointerToRawData, memoryImage, section.VirtualAddress, Math.Min(section.SizeOfRawData, section.VirtualSize));
+			return memoryImage;
 		}
 
 		[Fact]
@@ -121,8 +118,8 @@ namespace dnlib.Tests.Loading {
 			var memoryImage = CreateMemoryLayout(Image);
 			Assert.NotEqual(Image.Length, memoryImage.Length);
 
-			using (var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: true)))
-				AssertIsTheExpectedModule(module);
+			using var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: true));
+			AssertIsTheExpectedModule(module);
 		}
 
 		[Fact]
@@ -178,8 +175,8 @@ namespace dnlib.Tests.Loading {
 
 				var exception = Assert.Throws<BadImageFormatException>(() => AssemblyDef.LoadUnsafe(memory));
 				Assert.Contains("only a .NET module", exception.Message, StringComparison.Ordinal);
-				using (var module = ModuleDefMD.LoadUnsafe(memory))
-					Assert.Null(module.Assembly);
+				using var module = ModuleDefMD.LoadUnsafe(memory);
+				Assert.Null(module.Assembly);
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -204,10 +201,9 @@ namespace dnlib.Tests.Loading {
 		public void ModuleOfTheRunningProgram() {
 			var runtimeModule = typeof(LoadPathTests).Module;
 
-			using (var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule))
-			using (var fromFile = ModuleDefMD.Load(File.ReadAllBytes(runtimeModule.FullyQualifiedName))) {
-				ModuleComparer.AssertEqual(fromFile, fromRuntime, new ModuleDumpOptions { MaxStack = true });
-			}
+			using var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule);
+			using var fromFile = ModuleDefMD.Load(File.ReadAllBytes(runtimeModule.FullyQualifiedName));
+			ModuleComparer.AssertEqual(fromFile, fromRuntime, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// Found by mutation testing: the module is read from the runtime's memory if the runtime has its address
@@ -218,20 +214,19 @@ namespace dnlib.Tests.Loading {
 			var handle = Marshal.GetHINSTANCE(runtimeModule);
 			bool hasAddress = handle != IntPtr.Zero && handle != new IntPtr(-1);
 
-			using (var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule))
-				Assert.Equal(hasAddress ? string.Empty : runtimeModule.FullyQualifiedName, fromRuntime.Location);
+			using var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule);
+			Assert.Equal(hasAddress ? string.Empty : runtimeModule.FullyQualifiedName, fromRuntime.Location);
 		}
 
 		[Fact]
 		public void ModuleWrittenToAFileIsReadFromTheFile() {
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Written.exe");
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Written.exe");
 
-				expected.Write(file);
+			expected.Write(file);
 
-				using (var module = ModuleDefMD.Load(file))
-					ModuleComparer.AssertEqual(expected, module);
-			}
+			using var module = ModuleDefMD.Load(file);
+			ModuleComparer.AssertEqual(expected, module);
 		}
 
 		[Fact]
@@ -308,8 +303,8 @@ namespace dnlib.Tests.Loading {
 				Marshal.Copy(new byte[size], 0, memory, size);
 				Marshal.Copy(Image, 0, memory, Image.Length);
 
-				using (var module = ModuleDefMD.LoadUnsafe(memory))
-					AssertIsTheExpectedModule(module);
+				using var module = ModuleDefMD.LoadUnsafe(memory);
+				AssertIsTheExpectedModule(module);
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -437,8 +432,8 @@ namespace dnlib.Tests.Loading {
 				try {
 					Marshal.Copy(image, 0, memory, image.Length);
 					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles));
-					using (var module = ModuleDefMD.LoadUnsafe(memory))
-						AssertIsTheExpectedModule(module);
+					using var module = ModuleDefMD.LoadUnsafe(memory);
+					AssertIsTheExpectedModule(module);
 				}
 				finally {
 					Marshal.FreeHGlobal(memory);
@@ -449,50 +444,49 @@ namespace dnlib.Tests.Loading {
 		// The first section is at its RVA in the file. The second one, with the native data, isn't: its file offset is in the last page
 		// of the first section if the image is loaded, so it can always be read.
 		static byte[] CreateImageWithTheSameDotNetPositions(int nativeDirectory) {
-			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
-				var headers = peReader.PEHeaders;
-				var text = headers.SectionHeaders[0];
-				Assert.True(headers.SectionHeaders.Length >= 2);
-				Assert.True(text.PointerToRawData < text.VirtualAddress);
-				int textSize = (text.SizeOfRawData + 0xFFF) / 0x1000 * 0x1000 + 0x200;
-				int nativeOffset = text.VirtualAddress + textSize;
-				int nativeRva = (nativeOffset + 0x3FFF) / 0x2000 * 0x2000;
-				const int nativeSize = 0x200;
+			using var peReader = new PEReader(ImmutableArray.Create(Image));
+			var headers = peReader.PEHeaders;
+			var text = headers.SectionHeaders[0];
+			Assert.True(headers.SectionHeaders.Length >= 2);
+			Assert.True(text.PointerToRawData < text.VirtualAddress);
+			int textSize = (text.SizeOfRawData + 0xFFF) / 0x1000 * 0x1000 + 0x200;
+			int nativeOffset = text.VirtualAddress + textSize;
+			int nativeRva = (nativeOffset + 0x3FFF) / 0x2000 * 0x2000;
+			const int nativeSize = 0x200;
 
-				var image = new byte[nativeOffset + nativeSize];
-				Array.Copy(Image, 0, image, 0, headers.PEHeader!.SizeOfHeaders);
-				Array.Copy(Image, text.PointerToRawData, image, text.VirtualAddress, text.SizeOfRawData);
-				void Write(int offset, int value) => LittleEndian.GetBytes(value).CopyTo(image, offset);
+			var image = new byte[nativeOffset + nativeSize];
+			Array.Copy(Image, 0, image, 0, headers.PEHeader!.SizeOfHeaders);
+			Array.Copy(Image, text.PointerToRawData, image, text.VirtualAddress, text.SizeOfRawData);
+			void Write(int offset, int value) => LittleEndian.GetBytes(value).CopyTo(image, offset);
 
-				if (nativeDirectory == 2) {
-					// One type: RT_VERSION
-					image[nativeOffset + 14] = 1;
-					Write(nativeOffset + 16, 16);
-					Write(nativeOffset + 20, unchecked((int)0x80000018));
-				}
-				else {
-					Write(nativeOffset, text.VirtualAddress);
-					Write(nativeOffset + 4, 12);
-				}
-
-				image[headers.CoffHeaderStartOffset + 2] = 2;
-				Write(headers.PEHeaderStartOffset + 56, nativeRva + 0x2000);
-				int dataDirectories = headers.PEHeaderStartOffset + (headers.PEHeader.Magic == PEMagic.PE32Plus ? 112 : 96);
-				Array.Clear(image, dataDirectories + 2 * 8, 8);
-				Array.Clear(image, dataDirectories + 5 * 8, 8);
-				Write(dataDirectories + nativeDirectory * 8, nativeRva);
-				Write(dataDirectories + nativeDirectory * 8 + 4, 0x18);
-
-				int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
-				Write(sectionTable + 8, textSize);
-				Write(sectionTable + 16, textSize);
-				Write(sectionTable + 20, text.VirtualAddress);
-				Write(sectionTable + 40 + 8, nativeSize);
-				Write(sectionTable + 40 + 12, nativeRva);
-				Write(sectionTable + 40 + 16, nativeSize);
-				Write(sectionTable + 40 + 20, nativeOffset);
-				return image;
+			if (nativeDirectory == 2) {
+				// One type: RT_VERSION
+				image[nativeOffset + 14] = 1;
+				Write(nativeOffset + 16, 16);
+				Write(nativeOffset + 20, unchecked((int)0x80000018));
 			}
+			else {
+				Write(nativeOffset, text.VirtualAddress);
+				Write(nativeOffset + 4, 12);
+			}
+
+			image[headers.CoffHeaderStartOffset + 2] = 2;
+			Write(headers.PEHeaderStartOffset + 56, nativeRva + 0x2000);
+			int dataDirectories = headers.PEHeaderStartOffset + (headers.PEHeader.Magic == PEMagic.PE32Plus ? 112 : 96);
+			Array.Clear(image, dataDirectories + 2 * 8, 8);
+			Array.Clear(image, dataDirectories + 5 * 8, 8);
+			Write(dataDirectories + nativeDirectory * 8, nativeRva);
+			Write(dataDirectories + nativeDirectory * 8 + 4, 0x18);
+
+			int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+			Write(sectionTable + 8, textSize);
+			Write(sectionTable + 16, textSize);
+			Write(sectionTable + 20, text.VirtualAddress);
+			Write(sectionTable + 40 + 8, nativeSize);
+			Write(sectionTable + 40 + 12, nativeRva);
+			Write(sectionTable + 40 + 16, nativeSize);
+			Write(sectionTable + 40 + 20, nativeOffset);
+			return image;
 		}
 
 		// Found by mutation testing: the PE headers are verified when the layout is found. This file doesn't start
@@ -549,8 +543,8 @@ namespace dnlib.Tests.Loading {
 		public void AnAddressCanHaveAnImageWithTheFileLayout() {
 			Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Linux), "Uses Linux system calls");
 			WithGuardedMemory(Image, 0, 0, address => {
-				using (var module = ModuleDefMD.LoadUnsafe(address))
-					AssertIsTheExpectedModule(module);
+				using var module = ModuleDefMD.LoadUnsafe(address);
+				AssertIsTheExpectedModule(module);
 			});
 		}
 
@@ -562,8 +556,8 @@ namespace dnlib.Tests.Loading {
 			using (var peImage = new PEImage(Image))
 				Assert.Equal(0x2000U, (uint)peImage.ImageSectionHeaders[0].VirtualAddress);
 			WithGuardedMemory(CreateMemoryLayout(Image), 0x1000, 0x2000, address => {
-				using (var module = ModuleDefMD.LoadUnsafe(address))
-					AssertIsTheExpectedModule(module);
+				using var module = ModuleDefMD.LoadUnsafe(address);
+				AssertIsTheExpectedModule(module);
 			});
 		}
 
@@ -592,8 +586,8 @@ namespace dnlib.Tests.Loading {
 				try {
 					Marshal.Copy(data, 0, memory, data.Length);
 					Assert.Equal(layout, ModuleDefMD.GetImageLayout(memory, canHaveHoles: true));
-					using (var module = ModuleDefMD.LoadUnsafe(memory, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono }))
-						AssertIsTheExpectedModule(module);
+					using var module = ModuleDefMD.LoadUnsafe(memory, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono });
+					AssertIsTheExpectedModule(module);
 				}
 				finally {
 					Marshal.FreeHGlobal(memory);
@@ -603,19 +597,18 @@ namespace dnlib.Tests.Loading {
 
 		// Adds bytes before the data of the first section in the file
 		static byte[] MoveSectionData(byte[] file, int gap) {
-			using (var peReader = new PEReader(ImmutableArray.Create(file))) {
-				var headers = peReader.PEHeaders;
-				int first = headers.SectionHeaders[0].PointerToRawData;
-				var image = new byte[file.Length + gap];
-				Array.Copy(file, 0, image, 0, first);
-				Array.Copy(file, first, image, first + gap, file.Length - first);
-				int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
-				for (int i = 0; i < headers.SectionHeaders.Length; i++) {
-					if (headers.SectionHeaders[i].SizeOfRawData != 0)
-						LittleEndian.GetBytes(headers.SectionHeaders[i].PointerToRawData + gap).CopyTo(image, sectionTable + i * 40 + 20);
-				}
-				return image;
+			using var peReader = new PEReader(ImmutableArray.Create(file));
+			var headers = peReader.PEHeaders;
+			int first = headers.SectionHeaders[0].PointerToRawData;
+			var image = new byte[file.Length + gap];
+			Array.Copy(file, 0, image, 0, first);
+			Array.Copy(file, first, image, first + gap, file.Length - first);
+			int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+			for (int i = 0; i < headers.SectionHeaders.Length; i++) {
+				if (headers.SectionHeaders[i].SizeOfRawData != 0)
+					LittleEndian.GetBytes(headers.SectionHeaders[i].PointerToRawData + gap).CopyTo(image, sectionTable + i * 40 + 20);
 			}
+			return image;
 		}
 
 		// The data of a section can be after SizeOfImage in the file
@@ -627,8 +620,8 @@ namespace dnlib.Tests.Loading {
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
-				using (var module = ModuleDefMD.LoadUnsafe(memory, (ModuleCreationOptions?)null, ImageLayout.File))
-					Assert.Equal(expected.GetTypes().Select(a => a.FullName), module.GetTypes().Select(a => a.FullName));
+				using var module = ModuleDefMD.LoadUnsafe(memory, (ModuleCreationOptions?)null, ImageLayout.File);
+				Assert.Equal(expected.GetTypes().Select(a => a.FullName), module.GetTypes().Select(a => a.FullName));
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -730,17 +723,16 @@ namespace dnlib.Tests.Loading {
 				Assert.SkipUnless(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Only Windows loads an image with a writable section from a byte array");
 				image = WithAWritableSection(image);
 			}
-			using (var fromBytes = ModuleDefMD.Load(image))
-			using (var loaded = new LoadedAssembly(image)) {
-				var runtimeModule = loaded.Assembly.ManifestModule;
-				var handle = Marshal.GetHINSTANCE(runtimeModule);
-				if (handle == IntPtr.Zero || handle == new IntPtr(-1)) {
-					Assert.Throws<InvalidOperationException>(() => ModuleDefMD.LoadUnsafe(runtimeModule));
-					return;
-				}
-				using (var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule))
-					ModuleComparer.AssertEqual(fromBytes, fromRuntime, new ModuleDumpOptions { MaxStack = true });
+			using var fromBytes = ModuleDefMD.Load(image);
+			using var loaded = new LoadedAssembly(image);
+			var runtimeModule = loaded.Assembly.ManifestModule;
+			var handle = Marshal.GetHINSTANCE(runtimeModule);
+			if (handle == IntPtr.Zero || handle == new IntPtr(-1)) {
+				Assert.Throws<InvalidOperationException>(() => ModuleDefMD.LoadUnsafe(runtimeModule));
+				return;
 			}
+			using var fromRuntime = ModuleDefMD.LoadUnsafe(runtimeModule);
+			ModuleComparer.AssertEqual(fromBytes, fromRuntime, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		// The resources of an image in memory are only read if the resources directory is in a section, like the
@@ -756,25 +748,23 @@ namespace dnlib.Tests.Loading {
 			options.Resources.Add("Resource", data);
 			var image = CreateMemoryLayout(CSharpCompiler.Compile("public class C { }", options).Image);
 			if (moveResourcesOutOfTheSections) {
-				using (var peReader = new PEReader(new MemoryStream(image), PEStreamOptions.IsLoadedImage)) {
-					var headers = peReader.PEHeaders;
-					var resources = headers.CorHeader!.ResourcesDirectory;
-					// Between the headers and the first section: the memory exists here, but it's in no section
-					int gap = headers.PEHeader!.SizeOfHeaders;
-					Assert.True(gap + resources.Size <= headers.SectionHeaders[0].VirtualAddress);
-					Array.Copy(image, resources.RelativeVirtualAddress, image, gap, resources.Size);
-					// IMAGE_COR20_HEADER.Resources.VirtualAddress
-					int corHeader = headers.CorHeaderStartOffset;
-					LittleEndian.GetBytes(gap).CopyTo(image, corHeader + 24);
-				}
+				using var peReader = new PEReader(new MemoryStream(image), PEStreamOptions.IsLoadedImage);
+				var headers = peReader.PEHeaders;
+				var resources = headers.CorHeader!.ResourcesDirectory;
+				// Between the headers and the first section: the memory exists here, but it's in no section
+				int gap = headers.PEHeader!.SizeOfHeaders;
+				Assert.True(gap + resources.Size <= headers.SectionHeaders[0].VirtualAddress);
+				Array.Copy(image, resources.RelativeVirtualAddress, image, gap, resources.Size);
+				// IMAGE_COR20_HEADER.Resources.VirtualAddress
+				int corHeader = headers.CorHeaderStartOffset;
+				LittleEndian.GetBytes(gap).CopyTo(image, corHeader + 24);
 			}
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
-				using (var module = ModuleDefMD.LoadUnsafe(memory, (ModuleContext?)null, ImageLayout.Memory)) {
-					var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
-					Assert.Equal(moveResourcesOutOfTheSections ? [] : data, resource.CreateReader().ToArray());
-				}
+				using var module = ModuleDefMD.LoadUnsafe(memory, (ModuleContext?)null, ImageLayout.Memory);
+				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
+				Assert.Equal(moveResourcesOutOfTheSections ? [] : data, resource.CreateReader().ToArray());
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);
@@ -809,10 +799,9 @@ namespace dnlib.Tests.Loading {
 			var memory = Marshal.AllocHGlobal(image.Length);
 			try {
 				Marshal.Copy(image, 0, memory, image.Length);
-				using (var module = ModuleDefMD.LoadUnsafe(memory, (ModuleContext?)null, ImageLayout.Memory)) {
-					var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
-					Assert.Equal(data, resource.CreateReader().ToArray());
-				}
+				using var module = ModuleDefMD.LoadUnsafe(memory, (ModuleContext?)null, ImageLayout.Memory);
+				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
+				Assert.Equal(data, resource.CreateReader().ToArray());
 			}
 			finally {
 				Marshal.FreeHGlobal(memory);

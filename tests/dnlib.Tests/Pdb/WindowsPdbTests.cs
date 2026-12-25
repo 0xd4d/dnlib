@@ -94,19 +94,18 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void ManagedReaderReadsTheSameAsThePortablePdbReader() {
 			SkipUnlessWindows();
-			using (var portable = Load(Portable))
-			using (var windows = Load(Windows)) {
-				Assert.Equal(PdbFileKind.WindowsPDB, windows.PdbState!.PdbFileKind);
-				Assert.Equal(GetSourceLevelDebugInfo(portable), GetSourceLevelDebugInfo(windows));
-			}
+			using var portable = Load(Portable);
+			using var windows = Load(Windows);
+			Assert.Equal(PdbFileKind.WindowsPDB, windows.PdbState!.PdbFileKind);
+			Assert.Equal(GetSourceLevelDebugInfo(portable), GetSourceLevelDebugInfo(windows));
 		}
 
 		[Fact]
 		public void ComReaderReadsTheSameAsTheManagedReader() {
 			SkipUnlessWindows();
-			using (var managed = Load(Windows))
-			using (var com = Load(Windows, PdbReaderOptions.MicrosoftComReader))
-				ModuleComparer.AssertEqual(managed, com, new ModuleDumpOptions { Pdb = true, MaxStack = true });
+			using var managed = Load(Windows);
+			using var com = Load(Windows, PdbReaderOptions.MicrosoftComReader);
+			ModuleComparer.AssertEqual(managed, com, new ModuleDumpOptions { Pdb = true, MaxStack = true });
 		}
 
 		static CompiledAssembly Write(ModuleDefMD module, PdbFileKind pdbKind, ILogger? logger = null) {
@@ -126,14 +125,13 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void WindowsPdbSurvivesAWrite() {
 			SkipUnlessWindows();
-			using (var original = Load(Windows)) {
-				var written = Write(original, PdbFileKind.WindowsPDB);
+			using var original = Load(Windows);
+			var written = Write(original, PdbFileKind.WindowsPDB);
 
-				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
-				using (var reloaded = Load(written))
-					ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { Pdb = true });
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written.Image));
-			}
+			Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
+			using (var reloaded = Load(written))
+				ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { Pdb = true });
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written.Image));
 		}
 
 		// The debug build of DebugInfoSource has custom debug info that a release build doesn't have: the
@@ -143,17 +141,16 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void WindowsPdbOfADebugBuildSurvivesAWrite(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var original = Load(DebugInfoSource.CompiledWithWindowsPdb, readerOptions)) {
-				var kinds = PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(original);
-				Assert.Contains(PdbCustomDebugInfoKind.DynamicLocals, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.TupleElementNames, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
+			using var original = Load(DebugInfoSource.CompiledWithWindowsPdb, readerOptions);
+			var kinds = PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(original);
+			Assert.Contains(PdbCustomDebugInfoKind.DynamicLocals, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.TupleElementNames, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
 
-				var written = Write(original, PdbFileKind.WindowsPDB);
+			var written = Write(original, PdbFileKind.WindowsPDB);
 
-				using (var reloaded = Load(written, readerOptions))
-					ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { Pdb = true });
-			}
+			using var reloaded = Load(written, readerOptions);
+			ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { Pdb = true });
 		}
 
 		// Each format has custom debug info that the other one can't store (eg. Visual Basic's default namespace only
@@ -163,11 +160,10 @@ namespace dnlib.Tests.Pdb {
 		[Theory, InlineData(PdbFileKind.WindowsPDB), InlineData(PdbFileKind.PortablePDB)]
 		public void WritingAsTheOtherFormatReportsCustomDebugInfoItCanNotStore(PdbFileKind targetKind) {
 			SkipUnlessWindows();
-			using (var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows)) {
-				if (targetKind == PdbFileKind.WindowsPDB)
-					original.GetTypes().SelectMany(a => a.Methods).First(a => a.Body is not null).CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
-				Assert.Throws<ModuleWriterException>(() => Write(original, targetKind));
-			}
+			using var original = Load(targetKind == PdbFileKind.WindowsPDB ? Portable : Windows);
+			if (targetKind == PdbFileKind.WindowsPDB)
+				original.GetTypes().SelectMany(a => a.Methods).First(a => a.Body is not null).CustomDebugInfos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
+			Assert.Throws<ModuleWriterException>(() => Write(original, targetKind));
 		}
 
 		// Fixed in this commit: a C# 12 primary constructor has a PrimaryConstructorInformationBlob in a portable PDB. A
@@ -196,31 +192,27 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void PortablePdbCanBeWrittenAsAWindowsPdb() {
 			SkipUnlessWindows();
-			using (var original = Load(Portable)) {
-				var expected = GetSourceLevelDebugInfo(original);
+			using var original = Load(Portable);
+			var expected = GetSourceLevelDebugInfo(original);
 
-				var written = Write(original, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
+			var written = Write(original, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
 
-				using (var reloaded = Load(written)) {
-					Assert.Equal(PdbFileKind.WindowsPDB, reloaded.PdbState!.PdbFileKind);
-					Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
-				}
-			}
+			using var reloaded = Load(written);
+			Assert.Equal(PdbFileKind.WindowsPDB, reloaded.PdbState!.PdbFileKind);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
 		}
 
 		[Fact]
 		public void WindowsPdbCanBeWrittenAsAPortablePdb() {
 			SkipUnlessWindows();
-			using (var original = Load(Windows)) {
-				var expected = GetSourceLevelDebugInfo(original);
+			using var original = Load(Windows);
+			var expected = GetSourceLevelDebugInfo(original);
 
-				var written = Write(original, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
+			var written = Write(original, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
 
-				using (var reloaded = Load(written)) {
-					Assert.Equal(PdbFileKind.PortablePDB, reloaded.PdbState!.PdbFileKind);
-					Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
-				}
-			}
+			using var reloaded = Load(written);
+			Assert.Equal(PdbFileKind.PortablePDB, reloaded.PdbState!.PdbFileKind);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
 		}
 
 		// The values and the types of the fixture's constants. A Windows PDB stores them in other ways than a
@@ -231,27 +223,26 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void ConstantsHaveTheirValuesAndTypes(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var module = Load(Windows, readerOptions)) {
-				var rootScope = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
-				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+			using var module = Load(Windows, readerOptions);
+			var rootScope = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
+			var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
 
-				Assert.Equal(3, constants["Factor"]);
-				Assert.Equal("label", constants["Label"]);
-				Assert.Equal(0.5, constants["Half"]);
-				Assert.Equal((byte)2, constants["Favorite"]);
-				Assert.Null(constants["NoObject"]);
-				Assert.Equal("", constants["Empty"]);
-				Assert.Null(constants["NoText"]);
-				Assert.Equal(1E+300, constants["Huge"]);
-				Assert.Equal(0.25f, constants["Quarter"]);
-				Assert.Equal(long.MinValue, constants["Lowest"]);
-				Assert.Equal(ulong.MaxValue, constants["Highest"]);
-				Assert.Equal('x', constants["Letter"]);
-				Assert.Equal(true, constants["Yes"]);
-				Assert.Equal((sbyte)-5, constants["Small"]);
-				Assert.Equal((short)-300, constants["Medium"]);
-				Assert.Equal(12.5m, constants["Price"]);
-			}
+			Assert.Equal(3, constants["Factor"]);
+			Assert.Equal("label", constants["Label"]);
+			Assert.Equal(0.5, constants["Half"]);
+			Assert.Equal((byte)2, constants["Favorite"]);
+			Assert.Null(constants["NoObject"]);
+			Assert.Equal("", constants["Empty"]);
+			Assert.Null(constants["NoText"]);
+			Assert.Equal(1E+300, constants["Huge"]);
+			Assert.Equal(0.25f, constants["Quarter"]);
+			Assert.Equal(long.MinValue, constants["Lowest"]);
+			Assert.Equal(ulong.MaxValue, constants["Highest"]);
+			Assert.Equal('x', constants["Letter"]);
+			Assert.Equal(true, constants["Yes"]);
+			Assert.Equal((sbyte)-5, constants["Small"]);
+			Assert.Equal((short)-300, constants["Medium"]);
+			Assert.Equal(12.5m, constants["Price"]);
 		}
 
 		static IEnumerable<PdbScope> GetScopes(PdbScope scope) {
@@ -267,48 +258,46 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void WindowsPdbIsWrittenAtTheStreamsPosition() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var stream = new MemoryStream();
-				var dataBeforePdb = Enumerable.Repeat((byte)0xAA, 10).ToArray();
-				stream.Write(dataBeforePdb, 0, dataBeforePdb.Length);
-				// Old data that's longer than the PDB
-				stream.Write(new byte[Windows.Pdb!.Length * 3], 0, Windows.Pdb.Length * 3);
-				stream.Position = dataBeforePdb.Length;
-				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = stream, PdbFileName = "written.pdb" };
-				var image = new MemoryStream();
+			using var module = Load(Windows);
+			var stream = new MemoryStream();
+			var dataBeforePdb = Enumerable.Repeat((byte)0xAA, 10).ToArray();
+			stream.Write(dataBeforePdb, 0, dataBeforePdb.Length);
+			// Old data that's longer than the PDB
+			stream.Write(new byte[Windows.Pdb!.Length * 3], 0, Windows.Pdb.Length * 3);
+			stream.Position = dataBeforePdb.Length;
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = stream, PdbFileName = "written.pdb" };
+			var image = new MemoryStream();
 
-				module.Write(image, options);
+			module.Write(image, options);
 
-				var all = stream.ToArray();
-				Assert.Equal(dataBeforePdb, all.Take(dataBeforePdb.Length));
-				Assert.Equal(stream.Length, stream.Position);
-				var written = new CompiledAssembly(image.ToArray(), [.. all.Skip(dataBeforePdb.Length)]);
-				Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
-				using (var reloaded = Load(written))
-					Assert.Equal(GetSourceLevelDebugInfo(module), GetSourceLevelDebugInfo(reloaded));
-			}
+			var all = stream.ToArray();
+			Assert.Equal(dataBeforePdb, all.Take(dataBeforePdb.Length));
+			Assert.Equal(stream.Length, stream.Position);
+			var written = new CompiledAssembly(image.ToArray(), [.. all.Skip(dataBeforePdb.Length)]);
+			Assert.StartsWith("Microsoft C/C++ MSF 7.00", Encoding.ASCII.GetString(written.Pdb!, 0, 30), StringComparison.Ordinal);
+			using var reloaded = Load(written);
+			Assert.Equal(GetSourceLevelDebugInfo(module), GetSourceLevelDebugInfo(reloaded));
 		}
 
 		// Fixed in 2ad84703: the writer added a PdbMethod and a scope to every method that had none
 		[Fact]
 		public void WritingAWindowsPdbDoesNotChangeTheModule() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var type = module.Find("Features.Code", isReflectionName: true)!;
-				var withoutDebugInfo = new MethodDefUser("WithoutDebugInfo", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
-				withoutDebugInfo.Body = new dnlib.DotNet.Emit.CilBody();
-				withoutDebugInfo.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
-				type.Methods.Add(withoutDebugInfo);
-				var withoutScope = new MethodDefUser("WithoutScope", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
-				withoutScope.Body = new dnlib.DotNet.Emit.CilBody { PdbMethod = new PdbMethod() };
-				withoutScope.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
-				type.Methods.Add(withoutScope);
+			using var module = Load(Windows);
+			var type = module.Find("Features.Code", isReflectionName: true)!;
+			var withoutDebugInfo = new MethodDefUser("WithoutDebugInfo", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			withoutDebugInfo.Body = new dnlib.DotNet.Emit.CilBody();
+			withoutDebugInfo.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			type.Methods.Add(withoutDebugInfo);
+			var withoutScope = new MethodDefUser("WithoutScope", MethodSig.CreateStatic(module.CorLibTypes.Void), dnlib.DotNet.MethodAttributes.Public | dnlib.DotNet.MethodAttributes.Static);
+			withoutScope.Body = new dnlib.DotNet.Emit.CilBody { PdbMethod = new PdbMethod() };
+			withoutScope.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			type.Methods.Add(withoutScope);
 
-				Write(module, PdbFileKind.WindowsPDB);
+			Write(module, PdbFileKind.WindowsPDB);
 
-				Assert.Null(withoutDebugInfo.Body.PdbMethod);
-				Assert.Null(withoutScope.Body.PdbMethod.Scope);
-			}
+			Assert.Null(withoutDebugInfo.Body.PdbMethod);
+			Assert.Null(withoutScope.Body.PdbMethod.Scope);
 		}
 
 		// Fixed in 95a1b808: two PdbDocument objects with the same name and checksum are the same document.
@@ -316,25 +305,23 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void SequencePointsOfEqualDocumentObjectsAreWritten() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var expected = GetSourceLevelDebugInfo(module);
-				var original = module.PdbState!.Documents.Single();
-				var copy = new PdbDocument(original.Url, original.Language, original.LanguageVendor, original.DocumentType, original.CheckSumAlgorithmId, original.CheckSum);
-				Assert.Equal(original, copy);
-				// Every second sequence point uses the copy
-				int count = 0;
-				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
-					if (sequencePoint is not null && count++ % 2 == 1)
-						sequencePoint.Document = copy;
-				}
-
-				var written = Write(module, PdbFileKind.WindowsPDB);
-
-				using (var reloaded = Load(written)) {
-					Assert.Single(reloaded.PdbState!.Documents);
-					Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
-				}
+			using var module = Load(Windows);
+			var expected = GetSourceLevelDebugInfo(module);
+			var original = module.PdbState!.Documents.Single();
+			var copy = new PdbDocument(original.Url, original.Language, original.LanguageVendor, original.DocumentType, original.CheckSumAlgorithmId, original.CheckSum);
+			Assert.Equal(original, copy);
+			// Every second sequence point uses the copy
+			int count = 0;
+			foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
+				if (sequencePoint is not null && count++ % 2 == 1)
+					sequencePoint.Document = copy;
 			}
+
+			var written = Write(module, PdbFileKind.WindowsPDB);
+
+			using var reloaded = Load(written);
+			Assert.Single(reloaded.PdbState!.Documents);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
 		}
 
 		// The custom debug info that only a Windows PDB has, created with the API: one of each kind is added to
@@ -452,44 +439,42 @@ namespace dnlib.Tests.Pdb {
 		[Theory, InlineData(true), InlineData(false)]
 		public void WindowsPdbIsWrittenToAFile(bool withPdbFileName) {
 			SkipUnlessWindows();
-			using (var directory = new TempDirectory())
-			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
-				module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
-				var moduleFile = directory.GetPath("Written.dll");
-				var pdbFile = withPdbFileName ? directory.GetPath("Other.pdb") : directory.GetPath("Written.pdb");
-				var options = new ModuleWriterOptions(module) { WritePdb = true };
-				if (withPdbFileName)
-					options.PdbFileName = pdbFile;
+			using var directory = new TempDirectory();
+			using var module = Load(DebugInfoSource.CompiledWithWindowsPdb);
+			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
+			var moduleFile = directory.GetPath("Written.dll");
+			var pdbFile = withPdbFileName ? directory.GetPath("Other.pdb") : directory.GetPath("Written.pdb");
+			var options = new ModuleWriterOptions(module) { WritePdb = true };
+			if (withPdbFileName)
+				options.PdbFileName = pdbFile;
 
-				module.Write(moduleFile, options);
+			module.Write(moduleFile, options);
 
-				Assert.True(File.Exists(pdbFile));
-				using (var written = ModuleDefMD.Load(moduleFile, new ModuleCreationOptions { PdbFileOrData = pdbFile, TryToLoadPdbFromDisk = false }))
-					Assert.NotNull(written.PdbState);
-			}
+			Assert.True(File.Exists(pdbFile));
+			using var written = ModuleDefMD.Load(moduleFile, new ModuleCreationOptions { PdbFileOrData = pdbFile, TryToLoadPdbFromDisk = false });
+			Assert.NotNull(written.PdbState);
 		}
 
 		// Writes the Windows fixture with a Windows PDB and the options, returns the files
 		static CompiledAssembly WriteWithPdbOptions(PdbWriterOptions pdbOptions, ChecksumAlgorithm algorithm = ChecksumAlgorithm.SHA256) {
-			using (var module = Load(Windows)) {
-				var options = new ModuleWriterOptions(module) {
-					WritePdb = true,
-					PdbStream = new MemoryStream(),
-					PdbFileName = "written.pdb",
-					PdbChecksumAlgorithm = algorithm,
-				};
-				// The fixture has no PDB checksum, so the options that were copied from it don't ask for one
-				options.PdbOptions = pdbOptions;
-				var image = new MemoryStream();
-				module.Write(image, options);
-				return new CompiledAssembly(image.ToArray(), ((MemoryStream)options.PdbStream).ToArray());
-			}
+			using var module = Load(Windows);
+			var options = new ModuleWriterOptions(module) {
+				WritePdb = true,
+				PdbStream = new MemoryStream(),
+				PdbFileName = "written.pdb",
+				PdbChecksumAlgorithm = algorithm,
+			};
+			// The fixture has no PDB checksum, so the options that were copied from it don't ask for one
+			options.PdbOptions = pdbOptions;
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), ((MemoryStream)options.PdbStream).ToArray());
 		}
 
 		static bool IsPdbLoaded(byte[] image, byte[] pdb, PdbReaderOptions options) {
 			var creationOptions = new ModuleCreationOptions { PdbFileOrData = pdb, PdbOptions = options, TryToLoadPdbFromDisk = false };
-			using (var module = ModuleDefMD.Load(image, creationOptions))
-				return module.PdbState is not null;
+			using var module = ModuleDefMD.Load(image, creationOptions);
+			return module.PdbState is not null;
 		}
 
 		// The PE file can have a checksum of the PDB file (a debug directory entry): a hash of the whole PDB
@@ -555,30 +540,28 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void SequencePointsThatAlternateBetweenSourceFilesAreWritten() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var original = module.PdbState!.Documents.Single();
-				var documents = new List<PdbDocument> { original };
-				foreach (var name in new[] { "Second.cs", "Third.cs" }) {
-					var document = new PdbDocument(name, original.Language, original.LanguageVendor, original.DocumentType, original.CheckSumAlgorithmId, original.CheckSum);
-					module.PdbState.Add(document);
-					documents.Add(document);
-				}
-				// The first sequence point is in the first file, the next one in the second file etc
-				int count = 0;
-				foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
-					if (sequencePoint is not null)
-						sequencePoint.Document = documents[count++ % documents.Count];
-				}
-				var expected = GetSequencePointDocuments(module);
-				Assert.Contains(expected, a => a.Contains("Third.cs"));
-
-				var written = Write(module, PdbFileKind.WindowsPDB);
-
-				using (var reloaded = Load(written)) {
-					Assert.Equal(3, reloaded.PdbState!.Documents.Count());
-					Assert.Equal(expected, GetSequencePointDocuments(reloaded));
-				}
+			using var module = Load(Windows);
+			var original = module.PdbState!.Documents.Single();
+			var documents = new List<PdbDocument> { original };
+			foreach (var name in new[] { "Second.cs", "Third.cs" }) {
+				var document = new PdbDocument(name, original.Language, original.LanguageVendor, original.DocumentType, original.CheckSumAlgorithmId, original.CheckSum);
+				module.PdbState.Add(document);
+				documents.Add(document);
 			}
+			// The first sequence point is in the first file, the next one in the second file etc
+			int count = 0;
+			foreach (var sequencePoint in module.GetTypes().SelectMany(a => a.Methods).Where(a => a.Body is not null).SelectMany(a => a.Body!.GetSequencePointOfEveryInstruction())) {
+				if (sequencePoint is not null)
+					sequencePoint.Document = documents[count++ % documents.Count];
+			}
+			var expected = GetSequencePointDocuments(module);
+			Assert.Contains(expected, a => a.Contains("Third.cs"));
+
+			var written = Write(module, PdbFileKind.WindowsPDB);
+
+			using var reloaded = Load(written);
+			Assert.Equal(3, reloaded.PdbState!.Documents.Count());
+			Assert.Equal(expected, GetSequencePointDocuments(reloaded));
 		}
 
 		static readonly System.Lazy<CompiledAssembly> vbWithWindowsPdb = new(() =>
@@ -594,16 +577,15 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void VisualBasicDateAndDecimalConstantsAreRead(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var module = Load(vbWithWindowsPdb.Value, readerOptions)) {
-				Assert.Equal(PdbFileKind.WindowsPDB, module.PdbState!.PdbFileKind);
-				Assert.Equal(PdbDocumentConstants.LanguageVisualBasic, module.PdbState.Documents.Single().Language);
-				var rootScope = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!.Body!.PdbMethod!.Scope!;
-				var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
+			using var module = Load(vbWithWindowsPdb.Value, readerOptions);
+			Assert.Equal(PdbFileKind.WindowsPDB, module.PdbState!.PdbFileKind);
+			Assert.Equal(PdbDocumentConstants.LanguageVisualBasic, module.PdbState.Documents.Single().Language);
+			var rootScope = module.Find("VbFeatures.Helpers", isReflectionName: true)!.FindMethod("Constants")!.Body!.PdbMethod!.Scope!;
+			var constants = GetScopes(rootScope).SelectMany(a => a.Constants).ToDictionary(a => a.Name, a => a.Value);
 
-				Assert.Equal(new System.DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
-				Assert.Equal(12.5m, constants["Price"]);
-				Assert.Equal("title", constants["Title"]);
-			}
+			Assert.Equal(new System.DateTime(2007, 5, 6, 8, 9, 10), constants["Day"]);
+			Assert.Equal(12.5m, constants["Price"]);
+			Assert.Equal("title", constants["Title"]);
 		}
 
 		// Fixed in this commit: a DateTime constant in a Windows PDB is a VT_DATE whose 8 bytes are the tick count, but
@@ -987,13 +969,12 @@ public static class StateMachines {
 		[Fact]
 		public void VisualBasicWindowsPdbHasTheScopesOfThePortablePdb() {
 			SkipUnlessWindows();
-			using (var portable = Load(vbWithPortablePdb.Value))
-			using (var windows = Load(vbWithWindowsPdb.Value)) {
-				Assert.Equal(PdbFileKind.WindowsPDB, windows.PdbState!.PdbFileKind);
-				var expected = GetSourceLevelDebugInfo(portable, IsNotAnIteratorClassMethod);
-				Assert.Contains("scope #", expected, StringComparison.Ordinal);
-				Assert.Equal(expected, GetSourceLevelDebugInfo(windows, IsNotAnIteratorClassMethod));
-			}
+			using var portable = Load(vbWithPortablePdb.Value);
+			using var windows = Load(vbWithWindowsPdb.Value);
+			Assert.Equal(PdbFileKind.WindowsPDB, windows.PdbState!.PdbFileKind);
+			var expected = GetSourceLevelDebugInfo(portable, IsNotAnIteratorClassMethod);
+			Assert.Contains("scope #", expected, StringComparison.Ordinal);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(windows, IsNotAnIteratorClassMethod));
 		}
 
 		// The scopes of every method as they are in the PDB file: the IL offsets where they start and end
@@ -1053,14 +1034,13 @@ public static class StateMachines {
 		public void ScopesAreWrittenLikeTheCompilerWroteThem(bool visualBasic) {
 			SkipUnlessWindows();
 			var compiled = visualBasic ? vbWithWindowsPdb.Value : Windows;
-			using (var module = Load(compiled)) {
-				if (visualBasic)
-					Assert.DoesNotContain(module.GetAssemblyRefs(), a => a.Name.String.StartsWith("Microsoft.VisualBasic", System.StringComparison.Ordinal));
+			using var module = Load(compiled);
+			if (visualBasic)
+				Assert.DoesNotContain(module.GetAssemblyRefs(), a => a.Name.String.StartsWith("Microsoft.VisualBasic", System.StringComparison.Ordinal));
 
-				var written = Write(module, PdbFileKind.WindowsPDB);
+			var written = Write(module, PdbFileKind.WindowsPDB);
 
-				Assert.Equal(GetScopeOffsetsInThePdbFile(compiled), GetScopeOffsetsInThePdbFile(written));
-			}
+			Assert.Equal(GetScopeOffsetsInThePdbFile(compiled), GetScopeOffsetsInThePdbFile(written));
 		}
 
 		// The end of a Visual Basic scope is inclusive, so the end of an empty scope at the start of the method is 0xFFFFFFFF in the PDB.
@@ -1115,30 +1095,28 @@ public class Program {
 			var withPortablePdb = Compile(PdbKind.Portable);
 			var withWindowsPdb = Compile(PdbKind.Windows);
 
-			using (var portable = Load(withPortablePdb))
-			using (var windows = Load(withWindowsPdb)) {
-				Assert.Contains(windows.GetAssemblyRefs(), a => a.Name == "Microsoft.VisualBasic");
-				var expected = GetSourceLevelDebugInfo(portable);
-				Assert.Contains("local 2 twice", expected, StringComparison.Ordinal);
-				Assert.Equal(expected, GetSourceLevelDebugInfo(windows));
+			using var portable = Load(withPortablePdb);
+			using var windows = Load(withWindowsPdb);
+			Assert.Contains(windows.GetAssemblyRefs(), a => a.Name == "Microsoft.VisualBasic");
+			var expected = GetSourceLevelDebugInfo(portable);
+			Assert.Contains("local 2 twice", expected, StringComparison.Ordinal);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(windows));
 
-				var written = Write(windows, PdbFileKind.WindowsPDB);
-				Assert.Equal(GetScopeOffsetsInThePdbFile(withWindowsPdb), GetScopeOffsetsInThePdbFile(written));
-			}
+			var written = Write(windows, PdbFileKind.WindowsPDB);
+			Assert.Equal(GetScopeOffsetsInThePdbFile(withWindowsPdb), GetScopeOffsetsInThePdbFile(written));
 		}
 
 		[Fact]
 		public void VisualBasicWindowsPdbCanBeWrittenAsAPortablePdb() {
 			SkipUnlessWindows();
-			using (var original = Load(vbWithWindowsPdb.Value)) {
-				var expected = GetSourceLevelDebugInfo(original);
+			using var original = Load(vbWithWindowsPdb.Value);
+			var expected = GetSourceLevelDebugInfo(original);
 
-				var written = Write(original, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
+			var written = Write(original, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
 
-				using (var reloaded = Load(written))
-					Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written.Image));
-			}
+			using (var reloaded = Load(written))
+				Assert.Equal(expected, GetSourceLevelDebugInfo(reloaded));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written.Image));
 		}
 
 		// Fixed in 86066117: the native PDB writer needs one outermost scope for the whole method. With a root
@@ -1147,40 +1125,36 @@ public class Program {
 		[Fact]
 		public void RootScopeThatIsShorterThanTheMethodKeepsAllSequencePoints() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var body = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-				int sequencePointCount = body.GetSequencePointOfEveryInstruction().Count(a => a is not null);
-				Assert.True(sequencePointCount > 3);
-				var rootScope = body.PdbMethod!.Scope!;
-				// The scope ends in the middle of the method
-				rootScope.End = body.Instructions[body.Instructions.Count / 2];
+			using var module = Load(Windows);
+			var body = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
+			int sequencePointCount = body.GetSequencePointOfEveryInstruction().Count(a => a is not null);
+			Assert.True(sequencePointCount > 3);
+			var rootScope = body.PdbMethod!.Scope!;
+			// The scope ends in the middle of the method
+			rootScope.End = body.Instructions[body.Instructions.Count / 2];
 
-				var written = Write(module, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
+			var written = Write(module, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
 
-				using (var reloaded = Load(written)) {
-					var reloadedBody = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
-					Assert.Equal(sequencePointCount, reloadedBody.GetSequencePointOfEveryInstruction().Count(a => a is not null));
-					Assert.Contains(reloadedBody.Variables, a => a.Name == "buffer");
-				}
-			}
+			using var reloaded = Load(written);
+			var reloadedBody = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!;
+			Assert.Equal(sequencePointCount, reloadedBody.GetSequencePointOfEveryInstruction().Count(a => a is not null));
+			Assert.Contains(reloadedBody.Variables, a => a.Name == "buffer");
 		}
 
 		// Fixed in 482ed58b: a constant without a type is valid in a Windows PDB
 		[Fact]
 		public void ConstantWithoutATypeSurvivesAWrite() {
 			SkipUnlessWindows();
-			using (var module = Load(Windows)) {
-				var rootScope = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
-				GetScopes(rootScope).First(a => a.Constants.Count != 0).Constants.Add(new PdbConstant("NoType", null, 77));
+			using var module = Load(Windows);
+			var rootScope = module.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
+			GetScopes(rootScope).First(a => a.Constants.Count != 0).Constants.Add(new PdbConstant("NoType", null, 77));
 
-				var written = Write(module, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
+			var written = Write(module, PdbFileKind.WindowsPDB, DummyLogger.NoThrowInstance);
 
-				using (var reloaded = Load(written)) {
-					var reloadedRoot = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
-					var constant = GetScopes(reloadedRoot).SelectMany(a => a.Constants).Single(a => a.Name == "NoType");
-					Assert.Equal(77, constant.Value);
-				}
-			}
+			using var reloaded = Load(written);
+			var reloadedRoot = reloaded.Find("Features.Code", isReflectionName: true)!.FindMethod("Locals")!.Body!.PdbMethod!.Scope!;
+			var constant = GetScopes(reloadedRoot).SelectMany(a => a.Constants).Single(a => a.Name == "NoType");
+			Assert.Equal(77, constant.Value);
 		}
 
 		// Fixed in 1ffc8fdc: the language and the checksum of a source file are in a stream of the PDB whose
@@ -1194,13 +1168,12 @@ public class Program {
 			var compiled = CSharpCompiler.Compile("public class Program { public static int Main() { return 0; } }",
 				new CSharpCompilerOptions { PdbKind = PdbKind.Windows, SourcePath = "/_/src/Program.cs" });
 
-			using (var module = Load(compiled, readerOptions)) {
-				var document = Assert.Single(module.PdbState!.Documents);
-				Assert.Equal("/_/src/Program.cs", document.Url);
-				Assert.Equal(PdbDocumentConstants.LanguageCSharp, document.Language);
-				Assert.Equal(PdbDocumentConstants.HashSHA1, document.CheckSumAlgorithmId);
-				Assert.Equal(20, document.CheckSum.Length);
-			}
+			using var module = Load(compiled, readerOptions);
+			var document = Assert.Single(module.PdbState!.Documents);
+			Assert.Equal("/_/src/Program.cs", document.Url);
+			Assert.Equal(PdbDocumentConstants.LanguageCSharp, document.Language);
+			Assert.Equal(PdbDocumentConstants.HashSHA1, document.CheckSumAlgorithmId);
+			Assert.Equal(20, document.CheckSum.Length);
 		}
 
 		// Fixed in 57d99ece: the compiler also writes the states of a state machine to a Windows PDB (custom
@@ -1210,43 +1183,40 @@ public class Program {
 		[InlineData(PdbReaderOptions.MicrosoftComReader)]
 		public void EditAndContinueDebugInfoIsReadFromAWindowsPdb(PdbReaderOptions readerOptions) {
 			SkipUnlessWindows();
-			using (var portable = DebugInfoSource.Load())
-			using (var windows = Load(DebugInfoSource.CompiledWithWindowsPdb, readerOptions)) {
-				var kinds = PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(windows);
+			using var portable = DebugInfoSource.Load();
+			using var windows = Load(DebugInfoSource.CompiledWithWindowsPdb, readerOptions);
+			var kinds = PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(windows);
 
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLambdaMap, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, kinds);
-				Assert.DoesNotContain(PdbCustomDebugInfoKind.Unknown, kinds);
-				Assert.Equal(GetSourceLevelDebugInfo(portable), GetSourceLevelDebugInfo(windows));
-			}
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLambdaMap, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, kinds);
+			Assert.DoesNotContain(PdbCustomDebugInfoKind.Unknown, kinds);
+			Assert.Equal(GetSourceLevelDebugInfo(portable), GetSourceLevelDebugInfo(windows));
 		}
 
 		[Fact]
 		public void EditAndContinueDebugInfoSurvivesTheConversionToAPortablePdb() {
 			SkipUnlessWindows();
-			using (var portable = DebugInfoSource.Load())
-			using (var windows = Load(DebugInfoSource.CompiledWithWindowsPdb)) {
-				// Read everything before the kind of the PDB is changed
-				var expected = GetSourceLevelDebugInfo(windows);
-				var written = Write(windows, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
+			using var portable = DebugInfoSource.Load();
+			using var windows = Load(DebugInfoSource.CompiledWithWindowsPdb);
+			// Read everything before the kind of the PDB is changed
+			var expected = GetSourceLevelDebugInfo(windows);
+			var written = Write(windows, PdbFileKind.PortablePDB, DummyLogger.NoThrowInstance);
 
-				using (var converted = Load(written)) {
-					Assert.Equal(expected, GetSourceLevelDebugInfo(converted));
-					foreach (var methodName in new[] { "Lambda", "Sum" }) {
-						var expectedInfos = DebugInfoSource.GetMethod(portable, methodName).CustomDebugInfos;
-						var actualInfos = DebugInfoSource.GetMethod(converted, methodName).CustomDebugInfos;
-						// The same edit-and-continue data as in the PDB that the compiler created as a portable PDB
-						Assert.Equal(
-							expectedInfos.OfType<PdbEditAndContinueLocalSlotMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)),
-							actualInfos.OfType<PdbEditAndContinueLocalSlotMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)));
-						Assert.Equal(
-							expectedInfos.OfType<PdbEditAndContinueLambdaMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)),
-							actualInfos.OfType<PdbEditAndContinueLambdaMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)));
-					}
-					Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(converted));
-				}
+			using var converted = Load(written);
+			Assert.Equal(expected, GetSourceLevelDebugInfo(converted));
+			foreach (var methodName in new[] { "Lambda", "Sum" }) {
+				var expectedInfos = DebugInfoSource.GetMethod(portable, methodName).CustomDebugInfos;
+				var actualInfos = DebugInfoSource.GetMethod(converted, methodName).CustomDebugInfos;
+				// The same edit-and-continue data as in the PDB that the compiler created as a portable PDB
+				Assert.Equal(
+					expectedInfos.OfType<PdbEditAndContinueLocalSlotMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)),
+					actualInfos.OfType<PdbEditAndContinueLocalSlotMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)));
+				Assert.Equal(
+					expectedInfos.OfType<PdbEditAndContinueLambdaMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)),
+					actualInfos.OfType<PdbEditAndContinueLambdaMapCustomDebugInfo>().Select(a => System.BitConverter.ToString(a.Data)));
 			}
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, PortablePdbReaderTests.GetMethodCustomDebugInfoKinds(converted));
 		}
 
 		// The debug info of an async method has a "step" for every await: where the method yields and where it
@@ -1319,76 +1289,75 @@ public class Program {
 		[InlineData("info of a portable PDB", "isn't supported by Windows PDB files")]
 		public void CustomDebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedMessage) {
 			SkipUnlessWindows();
-			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb))
-			using (var otherModule = Load(Windows)) {
-				var method = DebugInfoSource.GetMethod(module, "Sum");
-				var infos = method.CustomDebugInfos;
-				infos.Clear();
-				switch (what) {
-				case "more than 255 infos":
-					for (int i = 0; i < 256; i++)
-						infos.Add(new PdbUsingGroupsCustomDebugInfo());
-					break;
-				case "null info":
-					infos.Add(null!);
-					break;
-				case "more than 65535 using counts":
-					var usingGroups = new PdbUsingGroupsCustomDebugInfo();
-					for (int i = 0; i < 0x10000; i++)
-						usingGroups.UsingCounts.Add(1);
-					infos.Add(usingGroups);
-					break;
-				case "forwarded to a method of another module":
-					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(otherModule.GetTypes().SelectMany(a => a.Methods).First()));
-					break;
-				case "state machine without a type":
-					infos.Add(new PdbStateMachineTypeNameCustomDebugInfo(null!));
-					break;
-				case "null dynamic local":
-					var dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(null!);
-					infos.Add(dynamicLocals);
-					break;
-				case "dynamic local with 65 flags":
-					var withFlags = new PdbDynamicLocal { Name = "name" };
-					for (int i = 0; i < 65; i++)
-						withFlags.Flags.Add(1);
-					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(withFlags);
-					infos.Add(dynamicLocals);
-					break;
-				case "dynamic local with a long name":
-					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = new string('a', 65) });
-					infos.Add(dynamicLocals);
-					break;
-				case "dynamic local with a zero character":
-					dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
-					dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = "a\0b" });
-					infos.Add(dynamicLocals);
-					break;
-				case "null tuple names":
-					var tupleNames = new PdbTupleElementNamesCustomDebugInfo();
-					tupleNames.Names.Add(null!);
-					infos.Add(tupleNames);
-					break;
-				case "tuple name with a zero character":
-					tupleNames = new PdbTupleElementNamesCustomDebugInfo();
-					var names = new PdbTupleElementNames { Name = "local" };
-					names.TupleElementNames.Add("a\0b");
-					tupleNames.Names.Add(names);
-					infos.Add(tupleNames);
-					break;
-				case "info of a portable PDB":
-					infos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
-					break;
-				}
-				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
-
-				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-
-				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			using var module = Load(DebugInfoSource.CompiledWithWindowsPdb);
+			using var otherModule = Load(Windows);
+			var method = DebugInfoSource.GetMethod(module, "Sum");
+			var infos = method.CustomDebugInfos;
+			infos.Clear();
+			switch (what) {
+			case "more than 255 infos":
+				for (int i = 0; i < 256; i++)
+					infos.Add(new PdbUsingGroupsCustomDebugInfo());
+				break;
+			case "null info":
+				infos.Add(null!);
+				break;
+			case "more than 65535 using counts":
+				var usingGroups = new PdbUsingGroupsCustomDebugInfo();
+				for (int i = 0; i < 0x10000; i++)
+					usingGroups.UsingCounts.Add(1);
+				infos.Add(usingGroups);
+				break;
+			case "forwarded to a method of another module":
+				infos.Add(new PdbForwardMethodInfoCustomDebugInfo(otherModule.GetTypes().SelectMany(a => a.Methods).First()));
+				break;
+			case "state machine without a type":
+				infos.Add(new PdbStateMachineTypeNameCustomDebugInfo(null!));
+				break;
+			case "null dynamic local":
+				var dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+				dynamicLocals.Locals.Add(null!);
+				infos.Add(dynamicLocals);
+				break;
+			case "dynamic local with 65 flags":
+				var withFlags = new PdbDynamicLocal { Name = "name" };
+				for (int i = 0; i < 65; i++)
+					withFlags.Flags.Add(1);
+				dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+				dynamicLocals.Locals.Add(withFlags);
+				infos.Add(dynamicLocals);
+				break;
+			case "dynamic local with a long name":
+				dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+				dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = new string('a', 65) });
+				infos.Add(dynamicLocals);
+				break;
+			case "dynamic local with a zero character":
+				dynamicLocals = new PdbDynamicLocalsCustomDebugInfo();
+				dynamicLocals.Locals.Add(new PdbDynamicLocal { Name = "a\0b" });
+				infos.Add(dynamicLocals);
+				break;
+			case "null tuple names":
+				var tupleNames = new PdbTupleElementNamesCustomDebugInfo();
+				tupleNames.Names.Add(null!);
+				infos.Add(tupleNames);
+				break;
+			case "tuple name with a zero character":
+				tupleNames = new PdbTupleElementNamesCustomDebugInfo();
+				var names = new PdbTupleElementNames { Name = "local" };
+				names.TupleElementNames.Add("a\0b");
+				tupleNames.Names.Add(names);
+				infos.Add(tupleNames);
+				break;
+			case "info of a portable PDB":
+				infos.Add(new PdbDefaultNamespaceCustomDebugInfo("Namespace"));
+				break;
 			}
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 		}
 
 		// Scopes, locals, async info and an entry point that the writer can't write are errors too
@@ -1409,74 +1378,73 @@ public class Program {
 		[InlineData("entry point of another module", "is not defined in this module")]
 		public void DebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedMessage) {
 			SkipUnlessWindows();
-			using (var module = Load(DebugInfoSource.CompiledWithWindowsPdb))
-			using (var otherModule = Load(Windows)) {
-				var method = DebugInfoSource.GetMethod(module, "Sum");
-				var otherMethod = DebugInfoSource.GetMethod(module, "NoLocals");
-				var methodOfOtherModule = otherModule.GetTypes().SelectMany(a => a.Methods).First(a => a.HasBody);
-				var instructions = method.Body!.Instructions;
-				var root = DebugInfoSource.GetRootScope(module, "Sum");
-				var infos = method.CustomDebugInfos;
-				switch (what) {
-				case "scope that ends before it starts":
-					root.Scopes.Add(new PdbScope { Start = instructions[3], End = instructions[1] });
-					break;
-				case "null scope":
-					root.Scopes.Add(null!);
-					break;
-				case "scope that is in the method twice":
-					var twice = new PdbScope { Start = instructions[1], End = instructions[2] };
-					root.Scopes.Add(twice);
-					root.Scopes.Add(twice);
-					break;
-				case "scope that isn't in its parent":
-					var parent = new PdbScope { Start = instructions[2], End = instructions[3] };
-					parent.Scopes.Add(new PdbScope { Start = instructions[1], End = instructions[4] });
-					root.Scopes.Add(parent);
-					break;
-				case "scope with an instruction of another method":
-					root.Scopes.Add(new PdbScope { Start = otherMethod.Body!.Instructions[0], End = instructions[2] });
-					break;
-				case "null local":
-					root.Variables.Add(null!);
-					break;
-				case "async method without the method it was created for":
-					infos.Add(new PdbAsyncMethodCustomDebugInfo(null!));
-					break;
-				case "async method of another module":
-					infos.Add(new PdbAsyncMethodCustomDebugInfo(methodOfOtherModule));
-					break;
-				case "two async infos":
-					infos.Add(new PdbAsyncMethodCustomDebugInfo(otherMethod));
-					infos.Add(new PdbAsyncMethodCustomDebugInfo(otherMethod));
-					break;
-				case "async step without a yield instruction":
-					AddAsyncStep(new PdbAsyncStepInfo(null!, method, instructions[1]));
-					break;
-				case "async step without a method":
-					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], null!, instructions[1]));
-					break;
-				case "async step without an instruction to continue at":
-					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], method, null!));
-					break;
-				case "async step that continues at an instruction of another method":
-					AddAsyncStep(new PdbAsyncStepInfo(instructions[0], otherMethod, instructions[1]));
-					break;
-				case "entry point of another module":
-					module.PdbState!.UserEntryPoint = methodOfOtherModule;
-					break;
-				}
-				void AddAsyncStep(PdbAsyncStepInfo step) {
-					var asyncMethod = new PdbAsyncMethodCustomDebugInfo(otherMethod);
-					asyncMethod.StepInfos.Add(step);
-					infos.Add(asyncMethod);
-				}
-				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
-
-				var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
-
-				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			using var module = Load(DebugInfoSource.CompiledWithWindowsPdb);
+			using var otherModule = Load(Windows);
+			var method = DebugInfoSource.GetMethod(module, "Sum");
+			var otherMethod = DebugInfoSource.GetMethod(module, "NoLocals");
+			var methodOfOtherModule = otherModule.GetTypes().SelectMany(a => a.Methods).First(a => a.HasBody);
+			var instructions = method.Body!.Instructions;
+			var root = DebugInfoSource.GetRootScope(module, "Sum");
+			var infos = method.CustomDebugInfos;
+			switch (what) {
+			case "scope that ends before it starts":
+				root.Scopes.Add(new PdbScope { Start = instructions[3], End = instructions[1] });
+				break;
+			case "null scope":
+				root.Scopes.Add(null!);
+				break;
+			case "scope that is in the method twice":
+				var twice = new PdbScope { Start = instructions[1], End = instructions[2] };
+				root.Scopes.Add(twice);
+				root.Scopes.Add(twice);
+				break;
+			case "scope that isn't in its parent":
+				var parent = new PdbScope { Start = instructions[2], End = instructions[3] };
+				parent.Scopes.Add(new PdbScope { Start = instructions[1], End = instructions[4] });
+				root.Scopes.Add(parent);
+				break;
+			case "scope with an instruction of another method":
+				root.Scopes.Add(new PdbScope { Start = otherMethod.Body!.Instructions[0], End = instructions[2] });
+				break;
+			case "null local":
+				root.Variables.Add(null!);
+				break;
+			case "async method without the method it was created for":
+				infos.Add(new PdbAsyncMethodCustomDebugInfo(null!));
+				break;
+			case "async method of another module":
+				infos.Add(new PdbAsyncMethodCustomDebugInfo(methodOfOtherModule));
+				break;
+			case "two async infos":
+				infos.Add(new PdbAsyncMethodCustomDebugInfo(otherMethod));
+				infos.Add(new PdbAsyncMethodCustomDebugInfo(otherMethod));
+				break;
+			case "async step without a yield instruction":
+				AddAsyncStep(new PdbAsyncStepInfo(null!, method, instructions[1]));
+				break;
+			case "async step without a method":
+				AddAsyncStep(new PdbAsyncStepInfo(instructions[0], null!, instructions[1]));
+				break;
+			case "async step without an instruction to continue at":
+				AddAsyncStep(new PdbAsyncStepInfo(instructions[0], method, null!));
+				break;
+			case "async step that continues at an instruction of another method":
+				AddAsyncStep(new PdbAsyncStepInfo(instructions[0], otherMethod, instructions[1]));
+				break;
+			case "entry point of another module":
+				module.PdbState!.UserEntryPoint = methodOfOtherModule;
+				break;
 			}
+			void AddAsyncStep(PdbAsyncStepInfo step) {
+				var asyncMethod = new PdbAsyncMethodCustomDebugInfo(otherMethod);
+				asyncMethod.StepInfos.Add(step);
+				infos.Add(asyncMethod);
+			}
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
+
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), options));
+
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 		}
 
 		// The method body writer leaves out a null instruction. Fixed in this commit: the Windows PDB writer threw a

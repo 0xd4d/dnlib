@@ -81,23 +81,22 @@ namespace dnlib.Tests.Writer {
 		public void ExtraDataIsWrittenWithTheOptionAndReadAgain() {
 			var image = Write(CreateModule().Module, preserveExtraData: true);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal("field, property, method, member reference, generic method arguments, type", GetSignaturesWithExtraData(module));
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal("field, property, method, member reference, generic method arguments, type", GetSignaturesWithExtraData(module));
 
-				// It survives another write with the option, and is removed without it
-				using (var again = ModuleDefMD.Load(Write(module, preserveExtraData: true)))
-					Assert.Equal("field, property, method, member reference, generic method arguments, type", GetSignaturesWithExtraData(again));
-				using (var removed = ModuleDefMD.Load(Write(module, preserveExtraData: false)))
-					Assert.Equal("", GetSignaturesWithExtraData(removed));
-			}
+			// It survives another write with the option, and is removed without it
+			using (var again = ModuleDefMD.Load(Write(module, preserveExtraData: true)))
+				Assert.Equal("field, property, method, member reference, generic method arguments, type", GetSignaturesWithExtraData(again));
+			using var removed = ModuleDefMD.Load(Write(module, preserveExtraData: false));
+			Assert.Equal("", GetSignaturesWithExtraData(removed));
 		}
 
 		[Fact]
 		public void ExtraDataIsNotWrittenWithoutTheOption() {
 			var image = Write(CreateModule().Module, preserveExtraData: false);
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal("", GetSignaturesWithExtraData(module));
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal("", GetSignaturesWithExtraData(module));
 		}
 
 		// The runtime ignores the extra bytes: the field and the method of the written file can be used
@@ -109,12 +108,11 @@ namespace dnlib.Tests.Writer {
 			var method = created.AddMethod("Method", OpCodes.Ret.ToInstruction());
 			method.MethodSig.ExtraData = extraData;
 
-			using (var loaded = new LoadedAssembly(Write(created.Module, preserveExtraData: true))) {
-				var type = loaded.Assembly.GetType("Ns.Type")!;
-				type.GetField("Field")!.SetValue(null, 5);
-				Assert.Equal(5, type.GetField("Field")!.GetValue(null));
-				type.GetMethod("Method")!.Invoke(null, null);
-			}
+			using var loaded = new LoadedAssembly(Write(created.Module, preserveExtraData: true));
+			var type = loaded.Assembly.GetType("Ns.Type")!;
+			type.GetField("Field")!.SetValue(null, 5);
+			Assert.Equal(5, type.GetField("Field")!.GetValue(null));
+			type.GetMethod("Method")!.Invoke(null, null);
 		}
 	}
 }

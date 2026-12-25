@@ -78,12 +78,11 @@ public class C {
 
 		static string ReadWithDnlib(byte[] image) => ReadWithDnlib(image, baseImage);
 		static string ReadWithDnlib(byte[] image, byte[] originalImage) {
-			using (var original = ModuleDefMD.Load(originalImage))
-			using (var module = ModuleDefMD.Load(image)) {
-				var memberRef = (MemberRef?)module.ResolveToken(GetCalledToken(original, "CallsConcat"));
-				var methodSpec = (MethodSpec?)module.ResolveToken(GetCalledToken(original, "CallsG"));
-				return Describe(memberRef) + ", " + Describe(methodSpec);
-			}
+			using var original = ModuleDefMD.Load(originalImage);
+			using var module = ModuleDefMD.Load(image);
+			var memberRef = (MemberRef?)module.ResolveToken(GetCalledToken(original, "CallsConcat"));
+			var methodSpec = (MethodSpec?)module.ResolveToken(GetCalledToken(original, "CallsG"));
+			return Describe(memberRef) + ", " + Describe(methodSpec);
 		}
 		static string Describe(MemberRef? memberRef) {
 			if (memberRef is null)
@@ -106,8 +105,8 @@ public class C {
 				memberRefToken = GetCalledToken(original, "CallsConcat").ToInt32();
 				methodSpecToken = GetCalledToken(original, "CallsG").ToInt32();
 			}
-			using (var loaded = new LoadedAssembly(image))
-				return Resolve(loaded.Assembly.ManifestModule, memberRefToken) + ", " + Resolve(loaded.Assembly.ManifestModule, methodSpecToken);
+			using var loaded = new LoadedAssembly(image);
+			return Resolve(loaded.Assembly.ManifestModule, memberRefToken) + ", " + Resolve(loaded.Assembly.ManifestModule, methodSpecToken);
 		}
 		static string Resolve(System.Reflection.Module module, int token) {
 			try {

@@ -113,8 +113,8 @@ namespace dnlib.Tests.Reading {
 				dnlib = module.Assembly!.FullName;
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.FullName!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.FullName!;
 			});
 		}
 
@@ -167,8 +167,8 @@ namespace dnlib.Tests.Reading {
 				dnlib = module.ResolveAssemblyRef(1)!.FullName;
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetReferencedAssemblies()[0].FullName;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetReferencedAssemblies()[0].FullName;
 			});
 		}
 
@@ -202,8 +202,8 @@ namespace dnlib.Tests.Reading {
 
 			// The version of the reference is the System.Version that dnlib got
 			ClrReaderComparison.AssertSameAsTheRuntime(version, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetReferencedAssemblies()[0].Version!.ToString();
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetReferencedAssemblies()[0].Version!.ToString();
 			});
 		}
 	}

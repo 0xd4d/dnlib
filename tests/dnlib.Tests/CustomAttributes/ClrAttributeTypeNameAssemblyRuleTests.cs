@@ -51,14 +51,13 @@ public class Program {
 
 		// A new key pair in the format of an .snk file
 		static StrongNameKey CreateKey() {
-			using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
-				// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return new StrongNameKey(blob);
-			}
+			using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
+			// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return new StrongNameKey(blob);
 		}
 
 		readonly TempDirectory directory = new();
@@ -87,22 +86,21 @@ public class Program {
 		}
 
 		static string ReadWithDnlib(string file) {
-			using (var module = ModuleDefMD.Load(file)) {
-				var attribute = module.Find("Holder", isReflectionName: true)!.CustomAttributes[0];
-				if (attribute.IsRawBlob)
-					return "raw blob";
-				switch (attribute.ConstructorArguments[0].Value) {
-				case null:
-					return "null";
-				case CorLibTypeSig:
-					return "type of the corlib";
-				case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeDef type && type.Module == module:
-					return type.FullName == "Ns.MyType" ? "own type" : "another type";
-				case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeRef typeRef:
-					return "reference to " + typeRef.DefinitionAssembly?.Name;
-				default:
-					return "another type";
-				}
+			using var module = ModuleDefMD.Load(file);
+			var attribute = module.Find("Holder", isReflectionName: true)!.CustomAttributes[0];
+			if (attribute.IsRawBlob)
+				return "raw blob";
+			switch (attribute.ConstructorArguments[0].Value) {
+			case null:
+				return "null";
+			case CorLibTypeSig:
+				return "type of the corlib";
+			case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeDef type && type.Module == module:
+				return type.FullName == "Ns.MyType" ? "own type" : "another type";
+			case TypeDefOrRefSig sig when sig.TypeDefOrRef is TypeRef typeRef:
+				return "reference to " + typeRef.DefinitionAssembly?.Name;
+			default:
+				return "another type";
 			}
 		}
 

@@ -81,35 +81,34 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("sequencepoints")]
 		[InlineData("cdi")]
 		public void ReadErrorOfAMethodGivesNoDebugInfo(string fail) {
-			using (var module = LoadWithReader(new FailingReader(new COMException("PDB error", unchecked((int)0x806D0005))) { Fail = fail })) {
-				Assert.NotNull(module.PdbState);
-				var method = DebugInfoSource.GetMethod(module, "Sum");
+			using var module = LoadWithReader(new FailingReader(new COMException("PDB error", unchecked((int)0x806D0005))) { Fail = fail });
+			Assert.NotNull(module.PdbState);
+			var method = DebugInfoSource.GetMethod(module, "Sum");
 
-				Assert.NotNull(method.Body);
-				if (fail != "cdi")
-					Assert.Null(method.Body.PdbMethod);
-				Assert.DoesNotContain(method.Body.GetSequencePointOfEveryInstruction(), a => a is not null);
-				Assert.Empty(method.CustomDebugInfos);
-			}
+			Assert.NotNull(method.Body);
+			if (fail != "cdi")
+				Assert.Null(method.Body.PdbMethod);
+			Assert.DoesNotContain(method.Body.GetSequencePointOfEveryInstruction(), a => a is not null);
+			Assert.Empty(method.CustomDebugInfos);
 		}
 
 		[Fact]
 		public void ReadErrorOfTheModulesDebugInfoGivesNoDebugInfo() {
-			using (var module = LoadWithReader(new FailingReader(new COMException()) { Fail = "module" }))
-				Assert.Empty(module.CustomDebugInfos);
+			using var module = LoadWithReader(new FailingReader(new COMException()) { Fail = "module" });
+			Assert.Empty(module.CustomDebugInfos);
 		}
 
 		[Fact]
 		public void ReadErrorOfTheDocumentsGivesNoPdb() {
-			using (var module = LoadWithReader(new FailingReader(new COMException()) { Fail = "documents" }))
-				Assert.Null(module.PdbState);
+			using var module = LoadWithReader(new FailingReader(new COMException()) { Fail = "documents" });
+			Assert.Null(module.PdbState);
 		}
 
 		// Only the errors of the reader are caught: a bug is still seen
 		[Fact]
 		public void OtherExceptionsAreNotCaught() {
-			using (var module = LoadWithReader(new FailingReader(new InvalidOperationException()) { Fail = "method" }))
-				Assert.Throws<InvalidOperationException>(() => DebugInfoSource.GetMethod(module, "Sum").Body);
+			using var module = LoadWithReader(new FailingReader(new InvalidOperationException()) { Fail = "method" });
+			Assert.Throws<InvalidOperationException>(() => DebugInfoSource.GetMethod(module, "Sum").Body);
 		}
 
 		sealed class DisposableReader : SymbolReader {

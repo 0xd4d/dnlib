@@ -58,15 +58,14 @@ public class C { }
 			$"module {moduleName ?? "null"}, {(mvid is null ? "no id" : mvid == Guid.Empty ? "id 0" : "its id")}; assembly {assemblyName ?? "null"}";
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return Describe(module.Name, module.Mvid, module.Assembly?.FullName);
+			using var module = ModuleDefMD.Load(image);
+			return Describe(module.Name, module.Mvid, module.Assembly?.FullName);
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var module = loaded.Assembly.ManifestModule;
-				return Describe(module.ScopeName, module.ModuleVersionId, loaded.Assembly.FullName);
-			}
+			using var loaded = new LoadedAssembly(image);
+			var module = loaded.Assembly.ManifestModule;
+			return Describe(module.ScopeName, module.ModuleVersionId, loaded.Assembly.FullName);
 		}
 
 		[Theory]

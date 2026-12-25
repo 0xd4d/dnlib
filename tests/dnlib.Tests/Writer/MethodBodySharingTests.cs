@@ -39,11 +39,10 @@ namespace dnlib.Tests.Writer {
 			var created = CreateModule();
 			Assert.True(new ModuleWriterOptions(created.Module).ShareMethodBodies);
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal(GetRva(module, "First"), GetRva(module, "Same"));
-				Assert.NotEqual(GetRva(module, "First"), GetRva(module, "Other"));
-				Assert.NotEqual(0U, GetRva(module, "First"));
-			}
+			using var module = created.WriteAndRead();
+			Assert.Equal(GetRva(module, "First"), GetRva(module, "Same"));
+			Assert.NotEqual(GetRva(module, "First"), GetRva(module, "Other"));
+			Assert.NotEqual(0U, GetRva(module, "First"));
 		}
 
 		[Fact]
@@ -52,12 +51,11 @@ namespace dnlib.Tests.Writer {
 			var shared = Write(created.Module, shareMethodBodies: true);
 			var notShared = Write(created.Module, shareMethodBodies: false);
 
-			using (var module = ModuleDefMD.Load(notShared)) {
-				var rvas = new[] { GetRva(module, "First"), GetRva(module, "Same"), GetRva(module, "Other") };
-				Assert.Equal(3, rvas.Distinct().Count());
-				using (var sharedModule = ModuleDefMD.Load(shared))
-					dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(sharedModule, module);
-			}
+			using var module = ModuleDefMD.Load(notShared);
+			var rvas = new[] { GetRva(module, "First"), GetRva(module, "Same"), GetRva(module, "Other") };
+			Assert.Equal(3, rvas.Distinct().Count());
+			using var sharedModule = ModuleDefMD.Load(shared);
+			dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(sharedModule, module);
 		}
 
 		// A body with locals has a header with the token of the locals' signature: the same code with other
@@ -71,11 +69,10 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("StringLocal", ReturnNumber(1000)).Body!.Variables.Add(new Local(types.String));
 			created.AddMethod("NoLocal", ReturnNumber(1000));
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal(GetRva(module, "Int32Local"), GetRva(module, "SameLocal"));
-				Assert.NotEqual(GetRva(module, "Int32Local"), GetRva(module, "StringLocal"));
-				Assert.NotEqual(GetRva(module, "Int32Local"), GetRva(module, "NoLocal"));
-			}
+			using var module = created.WriteAndRead();
+			Assert.Equal(GetRva(module, "Int32Local"), GetRva(module, "SameLocal"));
+			Assert.NotEqual(GetRva(module, "Int32Local"), GetRva(module, "StringLocal"));
+			Assert.NotEqual(GetRva(module, "Int32Local"), GetRva(module, "NoLocal"));
 		}
 
 		static MethodDef AddMethodWithHandler(CreatedModule created, string name, ExceptionHandlerType handlerType) {
@@ -103,12 +100,11 @@ namespace dnlib.Tests.Writer {
 			AddMethodWithHandler(created, "SameFinally", ExceptionHandlerType.Finally);
 			AddMethodWithHandler(created, "Fault", ExceptionHandlerType.Fault);
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal(GetRva(module, "Finally"), GetRva(module, "SameFinally"));
-				// The same code, but another kind of handler
-				Assert.NotEqual(GetRva(module, "Finally"), GetRva(module, "Fault"));
-				Assert.Equal(ExceptionHandlerType.Fault, CreatedModule.GetType(module).FindMethod("Fault")!.Body!.ExceptionHandlers.Single().HandlerType);
-			}
+			using var module = created.WriteAndRead();
+			Assert.Equal(GetRva(module, "Finally"), GetRva(module, "SameFinally"));
+			// The same code, but another kind of handler
+			Assert.NotEqual(GetRva(module, "Finally"), GetRva(module, "Fault"));
+			Assert.Equal(ExceptionHandlerType.Fault, CreatedModule.GetType(module).FindMethod("Fault")!.Body!.ExceptionHandlers.Single().HandlerType);
 		}
 
 		// A compiled program whose methods share a body still runs
@@ -122,22 +118,21 @@ public static class Program {
 	public static int Main() => First(1) == 4 && Second(2) == 7 && Third(1) == 5 ? 0 : 1;
 }";
 			var image = CSharpCompiler.Compile(source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image;
-			using (var original = ModuleDefMD.Load(image)) {
-				var shared = Write(original, shareMethodBodies: true);
-				var notShared = Write(original, shareMethodBodies: false);
+			using var original = ModuleDefMD.Load(image);
+			var shared = Write(original, shareMethodBodies: true);
+			var notShared = Write(original, shareMethodBodies: false);
 
-				using (var module = ModuleDefMD.Load(shared)) {
-					var program = module.Find("Program", isReflectionName: true)!;
-					Assert.Equal(program.FindMethod("First")!.RVA, program.FindMethod("Second")!.RVA);
-					Assert.NotEqual(program.FindMethod("First")!.RVA, program.FindMethod("Third")!.RVA);
-				}
-				using (var module = ModuleDefMD.Load(notShared)) {
-					var program = module.Find("Program", isReflectionName: true)!;
-					Assert.NotEqual(program.FindMethod("First")!.RVA, program.FindMethod("Second")!.RVA);
-				}
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(shared));
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(notShared));
+			using (var module = ModuleDefMD.Load(shared)) {
+				var program = module.Find("Program", isReflectionName: true)!;
+				Assert.Equal(program.FindMethod("First")!.RVA, program.FindMethod("Second")!.RVA);
+				Assert.NotEqual(program.FindMethod("First")!.RVA, program.FindMethod("Third")!.RVA);
 			}
+			using (var module = ModuleDefMD.Load(notShared)) {
+				var program = module.Find("Program", isReflectionName: true)!;
+				Assert.NotEqual(program.FindMethod("First")!.RVA, program.FindMethod("Second")!.RVA);
+			}
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(shared));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(notShared));
 		}
 	}
 }

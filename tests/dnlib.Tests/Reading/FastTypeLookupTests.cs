@@ -118,18 +118,17 @@ namespace Ns {
 			var stream = new MemoryStream();
 			created.Write(stream);
 
-			using (var deep = ModuleDefMD.Load(stream.ToArray())) {
-				TypeRef reference = new TypeRefUser(deep, "Ns", "Level1", deep);
-				for (int level = 2; level <= 50; level++)
-					reference = new TypeRefUser(deep, string.Empty, "Level" + level, reference);
-				var level50 = deep.FindTypeDefFast(reference, deep.Assembly);
-				Assert.Equal("Level50", level50!.Name);
-				Assert.Same(level50, deep.Find(reference));
+			using var deep = ModuleDefMD.Load(stream.ToArray());
+			TypeRef reference = new TypeRefUser(deep, "Ns", "Level1", deep);
+			for (int level = 2; level <= 50; level++)
+				reference = new TypeRefUser(deep, string.Empty, "Level" + level, reference);
+			var level50 = deep.FindTypeDefFast(reference, deep.Assembly);
+			Assert.Equal("Level50", level50!.Name);
+			Assert.Same(level50, deep.Find(reference));
 
-				reference = new TypeRefUser(deep, string.Empty, "Level51", reference);
-				Assert.Null(deep.FindTypeDefFast(reference, deep.Assembly));
-				Assert.Equal("Level51", deep.Find(reference)!.Name);
-			}
+			reference = new TypeRefUser(deep, string.Empty, "Level51", reference);
+			Assert.Null(deep.FindTypeDefFast(reference, deep.Assembly));
+			Assert.Equal("Level51", deep.Find(reference)!.Name);
 		}
 	}
 }

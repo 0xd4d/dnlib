@@ -270,33 +270,31 @@ namespace dnlib.Tests.Emit {
 		// the same instructions
 		[Fact]
 		public void SimplifyThenOptimizeGivesTheCompilersCodeAgain() {
-			using (var original = LoadFeatures())
-			using (var transformed = LoadFeatures()) {
-				foreach (var method in GetMethodsWithBody(transformed)) {
-					method.Body!.SimplifyMacros(method.Parameters);
-					method.Body.SimplifyBranches();
-					method.Body.OptimizeMacros();
-					method.Body.OptimizeBranches();
-				}
-
-				ModuleComparer.AssertEqual(original, transformed, new ModuleDumpOptions { MaxStack = true });
+			using var original = LoadFeatures();
+			using var transformed = LoadFeatures();
+			foreach (var method in GetMethodsWithBody(transformed)) {
+				method.Body!.SimplifyMacros(method.Parameters);
+				method.Body.SimplifyBranches();
+				method.Body.OptimizeMacros();
+				method.Body.OptimizeBranches();
 			}
+
+			ModuleComparer.AssertEqual(original, transformed, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		[Fact]
 		public void SimplifiedCodeHasNoShortForms() {
-			using (var module = LoadFeatures()) {
-				foreach (var method in GetMethodsWithBody(module)) {
-					method.Body!.SimplifyMacros(method.Parameters);
-					method.Body.SimplifyBranches();
+			using var module = LoadFeatures();
+			foreach (var method in GetMethodsWithBody(module)) {
+				method.Body!.SimplifyMacros(method.Parameters);
+				method.Body.SimplifyBranches();
 
-					foreach (var instruction in method.Body.Instructions) {
-						Assert.NotEqual(OperandType.ShortInlineBrTarget, instruction.OpCode.OperandType);
-						Assert.NotEqual(OperandType.ShortInlineVar, instruction.OpCode.OperandType);
-						// Instructions like ldarg.0 and ldc.i4.5 have no operand, the value is a part of the opcode
-						var name = instruction.OpCode.Name;
-						Assert.False(name.StartsWith("ldarg.", StringComparison.Ordinal) || name.StartsWith("ldloc.", StringComparison.Ordinal) || name.StartsWith("stloc.", StringComparison.Ordinal) || name.StartsWith("ldc.i4.", StringComparison.Ordinal), $"{name} wasn't simplified");
-					}
+				foreach (var instruction in method.Body.Instructions) {
+					Assert.NotEqual(OperandType.ShortInlineBrTarget, instruction.OpCode.OperandType);
+					Assert.NotEqual(OperandType.ShortInlineVar, instruction.OpCode.OperandType);
+					// Instructions like ldarg.0 and ldc.i4.5 have no operand, the value is a part of the opcode
+					var name = instruction.OpCode.Name;
+					Assert.False(name.StartsWith("ldarg.", StringComparison.Ordinal) || name.StartsWith("ldloc.", StringComparison.Ordinal) || name.StartsWith("stloc.", StringComparison.Ordinal) || name.StartsWith("ldc.i4.", StringComparison.Ordinal), $"{name} wasn't simplified");
 				}
 			}
 		}
@@ -305,38 +303,36 @@ namespace dnlib.Tests.Emit {
 		// Main() checks its own code
 		[Theory, InlineData(false), InlineData(true)]
 		public void TransformedCodeStillRuns(bool optimizeAgain) {
-			using (var module = LoadFeatures()) {
-				foreach (var method in GetMethodsWithBody(module)) {
-					method.Body!.SimplifyMacros(method.Parameters);
-					method.Body.SimplifyBranches();
-					if (optimizeAgain) {
-						method.Body.OptimizeMacros();
-						method.Body.OptimizeBranches();
-					}
+			using var module = LoadFeatures();
+			foreach (var method in GetMethodsWithBody(module)) {
+				method.Body!.SimplifyMacros(method.Parameters);
+				method.Body.SimplifyBranches();
+				if (optimizeAgain) {
+					method.Body.OptimizeMacros();
+					method.Body.OptimizeBranches();
 				}
-
-				Assert.Equal(0, AssemblyRunner.RunEntryPoint(Write(module)));
 			}
+
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(Write(module)));
 		}
 
 		// The compiler's max stack value is an upper limit: it's allowed to be bigger than needed
 		[Fact]
 		public void CalculatedMaxStackIsNeverBiggerThanTheCompilersValue() {
-			using (var module = LoadFeatures()) {
-				int methods = 0;
-				foreach (var method in GetMethodsWithBody(module)) {
-					var body = method.Body!;
+			using var module = LoadFeatures();
+			int methods = 0;
+			foreach (var method in GetMethodsWithBody(module)) {
+				var body = method.Body!;
 
-					Assert.True(MaxStackCalculator.GetMaxStack(body.Instructions, body.ExceptionHandlers, out uint maxStack), $"{method.FullName}: the max stack can't be calculated");
-					// A tiny header has no max stack field, the value is always 8
-					if (body.HeaderSize != 1)
-						Assert.True(maxStack <= body.MaxStack, $"{method.FullName}: calculated {maxStack}, the compiler wrote {body.MaxStack}");
-					else
-						Assert.True(maxStack <= 8, $"{method.FullName}: calculated {maxStack} for a method with a tiny header");
-					methods++;
-				}
-				Assert.True(methods > 50, $"Only {methods} methods were checked");
+				Assert.True(MaxStackCalculator.GetMaxStack(body.Instructions, body.ExceptionHandlers, out uint maxStack), $"{method.FullName}: the max stack can't be calculated");
+				// A tiny header has no max stack field, the value is always 8
+				if (body.HeaderSize != 1)
+					Assert.True(maxStack <= body.MaxStack, $"{method.FullName}: calculated {maxStack}, the compiler wrote {body.MaxStack}");
+				else
+					Assert.True(maxStack <= 8, $"{method.FullName}: calculated {maxStack} for a method with a tiny header");
+				methods++;
 			}
+			Assert.True(methods > 50, $"Only {methods} methods were checked");
 		}
 
 		[Fact]

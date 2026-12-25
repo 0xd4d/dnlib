@@ -41,11 +41,10 @@ public class A {
 		// table. A value is a number, or the name of a type or of a field for a column that has one.
 		static byte[] CreateImage(string changes) {
 			uint GetRid(string name) {
-				using (var module = ModuleDefMD.Load(baseImage)) {
-					if (name.Contains("."))
-						return module.Find(name.Split('.')[0], false)!.FindField(name.Split('.')[1])!.Rid;
-					return module.Find(name, false)!.Rid;
-				}
+				using var module = ModuleDefMD.Load(baseImage);
+				if (name.Contains("."))
+					return module.Find(name.Split('.')[0], false)!.FindField(name.Split('.')[1])!.Rid;
+				return module.Find(name, false)!.Rid;
 			}
 			var patcher = new MetadataPatcher(baseImage);
 			uint FindRow(Table table, string column, uint value) =>
@@ -125,8 +124,8 @@ public class A {
 				dnlib = DescribeWithDnlib(module.Find("E", false)!) + " / " + DescribeWithDnlib(module.Find("A", false)!);
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return DescribeWithTheRuntime(loaded.Assembly.GetType("E")!) + " / " + DescribeWithTheRuntime(loaded.Assembly.GetType("A")!);
+				using var loaded = new LoadedAssembly(image);
+				return DescribeWithTheRuntime(loaded.Assembly.GetType("E")!) + " / " + DescribeWithTheRuntime(loaded.Assembly.GetType("A")!);
 			});
 		}
 	}

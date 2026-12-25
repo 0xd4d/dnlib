@@ -100,8 +100,8 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="ITypeDefOrRef"/> instance</returns>
 		/// <exception cref="TypeNameParserException">If parsing failed</exception>
 		public static ITypeDefOrRef ParseReflectionOrThrow(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
-			using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext))
-				return parser.Parse();
+			using var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext);
+			return parser.Parse();
 		}
 
 		/// <summary>
@@ -177,8 +177,8 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="TypeSig"/> instance</returns>
 		/// <exception cref="TypeNameParserException">If parsing failed</exception>
 		public static TypeSig ParseAsTypeSigReflectionOrThrow(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
-			using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext))
-				return parser.ParseAsTypeSig();
+			using var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext);
+			return parser.ParseAsTypeSig();
 		}
 
 		/// <summary>
@@ -227,8 +227,8 @@ namespace dnlib.DotNet {
 		/// syntax ("!0", "!!0"): a generic param can't be in such a name.
 		/// </summary>
 		internal static TypeSig ParseClrTypeNameAsTypeSigOrThrow(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
-			using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false })
-				return parser.ParseAsTypeSig();
+			using var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false };
+			return parser.ParseAsTypeSig();
 		}
 
 		/// <summary>
@@ -249,8 +249,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal static ITypeDefOrRef? ParseClrTypeName(ModuleDef ownerModule, string typeFullName, IAssemblyRefFinder? typeNameParserHelper, GenericParamContext gpContext) {
 			try {
-				using (var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false })
-					return parser.Parse();
+				using var parser = new ReflectionTypeNameParser(ownerModule, RemoveNullTerminator(typeFullName), typeNameParserHelper, gpContext) { allowGenericSigs = false };
+				return parser.Parse();
 			}
 			catch (TypeNameParserException) {
 				return null;
@@ -666,8 +666,8 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="AssemblyRef"/> instance or <c>null</c> if parsing failed</returns>
 		public static AssemblyRef? ParseAssemblyRef(string asmFullName, GenericParamContext gpContext) {
 			try {
-				using (var parser = new ReflectionTypeNameParser(null!, asmFullName, null, gpContext))
-					return parser.ReadAssemblyRef();
+				using var parser = new ReflectionTypeNameParser(null!, asmFullName, null, gpContext);
+				return parser.ReadAssemblyRef();
 			}
 			catch {
 				return null;

@@ -38,30 +38,28 @@ public static class Second {
 		// The tests use row numbers, so the file must only have the types of the source code: the compiler
 		// can add other types (attributes that the target framework doesn't have)
 		static byte[] Compile() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var names = new[] { "Marker", "Second" };
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !names.Contains(a.Name.String)).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				// No constructor: the methods then have the rows of the comment above
-				var marker = module.Find("Marker", isReflectionName: true)!;
-				foreach (var constructor in marker.Methods.Where(a => a.IsConstructor).ToArray())
-					marker.Methods.Remove(constructor);
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var names = new[] { "Marker", "Second" };
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !names.Contains(a.Name.String)).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			// No constructor: the methods then have the rows of the comment above
+			var marker = module.Find("Marker", isReflectionName: true)!;
+			foreach (var constructor in marker.Methods.Where(a => a.IsConstructor).ToArray())
+				marker.Methods.Remove(constructor);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		[Fact]
 		public void TheFileHasTheRowsThatTheTestsExpect() {
 			var patcher = new MetadataPatcher(baseImage);
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var methods = Enumerable.Range(1, 8).Select(a => module.ResolveMethod((uint)a)!.Name.String).ToArray();
-				Assert.Equal(new[] { "get_P1", "set_P1", "get_P2", "set_P2", "add_E", "remove_E", "Other", "Method" }, methods);
-				var rows = Enumerable.Range(1, 6).Select(a => $"{patcher.GetCell(Table.MethodSemantics, (uint)a, "Semantic")} {patcher.GetCell(Table.MethodSemantics, (uint)a, "Method")} {patcher.GetCell(Table.MethodSemantics, (uint)a, "Association")}").ToArray();
-				Assert.Equal(new[] { "8 5 2", "16 6 2", "2 1 3", "1 2 3", "2 3 5", "1 4 5" }, rows);
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var methods = Enumerable.Range(1, 8).Select(a => module.ResolveMethod((uint)a)!.Name.String).ToArray();
+			Assert.Equal(new[] { "get_P1", "set_P1", "get_P2", "set_P2", "add_E", "remove_E", "Other", "Method" }, methods);
+			var rows = Enumerable.Range(1, 6).Select(a => $"{patcher.GetCell(Table.MethodSemantics, (uint)a, "Semantic")} {patcher.GetCell(Table.MethodSemantics, (uint)a, "Method")} {patcher.GetCell(Table.MethodSemantics, (uint)a, "Association")}").ToArray();
+			Assert.Equal(new[] { "8 5 2", "16 6 2", "2 1 3", "1 2 3", "2 3 5", "1 4 5" }, rows);
 		}
 
 		// "Table.Column of N = value": writes the value to that column of row N
@@ -81,33 +79,31 @@ public static class Second {
 			$"{name}[{string.Join(",", new[] { first ?? "-", second ?? "-" }.Concat(others))}]";
 
 		static string[] ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				var properties = type.Properties.Select(a => Describe(a.Name, a.GetMethod?.Name, a.SetMethod?.Name, a.OtherMethods.Select(b => b.Name.String)));
-				var events = type.Events.Select(a => Describe(a.Name, a.AddMethod?.Name, a.RemoveMethod?.Name,
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			var properties = type.Properties.Select(a => Describe(a.Name, a.GetMethod?.Name, a.SetMethod?.Name, a.OtherMethods.Select(b => b.Name.String)));
+			var events = type.Events.Select(a => Describe(a.Name, a.AddMethod?.Name, a.RemoveMethod?.Name,
 					(a.InvokeMethod is null ? new string[0] : ["raise:" + a.InvokeMethod.Name]).Concat(a.OtherMethods.Select(b => b.Name.String))));
-				return [.. properties, .. events];
-			}
+			return [.. properties, .. events];
 		}
 
 		const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
 		static string[] ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
-					var properties = type.GetProperties(Declared).OrderBy(a => a.MetadataToken).Select(a => {
-						var getter = a.GetGetMethod(true);
-						var setter = a.GetSetMethod(true);
-						return Describe(a.Name, getter?.Name, setter?.Name, a.GetAccessors(true).Where(b => b != getter && b != setter).Select(b => b.Name));
-					});
-					var events = type.GetEvents(Declared).OrderBy(a => a.MetadataToken).Select(a => {
-						var raise = a.GetRaiseMethod(true);
-						return Describe(a.Name, a.GetAddMethod(true)?.Name, a.GetRemoveMethod(true)?.Name,
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
+				var properties = type.GetProperties(Declared).OrderBy(a => a.MetadataToken).Select(a => {
+					var getter = a.GetGetMethod(true);
+					var setter = a.GetSetMethod(true);
+					return Describe(a.Name, getter?.Name, setter?.Name, a.GetAccessors(true).Where(b => b != getter && b != setter).Select(b => b.Name));
+				});
+				var events = type.GetEvents(Declared).OrderBy(a => a.MetadataToken).Select(a => {
+					var raise = a.GetRaiseMethod(true);
+					return Describe(a.Name, a.GetAddMethod(true)?.Name, a.GetRemoveMethod(true)?.Name,
 							(raise is null ? new string[0] : ["raise:" + raise.Name]).Concat(a.GetOtherMethods(true).Select(b => b.Name)));
-					});
-					return [.. properties, .. events];
-				}
+				});
+				return [.. properties, .. events];
 			}
 			catch (Exception ex) {
 				return ["throws " + ex.GetType().Name];
@@ -229,18 +225,17 @@ public static class Second {
 		// The getter of a property with two getters is the same one after the file is written
 		[Fact]
 		public void LastAccessorOfAKindIsStillTheAccessorAfterAWrite() {
-			using (var module = ModuleDefMD.Load(CreateImage("MethodSemantics.Semantic of 4 = 2"))) {
-				var property = module.Find("Marker", isReflectionName: true)!.FindProperty("P1")!;
-				Assert.Equal(new[] { "get_P1", "set_P1" }, property.GetMethods.Select(a => a.Name.String).ToArray());
-				Assert.Equal("set_P1", property.GetMethod!.Name);
+			using var module = ModuleDefMD.Load(CreateImage("MethodSemantics.Semantic of 4 = 2"));
+			var property = module.Find("Marker", isReflectionName: true)!.FindProperty("P1")!;
+			Assert.Equal(new[] { "get_P1", "set_P1" }, property.GetMethods.Select(a => a.Name.String).ToArray());
+			Assert.Equal("set_P1", property.GetMethod!.Name);
 
-				var stream = new MemoryStream();
-				module.Write(stream);
-				var image = stream.ToArray();
-				Assert.Equal("P1[set_P1,-]", OnlyChanges(ReadWithDnlib(image)));
-				if (ClrReaderComparison.IsDotNet)
-					Assert.Equal("P1[set_P1,-]", OnlyChanges(ReadWithTheRuntime(image)));
-			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+			Assert.Equal("P1[set_P1,-]", OnlyChanges(ReadWithDnlib(image)));
+			if (ClrReaderComparison.IsDotNet)
+				Assert.Equal("P1[set_P1,-]", OnlyChanges(ReadWithTheRuntime(image)));
 		}
 
 		// GetMethod and SetMethod are the last method of GetMethods and SetMethods, also when they're set
@@ -292,12 +287,11 @@ public static class Second {
 			var stream = new MemoryStream();
 			module.Write(stream);
 
-			using (var read = ModuleDefMD.Load(stream.ToArray())) {
-				var methods = read.Types.Single(a => a.Name == "Many").Methods;
-				Assert.Equal(2 * count, methods.Count);
-				foreach (var method in methods)
-					Assert.Equal(method.Name.StartsWith("get_") ? DotNet.MethodSemanticsAttributes.Getter : DotNet.MethodSemanticsAttributes.None, method.SemanticsAttributes);
-			}
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var methods = read.Types.Single(a => a.Name == "Many").Methods;
+			Assert.Equal(2 * count, methods.Count);
+			foreach (var method in methods)
+				Assert.Equal(method.Name.StartsWith("get_") ? DotNet.MethodSemanticsAttributes.Getter : DotNet.MethodSemanticsAttributes.None, method.SemanticsAttributes);
 		}
 	}
 }

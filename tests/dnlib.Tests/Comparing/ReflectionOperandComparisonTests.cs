@@ -159,55 +159,53 @@ public static class Marker {
 		[InlineData(SigComparerOptions.CompareMethodFieldDeclaringType)]
 		[InlineData(SigComparerOptions.CompareMethodFieldDeclaringType | SigComparerOptions.PrivateScopeIsComparable)]
 		public void EveryOperandEqualsItsReflectionObject(SigComparerOptions options) {
-			using (var module = ModuleDefMD.Load(image))
-			using (var loaded = new LoadedAssembly(image)) {
-				var operands = GetOperands(module, loaded.Assembly.ManifestModule);
-				Assert.True(operands.Count > 100, $"Only {operands.Count} operands");
-				Assert.Contains(operands, a => a.dnlib is MethodSpec);
-				Assert.Contains(operands, a => a.dnlib is MemberRef memberRef && memberRef.IsFieldRef);
-				Assert.Contains(operands, a => a.dnlib is TypeSpec);
+			using var module = ModuleDefMD.Load(image);
+			using var loaded = new LoadedAssembly(image);
+			var operands = GetOperands(module, loaded.Assembly.ManifestModule);
+			Assert.True(operands.Count > 100, $"Only {operands.Count} operands");
+			Assert.Contains(operands, a => a.dnlib is MethodSpec);
+			Assert.Contains(operands, a => a.dnlib is MemberRef memberRef && memberRef.IsFieldRef);
+			Assert.Contains(operands, a => a.dnlib is TypeSpec);
 
-				var problems = new List<string>();
-				foreach (var (where, dnlib, reflection) in operands) {
-					var comparer = new SigComparer(options);
-					if (!AreEqual(comparer, dnlib, reflection))
-						problems.Add($"not equal: {where} / {reflection}");
-					else if (GetHashCode(comparer, dnlib) != GetHashCode(comparer, reflection))
-						problems.Add($"other hash code: {where} / {reflection}");
-				}
-
-				Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(30)));
+			var problems = new List<string>();
+			foreach (var (where, dnlib, reflection) in operands) {
+				var comparer = new SigComparer(options);
+				if (!AreEqual(comparer, dnlib, reflection))
+					problems.Add($"not equal: {where} / {reflection}");
+				else if (GetHashCode(comparer, dnlib) != GetHashCode(comparer, reflection))
+					problems.Add($"other hash code: {where} / {reflection}");
 			}
+
+			Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(30)));
 		}
 
 		// An operand doesn't equal the reflection object of an operand with another name
 		[Fact]
 		public void OperandDoesNotEqualTheReflectionObjectOfAnotherOperand() {
-			using (var module = ModuleDefMD.Load(image))
-			using (var loaded = new LoadedAssembly(image)) {
-				var operands = GetOperands(module, loaded.Assembly.ManifestModule);
-				var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
-				var problems = new List<string>();
-				int compared = 0;
-				foreach (var a in operands) {
-					foreach (var b in operands) {
-						string nameA = a.dnlib is ITypeDefOrRef typeA ? typeA.ReflectionFullName : ((IMemberRef)a.dnlib).Name.String;
-						string nameB = b.reflection is Type typeB ? typeB.FullName ?? typeB.ToString() : ((MemberInfo)b.reflection).Name;
-						if (nameA == nameB || a.dnlib.GetType() != b.dnlib.GetType() && !(a.dnlib is ITypeDefOrRef && b.dnlib is ITypeDefOrRef))
-							continue;
-						if (a.dnlib is ITypeDefOrRef != b.reflection is Type)
-							continue;
-						// A generic parameter has no full name
-						if (b.reflection is Type { IsGenericParameter: true } || a.dnlib is TypeSpec { TypeSig: GenericSig })
-							continue;
-						compared++;
-						if (AreEqual(comparer, a.dnlib, b.reflection))
-							problems.Add($"equal: {a.dnlib} / {b.reflection}");
-					}
+			using var module = ModuleDefMD.Load(image);
+			using var loaded = new LoadedAssembly(image);
+			var operands = GetOperands(module, loaded.Assembly.ManifestModule);
+			var comparer = new SigComparer(SigComparerOptions.CompareMethodFieldDeclaringType);
+			var problems = new List<string>();
+			int compared = 0;
+			foreach (var a in operands) {
+				foreach (var b in operands) {
+					string nameA = a.dnlib is ITypeDefOrRef typeA ? typeA.ReflectionFullName : ((IMemberRef)a.dnlib).Name.String;
+					string nameB = b.reflection is Type typeB ? typeB.FullName ?? typeB.ToString() : ((MemberInfo)b.reflection).Name;
+					if (nameA == nameB || a.dnlib.GetType() != b.dnlib.GetType() && !(a.dnlib is ITypeDefOrRef && b.dnlib is ITypeDefOrRef))
+						continue;
+					if (a.dnlib is ITypeDefOrRef != b.reflection is Type)
+						continue;
+					// A generic parameter has no full name
+					if (b.reflection is Type { IsGenericParameter: true } || a.dnlib is TypeSpec { TypeSig: GenericSig })
+						continue;
+					compared++;
+					if (AreEqual(comparer, a.dnlib, b.reflection))
+						problems.Add($"equal: {a.dnlib} / {b.reflection}");
 				}
-				Assert.True(compared > 1000, $"Only {compared} pairs");
-				Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(30)));
 			}
+			Assert.True(compared > 1000, $"Only {compared} pairs");
+			Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems.Distinct().Take(30)));
 		}
 	}
 }

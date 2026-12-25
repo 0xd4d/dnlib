@@ -18,11 +18,10 @@ namespace dnlib.Tests.Pdb {
 	/// </summary>
 	public class WindowsPdbLenientReaderTests {
 		static void AssertSequencePointIsRead(byte[] pdb) {
-			using (var module = LoadOneMethodModule(pdb)) {
-				var sequencePoint = GetOneMethodSequencePoint(module)!;
-				Assert.Equal(OneMethodLine, sequencePoint.StartLine);
-				Assert.Equal("a.cs", sequencePoint.Document.Url);
-			}
+			using var module = LoadOneMethodModule(pdb);
+			var sequencePoint = GetOneMethodSequencePoint(module)!;
+			Assert.Equal(OneMethodLine, sequencePoint.StartLine);
+			Assert.Equal("a.cs", sequencePoint.Document.Url);
 		}
 
 		// A name id is the position of the string in the string table (NMT::szForNi()). The hash table after
@@ -61,10 +60,9 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
 			// The other strings aren't read
 			foreach (int documents in new[] { 2, length }) {
-				using (var module = LoadOneMethodModule(CreatePdb(documents))) {
-					Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
-					Assert.Single(module.PdbState!.Documents);
-				}
+				using var module = LoadOneMethodModule(CreatePdb(documents));
+				Assert.Equal(new string('a', length), GetOneMethodSequencePoint(module)!.Document.Url);
+				Assert.Single(module.PdbState!.Documents);
 			}
 		}
 
@@ -92,10 +90,9 @@ namespace dnlib.Tests.Pdb {
 			var dbi = file.Streams[WindowsPdbFile.DbiStream]!;
 			Assert.Equal(4 + 43U, WindowsPdbFile.ReadUInt32(dbi, SymbolsSizeOffset));
 			WindowsPdbFile.WriteUInt32(dbi, SymbolsSizeOffset, 0);
-			using (var module = LoadOneMethodModule(file.ToArray())) {
-				Assert.NotNull(module.PdbState);
-				Assert.Null(GetOneMethodSequencePoint(module));
-			}
+			using var module = LoadOneMethodModule(file.ToArray());
+			Assert.NotNull(module.PdbState);
+			Assert.Null(GetOneMethodSequencePoint(module));
 		}
 
 		// The file has a page count, and the native reader doesn't compare it with the size of the file
@@ -157,8 +154,8 @@ namespace dnlib.Tests.Pdb {
 			var pattern = Encoding.ASCII.GetBytes("a###b.cs");
 			int index = Enumerable.Range(0, pdb.Length - pattern.Length).Single(a => pdb.Skip(a).Take(pattern.Length).SequenceEqual(pattern));
 			new byte[] { 0xED, 0xA0, 0x80 }.CopyTo(pdb, index + 1);
-			using (var module = LoadOneMethodModule(pdb))
-				Assert.Equal("a\uD800b.cs", GetOneMethodSequencePoint(module)!.Document.Url);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal("a\uD800b.cs", GetOneMethodSequencePoint(module)!.Document.Url);
 		}
 
 		[Fact]
@@ -216,8 +213,8 @@ namespace dnlib.Tests.Pdb {
 				nameData.Append("sourcelink$").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
 			}
 			var pdb = Create(Encoding.ASCII.GetBytes(nameData.ToString()), [.. names], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, data);
-			using (var module = LoadOneMethodModule(pdb))
-				Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal(data, Assert.Single(module.CustomDebugInfos.OfType<PdbSourceLinkCustomDebugInfo>()).FileBlob);
 		}
 
 		[Fact]

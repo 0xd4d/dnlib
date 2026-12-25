@@ -888,72 +888,69 @@ End Class
 		[InlineData(true)]
 		public void PdbIsWrittenToAStreamThatCanNotBeRead(bool isFile) {
 			SkipUnlessWindows();
-			using (var directory = new TempDirectory())
-			using (var module = Load()) {
-				var options = CreateOptions(module, null);
-				var file = directory.GetPath("written.pdb");
-				byte[] pdb;
-				var image = new MemoryStream();
-				if (isFile) {
-					// An old file that's bigger than the PDB
-					File.WriteAllBytes(file, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
-					using (var stream = new FileStream(file, FileMode.Open, FileAccess.Write)) {
-						options.PdbStream = stream;
-						module.Write(image, options);
-					}
-					pdb = File.ReadAllBytes(file);
-					Assert.True(pdb.Length < 1024 * 1024);
-				}
-				else {
-					var stream = new WriteOnlyStream();
+			using var directory = new TempDirectory();
+			using var module = Load();
+			var options = CreateOptions(module, null);
+			var file = directory.GetPath("written.pdb");
+			byte[] pdb;
+			var image = new MemoryStream();
+			if (isFile) {
+				// An old file that's bigger than the PDB
+				File.WriteAllBytes(file, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
+				using (var stream = new FileStream(file, FileMode.Open, FileAccess.Write)) {
 					options.PdbStream = stream;
 					module.Write(image, options);
-					pdb = stream.GetWrittenData();
 				}
-
-				using (var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb)))
-					Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
+				pdb = File.ReadAllBytes(file);
+				Assert.True(pdb.Length < 1024 * 1024);
 			}
+			else {
+				var stream = new WriteOnlyStream();
+				options.PdbStream = stream;
+				module.Write(image, options);
+				pdb = stream.GetWrittenData();
+			}
+
+			using var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb));
+			Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
 		}
 
 		// The PDB file replaces an old file with that name
 		[Fact]
 		public void OldPdbFileIsReplaced() {
 			SkipUnlessWindows();
-			using (var directory = new TempDirectory())
-			using (var module = Load()) {
-				var pdbFile = directory.GetPath("written.pdb");
-				File.WriteAllBytes(pdbFile, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
-				var options = CreateOptions(module, null);
-				options.PdbFileName = pdbFile;
-				var image = new MemoryStream();
+			using var directory = new TempDirectory();
+			using var module = Load();
+			var pdbFile = directory.GetPath("written.pdb");
+			File.WriteAllBytes(pdbFile, [.. Enumerable.Repeat((byte)0xFF, 1024 * 1024)]);
+			var options = CreateOptions(module, null);
+			options.PdbFileName = pdbFile;
+			var image = new MemoryStream();
 
-				module.Write(image, options);
+			module.Write(image, options);
 
-				var pdb = File.ReadAllBytes(pdbFile);
-				Assert.True(pdb.Length < 1024 * 1024);
-				using (var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb)))
-					Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
-			}
+			var pdb = File.ReadAllBytes(pdbFile);
+			Assert.True(pdb.Length < 1024 * 1024);
+			using var written = LoadWritten(new CompiledAssembly(image.ToArray(), pdb));
+			Assert.Equal(GetLines(DebugInfoSource.GetMethod(module, "Sum")), GetLines(DebugInfoSource.GetMethod(written, "Sum")));
 		}
 
 		// If the PDB file can't be created, the write fails with the exception and no file is left behind
 		[Fact]
 		public void PdbFileThatCanNotBeCreatedFailsTheWrite() {
 			SkipUnlessWindows();
-			using (var directory = new TempDirectory())
-			using (var module = Load()) {
-				var pdbFile = directory.GetPath("written.pdb");
-				Directory.CreateDirectory(pdbFile);
-				var moduleFile = directory.GetPath("written.dll");
-				var options = CreateOptions(module, null);
-				options.PdbFileName = pdbFile;
+			using var directory = new TempDirectory();
+			using var module = Load();
+			var pdbFile = directory.GetPath("written.pdb");
+			Directory.CreateDirectory(pdbFile);
+			var moduleFile = directory.GetPath("written.dll");
+			var options = CreateOptions(module, null);
+			options.PdbFileName = pdbFile;
 
-				Assert.Throws<UnauthorizedAccessException>(() => module.Write(moduleFile, options));
+			Assert.Throws<UnauthorizedAccessException>(() => module.Write(moduleFile, options));
 
-				Assert.True(Directory.Exists(pdbFile));
-				Assert.False(File.Exists(moduleFile));
-			}
+			Assert.True(Directory.Exists(pdbFile));
+			Assert.False(File.Exists(moduleFile));
 		}
 
 		// NoDiaSymReader: the PDB is written by the old writer of .NET Framework (diasymreader.dll). The version
@@ -997,19 +994,18 @@ End Class
 		[Fact]
 		public void NoPdbWriterDoesNotDeleteAnOldPdbFile() {
 			SkipUnlessWindows();
-			using (var directory = new TempDirectory()) {
-				var pdbFile = directory.GetPath("Old.pdb");
-				File.WriteAllBytes(pdbFile, [1, 2, 3]);
-				var logger = new ErrorCollector();
-				using (var module = Load()) {
-					var options = CreateOptions(module, logger, PdbWriterOptions.NoDiaSymReader | PdbWriterOptions.NoOldDiaSymReader);
-					options.PdbFileName = pdbFile;
-					module.Write(new MemoryStream(), options);
-				}
-
-				Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
-				Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(pdbFile));
+			using var directory = new TempDirectory();
+			var pdbFile = directory.GetPath("Old.pdb");
+			File.WriteAllBytes(pdbFile, [1, 2, 3]);
+			var logger = new ErrorCollector();
+			using (var module = Load()) {
+				var options = CreateOptions(module, logger, PdbWriterOptions.NoDiaSymReader | PdbWriterOptions.NoOldDiaSymReader);
+				options.PdbFileName = pdbFile;
+				module.Write(new MemoryStream(), options);
 			}
+
+			Assert.Contains(logger.Errors, a => a.Contains("Could not create a PDB symbol writer"));
+			Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(pdbFile));
 		}
 
 		// The COM IStream that the native writer writes to copies at most 2 GB at once, and never more than the
@@ -1027,24 +1023,23 @@ End Class
 		// Plain .NET code, so it's tested on every OS.
 		[Fact]
 		public unsafe void PdbWriterMetadataReturnsTheBaseTypeOfAType() {
-			using (var module = DebugInfoSource.Load()) {
-				var options = new ModuleWriterOptions(module);
-				uint extends = 0, expected = 1;
-				options.WriterEvent += (sender, e) => {
-					if (e.Event != ModuleWriterEvent.End)
-						return;
-					var metadata = e.Writer.Metadata;
-					uint rid = metadata.GetRid(module.Find("Code", isReflectionName: true)!);
-					expected = metadata.TablesHeap.TypeDefTable[rid].Extends;
-					uint value = 0;
-					new MDEmitter(metadata).GetTypeDefProps(new MDToken(Table.TypeDef, rid).Raw, null, 0, null, null, &value);
-					extends = value;
-				};
-				module.Write(new MemoryStream(), options);
+			using var module = DebugInfoSource.Load();
+			var options = new ModuleWriterOptions(module);
+			uint extends = 0, expected = 1;
+			options.WriterEvent += (sender, e) => {
+				if (e.Event != ModuleWriterEvent.End)
+					return;
+				var metadata = e.Writer.Metadata;
+				uint rid = metadata.GetRid(module.Find("Code", isReflectionName: true)!);
+				expected = metadata.TablesHeap.TypeDefTable[rid].Extends;
+				uint value = 0;
+				new MDEmitter(metadata).GetTypeDefProps(new MDToken(Table.TypeDef, rid).Raw, null, 0, null, null, &value);
+				extends = value;
+			};
+			module.Write(new MemoryStream(), options);
 
-				Assert.NotEqual(0U, expected);
-				Assert.Equal(expected, extends);
-			}
+			Assert.NotEqual(0U, expected);
+			Assert.Equal(expected, extends);
 		}
 	}
 }

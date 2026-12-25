@@ -26,8 +26,8 @@ namespace dnlib.Tests.Writer {
 			field.Attributes |= FieldAttributes.Literal;
 			field.Constant = new ConstantUser(value);
 
-			using (var module = created.WriteAndRead())
-				Assert.Equal(value, CreatedModule.GetType(module).FindField("Constant")!.Constant!.Value);
+			using var module = created.WriteAndRead();
+			Assert.Equal(value, CreatedModule.GetType(module).FindField("Constant")!.Constant!.Value);
 		}
 
 		// Fixed in this commit: a constant with the type Void was an error when it was written. The CLR reads it as no
@@ -62,10 +62,9 @@ namespace dnlib.Tests.Writer {
 				Check(module);
 
 			if (TestRuntime.IsCoreClr) {
-				using (var loaded = new LoadedAssembly(image)) {
-					var parameter = loaded.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Method")!.GetParameters()[0];
-					Assert.Same(DBNull.Value, parameter.RawDefaultValue);
-				}
+				using var loaded = new LoadedAssembly(image);
+				var parameter = loaded.Assembly.GetType("Ns.Type", throwOnError: true)!.GetMethod("Method")!.GetParameters()[0];
+				Assert.Same(DBNull.Value, parameter.RawDefaultValue);
 			}
 		}
 
@@ -94,12 +93,11 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			created.AddField("Field", created.Module.CorLibTypes.Object).MarshalType = new MarshalType(nativeType);
 
-			using (var module = created.WriteAndRead()) {
-				var marshalType = CreatedModule.GetType(module).FindField("Field")!.MarshalType;
+			using var module = created.WriteAndRead();
+			var marshalType = CreatedModule.GetType(module).FindField("Field")!.MarshalType;
 
-				Assert.NotNull(marshalType);
-				Assert.Equal(nativeType, marshalType.NativeType);
-			}
+			Assert.NotNull(marshalType);
+			Assert.Equal(nativeType, marshalType.NativeType);
 		}
 
 		// Fixed in 1fafd7da: the ParamDefs were sorted with a sort that isn't stable
@@ -112,11 +110,10 @@ namespace dnlib.Tests.Writer {
 			foreach (var name in names)
 				method.ParamDefs.Add(new ParamDefUser(name, 1));
 
-			using (var module = created.WriteAndRead()) {
-				var written = CreatedModule.GetType(module).FindMethod("M")!;
+			using var module = created.WriteAndRead();
+			var written = CreatedModule.GetType(module).FindMethod("M")!;
 
-				Assert.Equal(names, written.ParamDefs.Select(a => a.Name.String).ToArray());
-			}
+			Assert.Equal(names, written.ParamDefs.Select(a => a.Name.String).ToArray());
 		}
 
 		[Fact]
@@ -129,11 +126,10 @@ namespace dnlib.Tests.Writer {
 			method.ParamDefs.Add(new ParamDefUser("first", 1));
 			method.ParamDefs.Add(new ParamDefUser("returnValue", 0));
 
-			using (var module = created.WriteAndRead()) {
-				var written = CreatedModule.GetType(module).FindMethod("M")!;
+			using var module = created.WriteAndRead();
+			var written = CreatedModule.GetType(module).FindMethod("M")!;
 
-				Assert.Equal(new[] { "returnValue", "first", "second" }, written.ParamDefs.Select(a => a.Name.String).ToArray());
-			}
+			Assert.Equal(new[] { "returnValue", "first", "second" }, written.ParamDefs.Select(a => a.Name.String).ToArray());
 		}
 
 		// Fixed in fc27e811: CLASS/VALUETYPE in a signature must be followed by a TypeDef or TypeRef. The CLR
@@ -157,8 +153,8 @@ namespace dnlib.Tests.Writer {
 			var stream = new System.IO.MemoryStream();
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.NotNull(CreatedModule.GetType(module).FindField("Field"));
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.NotNull(CreatedModule.GetType(module).FindField("Field"));
 		}
 
 		// A type that has no name: an array of nothing
@@ -210,12 +206,11 @@ namespace dnlib.Tests.Writer {
 			// The field's type is the first thing the writer sees that uses the TypeRef
 			created.AddField("Field", new ClassSig(attributeType));
 
-			using (var module = created.WriteAndRead()) {
-				var writtenLibrary = module.GetAssemblyRefs().Single(a => a.Name == "Library");
-				var attribute = Assert.Single(writtenLibrary.CustomAttributes);
-				Assert.Equal("Library.MarkerAttribute", attribute.TypeFullName);
-				Assert.Same(writtenLibrary, attribute.AttributeType!.Scope);
-			}
+			using var module = created.WriteAndRead();
+			var writtenLibrary = module.GetAssemblyRefs().Single(a => a.Name == "Library");
+			var attribute = Assert.Single(writtenLibrary.CustomAttributes);
+			Assert.Equal("Library.MarkerAttribute", attribute.TypeFullName);
+			Assert.Same(writtenLibrary, attribute.AttributeType!.Scope);
 		}
 
 		// The same with a nested type: the enclosing TypeRef has an attribute whose type is its nested type
@@ -229,11 +224,10 @@ namespace dnlib.Tests.Writer {
 			outerType.CustomAttributes.Add(new CustomAttribute(constructor));
 			created.AddField("Field", new ClassSig(attributeType));
 
-			using (var module = created.WriteAndRead()) {
-				var writtenOuterType = module.GetTypeRefs().Single(a => a.Name == "Outer");
-				var attribute = Assert.Single(writtenOuterType.CustomAttributes);
-				Assert.Equal("Library.Outer/MarkerAttribute", attribute.TypeFullName);
-			}
+			using var module = created.WriteAndRead();
+			var writtenOuterType = module.GetTypeRefs().Single(a => a.Name == "Outer");
+			var attribute = Assert.Single(writtenOuterType.CustomAttributes);
+			Assert.Equal("Library.Outer/MarkerAttribute", attribute.TypeFullName);
 		}
 
 		// A resource is in the file (embedded), in another file of the assembly, or in another assembly
@@ -246,27 +240,26 @@ namespace dnlib.Tests.Writer {
 			created.Module.Resources.Add(new AssemblyLinkedResource("InAnotherAssembly", library, ManifestResourceAttributes.Public));
 			created.Module.Resources.Add(new LinkedResource("InAFile", file, ManifestResourceAttributes.Public));
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal(3, module.Resources.Count);
-				var embedded = Assert.IsType<EmbeddedResource>(module.Resources.Find("Embedded"), exactMatch: false);
-				Assert.Equal(new byte[] { 4, 5, 6 }, embedded.CreateReader().ToArray());
-				Assert.True(embedded.IsPrivate);
-				var inAssembly = Assert.IsType<AssemblyLinkedResource>(module.Resources.Find("InAnotherAssembly"), exactMatch: false);
-				Assert.Equal("ResourceLibrary", inAssembly.Assembly.Name);
-				Assert.True(inAssembly.IsPublic);
-				var inFile = Assert.IsType<LinkedResource>(module.Resources.Find("InAFile"), exactMatch: false);
-				Assert.Equal("resources.bin", inFile.FileName);
-				Assert.Equal(new byte[] { 1, 2, 3 }, inFile.Hash);
-				Assert.False(inFile.File.ContainsMetadata);
+			using var module = created.WriteAndRead();
+			Assert.Equal(3, module.Resources.Count);
+			var embedded = Assert.IsType<EmbeddedResource>(module.Resources.Find("Embedded"), exactMatch: false);
+			Assert.Equal(new byte[] { 4, 5, 6 }, embedded.CreateReader().ToArray());
+			Assert.True(embedded.IsPrivate);
+			var inAssembly = Assert.IsType<AssemblyLinkedResource>(module.Resources.Find("InAnotherAssembly"), exactMatch: false);
+			Assert.Equal("ResourceLibrary", inAssembly.Assembly.Name);
+			Assert.True(inAssembly.IsPublic);
+			var inFile = Assert.IsType<LinkedResource>(module.Resources.Find("InAFile"), exactMatch: false);
+			Assert.Equal("resources.bin", inFile.FileName);
+			Assert.Equal(new byte[] { 1, 2, 3 }, inFile.Hash);
+			Assert.False(inFile.File.ContainsMetadata);
 
-				Assert.Equal(ResourceType.Embedded, embedded.ResourceType);
-				Assert.Equal(ResourceType.AssemblyLinked, inAssembly.ResourceType);
-				Assert.Equal(ResourceType.Linked, inFile.ResourceType);
-				Assert.Equal(1, module.Resources.IndexOfAssemblyLinkedResource("InAnotherAssembly"));
-				Assert.Equal(2, module.Resources.IndexOfLinkedResource("InAFile"));
-				Assert.Same(inFile, module.Resources.FindLinkedResource("InAFile"));
-				Assert.Null(module.Resources.FindEmbeddedResource("InAFile"));
-			}
+			Assert.Equal(ResourceType.Embedded, embedded.ResourceType);
+			Assert.Equal(ResourceType.AssemblyLinked, inAssembly.ResourceType);
+			Assert.Equal(ResourceType.Linked, inFile.ResourceType);
+			Assert.Equal(1, module.Resources.IndexOfAssemblyLinkedResource("InAnotherAssembly"));
+			Assert.Equal(2, module.Resources.IndexOfLinkedResource("InAFile"));
+			Assert.Same(inFile, module.Resources.FindLinkedResource("InAFile"));
+			Assert.Null(module.Resources.FindEmbeddedResource("InAFile"));
 		}
 	}
 }

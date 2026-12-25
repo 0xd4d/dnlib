@@ -50,16 +50,15 @@ namespace dnlib.Tests.Reading {
 		public void FieldsAreReadIfTheFieldTableHas0xFFFFRows(int emptyTypesAtTheEnd) {
 			var image = CreateImageWith0xFFFFFields(emptyTypesAtTheEnd);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.Equal((uint)MaxRowsWithSmallIndexes, module.TablesStream.FieldTable.Rows);
-				Assert.Equal(3, module.Find("Ns.Before", isReflectionName: true)!.Fields.Count);
-				var big = module.Find("Ns.Big", isReflectionName: true)!;
-				Assert.Equal(MaxRowsWithSmallIndexes - 3, big.Fields.Count);
-				Assert.Equal("F0", big.Fields[0].Name);
-				Assert.Equal("F" + (MaxRowsWithSmallIndexes - 4), big.Fields[big.Fields.Count - 1].Name);
-				for (int i = 0; i < emptyTypesAtTheEnd; i++)
-					Assert.Empty(module.Find("Ns.Empty" + i, isReflectionName: true)!.Fields);
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal((uint)MaxRowsWithSmallIndexes, module.TablesStream.FieldTable.Rows);
+			Assert.Equal(3, module.Find("Ns.Before", isReflectionName: true)!.Fields.Count);
+			var big = module.Find("Ns.Big", isReflectionName: true)!;
+			Assert.Equal(MaxRowsWithSmallIndexes - 3, big.Fields.Count);
+			Assert.Equal("F0", big.Fields[0].Name);
+			Assert.Equal("F" + (MaxRowsWithSmallIndexes - 4), big.Fields[big.Fields.Count - 1].Name);
+			for (int i = 0; i < emptyTypesAtTheEnd; i++)
+				Assert.Empty(module.Find("Ns.Empty" + i, isReflectionName: true)!.Fields);
 		}
 
 		// The same file read by System.Reflection.Metadata. Only without types at the end that have no fields:
@@ -70,13 +69,12 @@ namespace dnlib.Tests.Reading {
 		public void AnotherReaderReadsTheSameFields() {
 			var image = CreateImageWith0xFFFFFields(emptyTypesAtTheEnd: 0);
 
-			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
-				var reader = peReader.GetMetadataReader();
-				var fieldCounts = reader.TypeDefinitions.Select(a => reader.GetTypeDefinition(a)).ToDictionary(a => reader.GetString(a.Name), a => a.GetFields().Count);
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			var reader = peReader.GetMetadataReader();
+			var fieldCounts = reader.TypeDefinitions.Select(a => reader.GetTypeDefinition(a)).ToDictionary(a => reader.GetString(a.Name), a => a.GetFields().Count);
 
-				Assert.Equal(3, fieldCounts["Before"]);
-				Assert.Equal(MaxRowsWithSmallIndexes - 3, fieldCounts["Big"]);
-			}
+			Assert.Equal(3, fieldCounts["Before"]);
+			Assert.Equal(MaxRowsWithSmallIndexes - 3, fieldCounts["Big"]);
 		}
 
 		// The parameters of methods: 255 methods with 257 parameters each are 0xFFFF Param rows
@@ -97,16 +95,15 @@ namespace dnlib.Tests.Reading {
 			for (int i = 0; i < methodsWithoutParametersAtTheEnd; i++)
 				created.AddMethod("NoParameters" + i, OpCodes.Ret.ToInstruction());
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal((uint)MaxRowsWithSmallIndexes, module.TablesStream.ParamTable.Rows);
-				var type = CreatedModule.GetType(module);
-				var last = type.FindMethod("Method" + (methodCount - 1))!;
-				Assert.Equal(parameterCount, last.ParamDefs.Count);
-				Assert.Equal("p" + (parameterCount - 1), last.Parameters[parameterCount - 1].Name);
-				Assert.Equal(parameterCount, type.FindMethod("Method0")!.ParamDefs.Count);
-				for (int i = 0; i < methodsWithoutParametersAtTheEnd; i++)
-					Assert.Empty(type.FindMethod("NoParameters" + i)!.ParamDefs);
-			}
+			using var module = created.WriteAndRead();
+			Assert.Equal((uint)MaxRowsWithSmallIndexes, module.TablesStream.ParamTable.Rows);
+			var type = CreatedModule.GetType(module);
+			var last = type.FindMethod("Method" + (methodCount - 1))!;
+			Assert.Equal(parameterCount, last.ParamDefs.Count);
+			Assert.Equal("p" + (parameterCount - 1), last.Parameters[parameterCount - 1].Name);
+			Assert.Equal(parameterCount, type.FindMethod("Method0")!.ParamDefs.Count);
+			for (int i = 0; i < methodsWithoutParametersAtTheEnd; i++)
+				Assert.Empty(type.FindMethod("NoParameters" + i)!.ParamDefs);
 		}
 
 		// A RidList is a range of rows (the members of a type) or a list of rows (eg. with a FieldPtr table, or the

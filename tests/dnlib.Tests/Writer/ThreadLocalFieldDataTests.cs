@@ -223,18 +223,17 @@ namespace dnlib.Tests.Writer {
 			}
 			// The file that was written can be written again
 			for (int i = 0; i < 2; i++) {
-				using (var module = ModuleDefMD.Load(written)) {
-					Assert.False(module.IsILOnly);
-					AssertIsThreadLocal(module, "X", true);
-					AssertIsThreadLocal(module, "Y", true);
-					AssertIsThreadLocal(module, "Normal", false);
-					Assert.Equal(new byte[] { 5, 0, 0, 0 }, GetField(module, "X").InitialValue);
-					Assert.Equal(new byte[] { 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11 }, GetField(module, "Y").InitialValue);
-					Assert.Equal(new byte[] { 9, 0, 0, 0 }, GetField(module, "Normal").InitialValue);
-					// Windows needs it to start the runtime
-					Assert.NotEqual(0U, (uint)module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.AddressOfEntryPoint);
-					written = Write(module, flags);
-				}
+				using var module = ModuleDefMD.Load(written);
+				Assert.False(module.IsILOnly);
+				AssertIsThreadLocal(module, "X", true);
+				AssertIsThreadLocal(module, "Y", true);
+				AssertIsThreadLocal(module, "Normal", false);
+				Assert.Equal(new byte[] { 5, 0, 0, 0 }, GetField(module, "X").InitialValue);
+				Assert.Equal(new byte[] { 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11 }, GetField(module, "Y").InitialValue);
+				Assert.Equal(new byte[] { 9, 0, 0, 0 }, GetField(module, "Normal").InitialValue);
+				// Windows needs it to start the runtime
+				Assert.NotEqual(0U, (uint)module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.AddressOfEntryPoint);
+				written = Write(module, flags);
 			}
 		}
 
@@ -265,8 +264,8 @@ namespace dnlib.Tests.Writer {
 			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) && !TestRuntime.IsMono,
 				"Only .NET Framework on Windows supports thread-local data of fields");
 			Assert.SkipUnless(!is64bit || Environment.Is64BitOperatingSystem, "It's a 64-bit file");
-			using (var module = ModuleDefMD.Load(Assemble(is64bit, AlignedSource)))
-				Assert.Equal(0, Run(Write(module)));
+			using var module = ModuleDefMD.Load(Assemble(is64bit, AlignedSource));
+			Assert.Equal(0, Run(Write(module)));
 		}
 
 		static int Run(byte[] data) {
@@ -275,10 +274,9 @@ namespace dnlib.Tests.Writer {
 			try {
 				var file = Path.Combine(directory, "Tls.exe");
 				File.WriteAllBytes(file, data);
-				using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true })) {
-					Assert.True(process.WaitForExit(60000));
-					return process.ExitCode;
-				}
+				using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false, CreateNoWindow = true });
+				Assert.True(process.WaitForExit(60000));
+				return process.ExitCode;
 			}
 			finally {
 				Directory.Delete(directory, recursive: true);
@@ -356,34 +354,33 @@ namespace dnlib.Tests.Writer {
 				image[(int)module.Metadata.PEImage.ToFileOffset(module.Metadata.PEImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress) + 16] |= 1;
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.True(module.IsILOnly);
-				using (var written = ModuleDefMD.Load(Write(module)))
-					Assert.Equal(default, GetThreadLocalRange(written));
+				using var written = ModuleDefMD.Load(Write(module));
+				Assert.Equal(default, GetThreadLocalRange(written));
 			}
 		}
 
 		// The native writer keeps the data where it is, but it can't add thread-local data
 		[Fact]
 		public void NativeWriterKeepsThreadLocalDataButCanNotAddIt() {
-			using (var module = ModuleDefMD.Load(Assemble(is64bit: false)))
-			using (var other = ModuleDefMD.Load(Assemble(is64bit: false))) {
-				var logger = new ErrorCollector();
-				byte[] NativeWrite() {
-					var stream = new MemoryStream();
-					module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger });
-					return stream.ToArray();
-				}
-
-				using (var written = ModuleDefMD.Load(NativeWrite()))
-					AssertIsThreadLocal(written, "X", true);
-				Assert.Empty(logger.Errors);
-
-				var field = GetField(other, "X");
-				field.DeclaringType = null;
-				field.Name = "Moved";
-				module.Find("C", isReflectionName: true)!.Fields.Add(field);
-				NativeWrite();
-				Assert.Contains("NativeModuleWriter can't add thread-local data", Assert.Single(logger.Errors), StringComparison.Ordinal);
+			using var module = ModuleDefMD.Load(Assemble(is64bit: false));
+			using var other = ModuleDefMD.Load(Assemble(is64bit: false));
+			var logger = new ErrorCollector();
+			byte[] NativeWrite() {
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = logger });
+				return stream.ToArray();
 			}
+
+			using (var written = ModuleDefMD.Load(NativeWrite()))
+				AssertIsThreadLocal(written, "X", true);
+			Assert.Empty(logger.Errors);
+
+			var field = GetField(other, "X");
+			field.DeclaringType = null;
+			field.Name = "Moved";
+			module.Find("C", isReflectionName: true)!.Fields.Add(field);
+			NativeWrite();
+			Assert.Contains("NativeModuleWriter can't add thread-local data", Assert.Single(logger.Errors), StringComparison.Ordinal);
 		}
 	}
 }

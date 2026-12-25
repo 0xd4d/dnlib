@@ -131,14 +131,13 @@ namespace dnlib.Tests.Reading {
 			}
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image))
-				using (var stream = loaded.Assembly.GetManifestResourceStream("R1")) {
-					if (stream is null)
-						return "null";
-					var bytes = new MemoryStream();
-					stream.CopyTo(bytes);
-					return Describe(bytes.ToArray());
-				}
+				using var loaded = new LoadedAssembly(image);
+				using var stream = loaded.Assembly.GetManifestResourceStream("R1");
+				if (stream is null)
+					return "null";
+				var bytes = new MemoryStream();
+				stream.CopyTo(bytes);
+				return Describe(bytes.ToArray());
 			});
 		}
 	}

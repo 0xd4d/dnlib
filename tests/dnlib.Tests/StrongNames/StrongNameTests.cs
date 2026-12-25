@@ -17,27 +17,25 @@ namespace dnlib.Tests.StrongNames {
 	public class StrongNameTests {
 		// A new key pair in the format of an .snk file
 		internal static byte[] CreateKeyPair(int bits = 2048) {
-			using (var rsa = new RSACryptoServiceProvider(bits)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
-				// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return blob;
-			}
+			using var rsa = new RSACryptoServiceProvider(bits);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
+			// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return blob;
 		}
 
 		static readonly byte[] keyPair = CreateKeyPair();
 		const string Source = "public class C { public static int M() => 123; }";
 
 		static byte[] WriteSigned(byte[] image, StrongNameKey key) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var options = new ModuleWriterOptions(module);
-				options.InitializeStrongNameSigning(module, key);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var options = new ModuleWriterOptions(module);
+			options.InitializeStrongNameSigning(module, key);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		[Fact]
@@ -58,11 +56,10 @@ namespace dnlib.Tests.StrongNames {
 			var signed = WriteSigned(CSharpCompiler.Compile(Source).Image, key);
 
 			Assert.True(StrongNameVerifier.IsValid(signed));
-			using (var module = ModuleDefMD.Load(signed)) {
-				Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
-				Assert.True(module.Assembly.HasPublicKey);
-				Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
-			}
+			using var module = ModuleDefMD.Load(signed);
+			Assert.Equal(key.PublicKey, module.Assembly!.PublicKey.Data);
+			Assert.True(module.Assembly.HasPublicKey);
+			Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 		}
 
 		// The native writer signs the file too
@@ -147,17 +144,16 @@ namespace dnlib.Tests.StrongNames {
 		// Fixed in 1de7f4c6: the flag says the file has a signature
 		[Fact]
 		public void AssemblyWithAPublicKeyThatIsNotSignedDoesNotHaveTheSignedFlag() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				module.Assembly!.PublicKey = new PublicKey(new StrongNameKey(keyPair).PublicKey);
-				var stream = new MemoryStream();
-				module.Write(stream);
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			module.Assembly!.PublicKey = new PublicKey(new StrongNameKey(keyPair).PublicKey);
+			var stream = new MemoryStream();
+			module.Write(stream);
 
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					Assert.False(PublicKeyBase.IsNullOrEmpty2(written.Assembly!.PublicKey));
-					Assert.Equal(ComImageFlags.None, written.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
-				}
-				Assert.False(StrongNameVerifier.IsValid(stream.ToArray()));
+			using (var written = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.False(PublicKeyBase.IsNullOrEmpty2(written.Assembly!.PublicKey));
+				Assert.Equal(ComImageFlags.None, written.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 			}
+			Assert.False(StrongNameVerifier.IsValid(stream.ToArray()));
 		}
 
 		[Fact]
@@ -198,13 +194,12 @@ namespace dnlib.Tests.StrongNames {
 		// Writes an assembly with the delay sign option: it gets the public key and room for the signature,
 		// and someone who has the private key signs it later
 		static byte[] WriteDelaySigned(Action<ModuleWriterOptions> changeOptions, ILogger? logger = null) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var options = new ModuleWriterOptions(module) { DelaySign = true, Logger = logger };
-				changeOptions(options);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var options = new ModuleWriterOptions(module) { DelaySign = true, Logger = logger };
+			changeOptions(options);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		static StrongNamePublicKey CreatePublicKey() => new(new StrongNameKey(keyPair).PublicKey);
@@ -244,8 +239,8 @@ namespace dnlib.Tests.StrongNames {
 			}, DummyLogger.NoThrowInstance);
 
 			Assert.True(StrongNameVerifier.IsValid(written));
-			using (var module = ModuleDefMD.Load(written))
-				Assert.Equal(ComImageFlags.StrongNameSigned, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
+			using var module = ModuleDefMD.Load(written);
+			Assert.Equal(ComImageFlags.StrongNameSigned, module.Cor20HeaderFlags & ComImageFlags.StrongNameSigned);
 		}
 
 		static byte[] HexToBytes(string hex) {
@@ -327,13 +322,12 @@ namespace dnlib.Tests.StrongNames {
 			var identityPublicKey = new StrongNamePublicKey(identityKey.PublicKey);
 
 			byte[] Sign(byte[] image, StrongNameKey signatureKey) {
-				using (var module = ModuleDefMD.Load(image)) {
-					var options = new ModuleWriterOptions(module);
-					options.InitializeEnhancedStrongNameSigning(module, signatureKey, new StrongNamePublicKey(signatureKey.PublicKey), identityKey, identityPublicKey);
-					var stream = new MemoryStream();
-					module.Write(stream, options);
-					return stream.ToArray();
-				}
+				using var module = ModuleDefMD.Load(image);
+				var options = new ModuleWriterOptions(module);
+				options.InitializeEnhancedStrongNameSigning(module, signatureKey, new StrongNamePublicKey(signatureKey.PublicKey), identityKey, identityPublicKey);
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				return stream.ToArray();
 			}
 			var firstKey = new StrongNameKey(CreateKeyPair(2048)).WithHashAlgorithm(AssemblyHashAlgorithm.SHA_256);
 			var secondKey = new StrongNameKey(CreateKeyPair(2048)).WithHashAlgorithm(AssemblyHashAlgorithm.SHA_256);

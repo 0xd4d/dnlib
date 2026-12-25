@@ -85,21 +85,20 @@ public class Program {
 		// The lines of the sequence points of every method, eg. "100 101,102 -" if the 1st method has one
 		// sequence point, the 2nd has two and the 3rd has none
 		static string ReadLines(CompiledAssembly written, PdbReaderOptions readerOptions) {
-			using (var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions {
+			using var module = ModuleDefMD.Load(written.Image, new ModuleCreationOptions {
 				PdbFileOrData = written.Pdb,
 				PdbOptions = readerOptions,
 				TryToLoadPdbFromDisk = false,
-			})) {
-				Assert.NotNull(module.PdbState);
-				var program = module.Find("Program", isReflectionName: true)!;
-				var lines = Enumerable.Range(0, MethodCount).Select(i => {
-					var sequencePoints = program.FindMethod("Method" + i)!.Body!.GetSequencePoints().ToList();
-					// All sequence points in the PDB are at offset 0
-					Assert.All(sequencePoints, a => Assert.Equal(0U, a.Key.Offset));
-					return sequencePoints.Count == 0 ? "-" : string.Join(",", sequencePoints.Select(a => a.Value.StartLine));
-				});
-				return string.Join(" ", lines);
-			}
+			});
+			Assert.NotNull(module.PdbState);
+			var program = module.Find("Program", isReflectionName: true)!;
+			var lines = Enumerable.Range(0, MethodCount).Select(i => {
+				var sequencePoints = program.FindMethod("Method" + i)!.Body!.GetSequencePoints().ToList();
+				// All sequence points in the PDB are at offset 0
+				Assert.All(sequencePoints, a => Assert.Equal(0U, a.Key.Offset));
+				return sequencePoints.Count == 0 ? "-" : string.Join(",", sequencePoints.Select(a => a.Value.StartLine));
+			});
+			return string.Join(" ", lines);
 		}
 
 		static void SkipUnlessWindows() =>

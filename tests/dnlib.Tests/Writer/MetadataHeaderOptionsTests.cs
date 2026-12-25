@@ -25,13 +25,12 @@ public static class Program {
 		static readonly byte[] compiledImage = CSharpCompiler.Compile(Source, new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication }).Image;
 
 		static byte[] Write(Action<ModuleWriterOptions> changeOptions) {
-			using (var module = ModuleDefMD.Load(compiledImage)) {
-				var options = new ModuleWriterOptions(module);
-				changeOptions(options);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(compiledImage);
+			var options = new ModuleWriterOptions(module);
+			changeOptions(options);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		// Mono has other rules for the headers
@@ -54,18 +53,17 @@ public static class Program {
 				Assert.True(module.TablesStream.HasExtraData);
 				Assert.Equal(MDStreamFlags.ExtraData, module.TablesStream.Flags & MDStreamFlags.ExtraData);
 				Assert.Equal(0x12345678U, module.TablesStream.ExtraData);
-				using (var original = ModuleDefMD.Load(compiledImage))
-					dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(original, module);
+				using var original = ModuleDefMD.Load(compiledImage);
+				dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(original, module);
 			}
 			AssertRunsOnTheClr(written);
 			// The data has no meaning: it's only written if the options say so, not because the file had it
 			using (var module = ModuleDefMD.Load(written)) {
 				var stream = new MemoryStream();
 				module.Write(stream);
-				using (var writtenAgain = ModuleDefMD.Load(stream.ToArray())) {
-					Assert.False(writtenAgain.TablesStream.HasExtraData);
-					Assert.Equal(0U, writtenAgain.TablesStream.ExtraData);
-				}
+				using var writtenAgain = ModuleDefMD.Load(stream.ToArray());
+				Assert.False(writtenAgain.TablesStream.HasExtraData);
+				Assert.Equal(0U, writtenAgain.TablesStream.ExtraData);
 			}
 		}
 

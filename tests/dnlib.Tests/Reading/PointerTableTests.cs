@@ -23,14 +23,13 @@ namespace dnlib.Tests.Reading {
 	public class PointerTableTests {
 		// The fixture with its types in another order, and fields, methods and parameters that keep their rows
 		static readonly Lazy<byte[]> imageWithPointerTables = new(() => {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				MoveLastTypeToTheFront(module);
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveFieldRids | MetadataFlags.PreserveMethodRids | MetadataFlags.PreserveParamRids;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			MoveLastTypeToTheFront(module);
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveFieldRids | MetadataFlags.PreserveMethodRids | MetadataFlags.PreserveParamRids;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		});
 
 		// Index 0 is the <Module> type, which must stay the first one
@@ -42,48 +41,45 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void WrittenFileHasPointerTables() {
-			using (var module = ModuleDefMD.Load(imageWithPointerTables.Value)) {
-				Assert.False(module.Metadata.IsCompressed);
-				var tables = module.TablesStream;
-				Assert.Equal(tables.FieldTable.Rows, tables.FieldPtrTable.Rows);
-				Assert.Equal(tables.MethodTable.Rows, tables.MethodPtrTable.Rows);
-				// The parameters are still in the order of their methods, so they need no pointer table
-				Assert.Equal(0U, tables.ParamPtrTable.Rows);
-				Assert.True(tables.FieldPtrTable.Rows > 10);
+			using var module = ModuleDefMD.Load(imageWithPointerTables.Value);
+			Assert.False(module.Metadata.IsCompressed);
+			var tables = module.TablesStream;
+			Assert.Equal(tables.FieldTable.Rows, tables.FieldPtrTable.Rows);
+			Assert.Equal(tables.MethodTable.Rows, tables.MethodPtrTable.Rows);
+			// The parameters are still in the order of their methods, so they need no pointer table
+			Assert.Equal(0U, tables.ParamPtrTable.Rows);
+			Assert.True(tables.FieldPtrTable.Rows > 10);
 
-				// The raw rows of the pointer tables can be read: each points to a row of the member table
-				Assert.True(tables.TryReadFieldPtrRow(1, out var fieldPtr));
-				Assert.InRange(fieldPtr.Field, 1U, tables.FieldTable.Rows);
-				Assert.True(tables.TryReadMethodPtrRow(tables.MethodPtrTable.Rows, out var methodPtr));
-				Assert.InRange(methodPtr.Method, 1U, tables.MethodTable.Rows);
-				Assert.False(tables.TryReadFieldPtrRow(0, out _));
-				Assert.False(tables.TryReadMethodPtrRow(tables.MethodPtrTable.Rows + 1, out _));
-			}
+			// The raw rows of the pointer tables can be read: each points to a row of the member table
+			Assert.True(tables.TryReadFieldPtrRow(1, out var fieldPtr));
+			Assert.InRange(fieldPtr.Field, 1U, tables.FieldTable.Rows);
+			Assert.True(tables.TryReadMethodPtrRow(tables.MethodPtrTable.Rows, out var methodPtr));
+			Assert.InRange(methodPtr.Method, 1U, tables.MethodTable.Rows);
+			Assert.False(tables.TryReadFieldPtrRow(0, out _));
+			Assert.False(tables.TryReadMethodPtrRow(tables.MethodPtrTable.Rows + 1, out _));
 		}
 
 		[Fact]
 		public void ModuleWithPointerTablesIsTheSameModule() {
-			using (var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-			using (var module = ModuleDefMD.Load(imageWithPointerTables.Value)) {
-				MoveLastTypeToTheFront(expected);
+			using var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			using var module = ModuleDefMD.Load(imageWithPointerTables.Value);
+			MoveLastTypeToTheFront(expected);
 
-				ModuleComparer.AssertEqual(expected, module);
-			}
+			ModuleComparer.AssertEqual(expected, module);
 		}
 
 		// The members kept their row numbers
 		[Fact]
 		public void MembersHaveTheirOriginalTokens() {
-			using (var original = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-			using (var module = ModuleDefMD.Load(imageWithPointerTables.Value)) {
-				var originalMethods = original.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
-				var originalFields = original.GetTypes().SelectMany(a => a.Fields).ToDictionary(a => a.FullName, a => a.MDToken);
+			using var original = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			using var module = ModuleDefMD.Load(imageWithPointerTables.Value);
+			var originalMethods = original.GetTypes().SelectMany(a => a.Methods).ToDictionary(a => a.FullName, a => a.MDToken);
+			var originalFields = original.GetTypes().SelectMany(a => a.Fields).ToDictionary(a => a.FullName, a => a.MDToken);
 
-				foreach (var method in module.GetTypes().SelectMany(a => a.Methods))
-					Assert.Equal(originalMethods[method.FullName], method.MDToken);
-				foreach (var field in module.GetTypes().SelectMany(a => a.Fields))
-					Assert.Equal(originalFields[field.FullName], field.MDToken);
-			}
+			foreach (var method in module.GetTypes().SelectMany(a => a.Methods))
+				Assert.Equal(originalMethods[method.FullName], method.MDToken);
+			foreach (var field in module.GetTypes().SelectMany(a => a.Fields))
+				Assert.Equal(originalFields[field.FullName], field.MDToken);
 		}
 
 		[Fact]
@@ -92,35 +88,33 @@ namespace dnlib.Tests.Reading {
 			RoundTrip.CheckWithPreservedMetadata(imageWithPointerTables.Value);
 
 			// With the default options, the writer creates normal metadata without pointer tables
-			using (var module = ModuleDefMD.Load(written)) {
-				Assert.True(module.Metadata.IsCompressed);
-				Assert.Equal(0U, module.TablesStream.FieldPtrTable.Rows);
-			}
+			using var module = ModuleDefMD.Load(written);
+			Assert.True(module.Metadata.IsCompressed);
+			Assert.Equal(0U, module.TablesStream.FieldPtrTable.Rows);
 		}
 
 		// The same for parameters, events and properties: they keep their rows but the methods and the types
 		// don't, so the file gets a ParamPtr, an EventPtr and a PropertyPtr table
 		static readonly Lazy<byte[]> imageWithOtherPointerTables = new(() => {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				MoveLastTypeToTheFront(module);
-				// The methods of every type in the opposite order: the parameters aren't in the order of their methods
-				foreach (var type in module.GetTypes()) {
-					var methods = type.Methods.Reverse().ToList();
-					type.Methods.Clear();
-					foreach (var method in methods)
-						type.Methods.Add(method);
-					// And its events, so they aren't in the order of their rows anymore
-					var events = type.Events.Reverse().ToList();
-					type.Events.Clear();
-					foreach (var eventDef in events)
-						type.Events.Add(eventDef);
-				}
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveParamRids | MetadataFlags.PreserveEventRids | MetadataFlags.PreservePropertyRids;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			MoveLastTypeToTheFront(module);
+			// The methods of every type in the opposite order: the parameters aren't in the order of their methods
+			foreach (var type in module.GetTypes()) {
+				var methods = type.Methods.Reverse().ToList();
+				type.Methods.Clear();
+				foreach (var method in methods)
+					type.Methods.Add(method);
+				// And its events, so they aren't in the order of their rows anymore
+				var events = type.Events.Reverse().ToList();
+				type.Events.Clear();
+				foreach (var eventDef in events)
+					type.Events.Add(eventDef);
 			}
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveParamRids | MetadataFlags.PreserveEventRids | MetadataFlags.PreservePropertyRids;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		});
 
 		[Fact]
@@ -161,39 +155,38 @@ namespace dnlib.Tests.Reading {
 		// that reads a row of one table returns the value that the method that reads any column of any table returns.
 		[Fact]
 		public void EveryRowOfAPointerTableIsRead() {
-			using (var module = ModuleDefMD.Load(imageWithPointerTables.Value))
-			using (var otherModule = ModuleDefMD.Load(imageWithOtherPointerTables.Value)) {
-				var tables = module.TablesStream;
-				var otherTables = otherModule.TablesStream;
-				static uint Expected(TablesStream stream, MDTable table, uint rid) {
-					Assert.True(stream.TryReadColumn(table, rid, 0, out uint value));
-					return value;
-				}
-
-				for (uint rid = 1; rid <= tables.FieldPtrTable.Rows; rid++) {
-					Assert.True(tables.TryReadFieldPtrRow(rid, out var row));
-					Assert.Equal(Expected(tables, tables.FieldPtrTable, rid), row.Field);
-				}
-				for (uint rid = 1; rid <= tables.MethodPtrTable.Rows; rid++) {
-					Assert.True(tables.TryReadMethodPtrRow(rid, out var row));
-					Assert.Equal(Expected(tables, tables.MethodPtrTable, rid), row.Method);
-				}
-				for (uint rid = 1; rid <= otherTables.ParamPtrTable.Rows; rid++) {
-					Assert.True(otherTables.TryReadParamPtrRow(rid, out var row));
-					Assert.Equal(Expected(otherTables, otherTables.ParamPtrTable, rid), row.Param);
-				}
-				for (uint rid = 1; rid <= otherTables.EventPtrTable.Rows; rid++) {
-					Assert.True(otherTables.TryReadEventPtrRow(rid, out var row));
-					Assert.Equal(Expected(otherTables, otherTables.EventPtrTable, rid), row.Event);
-				}
-				for (uint rid = 1; rid <= otherTables.PropertyPtrTable.Rows; rid++) {
-					Assert.True(otherTables.TryReadPropertyPtrRow(rid, out var row));
-					Assert.Equal(Expected(otherTables, otherTables.PropertyPtrTable, rid), row.Property);
-				}
-				// The pointers aren't just the numbers of their own rows, or the test would show nothing
-				Assert.Contains(Enumerable.Range(1, (int)tables.FieldPtrTable.Rows), rid => Expected(tables, tables.FieldPtrTable, (uint)rid) != rid);
-				Assert.Contains(Enumerable.Range(1, (int)otherTables.ParamPtrTable.Rows), rid => Expected(otherTables, otherTables.ParamPtrTable, (uint)rid) != rid);
+			using var module = ModuleDefMD.Load(imageWithPointerTables.Value);
+			using var otherModule = ModuleDefMD.Load(imageWithOtherPointerTables.Value);
+			var tables = module.TablesStream;
+			var otherTables = otherModule.TablesStream;
+			static uint Expected(TablesStream stream, MDTable table, uint rid) {
+				Assert.True(stream.TryReadColumn(table, rid, 0, out uint value));
+				return value;
 			}
+
+			for (uint rid = 1; rid <= tables.FieldPtrTable.Rows; rid++) {
+				Assert.True(tables.TryReadFieldPtrRow(rid, out var row));
+				Assert.Equal(Expected(tables, tables.FieldPtrTable, rid), row.Field);
+			}
+			for (uint rid = 1; rid <= tables.MethodPtrTable.Rows; rid++) {
+				Assert.True(tables.TryReadMethodPtrRow(rid, out var row));
+				Assert.Equal(Expected(tables, tables.MethodPtrTable, rid), row.Method);
+			}
+			for (uint rid = 1; rid <= otherTables.ParamPtrTable.Rows; rid++) {
+				Assert.True(otherTables.TryReadParamPtrRow(rid, out var row));
+				Assert.Equal(Expected(otherTables, otherTables.ParamPtrTable, rid), row.Param);
+			}
+			for (uint rid = 1; rid <= otherTables.EventPtrTable.Rows; rid++) {
+				Assert.True(otherTables.TryReadEventPtrRow(rid, out var row));
+				Assert.Equal(Expected(otherTables, otherTables.EventPtrTable, rid), row.Event);
+			}
+			for (uint rid = 1; rid <= otherTables.PropertyPtrTable.Rows; rid++) {
+				Assert.True(otherTables.TryReadPropertyPtrRow(rid, out var row));
+				Assert.Equal(Expected(otherTables, otherTables.PropertyPtrTable, rid), row.Property);
+			}
+			// The pointers aren't just the numbers of their own rows, or the test would show nothing
+			Assert.Contains(Enumerable.Range(1, (int)tables.FieldPtrTable.Rows), rid => Expected(tables, tables.FieldPtrTable, (uint)rid) != rid);
+			Assert.Contains(Enumerable.Range(1, (int)otherTables.ParamPtrTable.Rows), rid => Expected(otherTables, otherTables.ParamPtrTable, (uint)rid) != rid);
 		}
 
 		// The CLR loads a file with pointer tables. Mono doesn't.
@@ -263,10 +256,9 @@ namespace dnlib.Tests.Reading {
 			uint member = patcher.GetCell(table, 1, column);
 			var image = patcher.SetCell(table, 1, column, pointsAfterLastRow ? rows + 1 : 0).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var expected = Enumerable.Range(1, (int)rows).Select(a => (uint)a).Where(a => a != member);
-				Assert.Equal(expected, GetAllListedRids(module.Metadata, table).OrderBy(a => a));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var expected = Enumerable.Range(1, (int)rows).Select(a => (uint)a).Where(a => a != member);
+			Assert.Equal(expected, GetAllListedRids(module.Metadata, table).OrderBy(a => a));
 		}
 
 		[Fact]
@@ -278,11 +270,10 @@ namespace dnlib.Tests.Reading {
 			uint firstMethod = patcher.GetCell(Table.MethodPtr, 1, "Method");
 			var image = patcher.SetCell(Table.MethodPtr, rows, "Method", firstMethod).ToArray();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var methods = module.GetTypes().SelectMany(a => a.Methods).ToList();
-				Assert.Equal(methods.Count, methods.Distinct().Count());
-				Assert.All(methods, a => Assert.Contains(a, a.DeclaringType!.Methods));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var methods = module.GetTypes().SelectMany(a => a.Methods).ToList();
+			Assert.Equal(methods.Count, methods.Distinct().Count());
+			Assert.All(methods, a => Assert.Contains(a, a.DeclaringType!.Methods));
 		}
 
 		// Found by mutation testing: a method or an event that the pointer rows of two types use is a member of
@@ -374,10 +365,9 @@ public class Z { public int z1; }
 				dnlib = string.Join(" ", module.Types.Where(a => a.Name.String.Length == 1 && a.Name != "Z").Select(a => a.Name + ":" + string.Join(",", a.Fields.Select(b => b.Name.String))));
 			// dnlib has a field only once in a type, the CLR has it once for every pointer row
 			ClrReaderComparison.AssertRead(expected, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
-					return string.Join(" ", new[] { "A", "B", "C" }.Select(a => a + ":" + string.Join(",", loaded.Assembly.GetType(a, throwOnError: true)!.GetFields(flags).Select(b => b.Name))));
-				}
+				using var loaded = new LoadedAssembly(image);
+				const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+				return string.Join(" ", new[] { "A", "B", "C" }.Select(a => a + ":" + string.Join(",", loaded.Assembly.GetType(a, throwOnError: true)!.GetFields(flags).Select(b => b.Name))));
 			});
 		}
 
@@ -431,11 +421,11 @@ public class Z { public int z1; }
 				});
 			const string expected = "A:a1,a2 B:b1,b2 C:";
 			ClrReaderComparison.AssertRead(expected, dnlib, expected, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return ToText(a => {
-						var type = loaded.Assembly.GetType(a, throwOnError: true)!;
-						return isEvent ? type.GetEvents().Select(b => b.Name) : type.GetProperties().Select(b => b.Name);
-					});
+				using var loaded = new LoadedAssembly(image);
+				return ToText(a => {
+					var type = loaded.Assembly.GetType(a, throwOnError: true)!;
+					return isEvent ? type.GetEvents().Select(b => b.Name) : type.GetProperties().Select(b => b.Name);
+				});
 			});
 		}
 	}

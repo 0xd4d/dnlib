@@ -49,50 +49,45 @@ namespace dnlib.Tests.Writer {
 		[InlineData(MetadataFlags.PreserveAll)]
 		public void EmptyStringIsEmptyIfTheOriginalHeapDoesNotStartWithAZeroByte(MetadataFlags flags) {
 			var image = CreateImage();
-			using (var module = ModuleDefMD.Load(image)) {
-				// <Module> has no namespace: offset 0, which isn't the empty string in this file
-				string atOffset0 = AtOffset0(module);
-				Assert.Equal(atOffset0, module.GlobalType!.Namespace);
-				var type = module.Types.Single(a => a.Name == "Type");
-				Assert.Equal("Ns", type.Namespace);
-				type.Namespace = UTF8String.Empty;
-				module.Assembly!.Culture = UTF8String.Empty;
+			using var module = ModuleDefMD.Load(image);
+			// <Module> has no namespace: offset 0, which isn't the empty string in this file
+			string atOffset0 = AtOffset0(module);
+			Assert.Equal(atOffset0, module.GlobalType!.Namespace);
+			var type = module.Types.Single(a => a.Name == "Type");
+			Assert.Equal("Ns", type.Namespace);
+			type.Namespace = UTF8String.Empty;
+			module.Assembly!.Culture = UTF8String.Empty;
 
-				var written = Write(module, flags);
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal((byte)'A', writtenModule.StringsStream.CreateReader().ReadByte());
-					Assert.Equal("", writtenModule.Types.Single(a => a.Name == "Type").Namespace);
-					Assert.Equal("", writtenModule.Assembly!.Culture);
-					// The string that was at offset 0 is still the same string
-					Assert.Equal(atOffset0, writtenModule.GlobalType!.Namespace);
-					Assert.Equal("Name", writtenModule.Types.Single(a => a.Name == "Type").Fields.Single().Name);
+			var written = Write(module, flags);
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal((byte)'A', writtenModule.StringsStream.CreateReader().ReadByte());
+			Assert.Equal("", writtenModule.Types.Single(a => a.Name == "Type").Namespace);
+			Assert.Equal("", writtenModule.Assembly!.Culture);
+			// The string that was at offset 0 is still the same string
+			Assert.Equal(atOffset0, writtenModule.GlobalType!.Namespace);
+			Assert.Equal("Name", writtenModule.Types.Single(a => a.Name == "Type").Fields.Single().Name);
 
-					// Written again, it's the same
-					using (var writtenAgain = ModuleDefMD.Load(Write(writtenModule, flags))) {
-						Assert.Equal("", writtenAgain.Types.Single(a => a.Name == "Type").Namespace);
-						Assert.Equal("", writtenAgain.Assembly!.Culture);
-						Assert.Equal(atOffset0, writtenAgain.GlobalType!.Namespace);
-					}
-				}
-			}
+			// Written again, it's the same
+			using var writtenAgain = ModuleDefMD.Load(Write(writtenModule, flags));
+			Assert.Equal("", writtenAgain.Types.Single(a => a.Name == "Type").Namespace);
+			Assert.Equal("", writtenAgain.Assembly!.Culture);
+			Assert.Equal(atOffset0, writtenAgain.GlobalType!.Namespace);
 		}
 
 		// Without the original heap, the written heap starts with a zero byte and the empty string is at offset 0
 		[Fact]
 		public void EmptyStringIsAtOffset0IfTheHeapIsNotKept() {
-			using (var module = ModuleDefMD.Load(CreateImage())) {
-				string atOffset0 = AtOffset0(module);
-				module.Types.Single(a => a.Name == "Type").Namespace = UTF8String.Empty;
+			using var module = ModuleDefMD.Load(CreateImage());
+			string atOffset0 = AtOffset0(module);
+			module.Types.Single(a => a.Name == "Type").Namespace = UTF8String.Empty;
 
-				using (var writtenModule = ModuleDefMD.Load(Write(module, 0))) {
-					Assert.Equal(0, writtenModule.StringsStream.CreateReader().ReadByte());
-					var type = writtenModule.Types.Single(a => a.Name == "Type");
-					Assert.Equal("", type.Namespace);
-					Assert.True(writtenModule.TablesStream.TryReadTypeDefRow(type.Rid, out var row));
-					Assert.Equal(0U, row.Namespace);
-					Assert.Equal(atOffset0, writtenModule.GlobalType!.Namespace);
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(Write(module, 0));
+			Assert.Equal(0, writtenModule.StringsStream.CreateReader().ReadByte());
+			var type = writtenModule.Types.Single(a => a.Name == "Type");
+			Assert.Equal("", type.Namespace);
+			Assert.True(writtenModule.TablesStream.TryReadTypeDefRow(type.Rid, out var row));
+			Assert.Equal(0U, row.Namespace);
+			Assert.Equal(atOffset0, writtenModule.GlobalType!.Namespace);
 		}
 	}
 }

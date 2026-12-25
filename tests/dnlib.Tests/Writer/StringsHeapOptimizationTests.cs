@@ -22,17 +22,16 @@ namespace dnlib.Tests.Writer {
 			foreach (var name in names)
 				created.AddField(name, created.Module.CorLibTypes.Int32);
 
-			using (var module = created.WriteAndRead()) {
-				heap = module.StringsStream.CreateReader().ToArray();
-				var offsets = new Dictionary<string, uint>();
-				for (uint rid = 1; rid <= module.TablesStream.FieldTable.Rows; rid++) {
-					Assert.True(module.TablesStream.TryReadFieldRow(rid, out var row));
-					string name = module.StringsStream.ReadNoNull(row.Name);
-					Assert.Equal(names[rid - 1], name);
-					offsets[name] = row.Name;
-				}
-				return offsets;
+			using var module = created.WriteAndRead();
+			heap = module.StringsStream.CreateReader().ToArray();
+			var offsets = new Dictionary<string, uint>();
+			for (uint rid = 1; rid <= module.TablesStream.FieldTable.Rows; rid++) {
+				Assert.True(module.TablesStream.TryReadFieldRow(rid, out var row));
+				string name = module.StringsStream.ReadNoNull(row.Name);
+				Assert.Equal(names[rid - 1], name);
+				offsets[name] = row.Name;
 			}
+			return offsets;
 		}
 
 		// How many times the bytes of the text are in the heap
@@ -97,14 +96,13 @@ namespace dnlib.Tests.Writer {
 			created.AddField("pe", created.Module.CorLibTypes.Int32);
 			created.AddMethod("s");
 
-			using (var module = created.WriteAndRead()) {
-				Assert.True(module.TablesStream.TryReadTypeDefRow(2, out var type));
-				Assert.True(module.TablesStream.TryReadFieldRow(1, out var field));
-				Assert.True(module.TablesStream.TryReadMethodRow(1, out var method));
-				Assert.Equal("Type", module.StringsStream.ReadNoNull(type.Name));
-				Assert.Equal(type.Name + 2, field.Name);
-				Assert.Equal(type.Namespace + 1, method.Name);
-			}
+			using var module = created.WriteAndRead();
+			Assert.True(module.TablesStream.TryReadTypeDefRow(2, out var type));
+			Assert.True(module.TablesStream.TryReadFieldRow(1, out var field));
+			Assert.True(module.TablesStream.TryReadMethodRow(1, out var method));
+			Assert.Equal("Type", module.StringsStream.ReadNoNull(type.Name));
+			Assert.Equal(type.Name + 2, field.Name);
+			Assert.Equal(type.Namespace + 1, method.Name);
 		}
 
 		// The bytes are compared, not the characters: 'é' is the two UTF-8 bytes C3 A9
@@ -128,15 +126,14 @@ namespace dnlib.Tests.Writer {
 			created.AddField("Twice", created.Module.CorLibTypes.Int32);
 			created.AddField("Twice", created.Module.CorLibTypes.Int64);
 
-			using (var module = created.WriteAndRead()) {
-				var names = Enumerable.Range(1, 3).Select(rid => {
-					Assert.True(module.TablesStream.TryReadFieldRow((uint)rid, out var row));
-					return row.Name;
-				}).ToArray();
-				Assert.Equal(0U, names[0]);
-				Assert.Equal(names[1], names[2]);
-				Assert.Equal(1, Count(module.StringsStream.CreateReader().ToArray(), "Twice\0"));
-			}
+			using var module = created.WriteAndRead();
+			var names = Enumerable.Range(1, 3).Select(rid => {
+				Assert.True(module.TablesStream.TryReadFieldRow((uint)rid, out var row));
+				return row.Name;
+			}).ToArray();
+			Assert.Equal(0U, names[0]);
+			Assert.Equal(names[1], names[2]);
+			Assert.Equal(1, Count(module.StringsStream.CreateReader().ToArray(), "Twice\0"));
 		}
 
 		// StringsHeap.Create() gives a string an offset at once (Add() only does when all names are known). The
@@ -154,11 +151,10 @@ namespace dnlib.Tests.Writer {
 			var stream = new MemoryStream();
 			created.Module.Write(stream, options);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal("CreatedName", module.StringsStream.ReadNoNull(createdOffset));
-				Assert.True(module.TablesStream.TryReadFieldRow(1, out var field));
-				Assert.Equal(createdOffset + 7, field.Name);
-			}
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal("CreatedName", module.StringsStream.ReadNoNull(createdOffset));
+			Assert.True(module.TablesStream.TryReadFieldRow(1, out var field));
+			Assert.Equal(createdOffset + 7, field.Name);
 		}
 
 		// The same heap, whatever the order of the fields is: the size doesn't depend on it

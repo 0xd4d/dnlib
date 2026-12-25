@@ -31,17 +31,15 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="ca">The custom attribute</param>
 		/// <returns>Custom attribute blob</returns>
 		public static byte[] Write(ICustomAttributeWriterHelper helper, CustomAttribute? ca) {
-			using (var writer = new CustomAttributeWriter(helper)) {
-				writer.Write(ca);
-				return writer.GetResult();
-			}
+			using var writer = new CustomAttributeWriter(helper);
+			writer.Write(ca);
+			return writer.GetResult();
 		}
 
 		internal static byte[] Write(ICustomAttributeWriterHelper helper, CustomAttribute? ca, DataWriterContext context) {
-			using (var writer = new CustomAttributeWriter(helper, context)) {
-				writer.Write(ca);
-				return writer.GetResult();
-			}
+			using var writer = new CustomAttributeWriter(helper, context);
+			writer.Write(ca);
+			return writer.GetResult();
 		}
 
 		/// <summary>
@@ -51,17 +49,15 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="namedArgs">Named arguments</param>
 		/// <returns>The named args blob</returns>
 		internal static byte[] Write(ICustomAttributeWriterHelper helper, IList<CANamedArgument>? namedArgs) {
-			using (var writer = new CustomAttributeWriter(helper)) {
-				writer.Write(namedArgs);
-				return writer.GetResult();
-			}
+			using var writer = new CustomAttributeWriter(helper);
+			writer.Write(namedArgs);
+			return writer.GetResult();
 		}
 
 		internal static byte[] Write(ICustomAttributeWriterHelper helper, IList<CANamedArgument>? namedArgs, DataWriterContext context) {
-			using (var writer = new CustomAttributeWriter(helper, context)) {
-				writer.Write(namedArgs);
-				return writer.GetResult();
-			}
+			using var writer = new CustomAttributeWriter(helper, context);
+			writer.Write(namedArgs);
+			return writer.GetResult();
 		}
 
 		CustomAttributeWriter(ICustomAttributeWriterHelper helper) {

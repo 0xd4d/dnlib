@@ -168,19 +168,18 @@ namespace dnlib.Tests.Reading {
 				image = stream.ToArray();
 			}
 
-			using (var written = ModuleDefMD.Load(image)) {
-				var tables = written.TablesStream;
-				uint rid = 0;
-				for (uint i = 1; i <= tables.DeclSecurityTable.Rows; i++) {
-					if (tables.TryReadDeclSecurityRow(i, out var r) && (ushort)r.Action == 0x9B05)
-						rid = i;
-				}
-				Assert.NotEqual(0U, rid);
-				Assert.True(tables.TryReadDeclSecurityRow(rid, out var row));
-				Assert.True(tables.TryReadColumn(tables.DeclSecurityTable, rid, 0, out uint action));
-				Assert.Equal(0x9B05U, action);
-				Assert.Equal(0x9B05U, row[0]);
+			using var written = ModuleDefMD.Load(image);
+			var tables = written.TablesStream;
+			uint rid = 0;
+			for (uint i = 1; i <= tables.DeclSecurityTable.Rows; i++) {
+				if (tables.TryReadDeclSecurityRow(i, out var r) && (ushort)r.Action == 0x9B05)
+					rid = i;
 			}
+			Assert.NotEqual(0U, rid);
+			Assert.True(tables.TryReadDeclSecurityRow(rid, out var row));
+			Assert.True(tables.TryReadColumn(tables.DeclSecurityTable, rid, 0, out uint action));
+			Assert.Equal(0x9B05U, action);
+			Assert.Equal(0x9B05U, row[0]);
 		}
 
 		// Found by mutation testing: a file has one Module row, so only the first row of that table was ever read.
@@ -191,17 +190,16 @@ namespace dnlib.Tests.Reading {
 			image = dnlib.TestUtils.MetadataPatcher.AddCopyOfRow(image, Table.Module, 1, ClrReaderComparison.PaddingStreamName);
 			image = new dnlib.TestUtils.MetadataPatcher(image).SetCell(Table.Module, 2, "Generation", 0x1234).ToArray();
 
-			using (var metadata = MetadataFactory.CreateMetadata(new dnlib.PE.PEImage(image))) {
-				var tables = metadata.TablesStream;
-				Assert.Equal(2U, tables.ModuleTable.Rows);
-				Assert.True(tables.TryReadModuleRow(1, out var first));
-				Assert.True(tables.TryReadModuleRow(2, out var second));
-				Assert.Equal(0U, first.Generation);
-				Assert.Equal(0x1234U, second.Generation);
-				Assert.NotEqual(0U, second.Name);
-				Assert.Equal(new[] { first.Name, first.Mvid, first.EncId, first.EncBaseId }, new[] { second.Name, second.Mvid, second.EncId, second.EncBaseId });
-				Assert.False(tables.TryReadModuleRow(3, out _));
-			}
+			using var metadata = MetadataFactory.CreateMetadata(new dnlib.PE.PEImage(image));
+			var tables = metadata.TablesStream;
+			Assert.Equal(2U, tables.ModuleTable.Rows);
+			Assert.True(tables.TryReadModuleRow(1, out var first));
+			Assert.True(tables.TryReadModuleRow(2, out var second));
+			Assert.Equal(0U, first.Generation);
+			Assert.Equal(0x1234U, second.Generation);
+			Assert.NotEqual(0U, second.Name);
+			Assert.Equal(new[] { first.Name, first.Mvid, first.EncId, first.EncBaseId }, new[] { second.Name, second.Mvid, second.EncId, second.EncBaseId });
+			Assert.False(tables.TryReadModuleRow(3, out _));
 		}
 
 		// Six tables that no compiler writes rows to: the two edit-and-continue tables, and four tables for
@@ -248,8 +246,8 @@ namespace dnlib.Tests.Reading {
 				Assert.False(tables.TryReadAssemblyOSRow(2, out _));
 
 				// The rows don't change what the module is
-				using (var original = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-					dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(original, written);
+				using var original = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+				dnlib.TestUtils.Dumping.ModuleComparer.AssertEqual(original, written);
 			}
 		}
 	}

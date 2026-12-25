@@ -52,10 +52,9 @@ namespace dnlib.Tests.Examples {
 		public void Example2SavesAnAssembly() {
 			Example2.Run();
 
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("saved-assembly.dll")))) {
-				Assert.NotNull(module.Assembly);
-				Assert.NotNull(module.Find("dnlib.Examples.Example2", isReflectionName: true));
-			}
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("saved-assembly.dll")));
+			Assert.NotNull(module.Assembly);
+			Assert.NotNull(module.Find("dnlib.Examples.Example2", isReflectionName: true));
 		}
 
 		// Example3 creates a "Hello World" program
@@ -63,11 +62,10 @@ namespace dnlib.Tests.Examples {
 		public void Example3CreatesAProgram() {
 			Example3.Run();
 
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("saved-assembly.exe")))) {
-				var entryPoint = module.EntryPoint;
-				Assert.NotNull(entryPoint);
-				Assert.Contains(entryPoint.Body!.Instructions, a => "Hello World!".Equals(a.Operand));
-			}
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("saved-assembly.exe")));
+			var entryPoint = module.EntryPoint;
+			Assert.NotNull(entryPoint);
+			Assert.Contains(entryPoint.Body!.Instructions, a => "Hello World!".Equals(a.Operand));
 		}
 
 		// Example4 creates a program with a class that has constructors and a base class
@@ -75,10 +73,9 @@ namespace dnlib.Tests.Examples {
 		public void Example4CreatesAProgramWithConstructors() {
 			Example4.Run();
 
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("ctor-test.exe")))) {
-				Assert.NotNull(module.EntryPoint);
-				Assert.NotNull(module.Find("Ctor.Test.Main", isReflectionName: true));
-			}
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("ctor-test.exe")));
+			Assert.NotNull(module.EntryPoint);
+			Assert.NotNull(module.Find("Ctor.Test.Main", isReflectionName: true));
 		}
 
 		// Example5 writes every PE section of the core library to a file
@@ -95,8 +92,8 @@ namespace dnlib.Tests.Examples {
 		public void Example6SavesAnAssemblyWithAnExtraHeap() {
 			Example6.Run();
 
-			using (var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("output.dll"))))
-				Assert.NotNull(module.Find("dnlib.Examples.Example6", isReflectionName: true));
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(directory.GetPath("output.dll")));
+			Assert.NotNull(module.Find("dnlib.Examples.Example6", isReflectionName: true));
 		}
 
 		// Example7 resolves the types its own module uses and writes the module to memory

@@ -135,10 +135,9 @@ namespace dnlib.Tests.Writer {
 			module.Types.Add(new TypeDefUser("Ns", "Derived", typeRefs[0]));
 
 			foreach (var image in WriteAllWays(module)) {
-				using (var read = ModuleDefMD.Load(image)) {
-					Assert.Equal((uint)ChainLength - 1, read.TablesStream.CustomAttributeTable.Rows);
-					AssertTypeRefChain(read, ChainLength);
-				}
+				using var read = ModuleDefMD.Load(image);
+				Assert.Equal((uint)ChainLength - 1, read.TablesStream.CustomAttributeTable.Rows);
+				AssertTypeRefChain(read, ChainLength);
 			}
 		}
 
@@ -167,20 +166,19 @@ namespace dnlib.Tests.Writer {
 			module.Types.Add(new TypeDefUser("Ns", "Derived2", typeRefs[0, 1]));
 
 			foreach (var image in WriteAllWays(module)) {
-				using (var read = ModuleDefMD.Load(image)) {
-					var typeRefsByName = GetTypeRefsByName(read);
-					Assert.Equal(Levels * 2, typeRefsByName.Count);
-					Assert.Equal(((uint)Levels - 1) * 4, read.TablesStream.CustomAttributeTable.Rows);
-					// One MemberRef per constructor, not one per attribute
-					Assert.Equal(((uint)Levels - 1) * 2, read.TablesStream.MemberRefTable.Rows);
-					for (int i = 0; i + 1 < Levels; i++) {
-						for (int j = 0; j < 2; j++) {
-							var attributes = typeRefsByName["T" + i.ToString(CultureInfo.InvariantCulture) + "_" + j.ToString(CultureInfo.InvariantCulture)].CustomAttributes;
-							Assert.Equal(2, attributes.Count);
-							string next = "T" + (i + 1).ToString(CultureInfo.InvariantCulture) + "_";
-							Assert.Same(typeRefsByName[next + j.ToString(CultureInfo.InvariantCulture)], attributes[0].Constructor.DeclaringType);
-							Assert.Same(typeRefsByName[next + (1 - j).ToString(CultureInfo.InvariantCulture)], attributes[1].Constructor.DeclaringType);
-						}
+				using var read = ModuleDefMD.Load(image);
+				var typeRefsByName = GetTypeRefsByName(read);
+				Assert.Equal(Levels * 2, typeRefsByName.Count);
+				Assert.Equal(((uint)Levels - 1) * 4, read.TablesStream.CustomAttributeTable.Rows);
+				// One MemberRef per constructor, not one per attribute
+				Assert.Equal(((uint)Levels - 1) * 2, read.TablesStream.MemberRefTable.Rows);
+				for (int i = 0; i + 1 < Levels; i++) {
+					for (int j = 0; j < 2; j++) {
+						var attributes = typeRefsByName["T" + i.ToString(CultureInfo.InvariantCulture) + "_" + j.ToString(CultureInfo.InvariantCulture)].CustomAttributes;
+						Assert.Equal(2, attributes.Count);
+						string next = "T" + (i + 1).ToString(CultureInfo.InvariantCulture) + "_";
+						Assert.Same(typeRefsByName[next + j.ToString(CultureInfo.InvariantCulture)], attributes[0].Constructor.DeclaringType);
+						Assert.Same(typeRefsByName[next + (1 - j).ToString(CultureInfo.InvariantCulture)], attributes[1].Constructor.DeclaringType);
 					}
 				}
 			}
@@ -200,17 +198,16 @@ namespace dnlib.Tests.Writer {
 			module.Types.Add(type);
 
 			foreach (var image in WriteAllWays(module)) {
-				using (var read = ModuleDefMD.Load(image)) {
-					var byName = GetRows<MemberRef>(read, Table.MemberRef).ToDictionary(a => a.DeclaringType!.Name.String, StringComparer.Ordinal);
-					Assert.Equal(ChainLength, byName.Count);
-					for (int i = 0; i < ChainLength; i++) {
-						var attributes = byName["C" + i.ToString(CultureInfo.InvariantCulture)].CustomAttributes;
-						if (i + 1 == ChainLength) {
-							Assert.Empty(attributes);
-							continue;
-						}
-						Assert.Same(byName["C" + (i + 1).ToString(CultureInfo.InvariantCulture)], Assert.Single(attributes).Constructor);
+				using var read = ModuleDefMD.Load(image);
+				var byName = GetRows<MemberRef>(read, Table.MemberRef).ToDictionary(a => a.DeclaringType!.Name.String, StringComparer.Ordinal);
+				Assert.Equal(ChainLength, byName.Count);
+				for (int i = 0; i < ChainLength; i++) {
+					var attributes = byName["C" + i.ToString(CultureInfo.InvariantCulture)].CustomAttributes;
+					if (i + 1 == ChainLength) {
+						Assert.Empty(attributes);
+						continue;
 					}
+					Assert.Same(byName["C" + (i + 1).ToString(CultureInfo.InvariantCulture)], Assert.Single(attributes).Constructor);
 				}
 			}
 		}
@@ -229,18 +226,18 @@ namespace dnlib.Tests.Writer {
 			module.Types.Add(new TypeDefUser("Ns", "Derived", typeSpecs[0]));
 
 			foreach (var image in WriteAllWays(module)) {
-				using (var read = ModuleDefMD.Load(image)) {
-					static string GenericTypeName(TypeSpec typeSpec) => ((GenericInstSig)typeSpec.TypeSig).GenericType.TypeDefOrRef.Name;
-					var byName = GetRows<TypeSpec>(read, Table.TypeSpec).ToDictionary(GenericTypeName, StringComparer.Ordinal);
-					Assert.Equal(ChainLength, byName.Count);
-					for (int i = 0; i < ChainLength; i++) {
-						var attributes = byName["G" + i.ToString(CultureInfo.InvariantCulture) + "`1"].CustomAttributes;
-						if (i + 1 == ChainLength) {
-							Assert.Empty(attributes);
-							continue;
-						}
-						Assert.Same(byName["G" + (i + 1).ToString(CultureInfo.InvariantCulture) + "`1"], Assert.Single(attributes).Constructor.DeclaringType);
+				using var read = ModuleDefMD.Load(image);
+
+				static string GenericTypeName(TypeSpec typeSpec) => ((GenericInstSig)typeSpec.TypeSig).GenericType.TypeDefOrRef.Name;
+				var byName = GetRows<TypeSpec>(read, Table.TypeSpec).ToDictionary(GenericTypeName, StringComparer.Ordinal);
+				Assert.Equal(ChainLength, byName.Count);
+				for (int i = 0; i < ChainLength; i++) {
+					var attributes = byName["G" + i.ToString(CultureInfo.InvariantCulture) + "`1"].CustomAttributes;
+					if (i + 1 == ChainLength) {
+						Assert.Empty(attributes);
+						continue;
 					}
+					Assert.Same(byName["G" + (i + 1).ToString(CultureInfo.InvariantCulture) + "`1"], Assert.Single(attributes).Constructor.DeclaringType);
 				}
 			}
 		}
@@ -263,12 +260,11 @@ namespace dnlib.Tests.Writer {
 			module.Types.Add(type);
 
 			foreach (var image in WriteAllWays(module)) {
-				using (var read = ModuleDefMD.Load(image)) {
-					var readMethodSpec = Assert.Single(GetRows<MethodSpec>(read, Table.MethodSpec));
-					var attribute = Assert.Single(readMethodSpec.CustomAttributes);
-					Assert.Equal("T0", attribute.Constructor.DeclaringType!.Name);
-					AssertTypeRefChain(read, ChainLength);
-				}
+				using var read = ModuleDefMD.Load(image);
+				var readMethodSpec = Assert.Single(GetRows<MethodSpec>(read, Table.MethodSpec));
+				var attribute = Assert.Single(readMethodSpec.CustomAttributes);
+				Assert.Equal("T0", attribute.Constructor.DeclaringType!.Name);
+				AssertTypeRefChain(read, ChainLength);
 			}
 		}
 	}

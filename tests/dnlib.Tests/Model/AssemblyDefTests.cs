@@ -51,8 +51,8 @@ namespace Ns {
 			var netModule = CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
 
 			Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(netModule));
-			using (var module = ModuleDefMD.Load(netModule))
-				Assert.Null(module.Assembly);
+			using var module = ModuleDefMD.Load(netModule);
+			Assert.Null(module.Assembly);
 		}
 
 		[Fact]
@@ -404,14 +404,13 @@ public class MarkerAttribute<T> : Attribute { }
 			var resolver = new TargetFrameworkReadingResolver();
 			var context = new ModuleContext(resolver);
 			context.Resolver = new Resolver(resolver);
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image, context)) {
-				Assert.True(module.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image, context);
+			Assert.True(module.Assembly!.TryGetOriginalTargetFrameworkAttribute(out var framework, out var version, out _));
 
-				Assert.Equal(".NETFramework", framework);
-				Assert.Equal(new Version(4, 8, 0, 0), version);
-				Assert.Equal(0, resolver.ResolveCalls);
-				Assert.Equal(2, module.Assembly.CustomAttributes.Count(a => a.TypeFullName.Contains("Marker") || a.TypeFullName.Contains("TargetFramework")));
-			}
+			Assert.Equal(".NETFramework", framework);
+			Assert.Equal(new Version(4, 8, 0, 0), version);
+			Assert.Equal(0, resolver.ResolveCalls);
+			Assert.Equal(2, module.Assembly.CustomAttributes.Count(a => a.TypeFullName.Contains("Marker") || a.TypeFullName.Contains("TargetFramework")));
 		}
 
 		// An assembly with [assembly: TargetFramework("...")]. It's written and read again: the "original"
@@ -464,26 +463,25 @@ public class MarkerAttribute<T> : Attribute { }
 		// The same assembly from a file on disk, and from memory where the file is mapped like the loader does
 		[Fact]
 		public void LoadFromAFileName() {
-			using (var directory = new TempDirectory()) {
-				var fileName = directory.GetPath("Library.dll");
-				File.WriteAllBytes(fileName, libraryImage.Value);
+			using var directory = new TempDirectory();
+			var fileName = directory.GetPath("Library.dll");
+			File.WriteAllBytes(fileName, libraryImage.Value);
 
-				var assembly = AssemblyDef.Load(fileName);
-				try {
-					Assert.Equal("Library", assembly.Name);
-					Assert.Equal(fileName, assembly.ManifestModule!.Location);
-				}
-				finally {
-					assembly.ManifestModule!.Dispose();
-				}
-
-				var netModuleFileName = directory.GetPath("Module.netmodule");
-				File.WriteAllBytes(netModuleFileName, CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
-				Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(netModuleFileName));
-				// The file isn't kept open after the failed load
-				File.Delete(netModuleFileName);
-				Assert.False(File.Exists(netModuleFileName));
+			var assembly = AssemblyDef.Load(fileName);
+			try {
+				Assert.Equal("Library", assembly.Name);
+				Assert.Equal(fileName, assembly.ManifestModule!.Location);
 			}
+			finally {
+				assembly.ManifestModule!.Dispose();
+			}
+
+			var netModuleFileName = directory.GetPath("Module.netmodule");
+			File.WriteAllBytes(netModuleFileName, CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image);
+			Assert.Throws<BadImageFormatException>(() => AssemblyDef.Load(netModuleFileName));
+			// The file isn't kept open after the failed load
+			File.Delete(netModuleFileName);
+			Assert.False(File.Exists(netModuleFileName));
 		}
 
 		// An assembly created with the API: a type of another module of the assembly is found through the
@@ -549,12 +547,11 @@ public class MarkerAttribute<T> : Attribute { }
 		}
 
 		static byte[] CreateKeyPair() {
-			using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return blob;
-			}
+			using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return blob;
 		}
 
 		// The attribute of the enhanced strong naming (key migration) has the signature key and a counter signature.
@@ -601,15 +598,14 @@ public class MarkerAttribute<T> : Attribute { }
 		[Fact]
 		public void LoadWithAContext() {
 			var context = new ModuleContext();
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Library.dll");
-				File.WriteAllBytes(file, libraryImage.Value);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Library.dll");
+			File.WriteAllBytes(file, libraryImage.Value);
 
-				foreach (var assembly in new[] { AssemblyDef.Load(file, context), AssemblyDef.Load(libraryImage.Value, context), AssemblyDef.Load(new MemoryStream(libraryImage.Value), context) }) {
-					Assert.Equal("Library", assembly.Name);
-					Assert.Same(context, ((ModuleDefMD)assembly.ManifestModule!).Context);
-					assembly.ManifestModule.Dispose();
-				}
+			foreach (var assembly in new[] { AssemblyDef.Load(file, context), AssemblyDef.Load(libraryImage.Value, context), AssemblyDef.Load(new MemoryStream(libraryImage.Value), context) }) {
+				Assert.Equal("Library", assembly.Name);
+				Assert.Same(context, ((ModuleDefMD)assembly.ManifestModule!).Context);
+				assembly.ManifestModule.Dispose();
 			}
 		}
 
@@ -624,14 +620,13 @@ public class MarkerAttribute<T> : Attribute { }
 		[Fact]
 		public void TheAssemblyIsWrittenToAFile() {
 			var assembly = CreateAssembly("Written");
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Written.dll");
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Written.dll");
 
-				assembly.Write(file);
+			assembly.Write(file);
 
-				using (var module = ModuleDefMD.Load(file))
-					Assert.Equal("Written", module.Assembly!.Name);
-			}
+			using var module = ModuleDefMD.Load(file);
+			Assert.Equal("Written", module.Assembly!.Name);
 		}
 
 		[Fact]

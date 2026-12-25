@@ -21,16 +21,15 @@ namespace dnlib.Tests.Signatures {
 				modifier = new TypeSpecUser(new CModOptSig(modifier, int32));
 			created.AddField("Field", new CModOptSig(modifier, int32));
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
-				int count = 0;
-				var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type as CModOptSig;
-				while (signature?.Modifier is TypeSpec typeSpec) {
-					count++;
-					signature = typeSpec.TypeSig as CModOptSig;
-				}
-				return count;
+			using var module = created.WriteAndRead();
+			Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
+			int count = 0;
+			var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type as CModOptSig;
+			while (signature?.Modifier is TypeSpec typeSpec) {
+				count++;
+				signature = typeSpec.TypeSig as CModOptSig;
 			}
+			return count;
 		}
 
 		// Fixed in e1d7e07f: only 4 were read
@@ -69,24 +68,23 @@ namespace dnlib.Tests.Signatures {
 			var first = CreateDoubleChain(created.Module, typeSpecCount, genericParameter);
 			created.AddField("Field", new CModOptSig(first, created.Module.CorLibTypes.Int32));
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
-				var typeSpec = Assert.IsType<TypeSpec>(
+			using var module = created.WriteAndRead();
+			Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
+			var typeSpec = Assert.IsType<TypeSpec>(
 					Assert.IsType<CModOptSig>(CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type).Modifier, exactMatch: false);
-				int count = 1;
-				while (typeSpec.TypeSig is CModOptSig outer) {
-					Assert.Equal(genericParameter, typeSpec.ContainsGenericParameter);
-					var inner = Assert.IsType<CModOptSig>(outer.Next);
-					// Both modifiers are the same TypeSpec, also when it has a generic parameter (such a
-					// TypeSpec isn't cached by the module)
-					Assert.Same(outer.Modifier, inner.Modifier);
-					typeSpec = Assert.IsType<TypeSpec>(outer.Modifier, exactMatch: false);
-					count++;
-				}
-				Assert.Equal(typeSpecCount, count);
-				Assert.IsType<SZArraySig>(typeSpec.TypeSig);
+			int count = 1;
+			while (typeSpec.TypeSig is CModOptSig outer) {
 				Assert.Equal(genericParameter, typeSpec.ContainsGenericParameter);
+				var inner = Assert.IsType<CModOptSig>(outer.Next);
+				// Both modifiers are the same TypeSpec, also when it has a generic parameter (such a
+				// TypeSpec isn't cached by the module)
+				Assert.Same(outer.Modifier, inner.Modifier);
+				typeSpec = Assert.IsType<TypeSpec>(outer.Modifier, exactMatch: false);
+				count++;
 			}
+			Assert.Equal(typeSpecCount, count);
+			Assert.IsType<SZArraySig>(typeSpec.TypeSig);
+			Assert.Equal(genericParameter, typeSpec.ContainsGenericParameter);
 		}
 
 		// A TypeSpec with a generic parameter is still created again when it's resolved again
@@ -96,12 +94,11 @@ namespace dnlib.Tests.Signatures {
 			var first = CreateDoubleChain(created.Module, 3, genericParameter: true);
 			created.AddField("Field", new CModOptSig(first, created.Module.CorLibTypes.Int32));
 
-			using (var module = created.WriteAndRead()) {
-				for (uint rid = 1; rid <= 3; rid++) {
-					var typeSpec = module.ResolveTypeSpec(rid)!;
-					Assert.True(typeSpec.ContainsGenericParameter);
-					Assert.NotSame(typeSpec, module.ResolveTypeSpec(rid));
-				}
+			using var module = created.WriteAndRead();
+			for (uint rid = 1; rid <= 3; rid++) {
+				var typeSpec = module.ResolveTypeSpec(rid)!;
+				Assert.True(typeSpec.ContainsGenericParameter);
+				Assert.NotSame(typeSpec, module.ResolveTypeSpec(rid));
 			}
 		}
 

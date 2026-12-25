@@ -28,32 +28,29 @@ namespace dnlib.Tests.Writer {
 
 		[Fact]
 		public void ChecksumIsNotAddedByDefault() {
-			using (var module = ModuleDefMD.Load(compiledImage.Value)) {
-				var stream = new MemoryStream();
-				module.Write(stream);
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			var stream = new MemoryStream();
+			module.Write(stream);
 
-				Assert.Equal(0U, PEChecksum.Read(stream.ToArray()));
-			}
+			Assert.Equal(0U, PEChecksum.Read(stream.ToArray()));
 		}
 
 		[Fact]
 		public void ModuleWriterAddsTheChecksum() {
-			using (var module = ModuleDefMD.Load(compiledImage.Value)) {
-				var stream = new MemoryStream();
-				module.Write(stream, new ModuleWriterOptions(module) { AddCheckSum = true });
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			var stream = new MemoryStream();
+			module.Write(stream, new ModuleWriterOptions(module) { AddCheckSum = true });
 
-				AssertHasValidChecksum(stream.ToArray());
-			}
+			AssertHasValidChecksum(stream.ToArray());
 		}
 
 		[Fact]
 		public void NativeModuleWriterAddsTheChecksum() {
-			using (var module = ModuleDefMD.Load(compiledImage.Value)) {
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true });
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true });
 
-				AssertHasValidChecksum(stream.ToArray());
-			}
+			AssertHasValidChecksum(stream.ToArray());
 		}
 
 		// A file that has a checksum gets a new one when it's written again
@@ -80,20 +77,19 @@ namespace dnlib.Tests.Writer {
 		// skipped (the stored checksum) were at the wrong place
 		[Theory, InlineData(false), InlineData(true)]
 		public void ChecksumIsValidIfTheFileIsNotAtTheStartOfTheStream(bool nativeWrite) {
-			using (var module = ModuleDefMD.Load(compiledImage.Value)) {
-				var stream = new MemoryStream();
-				var dataBeforeFile = Enumerable.Range(1, 77).Select(a => (byte)a).ToArray();
-				stream.Write(dataBeforeFile, 0, dataBeforeFile.Length);
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			var stream = new MemoryStream();
+			var dataBeforeFile = Enumerable.Range(1, 77).Select(a => (byte)a).ToArray();
+			stream.Write(dataBeforeFile, 0, dataBeforeFile.Length);
 
-				if (nativeWrite)
-					module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true });
-				else
-					module.Write(stream, new ModuleWriterOptions(module) { AddCheckSum = true });
+			if (nativeWrite)
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true });
+			else
+				module.Write(stream, new ModuleWriterOptions(module) { AddCheckSum = true });
 
-				var all = stream.ToArray();
-				Assert.Equal(dataBeforeFile, all.Take(dataBeforeFile.Length));
-				AssertHasValidChecksum([.. all.Skip(dataBeforeFile.Length)]);
-			}
+			var all = stream.ToArray();
+			Assert.Equal(dataBeforeFile, all.Take(dataBeforeFile.Length));
+			AssertHasValidChecksum([.. all.Skip(dataBeforeFile.Length)]);
 		}
 
 		// NativeModuleWriter keeps the data after the last section. It's followed by zeros up to the next
@@ -103,14 +99,13 @@ namespace dnlib.Tests.Writer {
 			const int fileAlignment = 512;
 			var extraData = Enumerable.Range(0x80, extraLength).Select(a => (byte)a).ToArray();
 			var image = compiledImage.Value.Concat(extraData).ToArray();
-			using (var module = ModuleDefMD.Load(image)) {
-				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true, KeepExtraPEData = true });
+			using var module = ModuleDefMD.Load(image);
+			var stream = new MemoryStream();
+			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true, KeepExtraPEData = true });
 
-				var written = stream.ToArray();
-				Assert.Equal(extraData, written.Skip(written.Length - fileAlignment).Take(extraLength));
-				AssertHasValidChecksum(written);
-			}
+			var written = stream.ToArray();
+			Assert.Equal(extraData, written.Skip(written.Length - fileAlignment).Take(extraLength));
+			AssertHasValidChecksum(written);
 		}
 
 		// Fixed in 4635e677: the file's length is odd if its file alignment is 1 and it has extra data at the

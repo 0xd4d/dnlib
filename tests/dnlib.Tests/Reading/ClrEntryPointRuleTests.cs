@@ -67,13 +67,13 @@ public class Program {
 		}
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return module.EntryPoint?.Name.String ?? "none";
+			using var module = ModuleDefMD.Load(image);
+			return module.EntryPoint?.Name.String ?? "none";
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image))
-				return loaded.Assembly.EntryPoint?.Name ?? "none";
+			using var loaded = new LoadedAssembly(image);
+			return loaded.Assembly.EntryPoint?.Name ?? "none";
 		}
 
 		[Theory]

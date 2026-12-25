@@ -28,15 +28,14 @@ public class Marker {
 		static readonly uint actionToken, markerToken;
 
 		static ClrPropertyAndEventTypeRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				// The token of a type in a signature or in the EventType column: the row and (in the 2 low
-				// bits) the table (0: TypeDef, 1: TypeRef, 2: TypeSpec)
-				uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
-				Assert.True(token < 0x80);
-				objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
-				actionToken = module.GetTypeRefs().Single(a => a.FullName == "System.Action").Rid << 2 | 1;
-				markerToken = module.Find("Marker", isReflectionName: true)!.Rid << 2;
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			// The token of a type in a signature or in the EventType column: the row and (in the 2 low
+			// bits) the table (0: TypeDef, 1: TypeRef, 2: TypeSpec)
+			uint token = module.GetTypeRefs().Single(a => a.FullName == "System.Object").Rid << 2 | 1;
+			Assert.True(token < 0x80);
+			objectToken = token.ToString("X2", CultureInfo.InvariantCulture);
+			actionToken = module.GetTypeRefs().Single(a => a.FullName == "System.Action").Rid << 2 | 1;
+			markerToken = module.Find("Marker", isReflectionName: true)!.Rid << 2;
 		}
 
 		// The bytes as hex numbers. {Object} is the token of System.Object. The signature is added to the
@@ -99,8 +98,8 @@ public class Marker {
 				dnlib = sig.IsInvalid ? "no signature" : sig.RetType.IsInvalid ? "no type" : sig.RetType.ReflectionFullName;
 			}
 			string Runtime() {
-				using (var loaded = new LoadedAssembly(image))
-					return loaded.Assembly.GetType("Marker", throwOnError: true)!.GetProperties(Declared).Single().PropertyType.FullName!;
+				using var loaded = new LoadedAssembly(image);
+				return loaded.Assembly.GetType("Marker", throwOnError: true)!.GetProperties(Declared).Single().PropertyType.FullName!;
 			}
 
 			ClrReaderComparison.AssertRead(expectedDnlib, dnlib, expectedRuntime, Runtime);
@@ -137,26 +136,24 @@ public class Marker {
 		public void TypeOfAnEvent(string eventType, string expectedDnlib) {
 			var image = CreateImageWithEventType(eventType);
 
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Equal(expectedDnlib, module.Find("Marker", isReflectionName: true)!.Events.Single().EventType?.ReflectionFullName ?? "no type");
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(expectedDnlib, module.Find("Marker", isReflectionName: true)!.Events.Single().EventType?.ReflectionFullName ?? "no type");
 		}
 
 		// The first byte of the signature is the same after the file is written
 		[Fact]
 		public void PropertySignatureWithAnotherFirstByteSurvivesAWrite() {
-			using (var module = ModuleDefMD.Load(CreateImageWithPropertySignature("20 00 08"))) {
-				var property = module.Find("Marker", isReflectionName: true)!.Properties.Single();
-				Assert.Equal("System.Int32", property.PropertySig.RetType.FullName);
-				Assert.Equal(CallingConvention.HasThis, property.PropertySig.GetCallingConvention());
+			using var module = ModuleDefMD.Load(CreateImageWithPropertySignature("20 00 08"));
+			var property = module.Find("Marker", isReflectionName: true)!.Properties.Single();
+			Assert.Equal("System.Int32", property.PropertySig.RetType.FullName);
+			Assert.Equal(CallingConvention.HasThis, property.PropertySig.GetCallingConvention());
 
-				var stream = new System.IO.MemoryStream();
-				module.Write(stream);
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					var writtenProperty = written.Find("Marker", isReflectionName: true)!.Properties.Single();
-					Assert.Equal(CallingConvention.HasThis, writtenProperty.PropertySig.GetCallingConvention());
-					Assert.Equal("System.Int32", writtenProperty.PropertySig.RetType.FullName);
-				}
-			}
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenProperty = written.Find("Marker", isReflectionName: true)!.Properties.Single();
+			Assert.Equal(CallingConvention.HasThis, writtenProperty.PropertySig.GetCallingConvention());
+			Assert.Equal("System.Int32", writtenProperty.PropertySig.RetType.FullName);
 		}
 	}
 }

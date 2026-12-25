@@ -38,22 +38,21 @@ namespace dnlib.TestUtils {
 				RedirectStandardOutput = true,
 				RedirectStandardError = true,
 			};
-			using (var process = Process.Start(startInfo)!) {
-				// Mono's crash report is long: read it on another thread, a full pipe would block Mono
-				process.ErrorDataReceived += (sender, e) => { };
-				process.BeginErrorReadLine();
-				var output = process.StandardOutput.ReadToEndAsync();
-				if (!process.WaitForExit(60000)) {
-					try {
-						process.Kill();
-					}
-					catch (InvalidOperationException) {
-					}
-					return null;
+			using var process = Process.Start(startInfo)!;
+			// Mono's crash report is long: read it on another thread, a full pipe would block Mono
+			process.ErrorDataReceived += (sender, e) => { };
+			process.BeginErrorReadLine();
+			var output = process.StandardOutput.ReadToEndAsync();
+			if (!process.WaitForExit(60000)) {
+				try {
+					process.Kill();
 				}
-				process.WaitForExit();
-				return process.ExitCode == 0 ? output.Result : null;
+				catch (InvalidOperationException) {
+				}
+				return null;
 			}
+			process.WaitForExit();
+			return process.ExitCode == 0 ? output.Result : null;
 		}
 	}
 

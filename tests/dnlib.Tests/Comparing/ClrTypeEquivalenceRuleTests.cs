@@ -50,21 +50,19 @@ namespace N {
 
 		// "a equals b, b equals a"
 		static string ReadWithDnlib(byte[] imageA, byte[] imageB, string typeName) {
-			using (var moduleA = ModuleDefMD.Load(imageA))
-			using (var moduleB = ModuleDefMD.Load(imageB)) {
-				var a = moduleA.Find(typeName, isReflectionName: true);
-				var b = moduleB.Find(typeName, isReflectionName: true);
-				return ToText(() => new SigComparer().Equals(a, b)) + ", " + ToText(() => new SigComparer().Equals(b, a));
-			}
+			using var moduleA = ModuleDefMD.Load(imageA);
+			using var moduleB = ModuleDefMD.Load(imageB);
+			var a = moduleA.Find(typeName, isReflectionName: true);
+			var b = moduleB.Find(typeName, isReflectionName: true);
+			return ToText(() => new SigComparer().Equals(a, b)) + ", " + ToText(() => new SigComparer().Equals(b, a));
 		}
 
 		static string ReadWithTheRuntime(byte[] imageA, byte[] imageB, string typeName) {
-			using (var loadedA = new LoadedAssembly(imageA))
-			using (var loadedB = new LoadedAssembly(imageB)) {
-				var a = loadedA.Assembly.GetType(typeName, throwOnError: true)!;
-				var b = loadedB.Assembly.GetType(typeName, throwOnError: true)!;
-				return ToText(() => a.IsEquivalentTo(b)) + ", " + ToText(() => b.IsEquivalentTo(a));
-			}
+			using var loadedA = new LoadedAssembly(imageA);
+			using var loadedB = new LoadedAssembly(imageB);
+			var a = loadedA.Assembly.GetType(typeName, throwOnError: true)!;
+			var b = loadedB.Assembly.GetType(typeName, throwOnError: true)!;
+			return ToText(() => a.IsEquivalentTo(b)) + ", " + ToText(() => b.IsEquivalentTo(a));
 		}
 
 		static void Check(string codeA, string codeB, string typeName, string assemblyAttributesA, string assemblyAttributesB, string expectedDnlib, string expectedRuntime) {

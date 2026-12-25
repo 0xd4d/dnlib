@@ -33,15 +33,14 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static bool IsCSharp(byte[] pdb, string expectedName) {
-			using (var module = LoadOneMethodModule(pdb)) {
-				var document = GetOneMethodSequencePoint(module)!.Document;
-				Assert.Equal(expectedName, document.Url);
-				if (document.Language == PdbDocumentConstants.LanguageCSharp)
-					return true;
-				// What a document without a stream has
-				Assert.Equal(PdbDocumentConstants.LanguageCPlusPlus, document.Language);
-				return false;
-			}
+			using var module = LoadOneMethodModule(pdb);
+			var document = GetOneMethodSequencePoint(module)!.Document;
+			Assert.Equal(expectedName, document.Url);
+			if (document.Language == PdbDocumentConstants.LanguageCSharp)
+				return true;
+			// What a document without a stream has
+			Assert.Equal(PdbDocumentConstants.LanguageCPlusPlus, document.Language);
+			return false;
 		}
 
 		// The native writer's stream name: lower case, '\' instead of '/', at most 268 chars of the name

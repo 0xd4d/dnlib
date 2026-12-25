@@ -111,51 +111,48 @@ namespace dnlib.Tests.Pdb {
 
 		[Fact]
 		public void ConstantsHaveTheirValues() {
-			using (var module = DebugInfoSource.Load()) {
-				var constants = ReadConstants(module);
+			using var module = DebugInfoSource.Load();
+			var constants = ReadConstants(module);
 
-				Assert.Null(constants["NoArray"].Value);
-				Assert.Null(constants["NoList"].Value);
-				Assert.Null(constants["NoString"].Value);
-				Assert.Equal((byte)1, constants["NestedInGeneric"].Value);
-				Assert.Equal(5, constants["FromAnotherAssembly"].Value);
-				Assert.Equal(12.5m, constants["Price"].Value);
-				Assert.Equal('x', constants["Letter"].Value);
-			}
+			Assert.Null(constants["NoArray"].Value);
+			Assert.Null(constants["NoList"].Value);
+			Assert.Null(constants["NoString"].Value);
+			Assert.Equal((byte)1, constants["NestedInGeneric"].Value);
+			Assert.Equal(5, constants["FromAnotherAssembly"].Value);
+			Assert.Equal(12.5m, constants["Price"].Value);
+			Assert.Equal('x', constants["Letter"].Value);
 		}
 
 		[Fact]
 		public void ConstantsHaveTheirTypes() {
-			using (var module = DebugInfoSource.Load()) {
-				var constants = ReadConstants(module);
+			using var module = DebugInfoSource.Load();
+			var constants = ReadConstants(module);
 
-				// Fixed in e23ef7b1: the compiler stores an array type as a TypeSpec, and the constant's type
-				// was a class with that TypeSpec as its "name"
-				Assert.IsType<SZArraySig>(constants["NoArray"].Type);
-				Assert.Equal("System.Int32[]", constants["NoArray"].Type!.FullName);
-				Assert.IsType<GenericInstSig>(constants["NoList"].Type);
-				Assert.Equal("System.Collections.Generic.List`1<System.String>", constants["NoList"].Type!.FullName);
-				Assert.Equal(ElementType.String, constants["NoString"].Type!.ElementType);
-				Assert.Equal("Generic`1/Kind<System.Int32>", constants["NestedInGeneric"].Type!.FullName);
-				Assert.Equal("System.Decimal", constants["Price"].Type!.FullName);
-				Assert.Equal(ElementType.Char, constants["Letter"].Type!.ElementType);
-			}
+			// Fixed in e23ef7b1: the compiler stores an array type as a TypeSpec, and the constant's type
+			// was a class with that TypeSpec as its "name"
+			Assert.IsType<SZArraySig>(constants["NoArray"].Type);
+			Assert.Equal("System.Int32[]", constants["NoArray"].Type!.FullName);
+			Assert.IsType<GenericInstSig>(constants["NoList"].Type);
+			Assert.Equal("System.Collections.Generic.List`1<System.String>", constants["NoList"].Type!.FullName);
+			Assert.Equal(ElementType.String, constants["NoString"].Type!.ElementType);
+			Assert.Equal("Generic`1/Kind<System.Int32>", constants["NestedInGeneric"].Type!.FullName);
+			Assert.Equal("System.Decimal", constants["Price"].Type!.FullName);
+			Assert.Equal(ElementType.Char, constants["Letter"].Type!.ElementType);
 		}
 
 		// Fixed in 2acb8ac1: the reader had to find the enum's assembly to know that it's an enum. The file only
 		// says that the type is System.DayOfWeek and that the value is an Int32.
 		[Fact]
 		public void EnumConstantIsReadWithoutTheEnumsAssembly() {
-			using (var module = DebugInfoSource.Load()) {
-				// Nothing can be resolved: there's no assembly resolver
-				Assert.Null(module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module));
+			using var module = DebugInfoSource.Load();
+			// Nothing can be resolved: there's no assembly resolver
+			Assert.Null(module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module));
 
-				var constant = ReadConstants(module)["FromAnotherAssembly"];
+			var constant = ReadConstants(module)["FromAnotherAssembly"];
 
-				var type = Assert.IsType<ValueTypeSig>(constant.Type);
-				Assert.Equal("System.DayOfWeek", type.FullName);
-				Assert.Equal(5, constant.Value);
-			}
+			var type = Assert.IsType<ValueTypeSig>(constant.Type);
+			Assert.Equal("System.DayOfWeek", type.FullName);
+			Assert.Equal(5, constant.Value);
 		}
 
 		// The indexes of the flags that are true
@@ -166,17 +163,16 @@ namespace dnlib.Tests.Pdb {
 
 		[Fact]
 		public void DynamicLocalsAndTupleElementNamesAreRead() {
-			using (var module = DebugInfoSource.Load()) {
-				var anything = DebugInfoSource.GetLocal(module, "SpecialLocals", "anything");
-				var map = DebugInfoSource.GetLocal(module, "SpecialLocals", "map");
-				var pair = DebugInfoSource.GetLocal(module, "SpecialLocals", "pair");
+			using var module = DebugInfoSource.Load();
+			var anything = DebugInfoSource.GetLocal(module, "SpecialLocals", "anything");
+			var map = DebugInfoSource.GetLocal(module, "SpecialLocals", "map");
+			var pair = DebugInfoSource.GetLocal(module, "SpecialLocals", "pair");
 
-				// One flag for every part of the type: 'dynamic' is the type itself, or the third part of
-				// Dictionary, String, Object. The flags are stored as bits, so there are 8 flags for every byte.
-				Assert.Equal(new[] { 0 }, GetDynamicParts(anything));
-				Assert.Equal(new[] { 2 }, GetDynamicParts(map));
-				Assert.Equal(new[] { "first", "second" }, Assert.IsType<PortablePdbTupleElementNamesCustomDebugInfo>(Assert.Single(pair.CustomDebugInfos)).Names);
-			}
+			// One flag for every part of the type: 'dynamic' is the type itself, or the third part of
+			// Dictionary, String, Object. The flags are stored as bits, so there are 8 flags for every byte.
+			Assert.Equal(new[] { 0 }, GetDynamicParts(anything));
+			Assert.Equal(new[] { 2 }, GetDynamicParts(map));
+			Assert.Equal(new[] { "first", "second" }, Assert.IsType<PortablePdbTupleElementNamesCustomDebugInfo>(Assert.Single(pair.CustomDebugInfos)).Names);
 		}
 
 		// The kinds of custom debug info of all methods of the module
@@ -186,19 +182,18 @@ namespace dnlib.Tests.Pdb {
 		// The compiler writes this for a debug build, so the debugger can change the code of a running program
 		[Fact]
 		public void EditAndContinueDebugInfoIsRead() {
-			using (var module = DebugInfoSource.Load()) {
-				var kinds = GetMethodCustomDebugInfoKinds(module);
+			using var module = DebugInfoSource.Load();
+			var kinds = GetMethodCustomDebugInfoKinds(module);
 
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLambdaMap, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.AsyncMethod, kinds);
-				Assert.Contains(PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLocalSlotMap, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueLambdaMap, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.EditAndContinueStateMachineStateMap, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.AsyncMethod, kinds);
+			Assert.Contains(PdbCustomDebugInfoKind.StateMachineHoistedLocalScopes, kinds);
 
-				var lambda = DebugInfoSource.GetMethod(module, "Lambda");
-				Assert.Contains(lambda.CustomDebugInfos, a => a is PdbEditAndContinueLambdaMapCustomDebugInfo info && info.Data.Length != 0);
-				Assert.Contains(lambda.CustomDebugInfos, a => a is PdbEditAndContinueLocalSlotMapCustomDebugInfo info && info.Data.Length != 0);
-			}
+			var lambda = DebugInfoSource.GetMethod(module, "Lambda");
+			Assert.Contains(lambda.CustomDebugInfos, a => a is PdbEditAndContinueLambdaMapCustomDebugInfo info && info.Data.Length != 0);
+			Assert.Contains(lambda.CustomDebugInfos, a => a is PdbEditAndContinueLocalSlotMapCustomDebugInfo info && info.Data.Length != 0);
 		}
 
 		// The rows of a LocalScope table for the SRM-created PDB files below
@@ -251,13 +246,12 @@ namespace dnlib.Tests.Pdb {
 		public void ScopesAreReadIfNoMethodHasSequencePoints() {
 			var pdb = CreatePdbWithScopes(new ScopeRow { MethodName = "Sum", StartOffset = 0, Length = 10, LocalName = "onlyLocal" });
 
-			using (var module = LoadWithPdb(pdb)) {
-				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
-				Assert.DoesNotContain(body.GetSequencePointOfEveryInstruction(), a => a is not null);
-				var local = Assert.Single(body.PdbMethod!.Scope!.Variables);
-				Assert.Equal("onlyLocal", local.Name);
-				Assert.Same(body.Variables[0], local.Local);
-			}
+			using var module = LoadWithPdb(pdb);
+			var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+			Assert.DoesNotContain(body.GetSequencePointOfEveryInstruction(), a => a is not null);
+			var local = Assert.Single(body.PdbMethod!.Scope!.Variables);
+			Assert.Equal("onlyLocal", local.Name);
+			Assert.Same(body.Variables[0], local.Local);
 		}
 
 		// Fixed in 6cbf6d04: a method's first LocalScope row was its root scope, and the other rows were only
@@ -268,17 +262,16 @@ namespace dnlib.Tests.Pdb {
 				new ScopeRow { MethodName = "Sum", StartOffset = 0, Length = 4, LocalName = "first" },
 				new ScopeRow { MethodName = "Sum", StartOffset = 4, Length = 6, LocalName = "second" });
 
-			using (var module = LoadWithPdb(pdb)) {
-				var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
-				var rootScope = body.PdbMethod!.Scope!;
+			using var module = LoadWithPdb(pdb);
+			var body = DebugInfoSource.GetMethod(module, "Sum").Body!;
+			var rootScope = body.PdbMethod!.Scope!;
 
-				Assert.Empty(rootScope.Variables);
-				Assert.Equal(0U, rootScope.Start!.Offset);
-				Assert.Equal(10U, rootScope.End!.Offset);
-				Assert.Equal(new[] { "first", "second" }, rootScope.Scopes.Select(a => Assert.Single(a.Variables).Name));
-				Assert.Equal(new uint[] { 0, 4 }, rootScope.Scopes.Select(a => a.Start!.Offset));
-				Assert.Equal(new uint[] { 4, 10 }, rootScope.Scopes.Select(a => a.End!.Offset));
-			}
+			Assert.Empty(rootScope.Variables);
+			Assert.Equal(0U, rootScope.Start!.Offset);
+			Assert.Equal(10U, rootScope.End!.Offset);
+			Assert.Equal(new[] { "first", "second" }, rootScope.Scopes.Select(a => Assert.Single(a.Variables).Name));
+			Assert.Equal(new uint[] { 0, 4 }, rootScope.Scopes.Select(a => a.Start!.Offset));
+			Assert.Equal(new uint[] { 4, 10 }, rootScope.Scopes.Select(a => a.End!.Offset));
 		}
 
 		[Fact]
@@ -287,18 +280,17 @@ namespace dnlib.Tests.Pdb {
 				new ScopeRow { MethodName = "Sum", StartOffset = 0, Length = 10, LocalName = "outer" },
 				new ScopeRow { MethodName = "Sum", StartOffset = 4, Length = 6, LocalName = "inner" });
 
-			using (var module = LoadWithPdb(pdb)) {
-				var rootScope = DebugInfoSource.GetRootScope(module, "Sum");
+			using var module = LoadWithPdb(pdb);
+			var rootScope = DebugInfoSource.GetRootScope(module, "Sum");
 
-				Assert.Equal("outer", Assert.Single(rootScope.Variables).Name);
-				Assert.Equal("inner", Assert.Single(Assert.Single(rootScope.Scopes).Variables).Name);
-			}
+			Assert.Equal("outer", Assert.Single(rootScope.Variables).Name);
+			Assert.Equal("inner", Assert.Single(Assert.Single(rootScope.Scopes).Variables).Name);
 		}
 
 		static bool IsLoaded(byte[] image, byte[] pdb) {
 			var options = new ModuleCreationOptions { PdbFileOrData = pdb, TryToLoadPdbFromDisk = false };
-			using (var module = ModuleDefMD.Load(image, options))
-				return module.PdbState is not null;
+			using var module = ModuleDefMD.Load(image, options);
+			return module.PdbState is not null;
 		}
 
 		// Many rows can use the same blob, and each row reads its own copy. The PDB isn't read if all rows

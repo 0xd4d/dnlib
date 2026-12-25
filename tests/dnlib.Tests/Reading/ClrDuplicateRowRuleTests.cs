@@ -22,37 +22,34 @@ namespace dnlib.Tests.Reading {
 		// the order of the fields.
 		static byte[] CreateImageWithConstants(int count) {
 			var fields = string.Join("\n", Enumerable.Range(1, count).Select(a => $"	public const int F{a} = {a};"));
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class Marker {\n" + fields + "\n}").Image)) {
-				// Only this class: the compiler can add other types with constants
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Name != "Marker").ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class Marker {\n" + fields + "\n}").Image);
+			// Only this class: the compiler can add other types with constants
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Name != "Marker").ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		static string ReadConstantsWithDnlib(byte[] image, int count) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				return string.Join(" ", Enumerable.Range(1, count).Select(a => type.FindField("F" + a)!.Constant?.Value?.ToString() ?? "-"));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			return string.Join(" ", Enumerable.Range(1, count).Select(a => type.FindField("F" + a)!.Constant?.Value?.ToString() ?? "-"));
 		}
 
 		static string ReadConstantsWithTheRuntime(byte[] image, int count) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
-					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
-						try {
-							return type.GetField("F" + a)!.GetRawConstantValue()?.ToString() ?? "null";
-						}
-						catch (Exception) {
-							return "-";
-						}
-					}));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
+				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
+					try {
+						return type.GetField("F" + a)!.GetRawConstantValue()?.ToString() ?? "null";
+					}
+					catch (Exception) {
+						return "-";
+					}
+				}));
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -88,34 +85,31 @@ namespace dnlib.Tests.Reading {
 		// Structs S1, S2, ... with the sizes 1, 2, ... The ClassLayout table then has a row for every struct.
 		static byte[] CreateImageWithLayouts(int count) {
 			var structs = string.Join("\n", Enumerable.Range(1, count).Select(a => $"[StructLayout(LayoutKind.Sequential, Size = {a})] public struct S{a} {{ }}"));
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("using System.Runtime.InteropServices;\n" + structs).Image)) {
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !a.Name.StartsWith("S")).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("using System.Runtime.InteropServices;\n" + structs).Image);
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !a.Name.StartsWith("S")).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		static string ReadLayoutsWithDnlib(byte[] image, int count) {
-			using (var module = ModuleDefMD.Load(image)) {
-				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
-					var type = module.Find("S" + a, isReflectionName: true)!;
-					return type.ClassLayout is null ? "-" : type.ClassLayout.ClassSize.ToString(CultureInfo.InvariantCulture);
-				}));
-			}
+			using var module = ModuleDefMD.Load(image);
+			return string.Join(" ", Enumerable.Range(1, count).Select(a => {
+				var type = module.Find("S" + a, isReflectionName: true)!;
+				return type.ClassLayout is null ? "-" : type.ClassLayout.ClassSize.ToString(CultureInfo.InvariantCulture);
+			}));
 		}
 
 		static string ReadLayoutsWithTheRuntime(byte[] image, int count) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
-						// A struct without a row has the size 0
-						int size = loaded.Assembly.GetType("S" + a, throwOnError: true)!.StructLayoutAttribute!.Size;
-						return size == 0 ? "-" : size.ToString(CultureInfo.InvariantCulture);
-					}));
-				}
+				using var loaded = new LoadedAssembly(image);
+				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
+					// A struct without a row has the size 0
+					int size = loaded.Assembly.GetType("S" + a, throwOnError: true)!.StructLayoutAttribute!.Size;
+					return size == 0 ? "-" : size.ToString(CultureInfo.InvariantCulture);
+				}));
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -137,15 +131,14 @@ namespace dnlib.Tests.Reading {
 
 		// Only the types of the source code: the compiler can add other types
 		static byte[] CompileOnly(string source, Func<string, bool> isTypeOfTheSource) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !isTypeOfTheSource(a.Name)).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				module.Assembly!.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !isTypeOfTheSource(a.Name)).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			module.Assembly!.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// Gives the rows first..last of the table the owner of row 'first'
@@ -176,13 +169,12 @@ namespace dnlib.Tests.Reading {
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
-					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
-						var attribute = (System.Runtime.InteropServices.MarshalAsAttribute?)type.GetField("F" + a)!.GetCustomAttributes(typeof(System.Runtime.InteropServices.MarshalAsAttribute), false).FirstOrDefault();
-						return attribute is null ? "-" : ((int)attribute.Value).ToString(CultureInfo.InvariantCulture);
-					}));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
+				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
+					var attribute = (System.Runtime.InteropServices.MarshalAsAttribute?)type.GetField("F" + a)!.GetCustomAttributes(typeof(System.Runtime.InteropServices.MarshalAsAttribute), false).FirstOrDefault();
+					return attribute is null ? "-" : ((int)attribute.Value).ToString(CultureInfo.InvariantCulture);
+				}));
 			});
 		}
 
@@ -202,14 +194,13 @@ namespace dnlib.Tests.Reading {
 			}
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
-					return string.Join(" ", Enumerable.Range(1, count).Select(a => {
-						var attribute = (System.Runtime.InteropServices.DllImportAttribute?)type.GetMethod("M" + a)!.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).FirstOrDefault();
-						// A method without a row has an empty entry point
-						return string.IsNullOrEmpty(attribute?.EntryPoint) ? "-" : attribute!.EntryPoint;
-					}));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Marker", throwOnError: true)!;
+				return string.Join(" ", Enumerable.Range(1, count).Select(a => {
+					var attribute = (System.Runtime.InteropServices.DllImportAttribute?)type.GetMethod("M" + a)!.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).FirstOrDefault();
+					// A method without a row has an empty entry point
+					return string.IsNullOrEmpty(attribute?.EntryPoint) ? "-" : attribute!.EntryPoint;
+				}));
 			});
 		}
 
@@ -256,8 +247,8 @@ public class A7 : Attribute { } public class A8 : Attribute { } public class A9 
 				dnlib = string.Join(" ", typeNames.Select(a => $"{a}[{string.Join(",", module.Find(a, isReflectionName: true)!.CustomAttributes.Select(b => b.TypeFullName))}]"));
 
 			ClrReaderComparison.AssertSameAsTheRuntime(dnlib, () => {
-				using (var loaded = new LoadedAssembly(image))
-					return string.Join(" ", typeNames.Select(a => $"{a}[{string.Join(",", loaded.Assembly.GetType(a, throwOnError: true)!.GetCustomAttributes(false).Select(b => b.GetType().Name))}]"));
+				using var loaded = new LoadedAssembly(image);
+				return string.Join(" ", typeNames.Select(a => $"{a}[{string.Join(",", loaded.Assembly.GetType(a, throwOnError: true)!.GetCustomAttributes(false).Select(b => b.GetType().Name))}]"));
 			});
 		}
 	}

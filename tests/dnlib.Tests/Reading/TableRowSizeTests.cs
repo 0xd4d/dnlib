@@ -139,28 +139,27 @@ namespace dnlib.Tests.Reading {
 
 		// A PE file with the metadata: it's added to the end of the last section of a small module
 		static byte[] CreateImage(byte[] metadata) {
-			using (var peReader = new System.Reflection.PortableExecutable.PEReader(ImmutableArray.Create(baseImage))) {
-				var headers = peReader.PEHeaders;
-				int lastIndex = headers.SectionHeaders.Length - 1;
-				var last = headers.SectionHeaders[lastIndex];
-				Assert.Equal(baseImage.Length, last.PointerToRawData + last.SizeOfRawData);
-				var image = new byte[baseImage.Length + metadata.Length];
-				baseImage.CopyTo(image, 0);
-				metadata.CopyTo(image, baseImage.Length);
+			using var peReader = new System.Reflection.PortableExecutable.PEReader(ImmutableArray.Create(baseImage));
+			var headers = peReader.PEHeaders;
+			int lastIndex = headers.SectionHeaders.Length - 1;
+			var last = headers.SectionHeaders[lastIndex];
+			Assert.Equal(baseImage.Length, last.PointerToRawData + last.SizeOfRawData);
+			var image = new byte[baseImage.Length + metadata.Length];
+			baseImage.CopyTo(image, 0);
+			metadata.CopyTo(image, baseImage.Length);
 
-				// A section header has 0x28 bytes: the name (8 bytes), the size and the address in memory,
-				// the size and the offset in the file
-				int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + lastIndex * 0x28;
-				int newSize = last.SizeOfRawData + metadata.Length;
-				LittleEndian.GetBytes(newSize).CopyTo(image, sectionHeader + 8);
-				LittleEndian.GetBytes(newSize).CopyTo(image, sectionHeader + 16);
-				// The size of the image in memory is at offset 56 of the optional header
-				LittleEndian.GetBytes(last.VirtualAddress + ((newSize + 0x1FFF) & ~0x1FFF)).CopyTo(image, headers.PEHeaderStartOffset + 56);
-				// The .NET header: its size, the runtime version, and then the address and the size of the metadata
-				LittleEndian.GetBytes(last.VirtualAddress + last.SizeOfRawData).CopyTo(image, headers.CorHeaderStartOffset + 8);
-				LittleEndian.GetBytes(metadata.Length).CopyTo(image, headers.CorHeaderStartOffset + 12);
-				return image;
-			}
+			// A section header has 0x28 bytes: the name (8 bytes), the size and the address in memory,
+			// the size and the offset in the file
+			int sectionHeader = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader + lastIndex * 0x28;
+			int newSize = last.SizeOfRawData + metadata.Length;
+			LittleEndian.GetBytes(newSize).CopyTo(image, sectionHeader + 8);
+			LittleEndian.GetBytes(newSize).CopyTo(image, sectionHeader + 16);
+			// The size of the image in memory is at offset 56 of the optional header
+			LittleEndian.GetBytes(last.VirtualAddress + ((newSize + 0x1FFF) & ~0x1FFF)).CopyTo(image, headers.PEHeaderStartOffset + 56);
+			// The .NET header: its size, the runtime version, and then the address and the size of the metadata
+			LittleEndian.GetBytes(last.VirtualAddress + last.SizeOfRawData).CopyTo(image, headers.CorHeaderStartOffset + 8);
+			LittleEndian.GetBytes(metadata.Length).CopyTo(image, headers.CorHeaderStartOffset + 12);
+			return image;
 		}
 
 		// dnlib reads the metadata of a module from a PE file, and metadata that isn't in a PE file as the
@@ -174,16 +173,15 @@ namespace dnlib.Tests.Reading {
 			var metadata = CreateMetadata(rowCounts, heapFlags, externalRowCounts);
 			bool isPdb = externalRowCounts is not null;
 
-			using (var dnlibMetadata = ReadWithDnlib(metadata, isPdb))
-			using (var provider = MetadataReaderProvider.FromMetadataImage(ImmutableArray.Create(metadata))) {
-				var reader = provider.GetMetadataReader();
-				foreach (var table in isPdb ? debugTables : typeSystemTables) {
-					var mdTable = dnlibMetadata.TablesStream.Get(table)!;
-					Assert.True(rowCounts[(int)table] == mdTable.Rows, $"{what}: the rows of {table}");
-					int expected = reader.GetTableRowSize((TableIndex)(int)table);
-					Assert.True((uint)expected == mdTable.RowSize, $"{what}: the row size of {table} is {expected}, dnlib has {mdTable.RowSize}");
-					Assert.True(expected <= MaxRowSize, "MaxRowSize is too small");
-				}
+			using var dnlibMetadata = ReadWithDnlib(metadata, isPdb);
+			using var provider = MetadataReaderProvider.FromMetadataImage(ImmutableArray.Create(metadata));
+			var reader = provider.GetMetadataReader();
+			foreach (var table in isPdb ? debugTables : typeSystemTables) {
+				var mdTable = dnlibMetadata.TablesStream.Get(table)!;
+				Assert.True(rowCounts[(int)table] == mdTable.Rows, $"{what}: the rows of {table}");
+				int expected = reader.GetTableRowSize((TableIndex)(int)table);
+				Assert.True((uint)expected == mdTable.RowSize, $"{what}: the row size of {table} is {expected}, dnlib has {mdTable.RowSize}");
+				Assert.True(expected <= MaxRowSize, "MaxRowSize is too small");
 			}
 		}
 

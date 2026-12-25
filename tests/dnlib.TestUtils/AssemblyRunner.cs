@@ -16,8 +16,8 @@ namespace dnlib.TestUtils {
 		/// </summary>
 		/// <param name="image">An EXE that only references the runtime's assemblies</param>
 		public static int RunEntryPoint(byte[] image) {
-			using (var loaded = new LoadedAssembly(image))
-				return CallEntryPoint(loaded.Assembly);
+			using var loaded = new LoadedAssembly(image);
+			return CallEntryPoint(loaded.Assembly);
 		}
 
 		static int CallEntryPoint(Assembly assembly) {

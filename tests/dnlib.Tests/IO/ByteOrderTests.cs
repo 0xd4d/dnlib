@@ -86,11 +86,10 @@ namespace dnlib.Tests.IO {
 
 			// Every stream reads the same string on this CPU
 			foreach (var kind in TestDataReader.KindValues) {
-				using (var source = TestDataReader.Create(kind, bytes)) {
-					var reader = source.Reader;
-					reader.Position = 1;
-					Assert.Equal(text, reader.ReadUtf16String(text.Length));
-				}
+				using var source = TestDataReader.Create(kind, bytes);
+				var reader = source.Reader;
+				reader.Position = 1;
+				Assert.Equal(text, reader.ReadUtf16String(text.Length));
 			}
 		}
 
@@ -150,15 +149,14 @@ namespace dnlib.Tests.IO {
 
 			module.Write(stream);
 
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				var writtenType = written.Find("Constants", isReflectionName: true)!;
-				foreach (var constant in constants) {
-					var field = writtenType.FindField(constant.name)!;
-					uint rid = written.Metadata.GetConstantRid(Table.Field, field.Rid);
-					Assert.True(written.TablesStream.TryReadConstantRow(rid, out var row));
-					Assert.Equal(constant.bytes, Hex(written.BlobStream.Read(row.Value)!));
-					Assert.Equal(constant.value, field.Constant!.Value);
-				}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var writtenType = written.Find("Constants", isReflectionName: true)!;
+			foreach (var constant in constants) {
+				var field = writtenType.FindField(constant.name)!;
+				uint rid = written.Metadata.GetConstantRid(Table.Field, field.Rid);
+				Assert.True(written.TablesStream.TryReadConstantRow(rid, out var row));
+				Assert.Equal(constant.bytes, Hex(written.BlobStream.Read(row.Value)!));
+				Assert.Equal(constant.value, field.Constant!.Value);
 			}
 		}
 

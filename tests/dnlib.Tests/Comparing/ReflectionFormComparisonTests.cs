@@ -156,34 +156,33 @@ namespace dnlib.Tests.Comparing {
 			// T Interlocked.Exchange<T>(ref T, T), called with a string
 			var exchange = typeof(System.Threading.Interlocked).GetMethods().Single(a => a.Name == nameof(System.Threading.Interlocked.Exchange) && a.IsGenericMethodDefinition).MakeGenericMethod(typeof(string));
 
-			using (var uriModule = ModuleDefMD.Load(typeof(Uri).Module.FullyQualifiedName)) {
-				var uriDef = uriModule.Find(typeof(Uri).FullName!, isReflectionName: true)!;
-				IMethod isFileDef = uriDef.FindMethod("get_IsFile")!;
-				IMethod isFileRef = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Uri)));
-				IMethod isFileRefInAnotherType = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Version)));
-				IField fieldDef = uriDef.FindField("SchemeDelimiter")!;
-				IField fieldRefInAnotherType = new MemberRefUser(module, "SchemeDelimiter", new FieldSig(module.CorLibTypes.String), CreateTypeRef(typeof(Version)));
-				var genericParameter = new GenericMVar(0);
-				var exchangeRef = new MemberRefUser(module, "Exchange", MethodSig.CreateStaticGeneric(1, genericParameter, new ByRefSig(genericParameter), genericParameter), CreateTypeRef(typeof(System.Threading.Interlocked)));
-				IMethod exchangeSpec = new MethodSpecUser(exchangeRef, new GenericInstMethodSig(module.CorLibTypes.String));
-				IMethod exchangeSpecWithInt = new MethodSpecUser(exchangeRef, new GenericInstMethodSig(module.CorLibTypes.Int32));
+			using var uriModule = ModuleDefMD.Load(typeof(Uri).Module.FullyQualifiedName);
+			var uriDef = uriModule.Find(typeof(Uri).FullName!, isReflectionName: true)!;
+			IMethod isFileDef = uriDef.FindMethod("get_IsFile")!;
+			IMethod isFileRef = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Uri)));
+			IMethod isFileRefInAnotherType = new MemberRefUser(module, "get_IsFile", MethodSig.CreateInstance(module.CorLibTypes.Boolean), CreateTypeRef(typeof(Version)));
+			IField fieldDef = uriDef.FindField("SchemeDelimiter")!;
+			IField fieldRefInAnotherType = new MemberRefUser(module, "SchemeDelimiter", new FieldSig(module.CorLibTypes.String), CreateTypeRef(typeof(Version)));
+			var genericParameter = new GenericMVar(0);
+			var exchangeRef = new MemberRefUser(module, "Exchange", MethodSig.CreateStaticGeneric(1, genericParameter, new ByRefSig(genericParameter), genericParameter), CreateTypeRef(typeof(System.Threading.Interlocked)));
+			IMethod exchangeSpec = new MethodSpecUser(exchangeRef, new GenericInstMethodSig(module.CorLibTypes.String));
+			IMethod exchangeSpecWithInt = new MethodSpecUser(exchangeRef, new GenericInstMethodSig(module.CorLibTypes.Int32));
 
-				Assert.True(comparer.Equals(isFileDef, isFile));
-				Assert.True(comparer.Equals(isFile, isFileDef));
-				Assert.True(comparer.Equals(isFileRef, isFile));
-				Assert.True(comparer.Equals(exchangeSpec, exchange));
-				Assert.True(comparer.Equals(exchange, exchangeSpec));
-				Assert.True(comparer.Equals(fieldDef, schemeDelimiter));
-				Assert.True(comparer.Equals(schemeDelimiter, fieldDef));
+			Assert.True(comparer.Equals(isFileDef, isFile));
+			Assert.True(comparer.Equals(isFile, isFileDef));
+			Assert.True(comparer.Equals(isFileRef, isFile));
+			Assert.True(comparer.Equals(exchangeSpec, exchange));
+			Assert.True(comparer.Equals(exchange, exchangeSpec));
+			Assert.True(comparer.Equals(fieldDef, schemeDelimiter));
+			Assert.True(comparer.Equals(schemeDelimiter, fieldDef));
 
-				Assert.False(comparer.Equals(isFileRefInAnotherType, isFile));
-				Assert.False(comparer.Equals(isFileDef, typeof(Uri).GetMethod("get_IsUnc")));
-				Assert.False(comparer.Equals(exchangeSpecWithInt, exchange));
-				Assert.False(comparer.Equals(exchangeSpec, isFile));
-				Assert.False(comparer.Equals(isFileDef, exchange));
-				Assert.False(comparer.Equals(fieldRefInAnotherType, schemeDelimiter));
-				Assert.False(comparer.Equals(fieldDef, typeof(Uri).GetField(nameof(Uri.UriSchemeFile))));
-			}
+			Assert.False(comparer.Equals(isFileRefInAnotherType, isFile));
+			Assert.False(comparer.Equals(isFileDef, typeof(Uri).GetMethod("get_IsUnc")));
+			Assert.False(comparer.Equals(exchangeSpecWithInt, exchange));
+			Assert.False(comparer.Equals(exchangeSpec, isFile));
+			Assert.False(comparer.Equals(isFileDef, exchange));
+			Assert.False(comparer.Equals(fieldRefInAnotherType, schemeDelimiter));
+			Assert.False(comparer.Equals(fieldDef, typeof(Uri).GetField(nameof(Uri.UriSchemeFile))));
 		}
 
 		// A generic class of the test assembly: its members' types use the type parameter
@@ -199,26 +198,25 @@ namespace dnlib.Tests.Comparing {
 		[Fact]
 		public void PropertyAndEventOfAGenericTypeEqualTheReflectionMembersOfAnInstantiation() {
 			var comparer = new SigComparer();
-			using (var testModule = ModuleDefMD.Load(typeof(Holder<>).Module.FullyQualifiedName)) {
-				var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
-				var value = holder.FindProperty(nameof(Holder<>.Value));
-				var indexer = holder.FindProperty("Item");
-				var changed = holder.FindEvent(nameof(Holder<>.Changed));
+			using var testModule = ModuleDefMD.Load(typeof(Holder<>).Module.FullyQualifiedName);
+			var holder = testModule.Find(typeof(Holder<>).FullName!, isReflectionName: true)!;
+			var value = holder.FindProperty(nameof(Holder<>.Value));
+			var indexer = holder.FindProperty("Item");
+			var changed = holder.FindEvent(nameof(Holder<>.Changed));
 
-				foreach (var type in new[] { typeof(Holder<>), typeof(Holder<int>), typeof(Holder<string[]>) }) {
-					Assert.True(comparer.Equals(value, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
-					Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty(nameof(Holder<>.Value))));
-					Assert.True(comparer.Equals(indexer, type.GetProperty("Item")), type.ToString());
-					Assert.True(comparer.Equals(changed, type.GetEvent(nameof(Holder<>.Changed))), type.ToString());
-					Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent(nameof(Holder<>.Changed))));
+			foreach (var type in new[] { typeof(Holder<>), typeof(Holder<int>), typeof(Holder<string[]>) }) {
+				Assert.True(comparer.Equals(value, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
+				Assert.Equal(comparer.GetHashCode(value), comparer.GetHashCode(type.GetProperty(nameof(Holder<>.Value))));
+				Assert.True(comparer.Equals(indexer, type.GetProperty("Item")), type.ToString());
+				Assert.True(comparer.Equals(changed, type.GetEvent(nameof(Holder<>.Changed))), type.ToString());
+				Assert.Equal(comparer.GetHashCode(changed), comparer.GetHashCode(type.GetEvent(nameof(Holder<>.Changed))));
 
-					// Other members
-					Assert.False(comparer.Equals(value, type.GetProperty("Item")), type.ToString());
-					Assert.False(comparer.Equals(indexer, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
-				}
-				Assert.False(comparer.Equals(value, typeof(Uri).GetProperty(nameof(Uri.Host))));
-				Assert.False(comparer.Equals(changed, typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))));
+				// Other members
+				Assert.False(comparer.Equals(value, type.GetProperty("Item")), type.ToString());
+				Assert.False(comparer.Equals(indexer, type.GetProperty(nameof(Holder<>.Value))), type.ToString());
 			}
+			Assert.False(comparer.Equals(value, typeof(Uri).GetProperty(nameof(Uri.Host))));
+			Assert.False(comparer.Equals(changed, typeof(AppDomain).GetEvent(nameof(AppDomain.ProcessExit))));
 		}
 
 		[Fact]

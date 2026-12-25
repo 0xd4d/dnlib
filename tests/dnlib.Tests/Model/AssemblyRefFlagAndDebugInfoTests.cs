@@ -85,13 +85,12 @@ namespace dnlib.Tests.Model {
 
 			var written = RoundTrip.WriteWithPortablePdb(created.Module);
 
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var read = module.GetAssemblyRefs().Single(a => a.Name == "Other");
-				Assert.True(read.HasCustomDebugInfos);
-				var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(read.CustomDebugInfos));
-				Assert.Equal(guid, info.Guid);
-				Assert.Equal(new byte[] { 1, 2, 3 }, info.Data);
-			}
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var read = module.GetAssemblyRefs().Single(a => a.Name == "Other");
+			Assert.True(read.HasCustomDebugInfos);
+			var info = Assert.IsType<PdbUnknownCustomDebugInfo>(Assert.Single(read.CustomDebugInfos));
+			Assert.Equal(guid, info.Guid);
+			Assert.Equal(new byte[] { 1, 2, 3 }, info.Data);
 		}
 	}
 }

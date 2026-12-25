@@ -98,11 +98,10 @@ namespace dnlib.Tests.Writer {
 		[InlineData(GenericRows.GenericType, 2, 0)]
 		public void TablesWithGenericsCanHaveGenericRows(GenericRows genericRows, byte major, byte minor) {
 			var created = CreateModule(genericRows);
-			using (var module = ModuleDefMD.Load(Write(created.Module, major, minor))) {
-				Assert.Equal((ushort)((major << 8) | minor), module.TablesStream.Version);
-				Assert.Equal(genericRows == GenericRows.GenericType ? 1U : 0, module.TablesStream.GenericParamTable.Rows);
-				Assert.Equal(genericRows == GenericRows.GenericMethodCall ? 1U : 0, module.TablesStream.MethodSpecTable.Rows);
-			}
+			using var module = ModuleDefMD.Load(Write(created.Module, major, minor));
+			Assert.Equal((ushort)((major << 8) | minor), module.TablesStream.Version);
+			Assert.Equal(genericRows == GenericRows.GenericType ? 1U : 0, module.TablesStream.GenericParamTable.Rows);
+			Assert.Equal(genericRows == GenericRows.GenericMethodCall ? 1U : 0, module.TablesStream.MethodSpecTable.Rows);
 		}
 
 		static byte[] WriteWithPortablePdb(ModuleDef module, out byte[] pdb) {
@@ -131,19 +130,18 @@ namespace dnlib.Tests.Writer {
 			created.AddMethod("M2", Instruction.Create(OpCodes.Ret));
 			var image = WriteWithPortablePdb(created.Module, out var pdb);
 
-			using (var module = ModuleDefMD.Load(image))
-			using (var pdbMetadata = ReadPdbMetadata(pdb)) {
-				var tables = module.TablesStream;
-				var pdbStream = pdbMetadata.PdbStream!;
-				Assert.Equal(tables.ValidMask, pdbStream.ReferencedTypeSystemTables);
-				// Module, TypeRef, TypeDef, Field, Method, MemberRef (the constructor of an attribute), Assembly and AssemblyRef
-				Assert.True(tables.ValidMask is not 0 and not 1);
-				for (int i = 0; i < 0x40; i++) {
-					var table = tables.Get((Table)i);
-					Assert.Equal(table?.Rows ?? 0, pdbStream.TypeSystemTableRows[i]);
-				}
-				Assert.Equal(2U, pdbStream.TypeSystemTableRows[(int)Table.Method]);
+			using var module = ModuleDefMD.Load(image);
+			using var pdbMetadata = ReadPdbMetadata(pdb);
+			var tables = module.TablesStream;
+			var pdbStream = pdbMetadata.PdbStream!;
+			Assert.Equal(tables.ValidMask, pdbStream.ReferencedTypeSystemTables);
+			// Module, TypeRef, TypeDef, Field, Method, MemberRef (the constructor of an attribute), Assembly and AssemblyRef
+			Assert.True(tables.ValidMask is not 0 and not 1);
+			for (int i = 0; i < 0x40; i++) {
+				var table = tables.Get((Table)i);
+				Assert.Equal(table?.Rows ?? 0, pdbStream.TypeSystemTableRows[i]);
 			}
+			Assert.Equal(2U, pdbStream.TypeSystemTableRows[(int)Table.Method]);
 		}
 
 		// Found by mutation testing: it wasn't tested that the columns of a portable PDB that refer to rows of the
@@ -163,11 +161,10 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(1U, cdiTable.Rows);
 				Assert.Equal(4, cdiTable.TableInfo.Columns[0].Size);
 			}
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdb })) {
-				Assert.Equal(2048, CreatedModule.GetType(module).Fields.Count);
-				var info = Assert.Single(module.CustomDebugInfos);
-				Assert.Equal(sourceLink, Assert.IsType<PdbSourceLinkCustomDebugInfo>(info).FileBlob);
-			}
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdb });
+			Assert.Equal(2048, CreatedModule.GetType(module).Fields.Count);
+			var info = Assert.Single(module.CustomDebugInfos);
+			Assert.Equal(sourceLink, Assert.IsType<PdbSourceLinkCustomDebugInfo>(info).FileBlob);
 		}
 	}
 }

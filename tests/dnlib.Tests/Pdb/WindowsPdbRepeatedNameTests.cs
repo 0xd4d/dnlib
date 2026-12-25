@@ -88,55 +88,52 @@ namespace dnlib.Tests.Pdb {
 
 		[Fact]
 		public void LineBlocksThatSwitchBetweenDocumentsUseTheRightDocuments() {
-			using (var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 5, 3))) {
-				Assert.Equal(new[] { "a.cs", "b.cs" }, module.PdbState!.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
-				var body = GetMethod(module, "M1").Body!;
-				var instructions = body.Instructions;
-				// The last block of an IL offset wins
-				Assert.Equal("a.cs", body.GetSequencePoint(instructions[0])!.Document.Url);
-				Assert.Equal(5, body.GetSequencePoint(instructions[0])!.StartLine);
-				Assert.Equal("b.cs", body.GetSequencePoint(instructions[1])!.Document.Url);
-				Assert.Equal(4, body.GetSequencePoint(instructions[1])!.StartLine);
-				var docs = module.PdbState.Documents.ToList();
-				Assert.Same(docs.Single(a => a.Url == "a.cs"), body.GetSequencePoint(instructions[0])!.Document);
-				Assert.Same(docs.Single(a => a.Url == "b.cs"), body.GetSequencePoint(instructions[1])!.Document);
-			}
+			using var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 5, 3));
+			Assert.Equal(new[] { "a.cs", "b.cs" }, module.PdbState!.Documents.Select(a => a.Url).OrderBy(a => a, StringComparer.Ordinal));
+			var body = GetMethod(module, "M1").Body!;
+			var instructions = body.Instructions;
+			// The last block of an IL offset wins
+			Assert.Equal("a.cs", body.GetSequencePoint(instructions[0])!.Document.Url);
+			Assert.Equal(5, body.GetSequencePoint(instructions[0])!.StartLine);
+			Assert.Equal("b.cs", body.GetSequencePoint(instructions[1])!.Document.Url);
+			Assert.Equal(4, body.GetSequencePoint(instructions[1])!.StartLine);
+			var docs = module.PdbState.Documents.ToList();
+			Assert.Same(docs.Single(a => a.Url == "a.cs"), body.GetSequencePoint(instructions[0])!.Document);
+			Assert.Same(docs.Single(a => a.Url == "b.cs"), body.GetSequencePoint(instructions[1])!.Document);
 		}
 
 		// The documents of the next body are the documents of the PDB state, also after they've been changed
 		// or removed
 		[Fact]
 		public void RemovedDocumentIsCreatedAgainAndEditedDocumentIsUsed() {
-			using (var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 2, 1))) {
-				var state = module.PdbState!;
-				var body1 = GetMethod(module, "M1").Body!;
-				var a = body1.GetSequencePoint(body1.Instructions[0])!.Document;
-				var b = body1.GetSequencePoint(body1.Instructions[1])!.Document;
-				Assert.True(state.Remove(a));
-				b.Url = "edited.cs";
+			using var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 2, 1));
+			var state = module.PdbState!;
+			var body1 = GetMethod(module, "M1").Body!;
+			var a = body1.GetSequencePoint(body1.Instructions[0])!.Document;
+			var b = body1.GetSequencePoint(body1.Instructions[1])!.Document;
+			Assert.True(state.Remove(a));
+			b.Url = "edited.cs";
 
-				var body2 = GetMethod(module, "M2").Body!;
-				var a2 = body2.GetSequencePoint(body2.Instructions[0])!.Document;
-				Assert.NotSame(a, a2);
-				Assert.Equal("a.cs", a2.Url);
-				Assert.Same(b, body2.GetSequencePoint(body2.Instructions[1])!.Document);
-				Assert.Equal(new[] { "a.cs", "edited.cs" }, state.Documents.Select(x => x.Url).OrderBy(x => x, StringComparer.Ordinal));
-			}
+			var body2 = GetMethod(module, "M2").Body!;
+			var a2 = body2.GetSequencePoint(body2.Instructions[0])!.Document;
+			Assert.NotSame(a, a2);
+			Assert.Equal("a.cs", a2.Url);
+			Assert.Same(b, body2.GetSequencePoint(body2.Instructions[1])!.Document);
+			Assert.Equal(new[] { "a.cs", "edited.cs" }, state.Documents.Select(x => x.Url).OrderBy(x => x, StringComparer.Ordinal));
 		}
 
 		// The symbol reader remembers the document of every symbol document, but that must not keep a
 		// removed document alive
 		[Fact]
 		public void RemovedDocumentThatIsNotUsedCanBeCollected() {
-			using (var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 2, 1))) {
-				var removed = RemoveDocumentAndItsSequencePoints(module);
-				for (int i = 0; i < 3 && removed.IsAlive; i++) {
-					GC.Collect();
-					GC.WaitForPendingFinalizers();
-				}
-				Assert.False(removed.IsAlive);
-				GC.KeepAlive(module);
+			using var module = LoadWithPdb(CreatePdbWithTwoDocuments("a.cs", "b.cs", 2, 1));
+			var removed = RemoveDocumentAndItsSequencePoints(module);
+			for (int i = 0; i < 3 && removed.IsAlive; i++) {
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
 			}
+			Assert.False(removed.IsAlive);
+			GC.KeepAlive(module);
 		}
 
 		[MethodImpl(MethodImplOptions.NoInlining)]
@@ -220,11 +217,10 @@ namespace dnlib.Tests.Pdb {
 			created.AddMethod("M", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
 			var image = created.Write();
 			return () => {
-				using (var module = ModuleDefMD.Load(image)) {
-					module.LoadPdb(Read(pdb));
-					var body = CreatedModule.GetType(module).FindMethod("M")!.Body!;
-					Assert.Equal(size, body.GetSequencePoint(body.Instructions[0])!.StartLine);
-				}
+				using var module = ModuleDefMD.Load(image);
+				module.LoadPdb(Read(pdb));
+				var body = CreatedModule.GetType(module).FindMethod("M")!.Body!;
+				Assert.Equal(size, body.GetSequencePoint(body.Instructions[0])!.StartLine);
 			};
 		}, 20000);
 	}

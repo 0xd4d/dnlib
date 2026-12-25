@@ -70,22 +70,21 @@ public abstract class Program {
 
 		[Fact]
 		public void MethodBodyOfTheDecrypterIsUsed() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var number = GetProgram(module).FindMethod("Number")!;
-				var text = GetProgram(module).FindMethod("Text")!;
-				var decrypter = new MethodDecrypter(number.Rid);
-				module.MethodDecrypter = decrypter;
-				Assert.Same(decrypter, module.MethodDecrypter);
+			using var module = ModuleDefMD.Load(image);
+			var number = GetProgram(module).FindMethod("Number")!;
+			var text = GetProgram(module).FindMethod("Text")!;
+			var decrypter = new MethodDecrypter(number.Rid);
+			module.MethodDecrypter = decrypter;
+			Assert.Same(decrypter, module.MethodDecrypter);
 
-				Assert.Equal([Code.Ldc_I4_S, Code.Ret], number.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
-				Assert.Equal(42, number.Body.Instructions[0].GetLdcI4Value());
-				// The decrypter said that it has no body for this method: it's read from the file
-				Assert.Equal([Code.Ldstr, Code.Ret], text.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal([Code.Ldc_I4_S, Code.Ret], number.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
+			Assert.Equal(42, number.Body.Instructions[0].GetLdcI4Value());
+			// The decrypter said that it has no body for this method: it's read from the file
+			Assert.Equal([Code.Ldstr, Code.Ret], text.Body!.Instructions.Select(a => a.OpCode.Code).ToArray());
 
-				// It was asked once for each method, with the method's row and what the row says
-				Assert.Equal(new[] { (number.Rid, number.RVA, 1), (text.Rid, text.RVA, 0) }, decrypter.Calls.ToArray());
-				Assert.NotEqual((RVA)0, number.RVA);
-			}
+			// It was asked once for each method, with the method's row and what the row says
+			Assert.Equal(new[] { (number.Rid, number.RVA, 1), (text.Rid, text.RVA, 0) }, decrypter.Calls.ToArray());
+			Assert.NotEqual((RVA)0, number.RVA);
 		}
 
 		// A method without code in the file (RVA 0) gets a body too if the decrypter has one
@@ -113,35 +112,33 @@ public abstract class Program {
 		// The decrypter can return a native body: the method's MethodBody is that body and it has no CIL body
 		[Fact]
 		public void DecrypterCanReturnANativeBody() {
-			using (var module = ModuleDefMD.Load(image)) {
-				module.MethodDecrypter = new NativeBodyDecrypter();
-				var number = GetProgram(module).FindMethod("Number")!;
+			using var module = ModuleDefMD.Load(image);
+			module.MethodDecrypter = new NativeBodyDecrypter();
+			var number = GetProgram(module).FindMethod("Number")!;
 
-				Assert.Equal((RVA)0x1234, Assert.IsType<NativeMethodBody>(number.MethodBody).RVA);
-				Assert.Null(number.Body);
-			}
+			Assert.Equal((RVA)0x1234, Assert.IsType<NativeMethodBody>(number.MethodBody).RVA);
+			Assert.Null(number.Body);
 		}
 
 		[Fact]
 		public void StringOfTheDecrypterIsUsed() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var decrypter = new StringDecrypter(module);
-				module.StringDecrypter = decrypter;
-				Assert.Same(decrypter, module.StringDecrypter);
-				var text = GetProgram(module).FindMethod("Text")!;
-				var otherText = GetProgram(module).FindMethod("OtherText")!;
+			using var module = ModuleDefMD.Load(image);
+			var decrypter = new StringDecrypter(module);
+			module.StringDecrypter = decrypter;
+			Assert.Same(decrypter, module.StringDecrypter);
+			var text = GetProgram(module).FindMethod("Text")!;
+			var otherText = GetProgram(module).FindMethod("OtherText")!;
 
-				Assert.Equal("replaced", text.Body!.Instructions[0].Operand);
-				// The decrypter returned null: the string of the file
-				Assert.Equal("other", otherText.Body!.Instructions[0].Operand);
+			Assert.Equal("replaced", text.Body!.Instructions[0].Operand);
+			// The decrypter returned null: the string of the file
+			Assert.Equal("other", otherText.Body!.Instructions[0].Operand);
 
-				// The tokens are the ones of the ldstr instructions: table 0x70 and the offset in the #US heap
-				Assert.Equal(2, decrypter.Tokens.Count);
-				Assert.All(decrypter.Tokens, token => Assert.Equal(0x70U, token >> 24));
-				Assert.Equal("replaced", module.ReadUserString(decrypter.Tokens[0]));
-				Assert.Equal("other", module.ReadUserString(decrypter.Tokens[1]));
-				Assert.Equal("original", module.USStream.ReadNoNull(decrypter.Tokens[0] & 0x00FFFFFF));
-			}
+			// The tokens are the ones of the ldstr instructions: table 0x70 and the offset in the #US heap
+			Assert.Equal(2, decrypter.Tokens.Count);
+			Assert.All(decrypter.Tokens, token => Assert.Equal(0x70U, token >> 24));
+			Assert.Equal("replaced", module.ReadUserString(decrypter.Tokens[0]));
+			Assert.Equal("other", module.ReadUserString(decrypter.Tokens[1]));
+			Assert.Equal("original", module.USStream.ReadNoNull(decrypter.Tokens[0] & 0x00FFFFFF));
 		}
 
 		// What the decrypters returned is what is written: the new file works
@@ -155,24 +152,22 @@ public abstract class Program {
 			}
 
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(stream.ToArray()));
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				Assert.Equal("replaced", GetProgram(written).FindMethod("Text")!.Body!.Instructions[0].Operand);
-				Assert.Equal(42, GetProgram(written).FindMethod("Number")!.Body!.Instructions[0].GetLdcI4Value());
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal("replaced", GetProgram(written).FindMethod("Text")!.Body!.Instructions[0].Operand);
+			Assert.Equal(42, GetProgram(written).FindMethod("Number")!.Body!.Instructions[0].GetLdcI4Value());
 		}
 
 		// A body that was read before the decrypter was set isn't read again
 		[Fact]
 		public void DecrypterMustBeSetBeforeTheBodiesAreRead() {
-			using (var module = ModuleDefMD.Load(image)) {
-				var number = GetProgram(module).FindMethod("Number")!;
-				var bodyOfTheFile = number.Body;
-				var decrypter = new MethodDecrypter(number.Rid);
-				module.MethodDecrypter = decrypter;
+			using var module = ModuleDefMD.Load(image);
+			var number = GetProgram(module).FindMethod("Number")!;
+			var bodyOfTheFile = number.Body;
+			var decrypter = new MethodDecrypter(number.Rid);
+			module.MethodDecrypter = decrypter;
 
-				Assert.Same(bodyOfTheFile, number.Body);
-				Assert.Empty(decrypter.Calls);
-			}
+			Assert.Same(bodyOfTheFile, number.Body);
+			Assert.Empty(decrypter.Calls);
 		}
 	}
 }

@@ -22,12 +22,11 @@ namespace dnlib.Tests.Loading {
 		[Fact]
 		public void ModuleIsTheSameAsWhenItIsReadOnDemand() {
 			var features = Fixtures.Fixtures.Features;
-			using (var onDemand = RoundTrip.LoadWithPdb(features.Image, features.Pdb!))
-			using (var everything = RoundTrip.LoadWithPdb(features.Image, features.Pdb!)) {
-				everything.LoadEverything();
+			using var onDemand = RoundTrip.LoadWithPdb(features.Image, features.Pdb!);
+			using var everything = RoundTrip.LoadWithPdb(features.Image, features.Pdb!);
+			everything.LoadEverything();
 
-				ModuleComparer.AssertEqual(onDemand, everything, allOptions);
-			}
+			ModuleComparer.AssertEqual(onDemand, everything, allOptions);
 		}
 
 		// The Exports fixture has things the other fixture doesn't have: a table of exported methods (vtable
@@ -35,13 +34,12 @@ namespace dnlib.Tests.Loading {
 		[Fact]
 		public void ModuleWithExportedMethodsIsTheSameAsWhenItIsReadOnDemand() {
 			var image = Fixtures.Fixtures.Exports.Image;
-			using (var onDemand = ModuleDefMD.Load(image))
-			using (var everything = ModuleDefMD.Load(image)) {
-				everything.LoadEverything();
+			using var onDemand = ModuleDefMD.Load(image);
+			using var everything = ModuleDefMD.Load(image);
+			everything.LoadEverything();
 
-				ModuleComparer.AssertEqual(onDemand, everything, allOptions);
-				Assert.Equal("Add", Assert.Single(Assert.Single(everything.VTableFixups!.VTables).Methods)!.Name);
-			}
+			ModuleComparer.AssertEqual(onDemand, everything, allOptions);
+			Assert.Equal("Add", Assert.Single(Assert.Single(everything.VTableFixups!.VTables).Methods)!.Name);
 		}
 
 		// A module with a resource in another file, a resource in another assembly, and a file entry
@@ -71,29 +69,26 @@ namespace dnlib.Tests.Loading {
 		[Theory, MemberData(nameof(SampleFiles))]
 		public void FrameworkAssemblyIsTheSameAsWhenItIsReadOnDemand(string file) {
 			var image = File.ReadAllBytes(file);
-			using (var onDemand = ModuleDefMD.Load(image))
-			using (var everything = ModuleDefMD.Load(image)) {
-				everything.LoadEverything();
+			using var onDemand = ModuleDefMD.Load(image);
+			using var everything = ModuleDefMD.Load(image);
+			everything.LoadEverything();
 
-				ModuleComparer.AssertEqual(onDemand, everything, allOptions);
-			}
+			ModuleComparer.AssertEqual(onDemand, everything, allOptions);
 		}
 
 		[Fact]
 		public void ModuleCanBeUsedAfterItsFileWasClosed() {
-			using (var directory = new TempDirectory()) {
-				var file = directory.GetPath("Features.exe");
-				File.WriteAllBytes(file, Fixtures.Fixtures.Features.Image);
-				using (var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-				using (var module = ModuleDefMD.Load(file)) {
-					module.LoadEverything();
-					// Closes the memory mapped file. The module then reads the rest of the file into memory.
-					((dnlib.PE.IInternalPEImage)module.Metadata.PEImage).UnsafeDisableMemoryMappedIO();
-					File.Delete(file);
+			using var directory = new TempDirectory();
+			var file = directory.GetPath("Features.exe");
+			File.WriteAllBytes(file, Fixtures.Fixtures.Features.Image);
+			using var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			using var module = ModuleDefMD.Load(file);
+			module.LoadEverything();
+			// Closes the memory mapped file. The module then reads the rest of the file into memory.
+			((dnlib.PE.IInternalPEImage)module.Metadata.PEImage).UnsafeDisableMemoryMappedIO();
+			File.Delete(file);
 
-					ModuleComparer.AssertEqual(expected, module, new ModuleDumpOptions { MaxStack = true });
-				}
-			}
+			ModuleComparer.AssertEqual(expected, module, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		sealed class CancelAfter : ICancellationToken {
@@ -107,13 +102,12 @@ namespace dnlib.Tests.Loading {
 
 		[Theory, InlineData(0), InlineData(1), InlineData(100)]
 		public void LoadingCanBeCancelled(int callsBeforeCancel) {
-			using (var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image)) {
-				Assert.Throws<OperationCanceledException>(() => module.LoadEverything(new CancelAfter(callsBeforeCancel)));
+			using var module = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			Assert.Throws<OperationCanceledException>(() => module.LoadEverything(new CancelAfter(callsBeforeCancel)));
 
-				// The module can still be used
-				using (var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image))
-					ModuleComparer.AssertEqual(expected, module);
-			}
+			// The module can still be used
+			using var expected = ModuleDefMD.Load(Fixtures.Fixtures.Features.Image);
+			ModuleComparer.AssertEqual(expected, module);
 		}
 
 		// A module that was created with the API can have members without a signature, a custom attribute

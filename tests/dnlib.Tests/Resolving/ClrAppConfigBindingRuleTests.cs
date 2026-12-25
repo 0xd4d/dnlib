@@ -61,27 +61,25 @@ public class Program {
 
 		// A new key pair in the format of an .snk file
 		static StrongNameKey CreateKey() {
-			using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048)) {
-				var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-				// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
-				// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
-				blob[4] = 0x00;
-				blob[5] = 0x24;
-				return new StrongNameKey(blob);
-			}
+			using var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
+			// The key's algorithm id is at offset 4. .NET exports a "key exchange" key (CALG_RSA_KEYX, 0xA400),
+			// strong name keys (sn.exe -k) are signature keys (CALG_RSA_SIGN, 0x2400). The key is the same.
+			blob[4] = 0x00;
+			blob[5] = 0x24;
+			return new StrongNameKey(blob);
 		}
 
 		static byte[] Sign(byte[] image) => Sign(image, dnlib.PE.Machine.I386);
 
 		static byte[] Sign(byte[] image, dnlib.PE.Machine machine) {
-			using (var module = ModuleDefMD.Load(image)) {
-				module.Machine = machine;
-				var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
-				options.InitializeStrongNameSigning(module, key);
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			module.Machine = machine;
+			var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
+			options.InitializeStrongNameSigning(module, key);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		// Three versions of the library, without and with a strong name. The main assembly references the first one.
@@ -149,18 +147,17 @@ public class Program {
 			resolver.DefaultModuleContext = new ModuleContext(resolver);
 			resolver.ApplicationBase = Path.GetDirectoryName(mainFile);
 			resolver.ConfigurationFile = configFile;
-			using (var module = ModuleDefMD.Load(mainFile, resolver.DefaultModuleContext)) {
-				var reference = module.GetAssemblyRefs().Single(a => a.Name == "Lib");
-				var assembly = resolver.Resolve(reference, module);
-				if (assembly is null)
-					return "null";
-				try {
-					return ToRelativePath(assembly.ManifestModule!.Location, directory.Path);
-				}
-				finally {
-					foreach (var other in assembly.Modules)
-						other.Dispose();
-				}
+			using var module = ModuleDefMD.Load(mainFile, resolver.DefaultModuleContext);
+			var reference = module.GetAssemblyRefs().Single(a => a.Name == "Lib");
+			var assembly = resolver.Resolve(reference, module);
+			if (assembly is null)
+				return "null";
+			try {
+				return ToRelativePath(assembly.ManifestModule!.Location, directory.Path);
+			}
+			finally {
+				foreach (var other in assembly.Modules)
+					other.Dispose();
 			}
 		}
 

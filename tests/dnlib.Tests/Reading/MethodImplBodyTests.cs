@@ -55,11 +55,10 @@ namespace dnlib.Tests.Reading {
 
 		[Fact]
 		public void BodyIsAMemberRefOfATypeSpecWithAClassSignature() {
-			using (var module = ModuleDefMD.Load(image)) {
-				Assert.True(module.TablesStream.TryReadMethodImplRow(1, out var row));
-				var body = Assert.IsType<MemberRef>(module.ResolveToken(new MDToken(dnlib.DotNet.MD.CodedToken.MethodDefOrRef.Decode(row.MethodBody))), exactMatch: false);
-				Assert.IsType<ClassSig>(Assert.IsType<TypeSpec>(body.Class, exactMatch: false).TypeSig);
-			}
+			using var module = ModuleDefMD.Load(image);
+			Assert.True(module.TablesStream.TryReadMethodImplRow(1, out var row));
+			var body = Assert.IsType<MemberRef>(module.ResolveToken(new MDToken(dnlib.DotNet.MD.CodedToken.MethodDefOrRef.Decode(row.MethodBody))), exactMatch: false);
+			Assert.IsType<ClassSig>(Assert.IsType<TypeSpec>(body.Class, exactMatch: false).TypeSig);
 		}
 
 		// Fixed in this commit: only a generic instance TypeSpec was accepted, so the method had no override, and
@@ -68,19 +67,17 @@ namespace dnlib.Tests.Reading {
 		[InlineData(false)]
 		[InlineData(true)]
 		public void OverrideIsReadAndWritten(bool preserveTokens) {
-			using (var module = ModuleDefMD.Load(image)) {
-				AssertOverride(module);
+			using var module = ModuleDefMD.Load(image);
+			AssertOverride(module);
 
-				var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
-				if (preserveTokens)
-					options.MetadataOptions.Flags |= dnlib.DotNet.Writer.MetadataFlags.PreserveAll;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				using (var written = ModuleDefMD.Load(stream.ToArray())) {
-					Assert.Equal(1U, written.TablesStream.MethodImplTable.Rows);
-					AssertOverride(written);
-				}
-			}
+			var options = new dnlib.DotNet.Writer.ModuleWriterOptions(module);
+			if (preserveTokens)
+				options.MetadataOptions.Flags |= dnlib.DotNet.Writer.MetadataFlags.PreserveAll;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(1U, written.TablesStream.MethodImplTable.Rows);
+			AssertOverride(written);
 		}
 	}
 }

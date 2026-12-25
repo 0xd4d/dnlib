@@ -21,25 +21,24 @@ namespace dnlib.Tests.Writer {
 		static readonly Lazy<byte[]> compiledImage = new(() => CSharpCompiler.Compile(Source).Image);
 
 		static byte[] Write(Action<ModuleDefMD>? change = null, Action<ModuleWriterOptions>? changeOptions = null, Stream? stream = null) {
-			using (var module = ModuleDefMD.Load(compiledImage.Value)) {
-				change?.Invoke(module);
-				var options = new ModuleWriterOptions(module);
-				changeOptions?.Invoke(options);
-				var memoryStream = new MemoryStream();
-				module.Write(stream ?? memoryStream, options);
-				return memoryStream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			change?.Invoke(module);
+			var options = new ModuleWriterOptions(module);
+			changeOptions?.Invoke(options);
+			var memoryStream = new MemoryStream();
+			module.Write(stream ?? memoryStream, options);
+			return memoryStream.ToArray();
 		}
 
 		static int ReadTimestamp(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return peReader.PEHeaders.CoffHeader.TimeDateStamp;
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return peReader.PEHeaders.CoffHeader.TimeDateStamp;
 		}
 
 		[Fact]
 		public void ModuleFromADeterministicFileIsWrittenAsADeterministicFile() {
-			using (var module = ModuleDefMD.Load(compiledImage.Value))
-				Assert.NotEqual((PdbWriterOptions)0, new ModuleWriterOptions(module).PdbOptions & PdbWriterOptions.Deterministic);
+			using var module = ModuleDefMD.Load(compiledImage.Value);
+			Assert.NotEqual((PdbWriterOptions)0, new ModuleWriterOptions(module).PdbOptions & PdbWriterOptions.Deterministic);
 		}
 
 		[Fact]

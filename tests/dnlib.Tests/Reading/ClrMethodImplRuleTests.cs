@@ -56,22 +56,20 @@ public class D {
 
 		// Every method of C and D that implements a method: "body => declaration"
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var all = from type in new[] { module.Find("C", false), module.Find("D", false) }
-						  from method in type.Methods
-						  from methodOverride in method.Overrides
-						  select Name(methodOverride.MethodBody) + " => " + Name(methodOverride.MethodDeclaration);
-				return string.Join(", ", all.OrderBy(a => a, StringComparer.Ordinal));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var all = from type in new[] { module.Find("C", false), module.Find("D", false) }
+					  from method in type.Methods
+					  from methodOverride in method.Overrides
+					  select Name(methodOverride.MethodBody) + " => " + Name(methodOverride.MethodDeclaration);
+			return string.Join(", ", all.OrderBy(a => a, StringComparer.Ordinal));
 		}
 
 		// The methods of C that implement the methods of I
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var map = loaded.Assembly.GetType("C")!.GetInterfaceMap(loaded.Assembly.GetType("I")!);
-				var all = map.InterfaceMethods.Select((a, i) => map.TargetMethods[i].DeclaringType!.Name + "::" + map.TargetMethods[i].Name + " => I::" + a.Name);
-				return string.Join(", ", all.OrderBy(a => a, StringComparer.Ordinal));
-			}
+			using var loaded = new LoadedAssembly(image);
+			var map = loaded.Assembly.GetType("C")!.GetInterfaceMap(loaded.Assembly.GetType("I")!);
+			var all = map.InterfaceMethods.Select((a, i) => map.TargetMethods[i].DeclaringType!.Name + "::" + map.TargetMethods[i].Name + " => I::" + a.Name);
+			return string.Join(", ", all.OrderBy(a => a, StringComparer.Ordinal));
 		}
 
 		[Theory]
@@ -135,12 +133,11 @@ public class D {
 			var stream = new System.IO.MemoryStream();
 			module.Write(stream);
 
-			using (var read = ModuleDefMD.Load(stream.ToArray())) {
-				var readBody = read.Find("Ns.C`1", false)!.FindMethod("I.A")!;
-				var methodOverride = Assert.Single(readBody.Overrides);
-				Assert.IsType<MemberRefMD>(methodOverride.MethodBody);
-				Assert.Equal("I::A", Name(methodOverride.MethodDeclaration));
-			}
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var readBody = read.Find("Ns.C`1", false)!.FindMethod("I.A")!;
+			var methodOverride = Assert.Single(readBody.Overrides);
+			Assert.IsType<MemberRefMD>(methodOverride.MethodBody);
+			Assert.Equal("I::A", Name(methodOverride.MethodDeclaration));
 		}
 	}
 }

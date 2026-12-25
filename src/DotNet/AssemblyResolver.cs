@@ -433,10 +433,9 @@ namespace dnlib.DotNet {
 			string? runtimeVersion = null;
 			try {
 				if (File2.Exists(appFilename) && RegularFile.HasData(appFilename)) {
-					using (var module = ModuleDefMD.Load(appFilename, AssemblyResolverFactory.NoPdbOptions)) {
-						is64Bit = IsStartedAs64BitProcess(module);
-						runtimeVersion = module.RuntimeVersion;
-					}
+					using var module = ModuleDefMD.Load(appFilename, AssemblyResolverFactory.NoPdbOptions);
+					is64Bit = IsStartedAs64BitProcess(module);
+					runtimeVersion = module.RuntimeVersion;
 				}
 			}
 			catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {

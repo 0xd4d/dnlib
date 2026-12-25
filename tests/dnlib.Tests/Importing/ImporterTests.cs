@@ -120,13 +120,12 @@ namespace dnlib.Tests.Importing {
 			var stream = new System.IO.MemoryStream();
 			module.Write(stream);
 
-			using (var loaded = new LoadedAssembly(stream.ToArray())) {
-				var type = loaded.Assembly.GetTypes().Single(a => a.Name == "Nested" + (DeepNesting - 1));
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			var type = loaded.Assembly.GetTypes().Single(a => a.Name == "Nested" + (DeepNesting - 1));
 
-				var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).Import(type));
+			var outer = GetOutermostTypeRef(new Importer(CreateModule("Target")).Import(type));
 
-				Assert.Equal("DeepLib", Assert.IsType<AssemblyRef>(outer.ResolutionScope, exactMatch: false).Name);
-			}
+			Assert.Equal("DeepLib", Assert.IsType<AssemblyRef>(outer.ResolutionScope, exactMatch: false).Name);
 		}
 
 		// A TypeRef whose resolution scope is a cycle of TypeRefs (invalid metadata) can't be imported

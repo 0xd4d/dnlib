@@ -19,15 +19,14 @@ namespace dnlib.Tests.Pdb {
 		static byte[] Utf8(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
 		static string ReadWithDnlib(byte[] pdb) {
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb))
-				return module.PdbState!.Documents.Single().Url;
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			return module.PdbState!.Documents.Single().Url;
 		}
 
 		static string ReadWithSrm(byte[] pdb) {
-			using (var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb))) {
-				var reader = provider.GetMetadataReader();
-				return reader.GetString(reader.GetDocument(reader.Documents.Single()).Name);
-			}
+			using var provider = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb));
+			var reader = provider.GetMetadataReader();
+			return reader.GetString(reader.GetDocument(reader.Documents.Single()).Name);
 		}
 
 		// separator: the first byte of the name. parts: the texts of the part blobs. partIndexes: the parts of
@@ -156,8 +155,8 @@ namespace dnlib.Tests.Pdb {
 			metadata.AddMethodDebugInformation(document, default);
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb))
-				Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
 		}
 
 		// Two documents: the first name is only a separator of three bytes, the second one has the same separator.
@@ -179,8 +178,8 @@ namespace dnlib.Tests.Pdb {
 			metadata.AddMethodDebugInformation(document, default);
 			var pdb = RawPortablePdb.Write(metadata);
 
-			using (var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb))
-				Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
+			using var module = RoundTrip.LoadWithPdb(RawPortablePdb.Image, pdb);
+			Assert.Equal(new[] { "", "a\u2215a" }, module.PdbState!.Documents.Select(a => a.Url));
 		}
 	}
 }

@@ -82,15 +82,14 @@ namespace dnlib.Tests.Model {
 			property.OtherMethods.Add(AddMethod("other_1"));
 			property.OtherMethods.Add(AddMethod("other_2"));
 
-			using (var read = WriteAndRead()) {
-				var readProperty = GetType(read).FindProperty("Property")!;
+			using var read = WriteAndRead();
+			var readProperty = GetType(read).FindProperty("Property")!;
 
-				Assert.Equal(new[] { "get_First", "get_Second" }, readProperty.GetMethods.Select(a => a.Name.String));
-				Assert.Equal("get_Second", readProperty.GetMethod!.Name);
-				Assert.Equal("set_Property", readProperty.SetMethod!.Name);
-				Assert.Equal(new[] { "other_1", "other_2" }, readProperty.OtherMethods.Select(a => a.Name.String));
-				Assert.True(readProperty.HasOtherMethods);
-			}
+			Assert.Equal(new[] { "get_First", "get_Second" }, readProperty.GetMethods.Select(a => a.Name.String));
+			Assert.Equal("get_Second", readProperty.GetMethod!.Name);
+			Assert.Equal("set_Property", readProperty.SetMethod!.Name);
+			Assert.Equal(new[] { "other_1", "other_2" }, readProperty.OtherMethods.Select(a => a.Name.String));
+			Assert.True(readProperty.HasOtherMethods);
 		}
 
 		// C# has no constants for properties, but the metadata has (the Constant table can have a property)
@@ -100,18 +99,17 @@ namespace dnlib.Tests.Model {
 			property.Constant = new ConstantUser(123);
 			property.Attributes |= PropertyAttributes.HasDefault;
 
-			using (var read = WriteAndRead()) {
-				var readProperty = GetType(read).FindProperty("Property")!;
+			using var read = WriteAndRead();
+			var readProperty = GetType(read).FindProperty("Property")!;
 
-				Assert.True(readProperty.HasConstant);
-				Assert.Equal(123, readProperty.Constant.Value);
-				Assert.Equal(ElementType.I4, readProperty.ElementType);
-				// A new constant replaces the one that was read
-				readProperty.Constant = new ConstantUser("text");
-				Assert.Equal("text", readProperty.Constant.Value);
-				readProperty.Constant = null;
-				Assert.False(readProperty.HasConstant);
-			}
+			Assert.True(readProperty.HasConstant);
+			Assert.Equal(123, readProperty.Constant.Value);
+			Assert.Equal(ElementType.I4, readProperty.ElementType);
+			// A new constant replaces the one that was read
+			readProperty.Constant = new ConstantUser("text");
+			Assert.Equal("text", readProperty.Constant.Value);
+			readProperty.Constant = null;
+			Assert.False(readProperty.HasConstant);
 		}
 
 		[Fact]
@@ -126,21 +124,20 @@ namespace dnlib.Tests.Model {
 			eventDef.InvokeMethod = AddMethod("raise_Changed");
 			eventDef.OtherMethods.Add(AddMethod("other_Changed"));
 
-			using (var read = WriteAndRead()) {
-				var readEvent = GetType(read).FindEvent("Changed")!;
+			using var read = WriteAndRead();
+			var readEvent = GetType(read).FindEvent("Changed")!;
 
-				Assert.Equal("add_Changed", readEvent.AddMethod!.Name);
-				Assert.Equal("remove_Changed", readEvent.RemoveMethod!.Name);
-				Assert.Equal("raise_Changed", readEvent.InvokeMethod!.Name);
-				Assert.Equal("other_Changed", readEvent.OtherMethods.Single().Name);
-				Assert.True(readEvent.HasOtherMethods);
-				Assert.Equal("System.EventHandler", readEvent.EventType!.FullName);
-				// The methods of an event that was read can be replaced
-				readEvent.AddMethod = null;
-				readEvent.InvokeMethod = readEvent.RemoveMethod;
-				Assert.Null(readEvent.AddMethod);
-				Assert.Same(readEvent.RemoveMethod, readEvent.InvokeMethod);
-			}
+			Assert.Equal("add_Changed", readEvent.AddMethod!.Name);
+			Assert.Equal("remove_Changed", readEvent.RemoveMethod!.Name);
+			Assert.Equal("raise_Changed", readEvent.InvokeMethod!.Name);
+			Assert.Equal("other_Changed", readEvent.OtherMethods.Single().Name);
+			Assert.True(readEvent.HasOtherMethods);
+			Assert.Equal("System.EventHandler", readEvent.EventType!.FullName);
+			// The methods of an event that was read can be replaced
+			readEvent.AddMethod = null;
+			readEvent.InvokeMethod = readEvent.RemoveMethod;
+			Assert.Null(readEvent.AddMethod);
+			Assert.Same(readEvent.RemoveMethod, readEvent.InvokeMethod);
 		}
 
 		// Setting the declaring type moves the member from the list of its old type to the list of the new one
@@ -192,12 +189,11 @@ namespace dnlib.Tests.Model {
 			property.GetMethod = AddMethod("get_SetterFirst");
 			property.SetMethod = AddMethod("set_SetterFirst");
 
-			using (var read = WriteAndRead()) {
-				var readType = GetType(read);
-				Assert.Equal("raise_InvokeFirst", readType.FindEvent("InvokeFirst")!.InvokeMethod!.Name);
-				Assert.Equal("remove_RemoveFirst", readType.FindEvent("RemoveFirst")!.RemoveMethod!.Name);
-				Assert.Equal("set_SetterFirst", readType.FindProperty("SetterFirst")!.SetMethod!.Name);
-			}
+			using var read = WriteAndRead();
+			var readType = GetType(read);
+			Assert.Equal("raise_InvokeFirst", readType.FindEvent("InvokeFirst")!.InvokeMethod!.Name);
+			Assert.Equal("remove_RemoveFirst", readType.FindEvent("RemoveFirst")!.RemoveMethod!.Name);
+			Assert.Equal("set_SetterFirst", readType.FindProperty("SetterFirst")!.SetMethod!.Name);
 		}
 
 		// The methods of an event or a property that was read are read when one of them is first used, also if
@@ -212,27 +208,26 @@ namespace dnlib.Tests.Model {
 				property.SetMethod = AddMethod("set_" + name);
 			}
 
-			using (var read = WriteAndRead()) {
-				var readType = GetType(read);
-				var replacement = readType.FindMethod("other_Other");
-				var setAdd = readType.FindEvent("SetAdd")!;
-				setAdd.AddMethod = replacement;
-				Assert.Same(replacement, setAdd.AddMethod);
-				Assert.Equal("remove_SetAdd", setAdd.RemoveMethod!.Name);
-				var setInvoke = readType.FindEvent("SetInvoke")!;
-				setInvoke.InvokeMethod = replacement;
-				Assert.Equal("add_SetInvoke", setInvoke.AddMethod!.Name);
-				var setRemove = readType.FindEvent("SetRemove")!;
-				setRemove.RemoveMethod = replacement;
-				Assert.Equal("raise_SetRemove", setRemove.InvokeMethod!.Name);
-				Assert.Equal("other_Other", readType.FindEvent("Other")!.OtherMethods.Single().Name);
+			using var read = WriteAndRead();
+			var readType = GetType(read);
+			var replacement = readType.FindMethod("other_Other");
+			var setAdd = readType.FindEvent("SetAdd")!;
+			setAdd.AddMethod = replacement;
+			Assert.Same(replacement, setAdd.AddMethod);
+			Assert.Equal("remove_SetAdd", setAdd.RemoveMethod!.Name);
+			var setInvoke = readType.FindEvent("SetInvoke")!;
+			setInvoke.InvokeMethod = replacement;
+			Assert.Equal("add_SetInvoke", setInvoke.AddMethod!.Name);
+			var setRemove = readType.FindEvent("SetRemove")!;
+			setRemove.RemoveMethod = replacement;
+			Assert.Equal("raise_SetRemove", setRemove.InvokeMethod!.Name);
+			Assert.Equal("other_Other", readType.FindEvent("Other")!.OtherMethods.Single().Name);
 
-				var setSetter = readType.FindProperty("SetSetter")!;
-				setSetter.SetMethod = replacement;
-				Assert.Same(replacement, setSetter.SetMethod);
-				Assert.Equal("get_SetSetter", setSetter.GetMethod!.Name);
-				Assert.Equal("set_Setters", readType.FindProperty("Setters")!.SetMethods.Single().Name);
-			}
+			var setSetter = readType.FindProperty("SetSetter")!;
+			setSetter.SetMethod = replacement;
+			Assert.Same(replacement, setSetter.SetMethod);
+			Assert.Equal("get_SetSetter", setSetter.GetMethod!.Name);
+			Assert.Equal("set_Setters", readType.FindProperty("Setters")!.SetMethods.Single().Name);
 		}
 
 		// An event or a property that's removed from its type before its methods are read has no methods: they
@@ -243,18 +238,17 @@ namespace dnlib.Tests.Model {
 			var property = AddProperty("Property");
 			property.GetMethod = AddMethod("get_Property");
 
-			using (var read = WriteAndRead()) {
-				var readType = GetType(read);
-				var readEvent = readType.FindEvent("Changed")!;
-				var readProperty = readType.FindProperty("Property")!;
-				readEvent.DeclaringType = null;
-				readProperty.DeclaringType = null;
+			using var read = WriteAndRead();
+			var readType = GetType(read);
+			var readEvent = readType.FindEvent("Changed")!;
+			var readProperty = readType.FindProperty("Property")!;
+			readEvent.DeclaringType = null;
+			readProperty.DeclaringType = null;
 
-				Assert.Null(readEvent.AddMethod);
-				Assert.Empty(readEvent.OtherMethods);
-				Assert.Null(readProperty.GetMethod);
-				Assert.Empty(readProperty.SetMethods);
-			}
+			Assert.Null(readEvent.AddMethod);
+			Assert.Empty(readEvent.OtherMethods);
+			Assert.Null(readProperty.GetMethod);
+			Assert.Empty(readProperty.SetMethods);
 		}
 
 		// The semantics flags of a method that was read are read from the MethodSemantics table, also when a flag
@@ -265,16 +259,15 @@ namespace dnlib.Tests.Model {
 			property.GetMethod = AddMethod("get_Property");
 			property.SetMethod = AddMethod("set_Property");
 
-			using (var read = WriteAndRead()) {
-				var getter = GetType(read).FindMethod("get_Property")!;
-				var setter = GetType(read).FindMethod("set_Property")!;
+			using var read = WriteAndRead();
+			var getter = GetType(read).FindMethod("get_Property")!;
+			var setter = GetType(read).FindMethod("set_Property")!;
 
-				getter.IsOther = true;
-				setter.IsSetter = false;
+			getter.IsOther = true;
+			setter.IsSetter = false;
 
-				Assert.Equal(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Other, getter.SemanticsAttributes);
-				Assert.Equal(MethodSemanticsAttributes.None, setter.SemanticsAttributes);
-			}
+			Assert.Equal(MethodSemanticsAttributes.Getter | MethodSemanticsAttributes.Other, getter.SemanticsAttributes);
+			Assert.Equal(MethodSemanticsAttributes.None, setter.SemanticsAttributes);
 		}
 
 		// A derived class that only initializes otherMethods (the only one its MemberNotNull attribute names)

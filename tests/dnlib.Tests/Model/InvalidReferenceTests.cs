@@ -191,27 +191,26 @@ public class C {
 			Assert.NotEqual(0U, attributeRid);
 			patcher.SetCell(Table.CustomAttribute, attributeRid, "Type", (4000 << 3) | 2);
 
-			using (var readModule = ModuleDefMD.Load(patcher.ToArray())) {
-				var memberRef = readModule.ResolveMemberRef(concatRid)!;
-				var methodSpec = readModule.ResolveMethodSpec(1)!;
-				var method = readModule.Find("C", isReflectionName: true)!.FindMethod("Method")!;
+			using var readModule = ModuleDefMD.Load(patcher.ToArray());
+			var memberRef = readModule.ResolveMemberRef(concatRid)!;
+			var methodSpec = readModule.ResolveMethodSpec(1)!;
+			var method = readModule.Find("C", isReflectionName: true)!.FindMethod("Method")!;
 
-				Assert.True(memberRef.Class.IsInvalid());
-				Assert.Null(memberRef.DeclaringType);
-				// The signature is still read
-				Assert.True(memberRef.IsMethodRef);
-				Assert.False(memberRef.Signature.IsInvalid);
-				Assert.Equal("System.String Concat(System.String,System.String)", memberRef.FullName);
-				Assert.True(methodSpec.Method.IsInvalid());
-				Assert.False(methodSpec.GenericInstMethodSig.IsInvalid);
-				var attribute = Assert.Single(method.CustomAttributes);
-				Assert.True(attribute.Constructor.IsInvalid());
-				Assert.True(attribute.IsRawBlob);
-				Assert.Null(attribute.AttributeType);
-				// The tokens are still not found
-				Assert.Null(readModule.ResolveMemberRefParent((4000 << 3) | 1));
-				Assert.Null(readModule.ResolveMethodDefOrRef((4000 << 1) | 1));
-			}
+			Assert.True(memberRef.Class.IsInvalid());
+			Assert.Null(memberRef.DeclaringType);
+			// The signature is still read
+			Assert.True(memberRef.IsMethodRef);
+			Assert.False(memberRef.Signature.IsInvalid);
+			Assert.Equal("System.String Concat(System.String,System.String)", memberRef.FullName);
+			Assert.True(methodSpec.Method.IsInvalid());
+			Assert.False(methodSpec.GenericInstMethodSig.IsInvalid);
+			var attribute = Assert.Single(method.CustomAttributes);
+			Assert.True(attribute.Constructor.IsInvalid());
+			Assert.True(attribute.IsRawBlob);
+			Assert.Null(attribute.AttributeType);
+			// The tokens are still not found
+			Assert.Null(readModule.ResolveMemberRefParent((4000 << 3) | 1));
+			Assert.Null(readModule.ResolveMethodDefOrRef((4000 << 1) | 1));
 		}
 
 		[Fact]
@@ -271,8 +270,8 @@ public class C {
 			// With a logger that doesn't throw, the module is written and can be read
 			var stream = new System.IO.MemoryStream();
 			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
-			using (var readModule = ModuleDefMD.Load(stream.ToArray()))
-				Assert.NotNull(CreatedModule.GetType(readModule));
+			using var readModule = ModuleDefMD.Load(stream.ToArray());
+			Assert.NotNull(CreatedModule.GetType(readModule));
 		}
 
 		// A MethodOverride is a struct: a method that was never set is also the invalid method reference, and two

@@ -49,8 +49,8 @@ namespace dnlib.TestUtils {
 		/// Gets the offset of the stored checksum in the PE file
 		/// </summary>
 		public static int GetChecksumOffset(byte[] image) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return peReader.PEHeaders.PEHeaderStartOffset + checksumOffsetInOptionalHeader;
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return peReader.PEHeaders.PEHeaderStartOffset + checksumOffsetInOptionalHeader;
 		}
 	}
 }

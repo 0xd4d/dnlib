@@ -40,16 +40,15 @@ public static class Marker {
 		static readonly string objectToken, listToken, dateTimeToken, markerToken, nullableToken;
 
 		static ClrSignatureRuleTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var type = module.Find("Marker", isReflectionName: true)!;
-				fieldRid = type.FindField("Field")!.Rid;
-				methodRid = type.FindMethod("Method")!.Rid;
-				objectToken = GetCodedToken(module.GetTypeRefs().Single(a => a.FullName == "System.Object"));
-				listToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "List`1"));
-				dateTimeToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "DateTime"));
-				markerToken = GetCodedToken(type);
-				nullableToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "Nullable`1"));
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var type = module.Find("Marker", isReflectionName: true)!;
+			fieldRid = type.FindField("Field")!.Rid;
+			methodRid = type.FindMethod("Method")!.Rid;
+			objectToken = GetCodedToken(module.GetTypeRefs().Single(a => a.FullName == "System.Object"));
+			listToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "List`1"));
+			dateTimeToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "DateTime"));
+			markerToken = GetCodedToken(type);
+			nullableToken = GetCodedToken(module.GetTypeRefs().Single(a => a.Name == "Nullable`1"));
 		}
 
 		// The token of a type in a signature: the row and (in the 2 low bits) the table. It's one byte here.
@@ -91,26 +90,24 @@ public static class Marker {
 		static string WithoutAssemblyNames(string typeName) => Regex.Replace(typeName, @", [\w.]+, Version=[\d.]+, Culture=neutral, PublicKeyToken=\w+", "");
 
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var field = module.ResolveField(fieldRid)!;
-				if (field.FieldSig.IsInvalid)
-					return "no signature";
-				var type = field.FieldSig.Type;
-				// The reflection name of a function pointer doesn't show its signature
-				if (type is FnPtrSig or VarZapSig)
-					return type.FullName;
-				return type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var field = module.ResolveField(fieldRid)!;
+			if (field.FieldSig.IsInvalid)
+				return "no signature";
+			var type = field.FieldSig.Type;
+			// The reflection name of a function pointer doesn't show its signature
+			if (type is FnPtrSig or VarZapSig)
+				return type.FullName;
+			return type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var field = loaded.Assembly.ManifestModule.ResolveField(new MDToken(Table.Field, fieldRid).ToInt32())!;
-					var type = field.FieldType;
-					// A function pointer has no full name
-					return WithoutAssemblyNames(type.FullName ?? type.ToString());
-				}
+				using var loaded = new LoadedAssembly(image);
+				var field = loaded.Assembly.ManifestModule.ResolveField(new MDToken(Table.Field, fieldRid).ToInt32())!;
+				var type = field.FieldType;
+				// A function pointer has no full name
+				return WithoutAssemblyNames(type.FullName ?? type.ToString());
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -241,26 +238,24 @@ public static class Marker {
 
 		// "return type(parameter type,parameter type)"
 		static string ReadMethodWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var sig = module.ResolveMethod(methodRid)!.MethodSig;
-				if (sig.IsInvalid)
-					return "no signature";
-				// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
-				static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig or VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
-				var parameters = sig.Params.Select(Name);
-				if (sig.ParamsAfterSentinel is not null)
-					parameters = parameters.Concat(new[] { "..." }).Concat(sig.ParamsAfterSentinel.Select(Name));
-				return $"{Name(sig.RetType)}({string.Join(",", parameters)})";
-			}
+			using var module = ModuleDefMD.Load(image);
+			var sig = module.ResolveMethod(methodRid)!.MethodSig;
+			if (sig.IsInvalid)
+				return "no signature";
+			// A generic parameter that doesn't exist has no reflection name: "!!0" is its dnlib name
+			static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : type is GenericSig or VarZapSig ? type.FullName : WithoutAssemblyNames(type.ReflectionFullName);
+			var parameters = sig.Params.Select(Name);
+			if (sig.ParamsAfterSentinel is not null)
+				parameters = parameters.Concat(new[] { "..." }).Concat(sig.ParamsAfterSentinel.Select(Name));
+			return $"{Name(sig.RetType)}({string.Join(",", parameters)})";
 		}
 
 		static string ReadMethodWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-					static string Name(Type type) => WithoutAssemblyNames(type.FullName ?? type.ToString());
-					return $"{Name(method.ReturnType)}({string.Join(",", method.GetParameters().Select(a => Name(a.ParameterType)))})";
-				}
+				using var loaded = new LoadedAssembly(image);
+				var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+				static string Name(Type type) => WithoutAssemblyNames(type.FullName ?? type.ToString());
+				return $"{Name(method.ReturnType)}({string.Join(",", method.GetParameters().Select(a => Name(a.ParameterType)))})";
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -269,8 +264,8 @@ public static class Marker {
 
 		static string CallMethodWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image))
-					loaded.Assembly.GetType("Other", throwOnError: true)!.GetMethod("Call")!.Invoke(null, null);
+				using var loaded = new LoadedAssembly(image);
+				loaded.Assembly.GetType("Other", throwOnError: true)!.GetMethod("Call")!.Invoke(null, null);
 				return "called";
 			}
 			catch (System.Reflection.TargetInvocationException ex) {
@@ -292,8 +287,8 @@ public static class Marker {
 			var image = CreateImage(signature, Table.Method, blobLength);
 
 			ClrReaderComparison.AssertReadAskOnlyDotNet(expectedDnlib, ReadMethodWithDnlib(image), expectedRuntime, () => CallMethodWithTheRuntime(image));
-			using (var module = ModuleDefMD.Load(image))
-				Assert.Null(module.ResolveMethod(methodRid)!.MethodSig.ExtraData);
+			using var module = ModuleDefMD.Load(image);
+			Assert.Null(module.ResolveMethod(methodRid)!.MethodSig.ExtraData);
 		}
 
 		// A method signature: the calling convention (0: a static method), the number of parameters, the
@@ -445,16 +440,15 @@ public static class Marker {
 			Assert.SkipUnless(TestRuntime.IsCoreClr,
 				"Only .NET has a usable System.Type for it (in .NET Framework, eg. GetElementType() of its by-ref type is null and its FullName throws)");
 			var image = CreateImage(signature, Table.Method);
-			using (var loaded = new LoadedAssembly(image)) {
-				var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-				var imported = new Importer(new ModuleDefUser("Importer.dll")).Import(method);
-				var sig = imported.MethodSig!;
-				static string Name(TypeSig? type) => WithoutAssemblyNames(type!.ReflectionFullName);
-				Assert.Equal(expected, $"{Name(sig.RetType)}({string.Join(",", sig.Params.Select(Name))})");
-				var types = sig.Params.Count == 0 ? new[] { (sig.RetType, method.ReturnType) } : new[] { (sig.Params[0], method.GetParameters()[0].ParameterType) };
-				var (importedType, reflectionType) = types[0];
-				Assert.True(new SigComparer().Equals(importedType, reflectionType), $"{importedType} != {reflectionType}");
-			}
+			using var loaded = new LoadedAssembly(image);
+			var method = (System.Reflection.MethodInfo)loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+			var imported = new Importer(new ModuleDefUser("Importer.dll")).Import(method);
+			var sig = imported.MethodSig!;
+			static string Name(TypeSig? type) => WithoutAssemblyNames(type!.ReflectionFullName);
+			Assert.Equal(expected, $"{Name(sig.RetType)}({string.Join(",", sig.Params.Select(Name))})");
+			var types = sig.Params.Count == 0 ? new[] { (sig.RetType, method.ReturnType) } : new[] { (sig.Params[0], method.GetParameters()[0].ParameterType) };
+			var (importedType, reflectionType) = types[0];
+			Assert.True(new SigComparer().Equals(importedType, reflectionType), $"{importedType} != {reflectionType}");
 		}
 
 		// Fixed in this commit: the parameters after a sentinel were in MethodSig.ParamsAfterSentinel, so the
@@ -463,12 +457,11 @@ public static class Marker {
 		public void SentinelInTheSignatureOfAMethodDefinitionIsIgnored() {
 			var image = CreateImage("00 02 01 08 41 0E", Table.Method);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				Assert.Null(method.MethodSig.ParamsAfterSentinel);
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a.FullName));
-				Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type.FullName));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var method = module.ResolveMethod(methodRid)!;
+			Assert.Null(method.MethodSig.ParamsAfterSentinel);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, method.MethodSig.Params.Select(a => a.FullName));
+			Assert.Equal(new[] { "System.Int32", "System.String" }, method.Parameters.Select(a => a.Type.FullName));
 		}
 
 		// Fixed in this commit: the runtime ignores a sentinel when it creates the type of a function pointer, so
@@ -483,22 +476,20 @@ public static class Marker {
 		public void FunctionPointerWithASentinelIsEqualToTheTypeOfTheRuntime(string signature, string expectedDnlib, string expectedRuntime) {
 			var image = CreateImage(signature, Table.Method);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var fnPtr = module.ResolveMethod(methodRid)!.MethodSig.Params[0];
-				Assert.Equal(expectedDnlib, fnPtr.FullName);
-				Assert.Equal(new[] { "System.Int32", "System.String" }, ((FnPtrSig)fnPtr).MethodSig.Params.Concat(((FnPtrSig)fnPtr).MethodSig.ParamsAfterSentinel!).Select(a => a.FullName));
+			using var module = ModuleDefMD.Load(image);
+			var fnPtr = module.ResolveMethod(methodRid)!.MethodSig.Params[0];
+			Assert.Equal(expectedDnlib, fnPtr.FullName);
+			Assert.Equal(new[] { "System.Int32", "System.String" }, ((FnPtrSig)fnPtr).MethodSig.Params.Concat(((FnPtrSig)fnPtr).MethodSig.ParamsAfterSentinel!).Select(a => a.FullName));
 
-				ClrReaderComparison.AssertRead("System.Void((fnptr))", ReadMethodWithDnlib(image), expectedRuntime, () => ReadMethodWithTheRuntime(image));
-				// Only .NET 8+ has function pointer types (it's an IntPtr in .NET Framework)
-				if (!TestRuntime.IsCoreClr || ClrReaderComparison.IsRuntimeNotAsked)
-					return;
-				using (var loaded = new LoadedAssembly(image)) {
-					var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
-					var type = method.GetParameters()[0].ParameterType;
-					Assert.True(new SigComparer().Equals(fnPtr, type));
-					Assert.True(new SigComparer().Equals(type, fnPtr));
-				}
-			}
+			ClrReaderComparison.AssertRead("System.Void((fnptr))", ReadMethodWithDnlib(image), expectedRuntime, () => ReadMethodWithTheRuntime(image));
+			// Only .NET 8+ has function pointer types (it's an IntPtr in .NET Framework)
+			if (!TestRuntime.IsCoreClr || ClrReaderComparison.IsRuntimeNotAsked)
+				return;
+			using var loaded = new LoadedAssembly(image);
+			var method = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!;
+			var type = method.GetParameters()[0].ParameterType;
+			Assert.True(new SigComparer().Equals(fnPtr, type));
+			Assert.True(new SigComparer().Equals(type, fnPtr));
 		}
 
 		// The signature of the property (the indexer of Indexed) is then the bytes
@@ -518,22 +509,20 @@ public static class Marker {
 
 		// "type [parameter type,parameter type]"
 		static string ReadPropertyWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var sig = module.ResolveProperty(1)!.PropertySig;
-				if (sig.IsInvalid)
-					return "no signature";
-				static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
-				return $"{Name(sig.RetType)} [{string.Join(",", sig.Params.Select(Name))}]";
-			}
+			using var module = ModuleDefMD.Load(image);
+			var sig = module.ResolveProperty(1)!.PropertySig;
+			if (sig.IsInvalid)
+				return "no signature";
+			static string Name(TypeSig? type) => type is null || type.IsInvalid ? "no type" : WithoutAssemblyNames(type.ReflectionFullName);
+			return $"{Name(sig.RetType)} [{string.Join(",", sig.Params.Select(Name))}]";
 		}
 
 		// System.Reflection reads the types of the parameters of the signature for PropertyInfo.ToString()
 		static string ReadPropertyWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var property = loaded.Assembly.GetType("Indexed")!.GetProperties().Single();
-					return property.ToString()!;
-				}
+				using var loaded = new LoadedAssembly(image);
+				var property = loaded.Assembly.GetType("Indexed")!.GetProperties().Single();
+				return property.ToString()!;
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;
@@ -581,24 +570,22 @@ public static class Marker {
 		}
 
 		static string ReadTypeSpecWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.ResolveTypeSpec(1)!.TypeSig;
-				if (type.IsInvalid)
-					return "no type";
-				// The reflection name of a function pointer doesn't show its signature, and the reflection full
-				// name of a generic parameter with a rid is an empty string
-				if (type is FnPtrSig or VarZapSig)
-					return type.FullName;
-				return WithoutAssemblyNames(type.ReflectionFullName);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.ResolveTypeSpec(1)!.TypeSig;
+			if (type.IsInvalid)
+				return "no type";
+			// The reflection name of a function pointer doesn't show its signature, and the reflection full
+			// name of a generic parameter with a rid is an empty string
+			if (type is FnPtrSig or VarZapSig)
+				return type.FullName;
+			return WithoutAssemblyNames(type.ReflectionFullName);
 		}
 
 		static string ReadTypeSpecWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeSpec, 1).ToInt32());
-					return WithoutAssemblyNames(type.FullName ?? type.ToString());
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.ManifestModule.ResolveType(new MDToken(Table.TypeSpec, 1).ToInt32());
+				return WithoutAssemblyNames(type.FullName ?? type.ToString());
 			}
 			catch (Exception ex) {
 				return "throws " + ex.GetType().Name;

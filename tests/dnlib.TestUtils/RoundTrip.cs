@@ -24,14 +24,13 @@ namespace dnlib.TestUtils {
 		/// <param name="image">A PE file with only IL code</param>
 		/// <returns>The written file</returns>
 		public static byte[] CheckWithNewMetadata(byte[] image) {
-			using (var original = ModuleDefMD.Load(image)) {
-				var writtenImage = Write(original, new ModuleWriterOptions(original));
-				using (var written = ModuleDefMD.Load(writtenImage)) {
-					ChangeReadyToRunHeader(original, written);
-					ModuleComparer.AssertEqual(original, written);
-				}
-				return writtenImage;
+			using var original = ModuleDefMD.Load(image);
+			var writtenImage = Write(original, new ModuleWriterOptions(original));
+			using (var written = ModuleDefMD.Load(writtenImage)) {
+				ChangeReadyToRunHeader(original, written);
+				ModuleComparer.AssertEqual(original, written);
 			}
+			return writtenImage;
 		}
 
 		// ModuleWriter writes a ReadyToRun file (a precompiled assembly of .NET) as an IL only file, without the OS in its machine
@@ -50,17 +49,16 @@ namespace dnlib.TestUtils {
 		/// <param name="image">A PE file with only IL code</param>
 		/// <returns>The written file</returns>
 		public static byte[] CheckWithPreservedMetadata(byte[] image) {
-			using (var original = ModuleDefMD.Load(image)) {
-				var writerOptions = new ModuleWriterOptions(original);
-				writerOptions.MetadataOptions.Flags |= MetadataFlags.PreserveAll | MetadataFlags.KeepOldMaxStack;
-				var writtenImage = Write(original, writerOptions);
-				using (var written = ModuleDefMD.Load(writtenImage)) {
-					ChangeReadyToRunHeader(original, written);
-					ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
-					AssertSameTokens(original, written);
-				}
-				return writtenImage;
+			using var original = ModuleDefMD.Load(image);
+			var writerOptions = new ModuleWriterOptions(original);
+			writerOptions.MetadataOptions.Flags |= MetadataFlags.PreserveAll | MetadataFlags.KeepOldMaxStack;
+			var writtenImage = Write(original, writerOptions);
+			using (var written = ModuleDefMD.Load(writtenImage)) {
+				ChangeReadyToRunHeader(original, written);
+				ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
+				AssertSameTokens(original, written);
 			}
+			return writtenImage;
 		}
 
 		/// <summary>
@@ -74,21 +72,20 @@ namespace dnlib.TestUtils {
 		/// if the new ones fit</param>
 		/// <returns>The written file</returns>
 		public static byte[] CheckWithNativeWriter(byte[] image, bool optimizeImageSize) {
-			using (var original = ModuleDefMD.Load(image)) {
-				var stream = new MemoryStream();
-				var writerOptions = new NativeModuleWriterOptions(original, optimizeImageSize);
-				// The tokens are preserved by default
-				writerOptions.MetadataOptions.Flags |= MetadataFlags.KeepOldMaxStack;
-				original.NativeWrite(stream, writerOptions);
-				var writtenImage = stream.ToArray();
-				using (var written = ModuleDefMD.Load(writtenImage)) {
-					ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
-					// Native code can use the tokens of methods, so they're always preserved. The other tokens
-					// are only preserved if the new metadata must fit in the location of the old metadata.
-					AssertSameTokens(original, written, onlyMethods: !optimizeImageSize);
-				}
-				return writtenImage;
+			using var original = ModuleDefMD.Load(image);
+			var stream = new MemoryStream();
+			var writerOptions = new NativeModuleWriterOptions(original, optimizeImageSize);
+			// The tokens are preserved by default
+			writerOptions.MetadataOptions.Flags |= MetadataFlags.KeepOldMaxStack;
+			original.NativeWrite(stream, writerOptions);
+			var writtenImage = stream.ToArray();
+			using (var written = ModuleDefMD.Load(writtenImage)) {
+				ModuleComparer.AssertEqual(original, written, new ModuleDumpOptions { MaxStack = true });
+				// Native code can use the tokens of methods, so they're always preserved. The other tokens
+				// are only preserved if the new metadata must fit in the location of the old metadata.
+				AssertSameTokens(original, written, onlyMethods: !optimizeImageSize);
 			}
+			return writtenImage;
 		}
 
 		/// <summary>
@@ -101,12 +98,11 @@ namespace dnlib.TestUtils {
 		/// <see cref="MetadataFlags.KeepOldMaxStack"/>, <c>false</c> to let the writer create new metadata</param>
 		/// <returns>The written files</returns>
 		public static CompiledAssembly CheckWithPortablePdb(byte[] image, byte[] pdb, bool preserveMetadata) {
-			using (var original = LoadWithPdb(image, pdb)) {
-				var written = WriteWithPortablePdb(original, preserveMetadata);
-				using (var writtenModule = LoadWithPdb(written.Image, written.Pdb!))
-					ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true, MaxStack = preserveMetadata });
-				return written;
-			}
+			using var original = LoadWithPdb(image, pdb);
+			var written = WriteWithPortablePdb(original, preserveMetadata);
+			using (var writtenModule = LoadWithPdb(written.Image, written.Pdb!))
+				ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { Pdb = true, MaxStack = preserveMetadata });
+			return written;
 		}
 
 		/// <summary>
@@ -157,23 +153,22 @@ namespace dnlib.TestUtils {
 
 		// ModuleComparer already checked that the two modules have the same types and members in the same order
 		static void AssertSameTokens(ModuleDef expected, ModuleDef actual, bool onlyMethods = false) {
-			using (var expectedTypes = expected.GetTypes().GetEnumerator())
-			using (var actualTypes = actual.GetTypes().GetEnumerator()) {
-				while (expectedTypes.MoveNext() && actualTypes.MoveNext()) {
-					var expectedType = expectedTypes.Current;
-					var actualType = actualTypes.Current;
-					for (int i = 0; i < expectedType.Methods.Count; i++)
-						AssertSameToken(expectedType.Methods[i], actualType.Methods[i]);
-					if (onlyMethods)
-						continue;
-					AssertSameToken(expectedType, actualType);
-					for (int i = 0; i < expectedType.Fields.Count; i++)
-						AssertSameToken(expectedType.Fields[i], actualType.Fields[i]);
-					for (int i = 0; i < expectedType.Properties.Count; i++)
-						AssertSameToken(expectedType.Properties[i], actualType.Properties[i]);
-					for (int i = 0; i < expectedType.Events.Count; i++)
-						AssertSameToken(expectedType.Events[i], actualType.Events[i]);
-				}
+			using var expectedTypes = expected.GetTypes().GetEnumerator();
+			using var actualTypes = actual.GetTypes().GetEnumerator();
+			while (expectedTypes.MoveNext() && actualTypes.MoveNext()) {
+				var expectedType = expectedTypes.Current;
+				var actualType = actualTypes.Current;
+				for (int i = 0; i < expectedType.Methods.Count; i++)
+					AssertSameToken(expectedType.Methods[i], actualType.Methods[i]);
+				if (onlyMethods)
+					continue;
+				AssertSameToken(expectedType, actualType);
+				for (int i = 0; i < expectedType.Fields.Count; i++)
+					AssertSameToken(expectedType.Fields[i], actualType.Fields[i]);
+				for (int i = 0; i < expectedType.Properties.Count; i++)
+					AssertSameToken(expectedType.Properties[i], actualType.Properties[i]);
+				for (int i = 0; i < expectedType.Events.Count; i++)
+					AssertSameToken(expectedType.Events[i], actualType.Events[i]);
 			}
 		}
 

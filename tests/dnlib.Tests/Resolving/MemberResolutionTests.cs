@@ -267,11 +267,10 @@ public class WithStaticConstructor {
 			if (isRead) {
 				var stream = new System.IO.MemoryStream();
 				module.Write(stream);
-				using (var readModule = ModuleDefMD.Load(stream.ToArray())) {
-					var type = readModule.Find("Derived", isReflectionName: true)!;
-					type.FindMethodCheckBaseType("WithModifiers", sig);
-					Assert.Null(type.FindMethodCheckBaseType("WithModifiers", MethodSig.CreateStatic(CorLib.Void)));
-				}
+				using var readModule = ModuleDefMD.Load(stream.ToArray());
+				var type = readModule.Find("Derived", isReflectionName: true)!;
+				type.FindMethodCheckBaseType("WithModifiers", sig);
+				Assert.Null(type.FindMethodCheckBaseType("WithModifiers", MethodSig.CreateStatic(CorLib.Void)));
 			}
 			else {
 				var found = derived.FindMethodCheckBaseType("WithModifiers", sig);

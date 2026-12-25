@@ -24,16 +24,15 @@ namespace dnlib.Tests.Writer {
 
 		static byte[] CreateModule(string fieldName) {
 			var image = CSharpCompiler.Compile("public class C { }").Image;
-			using (var module = ModuleDefMD.Load(image)) {
-				var field = new FieldDefUser(fieldName, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Assembly | FieldAttributes.Static) {
-					HasFieldRVA = true,
-					InitialValue = new byte[4],
-				};
-				module.GlobalType!.Fields.Add(field);
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var field = new FieldDefUser(fieldName, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Assembly | FieldAttributes.Static) {
+				HasFieldRVA = true,
+				InitialValue = new byte[4],
+			};
+			module.GlobalType!.Fields.Add(field);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// Fixed in this commit: there was no warning

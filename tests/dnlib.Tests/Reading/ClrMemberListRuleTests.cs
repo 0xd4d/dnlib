@@ -43,14 +43,13 @@ public static class C {
 		// The tests use row numbers, so the file must only have the classes A, B and C: the compiler can
 		// add other types (attributes that the target framework doesn't have)
 		static byte[] Compile(string source) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Name.Length != 1).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && a.Name.Length != 1).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		// The Property and the Event table have 6 rows (2 of every class), and every class has a row in the
@@ -106,20 +105,19 @@ public static class C {
 		static readonly string[] typeNames = ["<Module>", "A", "B", "C"];
 
 		internal static string[] ReadMembersWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
-				return [.. typeNames.Select(name => {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+			return [.. typeNames.Select(name => {
 					var type = module.Types.Single(a => a.Name == name);
 					return Describe(name, [.. type.Fields.Select(a => a.Name.String)], [.. type.Methods.Select(a => a.Name.String)]);
 				})];
-			}
 		}
 
 		// Every type is read on its own: a type that the CLR doesn't load is "throws" and the exception
 		static string[] ReadMembersWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var module = loaded.Assembly.ManifestModule;
-					return [.. typeNames.Select(name => {
+				using var loaded = new LoadedAssembly(image);
+				var module = loaded.Assembly.ManifestModule;
+				return [.. typeNames.Select(name => {
 						if (name == "<Module>")
 							return $"{name}[{Names(() => module.GetFields(Declared))}; {Names(() => module.GetMethods(Declared))}]";
 						try {
@@ -130,7 +128,6 @@ public static class C {
 							return $"{name}[throws {ex.GetType().Name}]";
 						}
 					})];
-				}
 			}
 			catch (Exception ex) {
 				return ["throws " + ex.GetType().Name];
@@ -187,20 +184,19 @@ public static class C {
 		// A parameter has the name of the row with its number (the Sequence column). Every method has two
 		// parameters, so that the rows of another method also have the numbers of parameters that exist.
 		internal static string[] ReadParametersWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
-				var methods = module.Types.SelectMany(a => a.Methods).ToArray();
-				return [.. methodNames.Select(name => {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+			var methods = module.Types.SelectMany(a => a.Methods).ToArray();
+			return [.. methodNames.Select(name => {
 					var method = methods.First(a => a.Name == name);
 					return $"{name}({string.Join(",", method.Parameters.Select(a => a.Name))})";
 				})];
-			}
 		}
 
 		static string[] ReadParametersWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var methods = loaded.Assembly.GetTypes().SelectMany(a => a.GetMethods(Declared)).ToArray();
-					return [.. methodNames.Select(name => {
+				using var loaded = new LoadedAssembly(image);
+				var methods = loaded.Assembly.GetTypes().SelectMany(a => a.GetMethods(Declared)).ToArray();
+				return [.. methodNames.Select(name => {
 						var method = methods.Single(a => a.Name == name);
 						try {
 							return $"{name}({string.Join(",", method.GetParameters().Select(a => a.Name))})";
@@ -209,7 +205,6 @@ public static class C {
 							return $"{name}(throws)";
 						}
 					})];
-				}
 			}
 			catch (Exception ex) {
 				return ["throws " + ex.GetType().Name];
@@ -254,22 +249,20 @@ public static class C {
 		static readonly string[] classNames = ["A", "B", "C"];
 
 		internal static string[] ReadPropertiesWithDnlib(byte[] image, CLRRuntimeReaderKind runtime = CLRRuntimeReaderKind.CLR) {
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime))) {
-				return [.. classNames.Select(name => {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+			return [.. classNames.Select(name => {
 					var type = module.Types.Single(a => a.Name == name);
 					return Describe(name, [.. type.Properties.Select(a => a.Name.String)], [.. type.Events.Select(a => a.Name.String)]);
 				})];
-			}
 		}
 
 		static string[] ReadPropertiesWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					return [.. classNames.Select(name => {
+				using var loaded = new LoadedAssembly(image);
+				return [.. classNames.Select(name => {
 						var type = loaded.Assembly.GetType(name, throwOnError: true)!;
 						return $"{name}[{Names(() => type.GetProperties(Declared))}; {Names(() => type.GetEvents(Declared))}]";
 					})];
-				}
 			}
 			catch (Exception ex) {
 				return ["throws " + ex.GetType().Name];

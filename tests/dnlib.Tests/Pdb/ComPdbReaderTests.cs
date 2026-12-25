@@ -75,18 +75,18 @@ namespace dnlib.Tests.Pdb {
 		[Fact]
 		public void DiaSymReaderOfDotNetFrameworkReadsTheSameAsTheManagedReader() {
 			SkipUnlessWindows();
-			using (var managed = Load(Windows, PdbReaderOptions.None))
-			using (var com = Load(Windows, PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader))
-				Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
+			using var managed = Load(Windows, PdbReaderOptions.None);
+			using var com = Load(Windows, PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader);
+			Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
 		}
 
 		// Without both native readers, dnlib's managed reader is used
 		[Fact]
 		public void ManagedReaderIsUsedIfNoNativeReaderMayBeUsed() {
 			SkipUnlessWindows();
-			using (var managed = Load(Windows, PdbReaderOptions.None))
-			using (var com = Load(Windows, PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader | PdbReaderOptions.NoOldDiaSymReader))
-				Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
+			using var managed = Load(Windows, PdbReaderOptions.None);
+			using var com = Load(Windows, PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader | PdbReaderOptions.NoOldDiaSymReader);
+			Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
 		}
 
 #if NET
@@ -97,9 +97,9 @@ namespace dnlib.Tests.Pdb {
 			SkipUnlessWindows();
 			// It's enabled by default, so the switch doesn't change other tests that run at the same time
 			AppContext.SetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", true);
-			using (var managed = Load(Windows, PdbReaderOptions.None))
-			using (var com = Load(Windows, PdbReaderOptions.MicrosoftComReader))
-				Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
+			using var managed = Load(Windows, PdbReaderOptions.None);
+			using var com = Load(Windows, PdbReaderOptions.MicrosoftComReader);
+			Assert.Equal(GetDebugInfo(managed), GetDebugInfo(com));
 		}
 #endif
 
@@ -116,8 +116,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader)]
 		public void PdbOfAnotherModuleIsNotLoaded(PdbReaderOptions options) {
 			SkipUnlessWindows();
-			using (var module = TryLoad(Windows.Image, otherAssembly.Value.Pdb, options)!)
-				Assert.Null(module.PdbState);
+			using var module = TryLoad(Windows.Image, otherAssembly.Value.Pdb, options)!;
+			Assert.Null(module.PdbState);
 		}
 
 		// A PDB whose age (in the PDB info stream) isn't the age in the PE file's debug directory is another
@@ -134,8 +134,8 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(1U, LittleEndian.ToUInt32(image, ageOffset));
 				LittleEndian.GetBytes(2).CopyTo(image, ageOffset);
 			}
-			using (var module = TryLoad(image, Windows.Pdb, options)!)
-				Assert.Null(module.PdbState);
+			using var module = TryLoad(image, Windows.Pdb, options)!;
+			Assert.Null(module.PdbState);
 		}
 
 		// A file that starts like a Windows PDB but has no valid data isn't loaded
@@ -144,8 +144,8 @@ namespace dnlib.Tests.Pdb {
 			SkipUnlessWindows();
 			var pdb = new byte[0x2000];
 			Encoding.ASCII.GetBytes("Microsoft C/C++ MSF 7.00\r\n\u001ADS\0").CopyTo(pdb, 0);
-			using (var module = TryLoad(Windows.Image, pdb, PdbReaderOptions.MicrosoftComReader)!)
-				Assert.Null(module.PdbState);
+			using var module = TryLoad(Windows.Image, pdb, PdbReaderOptions.MicrosoftComReader)!;
+			Assert.Null(module.PdbState);
 		}
 
 		// The CodeView data in the debug directory starts with "RSDS". Without it, the GUID of the PDB isn't
@@ -160,8 +160,8 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal("RSDS", Encoding.ASCII.GetString(image, offset, 4));
 				image[offset] = (byte)'X';
 			}
-			using (var module = TryLoad(image, Windows.Pdb, PdbReaderOptions.MicrosoftComReader)!)
-				Assert.Null(module.PdbState);
+			using var module = TryLoad(image, Windows.Pdb, PdbReaderOptions.MicrosoftComReader)!;
+			Assert.Null(module.PdbState);
 		}
 
 		// A local that the compiler created is hidden in the debugger. The COM reader reads that flag.

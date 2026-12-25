@@ -38,36 +38,34 @@ namespace dnlib.Tests.RoundTrips {
 		[Fact]
 		public void CompiledFileIsAMixedModeAssembly() {
 			SkipWithoutTheCompiler();
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				Assert.False(module.IsILOnly);
-				Assert.Equal(dnlib.PE.Machine.AMD64, module.Machine);
-				Assert.NotNull(module.Assembly);
+			using var module = ModuleDefMD.Load(image.Value);
+			Assert.False(module.IsILOnly);
+			Assert.Equal(dnlib.PE.Machine.AMD64, module.Machine);
+			Assert.NotNull(module.Assembly);
 
-				var calculator = module.Find("MixedMode.Calculator", isReflectionName: true)!;
-				Assert.NotNull(calculator.FindMethod("Add"));
-				Assert.True(calculator.FindMethod("Add")!.HasBody);
-				// The native functions are global methods without IL code: their RVA is native code
-				var nativeMethods = module.GlobalType!.Methods.Where(a => a.IsNative).ToList();
-				Assert.NotEmpty(nativeMethods);
-				Assert.All(nativeMethods, a => {
-					Assert.Null(a.Body);
-					Assert.NotNull(a.NativeBody);
-					Assert.NotEqual((dnlib.PE.RVA)0, a.NativeBody.RVA);
-				});
-				Assert.Contains(nativeMethods, a => a.Name.Contains("NativeAdd"));
-			}
+			var calculator = module.Find("MixedMode.Calculator", isReflectionName: true)!;
+			Assert.NotNull(calculator.FindMethod("Add"));
+			Assert.True(calculator.FindMethod("Add")!.HasBody);
+			// The native functions are global methods without IL code: their RVA is native code
+			var nativeMethods = module.GlobalType!.Methods.Where(a => a.IsNative).ToList();
+			Assert.NotEmpty(nativeMethods);
+			Assert.All(nativeMethods, a => {
+				Assert.Null(a.Body);
+				Assert.NotNull(a.NativeBody);
+				Assert.NotEqual((dnlib.PE.RVA)0, a.NativeBody.RVA);
+			});
+			Assert.Contains(nativeMethods, a => a.Name.Contains("NativeAdd"));
 		}
 
 		[Fact]
 		public void EverythingCanBeRead() {
 			SkipWithoutTheCompiler();
-			using (var onDemand = ModuleDefMD.Load(image.Value))
-			using (var everything = ModuleDefMD.Load(image.Value)) {
-				everything.LoadEverything();
+			using var onDemand = ModuleDefMD.Load(image.Value);
+			using var everything = ModuleDefMD.Load(image.Value);
+			everything.LoadEverything();
 
-				ModuleComparer.AssertEqual(onDemand, everything, new ModuleDumpOptions { MaxStack = true });
-				Assert.NotEmpty(new MemberFinder().FindAll(everything).MethodDefs);
-			}
+			ModuleComparer.AssertEqual(onDemand, everything, new ModuleDumpOptions { MaxStack = true });
+			Assert.NotEmpty(new MemberFinder().FindAll(everything).MethodDefs);
 		}
 
 		static byte[] NativeWrite(ModuleDefMD module, bool optimizeImageSize) {
@@ -81,37 +79,33 @@ namespace dnlib.Tests.RoundTrips {
 		[InlineData(true)]
 		public void ModuleIsTheSameAfterANativeWrite(bool optimizeImageSize) {
 			SkipWithoutTheCompiler();
-			using (var original = ModuleDefMD.Load(image.Value)) {
-				var written = NativeWrite(original, optimizeImageSize);
+			using var original = ModuleDefMD.Load(image.Value);
+			var written = NativeWrite(original, optimizeImageSize);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { MaxStack = true });
-					Assert.False(writtenModule.IsILOnly);
-					// The native code didn't move
-					var originalNative = original.GlobalType!.Methods.Where(a => a.IsNative).ToDictionary(a => a.FullName, a => a.NativeBody!.RVA);
-					var writtenNative = writtenModule.GlobalType!.Methods.Where(a => a.IsNative).ToDictionary(a => a.FullName, a => a.NativeBody!.RVA);
-					Assert.Equal(originalNative, writtenNative);
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			ModuleComparer.AssertEqual(original, writtenModule, new ModuleDumpOptions { MaxStack = true });
+			Assert.False(writtenModule.IsILOnly);
+			// The native code didn't move
+			var originalNative = original.GlobalType!.Methods.Where(a => a.IsNative).ToDictionary(a => a.FullName, a => a.NativeBody!.RVA);
+			var writtenNative = writtenModule.GlobalType!.Methods.Where(a => a.IsNative).ToDictionary(a => a.FullName, a => a.NativeBody!.RVA);
+			Assert.Equal(originalNative, writtenNative);
 		}
 
 		// A change that needs new metadata: a renamed method and a new class
 		[Fact]
 		public void ChangedModuleIsWrittenWithItsChanges() {
 			SkipWithoutTheCompiler();
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				module.Find("MixedMode.Calculator", isReflectionName: true)!.FindMethod("Add")!.Name = "Sum";
-				module.Types.Add(new TypeDefUser("MixedMode", "Added", module.CorLibTypes.Object.TypeDefOrRef));
+			using var module = ModuleDefMD.Load(image.Value);
+			module.Find("MixedMode.Calculator", isReflectionName: true)!.FindMethod("Add")!.Name = "Sum";
+			module.Types.Add(new TypeDefUser("MixedMode", "Added", module.CorLibTypes.Object.TypeDefOrRef));
 
-				var written = NativeWrite(module, optimizeImageSize: true);
+			var written = NativeWrite(module, optimizeImageSize: true);
 
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					var calculator = writtenModule.Find("MixedMode.Calculator", isReflectionName: true)!;
-					Assert.NotNull(calculator.FindMethod("Sum"));
-					Assert.Null(calculator.FindMethod("Add"));
-					Assert.NotNull(writtenModule.Find("MixedMode.Added", isReflectionName: true));
-				}
-			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			var calculator = writtenModule.Find("MixedMode.Calculator", isReflectionName: true)!;
+			Assert.NotNull(calculator.FindMethod("Sum"));
+			Assert.Null(calculator.FindMethod("Add"));
+			Assert.NotNull(writtenModule.Find("MixedMode.Added", isReflectionName: true));
 		}
 
 #if NETFRAMEWORK
@@ -144,17 +138,16 @@ namespace dnlib.Tests.RoundTrips {
 		[InlineData(true)]
 		public void FileRunsAfterANativeWrite(bool optimizeImageSize) {
 			SkipWithoutTheCompiler();
-			using (var module = ModuleDefMD.Load(image.Value))
-				AssertRuns(NativeWrite(module, optimizeImageSize), "Add");
+			using var module = ModuleDefMD.Load(image.Value);
+			AssertRuns(NativeWrite(module, optimizeImageSize), "Add");
 		}
 
 		[Fact]
 		public void ChangedFileRuns() {
 			SkipWithoutTheCompiler();
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				module.Find("MixedMode.Calculator", isReflectionName: true)!.FindMethod("Add")!.Name = "Sum";
-				AssertRuns(NativeWrite(module, optimizeImageSize: true), "Sum");
-			}
+			using var module = ModuleDefMD.Load(image.Value);
+			module.Find("MixedMode.Calculator", isReflectionName: true)!.FindMethod("Add")!.Name = "Sum";
+			AssertRuns(NativeWrite(module, optimizeImageSize: true), "Sum");
 		}
 #endif
 	}

@@ -40,29 +40,28 @@ namespace dnlib.Tests.Model {
 		}
 
 		static T ReadHeaders<T>(byte[] image, Func<PEHeaders, T> read) {
-			using (var peReader = new PEReader(ImmutableArray.Create(image)))
-				return read(peReader.PEHeaders);
+			using var peReader = new PEReader(ImmutableArray.Create(image));
+			return read(peReader.PEHeaders);
 		}
 
 		[Fact]
 		public void CompiledProgramIsAConsoleProgramForAnyCpu() {
-			using (var module = Load()) {
-				Assert.Equal(ModuleKind.Console, module.Kind);
-				Assert.Equal(Machine.I386, module.Machine);
-				Assert.True(module.IsI386);
-				Assert.True(module.IsILOnly);
-				Assert.False(module.Is32BitRequired);
-				Assert.False(module.Is32BitPreferred);
-				Assert.False(module.IsStrongNameSigned);
-				Assert.False(module.HasNativeEntryPoint);
-				Assert.True(module.IsManifestModule);
-				Assert.Equal("Main", module.EntryPoint!.Name);
-				Assert.Same(module.EntryPoint, module.ManagedEntryPoint);
-				Assert.True(module.IsEntryPointValid && module.IsManagedEntryPointValid && !module.IsNativeEntryPointValid);
-				Assert.Equal("<Module>", module.GlobalType!.Name);
-				Assert.True(module.IsClr40 && module.IsClr40Exactly);
-				Assert.False(module.IsClr20 || module.IsClr1x || module.IsEcma2002 || module.IsEcma2005);
-			}
+			using var module = Load();
+			Assert.Equal(ModuleKind.Console, module.Kind);
+			Assert.Equal(Machine.I386, module.Machine);
+			Assert.True(module.IsI386);
+			Assert.True(module.IsILOnly);
+			Assert.False(module.Is32BitRequired);
+			Assert.False(module.Is32BitPreferred);
+			Assert.False(module.IsStrongNameSigned);
+			Assert.False(module.HasNativeEntryPoint);
+			Assert.True(module.IsManifestModule);
+			Assert.Equal("Main", module.EntryPoint!.Name);
+			Assert.Same(module.EntryPoint, module.ManagedEntryPoint);
+			Assert.True(module.IsEntryPointValid && module.IsManagedEntryPointValid && !module.IsNativeEntryPointValid);
+			Assert.Equal("<Module>", module.GlobalType!.Name);
+			Assert.True(module.IsClr40 && module.IsClr40Exactly);
+			Assert.False(module.IsClr20 || module.IsClr1x || module.IsEcma2002 || module.IsEcma2005);
 		}
 
 		[Theory]
@@ -71,16 +70,15 @@ namespace dnlib.Tests.Model {
 		[InlineData(ModuleKind.Console, false, Subsystem.WindowsCui)]
 		[InlineData(ModuleKind.Windows, false, Subsystem.WindowsGui)]
 		public void KindOfTheModuleIsWrittenToThePEHeaders(ModuleKind kind, bool isDll, Subsystem subsystem) {
-			using (var module = Load()) {
-				module.Kind = kind;
+			using var module = Load();
+			module.Kind = kind;
 
-				var written = Write(module);
+			var written = Write(module);
 
-				Assert.Equal(isDll, ReadHeaders(written, a => a.IsDll));
-				Assert.Equal(subsystem, ReadHeaders(written, a => a.PEHeader!.Subsystem));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.Equal(kind == ModuleKind.NetModule ? ModuleKind.Dll : kind, writtenModule.Kind);
-			}
+			Assert.Equal(isDll, ReadHeaders(written, a => a.IsDll));
+			Assert.Equal(subsystem, ReadHeaders(written, a => a.PEHeader!.Subsystem));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(kind == ModuleKind.NetModule ? ModuleKind.Dll : kind, writtenModule.Kind);
 		}
 
 		[Theory]
@@ -89,61 +87,56 @@ namespace dnlib.Tests.Model {
 		[InlineData(Machine.ARM64, System.Reflection.PortableExecutable.Machine.Arm64, PEMagic.PE32Plus)]
 		[InlineData(Machine.ARMNT, System.Reflection.PortableExecutable.Machine.ArmThumb2, PEMagic.PE32)]
 		public void MachineDecidesTheSizeOfThePEHeader(Machine machine, System.Reflection.PortableExecutable.Machine expectedMachine, PEMagic expectedMagic) {
-			using (var module = Load()) {
-				module.Machine = machine;
+			using var module = Load();
+			module.Machine = machine;
 
-				var written = Write(module);
+			var written = Write(module);
 
-				Assert.Equal(expectedMachine, ReadHeaders(written, a => a.CoffHeader.Machine));
-				Assert.Equal(expectedMagic, ReadHeaders(written, a => a.PEHeader!.Magic));
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(machine, writtenModule.Machine);
-					Assert.Equal("Main", writtenModule.EntryPoint!.Name);
-				}
-			}
+			Assert.Equal(expectedMachine, ReadHeaders(written, a => a.CoffHeader.Machine));
+			Assert.Equal(expectedMagic, ReadHeaders(written, a => a.PEHeader!.Magic));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(machine, writtenModule.Machine);
+			Assert.Equal("Main", writtenModule.EntryPoint!.Name);
 		}
 
 		[Fact]
 		public void DotNetHeaderFlagsAreWritten() {
-			using (var module = Load()) {
-				module.Is32BitRequired = true;
-				module.Is32BitPreferred = true;
-				Assert.Equal(ComImageFlags.ILOnly | ComImageFlags.Bit32Required | ComImageFlags.Bit32Preferred, module.Cor20HeaderFlags);
+			using var module = Load();
+			module.Is32BitRequired = true;
+			module.Is32BitPreferred = true;
+			Assert.Equal(ComImageFlags.ILOnly | ComImageFlags.Bit32Required | ComImageFlags.Bit32Preferred, module.Cor20HeaderFlags);
 
-				var written = Write(module);
+			var written = Write(module);
 
-				Assert.Equal(CorFlags.ILOnly | CorFlags.Requires32Bit | CorFlags.Prefers32Bit, ReadHeaders(written, a => a.CorHeader!.Flags));
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.True(writtenModule.Is32BitRequired && writtenModule.Is32BitPreferred && writtenModule.IsILOnly);
-			}
+			Assert.Equal(CorFlags.ILOnly | CorFlags.Requires32Bit | CorFlags.Prefers32Bit, ReadHeaders(written, a => a.CorHeader!.Flags));
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.True(writtenModule.Is32BitRequired && writtenModule.Is32BitPreferred && writtenModule.IsILOnly);
 		}
 
 		[Fact]
 		public void CharacteristicsAreWritten() {
-			using (var module = Load()) {
-				module.Characteristics |= Characteristics.LargeAddressAware;
-				module.DllCharacteristics = DllCharacteristics.DynamicBase | DllCharacteristics.NxCompat | DllCharacteristics.HighEntropyVA;
+			using var module = Load();
+			module.Characteristics |= Characteristics.LargeAddressAware;
+			module.DllCharacteristics = DllCharacteristics.DynamicBase | DllCharacteristics.NxCompat | DllCharacteristics.HighEntropyVA;
 
-				var written = Write(module);
+			var written = Write(module);
 
-				Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, ReadHeaders(written, a => a.CoffHeader.Characteristics) & System.Reflection.PortableExecutable.Characteristics.LargeAddressAware);
-				Assert.Equal(
-					DllCharacteristics.DynamicBase | DllCharacteristics.NxCompat | DllCharacteristics.HighEntropyVA,
-					(DllCharacteristics)ReadHeaders(written, a => a.PEHeader!.DllCharacteristics));
-			}
+			Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, ReadHeaders(written, a => a.CoffHeader.Characteristics) & System.Reflection.PortableExecutable.Characteristics.LargeAddressAware);
+			Assert.Equal(
+				DllCharacteristics.DynamicBase | DllCharacteristics.NxCompat | DllCharacteristics.HighEntropyVA,
+				(DllCharacteristics)ReadHeaders(written, a => a.PEHeader!.DllCharacteristics));
 		}
 
 		// AUD-18: the version string was compared with the current culture, which ignores some characters
 		[Fact]
 		public void RuntimeVersionIsComparedOrdinally() {
-			using (var module = Load()) {
-				module.RuntimeVersion = "v4\u00AD.0.30319";
-				Assert.False(module.IsClr40);
-				module.RuntimeVersion = "v2\u00AD.0.50727";
-				Assert.False(module.IsClr20);
-				module.RuntimeVersion = "v1\u00AD.1.4322";
-				Assert.False(module.IsClr11);
-			}
+			using var module = Load();
+			module.RuntimeVersion = "v4\u00AD.0.30319";
+			Assert.False(module.IsClr40);
+			module.RuntimeVersion = "v2\u00AD.0.50727";
+			Assert.False(module.IsClr20);
+			module.RuntimeVersion = "v1\u00AD.1.4322";
+			Assert.False(module.IsClr11);
 		}
 
 		[Theory]
@@ -151,88 +144,83 @@ namespace dnlib.Tests.Model {
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_40, false, true)]
 		[InlineData(MDHeaderRuntimeVersion.MS_CLR_11, false, false)]
 		public void RuntimeVersionIsTheVersionStringOfTheMetadata(string runtimeVersion, bool isClr20, bool isClr40) {
-			using (var module = Load()) {
-				module.RuntimeVersion = runtimeVersion;
-				Assert.Equal(isClr20, module.IsClr20);
-				Assert.Equal(isClr40, module.IsClr40);
-				Assert.Equal(runtimeVersion == MDHeaderRuntimeVersion.MS_CLR_11, module.IsClr11 && module.IsClr1x);
+			using var module = Load();
+			module.RuntimeVersion = runtimeVersion;
+			Assert.Equal(isClr20, module.IsClr20);
+			Assert.Equal(isClr40, module.IsClr40);
+			Assert.Equal(runtimeVersion == MDHeaderRuntimeVersion.MS_CLR_11, module.IsClr11 && module.IsClr1x);
 
-				var written = Write(module);
+			var written = Write(module);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(written)))
-					Assert.Equal(runtimeVersion, peReader.GetMetadataReader().MetadataVersion);
-				using (var writtenModule = ModuleDefMD.Load(written))
-					Assert.Equal(runtimeVersion, writtenModule.RuntimeVersion);
-			}
+			using (var peReader = new PEReader(ImmutableArray.Create(written)))
+				Assert.Equal(runtimeVersion, peReader.GetMetadataReader().MetadataVersion);
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(runtimeVersion, writtenModule.RuntimeVersion);
 		}
 
 		[Fact]
 		public void EntryPointCanBeChangedAndRemoved() {
-			using (var module = Load()) {
-				var other = module.Find("Program", isReflectionName: true)!.FindMethod("Other");
-				module.EntryPoint = other;
-				using (var written = ModuleDefMD.Load(Write(module)))
-					Assert.Equal("Other", written.EntryPoint!.Name);
+			using var module = Load();
+			var other = module.Find("Program", isReflectionName: true)!.FindMethod("Other");
+			module.EntryPoint = other;
+			using (var written = ModuleDefMD.Load(Write(module)))
+				Assert.Equal("Other", written.EntryPoint!.Name);
 
-				module.EntryPoint = null;
-				module.Kind = ModuleKind.Dll;
-				var withoutEntryPoint = Write(module);
-				Assert.Equal(0, ReadHeaders(withoutEntryPoint, a => a.CorHeader!.EntryPointTokenOrRelativeVirtualAddress));
-				using (var written = ModuleDefMD.Load(withoutEntryPoint)) {
-					Assert.Null(written.EntryPoint);
-					Assert.False(written.IsEntryPointValid);
-				}
+			module.EntryPoint = null;
+			module.Kind = ModuleKind.Dll;
+			var withoutEntryPoint = Write(module);
+			Assert.Equal(0, ReadHeaders(withoutEntryPoint, a => a.CorHeader!.EntryPointTokenOrRelativeVirtualAddress));
+			using (var written = ModuleDefMD.Load(withoutEntryPoint)) {
+				Assert.Null(written.EntryPoint);
+				Assert.False(written.IsEntryPointValid);
 			}
 		}
 
 		// The entry point is native code: the header has its address instead of a method token
 		[Fact]
 		public void NativeEntryPoint() {
-			using (var module = Load()) {
-				module.NativeEntryPoint = (RVA)0x2000;
+			using var module = Load();
+			module.NativeEntryPoint = (RVA)0x2000;
 
-				Assert.True(module.HasNativeEntryPoint);
-				Assert.True(module.IsNativeEntryPointValid);
-				Assert.Null(module.ManagedEntryPoint);
-				Assert.Null(module.EntryPoint);
-				Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.NativeEntryPoint);
+			Assert.True(module.HasNativeEntryPoint);
+			Assert.True(module.IsNativeEntryPointValid);
+			Assert.Null(module.ManagedEntryPoint);
+			Assert.Null(module.EntryPoint);
+			Assert.NotEqual((ComImageFlags)0, module.Cor20HeaderFlags & ComImageFlags.NativeEntryPoint);
 
-				var written = Write(module);
-				Assert.Equal(0x2000, ReadHeaders(written, a => a.CorHeader!.EntryPointTokenOrRelativeVirtualAddress));
-				Assert.NotEqual((CorFlags)0, ReadHeaders(written, a => a.CorHeader!.Flags) & CorFlags.NativeEntryPoint);
+			var written = Write(module);
+			Assert.Equal(0x2000, ReadHeaders(written, a => a.CorHeader!.EntryPointTokenOrRelativeVirtualAddress));
+			Assert.NotEqual((CorFlags)0, ReadHeaders(written, a => a.CorHeader!.Flags) & CorFlags.NativeEntryPoint);
 
-				module.EntryPoint = module.Find("Program", isReflectionName: true)!.FindMethod("Main");
-				Assert.False(module.HasNativeEntryPoint);
-				Assert.Equal((RVA)0, module.NativeEntryPoint);
-			}
+			module.EntryPoint = module.Find("Program", isReflectionName: true)!.FindMethod("Main");
+			Assert.False(module.HasNativeEntryPoint);
+			Assert.Equal((RVA)0, module.NativeEntryPoint);
 		}
 
 		[Fact]
 		public void ModuleIdsAreWritten() {
-			using (var module = Load()) {
-				var mvid = new Guid("11111111-2222-3333-4444-555555555555");
-				var encId = new Guid("66666666-7777-8888-9999-aaaaaaaaaaaa");
-				module.Mvid = mvid;
-				module.EncId = encId;
-				module.EncBaseId = null;
-				module.Generation = 3;
+			using var module = Load();
+			var mvid = new Guid("11111111-2222-3333-4444-555555555555");
+			var encId = new Guid("66666666-7777-8888-9999-aaaaaaaaaaaa");
+			module.Mvid = mvid;
+			module.EncId = encId;
+			module.EncBaseId = null;
+			module.Generation = 3;
 
-				var written = Write(module);
+			var written = Write(module);
 
-				using (var peReader = new PEReader(ImmutableArray.Create(written))) {
-					var reader = peReader.GetMetadataReader();
-					var row = reader.GetModuleDefinition();
-					Assert.Equal(mvid, reader.GetGuid(row.Mvid));
-					Assert.Equal(encId, reader.GetGuid(row.GenerationId));
-					Assert.True(row.BaseGenerationId.IsNil);
-					Assert.Equal(3, row.Generation);
-				}
-				using (var writtenModule = ModuleDefMD.Load(written)) {
-					Assert.Equal(mvid, writtenModule.Mvid);
-					Assert.Equal(encId, writtenModule.EncId);
-					Assert.Null(writtenModule.EncBaseId);
-				}
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var reader = peReader.GetMetadataReader();
+				var row = reader.GetModuleDefinition();
+				Assert.Equal(mvid, reader.GetGuid(row.Mvid));
+				Assert.Equal(encId, reader.GetGuid(row.GenerationId));
+				Assert.True(row.BaseGenerationId.IsNil);
+				Assert.Equal(3, row.Generation);
 			}
+			using var writtenModule = ModuleDefMD.Load(written);
+			Assert.Equal(mvid, writtenModule.Mvid);
+			Assert.Equal(encId, writtenModule.EncId);
+			Assert.Null(writtenModule.EncBaseId);
 		}
 
 		[Fact]
@@ -315,11 +303,10 @@ namespace dnlib.Tests.Model {
 		// A token that's an int is the same token
 		[Fact]
 		public void ResolveTokenTakesAnIntToken() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				var type = module.Find("Program", isReflectionName: true)!;
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			var type = module.Find("Program", isReflectionName: true)!;
 
-				Assert.Same(type, module.ResolveToken((int)type.MDToken.Raw, new GenericParamContext()));
-			}
+			Assert.Same(type, module.ResolveToken((int)type.MDToken.Raw, new GenericParamContext()));
 		}
 	}
 }

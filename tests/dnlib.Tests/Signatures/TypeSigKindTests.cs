@@ -128,38 +128,37 @@ public class Generic<TFirst, TSecond> {
 	public TSecond Field;
 	public TMethod Method<TOther, TMethod>(TFirst first, TMethod second) => second;
 }";
-			using (var compiled = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				var type = compiled.Find("Generic`2", isReflectionName: true)!;
-				var method = type.FindMethod("Method")!;
+			using var compiled = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var type = compiled.Find("Generic`2", isReflectionName: true)!;
+			var method = type.FindMethod("Method")!;
 
-				var fieldType = Assert.IsType<GenericVar>(type.FindField("Field")!.FieldType);
-				Assert.Equal(1U, fieldType.Number);
-				Assert.True(fieldType.HasOwner);
-				Assert.True(fieldType.HasOwnerType);
-				Assert.False(fieldType.HasOwnerMethod);
-				Assert.Same(type, fieldType.OwnerType);
-				Assert.Null(fieldType.OwnerMethod);
-				Assert.Same(type.GenericParameters[1], fieldType.GenericParam);
-				Assert.Equal("TSecond", fieldType.GenericParam!.Name);
+			var fieldType = Assert.IsType<GenericVar>(type.FindField("Field")!.FieldType);
+			Assert.Equal(1U, fieldType.Number);
+			Assert.True(fieldType.HasOwner);
+			Assert.True(fieldType.HasOwnerType);
+			Assert.False(fieldType.HasOwnerMethod);
+			Assert.Same(type, fieldType.OwnerType);
+			Assert.Null(fieldType.OwnerMethod);
+			Assert.Same(type.GenericParameters[1], fieldType.GenericParam);
+			Assert.Equal("TSecond", fieldType.GenericParam!.Name);
 
-				var firstParameter = Assert.IsType<GenericVar>(method.MethodSig.Params[0]);
-				Assert.Same(type, firstParameter.OwnerType);
-				Assert.Equal("TFirst", firstParameter.GenericParam!.Name);
+			var firstParameter = Assert.IsType<GenericVar>(method.MethodSig.Params[0]);
+			Assert.Same(type, firstParameter.OwnerType);
+			Assert.Equal("TFirst", firstParameter.GenericParam!.Name);
 
-				var returnType = Assert.IsType<GenericMVar>(method.MethodSig.RetType);
-				Assert.Equal(1U, returnType.Number);
-				Assert.True(returnType.HasOwner);
-				Assert.True(returnType.HasOwnerMethod);
-				Assert.False(returnType.HasOwnerType);
-				Assert.Same(method, returnType.OwnerMethod);
-				Assert.Same(method.GenericParameters[1], returnType.GenericParam);
-				Assert.Equal("TMethod", returnType.GenericParam!.Name);
+			var returnType = Assert.IsType<GenericMVar>(method.MethodSig.RetType);
+			Assert.Equal(1U, returnType.Number);
+			Assert.True(returnType.HasOwner);
+			Assert.True(returnType.HasOwnerMethod);
+			Assert.False(returnType.HasOwnerType);
+			Assert.Same(method, returnType.OwnerMethod);
+			Assert.Same(method.GenericParameters[1], returnType.GenericParam);
+			Assert.Equal("TMethod", returnType.GenericParam!.Name);
 
-				// The owner isn't compared: it's the same parameter as one without an owner
-				Assert.True(new SigComparer().Equals(returnType, new GenericMVar(1)));
-				Assert.False(new SigComparer().Equals(returnType, new GenericMVar(0)));
-				Assert.False(new SigComparer().Equals((TypeSig)fieldType, new GenericMVar(1)));
-			}
+			// The owner isn't compared: it's the same parameter as one without an owner
+			Assert.True(new SigComparer().Equals(returnType, new GenericMVar(1)));
+			Assert.False(new SigComparer().Equals(returnType, new GenericMVar(0)));
+			Assert.False(new SigComparer().Equals((TypeSig)fieldType, new GenericMVar(1)));
 		}
 
 		// A number that the owner has no parameter for

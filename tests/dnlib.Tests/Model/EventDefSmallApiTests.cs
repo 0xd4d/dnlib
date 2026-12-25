@@ -63,18 +63,17 @@ namespace dnlib.Tests.Model {
 		[Fact]
 		public void RaiseMethodSetBeforeTheMethodsAreReadIsKept() {
 			const string source = "public class Holder { public event System.Action Event; public void Raise() { Event(); } }";
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				var type = module.Find("Holder", isReflectionName: true)!;
-				var raise = type.FindMethod("Raise")!;
-				var @event = type.Events.Single();
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var type = module.Find("Holder", isReflectionName: true)!;
+			var raise = type.FindMethod("Raise")!;
+			var @event = type.Events.Single();
 
-				@event.InvokeMethod = raise;
+			@event.InvokeMethod = raise;
 
-				Assert.Same(raise, @event.InvokeMethod);
-				Assert.Equal("add_Event", @event.AddMethod!.Name);
-				Assert.Equal("remove_Event", @event.RemoveMethod!.Name);
-				Assert.Same(raise, @event.InvokeMethod);
-			}
+			Assert.Same(raise, @event.InvokeMethod);
+			Assert.Equal("add_Event", @event.AddMethod!.Name);
+			Assert.Equal("remove_Event", @event.RemoveMethod!.Name);
+			Assert.Same(raise, @event.InvokeMethod);
 		}
 	}
 }

@@ -31,20 +31,19 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static CompiledAssembly Write(Action<MethodDef> addInfo, ILogger? logger = null) {
-			using (var module = ModuleDefMD.Load(DebugInfoSource.CompiledWithWindowsPdb.Image, new ModuleCreationOptions {
+			using var module = ModuleDefMD.Load(DebugInfoSource.CompiledWithWindowsPdb.Image, new ModuleCreationOptions {
 				PdbFileOrData = DebugInfoSource.CompiledWithWindowsPdb.Pdb,
 				TryToLoadPdbFromDisk = false,
-			})) {
-				var method = DebugInfoSource.GetMethod(module, "Sum");
-				method.CustomDebugInfos.Clear();
-				addInfo(method);
-				var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
-				if (logger is not null)
-					options.Logger = logger;
-				var image = new MemoryStream();
-				module.Write(image, options);
-				return new CompiledAssembly(image.ToArray(), ((MemoryStream)options.PdbStream).ToArray());
-			}
+			});
+			var method = DebugInfoSource.GetMethod(module, "Sum");
+			method.CustomDebugInfos.Clear();
+			addInfo(method);
+			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = new MemoryStream(), PdbFileName = "written.pdb" };
+			if (logger is not null)
+				options.Logger = logger;
+			var image = new MemoryStream();
+			module.Write(image, options);
+			return new CompiledAssembly(image.ToArray(), ((MemoryStream)options.PdbStream).ToArray());
 		}
 
 		static void AssertIsAnError(Action<MethodDef> addInfo, string expectedError) {
@@ -53,28 +52,27 @@ namespace dnlib.Tests.Pdb {
 
 			// If the error is ignored, the rest of the PDB is written
 			var written = Write(addInfo, DummyLogger.NoThrowInstance);
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-				Assert.NotNull(module.PdbState);
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.NotNull(module.PdbState);
 		}
 
 		// The end is inclusive in the file. The reader accepts it, old compilers write it.
 		// Fixed in this commit: an overflow in a checked build
 		[Fact]
 		public void EmptyHoistedScopeAtTheStartOfTheMethodIsWritten() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class C { public static void M() { } }").Image)) {
-				var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
-				var instruction = method.Body!.Instructions[0];
-				var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
-				info.Scopes.Add(new StateMachineHoistedLocalScope(instruction, instruction));
-				byte[]? data = null;
-				var options = new ModuleWriterOptions(module);
-				options.WriterEvent += (_, e) => {
-					if (e.Event == ModuleWriterEvent.MDEndCreateTables)
-						data = PdbCustomDebugInfoWriter.Write(e.Writer.Metadata, method, new PdbCustomDebugInfoWriterContext { Logger = DummyLogger.ThrowModuleWriterExceptionOnErrorInstance }, [info]);
-				};
-				module.Write(new MemoryStream(), options);
-				Assert.Equal(new byte[] { 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF }, data!.Skip(data!.Length - 8));
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class C { public static void M() { } }").Image);
+			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+			var instruction = method.Body!.Instructions[0];
+			var info = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
+			info.Scopes.Add(new StateMachineHoistedLocalScope(instruction, instruction));
+			byte[]? data = null;
+			var options = new ModuleWriterOptions(module);
+			options.WriterEvent += (_, e) => {
+				if (e.Event == ModuleWriterEvent.MDEndCreateTables)
+					data = PdbCustomDebugInfoWriter.Write(e.Writer.Metadata, method, new PdbCustomDebugInfoWriterContext { Logger = DummyLogger.ThrowModuleWriterExceptionOnErrorInstance }, [info]);
+			};
+			module.Write(new MemoryStream(), options);
+			Assert.Equal(new byte[] { 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF }, data!.Skip(data!.Length - 8));
 		}
 
 		[Theory]
@@ -113,10 +111,9 @@ namespace dnlib.Tests.Pdb {
 			SkipUnlessWindows();
 			var written = Write(method => method.CustomDebugInfos.Add(new PdbUnknownCustomDebugInfo((PdbCustomDebugInfoKind)200, [1, 2, 3, 4])));
 
-			using (var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var info = Assert.Single(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos, a => a.Kind == (PdbCustomDebugInfoKind)200);
-				Assert.Equal(new byte[] { 1, 2, 3, 4 }, Assert.IsType<PdbUnknownCustomDebugInfo>(info).Data);
-			}
+			using var module = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var info = Assert.Single(DebugInfoSource.GetMethod(module, "Sum").CustomDebugInfos, a => a.Kind == (PdbCustomDebugInfoKind)200);
+			Assert.Equal(new byte[] { 1, 2, 3, 4 }, Assert.IsType<PdbUnknownCustomDebugInfo>(info).Data);
 		}
 
 		// A Windows PDB can have at most 255 custom debug infos per method

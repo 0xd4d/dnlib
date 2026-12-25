@@ -75,8 +75,8 @@ namespace dnlib.Tests.Reading {
 
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.False(module.TablesStream.IsSorted(module.TablesStream.Get(table)!));
-				using (var original = ModuleDefMD.Load(ValidImage))
-					ModuleComparer.AssertEqual(original, module);
+				using var original = ModuleDefMD.Load(ValidImage);
+				ModuleComparer.AssertEqual(original, module);
 			}
 			if (!TestRuntime.IsMono)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(image));
@@ -89,14 +89,13 @@ namespace dnlib.Tests.Reading {
 			var compiled = CSharpCompiler.Compile("public class C { public void M() { } }").Image;
 			var image = ClearSortedBit(new MetadataPatcher(compiled).RenameStream("#~", "#-").ToArray(), Table.MethodSemantics);
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var table = module.TablesStream.MethodSemanticsTable;
-				Assert.Equal(0U, table.Rows);
-				Assert.False(module.TablesStream.IsSorted(table));
-				Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Property, 1).Count);
-				Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Event, 1).Count);
-				Assert.Equal("M", module.Find("C", isReflectionName: true)!.Methods.Single(a => !a.IsConstructor).Name);
-			}
+			using var module = ModuleDefMD.Load(image);
+			var table = module.TablesStream.MethodSemanticsTable;
+			Assert.Equal(0U, table.Rows);
+			Assert.False(module.TablesStream.IsSorted(table));
+			Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Property, 1).Count);
+			Assert.Equal(0, module.Metadata.GetMethodSemanticsRidList(Table.Event, 1).Count);
+			Assert.Equal("M", module.Find("C", isReflectionName: true)!.Methods.Single(a => !a.IsConstructor).Name);
 		}
 
 		// Mono ignores the bits: it always does a binary search. dnlib can read a file like Mono does, and finds
@@ -105,9 +104,9 @@ namespace dnlib.Tests.Reading {
 		public void TableThatIsNotMarkedAsSortedIsReadLikeMonoReadsIt(Table table) {
 			var image = ClearSortedBit(UncompressedImage, table);
 
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono }))
-			using (var original = ModuleDefMD.Load(ValidImage, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono }))
-				ModuleComparer.AssertEqual(original, module);
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono });
+			using var original = ModuleDefMD.Load(ValidImage, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono });
+			ModuleComparer.AssertEqual(original, module);
 		}
 
 		// A binary search in a table that isn't sorted doesn't find every row: the module isn't the same, but
@@ -116,8 +115,8 @@ namespace dnlib.Tests.Reading {
 		public void TableWithItsRowsInTheOppositeOrderCanBeReadLikeMonoReadsIt(Table table) {
 			var image = CreateImageWithReversedTable(table);
 
-			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono }))
-				Assert.NotEmpty(ModuleDumper.Dump(module));
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { Runtime = CLRRuntimeReaderKind.Mono });
+			Assert.NotEmpty(ModuleDumper.Dump(module));
 		}
 
 		// The lines of a module's dump in alphabetical order
@@ -133,9 +132,9 @@ namespace dnlib.Tests.Reading {
 		public void TableWithItsRowsInTheOppositeOrderIsRead(Table table) {
 			var image = CreateImageWithReversedTable(table);
 
-			using (var module = ModuleDefMD.Load(image))
-			using (var original = ModuleDefMD.Load(ValidImage))
-				Assert.Equal(GetSortedDumpLines(original), GetSortedDumpLines(module));
+			using var module = ModuleDefMD.Load(image);
+			using var original = ModuleDefMD.Load(ValidImage);
+			Assert.Equal(GetSortedDumpLines(original), GetSortedDumpLines(module));
 		}
 
 		// The CLR reads such a file too
@@ -176,14 +175,14 @@ namespace dnlib.Tests.Reading {
 			}
 
 			if (!TestRuntime.IsMono) {
-				using (var loaded = new LoadedAssembly(image))
-					Assert.Equal(expectedValue, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
+				using var loaded = new LoadedAssembly(image);
+				Assert.Equal(expectedValue, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
 			}
 		}
 
 		static int[] GetGenericParameterCounts(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return [.. module.Types.Where(a => a.Name.StartsWith("G")).OrderBy(a => a.Name.String, StringComparer.Ordinal).Select(a => a.GenericParameters.Count)];
+			using var module = ModuleDefMD.Load(image);
+			return [.. module.Types.Where(a => a.Name.StartsWith("G")).OrderBy(a => a.Name.String, StringComparer.Ordinal).Select(a => a.GenericParameters.Count)];
 		}
 
 		// Found by mutation testing: if the header says that a table is sorted, the reader believes it and does a
@@ -224,8 +223,8 @@ namespace dnlib.Tests.Reading {
 				Assert.Equal("Outer", module.ResolveTypeDef(n0)!.DeclaringType!.Name);
 
 			if (!TestRuntime.IsMono) {
-				using (var loaded = new LoadedAssembly(image))
-					Assert.Equal("Outer", loaded.Assembly.GetType("Outer+N0", throwOnError: true)!.DeclaringType!.Name);
+				using var loaded = new LoadedAssembly(image);
+				Assert.Equal("Outer", loaded.Assembly.GetType("Outer+N0", throwOnError: true)!.DeclaringType!.Name);
 			}
 		}
 
@@ -248,8 +247,8 @@ namespace dnlib.Tests.Reading {
 			}
 
 			if (!TestRuntime.IsMono) {
-				using (var loaded = new LoadedAssembly(image))
-					Assert.Equal(101, loaded.Assembly.GetType("Constants")!.GetField("C1")!.GetRawConstantValue());
+				using var loaded = new LoadedAssembly(image);
+				Assert.Equal(101, loaded.Assembly.GetType("Constants")!.GetField("C1")!.GetRawConstantValue());
 			}
 		}
 
@@ -269,20 +268,19 @@ public class Constants {
 
 		// Uncompressed metadata with a #JTD stream: every row number in the tables is 4 bytes
 		static byte[] CreateImageWithBigColumns(string source, Action<ModuleDefMD>? changeOrder = null) {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image)) {
-				var options = new ModuleWriterOptions(module);
-				if (changeOrder is not null) {
-					// The rows stay where they are, so the writer creates the pointer tables
-					changeOrder(module);
-					options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
-				}
-				options.MetadataOptions.TablesHeapOptions.UseENC = true;
-				options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
-				options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var options = new ModuleWriterOptions(module);
+			if (changeOrder is not null) {
+				// The rows stay where they are, so the writer creates the pointer tables
+				changeOrder(module);
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveRids;
 			}
+			options.MetadataOptions.TablesHeapOptions.UseENC = true;
+			options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
+			options.MetadataOptions.CustomHeaps.Add(new DataReaderHeap("#JTD", ByteArrayDataReaderFactory.CreateReader(new byte[4])));
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		// The first row of a table with a certain value in a column
@@ -358,11 +356,10 @@ public class Derived : Base, IFace {
 			// The CLR doesn't load the type of the last TypeDef row if it's in the method list
 			string expectedRuntime = column == "TypeDef.MethodList" ? Expected + "|throws TypeLoadException" : Expected;
 			ClrReaderComparison.AssertReadAskOnlyDotNet(Expected, dnlib, expectedRuntime, () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Derived", throwOnError: true)!;
-					return $"{type.BaseType} {type.GetInterfaces().Single()} {loaded.Assembly.GetType("Outer", throwOnError: true)!.GetNestedTypes().Single()} " +
-						$"{type.GetProperty("Property")!.GetGetMethod()!.Name} {string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))}";
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Derived", throwOnError: true)!;
+				return $"{type.BaseType} {type.GetInterfaces().Single()} {loaded.Assembly.GetType("Outer", throwOnError: true)!.GetNestedTypes().Single()} " +
+					$"{type.GetProperty("Property")!.GetGetMethod()!.Name} {string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))}";
 			});
 		}
 
@@ -382,24 +379,22 @@ public class Last { }
 
 		// Fields, methods, parameters, properties and events
 		static string ReadMembersWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var type = module.Find("Members", isReflectionName: true)!;
-				static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
-				return $"{Join(type.Fields.Select(a => a.Name.String))} {Join(type.Methods.Where(a => !a.IsConstructor).Select(a => a.Name.String))} " +
-					$"{string.Join(",", type.FindMethod("Method")?.ParamDefs.OrderBy(a => a.Sequence).Select(a => a.Name.String) ?? new string[0])} " +
-					$"{Join(type.Properties.Select(a => a.Name + ":" + a.GetMethod?.Name))} {Join(type.Events.Select(a => a.Name + ":" + a.AddMethod?.Name))}";
-			}
+			using var module = ModuleDefMD.Load(image);
+			var type = module.Find("Members", isReflectionName: true)!;
+			static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+			return $"{Join(type.Fields.Select(a => a.Name.String))} {Join(type.Methods.Where(a => !a.IsConstructor).Select(a => a.Name.String))} " +
+				$"{string.Join(",", type.FindMethod("Method")?.ParamDefs.OrderBy(a => a.Sequence).Select(a => a.Name.String) ?? new string[0])} " +
+				$"{Join(type.Properties.Select(a => a.Name + ":" + a.GetMethod?.Name))} {Join(type.Events.Select(a => a.Name + ":" + a.AddMethod?.Name))}";
 		}
 
 		static string ReadMembersWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var type = loaded.Assembly.GetType("Members", throwOnError: true)!;
-				static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
-				const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
-				return $"{Join(type.GetFields(Flags).Select(a => a.Name))} {Join(type.GetMethods(Flags).Select(a => a.Name))} " +
-					$"{string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))} " +
-					$"{Join(type.GetProperties(Flags).Select(a => a.Name + ":" + a.GetGetMethod()?.Name))} {Join(type.GetEvents(Flags).Select(a => a.Name + ":" + a.GetAddMethod()?.Name))}";
-			}
+			using var loaded = new LoadedAssembly(image);
+			var type = loaded.Assembly.GetType("Members", throwOnError: true)!;
+			static string Join(System.Collections.Generic.IEnumerable<string?> names) => string.Join(",", names.OrderBy(a => a, StringComparer.Ordinal));
+			const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+			return $"{Join(type.GetFields(Flags).Select(a => a.Name))} {Join(type.GetMethods(Flags).Select(a => a.Name))} " +
+				$"{string.Join(",", type.GetMethod("Method")!.GetParameters().Select(a => a.Name))} " +
+				$"{Join(type.GetProperties(Flags).Select(a => a.Name + ":" + a.GetGetMethod()?.Name))} {Join(type.GetEvents(Flags).Select(a => a.Name + ":" + a.GetAddMethod()?.Name))}";
 		}
 
 		const string PointerTableMembers = "Field1,Field2 Method,add_Event1,add_Event2,get_Property1,get_Property2,remove_Event1,remove_Event2 param1,param2 " +
@@ -479,11 +474,10 @@ public class Type1 : IFace {
 			}
 			Assert.Equal("get_Property Method", dnlib);
 			if (TestRuntime.IsCoreClr) {
-				using (var loaded = new LoadedAssembly(image)) {
-					var type = loaded.Assembly.GetType("Type1", throwOnError: true)!;
-					Assert.Equal("get_Property", type.GetProperty("Property")!.GetGetMethod()?.Name);
-					Assert.Equal(44, loaded.Assembly.GetType("IFace", throwOnError: true)!.GetMethod("Method")!.Invoke(Activator.CreateInstance(type), null));
-				}
+				using var loaded = new LoadedAssembly(image);
+				var type = loaded.Assembly.GetType("Type1", throwOnError: true)!;
+				Assert.Equal("get_Property", type.GetProperty("Property")!.GetGetMethod()?.Name);
+				Assert.Equal(44, loaded.Assembly.GetType("IFace", throwOnError: true)!.GetMethod("Method")!.Invoke(Activator.CreateInstance(type), null));
 			}
 		}
 
@@ -509,10 +503,9 @@ public class Type1 : IFace {
 				dnlib = $"{attribute.TypeFullName} {attribute.ConstructorArguments.Single().Value}";
 			}
 			ClrReaderComparison.AssertReadAskOnlyDotNet("System.ObsoleteAttribute text", dnlib, "System.ObsoleteAttribute text", () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var attribute = loaded.Assembly.GetType("Type1", throwOnError: true)!.GetCustomAttributesData().Single(a => a.Constructor.DeclaringType!.Name == "ObsoleteAttribute");
-					return $"{attribute.Constructor.DeclaringType} {attribute.ConstructorArguments.Single().Value}";
-				}
+				using var loaded = new LoadedAssembly(image);
+				var attribute = loaded.Assembly.GetType("Type1", throwOnError: true)!.GetCustomAttributesData().Single(a => a.Constructor.DeclaringType!.Name == "ObsoleteAttribute");
+				return $"{attribute.Constructor.DeclaringType} {attribute.ConstructorArguments.Single().Value}";
 			});
 		}
 
@@ -536,10 +529,9 @@ public static class PInvoke {
 			using (var module = ModuleDefMD.Load(image))
 				dnlib = module.Find("PInvoke", isReflectionName: true)!.FindMethod("Method")!.ImplMap!.Module?.Name;
 			ClrReaderComparison.AssertReadAskOnlyDotNet("some-library", dnlib ?? "null", "some-library", () => {
-				using (var loaded = new LoadedAssembly(image)) {
-					var method = loaded.Assembly.GetType("PInvoke", throwOnError: true)!.GetMethod("Method")!;
-					return ((System.Runtime.InteropServices.DllImportAttribute)method.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).Single()).Value;
-				}
+				using var loaded = new LoadedAssembly(image);
+				var method = loaded.Assembly.GetType("PInvoke", throwOnError: true)!.GetMethod("Method")!;
+				return ((System.Runtime.InteropServices.DllImportAttribute)method.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).Single()).Value;
 			});
 		}
 
@@ -558,8 +550,8 @@ public static class PInvoke {
 			using (var module = ModuleDefMD.Load(image))
 				dnlib = string.Join(",", module.Find("G3`1", isReflectionName: true)!.GenericParameters.Select(a => a.Name.String));
 			ClrReaderComparison.AssertReadAskOnlyDotNet("C", dnlib, "C", () => {
-				using (var loaded = new LoadedAssembly(image))
-					return string.Join(",", loaded.Assembly.GetType("G3`1", throwOnError: true)!.GetGenericArguments().Select(a => a.Name));
+				using var loaded = new LoadedAssembly(image);
+				return string.Join(",", loaded.Assembly.GetType("G3`1", throwOnError: true)!.GetGenericArguments().Select(a => a.Name));
 			});
 		}
 
@@ -593,11 +585,10 @@ public static class PInvoke {
 
 			// The runtime finds the same rows
 			if (!TestRuntime.IsMono) {
-				using (var loaded = new LoadedAssembly(image)) {
-					var layout = loaded.Assembly.GetType("Layout", throwOnError: true)!;
-					Assert.Equal(4, System.Runtime.InteropServices.Marshal.OffsetOf(layout, "F4").ToInt32());
-					Assert.Equal(100, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
-				}
+				using var loaded = new LoadedAssembly(image);
+				var layout = loaded.Assembly.GetType("Layout", throwOnError: true)!;
+				Assert.Equal(4, System.Runtime.InteropServices.Marshal.OffsetOf(layout, "F4").ToInt32());
+				Assert.Equal(100, loaded.Assembly.GetType("Constants")!.GetField("C0")!.GetRawConstantValue());
 			}
 		}
 	}

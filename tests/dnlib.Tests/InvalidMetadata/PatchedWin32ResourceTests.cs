@@ -26,11 +26,10 @@ namespace dnlib.Tests.InvalidMetadata {
 
 		// Where the resource directory is in the file
 		static void GetResourceRange(out int start, out int end) {
-			using (var peReader = new PEReader(ImmutableArray.Create(validImage.Value))) {
-				var directory = peReader.PEHeaders.PEHeader!.ResourceTableDirectory;
-				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(directory, out start));
-				end = start + directory.Size;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(validImage.Value));
+			var directory = peReader.PEHeaders.PEHeader!.ResourceTableDirectory;
+			Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(directory, out start));
+			end = start + directory.Size;
 		}
 
 		// Reads every directory, name and data of the Win32 resources. Returns the number of data bytes.
@@ -65,11 +64,10 @@ namespace dnlib.Tests.InvalidMetadata {
 					string description = $"byte at offset 0x{offset:X} (resource directory + 0x{offset - start:X}): 0x{valid[offset]:X2} -> 0x{value:X2}";
 
 					try {
-						using (var module = ModuleDefMD.Load(image)) {
-							long dataLength = ReadAllResources(module, description);
-							// A size in the file can't make dnlib return more data than the file has
-							Assert.True(dataLength <= 100L * image.Length, $"{dataLength} bytes of resource data were read ({description})");
-						}
+						using var module = ModuleDefMD.Load(image);
+						long dataLength = ReadAllResources(module, description);
+						// A size in the file can't make dnlib return more data than the file has
+						Assert.True(dataLength <= 100L * image.Length, $"{dataLength} bytes of resource data were read ({description})");
 					}
 					catch (Exception ex) when (ex is not Xunit.Sdk.XunitException) {
 						throw new InvalidOperationException($"Reading the Win32 resources threw {ex.GetType().Name} ({description})", ex);

@@ -154,16 +154,15 @@ public abstract class Code {
 		[InlineData(true)]
 		[InlineData(false)]
 		public void IteratorKickoffMethodMustBeInTheModule(bool inTheModule) {
-			using (var module = Load((builder, metadata) => {
+			using var module = Load((builder, metadata) => {
 				var method = RawPortablePdb.GetMethod(metadata, "Method");
 				builder.AddStateMachineMethod(RawPortablePdb.GetMethod(metadata, "Other"), inTheModule ? method : MetadataTokens.MethodDefinitionHandle(999));
-			})) {
-				var infos = GetMethod(module, "Other").CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().ToArray();
-				if (inTheModule)
-					Assert.Same(GetMethod(module, "Method"), Assert.Single(infos).KickoffMethod);
-				else
-					Assert.Empty(infos);
-			}
+			});
+			var infos = GetMethod(module, "Other").CustomDebugInfos.OfType<PdbIteratorMethodCustomDebugInfo>().ToArray();
+			if (inTheModule)
+				Assert.Same(GetMethod(module, "Method"), Assert.Single(infos).KickoffMethod);
+			else
+				Assert.Empty(infos);
 		}
 
 		// Infos with offsets of instructions are only read for a method. A document can't have them.
@@ -196,7 +195,7 @@ public abstract class Code {
 		[InlineData("tuple element names")]
 		[InlineData("async stepping info")]
 		public void InfoThatIsCutOffIsIgnored(string kind) {
-			using (var module = Load((builder, metadata) => {
+			using var module = Load((builder, metadata) => {
 				var method = RawPortablePdb.GetMethod(metadata, "Method");
 				var blob = new BlobBuilder();
 				if (kind == "tuple element names") {
@@ -212,12 +211,11 @@ public abstract class Code {
 					AddInfo(builder, method, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, blob);
 				}
 				AddInfo(builder, method, new Guid("0B8A4DF2-7E05-4D31-9A38-1C2B3D4E5F60"), new BlobBuilder());
-			})) {
-				var infos = GetMethod(module, "Method").CustomDebugInfos;
-				Assert.Empty(infos.OfType<PortablePdbTupleElementNamesCustomDebugInfo>());
-				Assert.Empty(infos.OfType<PdbAsyncMethodCustomDebugInfo>());
-				Assert.Single(infos.OfType<PdbUnknownCustomDebugInfo>());
-			}
+			});
+			var infos = GetMethod(module, "Method").CustomDebugInfos;
+			Assert.Empty(infos.OfType<PortablePdbTupleElementNamesCustomDebugInfo>());
+			Assert.Empty(infos.OfType<PdbAsyncMethodCustomDebugInfo>());
+			Assert.Single(infos.OfType<PdbUnknownCustomDebugInfo>());
 		}
 	}
 }

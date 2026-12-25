@@ -40,13 +40,12 @@ public class Second { }
 		// The name of SecurityPermissionAttribute with its assembly, like the compiler wrote it
 		static readonly string attributeTypeName = GetAttributeTypeName();
 		static string GetAttributeTypeName() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var blob = module.Find("Second", isReflectionName: true)!.DeclSecurities[0].GetBlob()!;
-				// '.', the number of attributes (1), the length of the name (2 bytes if it's 128 or more), the name
-				int nameOffset = blob[2] < 0x80 ? 3 : 4;
-				int nameLength = blob[2] < 0x80 ? blob[2] : ((blob[2] & 0x7F) << 8) | blob[3];
-				return Encoding.UTF8.GetString(blob, nameOffset, nameLength);
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var blob = module.Find("Second", isReflectionName: true)!.DeclSecurities[0].GetBlob()!;
+			// '.', the number of attributes (1), the length of the name (2 bytes if it's 128 or more), the name
+			int nameOffset = blob[2] < 0x80 ? 3 : 4;
+			int nameLength = blob[2] < 0x80 ? blob[2] : ((blob[2] & 0x7F) << 8) | blob[3];
+			return Encoding.UTF8.GetString(blob, nameOffset, nameLength);
 		}
 
 		static byte[] CompressedNumber(int value) =>
@@ -155,21 +154,20 @@ public class Second { }
 		// "who: attributes" of the assembly, the types and the methods that have a security attribute. An
 		// attribute is its action (a number), the name of its type and its fields and properties.
 		static string ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var marker = module.Find("Marker", isReflectionName: true)!;
-				return Join(
-					("assembly", Describe(module.Assembly!)),
-					("Marker", Describe(marker)),
-					("Method", Describe(marker.FindMethod("Method")!)),
-					("Other", Describe(marker.FindMethod("Other")!)),
-					("Second", Describe(module.Find("Second", isReflectionName: true)!)));
-			}
+			using var module = ModuleDefMD.Load(image);
+			var marker = module.Find("Marker", isReflectionName: true)!;
+			return Join(
+				("assembly", Describe(module.Assembly!)),
+				("Marker", Describe(marker)),
+				("Method", Describe(marker.FindMethod("Method")!)),
+				("Other", Describe(marker.FindMethod("Other")!)),
+				("Second", Describe(module.Find("Second", isReflectionName: true)!)));
 		}
 
 		// The attributes of the method Marker.Method
 		static string ReadMethodWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image))
-				return Join(("Method", Describe(module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!)));
+			using var module = ModuleDefMD.Load(image);
+			return Join(("Method", Describe(module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!)));
 		}
 
 		static string Describe(IHasDeclSecurity owner) =>
@@ -193,20 +191,19 @@ public class Second { }
 		}
 
 		static string ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				var marker = loaded.Assembly.GetType("Marker", throwOnError: true)!;
-				return Join(
-					("assembly", Describe(loaded.Assembly)),
-					("Marker", Describe(marker)),
-					("Method", Describe(marker.GetMethod("Method")!)),
-					("Other", Describe(marker.GetMethod("Other")!)),
-					("Second", Describe(loaded.Assembly.GetType("Second", throwOnError: true)!)));
-			}
+			using var loaded = new LoadedAssembly(image);
+			var marker = loaded.Assembly.GetType("Marker", throwOnError: true)!;
+			return Join(
+				("assembly", Describe(loaded.Assembly)),
+				("Marker", Describe(marker)),
+				("Method", Describe(marker.GetMethod("Method")!)),
+				("Other", Describe(marker.GetMethod("Other")!)),
+				("Second", Describe(loaded.Assembly.GetType("Second", throwOnError: true)!)));
 		}
 
 		static string ReadMethodWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image))
-				return Join(("Method", Describe(loaded.Assembly.GetType("Marker", throwOnError: true)!.GetMethod("Method")!)));
+			using var loaded = new LoadedAssembly(image);
+			return Join(("Method", Describe(loaded.Assembly.GetType("Marker", throwOnError: true)!.GetMethod("Method")!)));
 		}
 
 		// The values of an attribute's properties that aren't false, 0 or null
@@ -374,14 +371,13 @@ public class Second { }
 		// The writer writes a raw blob as it is: attributes that were added to the list can't be written too
 		[Fact]
 		public void RawBlobWithAddedAttributesIsAnError() {
-			using (var module = ModuleDefMD.Load(CreateImageWithBlob("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]"))) {
-				var declSecurity = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single();
-				Assert.True(declSecurity.IsRawBlob);
-				declSecurity.SecurityAttributes.Add(new SecurityAttribute(module.CorLibTypes.Object.TypeDefOrRef));
+			using var module = ModuleDefMD.Load(CreateImageWithBlob("2E 01 TYPE [ 02 54 02 S:UnmanagedCode 01 ]"));
+			var declSecurity = module.Find("Marker", isReflectionName: true)!.FindMethod("Method")!.DeclSecurities.Single();
+			Assert.True(declSecurity.IsRawBlob);
+			declSecurity.SecurityAttributes.Add(new SecurityAttribute(module.CorLibTypes.Object.TypeDefOrRef));
 
-				var exception = Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new MemoryStream()));
-				Assert.Contains("Raw DeclSecurity blob contains security attributes", exception.Message, StringComparison.Ordinal);
-			}
+			var exception = Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new MemoryStream()));
+			Assert.Contains("Raw DeclSecurity blob contains security attributes", exception.Message, StringComparison.Ordinal);
 		}
 
 		// A blob that couldn't be read is written as it is, and a blob that was read is written again

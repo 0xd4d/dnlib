@@ -82,10 +82,9 @@ public class Target { }
 			var stream = new MemoryStream();
 			module.Write(stream);
 
-			using (var loaded = new LoadedAssembly(stream.ToArray())) {
-				var created = loaded.Assembly.GetType("Target")!.GetCustomAttributes(inherit: false).Single();
-				check(created);
-			}
+			using var loaded = new LoadedAssembly(stream.ToArray());
+			var created = loaded.Assembly.GetType("Target")!.GetCustomAttributes(inherit: false).Single();
+			check(created);
 		}
 
 		static object? GetMember(object attribute, string name) {
@@ -236,25 +235,24 @@ public class Target { }
 			var stream = new MemoryStream();
 			module.Write(stream);
 
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				var read = written.Find("Target", isReflectionName: true)!.CustomAttributes.Single();
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var read = written.Find("Target", isReflectionName: true)!.CustomAttributes.Single();
 
-				Assert.Equal("ValuesAttribute", read.TypeFullName);
-				Assert.Equal(3, read.ConstructorArguments.Count);
-				Assert.Equal((short)1, read.ConstructorArguments[0].Value);
-				Assert.Equal("Level", read.ConstructorArguments[0].Type.FullName);
-				Assert.Equal("System.Int32[]", Assert.IsType<TypeSig>(read.ConstructorArguments[1].Value, exactMatch: false).FullName);
-				// The value in the 'object' has the type of the value
-				var boxedArray = read.ConstructorArguments[2];
-				Assert.Equal("System.Int32[]", boxedArray.Type.FullName);
-				Assert.Equal(new object[] { 1, 2 }, Assert.IsType<IList<CAArgument>>(boxedArray.Value, exactMatch: false).Select(a => a.Value));
-				var named = Assert.Single(read.NamedArguments);
-				Assert.True(named.IsProperty);
-				Assert.Equal("StringProperty", named.Name);
-				Assert.Equal("property", named.Value!.ToString());
-				Assert.Same(named, read.GetProperty("StringProperty"));
-				Assert.Null(read.GetField("StringProperty"));
-			}
+			Assert.Equal("ValuesAttribute", read.TypeFullName);
+			Assert.Equal(3, read.ConstructorArguments.Count);
+			Assert.Equal((short)1, read.ConstructorArguments[0].Value);
+			Assert.Equal("Level", read.ConstructorArguments[0].Type.FullName);
+			Assert.Equal("System.Int32[]", Assert.IsType<TypeSig>(read.ConstructorArguments[1].Value, exactMatch: false).FullName);
+			// The value in the 'object' has the type of the value
+			var boxedArray = read.ConstructorArguments[2];
+			Assert.Equal("System.Int32[]", boxedArray.Type.FullName);
+			Assert.Equal(new object[] { 1, 2 }, Assert.IsType<IList<CAArgument>>(boxedArray.Value, exactMatch: false).Select(a => a.Value));
+			var named = Assert.Single(read.NamedArguments);
+			Assert.True(named.IsProperty);
+			Assert.Equal("StringProperty", named.Name);
+			Assert.Equal("property", named.Value!.ToString());
+			Assert.Same(named, read.GetProperty("StringProperty"));
+			Assert.Null(read.GetField("StringProperty"));
 		}
 	}
 }

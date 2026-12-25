@@ -86,12 +86,11 @@ namespace dnlib.Tests.Loading {
 			Assert.True(Fifo.TryCreate(directory.GetPath("Foo.dll")));
 
 			Assert.True(Fifo.RunWithTimeout(() => {
-				using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions { PdbFileOrData = pdb })) {
-					var pdbState = module.PdbState;
-					module.LoadPdb(pdb);
-					var resolver = new AssemblyResolver { UseGAC = false };
-					return (pdbState, module.PdbState, resolver.Resolve(new AssemblyRefUser("Foo"), module));
-				}
+				using var module = ModuleDefMD.Load(file, new ModuleCreationOptions { PdbFileOrData = pdb });
+				var pdbState = module.PdbState;
+				module.LoadPdb(pdb);
+				var resolver = new AssemblyResolver { UseGAC = false };
+				return (pdbState, module.PdbState, resolver.Resolve(new AssemblyRefUser("Foo"), module));
 			}, out var result), "Reading a FIFO blocked");
 			Assert.Null(result.Item1);
 			Assert.Null(result.Item2);
@@ -173,21 +172,20 @@ namespace dnlib.Tests.Loading {
 			var path = directory.GetPath("Evil.dll");
 			mod.Write(path);
 			var netmodule = directory.GetPath("evil.netmodule");
-			using (var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out)) {
-				if (kind == "fifo")
-					Assert.SkipUnless(Fifo.TryCreate(netmodule), "mkfifo is needed (Windows has no FIFOs)");
-				else {
-					var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
-					Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
-					Assert.True(Fifo.TryCreateSymbolicLink(netmodule, target));
-				}
-				Assert.True(Fifo.RunWithTimeout(() => {
-					using (var module = ModuleDefMD.Load(path))
-						return module.Assembly!.Modules[1].Name.String;
-				}, out var name));
-				// A module that can't be read
-				Assert.Equal("INVALID", name);
+			using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+			if (kind == "fifo")
+				Assert.SkipUnless(Fifo.TryCreate(netmodule), "mkfifo is needed (Windows has no FIFOs)");
+			else {
+				var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+				Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
+				Assert.True(Fifo.TryCreateSymbolicLink(netmodule, target));
 			}
+			Assert.True(Fifo.RunWithTimeout(() => {
+				using var module = ModuleDefMD.Load(path);
+				return module.Assembly!.Modules[1].Name.String;
+			}, out var name));
+			// A module that can't be read
+			Assert.Equal("INVALID", name);
 		}
 
 		// A link to a missing file or a link loop: not empty, opening it throws
@@ -209,29 +207,27 @@ namespace dnlib.Tests.Loading {
 		public void APdbFileThatIsALinkToAPipeIsOnlyReadIfTheUserGivesIt() {
 			var compiled = CSharpCompiler.Compile("public class C { void M() { } }", new CSharpCompilerOptions { PdbKind = PdbKind.Portable });
 			var file = WriteFile(compiled.Image, "Target.dll");
-			using (var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out)) {
-				var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
-				Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
-				Assert.True(Fifo.TryCreateSymbolicLink(directory.GetPath("Target.pdb"), target));
-				Assert.True(Fifo.RunWithTimeout(() => {
-					using (var module = ModuleDefMD.Load(file))
-						return module.PdbState is null;
-				}, out bool noPdb));
-				Assert.True(noPdb);
+			using var pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+			var target = "/proc/self/fd/" + pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture);
+			Assert.SkipUnless(File.Exists(target), "Linux /proc is needed");
+			Assert.True(Fifo.TryCreateSymbolicLink(directory.GetPath("Target.pdb"), target));
+			Assert.True(Fifo.RunWithTimeout(() => {
+				using var module = ModuleDefMD.Load(file);
+				return module.PdbState is null;
+			}, out bool noPdb));
+			Assert.True(noPdb);
 
-				var writer = new System.Threading.Thread(() => {
-					pipe.Write(compiled.Pdb!, 0, compiled.Pdb!.Length);
-					pipe.Dispose();
-				}) { IsBackground = true };
-				writer.Start();
-				Assert.True(Fifo.RunWithTimeout(() => {
-					using (var module = ModuleDefMD.Load(file, new ModuleCreationOptions { TryToLoadPdbFromDisk = false })) {
-						module.LoadPdb(target);
-						return module.PdbState is not null;
-					}
-				}, out bool loaded));
-				Assert.True(loaded);
-			}
+			var writer = new System.Threading.Thread(() => {
+				pipe.Write(compiled.Pdb!, 0, compiled.Pdb!.Length);
+				pipe.Dispose();
+			}) { IsBackground = true };
+			writer.Start();
+			Assert.True(Fifo.RunWithTimeout(() => {
+				using var module = ModuleDefMD.Load(file, new ModuleCreationOptions { TryToLoadPdbFromDisk = false });
+				module.LoadPdb(target);
+				return module.PdbState is not null;
+			}, out bool loaded));
+			Assert.True(loaded);
 		}
 
 #if NET
@@ -251,10 +247,9 @@ namespace dnlib.Tests.Loading {
 				Assert.Skip("A symbolic link can't be created: " + ex.Message);
 			}
 
-			using (var module = ModuleDefMD.Load(fileLink, new ModuleCreationOptions { PdbFileOrData = pdbLink })) {
-				Assert.NotNull(module.Find("C", isReflectionName: true));
-				Assert.NotNull(module.PdbState);
-			}
+			using var module = ModuleDefMD.Load(fileLink, new ModuleCreationOptions { PdbFileOrData = pdbLink });
+			Assert.NotNull(module.Find("C", isReflectionName: true));
+			Assert.NotNull(module.PdbState);
 		}
 #endif
 
@@ -263,8 +258,8 @@ namespace dnlib.Tests.Loading {
 		public void FileThatIsOpenForReadingIsLoaded() {
 			var file = WriteFile(image);
 			using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-				using (var module = ModuleDefMD.Load(file))
-					Assert.NotNull(module.Find("C", isReflectionName: true));
+				using var module = ModuleDefMD.Load(file);
+				Assert.NotNull(module.Find("C", isReflectionName: true));
 			}
 		}
 
@@ -279,8 +274,8 @@ namespace dnlib.Tests.Loading {
 				if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || (throwsOnEverySystem && !Reading.ClrReaderComparison.IsMono))
 					Assert.ThrowsAny<IOException>(() => ModuleDefMD.Load(file));
 				else if (!throwsOnEverySystem) {
-					using (var module = ModuleDefMD.Load(file))
-						Assert.NotNull(module.Find("C", isReflectionName: true));
+					using var module = ModuleDefMD.Load(file);
+					Assert.NotNull(module.Find("C", isReflectionName: true));
 				}
 				else {
 					// Mono doesn't always know that the file is in use: it's loaded or it's an IOException
@@ -328,8 +323,8 @@ namespace dnlib.Tests.Loading {
 			using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite))
 				stream.SetLength(fileSize);
 
-			using (var module = ModuleDefMD.Load(file))
-				Assert.NotNull(module.Find("C", isReflectionName: true));
+			using var module = ModuleDefMD.Load(file);
+			Assert.NotNull(module.Find("C", isReflectionName: true));
 		}
 
 		// Memory mapped I/O can be disabled: the file is copied to memory, the module can still be read and the

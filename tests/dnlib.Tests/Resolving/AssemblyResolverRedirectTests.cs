@@ -152,12 +152,11 @@ namespace dnlib.Tests.Resolving {
 		[InlineData(".NETCore,Version=v4.5", false)]
 		[InlineData(".NETCoreApp,Version=v8.0", false)]
 		public void ReferencesOfAModuleWithATargetFrameworkOfAnotherFrameworkAreNotRedirected(string targetFramework, bool expectedRedirected) {
-			using (var module = CompileWithTargetFramework(targetFramework)) {
-				Assert.Equal(expectedRedirected, FrameworkRetarget.IsModuleOfNetFramework(module));
-				var reference = CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: false);
-				string expected = expectedRedirected ? "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" : "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
-				Assert.Equal(expected, GetSearchedName(reference, module));
-			}
+			using var module = CompileWithTargetFramework(targetFramework);
+			Assert.Equal(expectedRedirected, FrameworkRetarget.IsModuleOfNetFramework(module));
+			var reference = CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: false);
+			string expected = expectedRedirected ? "System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" : "System.Core, Version=2.0.5.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e";
+			Assert.Equal(expected, GetSearchedName(reference, module));
 		}
 
 		// The references that almost all modules have aren't checked further
@@ -198,58 +197,53 @@ namespace dnlib.Tests.Resolving {
 				Assert.Equal("System, Version=2.0.0.0, Culture=neutral, PublicKeyToken=969db8053d3322ac, Retargetable=Yes", GetSearchedName(compactFramework, dotNet));
 			}
 
-			using (var clr4 = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
-				Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(portable, clr4));
-				Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(silverlight, clr4));
-			}
+			using var clr4 = CompileWithTargetFramework(".NETFramework,Version=v4.8");
+			Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(portable, clr4));
+			Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(silverlight, clr4));
 		}
 
 		[Fact]
 		public void TheFrameworkRedirectVersionIsUsedIfItIsSet() {
-			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.5")) {
-				var version = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48, module);
+			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.5");
+			var version = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48, module);
 
-				Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
-				Assert.NotEqual(Expected(FrameworkRedirectVersion.Net45), version);
-			}
+			Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
+			Assert.NotEqual(Expected(FrameworkRedirectVersion.Net45), version);
 		}
 
 		// A version older than 4.0 doesn't fit a CLR 4.0 module, the module's runtime version is used instead
 		[Fact]
 		public void AFrameworkRedirectVersionOlderThan40IsIgnored() {
-			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
-				var withNet35 = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net35, module);
-				var withoutVersion = GetSearchedVersion(a => { }, module);
+			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.8");
+			var withNet35 = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net35, module);
+			var withoutVersion = GetSearchedVersion(a => { }, module);
 
-				Assert.Equal(withoutVersion, withNet35);
-				Assert.NotEqual(Expected(FrameworkRedirectVersion.Net48), withNet35);
-			}
+			Assert.Equal(withoutVersion, withNet35);
+			Assert.NotEqual(Expected(FrameworkRedirectVersion.Net48), withNet35);
 		}
 
 		[Fact]
 		public void TheTargetFrameworkIsUsedIfTheResolverIsToldTo() {
-			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
-				var resolver = new RecordingResolver();
-				Assert.Null(resolver.FrameworkRedirectVersion);
-				Assert.False(resolver.UseTargetFrameworkForFrameworkRedirect);
+			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.8");
+			var resolver = new RecordingResolver();
+			Assert.Null(resolver.FrameworkRedirectVersion);
+			Assert.False(resolver.UseTargetFrameworkForFrameworkRedirect);
 
-				var version = GetSearchedVersion(a => a.UseTargetFrameworkForFrameworkRedirect = true, module);
+			var version = GetSearchedVersion(a => a.UseTargetFrameworkForFrameworkRedirect = true, module);
 
-				Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
-				Assert.NotEqual(GetSearchedVersion(a => { }, module), version);
-			}
+			Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
+			Assert.NotEqual(GetSearchedVersion(a => { }, module), version);
 		}
 
 		// The target framework of a .NET Core module isn't a .NET Framework version
 		[Fact]
 		public void ATargetFrameworkThatIsNotNetFrameworkIsIgnored() {
-			using (var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0")) {
-				module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40;
+			using var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0");
+			module.RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40;
 
-				var version = GetSearchedVersion(a => a.UseTargetFrameworkForFrameworkRedirect = true, module);
+			var version = GetSearchedVersion(a => a.UseTargetFrameworkForFrameworkRedirect = true, module);
 
-				Assert.Equal(GetSearchedVersion(a => { }, module), version);
-			}
+			Assert.Equal(GetSearchedVersion(a => { }, module), version);
 		}
 
 		// .NET has no framework redirects: a reference in a .NET module (it's also a CLR 4.0 module) is searched as it is,
@@ -258,43 +252,40 @@ namespace dnlib.Tests.Resolving {
 		[InlineData(4)]
 		[InlineData(8)]
 		public void AReferenceInADotNetModuleIsNotRedirected(int major) {
-			using (var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0")) {
-				var reference = new AssemblyRefUser("System.Runtime", new Version(major, 0, 0, 0), new PublicKeyToken(MicrosoftToken));
-				foreach (var configure in new Action<RecordingResolver>[] {
+			using var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0");
+			var reference = new AssemblyRefUser("System.Runtime", new Version(major, 0, 0, 0), new PublicKeyToken(MicrosoftToken));
+			foreach (var configure in new Action<RecordingResolver>[] {
 					a => { },
 					a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48,
 					a => a.UseTargetFrameworkForFrameworkRedirect = true,
 				}) {
-					var resolver = new RecordingResolver();
-					configure(resolver);
-					Assert.Null(resolver.Resolve(reference, module));
-					Assert.Equal(new Version(major, 0, 0, 0), resolver.Searched.First().Version);
-				}
-
-				Assert.False(FrameworkRedirect.TryApplyFrameworkRedirect(reference, module, out _));
-				IAssembly asm = reference;
-				FrameworkRedirect.ApplyFrameworkRedirect(ref asm, module);
-				Assert.Same(reference, asm);
+				var resolver = new RecordingResolver();
+				configure(resolver);
+				Assert.Null(resolver.Resolve(reference, module));
+				Assert.Equal(new Version(major, 0, 0, 0), resolver.Searched.First().Version);
 			}
+
+			Assert.False(FrameworkRedirect.TryApplyFrameworkRedirect(reference, module, out _));
+			IAssembly asm = reference;
+			FrameworkRedirect.ApplyFrameworkRedirect(ref asm, module);
+			Assert.Same(reference, asm);
 		}
 
 		// A .NET Standard library can run on .NET Framework, its references are redirected like before
 		[Fact]
 		public void AReferenceInANetStandardModuleIsRedirected() {
-			using (var module = CompileWithTargetFramework(".NETStandard,Version=v2.0")) {
-				var version = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48, module);
+			using var module = CompileWithTargetFramework(".NETStandard,Version=v2.0");
+			var version = GetSearchedVersion(a => a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48, module);
 
-				Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
-			}
+			Assert.Equal(Expected(FrameworkRedirectVersion.Net48), version);
 		}
 
 		[Fact]
 		public void NothingIsRedirectedIfRedirectsAreDisabled() {
-			using (var module = CompileWithTargetFramework(".NETFramework,Version=v4.8")) {
-				var version = GetSearchedVersion(a => { a.EnableFrameworkRedirect = false; a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48; }, module);
+			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.8");
+			var version = GetSearchedVersion(a => { a.EnableFrameworkRedirect = false; a.FrameworkRedirectVersion = FrameworkRedirectVersion.Net48; }, module);
 
-				Assert.Equal(new Version(4, 0, 0, 0), version);
-			}
+			Assert.Equal(new Version(4, 0, 0, 0), version);
 		}
 
 		static AssemblyResolver CreateResolverWithCachedAssembly(out AssemblyDefUser assembly) {

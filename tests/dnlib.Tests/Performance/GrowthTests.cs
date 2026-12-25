@@ -96,8 +96,8 @@ namespace dnlib.Tests.Performance {
 
 			measurements.Write = Measure(() => Write(module, withPdb, preserve: false, out image, out pdb));
 			measurements.Read = Measure(() => {
-				using (var readModule = Load(image, pdb))
-					UseEverything(readModule);
+				using var readModule = Load(image, pdb);
+				UseEverything(readModule);
 			});
 			using (var readModule = Load(image, pdb)) {
 				UseEverything(readModule);

@@ -25,25 +25,23 @@ public class Third { }
 
 		// Removes Second and First.Removed() and writes the module with PreserveAll
 		static byte[] WriteWithoutSecond(Guid? mvid = null) {
-			using (var module = ModuleDefMD.Load(original.Value)) {
-				if (mvid is not null)
-					module.Mvid = mvid;
-				module.Types.Remove(module.Find("Second", isReflectionName: true)!);
-				var first = module.Find("First", isReflectionName: true)!;
-				first.Methods.Remove(first.FindMethod("Removed")!);
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(original.Value);
+			if (mvid is not null)
+				module.Mvid = mvid;
+			module.Types.Remove(module.Find("Second", isReflectionName: true)!);
+			var first = module.Find("First", isReflectionName: true)!;
+			first.Methods.Remove(first.FindMethod("Removed")!);
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		static string[] GetDummyTypeNames(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				// The name of the dummy ptr type's namespace is "dummy_ptr"
-				return [.. module.Types.Where(a => UTF8String.ToSystemString(a.Namespace) is "dummy" or "dummy_ptr").Select(a => a.Name.String)];
-			}
+			using var module = ModuleDefMD.Load(image);
+			// The name of the dummy ptr type's namespace is "dummy_ptr"
+			return [.. module.Types.Where(a => UTF8String.ToSystemString(a.Namespace) is "dummy" or "dummy_ptr").Select(a => a.Name.String)];
 		}
 
 		// Fixed in this commit: the names were Guid.NewGuid(), so the same module was written to other bytes every time
@@ -73,15 +71,14 @@ public class Third { }
 		}
 
 		static byte[] Write(byte[] image, bool preserve, Action<ModuleDefMD> edit) {
-			using (var module = ModuleDefMD.Load(image)) {
-				edit(module);
-				var options = new ModuleWriterOptions(module);
-				if (preserve)
-					options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			edit(module);
+			var options = new ModuleWriterOptions(module);
+			if (preserve)
+				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		// Fixed in this commit: the name only depended on the MVID and the rid, so a module with dummy types that was
@@ -122,8 +119,8 @@ public class Third { }
 		}
 
 		static uint GetRid(string typeName) {
-			using (var module = ModuleDefMD.Load(original.Value))
-				return module.Find(typeName, isReflectionName: true)!.Rid;
+			using var module = ModuleDefMD.Load(original.Value);
+			return module.Find(typeName, isReflectionName: true)!.Rid;
 		}
 	}
 }

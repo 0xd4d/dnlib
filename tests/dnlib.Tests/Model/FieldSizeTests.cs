@@ -89,43 +89,41 @@ public unsafe class Fields {
 			Assert.SkipUnless(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64, "The program is compiled for x64");
 
 			var image = Compile(Platform.X64);
-			using (var loaded = new LoadedAssembly(image))
-			using (var module = ModuleDefMD.Load(image)) {
-				var sizeOf = loaded.Assembly.GetType("Fields")!.GetMethod("SizeOf")!;
-				int count = 0;
-				bool isDotNet = TestRuntime.IsCoreClr;
-				foreach (var field in module.Find("Fields", isReflectionName: true)!.Fields) {
-					int expected = (int)sizeOf.Invoke(null, [field.Name.String])!;
-					if (expected < 0)
-						continue;
-					// .NET Framework gives a struct in an automatic layout struct 4 bytes (sizeof is 4 there), .NET
-					// doesn't (2). dnlib returns the size of the field in it.
-					if (field.Name == "WrapperOfWrapper" && !isDotNet) {
-						Assert.Equal(2U, field.GetFieldSize());
-						count++;
-						continue;
-					}
-					Assert.True(field.GetFieldSize(out uint size), field.Name);
-					Assert.True((uint)expected == size, $"{field.Name}: sizeof is {expected}, GetFieldSize() returns {size}");
-					Assert.Equal(size, field.GetFieldSize());
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var sizeOf = loaded.Assembly.GetType("Fields")!.GetMethod("SizeOf")!;
+			int count = 0;
+			bool isDotNet = TestRuntime.IsCoreClr;
+			foreach (var field in module.Find("Fields", isReflectionName: true)!.Fields) {
+				int expected = (int)sizeOf.Invoke(null, [field.Name.String])!;
+				if (expected < 0)
+					continue;
+				// .NET Framework gives a struct in an automatic layout struct 4 bytes (sizeof is 4 there), .NET
+				// doesn't (2). dnlib returns the size of the field in it.
+				if (field.Name == "WrapperOfWrapper" && !isDotNet) {
+					Assert.Equal(2U, field.GetFieldSize());
 					count++;
+					continue;
 				}
-				Assert.Equal(27, count);
+				Assert.True(field.GetFieldSize(out uint size), field.Name);
+				Assert.True((uint)expected == size, $"{field.Name}: sizeof is {expected}, GetFieldSize() returns {size}");
+				Assert.Equal(size, field.GetFieldSize());
+				count++;
 			}
+			Assert.Equal(27, count);
 		}
 
 		[Fact]
 		public void FieldOfATypeWithoutAKnownSizeHasNoSize() {
-			using (var module = ModuleDefMD.Load(Compile(Platform.X64))) {
-				var type = module.Find("Fields", isReflectionName: true)!;
-				foreach (var name in fieldsWithoutAKnownSize) {
-					var field = type.FindField(name)!;
-					Assert.False(field.GetFieldSize(out uint size), name);
-					Assert.Equal(0U, size);
-					Assert.Equal(0U, field.GetFieldSize());
-				}
-				Assert.Equal(0U, new FieldDefUser("NoSignature").GetFieldSize());
+			using var module = ModuleDefMD.Load(Compile(Platform.X64));
+			var type = module.Find("Fields", isReflectionName: true)!;
+			foreach (var name in fieldsWithoutAKnownSize) {
+				var field = type.FindField(name)!;
+				Assert.False(field.GetFieldSize(out uint size), name);
+				Assert.Equal(0U, size);
+				Assert.Equal(0U, field.GetFieldSize());
 			}
+			Assert.Equal(0U, new FieldDefUser("NoSignature").GetFieldSize());
 		}
 
 		// Only the size of a pointer depends on the processor
@@ -135,16 +133,15 @@ public unsafe class Fields {
 		[InlineData(Platform.X64, 8)]
 		[InlineData(Platform.Arm64, 8)]
 		public void PointerFieldsHaveThePointerSizeOfTheModule(Platform platform, uint pointerSize) {
-			using (var module = ModuleDefMD.Load(Compile(platform))) {
-				var type = module.Find("Fields", isReflectionName: true)!;
+			using var module = ModuleDefMD.Load(Compile(platform));
+			var type = module.Find("Fields", isReflectionName: true)!;
 
-				Assert.Equal((int)pointerSize, module.GetPointerSize());
-				foreach (var name in new[] { "IntPtr", "UIntPtr", "Pointer", "FunctionPointer" })
-					Assert.Equal(pointerSize, type.FindField(name)!.GetFieldSize());
-				Assert.Equal(4U, type.FindField("Int32")!.GetFieldSize());
-				Assert.Equal(8U, type.FindField("Int64")!.GetFieldSize());
-				Assert.Equal(24U, type.FindField("SequentialWithSize")!.GetFieldSize());
-			}
+			Assert.Equal((int)pointerSize, module.GetPointerSize());
+			foreach (var name in new[] { "IntPtr", "UIntPtr", "Pointer", "FunctionPointer" })
+				Assert.Equal(pointerSize, type.FindField(name)!.GetFieldSize());
+			Assert.Equal(4U, type.FindField("Int32")!.GetFieldSize());
+			Assert.Equal(8U, type.FindField("Int64")!.GetFieldSize());
+			Assert.Equal(24U, type.FindField("SequentialWithSize")!.GetFieldSize());
 		}
 
 		// The data of a pointer has 8 bytes in a module for any processor: a 64-bit process reads 8 bytes.
@@ -163,8 +160,8 @@ public unsafe class Fields {
 			var stream = new System.IO.MemoryStream();
 			created.Write(stream);
 
-			using (var module = ModuleDefMD.Load(stream.ToArray()))
-				Assert.Equal(data, module.Find("C", isReflectionName: true)!.FindField("F")!.InitialValue);
+			using var module = ModuleDefMD.Load(stream.ToArray());
+			Assert.Equal(data, module.Find("C", isReflectionName: true)!.FindField("F")!.InitialValue);
 		}
 
 		// A module for any processor is loaded into a 32-bit or a 64-bit process: the caller says what it
@@ -176,11 +173,10 @@ public unsafe class Fields {
 		[InlineData(Platform.X64, 8, 8, 8)]
 		public void PointerSizeOfAModuleForAnyProcessorIsTheCallersDefault(Platform platform, int expectedDefault, int expectedWithDefault8, int expectedWithDefault8Prefer4) {
 			var options = new CSharpCompilerOptions { Platform = platform, OutputKind = OutputKind.ConsoleApplication };
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class Program { public static void Main() { } }", options).Image)) {
-				Assert.Equal(expectedDefault, module.GetPointerSize());
-				Assert.Equal(expectedWithDefault8, module.GetPointerSize(8));
-				Assert.Equal(expectedWithDefault8Prefer4, module.GetPointerSize(8, 4));
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public static class Program { public static void Main() { } }", options).Image);
+			Assert.Equal(expectedDefault, module.GetPointerSize());
+			Assert.Equal(expectedWithDefault8, module.GetPointerSize(8));
+			Assert.Equal(expectedWithDefault8Prefer4, module.GetPointerSize(8, 4));
 		}
 
 		[Fact]

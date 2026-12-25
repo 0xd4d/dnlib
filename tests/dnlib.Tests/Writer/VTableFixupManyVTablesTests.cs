@@ -54,24 +54,22 @@ namespace dnlib.Tests.Writer {
 				change(module);
 				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false));
 			}
-			using (var written = ModuleDefMD.Load(stream.ToArray())) {
-				// The data after the vtables wasn't overwritten
-				Assert.Equal(new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4 }, written.Find("Functions", isReflectionName: true)!.FindField("Data")!.InitialValue);
-				return GetVTables(written);
-			}
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			// The data after the vtables wasn't overwritten
+			Assert.Equal(new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4 }, written.Find("Functions", isReflectionName: true)!.FindField("Data")!.InitialValue);
+			return GetVTables(written);
 		}
 
 		static string Numbers(int first, int count) => string.Join(",", Enumerable.Range(first, count));
 
 		[Fact]
 		public void InputHasVTablesThatFollowEachOther() {
-			using (var module = ModuleDefMD.Load(image.Value)) {
-				var vtables = module.VTableFixups!.VTables;
-				Assert.Equal(Count, vtables.Count);
-				Assert.Equal(string.Join(" | ", Enumerable.Range(1, Count)), GetVTables(module));
-				for (int i = 1; i < Count; i++)
-					Assert.Equal((uint)vtables[i - 1].RVA + 4, (uint)vtables[i].RVA);
-			}
+			using var module = ModuleDefMD.Load(image.Value);
+			var vtables = module.VTableFixups!.VTables;
+			Assert.Equal(Count, vtables.Count);
+			Assert.Equal(string.Join(" | ", Enumerable.Range(1, Count)), GetVTables(module));
+			for (int i = 1; i < Count; i++)
+				Assert.Equal((uint)vtables[i - 1].RVA + 4, (uint)vtables[i].RVA);
 		}
 
 		[Fact]

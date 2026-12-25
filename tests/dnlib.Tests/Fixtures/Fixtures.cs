@@ -60,12 +60,11 @@ namespace dnlib.Tests.Fixtures {
 		public static string ReadSource(string fileName) {
 			// The files are embedded in the test assembly, see dnlib.Tests.csproj
 			var resourceName = "Fixtures/Sources/" + fileName;
-			using (var stream = typeof(Fixtures).Assembly.GetManifestResourceStream(resourceName)) {
-				if (stream is null)
-					throw new ArgumentException($"There's no fixture source file called {fileName}");
-				using (var reader = new StreamReader(stream))
-					return reader.ReadToEnd();
-			}
+			using var stream = typeof(Fixtures).Assembly.GetManifestResourceStream(resourceName);
+			if (stream is null)
+				throw new ArgumentException($"There's no fixture source file called {fileName}");
+			using var reader = new StreamReader(stream);
+			return reader.ReadToEnd();
 		}
 	}
 }

@@ -475,10 +475,9 @@ namespace dnlib.Tests.Resolving {
 				Assert.Same(ctx, AssemblyResolverFactory.GetModuleContext(r));
 				Assert.Same(ctx, r.DefaultModuleContext);
 			}
-			using (var module = ModuleDefMD.Load(app)) {
-				var ctx3 = AssemblyResolverFactory.SetModuleContext(module, options);
-				Assert.Same(ctx3, ((ICachingAssemblyResolver)ctx3.AssemblyResolver).DefaultModuleContext);
-			}
+			using var module = ModuleDefMD.Load(app);
+			var ctx3 = AssemblyResolverFactory.SetModuleContext(module, options);
+			Assert.Same(ctx3, ((ICachingAssemblyResolver)ctx3.AssemblyResolver).DefaultModuleContext);
 		}
 
 		// A resolver without a default context gets a new context each time (it isn't the resolver's default)
@@ -521,11 +520,10 @@ namespace dnlib.Tests.Resolving {
 			Assert.Null(asmResolver.DefaultModuleContext);
 			Assert.True(called);
 			// SetModuleContext: a new context
-			using (var module = ModuleDefMD.Load(netFx)) {
-				var ctx = AssemblyResolverFactory.SetModuleContext(module, options);
-				Assert.Same(ctx, module.Context);
-				Assert.IsType<AssemblyResolver>(ctx.AssemblyResolver);
-			}
+			using var module = ModuleDefMD.Load(netFx);
+			var ctx = AssemblyResolverFactory.SetModuleContext(module, options);
+			Assert.Same(ctx, module.Context);
+			Assert.IsType<AssemblyResolver>(ctx.AssemblyResolver);
 		}
 
 		// A resolver that the factory didn't create: the resolved modules use it, not the source module's default
@@ -534,18 +532,17 @@ namespace dnlib.Tests.Resolving {
 		public void AResolverHasAContextThatUsesIt() {
 			AddNetCoreApp("8.0.1");
 			var app = WriteFrameworkDependentApp();
-			using (var module = ModuleDefMD.Load(app)) {
-				foreach (var r in new[] { new DotNetAssemblyResolver(app, Options()), new DotNetAssemblyResolver(module, Options()) }) {
-					var ctx = r.DefaultModuleContext;
-					Assert.NotNull(ctx);
-					Assert.Same(r, ctx.AssemblyResolver);
-					Assert.NotNull(ctx.Resolver);
-					Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Runtime"), null)?.ManifestModule?.Context);
-					Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Text.Json"), module)?.ManifestModule?.Context);
-					// null: the source module's context
-					r.DefaultModuleContext = null;
-					Assert.Same(module.Context, r.Resolve(new AssemblyRefUser("mscorlib"), module)?.ManifestModule?.Context);
-				}
+			using var module = ModuleDefMD.Load(app);
+			foreach (var r in new[] { new DotNetAssemblyResolver(app, Options()), new DotNetAssemblyResolver(module, Options()) }) {
+				var ctx = r.DefaultModuleContext;
+				Assert.NotNull(ctx);
+				Assert.Same(r, ctx.AssemblyResolver);
+				Assert.NotNull(ctx.Resolver);
+				Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Runtime"), null)?.ManifestModule?.Context);
+				Assert.Same(ctx, r.Resolve(new AssemblyRefUser("System.Text.Json"), module)?.ManifestModule?.Context);
+				// null: the source module's context
+				r.DefaultModuleContext = null;
+				Assert.Same(module.Context, r.Resolve(new AssemblyRefUser("mscorlib"), module)?.ManifestModule?.Context);
 			}
 		}
 
@@ -589,11 +586,10 @@ namespace dnlib.Tests.Resolving {
 		public void TheModuleOfCreateIsCached() {
 			AddNetCoreApp("8.0.1");
 			var app = WriteFrameworkDependentApp();
-			using (var module = ModuleDefMD.Load(app)) {
-				var r = AssemblyResolverFactory.Create(module, new AssemblyResolverFactoryOptions { DotNetOptions = Options() });
-				Assert.Same(module.Assembly, r.Resolve(new AssemblyRefUser(module.Assembly!), null));
-				Assert.True(r.Remove(module));
-			}
+			using var module = ModuleDefMD.Load(app);
+			var r = AssemblyResolverFactory.Create(module, new AssemblyResolverFactoryOptions { DotNetOptions = Options() });
+			Assert.Same(module.Assembly, r.Resolve(new AssemblyRefUser(module.Assembly!), null));
+			Assert.True(r.Remove(module));
 		}
 
 		[Fact]

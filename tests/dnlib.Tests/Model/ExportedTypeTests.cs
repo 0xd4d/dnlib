@@ -156,11 +156,10 @@ namespace dnlib.Tests.Model {
 			var stream = new System.IO.MemoryStream();
 			facade.Write(stream);
 
-			using (var read = ModuleDefMD.Load(stream.ToArray())) {
-				var readNested = Assert.Single(read.ExportedTypes, a => a.TypeName == "Nested");
-				Assert.Equal("Ns.Type", readNested.DeclaringType!.FullName);
-				Assert.Same(readNested.DeclaringType, readNested.Implementation);
-			}
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var readNested = Assert.Single(read.ExportedTypes, a => a.TypeName == "Nested");
+			Assert.Equal("Ns.Type", readNested.DeclaringType!.FullName);
+			Assert.Same(readNested.DeclaringType, readNested.Implementation);
 		}
 
 		// The scope of a type in another file of the assembly is a module ref with the file's name. Fixed in this

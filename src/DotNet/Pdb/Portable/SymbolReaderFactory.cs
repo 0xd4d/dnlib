@@ -85,24 +85,23 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return null;
 				// The size could be wrong, so only allocate all of it once some data has been decompressed
 				var decompressedBytes = new byte[Math.Min(uncompressedSize, (ulong)reader.BytesLeft * 4)];
-				using (var deflateStream = new DeflateStream(reader.AsStream(), CompressionMode.Decompress)) {
-					int pos = 0;
-					while ((uint)pos < uncompressedSize) {
-						if (pos == decompressedBytes.Length)
-							Array.Resize(ref decompressedBytes, (int)uncompressedSize);
-						int read = deflateStream.Read(decompressedBytes, pos, decompressedBytes.Length - pos);
-						if (read == 0)
-							break;
-						pos += read;
-					}
-					if ((uint)pos != uncompressedSize)
-						return null;
-					// The size is wrong if there's more data, the PDB would be cut off
-					if (deflateStream.ReadByte() != -1)
-						return null;
-					var stream = ByteArrayDataReaderFactory.Create(decompressedBytes, filename: null);
-					return TryCreate(pdbContext, stream, isEmbeddedPortablePdb: true);
+				using var deflateStream = new DeflateStream(reader.AsStream(), CompressionMode.Decompress);
+				int pos = 0;
+				while ((uint)pos < uncompressedSize) {
+					if (pos == decompressedBytes.Length)
+						Array.Resize(ref decompressedBytes, (int)uncompressedSize);
+					int read = deflateStream.Read(decompressedBytes, pos, decompressedBytes.Length - pos);
+					if (read == 0)
+						break;
+					pos += read;
 				}
+				if ((uint)pos != uncompressedSize)
+					return null;
+				// The size is wrong if there's more data, the PDB would be cut off
+				if (deflateStream.ReadByte() != -1)
+					return null;
+				var stream = ByteArrayDataReaderFactory.Create(decompressedBytes, filename: null);
+				return TryCreate(pdbContext, stream, isEmbeddedPortablePdb: true);
 			}
 			catch (Exception ex) when (ex is IOException or InvalidDataException or OutOfMemoryException) {
 			}

@@ -51,10 +51,9 @@ namespace dnlib.Tests.RoundTrips {
 			Assert.SkipWhen(TestRuntime.IsMonoDotNet, "The assemblies of .NET with the Mono VM have no native code");
 			int filesWithNativeCode = 0;
 			foreach (var file in FrameworkCorpus.GetSampleFiles()) {
-				using (var module = dnlib.DotNet.ModuleDefMD.Load(file)) {
-					if (!module.IsILOnly)
-						filesWithNativeCode++;
-				}
+				using var module = dnlib.DotNet.ModuleDefMD.Load(file);
+				if (!module.IsILOnly)
+					filesWithNativeCode++;
 			}
 			Assert.True(filesWithNativeCode > 0);
 		}

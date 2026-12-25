@@ -28,37 +28,33 @@ namespace dnlib.Tests.Reading {
 
 		// The size of the block with all resources, and where it is in the file
 		static void GetResourcesBlock(out uint fileOffset, out uint size) {
-			using (var module = ModuleDefMD.Load(validImage)) {
-				var directory = module.Metadata.ImageCor20Header.Resources;
-				fileOffset = (uint)module.Metadata.PEImage.ToFileOffset(directory.VirtualAddress);
-				size = directory.Size;
-			}
+			using var module = ModuleDefMD.Load(validImage);
+			var directory = module.Metadata.ImageCor20Header.Resources;
+			fileOffset = (uint)module.Metadata.PEImage.ToFileOffset(directory.VirtualAddress);
+			size = directory.Size;
 		}
 
 		static byte[] ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
-				Assert.Equal(ResourceName, resource.Name);
-				Assert.Equal(resource.CreateReader().ToArray().Length, (int)resource.Length);
-				return resource.CreateReader().ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var resource = Assert.IsType<EmbeddedResource>(Assert.Single(module.Resources), exactMatch: false);
+			Assert.Equal(ResourceName, resource.Name);
+			Assert.Equal(resource.CreateReader().ToArray().Length, (int)resource.Length);
+			return resource.CreateReader().ToArray();
 		}
 
 		// What the runtime returns (an empty stream if the length is 0), or null if it returns no stream or throws
 		static byte[]? ReadWithTheRuntime(byte[] image) {
-			using (var loaded = new LoadedAssembly(image)) {
-				try {
-					using (var stream = loaded.Assembly.GetManifestResourceStream(ResourceName)) {
-						if (stream is null)
-							return null;
-						var data = new MemoryStream();
-						stream.CopyTo(data);
-						return data.ToArray();
-					}
-				}
-				catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException or NotSupportedException) {
+			using var loaded = new LoadedAssembly(image);
+			try {
+				using var stream = loaded.Assembly.GetManifestResourceStream(ResourceName);
+				if (stream is null)
 					return null;
-				}
+				var data = new MemoryStream();
+				stream.CopyTo(data);
+				return data.ToArray();
+			}
+			catch (Exception ex) when (ex is BadImageFormatException or IOException or ArgumentException or NotSupportedException) {
+				return null;
 			}
 		}
 
@@ -114,14 +110,13 @@ namespace dnlib.Tests.Reading {
 			options.Resources.Add("Small", resourceContent);
 			var image = CSharpCompiler.Compile("public class C { }", options).Image;
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var small = Assert.IsType<EmbeddedResource>(module.Resources.Find("Small"), exactMatch: false);
-				uint blockFileOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Resources.VirtualAddress);
-				Assert.True(module.TablesStream.TryReadManifestResourceRow(small.Rid, out var row));
-				Assert.True(row.Offset > blockFileOffset);
-				Assert.Equal(resourceContent, small.CreateReader().ToArray());
-				Assert.Equal(big, Assert.IsType<EmbeddedResource>(module.Resources.Find("Big"), exactMatch: false).CreateReader().ToArray());
-			}
+			using var module = ModuleDefMD.Load(image);
+			var small = Assert.IsType<EmbeddedResource>(module.Resources.Find("Small"), exactMatch: false);
+			uint blockFileOffset = (uint)module.Metadata.PEImage.ToFileOffset(module.Metadata.ImageCor20Header.Resources.VirtualAddress);
+			Assert.True(module.TablesStream.TryReadManifestResourceRow(small.Rid, out var row));
+			Assert.True(row.Offset > blockFileOffset);
+			Assert.Equal(resourceContent, small.CreateReader().ToArray());
+			Assert.Equal(big, Assert.IsType<EmbeddedResource>(module.Resources.Find("Big"), exactMatch: false).CreateReader().ToArray());
 		}
 
 		// Sets the address (RVA) and the size of the block with all resources in the .NET header

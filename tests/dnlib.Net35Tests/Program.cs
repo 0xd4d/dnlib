@@ -109,13 +109,12 @@ namespace dnlib.Net35Tests {
 
 		static void CreateWriteAndRead() {
 			var image = Write(CreateModule());
-			using (var module = ModuleDefMD.Load(image)) {
-				CheckCreatedModule(module);
-				// The created method runs on this runtime
-				var loaded = System.Reflection.Assembly.Load(image);
-				var result = loaded.GetType("Ns.Calculator", true).GetMethod("Add").Invoke(null, [1, 2]);
-				Check(Equals(result, 1003), "the written method returns " + result);
-			}
+			using var module = ModuleDefMD.Load(image);
+			CheckCreatedModule(module);
+			// The created method runs on this runtime
+			var loaded = System.Reflection.Assembly.Load(image);
+			var result = loaded.GetType("Ns.Calculator", true).GetMethod("Add").Invoke(null, [1, 2]);
+			Check(Equals(result, 1003), "the written method returns " + result);
 		}
 
 		// .NET Framework 3.5 has no memory mapped files: the file is read in another way
@@ -156,13 +155,12 @@ namespace dnlib.Net35Tests {
 			var image = Write(module, new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "Created.pdb" });
 			Check(pdb.Length != 0, "a PDB was written");
 
-			using (var read = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdb.ToArray(), TryToLoadPdbFromDisk = false })) {
-				Check(read.PdbState is not null, "the PDB was loaded");
-				var readBody = read.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!.Body!;
-				var sequencePoint = readBody.GetSequencePoint(readBody.Instructions[0]);
-				Check(sequencePoint is not null && sequencePoint.StartLine == 10 && sequencePoint.EndColumn == 25, "sequence point position");
-				Check(sequencePoint!.Document.Url == "/src/Calculator.cs", "document name");
-			}
+			using var read = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = pdb.ToArray(), TryToLoadPdbFromDisk = false });
+			Check(read.PdbState is not null, "the PDB was loaded");
+			var readBody = read.Find("Ns.Calculator", isReflectionName: true)!.FindMethod("Add")!.Body!;
+			var sequencePoint = readBody.GetSequencePoint(readBody.Instructions[0]);
+			Check(sequencePoint is not null && sequencePoint.StartLine == 10 && sequencePoint.EndColumn == 25, "sequence point position");
+			Check(sequencePoint!.Document.Url == "/src/Calculator.cs", "document name");
 		}
 
 		static void ImportReflectionObjects() {
@@ -178,53 +176,51 @@ namespace dnlib.Net35Tests {
 		// The references of this program are resolved to the assemblies of this runtime (in the GAC)
 		static void ResolveTypesOfTheCoreLibrary() {
 			var context = ModuleDef.CreateModuleContext();
-			using (var module = ModuleDefMD.Load(typeof(Program).Module.FullyQualifiedName, context)) {
-				Check(module.CorLibTypes.AssemblyRef.Version == new Version(2, 0, 0, 0), "core library version " + module.CorLibTypes.AssemblyRef.Version);
-				var objectType = module.CorLibTypes.Object.TypeDefOrRef.ResolveTypeDef();
-				Check(objectType is not null, "System.Object is resolved");
-				Check(objectType!.Module!.Assembly!.Version == new Version(2, 0, 0, 0), "resolved to version " + objectType.Module.Assembly.Version);
-				Check(objectType.FindMethod("ToString") is not null, "System.Object.ToString() exists");
-				foreach (var assembly in ((AssemblyResolver)context.AssemblyResolver).GetCachedAssemblies()) {
-					foreach (var other in assembly.Modules)
-						other.Dispose();
-				}
+			using var module = ModuleDefMD.Load(typeof(Program).Module.FullyQualifiedName, context);
+			Check(module.CorLibTypes.AssemblyRef.Version == new Version(2, 0, 0, 0), "core library version " + module.CorLibTypes.AssemblyRef.Version);
+			var objectType = module.CorLibTypes.Object.TypeDefOrRef.ResolveTypeDef();
+			Check(objectType is not null, "System.Object is resolved");
+			Check(objectType!.Module!.Assembly!.Version == new Version(2, 0, 0, 0), "resolved to version " + objectType.Module.Assembly.Version);
+			Check(objectType.FindMethod("ToString") is not null, "System.Object.ToString() exists");
+			foreach (var assembly in ((AssemblyResolver)context.AssemblyResolver).GetCachedAssemblies()) {
+				foreach (var other in assembly.Modules)
+					other.Dispose();
 			}
 		}
 
 		// The same module is read by several threads at the same time (the locks are other ones than on newer runtimes)
 		static void ReadOnSeveralThreads() {
-			using (var module = ModuleDefMD.Load(typeof(ModuleDefMD).Module.FullyQualifiedName)) {
-				var results = new int[4];
-				Exception? exception = null;
-				var threads = new List<Thread>();
-				for (int i = 0; i < results.Length; i++) {
-					int index = i;
-					var thread = new Thread(() => {
-						try {
-							int count = 0;
-							foreach (var type in module.GetTypes()) {
-								foreach (var method in type.Methods) {
-									if (method.HasBody)
-										count += method.Body.Instructions.Count;
-								}
+			using var module = ModuleDefMD.Load(typeof(ModuleDefMD).Module.FullyQualifiedName);
+			var results = new int[4];
+			Exception? exception = null;
+			var threads = new List<Thread>();
+			for (int i = 0; i < results.Length; i++) {
+				int index = i;
+				var thread = new Thread(() => {
+					try {
+						int count = 0;
+						foreach (var type in module.GetTypes()) {
+							foreach (var method in type.Methods) {
+								if (method.HasBody)
+									count += method.Body.Instructions.Count;
 							}
-							results[index] = count;
 						}
-						catch (Exception ex) {
-							exception = ex;
-						}
-					});
-					threads.Add(thread);
-					thread.Start();
-				}
-				foreach (var thread in threads)
-					thread.Join();
-				if (exception is not null)
-					throw new InvalidOperationException("A thread failed", exception);
-				Check(results[0] > 100000, "instructions read: " + results[0]);
-				foreach (int result in results)
-					Check(result == results[0], "every thread reads the same: " + result + " and " + results[0]);
+						results[index] = count;
+					}
+					catch (Exception ex) {
+						exception = ex;
+					}
+				});
+				threads.Add(thread);
+				thread.Start();
 			}
+			foreach (var thread in threads)
+				thread.Join();
+			if (exception is not null)
+				throw new InvalidOperationException("A thread failed", exception);
+			Check(results[0] > 100000, "instructions read: " + results[0]);
+			foreach (int result in results)
+				Check(result == results[0], "every thread reads the same: " + result + " and " + results[0]);
 		}
 
 		// Every managed DLL and EXE in the directory of the runtime: all types and method bodies are read, the

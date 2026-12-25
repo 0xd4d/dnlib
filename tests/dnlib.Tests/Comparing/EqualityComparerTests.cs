@@ -203,13 +203,12 @@ public class Twin {
 
 		[Fact]
 		public void RawSignatureCompareDoesNotMixModules() {
-			using (var otherLibrary = ModuleDefMD.Load(CSharpCompiler.Compile(LibrarySource, new CSharpCompilerOptions { AssemblyName = "CompareLibrary" }).Image)) {
-				var otherMembers = otherLibrary.Find("Members", isReflectionName: true)!;
-				Assert.Equal(members.MDToken, otherMembers.MDToken);
+			using var otherLibrary = ModuleDefMD.Load(CSharpCompiler.Compile(LibrarySource, new CSharpCompilerOptions { AssemblyName = "CompareLibrary" }).Image);
+			var otherMembers = otherLibrary.Find("Members", isReflectionName: true)!;
+			Assert.Equal(members.MDToken, otherMembers.MDToken);
 
-				Assert.True(new SigComparer().Equals(new FieldSig(new ClassSig(members)), new FieldSig(new ClassSig(otherMembers))));
-				Assert.False(new SigComparer(SigComparerOptions.RawSignatureCompare).Equals(new FieldSig(new ClassSig(members)), new FieldSig(new ClassSig(otherMembers))));
-			}
+			Assert.True(new SigComparer().Equals(new FieldSig(new ClassSig(members)), new FieldSig(new ClassSig(otherMembers))));
+			Assert.False(new SigComparer(SigComparerOptions.RawSignatureCompare).Equals(new FieldSig(new ClassSig(members)), new FieldSig(new ClassSig(otherMembers))));
 		}
 
 		// RawSignatureCompare also compares the generic type of a generic instance and the type of a modifier by

@@ -31,12 +31,11 @@ public static class Generic<T> {
 		static readonly string typeParamRid, methodParamRid;
 
 		static RuntimeOwnSignatureTypeReflectionTests() {
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				var type = module.Find("Generic`1", isReflectionName: true)!;
-				methodRid = type.FindMethod("Method")!.Rid;
-				typeParamRid = type.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
-				methodParamRid = type.FindMethod("Other")!.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			var type = module.Find("Generic`1", isReflectionName: true)!;
+			methodRid = type.FindMethod("Method")!.Rid;
+			typeParamRid = type.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
+			methodParamRid = type.FindMethod("Other")!.GenericParameters[0].Rid.ToString("X2", CultureInfo.InvariantCulture);
 		}
 
 		static bool IsRuntimeAsked => !ClrReaderComparison.IsRuntimeNotAsked &&
@@ -81,34 +80,32 @@ public static class Generic<T> {
 		[InlineData("00 02 01 08 3B {U}", "U")]
 		public void MethodIsTheMethodThatTheRuntimeLoads(string signature, string expectedName) {
 			var image = CreateImage(signature);
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig.Params[1];
-				// Like System.Type.FullName, the full name of a type with a generic parameter is null
-				Assert.Equal(expectedName, string.IsNullOrEmpty(lastParam.ReflectionFullName) ? lastParam.ReflectionName : lastParam.ReflectionFullName);
-				if (!IsRuntimeAsked)
-					return;
+			using var module = ModuleDefMD.Load(image);
+			var method = module.ResolveMethod(methodRid)!;
+			var lastParam = method.MethodSig.Params[1];
+			// Like System.Type.FullName, the full name of a type with a generic parameter is null
+			Assert.Equal(expectedName, string.IsNullOrEmpty(lastParam.ReflectionFullName) ? lastParam.ReflectionName : lastParam.ReflectionFullName);
+			if (!IsRuntimeAsked)
+				return;
 
-				using (var loaded = new LoadedAssembly(image)) {
-					var runtimeMethod = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!;
-					var runtimeType = runtimeMethod.GetParameters()[1].ParameterType;
-					Assert.Equal(expectedName, runtimeType.FullName ?? runtimeType.ToString());
-					var comparer = new SigComparer();
+			using var loaded = new LoadedAssembly(image);
+			var runtimeMethod = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!;
+			var runtimeType = runtimeMethod.GetParameters()[1].ParameterType;
+			Assert.Equal(expectedName, runtimeType.FullName ?? runtimeType.ToString());
+			var comparer = new SigComparer();
 
-					Assert.True(comparer.Equals(lastParam, runtimeType));
-					Assert.Equal(comparer.GetHashCode(lastParam), comparer.GetHashCode(runtimeType));
-					Assert.True(comparer.Equals(method, runtimeMethod));
-					Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(runtimeMethod));
-					Assert.True(comparer.Equals(method.DeclaringType, runtimeMethod.DeclaringType));
-					// It's not another type
-					Assert.False(comparer.Equals(module.CorLibTypes.Object, runtimeType));
-					Assert.False(comparer.Equals(module.CorLibTypes.Byte, runtimeType));
-					Assert.False(comparer.Equals(lastParam, typeof(object)));
-					Assert.False(comparer.Equals(lastParam, typeof(byte)));
-					Assert.False(comparer.Equals(module.CorLibTypes.Object.TypeDefOrRef, runtimeType));
-					comparer.GetHashCode(runtimeType);
-				}
-			}
+			Assert.True(comparer.Equals(lastParam, runtimeType));
+			Assert.Equal(comparer.GetHashCode(lastParam), comparer.GetHashCode(runtimeType));
+			Assert.True(comparer.Equals(method, runtimeMethod));
+			Assert.Equal(comparer.GetHashCode(method), comparer.GetHashCode(runtimeMethod));
+			Assert.True(comparer.Equals(method.DeclaringType, runtimeMethod.DeclaringType));
+			// It's not another type
+			Assert.False(comparer.Equals(module.CorLibTypes.Object, runtimeType));
+			Assert.False(comparer.Equals(module.CorLibTypes.Byte, runtimeType));
+			Assert.False(comparer.Equals(lastParam, typeof(object)));
+			Assert.False(comparer.Equals(lastParam, typeof(byte)));
+			Assert.False(comparer.Equals(module.CorLibTypes.Object.TypeDefOrRef, runtimeType));
+			comparer.GetHashCode(runtimeType);
 		}
 
 		// Fixed in this commit: ReflectionFullName of a generic parameter with a rid was its name ("T"). It's an
@@ -127,22 +124,20 @@ public static class Generic<T> {
 		[InlineData("00 02 01 08 3D 05")]
 		public void ReflectionFullNameIsTheFullNameThatTheRuntimeHas(string signature) {
 			var image = CreateImage(signature);
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig.Params[1];
-				bool hasGenericParameter = signature.Contains("3B") || signature.Contains("13");
-				Assert.Equal(hasGenericParameter, lastParam.ReflectionFullName == string.Empty);
-				Assert.Equal(lastParam.ReflectionFullName, new TypeSpecUser(lastParam).ReflectionFullName);
-				Assert.NotEqual(string.Empty, lastParam.ReflectionName);
-				if (!IsRuntimeAsked)
-					return;
+			using var module = ModuleDefMD.Load(image);
+			var method = module.ResolveMethod(methodRid)!;
+			var lastParam = method.MethodSig.Params[1];
+			bool hasGenericParameter = signature.Contains("3B") || signature.Contains("13");
+			Assert.Equal(hasGenericParameter, lastParam.ReflectionFullName == string.Empty);
+			Assert.Equal(lastParam.ReflectionFullName, new TypeSpecUser(lastParam).ReflectionFullName);
+			Assert.NotEqual(string.Empty, lastParam.ReflectionName);
+			if (!IsRuntimeAsked)
+				return;
 
-				using (var loaded = new LoadedAssembly(image)) {
-					var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!.GetParameters()[1].ParameterType;
-					Assert.Equal(runtimeType.FullName ?? string.Empty, lastParam.ReflectionFullName);
-					Assert.Equal(runtimeType.Name, lastParam.ReflectionName);
-				}
-			}
+			using var loaded = new LoadedAssembly(image);
+			var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!.GetParameters()[1].ParameterType;
+			Assert.Equal(runtimeType.FullName ?? string.Empty, lastParam.ReflectionFullName);
+			Assert.Equal(runtimeType.Name, lastParam.ReflectionName);
 		}
 
 		// Changed in this commit: a generic parameter with a rid is a generic parameter (IsGenericParameter was
@@ -158,34 +153,32 @@ public static class Generic<T> {
 		[InlineData("00 02 01 08 3D 05", false, false, false)]
 		public void KindAndAssemblyAreTheOnesThatTheRuntimeHas(string signature, bool isGenericParameter, bool isTypeParameter, bool isMethodParameter) {
 			var image = CreateImage(signature);
-			using (var module = ModuleDefMD.Load(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				var lastParam = method.MethodSig.Params[1];
-				Assert.Equal(isGenericParameter, lastParam.IsGenericParameter);
-				Assert.Equal(isTypeParameter, lastParam.IsGenericTypeParameter);
-				Assert.Equal(isMethodParameter, lastParam.IsGenericMethodParameter);
-				bool isCanon = lastParam is CanonZapSig;
-				if (isCanon) {
-					Assert.True(lastParam.DefinitionAssembly.IsCorLib());
-					Assert.Same(module.CorLibTypes.AssemblyRef, lastParam.DefinitionAssembly);
-					Assert.Same(module.CorLibTypes.AssemblyRef, lastParam.Scope);
-					Assert.Same(module, lastParam.Module);
-					Assert.Equal("System.__Canon", lastParam.ScopeType!.FullName);
-					Assert.Equal("System.__Canon, " + module.CorLibTypes.AssemblyRef.FullName, lastParam.AssemblyQualifiedName);
-				}
-				if (!IsRuntimeAsked)
-					return;
+			using var module = ModuleDefMD.Load(image);
+			var method = module.ResolveMethod(methodRid)!;
+			var lastParam = method.MethodSig.Params[1];
+			Assert.Equal(isGenericParameter, lastParam.IsGenericParameter);
+			Assert.Equal(isTypeParameter, lastParam.IsGenericTypeParameter);
+			Assert.Equal(isMethodParameter, lastParam.IsGenericMethodParameter);
+			bool isCanon = lastParam is CanonZapSig;
+			if (isCanon) {
+				Assert.True(lastParam.DefinitionAssembly.IsCorLib());
+				Assert.Same(module.CorLibTypes.AssemblyRef, lastParam.DefinitionAssembly);
+				Assert.Same(module.CorLibTypes.AssemblyRef, lastParam.Scope);
+				Assert.Same(module, lastParam.Module);
+				Assert.Equal("System.__Canon", lastParam.ScopeType!.FullName);
+				Assert.Equal("System.__Canon, " + module.CorLibTypes.AssemblyRef.FullName, lastParam.AssemblyQualifiedName);
+			}
+			if (!IsRuntimeAsked)
+				return;
 
-				using (var loaded = new LoadedAssembly(image)) {
-					var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!.GetParameters()[1].ParameterType;
-					Assert.Equal(runtimeType.IsGenericParameter, lastParam.IsGenericParameter);
-					Assert.Equal(runtimeType.IsGenericParameter && runtimeType.DeclaringMethod is null, lastParam.IsGenericTypeParameter);
-					Assert.Equal(runtimeType.IsGenericParameter && runtimeType.DeclaringMethod is not null, lastParam.IsGenericMethodParameter);
-					if (isCanon) {
-						Assert.Same(typeof(object).Assembly, runtimeType.Assembly);
-						Assert.Equal("System.__Canon, " + typeof(object).Assembly.FullName, runtimeType.AssemblyQualifiedName);
-					}
-				}
+			using var loaded = new LoadedAssembly(image);
+			var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(method.MDToken.ToInt32())!.GetParameters()[1].ParameterType;
+			Assert.Equal(runtimeType.IsGenericParameter, lastParam.IsGenericParameter);
+			Assert.Equal(runtimeType.IsGenericParameter && runtimeType.DeclaringMethod is null, lastParam.IsGenericTypeParameter);
+			Assert.Equal(runtimeType.IsGenericParameter && runtimeType.DeclaringMethod is not null, lastParam.IsGenericMethodParameter);
+			if (isCanon) {
+				Assert.Same(typeof(object).Assembly, runtimeType.Assembly);
+				Assert.Equal("System.__Canon, " + typeof(object).Assembly.FullName, runtimeType.AssemblyQualifiedName);
 			}
 		}
 
@@ -196,16 +189,15 @@ public static class Generic<T> {
 			if (!IsRuntimeAsked)
 				return;
 			var image = CreateImage("00 02 01 08 3B {T}");
-			using (var module = ModuleDefMD.Load(image))
-			using (var loaded = new LoadedAssembly(image)) {
-				var method = module.ResolveMethod(methodRid)!;
-				var closedType = loaded.Assembly.GetType("Generic`1", true)!.MakeGenericType(typeof(int));
-				var runtimeType = closedType.GetMethod("Method")!.GetParameters()[1].ParameterType;
+			using var module = ModuleDefMD.Load(image);
+			using var loaded = new LoadedAssembly(image);
+			var method = module.ResolveMethod(methodRid)!;
+			var closedType = loaded.Assembly.GetType("Generic`1", true)!.MakeGenericType(typeof(int));
+			var runtimeType = closedType.GetMethod("Method")!.GetParameters()[1].ParameterType;
 
-				Assert.True(runtimeType.IsGenericParameter);
-				Assert.True(new SigComparer().Equals(method.MethodSig.Params[1], runtimeType));
-				Assert.False(new SigComparer().Equals(method.MethodSig.Params[1], typeof(int)));
-			}
+			Assert.True(runtimeType.IsGenericParameter);
+			Assert.True(new SigComparer().Equals(method.MethodSig.Params[1], runtimeType));
+			Assert.False(new SigComparer().Equals(method.MethodSig.Params[1], typeof(int)));
 		}
 
 		// The same loaded type is also the normal type of a signature: T is !0, System.__Canon is the class
@@ -248,16 +240,15 @@ public static class Generic<T> {
 			if (!IsRuntimeAsked)
 				return;
 			var image = CreateImage("00 02 01 08 1D 3D 05");
-			using (var loaded = new LoadedAssembly(image)) {
-				var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!.GetParameters()[1].ParameterType;
-				var target = new ModuleDefUser("Target.dll");
+			using var loaded = new LoadedAssembly(image);
+			var runtimeType = loaded.Assembly.ManifestModule.ResolveMethod(new MDToken(Table.Method, methodRid).ToInt32())!.GetParameters()[1].ParameterType;
+			var target = new ModuleDefUser("Target.dll");
 
-				var imported = new Importer(target).ImportAsTypeSig(runtimeType);
+			var imported = new Importer(target).ImportAsTypeSig(runtimeType);
 
-				var native = Assert.IsType<NativeValueTypeZapSig>(Assert.IsType<SZArraySig>(imported).Next);
-				Assert.Equal(ElementType.U1, native.Next.ElementType);
-				Assert.True(new SigComparer().Equals(imported, runtimeType));
-			}
+			var native = Assert.IsType<NativeValueTypeZapSig>(Assert.IsType<SZArraySig>(imported).Next);
+			Assert.Equal(ElementType.U1, native.Next.ElementType);
+			Assert.True(new SigComparer().Equals(imported, runtimeType));
 		}
 	}
 }

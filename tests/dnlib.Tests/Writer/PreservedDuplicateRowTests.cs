@@ -47,21 +47,19 @@ public class G<T> {
 		}
 
 		static byte[] WriteWithPreservedTokens(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var options = new ModuleWriterOptions(module);
-				options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
-				var stream = new MemoryStream();
-				module.Write(stream, options);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(image);
+			var options = new ModuleWriterOptions(module);
+			options.MetadataOptions.Flags |= MetadataFlags.PreserveAll;
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			return stream.ToArray();
 		}
 
 		// The tokens of the calls in a method of G<T>
 		static List<uint> GetCallTokens(byte[] image, string method) {
-			using (var module = ModuleDefMD.Load(image)) {
-				var body = module.Find("G`1", isReflectionName: true)!.FindMethod(method)!.Body!;
-				return [.. body.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw)];
-			}
+			using var module = ModuleDefMD.Load(image);
+			var body = module.Find("G`1", isReflectionName: true)!.FindMethod(method)!.Body!;
+			return [.. body.Instructions.Where(a => a.Operand is IMDTokenProvider).Select(a => ((IMDTokenProvider)a.Operand!).MDToken.Raw)];
 		}
 
 		static List<uint> GetColumn(byte[] image, Table table, string column) {

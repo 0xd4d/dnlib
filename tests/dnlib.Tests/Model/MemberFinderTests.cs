@@ -143,12 +143,11 @@ namespace dnlib.Tests.Model {
 			Assert.Contains(inModifier, found.TypeRefs.Keys);
 			Assert.Contains(inModifierOfGenericParameter, found.TypeRefs.Keys);
 
-			using (var read = created.WriteAndRead()) {
-				var names = read.GetTypeRefs().Select(a => a.Name.String).ToList();
-				Assert.Contains("InFunctionPointer", names);
-				Assert.Contains("InModifier", names);
-				Assert.Contains("InModifierOfGenericParameter", names);
-			}
+			using var read = created.WriteAndRead();
+			var names = read.GetTypeRefs().Select(a => a.Name.String).ToList();
+			Assert.Contains("InFunctionPointer", names);
+			Assert.Contains("InModifier", names);
+			Assert.Contains("InModifierOfGenericParameter", names);
 		}
 
 		// The writer reports a null exception handler and skips it: the other handlers are still searched
@@ -169,13 +168,12 @@ namespace dnlib.Tests.Model {
 		// The methods in the table of exported methods (vtable fixups) are found
 		[Fact]
 		public void MethodsOfVTableFixupsAreFound() {
-			using (var exports = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image)) {
-				var exported = Assert.Single(Assert.Single(exports.VTableFixups!.VTables).Methods)!;
+			using var exports = ModuleDefMD.Load(Fixtures.Fixtures.Exports.Image);
+			var exported = Assert.Single(Assert.Single(exports.VTableFixups!.VTables).Methods)!;
 
-				var found = new MemberFinder().FindAll(exports);
+			var found = new MemberFinder().FindAll(exports);
 
-				Assert.True(found.MethodDefs.ContainsKey((MethodDef)exported));
-			}
+			Assert.True(found.MethodDefs.ContainsKey((MethodDef)exported));
 		}
 
 		// A type that's only named in the marshalling info of a parameter or a field
@@ -191,13 +189,12 @@ public class Interop {
 
 	public static void Call([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(System.Text.StringBuilder))] object value) { }
 }";
-			using (var interop = ModuleDefMD.Load(dnlib.TestUtils.CSharpCompiler.Compile(source).Image)) {
-				var found = new MemberFinder().FindAll(interop);
+			using var interop = ModuleDefMD.Load(dnlib.TestUtils.CSharpCompiler.Compile(source).Image);
+			var found = new MemberFinder().FindAll(interop);
 
-				var typeNames = found.TypeRefs.Keys.Select(a => a.FullName).ToList();
-				Assert.Contains("System.Globalization.Calendar", typeNames);
-				Assert.Contains("System.Text.StringBuilder", typeNames);
-			}
+			var typeNames = found.TypeRefs.Keys.Select(a => a.FullName).ToList();
+			Assert.Contains("System.Globalization.Calendar", typeNames);
+			Assert.Contains("System.Text.StringBuilder", typeNames);
 		}
 
 		// The arguments of a custom attribute can have types that nothing else in the module uses: typeof() values,
@@ -215,17 +212,16 @@ public class InfoAttribute : Attribute {
 	Named = AttributeTargets.Class, NamedTypes = new[] { typeof(System.Collections.Generic.Dictionary<TimeSpan, Guid>) })]
 public class Marked { }
 ";
-			using (var compiled = ModuleDefMD.Load(dnlib.TestUtils.CSharpCompiler.Compile(source).Image)) {
-				var found = new MemberFinder().FindAll(compiled);
+			using var compiled = ModuleDefMD.Load(dnlib.TestUtils.CSharpCompiler.Compile(source).Image);
+			var found = new MemberFinder().FindAll(compiled);
 
-				var typeNames = found.TypeRefs.Keys.Select(a => a.FullName).ToList();
-				foreach (var name in new[] {
+			var typeNames = found.TypeRefs.Keys.Select(a => a.FullName).ToList();
+			foreach (var name in new[] {
 					"System.Text.StringBuilder", "System.IO.Stream", "System.Uri", "System.DayOfWeek", "System.Threading.Thread", "System.ConsoleColor",
 					"System.Version", "System.AttributeTargets", "System.Collections.Generic.Dictionary`2", "System.TimeSpan", "System.Guid",
 				})
-					Assert.Contains(name, typeNames);
-				Assert.Contains(found.CustomAttributes.Keys, a => a.TypeFullName == "InfoAttribute");
-			}
+				Assert.Contains(name, typeNames);
+			Assert.Contains(found.CustomAttributes.Keys, a => a.TypeFullName == "InfoAttribute");
 		}
 
 		// The operand of an instruction with a token or a signature can be any object; the ones that the finder

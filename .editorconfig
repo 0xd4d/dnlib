@@ -124,6 +124,9 @@ dotnet_diagnostic.IDE0305.severity = warning
 dotnet_diagnostic.IDE0051.severity = warning
 # IDE0062: Local function can be made static
 dotnet_diagnostic.IDE0062.severity = warning
+# IDE0063: 'using var x = ...;' instead of 'using (var x = ...) { }' if nothing follows the statement
+csharp_prefer_simple_using_statement = true
+dotnet_diagnostic.IDE0063.severity = warning
 # IDE0090: new(...) instead of new T(...) if the type is apparent
 dotnet_diagnostic.IDE0090.severity = warning
 # IDE0340: nameof(List<>) instead of nameof(List<int>)

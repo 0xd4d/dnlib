@@ -51,11 +51,10 @@ namespace dnlib.Tests.StrongNames {
 			var hash = AssemblyHash.Hash(data, algorithm);
 
 			Assert.Equal(expectedSize, hash.Length);
-			using (var hasher = new AssemblyHash(algorithm)) {
-				hasher.Hash(data, 0, 1);
-				hasher.Hash(data, 1, 2);
-				Assert.Equal(hash, hasher.ComputeHash());
-			}
+			using var hasher = new AssemblyHash(algorithm);
+			hasher.Hash(data, 0, 1);
+			hasher.Hash(data, 1, 2);
+			Assert.Equal(hash, hasher.ComputeHash());
 		}
 
 		[Fact]

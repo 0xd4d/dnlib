@@ -43,14 +43,13 @@ namespace dnlib.Tests.Loading {
 		// What the OS does when it loads a PE file: the headers stay at the start, and every section is copied
 		// to its address (RVA)
 		static byte[] CreateMemoryLayout(byte[] fileImage) {
-			using (var peReader = new PEReader(ImmutableArray.Create(fileImage))) {
-				var headers = peReader.PEHeaders;
-				var memoryImage = new byte[headers.PEHeader!.SizeOfImage];
-				Array.Copy(fileImage, memoryImage, headers.PEHeader.SizeOfHeaders);
-				foreach (var section in headers.SectionHeaders)
-					Array.Copy(fileImage, section.PointerToRawData, memoryImage, section.VirtualAddress, Math.Min(section.SizeOfRawData, section.VirtualSize));
-				return memoryImage;
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(fileImage));
+			var headers = peReader.PEHeaders;
+			var memoryImage = new byte[headers.PEHeader!.SizeOfImage];
+			Array.Copy(fileImage, memoryImage, headers.PEHeader.SizeOfHeaders);
+			foreach (var section in headers.SectionHeaders)
+				Array.Copy(fileImage, section.PointerToRawData, memoryImage, section.VirtualAddress, Math.Min(section.SizeOfRawData, section.VirtualSize));
+			return memoryImage;
 		}
 
 		// The values of the headers that every way of creating the image must agree on
@@ -62,12 +61,11 @@ namespace dnlib.Tests.Loading {
 		}
 
 		static string DescribeHeadersWithSrm() {
-			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
-				var headers = peReader.PEHeaders;
-				var sections = headers.SectionHeaders.Select(a => $"{a.Name} {a.VirtualAddress:X} {a.VirtualSize:X} {a.PointerToRawData:X} {a.SizeOfRawData:X}");
-				return $"{(dnlib.PE.Machine)(ushort)headers.CoffHeader.Machine} entry {headers.PEHeader!.AddressOfEntryPoint:X} image size {headers.PEHeader.SizeOfImage:X} " +
-					$"directories 16 | " + string.Join(" | ", sections);
-			}
+			using var peReader = new PEReader(ImmutableArray.Create(Image));
+			var headers = peReader.PEHeaders;
+			var sections = headers.SectionHeaders.Select(a => $"{a.Name} {a.VirtualAddress:X} {a.VirtualSize:X} {a.PointerToRawData:X} {a.SizeOfRawData:X}");
+			return $"{(dnlib.PE.Machine)(ushort)headers.CoffHeader.Machine} entry {headers.PEHeader!.AddressOfEntryPoint:X} image size {headers.PEHeader.SizeOfImage:X} " +
+				$"directories 16 | " + string.Join(" | ", sections);
 		}
 
 		[Fact]
@@ -92,8 +90,8 @@ namespace dnlib.Tests.Loading {
 			}
 			using (var named = new PEImage(Image, "name.dll"))
 				Assert.Equal("name.dll", named.Filename);
-			using (var unnamed = new PEImage(Image))
-				Assert.Null(unnamed.Filename);
+			using var unnamed = new PEImage(Image);
+			Assert.Null(unnamed.Filename);
 		}
 
 		[Fact]
@@ -149,27 +147,26 @@ namespace dnlib.Tests.Loading {
 		// An RVA is an address in a loaded file, a file offset is a position in the file on disk
 		[Fact]
 		public void AddressesAndFileOffsetsAreConvertedInBothDirections() {
-			using (var image = new PEImage(Image))
-			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
-				foreach (var section in peReader.PEHeaders.SectionHeaders) {
-					// The first and the last byte of the section's data in the file
-					foreach (int position in new[] { 0, Math.Min(section.SizeOfRawData, section.VirtualSize) - 1 }) {
-						var rva = (RVA)(section.VirtualAddress + position);
-						var offset = (FileOffset)(section.PointerToRawData + position);
+			using var image = new PEImage(Image);
+			using var peReader = new PEReader(ImmutableArray.Create(Image));
+			foreach (var section in peReader.PEHeaders.SectionHeaders) {
+				// The first and the last byte of the section's data in the file
+				foreach (int position in new[] { 0, Math.Min(section.SizeOfRawData, section.VirtualSize) - 1 }) {
+					var rva = (RVA)(section.VirtualAddress + position);
+					var offset = (FileOffset)(section.PointerToRawData + position);
 
-						Assert.Equal(offset, image.ToFileOffset(rva));
-						Assert.Equal(rva, image.ToRVA(offset));
-						Assert.Equal(Image[(int)offset], image.CreateReader(rva).ReadByte());
-						Assert.Equal(Image[(int)offset], image.CreateReader(offset).ReadByte());
-					}
+					Assert.Equal(offset, image.ToFileOffset(rva));
+					Assert.Equal(rva, image.ToRVA(offset));
+					Assert.Equal(Image[(int)offset], image.CreateReader(rva).ReadByte());
+					Assert.Equal(Image[(int)offset], image.CreateReader(offset).ReadByte());
 				}
-				// The headers are at the same place in the file and in memory
-				Assert.Equal((FileOffset)0x40, image.ToFileOffset((RVA)0x40));
-				Assert.Equal((RVA)0x40, image.ToRVA((FileOffset)0x40));
-				// An address after the image, and an offset after the last section, are nowhere
-				Assert.Equal((FileOffset)0, image.ToFileOffset((RVA)0x7FFFFFFF));
-				Assert.Equal((RVA)0, image.ToRVA((FileOffset)(Image.Length + 0x1000)));
 			}
+			// The headers are at the same place in the file and in memory
+			Assert.Equal((FileOffset)0x40, image.ToFileOffset((RVA)0x40));
+			Assert.Equal((RVA)0x40, image.ToRVA((FileOffset)0x40));
+			// An address after the image, and an offset after the last section, are nowhere
+			Assert.Equal((FileOffset)0, image.ToFileOffset((RVA)0x7FFFFFFF));
+			Assert.Equal((RVA)0, image.ToRVA((FileOffset)(Image.Length + 0x1000)));
 		}
 
 		// The fields of the debug directory entries, and rounding up to an alignment
@@ -199,45 +196,42 @@ namespace dnlib.Tests.Loading {
 		// In a loaded image, everything is at its RVA
 		[Fact]
 		public void AddressesAreTheOffsetsInALoadedImage() {
-			using (var image = new PEImage(CreateMemoryLayout(Image), ImageLayout.Memory, verify: true)) {
-				var section = image.ImageSectionHeaders[0];
+			using var image = new PEImage(CreateMemoryLayout(Image), ImageLayout.Memory, verify: true);
+			var section = image.ImageSectionHeaders[0];
 
-				Assert.Equal((FileOffset)(uint)section.VirtualAddress, image.ToFileOffset(section.VirtualAddress));
-				Assert.Equal(section.VirtualAddress, image.ToRVA((FileOffset)(uint)section.VirtualAddress));
-			}
+			Assert.Equal((FileOffset)(uint)section.VirtualAddress, image.ToFileOffset(section.VirtualAddress));
+			Assert.Equal(section.VirtualAddress, image.ToRVA((FileOffset)(uint)section.VirtualAddress));
 		}
 
 		[Fact]
 		public void ReadersCanBeLimitedToALength() {
-			using (var image = new PEImage(Image)) {
-				var section = image.ImageSectionHeaders[0];
+			using var image = new PEImage(Image);
+			var section = image.ImageSectionHeaders[0];
 
-				var byRva = image.CreateReader(section.VirtualAddress, 16);
-				var byOffset = image.CreateReader((FileOffset)section.PointerToRawData, 16);
+			var byRva = image.CreateReader(section.VirtualAddress, 16);
+			var byOffset = image.CreateReader((FileOffset)section.PointerToRawData, 16);
 
-				Assert.Equal(16U, byRva.Length);
-				Assert.Equal(byRva.ToArray(), byOffset.ToArray());
-				Assert.Equal(Image.Skip((int)section.PointerToRawData).Take(16), byRva.ToArray());
-				Assert.Equal((uint)Image.Length, image.DataReaderFactory.Length);
-			}
+			Assert.Equal(16U, byRva.Length);
+			Assert.Equal(byRva.ToArray(), byOffset.ToArray());
+			Assert.Equal(Image.Skip((int)section.PointerToRawData).Take(16), byRva.ToArray());
+			Assert.Equal((uint)Image.Length, image.DataReaderFactory.Length);
 		}
 
 		// The image owns its Win32 resources: the old ones are disposed when they're replaced
 		[Fact]
 		public void Win32ResourcesCanBeReplaced() {
-			using (var image = new PEImage(Image)) {
-				var original = image.Win32Resources;
-				var replacement = new Win32ResourcesUser();
+			using var image = new PEImage(Image);
+			var original = image.Win32Resources;
+			var replacement = new Win32ResourcesUser();
 
-				image.Win32Resources = replacement;
-				Assert.Same(replacement, image.Win32Resources);
-				// The same object again changes nothing
-				image.Win32Resources = replacement;
-				Assert.Same(replacement, image.Win32Resources);
-				image.Win32Resources = null;
-				Assert.Null(image.Win32Resources);
-				Assert.NotSame(replacement, original);
-			}
+			image.Win32Resources = replacement;
+			Assert.Same(replacement, image.Win32Resources);
+			// The same object again changes nothing
+			image.Win32Resources = replacement;
+			Assert.Same(replacement, image.Win32Resources);
+			image.Win32Resources = null;
+			Assert.Null(image.Win32Resources);
+			Assert.NotSame(replacement, original);
 		}
 
 		[Fact]

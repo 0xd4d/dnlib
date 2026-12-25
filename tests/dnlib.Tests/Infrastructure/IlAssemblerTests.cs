@@ -22,11 +22,10 @@ namespace dnlib.Tests.Infrastructure {
 		public void AssembledModuleCanBeLoaded() {
 			var assembly = IlAssembler.Assemble(Source);
 
-			using (var module = ModuleDefMD.Load(assembly.Image)) {
-				var method = module.GlobalType!.FindMethod("GlobalMethod");
-				Assert.NotNull(method);
-				Assert.Equal(2, method.Body!.Instructions.Count);
-			}
+			using var module = ModuleDefMD.Load(assembly.Image);
+			var method = module.GlobalType!.FindMethod("GlobalMethod");
+			Assert.NotNull(method);
+			Assert.Equal(2, method.Body!.Instructions.Count);
 		}
 
 		[Fact]
@@ -36,8 +35,8 @@ namespace dnlib.Tests.Infrastructure {
 			options.ExtraArguments.Add("/X64");
 			var assembly = IlAssembler.Assemble(Source, options);
 
-			using (var module = ModuleDefMD.Load(assembly.Image))
-				Assert.Equal(Machine.AMD64, module.Machine);
+			using var module = ModuleDefMD.Load(assembly.Image);
+			Assert.Equal(Machine.AMD64, module.Machine);
 		}
 
 		[Fact]

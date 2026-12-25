@@ -204,14 +204,13 @@ namespace dnlib.Tests.Comparing {
 		// assemblies), a Windows Runtime assembly or an assembly with another public key
 		[Fact]
 		public void ProjectedAssemblyHasTheVersionOfTheModulesReferenceToIt() {
-			using (var read = ModuleDefMD.Load(CreateImageWithReferencesToTheContractAssembly())) {
-				var uri = new TypeRefUser(read, "Windows.Foundation", "Uri", WindowsRuntimeAssembly());
+			using var read = ModuleDefMD.Load(CreateImageWithReferencesToTheContractAssembly());
+			var uri = new TypeRefUser(read, "Windows.Foundation", "Uri", WindowsRuntimeAssembly());
 
-				var projected = WinMDHelpers.ToCLR(read, uri)!;
+			var projected = WinMDHelpers.ToCLR(read, uri)!;
 
-				Assert.Equal("System.Runtime", projected.DefinitionAssembly!.Name);
-				Assert.Equal(new Version(4, 0, 20, 0), projected.DefinitionAssembly.Version);
-			}
+			Assert.Equal("System.Runtime", projected.DefinitionAssembly!.Name);
+			Assert.Equal(new Version(4, 0, 20, 0), projected.DefinitionAssembly.Version);
 		}
 
 		// If the module's core library is mscorlib, its version is used (.NET Framework 2.0 - 4.x)

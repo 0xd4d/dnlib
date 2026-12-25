@@ -19,11 +19,10 @@ namespace dnlib.Tests.Pdb {
 		const int FunctionSize = 43;
 
 		static void AssertSequencePointIsRead(byte[] pdb, int line = OneMethodLine, string url = "a.cs") {
-			using (var module = LoadOneMethodModule(pdb)) {
-				var sequencePoint = GetOneMethodSequencePoint(module)!;
-				Assert.Equal(line, sequencePoint.StartLine);
-				Assert.Equal(url, sequencePoint.Document.Url);
-			}
+			using var module = LoadOneMethodModule(pdb);
+			var sequencePoint = GetOneMethodSequencePoint(module)!;
+			Assert.Equal(line, sequencePoint.StartLine);
+			Assert.Equal(url, sequencePoint.Document.Url);
 		}
 
 		// Two functions have the method's token: the first one is the method's function
@@ -82,8 +81,8 @@ namespace dnlib.Tests.Pdb {
 			var names = new[] { new NamedStream(0, StringTableStream) };
 			var pdb = AddTokenMapAndEntryPoint(Create(Encoding.ASCII.GetBytes("/names\0"), names, strings.ToTable(), symbols, lines), [0, 1], 0x86000001);
 			AssertSequencePointIsRead(pdb);
-			using (var module = LoadOneMethodModule(pdb))
-				Assert.Null(module.PdbState!.UserEntryPoint);
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Null(module.PdbState!.UserEntryPoint);
 		}
 
 		// The token map has the real row of every row of the PDB. A token whose row isn't in the map isn't changed.
@@ -115,8 +114,8 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal(4U, WindowsPdbFile.ReadUInt32(stream, 0));
 			AssertSequencePointIsRead(file.ToArray());
 			WindowsPdbFile.WriteUInt32(stream, 0, signature);
-			using (var module = LoadOneMethodModule(file.ToArray()))
-				Assert.Null(GetOneMethodSequencePoint(module));
+			using var module = LoadOneMethodModule(file.ToArray());
+			Assert.Null(GetOneMethodSequencePoint(module));
 		}
 
 		// A module has one file info subsection. If there are more, only the first one is read: a file id is the
@@ -183,11 +182,10 @@ namespace dnlib.Tests.Pdb {
 			var nameIds = new uint[] { 0 }.Concat(Enumerable.Range(1, 20).Select(i => longId + (uint)i)).Concat(new[] { 0x10000000U }).ToArray();
 			var pdb = Create(nameData, names, strings.ToTable(), Function(MethodToken, 0, 2, 4), lines, SourceHeader(nameIds));
 
-			using (var module = LoadOneMethodModule(pdb)) {
-				Assert.Equal("a.cs", GetOneMethodSequencePoint(module)!.Document.Url);
-				// Only the first string in the long string fits
-				Assert.Equal(new[] { new string('b', length - 1), "a.cs" }, module.PdbState!.Documents.Select(a => a.Url).ToArray());
-			}
+			using var module = LoadOneMethodModule(pdb);
+			Assert.Equal("a.cs", GetOneMethodSequencePoint(module)!.Document.Url);
+			// Only the first string in the long string fits
+			Assert.Equal(new[] { new string('b', length - 1), "a.cs" }, module.PdbState!.Documents.Select(a => a.Url).ToArray());
 		}
 	}
 }

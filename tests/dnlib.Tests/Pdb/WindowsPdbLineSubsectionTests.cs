@@ -21,11 +21,10 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static void AssertSequencePointIsRead(byte[] pdb) {
-			using (var module = LoadOneMethodModule(pdb)) {
-				var sequencePoint = GetOneMethodSequencePoint(module)!;
-				Assert.Equal(OneMethodLine, sequencePoint.StartLine);
-				Assert.Equal("a.cs", sequencePoint.Document.Url);
-			}
+			using var module = LoadOneMethodModule(pdb);
+			var sequencePoint = GetOneMethodSequencePoint(module)!;
+			Assert.Equal(OneMethodLine, sequencePoint.StartLine);
+			Assert.Equal("a.cs", sequencePoint.Document.Url);
 		}
 
 		[Fact]

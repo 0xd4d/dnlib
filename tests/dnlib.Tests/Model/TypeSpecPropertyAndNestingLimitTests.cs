@@ -84,16 +84,15 @@ namespace dnlib.Tests.Model {
 				modifier = new TypeSpecUser(new CModOptSig(modifier, int32));
 			created.AddField("Field", new CModOptSig(modifier, int32));
 
-			using (var module = created.WriteAndRead()) {
-				Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
-				int count = 0;
-				var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type as CModOptSig;
-				while (signature?.Modifier is TypeSpec typeSpec) {
-					count++;
-					signature = typeSpec.TypeSig as CModOptSig;
-				}
-				return count;
+			using var module = created.WriteAndRead();
+			Assert.Equal((uint)typeSpecCount, module.TablesStream.TypeSpecTable.Rows);
+			int count = 0;
+			var signature = CreatedModule.GetType(module).FindField("Field")!.FieldSig.Type as CModOptSig;
+			while (signature?.Modifier is TypeSpec typeSpec) {
+				count++;
+				signature = typeSpec.TypeSig as CModOptSig;
 			}
+			return count;
 		}
 
 		// Found by mutation testing: the limit is exactly 32 TypeSpec signatures that are being read at the same

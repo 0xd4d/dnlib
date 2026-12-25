@@ -32,26 +32,24 @@ public static class Other<TC> { }
 		// The tests use row numbers, so the file must only have the types of the source code: the compiler
 		// can add other types (attributes that the target framework doesn't have)
 		static byte[] Compile() {
-			using (var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image)) {
-				foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !a.Name.StartsWith("Marker") && !a.Name.StartsWith("Other")).ToArray())
-					module.Types.Remove(type);
-				module.CustomAttributes.Clear();
-				var stream = new MemoryStream();
-				module.Write(stream);
-				return stream.ToArray();
-			}
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(Source).Image);
+			foreach (var type in module.Types.Where(a => !a.IsGlobalModuleType && !a.Name.StartsWith("Marker") && !a.Name.StartsWith("Other")).ToArray())
+				module.Types.Remove(type);
+			module.CustomAttributes.Clear();
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
 		}
 
 		[Fact]
 		public void TheFileHasTheRowsThatTheTestsExpect() {
 			var patcher = new MetadataPatcher(baseImage);
-			using (var module = ModuleDefMD.Load(baseImage)) {
-				Assert.Equal(new[] { "<Module>", "Marker`2", "Other`1" }, module.GetTypes().OrderBy(a => a.Rid).Select(a => a.Name.String).ToArray());
-				// The number, the owner and the name
-				var parameters = Enumerable.Range(1, 5).Select(a => $"{patcher.GetCell(Table.GenericParam, (uint)a, "Number")} {patcher.GetCell(Table.GenericParam, (uint)a, "Owner")} {module.StringsStream.ReadNoNull(patcher.GetCell(Table.GenericParam, (uint)a, "Name"))}").ToArray();
-				Assert.Equal(new[] { "0 3 MA", "1 3 MB", "0 4 TA", "1 4 TB", "0 6 TC" }, parameters);
-				Assert.Equal(3U, patcher.GetCell(Table.GenericParamConstraint, 1, "Owner"));
-			}
+			using var module = ModuleDefMD.Load(baseImage);
+			Assert.Equal(new[] { "<Module>", "Marker`2", "Other`1" }, module.GetTypes().OrderBy(a => a.Rid).Select(a => a.Name.String).ToArray());
+			// The number, the owner and the name
+			var parameters = Enumerable.Range(1, 5).Select(a => $"{patcher.GetCell(Table.GenericParam, (uint)a, "Number")} {patcher.GetCell(Table.GenericParam, (uint)a, "Owner")} {module.StringsStream.ReadNoNull(patcher.GetCell(Table.GenericParam, (uint)a, "Name"))}").ToArray();
+			Assert.Equal(new[] { "0 3 MA", "1 3 MB", "0 4 TA", "1 4 TB", "0 6 TC" }, parameters);
+			Assert.Equal(3U, patcher.GetCell(Table.GenericParamConstraint, 1, "Owner"));
 		}
 
 		// "Table.Column of N = value": writes the value to that column of row N. More than one change is
@@ -75,36 +73,35 @@ public static class Other<TC> { }
 		const uint MarkerRid = 2, OtherRid = 3, MethodRid = 1;
 
 		static string[] ReadWithDnlib(byte[] image) {
-			using (var module = ModuleDefMD.Load(image)) {
-				static string Read(string name, ITypeOrMethodDef owner) =>
-					$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, [.. a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String)])))}]";
-				return [
-					Read("Marker", module.ResolveTypeDef(MarkerRid)!),
+			using var module = ModuleDefMD.Load(image);
+
+			static string Read(string name, ITypeOrMethodDef owner) =>
+				$"{name}[{string.Join(" ", owner.GenericParameters.Select(a => Describe(a.Number, a.Name, [.. a.GenericParamConstraints.Select(b => b.Constraint.IsInvalid() ? "null" : b.Constraint.Name.String)])))}]";
+			return [
+				Read("Marker", module.ResolveTypeDef(MarkerRid)!),
 					Read("M", module.ResolveMethod(MethodRid)!),
 					Read("Other", module.ResolveTypeDef(OtherRid)!),
 				];
-			}
 		}
 
 		// Every owner is read on its own: "throws" and the exception if the CLR doesn't read it
 		static string[] ReadWithTheRuntime(byte[] image) {
 			try {
-				using (var loaded = new LoadedAssembly(image)) {
-					var module = loaded.Assembly.ManifestModule;
-					static string Read(string name, Func<Type[]> getParameters) {
-						try {
-							return $"{name}[{string.Join(" ", getParameters().Select(a => Describe(a.GenericParameterPosition, a.Name, [.. a.GetGenericParameterConstraints().Select(b => b.Name)])))}]";
-						}
-						catch (Exception ex) {
-							return $"{name}[throws {ex.GetType().Name}]";
-						}
+				using var loaded = new LoadedAssembly(image);
+				var module = loaded.Assembly.ManifestModule;
+				static string Read(string name, Func<Type[]> getParameters) {
+					try {
+						return $"{name}[{string.Join(" ", getParameters().Select(a => Describe(a.GenericParameterPosition, a.Name, [.. a.GetGenericParameterConstraints().Select(b => b.Name)])))}]";
 					}
-					return [
-						Read("Marker", () => module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32()).GetGenericArguments()),
+					catch (Exception ex) {
+						return $"{name}[throws {ex.GetType().Name}]";
+					}
+				}
+				return [
+					Read("Marker", () => module.ResolveType(new MDToken(Table.TypeDef, MarkerRid).ToInt32()).GetGenericArguments()),
 						Read("M", () => module.ResolveMethod(new MDToken(Table.Method, MethodRid).ToInt32())!.GetGenericArguments()),
 						Read("Other", () => module.ResolveType(new MDToken(Table.TypeDef, OtherRid).ToInt32()).GetGenericArguments()),
 					];
-				}
 			}
 			catch (Exception ex) {
 				return ["throws " + ex.GetType().Name];
@@ -180,13 +177,12 @@ public static class Other<TC> { }
 			var stream = new MemoryStream();
 			module.Write(stream);
 
-			using (var read = ModuleDefMD.Load(stream.ToArray())) {
-				var parameters = read.Types.Single(a => a.Name == "Many").GenericParameters;
-				Assert.Equal(count, parameters.Count);
-				for (int i = 0; i < count; i++) {
-					Assert.Equal("T" + i.ToString(CultureInfo.InvariantCulture), parameters[i].Name);
-					Assert.Equal(i < 0xFFFF ? i : 0xFFFF, parameters[i].Number);
-				}
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var parameters = read.Types.Single(a => a.Name == "Many").GenericParameters;
+			Assert.Equal(count, parameters.Count);
+			for (int i = 0; i < count; i++) {
+				Assert.Equal("T" + i.ToString(CultureInfo.InvariantCulture), parameters[i].Name);
+				Assert.Equal(i < 0xFFFF ? i : 0xFFFF, parameters[i].Number);
 			}
 		}
 
@@ -194,18 +190,17 @@ public static class Other<TC> { }
 		// would change places and !0 would be another parameter in the written file
 		[Fact]
 		public void ParametersKeepTheirOrderWhenTheFileIsWritten() {
-			using (var module = ModuleDefMD.Load(CreateImage("GenericParam.Number of 3 = 1,GenericParam.Number of 4 = 0"))) {
-				var type = module.ResolveTypeDef(MarkerRid);
-				Assert.Equal("TA", new GenericVar(0, type).GenericParam!.Name);
-				Assert.Equal("TB", new GenericVar(1, type).GenericParam!.Name);
+			using var module = ModuleDefMD.Load(CreateImage("GenericParam.Number of 3 = 1,GenericParam.Number of 4 = 0"));
+			var type = module.ResolveTypeDef(MarkerRid);
+			Assert.Equal("TA", new GenericVar(0, type).GenericParam!.Name);
+			Assert.Equal("TB", new GenericVar(1, type).GenericParam!.Name);
 
-				var stream = new MemoryStream();
-				module.Write(stream);
-				var image = stream.ToArray();
-				Assert.Equal("normal", OnlyChanges(ReadWithDnlib(image)));
-				if (ClrReaderComparison.IsDotNet)
-					Assert.Equal("normal", OnlyChanges(ReadWithTheRuntime(image)));
-			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			var image = stream.ToArray();
+			Assert.Equal("normal", OnlyChanges(ReadWithDnlib(image)));
+			if (ClrReaderComparison.IsDotNet)
+				Assert.Equal("normal", OnlyChanges(ReadWithTheRuntime(image)));
 		}
 	}
 }

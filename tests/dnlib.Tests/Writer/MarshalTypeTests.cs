@@ -59,27 +59,26 @@ namespace dnlib.Tests.Writer {
 
 			var image = created.Write();
 
-			using (var module = ModuleDefMD.Load(image)) {
-				var field = CreatedModule.GetType(module).FindField("Field")!;
-				Assert.True(field.HasMarshalType);
-				var read = field.MarshalType;
-				if (marshalType is RawMarshalType raw) {
-					// The reader keeps bytes that it can't read
-					Assert.Equal(raw.Data, Assert.IsType<RawMarshalType>(read).Data);
-				}
-				else if (marshalType is CustomMarshalType) {
-					// The name of the marshaler class is read as a type
-					var custom = Assert.IsType<CustomMarshalType>(read);
-					Assert.Equal("guid", custom.Guid);
-					Assert.Equal("native type", custom.NativeTypeName);
-					Assert.Equal("cookie", custom.Cookie);
-					Assert.Equal("System.Uri", custom.CustomMarshaler!.FullName);
-					Assert.Equal(typeof(Uri).Assembly.GetName().Name, custom.CustomMarshaler.DefinitionAssembly!.Name);
-				}
-				else {
-					Assert.Equal(marshalType.GetType(), read.GetType());
-					Assert.Equal(text, read.ToString());
-				}
+			using var module = ModuleDefMD.Load(image);
+			var field = CreatedModule.GetType(module).FindField("Field")!;
+			Assert.True(field.HasMarshalType);
+			var read = field.MarshalType;
+			if (marshalType is RawMarshalType raw) {
+				// The reader keeps bytes that it can't read
+				Assert.Equal(raw.Data, Assert.IsType<RawMarshalType>(read).Data);
+			}
+			else if (marshalType is CustomMarshalType) {
+				// The name of the marshaler class is read as a type
+				var custom = Assert.IsType<CustomMarshalType>(read);
+				Assert.Equal("guid", custom.Guid);
+				Assert.Equal("native type", custom.NativeTypeName);
+				Assert.Equal("cookie", custom.Cookie);
+				Assert.Equal("System.Uri", custom.CustomMarshaler!.FullName);
+				Assert.Equal(typeof(Uri).Assembly.GetName().Name, custom.CustomMarshaler.DefinitionAssembly!.Name);
+			}
+			else {
+				Assert.Equal(marshalType.GetType(), read.GetType());
+				Assert.Equal(text, read.ToString());
 			}
 		}
 
@@ -93,17 +92,16 @@ namespace dnlib.Tests.Writer {
 			created.AddField("Custom", created.Module.CorLibTypes.Object).MarshalType =
 				new CustomMarshalType("guid", "native type", new TypeRefUser(created.Module, "Ns", "Marshaler", other), "cookie");
 
-			using (var module = created.WriteAndRead()) {
-				var type = CreatedModule.GetType(module);
-				var safeArray = Assert.IsType<SafeArrayMarshalType>(type.FindField("SafeArray")!.MarshalType);
-				Assert.Equal(VariantType.Record, safeArray.VariantType);
-				Assert.Equal("Ns.Record", safeArray.UserDefinedSubType!.FullName);
-				Assert.Equal("Other, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null", safeArray.UserDefinedSubType.DefinitionAssembly!.FullName);
-				var custom = Assert.IsType<CustomMarshalType>(type.FindField("Custom")!.MarshalType);
-				Assert.Equal("Ns.Marshaler", custom.CustomMarshaler!.FullName);
-				Assert.Equal("Other", custom.CustomMarshaler.DefinitionAssembly!.Name);
-				Assert.Equal("cookie", custom.Cookie);
-			}
+			using var module = created.WriteAndRead();
+			var type = CreatedModule.GetType(module);
+			var safeArray = Assert.IsType<SafeArrayMarshalType>(type.FindField("SafeArray")!.MarshalType);
+			Assert.Equal(VariantType.Record, safeArray.VariantType);
+			Assert.Equal("Ns.Record", safeArray.UserDefinedSubType!.FullName);
+			Assert.Equal("Other, Version=1.2.3.4, Culture=neutral, PublicKeyToken=null", safeArray.UserDefinedSubType.DefinitionAssembly!.FullName);
+			var custom = Assert.IsType<CustomMarshalType>(type.FindField("Custom")!.MarshalType);
+			Assert.Equal("Ns.Marshaler", custom.CustomMarshaler!.FullName);
+			Assert.Equal("Other", custom.CustomMarshaler.DefinitionAssembly!.Name);
+			Assert.Equal("cookie", custom.Cookie);
 		}
 
 		// The strings of a custom marshaler can't be null: it's an error, and an empty string is written
@@ -250,41 +248,40 @@ namespace dnlib.Tests.Writer {
 			var created = new CreatedModule();
 			created.AddField("Field", created.Module.CorLibTypes.Object).MarshalType = marshalType;
 
-			using (var loaded = new LoadedAssembly(created.Write())) {
-				var field = loaded.Assembly.GetType("Ns.Type")!.GetField("Field")!;
-				MarshalAsAttribute attribute;
-				try {
-					attribute = (MarshalAsAttribute)field.GetCustomAttributes(typeof(MarshalAsAttribute), false).Single();
-				}
-				catch (BadImageFormatException) {
-					// The runtime needs the size of a fixed size string: dnlib reads more than the runtime does
-					Assert.False(((FixedSysStringMarshalType)marshalType).IsSizeValid);
-					return;
-				}
+			using var loaded = new LoadedAssembly(created.Write());
+			var field = loaded.Assembly.GetType("Ns.Type")!.GetField("Field")!;
+			MarshalAsAttribute attribute;
+			try {
+				attribute = (MarshalAsAttribute)field.GetCustomAttributes(typeof(MarshalAsAttribute), false).Single();
+			}
+			catch (BadImageFormatException) {
+				// The runtime needs the size of a fixed size string: dnlib reads more than the runtime does
+				Assert.False(((FixedSysStringMarshalType)marshalType).IsSizeValid);
+				return;
+			}
 
-				Assert.Equal((int)marshalType.NativeType, (int)attribute.Value);
-				switch (marshalType) {
-				case FixedSysStringMarshalType fixedString when fixedString.IsSizeValid:
-					Assert.Equal(fixedString.Size, attribute.SizeConst);
-					break;
-				case FixedArrayMarshalType fixedArray when fixedArray.IsSizeValid:
-					Assert.Equal(fixedArray.Size, attribute.SizeConst);
-					if (fixedArray.IsElementTypeValid)
-						Assert.Equal((int)fixedArray.ElementType, (int)attribute.ArraySubType);
-					break;
-				case ArrayMarshalType array when array.IsElementTypeValid:
-					Assert.Equal((int)array.ElementType, (int)attribute.ArraySubType);
-					if (array.IsParamNumberValid)
-						Assert.Equal(array.ParamNumber, attribute.SizeParamIndex);
-					if (array.IsSizeValid)
-						Assert.Equal(array.Size, attribute.SizeConst);
-					break;
-				case CustomMarshalType custom:
-					Assert.Equal(custom.CustomMarshalerTypeName, attribute.MarshalType);
-					Assert.Equal(custom.Cookie, attribute.MarshalCookie);
-					break;
-					// The values of a safe array and of an interface are only read by the runtime on Windows (COM)
-				}
+			Assert.Equal((int)marshalType.NativeType, (int)attribute.Value);
+			switch (marshalType) {
+			case FixedSysStringMarshalType fixedString when fixedString.IsSizeValid:
+				Assert.Equal(fixedString.Size, attribute.SizeConst);
+				break;
+			case FixedArrayMarshalType fixedArray when fixedArray.IsSizeValid:
+				Assert.Equal(fixedArray.Size, attribute.SizeConst);
+				if (fixedArray.IsElementTypeValid)
+					Assert.Equal((int)fixedArray.ElementType, (int)attribute.ArraySubType);
+				break;
+			case ArrayMarshalType array when array.IsElementTypeValid:
+				Assert.Equal((int)array.ElementType, (int)attribute.ArraySubType);
+				if (array.IsParamNumberValid)
+					Assert.Equal(array.ParamNumber, attribute.SizeParamIndex);
+				if (array.IsSizeValid)
+					Assert.Equal(array.Size, attribute.SizeConst);
+				break;
+			case CustomMarshalType custom:
+				Assert.Equal(custom.CustomMarshalerTypeName, attribute.MarshalType);
+				Assert.Equal(custom.Cookie, attribute.MarshalCookie);
+				break;
+				// The values of a safe array and of an interface are only read by the runtime on Windows (COM)
 			}
 		}
 	}

@@ -57,17 +57,16 @@ namespace dnlib.Tests.Writer {
 			var stubType = Parse(stubTypeName);
 			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
 
-			using (var peImage = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out var stub)) {
-				Assert.Equal(cpuArch.GetStubSize(stubType), (uint)stub.Length);
-				Assert.True(cpuArch.GetStubCodeOffset(stubType) < stub.Length);
-				var reader = peImage.CreateReader();
-				// The entry point or the export is the address of the code in the stub
-				reader.Position = stubOffset + cpuArch.GetStubCodeOffset(stubType);
+			using var peImage = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out var stub);
+			Assert.Equal(cpuArch.GetStubSize(stubType), (uint)stub.Length);
+			Assert.True(cpuArch.GetStubCodeOffset(stubType) < stub.Length);
+			var reader = peImage.CreateReader();
+			// The entry point or the export is the address of the code in the stub
+			reader.Position = stubOffset + cpuArch.GetStubCodeOffset(stubType);
 
-				Assert.True(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
+			Assert.True(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
 
-				Assert.Equal(SlotRva, slotRva);
-			}
+			Assert.Equal(SlotRva, slotRva);
 		}
 
 		[Theory, MemberData(nameof(Stubs))]
@@ -75,21 +74,20 @@ namespace dnlib.Tests.Writer {
 			var stubType = Parse(stubTypeName);
 			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
 
-			using (var peImage = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out _)) {
-				uint codeOffset = stubOffset + cpuArch.GetStubCodeOffset(stubType);
+			using var peImage = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out _);
+			uint codeOffset = stubOffset + cpuArch.GetStubCodeOffset(stubType);
 
-				// Only the first bytes of the stub
-				var shortReader = peImage.CreateReader((FileOffset)codeOffset, 5);
-				Assert.False(cpuArch.TryGetExportedRvaFromStub(ref shortReader, peImage, out uint slotRva));
-				Assert.Equal(0U, slotRva);
-				var emptyReader = peImage.CreateReader((FileOffset)codeOffset, 0);
-				Assert.False(cpuArch.TryGetExportedRvaFromStub(ref emptyReader, peImage, out _));
+			// Only the first bytes of the stub
+			var shortReader = peImage.CreateReader((FileOffset)codeOffset, 5);
+			Assert.False(cpuArch.TryGetExportedRvaFromStub(ref shortReader, peImage, out uint slotRva));
+			Assert.Equal(0U, slotRva);
+			var emptyReader = peImage.CreateReader((FileOffset)codeOffset, 0);
+			Assert.False(cpuArch.TryGetExportedRvaFromStub(ref emptyReader, peImage, out _));
 
-				// Other code: the method bodies of the file
-				var reader = peImage.CreateReader();
-				reader.Position = (uint)peImage.ToFileOffset(peImage.ImageSectionHeaders[0].VirtualAddress) + 0x200;
-				Assert.False(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out _));
-			}
+			// Other code: the method bodies of the file
+			var reader = peImage.CreateReader();
+			reader.Position = (uint)peImage.ToFileOffset(peImage.ImageSectionHeaders[0].VirtualAddress) + 0x200;
+			Assert.False(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out _));
 		}
 
 		// Every byte of the stub is changed, one at a time: the stub is then not read, or its address is another
@@ -99,33 +97,31 @@ namespace dnlib.Tests.Writer {
 			var stubType = Parse(stubTypeName);
 			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
 
-			using (var original = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out var stub)) {
-				var bytes = original.CreateReader().ToArray();
-				int notRead = 0, otherAddress = 0, sameAddress = 0;
-				for (int i = 0; i < stub.Length; i++) {
-					foreach (byte change in new byte[] { 0xFF, 0x80, 0x01 }) {
-						var changed = (byte[])bytes.Clone();
-						changed[stubOffset + i] ^= change;
-						using (var peImage = new PEImage(changed)) {
-							var reader = peImage.CreateReader();
-							reader.Position = stubOffset + cpuArch.GetStubCodeOffset(stubType);
-							if (!cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva)) {
-								Assert.Equal(0U, slotRva);
-								notRead++;
-							}
-							else if (slotRva == SlotRva)
-								sameAddress++;
-							else
-								otherAddress++;
-						}
+			using var original = WriteStubIntoTheFile(cpuArch, stubType, out uint stubOffset, out var stub);
+			var bytes = original.CreateReader().ToArray();
+			int notRead = 0, otherAddress = 0, sameAddress = 0;
+			for (int i = 0; i < stub.Length; i++) {
+				foreach (byte change in new byte[] { 0xFF, 0x80, 0x01 }) {
+					var changed = (byte[])bytes.Clone();
+					changed[stubOffset + i] ^= change;
+					using var peImage = new PEImage(changed);
+					var reader = peImage.CreateReader();
+					reader.Position = stubOffset + cpuArch.GetStubCodeOffset(stubType);
+					if (!cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva)) {
+						Assert.Equal(0U, slotRva);
+						notRead++;
 					}
+					else if (slotRva == SlotRva)
+						sameAddress++;
+					else
+						otherAddress++;
 				}
-				// The instructions are checked, the bytes of the address are the address. Only bytes that aren't
-				// part of the code (before it, or padding) can be changed without a change.
-				Assert.True(notRead > 0, "No changed byte made the stub invalid");
-				Assert.True(otherAddress > 0, "No changed byte changed the address");
-				Assert.True(sameAddress <= 3 * (stub.Length - 6), $"{sameAddress} changes were ignored");
 			}
+			// The instructions are checked, the bytes of the address are the address. Only bytes that aren't
+			// part of the code (before it, or padding) can be changed without a change.
+			Assert.True(notRead > 0, "No changed byte made the stub invalid");
+			Assert.True(otherAddress > 0, "No changed byte changed the address");
+			Assert.True(sameAddress <= 3 * (stub.Length - 6), $"{sameAddress} changes were ignored");
 		}
 
 		// The address in the stub is the address of the slot when the file is loaded: an address below the
@@ -135,26 +131,24 @@ namespace dnlib.Tests.Writer {
 		[InlineData(Machine.IA64)]
 		public void StubWithAnAddressBelowTheImageBaseIsNotRead(Machine machine) {
 			Assert.True(CpuArch.TryGetCpuArch(machine, out var cpuArch));
-			using (var original = WriteStubIntoTheFile(cpuArch, StubType.Export, out uint stubOffset, out var stub)) {
-				var bytes = original.CreateReader().ToArray();
-				ulong imageBase = original.ImageNTHeaders.OptionalHeader.ImageBase;
-				var slotAddress = LittleEndian.GetBytes(imageBase + SlotRva);
-				// The address of the slot is somewhere in the stub
-				int index = -1;
-				for (int i = 0; i + 8 <= stub.Length; i++) {
-					if (stub.Skip(i).Take(8).SequenceEqual(slotAddress))
-						index = i;
-				}
-				Assert.True(index >= 0);
-				LittleEndian.GetBytes(imageBase - 1).CopyTo(bytes, stubOffset + index);
-
-				using (var peImage = new PEImage(bytes)) {
-					var reader = peImage.CreateReader();
-					reader.Position = stubOffset + cpuArch.GetStubCodeOffset(StubType.Export);
-					Assert.False(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
-					Assert.Equal(0U, slotRva);
-				}
+			using var original = WriteStubIntoTheFile(cpuArch, StubType.Export, out uint stubOffset, out var stub);
+			var bytes = original.CreateReader().ToArray();
+			ulong imageBase = original.ImageNTHeaders.OptionalHeader.ImageBase;
+			var slotAddress = LittleEndian.GetBytes(imageBase + SlotRva);
+			// The address of the slot is somewhere in the stub
+			int index = -1;
+			for (int i = 0; i + 8 <= stub.Length; i++) {
+				if (stub.Skip(i).Take(8).SequenceEqual(slotAddress))
+					index = i;
 			}
+			Assert.True(index >= 0);
+			LittleEndian.GetBytes(imageBase - 1).CopyTo(bytes, stubOffset + index);
+
+			using var peImage = new PEImage(bytes);
+			var reader = peImage.CreateReader();
+			reader.Position = stubOffset + cpuArch.GetStubCodeOffset(StubType.Export);
+			Assert.False(cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
+			Assert.Equal(0U, slotRva);
 		}
 
 		// Microsoft's C++ compiler (C++/CLI) writes another x64 stub than ilasm: a short jump over a first jump to
@@ -190,14 +184,13 @@ namespace dnlib.Tests.Writer {
 				newImage[stubOffset + i] = 0xCC;
 			bytes.CopyTo(newImage, (int)stubOffset);
 
-			using (var peImage = new PEImage(newImage)) {
-				var reader = peImage.CreateReader();
-				reader.Position = stubOffset;
+			using var peImage = new PEImage(newImage);
+			var reader = peImage.CreateReader();
+			reader.Position = stubOffset;
 
-				Assert.Equal(isRead, cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
+			Assert.Equal(isRead, cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint slotRva));
 
-				Assert.Equal(isRead ? SlotRva : 0U, slotRva);
-			}
+			Assert.Equal(isRead ? SlotRva : 0U, slotRva);
 		}
 
 		// The ARM64 stub has the address of the slot relative to the stub's page: a number of 4K pages, which can
@@ -247,14 +240,13 @@ namespace dnlib.Tests.Writer {
 				newImage[stubOffset + i] = 0;
 			bytes.CopyTo(newImage, (int)stubOffset);
 
-			using (var peImage = new PEImage(newImage)) {
-				var reader = peImage.CreateReader();
-				reader.Position = stubOffset;
+			using var peImage = new PEImage(newImage);
+			var reader = peImage.CreateReader();
+			reader.Position = stubOffset;
 
-				Assert.Equal(isRead, cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint readRva));
+			Assert.Equal(isRead, cpuArch.TryGetExportedRvaFromStub(ref reader, peImage, out uint readRva));
 
-				Assert.Equal(isRead ? slotRva : 0U, readRva);
-			}
+			Assert.Equal(isRead ? slotRva : 0U, readRva);
 		}
 
 		// Moves the first section (the code) to another RVA

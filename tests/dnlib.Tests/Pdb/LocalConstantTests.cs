@@ -194,8 +194,8 @@ namespace dnlib.Tests.Pdb {
 				Check(constants);
 				// The constants that were read are written again
 				var writtenAgain = RoundTrip.WriteWithPortablePdb(writtenModule, preserveMetadata: true);
-				using (var module = RoundTrip.LoadWithPdb(writtenAgain.Image, writtenAgain.Pdb!))
-					Check(DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name));
+				using var module = RoundTrip.LoadWithPdb(writtenAgain.Image, writtenAgain.Pdb!);
+				Check(DebugInfoSource.GetRootScope(module, "Sum").Constants.ToDictionary(a => a.Name));
 			}
 		}
 
@@ -237,11 +237,10 @@ namespace dnlib.Tests.Pdb {
 				written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true);
 			}
 
-			using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!)) {
-				var constant = DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants.Single(a => a.Name == "NoType");
-				Assert.Equal(expectedType, constant.Type!.FullName);
-				Assert.Equal(value, constant.Value);
-			}
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			var constant = DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants.Single(a => a.Name == "NoType");
+			Assert.Equal(expectedType, constant.Type!.FullName);
+			Assert.Equal(value, constant.Value);
 		}
 
 		// The type of a constant can have custom modifiers (C# doesn't write them, C++/CLI does for 'const')
@@ -270,13 +269,12 @@ namespace dnlib.Tests.Pdb {
 		// A pinned type is the type of a local, never of a constant
 		[Fact]
 		public void ConstantWithATypeThatCanNotBeStoredIsAnError() {
-			using (var module = DebugInfoSource.Load()) {
-				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Pinned", new PinnedSig(module.CorLibTypes.Int32), 5));
+			using var module = DebugInfoSource.Load();
+			DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Pinned", new PinnedSig(module.CorLibTypes.Int32), 5));
 
-				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
+			var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
 
-				Assert.Contains("Unsupported element type in LocalConstant sig blob", exception.Message, StringComparison.Ordinal);
-			}
+			Assert.Contains("Unsupported element type in LocalConstant sig blob", exception.Message, StringComparison.Ordinal);
 		}
 
 		public static TheoryData<string, object, string> ValuesOfTheWrongType() => new() {
@@ -301,17 +299,16 @@ namespace dnlib.Tests.Pdb {
 		[Theory]
 		[MemberData(nameof(ValuesOfTheWrongType))]
 		public void ValueOfAnotherTypeThanTheConstantIsAnError(string typeName, object value, string expectedMessage) {
-			using (var module = DebugInfoSource.Load()) {
-				var type = module.CorLibTypes.GetCorLibTypeSig(module.CorLibTypes.GetTypeRef("System", typeName));
-				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Wrong", type, value));
+			using var module = DebugInfoSource.Load();
+			var type = module.CorLibTypes.GetCorLibTypeSig(module.CorLibTypes.GetTypeRef("System", typeName));
+			DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Wrong", type, value));
 
-				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
-				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 
-				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-					Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants, a => a.Name == "Wrong");
-			}
+			var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants, a => a.Name == "Wrong");
 		}
 
 		// An enum type of the module with the underlying type
@@ -382,16 +379,15 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("DateTime", "Expected a DateTime constant")]
 		[InlineData("Guid", "Unsupported constant")]
 		public void ValueOfAStructThatIsNotItsTypeIsAnError(string typeName, string expectedMessage) {
-			using (var module = DebugInfoSource.Load()) {
-				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Wrong", CoreLibraryType(module, typeName, isValueType: true), "text"));
+			using var module = DebugInfoSource.Load();
+			DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Wrong", CoreLibraryType(module, typeName, isValueType: true), "text"));
 
-				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
-				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 
-				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-					Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants, a => a.Name == "Wrong");
-			}
+			var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Constants, a => a.Name == "Wrong");
 		}
 
 		// The value of another struct, or of a class (it's null in C#), can be its bytes. A struct of the module
@@ -476,24 +472,23 @@ namespace dnlib.Tests.Pdb {
 		// rest of the PDB is still written.
 		[Theory, MemberData(nameof(InvalidConstants))]
 		public void ConstantThatCanNotBeWrittenIsAnError(string kind, string expectedMessage) {
-			using (var module = DebugInfoSource.Load()) {
-				var types = module.CorLibTypes;
-				var (type, value) = kind switch {
-					"enum with a Single underlying type" => (CreateEnum(module, "FloatEnum", types.Single), (object?)1.5f),
-					"generic enum with a Single underlying type" => (new GenericInstSig((ValueTypeSig)CreateEnum(module, "GenericFloatEnum", types.Single), types.Int32), 1.5f),
-					"class with a string value" => (CoreLibraryType(module, "Version", isValueType: false), "text"),
-					"sentinel" => ((TypeSig)new SentinelSig(), null),
-					_ => throw new ArgumentException(kind),
-				};
-				DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Invalid", type, value));
+			using var module = DebugInfoSource.Load();
+			var types = module.CorLibTypes;
+			var (type, value) = kind switch {
+				"enum with a Single underlying type" => (CreateEnum(module, "FloatEnum", types.Single), (object?)1.5f),
+				"generic enum with a Single underlying type" => (new GenericInstSig((ValueTypeSig)CreateEnum(module, "GenericFloatEnum", types.Single), types.Int32), 1.5f),
+				"class with a string value" => (CoreLibraryType(module, "Version", isValueType: false), "text"),
+				"sentinel" => ((TypeSig)new SentinelSig(), null),
+				_ => throw new ArgumentException(kind),
+			};
+			DebugInfoSource.GetRootScope(module, "Sum").Constants.Add(new PdbConstant("Invalid", type, value));
 
-				var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
-				Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
+			var exception = Assert.Throws<ModuleWriterException>(() => RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true));
+			Assert.Contains(expectedMessage, exception.Message, StringComparison.Ordinal);
 
-				var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
-				using (var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!))
-					Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Variables, a => a.Name == "sum");
-			}
+			var written = RoundTrip.WriteWithPortablePdb(module, preserveMetadata: true, options => options.Logger = DummyLogger.NoThrowInstance);
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+			Assert.Contains(DebugInfoSource.GetRootScope(writtenModule, "Sum").Variables, a => a.Name == "sum");
 		}
 	}
 }

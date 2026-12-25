@@ -203,96 +203,92 @@ namespace dnlib.Tests.Resolving {
 		// Existing directories are listed once, a missing file or directory is answered by its parent's listing
 		[Fact]
 		public void TheFileExistenceCacheFindsTheFilesThatExist() {
-			using (var temp = new TempDirectory()) {
-				var dir = temp.Path;
-				Directory.CreateDirectory(Path.Combine(dir, "a", "b"));
-				File.WriteAllText(Path.Combine(dir, "a", "b", "x.dll"), "");
-				var cache = new FileExistenceCache();
-				cache.AddRoot(dir);
-				var sep = Path.DirectorySeparatorChar;
-				Assert.True(cache.FileExists(Path.Combine(dir, "a", "b", "x.dll")));
-				// dnlib (and Windows): ".." is removed from the text, a missing "c" doesn't matter. The kernel on Linux and
-				// macOS needs "c" (see FileExistenceCache), real deps.json files have no "..".
-				Assert.True(cache.FileExists(dir + sep + "a" + sep + sep + "c" + sep + ".." + sep + "b" + sep + "x.dll"));
-				Assert.False(cache.FileExists(Path.Combine(dir, "a", "b", "y.dll")));
-				Assert.False(cache.FileExists(Path.Combine(dir, "a", "b")));
-				Assert.False(cache.FileExists(Path.Combine(dir, "missing", "b", "x.dll")));
-				Assert.False(cache.FileExists(Path.Combine(dir, "a", "b", "x.dll", "z.dll")));
-				Assert.False(cache.FileExists(dir + sep + "a\u0000b"));
-				// Outside a root: its parent directories are listed
-				Assert.True(new FileExistenceCache().FileExists(Path.Combine(dir, "a", "b", "x.dll")));
-			}
+			using var temp = new TempDirectory();
+			var dir = temp.Path;
+			Directory.CreateDirectory(Path.Combine(dir, "a", "b"));
+			File.WriteAllText(Path.Combine(dir, "a", "b", "x.dll"), "");
+			var cache = new FileExistenceCache();
+			cache.AddRoot(dir);
+			var sep = Path.DirectorySeparatorChar;
+			Assert.True(cache.FileExists(Path.Combine(dir, "a", "b", "x.dll")));
+			// dnlib (and Windows): ".." is removed from the text, a missing "c" doesn't matter. The kernel on Linux and
+			// macOS needs "c" (see FileExistenceCache), real deps.json files have no "..".
+			Assert.True(cache.FileExists(dir + sep + "a" + sep + sep + "c" + sep + ".." + sep + "b" + sep + "x.dll"));
+			Assert.False(cache.FileExists(Path.Combine(dir, "a", "b", "y.dll")));
+			Assert.False(cache.FileExists(Path.Combine(dir, "a", "b")));
+			Assert.False(cache.FileExists(Path.Combine(dir, "missing", "b", "x.dll")));
+			Assert.False(cache.FileExists(Path.Combine(dir, "a", "b", "x.dll", "z.dll")));
+			Assert.False(cache.FileExists(dir + sep + "a\u0000b"));
+			// Outside a root: its parent directories are listed
+			Assert.True(new FileExistenceCache().FileExists(Path.Combine(dir, "a", "b", "x.dll")));
 		}
 
 		// A path is checked from the top down: a deeply nested missing path costs one lookup, nothing is cached
 		[Fact]
 		public void TheFileExistenceCacheChecksDeepPathsFromTheTop() {
-			using (var temp = new TempDirectory()) {
-				var dir = temp.Path;
-				// 20 levels: .NET Framework can't create a path longer than 260 chars (a long missing path is fine)
-				var deep = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
-				Directory.CreateDirectory(deep);
-				File.WriteAllText(Path.Combine(deep, "x.dll"), "");
-				File.WriteAllText(Path.Combine(dir, "file.dll"), "");
-				var cache = new FileExistenceCache();
-				cache.AddRoot(dir);
-				Assert.True(cache.FileExists(Path.Combine(deep, "x.dll")));
-				Assert.False(cache.FileExists(Path.Combine(deep, "y.dll")));
-				var missing = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 100).Select(i => "m" + i)]));
-				for (int i = 0; i < 1000; i++)
-					Assert.False(cache.FileExists(Path.Combine(missing, "x" + i + ".dll")));
-				// A file isn't a directory
-				for (int i = 0; i < 100; i++)
-					Assert.False(cache.FileExists(Path.Combine(dir, "file.dll", "x" + i + ".dll")));
-				Assert.False(cache.FileExists(dir));
-			}
+			using var temp = new TempDirectory();
+			var dir = temp.Path;
+			// 20 levels: .NET Framework can't create a path longer than 260 chars (a long missing path is fine)
+			var deep = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
+			Directory.CreateDirectory(deep);
+			File.WriteAllText(Path.Combine(deep, "x.dll"), "");
+			File.WriteAllText(Path.Combine(dir, "file.dll"), "");
+			var cache = new FileExistenceCache();
+			cache.AddRoot(dir);
+			Assert.True(cache.FileExists(Path.Combine(deep, "x.dll")));
+			Assert.False(cache.FileExists(Path.Combine(deep, "y.dll")));
+			var missing = Path.Combine(dir, Path.Combine([.. Enumerable.Range(0, 100).Select(i => "m" + i)]));
+			for (int i = 0; i < 1000; i++)
+				Assert.False(cache.FileExists(Path.Combine(missing, "x" + i + ".dll")));
+			// A file isn't a directory
+			for (int i = 0; i < 100; i++)
+				Assert.False(cache.FileExists(Path.Combine(dir, "file.dll", "x" + i + ".dll")));
+			Assert.False(cache.FileExists(dir));
 		}
 
 		// A path with many missing directories under a deep directory chain: the walk starts at the deepest directory
 		// that's already listed, not at the root (a deep chain took seconds)
 		[Fact]
 		public void TheFileExistenceCacheStartsAtTheDeepestListedDirectory() {
-			using (var temp = new TempDirectory()) {
-				var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
-				Directory.CreateDirectory(deep);
-				var cache = new FileExistenceCache();
-				cache.AddRoot(temp.Path);
-				var missing = Path.Combine(deep, Path.Combine([.. Enumerable.Range(0, 12).Select(i => "m" + i)]));
-				Assert.False(cache.FileExists(Path.Combine(missing, "x.dll")));
-				Assert.Equal(21, cache.WalkSteps);
-				for (int i = 0; i < 10; i++)
-					Assert.False(cache.FileExists(Path.Combine(missing, "y" + i + ".dll")));
-				Assert.Equal(21 + 10, cache.WalkSteps);
-			}
+			using var temp = new TempDirectory();
+			var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
+			Directory.CreateDirectory(deep);
+			var cache = new FileExistenceCache();
+			cache.AddRoot(temp.Path);
+			var missing = Path.Combine(deep, Path.Combine([.. Enumerable.Range(0, 12).Select(i => "m" + i)]));
+			Assert.False(cache.FileExists(Path.Combine(missing, "x.dll")));
+			Assert.Equal(21, cache.WalkSteps);
+			for (int i = 0; i < 10; i++)
+				Assert.False(cache.FileExists(Path.Combine(missing, "y" + i + ".dll")));
+			Assert.Equal(21 + 10, cache.WalkSteps);
 		}
 
 		// The listings are keyed by the path's text: a directory reached through many paths (eg. links to ".") is listed
 		// for each one. The cached names have a limit, then File.Exists() answers.
 		[Fact]
 		public void TheFileExistenceCacheHasASizeLimit() {
-			using (var temp = new TempDirectory()) {
-				var dir = Path.Combine(temp.Path, "d");
-				Directory.CreateDirectory(dir);
-				for (int i = 0; i < 100; i++)
-					File.WriteAllText(Path.Combine(dir, "file" + i + ".dll"), "");
-				Assert.SkipUnless(Fifo.TryCreateSymbolicLink(Path.Combine(temp.Path, "l0"), "."), "ln is needed");
-				for (int i = 1; i < 50; i++)
-					Assert.True(Fifo.TryCreateSymbolicLink(Path.Combine(temp.Path, "l" + i), "."));
-				foreach (var max in new long[] { 16 * 1024 * 1024, 10000 }) {
-					var cache = new FileExistenceCache { MaxCachedChars = max };
-					cache.AddRoot(temp.Path);
-					// Each link is another path of the same directories
-					for (int i = 0; i < 50; i++) {
-						var alias = Path.Combine(temp.Path, "l" + i, "d");
-						Assert.True(cache.FileExists(Path.Combine(alias, "file" + i + ".dll")));
-						Assert.True(cache.FileExists(Path.Combine(alias, "file" + (i + 50) + ".dll")));
-						Assert.False(cache.FileExists(Path.Combine(alias, "missing.dll")));
-					}
-					if (max == 10000)
-						Assert.InRange(cache.CachedChars, 1, max + 3000);
-					else
-						Assert.True(cache.CachedChars > 50 * 100 * 10);
+			using var temp = new TempDirectory();
+			var dir = Path.Combine(temp.Path, "d");
+			Directory.CreateDirectory(dir);
+			for (int i = 0; i < 100; i++)
+				File.WriteAllText(Path.Combine(dir, "file" + i + ".dll"), "");
+			Assert.SkipUnless(Fifo.TryCreateSymbolicLink(Path.Combine(temp.Path, "l0"), "."), "ln is needed");
+			for (int i = 1; i < 50; i++)
+				Assert.True(Fifo.TryCreateSymbolicLink(Path.Combine(temp.Path, "l" + i), "."));
+			foreach (var max in new long[] { 16 * 1024 * 1024, 10000 }) {
+				var cache = new FileExistenceCache { MaxCachedChars = max };
+				cache.AddRoot(temp.Path);
+				// Each link is another path of the same directories
+				for (int i = 0; i < 50; i++) {
+					var alias = Path.Combine(temp.Path, "l" + i, "d");
+					Assert.True(cache.FileExists(Path.Combine(alias, "file" + i + ".dll")));
+					Assert.True(cache.FileExists(Path.Combine(alias, "file" + (i + 50) + ".dll")));
+					Assert.False(cache.FileExists(Path.Combine(alias, "missing.dll")));
 				}
+				if (max == 10000)
+					Assert.InRange(cache.CachedChars, 1, max + 3000);
+				else
+					Assert.True(cache.CachedChars > 50 * 100 * 10);
 			}
 		}
 
@@ -300,76 +296,71 @@ namespace dnlib.Tests.Resolving {
 		// again is used once.
 		[Fact]
 		public void TheFileExistenceCacheUsesFileExistsAfterItsSizeLimit() {
-			using (var temp = new TempDirectory()) {
-				Directory.CreateDirectory(Path.Combine(temp.Path, "a", "b"));
-				File.WriteAllText(Path.Combine(temp.Path, "a", "b", "x.dll"), "");
-				File.WriteAllText(Path.Combine(temp.Path, "y.dll"), "");
-				var cache = new FileExistenceCache { MaxCachedChars = 1 };
-				cache.AddRoot(temp.Path);
-				cache.AddRoot(temp.Path + Path.DirectorySeparatorChar);
-				cache.AddRoot(Path.Combine(temp.Path, "a"));
-				Assert.True(cache.FileExists(Path.Combine(temp.Path, "y.dll")));
-				Assert.False(cache.FileExists(Path.Combine(temp.Path, "z.dll")));
-				Assert.True(cache.FileExists(Path.Combine(temp.Path, "a", "b", "x.dll")));
-				Assert.False(cache.FileExists(Path.Combine(temp.Path, "a", "b", "z.dll")));
-				// Only the first directory was listed (and not kept): its path and its names "a" and "y.dll"
-				Assert.Equal(Path.GetFullPath(temp.Path).TrimEnd(Path.DirectorySeparatorChar).Length + 1 + 16 + 5 + 16, cache.CachedChars);
-			}
+			using var temp = new TempDirectory();
+			Directory.CreateDirectory(Path.Combine(temp.Path, "a", "b"));
+			File.WriteAllText(Path.Combine(temp.Path, "a", "b", "x.dll"), "");
+			File.WriteAllText(Path.Combine(temp.Path, "y.dll"), "");
+			var cache = new FileExistenceCache { MaxCachedChars = 1 };
+			cache.AddRoot(temp.Path);
+			cache.AddRoot(temp.Path + Path.DirectorySeparatorChar);
+			cache.AddRoot(Path.Combine(temp.Path, "a"));
+			Assert.True(cache.FileExists(Path.Combine(temp.Path, "y.dll")));
+			Assert.False(cache.FileExists(Path.Combine(temp.Path, "z.dll")));
+			Assert.True(cache.FileExists(Path.Combine(temp.Path, "a", "b", "x.dll")));
+			Assert.False(cache.FileExists(Path.Combine(temp.Path, "a", "b", "z.dll")));
+			// Only the first directory was listed (and not kept): its path and its names "a" and "y.dll"
+			Assert.Equal(Path.GetFullPath(temp.Path).TrimEnd(Path.DirectorySeparatorChar).Length + 1 + 16 + 5 + 16, cache.CachedChars);
 		}
 
 		// A file is answered by File.Exists() if a directory of its path is a file (it can't be listed)
 		[Fact]
 		public void TheFileExistenceCacheDoesNotListAFile() {
-			using (var temp = new TempDirectory()) {
-				File.WriteAllText(Path.Combine(temp.Path, "file.dll"), "");
-				var cache = new FileExistenceCache();
-				cache.AddRoot(temp.Path);
-				Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "x.dll")));
-				Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "d", "x.dll")));
-				Assert.True(cache.FileExists(Path.Combine(temp.Path, "file.dll")));
-			}
+			using var temp = new TempDirectory();
+			File.WriteAllText(Path.Combine(temp.Path, "file.dll"), "");
+			var cache = new FileExistenceCache();
+			cache.AddRoot(temp.Path);
+			Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "x.dll")));
+			Assert.False(cache.FileExists(Path.Combine(temp.Path, "file.dll", "d", "x.dll")));
+			Assert.True(cache.FileExists(Path.Combine(temp.Path, "file.dll")));
 		}
 
 		// A drive root and an empty path aren't files
 		[Fact]
 		public void TheFileExistenceCacheSaysADriveRootIsNotAFile() {
-			using (var temp = new TempDirectory()) {
-				var cache = new FileExistenceCache();
-				Assert.False(cache.FileExists(Path.GetPathRoot(temp.Path)!));
-				Assert.False(cache.FileExists(""));
-			}
+			using var temp = new TempDirectory();
+			var cache = new FileExistenceCache();
+			Assert.False(cache.FileExists(Path.GetPathRoot(temp.Path)!));
+			Assert.False(cache.FileExists(""));
 		}
 
 		// Only Linux and macOS have automount directories (/net/<host>/): a path in one that isn't in a root's is
 		// another computer's path
 		[Fact]
 		public void TheFileExistenceCacheKnowsAutomountPaths() {
-			using (var temp = new TempDirectory()) {
-				var cache = new FileExistenceCache();
-				cache.AddRoot(temp.Path);
-				bool isWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
-				Assert.Equal(!isWindows, cache.IsOtherAutomountPath("/net/host/x.dll"));
-				// It's not looked up (it would mount the share)
-				Assert.False(cache.FileExists("/net/host/x.dll"));
-				Assert.False(cache.IsOtherAutomountPath(Path.Combine(temp.Path, "x.dll")));
-			}
+			using var temp = new TempDirectory();
+			var cache = new FileExistenceCache();
+			cache.AddRoot(temp.Path);
+			bool isWindows = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows);
+			Assert.Equal(!isWindows, cache.IsOtherAutomountPath("/net/host/x.dll"));
+			// It's not looked up (it would mount the share)
+			Assert.False(cache.FileExists("/net/host/x.dll"));
+			Assert.False(cache.IsOtherAutomountPath(Path.Combine(temp.Path, "x.dll")));
 		}
 
 		// A root can be "/" or "C:\" ("C:" is the current directory of drive C)
 		[Fact]
 		public void TheFileExistenceCacheCanHaveADriveRootAsARoot() {
-			using (var temp = new TempDirectory()) {
-				var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
-				Directory.CreateDirectory(deep);
-				for (int i = 0; i < 10; i++)
-					File.WriteAllText(Path.Combine(deep, "x" + i + ".dll"), "");
-				var cache = new FileExistenceCache();
-				cache.AddRoot(Path.GetPathRoot(temp.Path)!);
-				// The first lookup lists the directories, the others use the parent's listing
-				for (int i = 0; i < 10; i++) {
-					Assert.True(cache.FileExists(Path.Combine(deep, "x" + i + ".dll")));
-					Assert.False(cache.FileExists(Path.Combine(deep, "y" + i + ".dll")));
-				}
+			using var temp = new TempDirectory();
+			var deep = Path.Combine(temp.Path, Path.Combine([.. Enumerable.Range(0, 20).Select(i => "d" + i)]));
+			Directory.CreateDirectory(deep);
+			for (int i = 0; i < 10; i++)
+				File.WriteAllText(Path.Combine(deep, "x" + i + ".dll"), "");
+			var cache = new FileExistenceCache();
+			cache.AddRoot(Path.GetPathRoot(temp.Path)!);
+			// The first lookup lists the directories, the others use the parent's listing
+			for (int i = 0; i < 10; i++) {
+				Assert.True(cache.FileExists(Path.Combine(deep, "x" + i + ".dll")));
+				Assert.False(cache.FileExists(Path.Combine(deep, "y" + i + ".dll")));
 			}
 		}
 
@@ -616,22 +607,21 @@ namespace dnlib.Tests.Resolving {
 		// that doesn't fit isn't read, and it's read again when the budget is removed (it's not cached as missing)
 		[Fact]
 		public void TheJsonFileCacheReadsAtMostItsBudget() {
-			using (var temp = new TempDirectory()) {
-				var json = "{\"a\": \"" + new string('x', 90) + "\"}";
-				var files = new[] { temp.GetPath("1.json"), temp.GetPath("2.json"), temp.GetPath("3.json") };
-				foreach (var file in files)
-					File.WriteAllText(file, json);
-				var cache = new JsonFileCache { ReadBudget = 250 };
-				Assert.NotNull(cache.Read(files[0]));
-				Assert.NotNull(cache.Read(files[1]));
-				Assert.Equal(250 - 2 * json.Length, cache.ReadBudget);
-				Assert.Null(cache.Read(files[2]));
-				// A cached file doesn't cost anything
-				Assert.Null(cache.Read(files[2]));
-				cache.RemoveReadBudget();
-				Assert.Null(cache.ReadBudget);
-				Assert.NotNull(cache.Read(files[2]));
-			}
+			using var temp = new TempDirectory();
+			var json = "{\"a\": \"" + new string('x', 90) + "\"}";
+			var files = new[] { temp.GetPath("1.json"), temp.GetPath("2.json"), temp.GetPath("3.json") };
+			foreach (var file in files)
+				File.WriteAllText(file, json);
+			var cache = new JsonFileCache { ReadBudget = 250 };
+			Assert.NotNull(cache.Read(files[0]));
+			Assert.NotNull(cache.Read(files[1]));
+			Assert.Equal(250 - 2 * json.Length, cache.ReadBudget);
+			Assert.Null(cache.Read(files[2]));
+			// A cached file doesn't cost anything
+			Assert.Null(cache.Read(files[2]));
+			cache.RemoveReadBudget();
+			Assert.Null(cache.ReadBudget);
+			Assert.NotNull(cache.Read(files[2]));
 		}
 
 		// The satellite fallback's culture directory: the casing of CultureInfo.Name, also for a name that isn't a known
@@ -673,36 +663,34 @@ namespace dnlib.Tests.Resolving {
 		// dev config's value wins: [true] isn't "true"
 		[Fact]
 		public void AConfigPropertyThatIsNotAStringIsItsJsonText() {
-			using (var temp = new TempDirectory()) {
-				var path = temp.GetPath("app.runtimeconfig.json");
-				var devPath = temp.GetPath("app.runtimeconfig.dev.json");
-				File.WriteAllText(devPath, @"{""runtimeOptions"": {""configProperties"": {""System.Runtime.Loader.UseRidGraph"": [true],
+			using var temp = new TempDirectory();
+			var path = temp.GetPath("app.runtimeconfig.json");
+			var devPath = temp.GetPath("app.runtimeconfig.dev.json");
+			File.WriteAllText(devPath, @"{""runtimeOptions"": {""configProperties"": {""System.Runtime.Loader.UseRidGraph"": [true],
 					""o"": {""a"": [1.5, null, false, {}], ""b\""\\"": ""\u0001\n\u00e9/""}}}}}");
-				File.WriteAllText(path, @"{""runtimeOptions"": {""configProperties"": {""System.Runtime.Loader.UseRidGraph"": true, ""n"": -1e5, ""s"": ""x""}}}");
-				var config = RuntimeConfig.Read(path, devPath, new HostSettings { UseEnvironmentVariables = false });
-				Assert.True(config.IsValid);
-				Assert.Equal("[true]", config.Properties["System.Runtime.Loader.UseRidGraph"]);
-				Assert.Equal("{\"a\":[1.5,null,false,{}],\"b\\\"\\\\\":\"\\u0001\\n\u00e9/\"}", config.Properties["o"]);
-				// dnlib keeps a number's text (the host writes its double: -100000.0), dnlib only compares "true"
-				Assert.Equal("-1e5", config.Properties["n"]);
-				Assert.Equal("x", config.Properties["s"]);
-			}
+			File.WriteAllText(path, @"{""runtimeOptions"": {""configProperties"": {""System.Runtime.Loader.UseRidGraph"": true, ""n"": -1e5, ""s"": ""x""}}}");
+			var config = RuntimeConfig.Read(path, devPath, new HostSettings { UseEnvironmentVariables = false });
+			Assert.True(config.IsValid);
+			Assert.Equal("[true]", config.Properties["System.Runtime.Loader.UseRidGraph"]);
+			Assert.Equal("{\"a\":[1.5,null,false,{}],\"b\\\"\\\\\":\"\\u0001\\n\u00e9/\"}", config.Properties["o"]);
+			// dnlib keeps a number's text (the host writes its double: -100000.0), dnlib only compares "true"
+			Assert.Equal("-1e5", config.Properties["n"]);
+			Assert.Equal("x", config.Properties["s"]);
 		}
 
 		static RuntimeConfig ReadConfig(string json, HostOS os = HostOS.Linux, string arch = "x64", Dictionary<string, string>? env = null, string? devJson = null) {
-			using (var temp = new TempDirectory()) {
-				var path = temp.GetPath("app.runtimeconfig.json");
-				var devPath = temp.GetPath("app.runtimeconfig.dev.json");
-				File.WriteAllText(path, json);
-				if (devJson is not null)
-					File.WriteAllText(devPath, devJson);
-				var settings = new HostSettings {
-					UseEnvironmentVariables = env is not null,
-					EnvironmentVariables = name => env is not null && env.TryGetValue(name, out var value) ? value : null,
-					TestHooks = new HostTestHooks { OS = os, OSArchitecture = arch },
-				};
-				return RuntimeConfig.Read(path, devPath, settings);
-			}
+			using var temp = new TempDirectory();
+			var path = temp.GetPath("app.runtimeconfig.json");
+			var devPath = temp.GetPath("app.runtimeconfig.dev.json");
+			File.WriteAllText(path, json);
+			if (devJson is not null)
+				File.WriteAllText(devPath, devJson);
+			var settings = new HostSettings {
+				UseEnvironmentVariables = env is not null,
+				EnvironmentVariables = name => env is not null && env.TryGetValue(name, out var value) ? value : null,
+				TestHooks = new HostTestHooks { OS = os, OSArchitecture = arch },
+			};
+			return RuntimeConfig.Read(path, devPath, settings);
 		}
 
 		static string Settings(FxReference fx) => $"{fx.CompatibilityRange}{(fx.RollToHighestVersion ? " highest" : "")}{(fx.ApplyPatches ? "" : " no-patches")}";
@@ -913,19 +901,18 @@ namespace dnlib.Tests.Resolving {
 		// A deps.json file that exists is read
 		[Fact]
 		public void ADepsJsonFileIsRead() {
-			using (var temp = new TempDirectory()) {
-				var path = temp.GetPath("app.deps.json");
-				File.WriteAllText(path, @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""lib/a.dll"": {}, ""lib/noext"": {}, """": {}}}}},
+			using var temp = new TempDirectory();
+			var path = temp.GetPath("app.deps.json");
+			File.WriteAllText(path, @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {""L/1"": {""runtime"": {""lib/a.dll"": {}, ""lib/noext"": {}, """": {}}}}},
 					""libraries"": {""L/1"": {""type"": ""Package"", ""path"": ""l/1""}}}");
-				var deps = DepsJson.Read(path, true, new[] { "any" }, null, null);
-				Assert.True(deps.Exists);
-				Assert.True(deps.IsValid);
-				var entries = deps.GetEntries(DepsAssetType.Runtime);
-				Assert.Equal(new[] { "a", "noext", "" }, entries.Select(a => a.Asset.Name));
-				Assert.All(entries, a => Assert.Equal("package", a.LibraryType));
-				Assert.Null(entries[0].ToLibraryPackagePath(""));
-				Assert.Equal(Path.Combine("base", "l", "1", "lib", "a.dll"), entries[0].ToLibraryPackagePath("base"));
-			}
+			var deps = DepsJson.Read(path, true, new[] { "any" }, null, null);
+			Assert.True(deps.Exists);
+			Assert.True(deps.IsValid);
+			var entries = deps.GetEntries(DepsAssetType.Runtime);
+			Assert.Equal(new[] { "a", "noext", "" }, entries.Select(a => a.Asset.Name));
+			Assert.All(entries, a => Assert.Equal("package", a.LibraryType));
+			Assert.Null(entries[0].ToLibraryPackagePath(""));
+			Assert.Equal(Path.Combine("base", "l", "1", "lib", "a.dll"), entries[0].ToLibraryPackagePath("base"));
 		}
 
 		// The host lowercases a library type: on Windows U+0130 is 'i' (a UTF-16 char), elsewhere it's not ASCII
