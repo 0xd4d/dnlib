@@ -327,7 +327,10 @@ jobs:
           name: nupkg
           path: nuget_files
 
-      # Verify with: gh attestation verify <file>.nupkg -R 0xd4d/dnlib
+      # Verify with: gh attestation verify <file> -R 0xd4d/dnlib
+      # This works with the .nupkg from this run's artifacts and with the .snupkg from nuget.org, but not with
+      # the .nupkg from nuget.org (HTTP 404): nuget.org adds its signature (.signature.p7s) to it, which changes
+      # the hash.
       - name: Generate build provenance attestations
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
