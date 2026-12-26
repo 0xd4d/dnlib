@@ -47,6 +47,18 @@ namespace dnlib.DotNet.Pdb.Managed {
 			languageVendor = PdbDocumentConstants.LanguageVendorMicrosoft;
 		}
 
+		/// <summary>
+		/// Gets the info of a document that has the same stream. The arrays aren't copied.
+		/// </summary>
+		public void CopyInfoFrom(DbiDocument other) {
+			language = other.language;
+			languageVendor = other.languageVendor;
+			documentType = other.documentType;
+			checkSumAlgorithmId = other.checkSumAlgorithmId;
+			checkSum = other.checkSum;
+			SourceCode = other.SourceCode;
+		}
+
 		public void Read(ref DataReader reader) {
 			reader.Position = 0;
 			language = reader.ReadGuid();

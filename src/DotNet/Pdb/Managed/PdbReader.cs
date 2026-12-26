@@ -19,6 +19,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 	sealed class PdbReader : SymbolReader {
 		MsfStream?[] streams = null!;
 		Dictionary<string, uint> names = null!;
+		// The names of the document streams ("/src/files/...") by their lower case names, see TryGetDocumentStream()
+		Dictionary<string, List<KeyValuePair<string, uint>>> documentStreamNames = null!;
 		// The string table's strings that have been read (key = name id, the position of the string)
 		Dictionary<uint, string> strings = null!;
 		DataReader stringData;
@@ -32,7 +34,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		Dictionary<string, DbiDocument> documents = null!;
 		Dictionary<uint, DbiDocument> documentsByNameId = null!;
-		HashSet<uint> documentStreams = null!;
+		Dictionary<uint, DbiDocument> documentStreams = null!;
 		Dictionary<int, DbiFunction> functions = null!;
 		readonly List<byte[]> sourcelinkData = [];
 		byte[]? srcsrvData;
@@ -70,6 +72,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			finally {
 				streams = null!;
 				names = null!;
+				documentStreamNames = null!;
 				strings = null!;
 				stringData = default;
 				modules = null!;
@@ -135,7 +138,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ReadStringTable();
 			var tokenMapStream = ReadModules();
 
-			documents = new(StringComparer.OrdinalIgnoreCase);
+			// Case sensitive, like the native reader: A.cs and a.cs are two documents (they have the same stream)
+			documents = new(StringComparer.Ordinal);
 			documentsByNameId = [];
 			documentStreams = [];
 			// Writers don't make modules share a stream. A small file could otherwise use many GBs since each module creates all
@@ -303,8 +307,70 @@ namespace dnlib.DotNet.Pdb.Managed {
 			}
 			nameEntries.Sort((a, b) => a.LastIndex.CompareTo(b.LastIndex));
 			names = new Dictionary<string, uint>(nameEntries.Count, StringComparer.OrdinalIgnoreCase);
-			foreach (var entry in nameEntries)
+			documentStreamNames = new Dictionary<string, List<KeyValuePair<string, uint>>>(StringComparer.Ordinal);
+			foreach (var entry in nameEntries) {
 				names[entry.Name] = entry.StreamId;
+				if (!entry.Name.StartsWith(DocumentStreamNamePrefix, StringComparison.Ordinal))
+					continue;
+				var lowerCaseName = entry.Name.ToLowerInvariant();
+				if (!documentStreamNames.TryGetValue(lowerCaseName, out var list))
+					documentStreamNames.Add(lowerCaseName, list = new List<KeyValuePair<string, uint>>(1));
+				// The last one is used if a name is there twice
+				int index = list.FindIndex(a => a.Key == entry.Name);
+				if (index >= 0)
+					list.RemoveAt(index);
+				// The native writer only makes a few names with the same lower case name (eg. 3 for sigma: U+03C3, U+03C2
+				// and U+03F2). The rest is ignored: every list is searched for every name and for every document, which
+				// is quadratic time if thousands of names only differ in case.
+				else if (list.Count >= MaxDocumentStreamNamesWithSameLowerCaseName)
+					continue;
+				list.Add(new KeyValuePair<string, uint>(entry.Name, entry.StreamId));
+			}
+		}
+
+		const string DocumentStreamNamePrefix = "/src/files/";
+		const int MaxDocumentStreamNamesWithSameLowerCaseName = 16;
+
+		// Gets the stream of a document. The native writer names it with the lower case name of the document, but it
+		// doesn't change every char that .NET changes (eg. not U+212A KELVIN SIGN, which is k for .NET, and not U+01C5).
+		// And names that are the same if the case is ignored can be different lower case names with a stream each
+		// (eg. U+03C3 and U+03C2, both are U+03A3 in upper case). So every char of the stream's name must be the
+		// document's char or its lower case char, and if there are several such streams, it's the one with the most
+		// chars that weren't changed (eg. the kelvin sign's stream and not k's). If there's no such stream, it's a
+		// stream whose lower case name is the document's lower case name.
+		// name: the name of the document with '\\' instead of '/'
+		bool TryGetDocumentStream(string name, out uint streamId) {
+			streamId = 0;
+			var streamName = DocumentStreamNamePrefix + name;
+			var lowerCaseName = streamName.ToLowerInvariant();
+			if (lowerCaseName.Length != streamName.Length || !documentStreamNames.TryGetValue(lowerCaseName, out var list))
+				return false;
+			int bestCount = -1;
+			foreach (var kv in list) {
+				var candidate = kv.Key;
+				if (candidate.Length != streamName.Length)
+					continue;
+				int count = 0;
+				// The prefix is always lower case in the PDB
+				int i = DocumentStreamNamePrefix.Length;
+				for (; i < candidate.Length; i++) {
+					char c = candidate[i];
+					if (c == streamName[i])
+						count++;
+					else if (c != lowerCaseName[i])
+						break;
+				}
+				if (i == candidate.Length && count > bestCount) {
+					bestCount = count;
+					streamId = kv.Value;
+				}
+			}
+			if (bestCount >= 0)
+				return true;
+			// Not the native writer's name (it has an upper case char that the document's name doesn't have): the
+			// names are the same if the case is ignored
+			streamId = list[list.Count - 1].Value;
+			return true;
 		}
 
 		struct NameEntry {
@@ -507,21 +573,27 @@ namespace dnlib.DotNet.Pdb.Managed {
 			if (!documents.TryGetValue(name, out var doc)) {
 				doc = new DbiDocument(name);
 
-				// The writer lowercases the stream name and replaces '/' with '\\'. names ignores case.
+				// The writer lowercases the stream name and replaces '/' with '\\'.
 				// A deleted stream or an invalid index means that there's no stream, like the other optional streams.
-				if ((names.TryGetValue($"/src/files/{name}", out uint streamId) ||
-					(name.IndexOf('/') >= 0 && names.TryGetValue($"/src/files/{name.Replace('/', '\\')}", out streamId)) ||
+				if ((TryGetDocumentStream(name, out uint streamId) ||
+					(name.IndexOf('/') >= 0 && TryGetDocumentStream(name.Replace('/', '\\'), out streamId)) ||
 					TryGetStreamOfLongName(name, out streamId)) &&
 					streamId <= ushort.MaxValue && IsValidStreamIndex((ushort)streamId)) {
-					// Writers don't make documents share streams so every stream can be read by only one
-					// document. A small file could otherwise use many GBs since every document makes its
-					// own copy of the embedded source code and all of them could use the same big stream.
-					if (!documentStreams.Add(streamId)) {
-						if (ignoreIfStreamIsShared)
+					// Every stream is read by only one document. A small file could otherwise use many GBs since
+					// every document makes its own copy of the embedded source code and all of them could use the
+					// same big stream.
+					if (documentStreams.TryGetValue(streamId, out var streamDocument)) {
+						// The writer names the stream with the lower case name: the documents whose names only differ
+						// in case (or in '/' and '\\') have the same stream. They're different documents with the
+						// same language, checksum and source code, like the native reader's.
+						if (IsSameStreamName(streamDocument.URL, name))
+							doc.CopyInfoFrom(streamDocument);
+						else if (ignoreIfStreamIsShared)
 							return null;
-						// It has no language, checksum and source code
+						// else it has no language, checksum and source code
 					}
 					else {
+						documentStreams.Add(streamId, doc);
 						try {
 							doc.Read(ref GetStreamContent(streamId));
 						}
@@ -533,6 +605,24 @@ namespace dnlib.DotNet.Pdb.Managed {
 				documents.Add(name, doc);
 			}
 			return doc;
+		}
+
+		// true if the writer gives the documents with these names the same stream: the names only differ in case, or
+		// in '/' and '\\'
+		static bool IsSameStreamName(string a, string b) {
+			if (a.Length != b.Length)
+				return false;
+			if (StringComparer.OrdinalIgnoreCase.Equals(a, b))
+				return true;
+			a = a.Replace('/', '\\');
+			b = b.Replace('/', '\\');
+			if (StringComparer.OrdinalIgnoreCase.Equals(a, b))
+				return true;
+			// The streams are found with the lower case names, see TryGetDocumentStream(). On .NET Framework, they can be
+			// equal when the names aren't if the case is ignored (it doesn't ignore the case of chars that are surrogate
+			// pairs, eg. U+10400 and U+10428).
+			string lowerCaseA = a.ToLowerInvariant(), lowerCaseB = b.ToLowerInvariant();
+			return StringComparer.Ordinal.Equals(lowerCaseA, lowerCaseB);
 		}
 
 		// The native writer only uses the first 268 chars (UTF-16 code units) of a document's name for the name of
@@ -555,7 +645,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			var prefix = name.Substring(0, MaxDocumentStreamNameLength);
 			if (!longNamePrefixes.TryGetValue(prefix, out var onlyName) || !StringComparer.OrdinalIgnoreCase.Equals(onlyName, name))
 				return false;
-			return names.TryGetValue("/src/files/" + prefix, out streamId);
+			return TryGetDocumentStream(prefix, out streamId);
 		}
 
 		// The first 268 chars of every longer string in the string table, and the only name that starts with them
