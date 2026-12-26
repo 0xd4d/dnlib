@@ -136,6 +136,10 @@ namespace dnlib.DotNet.Writer {
 			// The size of the section in memory. It's the original size unless the section would end past 4 GB.
 			internal uint VirtualSize;
 			internal bool VirtualSizeChanged;
+			// The section of a memory layout image whose written SizeOfRawData is the size of its chunk: it has data
+			// past its SizeOfRawData and all of it is written, its SizeOfRawData isn't aligned, or the image is cut
+			// off inside its data
+			internal bool HasDataPastRawData;
 
 			/// <summary>
 			/// Constructor
@@ -321,24 +325,139 @@ namespace dnlib.DotNet.Writer {
 		/// </summary>
 		void CreateRawSections() {
 			origSections = new(peImage.ImageSectionHeaders.Count);
+			var memorySizes = peImage.IsFileImageLayout ? null : GetMemorySectionSizes();
 
-			foreach (var peSection in peImage.ImageSectionHeaders) {
+			for (int i = 0; i < peImage.ImageSectionHeaders.Count; i++) {
+				var peSection = peImage.ImageSectionHeaders[i];
 				var newSection = new OrigSection(peSection);
 				origSections.Add(newSection);
 				// Sections without file data (SizeOfRawData == 0) get an empty chunk. If PointerToRawData is 0 but
 				// SizeOfRawData isn't, the data starts at file offset 0 (Mono loads such files, the CLR doesn't).
 				uint sectionSize = PEInfo.AlignUpWrap(peSection.SizeOfRawData, fileAlignment);
+				// A bogus SizeOfRawData (eg. 0xFFFFFFFF) can wrap around to 0. The reader reads the data that is in the file.
+				if (sectionSize < peSection.SizeOfRawData)
+					sectionSize = peSection.SizeOfRawData;
+				uint paddingSize = 0;
 				var data = peImage.CreateReader(peSection.VirtualAddress, sectionSize);
+				if (memorySizes is not null) {
+					// The reader reads a memory layout image's data wherever it is in the section's memory. What is
+					// copied, what can be reused (GetFileDataSize()) and the written SizeOfRawData must be the same
+					// size, or the written file doesn't have data that the reader read (eg. the .NET header).
+					uint rawDataSize = Math.Min(peSection.SizeOfRawData, data.Length);
+					uint maxSize = memorySizes[i].MaxSize;
+					uint memorySize = Math.Max(rawDataSize, memorySizes[i].DataSize);
+					// The CLR checks that SizeOfRawData is aligned
+					uint alignedSize = PEInfo.AlignUpWrap(memorySize, fileAlignment);
+					// Also if the image is cut off inside the section's raw data: it's padded
+					if ((alignedSize != peSection.SizeOfRawData || data.Length < alignedSize) && alignedSize >= memorySize && alignedSize != 0) {
+						var alignedData = peImage.CreateReader(peSection.VirtualAddress, alignedSize);
+						// The padding must be zeros: not the next section's data, and the image can be cut off
+						if (alignedSize <= Math.Max(maxSize, rawDataSize) && alignedData.Length == alignedSize)
+							data = alignedData;
+						else {
+							data = peImage.CreateReader(peSection.VirtualAddress, memorySize);
+							// Not if FileAlignment is invalid (the max is 64 KB): it could be GBs of zeros per section.
+							// SizeOfRawData isn't aligned then.
+							if (fileAlignment <= 0x10000)
+								paddingSize = alignedSize - data.Length;
+						}
+						newSection.HasDataPastRawData = true;
+					}
+				}
 				newSection.VirtualSize = peSection.LoadedVirtualSize;
 				// Eg. a bogus VirtualSize (or SizeOfRawData if VirtualSize is 0): nothing can be added after the section.
 				// The data that the file has is all that the section can have (SizeOfRawData can be bogus too).
 				if ((ulong)peSection.VirtualAddress + (((ulong)newSection.VirtualSize + sectionAlignment - 1) & ~(ulong)(sectionAlignment - 1)) > uint.MaxValue) {
 					Error("Section {0} (RVA {1:X8}, VirtualSize {2:X8}) ends past 4 GB in memory", peSection.DisplayName, (uint)peSection.VirtualAddress, newSection.VirtualSize);
-					newSection.VirtualSize = data.Length;
+					newSection.VirtualSize = data.Length + paddingSize;
 					newSection.VirtualSizeChanged = true;
 				}
-				newSection.Chunk = new DataReaderChunk(data, newSection.VirtualSize);
+				newSection.Chunk = new DataReaderChunk(ref data, newSection.VirtualSize, paddingSize);
 			}
+		}
+
+		// Sizes of a section of a memory layout image
+		struct MemorySectionSize {
+			// Size of the section's memory. It ends at the start of the next section.
+			public uint MaxSize;
+			// Size of the data in the section's memory, up to the last byte that isn't 0. It can be less than the real size
+			// if the data ends inside the section's raw data.
+			public uint DataSize;
+		}
+
+		/// <summary>
+		/// Gets the sizes of the data of all sections of a memory layout image. In memory, a section can have data past
+		/// its SizeOfRawData: the image was changed after it was loaded (eg. it was unpacked, or its section headers
+		/// were changed) and then dumped. The reader reads that data (eg. the .NET header or the metadata can be
+		/// there), so it must be written too or the written file doesn't have it. The data ends at the last byte
+		/// that isn't 0 (memory past SizeOfRawData is 0 if nothing was written to it, and it's 0 again when the
+		/// written file is loaded), at the end of the section's memory and at the start of the next section.
+		/// </summary>
+		/// <returns>The sizes, in the same order as the section headers</returns>
+		MemorySectionSize[] GetMemorySectionSizes() {
+			var headers = peImage.ImageSectionHeaders;
+			var sizes = new MemorySectionSize[headers.Count];
+			var sorted = new int[sizes.Length];
+			for (int i = 0; i < sizes.Length; i++) {
+				sorted[i] = i;
+				// The reader finds the section of an RVA with its aligned virtual size
+				uint size = headers[i].LoadedVirtualSize;
+				sizes[i].MaxSize = Math.Max(size, PEInfo.AlignUpWrap(size, sectionAlignment));
+			}
+			// There can be 65535 sections and all of them can have the same RVA. They're sorted by RVA and size so no memory is
+			// read more than once.
+			Array.Sort(sorted, (a, b) => {
+				int c = ((uint)headers[a].VirtualAddress).CompareTo((uint)headers[b].VirtualAddress);
+				return c != 0 ? c : sizes[a].MaxSize.CompareTo(sizes[b].MaxSize);
+			});
+
+			uint nextRva = 0;
+			for (int i = sorted.Length - 2; i >= 0; i--) {
+				uint rva = (uint)headers[sorted[i]].VirtualAddress;
+				uint followingRva = (uint)headers[sorted[i + 1]].VirtualAddress;
+				if (followingRva != rva)
+					nextRva = followingRva;
+				// It's 0 if there's no section with a bigger RVA
+				if (nextRva != 0)
+					sizes[sorted[i]].MaxSize = Math.Min(sizes[sorted[i]].MaxSize, nextRva - rva);
+			}
+
+			byte[]? buffer = null;
+			uint checkedSize = 0, dataSize = 0;
+			for (int i = 0; i < sorted.Length; i++) {
+				int index = sorted[i];
+				var peSection = headers[index];
+				if (i == 0 || headers[sorted[i - 1]].VirtualAddress != peSection.VirtualAddress)
+					checkedSize = dataSize = 0;
+				uint maxSize = sizes[index].MaxSize;
+				// If all of the memory is raw data, it's written anyway
+				if (maxSize > peSection.SizeOfRawData && maxSize > checkedSize) {
+					// The sections with the same RVA are sorted by size: the start of the memory has been checked
+					buffer ??= new byte[0x10000];
+					uint size = GetDataSize(peImage.CreateReader(peSection.VirtualAddress, maxSize), checkedSize, buffer);
+					if (size != 0)
+						dataSize = size;
+					checkedSize = maxSize;
+				}
+				sizes[index].DataSize = dataSize;
+			}
+			return sizes;
+		}
+
+		// Gets the end of the last byte that isn't 0 at or after `start`, or 0 if there's none
+		static uint GetDataSize(DataReader reader, uint start, byte[] buffer) {
+			uint end = reader.Length;
+			while (end > start) {
+				int count = (int)Math.Min(end - start, (uint)buffer.Length);
+				reader.Position = end - (uint)count;
+				reader.ReadBytes(buffer, 0, count);
+				for (int i = count - 1; i >= 0; i--) {
+					if (buffer[i] != 0)
+						return end - (uint)count + (uint)i + 1;
+				}
+				end -= (uint)count;
+			}
+			return 0;
 		}
 
 		/// <summary>
@@ -483,11 +602,11 @@ namespace dnlib.DotNet.Writer {
 			ulong end = GetOriginalHeadersLength();
 			foreach (var sect in origSections) {
 				var section = sect.PESection;
-				if (section.SizeOfRawData == 0)
+				if (section.SizeOfRawData == 0 && !sect.HasDataPastRawData)
 					continue;
 				ulong sectEnd = isFileLayout ?
 					(ulong)section.PointerToRawData + sect.Chunk.GetFileLength() :
-					(ulong)section.VirtualAddress + section.SizeOfRawData;
+					(ulong)section.VirtualAddress + (sect.HasDataPastRawData ? sect.Chunk.GetFileLength() : section.SizeOfRawData);
 				end = Math.Max(end, sectEnd);
 			}
 			return (uint)Math.Min(end, peImage.CreateReader().Length);
@@ -918,11 +1037,14 @@ namespace dnlib.DotNet.Writer {
 				// The raw data past the end of the input file isn't written: SizeOfRawData is the size of the data that
 				// is written, or it would overlap the next section's raw data. The file can still be written (eg. a
 				// malformed file that was deobfuscated).
-				uint sizeOfRawData = Math.Min(section.PESection.SizeOfRawData, section.Chunk.GetFileLength());
+				// A section of a memory layout image with data past its SizeOfRawData: all of its data is written,
+				// and the size is aligned.
+				uint sizeOfRawData = section.HasDataPastRawData ? section.Chunk.GetFileLength() :
+					Math.Min(section.PESection.SizeOfRawData, section.Chunk.GetFileLength());
 				writer.WriteUInt32(sizeOfRawData);   // SizeOfRawData
 
 				// Keep 0 if the section has no file data
-				bool hasNoFileData = section.PESection.PointerToRawData == 0 && section.PESection.SizeOfRawData == 0;
+				bool hasNoFileData = section.PESection.PointerToRawData == 0 && section.PESection.SizeOfRawData == 0 && !section.HasDataPastRawData;
 				writer.WriteUInt32(hasNoFileData ? 0 : (uint)section.Chunk.FileOffset);   // PointerToRawData
 				writer.Position += 0x10;
 			}
