@@ -115,7 +115,7 @@ namespace dnlib.Tests.Pdb {
 				if ((upperCaseLetters & (1 << i)) != 0)
 					chars[i] = char.ToUpperInvariant(chars[i]);
 			}
-			return new string(chars);
+			return new(chars);
 		}
 
 		// A PDB with a document stream for every name (the checksum of stream i is 32 bytes with the value

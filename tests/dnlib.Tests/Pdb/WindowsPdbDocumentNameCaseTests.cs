@@ -30,7 +30,7 @@ namespace dnlib.Tests.Pdb {
 				PdbDocumentConstants.DocumentTypeText.ToByteArray(), PdbDocumentConstants.HashSHA256.ToByteArray(),
 				[(byte)checksum.Length, 0, 0, 0], new byte[4], checksum);
 			var nameData = Encoding.UTF8.GetBytes("/names\0/src/files/" + streamName + "\0");
-			return Create(nameData, [new NamedStream(0, StringTableStream), new NamedStream(7, 6)], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, document);
+			return Create(nameData, [new(0, StringTableStream), new(7, 6)], strings.ToTable(), Function(0x06000001, 0, 2, 4), lines, document);
 		}
 
 		static (PdbDocument first, PdbDocument second, PdbDocument[] all) Read(byte[] pdb) {

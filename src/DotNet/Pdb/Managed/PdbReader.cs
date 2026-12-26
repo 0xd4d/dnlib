@@ -307,14 +307,14 @@ namespace dnlib.DotNet.Pdb.Managed {
 			}
 			nameEntries.Sort((a, b) => a.LastIndex.CompareTo(b.LastIndex));
 			names = new Dictionary<string, uint>(nameEntries.Count, StringComparer.OrdinalIgnoreCase);
-			documentStreamNames = new Dictionary<string, List<KeyValuePair<string, uint>>>(StringComparer.Ordinal);
+			documentStreamNames = new(StringComparer.Ordinal);
 			foreach (var entry in nameEntries) {
 				names[entry.Name] = entry.StreamId;
 				if (!entry.Name.StartsWith(DocumentStreamNamePrefix, StringComparison.Ordinal))
 					continue;
 				var lowerCaseName = entry.Name.ToLowerInvariant();
 				if (!documentStreamNames.TryGetValue(lowerCaseName, out var list))
-					documentStreamNames.Add(lowerCaseName, list = new List<KeyValuePair<string, uint>>(1));
+					documentStreamNames.Add(lowerCaseName, list = new(1));
 				// The last one is used if a name is there twice
 				int index = list.FindIndex(a => a.Key == entry.Name);
 				if (index >= 0)
@@ -324,7 +324,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 				// is quadratic time if thousands of names only differ in case.
 				else if (list.Count >= MaxDocumentStreamNamesWithSameLowerCaseName)
 					continue;
-				list.Add(new KeyValuePair<string, uint>(entry.Name, entry.StreamId));
+				list.Add(new(entry.Name, entry.StreamId));
 			}
 		}
 

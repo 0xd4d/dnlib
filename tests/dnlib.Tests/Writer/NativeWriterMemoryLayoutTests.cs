@@ -58,7 +58,7 @@ namespace dnlib.Tests.Writer {
 		static byte[] NativeWrite(byte[] memoryImage, bool optimizeImageSize) {
 			using var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: true));
 			var stream = new MemoryStream();
-			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize));
+			module.NativeWrite(stream, new(module, optimizeImageSize));
 			return stream.ToArray();
 		}
 
@@ -131,7 +131,7 @@ namespace dnlib.Tests.Writer {
 			byte[] writtenTwice;
 			using (var module = ModuleDefMD.Load(writtenOnce)) {
 				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize));
+				module.NativeWrite(stream, new(module, optimizeImageSize));
 				writtenTwice = stream.ToArray();
 			}
 
@@ -208,7 +208,7 @@ namespace dnlib.Tests.Writer {
 			byte[] written;
 			using (var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: true))) {
 				var stream = new MemoryStream();
-				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				module.NativeWrite(stream, new(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
 				written = stream.ToArray();
 			}
 
@@ -232,7 +232,7 @@ namespace dnlib.Tests.Writer {
 			long before = GC.GetAllocatedBytesForCurrentThread();
 			try {
 				using var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: false));
-				module.NativeWrite(new MemoryStream(), new NativeModuleWriterOptions(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+				module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
 			}
 			catch (Exception ex) when (ex is ModuleWriterException or BadImageFormatException or IOException) {
 				// It doesn't have to be written
