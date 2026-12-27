@@ -71,9 +71,9 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
-		// The end of a scope is the first instruction at or after the offset
+		// The start and the end of a scope is the first instruction at or after the offset
 		[Theory, InlineData(true), InlineData(false)]
-		public void EndInstructionIsTheNextInstructionIfTheOffsetIsInAnInstruction(bool isSorted) {
+		public void ScopeInstructionIsTheNextInstructionIfTheOffsetIsInAnInstruction(bool isSorted) {
 			var random = new Random(3);
 			for (int test = 0; test < 2000; test++) {
 				var instructions = new List<Instruction>();
@@ -88,7 +88,7 @@ namespace dnlib.Tests.Pdb {
 				int index = 0;
 				for (int o = -1; o <= offset + 1; o++) {
 					var expected = o < 0 ? null : instructions.Where(a => a.Offset >= o).OrderBy(a => a.Offset).FirstOrDefault();
-					Assert.Same(expected, PdbState.GetEndInstruction(instructions, isSorted, o, ref index));
+					Assert.Same(expected, PdbState.GetInstructionOrNext(instructions, isSorted, o, ref index));
 				}
 			}
 		}

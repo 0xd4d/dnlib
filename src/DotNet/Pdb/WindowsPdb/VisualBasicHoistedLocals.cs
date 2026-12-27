@@ -140,7 +140,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					range = new Range(0, bodySize);
 				else if (!TryGetRange(scope.Start, scope.End, out range))
 					return false;
-				newScope = new PdbScope { Start = scope.Start, End = scope.End, ImportScope = scope.ImportScope };
+				newScope = new PdbScope { Start = scope.Start, End = scope.End, ImportScope = scope.ImportScope, HasNoInstructions = scope.HasNoInstructions };
 				foreach (var local in scope.Variables)
 					newScope.Variables.Add(local);
 				foreach (var constant in scope.Constants)

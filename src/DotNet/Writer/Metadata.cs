@@ -2452,6 +2452,9 @@ namespace dnlib.DotNet.Writer {
 											scopeEnd = serializerMethodContext.GetOffset(null);
 										}
 										else {
+											// null is the end of the method
+											if (scope.IsLostWithoutStart)
+												Warning("PdbScope.Start is null: it's an empty scope at the end of the method and it isn't written");
 											scopeStart = serializerMethodContext.GetOffset(scope.Start);
 											scopeEnd = serializerMethodContext.GetOffset(scope.End);
 											if (scopeEnd < scopeStart) {

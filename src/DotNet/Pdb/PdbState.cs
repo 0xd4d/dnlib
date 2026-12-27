@@ -574,9 +574,10 @@ namespace dnlib.DotNet.Pdb {
 recursive_call:
 			int instrIndex = 0;
 			state.PdbScope = new PdbScope() {
-				Start = GetInstruction(body.Instructions, sorted, state.SymScope.StartOffset, ref instrIndex),
-				End = GetEndInstruction(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
+				Start = GetInstructionOrNext(body.Instructions, sorted, state.SymScope.StartOffset, ref instrIndex),
+				End = GetInstructionOrNext(body.Instructions, sorted, GetExclusiveEndOffset(state.SymScope.EndOffset, endIsInclusiveValue), ref instrIndex),
 			};
+			state.PdbScope.HasNoInstructions = state.PdbScope.Start is null;
 			var cdis = state.SymScope.CustomDebugInfos;
 			int count = cdis.Count;
 			for (int i = 0; i < count; i++)
@@ -746,10 +747,11 @@ do_return:
 		static int GetExclusiveEndOffset(int endOffset, int endIsInclusiveValue) =>
 			endOffset == int.MaxValue ? -1 : endOffset + endIsInclusiveValue;
 
-		// Gets the first instruction that isn't in the scope. The offset can be inside of the scope's last instruction: the
+		// Gets the first instruction at or after the offset. An invalid scope can start inside of an instruction. The end is the
+		// first instruction that isn't in the scope. Its offset can be inside of the scope's last instruction: the
 		// end is inclusive in VB files, and old VB compilers write the offset of the last instruction (eg. a leave.s) and not
 		// the offset of its last byte. Returns null if it's the end of the method.
-		internal static Instruction? GetEndInstruction(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
+		internal static Instruction? GetInstructionOrNext(IList<Instruction> instrs, bool sorted, int offset, ref int index) {
 			var instr = GetInstruction(instrs, sorted, offset, ref index);
 			if (instr is not null || offset < 0)
 				return instr;

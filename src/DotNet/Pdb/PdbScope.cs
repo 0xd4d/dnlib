@@ -23,6 +23,18 @@ namespace dnlib.DotNet.Pdb {
 		public Instruction? Start { get; set; }
 
 		/// <summary>
+		/// <c>true</c> if the scope was read from a PDB file and starts after the last instruction (<see cref="Start"/> is <c>null</c>)
+		/// </summary>
+		internal bool HasNoInstructions { get; set; }
+
+		/// <summary>
+		/// <c>true</c> if the scope has something that can't be used because <see cref="Start"/> is <c>null</c>, unless it was
+		/// already like that in the PDB file that was read
+		/// </summary>
+		internal bool IsLostWithoutStart =>
+			Start is null && !HasNoInstructions && (Variables.Count != 0 || Constants.Count != 0 || Scopes.Count != 0 || CustomDebugInfos.Count != 0);
+
+		/// <summary>
 		/// Same as <see cref="Start"/> but throws an <see cref="InvalidMetadataException"/> if it's <c>null</c>
 		/// </summary>
 		public Instruction StartOrThrow => OrThrowHelper.NotNull(Start, nameof(Start));

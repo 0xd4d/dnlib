@@ -1158,7 +1158,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 			else {
 				// null is the end of the method. The reader also returns it if an empty scope is at the end.
-				if (scope.Start is null && (scope.Variables.Count != 0 || scope.Constants.Count != 0 || scope.Scopes.Count != 0)) {
+				if (scope.IsLostWithoutStart) {
 					Warning("PdbScope.Start is null: it's an empty scope at the end of the method and its locals can't be used. Method {0} ({1:X8})",
 						info.Method, info.Method.MDToken.Raw);
 				}

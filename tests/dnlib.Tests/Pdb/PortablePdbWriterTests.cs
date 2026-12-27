@@ -474,6 +474,28 @@ public enum CharEnum : ushort { }
 			Assert.NotSame(writtenRoot.ImportScope, writtenRoot.Scopes[1].ImportScope);
 		}
 
+		// Fixed in this commit: the scope was lost without a warning
+		[Fact]
+		public void ScopeWithoutAStartInstructionIsAWarning() {
+			var warnings = new List<string>();
+			void Add(PdbScope scope) => ChangeAndWrite(module => DebugInfoSource.GetRootScope(module, "Sum").Scopes.Add(scope), options => options.Logger = new WarningCollector(warnings));
+			Add(new PdbScope());
+			Assert.Empty(warnings);
+			Add(new PdbScope { Constants = { new PdbConstant("Lost", null, 1) } });
+			Assert.Contains("PdbScope.Start is null", Assert.Single(warnings), StringComparison.Ordinal);
+		}
+
+		sealed class WarningCollector : ILogger {
+			readonly List<string> warnings;
+			public WarningCollector(List<string> warnings) => this.warnings = warnings;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.NotEqual(LoggerEvent.Error, loggerEvent);
+				if (loggerEvent == LoggerEvent.Warning)
+					warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args));
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
 		// Custom debug info of a kind that dnlib doesn't know
 		sealed class UnknownKindOfInfo : PdbCustomDebugInfo {
 			public override PdbCustomDebugInfoKind Kind => (PdbCustomDebugInfoKind)12345;

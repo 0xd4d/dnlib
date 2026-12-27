@@ -9,6 +9,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Pdb;
 using dnlib.TestUtils;
 using Xunit;
@@ -239,6 +240,34 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		static ModuleDefMD LoadWithPdb(byte[] pdb) => RoundTrip.LoadWithPdb(DebugInfoSource.Compiled.Image, pdb);
+
+		// Fixed in this commit: a scope that starts inside an instruction had no start instruction, and the file couldn't be
+		// written. A scope after the last instruction has none, and it's not an error if it's written.
+		[Fact]
+		public void ScopeThatStartsInsideOrAfterAnInstruction() {
+			Instruction inside, next;
+			uint codeSize;
+			using (var module = DebugInfoSource.Load()) {
+				var instructions = DebugInfoSource.GetMethod(module, "Sum").Body!.Instructions;
+				inside = instructions.First(a => a.GetSize() > 1);
+				next = instructions[instructions.IndexOf(inside) + 1];
+				var last = instructions[instructions.Count - 1];
+				codeSize = last.Offset + (uint)last.GetSize();
+			}
+			var pdb = CreatePdbWithScopes(
+				new ScopeRow { MethodName = "Sum", StartOffset = 0, Length = (int)codeSize + 10 },
+				new ScopeRow { MethodName = "Sum", StartOffset = (int)inside.Offset + 1, Length = (int)(codeSize - inside.Offset) - 1, LocalName = "inside" },
+				new ScopeRow { MethodName = "Sum", StartOffset = (int)codeSize, Length = 5, LocalName = "after" });
+
+			using (var module = LoadWithPdb(pdb)) {
+				var root = DebugInfoSource.GetRootScope(module, "Sum");
+				Assert.Equal(next.Offset, root.Scopes[0].Start!.Offset);
+				Assert.Null(root.Scopes[1].Start);
+				var written = RoundTrip.WriteWithPortablePdb(module);
+				using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
+				Assert.Equal(next.Offset, Assert.Single(DebugInfoSource.GetRootScope(writtenModule, "Sum").Scopes).Start!.Offset);
+			}
+		}
 
 		// Fixed in 0e625737: the MethodDebugInformation table is empty if no method has sequence points. The
 		// methods' scopes weren't read then.
