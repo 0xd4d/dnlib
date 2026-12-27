@@ -111,7 +111,15 @@ namespace dnlib.DotNet {
 		}
 
 		/// <inheritdoc/>
-		public bool IsPrimitive => ElementType.IsPrimitive();
+		public bool IsPrimitive {
+			get {
+				var t = this.RemovePinnedAndModifiers();
+				// VALUETYPE System.Int32 is the same type as int32. Not a TypeSpec: it's invalid there and could reference itself.
+				if (t is ValueTypeSig { TypeDefOrRef: TypeDef or TypeRef } valueType)
+					return valueType.TypeDefOrRef.IsPrimitive;
+				return t is not null && t.ElementType.IsPrimitive();
+			}
+		}
 
 		/// <inheritdoc/>
 		public string TypeName => FullNameFactory.Name(this, false, null);

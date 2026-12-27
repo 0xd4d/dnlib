@@ -102,6 +102,32 @@ namespace dnlib.Tests.Signatures {
 			Assert.Same(int32, new PinnedSig(new CModOptSig(modifier, pinnedTwice)).RemovePinnedAndModifiers());
 		}
 
+		// Like IsValueType. System.Type.IsPrimitive is true if the field is volatile (it has a modifier).
+		[Fact]
+		public void PinnedAndModifiersDoNotChangeIsPrimitive() {
+			var modifier = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsVolatile", module.CorLibTypes.AssemblyRef);
+			var volatileInt = new CModReqdSig(modifier, module.CorLibTypes.Int32);
+
+			Assert.True(volatileInt.IsPrimitive);
+			Assert.True(new PinnedSig(volatileInt).IsPrimitive);
+			Assert.True(new TypeSpecUser(volatileInt).IsPrimitive);
+			Assert.False(new CModReqdSig(modifier, module.CorLibTypes.String).IsPrimitive);
+			Assert.False(new CModReqdSig(modifier, new ValueTypeSig(structRef)).IsPrimitive);
+			Assert.False(new PinnedSig(new ByRefSig(module.CorLibTypes.Int32)).IsPrimitive);
+		}
+
+		// VALUETYPE and a reference to System.Int32 is the same type as int32
+		[Fact]
+		public void LongFormOfAPrimitiveTypeIsPrimitive() {
+			Assert.True(new ValueTypeSig(module.CorLibTypes.Int32.TypeDefOrRef).IsPrimitive);
+			Assert.False(new ValueTypeSig(new TypeRefUser(module, "System", "Decimal", module.CorLibTypes.AssemblyRef)).IsPrimitive);
+			Assert.False(new ValueTypeSig(null).IsPrimitive);
+			// Invalid: it references itself
+			var typeSpec = new TypeSpecUser();
+			typeSpec.TypeSig = new ValueTypeSig(typeSpec);
+			Assert.False(typeSpec.IsPrimitive);
+		}
+
 		[Fact]
 		public void TypeOfAClassOrStructSignature() {
 			var typeDef = new TypeDefUser("Ns", "Def");
