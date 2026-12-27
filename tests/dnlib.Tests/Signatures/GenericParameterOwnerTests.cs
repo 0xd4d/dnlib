@@ -160,5 +160,79 @@ public class Caller {
 
 			Assert.Same(methodSpec, module.ResolveMethodSpec(methodSpec.Rid));
 		}
+
+		// An importer whose context is First`1 and Caller::Echo(), and a target module that can resolve the types
+		Importer CreateImporter() {
+			Assert.True(((AssemblyResolver)module.Context.AssemblyResolver).AddToCache(module));
+			var target = new ModuleDefUser("Target.dll", null, module.CorLibTypes.AssemblyRef) { Context = module.Context };
+			new AssemblyDefUser("Target").Modules.Add(target);
+			return new Importer(target, new GenericParamContext(module.Find("First`1", isReflectionName: true), GetMethod("Caller", "Echo")));
+		}
+
+		[Fact]
+		public void ImportedMemberReferenceHasTheParametersOfItsType() {
+			var importer = CreateImporter();
+
+			var method = importer.Import((MemberRef)GetOperand<MethodSpec>(GetMethod("Caller", "EchoString")).Method)!;
+			var field = importer.Import(GetOperand<MemberRef>(GetMethod("Caller", "Load")))!;
+
+			var holder = module.Find("Holder`1", isReflectionName: true);
+			Assert.Same(holder, Assert.IsType<GenericVar>(method.MethodSig!.Params[0]).OwnerType);
+			Assert.Null(Assert.IsType<GenericMVar>(method.MethodSig.RetType).OwnerMethod);
+			Assert.Equal("!!0 Holder`1<System.Int32>::Echo<!!0>(System.Int32,!!0)", method.FullName);
+			Assert.Same(holder, Assert.IsType<GenericVar>(field.FieldSig!.Type).OwnerType);
+		}
+
+		[Fact]
+		public void ReferenceToAnImportedDefinitionHasNoParametersOfTheContext() {
+			var importer = CreateImporter();
+			var holder = module.Find("Holder`1", isReflectionName: true)!;
+
+			var method = importer.Import(holder.FindMethod("Echo"))!;
+			var field = importer.Import(holder.FindField("Field"))!;
+
+			Assert.False(Assert.IsType<GenericVar>(method.MethodSig!.Params[0]).HasOwner);
+			Assert.False(Assert.IsType<GenericMVar>(method.MethodSig.RetType).HasOwner);
+			Assert.False(Assert.IsType<GenericVar>(field.FieldSig!.Type).HasOwner);
+		}
+
+		[Fact]
+		public void ImportedReflectionMembersHaveNoParametersOfTheContext() {
+			var importer = CreateImporter();
+			var context = importer.Import(new GenericVar(0)) is GenericVar var ? var.OwnerType : null;
+			Assert.NotNull(context);
+
+			var generic = importer.Import(typeof(ReflectionHolder<int>).GetMethod(nameof(ReflectionHolder<>.Echo)))!;
+			var instance = importer.Import(typeof(ReflectionHolder<int>).GetMethod(nameof(ReflectionHolder<>.Echo))!.MakeGenericMethod(typeof(string)))!;
+			var field = importer.Import(typeof(ReflectionHolder<int>).GetField(nameof(ReflectionHolder<>.Field)))!;
+
+			foreach (var method in new[] { generic, ((MethodSpec)instance).Method }) {
+				Assert.NotSame(context, Assert.IsType<GenericVar>(method.MethodSig!.Params[0]).OwnerType);
+				Assert.Null(Assert.IsType<GenericMVar>(method.MethodSig.RetType).OwnerMethod);
+			}
+			Assert.NotSame(context, Assert.IsType<GenericVar>(field.FieldSig!.Type).OwnerType);
+		}
+
+		public class ReflectionHolder<TItem> {
+			public TItem Field = default!;
+			public TValue Echo<TValue>(TItem item, TValue value) => item is null ? value : value;
+		}
+
+		// Everything else that is imported is a part of the code of the context's method
+		[Fact]
+		public void OtherImportedSignaturesHaveTheParametersOfTheContext() {
+			var importer = CreateImporter();
+			var type = module.Find("First`1", isReflectionName: true);
+			var method = GetMethod("Caller", "Echo");
+
+			var methodSpec = importer.Import(GetOperand<MethodSpec>(method));
+			Assert.Same(method, Assert.IsType<GenericMVar>(methodSpec!.GenericInstMethodSig.GenericArguments[0]).OwnerMethod);
+			var classOfMethod = importer.Import((MemberRef)GetOperand<MethodSpec>(GetMethod("First`1", "InstanceOfHolder")).Method);
+			Assert.Same(type, Assert.IsType<GenericVar>(GetArgumentOfClass(classOfMethod!)).OwnerType);
+			var arrayMethod = importer.Import(GetOperand<MemberRef>(GetMethod("First`1", "Get")));
+			Assert.Same(type, Assert.IsType<GenericVar>(arrayMethod!.MethodSig!.RetType).OwnerType);
+			// Importing a member reference doesn't change the context
+			Assert.Same(type, Assert.IsType<GenericVar>(importer.Import(new GenericVar(0))).OwnerType);
+		}
 	}
 }

@@ -96,7 +96,7 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public struct Importer {
 		readonly ModuleDef module;
-		internal readonly GenericParamContext gpContext;
+		internal GenericParamContext gpContext;
 		readonly ImportMapper? mapper;
 		RecursionCounter recursionCounter;
 		readonly ImporterOptions options;
@@ -637,8 +637,10 @@ namespace dnlib.DotNet {
 				IMethodDefOrRef? method;
 				var origMethod = methodBase.ResolveMethodDefinition();
 				// DeclaringType is null if it's a generic method in the global type (<Module>)
-				if (methodBase.DeclaringType is not null && methodBase.DeclaringType.GetElementType2() == ElementType.GenericInst)
-					method = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, CreateMethodSig(origMethod), ImportOrNull(methodBase.DeclaringType)));
+				if (methodBase.DeclaringType is not null && methodBase.DeclaringType.GetElementType2() == ElementType.GenericInst) {
+					var parent = ImportOrNull(methodBase.DeclaringType);
+					method = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, CreateMethodSig(origMethod, parent), parent));
+				}
 				else
 					method = ImportMethodDefOrRef(origMethod);
 
@@ -689,7 +691,7 @@ namespace dnlib.DotNet {
 				}
 			}
 
-			var methodSig = CreateMethodSig(origMethod);
+			var methodSig = CreateMethodSig(origMethod, parent);
 			IMethodDefOrRef? methodRef = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, methodSig, parent));
 			return TryResolveMethod(methodRef);
 		}
@@ -698,7 +700,27 @@ namespace dnlib.DotNet {
 
 		readonly bool IsThisModule(Module module2) => UTF8String.ToSystemStringOrEmpty(module.Name).Equals(module2.ScopeName, StringComparison.OrdinalIgnoreCase) && IsThisAssembly(module2);
 
-		MethodSig? CreateMethodSig(MethodBase mb) {
+		// The generic parameters in the signature of a member reference aren't those of the code that uses it.
+		// Returns the old context, the caller must restore it.
+		GenericParamContext UseSignatureContext(IMemberRefParent? parent) {
+			var old = gpContext;
+			// Don't resolve the class if there are no owners
+			if (!old.IsEmpty)
+				gpContext = MemberRef.GetSignatureContext(old, parent);
+			return old;
+		}
+
+		MethodSig? CreateMethodSig(MethodBase mb, IMemberRefParent? parent) {
+			var oldContext = UseSignatureContext(parent);
+			try {
+				return CreateMethodSig(mb);
+			}
+			finally {
+				gpContext = oldContext;
+			}
+		}
+
+		MethodSig CreateMethodSig(MethodBase mb) {
 			var sig = new MethodSig(GetCallingConvention(mb));
 
 			if (mb is MethodInfo mi)
@@ -808,8 +830,15 @@ namespace dnlib.DotNet {
 
 			var fieldType = origField.FieldType;
 			var modifiedFieldType = fieldType.ContainsFunctionPointer() ? origField.GetModifiedFieldType2() : null;
-			var fieldSig = new FieldSig(ImportAsTypeSigOrNull(fieldType,
-				origField.GetRequiredCustomModifiers(), origField.GetOptionalCustomModifiers(), origField.DeclaringType, modifiedFieldType));
+			FieldSig fieldSig;
+			var oldContext = UseSignatureContext(parent);
+			try {
+				fieldSig = new FieldSig(ImportAsTypeSigOrNull(fieldType,
+					origField.GetRequiredCustomModifiers(), origField.GetOptionalCustomModifiers(), origField.DeclaringType, modifiedFieldType));
+			}
+			finally {
+				gpContext = oldContext;
+			}
 			var fieldRef = module.UpdateRowId(new MemberRefUser(module, fieldInfo.Name, fieldSig, parent));
 
 			return TryResolveField(fieldRef);
@@ -1319,12 +1348,25 @@ namespace dnlib.DotNet {
 					return mapped;
 
 				MemberRef result = module.UpdateRowId(new MemberRefUser(module, field.Name));
-				result.Signature = ImportOrNull(field.FieldSig);
 				result.Class = ImportParent(field.DeclaringType);
+				result.Signature = ImportMemberSignature(field.FieldSig, result.Class);
 				return result;
 			}
 			finally {
 				recursionCounter.Decrement();
+			}
+		}
+
+		CallingConventionSig? ImportMemberSignature(CallingConventionSig? sig, IMemberRefParent? parent) {
+			// Most signatures have no generic parameters: don't resolve the class
+			if (gpContext.IsEmpty || !TypeHelper.ContainsGenericParameter(sig))
+				return ImportOrNull(sig);
+			var oldContext = UseSignatureContext(parent);
+			try {
+				return ImportOrNull(sig);
+			}
+			finally {
+				gpContext = oldContext;
 			}
 		}
 
@@ -1354,8 +1396,8 @@ namespace dnlib.DotNet {
 					return mapped;
 
 				MemberRef result = module.UpdateRowId(new MemberRefUser(module, method.Name));
-				result.Signature = ImportOrNull(method.MethodSig);
 				result.Class = ImportParent(method.DeclaringType);
+				result.Signature = ImportMemberSignature(method.MethodSig, result.Class);
 				return result;
 			}
 			finally {
@@ -1404,8 +1446,8 @@ namespace dnlib.DotNet {
 					return mapped;
 
 				MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
-				result.Signature = ImportOrNull(memberRef.Signature);
 				result.Class = ImportOrNull(memberRef.Class);
+				result.Signature = ImportMemberSignature(memberRef.Signature, result.Class);
 				// A reference without a valid class can't be imported (a MethodDef of another module is imported as null)
 				if (result.Class.IsInvalid())
 					result = null;
