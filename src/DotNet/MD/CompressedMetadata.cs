@@ -178,6 +178,10 @@ namespace dnlib.DotNet.MD {
 			runtime == CLRRuntimeReaderKind.Mono ? MonoBinarySearch(tablesStream.PropertyMapTable, 0, typeDefRid) : base.GetPropertyMapRid(typeDefRid);
 
 		/// <inheritdoc/>
+		public override RidList GetGenericParamConstraintRidList(uint genericParamRid) =>
+			runtime == CLRRuntimeReaderKind.Mono ? MonoGetGenericParamConstraintRidList(genericParamRid) : base.GetGenericParamConstraintRidList(genericParamRid);
+
+		/// <inheritdoc/>
 		protected override uint FindRowUnsorted(MDTable tableSource, int keyColIndex, uint key) {
 			if (runtime == CLRRuntimeReaderKind.Mono)
 				return MonoBinarySearch(tableSource, keyColIndex, key);
@@ -186,6 +190,9 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		protected override uint BinarySearch(MDTable tableSource, int keyColIndex, uint key) {
+			// If the table isn't sorted, it finds other rows than the CLR's search
+			if (runtime == CLRRuntimeReaderKind.Mono)
+				return MonoBinarySearch(tableSource, keyColIndex, key);
 			var keyColumn = tableSource.TableInfo.Columns[keyColIndex];
 			uint ridLo = 1, ridHi = tableSource.Rows;
 			while (ridLo <= ridHi) {

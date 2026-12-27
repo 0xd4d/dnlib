@@ -197,6 +197,7 @@ namespace dnlib.DotNet.MD {
 		}
 		SortedTable? eventMapSortedTable;
 		SortedTable? propertyMapSortedTable;
+		SortedTable? monoConstraintSortedTable;
 
 		// peImage and cor20Header are only null in standalone portable PDB metadata, which is only used
 		// internally by the portable PDB reader and is never returned to the caller
@@ -389,6 +390,25 @@ namespace dnlib.DotNet.MD {
 
 		public override RidList GetGenericParamConstraintRidList(uint genericParamRid) =>
 			FindAllRowsUnsorted(tablesStream.GenericParamConstraintTable, 0, genericParamRid);
+
+		/// <summary>
+		/// Finds the constraints of a generic parameter like Mono does: it reads the whole table and uses the first block
+		/// of rows of the parameter. Only .NET's version of Mono does a binary search, like in the other tables. That finds
+		/// the same rows or none, unless a parameter has two blocks.
+		/// See mono: metadata/metadata.c / get_constraints()
+		/// </summary>
+		/// <param name="genericParamRid"><c>GenericParam</c> rid</param>
+		protected RidList MonoGetGenericParamConstraintRidList(uint genericParamRid) {
+			if (monoConstraintSortedTable is null)
+				Interlocked.CompareExchange(ref monoConstraintSortedTable, new SortedTable(tablesStream, tablesStream.GenericParamConstraintTable, 0), null);
+			var list = monoConstraintSortedTable.FindAllRows(genericParamRid);
+			if (list.Count == 0)
+				return list;
+			int count = 1;
+			while (count < list.Count && list[count] == list[count - 1] + 1)
+				count++;
+			return RidList.Create(list[0], (uint)count);
+		}
 
 		public override RidList GetCustomAttributeRidList(Table table, uint rid) {
 			if (!CodedToken.HasCustomAttribute.Encode(new MDToken(table, rid), out uint codedToken))
