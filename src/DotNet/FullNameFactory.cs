@@ -1456,7 +1456,7 @@ namespace dnlib.DotNet {
 									sb.Append(lower.ToString(CultureInfo.InvariantCulture));
 									sb.Append("..");
 									if (size != NO_SIZE)
-										sb.Append((lower + (int)size - 1).ToString(CultureInfo.InvariantCulture));
+										sb.Append(((long)lower + size - 1).ToString(CultureInfo.InvariantCulture));
 									else
 										sb.Append('.');
 								}
@@ -1751,7 +1751,7 @@ namespace dnlib.DotNet {
 				if (unchecked((ushort)parts[i]) == ushort.MaxValue)
 					break;
 				sb.Append(i == 0 ? ", Version=" : ".");
-				sb.Append((ushort)parts[i]);
+				sb.Append(unchecked((ushort)parts[i]));
 			}
 		}
 
@@ -1804,7 +1804,7 @@ namespace dnlib.DotNet {
 			// The CLR has no version for a reference if its first or second number has no value (65535).
 			// The assembly of a type name has no version then either: a version with one number (the full
 			// name of an assembly whose second number is 65535) can't be read back, not by the CLR either.
-			bool hasVersion = !(assembly is AssemblyRef || isInTypeName) || ((ushort)assembly.Version.Major != ushort.MaxValue && (ushort)assembly.Version.Minor != ushort.MaxValue);
+			bool hasVersion = !(assembly is AssemblyRef || isInTypeName) || (unchecked((ushort)assembly.Version.Major) != ushort.MaxValue && unchecked((ushort)assembly.Version.Minor) != ushort.MaxValue);
 			if (hasVersion)
 				AddAssemblyVersion(assembly.Version);
 

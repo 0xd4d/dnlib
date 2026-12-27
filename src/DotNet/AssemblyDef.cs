@@ -1024,7 +1024,7 @@ namespace dnlib.DotNet {
 		public AssemblyDefUser(AssemblyName asmName)
 			: this(new AssemblyNameInfo(asmName)) {
 #pragma warning disable SYSLIB0037 // Obsolete, but CoreCLR still returns the assembly's hash algorithm
-			hashAlgorithm = (AssemblyHashAlgorithm)asmName.HashAlgorithm;
+			hashAlgorithm = unchecked((AssemblyHashAlgorithm)asmName.HashAlgorithm);
 #pragma warning restore SYSLIB0037
 			attributes = unchecked((int)AssemblyNameInfo.GetAttributes(asmName));
 		}

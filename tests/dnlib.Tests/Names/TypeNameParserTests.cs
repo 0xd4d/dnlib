@@ -845,5 +845,17 @@ namespace dnlib.Tests.Names {
 			var parsedInt32 = Assert.IsType<GenericInstSig>(TypeNameParser.ParseAsTypeSigReflection(module, int32OfString.AssemblyQualifiedName, null));
 			Assert.IsType<ValueTypeSig>(parsedInt32.GenericType);
 		}
+
+		// The upper bound was calculated with 32 bits: it was an OverflowException in a checked build, and a negative number in a
+		// release build if it's more than int.MaxValue
+		[Theory]
+		[InlineData("System.Int32[0..1,2147483646..2147483647]")]
+		[InlineData("System.Int32[0..1,2147483647..2147483648]")]
+		[InlineData("System.Int32[0..1,-2147483647..-2147483646]")]
+		public void ArrayWithABigUpperBound(string name) {
+			var parsed = Assert.IsType<ArraySig>(Parse(name));
+			Assert.Equal(new uint[] { 2, 2 }, parsed.Sizes);
+			Assert.Equal(name, parsed.FullName);
+		}
 	}
 }

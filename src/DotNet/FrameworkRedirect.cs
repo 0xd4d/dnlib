@@ -539,7 +539,8 @@ namespace dnlib.DotNet {
 
 		// The newest known version that isn't newer than 'version'
 		static FrameworkRedirectVersion GetFrameworkRedirectVersion(Version version) {
-			int v = version.Major * 100 + version.Minor * 10 + Math.Max(0, Math.Min(9, version.Build));
+			// The numbers can be up to int.MaxValue
+			long v = version.Major * 100L + version.Minor * 10L + Math.Max(0, Math.Min(9, version.Build));
 			if (v >= 481) return FrameworkRedirectVersion.Net481;
 			if (v >= 480) return FrameworkRedirectVersion.Net48;
 			if (v >= 472) return FrameworkRedirectVersion.Net472;

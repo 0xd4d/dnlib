@@ -307,5 +307,27 @@ namespace dnlib.Tests.Names {
 				Assert.Equal(reflectionName.FullName, info.FullName);
 			}
 		}
+
+		// The hash algorithm is an int in System.Reflection and a uint in dnlib. It was an OverflowException in a checked build.
+		[Fact]
+		public void HashAlgorithmWithTheHighBitSetIsCopied() {
+#pragma warning disable SYSLIB0037 // AssemblyName.HashAlgorithm is obsolete
+			var asmName = new AssemblyName("Lib") { HashAlgorithm = unchecked((System.Configuration.Assemblies.AssemblyHashAlgorithm)0x80000004) };
+#pragma warning restore SYSLIB0037
+
+			Assert.Equal((AssemblyHashAlgorithm)0x80000004, new AssemblyNameInfo(asmName).HashAlgId);
+			Assert.Equal((AssemblyHashAlgorithm)0x80000004, new AssemblyDefUser(asmName).HashAlgorithm);
+		}
+
+		// A version number has 16 bits in the metadata. The full name has the low 16 bits like System.Reflection's name,
+		// it was an OverflowException in a checked build.
+		[Fact]
+		public void FullNameHasTheLow16BitsOfTheVersionNumbers() {
+			var version = new Version(70000, 1, 0x20002, 3);
+			const string expected = "Lib, Version=4464.1.2.3, Culture=neutral, PublicKeyToken=null";
+
+			Assert.Equal(expected, new AssemblyRefUser("Lib", version).FullName);
+			Assert.Equal(expected, new AssemblyDefUser("Lib", version).FullName);
+		}
 	}
 }

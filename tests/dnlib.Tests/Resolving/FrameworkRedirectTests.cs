@@ -105,6 +105,10 @@ namespace dnlib.Tests.Resolving {
 		[InlineData(".NETFramework,Version=v2.0", FrameworkRedirectVersion.Net20)]
 		// A version that isn't known is the newest known version below it
 		[InlineData(".NETFramework,Version=v4.9", FrameworkRedirectVersion.Net481)]
+		// The numbers are only limited to int.MaxValue: the version was calculated with 32 bits and became version 2.0
+		[InlineData(".NETFramework,Version=v21474837.0", FrameworkRedirectVersion.Net481)]
+		[InlineData(".NETFramework,Version=v2147483647.0", FrameworkRedirectVersion.Net481)]
+		[InlineData(".NETFramework,Version=v4.214748365", FrameworkRedirectVersion.Net481)]
 		public void FrameworkVersionOfAModuleIsInItsTargetFrameworkAttribute(string targetFramework, FrameworkRedirectVersion expected) {
 			using var module = CompileWithTargetFramework(targetFramework);
 			Assert.True(FrameworkRedirect.TryGetFrameworkRedirectVersion(module, out var version));
