@@ -198,5 +198,251 @@ End Class
 			using var written = WriteAndLoad(module);
 			Assert.Equal(VisualBasicImports + "|@F:System.IO", GetVisualBasicImports(written, "Third"));
 		}
+
+		const string LostImports = "its debug info was removed, its module was disposed, or its namespaces don't match its PdbUsingGroupsCustomDebugInfo";
+
+		// Fixed in this commit: it was an error, and all custom debug info of the other methods was lost if it was ignored
+		[Theory]
+		[InlineData("removed")]
+		[InlineData("removed, not read before")]
+		[InlineData("in another module")]
+		[InlineData("in another module without the other methods")]
+		public void CSharpImportsOfARemovedMethodAreWrittenToAnotherMethod(string what) {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: false);
+			using var otherModule = Load(CompileCSharp("public class Q { public static int Fourth(int a) { int y = a; return y; } }"));
+			var method = GetMethod(module, "First");
+			ModuleDef writtenModule = module;
+			switch (what) {
+			case "removed":
+				Assert.NotNull(method.Body!.PdbMethod);
+				method.DeclaringType!.Methods.Remove(method);
+				break;
+			case "removed, not read before":
+				method.DeclaringType!.Methods.Remove(method);
+				break;
+			case "in another module":
+				method.DeclaringType!.Methods.Remove(method);
+				otherModule.Types.Single(a => a.Name == "Q").Methods.Add(method);
+				break;
+			case "in another module without the other methods":
+				foreach (var type in module.Types.Where(a => a.Name.String is "A" or "B").ToArray()) {
+					module.Types.Remove(type);
+					otherModule.Types.Add(type);
+				}
+				method.DeclaringType!.Methods.Remove(method);
+				writtenModule = otherModule;
+				break;
+			default:
+				throw new InvalidOperationException();
+			}
+			// Other custom debug info of the method is still written
+			var second = GetMethod(writtenModule, "Second");
+			second.CustomDebugInfos.Add(new PdbEditAndContinueLambdaMapCustomDebugInfo([1, 2, 3, 4]));
+			using var written = WriteAndLoad(writtenModule);
+			foreach (var name in new[] { "Second", "Third" })
+				Assert.Equal(CSharpImports, GetCSharpImports(written, name));
+			// Only one method has the strings
+			Assert.Equal(new[] { true, false }, new[] { "Second", "Third" }.Select(a => GetStrings(GetMethod(written, a)).Count != 0));
+			Assert.Single(GetMethod(written, "Second").CustomDebugInfos.OfType<PdbEditAndContinueLambdaMapCustomDebugInfo>());
+		}
+
+		// Fixed in this commit: the groups were written without the strings and the other methods referred to them, without a
+		// message. Pdb2Pdb can't read such a file.
+		[Theory]
+		[InlineData("new body")]
+		[InlineData("no body")]
+		[InlineData("body in another method")]
+		[InlineData("import added")]
+		[InlineData("import removed")]
+		public void CSharpImportsThatDoNotMatchTheGroupsAreNotWritten(string what) {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: false);
+			var method = GetMethod(module, "First");
+			var namespaces = GetStrings(method);
+			var body = method.Body!;
+			switch (what) {
+			case "new body":
+			case "body in another method":
+				Assert.NotEmpty(method.CustomDebugInfos);
+				method.Body = new CilBody();
+				method.Body.Instructions.Add(OpCodes.Ldc_I4_0.ToInstruction());
+				method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				if (what != "new body")
+					method.DeclaringType!.Methods.Add(new MethodDefUser("Moved", method.MethodSig, method.ImplAttributes, method.Attributes) { Body = body });
+				break;
+			case "no body":
+				Assert.NotEmpty(method.CustomDebugInfos);
+				method.Body = null;
+				break;
+			case "import added":
+				namespaces.Add("USystem.IO");
+				break;
+			case "import removed":
+				namespaces.RemoveAt(0);
+				break;
+			default:
+				throw new InvalidOperationException();
+			}
+			// One warning, not one for each method
+			using var written = WriteAndLoad(module, LostImports);
+			foreach (var name in new[] { "Second", "Third" }) {
+				Assert.Equal(string.Empty, GetCSharpImports(written, name));
+				Assert.Empty(GetMethod(written, name).CustomDebugInfos.OfType<PdbForwardMethodInfoCustomDebugInfo>());
+				Assert.NotEmpty(GetMethod(written, name).Body!.GetSequencePoints());
+			}
+			if (method.Body is not null)
+				Assert.Equal(string.Empty, GetCSharpImports(written, "First"));
+		}
+
+		// The user can change the imports if the groups match them
+		[Fact]
+		public void CSharpImportCanBeAdded() {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: false);
+			var method = GetMethod(module, "First");
+			GetStrings(method).Add("USystem.IO");
+			method.CustomDebugInfos.OfType<PdbUsingGroupsCustomDebugInfo>().Single().UsingCounts[0]++;
+			using var written = WriteAndLoad(module);
+			Assert.Equal("[USystem|USystem.Text|USystem.IO]", GetCSharpImports(written, "Third"));
+		}
+
+		// Old C# compilers refer to the first method for the assembly aliases, also if there are none
+		[Fact]
+		public void ReferenceToAMethodWithoutAssemblyAliasesIsWritten() {
+			SkipUnlessWindows();
+			using var module = Load(isVisualBasic: false);
+			GetMethod(module, "First").CustomDebugInfos.Add(new PdbForwardModuleInfoCustomDebugInfo(GetMethod(module, "Third")));
+			using var written = WriteAndLoad(module);
+			Assert.Equal("Third", GetMethod(written, "First").CustomDebugInfos.OfType<PdbForwardModuleInfoCustomDebugInfo>().Single().Method.Name);
+			Assert.Equal(CSharpImports, GetCSharpImports(written, "First"));
+		}
+
+		static CompiledAssembly CompileWithAlias(string prefix, string aliasedAssembly, PdbKind kind) {
+			var options = new CSharpCompilerOptions { AssemblyName = "Alias" + prefix, PdbKind = kind, Optimize = false };
+			options.AliasedReferences.Add("L", CSharpCompiler.Compile("namespace Lib { public class LibType { } }", new CSharpCompilerOptions { AssemblyName = aliasedAssembly }).Image);
+			return CSharpCompiler.Compile(@"
+extern alias L;
+using L::Lib;
+public class @1 { public static int @First(int a) { int x = a; return x; } public static int @Second(int a) { int x = a; return x; } }
+namespace N {
+	using System;
+	public class @2 { public static int @Third(int a) { int x = a; return x; } }
+}
+".Replace("@", prefix), options);
+		}
+
+		// The first method has the aliases of the assemblies, and the method of the namespace has other imports.
+		// Fixed in this commit: it was an error if the method with the aliases was removed, and they were lost without a message
+		// if it got a new body
+		[Theory]
+		[InlineData("nothing")]
+		[InlineData("renumbered")]
+		[InlineData("removed")]
+		[InlineData("both methods with imports removed")]
+		[InlineData("new body")]
+		public void AssemblyAliasesOfAChangedMethodAreWritten(string what) {
+			SkipUnlessWindows();
+			using var module = Load(CompileWithAlias("P", "Lib1", PdbKind.Windows));
+			const string inner = "[USystem][XL|ELib L]", outer = "[XL|ELib L]", aliases = "ZL Lib1";
+			Assert.Contains(GetStrings(GetMethod(module, "PFirst")), IsAlias);
+			Assert.Equal(outer + aliases, GetCSharpImports(module, "PSecond"));
+			Assert.Equal(inner + aliases, GetCSharpImports(module, "PThird"));
+			var first = GetMethod(module, "PFirst");
+			var warnings = new List<string>();
+			string secondImports = outer + aliases, thirdImports = inner + aliases;
+			switch (what) {
+			case "nothing":
+				break;
+			case "renumbered":
+				var type = first.DeclaringType!;
+				type.Methods.Remove(first);
+				type.Methods.Add(first);
+				break;
+			case "removed":
+				first.DeclaringType!.Methods.Remove(first);
+				break;
+			case "both methods with imports removed":
+				first.DeclaringType!.Methods.Remove(first);
+				var third = GetMethod(module, "PThird");
+				// Another method that uses the imports
+				var added = new MethodDefUser("PFourth", third.MethodSig, third.ImplAttributes, third.Attributes) { Body = new CilBody() };
+				added.Body.Instructions.Add(OpCodes.Ldc_I4_0.ToInstruction());
+				added.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				added.CustomDebugInfos.Add(new PdbForwardMethodInfoCustomDebugInfo(third));
+				third.DeclaringType!.Methods.Add(added);
+				third.DeclaringType.Methods.Remove(third);
+				break;
+			case "new body":
+				Assert.NotEmpty(first.CustomDebugInfos);
+				first.Body = new CilBody();
+				first.Body.Instructions.Add(OpCodes.Ldc_I4_0.ToInstruction());
+				first.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				warnings.Add(LostImports);
+				warnings.Add("The assembly aliases (extern alias)");
+				secondImports = string.Empty;
+				thirdImports = inner;
+				break;
+			default:
+				throw new InvalidOperationException();
+			}
+			using var written = WriteAndLoad(module, [.. warnings]);
+			Assert.Equal(secondImports, GetCSharpImports(written, "PSecond"));
+			Assert.Equal(thirdImports, GetCSharpImports(written, what == "both methods with imports removed" ? "PFourth" : "PThird"));
+		}
+
+		static void MoveTypes(ModuleDef from, ModuleDef to) {
+			foreach (var type in from.Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
+				from.Types.Remove(type);
+				to.Types.Add(type);
+			}
+		}
+
+		static ModuleDefUser CreateModule(ModuleDef other) {
+			var module = new ModuleDefUser("New.dll", null, other.CorLibTypes.AssemblyRef);
+			new AssemblyDefUser("New").Modules.Add(module);
+			module.CreatePdbState(PdbFileKind.WindowsPDB);
+			return module;
+		}
+
+		static void ReadEverything(ModuleDef module) {
+			module.LoadEverything();
+			// It doesn't read the debug info
+			foreach (var method in module.GetTypes().SelectMany(a => a.Methods))
+				_ = method.CustomDebugInfos;
+		}
+
+		// The methods that were read are still in the new module if their module is disposed.
+		// Fixed in this commit: the imports were lost
+		[Theory]
+		[InlineData(PdbKind.Portable)]
+		[InlineData(PdbKind.Windows)]
+		public void CSharpImportsOfADisposedModuleAreWritten(PdbKind kind) {
+			SkipUnlessWindows();
+			var source = Load(CompileCSharp(CSharpSource, kind));
+			ReadEverything(source);
+			var module = CreateModule(source);
+			MoveTypes(source, module);
+			source.Dispose();
+			using var written = WriteAndLoad(module);
+			foreach (var name in new[] { "First", "Second", "Third" })
+				Assert.Equal(CSharpImports, GetCSharpImports(written, name));
+		}
+
+		// Nothing can be read if the method with the imports or aliases wasn't moved
+		[Fact]
+		public void LostCSharpImportsOfADisposedModuleAreAWarning() {
+			SkipUnlessWindows();
+			var source = Load(CompileWithAlias("P", "Lib1", PdbKind.Windows));
+			ReadEverything(source);
+			var module = CreateModule(source);
+			var type = GetMethod(source, "PThird").DeclaringType!;
+			source.Types.Remove(type);
+			module.Types.Add(type);
+			// It has its own imports, but not the aliases
+			source.Dispose();
+			using var written = WriteAndLoad(module, "The assembly aliases (extern alias)");
+			Assert.Equal("[USystem][XL|ELib L]", GetCSharpImports(written, "PThird"));
+		}
 	}
 }

@@ -100,9 +100,7 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("null constant", "PDB constant is null")]
 		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
 		[InlineData("forwarded to a null method", "Method is null")]
-		[InlineData("forwarded to a method of another module", "is not defined in this module")]
 		[InlineData("forwarded to a field", "Not a method")]
-		[InlineData("module info forwarded to a method of another module", "is not defined in this module")]
 		[InlineData("hoisted local scope without a start", "Instruction is null")]
 		[InlineData("hoisted local scope with an instruction of another method", "Instruction is missing in body")]
 		[InlineData("state machine without a type", "State machine type is null")]
@@ -245,15 +243,9 @@ namespace dnlib.Tests.Pdb {
 				case "forwarded to a null method":
 					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(null!));
 					break;
-				case "forwarded to a method of another module":
-					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(methodOfOtherModule));
-					break;
 				case "forwarded to a field":
 					var field = new MemberRefUser(module, "Field", new FieldSig(module.CorLibTypes.Int32), method.DeclaringType);
 					infos.Add(new PdbForwardMethodInfoCustomDebugInfo(field));
-					break;
-				case "module info forwarded to a method of another module":
-					infos.Add(new PdbForwardModuleInfoCustomDebugInfo(methodOfOtherModule));
 					break;
 				case "hoisted local scope without a start":
 					var hoisted = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();

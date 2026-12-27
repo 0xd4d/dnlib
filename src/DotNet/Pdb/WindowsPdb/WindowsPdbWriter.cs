@@ -26,6 +26,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		Dictionary<MethodDef, TypeDef>? stateMachineTypes;
 		// Debug info of a portable PDB that's stored in another way in a Windows PDB
 		readonly ImportScopeConverter importScopeConverter;
+		readonly CSharpImportForwards importForwards;
 		long hoistedLocalsSteps;
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
@@ -43,6 +44,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			customDebugInfoWriterContext = new PdbCustomDebugInfoWriterContext();
 			TryGetCustomDebugInfo(module, out PdbDefaultNamespaceCustomDebugInfo? defaultNamespace);
 			importScopeConverter = new ImportScopeConverter(module, defaultNamespace is null ? null : defaultNamespace.Namespace ?? string.Empty, Error);
+			importForwards = new CSharpImportForwards(IsWritten, static scope => GetNamespaces(scope, out _), Warning);
 			// This instance owns the writer, and it isn't disposed by the caller if the constructor throws
 			try {
 				localsEndScopeIncValue = PdbUtils.IsEndInclusive(PdbFileKind.WindowsPDB, pdbState.GetCompilerOfDocuments(module)) ? 1 : 0;
@@ -121,7 +123,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (TryGetCustomDebugInfo(module, out PdbSourceLinkCustomDebugInfo? sourceLinkCdi))
 				writer.SetSourceLinkData(sourceLinkCdi.FileBlob);
 			if (HasMoreThanOneSourceLink())
-				GetLogger().Log(this, LoggerEvent.Warning, "The module has more than one source link custom debug info. Only the first one is written.");
+				Warning("The module has more than one source link custom debug info. Only the first one is written.");
 			if (TryGetCustomDebugInfo(module, out PdbSourceServerCustomDebugInfo? sourceServerCdi))
 				writer.SetSourceServerData(sourceServerCdi.FileBlob);
 		}
@@ -184,6 +186,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			return false;
 		}
+
+		// Returns true if the method is in the module and ShouldAddMethod() returns true
+		bool IsWritten(MethodDef method) => method.Module == module && metadata.GetRid(method) != 0 && ShouldAddMethod(method, out _);
 
 		sealed class SequencePointHelper {
 			// Documents in the order they're first used. Equal PdbDocument instances (Equals()) share an index
@@ -405,6 +410,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// Readers and debuggers only read the namespaces of the top-level scope that's written
 			PdbScope? namespacesScope = null;
 			var namespaces = scope is null ? null : GetNamespaces(scope, out namespacesScope);
+			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
+			importForwards.Update(method, ref namespaces, cdiBuilder);
+			if (scope is null && namespaces?.Count > 0)
+				scope = new PdbScope();
 			// The native writer needs exactly one top-level scope and it must cover the whole method
 			// (Roslyn does the same). A second top-level scope fails with E_FAIL and sequence points
 			// after the end of the top-level scope are lost.
@@ -420,7 +429,6 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			else
 				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true, importStrings: importStrings, namespaces: namespaces, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals);
 
-			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
 			if (imports is not null && !importScopeConverter.IsVisualBasic)
 				AddImportInfos(method, imports, isForwarded, cdiBuilder);
 			if (hoistedLocals is not null)
@@ -967,6 +975,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return true;
 		}
 
+		/// <summary>
+		/// Returns <c>false</c> if it's an error to write it, see WriteNamespace()
+		/// </summary>
+		internal static bool IsValidNamespace([NotNullWhen(true)] string? ns) => ns is not null && !HasNulChar(ns) && !IsTooLongForWindowsPdb(ns, out _);
+
 		void WriteNamespace(ref CurrentMethod info, string ns) {
 			if (ns is null) {
 				Error("Namespace (using) is null. Method {0} ({1:X8})", info.Method, info.Method.MDToken.Raw);
@@ -1020,7 +1033,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 			var namespaces = scope is null ? null : GetNamespaces(scope, out _);
 			if (namespaces is null || namespaces.Count == 0) {
-				GetLogger().Log(this, LoggerEvent.Warning, "The imports of method {0} ({1:X8}) aren't written: they're the imports of method {2} ({3:X8}) whose debug info was removed",
+				Warning("The imports of method {0} ({1:X8}) aren't written: they're the imports of method {2} ({3:X8}) whose debug info was removed",
 					info.Method, info.Method.MDToken.Raw, method, method.MDToken.Raw);
 				return;
 			}
@@ -1157,6 +1170,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			return writer.GetPdbChecksum(pdbChecksumAlgorithm);
 		}
 		ILogger GetLogger() => Logger ?? DummyLogger.ThrowModuleWriterExceptionOnErrorInstance;
+		void Warning(string message, params object?[] args) => GetLogger().Log(this, LoggerEvent.Warning, message, args);
 		void Error(string message, params object?[] args) => GetLogger().Log(this, LoggerEvent.Error, message, args);
 
 		/// <inheritdoc/>

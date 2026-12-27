@@ -344,6 +344,11 @@ namespace dnlib.Tests.Pdb {
 				usingGroups.UsingCounts.Add(0);
 				usingGroups.UsingCounts.Add(5);
 				infos.Add(usingGroups);
+				// The groups must match the strings
+				var namespaces = body.PdbMethod!.Scope!.Scopes[0].Namespaces;
+				namespaces.Clear();
+				for (int i = 0; i < 7; i++)
+					namespaces.Add("UNamespace" + i);
 				infos.Add(new PdbForwardModuleInfoCustomDebugInfo(otherMethod));
 				var hoistedScopes = new PdbStateMachineHoistedLocalScopesCustomDebugInfo();
 				hoistedScopes.Scopes.Add(new StateMachineHoistedLocalScope(body.Instructions[0], body.Instructions[2]));
@@ -1278,7 +1283,6 @@ public class Program {
 		[InlineData("more than 255 infos", "Too many custom debug infos")]
 		[InlineData("null info", "Custom debug info is null")]
 		[InlineData("more than 65535 using counts", "UsingCounts contains more than 0xFFFF elements")]
-		[InlineData("forwarded to a method of another module", "is not defined in this module")]
 		[InlineData("state machine without a type", "State machine type is null")]
 		[InlineData("null dynamic local", "Dynamic local is null")]
 		[InlineData("dynamic local with 65 flags", "Dynamic local flags is longer than 64 bytes")]
@@ -1290,14 +1294,13 @@ public class Program {
 		public void CustomDebugInfoThatCanNotBeWrittenIsAnError(string what, string expectedMessage) {
 			SkipUnlessWindows();
 			using var module = Load(DebugInfoSource.CompiledWithWindowsPdb);
-			using var otherModule = Load(Windows);
 			var method = DebugInfoSource.GetMethod(module, "Sum");
 			var infos = method.CustomDebugInfos;
 			infos.Clear();
 			switch (what) {
 			case "more than 255 infos":
 				for (int i = 0; i < 256; i++)
-					infos.Add(new PdbUsingGroupsCustomDebugInfo());
+					infos.Add(new PdbEditAndContinueLambdaMapCustomDebugInfo([]));
 				break;
 			case "null info":
 				infos.Add(null!);
@@ -1307,9 +1310,6 @@ public class Program {
 				for (int i = 0; i < 0x10000; i++)
 					usingGroups.UsingCounts.Add(1);
 				infos.Add(usingGroups);
-				break;
-			case "forwarded to a method of another module":
-				infos.Add(new PdbForwardMethodInfoCustomDebugInfo(otherModule.GetTypes().SelectMany(a => a.Methods).First()));
 				break;
 			case "state machine without a type":
 				infos.Add(new PdbStateMachineTypeNameCustomDebugInfo(null!));
