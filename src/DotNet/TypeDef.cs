@@ -2444,6 +2444,10 @@ namespace dnlib.DotNet {
 			}
 
 			var td = parent as TypeDef;
+			// The body must be a method of this type. Several types can have the same name (.NET 10 or later loads such an
+			// assembly), so another type could be found below.
+			if (parent is TypeRef typeRef && IsSameName(typeRef))
+				td = this;
 			if (td is null) {
 				// If it's a TypeRef, resolve it as if it is a reference to a type in the
 				// current module, even if its ResolutionScope happens to be some other
@@ -2456,6 +2460,21 @@ namespace dnlib.DotNet {
 			if (td is null)
 				return null;
 			return td.FindMethod(mr.Name, mr.MethodSig);
+		}
+
+		// Checks the names of the types and of their enclosing types
+		bool IsSameName(TypeRef typeRef) {
+			TypeRef? tr = typeRef;
+			TypeDef? td = this;
+			for (int i = 0; i < RecursionCounter.MAX_RECURSION_COUNT; i++) {
+				if (tr.Name != td.Name || UTF8String.ToSystemStringOrEmpty(tr.Namespace) != UTF8String.ToSystemStringOrEmpty(td.Namespace))
+					return false;
+				tr = tr.ResolutionScope as TypeRef;
+				td = td.DeclaringType;
+				if (tr is null || td is null)
+					return tr is null && td is null;
+			}
+			return false;
 		}
 
 		/// <inheritdoc/>

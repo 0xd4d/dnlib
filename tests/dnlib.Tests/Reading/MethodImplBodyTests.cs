@@ -61,6 +61,38 @@ namespace dnlib.Tests.Reading {
 			Assert.IsType<ClassSig>(Assert.IsType<TypeSpec>(body.Class, exactMatch: false).TypeSig);
 		}
 
+		// .NET 10 or later loads an assembly with two types with the same name. The method must be a method of the type
+		// that has the MethodImpl row. The other type was used for the first type, and its method had no override.
+		[Fact]
+		public void BodyIsAMemberRefOfATypeRefAndAnotherTypeHasTheSameName() {
+			var module = new ModuleDefUser("Test.dll") { Kind = ModuleKind.Dll };
+			var corLib = module.CorLibTypes;
+			var iface = new TypeDefUser("", "I", null) { Attributes = TypeAttributes.Interface | TypeAttributes.Abstract };
+			module.Types.Add(iface);
+			var sig = MethodSig.CreateInstance(corLib.Void);
+			var declaration = new MethodDefUser("M", sig, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract | MethodAttributes.NewSlot);
+			iface.Methods.Add(declaration);
+			for (int i = 0; i < 2; i++) {
+				var outer = new TypeDefUser("Ns", "Outer", corLib.Object.TypeDefOrRef);
+				var type = new TypeDefUser("", "A", corLib.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+				type.Interfaces.Add(new InterfaceImplUser(iface));
+				var method = new MethodDefUser("X", sig, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot) { Body = new dnlib.DotNet.Emit.CilBody() };
+				method.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+				type.Methods.Add(method);
+				var typeRef = new TypeRefUser(module, "", "A", new TypeRefUser(module, "Ns", "Outer", module));
+				method.Overrides.Add(new MethodOverride(new MemberRefUser(module, "X", sig, typeRef), declaration));
+				module.Types.Add(outer);
+				outer.NestedTypes.Add(type);
+			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var types = read.Types.Where(a => a.Name == "Outer").Select(a => a.NestedTypes.Single()).ToArray();
+			Assert.Equal(2, types.Length);
+			Assert.All(types, type => Assert.Single(Assert.Single(type.Methods).Overrides));
+		}
+
 		// Fixed in this commit: only a generic instance TypeSpec was accepted, so the method had no override, and
 		// the written file had no MethodImpl row: the CLR couldn't load the type anymore
 		[Theory]
