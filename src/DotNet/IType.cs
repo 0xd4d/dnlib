@@ -8,6 +8,8 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// <c>true</c> if it's a value type
 		/// </summary>
+		/// <remarks>It's always <c>false</c> if it's a generic parameter, also if it has the <c>struct</c> constraint (see
+		/// <see cref="GenericParam.HasNotNullableValueTypeConstraint"/>): the owner of a generic parameter isn't always known.</remarks>
 		bool IsValueType { get; }
 
 		/// <summary>
