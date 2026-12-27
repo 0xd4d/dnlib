@@ -202,6 +202,60 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal("System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", GetSearchedName(silverlight, clr4));
 		}
 
+		// A process has one CLR: an assembly that was built for an older one gets the assemblies of the application's CLR.
+		// Without an application, the module's CLR decides.
+		// Fixed in this commit: the module's CLR always decided, and nothing was redirected in a CLR 1.x module.
+		[Theory]
+		[InlineData(null, "v4.0.30319", "4.0.0.0")]
+		[InlineData(null, "v2.0.50727", "2.0.0.0")]
+		[InlineData(null, "v1.1.4322", "1.0.5000.0")]
+		[InlineData("v4.0.30319", "v4.0.30319", "4.0.0.0")]
+		[InlineData("v4.0.30319", "v2.0.50727", "4.0.0.0")]
+		[InlineData("v4.0.30319", "v1.1.4322", "4.0.0.0")]
+		[InlineData("v4.0.30319", "v1.0.3705", "4.0.0.0")]
+		[InlineData("v2.0.50727", "v2.0.50727", "2.0.0.0")]
+		[InlineData("v2.0.50727", "v1.1.4322", "2.0.0.0")]
+		// It can't be loaded by CLR 2.0, so the application runs on CLR 4.0
+		[InlineData("v2.0.50727", "v4.0.30319", "4.0.0.0")]
+		[InlineData("v1.1.4322", "v2.0.50727", "2.0.0.0")]
+		[InlineData("v1.1.4322", "v1.1.4322", "1.0.5000.0")]
+		public void TheClrOfTheApplicationDecidesWhichVersionIsUsed(string? appRuntimeVersion, string runtimeVersion, string expectedVersion) {
+			using var directory = new TempDirectory();
+			var module = new ModuleDefUser("lib.dll") { RuntimeVersion = runtimeVersion };
+			new AssemblyDefUser("lib", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var resolver = new RecordingResolver();
+			if (appRuntimeVersion is not null) {
+				var app = new ModuleDefUser("app.exe") { Kind = ModuleKind.Console, RuntimeVersion = appRuntimeVersion };
+				new AssemblyDefUser("app", new Version(1, 0, 0, 0)).Modules.Add(app);
+				var appFile = directory.GetPath("app.exe");
+				app.Write(appFile);
+				resolver.SetApplication(appFile);
+			}
+
+			Assert.Null(resolver.Resolve(CreateReference("System", "1.0.5000.0", "b77a5c561934e089", retargetable: false), module));
+			Assert.Equal(new Version(expectedVersion), resolver.Searched.First().Version);
+
+			// A reference to an assembly of another framework
+			resolver.Searched.Clear();
+			Assert.Null(resolver.Resolve(CreateReference("System.Core", "2.0.5.0", SilverlightPlatformToken, retargetable: true), module));
+			Assert.Equal(new Version(expectedVersion == "4.0.0.0" ? "4.0.0.0" : "2.0.5.0"), resolver.Searched.First().Version);
+		}
+
+		// .NET has no framework redirects, whatever the application is
+		[Fact]
+		public void TheClrOfTheApplicationIsNotUsedForADotNetModule() {
+			using var directory = new TempDirectory();
+			var app = new ModuleDefUser("app.exe") { Kind = ModuleKind.Console, RuntimeVersion = dnlib.DotNet.MD.MDHeaderRuntimeVersion.MS_CLR_40 };
+			new AssemblyDefUser("app", new Version(1, 0, 0, 0)).Modules.Add(app);
+			app.Write(directory.GetPath("app.exe"));
+
+			using var module = CompileWithTargetFramework(".NETCoreApp,Version=v8.0");
+			var resolver = new RecordingResolver();
+			resolver.SetApplication(directory.GetPath("app.exe"));
+			Assert.Null(resolver.Resolve(CreateReference("System", "1.0.5000.0", "b77a5c561934e089", retargetable: false), module));
+			Assert.Equal(new Version(1, 0, 5000, 0), resolver.Searched.First().Version);
+		}
+
 		[Fact]
 		public void TheFrameworkRedirectVersionIsUsedIfItIsSet() {
 			using var module = CompileWithTargetFramework(".NETFramework,Version=v4.5");

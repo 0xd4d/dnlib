@@ -64,6 +64,8 @@ namespace dnlib.DotNet {
 			public readonly string? ConfigurationFile;
 			// The CLR that runs the application (eg. v4.0.30319) or null if it's not known
 			public readonly string? RuntimeVersion;
+			// 4, 2 or 0 if it's not known, see AssemblyResolver.GetClrVersion()
+			public readonly int ClrVersion;
 			readonly string? effectiveBaseDirectory;
 			volatile AppConfigFile? config;
 			volatile SearchPathList? searchPaths;
@@ -72,6 +74,7 @@ namespace dnlib.DotNet {
 				BaseDirectory = baseDirectory;
 				ConfigurationFile = configurationFile;
 				RuntimeVersion = runtimeVersion;
+				ClrVersion = GetClrVersion(runtimeVersion);
 				effectiveBaseDirectory = baseDirectory;
 				if (effectiveBaseDirectory is null && configurationFile is not null) {
 					try {
@@ -278,6 +281,11 @@ namespace dnlib.DotNet {
 		/// redirected to a .NET Framework 4.0 assembly if the source module is a .NET Framework 4.0 assembly. This is
 		/// ignored if <see cref="FindExactMatch"/> is <c>true</c>. An assembly reference in a .NET (Core) module
 		/// (see <see cref="TargetRuntimeDetector"/>) is never redirected, .NET has no framework redirects.
+		/// <br/>
+		/// <br/>
+		/// If the application is known (<see cref="SetApplication(string)"/>) and it's a CLR 4.0 application, the references
+		/// of all its assemblies are redirected to the .NET Framework 4.x assemblies, also the ones of an assembly that was
+		/// built for .NET Framework 1.x-3.5: a process has one CLR.
 		/// </summary>
 		public bool EnableFrameworkRedirect { get; set; }
 
@@ -498,9 +506,26 @@ namespace dnlib.DotNet {
 			}
 		}
 
-		// sourceModule isn't a .NET module (Resolve() checked it)
-		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef sourceModule) {
-			if (sourceModule.IsClr40) {
+		static int GetClrVersion(string? runtimeVersion) {
+			if (runtimeVersion is null)
+				return 0;
+			if (runtimeVersion.StartsWith(MDHeaderRuntimeVersion.MS_CLR_40_PREFIX, StringComparison.Ordinal))
+				return 4;
+			if (runtimeVersion.StartsWith(MDHeaderRuntimeVersion.MS_CLR_20_PREFIX, StringComparison.Ordinal))
+				return 2;
+			return 0;
+		}
+
+		// The CLR that runs the module's code: 4 (.NET Framework 4.x), 2 (.NET Framework 2.0-3.5) or 0 if it's not
+		// known. A process has one CLR, the application's, and it also loads the assemblies that were built for an
+		// older CLR: their references are references to its own framework assemblies. A CLR can't load an assembly that
+		// was built for a newer one: the application then runs on the newer one (<supportedRuntime> in its config file).
+		int GetClrVersion(ModuleDef? module) =>
+			Math.Max(GetClrVersion(module?.RuntimeVersion), application?.ClrVersion ?? 0);
+
+		// sourceModule isn't a .NET module (Resolve() checked it), clrVersion is 4 or 2
+		void ApplyFrameworkRedirect(ref IAssembly assembly, ModuleDef sourceModule, int clrVersion) {
+			if (clrVersion == 4) {
 				if (FrameworkRedirectVersion is { } version) {
 					if (version >= DotNet.FrameworkRedirectVersion.Net40) {
 						FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, version);
@@ -514,7 +539,7 @@ namespace dnlib.DotNet {
 					return;
 				}
 			}
-			FrameworkRedirect.ApplyFrameworkRedirectToNonDotNetModule(ref assembly, sourceModule);
+			FrameworkRedirect.ApplyFrameworkRedirect(ref assembly, clrVersion == 4 ? DotNet.FrameworkRedirectVersion.Net40 : DotNet.FrameworkRedirectVersion.Net20);
 		}
 
 		/// <inheritdoc/>
@@ -526,23 +551,24 @@ namespace dnlib.DotNet {
 			// the assembly of .NET Framework. Then the application's <bindingRedirect>, then the framework's.
 			string? architecture = null;
 			var app = application;
+			int clrVersion = GetClrVersion(sourceModule);
 			if (FrameworkRetarget.IsCandidate(assembly) && (sourceModule is null || FrameworkRetarget.IsModuleOfNetFramework(sourceModule))) {
 				var config = app?.Config;
-				assembly = FrameworkRetarget.Apply(assembly, sourceModule is null || sourceModule.IsClr40,
+				assembly = FrameworkRetarget.Apply(assembly, sourceModule is null || clrVersion == 4,
 					config is null || config.SupportsPlatformPortability, config is null || config.SupportsLibraryPortability);
-				// The CLR of the module's process has one mscorlib
-				if (sourceModule is not null && (sourceModule.IsClr40 || sourceModule.IsClr20))
-					assembly = FrameworkRetarget.ApplyCorLib(assembly, sourceModule.IsClr40 ? corLibVersion40 : corLibVersion20);
+				// The CLR has one mscorlib
+				if (sourceModule is not null && clrVersion != 0)
+					assembly = FrameworkRetarget.ApplyCorLib(assembly, clrVersion == 4 ? corLibVersion40 : corLibVersion20);
 			}
 			if (app is not null)
 				assembly = app.Config.ApplyBindingRedirect(assembly, IsGac64Bit(sourceModule), out architecture);
 
-			// Only a CLR 2.0/4.0 source module's references are redirected. FrameworkRedirect's methods with a
-			// FrameworkRedirectVersion (used if FrameworkRedirectVersion or UseTargetFrameworkForFrameworkRedirect is
-			// set) don't check if it's a .NET module, so it's checked here too (last, it's the slowest check).
-			if (EnableFrameworkRedirect && !FindExactMatch && sourceModule is not null && (sourceModule.IsClr40 || sourceModule.IsClr20) &&
+			// Only the references of a module that runs on CLR 2.0/4.0 are redirected. FrameworkRedirect's methods with a
+			// FrameworkRedirectVersion don't check if it's a .NET module, so it's checked here (last, it's the slowest
+			// check).
+			if (EnableFrameworkRedirect && !FindExactMatch && sourceModule is not null && clrVersion != 0 &&
 				TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)
-				ApplyFrameworkRedirect(ref assembly, sourceModule);
+				ApplyFrameworkRedirect(ref assembly, sourceModule, clrVersion);
 
 			theLock.Enter();
 			try {
@@ -1084,8 +1110,11 @@ namespace dnlib.DotNet {
 			return FindAssembliesGacAny(assembly, sourceModule);
 		}
 
-		static IEnumerable<GacInfo> GetGacInfos(ModuleDef? sourceModule) {
-			int version = sourceModule is null ? int.MinValue : sourceModule.IsClr40 ? 4 : 2;
+		IEnumerable<GacInfo> GetGacInfos(ModuleDef? sourceModule) {
+			int version = GetClrVersion(sourceModule);
+			// CLR 1.x assemblies are in the GAC of CLR 2.0
+			if (version == 0 && sourceModule is not null)
+				version = 2;
 			// Try the correct GAC first (eg. GAC4 if it's a .NET Framework 4 assembly)
 			foreach (var gacInfo in gacInfos) {
 				if (gacInfo.Version == version)

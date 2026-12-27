@@ -572,12 +572,6 @@ namespace dnlib.DotNet {
 				assembly = redirectedAssembly;
 		}
 
-		// AssemblyResolver already checked that the source module isn't a .NET module
-		internal static void ApplyFrameworkRedirectToNonDotNetModule(ref IAssembly assembly, ModuleDef sourceModule) {
-			if (TryApplyFrameworkRedirectCore(assembly, sourceModule, isNotDotNet: true, out var redirectedAssembly))
-				assembly = redirectedAssembly;
-		}
-
 		/// <summary>
 		/// Tries to redirect a .NET Framework assembly from an older version to the correct version
 		/// loaded at runtime. The .NET Framework 4.0/4.5 versions are used if <paramref name="sourceModule"/>
@@ -592,13 +586,9 @@ namespace dnlib.DotNet {
 		public static bool TryApplyFrameworkRedirect(IAssembly assembly, ModuleDef? sourceModule, [NotNullWhen(true)] out IAssembly? redirectedAssembly) =>
 			TryApplyFrameworkRedirectCore(assembly, sourceModule, out redirectedAssembly);
 
-		static bool TryApplyFrameworkRedirectCore(IAssembly assembly, ModuleDef? sourceModule, [NotNullWhen(true)] out IAssembly? redirectedAssembly) =>
-			TryApplyFrameworkRedirectCore(assembly, sourceModule, isNotDotNet: false, out redirectedAssembly);
-
-		// isNotDotNet: the caller already checked that the source module isn't a .NET module (the check is slow)
-		static bool TryApplyFrameworkRedirectCore(IAssembly assembly, ModuleDef? sourceModule, bool isNotDotNet, [NotNullWhen(true)] out IAssembly? redirectedAssembly) {
+		static bool TryApplyFrameworkRedirectCore(IAssembly assembly, ModuleDef? sourceModule, [NotNullWhen(true)] out IAssembly? redirectedAssembly) {
 			// .NET has no framework redirects. A .NET module is also a CLR 4.0 module.
-			if (sourceModule is not null && (isNotDotNet || TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)) {
+			if (sourceModule is not null && TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet) {
 				if (sourceModule.IsClr40)
 					return TryApplyFrameworkRedirect(assembly, frmRedir4, out redirectedAssembly);
 				if (sourceModule.IsClr20)
