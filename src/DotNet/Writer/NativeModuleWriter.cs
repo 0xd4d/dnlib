@@ -16,7 +16,8 @@ namespace dnlib.DotNet.Writer {
 	public sealed class NativeModuleWriterOptions : ModuleWriterOptionsBase {
 		/// <summary>
 		/// If <c>true</c>, any extra data after the PE data in the original file is also saved
-		/// at the end of the new file. Enable this option if some protector has written data to
+		/// at the end of the new file (nothing is written after it). It's ignored if the original
+		/// image has the memory layout. Enable this option if some protector has written data to
 		/// the end of the file and uses it at runtime.
 		/// </summary>
 		public bool KeepExtraPEData { get; set; }
@@ -878,7 +879,11 @@ namespace dnlib.DotNet.Writer {
 
 			OnWriterEvent(ModuleWriterEvent.BeginWriteChunks);
 			var writer = new DataWriter(destStream);
+			if (extraData is not null)
+				chunks.RemoveAt(chunks.Count - 1);
 			WriteChunks(writer, chunks, 0, fileAlignment);
+			// It's not padded: it can be found with an offset from the end of the file
+			extraData?.VerifyWriteTo(writer);
 			long imageLength = writer.Position - destStreamBaseOffset;
 			if (reusedChunks.Count > 0 || methodBodies.HasReusedMethods) {
 				var pos = writer.Position;

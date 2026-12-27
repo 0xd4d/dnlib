@@ -92,11 +92,10 @@ namespace dnlib.Tests.Writer {
 			AssertHasValidChecksum([.. all.Skip(dataBeforeFile.Length)]);
 		}
 
-		// NativeModuleWriter keeps the data after the last section. It's followed by zeros up to the next
-		// multiple of the file alignment (512 bytes).
+		// NativeModuleWriter keeps the data after the last section. It's the last data in the file: it was followed by zeros
+		// up to the next multiple of the file alignment (512 bytes), and a program couldn't find it at the end of the file.
 		[Theory, InlineData(1), InlineData(2), InlineData(7)]
 		public void ChecksumIsValidIfTheFileHasExtraDataAtTheEnd(int extraLength) {
-			const int fileAlignment = 512;
 			var extraData = Enumerable.Range(0x80, extraLength).Select(a => (byte)a).ToArray();
 			var image = compiledImage.Value.Concat(extraData).ToArray();
 			using var module = ModuleDefMD.Load(image);
@@ -104,7 +103,7 @@ namespace dnlib.Tests.Writer {
 			module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false) { AddCheckSum = true, KeepExtraPEData = true });
 
 			var written = stream.ToArray();
-			Assert.Equal(extraData, written.Skip(written.Length - fileAlignment).Take(extraLength));
+			Assert.Equal(extraData, written.Skip(written.Length - extraLength));
 			AssertHasValidChecksum(written);
 		}
 
