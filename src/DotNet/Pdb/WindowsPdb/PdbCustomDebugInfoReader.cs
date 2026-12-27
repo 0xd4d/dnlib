@@ -39,6 +39,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		readonly Managed.PdbReader? pdbReader;
 		readonly ModuleDef module;
+		// null if the method wasn't read from a file
+		readonly MethodDefMD? methodOpt;
 		readonly TypeDef? typeOpt;
 		readonly CilBody? bodyOpt;
 		// See PdbUtils.GetInstruction()
@@ -49,6 +51,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		PdbCustomDebugInfoReader(MethodDef method, CilBody? body, ref DataReader reader, Managed.PdbReader? pdbReader) {
 			this.pdbReader = pdbReader;
 			module = PdbUtils.GetOriginalModule(method);
+			methodOpt = method as MethodDefMD;
 			typeOpt = method.DeclaringType;
 			bodyOpt = body;
 			gpContext = GenericParamContext.Create(method);
@@ -289,38 +292,45 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		}
 
 		readonly TypeDef? GetNestedType(string name) {
+			if (methodOpt is not null) {
+				// The PDB has the name that the type has in the file. The user could've renamed or moved the type or the method.
+				var readerModule = methodOpt.ReaderModule;
+				var metadata = readerModule.Metadata;
+				var rids = metadata.GetNestedClassRidList(metadata.GetOwnerTypeOfMethod(methodOpt.OrigRid));
+				for (int i = 0; i < rids.Count; i++) {
+					if (readerModule.TablesStream.TryReadTypeDefRow(rids[i], out var row) &&
+						IsTypeName(readerModule.StringsStream.ReadNoNull(row.Namespace), readerModule.StringsStream.ReadNoNull(row.Name), name))
+						return readerModule.ResolveTypeDef(rids[i]);
+				}
+				return null;
+			}
+
 			if (typeOpt is null)
 				return null;
 			var nestedTypes = typeOpt.NestedTypes;
 			int count = nestedTypes.Count;
 			for (int i = 0; i < count; i++) {
 				var type = nestedTypes[i];
-				{
-					// The name of the state machine of an explicitly implemented method can have dots, eg.
-					// <System.Collections.IEnumerable.GetEnumerator>d__0. Old compilers split it into a namespace and a name.
-					var typeName = UTF8String.IsNullOrEmpty(type.Namespace) ? type.Name.String : type.Namespace.String + "." + type.Name.String;
-					if (typeName == name)
-						return type;
-					if (typeName.StartsWith(name, StringComparison.Ordinal) && typeName.Length >= name.Length + 2) {
-						int index = name.Length;
-						if (typeName[index] == '`') {
-							Debug2.AssertInput(index + 1 < typeName.Length);
-							bool ok = true;
-							index++;
-							while (index < typeName.Length) {
-								if (typeName[index] is < '0' or > '9') {
-									ok = false;
-									break;
-								}
-								index++;
-							}
-							if (ok)
-								return type;
-						}
-					}
-				}
+				if (IsTypeName(type.Namespace, type.Name, name))
+					return type;
 			}
 			return null;
+		}
+
+		// name has no generic parameter count (eg. `1)
+		static bool IsTypeName(UTF8String? typeNamespace, UTF8String typeName, string name) {
+			// The name of the state machine of an explicitly implemented method can have dots, eg.
+			// <System.Collections.IEnumerable.GetEnumerator>d__0. Old compilers split it into a namespace and a name.
+			var fullName = UTF8String.IsNullOrEmpty(typeNamespace) ? typeName.String : typeNamespace.String + "." + typeName.String;
+			if (fullName == name)
+				return true;
+			if (!fullName.StartsWith(name, StringComparison.Ordinal) || fullName.Length < name.Length + 2 || fullName[name.Length] != '`')
+				return false;
+			for (int i = name.Length + 1; i < fullName.Length; i++) {
+				if (fullName[i] is < '0' or > '9')
+					return false;
+			}
+			return true;
 		}
 
 		string? ReadUnicodeZ(ulong recPosEnd, bool needZeroChar) {

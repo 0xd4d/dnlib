@@ -49,7 +49,8 @@ public class C {
 			return Create(Encoding.ASCII.GetBytes("/names\0/src/files/a.cs\0"), [new NamedStream(0, StringTableStream), new NamedStream(7, 6)], strings.ToTable(), function, lines, document);
 		}
 
-		static void ReadPdb(Func<ModuleDef, Func<int, byte[]>> records, Action<MethodDef> check, Action<ModuleDef>? change = null, bool isCSharp = false) {
+		static void ReadPdb(Func<ModuleDef, Func<int, byte[]>> records, Action<MethodDef> check, Action<ModuleDef>? change = null, bool isCSharp = false, byte[]? image = null) {
+			image ??= WindowsPdbOldCompilerTests.image;
 			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false });
 			change?.Invoke(module);
 			byte[] pdb;
@@ -80,10 +81,51 @@ public class C {
 			}, method => {
 				var info = Assert.IsType<PdbStateMachineTypeNameCustomDebugInfo>(Assert.Single(method.CustomDebugInfos));
 				Assert.Same(method.DeclaringType!.NestedTypes.Single(), info.Type);
-			}, module => {
-				var type = module.Find("C", isReflectionName: true)!.NestedTypes.Single();
-				type.Namespace = typeNamespace;
-				type.Name = typeName;
+			}, image: CreateImage(typeNamespace, typeName));
+		}
+
+		static byte[] CreateImage(string typeNamespace, string typeName) {
+			using var module = ModuleDefMD.Load(image, new ModuleCreationOptions { TryToLoadPdbFromDisk = false });
+			var type = module.Find("C", isReflectionName: true)!.NestedTypes.Single();
+			type.Namespace = typeNamespace;
+			type.Name = typeName;
+			var stream = new MemoryStream();
+			module.Write(stream);
+			return stream.ToArray();
+		}
+
+		// The PDB has the name of the state machine type in the file. Fixed in this commit: it was looked up with the current
+		// names and the current declaring type of the method.
+		[Theory, InlineData("rename the type"), InlineData("swap the names"), InlineData("move the method"), InlineData("move the type")]
+		public void StateMachineTypeIsFoundIfItWasRenamedOrMoved(string what) {
+			TypeDef? expected = null;
+			ReadPdb(module => start => CustomDebugInfo(4, Encoding.Unicode.GetBytes("N\0")), method =>
+				Assert.Same(expected, Assert.IsType<PdbStateMachineTypeNameCustomDebugInfo>(Assert.Single(method.CustomDebugInfos)).Type),
+			module => {
+				var declaringType = module.Find("C", isReflectionName: true)!;
+				expected = declaringType.NestedTypes.Single();
+				switch (what) {
+				case "rename the type":
+					expected.Name = "Renamed";
+					break;
+				case "swap the names":
+					expected.Name = "Renamed";
+					declaringType.NestedTypes.Insert(0, new TypeDefUser("N"));
+					break;
+				case "move the method":
+					// GetMethod() searches the type that's called C
+					var method = GetMethod(module);
+					declaringType.Methods.Remove(method);
+					declaringType.Name = "Old";
+					var newType = new TypeDefUser("C");
+					newType.Methods.Add(method);
+					module.Types.Add(newType);
+					break;
+				case "move the type":
+					declaringType.NestedTypes.Remove(expected);
+					module.Types.Add(expected);
+					break;
+				}
 			});
 		}
 
