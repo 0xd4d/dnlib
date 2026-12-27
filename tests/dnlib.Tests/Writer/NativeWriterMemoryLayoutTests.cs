@@ -196,6 +196,80 @@ namespace dnlib.Tests.Writer {
 			AssertSameModule(written);
 		}
 
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public unsafe void MemoryThatWindowsDoesNotMapIsNotRead(bool keepExtraData, bool optimizeImageSize) {
+			// Windows maps the 4 KB pages that have data of a section. SectionAlignment is bigger, so there are pages between
+			// the sections that can't be read (the process is terminated). They have other data here instead.
+			var memoryImage = CreateMemoryLayout(Image);
+			(string, int, int, int)[] originalSections;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var headers = peReader.PEHeaders;
+				Assert.Equal(0x2000, headers.PEHeader!.SectionAlignment);
+				originalSections = [.. headers.SectionHeaders.Select(a => (a.Name, a.VirtualAddress, a.VirtualSize, a.SizeOfRawData))];
+				var isMapped = new bool[(memoryImage.Length + 0xFFF) / 0x1000];
+				isMapped[0] = true;
+				foreach (var section in headers.SectionHeaders) {
+					for (int i = section.VirtualAddress / 0x1000; i < (section.VirtualAddress + section.VirtualSize + 0xFFF) / 0x1000; i++)
+						isMapped[i] = true;
+				}
+				Assert.Contains(false, isMapped);
+				for (int i = 0; i < memoryImage.Length; i++) {
+					if (!isMapped[i / 0x1000])
+						memoryImage[i] = 0xCC;
+				}
+			}
+
+			byte[] written;
+			fixed (byte* p = memoryImage) {
+				using var module = ModuleDefMD.Load(new PEImage((IntPtr)p, (uint)memoryImage.Length, ImageLayout.Memory, verify: true));
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new(module, optimizeImageSize) { KeepExtraPEData = keepExtraData });
+				written = stream.ToArray();
+			}
+
+			AssertSameModule(written);
+			using (var peReader = new PEReader(ImmutableArray.Create(written))) {
+				var sections = peReader.PEHeaders.SectionHeaders;
+				Assert.Equal(originalSections, sections.Take(originalSections.Length).Select(a => (a.Name, a.VirtualAddress, a.VirtualSize, a.SizeOfRawData)));
+				// Nothing was added after the last section
+				Assert.Equal(sections.Max(a => a.PointerToRawData + a.SizeOfRawData), written.Length);
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public unsafe void RawDataAfterTheVirtualSizeIsNotRead(bool optimizeImageSize) {
+			// The last section has more raw data than Windows maps. It ends at the end of a page.
+			var memoryImage = CreateMemoryLayout(Image);
+			int sectionHeaderOffset, mappedLength;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image))) {
+				var section = peReader.PEHeaders.SectionHeaders.Last();
+				sectionHeaderOffset = GetSectionHeadersOffset() + (peReader.PEHeaders.SectionHeaders.Length - 1) * 40;
+				mappedLength = section.VirtualAddress + 0x1000;
+				Assert.InRange(section.VirtualSize, 1, 0x1000);
+			}
+			BinaryPrimitives.WriteUInt32LittleEndian(memoryImage.AsSpan(sectionHeaderOffset + 16), 0x1800);
+			Assert.True(mappedLength + 0x800 <= memoryImage.Length);
+			memoryImage.AsSpan(mappedLength).Fill(0xCC);
+
+			byte[] written;
+			fixed (byte* p = memoryImage) {
+				using var module = ModuleDefMD.Load(new PEImage((IntPtr)p, (uint)memoryImage.Length, ImageLayout.Memory, verify: true));
+				var stream = new MemoryStream();
+				module.NativeWrite(stream, new(module, optimizeImageSize));
+				written = stream.ToArray();
+			}
+
+			AssertSameModule(written);
+			using (var peReader = new PEReader(ImmutableArray.Create(written)))
+				Assert.Equal(0x1000, peReader.PEHeaders.SectionHeaders[(sectionHeaderOffset - GetSectionHeadersOffset()) / 40].SizeOfRawData);
+		}
+
 		[Fact]
 		public void DataOfTheNextSectionIsNotWrittenTwice() {
 			// A section whose VirtualSize says that it ends after the start of the next section: its data ends

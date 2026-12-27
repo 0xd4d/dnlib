@@ -359,6 +359,8 @@ namespace dnlib.DotNet.Writer {
 				// A bogus SizeOfRawData (eg. 0xFFFFFFFF) can wrap around to 0. The reader reads the data that is in the file.
 				if (sectionSize < peSection.SizeOfRawData)
 					sectionSize = peSection.SizeOfRawData;
+				if (memorySizes is not null && IsNativeMemory)
+					sectionSize = Math.Min(sectionSize, memorySizes[i].MaxSize);
 				uint paddingSize = 0;
 				var data = peImage.CreateReader(peSection.VirtualAddress, sectionSize);
 				if (memorySizes is not null) {
@@ -407,6 +409,12 @@ namespace dnlib.DotNet.Writer {
 			public uint DataSize;
 		}
 
+		// The image could be the memory of a module that was loaded by Windows. It only maps the pages that have data of a
+		// section: there's a gap that can't be read if the next section starts at a later page (SectionAlignment is usually
+		// 0x2000 in C# files). Reading it is an access violation, which terminates the process.
+		bool IsNativeMemory => !peImage.IsFileImageLayout && peImage.DataReaderFactory is NativeMemoryDataReaderFactory;
+		const uint PAGE_SIZE = 0x1000;
+
 		/// <summary>
 		/// Gets the sizes of the data of all sections of a memory layout image. In memory, a section can have data past
 		/// its SizeOfRawData: the image was changed after it was loaded (eg. it was unpacked, or its section headers
@@ -420,11 +428,12 @@ namespace dnlib.DotNet.Writer {
 			var headers = peImage.ImageSectionHeaders;
 			var sizes = new MemorySectionSize[headers.Count];
 			var sorted = new int[sizes.Length];
+			uint alignment = IsNativeMemory ? Math.Min(sectionAlignment, PAGE_SIZE) : sectionAlignment;
 			for (int i = 0; i < sizes.Length; i++) {
 				sorted[i] = i;
 				// The reader finds the section of an RVA with its aligned virtual size
 				uint size = headers[i].LoadedVirtualSize;
-				sizes[i].MaxSize = Math.Max(size, PEInfo.AlignUpWrap(size, sectionAlignment));
+				sizes[i].MaxSize = Math.Max(size, PEInfo.AlignUpWrap(size, alignment));
 			}
 			// There can be 65535 sections and all of them can have the same RVA. They're sorted by RVA and size so no memory is
 			// read more than once.
@@ -604,7 +613,8 @@ namespace dnlib.DotNet.Writer {
 		/// Saves any data that is appended to the original PE file
 		/// </summary>
 		void CreateExtraData() {
-			if (!Options.KeepExtraPEData)
+			// The data isn't mapped, so an image with the memory layout doesn't have it
+			if (!Options.KeepExtraPEData || !peImage.IsFileImageLayout)
 				return;
 			var lastOffs = GetLastFileSectionOffset();
 			extraData = new DataReaderChunk(peImage.CreateReader((FileOffset)lastOffs));
