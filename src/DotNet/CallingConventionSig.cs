@@ -269,7 +269,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public FieldSig Clone() => CopyInvalid(new FieldSig(callingConvention, type), this);
+		public FieldSig Clone() => CopyInvalid(new FieldSig(callingConvention, type) { ExtraData = ExtraData }, this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.FullName(type, false, null, null, null, null);
@@ -632,9 +632,10 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
-		/// Clone this
+		/// Clone this. <see cref="OriginalToken"/> isn't copied: the row belongs to the original signature.
 		/// </summary>
-		public MethodSig Clone() => CopyInvalid(new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel), this);
+		public MethodSig Clone() =>
+			CopyInvalid(new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { ExtraData = ExtraData }, this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);
@@ -830,7 +831,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public PropertySig Clone() => CopyInvalid(new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel), this);
+		public PropertySig Clone() => CopyInvalid(new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { ExtraData = ExtraData }, this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);
@@ -929,7 +930,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public LocalSig Clone() => CopyInvalid(new LocalSig(Locals), this);
+		public LocalSig Clone() => CopyInvalid(new LocalSig(Locals) { callingConvention = callingConvention, ExtraData = ExtraData }, this);
 	}
 
 	/// <summary>
@@ -1015,7 +1016,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public GenericInstMethodSig Clone() => CopyInvalid(new GenericInstMethodSig(GenericArguments), this);
+		public GenericInstMethodSig Clone() => CopyInvalid(new GenericInstMethodSig(GenericArguments) { callingConvention = callingConvention, ExtraData = ExtraData }, this);
 	}
 
 	public static partial class Extensions {

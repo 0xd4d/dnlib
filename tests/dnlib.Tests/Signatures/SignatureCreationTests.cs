@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using dnlib.DotNet;
@@ -236,6 +237,41 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal("System.Byte", clone.ParamsAfterSentinel!.Single().FullName);
 			Assert.True(new SigComparer().Equals(original, clone));
 		}
+
+		// The calling convention has bits that the kind of signature doesn't use, they're written too
+		[Fact]
+		public void CloneCopiesTheCallingConventionAndTheDataAfterTheSignature() {
+			byte[] extraData = [1, 2, 3];
+			CallingConventionSig[] signatures = [
+				new FieldSig(Types.Int32), MethodSig.CreateStatic(Types.Int32), PropertySig.CreateStatic(Types.Int32),
+				new LocalSig(Types.Int32), new GenericInstMethodSig(Types.Int32),
+			];
+
+			foreach (var signature in signatures) {
+				signature.ExtraData = extraData;
+				signature.ReservedByCLR = true;
+				signature.HasThis = true;
+
+				CallingConventionSig clone = signature switch {
+					FieldSig field => field.Clone(),
+					MethodSig method => method.Clone(),
+					PropertySig property => property.Clone(),
+					LocalSig locals => locals.Clone(),
+					GenericInstMethodSig instantiation => instantiation.Clone(),
+					_ => throw new InvalidOperationException(),
+				};
+
+				Assert.NotSame(signature, clone);
+				Assert.Equal(extraData, clone.ExtraData);
+				Assert.Equal(signature.GetCallingConvention(), clone.GetCallingConvention());
+			}
+		}
+
+		// The writer writes a signature to the row of its original token if the rows are preserved. If a clone had the token
+		// too, a changed clone could take the row of the original.
+		[Fact]
+		public void CloneOfAMethodSignatureHasNoOriginalToken() =>
+			Assert.Equal(0U, new MethodSig(CallingConvention.Default) { OriginalToken = 0x11000001 }.Clone().OriginalToken);
 
 		[Fact]
 		public void TypeRefBecomesAClassOrValueTypeSignature() {
