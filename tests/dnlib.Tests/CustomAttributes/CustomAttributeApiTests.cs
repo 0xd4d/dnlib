@@ -282,5 +282,23 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Null(collection.Find((IType?)null));
 			Assert.Empty(collection.FindAll((IType?)null));
 		}
+
+		// The runtime sets the fields and properties in the order of the named arguments, so the last one is used
+		[Fact]
+		public void NamedArgumentThatIsWrittenTwiceIsTheLastOne() {
+			var attribute = new CustomAttribute(CreateConstructor());
+			for (int i = 0; i < 4; i++)
+				attribute.NamedArguments.Add(new CANamedArgument(isField: i < 2, Types.Int32, "Value", new CAArgument(Types.Int32, i)));
+			// A null element is ignored, wherever it is
+			attribute.NamedArguments.Insert(0, null!);
+			attribute.NamedArguments.Add(null!);
+
+			Assert.Equal(1, attribute.GetField("Value")!.Value);
+			Assert.Equal(1, attribute.GetField(new UTF8String("Value"))!.Value);
+			Assert.Equal(3, attribute.GetProperty("Value")!.Value);
+			Assert.Equal(3, attribute.GetProperty(new UTF8String("Value"))!.Value);
+			Assert.Null(attribute.GetField("Missing"));
+			Assert.Null(attribute.GetField(new UTF8String("Missing")));
+		}
 	}
 }

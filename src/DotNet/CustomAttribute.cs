@@ -257,34 +257,34 @@ namespace dnlib.DotNet {
 		public CANamedArgument? GetProperty(UTF8String name) => GetNamedArgument(name, false);
 
 		/// <summary>
-		/// Gets the property/field named <paramref name="name"/>
+		/// Gets the property/field named <paramref name="name"/>. If there's more than one, it's the last one: the runtime
+		/// sets them in that order.
 		/// </summary>
 		/// <param name="name">Name of property/field</param>
 		/// <param name="isField"><c>true</c> if it's a field, <c>false</c> if it's a property</param>
 		/// <returns>A <see cref="CANamedArgument"/> instance or <c>null</c> if not found</returns>
 		public CANamedArgument? GetNamedArgument(string name, bool isField) {
 			var namedArguments = NamedArguments;
-			int count = namedArguments.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = namedArguments.Count - 1; i >= 0; i--) {
 				var namedArg = namedArguments[i];
-				if (namedArg.IsField == isField && UTF8String.ToSystemStringOrEmpty(namedArg.Name) == name)
+				if (namedArg is not null && namedArg.IsField == isField && UTF8String.ToSystemStringOrEmpty(namedArg.Name) == name)
 					return namedArg;
 			}
 			return null;
 		}
 
 		/// <summary>
-		/// Gets the property/field named <paramref name="name"/>
+		/// Gets the property/field named <paramref name="name"/>. If there's more than one, it's the last one: the runtime
+		/// sets them in that order.
 		/// </summary>
 		/// <param name="name">Name of property/field</param>
 		/// <param name="isField"><c>true</c> if it's a field, <c>false</c> if it's a property</param>
 		/// <returns>A <see cref="CANamedArgument"/> instance or <c>null</c> if not found</returns>
 		public CANamedArgument? GetNamedArgument(UTF8String name, bool isField) {
 			var namedArguments = NamedArguments;
-			int count = namedArguments.Count;
-			for (int i = 0; i < count; i++) {
+			for (int i = namedArguments.Count - 1; i >= 0; i--) {
 				var namedArg = namedArguments[i];
-				if (namedArg.IsField == isField && UTF8String.Equals(namedArg.Name, name))
+				if (namedArg is not null && namedArg.IsField == isField && UTF8String.Equals(namedArg.Name, name))
 					return namedArg;
 			}
 			return null;
