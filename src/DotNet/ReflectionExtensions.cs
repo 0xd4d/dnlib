@@ -11,6 +11,9 @@ namespace dnlib.DotNet {
 	/// Extension methods for reflection types, methods, fields
 	/// </summary>
 	static class ReflectionExtensions {
+		// The class of the types that the runtime creates (System.RuntimeType)
+		static readonly Type runtimeType = typeof(object).GetType();
+
 		public static void GetTypeNamespaceAndName_TypeDefOrRef(this Type type, out string @namespace, out string name) {
 			Debug2.Assert(type.IsTypeDef());
 			name = Unescape(type.Name) ?? string.Empty;
@@ -40,8 +43,14 @@ namespace dnlib.DotNet {
 			const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 			var type = self.GetType();
 			var prop = type.GetProperty("IsSZArray", flags) ?? type.GetProperty("IsSzArray", flags);
-			if (prop is not null && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0)
-				return (bool)prop.GetValue(self, Array2.Empty<object>());
+			if (prop is not null && prop.PropertyType == typeof(bool) && prop.GetIndexParameters().Length == 0) {
+				try {
+					return (bool)prop.GetValue(self, Array2.Empty<object>());
+				}
+				catch (TargetInvocationException) {
+					// Mono's Reflection.Emit types (eg. an array of a TypeBuilder) don't support it
+				}
+			}
 			if (self.GetArrayRank() != 1)
 				return false;
 			// Last resort. Avoid it if possible since the runtime creates the name recursively which can
@@ -101,7 +110,8 @@ namespace dnlib.DotNet {
 		/// <see cref="Type.HasElementType"/> is <c>false</c>, and its <see cref="Type.Namespace"/> throws.
 		/// </summary>
 		internal static bool IsNativeValueType2([NotNullWhen(true)] this Type? a) =>
-			a is not null && !a.HasElementType && !a.IsGenericParameter && !a.IsGenericType && !a.IsFunctionPointer2() && a.GetElementType() is not null;
+			// Only the runtime's own types can be one. GetElementType() of other types can throw, eg. TypeBuilder and EnumBuilder.
+			a is not null && a.GetType() == runtimeType && !a.HasElementType && !a.IsGenericParameter && !a.IsGenericType && !a.IsFunctionPointer2() && a.GetElementType() is not null;
 
 		/// <summary>
 		/// <c>true</c> if the runtime has function pointer types (.NET 8+). Older runtimes use <see cref="IntPtr"/>
@@ -394,15 +404,21 @@ namespace dnlib.DotNet {
 
 		/// <summary>
 		/// Gets the metadata token of <paramref name="member"/>. Returns <c>false</c> if the runtime has no
-		/// metadata tokens (NativeAOT).
+		/// metadata tokens (NativeAOT) or if the member has no token yet (eg. an <c>EnumBuilder</c> that isn't created).
 		/// </summary>
 		public static bool TryGetMetadataToken(this MemberInfo member, out int token) {
 			if (!hasMetadataTokens) {
 				token = 0;
 				return false;
 			}
-			token = member.MetadataToken;
-			return true;
+			try {
+				token = member.MetadataToken;
+				return true;
+			}
+			catch (InvalidOperationException) {
+				token = 0;
+				return false;
+			}
 		}
 
 #if NET
