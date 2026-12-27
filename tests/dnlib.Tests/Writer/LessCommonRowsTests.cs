@@ -440,28 +440,102 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// A module of a multi-module assembly is found with the File table: the File row of a ModuleRef (eg. the scope
-		// of a TypeRef) is written even if nothing else references it
+		// of a TypeRef) or of another module is written even if nothing else references it
 		[Fact]
 		public void TheFileOfAModuleRefIsWritten() {
 			var created = new CreatedModule();
 			var file = new FileDefUser("Other.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, new byte[20]);
 			created.Module.ExportedTypes.Add(new ExportedTypeUser(created.Module, 0, "Ns", "Exported", TypeAttributes.Public, file));
 			var other = new TypeRefUser(created.Module, "Ns", "Other", new ModuleRefUser(created.Module, "other.NETMODULE"));
+			var resource = new FileDefUser("Resource.txt", dnlib.DotNet.FileAttributes.ContainsNoMetadata, new byte[20]);
+			created.Module.Resources.Add(new LinkedResource("Resource", resource, ManifestResourceAttributes.Public));
 			created.AddField("Field", new ClassSig(other));
 			var unused = new FileDefUser("Unused.netmodule", dnlib.DotNet.FileAttributes.ContainsMetadata, new byte[20]);
 			created.Module.ExportedTypes.Add(new ExportedTypeUser(created.Module, 0, "Ns", "Exported2", TypeAttributes.Public, unused));
 
 			using var module = created.WriteAndRead();
-			Assert.Equal(2U, module.TablesStream.FileTable.Rows);
-			// Nothing references the files now, only the ModuleRef's file (the name is case insensitive) is written
+			Assert.Equal(3U, module.TablesStream.FileTable.Rows);
+			// Nothing references the files now, only the files of modules are written (the name is case insensitive)
 			module.ExportedTypes.Clear();
+			module.Resources.Clear();
 			foreach (var write in new System.Action<ModuleDefMD, Stream>[] { (m, s) => m.Write(s), (m, s) => m.NativeWrite(s) }) {
 				var stream = new MemoryStream();
 				write(module, stream);
 				using var written = ModuleDefMD.Load(stream.ToArray());
-				Assert.Equal(1U, written.TablesStream.FileTable.Rows);
-				Assert.Equal("Other.netmodule", written.ResolveFile(1)!.Name);
+				Assert.Equal(["Other.netmodule", "Unused.netmodule"], GetFileNames(written));
 			}
+		}
+
+		static string[] GetFileNames(ModuleDefMD module) =>
+			[.. Enumerable.Range(1, (int)module.TablesStream.FileTable.Rows).Select(a => module.ResolveFile((uint)a)!.Name.String).OrderBy(a => a, StringComparer.Ordinal)];
+
+		// Nothing references a module without public types (csc -addmodule), and its types can still be found by name
+		[Fact]
+		public void TheFileOfAModuleIsWrittenUnlessTheModuleWasRemoved() {
+			using var directory = new TempDirectory();
+			var options = new CSharpCompilerOptions();
+			foreach (var name in new[] { "First", "Second" }) {
+				var netModule = CSharpCompiler.Compile($"class {name} {{ }} class {name}2 {{ }}", new CSharpCompilerOptions { AssemblyName = name, OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+				options.ModuleReferences.Add(netModule);
+				File.WriteAllBytes(directory.GetPath(name + ".netmodule"), netModule);
+			}
+			var fileName = directory.GetPath("Main.dll");
+			File.WriteAllBytes(fileName, CSharpCompiler.Compile("class Main { }", options).Image);
+
+			string[] WriteAndGetFileNames(Action<ModuleDefMD> edit) {
+				using var module = ModuleDefMD.Load(fileName);
+				Assert.Equal(["First.netmodule", "Second.netmodule"], GetFileNames(module));
+				edit(module);
+				var stream = new MemoryStream();
+				module.Write(stream);
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				return GetFileNames(written);
+			}
+
+			Assert.Equal(["First.netmodule", "Second.netmodule"], WriteAndGetFileNames(m => { }));
+			Assert.Equal(["Second.netmodule"], WriteAndGetFileNames(m => {
+				var first = m.Assembly!.Modules[1];
+				m.Assembly.Modules.RemoveAt(1);
+				first.Dispose();
+			}));
+			// The types were moved into this module (a merged assembly), the netmodule isn't needed anymore
+			Assert.Equal(["Second.netmodule"], WriteAndGetFileNames(m => {
+				foreach (var type in m.Assembly!.Modules[1].Types.Where(a => !a.IsGlobalModuleType).ToArray()) {
+					m.Assembly.Modules[1].Types.Remove(type);
+					m.Types.Add(type);
+				}
+			}));
+			// One type is left
+			Assert.Equal(["First.netmodule", "Second.netmodule"], WriteAndGetFileNames(m => {
+				var type = m.Assembly!.Modules[1].Find("First2", isReflectionName: true)!;
+				type.Module!.Types.Remove(type);
+			}));
+			Assert.Equal(["First.netmodule", "Second.netmodule"], WriteAndGetFileNames(m => m.Assembly!.Modules.Add(new ModuleDefUser("New.netmodule"))));
+		}
+
+		// .NET Framework can't load the type if the module has no File row
+		[Fact]
+		public void ANewModuleRefThatIsTheScopeOfATypeHasAFileRow() {
+			var created = new CreatedModule();
+			created.AddField("Field1", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other1", new ModuleRefUser(created.Module, "Other.netmodule"))));
+			created.AddField("Field2", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other2", new ModuleRefUser(created.Module, "other.netmodule"))));
+			// Assembly.GetTypes() throws if there's a file without a name
+			created.AddField("Field3", new ClassSig(new TypeRefUser(created.Module, "Ns", "Other3", new ModuleRefUser(created.Module))));
+			var pinvoke = created.AddMethod("PInvoke");
+			pinvoke.Body = null;
+			pinvoke.Attributes |= MethodAttributes.PinvokeImpl;
+			pinvoke.ImplMap = new ImplMapUser(new ModuleRefUser(created.Module, "native.dll"), "PInvoke", PInvokeAttributes.CallConvWinapi);
+
+			using var module = created.WriteAndRead();
+			Assert.Equal(["Other.netmodule"], GetFileNames(module));
+			var file = module.ResolveFile(1)!;
+			Assert.True(file.ContainsMetadata);
+			Assert.True(file.HashValue is null or { Length: 0 });
+
+			// Only the manifest module has files
+			created.Module.Assembly!.Modules.Remove(created.Module);
+			using var netModule = created.WriteAndRead();
+			Assert.Empty(GetFileNames(netModule));
 		}
 
 		// A DeclSecurity row can have custom attributes (HasCustomAttribute coded index)

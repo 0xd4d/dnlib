@@ -1115,6 +1115,36 @@ namespace dnlib.DotNet {
 			return modulesOfFiles[index];
 		}
 
+		/// <summary>
+		/// <c>true</c> if the module of the file is still in <see cref="AssemblyDef.Modules"/> and still has one of its types.
+		/// If all types were moved or removed, the module was merged into another one and its file isn't needed anymore: the
+		/// runtime would throw if it doesn't exist. No module is read: one that hasn't been read wasn't changed.
+		/// </summary>
+		/// <param name="module">The module with the <c>File</c> row</param>
+		/// <param name="fileRid">Rid of a <c>File</c> row of a .NET module</param>
+		internal bool HasModuleOfFile(ModuleDefMD module, uint fileRid) {
+			if (module != readerModule)
+				return false;
+			var list = readerModule.GetModuleRidList();
+			for (int i = 0; i < list.Count; i++) {
+				if (list[i] == fileRid)
+					return modulesOfFiles?[i] is not ModuleDef fileModule || (fileModule.Assembly == this && !HasLostAllTypes(fileModule));
+			}
+			return true;
+		}
+
+		static bool HasLostAllTypes(ModuleDef module) {
+			// The global type isn't moved. A module that never had another type is kept.
+			if (module is not ModuleDefMD moduleMD || moduleMD.Metadata.GetNonNestedClassRidList().Count <= 1)
+				return false;
+			var types = module.Types;
+			for (int i = 0; i < types.Count; i++) {
+				if (types[i] is TypeDefMD type && type.ReaderModule == module && type.OrigRid != 1)
+					return false;
+			}
+			return true;
+		}
+
 		/// <inheritdoc/>
 		protected override void InitializeModules() {
 			var list = readerModule.GetModuleRidList();

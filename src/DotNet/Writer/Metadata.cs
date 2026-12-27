@@ -496,6 +496,8 @@ namespace dnlib.DotNet.Writer {
 		internal readonly Rows<ModuleRef> moduleRefInfos = new();
 		// The names of the written ModuleRefs, see AddModuleRefFiles()
 		readonly HashSet<string> moduleRefNames = new(StringComparer.OrdinalIgnoreCase);
+		// The ModuleRefs that code created and that are the scope of a type or a member, see AddModuleRefFiles()
+		readonly HashSet<ModuleRef> newScopeModuleRefs = [];
 		internal readonly SortedRows<IMemberForwarded, RawImplMapRow> implMapInfos = new();
 		internal readonly SortedRows<FieldDef, RawFieldRVARow> fieldRVAInfos = new();
 		internal readonly Rows<AssemblyDef> assemblyInfos = new();
@@ -1883,20 +1885,38 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
-		/// The runtime finds a module of a multi-module assembly (eg. the scope of a <c>TypeRef</c> is a
-		/// <c>ModuleRef</c>) with the manifest's <c>File</c> table: a file whose name is a written <c>ModuleRef</c>'s
-		/// is written even if no exported type or resource references it. Only the original file's rows are known
-		/// (a module has no list of its assembly's files).
+		/// The runtime finds the modules of a multi-module assembly with the manifest's <c>File</c> table. A module (a
+		/// <see cref="ModuleDef"/>) has no list of its assembly's files, so these rows are written even if nothing else
+		/// (an exported type, a resource) references them: the original file's rows of modules that weren't removed from
+		/// <see cref="AssemblyDef.Modules"/> or merged into another module, the original rows with the name of a written <c>ModuleRef</c>, and a new row
+		/// for each new <c>ModuleRef</c> that is the scope of a type or a member.
 		/// </summary>
 		void AddModuleRefFiles() {
-			if (moduleRefNames.Count == 0 || module is not ModuleDefMD mod)
-				return;
 			using var _ = errorContext.SetSource("files");
-			uint count = mod.TablesStream.FileTable.Rows;
-			for (uint rid = 1; rid <= count; rid++) {
-				var file = mod.ResolveFile(rid);
-				if (file is not null && moduleRefNames.Contains(UTF8String.ToSystemStringOrEmpty(file.Name)))
-					AddFile(file);
+			var asm = module.Assembly;
+			if (module is ModuleDefMD mod) {
+				uint count = mod.TablesStream.FileTable.Rows;
+				for (uint rid = 1; rid <= count; rid++) {
+					var file = mod.ResolveFile(rid);
+					if (file is null)
+						continue;
+					if (moduleRefNames.Contains(UTF8String.ToSystemStringOrEmpty(file.Name)) ||
+						file.ContainsMetadata && asm is AssemblyDefMD asmMD && asmMD.HasModuleOfFile(mod, rid))
+						AddFile(file);
+				}
+			}
+
+			if (newScopeModuleRefs.Count == 0 || asm is null || asm.ManifestModule != module)
+				return;
+			var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { UTF8String.ToSystemStringOrEmpty(module.Name) };
+			foreach (var file in fileDefInfos.Keys)
+				names.Add(UTF8String.ToSystemStringOrEmpty(file.Name));
+			// In the order of the ModuleRef table, so that the output is deterministic
+			foreach (var modRef in moduleRefInfos.Keys) {
+				// The hash isn't known. .NET Framework loads a module without a hash. There's no file without a name:
+				// Assembly.GetTypes() would throw because of the row.
+				if (newScopeModuleRefs.Contains(modRef) && !UTF8String.IsNullOrEmpty(modRef.Name) && names.Add(UTF8String.ToSystemStringOrEmpty(modRef.Name)))
+					AddFile(new FileDefUser(modRef.Name, FileAttributes.ContainsMetadata, null));
 			}
 		}
 
@@ -2479,6 +2499,9 @@ namespace dnlib.DotNet.Writer {
 					return GetRid((PropertyDef)tp);
 
 				case Table.ModuleRef:
+					// The scope of a type or a member, not the native DLL of a P/Invoke method
+					if (tp is not IMDTokenProviderMD)
+						newScopeModuleRefs.Add((ModuleRef)tp);
 					return AddModuleRef((ModuleRef)tp);
 
 				case Table.TypeSpec:
