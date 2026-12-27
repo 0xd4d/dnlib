@@ -89,6 +89,19 @@ namespace dnlib.Tests.Signatures {
 			Assert.Null(((TypeSig?)null).RemovePinnedAndModifiers());
 		}
 
+		// The CLR loads such a local. Only the first PinnedSig was removed.
+		[Fact]
+		public void EveryPinnedIsRemoved() {
+			var modifier = new TypeRefUser(module, "System.Runtime.CompilerServices", "IsConst", module);
+			var int32 = module.CorLibTypes.Int32;
+			var pinnedTwice = new PinnedSig(new PinnedSig(int32));
+
+			Assert.Same(int32, pinnedTwice.RemovePinned());
+			Assert.Same(int32, pinnedTwice.RemovePinnedAndModifiers());
+			Assert.True(pinnedTwice.IsValueType);
+			Assert.Same(int32, new PinnedSig(new CModOptSig(modifier, pinnedTwice)).RemovePinnedAndModifiers());
+		}
+
 		[Fact]
 		public void TypeOfAClassOrStructSignature() {
 			var typeDef = new TypeDefUser("Ns", "Def");

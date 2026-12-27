@@ -437,9 +437,10 @@ namespace dnlib.DotNet {
 		/// <param name="a">The type</param>
 		/// <returns>Input after pinned signature</returns>
 		public static TypeSig? RemovePinned(this TypeSig? a) {
-			if (a is not PinnedSig pinned)
-				return a;
-			return pinned.Next;
+			// The CLR ignores more than one
+			while (a is PinnedSig pinned)
+				a = pinned.Next;
+			return a;
 		}
 
 		/// <summary>
@@ -448,9 +449,9 @@ namespace dnlib.DotNet {
 		/// <param name="a">The type</param>
 		/// <returns>Inputer after modifiers and pinned signature</returns>
 		public static TypeSig? RemovePinnedAndModifiers(this TypeSig? a) {
-			a = a.RemoveModifiers();
-			a = a.RemovePinned();
-			a = a.RemoveModifiers();
+			// They can be in any order, and there can be more than one PinnedSig
+			while (a is ModifierSig or PinnedSig)
+				a = a.Next;
 			return a;
 		}
 
