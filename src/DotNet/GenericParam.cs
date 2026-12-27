@@ -77,6 +77,12 @@ namespace dnlib.DotNet {
 		protected ushort number;
 
 		/// <summary>
+		/// The number that a signature (eg. <c>!0</c>) uses. It's <see cref="Number"/> unless it's a file with other
+		/// numbers in the GenericParam table and it's read like Mono reads it.
+		/// </summary>
+		internal virtual ushort SignatureNumber => number;
+
+		/// <summary>
 		/// From column GenericParam.Flags
 		/// </summary>
 		public GenericParamAttributes Flags {
@@ -435,12 +441,27 @@ namespace dnlib.DotNet {
 			name = readerModule.StringsStream.ReadNoNull(row.Name);
 			owner = readerModule.GetOwner(this);
 			// The CLR doesn't use the Number column: the number of a generic parameter is its index in the
-			// rows of its owner. The numbers are the same in a file that a compiler wrote.
-			if (owner is not null && readerModule.TryGetGenericParamIndex(this, out ushort index))
-				number = index;
+			// rows of its owner. The numbers are the same in a file that a compiler wrote. Mono uses the column.
+			// See mono: metadata/metadata.c / mono_metadata_load_generic_params()
+			if (owner is not null && readerModule.TryGetGenericParamIndex(this, out ushort index)) {
+				if (!readerModule.IsReadLikeMono)
+					number = index;
+				else if (number != index) {
+					monoNumber = number;
+					monoIndex = index;
+				}
+			}
 			if (row.Kind != 0)
 				kind = readerModule.ResolveTypeDefOrRef(row.Kind, GetGenericParamContext(owner));
 		}
+
+		// The number that was read from the column if it's not the number that a signature uses (only if it's read like
+		// Mono reads it), else -1
+		readonly int monoNumber = -1;
+		readonly ushort monoIndex;
+
+		/// <inheritdoc/>
+		internal override ushort SignatureNumber => number == monoNumber ? monoIndex : number;
 
 		internal GenericParamMD InitializeAll() {
 			MemberMDInitializer.Initialize(Owner);

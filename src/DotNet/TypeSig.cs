@@ -859,7 +859,7 @@ namespace dnlib.DotNet {
 				int count = gps.Count;
 				for (int i = 0; i < count; i++) {
 					var gp = gps[i];
-					if (gp.Number == Number)
+					if (gp.SignatureNumber == Number)
 						return gp;
 				}
 				return null;

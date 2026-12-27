@@ -1950,7 +1950,9 @@ namespace dnlib.DotNet.Writer {
 			genericParamInfos.Sort((a, b) => {
 				if (a.row.Owner != b.row.Owner)
 					return a.row.Owner.CompareTo(b.row.Owner);
-				return a.row.Number.CompareTo(b.row.Number);
+				// Not Number: the number in a signature is the index of the row, so the rows of a file that was read like
+				// Mono reads it must stay in the same order
+				return a.data.SignatureNumber.CompareTo(b.data.SignatureNumber);
 			});
 			interfaceImplInfos.Sort((a, b) => a.row.Class.CompareTo(b.row.Class));
 
