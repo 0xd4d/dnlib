@@ -1252,6 +1252,28 @@ namespace dnlib.DotNet {
 		}
 
 		/// <summary>
+		/// Gets the number of parameters (with the hidden 'this' parameter) that the method has in the file. It's not
+		/// <see cref="MethodDef.Parameters"/>' count if the user changed the signature.
+		/// </summary>
+		/// <returns>The number of parameters or <c>null</c> if the signature is invalid</returns>
+		internal int? GetOriginalParameterCount() {
+			if (!ReaderModule.TablesStream.TryReadMethodRow(OrigRid, out var row))
+				return null;
+			// It's called for each body that has locals: only read the types if the signature was probably changed
+			if (signature is MethodSig { IsInvalid: false, ParamsAfterSentinel: null } sig && ReaderModule.BlobStream.TryCreateReader(row.Signature, out var reader) && reader.Length != 0) {
+				var callingConvention = (CallingConvention)reader.ReadByte();
+				if ((callingConvention & (CallingConvention.HasThis | CallingConvention.ExplicitThis)) == (sig.CallingConvention & (CallingConvention.HasThis | CallingConvention.ExplicitThis)) &&
+					((callingConvention & CallingConvention.Generic) == 0 || reader.TryReadCompressedUInt32(out _)) &&
+					reader.TryReadCompressedUInt32(out uint count) && count == (uint)sig.Params.Count)
+					return GetParameterCount(sig);
+			}
+			return SignatureReader.ReadMethodDefSig(ReaderModule, row.Signature, new GenericParamContext(declaringType2, this)) is MethodSig { IsInvalid: false } origSig ?
+				GetParameterCount(origSig) : null;
+		}
+
+		static int GetParameterCount(MethodSig sig) => (sig.ImplicitThis ? 1 : 0) + sig.Params.Count + (sig.ParamsAfterSentinel?.Count ?? 0);
+
+		/// <summary>
 		/// Constructor
 		/// </summary>
 		/// <param name="readerModule">The module which contains this <c>Method</c> row</param>

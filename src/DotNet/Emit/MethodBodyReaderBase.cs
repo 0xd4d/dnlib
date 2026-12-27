@@ -21,6 +21,9 @@ namespace dnlib.DotNet.Emit {
 		/// <summary>All exception handlers</summary>
 		protected IList<ExceptionHandler> exceptionHandlers = [];
 		uint currentOffset;
+		// ldarg.N reads local N - firstLocalArg if N isn't less than this value, see ReadArgLocal(). It's int.MaxValue if
+		// all of them are parameters.
+		int firstLocalArg;
 		/// <summary>First byte after the end of the code</summary>
 		protected uint codeEndOffs;
 		/// <summary>Start offset of method</summary>
@@ -125,6 +128,7 @@ namespace dnlib.DotNet.Emit {
 		protected void ReadInstructions(int numInstrs) {
 			codeStartOffs = reader.Position;
 			codeEndOffs = reader.Length;    // We don't know the end pos so use the last one
+			firstLocalArg = GetFirstLocalArg();
 			this.instructions = new List<Instruction>(numInstrs);
 			currentOffset = 0;
 			var instructions = this.instructions;
@@ -142,6 +146,7 @@ namespace dnlib.DotNet.Emit {
 			codeEndOffs = unchecked(reader.Position + codeSize);
 			if (codeEndOffs < codeStartOffs || codeEndOffs > reader.Length)
 				throw new InvalidMethodException("Invalid code size");
+			firstLocalArg = GetFirstLocalArg();
 
 			// An instruction is 2.6 bytes on average. codeSize/2+1 is enough for ~95% of all methods
 			// and doesn't use more memory than a list that had to grow to the same size.
@@ -287,6 +292,9 @@ namespace dnlib.DotNet.Emit {
 				else
 					reader.Position--;
 			}
+			const byte ldarg_0 = 0x02, ldarg_3 = 0x05, ldloc_0 = 0x06;
+			if (op <= ldarg_3 && op - ldarg_0 >= firstLocalArg && op - ldarg_0 - firstLocalArg < locals.Count)
+				return OpCodes.OneByteOpCodes[ldloc_0 + op - ldarg_0 - firstLocalArg];
 			return OpCodes.OneByteOpCodes[op];
 		}
 
@@ -430,7 +438,8 @@ namespace dnlib.DotNet.Emit {
 		protected virtual IVariable? ReadInlineVar(Instruction instr) {
 			if (IsArgOperandInstruction(instr)) {
 				uint operandOffset = reader.Position;
-				return ReadInlineVarArg(instr) ?? (IVariable?)ReadStargLocal(instr, operandOffset);
+				var parameter = ReadInlineVarArg(instr);
+				return ReadArgLocal(instr, parameter, operandOffset) ?? (IVariable?)parameter;
 			}
 			return ReadInlineVarLocal(instr);
 		}
@@ -482,7 +491,8 @@ namespace dnlib.DotNet.Emit {
 		protected virtual IVariable? ReadShortInlineVar(Instruction instr) {
 			if (IsArgOperandInstruction(instr)) {
 				uint operandOffset = reader.Position;
-				return ReadShortInlineVarArg(instr) ?? (IVariable?)ReadStargLocal(instr, operandOffset);
+				var parameter = ReadShortInlineVarArg(instr);
+				return ReadArgLocal(instr, parameter, operandOffset) ?? (IVariable?)parameter;
 			}
 			return ReadShortInlineVarLocal(instr);
 		}
@@ -503,29 +513,50 @@ namespace dnlib.DotNet.Emit {
 
 		/// <summary>
 		/// The locals are after the parameters in the JIT's table of variables and it doesn't check the index of
-		/// <c>starg</c> (but it checks <c>ldarg</c> and <c>ldarga</c>): if there are 2 parameters, <c>starg 4</c> stores to local 2.
-		/// If it's such an instruction, it's changed to <c>stloc</c> (it has the same size) and the local is returned.
+		/// <c>starg</c>: if there are 2 parameters, <c>starg 4</c> stores to local 2. The x86 JIT of .NET Framework 2.0-3.5
+		/// doesn't check the index of <c>ldarg</c> either, all later JITs reject it. All of them check <c>ldarga</c>.
+		/// If it's such an instruction, it's changed to <c>stloc</c> or <c>ldloc</c> (it has the same size) and the local
+		/// is returned.
 		/// See coreclr: jit/importer.cpp / impImportBlockCode() (CEE_STARG)
 		/// </summary>
-		/// <param name="instr">The current instruction, its operand isn't a parameter</param>
+		/// <param name="instr">The current instruction</param>
+		/// <param name="parameter">The parameter with the instruction's index or <c>null</c>. It's not the operand if the user added
+		/// it after the module was loaded.</param>
 		/// <param name="operandOffset">Offset of its operand</param>
 		/// <returns>The local or <c>null</c></returns>
-		Local? ReadStargLocal(Instruction instr, uint operandOffset) {
-			var code = instr.OpCode.Code;
-			if (dontReadStargAsStloc || code is not (Code.Starg or Code.Starg_S))
+		Local? ReadArgLocal(Instruction instr, Parameter? parameter, uint operandOffset) {
+			if (firstLocalArg == int.MaxValue || (parameter is not null && parameter.Index < firstLocalArg))
 				return null;
-			// It's not possible to know which local it is if the parameters aren't known
-			if (ReferenceEquals(parameters, Array2.Empty<Parameter>()))
+			var opCode = instr.OpCode.Code switch {
+				Code.Starg => OpCodes.Stloc,
+				Code.Starg_S => OpCodes.Stloc_S,
+				Code.Ldarg => OpCodes.Ldloc,
+				Code.Ldarg_S => OpCodes.Ldloc_S,
+				_ => null,
+			};
+			if (opCode is null)
 				return null;
 			uint endOffset = reader.Position;
 			reader.Position = operandOffset;
-			int index = code == Code.Starg ? reader.ReadUInt16() : reader.ReadByte();
+			int index = opCode.OperandType == OperandType.InlineVar ? reader.ReadUInt16() : reader.ReadByte();
 			reader.Position = endOffset;
-			var local = GetLocal(index - parameters.Count);
+			var local = GetLocal(index - firstLocalArg);
 			if (local is not null)
-				instr.OpCode = code == Code.Starg ? OpCodes.Stloc : OpCodes.Stloc_S;
+				instr.OpCode = opCode;
 			return local;
 		}
+
+		int GetFirstLocalArg() {
+			// It's not possible to know which local it is if the parameters aren't known
+			if (dontReadStargAsStloc || locals.Count == 0 || ReferenceEquals(parameters, Array2.Empty<Parameter>()))
+				return int.MaxValue;
+			return GetParameterCountOfCode() ?? int.MaxValue;
+		}
+
+		// Gets the number of parameters that the method has if this code is executed, or null if it's not known, eg. the method's
+		// signature is invalid
+		private protected virtual int? GetParameterCountOfCode() =>
+			parameters is ParameterList { Method: { MethodSig: { IsInvalid: true } } } ? null : parameters.Count;
 
 		/// <summary>
 		/// Returns <c>true</c> if it's one of the ldarg/starg instructions that have an operand

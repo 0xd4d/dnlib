@@ -42,9 +42,10 @@ namespace dnlib.DotNet.Emit {
 		NoPrefixHasNoOperand         = 0x00000004,
 
 		/// <summary>
-		/// Don't read a <c>starg</c> instruction that stores to a local variable as <c>stloc</c>: it's a <c>starg</c>
-		/// instruction without an operand (<c>null</c>). By default, <c>starg</c> with the index <c>number of parameters + N</c>
-		/// is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
+		/// Don't read a <c>starg</c> or <c>ldarg</c> instruction that uses a local variable as <c>stloc</c> or <c>ldloc</c>:
+		/// the operand of <c>starg</c>, <c>starg.s</c>, <c>ldarg</c> and <c>ldarg.s</c> is <c>null</c>. By default,
+		/// <c>starg</c> with the index <c>number of parameters + N</c> is read as <c>stloc N</c> if that local exists, because the CLR's JIT doesn't check the index and stores to that local.
+		/// <c>ldarg</c> is read as <c>ldloc N</c>: the x86 JIT of .NET Framework 2.0-3.5 doesn't check its index.
 		/// <see cref="ModuleDefMD"/> always uses this option if the module is read with
 		/// <see cref="CLRRuntimeReaderKind.Mono"/>: Mono can't compile such a method.
 		/// </summary>
@@ -86,6 +87,7 @@ namespace dnlib.DotNet.Emit {
 	/// </summary>
 	public sealed class MethodBodyReader : MethodBodyReaderBase {
 		readonly IInstructionOperandResolver opResolver;
+		readonly ModuleDefMD? module;
 		bool hasReadHeader;
 		byte headerSize;
 		ushort flags;
@@ -390,6 +392,7 @@ namespace dnlib.DotNet.Emit {
 		public MethodBodyReader(IInstructionOperandResolver opResolver, DataReader codeReader, DataReader? ehReader, IList<Parameter> parameters, GenericParamContext gpContext, ModuleContext? context, MethodBodyReaderOptions options)
 			: base(codeReader, parameters, context) {
 			this.opResolver = opResolver;
+			module = opResolver as ModuleDefMD;
 			exceptionsReader = ehReader;
 			this.gpContext = gpContext;
 			this.options = options;
@@ -726,6 +729,18 @@ namespace dnlib.DotNet.Emit {
 			}
 
 			void IWriterError.Error(string message) => isInvalid = true;
+		}
+
+		// true if it's the body of the method that has the parameters, and it's read from the method's RVA in the file
+		internal bool IsOriginalBody { get; set; }
+
+		private protected override int? GetParameterCountOfCode() {
+			if (Parameters is not ParameterList { Method: MethodDefMD method } || method.ReaderModule != module)
+				return base.GetParameterCountOfCode();
+			// The user could've added or removed parameters before the body is read, and it still has the old indexes. If it's
+			// code that the user has, it's not known which parameters it uses.
+			var count = method.GetOriginalParameterCount();
+			return IsOriginalBody || count == Parameters.Count ? count : null;
 		}
 
 		bool HasLocalloc() {

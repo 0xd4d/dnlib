@@ -1948,7 +1948,10 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Generic parameter context</param>
 		/// <returns>A new <see cref="CilBody"/> instance. It's empty if RVA is invalid (eg. 0 or
 		/// it doesn't point to a CIL method body)</returns>
-		public CilBody ReadCilBody(IList<Parameter> parameters, RVA rva, GenericParamContext gpContext) {
+		public CilBody ReadCilBody(IList<Parameter> parameters, RVA rva, GenericParamContext gpContext) => ReadCilBody(parameters, rva, gpContext, isOriginalBody: false);
+
+		// isOriginalBody: see MethodBodyReader.IsOriginalBody
+		CilBody ReadCilBody(IList<Parameter> parameters, RVA rva, GenericParamContext gpContext, bool isOriginalBody) {
 			if (rva == 0)
 				return new CilBody();
 
@@ -1975,16 +1978,21 @@ namespace dnlib.DotNet {
 			}
 			else
 				reader.Position = (uint)offset;
-			var body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+			var body = CreateBody(reader);
 			// If the method can't be read, its end could be in the zeros after the section's data
 			if (body.Instructions.Count == 0 && ReadSectionDataAndZeros(rva, (uint)offset, rvaAlign) is byte[] data) {
 				reader = ByteArrayDataReaderFactory.CreateReader(data);
 				reader.Position = rvaAlign;
-				body = MethodBodyReader.CreateCilBody(this, reader, null, parameters, gpContext, Context, methodBodyReaderOptions);
+				body = CreateBody(reader);
 			}
 			body.MetadataBodyModule = this;
 			body.MetadataBodyRva = rva;
 			return body;
+
+			CilBody CreateBody(DataReader codeReader) {
+				var bodyReader = new MethodBodyReader(this, codeReader, null, parameters, gpContext, Context, methodBodyReaderOptions) { IsOriginalBody = isOriginalBody };
+				return bodyReader.Read() ? bodyReader.CreateCilBody() : new CilBody();
+			}
 		}
 
 		// Returns padding bytes, the image from offset (a method) to the end of the section's data in the file and the zeros
@@ -2754,7 +2762,7 @@ namespace dnlib.DotNet {
 				return null;
 			var codeType = implAttrs & MethodImplAttributes.CodeTypeMask;
 			if (codeType == MethodImplAttributes.IL)
-				return InitializeBodyFromPdb(method, ReadCilBody(method.Parameters, rva, gpContext));
+				return InitializeBodyFromPdb(method, ReadCilBody(method.Parameters, rva, gpContext, isOriginalBody: true));
 			if (codeType == MethodImplAttributes.Native)
 				return new NativeMethodBody(rva);
 			return null;
