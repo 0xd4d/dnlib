@@ -364,6 +364,9 @@ namespace dnlib.DotNet.Writer {
 			imageCor20Header.Flags = cor20Flags;
 			if (managedExportsWriter.HasExports && (cor20Flags & ComImageFlags.ILOnly) != 0)
 				Error("The module has exported methods but it's an IL-only file. .NET doesn't load it or the program crashes when an exported method is called. Clear ComImageFlags.ILOnly in Cor20HeaderOptions.Flags.");
+			// If Bit32Preferred is also set, it's an AnyCPU file and it can be loaded
+			if ((Options.PEHeadersOptions.Machine ?? Machine.I386).Is64Bit() && (cor20Flags & (ComImageFlags.Bit32Required | ComImageFlags.Bit32Preferred)) == ComImageFlags.Bit32Required)
+				Warning("It's a 64-bit file but ComImageFlags.Bit32Required is set. The runtime doesn't load it. Clear the flag in Cor20HeaderOptions.Flags.");
 
 			importAddressTable.ImportDirectory = importDirectory;
 			importDirectory.ImportAddressTable = importAddressTable;

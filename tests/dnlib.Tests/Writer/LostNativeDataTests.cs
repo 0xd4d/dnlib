@@ -4,9 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
+using dnlib.PE;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -148,6 +150,24 @@ namespace dnlib.Tests.Writer {
 				Assert.Empty(logger.Errors);
 				Write(null);
 			}
+		}
+
+		[Theory]
+		[InlineData(Machine.AMD64, ComImageFlags.ILOnly | ComImageFlags.Bit32Required, true)]
+		[InlineData(Machine.ARM64, ComImageFlags.ILOnly | ComImageFlags.Bit32Required, true)]
+		[InlineData(Machine.AMD64, ComImageFlags.ILOnly | ComImageFlags.Bit32Required | ComImageFlags.Bit32Preferred, false)]
+		[InlineData(Machine.AMD64, ComImageFlags.ILOnly, false)]
+		[InlineData(Machine.I386, ComImageFlags.ILOnly | ComImageFlags.Bit32Required, false)]
+		public void Bit32RequiredInA64BitFileIsAWarning(Machine machine, ComImageFlags flags, bool expected) {
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile("public class C { }").Image);
+
+			var warnings = GetWarnings(module, changeOptions: options => {
+				options.PEHeadersOptions.Machine = machine;
+				options.Cor20HeaderOptions.Flags = flags;
+			});
+
+			Assert.Equal(expected, warnings.Any(a => a.Contains("Bit32Required")));
+			Assert.Equal(expected ? 1 : 0, warnings.Count);
 		}
 	}
 }
