@@ -402,6 +402,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			VisualBasicHoistedLocals? hoistedLocals = null;
 			if (importScopeConverter.IsVisualBasic && scope is not null)
 				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, Error);
+			// Readers and debuggers only read the namespaces of the top-level scope that's written
+			PdbScope? namespacesScope = null;
+			var namespaces = scope is null ? null : GetNamespaces(scope, out namespacesScope);
 			// The native writer needs exactly one top-level scope and it must cover the whole method
 			// (Roslyn does the same). A second top-level scope fails with E_FAIL and sequence points
 			// after the end of the top-level scope are lost.
@@ -411,11 +414,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				// The Windows PDB reader returns the method as the root scope with one child scope
 				// that covers the whole method. Write it as is so a Windows PDB is written back unchanged.
 				visitedScopes.Add(scope);
-				if (!WriteScope(ref info, scope.Scopes[0], 0, 0, (int)info.BodySize, importStrings: importStrings, hoistedLocals: hoistedLocals))
+				if (!WriteScope(ref info, scope.Scopes[0], 0, 0, (int)info.BodySize, importStrings: importStrings, namespaces: namespaces, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals))
 					WriteEmptyRootScope(ref info);
 			}
 			else
-				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true, importStrings: importStrings, hoistedLocals: hoistedLocals);
+				WriteScope(ref info, scope, 0, 0, (int)info.BodySize, isRoot: true, importStrings: importStrings, namespaces: namespaces, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals);
 
 			GetPseudoCustomDebugInfos(method, method.CustomDebugInfos, cdiBuilder, out var asyncMethod);
 			if (imports is not null && !importScopeConverter.IsVisualBasic)
@@ -450,12 +453,34 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			writer.CloseMethod();
 		}
 
+		// Gets the namespaces of the method. The Windows PDB reader returns the method as the root scope, and the namespaces are
+		// in its child scope (childScope). The child can't be written as the top-level scope if the body or the root scope was
+		// changed (eg. an instruction was inserted at the start), so its namespaces are written to the root scope.
+		static IList<string> GetNamespaces(PdbScope rootScope, out PdbScope? childScope) {
+			childScope = null;
+			var scopes = rootScope.Scopes;
+			int count = scopes.Count;
+			for (int i = 0; i < count; i++) {
+				if (scopes[i]?.Namespaces.Count > 0) {
+					childScope = scopes[i];
+					break;
+				}
+			}
+			if (childScope is null || childScope == rootScope)
+				return rootScope.Namespaces;
+			if (rootScope.Namespaces.Count == 0)
+				return childScope.Namespaces;
+			var result = new List<string>(childScope.Namespaces);
+			result.AddRange(rootScope.Namespaces);
+			return result;
+		}
+
 		// The imports of a portable PDB are converted, unless the user added the imports of a Windows PDB
 		bool MustConvertImports(MethodDef method, PdbScope scope) {
 			// The compilers don't write the imports of a kickoff method: the MoveNext method has them
 			if (stateMachineTypes is not null && stateMachineTypes.ContainsKey(method))
 				return false;
-			if (scope.Namespaces.Count != 0 || (scope.Scopes.Count != 0 && scope.Scopes[0]?.Namespaces.Count > 0))
+			if (GetNamespaces(scope, out _).Count != 0)
 				return false;
 			foreach (var cdi in method.CustomDebugInfos) {
 				if (cdi?.Kind is PdbCustomDebugInfoKind.UsingGroups or PdbCustomDebugInfoKind.ForwardMethodInfo or
@@ -816,8 +841,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// process (stack overflow) at about 680 levels on a 1.5 MB thread stack. The F# compiler's PDBs have up to 278 levels.
 		internal const int MaxScopeDepth = 350;
 
+		// namespaces: the namespaces of the top-level scope, null if it's not the top-level scope
+		// namespacesScope: the scope whose namespaces are already in the top-level scope
 		bool WriteScope(ref CurrentMethod info, PdbScope scope, int recursionCounter, int parentStartOffset, int parentEndOffset, bool isRoot = false,
-			List<string>? importStrings = null, VisualBasicHoistedLocals? hoistedLocals = null) {
+			List<string>? importStrings = null, IList<string>? namespaces = null, PdbScope? namespacesScope = null, VisualBasicHoistedLocals? hoistedLocals = null) {
 			if (recursionCounter >= MaxScopeDepth) {
 				Error("Too many PdbScopes");
 				return false;
@@ -923,7 +950,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				foreach (var importString in importStrings)
 					WriteNamespace(ref info, importString);
 			}
-			var scopeNamespaces = scope.Namespaces;
+			var scopeNamespaces = namespaces ?? (scope == namespacesScope ? Array2.Empty<string>() : scope.Namespaces);
 			int count = scopeNamespaces.Count;
 			for (int i = 0; i < count; i++) {
 				var ns = scopeNamespaces[i];
@@ -935,7 +962,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var scopes = scope.Scopes;
 			count = scopes.Count;
 			for (int i = 0; i < count; i++)
-				WriteScope(ref info, scopes[i], recursionCounter + 1, startOffset, endOffset, hoistedLocals: hoistedLocals);
+				WriteScope(ref info, scopes[i], recursionCounter + 1, startOffset, endOffset, namespacesScope: namespacesScope, hoistedLocals: hoistedLocals);
 			writer.CloseScope(startOffset == 0 && endOffset == info.BodySize ? endOffset : endOffset - localsEndScopeIncValue);
 			return true;
 		}
@@ -991,15 +1018,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return;
 			}
 
-			// The Windows PDB reader returns the method as the root scope. The namespaces are in its child scope.
-			if (scope is not null && scope.Namespaces.Count == 0 && scope.Scopes.Count != 0)
-				scope = scope.Scopes[0];
-			if (scope is null || scope.Namespaces.Count == 0) {
+			var namespaces = scope is null ? null : GetNamespaces(scope, out _);
+			if (namespaces is null || namespaces.Count == 0) {
 				GetLogger().Log(this, LoggerEvent.Warning, "The imports of method {0} ({1:X8}) aren't written: they're the imports of method {2} ({3:X8}) whose debug info was removed",
 					info.Method, info.Method.MDToken.Raw, method, method.MDToken.Raw);
 				return;
 			}
-			var namespaces = scope.Namespaces;
 			int count = namespaces.Count;
 			for (int i = 0; i < count; i++) {
 				// Debuggers only follow one "@<token>" string
