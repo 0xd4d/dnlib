@@ -432,6 +432,80 @@ namespace dnlib.Tests.Writer {
 			module.Write(new MemoryStream());
 		}
 
+		static string[] GetWarnings(ModuleDef module) {
+			var logger = new WarningCollector();
+			module.Write(new MemoryStream(), new ModuleWriterOptions(module) { Logger = logger, MetadataLogger = logger });
+			return [.. logger.Warnings];
+		}
+
+		sealed class WarningCollector : ILogger {
+			public readonly System.Collections.Generic.List<string> Warnings = [];
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				var message = string.Format(CultureInfo.InvariantCulture, format, args);
+				Assert.True(loggerEvent != LoggerEvent.Error, message);
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(message);
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
+		// The runtime needs the flag to find the data. Setting one doesn't change the other.
+		[Fact]
+		public void AFlagWithoutItsDataAndDataWithoutItsFlagAreWarnings() {
+			var type = created.Type;
+			var field = created.AddField("Field", Types.Int32);
+			var method = created.AddMethod("Method", OpCodes.Ret.ToInstruction());
+			var param = new ParamDefUser("param", 1);
+			method.MethodSig.Params.Add(Types.Int32);
+			method.ParamDefs.Add(param);
+			var pinvoke = created.AddMethod("PInvoke");
+			pinvoke.Body = null;
+			var property = new PropertyDefUser("Property", PropertySig.CreateStatic(Types.Int32));
+			type.Properties.Add(property);
+			Assert.Empty(GetWarnings(created.Module));
+
+			var security = new DeclSecurityUser(SecurityAction.Demand, new[] { SecurityAttribute.CreateFromXml(created.Module, "<PermissionSet/>") });
+			var changes = new (string flag, string data, Action<bool> setFlag, Action<bool> setData)[] {
+				("HasSecurity", "DeclSecurities", a => type.HasSecurity = a, a => { type.DeclSecurities.Clear(); if (a) type.DeclSecurities.Add(security); }),
+				("HasSecurity", "DeclSecurities", a => method.HasSecurity = a, a => { method.DeclSecurities.Clear(); if (a) method.DeclSecurities.Add(security); }),
+				("HasFieldMarshal", "MarshalType", a => field.HasFieldMarshal = a, a => field.MarshalType = a ? new MarshalType(NativeType.I4) : null),
+				("HasDefault", "Constant", a => field.HasDefault = a, a => field.Constant = a ? new ConstantUser(1) : null),
+				("HasFieldRVA", "InitialValue", a => field.HasFieldRVA = a, a => field.InitialValue = a ? new byte[4] : null),
+				("HasFieldMarshal", "MarshalType", a => param.HasFieldMarshal = a, a => param.MarshalType = a ? new MarshalType(NativeType.I4) : null),
+				("HasDefault", "Constant", a => param.HasDefault = a, a => param.Constant = a ? new ConstantUser(1) : null),
+				("PinvokeImpl", "ImplMap", a => pinvoke.IsPinvokeImpl = a, a => pinvoke.ImplMap = a ? new ImplMapUser(new ModuleRefUser(created.Module, "native.dll"), "PInvoke", PInvokeAttributes.CallConvWinapi) : null),
+				("HasDefault", "Constant", a => property.HasDefault = a, a => property.Constant = a ? new ConstantUser(1) : null),
+			};
+			foreach (var (flag, data, setFlag, setData) in changes) {
+				setData(true);
+				Assert.Contains($"has {data} but not the {flag} flag", Assert.Single(GetWarnings(created.Module)), StringComparison.Ordinal);
+				using (var read = created.WriteAndRead()) {
+					// Not if the file was already like that
+					Assert.Empty(GetWarnings(read));
+				}
+				setFlag(true);
+				Assert.Empty(GetWarnings(created.Module));
+				setData(false);
+				if (flag is not "HasSecurity" and not "HasFieldRVA") {
+					Assert.Contains($"has the {flag} flag but no {data}", Assert.Single(GetWarnings(created.Module)), StringComparison.Ordinal);
+					using var read = created.WriteAndRead();
+					Assert.Empty(GetWarnings(read));
+				}
+				setFlag(false);
+			}
+		}
+
+		// A field that was read had both
+		[Fact]
+		public void RemovingTheDataOfAReadMemberIsAWarning() {
+			var field = created.AddField("Field", Types.Int32);
+			field.HasFieldMarshal = true;
+			field.MarshalType = new MarshalType(NativeType.I4);
+			using var module = created.WriteAndRead();
+			CreatedModule.GetType(module).FindField("Field")!.MarshalType = null;
+			Assert.Contains("Ns.Type::Field", Assert.Single(GetWarnings(module)), StringComparison.Ordinal);
+		}
+
 		// The token of an instruction can be the row of a signature or of the assembly. A reader only returns
 		// types and members, so the tokens are read from the method's code.
 		[Fact]

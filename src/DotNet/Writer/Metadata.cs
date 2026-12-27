@@ -1656,6 +1656,10 @@ namespace dnlib.DotNet.Writer {
 					AddGenericParams(new MDToken(Table.TypeDef, typeRid), type.GenericParameters);
 				if (type.HasDeclSecurities)
 					AddDeclSecurities(new MDToken(Table.TypeDef, typeRid), type.DeclSecurities);
+				// HasSecurity without security attributes isn't checked: compilers set the flag if the type or method has a
+				// SuppressUnmanagedCodeSecurityAttribute
+				if (!type.HasSecurity && type.HasDeclSecurities)
+					CheckFlag(type, false, true, (uint)TypeAttributes.HasSecurity, "HasSecurity", FlagData.DeclSecurities);
 				AddInterfaceImpls(typeRid, type.Interfaces);
 				AddClassLayout(type);
 				AddNestedType(type, type.DeclaringType);
@@ -1677,6 +1681,8 @@ namespace dnlib.DotNet.Writer {
 					AddFieldRVA(field);
 					AddImplMap(new MDToken(Table.Field, rid), field);
 					AddConstant(new MDToken(Table.Field, rid), field);
+					CheckFlag(field, field.HasFieldMarshal, field.MarshalType is not null, (uint)FieldAttributes.HasFieldMarshal, "HasFieldMarshal", FlagData.MarshalType);
+					CheckFlag(field, field.HasDefault, field.Constant is not null, (uint)FieldAttributes.HasDefault, "HasDefault", FlagData.Constant);
 				}
 
 				var methods = type.Methods;
@@ -1698,7 +1704,10 @@ namespace dnlib.DotNet.Writer {
 						AddGenericParams(new MDToken(Table.Method, rid), method.GenericParameters);
 					if (method.HasDeclSecurities)
 						AddDeclSecurities(new MDToken(Table.Method, rid), method.DeclSecurities);
+					if (!method.HasSecurity && method.HasDeclSecurities)
+						CheckFlag(method, false, true, (uint)MethodAttributes.HasSecurity, "HasSecurity", FlagData.DeclSecurities);
 					AddImplMap(new MDToken(Table.Method, rid), method);
+					CheckFlag(method, method.IsPinvokeImpl, method.ImplMap is not null, (uint)MethodAttributes.PinvokeImpl, "PinvokeImpl", FlagData.ImplMap);
 					AddMethodImpls(method, method.Overrides);
 					var paramDefs = method.ParamDefs;
 					int count2 = paramDefs.Count;
@@ -1713,6 +1722,8 @@ namespace dnlib.DotNet.Writer {
 						tablesHeap.ParamTable[pdRid] = pdRow;
 						AddConstant(new MDToken(Table.Param, pdRid), pd);
 						AddFieldMarshal(new MDToken(Table.Param, pdRid), pd);
+						CheckFlag(pd, pd.HasDefault, pd.Constant is not null, (uint)ParamAttributes.HasDefault, "HasDefault", FlagData.Constant);
+						CheckFlag(pd, pd.HasFieldMarshal, pd.MarshalType is not null, (uint)ParamAttributes.HasFieldMarshal, "HasFieldMarshal", FlagData.MarshalType);
 					}
 				}
 
@@ -1746,10 +1757,68 @@ namespace dnlib.DotNet.Writer {
 					var row = new RawPropertyRow((ushort)prop.Attributes, stringsHeap.Add(prop.Name), GetSignature(prop.PropertySig));
 					tablesHeap.PropertyTable[rid] = row;
 					AddConstant(new MDToken(Table.Property, rid), prop);
+					CheckFlag(prop, prop.HasDefault, prop.Constant is not null, (uint)PropertyAttributes.HasDefault, "HasDefault", FlagData.Constant);
 					AddMethodSemantics(prop);
 				}
 			}
 		}
+
+		// The data that a flag is for. The names are the names of the properties, they're in the warnings.
+		enum FlagData {
+			DeclSecurities,
+			MarshalType,
+			Constant,
+			ImplMap,
+			InitialValue,
+		}
+
+		// The runtime only looks for some data if the owner has a flag (.NET Framework doesn't check a security demand if
+		// HasSecurity isn't set), and can fail if there's a flag but no data. Setting one of them doesn't change the other.
+		void CheckFlag(IMDTokenProvider member, bool hasFlag, bool hasData, uint flag, string flagName, FlagData data) {
+			if (hasFlag == hasData)
+				return;
+			// No warning if the member was already like that in its file
+			var mod = member switch {
+				TypeDefMD type => type.ReaderModule,
+				FieldDefMD field => field.ReaderModule,
+				MethodDefMD method => method.ReaderModule,
+				ParamDefMD parameter => parameter.ReaderModule,
+				PropertyDefMD property => property.ReaderModule,
+				_ => null,
+			};
+			if (mod is not null) {
+				var token = new MDToken(member.MDToken.Table, ((IMDTokenProviderMD)member).OrigRid);
+				if ((GetOriginalFlags(mod, token) & flag) != 0 == hasFlag && HasOriginalData(mod, token, data) == hasData)
+					return;
+			}
+			object memberName = member is ParamDef param ? param.Name : member;
+			if (hasFlag)
+				Warning("{0} '{1}' has the {2} flag but no {3}. The runtime can fail to use it: clear the flag or set {3}.", member.MDToken.Table, memberName, flagName, data);
+			else
+				Warning("{0} '{1}' has {3} but not the {2} flag. The runtime can ignore the data: set the flag.", member.MDToken.Table, memberName, flagName, data);
+		}
+
+		static uint GetOriginalFlags(ModuleDefMD mod, MDToken token) {
+			var tables = mod.TablesStream;
+			return token.Table switch {
+				Table.TypeDef => tables.TryReadTypeDefRow(token.Rid, out var row) ? row.Flags : 0,
+				Table.Field => tables.TryReadFieldRow(token.Rid, out var row) ? row.Flags : 0U,
+				Table.Method => tables.TryReadMethodRow(token.Rid, out var row) ? row.Flags : 0U,
+				Table.Param => tables.TryReadParamRow(token.Rid, out var row) ? row.Flags : 0U,
+				Table.Property => tables.TryReadPropertyRow(token.Rid, out var row) ? row.PropFlags : 0U,
+				_ => 0,
+			};
+		}
+
+		static bool HasOriginalData(ModuleDefMD mod, MDToken token, FlagData data) =>
+			data switch {
+				FlagData.DeclSecurities => mod.Metadata.GetDeclSecurityRidList(token.Table, token.Rid).Count != 0,
+				FlagData.MarshalType => mod.Metadata.GetFieldMarshalRid(token.Table, token.Rid) != 0,
+				FlagData.Constant => mod.Metadata.GetConstantRid(token.Table, token.Rid) != 0,
+				FlagData.ImplMap => mod.Metadata.GetImplMapRid(token.Table, token.Rid) != 0,
+				FlagData.InitialValue => mod.Metadata.GetFieldRVARid(token.Rid) != 0,
+				_ => throw new InvalidOperationException(),
+			};
 
 		/// <summary>
 		/// Writes <c>TypeDef</c>, <c>Field</c>, <c>Method</c>, <c>Event</c>,
@@ -3132,8 +3201,11 @@ namespace dnlib.DotNet.Writer {
 						return;
 					}
 				}
-				else
+				else {
+					if (!field.HasFieldRVA)
+						CheckFlag(field, false, true, (uint)FieldAttributes.HasFieldRVA, "HasFieldRVA", FlagData.InitialValue);
 					VerifyFieldSize(field, ivBytes.Length);
+				}
 				uint rid = GetRid(field);
 				if (sharedData is not null) {
 					fieldToInitialValue[field] = sharedData;
