@@ -278,6 +278,11 @@ namespace dnlib.DotNet {
 
 		// Imports a type in a signature, eg. an element type, a generic argument or a function pointer's parameter type
 		TypeSig? ImportSigPart(Type? type, Type? modifiedType, bool isFnPtrPart = false) {
+			// The element type of a MetadataLoadContext's type can be a modified type
+			if (type is not null && type.IsModifiedType()) {
+				modifiedType ??= type;
+				type = type.UnderlyingSystemType;
+			}
 			var ts = ImportSigPartWithoutModifiers(type, modifiedType);
 			if (modifiedType is null || !modifiedType.CanReadInnerModifiers(isFnPtrPart))
 				return ts;

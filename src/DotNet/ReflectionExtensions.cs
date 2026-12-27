@@ -113,10 +113,52 @@ namespace dnlib.DotNet {
 			if (a == typeof(IntPtr)) return ElementType.I;
 			if (a == typeof(UIntPtr)) return ElementType.U;
 			if (a == typeof(object)) return ElementType.Object;
+			if (a.GetType() != runtimeType && GetCoreLibraryElementType(a) is ElementType elementType)
+				return elementType;
 
 			if (a.IsNativeValueType2())
 				return ElementType.NativeValueTypeZapSig;
 			return a.IsValueType ? ElementType.ValueType : ElementType.Class;
+		}
+
+		// A MetadataLoadContext has its own core library: its System.Int32 isn't typeof(int)
+		static ElementType? GetCoreLibraryElementType(Type a) {
+			if (a.IsNested || a.Namespace != "System")
+				return null;
+			ElementType? elementType = a.Name switch {
+				"Void" => ElementType.Void,
+				"Boolean" => ElementType.Boolean,
+				"Char" => ElementType.Char,
+				"SByte" => ElementType.I1,
+				"Byte" => ElementType.U1,
+				"Int16" => ElementType.I2,
+				"UInt16" => ElementType.U2,
+				"Int32" => ElementType.I4,
+				"UInt32" => ElementType.U4,
+				"Int64" => ElementType.I8,
+				"UInt64" => ElementType.U8,
+				"Single" => ElementType.R4,
+				"Double" => ElementType.R8,
+				"String" => ElementType.String,
+				"TypedReference" => ElementType.TypedByRef,
+				"IntPtr" => ElementType.I,
+				"UIntPtr" => ElementType.U,
+				"Object" => ElementType.Object,
+				_ => null,
+			};
+			return elementType is not null && IsCoreLibrary(a.Assembly) ? elementType : null;
+		}
+
+		/// <summary>
+		/// Checks whether it's the core library of the runtime or of a <c>MetadataLoadContext</c>
+		/// </summary>
+		/// <param name="assembly">The assembly</param>
+		public static bool IsCoreLibrary([NotNullWhen(true)] this Assembly? assembly) {
+			var runtimeCoreLibrary = typeof(void).Assembly;
+			if (assembly == runtimeCoreLibrary)
+				return true;
+			// The runtime's assemblies are checked fast
+			return assembly is not null && assembly.GetType() != runtimeCoreLibrary.GetType() && new AssemblyNameInfo(assembly.GetName()).IsCorLib();
 		}
 
 		/// <summary>
@@ -252,8 +294,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="self">The type</param>
 		public static bool IsModifiedType(this Type self) {
-			var modifiedType = ModifiedTypeReflection.modifiedType;
-			return modifiedType is not null && modifiedType.IsAssignableFrom(self.GetType());
+			var type = self.GetType();
+			if (type == runtimeType)
+				return false;
+			if (ModifiedTypeReflection.modifiedType is Type modifiedType && modifiedType.IsAssignableFrom(type))
+				return true;
+			// A MetadataLoadContext has its own class, also in .NET Framework
+			for (var baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType) {
+				if (baseType.FullName == "System.Reflection.RoModifiedType")
+					return true;
+			}
+			return false;
 		}
 
 		/// <summary>
@@ -495,7 +546,15 @@ namespace dnlib.DotNet {
 				return (MethodBase)GetMemberOfGenericTypeDefinition(method);
 			}
 #endif
-			var def = method.Module.ResolveMethod(method.MetadataToken)!;
+			MethodBase def;
+			try {
+				def = method.Module.ResolveMethod(method.MetadataToken)!;
+			}
+			catch (NotSupportedException) {
+				if (method is MethodInfo gmi2 && gmi2.IsGenericMethod && !gmi2.IsGenericMethodDefinition)
+					method = gmi2.GetGenericMethodDefinition();
+				return (MethodBase)FindMemberOfGenericTypeDefinition(method);
+			}
 			// The runtime can return the generic method instantiated with its own generic parameters instead of the
 			// generic method definition, eg. Base64Helper.Base64DecoderByte.DecodeWithWhiteSpaceBlockwiseWrapper<T>()
 			// in .NET 10's System.Private.CoreLib.
@@ -514,12 +573,31 @@ namespace dnlib.DotNet {
 			if (!hasMetadataTokens)
 				return (FieldInfo)GetMemberOfGenericTypeDefinition(field);
 #endif
-			return field.Module.ResolveField(field.MetadataToken)!;
+			try {
+				return field.Module.ResolveField(field.MetadataToken)!;
+			}
+			catch (NotSupportedException) {
+				return (FieldInfo)FindMemberOfGenericTypeDefinition(field);
+			}
 		}
 
-		const string ResolveOwnDefinitionJustification = "The property/event is looked up in the generic type definition of its own declaring type. " +
-			"If the trimmer removed it, the original property/event is returned.";
+		const string ResolveOwnDefinitionJustification = "The member is looked up in the generic type definition of its own declaring type. " +
+			"If the trimmer removed it, the original member is returned.";
 		const BindingFlags DeclaredMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+		// Used if the module can't resolve tokens (a MetadataLoadContext)
+		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = ResolveOwnDefinitionJustification)]
+		static MemberInfo FindMemberOfGenericTypeDefinition(MemberInfo member) {
+			var declType = member.DeclaringType;
+			if (!declType.IsGenericButNotGenericTypeDefinition())
+				return member;
+			int token = member.MetadataToken;
+			foreach (var m in declType.GetGenericTypeDefinition().GetMembers(DeclaredMembers)) {
+				if (m.MetadataToken == token)
+					return m;
+			}
+			return member;
+		}
 
 		/// <summary>
 		/// Gets the property definition of <paramref name="property"/>, eg. the property in the generic type definition

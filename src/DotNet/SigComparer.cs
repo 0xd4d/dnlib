@@ -2138,9 +2138,9 @@ exit:;
 			return mod is not null && mod.IsManifestModule && mod.Assembly.IsCorLib();
 		}
 
-		static bool IsCorLib(Module? a) => a is not null && a.Assembly.ManifestModule == a && a.Assembly == typeof(void).Assembly;
+		static bool IsCorLib(Module? a) => a is not null && a.Assembly.ManifestModule == a && a.Assembly.IsCoreLibrary();
 		static bool IsCorLib(IAssembly? a) => a.IsCorLib();
-		static bool IsCorLib(Assembly? a) => a == typeof(void).Assembly;
+		static bool IsCorLib(Assembly? a) => a.IsCoreLibrary();
 
 		/// <summary>
 		/// Compares modules
@@ -4115,7 +4115,11 @@ exit:;
 		}
 
 		// Compares a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
-		bool SigPartEquals(TypeSig? a, Type? b, Type? modifiedB) => Equals(a, b, b.IsGenericInstTypeInSignature(), modifiedB);
+		bool SigPartEquals(TypeSig? a, Type? b, Type? modifiedB) {
+			// The element type of a MetadataLoadContext's type can be a modified type
+			b = GetUnmodifiedType(b, out var modifiedB2);
+			return Equals(a, b, b.IsGenericInstTypeInSignature(), modifiedB ?? modifiedB2);
+		}
 
 		/// <summary>
 		/// Compares a function pointer signature with a .NET 8+ function pointer type
@@ -4265,7 +4269,11 @@ exit:;
 		}
 
 		// Hashes a type in a signature, eg. the type of a field or parameter, an element type or a generic argument
-		int GetHashCode_SigPart(Type? a) => GetHashCode_Type(a, a.IsGenericInstTypeInSignature());
+		int GetHashCode_SigPart(Type? a) {
+			// Same as SigPartEquals()
+			a = GetUnmodifiedType(a, out _);
+			return GetHashCode_Type(a, a.IsGenericInstTypeInSignature());
+		}
 
 		int GetHashCode_Type(Type? a, bool treatAsGenericInst) {
 			// **************************************************************************
