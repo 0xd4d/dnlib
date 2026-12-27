@@ -281,7 +281,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
-		/// Gets/sets the module kind
+		/// Gets/sets the module kind. The subsystem isn't updated if the kind is changed: if it's changed from
+		/// <see cref="ModuleKind.Console"/> to <see cref="ModuleKind.Windows"/> or the other way around, also set
+		/// <see cref="PEHeadersOptions.Subsystem"/> in <see cref="PEHeadersOptions"/>.
 		/// </summary>
 		public ModuleKind ModuleKind { get; set; }
 

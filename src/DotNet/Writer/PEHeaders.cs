@@ -120,7 +120,9 @@ namespace dnlib.DotNet.Writer {
 		public uint? Win32VersionValue;
 
 		/// <summary>
-		/// IMAGE_OPTIONAL_HEADER.Subsystem value
+		/// IMAGE_OPTIONAL_HEADER.Subsystem value. The writer options initialize it from the module, it isn't updated if
+		/// <see cref="ModuleWriterOptionsBase.ModuleKind"/> is changed. Set it to <see cref="dnlib.PE.Subsystem.WindowsCui"/>
+		/// (console program) or <see cref="dnlib.PE.Subsystem.WindowsGui"/> too.
 		/// </summary>
 		public Subsystem? Subsystem;
 
