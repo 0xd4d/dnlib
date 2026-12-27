@@ -12,7 +12,7 @@ namespace dnlib.DotNet {
 	/// <summary>
 	/// A high-level representation of a row in the ModuleRef table
 	/// </summary>
-	public abstract class ModuleRef : IHasCustomAttribute, IMemberRefParent, IHasCustomDebugInformation, IResolutionScope, IModule, IOwnerModule {
+	public abstract class ModuleRef : IHasCustomAttribute, IMemberRefParent, IHasCustomDebugInformation, IResolutionScope, IModule, IOwnerModule, ITokenOperand {
 		/// <summary>
 		/// The row id in its table
 		/// </summary>

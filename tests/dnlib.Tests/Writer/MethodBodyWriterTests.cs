@@ -599,6 +599,31 @@ namespace dnlib.Tests.Writer {
 			Assert.Contains("Instruction operand is null", exception.Message, StringComparison.Ordinal);
 		}
 
+		// ldtoken [.module Other.netmodule] in ilasm. .NET Framework loads it: it's the <Module> type of that module. The
+		// operand was null, and the method couldn't be written.
+		[Fact]
+		public void OperandOfLdtokenCanBeAModuleRef() {
+			var created = new CreatedModule();
+			var moduleRef = new ModuleRefUser(created.Module, "Other.netmodule");
+			created.AddMethod("M", OpCodes.Ldtoken.ToInstruction(moduleRef), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			// Not the other instructions with a type operand
+			created.AddMethod("Isinst", OpCodes.Ldnull.ToInstruction(), new Instruction(OpCodes.Isinst, moduleRef), OpCodes.Pop.ToInstruction(), OpCodes.Ret.ToInstruction());
+
+			using var module = created.WriteAndRead();
+			var type = CreatedModule.GetType(module);
+			Assert.Null(type.FindMethod("Isinst")!.Body!.Instructions[1].Operand);
+			type.Methods.Remove(type.FindMethod("Isinst")!);
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			foreach (var m in new[] { module, written }) {
+				var instruction = CreatedModule.GetType(m).FindMethod("M")!.Body!.Instructions[0];
+				Assert.Equal("Other.netmodule", Assert.IsType<ModuleRef>(instruction.Operand, exactMatch: false).Name);
+				Assert.Equal("IL_0000: ldtoken Other.netmodule", instruction.ToString());
+				new MemberFinder().FindAll(m);
+			}
+		}
+
 		// An experimental opcode (0xF0-0xFB followed by a byte) is written; one with an InlinePhi operand
 		// has no operand bytes. The byte operand of unaligned. is written too (it can be a byte or an sbyte).
 		[Fact]

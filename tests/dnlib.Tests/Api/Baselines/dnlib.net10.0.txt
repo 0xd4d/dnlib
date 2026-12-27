@@ -3154,7 +3154,7 @@ namespace dnlib.DotNet
         Dll = 2,
         NetModule = 3,
     }
-    public abstract class ModuleRef : dnlib.DotNet.ICodedToken, dnlib.DotNet.IFullName, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMemberRefParent, dnlib.DotNet.IModule, dnlib.DotNet.IOwnerModule, dnlib.DotNet.IResolutionScope, dnlib.DotNet.IScope
+    public abstract class ModuleRef : dnlib.DotNet.ICodedToken, dnlib.DotNet.IFullName, dnlib.DotNet.IHasCustomAttribute, dnlib.DotNet.IHasCustomDebugInformation, dnlib.DotNet.IMDTokenProvider, dnlib.DotNet.IMemberRefParent, dnlib.DotNet.IModule, dnlib.DotNet.IOwnerModule, dnlib.DotNet.IResolutionScope, dnlib.DotNet.IScope, dnlib.DotNet.ITokenOperand
     {
         protected dnlib.DotNet.CustomAttributeCollection? customAttributes;
         protected System.Collections.Generic.IList<dnlib.DotNet.Pdb.PdbCustomDebugInfo>? customDebugInfos;
