@@ -3841,7 +3841,7 @@ exit:;
 		readonly bool Equals_TypeNamespaces(UTF8String a, Type b) {
 			if (b.IsNested)
 				return true;
-			return Equals_TypeNamespaces(a, b.Namespace);
+			return Equals_TypeNamespaces(a, b.GetNamespace2());
 		}
 
 		/// <summary>
@@ -4433,7 +4433,7 @@ exit:;
 			if (a.IsNested)
 				hash = unchecked(hash + (HASHCODE_MAGIC_NESTED_TYPE + GetHashCode_EnclosingType(a.DeclaringType)));
 			else
-				hash = unchecked(hash + GetHashCode_TypeNamespace(a.Namespace));
+				hash = unchecked(hash + GetHashCode_TypeNamespace(a.GetNamespace2()));
 			return hash;
 		}
 

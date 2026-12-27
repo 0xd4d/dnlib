@@ -519,7 +519,7 @@ namespace dnlib.DotNet {
 
 		TypeRef? CreateTypeRef(Type type) {
 			if (!type.IsNested)
-				return module.UpdateRowId(new TypeRefUser(module, type.Namespace ?? string.Empty, ReflectionExtensions.Unescape(type.Name) ?? string.Empty, CreateScopeReference(type)));
+				return module.UpdateRowId(new TypeRefUser(module, type.GetNamespace2() ?? string.Empty, ReflectionExtensions.Unescape(type.Name) ?? string.Empty, CreateScopeReference(type)));
 			// Not recursive: the declaring types can be nested deeper than the recursion limit
 			var nestedTypes = new List<Type>();
 			var outerType = type;

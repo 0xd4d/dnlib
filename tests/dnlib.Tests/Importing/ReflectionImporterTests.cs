@@ -616,12 +616,13 @@ namespace dnlib.Tests.Importing {
 		}
 
 		// .NET's reflection escapes the characters of type names that have a meaning in a type name ('A\,B'), and the
-		// full name of a nested type that has its own namespace is 'Ns.Type+InnerNs.Inner'. The importer uses the
+		// full name of a nested type that has its own namespace is 'Ns.Type+InnerNs.Inner'. Mono also escapes the
+		// namespace, .NET and .NET Framework don't. The importer uses the
 		// names of the metadata.
 		[Fact]
 		public void TypeNamesAreTheNamesOfTheMetadata() {
 			var created = new CreatedModule();
-			var withComma = new TypeDefUser("Ns", "A,B", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			var withComma = new TypeDefUser("N,s", "A,B", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
 			created.Module.Types.Add(withComma);
 			var nested = new TypeDefUser("InnerNs", "Inner", created.Module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
 			created.Type.NestedTypes.Add(nested);
@@ -635,10 +636,11 @@ namespace dnlib.Tests.Importing {
 			var importedWithComma = Assert.IsType<TypeRef>(importer.Import(reflectionWithComma), exactMatch: false);
 			var importedNested = Assert.IsType<TypeRef>(importer.Import(reflectionNested), exactMatch: false);
 
-			Assert.Equal("Ns", importedWithComma.Namespace);
+			Assert.Equal("N,s", importedWithComma.Namespace);
 			Assert.Equal("A,B", importedWithComma.Name);
 			Assert.True(new SigComparer().Equals(withComma, reflectionWithComma));
 			Assert.True(new SigComparer().Equals(importedWithComma, reflectionWithComma));
+			Assert.Equal(new SigComparer().GetHashCode(withComma), new SigComparer().GetHashCode(reflectionWithComma));
 			Assert.Equal("Inner", importedNested.Name);
 			Assert.Equal("Ns.Type", importedNested.DeclaringType!.FullName);
 			// Mono's full name of the nested type has no namespace

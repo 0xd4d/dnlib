@@ -23,7 +23,7 @@ namespace dnlib.DotNet {
 			Debug2.Assert(type.IsTypeDef());
 			name = Unescape(type.Name) ?? string.Empty;
 			if (!type.IsNested)
-				@namespace = type.Namespace ?? string.Empty;
+				@namespace = type.GetNamespace2() ?? string.Empty;
 			else {
 				var declTypeFullName = Unescape(type.DeclaringType!.FullName)!;
 				var typeFullName = Unescape(type.FullName)!;
@@ -33,6 +33,16 @@ namespace dnlib.DotNet {
 					@namespace = typeFullName.Substring(declTypeFullName.Length + 1, typeFullName.Length - declTypeFullName.Length - 1 - name.Length - 1);
 			}
 		}
+
+		// Only Mono (also .NET's Mono VM) escapes the namespace like the name ('A\,B')
+		static readonly bool isNamespaceEscaped = Type.GetType("Mono.Runtime") is not null || isMonoDotNet;
+
+		/// <summary>
+		/// Same as <see cref="Type.Namespace"/> but it's always the namespace in the metadata, without escaped characters
+		/// </summary>
+		/// <param name="type">The type</param>
+		public static string? GetNamespace2(this Type type) =>
+			isNamespaceEscaped ? Unescape(type.Namespace) : type.Namespace;
 
 		/// <summary>
 		/// Checks whether it's a <see cref="ElementType.SZArray"/>
