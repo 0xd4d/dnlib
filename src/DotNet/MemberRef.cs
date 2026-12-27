@@ -470,14 +470,35 @@ namespace dnlib.DotNet {
 		/// <param name="gpContext">Context passed to the constructor</param>
 		/// <param name="class">Field/method class owner</param>
 		/// <returns></returns>
-		protected static GenericParamContext GetSignatureGenericParamContext(GenericParamContext gpContext, IMemberRefParent? @class) {
-			TypeDef? type = null;
-			var method = gpContext.Method;
+		protected static GenericParamContext GetSignatureGenericParamContext(GenericParamContext gpContext, IMemberRefParent? @class) =>
+			GetSignatureContext(gpContext, @class);
 
-			if (@class is TypeSpec ts && ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig gis)
-				type = gis.GenericType.ToTypeDefOrRef().ResolveTypeDef();
-
-			return new GenericParamContext(type, method);
+		/// <summary>
+		/// Gets the owners of the generic parameters in the signature of a member reference. It's the signature
+		/// of the referenced member: <c>!0</c> is a parameter of the member's type and <c>!!0</c> is a parameter
+		/// of the referenced method. They're never parameters of the method that uses the reference.
+		/// </summary>
+		/// <param name="gpContext">Context of the code that uses the member reference</param>
+		/// <param name="class">Class of the member reference</param>
+		internal static GenericParamContext GetSignatureContext(GenericParamContext gpContext, IMemberRefParent? @class) {
+			if (@class is TypeSpec ts) {
+				return ts.TypeSig.RemovePinnedAndModifiers() switch {
+					// The method isn't known until the reference is resolved
+					GenericInstSig gis => new GenericParamContext(gis.GenericType.ToTypeDefOrRef().ResolveTypeDef()),
+					// CLASS or VALUETYPE and a token is the same as the token as the class
+					TypeDefOrRefSig sig => new GenericParamContext(sig.TypeDefOrRef as TypeDef),
+					// The runtime creates the methods of an array type (eg. !0[,]::Get()). They have no generic parameters,
+					// so their signatures use the same ones as the array type: those of the caller.
+					ArraySigBase => gpContext,
+					_ => new GenericParamContext(),
+				};
+			}
+			return @class switch {
+				TypeDef td => new GenericParamContext(td),
+				// The call site signature of a vararg method
+				MethodDef md => GenericParamContext.Create(md),
+				_ => new GenericParamContext(),
+			};
 		}
 
 		/// <inheritdoc/>
