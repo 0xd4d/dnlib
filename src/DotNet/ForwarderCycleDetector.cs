@@ -41,7 +41,9 @@ namespace dnlib.DotNet {
 			return false;
 		}
 
-		// The source module can also be a module of an assembly that the resolver returned
+		// The source module can also be a module of an assembly that the resolver returned, and it's a new object each time if
+		// the resolver doesn't cache. This checks if it's the same file, not if a reference matches it like SigComparer does, so
+		// it's strict (case sensitive): if it's wrong, a cycle is found later, but a valid chain is never stopped.
 		static bool IsSameModule(ModuleDef? a, ModuleDef? b) =>
 			a == b || (a is not null && b is not null && UTF8String.Equals(a.Name, b.Name) && a.Location == b.Location &&
 				AssemblyNameComparer.CompareAll.Equals(a.Assembly, b.Assembly));
