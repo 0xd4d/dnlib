@@ -120,6 +120,30 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Equal documents are one document in PdbState. Fixed in this commit: the type had no document if it used the second one.
+		[Fact]
+		public void DocumentOfATypeCanBeEqualToAnotherDocument() {
+			static PdbDocument Create(string url) => new(url, PdbDocumentConstants.LanguageCSharp, Guid.Empty, Guid.Empty, Guid.Empty, Array.Empty<byte>());
+			var written = ChangeAndWrite(module => {
+				var second = Create("b.cs");
+				module.PdbState!.Add(Create("a.cs"));
+				module.PdbState.Add(second);
+				var documents = new PdbTypeDefinitionDocumentsDebugInfo();
+				documents.Documents.Add(second);
+				module.Find("Code", isReflectionName: true)!.CustomDebugInfos.Add(documents);
+			});
+			// Equal documents aren't written: change the name of the second one. The name's part is a blob: its size and the text
+			var pdb = written.Pdb!;
+			var name = new byte[] { 4, (byte)'b', (byte)'.', (byte)'c', (byte)'s' };
+			int index = Enumerable.Range(0, pdb.Length - name.Length).Single(i => name.SequenceEqual(pdb.Skip(i).Take(name.Length)));
+			pdb[index + 1] = (byte)'a';
+
+			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, pdb);
+			var document = writtenModule.PdbState!.Documents.Single(a => a.Url.EndsWith("a.cs", StringComparison.Ordinal));
+			var infos = writtenModule.Find("Code", isReflectionName: true)!.CustomDebugInfos;
+			Assert.Same(document, Assert.Single(infos.OfType<PdbTypeDefinitionDocumentsDebugInfo>().Last().Documents));
+		}
+
 		// A kind that dnlib doesn't know keeps its GUID and its bytes
 		[Fact]
 		public void UnknownKindKeepsItsGuidAndData() {

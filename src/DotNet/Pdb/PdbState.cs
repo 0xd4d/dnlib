@@ -229,7 +229,20 @@ namespace dnlib.DotNet.Pdb {
 		internal bool TryGetDocument(MDToken token, [NotNullWhen(true)] out PdbDocument? document) {
 			theLock.Enter();
 			try {
-				return tokenToDocument.TryGetValue(token, out document);
+				if (tokenToDocument.TryGetValue(token, out document))
+					return true;
+				// Equal documents of the PDB are one document here, the one that was added first. A document that was removed isn't
+				// added again: its name could then be written to the PDB file, but nothing else uses it.
+				if (reader is null)
+					return false;
+				var documents = reader.Documents;
+				int index = unchecked((int)token.Rid - 1);
+				if (unchecked((uint)index) >= (uint)documents.Count || documents[index].MDToken != token)
+					return false;
+				var key = new DocumentKey(documents[index]);
+				if (!readerIndex.TryGetValue(key, out document))
+					document = FindEqual_NoLock(key);
+				return document is not null;
 			}
 			finally {
 				theLock.Exit();
