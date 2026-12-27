@@ -124,6 +124,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData("object constant", "has an unsupported type: System.Object")]
 		[InlineData("null namespace", "Namespace (using) is null")]
 		[InlineData("null document name", "Document name is null")]
+		// Fixed in this commit: NullReferenceException
+		[InlineData("null source code", "Source code blob is null")]
 		[InlineData("65508 bytes of custom debug info", "too much custom debug info")]
 		[InlineData("5456 async steps", "too many steps")]
 		public void DebugInfoThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
@@ -316,6 +318,9 @@ namespace dnlib.Tests.Pdb {
 					break;
 				case "null document name":
 					module.PdbState!.Add(new PdbDocument { Url = null! });
+					break;
+				case "null source code":
+					module.PdbState!.Documents.First().CustomDebugInfos.Add(new PdbEmbeddedSourceCustomDebugInfo(null!));
 					break;
 				case "65508 bytes of custom debug info":
 					infos.Add(new PdbEditAndContinueLocalSlotMapCustomDebugInfo(new byte[65508 - 12]));
@@ -727,6 +732,20 @@ namespace dnlib.Tests.Pdb {
 			Write(module, logger);
 			Assert.Empty(logger.Errors);
 			Assert.Contains("isn't a nested type of the type of its method", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+		}
+
+		// Fixed in this commit: there was no message
+		[Fact]
+		public void SequencePointWithoutADocumentIsAWarning() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			using var module = Load();
+			var body = DebugInfoSource.GetMethod(module, "NoLocals").Body!;
+			body.SetSequencePoint(body.Instructions[0], new SequencePoint(null!, 1, 1, 1, 2));
+			body.SetSequencePoint(body.Instructions[1], new SequencePoint(null!, 2, 1, 2, 2));
+			Write(module, logger);
+			Assert.Empty(logger.Errors);
+			Assert.Contains("their document is null", Assert.Single(logger.Warnings), StringComparison.Ordinal);
 		}
 
 		// Old compilers split the name of the state machine type of an explicitly implemented method into a namespace

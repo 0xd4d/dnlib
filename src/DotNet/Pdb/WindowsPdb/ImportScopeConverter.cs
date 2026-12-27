@@ -319,7 +319,34 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			}
 		}
 
+		// A removed type has no module
+		bool IsRemovedType(ITypeDefOrRef? type) {
+			if (!HasRemovedType(type is TypeSpec ts ? ts.TypeSig : (type as TypeDef)?.ToTypeSig(), 0))
+				return false;
+			Warning("An import isn't written, its type was removed from the module: {0}", type);
+			return true;
+		}
+
+		static bool HasRemovedType(TypeSig? sig, int depth) {
+			for (; sig is not null && depth < 100; depth++) {
+				if (sig is TypeDefOrRefSig typeSig)
+					return typeSig.TypeDef is { Module: null };
+				if (sig is GenericInstSig genericSig) {
+					foreach (var arg in genericSig.GenericArguments) {
+						if (HasRemovedType(arg, depth + 1))
+							return true;
+					}
+					sig = genericSig.GenericType;
+				}
+				else
+					sig = sig.Next;
+			}
+			return false;
+		}
+
 		string? GetAssemblyQualifiedName(ITypeDefOrRef type) {
+			if (IsRemovedType(type))
+				return null;
 			var name = type is null or InvalidTypeDefOrRef ? null : FullNameFactory.AssemblyQualifiedName(type, this);
 			if (string.IsNullOrEmpty(name)) {
 				Error("The type of an import is null or has no name");

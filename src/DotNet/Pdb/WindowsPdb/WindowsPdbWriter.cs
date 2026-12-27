@@ -139,8 +139,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return docWriter;
 			docWriter = writer.DefineDocument(GetDocumentUrl(pdbDoc), pdbDoc.Language, pdbDoc.LanguageVendor, pdbDoc.DocumentType)!;
 			docWriter.SetCheckSum(pdbDoc.CheckSumAlgorithmId, pdbDoc.CheckSum);
-			if (TryGetCustomDebugInfo(pdbDoc, out PdbEmbeddedSourceCustomDebugInfo? sourceCdi))
-				docWriter.SetSource(sourceCdi.SourceCodeBlob);
+			if (TryGetCustomDebugInfo(pdbDoc, out PdbEmbeddedSourceCustomDebugInfo? sourceCdi)) {
+				if (sourceCdi.SourceCodeBlob is null)
+					Error("Source code blob is null. Document: {0}", pdbDoc.Url);
+				else
+					docWriter.SetSource(sourceCdi.SourceCodeBlob);
+			}
 			pdbDocs.Add(pdbDoc, docWriter);
 			return docWriter;
 		}
@@ -314,6 +318,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				int count = 0, instrOffset = 0;
 				PdbDocument? lastDoc = null;
 				int lastDocIndex = -1;
+				bool hasNullDocument = false;
 				Instruction? instr;
 				// A null instruction isn't written by the method body writer
 				for (int i = 0; i < instrs.Count; i++, instrOffset += instr?.GetSize() ?? 0) {
@@ -322,8 +327,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					if (seqp is null)
 						continue;
 					var doc = seqp.Document;
-					if (doc is null)
+					if (doc is null) {
+						// One warning per method
+						if (!hasNullDocument)
+							pdbWriter.Warning("One or more sequence points aren't written, their document is null. Method {0} ({1:X8})", method, method.MDToken.Raw);
+						hasNullDocument = true;
 						continue;
+					}
 
 					int docIndex;
 					if ((object)doc == lastDoc)

@@ -311,6 +311,10 @@ End Namespace
 		[InlineData("long name", "Import is too long for a Windows PDB")]
 		[InlineData("null type", "has no name")]
 		[InlineData("assembly without an alias", "has no alias")]
+		// Fixed in this commit: the name of the type's assembly was <<<NULL>>>. It's a warning.
+		[InlineData("removed type", "its type was removed from the module")]
+		[InlineData("removed type alias", "its type was removed from the module")]
+		[InlineData("removed type in a generic type", "its type was removed from the module")]
 		public void ImportThatCanNotBeWrittenIsSkippedIfTheErrorIsIgnored(string what, string expectedError) {
 			SkipUnlessWindows();
 			var portable = CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
@@ -337,11 +341,28 @@ End Namespace
 				case "assembly without an alias":
 					scope.Imports.Add(new PdbImportAssemblyNamespace(new AssemblyRefUser("Unknown"), "Ns"));
 					break;
+				case "removed type":
+				case "removed type alias":
+				case "removed type in a generic type":
+					var type = module.Find("Outer", isReflectionName: true)!;
+					module.Types.Remove(type);
+					if (what == "removed type")
+						scope.Imports.Add(new PdbImportType(type));
+					else if (what == "removed type alias")
+						scope.Imports.Add(new PdbAliasType("Alias", type));
+					else {
+						var list = new TypeRefUser(module, "System.Collections.Generic", "List`1", module.CorLibTypes.AssemblyRef);
+						scope.Imports.Add(new PdbAliasType("Alias", new TypeSpecUser(new GenericInstSig(new ClassSig(list), new SZArraySig(new ClassSig(type))))));
+					}
+					break;
 				default:
 					throw new InvalidOperationException();
 				}
 				scope.Imports.Add(new PdbImportNamespace("Last"));
 				written = Write(module, logger);
+				// The default logger throws if it's an error
+				if (what.StartsWith("removed type", StringComparison.Ordinal))
+					Write(module);
 			}
 
 			Assert.Contains(logger.Errors, a => a.Contains(expectedError));
