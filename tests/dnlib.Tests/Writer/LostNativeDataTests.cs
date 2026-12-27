@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -122,6 +123,31 @@ namespace dnlib.Tests.Writer {
 			else
 				type.Fields.Remove(field);
 			Assert.Empty(GetWarnings(module));
+		}
+
+		// .NET doesn't load the file, and .NET Framework crashes when the method is called
+		[Theory, InlineData(false), InlineData(true)]
+		public void ExportsInAnILOnlyFileAreAnError(bool isILOnly) {
+			using var module = Load(Header + ".class public C { .method public static void M() cil managed { ret } }");
+			module.Find("C", isReflectionName: true)!.FindMethod("M")!.ExportInfo = new MethodExportInfo("M");
+			void Write(ILogger? logger) {
+				var options = new ModuleWriterOptions(module) { Logger = logger };
+				options.Cor20HeaderOptions.Flags = isILOnly ? ComImageFlags.ILOnly : 0;
+				module.Write(new MemoryStream(), options);
+			}
+
+			var logger = new LogCollector();
+			Write(logger);
+
+			Assert.Empty(logger.Warnings);
+			if (isILOnly) {
+				Assert.Contains("exported methods", Assert.Single(logger.Errors), StringComparison.Ordinal);
+				Assert.Throws<ModuleWriterException>(() => Write(null));
+			}
+			else {
+				Assert.Empty(logger.Errors);
+				Write(null);
+			}
 		}
 	}
 }

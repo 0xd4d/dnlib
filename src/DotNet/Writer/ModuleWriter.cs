@@ -362,6 +362,8 @@ namespace dnlib.DotNet.Writer {
 			imageCor20Header.EntryPoint = GetEntryPoint();
 			var cor20Flags = UpdateStrongNameSignedFlag(Options.Cor20HeaderOptions.Flags ?? ComImageFlags.ILOnly);
 			imageCor20Header.Flags = cor20Flags;
+			if (managedExportsWriter.HasExports && (cor20Flags & ComImageFlags.ILOnly) != 0)
+				Error("The module has exported methods but it's an IL-only file. .NET doesn't load it or the program crashes when an exported method is called. Clear ComImageFlags.ILOnly in Cor20HeaderOptions.Flags.");
 
 			importAddressTable.ImportDirectory = importDirectory;
 			importDirectory.ImportAddressTable = importAddressTable;
