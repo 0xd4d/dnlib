@@ -753,6 +753,27 @@ namespace dnlib.DotNet {
 		private protected bool GetFieldSize(FieldSig? fieldSig, int ptrSize, out uint size, out uint maxSize) =>
 			FieldSizeCalculator.TryGetSize(fieldSig?.Type, ptrSize, declaringType2?.Module, out size, out maxSize);
 
+		// The packing size can be bigger if it's an auto layout type (the CLR ignores it), and a bigger alignment could be bigger
+		// than the file alignment
+		const uint MaxDataAlignment = 128;
+
+		/// <summary>
+		/// Gets the alignment that the data of this field (<see cref="InitialValue"/>) needs
+		/// </summary>
+		internal uint GetDataAlignment() => GetDataAlignment(FieldSig);
+
+		private protected uint GetDataAlignment(FieldSig? fieldSig) {
+			var type = fieldSig?.Type.RemovePinnedAndModifiers();
+			int size = type is null ? -1 : type.ElementType.GetPrimitiveSize(ModuleDef.GetPointerSize(declaringType2?.Module));
+			if (size > 0)
+				return (uint)size;
+			return GetDataAlignment((type as TypeDefOrRefSig)?.TypeDef?.ClassLayout?.PackingSize ?? 0);
+		}
+
+		// The packing size of a type is the max alignment of its fields. 0 is the default packing size.
+		private protected static uint GetDataAlignment(ushort packingSize) =>
+			packingSize == 0 ? 8 : Utils.RoundToNextPowerOfTwo(Math.Min(packingSize, MaxDataAlignment));
+
 		/// <inheritdoc/>
 		public override string ToString() => FullName;
 	}
@@ -890,6 +911,62 @@ namespace dnlib.DotNet {
 		/// </summary>
 		internal uint OrigDataRva =>
 			ReaderModule.TablesStream.TryReadFieldRVARow(ReaderModule.Metadata.GetFieldRVARid(OrigRid), out var row) ? row.RVA : 0;
+
+		/// <summary>
+		/// Checks whether <see cref="FieldDef.InitialValue"/> isn't the data of the field that was read (it's
+		/// <paramref name="origDataRva"/>) anymore. The array can be the original one if the user changed it.
+		/// </summary>
+		internal bool HasNewInitialValue(RVA origDataRva) {
+			if (!initialValue_isInitialized)
+				return false;
+			var value = InitialValue;
+			// If it's the start of the old data, it's only a new value if the user removed the last bytes. If the type of the field is
+			// also smaller, the rest of the data isn't a part of the field.
+			if (value is not null && Utils.Equals(value, ReaderModule.ReadDataAt(origDataRva, value.Length)))
+				return IsInitialValueSet && GetFieldSize(out uint size) && (uint)value.Length < size;
+			// It can also be null because the size of the type wasn't known when it was read
+			if (value is null && !IsInitialValueSet)
+				return false;
+			return !Utils.Equals(value, ReadInitialValue(origDataRva));
+		}
+
+		/// <summary>
+		/// Checks whether a new value isn't bigger than the old value. <see cref="FieldDef.InitialValue"/> can have some bytes after the
+		/// value of the field. They're not written, so they must be the bytes that are already there.
+		/// </summary>
+		internal bool FitsInOrigData(byte[] value, RVA origDataRva, uint origSize) {
+			if ((uint)value.Length <= origSize)
+				return true;
+			if (ReaderModule.ReadDataAt(origDataRva, value.Length) is not byte[] data)
+				return false;
+			for (int i = (int)origSize; i < value.Length; i++) {
+				if (value[i] != data[i])
+					return false;
+			}
+			return true;
+		}
+
+		/// <summary>
+		/// Gets the size and alignment of the data of the field that was read. <see cref="FieldDef.GetFieldSize()"/> and
+		/// <see cref="FieldDef.GetDataAlignment()"/> use the new type if the user changed the type of the field or the layout of the type.
+		/// </summary>
+		internal bool TryGetOrigDataLayout(out uint size, out uint alignment) {
+			size = 0;
+			alignment = 1;
+			if (!ReaderModule.TablesStream.TryReadFieldRow(OrigRid, out var row))
+				return false;
+			var sig = ReaderModule.ReadSignature(row.Signature, new GenericParamContext(declaringType2)) as FieldSig;
+			alignment = GetDataAlignment(sig);
+			if (sig?.Type.RemovePinnedAndModifiers() is TypeDefOrRefSig { TypeDef: TypeDefMD type } && type.ReaderModule == ReaderModule &&
+				ReaderModule.TablesStream.TryReadClassLayoutRow(ReaderModule.Metadata.GetClassLayoutRid(type.OrigRid), out var layoutRow)) {
+				alignment = GetDataAlignment(layoutRow.PackingSize);
+				if (layoutRow.ClassSize != 0 && layoutRow.ClassSize != type.ClassLayout?.ClassSize) {
+					size = layoutRow.ClassSize;
+					return true;
+				}
+			}
+			return GetFieldSize(sig, out size);
+		}
 
 		/// <summary>
 		/// <c>true</c> if the data of the field that was read is in a writable section

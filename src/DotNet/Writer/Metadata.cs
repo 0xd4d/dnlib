@@ -897,9 +897,20 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>
 		/// If <c>true</c>, use the original Field RVAs. If it has no RVA, assume it's a new
-		/// field value and create a new Field RVA.
+		/// field value and create a new Field RVA. A field with a new value also gets a new RVA
+		/// if the value can't be written over the old one, see <see cref="UpdatedFieldData"/>.
 		/// </summary>
 		internal bool KeepFieldRVA { get; set; }
+
+		/// <summary>
+		/// Checks whether new data can be written over the original data at an RVA. Only used if <see cref="KeepFieldRVA"/> is <c>true</c>.
+		/// </summary>
+		internal Func<RVA, uint, bool>? CanUpdateData { get; set; }
+
+		/// <summary>
+		/// New values of fields that must be written over the old values, with zeros after a smaller value. Only used if <see cref="KeepFieldRVA"/> is <c>true</c>.
+		/// </summary>
+		internal List<KeyValuePair<RVA, byte[]>> UpdatedFieldData { get; } = [];
 
 		/// <summary>
 		/// Gets the number of methods that will be written.
@@ -3215,7 +3226,8 @@ namespace dnlib.DotNet.Writer {
 			if (NoFieldData)
 				return;
 			// The RVA of a field from another module is an address in that module
-			if (field.RVA != 0 && KeepFieldRVA && !(field is FieldDefMD fieldMD && fieldMD.ReaderModule != module)) {
+			bool isKeptData = field.RVA != 0 && KeepFieldRVA && !(field is FieldDefMD fieldMD && fieldMD.ReaderModule != module);
+			if (isKeptData && CanKeepFieldRVA(field)) {
 				uint rid = GetRid(field);
 				var row = new RawFieldRVARow((uint)field.RVA, rid);
 				fieldRVAInfos.Add(field, row);
@@ -3261,9 +3273,9 @@ namespace dnlib.DotNet.Writer {
 					}
 				}
 				else {
-					if (!field.HasFieldRVA)
-						CheckFlag(field, false, true, (uint)FieldAttributes.HasFieldRVA, "HasFieldRVA", FlagData.InitialValue);
-					VerifyFieldSize(field, ivBytes.Length);
+					// Else CanKeepFieldRVA() has checked it
+					if (!isKeptData)
+						VerifyInitialValue(field, ivBytes, Error);
 				}
 				uint rid = GetRid(field);
 				if (sharedData is not null) {
@@ -3272,14 +3284,7 @@ namespace dnlib.DotNet.Writer {
 					return;
 				}
 
-				uint alignment = ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT;
-				// The data is aligned to the type's packing size, at most 128. The CLR only loads a sequential or
-				// explicit layout type if its packing size is 0 or a power of two <= 128. It ignores the packing size
-				// of an auto layout type, which can be anything up to 0xFFFF; a bigger alignment than 128 could be
-				// bigger than the file alignment and the write would fail.
-				if (field.FieldType is TypeDefOrRefSig tdrSig && tdrSig.TypeDef?.ClassLayout is { } classLayout)
-					alignment = Math.Max(alignment, Utils.RoundToNextPowerOfTwo(Math.Min(classLayout.PackingSize, MaxFieldInitialValueAlignment)));
-
+				uint alignment = Math.Max(ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT, field.GetDataAlignment());
 				var iv = new ByteArrayChunk(ivBytes, alignment);
 				// The runtime stores to the field's address in the image, so two fields can't share writable data
 				if (field is FieldDefMD { IsOrigDataThreadLocal: true }) {
@@ -3302,15 +3307,120 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		const uint MaxFieldInitialValueAlignment = 128;
+		/// <summary>
+		/// Called if <see cref="KeepFieldRVA"/> is <c>true</c>. Returns <c>false</c> if the field has a new value that needs a new RVA.
+		/// Nothing is an error: the old data can still be used, and that was always done without checking the value.
+		/// </summary>
+		bool CanKeepFieldRVA(FieldDef field) {
+			var rva = field.RVA;
+			if (field is not FieldDefMD fieldMD) {
+				if (field.InitialValue is byte[] userValue && !Utils.Equals(userValue, (module as ModuleDefMD)?.ReadDataAt(rva, userValue.Length)))
+					Warning("Field '{0}' (0x{1:X8}) has an RVA ({2:X8}), so its initial value isn't written. Set its RVA to 0 if the initial value should be written.", field, field.MDToken.Raw, (uint)rva);
+				return true;
+			}
+			// If the user changed the RVA, it's the address of the new data
+			if ((uint)rva != fieldMD.OrigDataRva)
+				return true;
+			bool isNewValue = fieldMD.HasNewInitialValue(rva);
+			// If only the type was changed, the field is a new view of the old data. Also if the type is smaller or needs another alignment.
+			if (!isNewValue && !fieldMD.IsInitialValueSet)
+				return true;
+			var value = field.InitialValue;
+			if (value is null) {
+				// If it's not a new value, the original value can't be read
+				if (isNewValue && field.HasFieldRVA)
+					Warning("Field '{0}' (0x{1:X8}) has no initial value, so it keeps the old value. Clear HasFieldRVA if it should have no value.", field, field.MDToken.Raw);
+				return !isNewValue || field.HasFieldRVA;
+			}
+			VerifyInitialValue(field, value, Warning);
+			if (IsOriginalDataAligned(fieldMD, (uint)rva)) {
+				if (!isNewValue)
+					return true;
+				if (CanUpdateData is not null && fieldMD.TryGetOrigDataLayout(out uint origSize, out _) && fieldMD.FitsInOrigData(value, rva, origSize) &&
+					CanUpdateData(rva, origSize) && !IsUsedByAnotherField(fieldMD.ReaderModule, (uint)rva, origSize)) {
+					// The rest of the old value is overwritten with zeros
+					var data = new byte[origSize];
+					Array.Copy(value, data, Math.Min(value.Length, data.Length));
+					UpdatedFieldData.Add(new(rva, data));
+					return true;
+				}
+			}
+			if (fieldMD.IsOrigDataThreadLocal && ThreadLocalDataError is not null) {
+				Warning("The new initial value of field '{0}' (0x{1:X8}) isn't written: it's thread-local data and doesn't fit in the old location. {2}", field, field.MDToken.Raw, ThreadLocalDataError);
+				return true;
+			}
+			if (!module.IsILOnly)
+				Warning("The initial value of field '{0}' (0x{1:X8}) can't be written over the old one, so it's written to a new address. Native code still uses the old address, and addresses in the value aren't relocated.", field, field.MDToken.Raw);
+			return false;
+		}
 
-		void VerifyFieldSize(FieldDef field, int size) {
+		// The old address is only aligned for the old type. The user could've changed the type, eg. to one with 8-byte elements.
+		static bool IsOriginalDataAligned(FieldDefMD field, uint rva) {
+			uint alignment = field.GetDataAlignment();
+			return (rva & (alignment - 1)) == 0 || (field.TryGetOrigDataLayout(out _, out uint origAlignment) && alignment <= origAlignment);
+		}
+
+		// Fields with the same value usually share the data (eg. if the file was written by dnlib), and then the value of only one
+		// of them must be changed
+		bool IsUsedByAnotherField(ModuleDefMD readerModule, uint rva, uint size) {
+			if (origFieldDataStarts is null || origFieldDataEnds is null) {
+				var starts = new List<ulong>();
+				var ends = new List<ulong>();
+				uint rows = readerModule.TablesStream.FieldRVATable.Rows;
+				for (uint rid = 1; rid <= rows; rid++) {
+					if (!readerModule.TablesStream.TryReadFieldRVARow(rid, out var row) || row.RVA == 0)
+						continue;
+					if (readerModule.ResolveField(row.Field) is not FieldDefMD other || !other.TryGetOrigDataLayout(out uint otherSize, out _) || otherSize == 0)
+						otherSize = 1;
+					starts.Add(row.RVA);
+					ends.Add((ulong)row.RVA + otherSize);
+				}
+				// Fields whose RVA was set by the user
+				foreach (var type in allTypeDefs) {
+					if (type is null)
+						continue;
+					foreach (var field in type.Fields) {
+						if (field is null || field.RVA == 0 || (field is FieldDefMD fieldMD && (fieldMD.ReaderModule != readerModule || (uint)field.RVA == fieldMD.OrigDataRva)))
+							continue;
+						starts.Add((uint)field.RVA);
+						ends.Add((ulong)field.RVA + Math.Max(1, field.GetFieldSize()));
+					}
+				}
+				starts.Sort();
+				ends.Sort();
+				origFieldDataStarts = starts;
+				origFieldDataEnds = ends;
+			}
+			// All data that starts before the end, without the data that ends before the start. One of them is this field.
+			return CountLessThan(origFieldDataStarts, (ulong)rva + size) - CountLessThan(origFieldDataEnds, (ulong)rva + 1) > 1;
+		}
+		List<ulong>? origFieldDataStarts, origFieldDataEnds;
+
+		static int CountLessThan(List<ulong> sorted, ulong value) {
+			int lo = 0, hi = sorted.Count;
+			while (lo < hi) {
+				int mid = lo + (hi - lo) / 2;
+				if (sorted[mid] < value)
+					lo = mid + 1;
+				else
+					hi = mid;
+			}
+			return lo;
+		}
+
+		void VerifyInitialValue(FieldDef field, byte[] value, Action<string, object?[]> reportError) {
+			if (!field.HasFieldRVA)
+				CheckFlag(field, false, true, (uint)FieldAttributes.HasFieldRVA, "HasFieldRVA", FlagData.InitialValue);
+			VerifyFieldSize(field, value.Length, reportError);
+		}
+
+		void VerifyFieldSize(FieldDef field, int size, Action<string, object?[]> reportError) {
 			var type = field.FieldSig?.Type.RemovePinnedAndModifiers();
 			if (type is null)
-				Error("Field '{0}' (0x{1:X8}) has an initial value but no type.", field, field.MDToken.Raw);
+				reportError("Field '{0}' (0x{1:X8}) has an initial value but no type.", [field, field.MDToken.Raw]);
 			else if (!field.GetFieldSize(out uint fieldSize)) {
 				if (size != 0 && !CanHaveInitialValue(type))
-					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type. The type can't have an initial value.", field, field.MDToken.Raw);
+					reportError("Field '{0}' (0x{1:X8}) initial value size != size of field type. The type can't have an initial value.", [field, field.MDToken.Raw]);
 			}
 			// The runtime ignores the extra bytes. A field that was read can have some, see FieldDefMD.InitialValue. If the user set
 			// the value, they probably forgot to change the type.
@@ -3318,7 +3428,7 @@ namespace dnlib.DotNet.Writer {
 				if (IsSmallInitialValueAllowed(field, type, size))
 					Warning("Field '{0}' (0x{1:X8}) initial value has {2} bytes but the size of the field type is {3} bytes.", field, field.MDToken.Raw, size, fieldSize);
 				else
-					Error("Field '{0}' (0x{1:X8}) initial value is smaller than the size of the field type.", field, field.MDToken.Raw);
+					reportError("Field '{0}' (0x{1:X8}) initial value is smaller than the size of the field type.", [field, field.MDToken.Raw]);
 			}
 			else if (field.IsInitialValueSet && (uint)size > fieldSize && (uint)size > field.GetMaxFieldSize())
 				Warning("Field '{0}' (0x{1:X8}) initial value has {2} bytes but the size of the field type is only {3} bytes. The field doesn't have the other bytes: change its type.", field, field.MDToken.Raw, size, fieldSize);

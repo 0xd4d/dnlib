@@ -236,9 +236,10 @@ namespace dnlib.DotNet.Writer {
 
 			Initialize();
 
-			// It's not safe to create new Field RVAs so re-use them all. The user can override
-			// this by setting field.RVA = 0 when creating a new field.InitialValue.
+			// Native code can use the data of the fields, so re-use all Field RVAs. A new field.InitialValue is written
+			// over the old value if it isn't bigger. The user can force a new RVA by setting field.RVA = 0.
 			metadata.KeepFieldRVA = true;
+			metadata.CanUpdateData = IsReusableLocation;
 			metadata.ThreadLocalDataError = "NativeModuleWriter can't add thread-local data to the file, all threads would share the data.";
 
 			metadata.CreateTables();
@@ -741,8 +742,8 @@ namespace dnlib.DotNet.Writer {
 			OnWriterEvent(ModuleWriterEvent.BeginCalculateRvasAndFileOffsets);
 
 			if (Options.OptimizeImageSize) {
-				// The vtable fixups and vtables are updated in place (see UpdateVTableFixups()) so nothing can be
-				// reused if it overlaps them (invalid images only), else it would be overwritten.
+				// The vtable fixups, the vtables (see UpdateVTableFixups()) and the fields with new values are updated in
+				// place so nothing can be reused if it overlaps them (invalid images only), else it would be overwritten.
 				inPlaceUpdatedRanges = GetInPlaceUpdatedRanges();
 
 				// There can be too many sections, see RemoveExtraSections(). No event handler can add more sections after this. Some of
@@ -867,6 +868,7 @@ namespace dnlib.DotNet.Writer {
 				methodBodies.WriteReusedMethodBodies(writer, destStreamBaseOffset);
 				writer.Position = pos;
 			}
+			UpdateFieldData(writer);
 			var sectionSizes = new SectionSizes(fileAlignment, sectionAlignment, headerLen, GetSectionSizeInfos);
 			UpdateHeaderFields(writer, entryPointIsManagedOrNoEntryPoint, entryPointToken, ref sectionSizes);
 			OnWriterEvent(ModuleWriterEvent.EndWriteChunks);
@@ -890,6 +892,32 @@ namespace dnlib.DotNet.Writer {
 			OnWriterEvent(ModuleWriterEvent.EndWritePEChecksum);
 
 			return imageLength;
+		}
+
+		// Writes the new values of the fields over the old values
+		void UpdateFieldData(DataWriter writer) {
+			if (metadata.UpdatedFieldData.Count == 0)
+				return;
+			var pos = writer.Position;
+			foreach (var kv in metadata.UpdatedFieldData) {
+				// The section isn't written if there are too many sections
+				if (!IsInOneSectionsFileData(kv.Key, (uint)kv.Value.Length))
+					continue;
+				writer.Position = ToWriterOffset(kv.Key);
+				writer.WriteBytes(kv.Value);
+			}
+			writer.Position = pos;
+
+			if (ModuleDefMD.VTableFixups is not VTableFixups vtableFixups)
+				return;
+			var vtables = new List<OrigVTableInfo>();
+			foreach (var vtable in vtableFixups)
+				vtables.Add(new OrigVTableInfo(vtable.RVA, unchecked((uint)vtable.Methods.Count * (vtable.Is64Bit ? 8U : 4))));
+			var ranges = new RvaRanges(vtables);
+			foreach (var kv in metadata.UpdatedFieldData) {
+				if (ranges.Overlaps(kv.Key, (uint)kv.Value.Length))
+					Warning("The new initial value of a field (RVA {0:X8}) is overwritten by a vtable: the field is a slot in the vtable. Use ModuleDef.VTableFixups.", (uint)kv.Key);
+			}
 		}
 
 		static bool TryGetRealDebugDirectorySize(IPEImage peImage, out uint realSize) {
@@ -1322,6 +1350,8 @@ namespace dnlib.DotNet.Writer {
 			var list = ReadOriginalVTables(origDir);
 			if (origDir.VirtualAddress != 0 && origDir.Size != 0)
 				list.Add(new OrigVTableInfo(origDir.VirtualAddress, origDir.Size));
+			foreach (var kv in metadata.UpdatedFieldData)
+				list.Add(new OrigVTableInfo(kv.Key, (uint)kv.Value.Length));
 			return new RvaRanges(list);
 		}
 
