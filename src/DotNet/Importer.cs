@@ -1436,7 +1436,7 @@ namespace dnlib.DotNet {
 				MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
 				result.Class = ImportOrNull(memberRef.Class);
 				result.Signature = ImportMemberSignature(memberRef.Signature, result.Class);
-				// A reference without a valid class can't be imported (a MethodDef of another module is imported as null)
+				// A reference without a valid class can't be imported
 				if (result.Class.IsInvalid())
 					result = null;
 				return result;
@@ -1457,8 +1457,10 @@ namespace dnlib.DotNet {
 				return module.UpdateRowId(new ModuleRefUser(module, modRef.Name));
 
 			if (parent is MethodDef method) {
+				// The parent can only be a method of this module. Else the parent is the method's class, like any other reference
+				// to a method of another module: the runtime then finds the method by its name and signature.
 				var dt = method.DeclaringType;
-				return dt is null || dt.Module != module ? null : method;
+				return dt is not null && dt.Module == module ? method : ImportParent(dt);
 			}
 
 			return null;

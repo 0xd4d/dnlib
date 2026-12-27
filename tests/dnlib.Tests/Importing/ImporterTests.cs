@@ -250,6 +250,30 @@ namespace dnlib.Tests.Importing {
 			Assert.Same(varargMethod, importer.ImportOrNull((IMethod)new MemberRefUser(user, "Vararg", new MethodSig(CallingConvention.VarArg, 0, user.CorLibTypes.Void, user.CorLibTypes.Int32), typeRef)));
 		}
 
+		// The compilers reference a vararg method of the same module through its MethodDef. In another module, it's the
+		// method's type (or the module, if it's a global method). It wasn't imported.
+		[Fact]
+		public void VarargCallSiteReferenceToAMethodDefOfAnotherModuleIsImported() {
+			var source = CreateSourceModule(out var type, out _, out _);
+			var corLib = source.CorLibTypes;
+			var varargMethod = new MethodDefUser("Vararg", new MethodSig(CallingConvention.VarArg, 0, corLib.Void, corLib.Int32));
+			type.Methods.Add(varargMethod);
+			var globalMethod = new MethodDefUser("Global", new MethodSig(CallingConvention.VarArg, 0, corLib.Void, corLib.Int32));
+			source.GlobalType!.Methods.Add(globalMethod);
+			var callSiteSig = new MethodSig(CallingConvention.VarArg, 0, corLib.Void, corLib.Int32) { ParamsAfterSentinel = [corLib.String] };
+			var importer = new Importer(CreateModule("Target"));
+
+			var callSite = new MemberRefUser(source, "Vararg", callSiteSig, varargMethod);
+			var imported = importer.Import(callSite);
+			Assert.Equal("Ns.Source", Assert.IsType<TypeRef>(imported.Class, exactMatch: false).FullName);
+			Assert.Equal("Source", imported.DeclaringType!.DefinitionAssembly!.Name);
+			Assert.Equal("System.String", Assert.Single(imported.MethodSig!.ParamsAfterSentinel!).FullName);
+			Assert.True(new SigComparer(SigComparerOptions.CompareDeclaringTypes).Equals(callSite, imported));
+
+			var global = importer.Import(new MemberRefUser(source, "Global", callSiteSig, globalMethod));
+			Assert.Equal("Source.dll", Assert.IsType<ModuleRef>(global.Class, exactMatch: false).Name);
+		}
+
 		// The overload that takes a MemberRef returns a MemberRef, so it can't return the definition
 		[Fact]
 		public void MemberRefOverloadReturnsAMemberRefOfTheTypeDef() {
@@ -458,7 +482,7 @@ namespace dnlib.Tests.Importing {
 		// method's own module)
 		[Fact]
 		public void MemberRefKeepsTheKindOfItsParent() {
-			var source = CreateSourceModule(out _, out var sourceMethod, out _);
+			var source = CreateSourceModule(out _, out _, out _);
 			var target = CreateModule("Target");
 			var targetType = new TypeDefUser("Ns", "Target", target.CorLibTypes.Object.TypeDefOrRef);
 			target.Types.Add(targetType);
@@ -479,9 +503,9 @@ namespace dnlib.Tests.Importing {
 			var inMethodOfTheTarget = importer.ImportOrNull(new MemberRefUser(target, "Method", signature, targetMethod));
 			Assert.Same(targetMethod, inMethodOfTheTarget!.Class);
 
-			// A method of another module can't be the parent, and there must be a parent
-			Assert.Null(importer.ImportOrNull(new MemberRefUser(source, "Method", signature, sourceMethod)));
+			// There must be a parent
 			Assert.Null(importer.ImportOrNull(new MemberRefUser(source, "Method", signature)));
+			Assert.Null(importer.ImportOrNull(new MemberRefUser(source, "Method", signature, new MethodDefUser("Loose", signature))));
 		}
 
 		[Fact]
