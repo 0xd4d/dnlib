@@ -330,6 +330,8 @@ namespace dnlib.DotNet.Writer {
 		protected override TypeDef[] GetAllTypeDefs() {
 			if (!PreserveTypeDefRids) {
 				var types2 = module.GetTypes().ToArray();
+				if (!module.IsManifestModule)
+					NormalMetadata.SortNetmoduleTypes(types2, mod);
 				InitializeTypeToRid(types2);
 				return types2;
 			}

@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Collections.Generic;
 using dnlib.DotNet.MD;
 
@@ -46,7 +47,37 @@ namespace dnlib.DotNet.Writer {
 		protected override TypeDef[] GetAllTypeDefs() {
 			// All nested types must be after their enclosing type. This is exactly
 			// what module.GetTypes() does.
-			return [.. module.GetTypes()];
+			TypeDef[] types = [.. module.GetTypes()];
+			if (!module.IsManifestModule && module is ModuleDefMD readerModule)
+				SortNetmoduleTypes(types, readerModule);
+			return types;
+		}
+
+		// The ExportedType rows of the manifest module have the rids of a netmodule's types, and .NET Framework doesn't check
+		// that the type with the rid has the right name: it returns another type if the order has changed. The original types
+		// keep their order, new types are last. If a type was removed, the rids of the types after it change: only
+		// PreserveTypeDefRids keeps them.
+		internal static void SortNetmoduleTypes(TypeDef[] types, ModuleDefMD readerModule) {
+			// 0 if it's a new type
+			uint GetOriginalRid(TypeDef type) => type is TypeDefMD md && md.ReaderModule == readerModule ? md.OrigRid : 0;
+
+			var keys = new ulong[types.Length];
+			for (int i = 0; i < types.Length; i++) {
+				var type = types[i];
+				uint rid = GetOriginalRid(type);
+				if (rid == 0)
+					keys[i] = 0x100000000 + (ulong)i;
+				else {
+					// An enclosing type must be before its nested types
+					if (type.DeclaringType is { } declaringType && GetOriginalRid(declaringType) is var declaringTypeRid && (declaringTypeRid == 0 || declaringTypeRid > rid))
+						return;
+					keys[i] = rid;
+				}
+			}
+			// The first type is always the global type
+			if (keys.Length != 0)
+				keys[0] = 0;
+			Array.Sort(keys, types);
 		}
 
 		/// <inheritdoc/>

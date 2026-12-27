@@ -457,6 +457,72 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// Loads a module whose types are in another order than dnlib's normal order (the nested types after their enclosing
+		// type), like some compilers write them: First, Second, First/Nested. The assembly's module is a manifest module.
+		static ModuleDefMD CreateModuleWithNestedTypeAfterAllTypes(bool isNetmodule) {
+			var module = new ModuleDefUser("Test.dll") { Kind = isNetmodule ? ModuleKind.NetModule : ModuleKind.Dll };
+			if (!isNetmodule)
+				new AssemblyDefUser("Test").Modules.Add(module);
+			foreach (var name in new[] { "First", "Second", "Nested" }) {
+				var type = new TypeDefUser("", name, module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+				type.Fields.Add(new FieldDefUser("In" + name, new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
+				module.Types.Add(type);
+			}
+			var stream = new MemoryStream();
+			module.Write(stream);
+			using var temp = ModuleDefMD.Load(stream.ToArray());
+			var nested = temp.Find("Nested", isReflectionName: true)!;
+			temp.Types.Remove(nested);
+			nested.Attributes = TypeAttributes.NestedPublic;
+			temp.Find("First", isReflectionName: true)!.NestedTypes.Add(nested);
+			stream = new MemoryStream();
+			temp.Write(stream, new ModuleWriterOptions(temp) { MetadataOptions = { Flags = MetadataFlags.PreserveTypeDefRids } });
+			return ModuleDefMD.Load(stream.ToArray());
+		}
+
+		static string[] GetTypeNamesInFile(ModuleDef module, MetadataFlags flags = 0) {
+			var stream = new MemoryStream();
+			module.Write(stream, new ModuleWriterOptions(module) { MetadataOptions = { Flags = flags } });
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			return [.. Enumerable.Range(1, (int)written.TablesStream.TypeDefTable.Rows).Select(a => written.ResolveTypeDef((uint)a)!.FullName)];
+		}
+
+		// The manifest module has the rids of a netmodule's types (ExportedType.TypeDefId), and .NET Framework uses them without
+		// checking the type's name
+		[Theory]
+		[InlineData((MetadataFlags)0)]
+		// Another writer class
+		[InlineData(MetadataFlags.PreserveMethodRids)]
+		[InlineData(MetadataFlags.PreserveTypeRefRids | MetadataFlags.PreserveFieldRids)]
+		public void TypesOfANetmoduleKeepTheirRids(MetadataFlags flags) {
+			using var netmodule = CreateModuleWithNestedTypeAfterAllTypes(isNetmodule: true);
+			Assert.Equal(new[] { "<Module>", "First", "Second", "First/Nested" }, GetTypeNamesInFile(netmodule, flags));
+
+			// New types are last
+			var added = new TypeDefUser("", "Added", netmodule.CorLibTypes.Object.TypeDefOrRef);
+			added.NestedTypes.Add(new TypeDefUser("NestedAdded"));
+			netmodule.Types.Insert(1, added);
+			netmodule.Find("First", isReflectionName: true)!.NestedTypes.Insert(0, new TypeDefUser("NewNested"));
+			Assert.Equal(new[] { "<Module>", "First", "Second", "First/Nested", "Added", "Added/NestedAdded", "First/NewNested" }, GetTypeNamesInFile(netmodule, flags));
+
+			// An enclosing type must be before its nested types: this type can't keep its rid
+			var second = netmodule.Find("Second", isReflectionName: true)!;
+			netmodule.Types.Remove(second);
+			added.NestedTypes.Add(second);
+			var names = GetTypeNamesInFile(netmodule, flags);
+			Assert.True(Array.IndexOf(names, "Added") < Array.IndexOf(names, "Added/Second"));
+		}
+
+		// Nothing else has the rids of the types of a manifest module
+		[Fact]
+		public void TypesOfAnAssemblyAreInTheNormalOrder() {
+			using var module = CreateModuleWithNestedTypeAfterAllTypes(isNetmodule: false);
+
+			Assert.Equal("First/Nested", module.ResolveTypeDef(4)!.FullName);
+			Assert.Equal(new[] { "<Module>", "First", "First/Nested", "Second" }, GetTypeNamesInFile(module));
+			Assert.Equal(new[] { "<Module>", "First", "First/Nested", "Second" }, GetTypeNamesInFile(module, MetadataFlags.PreserveMethodRids));
+		}
+
 		// A row of the ExportedType table that says that the type is in another assembly (a type forwarder) means
 		// that this assembly doesn't have the type, also if one of its other modules has a type with that name
 		[Fact]
