@@ -143,5 +143,18 @@ namespace dnlib.Tests.Writer {
 			UseModule(memoryImage, isDump, module => module.Write(new MemoryStream(), new ModuleWriterOptions(module) { Logger = logger }));
 			Assert.Equal(isDump, logger.Messages.Any(a => a.Contains("has the address of other data", StringComparison.Ordinal)));
 		}
+
+		[Theory, InlineData(false), InlineData(true)]
+		public void ExtraDllCharacteristicsThatAreNotMapped(bool isDump) {
+			var memoryImage = LoadImage(CreateImageWithDebugDirectory(), out int gapRva);
+			MoveDebugData(memoryImage, 20, gapRva);
+
+			UseModule(memoryImage, isDump, module => {
+				var stream = new MemoryStream();
+				module.NativeWrite(stream);
+				using var peReader = new PEReader(ImmutableArray.Create(stream.ToArray()));
+				Assert.Equal(isDump ? 1 : 0, peReader.ReadDebugDirectory().Count(a => (int)a.Type == 20));
+			});
+		}
 	}
 }

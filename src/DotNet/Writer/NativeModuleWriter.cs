@@ -310,6 +310,9 @@ namespace dnlib.DotNet.Writer {
 			methodBodies.IsReusableLocation = IsInOneSectionsFileData;
 
 			CreateDebugDirectory();
+			// Its entry is added after the PDB's entries
+			if (GetExDllCharacteristics() is not null)
+				debugDirectory ??= new DebugDirectory();
 
 			imageCor20Header = new ByteArrayChunk(new byte[0x48]);
 			CreateStrongNameSignature();
@@ -723,6 +726,24 @@ namespace dnlib.DotNet.Writer {
 			return sect.Chunk.FileOffset + (rva - sect.PESection.VirtualAddress);
 		}
 
+		// IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS: a 32-bit value with more DllCharacteristics flags
+		const ImageDebugType EX_DLL_CHARACTERISTICS = (ImageDebugType)20;
+		const uint EX_DLL_CHARACTERISTICS_SIZE = 4;
+
+		/// <summary>
+		/// Gets the original debug directory entry with flags that Windows uses, eg. if the native code is compatible with CET
+		/// shadow stacks (link /CETCOMPAT). The other entries are only used by tools and describe the old file.
+		/// </summary>
+		ImageDebugDirectory? GetExDllCharacteristics() {
+			foreach (var dir in peImage.ImageDebugDirectories) {
+				if (dir.Type == EX_DLL_CHARACTERISTICS && dir.SizeOfData == EX_DLL_CHARACTERISTICS_SIZE && dir.AddressOfRawData != 0 &&
+					PEImage.CanRead(peImage, dir.AddressOfRawData, EX_DLL_CHARACTERISTICS_SIZE) &&
+					peImage.CreateReader(dir.AddressOfRawData, EX_DLL_CHARACTERISTICS_SIZE).Length == EX_DLL_CHARACTERISTICS_SIZE)
+					return dir;
+			}
+			return null;
+		}
+
 		const uint DEFAULT_EXPORT_DIRECTORY_ALIGNMENT = 4;
 		// The new export directory, or null to use the original one
 		NativeExportDirectory? exportDirectory;
@@ -732,6 +753,9 @@ namespace dnlib.DotNet.Writer {
 
 			OnWriterEvent(ModuleWriterEvent.BeginWritePdb);
 			WritePdbFile();
+			if (GetExDllCharacteristics() is ImageDebugDirectory exDllCharacteristics)
+				debugDirectory!.Add(peImage.CreateReader(exDllCharacteristics.AddressOfRawData, EX_DLL_CHARACTERISTICS_SIZE).ToArray(),
+					exDllCharacteristics.Type, exDllCharacteristics.MajorVersion, exDllCharacteristics.MinorVersion, exDllCharacteristics.TimeDateStamp);
 			OnWriterEvent(ModuleWriterEvent.EndWritePdb);
 
 			exportDirectory = NativeExportDirectory.Create(ModuleDefMD, metadata.ExportedMethods, (format, args) => Error(format, args), (format, args) => Warning(format, args));

@@ -190,5 +190,40 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal((2, 5), ReadHeaders(written, a => ((int)a.CorHeader!.MajorRuntimeVersion, (int)a.CorHeader.MinorRuntimeVersion)));
 			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
+
+		// The C++ linker creates such an entry if /CETCOMPAT is used. Windows doesn't enable shadow stacks without it.
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void ExtraDllCharacteristicsAreKept(bool deterministic, bool optimizeImageSize) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(Compile(Platform.X64))) {
+				var options = new ModuleWriterOptions(module) { PdbOptions = PdbWriterOptions.Deterministic };
+				options.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.EndWritePdb) {
+						e.Writer.DebugDirectory!.Add([1, 2, 3, 4], ImageDebugType.VcFeature, 0, 0, 0);
+						e.Writer.DebugDirectory!.Add([0x41, 0, 0, 0], (ImageDebugType)20, 0, 0, 0x12345678);
+					}
+				};
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				image = stream.ToArray();
+			}
+
+			for (int i = 0; i < 2; i++) {
+				using var module = ModuleDefMD.Load(image);
+				image = NativeWrite(module, optimizeImageSize, options => options.PdbOptions = deterministic ? PdbWriterOptions.Deterministic : PdbWriterOptions.None);
+
+				using var peReader = new PEReader(ImmutableArray.Create(image));
+				var entries = peReader.ReadDebugDirectory();
+				Assert.Equal(deterministic ? new[] { 16, 20 } : [20], entries.Select(a => (int)a.Type));
+				var entry = entries[entries.Length - 1];
+				Assert.Equal(0x12345678U, entry.Stamp);
+				Assert.Equal(new byte[] { 0x41, 0, 0, 0 }, image.Skip(entry.DataPointer).Take(entry.DataSize));
+				Assert.Equal(new byte[] { 0x41, 0, 0, 0 }, peReader.GetSectionData(entry.DataRelativeVirtualAddress).GetContent(0, 4));
+			}
+		}
 	}
 }
