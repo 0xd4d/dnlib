@@ -508,6 +508,61 @@ namespace dnlib.DotNet.Writer {
 			InitializeMethodSpecTableRows();
 		}
 
+		// An unused row can mention a type or a member that was removed with everything that used it, or it was already
+		// invalid in the original file. That's not an error, an empty row is written. Some tables are initialized before the
+		// code etc that could use the rows, so it's an error if the row is used later (see UseRow()), else a warning: code
+		// that dnlib can't see (eg. encrypted methods) could use it.
+		// The same is true for a row that is only added because such a row uses it (it can be nested).
+		readonly struct SavedRowError(bool isCreating, string? error) {
+			public readonly bool IsCreating = isCreating;
+			public readonly string? Error = error;
+		}
+		// The TypeSpecs, MemberRefs, etc whose row is empty and why it's empty, or null if the error has already been reported.
+		// The key isn't the token: another instance of the same row can be valid, eg. if the user changed the operand of an
+		// instruction in a generic method, and then it's written to the empty row.
+		readonly Dictionary<IMDTokenProvider, KeyValuePair<MDToken, string?>> emptyRows = [];
+		// The empty rows that aren't empty anymore
+		readonly HashSet<MDToken> reusedEmptyRows = [];
+
+		// Called before the columns of a row are created. isPreserved is true if it's only written because the rids of the
+		// table are preserved.
+		SavedRowError BeginRowColumns(bool isPreserved) {
+			var saved = new SavedRowError(isCreatingPreservedRow, preservedRowError);
+			isCreatingPreservedRow |= isPreserved;
+			preservedRowError = null;
+			return saved;
+		}
+
+		// Called when the columns have been created. The errors of the row's custom attributes are normal errors. Returns
+		// the first error, or null if there was no error or if it has been logged.
+		string? EndRowColumns(SavedRowError saved) {
+			// It's the end of another message, which gets a period
+			var error = preservedRowError?.TrimEnd('.');
+			isCreatingPreservedRow = saved.IsCreating;
+			// The row that uses this one is invalid too
+			preservedRowError = saved.IsCreating ? saved.Error ?? error : null;
+			return error;
+		}
+
+		// Called when something uses a row that has already been added
+		uint UseRow(IMDTokenProvider row, Table table, uint rid) {
+			if (emptyRows.Count != 0 && emptyRows.TryGetValue(row, out var info) && info.Value is string error) {
+				// If it's used by another row that could be unused, that one is empty too
+				if (!isCreatingPreservedRow)
+					emptyRows[row] = new(info.Key, null);
+				Error("Row 0x{0:X8} ({1}) can't be written: {2}", new MDToken(table, rid).Raw, table, error);
+			}
+			return rid;
+		}
+
+		void WarnAboutEmptyRows() {
+			foreach (var kv in emptyRows) {
+				var token = kv.Value.Key;
+				if (kv.Value.Value is string error && !reusedEmptyRows.Contains(token))
+					Warning("Row 0x{0:X8} ({1}) isn't used and can't be written, an empty row is written: {2}", token.Raw, token.Table, error);
+			}
+		}
+
 		bool initdTypeRef;
 		void InitializeTypeRefTableRows() {
 			if (!PreserveTypeRefRids || initdTypeRef)
@@ -1121,7 +1176,11 @@ namespace dnlib.DotNet.Writer {
 
 		// isLoopEnd is true if its ResolutionScope closes an infinite loop, it gets an invalid ResolutionScope
 		uint AddTypeRefRow(TypeRef tr, bool isLoopEnd) {
+			// These are always errors: other rows can use the TypeRef, and it's not known that it's invalid
+			bool wasCreating = isCreatingPreservedRow;
+			isCreatingPreservedRow = false;
 			uint resolutionScope = isLoopEnd ? InvalidTypeRefResolutionScope : AddResolutionScope(tr.ResolutionScope);
+			isCreatingPreservedRow = wasCreating;
 			// Adding the ResolutionScope (or an enclosing TypeRef) also adds its custom attributes and they
 			// can reference this TypeRef
 			if (typeRefInfos.TryGetRid(tr, out uint rid))
@@ -1153,7 +1212,7 @@ namespace dnlib.DotNet.Writer {
 			}
 			if (typeSpecInfos.TryGetRid(ts, out uint rid)) {
 				if (rid != 0)
-					return rid;
+					return UseRow(ts, Table.TypeSpec, rid);
 				// Its signature is being written. It's not a loop if we got here through a custom attribute
 				// of a type in its signature: try to add it now, its caller will use the same rid.
 				reenteredTypeSpecs ??= [];
@@ -1166,7 +1225,11 @@ namespace dnlib.DotNet.Writer {
 				typeSpecInfos.Add(ts, 0);   // Prevent inf recursion
 
 			bool isOld = forceIsOld || (PreserveTypeSpecRids && IsOriginalTypeSpec(ts));
+			var savedError = BeginRowColumns(forceIsOld);
 			var row = new RawTypeSpecRow(GetSignature(ts.TypeSig, ts.ExtraData));
+			var rowError = EndRowColumns(savedError);
+			if (rowError is not null)
+				row = default;
 			// Writing the signature can recursively add this TypeSpec through a custom attribute.
 			if (typeSpecInfos.TryGetRid(ts, out rid) && rid != 0)
 				return rid;
@@ -1184,6 +1247,10 @@ namespace dnlib.DotNet.Writer {
 			else
 				rid = tablesHeap.TypeSpecTable.Add(row);
 			typeSpecInfos.SetRid(ts, rid);
+			if (rowError is not null)
+				emptyRows[ts] = new(new MDToken(Table.TypeSpec, rid), rowError);
+			else if (isOld && emptyRows.Count != 0)
+				reusedEmptyRows.Add(new MDToken(Table.TypeSpec, rid));
 			AddCustomAttributes(Table.TypeSpec, rid, ts);
 			AddCustomDebugInformationList(Table.TypeSpec, rid, ts);
 			return rid;
@@ -1221,10 +1288,14 @@ namespace dnlib.DotNet.Writer {
 				return 0;
 			}
 			if (memberRefInfos.TryGetRid(mr, out uint rid))
-				return rid;
+				return UseRow(mr, Table.MemberRef, rid);
 
 			bool isOld = forceIsOld || (PreserveMemberRefRids && IsOriginalMemberRef(mr));
+			var savedError = BeginRowColumns(forceIsOld);
 			var row = new RawMemberRefRow(AddMemberRefParent(mr.Class), stringsHeap.Add(mr.Name), GetSignature(mr.Signature));
+			var rowError = EndRowColumns(savedError);
+			if (rowError is not null)
+				row = default;
 			// Importing the parent can recursively add this member through a custom attribute.
 			if (memberRefInfos.TryGetRid(mr, out rid))
 				return rid;
@@ -1241,6 +1312,10 @@ namespace dnlib.DotNet.Writer {
 			else
 				rid = tablesHeap.MemberRefTable.Add(row);
 			memberRefInfos.Add(mr, rid);
+			if (rowError is not null)
+				emptyRows[mr] = new(new MDToken(Table.MemberRef, rid), rowError);
+			else if (isOld && emptyRows.Count != 0)
+				reusedEmptyRows.Add(new MDToken(Table.MemberRef, rid));
 			AddCustomAttributes(Table.MemberRef, rid, mr);
 			AddCustomDebugInformationList(Table.MemberRef, rid, mr);
 			return rid;
@@ -1257,10 +1332,14 @@ namespace dnlib.DotNet.Writer {
 				return 0;
 			}
 			if (standAloneSigInfos.TryGetRid(sas, out uint rid))
-				return rid;
+				return UseRow(sas, Table.StandAloneSig, rid);
 
 			bool isOld = forceIsOld || (PreserveStandAloneSigRids && IsOriginalStandAloneSig(sas));
+			var savedError = BeginRowColumns(forceIsOld && signatureOffset is null);
 			var row = new RawStandAloneSigRow(signatureOffset ?? GetSignature(sas.Signature));
+			var rowError = EndRowColumns(savedError);
+			if (rowError is not null)
+				row = default;
 			if (isOld && !forceIsOld) {
 				// The original row could already have been written by another instance of the same row (eg. from
 				// a different generic param context) or by a method's locals/calli sig. Only share it if it's identical.
@@ -1275,6 +1354,10 @@ namespace dnlib.DotNet.Writer {
 			else
 				rid = tablesHeap.StandAloneSigTable.Add(row);
 			standAloneSigInfos.Add(sas, rid);
+			if (rowError is not null)
+				emptyRows[sas] = new(new MDToken(Table.StandAloneSig, rid), rowError);
+			else if (isOld && emptyRows.Count != 0)
+				reusedEmptyRows.Add(new MDToken(Table.StandAloneSig, rid));
 			AddCustomAttributes(Table.StandAloneSig, rid, sas);
 			AddCustomDebugInformationList(Table.StandAloneSig, rid, sas);
 			return rid;
@@ -1374,10 +1457,14 @@ namespace dnlib.DotNet.Writer {
 				return 0;
 			}
 			if (methodSpecInfos.TryGetRid(ms, out uint rid))
-				return rid;
+				return UseRow(ms, Table.MethodSpec, rid);
 
 			bool isOld = forceIsOld || (PreserveMethodSpecRids && IsOriginalMethodSpec(ms));
+			var savedError = BeginRowColumns(forceIsOld);
 			var row = new RawMethodSpecRow(AddMethodDefOrRef(ms.Method), GetSignature(ms.GenericInstMethodSig));
+			var rowError = EndRowColumns(savedError);
+			if (rowError is not null)
+				row = default;
 			if (isOld && !forceIsOld) {
 				// See AddTypeSpec()
 				var oldRow = tablesHeap.MethodSpecTable[ms.Rid];
@@ -1391,12 +1478,19 @@ namespace dnlib.DotNet.Writer {
 			else
 				rid = tablesHeap.MethodSpecTable.Add(row);
 			methodSpecInfos.Add(ms, rid);
+			if (rowError is not null)
+				emptyRows[ms] = new(new MDToken(Table.MethodSpec, rid), rowError);
+			else if (isOld && emptyRows.Count != 0)
+				reusedEmptyRows.Add(new MDToken(Table.MethodSpec, rid));
 			AddCustomAttributes(Table.MethodSpec, rid, ms);
 			AddCustomDebugInformationList(Table.MethodSpec, rid, ms);
 			return rid;
 		}
 
 		/// <inheritdoc/>
-		protected override void BeforeSortingCustomAttributes() => InitializeUninitializedTableRows();
+		protected override void BeforeSortingCustomAttributes() {
+			InitializeUninitializedTableRows();
+			WarnAboutEmptyRows();
+		}
 	}
 }

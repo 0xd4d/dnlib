@@ -240,5 +240,131 @@ public static class Program {
 
 			Assert.Contains("is not defined in this module", exception.Message, StringComparison.Ordinal);
 		}
+
+		sealed class WarningLogger : ILogger {
+			public readonly List<string> Warnings = [];
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				var message = string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args);
+				Assert.True(loggerEvent != LoggerEvent.Error, message);
+				if (loggerEvent == LoggerEvent.Warning)
+					Warnings.Add(message);
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
+		// A type is removed together with the only method that uses it. The method's MemberRef, StandAloneSig, TypeSpec
+		// and MethodSpec rows are kept (their rids are preserved), but they can't mention the type anymore.
+		[Fact]
+		public void RowsThatOnlyRemovedCodeUsedAreEmpty() {
+			const string source = @"
+using System.Collections.Generic;
+public class Removed { public static void Generic<T>() { } }
+public class Program {
+	public static void User() {
+		var list = new List<Removed>();
+		foreach (var removed in list)
+			Removed.Generic<Removed>();
+	}
+	public static int Kept() {
+		var list = new List<string>();
+		foreach (var s in list)
+			return s.Length;
+		return list.Count;
+	}
+}";
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var program = module.Find("Program", isReflectionName: true)!;
+			var tables = new[] { Table.MemberRef, Table.StandAloneSig, Table.TypeSpec, Table.MethodSpec };
+			var rows = tables.Select(a => module.TablesStream.Get(a)!.Rows).ToArray();
+			module.Types.Remove(module.Find("Removed", isReflectionName: true)!);
+			program.Methods.Remove(program.FindMethod("User")!);
+
+			var logger = new WarningLogger();
+			var stream = new MemoryStream();
+			module.Write(stream, new ModuleWriterOptions(module) { MetadataOptions = { Flags = MetadataFlags.PreserveRids }, Logger = logger, MetadataLogger = logger });
+			using var written = ModuleDefMD.Load(stream.ToArray());
+
+			Assert.Equal(rows, tables.Select(a => written.TablesStream.Get(a)!.Rows));
+			Assert.All(tables, a => Assert.Contains(logger.Warnings, b => b.Contains("(" + a + ") isn't used", StringComparison.Ordinal)));
+			Assert.All(logger.Warnings, a => Assert.DoesNotContain("..", a, StringComparison.Ordinal));
+			// The other rows have their rids, and the kept method still uses them
+			Assert.All(module.GetMemberRefs().Where(a => !a.DeclaringType!.FullName.Contains("Removed")), a => Assert.Equal(a.FullName, written.ResolveMemberRef(a.Rid)!.FullName));
+			Assert.Equal(program.FindMethod("Kept")!.Body!.Instructions.Select(a => a.ToString()),
+				written.Find("Program", isReflectionName: true)!.FindMethod("Kept")!.Body!.Instructions.Select(a => a.ToString()));
+
+			// It's an error if something uses the row
+			var body = program.FindMethod("Kept")!.Body!;
+			var memberRef = module.GetMemberRefs().First(a => a.DeclaringType!.FullName.Contains("Removed"));
+			foreach (var flags in new[] { MetadataFlags.PreserveRids, MetadataFlags.PreserveMemberRefRids, MetadataFlags.PreserveMethodSpecRids }) {
+				foreach (var operand in new IMDTokenProvider[] { memberRef, (TypeSpec)memberRef.Class!, module.ResolveMethodSpec(1)! }) {
+					body.Instructions.Insert(0, OpCodes.Pop.ToInstruction());
+					body.Instructions.Insert(0, new Instruction(OpCodes.Ldtoken, operand));
+					var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), new ModuleWriterOptions(module) { MetadataOptions = { Flags = flags } }));
+					Assert.Contains("was removed that is still referenced", exception.Message, StringComparison.Ordinal);
+					body.Instructions.RemoveAt(0);
+					body.Instructions.RemoveAt(0);
+				}
+			}
+		}
+
+		// Each instruction in a generic method has its own instance of a MemberRef, TypeSpec or MethodSpec row with a generic
+		// parameter. If the original row can't be written, an instance that was changed can be written to it.
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)]
+		public void AnEmptyRowIsUsedIfAnotherInstanceOfItIsValid(int uses) {
+			const string source = @"
+public class Removed { }
+public class G<T> {
+	public static void F(Removed value) { }
+	public static void F(string value) { }
+}
+public class Program<T> {
+	public static void User() {
+		G<T>.F((Removed)null);
+		G<T>.F((Removed)null);
+	}
+}";
+			using var module = ModuleDefMD.Load(CSharpCompiler.Compile(source).Image);
+			var removed = module.Find("Removed", isReflectionName: true)!;
+			var type = module.Find("G`1", isReflectionName: true)!;
+			type.Methods.Remove(type.Methods.First(a => a.MethodSig.Params.Count == 1 && a.MethodSig.Params[0].TypeName == "Removed"));
+			module.Types.Remove(removed);
+			var body = module.Find("Program`1", isReflectionName: true)!.FindMethod("User")!.Body!;
+			var calls = body.Instructions.Where(a => a.OpCode == OpCodes.Call).ToArray();
+			Assert.Equal(2, calls.Length);
+			var memberRef = (MemberRef)calls[0].Operand!;
+			uint rid = memberRef.Rid;
+			Assert.NotSame(memberRef, calls[1].Operand);
+			memberRef.MethodSig!.Params[0] = module.CorLibTypes.String;
+			calls[1].Operand = memberRef;
+			if (uses == 1) {
+				body.Instructions.Remove(calls[1]);
+				body.Instructions.RemoveAt(body.Instructions.IndexOf(calls[0]) + 1);
+			}
+
+			foreach (var nativeWrite in new[] { false, true }) {
+				var logger = new WarningLogger();
+				var stream = new MemoryStream();
+				if (nativeWrite)
+					module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: true) { MetadataOptions = { Flags = MetadataFlags.PreserveAll }, Logger = logger, MetadataLogger = logger });
+				else
+					module.Write(stream, new ModuleWriterOptions(module) { MetadataOptions = { Flags = MetadataFlags.PreserveAll }, Logger = logger, MetadataLogger = logger });
+				Assert.Empty(logger.Warnings);
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				var writtenCalls = written.Find("Program`1", isReflectionName: true)!.FindMethod("User")!.Body!.Instructions.Where(a => a.OpCode == OpCodes.Call).ToArray();
+				Assert.Equal(uses, writtenCalls.Length);
+				Assert.All(writtenCalls, a => {
+					Assert.Equal(rid, ((MemberRef)a.Operand!).Rid);
+					Assert.Equal("System.Void G`1<T>::F(System.String)", ((MemberRef)a.Operand).FullName);
+				});
+			}
+
+			// It's still an error if an instance that can't be written is used too
+			body.Instructions.Insert(0, OpCodes.Pop.ToInstruction());
+			body.Instructions.Insert(0, new Instruction(OpCodes.Ldtoken, module.ResolveMemberRef(rid)));
+			var exception = Assert.Throws<ModuleWriterException>(() => module.Write(new MemoryStream(), new ModuleWriterOptions(module) { MetadataOptions = { Flags = MetadataFlags.PreserveAll } }));
+			Assert.Contains("was removed that is still referenced", exception.Message, StringComparison.Ordinal);
+		}
 	}
 }

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet.Emit;
@@ -1400,6 +1401,10 @@ namespace dnlib.DotNet.Writer {
 				debugMetadataOwner.Error(message, args);
 				return;
 			}
+			if (isCreatingPreservedRow) {
+				preservedRowError ??= args.Length == 0 ? message : string.Format(CultureInfo.InvariantCulture, message, args);
+				return;
+			}
 			if (isAddingUnusedAttributes) {
 				hasUnusedAttributeError = true;
 				Warning(message, args);
@@ -1408,6 +1413,11 @@ namespace dnlib.DotNet.Writer {
 			errorContext.Append("Error", ref message, ref args);
 			GetLogger().Log(this, LoggerEvent.Error, message, args);
 		}
+
+		// true while the columns of a row are created that is written because its table's rids are preserved. It's possible
+		// that nothing uses it, so Error() only stores the first error, see PreserveTokensMetadata.BeginRowColumns().
+		private protected bool isCreatingPreservedRow;
+		private protected string? preservedRowError;
 
 		/// <summary>
 		/// Called to warn of something
@@ -3746,6 +3756,9 @@ namespace dnlib.DotNet.Writer {
 				return;
 			}
 			addingCustomAttributes = true;
+			// The attributes' errors aren't errors of the row that is being created
+			bool wasCreating = isCreatingPreservedRow;
+			isCreatingPreservedRow = false;
 			try {
 				AddCustomAttributes(table, rid, caList);
 				if (pendingCustomAttributes is not null) {
@@ -3756,6 +3769,7 @@ namespace dnlib.DotNet.Writer {
 				}
 			}
 			finally {
+				isCreatingPreservedRow = wasCreating;
 				addingCustomAttributes = false;
 				pendingCustomAttributes?.Clear();
 			}
