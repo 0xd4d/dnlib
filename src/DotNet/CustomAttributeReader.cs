@@ -517,8 +517,15 @@ namespace dnlib.DotNet {
 			case (SerializationType)ElementType.ValueType:
 				if (argType is null)
 					throw new CABlobParserException("Invalid element type");
+				var valueTypeDef = GetTypeDef(argType);
+				if (valueTypeDef is null ? IsSystemClass(argType) : !valueTypeDef.IsValueType && !IsOriginalEnum(valueTypeDef)) {
+					// The CLR doesn't check that it's a value type if the metadata version is 1.x. Make sure that all bytes are
+					// read: it could also be an enum, but the resolver found another version of the assembly.
+					verifyReadAllBytes = true;
+					goto case (SerializationType)ElementType.Class;
+				}
 				realArgType = argType;
-				result = ReadEnumValueOf(argType);
+				result = ReadEnumValueOf(argType, valueTypeDef);
 				break;
 
 			// It's ET.Object if it's a ctor object arg type
@@ -559,14 +566,17 @@ namespace dnlib.DotNet {
 				}
 
 				// The CLR reads an argument whose type is any other class or interface like a System.Object argument
-				if (GetTypeDef(argType) is TypeDef classTypeDef && !classTypeDef.IsValueType) {
+				var classTypeDef = GetTypeDef(argType);
+				if (classTypeDef is not null && !classTypeDef.IsValueType) {
 					result = ReadValue(SerializationType.TaggedObject, argType, out realArgType);
 					break;
 				}
 
-				// Assume it's an enum that couldn't be resolved
+				// An enum or a primitive type, the CLR doesn't check that it's a class if the metadata version is 1.x. Or
+				// assume it's an enum if it couldn't be resolved.
 				realArgType = argType;
-				result = ReadEnumValue(null);
+				verifyReadAllBytes = true;
+				result = ReadEnumValueOf(argType, classTypeDef);
 				break;
 
 			case (SerializationType)ElementType.GenericInst:
@@ -575,7 +585,7 @@ namespace dnlib.DotNet {
 					// An enum nested in a generic type, or assume it's one if it couldn't be resolved
 					if (genericTypeDef is null || genericTypeDef.IsEnum) {
 						realArgType = argType;
-						result = ReadEnumValueOf(argType);
+						result = ReadEnumValueOf(argType, genericTypeDef);
 						break;
 					}
 					// The CLR also reads an argument whose type is a generic instance of a class or interface like a
@@ -607,7 +617,7 @@ namespace dnlib.DotNet {
 
 			case SerializationType.Enum:
 				realArgType = ReadType(false);
-				result = ReadEnumValueOf(realArgType);
+				result = ReadEnumValueOf(realArgType, GetTypeDef(realArgType));
 				break;
 
 			default:
@@ -623,12 +633,17 @@ namespace dnlib.DotNet {
 		internal static bool IsCorLibClass(ITypeDefOrRef? type) =>
 			type?.DefinitionAssembly.IsCorLib() == true || type.ResolveTypeDef() is not TypeDef td || td.DefinitionAssembly.IsCorLib();
 
-		object? ReadEnumValueOf(TypeSig? type) {
-			var underlyingType = GetEnumUnderlyingType(type);
+		// true if it's a class that ReadValue() knows by its name
+		static bool IsSystemClass(TypeSig type) =>
+			type is TypeDefOrRefSig tdr && tdr.Namespace == "System" && tdr.TypeName is "Type" or "String" or "Object" && IsCorLibClass(tdr.TypeDefOrRef);
+
+		// typeDef: the type or null if it can't be resolved
+		object? ReadEnumValueOf(TypeSig? type, TypeDef? typeDef) {
+			var underlyingType = GetEnumUnderlyingType(typeDef);
 			if (isOriginalData && underlyingType is not null) {
 				// The value was written with the underlying type that the enum had then. If that's not its type anymore, the
 				// value gets the new type, or the blob is kept if the value doesn't fit.
-				var origEnum = (object?)type == removedEnumReplacement ? removedEnum : GetTypeDef(type) as TypeDefMD;
+				var origEnum = (object?)type == removedEnumReplacement ? removedEnum : typeDef as TypeDefMD;
 				var origType = origEnum?.GetOriginalEnumElementType() ?? ElementType.End;
 				if (origType != ElementType.End && origType != underlyingType.ElementType) {
 					var origValue = ReadValue((SerializationType)origType, null, out _);
@@ -694,13 +709,10 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Gets the enum's underlying type
 		/// </summary>
-		/// <param name="type">An enum type</param>
-		/// <returns>The underlying type or <c>null</c> if we couldn't resolve the type ref</returns>
-		/// <exception cref="CABlobParserException">If <paramref name="type"/> is not an enum or <c>null</c></exception>
-		static TypeSig? GetEnumUnderlyingType(TypeSig? type) {
-			if (type is null)
-				throw new CABlobParserException("null enum type");
-			var td = GetTypeDef(type);
+		/// <param name="td">An enum type or <c>null</c> if we couldn't resolve the type ref</param>
+		/// <returns>The underlying type or <c>null</c> if <paramref name="td"/> is <c>null</c></returns>
+		/// <exception cref="CABlobParserException">If <paramref name="td"/> is not an enum</exception>
+		static TypeSig? GetEnumUnderlyingType(TypeDef? td) {
 			if (td is null)
 				return null;
 			if (!td.IsEnum) {
@@ -710,7 +722,11 @@ namespace dnlib.DotNet {
 			return td.GetEnumUnderlyingType();
 		}
 
-		static CorLibTypeSig? GetPrimitiveType(TypeDef type) =>
+		// true if it was an enum when the module was loaded
+		readonly bool IsOriginalEnum(TypeDef type) =>
+			isOriginalData && type is TypeDefMD typeMD && typeMD.GetOriginalEnumElementType() != ElementType.End;
+
+		internal static CorLibTypeSig? GetPrimitiveType(TypeDef type) =>
 			type.Module?.CorLibTypes.GetCorLibTypeSig(type) is CorLibTypeSig sig && IsPrimitiveType(sig) ? sig : null;
 
 		static bool IsPrimitiveType(TypeSig type) => type is CorLibTypeSig { ElementType: >= ElementType.Boolean and <= ElementType.R8 };

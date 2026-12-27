@@ -315,5 +315,121 @@ namespace dnlib.Tests.CustomAttributes {
 				Assert.Equal(blob, ca.RawData);
 			}
 		}
+
+		TypeDefUser AddEnum(string name, TypeSig underlyingType) {
+			var type = new TypeDefUser("Ns", name, Types.GetTypeRef("System", "Enum")) { Attributes = TypeAttributes.Public | TypeAttributes.Sealed };
+			type.Fields.Add(new FieldDefUser("value__", new FieldSig(underlyingType), FieldAttributes.Public | FieldAttributes.SpecialName | FieldAttributes.RTSpecialName));
+			module.Types.Add(type);
+			return type;
+		}
+
+		// Reads the arguments, writes the attribute and checks that it's the same blob
+		CustomAttribute ReadAndWrite(byte[] blob, ICustomAttributeType ctor) {
+			var ca = Read(blob, ctor);
+			Assert.False(ca.IsRawBlob);
+			var helper = new WriterHelper();
+			Assert.Equal(blob, dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+			Assert.Empty(helper.Errors);
+			return ca;
+		}
+
+		// If the metadata version is 1.x, the CLR doesn't check that a CLASS is a class and that a VALUETYPE is a value type.
+		// Fixed in this commit: an enum that is a CLASS was read as an Int32 (a raw blob if it has another size), and
+		// writing it was an error
+		[Fact]
+		public void EnumAsAClassIsReadWithItsUnderlyingType() {
+			var byteEnum = new ClassSig(AddEnum("ByteEnum", Types.Byte));
+			var int32Enum = new ClassSig(AddEnum("Int32Enum", Types.Int32));
+
+			var ca = ReadAndWrite(Blob([7, 5, 0, 0, 0, 2, 0, 0, 0, 1, 2, 0, 0]), Ctor(byteEnum, int32Enum, new SZArraySig(byteEnum)));
+
+			Assert.Equal((byte)7, ca.ConstructorArguments[0].Value);
+			Assert.Equal("Ns.ByteEnum", ca.ConstructorArguments[0].Type.FullName);
+			Assert.Equal(5, ca.ConstructorArguments[1].Value);
+			Assert.Equal([(byte)1, (byte)2], ((IList<CAArgument>)ca.ConstructorArguments[2].Value!).Select(a => a.Value).ToArray());
+		}
+
+		// The enum of a file got another underlying type before the attribute was read: the value is converted to it, like the
+		// value of an enum that's a VALUETYPE
+		[Theory]
+		[InlineData(true)]
+		[InlineData(false)]
+		public void EnumOfAFileThatIsAClassCanGetAnotherUnderlyingType(bool isClass) {
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			var byteEnum = AddEnum("ByteEnum", Types.Byte);
+			var ctor = Ctor(isClass ? new ClassSig(byteEnum) : new ValueTypeSig(byteEnum));
+			byteEnum.CustomAttributes.Add(new CustomAttribute(ctor, Blob([7, 0, 0])));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+			using var read = ModuleDefMD.Load(stream.ToArray());
+			var readEnum = read.Find("Ns.ByteEnum", isReflectionName: true)!;
+
+			readEnum.Fields[0].FieldSig!.Type = read.CorLibTypes.Int64;
+
+			Assert.Equal(7L, Assert.Single(readEnum.CustomAttributes[0].ConstructorArguments).Value);
+		}
+
+		// Fixed in this commit: they were read as an Int32 enum, so "abc" could be a number
+		[Fact]
+		public void ClassAsAValueTypeIsReadLikeTheClass() {
+			var stringType = new ValueTypeSig(Types.GetTypeRef("System", "String"));
+			var objectType = new ValueTypeSig(Types.GetTypeRef("System", "Object"));
+			var systemType = new ValueTypeSig(Types.GetTypeRef("System", "Type"));
+			AddEnum("ByteEnum", Types.Byte);
+			var ownClass = new TypeDefUser("Ns", "Class", Types.Object.TypeDefOrRef);
+			module.Types.Add(ownClass);
+
+			var ca = ReadAndWrite(Blob([.. SerString("abc"), 0, 0]), Ctor(stringType));
+			Assert.Equal("abc", ((UTF8String)ca.ConstructorArguments[0].Value!).String);
+			// A boxed int (0x08) 5
+			ca = ReadAndWrite(Blob([8, 5, 0, 0, 0, 0, 0]), Ctor(objectType));
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			Assert.Equal(ElementType.I4, ca.ConstructorArguments[0].Type.ElementType);
+			ca = ReadAndWrite(Blob([8, 5, 0, 0, 0, 0, 0]), Ctor(new ValueTypeSig(ownClass)));
+			Assert.Equal(5, ca.ConstructorArguments[0].Value);
+			ca = ReadAndWrite(Blob([.. SerString("Ns.ByteEnum"), 0, 0]), Ctor(systemType));
+			Assert.Equal("Ns.ByteEnum", Assert.IsType<TypeSig>(ca.ConstructorArguments[0].Value, exactMatch: false).FullName);
+			// A boxed false (02 00) and no named arguments, but there are 2 more bytes: it's the value 2 of an Int32 enum, and
+			// the type is a class in the version of the assembly that was found
+			ca = Read(Blob([2, 0, 0, 0, 0, 0]), Ctor(new ValueTypeSig(ownClass)));
+			Assert.True(ca.IsRawBlob);
+			ca = ReadAndWrite(Blob([1, 0, 0, 0, .. SerString("abc"), 0, 0]), Ctor(new SZArraySig(stringType)));
+			Assert.Equal("abc", ((UTF8String)((IList<CAArgument>)ca.ConstructorArguments[0].Value!)[0].Value!).String);
+		}
+
+		// The type of the parameter and the value don't match, but it's not an error: the number is written like the value of
+		// an enum that couldn't be resolved
+		[Fact]
+		public void NumberIsWrittenEvenIfTheParameterIsAClassOrAnotherEnum() {
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			module.Context = ModuleDef.CreateModuleContext();
+			var ownClass = new TypeDefUser("Ns", "Class", Types.Object.TypeDefOrRef);
+			module.Types.Add(ownClass);
+			AddEnum("ByteEnum", Types.Byte);
+			var classRef = new ValueTypeSig(new TypeRefUser(module, "Ns", "Class", module));
+			var enumRef = new ClassSig(new TypeRefUser(module, "Ns", "ByteEnum", module));
+			var stringRef = new ValueTypeSig(Types.GetTypeRef("System", "String"));
+			var objectRef = new ValueTypeSig(Types.GetTypeRef("System", "Object"));
+			var typeRef = new ValueTypeSig(Types.GetTypeRef("System", "Type"));
+			Assert.NotNull(classRef.TypeRef!.Resolve());
+
+			foreach (var (parameter, argument) in new[] {
+				(classRef, new CAArgument(classRef, 5)),
+				(enumRef, new CAArgument(enumRef, 5)),
+				(enumRef, new CAArgument(Types.Byte, 5)),
+				(stringRef, new CAArgument(stringRef, 5)),
+				(stringRef, new CAArgument(Types.Int32, 5)),
+				(typeRef, new CAArgument(typeRef, 5)),
+				(objectRef, new CAArgument(objectRef, 5)),
+				(objectRef, new CAArgument(Types.Object, 5)),
+				(objectRef, new CAArgument(Types.Byte, 5)),
+				((TypeSig)classRef, new CAArgument(new SZArraySig(Types.Int32), 5)),
+			}) {
+				var ca = new CustomAttribute(Ctor(parameter), [argument]);
+				var helper = new WriterHelper();
+				Assert.Equal(Blob(5, 0, 0, 0, 0, 0), dnlib.DotNet.Writer.CustomAttributeWriter.Write(helper, ca));
+				Assert.Empty(helper.Errors);
+			}
+		}
 	}
 }

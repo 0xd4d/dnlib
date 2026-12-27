@@ -208,7 +208,8 @@ namespace dnlib.DotNet.Writer {
 		static bool VerifyType(TypeSig? type, ElementType etype) {
 			type = type.RemoveModifiers();
 			// Assume it's an enum if it's a ValueType or a GenericInst (an enum nested in a generic type)
-			return type is not null && (etype == type.ElementType || type.ElementType == ElementType.ValueType || type.ElementType == ElementType.GenericInst);
+			return type is not null && (etype == type.ElementType || type.ElementType == ElementType.ValueType || type.ElementType == ElementType.GenericInst ||
+				type.ElementType == ElementType.Class && GetEnumTypeDef(type) is not null);
 		}
 
 		static bool VerifyValue(object? o, ElementType etype) {
@@ -475,6 +476,10 @@ namespace dnlib.DotNet.Writer {
 				underlyingType = GetEnumUnderlyingType(argType);
 				if (underlyingType is not null)
 					WriteElem(underlyingType, value);
+				else if (IsClass(argType) && !(tdr is TypeRef && IsUnboxedNumber(argType, value))) {
+					// A class, see CustomAttributeReader.ReadValue()
+					goto case ElementType.Class;
+				}
 				else if ((tdr is TypeRef || GetEnumTypeDef(argType)?.GetEnumFieldType() is not null) && TryWriteEnumUnderlyingTypeValue(value.Value)) {
 					// No error. Assume it's an enum that couldn't be resolved, or its underlying type is one.
 				}
@@ -514,10 +519,14 @@ namespace dnlib.DotNet.Writer {
 					WriteBoxedValue(value);
 					break;
 				}
-				if (tdr is TypeRef && TryWriteEnumUnderlyingTypeValue(value.Value)) {
+				if ((tdr is TypeRef || tdr is TypeDef primitiveType && CustomAttributeReader.GetPrimitiveType(primitiveType) is not null) &&
+					TryWriteEnumUnderlyingTypeValue(value.Value)) {
 					// No error. Assume it's an enum that couldn't be resolved.
 					break;
 				}
+				// The CLR doesn't check that it's a class if the metadata version is 1.x
+				if (GetEnumTypeDef(argType) is not null)
+					goto case ElementType.ValueType;
 				goto default;
 
 			case ElementType.SZArray:
@@ -652,6 +661,26 @@ namespace dnlib.DotNet.Writer {
 			if (CheckCorLibType(type, "Type") || CheckCorLibType(type, "String") || CheckCorLibType(type, "Object"))
 				return true;
 			return GetTypeDef(type) is TypeDef td ? td.IsEnum : IsTypeRef(type);
+		}
+
+		static bool IsClass(TypeSig type) =>
+			CheckCorLibType(type, "Type") || CheckCorLibType(type, "String") || CheckCorLibType(type, "Object") || GetTypeDef(type) is TypeDef { IsValueType: false };
+
+		// true if it's a number that can't be written like an argument whose type is the class: the class is System.String
+		// or System.Type, or the type of the value isn't the type of the number. It's then written like the value of an
+		// enum that couldn't be resolved.
+		static bool IsUnboxedNumber(TypeSig classType, CAArgument value) {
+			if (value.Value is null || Type.GetTypeCode(value.Value.GetType()) is < TypeCode.Boolean or > TypeCode.Double)
+				return false;
+			if (CheckCorLibType(classType, "Type") || CheckCorLibType(classType, "String"))
+				return true;
+			var type = value.Type;
+			if (type is CorLibTypeSig)
+				return !VerifyValue(value.Value, type.ElementType);
+			if (type is not (ClassOrValueTypeSig or GenericInstSig) || type is ClassSig { TypeDef: not null } || IsClass(type))
+				return true;
+			// If it couldn't be resolved, assume it's an enum
+			return GetTypeDef(type) is not null && !(GetEnumUnderlyingType(type) is TypeSig underlyingType && VerifyValue(value.Value, underlyingType.ElementType));
 		}
 
 		static bool IsTypeRef(TypeSig type) =>
