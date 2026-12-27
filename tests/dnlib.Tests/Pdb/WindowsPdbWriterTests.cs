@@ -447,6 +447,27 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: COMException from the native writer
+		[Fact, Trait(TestCategories.Name, TestCategories.Slow)]
+		public void TooManyTypesWithDebugInfoAreAnError() {
+			SkipUnlessWindows();
+			var module = new ModuleDefUser("Types.dll");
+			new AssemblyDefUser("Types").Modules.Add(module);
+			module.CreatePdbState(PdbFileKind.WindowsPDB);
+			var document = new PdbDocument("a.cs", PdbDocumentConstants.LanguageCSharp, PdbDocumentConstants.LanguageVendorMicrosoft, PdbDocumentConstants.DocumentTypeText, Guid.Empty, []);
+			for (int i = 0; i < 66000; i++) {
+				var type = new TypeDefUser("N", "T" + i.ToString(CultureInfo.InvariantCulture), module.CorLibTypes.Object.TypeDefOrRef);
+				var method = new MethodDefUser("M", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Static) { Body = new CilBody() };
+				method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+				method.Body.SetSequencePoint(method.Body.Instructions[0], new SequencePoint(document, 1, 1, 1, 2));
+				type.Methods.Add(method);
+				module.Types.Add(type);
+			}
+			var logger = new ErrorCollector();
+			Write(module, logger);
+			Assert.Contains("the PDB could be too big", Assert.Single(logger.Errors), StringComparison.Ordinal);
+		}
+
 		// A method can have 256 levels of scopes (the root scope and 255 nested scopes). The native writer needs
 		// stack for each level.
 		// Fixed in this commit: the limit was 1000 levels, and about 680 levels crashed the process with a stack

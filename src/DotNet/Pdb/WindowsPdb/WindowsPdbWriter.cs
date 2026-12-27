@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Diagnostics.SymbolStore;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
@@ -41,6 +42,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly Dictionary<ModuleDef, bool> moduleToIsVisualBasic = [];
 		readonly Dictionary<ModuleDef, string> moduleToDefaultNamespace = [];
 		long hoistedLocalsSteps;
+		bool hasCloseMethodError;
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
 		readonly PdbTupleElementNamesCustomDebugInfo tupleElementNames = new();
@@ -573,7 +575,16 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					WriteAsyncMethod(ref info, asyncMethod);
 			}
 
-			writer.CloseMethod();
+			try {
+				writer.CloseMethod();
+			}
+			// An ArgumentException is E_INVALIDARG
+			catch (Exception ex) when (ex is COMException or ArgumentException) {
+				// Eg. a Windows PDB can only have about 65,500 types with debug info. All other types fail too, but one error is enough.
+				if (!hasCloseMethodError)
+					Error("The debug info of method {0} ({1:X8}) and maybe of others can't be written, the PDB could be too big: {2}", method, method.MDToken.Raw, ex.Message);
+				hasCloseMethodError = true;
+			}
 		}
 
 		// It's an error if they're written. A VB module's hoisted local scopes were always left out if there were no VB locals, so
