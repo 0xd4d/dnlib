@@ -95,10 +95,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 					return null;
 				uint resumeOffset = reader.ReadUInt32();
 				var moveNextRid = reader.ReadCompressedUInt32();
+				if (moveNextRid > MDToken.RID_MAX)
+					return null;
 				var moveNextToken = new MDToken(Table.Method, moveNextRid);
 				MethodDef? moveNextMethod;
 				Instruction? resumeInstr;
-				if (gpContext.Method is not null && moveNextToken == gpContext.Method.MDToken) {
+				if (gpContext.Method is not null && moveNextToken == PdbUtils.GetOriginalToken(gpContext.Method)) {
 					moveNextMethod = gpContext.Method;
 					resumeInstr = GetInstruction(resumeOffset);
 				}
@@ -245,8 +247,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 
 		PdbTypeDefinitionDocumentsDebugInfoMD ReadTypeDefinitionDocuments() {
 			var docList = new List<MDToken>();
-			while (reader.BytesLeft > 0)
-				docList.Add(new MDToken(Table.Document, reader.ReadCompressedUInt32()));
+			while (reader.BytesLeft > 0) {
+				uint rid = reader.ReadCompressedUInt32();
+				// MDToken only keeps the low 24 bits, it would be another document
+				if (rid <= MDToken.RID_MAX)
+					docList.Add(new MDToken(Table.Document, rid));
+			}
 
 			return new PdbTypeDefinitionDocumentsDebugInfoMD(module, docList);
 		}

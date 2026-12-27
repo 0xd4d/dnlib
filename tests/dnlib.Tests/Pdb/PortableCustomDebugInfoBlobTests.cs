@@ -217,5 +217,53 @@ public abstract class Code {
 			Assert.Empty(infos.OfType<PdbAsyncMethodCustomDebugInfo>());
 			Assert.Single(infos.OfType<PdbUnknownCustomDebugInfo>());
 		}
+
+		// A compressed number can have 29 bits, a rid only has 24 bits. The upper bits were ignored: it was another method or
+		// document.
+		[Fact]
+		public void RidsWithMoreThan24BitsAreInvalid() {
+			using var module = Load((builder, metadata) => {
+				var method = RawPortablePdb.GetMethod(metadata, "Method");
+				var other = RawPortablePdb.GetMethod(metadata, "Other");
+				builder.AddStateMachineMethod(other, method);
+				AddInfo(builder, other, CustomDebugInfoGuids.AsyncMethodSteppingInformationBlob, AsyncSteppingInfo(0x01000000 + MetadataTokens.GetRowNumber(method), 0));
+				builder.AddDocument(builder.GetOrAddDocumentName("a.cs"), default, default, default);
+				builder.AddDocument(builder.GetOrAddDocumentName("b.cs"), default, default, default);
+				var documents = new BlobBuilder();
+				documents.WriteCompressedInteger(0x01000001);
+				documents.WriteCompressedInteger(2);
+				AddInfo(builder, metadata.GetMethodDefinition(method).GetDeclaringType(), CustomDebugInfoGuids.TypeDefinitionDocuments, documents);
+			});
+
+			Assert.Empty(GetMethod(module, "Other").CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>());
+			var info = Assert.Single(module.Find("Code", isReflectionName: true)!.CustomDebugInfos.OfType<PdbTypeDefinitionDocumentsDebugInfo>());
+			Assert.Equal("b.cs", Assert.Single(info.Documents).Url);
+		}
+
+		// The document of a method's sequence points is 4 bytes if there are more than 0xFFFF documents. A value with the high bit set
+		// was an OverflowException in a checked build.
+		[Fact]
+		public void DocumentRidWithTheHighBitSetIsInvalid() {
+			const int marker = 0xABCDEF;
+			var pdb = RawPortablePdb.Write(compiled.Value, (builder, metadata) => {
+				var name = builder.GetOrAddDocumentName("a.cs");
+				for (int i = 0; i < 0x10000; i++)
+					builder.AddDocument(name, default, default, default);
+				var sequencePoints = new BlobBuilder();
+				// No local signature. IL offset 0, 0 lines and 1 column, line 1 and column 1
+				foreach (int value in new[] { 0, 0, 0, 1, 1, 1 })
+					sequencePoints.WriteCompressedInteger(value);
+				int invalidRow = MetadataTokens.GetRowNumber(RawPortablePdb.GetMethod(metadata, "Method"));
+				for (int i = 1; i <= metadata.MethodDefinitions.Count; i++)
+					builder.AddMethodDebugInformation(MetadataTokens.DocumentHandle(i == invalidRow ? marker : 1), builder.GetOrAddBlob(sequencePoints));
+			});
+			var markerBytes = LittleEndian.GetBytes(marker);
+			int offset = Enumerable.Range(0, pdb.Length - 3).Single(i => pdb[i] == markerBytes[0] && pdb[i + 1] == markerBytes[1] && pdb[i + 2] == markerBytes[2] && pdb[i + 3] == 0);
+			LittleEndian.GetBytes(0x80000001U).CopyTo(pdb, offset);
+
+			using var module = RoundTrip.LoadWithPdb(compiled.Value.Image, pdb);
+			Assert.Empty(GetMethod(module, "Method").Body!.GetSequencePoints());
+			Assert.Equal("a.cs", Assert.Single(GetMethod(module, "Other").Body!.GetSequencePoints()).Value.Document.Url);
+		}
 	}
 }

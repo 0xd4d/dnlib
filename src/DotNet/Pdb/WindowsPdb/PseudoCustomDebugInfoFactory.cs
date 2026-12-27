@@ -34,7 +34,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					continue;
 				MethodDef? breakpointMethod;
 				Instruction? breakpointInstruction;
-				if (method.MDToken.Raw == rawInfo.BreakpointMethod) {
+				if (PdbUtils.GetOriginalToken(method).Raw == rawInfo.BreakpointMethod) {
 					breakpointMethod = method;
 					breakpointInstruction = GetInstruction(body, rawInfo.BreakpointOffset, ref bodySorted);
 				}

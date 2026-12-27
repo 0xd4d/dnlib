@@ -86,8 +86,13 @@ namespace dnlib.DotNet.Pdb {
 			age = reader.ReadUInt32();
 			// Like System.Reflection.Metadata: the string ends at the first zero, the data after it is padding.
 			// If there's no zero, the string ends where the data ends.
-			pdbFilename = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates() ??
-				reader.ReadUtf8StringKeepUnpairedSurrogates((int)reader.BytesLeft);
+			pdbFilename = reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates();
+			if (pdbFilename is null) {
+				// More than 2 GB isn't a filename
+				if (reader.BytesLeft > int.MaxValue)
+					return false;
+				pdbFilename = reader.ReadUtf8StringKeepUnpairedSurrogates((int)reader.BytesLeft);
+			}
 			return true;
 		}
 

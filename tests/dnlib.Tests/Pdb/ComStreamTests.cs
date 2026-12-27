@@ -165,5 +165,36 @@ namespace dnlib.Tests.Pdb {
 
 			Assert.Equal(new byte[] { 2, 3, 4, 5 }, destinationStream.ToArray());
 		}
+
+		// A new position that isn't in the data is an error. The low 32 bits were used: a position past 4 GB could be a position in
+		// the data (or it was an OverflowException in a checked build).
+		[Theory]
+		[InlineData(-1L, SeekSet)]
+		[InlineData(6L, SeekSet)]
+		[InlineData(0x100000004L, SeekSet)]
+		[InlineData(long.MaxValue, SeekSet)]
+		[InlineData(long.MinValue, SeekSet)]
+		[InlineData(-3L, SeekCurrent)]
+		[InlineData(4L, SeekCurrent)]
+		[InlineData(-0x100000001L, SeekCurrent)]
+		[InlineData(long.MaxValue, SeekCurrent)]
+		[InlineData(long.MinValue, SeekCurrent)]
+		[InlineData(-6L, SeekEnd)]
+		[InlineData(1L, SeekEnd)]
+		[InlineData(-0x100000001L, SeekEnd)]
+		[InlineData(long.MaxValue, SeekEnd)]
+		[InlineData(long.MinValue, SeekEnd)]
+		public void AReaderCanNotBeSeekedOutsideOfItsData(long move, int origin) {
+			var istream = new DataReaderIStream(ByteArrayDataReaderFactory.Create([1, 2, 3, 4, 5], null));
+			istream.Seek(2, SeekSet, IntPtr.Zero);
+
+			Assert.Throws<DataReaderException>(() => istream.Seek(move, origin, IntPtr.Zero));
+			Assert.Equal(2, WithNumber(p => istream.Seek(0, SeekCurrent, p)));
+			// The start and the end
+			Assert.Equal(0, WithNumber(p => istream.Seek(-2, SeekCurrent, p)));
+			Assert.Equal(5, WithNumber(p => istream.Seek(5, SeekCurrent, p)));
+			Assert.Equal(0, WithNumber(p => istream.Seek(-5, SeekEnd, p)));
+			Assert.Equal(5, WithNumber(p => istream.Seek(0, SeekEnd, p)));
+		}
 	}
 }

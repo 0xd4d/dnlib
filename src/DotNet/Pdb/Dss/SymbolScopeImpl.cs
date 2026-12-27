@@ -130,7 +130,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				variant[i] = 0;
 			try {
 				// Clear it even if it fails in case the reader stored something in it
-				if (unc.GetValue((IntPtr)variant) < 0)
+				if (unc.GetValue(unchecked((IntPtr)variant)) < 0)
 					return null;
 				// The readers return VT_ERROR (eg. HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER)) if they
 				// can't return the value, eg. "" (Microsoft.DiaSymReader.Native) or any string (diasymreader.dll).
@@ -143,10 +143,10 @@ namespace dnlib.DotNet.Pdb.Dss {
 				// double, PdbState converts it to a DateTime if the constant's type is DateTime.
 				if (*(ushort*)variant == VT_DATE)
 					return *(double*)(variant + 8);
-				return Marshal.GetObjectForNativeVariant((IntPtr)variant);
+				return Marshal.GetObjectForNativeVariant(unchecked((IntPtr)variant));
 			}
 			finally {
-				_ = VariantClear((IntPtr)variant);
+				_ = VariantClear(unchecked((IntPtr)variant));
 			}
 		}
 
@@ -167,7 +167,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 				return Array2.Empty<byte>();
 			var buffer = new byte[bufSize];
 			hr = unc.GetSignature((uint)buffer.Length, out _, buffer);
-			Debug2.Assert(hr == 0);
+			Debug2.AssertInput(hr == 0);
 			if (hr != 0)
 				return Array2.Empty<byte>();
 			return buffer;

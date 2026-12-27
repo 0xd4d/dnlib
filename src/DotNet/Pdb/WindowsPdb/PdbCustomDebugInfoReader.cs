@@ -48,7 +48,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 
 		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader, Managed.PdbReader? pdbReader) {
 			this.pdbReader = pdbReader;
-			module = method.Module!;
+			module = PdbUtils.GetOriginalModule(method);
 			typeOpt = method.DeclaringType;
 			bodyOpt = body;
 			gpContext = GenericParamContext.Create(method);

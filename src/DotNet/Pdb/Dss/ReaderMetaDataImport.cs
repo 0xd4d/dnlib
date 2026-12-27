@@ -14,8 +14,11 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public ReaderMetaDataImport(Metadata metadata) {
 			this.metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
 			var reader = metadata.BlobStream.CreateReader();
+			// AllocHGlobal() throws the same exception if the size is negative
+			if (reader.BytesLeft > int.MaxValue)
+				throw new OutOfMemoryException();
 			addrToFree = Marshal.AllocHGlobal((int)reader.BytesLeft);
-			blobPtr = (byte*)addrToFree;
+			blobPtr = unchecked((byte*)addrToFree);
 			if (blobPtr is null)
 				throw new OutOfMemoryException();
 			reader.ReadBytes(blobPtr, (int)reader.BytesLeft);

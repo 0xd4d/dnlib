@@ -8,6 +8,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
+using dnlib.Tests.IO;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -102,6 +103,32 @@ public static class Program {
 				AssertHasDebugInfo(module);
 			using (var module = ModuleDefMD.Load(image, new ModuleCreationOptions { PdbFileOrData = compiled.Pdb, TryToLoadPdbFromDisk = false }))
 				AssertHasDebugInfo(module);
+		}
+
+		// The size of the CodeView data can be more than 2 GB in a file that is big enough. Without a zero byte, it's no name: it was
+		// an exception (an OverflowException in a checked build), so the module couldn't be loaded.
+		[Fact]
+		public void NameInTheDebugDirectoryWithMoreThan2GBIsNoName() {
+			var image = (byte[])compiled.Image.Clone();
+			int entryOffset, dataOffset;
+			using (var peReader = new PEReader(new MemoryStream(image))) {
+				var entries = peReader.ReadDebugDirectory();
+				int index = entries.IndexOf(entries.Single(a => a.Type == DebugDirectoryEntryType.CodeView));
+				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
+				entryOffset = tableOffset + index * 28;
+				dataOffset = entries[index].DataPointer;
+			}
+			var codeView = image.Skip(dataOffset).Take(CodeViewNameOffset).ToArray();
+			// The size, no RVA, and the file offset
+			LittleEndian.GetBytes(0x90000000U).CopyTo(image, entryOffset + 16);
+			LittleEndian.GetBytes(0U).CopyTo(image, entryOffset + 20);
+			LittleEndian.GetBytes(image.Length).CopyTo(image, entryOffset + 24);
+			var factory = new HugeDataReaderFactory(0xA0000000, (byte)'a', (0, image), ((uint)image.Length, codeView));
+
+			using var peImage = new dnlib.PE.PEImage(factory, dnlib.PE.ImageLayout.File, verify: true);
+			var context = new dnlib.DotNet.Pdb.PdbReaderContext(peImage, dnlib.DotNet.Pdb.PdbReaderOptions.None);
+			Assert.False(context.TryGetCodeViewData(out _, out _, out var name));
+			Assert.Null(name);
 		}
 
 		// The name ends at the first zero byte, whatever follows it

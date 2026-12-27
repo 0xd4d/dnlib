@@ -153,8 +153,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					}
 				}
 			}
-			if (reader.Position != scopeEnd)
-				Debugger.Break();
+			Debug2.AssertInput(reader.Position == scopeEnd);
 		}
 
 		static string? ReadUnicodeString(ref DataReader reader, uint end) {

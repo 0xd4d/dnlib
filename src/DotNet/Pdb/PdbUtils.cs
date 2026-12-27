@@ -3,9 +3,23 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.MD;
 
 namespace dnlib.DotNet.Pdb {
 	static class PdbUtils {
+		/// <summary>
+		/// Gets the module that <paramref name="method"/> was read from. The tokens in the PDB are tokens of that module, but the
+		/// method could've been removed or moved to another module before its debug info is read.
+		/// </summary>
+		/// <param name="method">Method</param>
+		public static ModuleDef GetOriginalModule(MethodDef method) => (method as MethodDefMD)?.ReaderModule ?? method.Module!;
+
+		/// <summary>
+		/// Gets the token that <paramref name="method"/> has in the file and the PDB, also if the user changed its rid
+		/// </summary>
+		/// <param name="method">Method</param>
+		public static MDToken GetOriginalToken(MethodDef method) => method is MethodDefMD md ? new MDToken(Table.Method, md.OrigRid) : method.MDToken;
+
 		/// <summary>
 		/// Finds the instruction at IL offset <paramref name="offset"/>. The instructions of a body that was read
 		/// are sorted by offset, but those of a body from an <see cref="IMethodDecrypter"/> might not be: if the

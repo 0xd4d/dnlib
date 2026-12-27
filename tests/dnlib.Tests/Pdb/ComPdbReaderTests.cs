@@ -9,6 +9,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Writer;
 using dnlib.PE;
+using dnlib.Tests.IO;
 using dnlib.TestUtils;
 using Xunit;
 using static System.FormattableString;
@@ -269,6 +270,77 @@ namespace dnlib.Tests.Pdb {
 				// The other constants are still read
 				Assert.Equal(constantsBefore, constants.Count(a => a.Name != ""));
 			}
+		}
+
+		// The COM reader gets a copy of the #Blob heap. It can't be copied if it has more than 2 GB: it was an OverflowException in a
+		// checked build, which isn't an error of the COM reader (the module couldn't be loaded).
+		[Fact]
+		public void ABlobHeapWithMoreThan2GBCanNotBeCopied() {
+			var image = (byte[])DebugInfoSource.Compiled.Image.Clone();
+			var name = Encoding.ASCII.GetBytes("#Blob\0");
+			int nameOffset = Enumerable.Range(0, image.Length - name.Length).First(i => name.SequenceEqual(image.Skip(i).Take(name.Length)));
+			LittleEndian.GetBytes(0x80000000U).CopyTo(image, nameOffset - 4);
+			using var peImage = new PEImage(new HugeDataReaderFactory(0x90000000, 0, (0, image)), ImageLayout.File, verify: true);
+			using var metadata = dnlib.DotNet.MD.MetadataFactory.CreateMetadata(peImage);
+			Assert.Equal(0x80000000U, metadata.BlobStream.StreamLength);
+
+			var exception = Assert.Throws<OutOfMemoryException>(() => new dnlib.DotNet.Pdb.Dss.ReaderMetaDataImport(metadata));
+#pragma warning disable CA1416 // It only checks the type of the exception
+			Assert.True(dnlib.DotNet.Pdb.Dss.SymbolReaderImpl.IsComReaderError(exception));
+			// A native reader returned a negative size
+			Assert.True(dnlib.DotNet.Pdb.Dss.SymbolReaderImpl.IsComReaderError(new OverflowException()));
+#pragma warning restore CA1416
+		}
+
+		// The debug info of a method is read when it's needed, also if the method was removed, moved to another module or got
+		// another rid before that. The tokens in its debug info were resolved in the method's current module.
+		[Theory]
+		[InlineData(PdbReaderOptions.None, "removed")]
+		[InlineData(PdbReaderOptions.None, "moved")]
+		[InlineData(PdbReaderOptions.None, "new rid")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, "removed")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, "moved")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader, "new rid")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader, "removed")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader, "moved")]
+		[InlineData(PdbReaderOptions.MicrosoftComReader | PdbReaderOptions.NoDiaSymReader, "new rid")]
+		public void DebugInfoOfAMethodThatWasChangedBeforeItIsRead(PdbReaderOptions options, string what) {
+			SkipUnlessWindows();
+			string expected;
+			using (var module = Load(Windows, options))
+				expected = Describe(GetMoveNext(module));
+
+			using (var module = Load(Windows, options)) {
+				var moveNext = GetMoveNext(module);
+				var type = moveNext.DeclaringType!;
+				switch (what) {
+				case "removed":
+					type.Methods.Remove(moveNext);
+					break;
+				case "moved":
+					type.DeclaringType!.NestedTypes.Remove(type);
+					new ModuleDefUser("Other.dll").Types.Add(type);
+					break;
+				case "new rid":
+					moveNext.Rid = 1;
+					break;
+				}
+				Assert.Equal(expected, Describe(moveNext));
+				var info = moveNext.CustomDebugInfos.OfType<PdbAsyncMethodCustomDebugInfo>().SingleOrDefault();
+				// The old native reader has no async info on .NET, also if the method wasn't changed
+				if (info is null && (options & PdbReaderOptions.NoDiaSymReader) != 0)
+					return;
+				Assert.NotNull(info);
+				Assert.Same(DebugInfoSource.GetMethod(module, "Async"), info.KickoffMethod);
+				Assert.All(info.StepInfos, a => Assert.Same(moveNext, a.BreakpointMethod));
+				Assert.NotEmpty(info.StepInfos);
+			}
+
+			static MethodDef GetMoveNext(ModuleDef module) =>
+				module.Find("Code", isReflectionName: true)!.NestedTypes.Single(a => a.Name.StartsWith("<Async>")).FindMethod("MoveNext")!;
+			static string Describe(MethodDef method) =>
+				string.Join(" ", method.Body!.GetSequencePoints().Select(a => Invariant($"{a.Key.Offset:X4}:{a.Value.StartLine}"))) + " | " +
+				string.Join(" ", method.CustomDebugInfos.Select(a => a.Kind));
 		}
 	}
 }

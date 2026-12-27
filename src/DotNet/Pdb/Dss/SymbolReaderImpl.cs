@@ -35,11 +35,11 @@ namespace dnlib.DotNet.Pdb.Dss {
 		/// <c>true</c> if the COM reader failed: a failing HRESULT is thrown as a <see cref="COMException"/> or as the
 		/// exception the runtime maps it to (eg. E_INVALIDARG is an <see cref="ArgumentException"/>, E_OUTOFMEMORY an
 		/// <see cref="OutOfMemoryException"/>), and a native exception (eg. of a corrupt PDB file) as an
-		/// <see cref="SEHException"/>
+		/// <see cref="SEHException"/>. It's an <see cref="OverflowException"/> if it returned an invalid array size.
 		/// </summary>
 		internal static bool IsComReaderError(Exception ex) =>
 			ex is ExternalException or ArgumentException or OutOfMemoryException or NotImplementedException or
-			InvalidCastException or System.IO.IOException;
+			InvalidCastException or OverflowException or System.IO.IOException;
 
 		public override int UserEntryPoint {
 			get {
@@ -71,7 +71,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override void Initialize(ModuleDef module) { }
 
 		public override SymbolMethod? GetMethod(MethodDef method, int version) {
-			int hr = reader.GetMethodByVersion(method.MDToken.Raw, version, out var unMethod);
+			int hr = reader.GetMethodByVersion(PdbUtils.GetOriginalToken(method).Raw, version, out var unMethod);
 			if (hr == E_FAIL)
 				return null;
 			Marshal.ThrowExceptionForHR(hr);
@@ -79,16 +79,16 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 
 		internal void GetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
-			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(method.Module!, method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos!, symMethod.AsyncCatchHandlerILOffset);
+			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos!, symMethod.AsyncCatchHandlerILOffset);
 			if (asyncMethod is not null)
 				result.Add(asyncMethod);
 
 			const string CDI_NAME = "MD2";
-			reader.GetSymAttribute(method.MDToken.Raw, CDI_NAME, 0, out uint bufSize, null);
+			reader.GetSymAttribute(PdbUtils.GetOriginalToken(method).Raw, CDI_NAME, 0, out uint bufSize, null);
 			if (bufSize == 0)
 				return;
 			var cdiData = new byte[bufSize];
-			reader.GetSymAttribute(method.MDToken.Raw, CDI_NAME, (uint)cdiData.Length, out _, cdiData);
+			reader.GetSymAttribute(PdbUtils.GetOriginalToken(method).Raw, CDI_NAME, (uint)cdiData.Length, out _, cdiData);
 			PdbCustomDebugInfoReader.Read(method, body, result, cdiData);
 		}
 

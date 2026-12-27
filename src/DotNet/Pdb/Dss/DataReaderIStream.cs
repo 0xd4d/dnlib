@@ -75,20 +75,27 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public void Seek(long dlibMove, int dwOrigin, IntPtr plibNewPosition) {
 			switch ((STREAM_SEEK)dwOrigin) {
 			case STREAM_SEEK.SET:
-				reader.Position = (uint)dlibMove;
+				SetPosition(0, dlibMove);
 				break;
 
 			case STREAM_SEEK.CUR:
-				reader.Position = (uint)(reader.Position + dlibMove);
+				SetPosition(reader.Position, dlibMove);
 				break;
 
 			case STREAM_SEEK.END:
-				reader.Position = (uint)(reader.Length + dlibMove);
+				SetPosition(reader.Length, dlibMove);
 				break;
 			}
 
 			if (plibNewPosition != IntPtr.Zero)
 				Marshal.WriteInt64(plibNewPosition, reader.Position);
+		}
+
+		void SetPosition(uint origin, long move) {
+			// The subtraction can't overflow, origin + move can
+			if (move < -(long)origin || move > (long)reader.Length - origin)
+				throw new DataReaderException("Invalid new stream position");
+			reader.Position = (uint)(origin + move);
 		}
 
 		public void SetSize(long libNewSize) => Marshal.ThrowExceptionForHR(STG_E_INVALIDFUNCTION);

@@ -1,9 +1,16 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using dnlib.DotNet;
+using dnlib.DotNet.Emit;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Pdb.Managed;
+using dnlib.Tests.IO;
+using dnlib.Tests.Writer;
 using dnlib.TestUtils;
 using Xunit;
 using static dnlib.Tests.Pdb.CraftedWindowsPdb;
@@ -186,6 +193,84 @@ namespace dnlib.Tests.Pdb {
 			Assert.Equal("a.cs", GetOneMethodSequencePoint(module)!.Document.Url);
 			// Only the first string in the long string fits
 			Assert.Equal(new[] { new string('b', length - 1), "a.cs" }, module.PdbState!.Documents.Select(a => a.Url).ToArray());
+		}
+
+		// The debug info of a method is read when it's needed. The method could've been removed, moved to another module or got
+		// another rid before that. The tokens in its debug info were resolved in the method's current module: a
+		// NullReferenceException if it has none, or an unrelated method of the other module.
+		[Theory]
+		[InlineData("removed")]
+		[InlineData("moved")]
+		[InlineData("new rid")]
+		public void CustomDebugInfoOfAMethodThatWasChangedBeforeItIsRead(string what) {
+			// A custom debug info record that says that M1 has the usings of M2
+			var forwardToM2 = new byte[] { 4, 1, 0, 0, 4, 1, 0, 0, 12, 0, 0, 0, 2, 0, 0, 6 };
+			var strings = new Strings();
+			var lines = OneMethodLines(strings);
+			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(),
+				Function(MethodToken, 0, 2, 4, Attribute("MD2", forwardToM2)), lines);
+			var created = new CreatedModule();
+			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			created.AddMethod("M2", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			using var module = ModuleDefMD.Load(created.Write());
+			module.LoadPdb(Read(pdb));
+			var type = CreatedModule.GetType(module);
+			var m1 = type.FindMethod("M1")!;
+			var m2 = type.FindMethod("M2")!;
+			switch (what) {
+			case "removed":
+				type.Methods.Remove(m1);
+				break;
+			case "moved":
+				type.Methods.Remove(m1);
+				new CreatedModule().Type.Methods.Add(m1);
+				break;
+			case "new rid":
+				m1.Rid = 2;
+				break;
+			}
+
+			Assert.Equal(OneMethodLine, m1.Body!.GetSequencePoint(m1.Body.Instructions[0])!.StartLine);
+			var info = Assert.IsType<PdbForwardMethodInfoCustomDebugInfo>(Assert.Single(m1.CustomDebugInfos));
+			Assert.Same(m2, info.Method);
+		}
+
+		// A stream that has more than 2 GB can't be read (the size of a .NET array is limited). It was an error even if nothing uses
+		// the stream.
+		[Fact]
+		public void AnUnusedStreamWithMoreThan2GBIsIgnored() {
+			const uint pageSize = 0x8000, streamSize = 0x80000000, fileSize = 0x81000000;
+			var streams = new WindowsPdbFile(CreateWithOneMethod()).Streams;
+			var parts = new List<(uint offset, byte[] data)>();
+			uint nextPage = 1;
+			List<uint> AddPages(byte[] data) {
+				parts.Add((nextPage * pageSize, data));
+				var pages = new List<uint>();
+				for (uint offset = 0; offset < data.Length; offset += pageSize)
+					pages.Add(nextPage++);
+				return pages;
+			}
+			var streamPages = streams.Select(a => AddPages(a!)).ToList();
+			var root = new List<byte>(LittleEndian.GetBytes(streams.Count + 1));
+			foreach (var stream in streams)
+				root.AddRange(LittleEndian.GetBytes(stream!.Length));
+			root.AddRange(LittleEndian.GetBytes(streamSize));
+			foreach (uint page in streamPages.SelectMany(a => a))
+				root.AddRange(LittleEndian.GetBytes(page));
+			for (uint i = 0; i < streamSize / pageSize; i++)
+				root.AddRange(LittleEndian.GetBytes(0U));
+			var rootPages = AddPages([.. root]);
+			var pointerPage = Assert.Single(AddPages([.. rootPages.SelectMany(a => LittleEndian.GetBytes(a))]));
+			parts.Add((0, Concat(Encoding.ASCII.GetBytes("Microsoft C/C++ MSF 7.00\r\n\u001ADS\0\0\0"), LittleEndian.GetBytes(pageSize), LittleEndian.GetBytes(1),
+				LittleEndian.GetBytes(fileSize / pageSize), LittleEndian.GetBytes(root.Count), LittleEndian.GetBytes(0), LittleEndian.GetBytes(pointerPage))));
+
+			var created = new CreatedModule();
+			created.AddMethod("M1", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			using var module = ModuleDefMD.Load(created.Write());
+			var reader = new PdbReader(CraftedWindowsPdb.Guid, Age);
+			reader.Read(new HugeDataReaderFactory(fileSize, 0, [.. parts]).CreateReader());
+			module.LoadPdb(reader);
+			Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)!.StartLine);
 		}
 	}
 }

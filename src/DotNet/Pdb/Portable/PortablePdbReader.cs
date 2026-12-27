@@ -155,13 +155,12 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		bool TryGetSymbolDocument(uint rid, [NotNullWhen(true)] out SymbolDocument? document) {
-			int index = (int)rid - 1;
-			if (unchecked((uint)index) >= (uint)documents.Length) {
+			if (rid == 0 || rid > (uint)documents.Length) {
 				Debug2.FailInput($"Couldn't find document with rid 0x{rid:X6}");
 				document = null;
 				return false;
 			}
-			document = documents[index];
+			document = documents[(int)rid - 1];
 			return true;
 		}
 
@@ -169,7 +168,8 @@ namespace dnlib.DotNet.Pdb.Portable {
 			if (version != 1)
 				return null;
 			var mdTable = pdbMetadata.TablesStream.MethodDebugInformationTable;
-			uint methodRid = method.Rid;
+			var methodToken = PdbUtils.GetOriginalToken(method);
+			uint methodRid = methodToken.Rid;
 			// The table is either empty or has one row per method. It can be empty if no method has sequence
 			// points, but the methods can still have scopes and custom debug infos.
 			if (methodRid == 0 || (!mdTable.IsEmpty && !mdTable.IsValidRID(methodRid)))
@@ -180,7 +180,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 			var rootScope = ReadScope(methodRid, gpContext);
 
 			var kickoffMethod = GetKickoffMethod(methodRid);
-			var symbolMethod = new SymbolMethodImpl(this, method.MDToken.ToInt32(), rootScope, sequencePoints, kickoffMethod);
+			var symbolMethod = new SymbolMethodImpl(this, methodToken.ToInt32(), rootScope, sequencePoints, kickoffMethod);
 			rootScope.method = symbolMethod;
 			return symbolMethod;
 		}
@@ -578,8 +578,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		internal void GetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
-			Debug2.Assert(method.Module == module);
-			GetCustomDebugInfos(method.MDToken.ToInt32(), GenericParamContext.Create(method), result, body, out var asyncStepInfo);
+			GetCustomDebugInfos(PdbUtils.GetOriginalToken(method).ToInt32(), GenericParamContext.Create(method), result, body, out var asyncStepInfo);
 			if (asyncStepInfo is not null) {
 				var asyncMethod = TryCreateAsyncMethod(module, symMethod.KickoffMethod, asyncStepInfo.AsyncStepInfos, asyncStepInfo.CatchHandler);
 				Debug2.AssertInput(asyncMethod is not null);

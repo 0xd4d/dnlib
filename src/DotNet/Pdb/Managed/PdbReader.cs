@@ -110,7 +110,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 			// The native reader doesn't compare the sizes, so there can be more data after the last page, or pages can be missing.
 			// It's only an error if a missing page is used.
 			pageCount = Math.Min(pageCount, reader.Length / pageSize);
-			if (numOfRootPages > pageCount)
+			if (numOfRootPages > pageCount || rootSize > int.MaxValue)
 				throw new PdbException("Invalid root stream size");
 
 			var pages = new DataReader[pageCount];
@@ -244,7 +244,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					throw new PdbException("Stream sizes are bigger than the file");
 				var pageCount = RoundUpDiv(streamSizes[i], pageSize);
 				var streamPages = new DataReader[pageCount];
-				bool isValid = true;
+				bool isValid = streamSizes[i] <= int.MaxValue;
 				for (int j = 0; j < streamPages.Length; j++) {
 					uint pageIndex = stream.Content.ReadUInt32();
 					if (pageIndex < (uint)pages.Length)
@@ -252,7 +252,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 					else
 						isValid = false;
 				}
-				// A stream with an invalid page can't be read, that's only an error if it's a required stream
+				// A stream with an invalid page or with more than 2 GB can't be read, that's only an error if it's a required stream
 				streams[i] = isValid ? new MsfStream(streamPages, streamSizes[i]) : null;
 			}
 		}
@@ -749,7 +749,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public override SymbolMethod? GetMethod(MethodDef method, int version) {
 			if (version != 1)
 				return null;
-			if (functions.TryGetValue(method.MDToken.ToInt32(), out var symMethod))
+			if (functions.TryGetValue(PdbUtils.GetOriginalToken(method).ToInt32(), out var symMethod))
 				return symMethod;
 			return null;
 		}
@@ -761,7 +761,7 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		internal static void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
 			const string CDI_NAME = "MD2";
-			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(method.Module!, method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos, symMethod.AsyncCatchHandlerILOffset);
+			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos, symMethod.AsyncCatchHandlerILOffset);
 			if (asyncMethod is not null)
 				result.Add(asyncMethod);
 

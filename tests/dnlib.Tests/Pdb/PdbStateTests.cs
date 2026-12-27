@@ -182,5 +182,48 @@ namespace dnlib.Tests.Pdb {
 				Assert.Equal(new byte[] { 1, 2, 3 }, cdi.Data);
 			}
 		}
+
+		// The debug info of a method is read when it's needed. The method could've been removed, moved to another module or got
+		// another rid before that: its token in the PDB is still the token it has in the file, and the tokens in its debug info are
+		// tokens of its original module.
+		[Theory]
+		[InlineData("removed")]
+		[InlineData("moved")]
+		[InlineData("new rid")]
+		public void DebugInfoOfAMethodThatWasChangedBeforeItIsRead(string what) {
+			string[] expectedLines;
+			using (var module = DebugInfoSource.Load())
+				expectedLines = GetLines(GetMoveNext(module));
+			Assert.NotEmpty(expectedLines);
+
+			using (var module = DebugInfoSource.Load()) {
+				var moveNext = GetMoveNext(module);
+				var kickoffMethod = DebugInfoSource.GetMethod(module, "Async");
+				switch (what) {
+				case "removed":
+					moveNext.DeclaringType!.Methods.Remove(moveNext);
+					break;
+				case "moved":
+					var type = moveNext.DeclaringType!;
+					type.DeclaringType!.NestedTypes.Remove(type);
+					new ModuleDefUser("Other.dll").Types.Add(type);
+					break;
+				case "new rid":
+					moveNext.Rid = 1;
+					break;
+				}
+
+				Assert.Equal(expectedLines, GetLines(moveNext));
+				var info = Assert.Single(System.Linq.Enumerable.OfType<PdbAsyncMethodCustomDebugInfo>(moveNext.CustomDebugInfos));
+				Assert.Same(kickoffMethod, info.KickoffMethod);
+				Assert.All(info.StepInfos, a => Assert.Same(moveNext, a.BreakpointMethod));
+				Assert.NotEmpty(info.StepInfos);
+			}
+
+			static MethodDef GetMoveNext(ModuleDef module) =>
+				System.Linq.Enumerable.Single(module.Find("Code", isReflectionName: true)!.NestedTypes, a => a.Name.StartsWith("<Async>")).FindMethod("MoveNext")!;
+			static string[] GetLines(MethodDef method) =>
+				[.. System.Linq.Enumerable.Select(method.Body!.GetSequencePoints(), a => $"{a.Key.Offset:X4} {a.Value.StartLine}")];
+		}
 	}
 }
