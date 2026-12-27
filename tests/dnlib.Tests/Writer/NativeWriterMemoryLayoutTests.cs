@@ -489,5 +489,29 @@ namespace dnlib.Tests.Writer {
 			// The start of the section is code and field data that isn't changed
 			Assert.Equal(Image.AsSpan(offset, 8).ToArray(), written.AsSpan(writtenOffset, 8).ToArray());
 		}
+
+		// The runtime replaces the tokens in the vtables with addresses
+		[Theory, InlineData(false), InlineData(true)]
+		public void VTablesThatWereChangedByTheRuntimeAreAWarning(bool isChanged) {
+			var memoryImage = CreateMemoryLayout(Image);
+			if (isChanged) {
+				using var original = ModuleDefMD.Load(Image);
+				BinaryPrimitives.WriteUInt32LittleEndian(memoryImage.AsSpan((int)original.VTableFixups!.VTables[0].RVA), 0x71440000);
+			}
+			using var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: true));
+			var warnings = new WarningCounter();
+			module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = warnings });
+
+			Assert.Equal(isChanged ? 1 : 0, warnings.Count);
+		}
+
+		sealed class WarningCounter : ILogger {
+			public int Count { get; private set; }
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.Equal(LoggerEvent.Warning, loggerEvent);
+				Count++;
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
 	}
 }

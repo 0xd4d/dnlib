@@ -243,8 +243,24 @@ namespace dnlib.DotNet.Writer {
 			metadata.CanUpdateData = IsReusableLocation;
 			metadata.ThreadLocalDataError = "NativeModuleWriter can't add thread-local data to the file, all threads would share the data.";
 
+			WarnAboutChangedNativeData();
 			metadata.CreateTables();
 			return WriteFile();
+		}
+
+		// When the CLR loads a file with vtables, it replaces the tokens in them with addresses. The C++ startup code changes the
+		// data of a C++/CLI file. The original data isn't in the memory anymore.
+		void WarnAboutChangedNativeData() {
+			if (peImage.IsFileImageLayout || ModuleDefMD.VTableFixups is not VTableFixups vtableFixups)
+				return;
+			foreach (var vtable in vtableFixups) {
+				foreach (var method in vtable) {
+					if (method is null) {
+						Warning("The image was changed when the runtime loaded it: the methods in the vtables aren't known, and native data can have other values. The new file probably can't be loaded. Read the module from its file.");
+						return;
+					}
+				}
+			}
 		}
 
 		/// <summary>
