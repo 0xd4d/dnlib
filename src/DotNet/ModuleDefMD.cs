@@ -27,6 +27,9 @@ namespace dnlib.DotNet {
 		/// <summary>The file that contains all .NET metadata</summary>
 		MetadataBase metadata;
 		readonly MethodBodyReaderOptions methodBodyReaderOptions;
+		// The options of the assembly's other modules (see ReadModule()). It's a copy, the caller can change the options
+		// that were passed to Load().
+		readonly ModuleCreationOptions otherModuleOptions;
 
 		StrongBox<RidList>? moduleRidList;
 
@@ -787,6 +790,14 @@ namespace dnlib.DotNet {
 			options ??= ModuleCreationOptions.Default;
 			this.metadata = metadata;
 			context = options.Context;
+			// The PDB options aren't copied, they're for the PDB of this module. If TryToLoadPdbFromDisk is false, the
+			// caller can load that PDB later with LoadPdb(), and doesn't expect that the other modules have no PDB.
+			otherModuleOptions = new ModuleCreationOptions {
+				CorLibAssemblyRef = options.CorLibAssemblyRef,
+				Runtime = options.Runtime,
+				MethodBodyReaderOptions = options.MethodBodyReaderOptions,
+				MetadataReaderOptions = options.MetadataReaderOptions,
+			};
 			methodBodyReaderOptions = options.MethodBodyReaderOptions;
 			IsReadLikeMono = options.Runtime == CLRRuntimeReaderKind.Mono;
 			methodBodyReaderOptions |= IsReadLikeMono ? MethodBodyReaderOptions.DontReadStargAsStloc : MethodBodyReaderOptions.NoPrefixHasNoOperand;
@@ -2177,7 +2188,7 @@ namespace dnlib.DotNet {
 		internal MethodDef? GetOwner(ParamDefMD pd) => ResolveMethod(Metadata.GetOwnerOfParam(pd.OrigRid));
 
 		/// <summary>
-		/// Reads a module
+		/// Reads a module. It's read with the same options as this module, except the PDB options.
 		/// </summary>
 		/// <param name="fileRid">File rid</param>
 		/// <param name="owner">The assembly owning the module we should read</param>
@@ -2195,7 +2206,7 @@ namespace dnlib.DotNet {
 				return null;
 			ModuleDefMD? module;
 			try {
-				module = Load(fileName);
+				module = Load(fileName, otherModuleOptions);
 			}
 			catch {
 				module = null;

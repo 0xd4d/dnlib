@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Pdb;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -401,6 +402,58 @@ namespace dnlib.Tests.Loading {
 				allModules.UnionWith(modules);
 				foreach (var module in allModules)
 					module.Dispose();
+			}
+		}
+
+		// Fixed in this commit: the other modules were always read with the default options. The PDB options are only used
+		// by the main module.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void OtherModuleIsReadWithTheOptionsOfTheMainModule(bool changeOptions) {
+			var mainFile = WriteAssembly();
+			var written = new ModuleDefUser("Other.netmodule") { Kind = ModuleKind.NetModule };
+			written.Types.Add(new TypeDefUser("Ns", "InOther", written.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public });
+			written.Types.Add(new TypeDefUser("", "_DeletedType", written.CorLibTypes.Object.TypeDefOrRef));
+			written.CreatePdbState(PdbFileKind.PortablePDB);
+			var writerOptions = new ModuleWriterOptions(written) { WritePdb = true };
+			writerOptions.MetadataOptions.TablesHeapOptions.UseENC = true;
+			writerOptions.MetadataOptions.TablesHeapOptions.HasDeletedRows = true;
+			written.Write(directory.GetPath("Other.netmodule"), writerOptions);
+			Assert.True(File.Exists(directory.GetPath("Other.pdb")));
+
+			var options = new ModuleCreationOptions(ModuleDef.CreateModuleContext());
+			var corLib = new AssemblyRefUser("MyCorLib", new Version(1, 2, 3, 4));
+			if (changeOptions) {
+				options.Runtime = CLRRuntimeReaderKind.Mono;
+				options.MetadataReaderOptions = MetadataReaderOptions.ShowDeletedRows;
+				options.TryToLoadPdbFromDisk = false;
+				options.CorLibAssemblyRef = corLib;
+				// It's the PDB of the main module
+				options.PdbFileOrData = File.ReadAllBytes(directory.GetPath("Other.pdb"));
+			}
+			var main = ModuleDefMD.Load(mainFile, options);
+			var context = options.Context;
+			// The other module is read later: these changes must not be used
+			options.Runtime = CLRRuntimeReaderKind.CLR;
+			options.MetadataReaderOptions = MetadataReaderOptions.None;
+			options.TryToLoadPdbFromDisk = true;
+			options.CorLibAssemblyRef = null;
+			options.Context = null;
+
+			var assembly = main.Assembly!;
+			try {
+				Assert.Equal(2, assembly.Modules.Count);
+				var other = (ModuleDefMD)assembly.Modules[1];
+				Assert.Equal(changeOptions, main.IsReadLikeMono);
+				Assert.Equal(changeOptions, other.IsReadLikeMono);
+				Assert.Equal(changeOptions, other.Types.Any(a => a.Name == "_DeletedType"));
+				Assert.NotNull(other.PdbState);
+				Assert.Equal(changeOptions, other.CorLibTypes.AssemblyRef == corLib);
+				Assert.Same(context, other.Context);
+			}
+			finally {
+				DisposeModules(assembly);
 			}
 		}
 

@@ -7,7 +7,9 @@ using dnlib.DotNet.Pdb;
 
 namespace dnlib.DotNet {
 	/// <summary>
-	/// <see cref="ModuleDefMD"/> creation options
+	/// <see cref="ModuleDefMD"/> creation options. If the module is the manifest module of an assembly with more than one
+	/// module, the other modules (<see cref="AssemblyDef.Modules"/>) are read with the same options, except
+	/// the PDB options: the PDB of another module is loaded from disk if it's present.
 	/// </summary>
 	public sealed class ModuleCreationOptions {
 		internal static readonly ModuleCreationOptions Default = new();
