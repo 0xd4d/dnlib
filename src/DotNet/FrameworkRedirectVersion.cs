@@ -2,7 +2,7 @@
 
 namespace dnlib.DotNet {
 	/// <summary>
-	/// The .NET Framework version whose assembly versions <see cref="FrameworkRedirect"/> redirects to
+	/// The .NET Framework version whose reference assembly versions <see cref="FrameworkRedirect"/> redirects to
 	/// </summary>
 	public enum FrameworkRedirectVersion {
 		/// <summary>

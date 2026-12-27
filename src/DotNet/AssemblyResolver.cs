@@ -281,7 +281,17 @@ namespace dnlib.DotNet {
 		/// <br/>
 		/// A reference without a public key (token) is a reference to an assembly without a strong name. Like in the
 		/// CLR, its version isn't checked: every version of that assembly matches exactly, and the first one that's
-		/// found is used.</remarks>
+		/// found is used.
+		/// <br/>
+		/// <br/>
+		/// A reference without a version and with a public key token doesn't exist in metadata, but a type name in a
+		/// string or in a custom attribute can have a partial name (eg. <c>Ns.Type, Lib</c>). If the directories have more
+		/// than one version of that assembly, the one with the highest version can be found, the CLR uses the first file.
+		/// <br/>
+		/// <br/>
+		/// It's not always the assembly that the CLR loads if this is <c>true</c>: framework redirects are ignored
+		/// (<see cref="EnableFrameworkRedirect"/>), so a reference to another version of a .NET Framework assembly that
+		/// the CLR redirects isn't found.</remarks>
 		public bool FindExactMatch {
 			get => findExactMatch;
 			set {
@@ -308,12 +318,18 @@ namespace dnlib.DotNet {
 		public bool EnableFrameworkRedirect { get; set; }
 
 		/// <summary>
-		/// The .NET Framework version whose assembly versions are used when an assembly reference in a CLR 4.0
-		/// module is redirected, eg. the installed .NET Framework version or the version of the reference assemblies
-		/// in the search paths. It's ignored if it's older than <see cref="DotNet.FrameworkRedirectVersion.Net40"/>.
+		/// The .NET Framework version whose reference assembly versions are used when an assembly reference in a CLR 4.0
+		/// module is redirected: set it if the search paths have the reference assemblies of that version. It's ignored
+		/// if it's older than <see cref="DotNet.FrameworkRedirectVersion.Net40"/>.
 		/// If it's <c>null</c> (default), the .NET Framework 4.0/4.5 versions are used unless
 		/// <see cref="UseTargetFrameworkForFrameworkRedirect"/> is <c>true</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
+		/// <br/>
+		/// <br/>
+		/// Don't set it to use the assemblies of an installed .NET Framework (the GAC): their versions are the default ones,
+		/// 4.0.0.0, in all 4.x versions, also if the reference assembly has another version (eg. <c>System.Net.Http</c>
+		/// is 4.2.0.0 in the .NET Framework 4.8 reference assemblies). An application's own file with that name could then be
+		/// found instead of the GAC's.
 		/// </summary>
 		public FrameworkRedirectVersion? FrameworkRedirectVersion { get; set; }
 
@@ -321,6 +337,8 @@ namespace dnlib.DotNet {
 		/// <c>true</c> to use the .NET Framework version in the source module's
 		/// <c>System.Runtime.Versioning.TargetFrameworkAttribute</c> when an assembly reference in a CLR 4.0
 		/// .NET Framework module is redirected (see <see cref="FrameworkRedirect.TryGetFrameworkRedirectVersion"/>).
+		/// The versions are the ones of the reference assemblies, not of an installed .NET Framework (see
+		/// <see cref="FrameworkRedirectVersion"/>).
 		/// It's ignored if <see cref="FrameworkRedirectVersion"/> isn't <c>null</c>. Default value is <c>false</c>.
 		/// Only used if <see cref="EnableFrameworkRedirect"/> is <c>true</c>.
 		/// </summary>
@@ -400,9 +418,14 @@ namespace dnlib.DotNet {
 		/// <br/>
 		/// An <c>&lt;assemblyBinding appliesTo="..."&gt;</c> is only used if it's the version of the CLR that runs the
 		/// application: the version in the application's file if <see cref="SetApplication(string)"/> was called (eg.
-		/// <c>v2.0.50727</c>), else <c>v4.0.30319</c>. Publisher policy assemblies and <c>machine.config</c> aren't
-		/// supported. A file that is bigger than 1 MiB isn't read. A relative path is made a full path when it's set,
-		/// and a path that isn't valid is <c>null</c>.
+		/// <c>v2.0.50727</c>), else <c>v4.0.30319</c>. <c>&lt;startup&gt;&lt;supportedRuntime&gt;</c> isn't used: an
+		/// application that was compiled for CLR 2.0 but runs on CLR 4.0 because of it is resolved like it runs on CLR 2.0.
+		/// <br/>
+		/// <br/>
+		/// Publisher policy assemblies, <c>machine.config</c>, <c>&lt;linkedConfiguration&gt;</c> (another file with
+		/// settings) and <c>&lt;qualifyAssembly&gt;</c> (the full name of a partial name) aren't supported.
+		/// A file that is bigger than 1 MiB isn't read. A relative path is made a full path when it's set, and a path that
+		/// isn't valid is <c>null</c>.
 		/// Set it before any assembly is resolved: assemblies that are already resolved stay in the cache.
 		/// </summary>
 		public string? ConfigurationFile {

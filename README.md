@@ -483,7 +483,9 @@ A .NET Framework app can have a config file (`app.exe.config`) that redirects as
     asmResolver.AddToCache(pluginMod);
 ```
 
-Without an app, only the directory of the module that has the reference is searched (and the GAC). A reference without a public key token is a reference to any version of the assembly (the CLR doesn't check the version of an assembly without a strong name). Set `FindExactMatch` if only the assembly that the CLR would load should be found; by default, another version is found if that one doesn't exist.
+Without an app, only the directory of the module that has the reference is searched (and the GAC). A reference without a public key token is a reference to any version of the assembly (the CLR doesn't check the version of an assembly without a strong name). By default, another version is found if the version of the reference doesn't exist. Set `FindExactMatch` to only find an assembly that matches the reference exactly. That's not always the assembly that the CLR would load: the framework redirects are turned off too, so eg. a reference to `System.Net.Http` 4.2.0.0, which the CLR redirects to .NET Framework's 4.0.0.0, isn't found.
+
+If the app is a .NET Framework 4.x app, the references of its .NET Framework 1.x-3.5 libraries resolve to the .NET Framework 4.x assemblies, like in the app's process. The app's file has the CLR version, `<supportedRuntime>` in the config file isn't used: an app that was compiled for .NET Framework 2.0-3.5 is resolved like it runs on .NET Framework 3.5.
 
 Create one assembly resolver per app. The assembly resolver automatically inserts resolved assemblies into its cache. If every assembly gets its own assembly resolver, you'll likely get the same assembly loaded in each assembly resolver and you're wasting memory.
 

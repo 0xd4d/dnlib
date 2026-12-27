@@ -495,7 +495,8 @@ namespace dnlib.DotNet {
 		/// Redirects a .NET Framework assembly from an older version to the version in .NET Framework <paramref name="version"/>
 		/// </summary>
 		/// <param name="assembly">Current assembly reference that might get updated</param>
-		/// <param name="version">The .NET Framework version, eg. the installed version or the version of the reference assemblies</param>
+		/// <param name="version">The .NET Framework version. The versions of its reference assemblies are used. The
+		/// assemblies of an installed .NET Framework 4.x have the versions of <see cref="FrameworkRedirectVersion.Net40"/>.</param>
 		public static void ApplyFrameworkRedirect(ref IAssembly assembly, FrameworkRedirectVersion version) {
 			if (TryApplyFrameworkRedirect(assembly, GetTable(version), out var redirectedAssembly))
 				assembly = redirectedAssembly;
@@ -505,7 +506,8 @@ namespace dnlib.DotNet {
 		/// Tries to redirect a .NET Framework assembly from an older version to the version in .NET Framework <paramref name="version"/>
 		/// </summary>
 		/// <param name="assembly">Assembly reference</param>
-		/// <param name="version">The .NET Framework version, eg. the installed version or the version of the reference assemblies</param>
+		/// <param name="version">The .NET Framework version. The versions of its reference assemblies are used. The
+		/// assemblies of an installed .NET Framework 4.x have the versions of <see cref="FrameworkRedirectVersion.Net40"/>.</param>
 		/// <param name="redirectedAssembly">Updated with the redirected assembly if successful</param>
 		/// <returns></returns>
 		public static bool TryApplyFrameworkRedirect(IAssembly assembly, FrameworkRedirectVersion version, [NotNullWhen(true)] out IAssembly? redirectedAssembly) =>
