@@ -855,6 +855,27 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
+		/// <summary>
+		/// <c>true</c> if the field that was read has data but the size of the field isn't known, eg. its type can't be
+		/// resolved
+		/// </summary>
+		/// <param name="dataRva">Updated with the original address of the data</param>
+		internal bool HasDataOfUnknownSize(out RVA dataRva) => GetFieldRVA_NoLock(out dataRva) && dataRva != 0 && !GetFieldSize(out _);
+
+		/// <summary>
+		/// Reads the data if <see cref="HasDataOfUnknownSize"/> is <c>true</c>. It can be more than the data of the field.
+		/// </summary>
+		/// <returns>The data or <c>null</c> if the RVA is invalid</returns>
+		internal byte[]? ReadDataOfUnknownSize() => GetFieldRVA_NoLock(out var rva2) ? ReaderModule.ReadDataUpToNextItem(rva2) : null;
+
+		/// <summary>
+		/// Reads the data again if the size of the field wasn't known when <see cref="FieldDef.InitialValue"/> was read, eg.
+		/// the assembly with its type can be resolved now
+		/// </summary>
+		/// <returns>The data or <c>null</c> if the size was known, is still unknown or if the RVA is invalid</returns>
+		internal byte[]? ReadInitialValueAgain() => wasSizeUnknown && GetFieldRVA_NoLock(out var rva2) && rva2 != 0 ? ReadInitialValue(rva2) : null;
+		volatile bool wasSizeUnknown;
+
 		// The initial value of a field at RVA 0 (eg. C++/CLI's __ImageBase: its address is the module's address)
 		byte[]? initialValueAtImageBase;
 
@@ -944,8 +965,10 @@ namespace dnlib.DotNet {
 		}
 
 		byte[]? ReadInitialValue(RVA rva) {
-			if (!GetFieldSize(signature, ModuleDef.GetPointerSize(declaringType2?.Module), out uint size, out uint maxSize))
+			if (!GetFieldSize(signature, ModuleDef.GetPointerSize(declaringType2?.Module), out uint size, out uint maxSize)) {
+				wasSizeUnknown = true;
 				return null;
+			}
 			if (size >= int.MaxValue)
 				return null;
 			// Too much data is harmless, but the data is lost if there's too little of it
