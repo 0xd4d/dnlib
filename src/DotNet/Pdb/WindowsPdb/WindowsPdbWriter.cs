@@ -43,6 +43,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		// The dynamic locals and tuple element names of the current method's locals and constants
 		readonly PdbDynamicLocalsCustomDebugInfo dynamicLocals = new();
 		readonly PdbTupleElementNamesCustomDebugInfo tupleElementNames = new();
+		readonly StandAloneSig emptyLocalSig = new StandAloneSigUser(new LocalSig());
 
 		public ILogger? Logger { get; set; }
 
@@ -487,7 +488,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			var importStrings = GetImportStrings(method, imports, isVisualBasic, out bool isForwarded);
 			VisualBasicHoistedLocals? hoistedLocals = null;
 			if (isVisualBasic && scope is not null)
-				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, vbError);
+				hoistedLocals = VisualBasicHoistedLocals.Create(method, body, ref scope, ref hoistedLocalsSteps, vbError, warning);
 			// Readers and debuggers only read the namespaces of the top-level scope that's written
 			PdbScope? namespacesScope = null;
 			var namespaces = scope is null ? null : GetNamespaces(scope, out namespacesScope);
@@ -502,7 +503,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			// after the end of the top-level scope are lost.
 			if (scope is null)
 				WriteEmptyRootScope(ref info);
-			else if (IsEmptyRootWithOneScopeCoveringBody(ref info, scope)) {
+			else if (IsEmptyRootWithOneScopeCoveringBody(ref info, scope) && hoistedLocals?.TryGetLocals(scope, out _) != true) {
 				// The Windows PDB reader returns the method as the root scope with one child scope
 				// that covers the whole method. Write it as is so a Windows PDB is written back unchanged.
 				visitedScopes.Add(scope);
@@ -1022,8 +1023,11 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			AddLocals(info.Method, scope.Variables, (uint)startOffset, (uint)endOffset);
 			if (hoistedLocals is not null && hoistedLocals.TryGetLocals(scope, out var scopeHoistedLocals)) {
 				uint localsToken = metadata.GetLocalVarSigToken(info.Method);
+				// The native writer needs a signature, but the body has no locals if all of them are fields
+				if (localsToken == 0 && !metadata.NoMethodBodies)
+					localsToken = metadata.GetToken(emptyLocalSig).Raw;
 				foreach (var hoistedLocal in scopeHoistedLocals) {
-					if (IsValidLocalName(info.Method, hoistedLocal.Value, vbError))
+					if (localsToken != 0 && IsValidLocalName(info.Method, hoistedLocal.Value, vbError))
 						writer.DefineLocalVariable(hoistedLocal.Value, 0, localsToken, 1, (uint)hoistedLocal.Key, 0, 0, (uint)startOffset, (uint)endOffset);
 				}
 			}
@@ -1259,6 +1263,9 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				return;
 			uint token = metadata.GetLocalVarSigToken(method);
 			if (token == 0) {
+				// The user doesn't want the method bodies, so there are no locals either
+				if (metadata.NoMethodBodies)
+					return;
 				Error("Method {0} ({1:X8}) has no local signature token", method, method.MDToken.Raw);
 				return;
 			}

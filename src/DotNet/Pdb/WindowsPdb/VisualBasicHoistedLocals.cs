@@ -28,7 +28,8 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// The user's scopes aren't changed.</param>
 		/// <param name="steps">Number of scopes that were checked in all methods</param>
 		/// <param name="error">Called if there's an error</param>
-		public static VisualBasicHoistedLocals? Create(MethodDef method, CilBody body, ref PdbScope rootScope, ref long steps, Action<string, object?[]> error) {
+		/// <param name="warning">Called if the scope of a local is invalid</param>
+		public static VisualBasicHoistedLocals? Create(MethodDef method, CilBody body, ref PdbScope rootScope, ref long steps, Action<string, object?[]> error, Action<string, object?[]> warning) {
 			PdbStateMachineHoistedLocalScopesCustomDebugInfo? info = null;
 			foreach (var cdi in method.CustomDebugInfos)
 				info ??= cdi as PdbStateMachineHoistedLocalScopesCustomDebugInfo;
@@ -60,8 +61,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 				var hoistedScope = info.Scopes[i];
 				if (hoistedScope.IsSynthesizedLocal || !names.TryGetValue(i, out var name))
 					continue;
-				if (!builder.TryGetRange(hoistedScope.Start, hoistedScope.End, out var range))
+				if (!builder.TryGetRange(hoistedScope.Start, hoistedScope.End, out var range)) {
+					warning("The scope of hoisted local {0} is invalid, maybe an instruction was removed from the body. The local isn't written. Method {1} ({2:X8})", [name, method, method.MDToken.Raw]);
 					continue;
+				}
 				// Each local searches the scopes, so it's slow if an invalid file has many of both
 				if (steps > MaxSteps) {
 					error("Too many scopes, some of the hoisted locals aren't written. Method {0} ({1:X8})", [method, method.MDToken.Raw]);

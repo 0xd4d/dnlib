@@ -163,10 +163,11 @@ End Namespace
 			return VisualBasicCompiler.Compile(rootNamespace.Length != 0 ? VisualBasicSource : VisualBasicSource.Replace("Root.", string.Empty), options);
 		}
 
-		static CompiledAssembly Write(ModuleDefMD module, ILogger? logger = null) {
+		static CompiledAssembly Write(ModuleDefMD module, ILogger? logger = null, MetadataFlags flags = MetadataFlags.None) {
 			module.PdbState!.PdbFileKind = PdbFileKind.WindowsPDB;
 			var pdb = new MemoryStream();
 			var options = new ModuleWriterOptions(module) { WritePdb = true, PdbStream = pdb, PdbFileName = "written.pdb" };
+			options.MetadataOptions.Flags |= flags;
 			if (logger is not null)
 				options.Logger = logger;
 			var image = new MemoryStream();
@@ -549,6 +550,96 @@ public class C {
 			Assert.DoesNotContain("$VB$ResumableLocal_outside", dump, StringComparison.Ordinal);
 		}
 
+		static MethodDef GetNumbersMoveNext(ModuleDef module) =>
+			module.Find("Outer", isReflectionName: true)!.NestedTypes.Single(a => a.Name.String.EndsWith("_Numbers", StringComparison.Ordinal) && !a.Name.String.Contains("My")).FindMethod("MoveNext")!;
+
+		// Fixed in this commit: the root scope wasn't written if it only had hoisted locals and one scope that covers the method
+		[Fact]
+		public void HoistedVisualBasicLocalOfTheRootScopeIsWritten() {
+			SkipUnlessWindows();
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: false, "");
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var method = GetNumbersMoveNext(module);
+				var root = method.Body!.PdbMethod!.Scope!;
+				var child = new PdbScope { Start = method.Body.Instructions[0] };
+				foreach (var local in root.Variables)
+					child.Variables.Add(local);
+				foreach (var scope in root.Scopes)
+					child.Scopes.Add(scope);
+				root.Variables.Clear();
+				root.Scopes.Clear();
+				root.Scopes.Add(child);
+				var hoisted = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single();
+				for (int i = 0; i < hoisted.Scopes.Count; i++) {
+					if (!hoisted.Scopes[i].IsSynthesizedLocal)
+						hoisted.Scopes[i] = new StateMachineHoistedLocalScope(child.Start, null);
+				}
+				written = Write(module);
+			}
+			var dump = Dump(written);
+			foreach (var name in new[] { "outside", "inside", "deep", "again" })
+				Assert.Contains("$VB$ResumableLocal_" + name + "$", dump, StringComparison.Ordinal);
+		}
+
+		// Fixed in this commit: it was left out without a message
+		[Fact]
+		public void HoistedVisualBasicLocalWhoseScopeHasARemovedInstructionIsAWarning() {
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: false, "");
+			using var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
+			var method = GetNumbersMoveNext(module);
+			var hoisted = method.CustomDebugInfos.OfType<PdbStateMachineHoistedLocalScopesCustomDebugInfo>().Single();
+			int count = hoisted.Scopes.Count(a => !a.IsSynthesizedLocal);
+			for (int i = 0; i < hoisted.Scopes.Count; i++) {
+				if (!hoisted.Scopes[i].IsSynthesizedLocal)
+					hoisted.Scopes[i] = new StateMachineHoistedLocalScope(OpCodes.Nop.ToInstruction(), null);
+			}
+			var root = method.Body!.PdbMethod!.Scope!;
+			long steps = 0;
+			var warnings = new List<string>();
+			Assert.NotNull(VisualBasicHoistedLocals.Create(method, method.Body, ref root, ref steps, (format, args) => throw new InvalidOperationException(format),
+				(format, args) => warnings.Add(string.Format(CultureInfo.InvariantCulture, format, args))));
+			Assert.Equal(count, warnings.Count);
+			Assert.All(warnings, a => Assert.StartsWith("The scope of hoisted local $VB$ResumableLocal_", a, StringComparison.Ordinal));
+		}
+
+		// All locals can be fields of the state machine type.
+		// Fixed in this commit: ArgumentException from the native writer
+		[Theory]
+		[InlineData(MetadataFlags.None)]
+		[InlineData(MetadataFlags.PreserveAll)]
+		public void HoistedVisualBasicLocalOfAMethodWithoutOtherLocalsIsWritten(MetadataFlags flags) {
+			SkipUnlessWindows();
+			var portable = CompileVisualBasic(PdbKind.Portable, optimize: false, "");
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var body = GetNumbersMoveNext(module).Body!;
+				body.PdbMethod!.Scope!.Variables.Clear();
+				foreach (var instr in body.Instructions) {
+					if (instr.GetLocal(body.Variables) is Local local) {
+						instr.OpCode = instr.IsLdloc() ? OpCodes.Ldc_I4_0 : OpCodes.Pop;
+						instr.Operand = null;
+					}
+				}
+				body.Variables.Clear();
+				written = Write(module, flags: flags);
+			}
+			Assert.Contains("$VB$ResumableLocal_inside$", Dump(written), StringComparison.Ordinal);
+		}
+
+		// Fixed in this commit: each method with locals was an error, or an exception if it had hoisted VB locals. The portable
+		// PDB writer has no error.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void PdbCanBeWrittenWithoutMethodBodies(bool isVisualBasic) {
+			SkipUnlessWindows();
+			var portable = isVisualBasic ? CompileVisualBasic(PdbKind.Portable, optimize: false, "") : CompileCSharp(PdbKind.Portable, optimize: false, aliases: false);
+			using var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
+			var written = Write(module, flags: MetadataFlags.NoMethodBodies);
+			Assert.NotEmpty(written.Pdb!);
+		}
+
 		// All messages are passed to log
 		static ImportScopeConverter CreateConverter(ModuleDef module, Action<string, object?[]> log, long? maxTotalSize = null) {
 			var converter = new ImportScopeConverter(module, log, log, log);
@@ -708,7 +799,8 @@ public class C {
 
 			var newRoot = root;
 			long steps = 0;
-			var hoistedLocals = VisualBasicHoistedLocals.Create(method, method.Body, ref newRoot, ref steps, (format, args) => throw new InvalidOperationException(format))!;
+			Action<string, object?[]> throwError = (format, args) => throw new InvalidOperationException(format);
+			var hoistedLocals = VisualBasicHoistedLocals.Create(method, method.Body, ref newRoot, ref steps, throwError, throwError)!;
 			string Dump(PdbScope scope) {
 				string locals = hoistedLocals.TryGetLocals(scope, out var list) ? "=" + string.Join(",", list.Select(a => a.Value)) : "";
 				string children = scope.Scopes.Count == 0 ? "" : "(" + string.Join(" ", scope.Scopes.Select(Dump)) + ")";
