@@ -1528,6 +1528,14 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
+		/// Checks whether it's the native body that the method had when it was read. Its RVA is only valid in the file of its module.
+		/// The user could've added native code to the new file and created a new body.
+		/// </summary>
+		internal static bool IsOriginalNativeBody(MethodDef method, NativeMethodBody nativeBody) =>
+			method is MethodDefMD { ReaderModule: var readerModule, OrigRid: var origRid } &&
+			nativeBody.RVA != 0 && readerModule.TablesStream.TryReadMethodRow(origRid, out var row) && row.RVA == (uint)nativeBody.RVA;
+
+		/// <summary>
 		/// Updates each <c>Method</c> row's <c>RVA</c> column if it has any code
 		/// </summary>
 		void UpdateMethodRvas() {
@@ -2376,8 +2384,11 @@ namespace dnlib.DotNet.Writer {
 					}
 					else {
 						var nativeBody = method.NativeBody;
-						if (nativeBody is not null)
+						if (nativeBody is not null) {
+							if (method is MethodDefMD methodMD && methodMD.ReaderModule != module && IsOriginalNativeBody(method, nativeBody))
+								Warning("Method '{0}' (0x{1:X8}) has a native body that's in the file of another module, its RVA is wrong in this file", method, method.MDToken.Raw);
 							methodToNativeBody[method] = nativeBody;
+						}
 						else if (method.MethodBody is not null)
 							Error("Unsupported method body");
 					}

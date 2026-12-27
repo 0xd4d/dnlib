@@ -169,5 +169,44 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(expected, warnings.Any(a => a.Contains("Bit32Required")));
 			Assert.Equal(expected ? 1 : 0, warnings.Count);
 		}
+
+		// A method with native code
+		static byte[] CreateNativeMethodImage() {
+			var image = IlAssembler.Assemble(VTable).Image;
+			using var module = ModuleDefMD.Load(image);
+			var method = module.Find("C", isReflectionName: true)!.FindMethod("M")!;
+			module.VTableFixups = null;
+			method.MethodBody = new dnlib.DotNet.Emit.NativeMethodBody(method.RVA);
+			method.ImplAttributes = MethodImplAttributes.Native | MethodImplAttributes.Unmanaged | MethodImplAttributes.PreserveSig;
+			var stream = new MemoryStream();
+			module.NativeWrite(stream);
+			return stream.ToArray();
+		}
+
+		[Theory, InlineData(false), InlineData(true)]
+		public void NativeBodyOfAnotherModuleIsAWarning(bool nativeWriter) {
+			using var source = ModuleDefMD.Load(CreateNativeMethodImage());
+			using var module = ModuleDefMD.Load(IlAssembler.Assemble(Address).Image);
+			var method = source.Find("C", isReflectionName: true)!.FindMethod("M")!;
+			Assert.NotNull(method.NativeBody);
+			method.DeclaringType = null;
+			method.MethodSig = MethodSig.CreateStatic(module.CorLibTypes.Int32, module.CorLibTypes.Int32);
+			module.Find("C", isReflectionName: true)!.Methods.Add(method);
+
+			LogCollector Write() {
+				var logger = new LogCollector();
+				if (nativeWriter)
+					module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = logger });
+				else
+					module.Write(new MemoryStream(), new ModuleWriterOptions(module) { Logger = logger });
+				Assert.Empty(logger.Errors);
+				return logger;
+			}
+			const string message = "native body that's in the file of another module";
+			Assert.Single(Write().Warnings, a => a.Contains(message, StringComparison.Ordinal));
+			// The user added the code
+			method.MethodBody = new dnlib.DotNet.Emit.NativeMethodBody((RVA)0x12345);
+			Assert.DoesNotContain(Write().Warnings, a => a.Contains(message, StringComparison.Ordinal));
+		}
 	}
 }
