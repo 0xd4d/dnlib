@@ -208,6 +208,42 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(nested, reference.Resolve());
 		}
 
+		// A tool (eg. ilasm) can write a forwarder of the enclosing type only. .NET and .NET Framework find the nested type by
+		// its name (eg. Type.GetType()), Mono also finds it if it's a TypeRef.
+		// Fixed in this commit: it wasn't found
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void NestedTypeWithoutAForwarderResolvesIfItsEnclosingTypeIsForwarded(bool forwardedTwice) {
+			var moved = AddType(CreateAssembly("New"), "Moved");
+			var nested = new TypeDefUser("", "Nested", moved.Module!.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			moved.NestedTypes.Add(nested);
+			var nested2 = new TypeDefUser("", "Nested2", moved.Module!.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPublic };
+			nested.NestedTypes.Add(nested2);
+			var first = CreateAssembly("Old");
+			var forwarder = AddForwarder(first, "Moved", forwardedTwice ? "Newer" : "New");
+			if (forwardedTwice)
+				AddForwarder(CreateAssembly("Newer"), "Moved", "New");
+			var user = CreateAssembly("User");
+
+			var reference = new TypeRefUser(user, "", "Nested", CreateReference("Moved", "Old"));
+			Assert.Same(nested, reference.Resolve());
+			Assert.Same(nested2, new TypeRefUser(user, "", "Nested2", reference).Resolve());
+			Assert.Null(new TypeRefUser(user, "", "Missing", CreateReference("Moved", "Old")).Resolve());
+			Assert.Same(nested, ((TypeRef?)TypeNameParser.ParseReflection(user, "Ns.Moved+Nested, Old, Version=1.0.0.0", null))?.Resolve());
+			// The nested type has a row, but maybe not in the next assembly
+			Assert.Same(nested, new ExportedTypeUser(first, 0, "", "Nested", TypeAttributes.NestedPublic, forwarder).Resolve());
+		}
+
+		// The forwarder of the enclosing type can be a part of a cycle too
+		[Fact]
+		public void NestedTypeWithoutAForwarderInACycleOfForwardersDoesNotResolve() {
+			AddForwarder(CreateAssembly("First"), "Moved", "Second");
+			AddForwarder(CreateAssembly("Second"), "Moved", "First");
+
+			Assert.Null(new TypeRefUser(CreateAssembly("User"), "", "Nested", CreateReference("Moved", "First")).Resolve());
+		}
+
 		[Fact]
 		public void ForwarderToAnAssemblyThatIsNotFoundDoesNotResolve() {
 			var forwarder = AddForwarder(CreateAssembly("Old"), "Moved", "Missing");

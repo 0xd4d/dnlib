@@ -163,10 +163,24 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		internal static ExportedType? FindExportedType(IList<ModuleDef> modules, TypeRef? typeRef, out ModuleDef? module) {
-			module = null;
-			if (typeRef is null)
+		// Finds the row of a type. If a nested type has no row, it's the forwarder of its outermost enclosing type: all its
+		// nested types are in the same assembly. Compilers write a row for every nested type (except private ones), but other
+		// tools don't. .NET Framework and .NET find such a type if it's a name in a string (Type.GetType(), a custom
+		// attribute), Mono also if it's a TypeRef.
+		internal static ExportedType? FindExportedType(IList<ModuleDef> modules, TypeRef typeRef, out ModuleDef? module) {
+			var exportedType = FindExportedTypeRow(modules, typeRef, out module);
+			if (exportedType is not null)
+				return exportedType;
+			var nonNestedTypeRef = TypeRef.GetNonNestedTypeRef(typeRef);
+			if (nonNestedTypeRef is null || ReferenceEquals(nonNestedTypeRef, typeRef))
 				return null;
+			exportedType = FindExportedTypeRow(modules, nonNestedTypeRef, out module);
+			// The types of this assembly's files have already been searched
+			return exportedType?.Implementation is AssemblyRef ? exportedType : null;
+		}
+
+		static ExportedType? FindExportedTypeRow(IList<ModuleDef> modules, TypeRef typeRef, out ModuleDef? module) {
+			module = null;
 			int count = modules.Count;
 			for (int i = 0; i < count; i++) {
 				var mod = modules[i];
