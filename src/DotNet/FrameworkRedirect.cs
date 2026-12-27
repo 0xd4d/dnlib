@@ -492,6 +492,32 @@ namespace dnlib.DotNet {
 		};
 
 		/// <summary>
+		/// <c>true</c> if it's a reference to a newer version of a .NET Framework assembly than the one the CLR has: it's not
+		/// redirected. The CLR redirects the versions 0.0.0.0 - <c>major.minor.65535.65535</c>, where <c>major.minor</c> is the
+		/// version of the assembly's reference assembly in the installed .NET Framework. The last version of .NET Framework is
+		/// always used. The public methods don't check it.
+		/// </summary>
+		/// <param name="assembly">Assembly reference</param>
+		/// <param name="isClr40"><c>true</c> if it's CLR 4.0, <c>false</c> if it's CLR 2.0</param>
+		internal static bool IsNewerThanFramework(IAssembly assembly, bool isClr40) {
+			// A name without a version is a reference to any version
+			if (assembly.Version is not Version version || Utils.HasVersionNumberWithoutValue(version))
+				return false;
+			// Fast check: all other versions are in the range (the other table is created when it's first used)
+			var table = isClr40 ? frmRedir4 : frmRedir2;
+			if (table.TryGetValue(assembly.Name, out var redirect) && !IsNewerMinorVersion(version, redirect.redirectVersion))
+				return false;
+			// The CLR has one mscorlib, it's used for all versions
+			if (UTF8String.CaseInsensitiveEquals(assembly.Name, "mscorlib"))
+				return false;
+			return GetTable(isClr40 ? FrameworkRedirectVersion.Net481 : FrameworkRedirectVersion.Net35).TryGetValue(assembly.Name, out redirect) &&
+				IsNewerMinorVersion(version, redirect.redirectVersion);
+		}
+
+		static bool IsNewerMinorVersion(Version version, Version other) =>
+			version.Major > other.Major || (version.Major == other.Major && version.Minor > other.Minor);
+
+		/// <summary>
 		/// Redirects a .NET Framework assembly from an older version to the version in .NET Framework <paramref name="version"/>
 		/// </summary>
 		/// <param name="assembly">Current assembly reference that might get updated</param>

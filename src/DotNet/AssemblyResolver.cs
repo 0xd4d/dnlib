@@ -314,6 +314,10 @@ namespace dnlib.DotNet {
 		/// If the application is known (<see cref="SetApplication(string)"/>) and it's a CLR 4.0 application, the references
 		/// of all its assemblies are redirected to the .NET Framework 4.x assemblies, also the ones of an assembly that was
 		/// built for .NET Framework 1.x-3.5: a process has one CLR.
+		/// <br/>
+		/// <br/>
+		/// Like in the CLR, a reference to a newer major or minor version than the one of .NET Framework 4.8.1 (3.5 if it's
+		/// CLR 2.0) isn't redirected, eg. <c>Microsoft.Build.Framework</c> 15.1.0.0.
 		/// </summary>
 		public bool EnableFrameworkRedirect { get; set; }
 
@@ -601,23 +605,29 @@ namespace dnlib.DotNet {
 			// A reference to an assembly of another framework (the Retargetable flag, Silverlight) is a reference to
 			// the assembly of .NET Framework. Then the application's <bindingRedirect>, then the framework's.
 			string? architecture = null;
+			IAssembly? retargetedAssembly = null;
 			var app = application;
 			int clrVersion = GetClrVersion(sourceModule);
 			if (FrameworkRetarget.IsCandidate(assembly) && (sourceModule is null || FrameworkRetarget.IsModuleOfNetFramework(sourceModule))) {
 				var config = app?.Config;
+				var oldAssembly = assembly;
 				assembly = FrameworkRetarget.Apply(assembly, sourceModule is null || clrVersion == 4,
 					config is null || config.SupportsPlatformPortability, config is null || config.SupportsLibraryPortability);
 				// The CLR has one mscorlib
 				if (sourceModule is not null && clrVersion != 0)
 					assembly = FrameworkRetarget.ApplyCorLib(assembly, clrVersion == 4 ? corLibVersion40 : corLibVersion20);
+				if (assembly != oldAssembly)
+					retargetedAssembly = assembly;
 			}
 			if (app is not null)
 				assembly = app.Config.ApplyBindingRedirect(assembly, IsGac64Bit(sourceModule), out architecture);
 
 			// Only the references of a module that runs on CLR 2.0/4.0 are redirected. FrameworkRedirect's methods with a
 			// FrameworkRedirectVersion don't check if it's a .NET module, so it's checked here (last, it's the slowest
-			// check).
+			// check). A newer version than .NET Framework's isn't redirected, eg. Microsoft.Build.Framework 15.1.0.0 is a
+			// file of the application. A retargeted reference has a .NET Framework 4.0 version, also in a CLR 2.0 module.
 			if (EnableFrameworkRedirect && !FindExactMatch && sourceModule is not null && clrVersion != 0 &&
+				(assembly == retargetedAssembly || !FrameworkRedirect.IsNewerThanFramework(assembly, clrVersion == 4)) &&
 				TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)
 				ApplyFrameworkRedirect(ref assembly, sourceModule, clrVersion);
 

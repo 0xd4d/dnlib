@@ -241,6 +241,31 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(new Version(expectedVersion == "4.0.0.0" ? "4.0.0.0" : "2.0.5.0"), resolver.Searched.First().Version);
 		}
 
+		// The CLR redirects the versions 0.0.0.0 - major.minor.65535.65535 of the version in .NET Framework 4.8.1 (3.5 if it's
+		// CLR 2.0). An application has newer versions in its own directory.
+		// Fixed in this commit: newer versions were redirected to the older one of .NET Framework
+		[Theory]
+		[InlineData("v4.0.30319", "Microsoft.Build.Framework", "15.1.0.0", MicrosoftToken, "15.1.0.0")]
+		[InlineData("v4.0.30319", "Microsoft.Build.Framework", "4.0.9.9", MicrosoftToken, "4.0.0.0")]
+		[InlineData("v4.0.30319", "Microsoft.Build.Framework", "4.1.0.0", MicrosoftToken, "4.1.0.0")]
+		[InlineData("v4.0.30319", "System.Net.Http", "4.2.65534.65534", MicrosoftToken, "4.0.0.0")]
+		[InlineData("v4.0.30319", "System.Net.Http", "4.3.0.0", MicrosoftToken, "4.3.0.0")]
+		[InlineData("v4.0.30319", "System", "65535.65535.65535.65535", "b77a5c561934e089", "4.0.0.0")]
+		[InlineData("v4.0.30319", "mscorlib", "5.0.0.0", "b77a5c561934e089", "4.0.0.0")]
+		[InlineData("v2.0.50727", "System", "2.0.9.0", "b77a5c561934e089", "2.0.0.0")]
+		[InlineData("v2.0.50727", "System", "4.0.0.0", "b77a5c561934e089", "4.0.0.0")]
+		[InlineData("v2.0.50727", "Microsoft.VisualBasic", "8.0.9.0", MicrosoftToken, "8.0.0.0")]
+		[InlineData("v2.0.50727", "mscorlib", "4.0.0.0", "b77a5c561934e089", "2.0.0.0")]
+		public void ANewerVersionThanDotNetFrameworksIsNotRedirected(string runtimeVersion, string name, string version, string token, string expectedVersion) {
+			var module = new ModuleDefUser("lib.dll") { RuntimeVersion = runtimeVersion };
+			new AssemblyDefUser("lib", new Version(1, 0, 0, 0)).Modules.Add(module);
+			foreach (var frameworkRedirectVersion in runtimeVersion[1] == '4' ? new FrameworkRedirectVersion?[] { null, FrameworkRedirectVersion.Net40 } : [null]) {
+				var resolver = new RecordingResolver { FrameworkRedirectVersion = frameworkRedirectVersion };
+				Assert.Null(resolver.Resolve(CreateReference(name, version, token, retargetable: false), module));
+				Assert.Equal(new Version(expectedVersion), resolver.Searched.First().Version);
+			}
+		}
+
 		// .NET has no framework redirects, whatever the application is
 		[Fact]
 		public void TheClrOfTheApplicationIsNotUsedForADotNetModule() {
