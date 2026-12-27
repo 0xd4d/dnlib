@@ -15,6 +15,8 @@ namespace dnlib.DotNet {
 		/// An error was detected. An exception should normally be thrown but the error
 		/// can be ignored.
 		/// </summary>
+		/// <remarks>If an error of a module writer is ignored, the written file is probably invalid, see
+		/// <see cref="ModuleWriterOptionsBase.Logger"/>.</remarks>
 		Error,
 
 		/// <summary>
@@ -395,6 +397,9 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// It ignores everything and doesn't throw anything.
 		/// </summary>
+		/// <remarks>If it's used by a module writer and there's an error, the file is still written but it's probably invalid: the
+		/// runtime may not be able to load or execute it, and data can be missing. Tools (eg. a decompiler) may still be able to read
+		/// it. The errors aren't reported anywhere: use your own <see cref="ILogger"/> to find out if there were any.</remarks>
 		public static readonly DummyLogger NoThrowInstance = new();
 
 		/// <summary>

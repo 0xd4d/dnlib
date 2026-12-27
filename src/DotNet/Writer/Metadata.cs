@@ -537,7 +537,7 @@ namespace dnlib.DotNet.Writer {
 		public event EventHandler2<MetadataProgressEventArgs>? ProgressUpdated;
 
 		/// <summary>
-		/// Gets/sets the logger
+		/// Gets/sets the logger. If it doesn't throw on errors, see <see cref="ModuleWriterOptionsBase.Logger"/>.
 		/// </summary>
 		public ILogger? Logger { get; set; }
 

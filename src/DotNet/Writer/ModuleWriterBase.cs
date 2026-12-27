@@ -172,11 +172,15 @@ namespace dnlib.DotNet.Writer {
 		/// <see cref="ModuleWriterException"/> being thrown. To disable this behavior, either
 		/// create your own logger or use <see cref="DummyLogger.NoThrowInstance"/>.
 		/// </summary>
+		/// <remarks>If the logger doesn't throw when it gets a <see cref="LoggerEvent.Error"/>, the writer ignores the error and tries to
+		/// write the file, but the file is probably invalid: the runtime may not be able to load or execute it, and data that couldn't
+		/// be written can be missing. Tools (eg. a decompiler) may still be able to read it. The writer can still throw if it's not
+		/// possible to continue.</remarks>
 		public ILogger? Logger { get; set; }
 
 		/// <summary>
 		/// Gets/sets the <see cref="Metadata"/> writer logger. If this is <c>null</c>, use
-		/// <see cref="Logger"/>.
+		/// <see cref="Logger"/>. The remarks of <see cref="Logger"/> about errors that are ignored are also true for this logger.
 		/// </summary>
 		public ILogger? MetadataLogger { get; set; }
 
