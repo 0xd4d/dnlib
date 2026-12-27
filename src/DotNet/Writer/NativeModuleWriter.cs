@@ -1146,8 +1146,10 @@ namespace dnlib.DotNet.Writer {
 			// Write the .NET header
 			writer.Position = cor20Offset;
 			writer.WriteInt32(0x48);        // cb
-			WriteUInt16(writer, Options.Cor20HeaderOptions.MajorRuntimeVersion);
-			WriteUInt16(writer, Options.Cor20HeaderOptions.MinorRuntimeVersion);
+
+			// It's a new header: null must also write the original value
+			writer.WriteUInt16(Options.Cor20HeaderOptions.MajorRuntimeVersion ?? ModuleDefMD.Metadata.ImageCor20Header.MajorRuntimeVersion);
+			writer.WriteUInt16(Options.Cor20HeaderOptions.MinorRuntimeVersion ?? ModuleDefMD.Metadata.ImageCor20Header.MinorRuntimeVersion);
 			writer.WriteDataDirectory(metadata);
 			writer.WriteUInt32((uint)GetComImageFlags(entryPointIsManagedOrNoEntryPoint));
 			writer.WriteUInt32(entryPointToken);

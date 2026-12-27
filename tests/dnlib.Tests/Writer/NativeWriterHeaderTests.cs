@@ -175,5 +175,20 @@ namespace dnlib.Tests.Writer {
 			if (!isValid && platform == Platform.AnyCpu)
 				Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
 		}
+
+		// The version was 0.0, and .NET Framework doesn't load the file
+		[Theory, InlineData(false), InlineData(true)]
+		public void RuntimeVersionOfTheOriginalHeaderIsUsedIfTheOptionsHaveNone(bool noOptions) {
+			using var module = ModuleDefMD.Load(Compile(Platform.AnyCpu));
+			var written = NativeWrite(module, optimizeImageSize: true, options => {
+				if (noOptions)
+					options.Cor20HeaderOptions = null;
+				else
+					options.Cor20HeaderOptions.MajorRuntimeVersion = options.Cor20HeaderOptions.MinorRuntimeVersion = null;
+			});
+
+			Assert.Equal((2, 5), ReadHeaders(written, a => ((int)a.CorHeader!.MajorRuntimeVersion, (int)a.CorHeader.MinorRuntimeVersion)));
+			Assert.Equal(0, AssemblyRunner.RunEntryPoint(written));
+		}
 	}
 }
