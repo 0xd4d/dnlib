@@ -221,7 +221,9 @@ namespace dnlib.DotNet {
 
 			var paramDefs = Method.ParamDefs;
 			int count = paramDefs.Count;
-			// If more than one row has the number, the CLR uses the first row and Mono the last one
+			// If more than one row has the number, the CLR's lookup returns the first row and Mono uses the last one, like
+			// System.Reflection does in both.
+			// See coreclr: md/runtime/mdinternalro.cpp / MDInternalRO::FindParamOfMethod()
 			// See mono: metadata/loader.c / mono_method_get_param_names(), mono_method_get_marshal_info()
 			if (Method.Module is ModuleDefMD module && module.IsReadLikeMono) {
 				for (int i = count - 1; i >= 0; i--) {
