@@ -131,8 +131,8 @@ namespace dnlib.Tests.Writer {
 			Assert.Null(writtenField.InitialValue);
 		}
 
-		// Fixed in this commit: the data of a read field whose type has no known size (a sequential struct without a
-		// ClassLayout size, eg. ilasm output) can't be read, so InitialValue is null. The writer wrote no FieldRVA row
+		// Fixed in this commit: the data of a read field whose type has no known size (a struct with a field of a type
+		// that can't be resolved) can't be read, so InitialValue is null. The writer wrote no FieldRVA row
 		// and no error while HasFieldRVA stayed set: the data was lost and the runtime didn't load the type. The
 		// native writer keeps the RVA and the data.
 		[Theory]
@@ -146,13 +146,12 @@ namespace dnlib.Tests.Writer {
 			};
 			module.Types.Add(dataType);
 			dataType.Fields.Add(new FieldDefUser("x", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
-			dataType.Fields.Add(new FieldDefUser("y", new FieldSig(module.CorLibTypes.Int32), FieldAttributes.Public));
+			dataType.Fields.Add(new FieldDefUser("y", new FieldSig(new ValueTypeSig(new TypeRefUser(module, "Ns", "Missing", new AssemblyRefUser("Missing")))), FieldAttributes.Public));
 			var field = created.AddField("Field", new ValueTypeSig(dataType));
 			field.InitialValue = [1, 2, 3, 4, 5, 6, 7, 8];
 			field.HasFieldRVA = true;
-			// dnlib doesn't know the size of the struct ("initial value size != size of field type")
 			var original = new MemoryStream();
-			module.Write(original, new ModuleWriterOptions(module) { Logger = DummyLogger.NoThrowInstance });
+			module.Write(original);
 
 			using var read = ModuleDefMD.Load(original.ToArray());
 			var readField = CreatedModule.GetType(read).FindField("Field")!;
@@ -170,6 +169,144 @@ namespace dnlib.Tests.Writer {
 				var exception = Assert.Throws<ModuleWriterException>(() => read.Write(stream));
 				Assert.Contains("has an RVA but no initial value", exception.Message, StringComparison.Ordinal);
 			}
+		}
+
+		sealed class CollectingLogger : ILogger {
+			public readonly System.Collections.Generic.List<string> Messages = [];
+
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				if (!IgnoresEvent(loggerEvent))
+					Messages.Add(loggerEvent + ": " + string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));
+			}
+		}
+
+		static TypeSig AddStruct(ModuleDef module, TypeAttributes layout, params TypeSig[] fieldTypes) {
+			var type = new TypeDefUser("Ns", "Data", module.CorLibTypes.GetTypeRef("System", "ValueType")) { Attributes = layout | TypeAttributes.Sealed };
+			foreach (var fieldType in fieldTypes)
+				type.Fields.Add(new FieldDefUser("Field", new FieldSig(fieldType), FieldAttributes.Public));
+			module.Types.Add(type);
+			return new ValueTypeSig(type);
+		}
+
+		// ilasm and C++/CLI (a global value struct) create structs without a ClassLayout. The data was null and the module
+		// couldn't be written.
+		[Theory]
+		[InlineData("sequential", 16)]
+		// A struct needs a multiple of the pointer size in .NET Framework: 16 bytes. .NET needs 12.
+		[InlineData("auto", 16)]
+		[InlineData("generic", 16)]
+		[InlineData("size is too small", 24)]
+		// .NET Framework uses auto layout if a field has auto layout: 24 bytes. .NET needs 16.
+		[InlineData("sequential with a struct with auto layout", 24)]
+		public void TheDataOfAStructWithoutASizeIsWritten(string kind, int expectedSize) {
+			var created = new CreatedModule();
+			var module = created.Module;
+			var corLib = module.CorLibTypes;
+			TypeSig type;
+			switch (kind) {
+			case "sequential":
+				type = AddStruct(module, TypeAttributes.SequentialLayout, corLib.Byte, corLib.Int64);
+				break;
+			case "auto":
+				type = AddStruct(module, TypeAttributes.AutoLayout, corLib.Int32, corLib.Int32, AddStruct(module, TypeAttributes.SequentialLayout, corLib.Int16, corLib.Byte));
+				break;
+			case "generic":
+				type = new GenericInstSig((ValueTypeSig)AddStruct(module, TypeAttributes.SequentialLayout, new GenericVar(0), corLib.Byte), corLib.Int64);
+				type.ToTypeDefOrRef()!.ResolveTypeDef()!.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+				break;
+			case "size is too small":
+				type = AddStruct(module, TypeAttributes.SequentialLayout, corLib.Byte, AddStruct(module, TypeAttributes.SequentialLayout, corLib.Int64, corLib.Int64));
+				((ValueTypeSig)type).TypeDef!.ClassLayout = new ClassLayoutUser(0, 1);
+				break;
+			default:
+				type = AddStruct(module, TypeAttributes.SequentialLayout, corLib.Int32, AddStruct(module, TypeAttributes.AutoLayout, corLib.Int16), corLib.Int64);
+				break;
+			}
+			var data = Enumerable.Range(1, 30).Select(a => (byte)a).ToArray();
+			var field = created.AddField("Field", type);
+			field.HasFieldRVA = true;
+			// More data than the runtime uses isn't an error
+			field.InitialValue = data;
+			var stream = new MemoryStream();
+			module.Write(stream);
+
+			for (int i = 0; i < 2; i++) {
+				using var read = ModuleDefMD.Load(stream.ToArray());
+				Assert.Equal(data.Take(expectedSize), CreatedModule.GetType(read).FindField("Field")!.InitialValue);
+				stream = new MemoryStream();
+				read.Write(stream);
+			}
+
+		}
+
+		// The first version of dnlib that knew the size of all structs must accept what older versions accepted: they only
+		// knew the size in the ClassLayout, or 0 if it was unknown, and a pointer had 4 bytes in an AnyCPU module
+		[Theory]
+		[InlineData("too small ClassSize", 1, "Warning")]
+		[InlineData("too small ClassSize", 0, "Warning")]
+		[InlineData("ClassSize", 11, "Error")]
+		[InlineData("ClassSize", 12, "")]
+		[InlineData("ClassSize", 13, "Warning")]
+		[InlineData("no ClassSize", 0, "Warning")]
+		[InlineData("no ClassSize", 16, "")]
+		[InlineData("no ClassSize", 17, "Warning")]
+		[InlineData("auto", 1, "Warning")]
+		[InlineData("missing", 0, "")]
+		[InlineData("missing", 5, "")]
+		[InlineData("pointer", 3, "Error")]
+		[InlineData("pointer", 4, "Warning")]
+		[InlineData("pointer", 8, "")]
+		[InlineData("int", 0, "Error")]
+		[InlineData("int", 3, "Error")]
+		[InlineData("int", 4, "")]
+		[InlineData("int", 5, "Warning")]
+		// The runtime doesn't load a type with such a field
+		[InlineData("string", 0, "")]
+		[InlineData("string", 8, "Error")]
+		[InlineData("object", 8, "Error")]
+		[InlineData("class", 8, "Error")]
+		[InlineData("missing class", 8, "Error")]
+		[InlineData("generic class", 8, "Error")]
+		[InlineData("array", 8, "Error")]
+		[InlineData("generic parameter", 8, "Error")]
+		public void SizeOfAnInitialValueSetByTheUser(string kind, int size, string expected) {
+			var created = new CreatedModule();
+			var module = created.Module;
+			var corLib = module.CorLibTypes;
+			TypeSig WithSize(uint classSize) {
+				var type = AddStruct(module, TypeAttributes.SequentialLayout, corLib.Byte, corLib.Int64);
+				((ValueTypeSig)type).TypeDef!.ClassLayout = new ClassLayoutUser(0, classSize);
+				return type;
+			}
+			var missing = new TypeRefUser(module, "Ns", "Missing", new AssemblyRefUser("Missing"));
+			var field = created.AddField("Field", kind switch {
+				"too small ClassSize" => WithSize(1),
+				"ClassSize" => new ValueTypeSig(new TypeDefUser("Ns", "Data", corLib.GetTypeRef("System", "ValueType")) { Attributes = TypeAttributes.SequentialLayout, ClassLayout = new ClassLayoutUser(1, 12) }),
+				"no ClassSize" => AddStruct(module, TypeAttributes.SequentialLayout, corLib.Byte, corLib.Int64),
+				"auto" => AddStruct(module, TypeAttributes.AutoLayout, AddStruct(module, TypeAttributes.SequentialLayout, corLib.Byte, corLib.Int64)),
+				"missing" => new ValueTypeSig(missing),
+				"pointer" => new PtrSig(corLib.Int32),
+				"int" => corLib.Int32,
+				"string" => corLib.String,
+				"object" => corLib.Object,
+				"class" => new ClassSig(CreatedModule.GetType(module)),
+				"missing class" => new ClassSig(missing),
+				"generic class" => new GenericInstSig(new ClassSig(missing), corLib.Int32),
+				"array" => new SZArraySig(corLib.Int32),
+				_ => new GenericVar(0),
+			});
+			if (kind == "ClassSize")
+				module.Types.Add(((ValueTypeSig)field.FieldType).TypeDef!);
+			field.HasFieldRVA = true;
+			field.InitialValue = new byte[size];
+
+			var logger = new CollectingLogger();
+			module.Write(new MemoryStream(), new ModuleWriterOptions(module) { Logger = logger });
+			if (expected.Length == 0)
+				Assert.Empty(logger.Messages);
+			else
+				Assert.StartsWith(expected + ": Field ", Assert.Single(logger.Messages), StringComparison.Ordinal);
 		}
 
 		static uint GetFieldRva(byte[] image) {

@@ -36,7 +36,7 @@ namespace dnlib.Tests.Writer {
 			case "constant of a type that can't be a constant":
 				created.AddField("Field", Types.Object).Constant = new ConstantUser(1.5m, ElementType.Class);
 				break;
-			case "initial value with another size than the field": {
+			case "initial value that is smaller than the field": {
 				var field = created.AddField("Field", Types.Int32);
 				field.InitialValue = [1, 2, 3];
 				field.Attributes |= FieldAttributes.HasFieldRVA;
@@ -156,7 +156,7 @@ namespace dnlib.Tests.Writer {
 		[Theory]
 		[InlineData("constant whose value is not of its type", "Constant value's type is the wrong type")]
 		[InlineData("constant of a type that can't be a constant", "Invalid constant type")]
-		[InlineData("initial value with another size than the field", "initial value size != size of field type")]
+		[InlineData("initial value that is smaller than the field", "initial value is smaller than the size of the field type")]
 		[InlineData("initial value of a field without a signature", "CallingConventionSig is invalid")]
 		[InlineData("exported types that are nested in each other", "infinite Implementation loop")]
 		[InlineData("instruction with an operand that has no token", "Invalid instruction operand")]

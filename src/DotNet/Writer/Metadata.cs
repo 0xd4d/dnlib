@@ -3018,8 +3018,7 @@ namespace dnlib.DotNet.Writer {
 						Error("Field '{0}' (0x{1:X8}) has an RVA but no initial value: the size of its type is unknown or its RVA is invalid. Set its InitialValue or clear HasFieldRVA.", field, field.MDToken.Raw);
 					return;
 				}
-				if (!VerifyFieldSize(field, ivBytes.Length))
-					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type.", field, field.MDToken.Raw);
+				VerifyFieldSize(field, ivBytes.Length);
 				uint rid = GetRid(field);
 
 				uint alignment = ModuleWriterBase.DEFAULT_CONSTANTS_ALIGNMENT;
@@ -3052,13 +3051,45 @@ namespace dnlib.DotNet.Writer {
 
 		const uint MaxFieldInitialValueAlignment = 128;
 
-		static bool VerifyFieldSize(FieldDef? field, int size) {
-			if (field is null)
-				return false;
-			var sig = field.FieldSig;
-			if (sig is null)
-				return false;
-			return field.GetFieldSize() == size;
+		void VerifyFieldSize(FieldDef field, int size) {
+			var type = field.FieldSig?.Type.RemovePinnedAndModifiers();
+			if (type is null)
+				Error("Field '{0}' (0x{1:X8}) has an initial value but no type.", field, field.MDToken.Raw);
+			else if (!field.GetFieldSize(out uint fieldSize)) {
+				if (size != 0 && !CanHaveInitialValue(type))
+					Error("Field '{0}' (0x{1:X8}) initial value size != size of field type. The type can't have an initial value.", field, field.MDToken.Raw);
+			}
+			// The runtime ignores the extra bytes. A field that was read can have some, see FieldDefMD.InitialValue. If the user set
+			// the value, they probably forgot to change the type.
+			else if ((uint)size < fieldSize) {
+				if (IsSmallInitialValueAllowed(field, type, size))
+					Warning("Field '{0}' (0x{1:X8}) initial value has {2} bytes but the size of the field type is {3} bytes.", field, field.MDToken.Raw, size, fieldSize);
+				else
+					Error("Field '{0}' (0x{1:X8}) initial value is smaller than the size of the field type.", field, field.MDToken.Raw);
+			}
+			else if (field.IsInitialValueSet && (uint)size > fieldSize && (uint)size > field.GetMaxFieldSize())
+				Warning("Field '{0}' (0x{1:X8}) initial value has {2} bytes but the size of the field type is only {3} bytes. The field doesn't have the other bytes: change its type.", field, field.MDToken.Raw, size, fieldSize);
+		}
+
+		static TypeDef? GetTypeDef(TypeSig type) {
+			var sig = type as TypeDefOrRefSig ?? (type as GenericInstSig)?.GenericType;
+			return sig?.TypeDef ?? sig?.TypeRef?.Resolve();
+		}
+
+		// Checks a type whose size isn't known. The runtime doesn't load a type with such a field if it has a reference type.
+		static bool CanHaveInitialValue(TypeSig type) {
+			var td = GetTypeDef(type);
+			return td is null ? type is ValueTypeSig or GenericInstSig { GenericType: ValueTypeSig } : td.IsValueType;
+		}
+
+		// Older versions of dnlib didn't calculate the size of all structs, so the user could only use the size in the
+		// ClassLayout, or no data if there's no size. The size of a pointer was 4 bytes in an AnyCPU module. The runtime
+		// loads the type if there's too little data.
+		static bool IsSmallInitialValueAllowed(FieldDef field, TypeSig type, int size) {
+			if (type.ElementType.GetPrimitiveSize(field.Module?.GetPointerSize(4) ?? 4) is >= 0 and int primitiveSize)
+				return size >= primitiveSize;
+			return size == 0 || GetTypeDef(type) is not { } td || !(td.IsSequentialLayout || td.IsExplicitLayout) ||
+				td.ClassLayout is not { } classLayout || (uint)size >= classLayout.ClassSize;
 		}
 
 		/// <summary>

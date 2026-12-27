@@ -274,6 +274,7 @@ namespace dnlib.DotNet {
 				theLock.Enter();
 				try {
 					initialValue = value;
+					IsInitialValueSet = true;
 					initialValue_isInitialized = true;
 				}
 				finally {
@@ -286,12 +287,18 @@ namespace dnlib.DotNet {
 		/// <summary/>
 		protected volatile bool initialValue_isInitialized;
 
+		/// <summary>
+		/// <c>true</c> if <see cref="InitialValue"/> was set by the user, <c>false</c> if it's the value that was read
+		/// </summary>
+		internal bool IsInitialValueSet { get; private set; }
+
 		void InitializeInitialValue() {
+			bool isRead = TryReadInitialValue(out var value);
 			theLock.Enter();
 			try {
 				if (initialValue_isInitialized)
 					return;
-				initialValue = GetInitialValue_NoLock();
+				initialValue = isRead ? value : GetInitialValue_NoLock();
 				initialValue_isInitialized = true;
 			}
 			finally {
@@ -301,6 +308,13 @@ namespace dnlib.DotNet {
 
 		/// <summary>Called to initialize <see cref="initialValue"/></summary>
 		protected virtual byte[]? GetInitialValue_NoLock() => null;
+
+		// Called without the lock: the size of the data can depend on other properties of this field (its type can be a
+		// struct with the same field) and on other fields, which have their own locks
+		private protected virtual bool TryReadInitialValue(out byte[]? value) {
+			value = null;
+			return false;
+		}
 
 		/// <summary>Reset <see cref="InitialValue"/></summary>
 		protected void ResetInitialValue() => initialValue_isInitialized = false;
@@ -727,46 +741,17 @@ namespace dnlib.DotNet {
 		/// <param name="ptrSize">Size of a pointer</param>
 		/// <param name="size">Updated with size</param>
 		/// <returns><c>true</c> if <paramref name="size"/> is valid, <c>false</c> otherwise</returns>
-		protected bool GetFieldSize(FieldSig? fieldSig, int ptrSize, out uint size) {
-			var recursionCounter = new RecursionCounter();
-			return GetFieldSize(fieldSig, ptrSize, ref recursionCounter, out size);
-		}
+		protected bool GetFieldSize(FieldSig? fieldSig, int ptrSize, out uint size) => GetFieldSize(fieldSig, ptrSize, out size, out _);
 
-		internal bool GetFieldSize(ref RecursionCounter recursionCounter, out uint size) =>
-			GetFieldSize(FieldSig, ModuleDef.GetPointerSize(declaringType2?.Module), ref recursionCounter, out size);
+		/// <summary>
+		/// Gets the number of bytes that this field has in the runtime that needs most of them, eg. a pointer has 8 bytes. It's
+		/// 0 if it's unknown.
+		/// </summary>
+		internal uint GetMaxFieldSize() => GetFieldSize(FieldSig, 8, out _, out uint maxSize) ? maxSize : 0;
 
-		static bool GetFieldSize(FieldSig? fieldSig, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
-			size = 0;
-			if (fieldSig is null)
-				return false;
-			return GetClassSize(fieldSig.Type, ptrSize, ref recursionCounter, out size);
-		}
-
-		static bool GetClassSize(TypeSig? ts, int ptrSize, ref RecursionCounter recursionCounter, out uint size) {
-			size = 0;
-			ts = ts.RemovePinnedAndModifiers();
-			if (ts is null)
-				return false;
-
-			int size2 = ts.ElementType.GetPrimitiveSize(ptrSize);
-			if (size2 >= 0) {
-				size = (uint)size2;
-				return true;
-			}
-
-			if (ts is not TypeDefOrRefSig tdrs)
-				return false;
-
-			var td = tdrs.TypeDef;
-			if (td is not null)
-				return TypeDef.GetClassSize(td, ref recursionCounter, out size);
-
-			var tr = tdrs.TypeRef;
-			if (tr is not null)
-				return TypeDef.GetClassSize(tr.Resolve(), ref recursionCounter, out size);
-
-			return false;
-		}
+		// maxSize can be bigger than size: it's also big enough for .NET Framework
+		private protected bool GetFieldSize(FieldSig? fieldSig, int ptrSize, out uint size, out uint maxSize) =>
+			FieldSizeCalculator.TryGetSize(fieldSig?.Type, ptrSize, declaringType2?.Module, out size, out maxSize);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullName;
@@ -861,19 +846,17 @@ namespace dnlib.DotNet {
 			return rva2;
 		}
 
-		/// <inheritdoc/>
-		protected override byte[]? GetInitialValue_NoLock() {
-			if (!GetFieldRVA_NoLock(out var rva2))
-				return null;
-			var value = ReadInitialValue_NoLock(rva2);
+		private protected override bool TryReadInitialValue(out byte[]? value) {
+			value = GetFieldRVA_NoLock(out var rva2) ? ReadInitialValue(rva2) : null;
 			// The runtime reads the headers at the image base. The writer writes RVA 0 again if this is still the value.
-			if (rva2 == 0)
-				initialValueAtImageBase = value;
-			return value;
+			// Two threads can be here, they must return the same array.
+			if (rva2 == 0 && value is not null)
+				value = Interlocked.CompareExchange(ref initialValueAtImageBase, value, null) ?? value;
+			return true;
 		}
 
 		// The initial value of a field at RVA 0 (eg. C++/CLI's __ImageBase: its address is the module's address)
-		volatile byte[]? initialValueAtImageBase;
+		byte[]? initialValueAtImageBase;
 
 		/// <summary>
 		/// <c>true</c> if the field's RVA is 0 (the image base) and <paramref name="initialValue"/> is the value that
@@ -960,11 +943,14 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
-		byte[]? ReadInitialValue_NoLock(RVA rva) {
-			if (!GetFieldSize(signature, out uint size))
+		byte[]? ReadInitialValue(RVA rva) {
+			if (!GetFieldSize(signature, ModuleDef.GetPointerSize(declaringType2?.Module), out uint size, out uint maxSize))
 				return null;
 			if (size >= int.MaxValue)
 				return null;
+			// Too much data is harmless, but the data is lost if there's too little of it
+			if (maxSize > size && ReaderModule.ReadDataAtOnce(rva, (int)maxSize) is byte[] maxData)
+				return maxData;
 			var data = ReaderModule.ReadDataAtOnce(rva, (int)size);
 			// The data of a pointer in an AnyCPU module can have 4 bytes at the end of the image: a 32-bit process can read it.
 			// The rest is 0, the writer needs data that has the size of the field.

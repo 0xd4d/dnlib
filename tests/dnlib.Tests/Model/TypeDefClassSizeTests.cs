@@ -10,7 +10,7 @@ using Xunit;
 namespace dnlib.Tests.Model {
 	/// <summary>
 	/// The size of a field whose type is a <see cref="TypeDef"/> (see <see cref="FieldDef.GetFieldSize(out uint)"/>)
-	/// when the type has no size that dnlib knows. A compiler doesn't write these types.
+	/// when a compiler doesn't write such a type.
 	/// </summary>
 	public class TypeDefClassSizeTests {
 		readonly ModuleDefUser module;
@@ -52,24 +52,25 @@ namespace dnlib.Tests.Model {
 			AssertNoSize(AddFieldOfType(type));
 		}
 
-		// Found by mutation testing: a struct with sequential or explicit layout only has a size that dnlib
-		// knows if its ClassLayout row has one
+		// The size of a struct with sequential or explicit layout is calculated if it has no size in its ClassLayout row
 		[Theory]
 		[InlineData(TypeAttributes.SequentialLayout)]
 		[InlineData(TypeAttributes.ExplicitLayout)]
-		public void StructWithALayoutButNoSizeInItHasNoSize(TypeAttributes layout) {
+		public void StructWithALayoutButNoSizeInItHasTheSizeOfItsFields(TypeAttributes layout) {
 			var type = AddType("Struct", "ValueType", layout);
-			type.Fields.Add(new FieldDefUser("Value", new FieldSig(CorLib.Int32), FieldAttributes.Public));
+			type.Fields.Add(new FieldDefUser("Value", new FieldSig(CorLib.Int32), FieldAttributes.Public) { FieldOffset = layout == TypeAttributes.ExplicitLayout ? 0U : null });
 			var field = AddFieldOfType(type);
 
 			// No ClassLayout row
-			AssertNoSize(field);
+			Assert.True(field.GetFieldSize(out uint size));
+			Assert.Equal(4U, size);
 
 			type.ClassLayout = new ClassLayoutUser(4, 0);
-			AssertNoSize(field);
+			Assert.True(field.GetFieldSize(out size));
+			Assert.Equal(4U, size);
 
 			type.ClassLayout = new ClassLayoutUser(4, 12);
-			Assert.True(field.GetFieldSize(out uint size));
+			Assert.True(field.GetFieldSize(out size));
 			Assert.Equal(12U, size);
 		}
 

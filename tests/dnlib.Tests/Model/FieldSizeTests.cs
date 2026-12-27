@@ -10,10 +10,10 @@ using Xunit;
 namespace dnlib.Tests.Model {
 	/// <summary>
 	/// <see cref="FieldDef.GetFieldSize()"/> is the number of bytes of a field whose type has a size that the
-	/// metadata says: primitive types, pointers, enums, structs with automatic layout and one field, and structs
-	/// with a size in their layout. (The writer needs it for the initial value of a field.) The sizes are compared with
-	/// <c>sizeof</c> in the compiled program itself. <see cref="ModuleDef.GetPointerSize()"/> is the size
-	/// of a pointer in the process that the module is made for.
+	/// metadata says: primitive types, pointers, enums and structs (see also <see cref="FieldLayoutSizeTests"/>).
+	/// (The writer needs it for the initial value of a field.) The sizes are compared with <c>sizeof</c> in the
+	/// compiled program itself. <see cref="ModuleDef.GetPointerSize()"/> is the size of a pointer in the process
+	/// that the module is made for.
 	/// </summary>
 	public class FieldSizeTests {
 		const string Source = @"
@@ -43,8 +43,10 @@ public unsafe class Fields {
 	public SequentialWithSize SequentialWithSize; public ExplicitWithSize ExplicitWithSize; public Empty Empty;
 	public volatile int Volatile;
 
-	// Types without a size that dnlib knows
-	public TwoFields TwoFields; public SequentialWrapper SequentialWrapper; public string String; public object Object; public int[] Array; public Guid Guid;
+	public TwoFields TwoFields; public SequentialWrapper SequentialWrapper;
+
+	// Types without a size that dnlib knows (Guid: the module has no assembly resolver)
+	public string String; public object Object; public int[] Array; public Guid Guid;
 
 	public static int SizeOf(string field) {
 		switch (field) {
@@ -75,12 +77,14 @@ public unsafe class Fields {
 		case ""ExplicitWithSize"": return sizeof(ExplicitWithSize);
 		case ""Empty"": return sizeof(Empty);
 		case ""Volatile"": return sizeof(int);
+		case ""TwoFields"": return sizeof(TwoFields);
+		case ""SequentialWrapper"": return sizeof(SequentialWrapper);
 		default: return -1;
 		}
 	}
 }
 ";
-		static readonly string[] fieldsWithoutAKnownSize = ["TwoFields", "SequentialWrapper", "String", "Object", "Array", "Guid"];
+		static readonly string[] fieldsWithoutAKnownSize = ["String", "Object", "Array", "Guid"];
 
 		static byte[] Compile(Platform platform) => CSharpCompiler.Compile(Source, new CSharpCompilerOptions { Platform = platform }).Image;
 
@@ -110,7 +114,7 @@ public unsafe class Fields {
 				Assert.Equal(size, field.GetFieldSize());
 				count++;
 			}
-			Assert.Equal(27, count);
+			Assert.Equal(29, count);
 		}
 
 		[Fact]
@@ -204,10 +208,10 @@ public unsafe class Fields {
 			Assert.False(field.GetFieldSize(out _));
 		}
 
-		// A struct with automatic layout and only static fields, a field without a type and a field of a struct
-		// that's a TypeSpec have no size that dnlib knows
+		// A field without a type and a field of a struct that's a TypeSpec have no size that dnlib knows. A struct without
+		// instance fields has one byte.
 		[Fact]
-		public void FieldsOfStructsWithoutAnInstanceFieldOrOfATypeSpecHaveNoSize() {
+		public void FieldsWithoutATypeOrOfATypeSpecHaveNoSize() {
 			var module = new ModuleDefUser("Test.dll");
 			var valueType = new TypeRefUser(module, "System", "ValueType", module.CorLibTypes.AssemblyRef);
 			var onlyStatics = new TypeDefUser("Ns", "OnlyStatics", valueType);
@@ -222,7 +226,7 @@ public unsafe class Fields {
 			holder.Fields.Add(noType);
 			holder.Fields.Add(ofTypeSpec);
 
-			Assert.False(ofOnlyStatics.GetFieldSize(out _));
+			Assert.Equal(1U, ofOnlyStatics.GetFieldSize());
 			Assert.False(noType.GetFieldSize(out _));
 			Assert.False(ofTypeSpec.GetFieldSize(out _));
 		}
