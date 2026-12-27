@@ -89,6 +89,40 @@ namespace dnlib.Tests.Model {
 			}
 		}
 
+		// Fixed in this commit: the custom attributes of these references weren't found
+		[Fact]
+		public void CustomAttributesOfReferencesAreFound() {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test").Modules.Add(module);
+			var type = new TypeDefUser("Ns", "C", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type);
+			var attributes = new List<CustomAttribute>();
+			T AddAttribute<T>(T owner) where T : IHasCustomAttribute {
+				var attributeType = new TypeRefUser(module, "Ns", "Attribute" + attributes.Count, new AssemblyRefUser("Attributes"));
+				var attribute = new CustomAttribute(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(module.CorLibTypes.Void), attributeType));
+				attributes.Add(attribute);
+				owner.CustomAttributes.Add(attribute);
+				return owner;
+			}
+
+			type.Interfaces.Add(new InterfaceImplUser(new TypeRefUser(module, "Ns", "I", AddAttribute(new AssemblyRefUser("Library")))));
+			type.Interfaces.Add(new InterfaceImplUser(new TypeRefUser(module, "Ns", "J", AddAttribute(new ModuleRefUser(module, "other.netmodule")))));
+			var method = new MethodDefUser("M", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Static | MethodAttributes.PinvokeImpl) {
+				ImplMap = new ImplMapUser(AddAttribute(new ModuleRefUser(module, "native")), "M", 0),
+			};
+			type.Methods.Add(method);
+			module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "D", TypeAttributes.Public, AddAttribute(new FileDefUser("other.netmodule", FileAttributes.ContainsMetadata, null))));
+			module.ExportedTypes.Add(new ExportedTypeUser(module, 0, "Ns", "E", TypeAttributes.Forwarder, AddAttribute(new AssemblyRefUser("Forwarded"))));
+			module.Resources.Add(new LinkedResource("Linked", AddAttribute(new FileDefUser("data.bin", FileAttributes.ContainsNoMetadata, null)), ManifestResourceAttributes.Public));
+			module.Resources.Add(new AssemblyLinkedResource("InAssembly", AddAttribute(new AssemblyRefUser("Resources")), ManifestResourceAttributes.Public));
+
+			var finder = new MemberFinder().FindAll(module);
+
+			Assert.Equal(7, attributes.Count);
+			AssertSameItems(attributes, finder.CustomAttributes);
+			Assert.All(attributes, a => Assert.True(finder.TypeRefs.ContainsKey((TypeRef)a.AttributeType!), a.TypeFullName));
+		}
+
 		// Members without a signature, attributes without a constructor, instructions without an operand:
 		// what's there is found, what isn't there is skipped
 		[Fact]

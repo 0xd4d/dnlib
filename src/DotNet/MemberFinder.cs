@@ -24,6 +24,8 @@ namespace dnlib.DotNet {
 			TypeSig,
 			TypeSpec,
 			ExportedType,
+			// AssemblyRef, ModuleRef or FileDef: only its custom attributes are used
+			Reference,
 		}
 
 		/// <summary>
@@ -136,11 +138,14 @@ namespace dnlib.DotNet {
 				case ObjectType.TypeSig: Add((TypeSig)o); break;
 				case ObjectType.TypeSpec: Add((TypeSpec)o); break;
 				case ObjectType.ExportedType: Add((ExportedType)o); break;
+				case ObjectType.Reference: AddReference((IHasCustomAttribute)o); break;
 				default: throw new InvalidOperationException($"Unknown type: {o.GetType()}");
 				}
 			}
 		}
 
+		// The AssemblyRefs, ModuleRefs and Files whose custom attributes were added
+		readonly HashSet<IHasCustomAttribute> references = [];
 		readonly Dictionary<Type, ObjectType> toObjectType = [];
 		ObjectType GetObjectType(object? o) {
 			if (o is null)
@@ -166,6 +171,7 @@ namespace dnlib.DotNet {
 			if (o is TypeSig) return ObjectType.TypeSig;
 			if (o is TypeSpec) return ObjectType.TypeSpec;
 			if (o is ExportedType) return ObjectType.ExportedType;
+			if (o is AssemblyRef or ModuleRef or FileDef) return ObjectType.Reference;
 			return ObjectType.Unknown;
 		}
 
@@ -192,7 +198,16 @@ namespace dnlib.DotNet {
 		void Add(ResourceCollection resources) {
 			foreach (var resource in resources) {
 				Add(resource.CustomAttributes);
+				if (resource is LinkedResource linkedResource)
+					Push(linkedResource.File);
+				else if (resource is AssemblyLinkedResource assemblyLinkedResource)
+					Push(assemblyLinkedResource.Assembly);
 			}
+		}
+
+		void AddReference(IHasCustomAttribute reference) {
+			if (references.Add(reference))
+				Add(reference.CustomAttributes);
 		}
 
 		void Add(AssemblyDef? asm) {
@@ -385,6 +400,7 @@ namespace dnlib.DotNet {
 			Add(fd.FieldSig);
 			Add(fd.DeclaringType);
 			Add(fd.MarshalType);
+			Push(fd.ImplMap?.Module);
 		}
 
 		void Add(IEnumerable<GenericParam>? gps) {
@@ -450,6 +466,7 @@ namespace dnlib.DotNet {
 			Add(md.MethodBody);
 			Add(md.CustomAttributes);
 			Add(md.Overrides);
+			Push(md.ImplMap?.Module);
 			Add(md.DeclaringType);
 		}
 
