@@ -122,7 +122,7 @@ namespace dnlib.DotNet.Pdb {
 					continue;
 				if (entry.SizeOfData > Hasher.MaxPdbChecksumEntrySize)
 					continue;
-				var reader = pdbContext.CreateReader(entry);
+				var reader = pdbContext.CreateReader(entry, a => TryReadChecksum(ref a, out _));
 				if (TryReadChecksum(ref reader, out var checksum))
 					(checksums ??= []).Add(checksum);
 			}

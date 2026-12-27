@@ -57,6 +57,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 			return null;
 		}
 
+		// "MPDB" = 0x4244504D
+		static bool IsEmbeddedPdbData(DataReader reader) => reader.Length >= 8 && reader.ReadUInt32() == 0x4244504D;
+
 		public static SymbolReader? TryCreateEmbeddedPortablePdbReader(PdbReaderContext pdbContext, Metadata metadata) {
 			if (metadata is null)
 				return null;
@@ -64,12 +67,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 				var embeddedDir = pdbContext.TryGetDebugDirectoryEntry(ImageDebugType.EmbeddedPortablePdb);
 				if (embeddedDir is null)
 					return null;
-				var reader = pdbContext.CreateReader(embeddedDir);
-				if (reader.Length < 8)
+				var reader = pdbContext.CreateReader(embeddedDir, IsEmbeddedPdbData);
+				if (!IsEmbeddedPdbData(reader))
 					return null;
-				// "MPDB" = 0x4244504D
-				if (reader.ReadUInt32() != 0x4244504D)
-					return null;
+				_ = reader.ReadUInt32(); // signature
 				uint uncompressedSize = reader.ReadUInt32();
 				// If this fails, see the (hopefully) updated spec:
 				//		https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md#embedded-portable-pdb-debug-directory-entry-type-17

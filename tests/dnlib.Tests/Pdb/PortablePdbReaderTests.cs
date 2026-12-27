@@ -241,6 +241,28 @@ namespace dnlib.Tests.Pdb {
 
 		static ModuleDefMD LoadWithPdb(byte[] pdb) => RoundTrip.LoadWithPdb(DebugInfoSource.Compiled.Image, pdb);
 
+		// The data of a debug directory entry is read from its file offset, like the CLR and System.Reflection.Metadata do it. The RVA
+		// is only used if there's no valid data at the file offset. Fixed in this commit: the RVA was used if it wasn't 0.
+		[Theory]
+		[InlineData(true, 0)]
+		[InlineData(false, 0x7FFFFFFF)]
+		// It's in the file, but the data there isn't valid (a tool moved the sections)
+		[InlineData(false, 0x40)]
+		public void PdbIsFoundIfTheRvaOrTheFileOffsetOfTheDebugDataIsWrong(bool wrongRva, int wrongOffset) {
+			var image = (byte[])DebugInfoSource.Compiled.Image.Clone();
+			using (var peImage = new dnlib.PE.PEImage(image)) {
+				foreach (var directory in peImage.ImageDebugDirectories) {
+					// AddressOfRawData, PointerToRawData
+					if (wrongRva)
+						LittleEndian.GetBytes((uint)peImage.ImageSectionHeaders[0].VirtualAddress).CopyTo(image, (int)directory.StartOffset + 20);
+					if (wrongOffset != 0)
+						LittleEndian.GetBytes(wrongOffset).CopyTo(image, (int)directory.StartOffset + 24);
+				}
+			}
+			using var module = RoundTrip.LoadWithPdb(image, DebugInfoSource.Compiled.Pdb!);
+			Assert.NotEmpty(module.PdbState!.Documents);
+		}
+
 		// Fixed in this commit: a scope that starts inside an instruction had no start instruction, and the file couldn't be
 		// written. A scope after the last instruction has none, and it's not an error if it's written.
 		[Fact]

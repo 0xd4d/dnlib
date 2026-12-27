@@ -177,7 +177,7 @@ public static class Program {
 		// Else dnlib doesn't know the ID of the PDB file and reads none.
 		[Theory]
 		[InlineData("another signature")]
-		[InlineData("address of the data isn't in a section")]
+		[InlineData("addresses of the data aren't in the file")]
 		[InlineData("data ends after the end of the file")]
 		public void NoPdbIsLoadedIfTheCodeViewDataIsInvalid(string change) {
 			var image = (byte[])compiled.Image.Clone();
@@ -185,11 +185,14 @@ public static class Program {
 				var entries = peReader.ReadDebugDirectory();
 				int index = entries.IndexOf(entries.Single(a => a.Type == DebugDirectoryEntryType.CodeView));
 				Assert.True(peReader.PEHeaders.TryGetDirectoryOffset(peReader.PEHeaders.PEHeader!.DebugTableDirectory, out int tableOffset));
-				// An entry has 28 bytes, the size of its data is at offset 16 and its RVA at offset 20
+				// An entry has 28 bytes, the size of its data is at offset 16, its RVA at offset 20 and its file offset at offset 24
 				int entryOffset = tableOffset + index * 28;
 				switch (change) {
 				case "another signature": image[entries[index].DataPointer] = (byte)'X'; break;
-				case "address of the data isn't in a section": LittleEndian.GetBytes(0x7FFF0000).CopyTo(image, entryOffset + 20); break;
+				case "addresses of the data aren't in the file":
+					LittleEndian.GetBytes(0x7FFF0000).CopyTo(image, entryOffset + 20);
+					LittleEndian.GetBytes(0x7FFF0000).CopyTo(image, entryOffset + 24);
+					break;
 				case "data ends after the end of the file": LittleEndian.GetBytes(0x01000000).CopyTo(image, entryOffset + 16); break;
 				default: throw new ArgumentException(change);
 				}

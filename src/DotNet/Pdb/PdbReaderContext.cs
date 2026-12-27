@@ -33,8 +33,7 @@ namespace dnlib.DotNet.Pdb {
 					return entry;
 			}
 			for (int i = entries.Count - 1; i >= 0; i--) {
-				var reader = CreateReader(entries[i]);
-				if (reader.Length >= MinCodeViewDataSize && reader.ReadUInt32() == CodeViewSignature)
+				if (IsCodeViewData(CreateReader(entries[i], IsCodeViewData)))
 					return entries[i];
 			}
 			return entries[entries.Count - 1];
@@ -44,6 +43,8 @@ namespace dnlib.DotNet.Pdb {
 		const uint CodeViewSignature = 0x53445352;
 		// signature, guid, age. It's followed by a zero-terminated string.
 		const uint MinCodeViewDataSize = 4 + 16 + 4;
+
+		static bool IsCodeViewData(DataReader reader) => reader.Length >= MinCodeViewDataSize && reader.ReadUInt32() == CodeViewSignature;
 
 		public ImageDebugDirectory? TryGetDebugDirectoryEntry(ImageDebugType imageDebugType) =>
 			TryGetDebugDirectoryEntry(peImage, imageDebugType);
@@ -78,10 +79,9 @@ namespace dnlib.DotNet.Pdb {
 			age = 0;
 			pdbFilename = null;
 			var reader = GetCodeViewDataReader();
-			if (reader.Length < MinCodeViewDataSize)
+			if (!IsCodeViewData(reader))
 				return false;
-			if (reader.ReadUInt32() != CodeViewSignature)
-				return false;
+			_ = reader.ReadUInt32(); // signature
 			guid = reader.ReadGuid();
 			age = reader.ReadUInt32();
 			// Like System.Reflection.Metadata: the string ends at the first zero, the data after it is padding.
@@ -99,17 +99,22 @@ namespace dnlib.DotNet.Pdb {
 		DataReader GetCodeViewDataReader() {
 			if (CodeViewDebugDirectory is null)
 				return default;
-			return CreateReader(CodeViewDebugDirectory);
+			return CreateReader(CodeViewDebugDirectory, IsCodeViewData);
 		}
 
-		// Some compilers only write PointerToRawData. The CLR and System.Reflection.Metadata read the data from there.
-		public DataReader CreateReader(ImageDebugDirectory directory) {
-			if (directory.AddressOfRawData != 0 || peImage is not PEImage { IsFileImageLayout: true })
-				return CreateReader(directory.AddressOfRawData, directory.SizeOfData);
+		// The CLR and System.Reflection.Metadata read the data of a file from PointerToRawData. Some compilers don't write
+		// AddressOfRawData, and some tools move the sections in the file but don't update PointerToRawData: AddressOfRawData is
+		// used if the data at the file offset isn't valid.
+		public DataReader CreateReader(ImageDebugDirectory directory, Func<DataReader, bool> isValidData) {
 			uint offset = (uint)directory.PointerToRawData, size = directory.SizeOfData;
-			if (offset == 0 || size == 0 || (ulong)offset + size > peImage.DataReaderFactory.Length)
-				return default;
-			return peImage.CreateReader((FileOffset)offset, size);
+			DataReader reader = default;
+			if (peImage is PEImage { IsFileImageLayout: true } && offset != 0 && size != 0 && (ulong)offset + size <= peImage.DataReaderFactory.Length) {
+				reader = peImage.CreateReader((FileOffset)offset, size);
+				if (isValidData(reader))
+					return reader;
+			}
+			var rvaReader = CreateReader(directory.AddressOfRawData, size);
+			return reader.Length == 0 || isValidData(rvaReader) ? rvaReader : reader;
 		}
 
 		public DataReader CreateReader(RVA rva, uint size) {
