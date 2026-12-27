@@ -41,6 +41,30 @@ public static class Marker {
 				.Single(a => patcher.GetCell(Table.Constant, a, "Parent") == fieldRid << 2);
 		}
 
+		// The runtime loads the type of the field if nobody reads the value, so it must be possible to write the module
+		[Theory]
+		[InlineData("00")]
+		[InlineData("11")]
+		[InlineData("18")]
+		[InlineData("1C")]
+		[InlineData("1D")]
+		public void AConstantWithATypeThatIsNotAllowedIsWritten(string type) {
+			using var module = ModuleDefMD.Load(CreateImage("Number", type, "01 02 03"));
+			var stream = new System.IO.MemoryStream();
+			module.Write(stream);
+
+			using var written = ModuleDefMD.Load(stream.ToArray());
+			var constant = written.Find("Marker", isReflectionName: true)!.FindField("Number")!.Constant!;
+			Assert.Equal(Convert.ToByte(type, 16), (byte)constant.Type);
+			Assert.Null(constant.Value);
+			Assert.True(written.TablesStream.TryReadConstantRow(constant.Rid, out var row));
+			Assert.Equal(new byte[] { 1, 2, 3 }, written.BlobStream.Read(row.Value));
+
+			// The original data isn't used if the type is changed
+			module.Find("Marker", isReflectionName: true)!.FindField("Number")!.Constant!.Type = ElementType.I4;
+			Assert.Throws<dnlib.DotNet.Writer.ModuleWriterException>(() => module.Write(new System.IO.MemoryStream()));
+		}
+
 		// Writes another type (if it's not empty) and other bytes (if they're not null) to the constant of
 		// the field. The bytes are hex numbers; they're added to the end of the #Blob heap.
 		static byte[] CreateImage(string fieldName, string type, string? value) {

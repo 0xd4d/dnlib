@@ -3157,14 +3157,19 @@ namespace dnlib.DotNet.Writer {
 			}
 			var row = new RawConstantRow((byte)constant.Type, 0,
 						encodedParent,
-						blobHeap.Add(GetConstantValueAsByteArray(constant.Type, constant.Value)));
+						blobHeap.Add(GetConstantValueAsByteArray(constant)));
 			hasConstantInfos.Add(hc, row);
 		}
 
 		static readonly byte[] constantClassByteArray = new byte[4];
 		static readonly byte[] constantDefaultByteArray = new byte[8];
-		byte[] GetConstantValueAsByteArray(ElementType etype, object? o) {
+		byte[] GetConstantValueAsByteArray(Constant constant) {
+			var etype = constant.Type;
+			var o = constant.Value;
 			if (o is null) {
+				// The runtime only reads the value if someone asks for it
+				if (constant is ConstantMD constantMD && constantMD.GetUnknownValue() is byte[] unknownValue)
+					return unknownValue;
 				if (etype == ElementType.Class)
 					return constantClassByteArray;
 				// The CLR allows this type: there's no value, and reflection returns DBNull (no default value)
