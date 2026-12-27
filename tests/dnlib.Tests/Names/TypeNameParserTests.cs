@@ -85,6 +85,39 @@ namespace dnlib.Tests.Names {
 			Assert.Equal(expectedName, type.Name);
 		}
 
+		// .NET Framework ignores a dot before the namespace. In .NET it's a part of the namespace, that type is preferred.
+		// Fixed in this commit: the type that only .NET Framework finds wasn't found
+		[Theory]
+		[InlineData(".A.B", "A.B")]
+		[InlineData(".A.B, Test", "A.B")]
+		[InlineData(".A.B.C", "A.B.C")]
+		[InlineData(".A.B+Nested", "A.B/Nested")]
+		[InlineData(".A.Both", ".A.Both")]
+		[InlineData(".A.Missing", null)]
+		[InlineData("..A.B", null)]
+		public void ADotBeforeTheNamespaceIsIgnoredIfThereIsNoSuchType(string name, string? expected) {
+			var module = new ModuleDefUser("Test.dll");
+			new AssemblyDefUser("Test", new Version(1, 0, 0, 0)).Modules.Add(module);
+			TypeDefUser AddType(string ns, string typeName) {
+				var type = new TypeDefUser(ns, typeName, module.CorLibTypes.Object.TypeDefOrRef);
+				module.Types.Add(type);
+				return type;
+			}
+			AddType("A", "B").NestedTypes.Add(new TypeDefUser("", "Nested"));
+			AddType("A.B", "C");
+			AddType("A", "Both");
+			AddType(".A", "Both");
+
+			var type = TypeNameParser.ParseReflection(module, name, null);
+
+			if (expected is null) {
+				var typeRef = Assert.IsType<TypeRef>(type, exactMatch: false);
+				Assert.Equal(name, typeRef.FullName);
+			}
+			else
+				Assert.Equal(expected, Assert.IsType<TypeDef>(type, exactMatch: false).FullName);
+		}
+
 		// A type can have a name that starts with a digit or '-' (obfuscators use such names). It's a generic argument if it
 		// isn't a bound of an array. The attribute couldn't be read.
 		[Theory]

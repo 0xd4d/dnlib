@@ -440,9 +440,9 @@ namespace dnlib.DotNet {
 
 		/// <param name="nestedChar">Nested char</param>
 		/// <param name="nonNestedTypeRef">The non-nested TypeRef, the first one that is read</param>
-		/// <param name="nonNestedNetFrameworkName">The name that .NET Framework searches first, see
+		/// <param name="nonNestedNetFrameworkName">The namespace and name that .NET Framework searches, see
 		/// <see cref="GetNamespaceAndName"/>, or <c>null</c> if it's the name of <paramref name="nonNestedTypeRef"/></param>
-		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef, out string? nonNestedNetFrameworkName) {
+		private protected TypeRef ReadTypeRefAndNestedNoAssembly(char nestedChar, out TypeRef nonNestedTypeRef, out KeyValuePair<string, string>? nonNestedNetFrameworkName) {
 			var typeRef = ReadTypeRefNoAssembly(isNested: false, out nonNestedNetFrameworkName);
 			nonNestedTypeRef = typeRef;
 			while (true) {
@@ -465,7 +465,7 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
 		protected TypeRef ReadTypeRefNoAssembly() => ReadTypeRefNoAssembly(isNested: false, out _);
 
-		TypeRefUser ReadTypeRefNoAssembly(bool isNested, out string? netFrameworkName) {
+		TypeRefUser ReadTypeRefNoAssembly(bool isNested, out KeyValuePair<string, string>? netFrameworkName) {
 			// White space after the '+' is part of the nested type's name
 			bool skipWhite = !isNested;
 			// White space is important here. Any white space before the comma/EOF must be
@@ -476,16 +476,17 @@ namespace dnlib.DotNet {
 
 		// Like ns::FindSep() (utilcode/namespaceutil.cpp): if there are two dots, the name starts with the second one,
 		// eg. "A..B" is the type ".B" in the namespace "A"
-		// netFrameworkName: ".B" is the type "B" in .NET but .NET Framework searches the type ".B". It's null if they search
-		// the same type.
-		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name, out string? netFrameworkName) {
+		// netFrameworkName: the namespace and name that .NET Framework searches, or null if it's the same type. ".B" is the type
+		// "B" in .NET and ".B" in .NET Framework. ".A.B" is the type "B" in the namespace ".A" in .NET, .NET Framework ignores
+		// the first dot.
+		static void GetNamespaceAndName(string fullName, bool isNested, out string ns, out string name, out KeyValuePair<string, string>? netFrameworkName) {
 			int index = fullName.LastIndexOf('.');
 			bool isDoubleDot = index > 0 && fullName[index - 1] == '.';
 			if (isDoubleDot)
 				index--;
 			// A nested type's name can start with a dot. The CLR doesn't find a type that isn't nested by such a name.
 			// "..B" is always the type ".B".
-			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? fullName : null;
+			netFrameworkName = index == 0 && !isNested && !isDoubleDot && fullName.Length > 1 ? new KeyValuePair<string, string>(string.Empty, fullName) : null;
 			if (index < 0 || (index == 0 && isNested && !isDoubleDot)) {
 				ns = string.Empty;
 				name = fullName;
@@ -493,6 +494,8 @@ namespace dnlib.DotNet {
 			else {
 				ns = fullName.Substring(0, index);
 				name = fullName.Substring(index + 1);
+				if (index > 1 && !isNested && fullName[0] == '.' && fullName[1] != '.')
+					netFrameworkName = new KeyValuePair<string, string>(ns.Substring(1), name);
 			}
 		}
 
@@ -721,15 +724,18 @@ namespace dnlib.DotNet {
 				var asmRef = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
 				nonNestedTypeRef.ResolutionScope = asmRef;
 				// ".X" is the type "X" if it exists, like in .NET 8 and later, else the type ".X" if that one exists, like in
-				// .NET Framework (files that were obfuscated for it have such names)
-				if (netFrameworkName is not null && !Exists(asmRef, typeRef)) {
+				// .NET Framework (files that were obfuscated for it have such names). The same for ".A.B".
+				if (netFrameworkName is { } netFrameworkName2 && !Exists(asmRef, typeRef)) {
+					var ns = nonNestedTypeRef.Namespace;
 					var name = nonNestedTypeRef.Name;
-					nonNestedTypeRef.Name = netFrameworkName;
+					nonNestedTypeRef.Namespace = netFrameworkName2.Key;
+					nonNestedTypeRef.Name = netFrameworkName2.Value;
 					var asmRef2 = asmRefInName ?? FindAssemblyRef(nonNestedTypeRef);
 					nonNestedTypeRef.ResolutionScope = asmRef2;
 					if (Exists(asmRef2, typeRef))
 						asmRef = asmRef2;
 					else {
+						nonNestedTypeRef.Namespace = ns;
 						nonNestedTypeRef.Name = name;
 						nonNestedTypeRef.ResolutionScope = asmRef;
 					}
