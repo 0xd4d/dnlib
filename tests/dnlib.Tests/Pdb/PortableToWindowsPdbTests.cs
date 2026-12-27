@@ -401,6 +401,78 @@ End Namespace
 			Assert.Equal(Dump(expected), Dump(written));
 		}
 
+		// Fixed in this commit: the methods without an attribute and with the name of an iterator or async method were also
+		// kickoff methods. Their imports weren't written.
+		[Theory]
+		[InlineData(true, true, true)]
+		[InlineData(true, true, false)]
+		[InlineData(true, false, true)]
+		[InlineData(true, false, false)]
+		[InlineData(false, true, true)]
+		[InlineData(false, true, false)]
+		[InlineData(false, false, true)]
+		[InlineData(false, false, false)]
+		public void OverloadOfAStateMachineMethodIsNotAKickoffMethod(bool hasKickoffRows, bool hasAttributes, bool optimize) {
+			SkipUnlessWindows();
+			const string source = @"
+using System.Collections.Generic;
+using System.Threading.Tasks;
+public class C {
+	public static Task<int> Async(int a) { int local = a; return Async(local, true); }
+	public static async Task<int> Async(int a, bool b) { int q = a; await Task.Delay(q); return q; }
+	public static int Iterator(int n) { int s = 0; foreach (var x in Iterator()) s += x; return s; }
+	public static IEnumerable<int> Iterator() { int z = 1; yield return z; }
+	public static async Task<T> TwoTypes<T>(T a, string b) { await Task.Delay(1); return a; }
+	public static IEnumerable<T> TwoTypes<T>(T value) { yield return value; }
+	public static int TwoTypes(int a) { int p = a; return p; }
+	public static int Normal(int a) { int p = a; return p; }
+}
+";
+			CompiledAssembly Compile(PdbKind kind) =>
+				CSharpCompiler.Compile(source, new CSharpCompilerOptions { AssemblyName = "Overloads", PdbKind = kind, Optimize = optimize });
+			var portable = Compile(PdbKind.Portable);
+			CompiledAssembly written;
+			using (var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!)) {
+				var type = module.Find("C", isReflectionName: true)!;
+				if (!hasAttributes) {
+					foreach (var method in type.Methods)
+						method.CustomAttributes.Clear();
+				}
+				if (!hasKickoffRows) {
+					foreach (var moveNext in type.NestedTypes.Select(a => a.FindMethod("MoveNext")).Where(a => a is not null)) {
+						foreach (var info in moveNext!.CustomDebugInfos.Where(a => a is PdbIteratorMethodCustomDebugInfo or PdbAsyncMethodCustomDebugInfo).ToArray())
+							moveNext.CustomDebugInfos.Remove(info);
+					}
+				}
+				written = Write(module);
+			}
+			Assert.Equal(Dump(Compile(PdbKind.Windows)), Dump(written));
+		}
+
+		// Fixed in this commit: the body of a method was read again for each type with its name
+		[Fact, Trait(TestCategories.Name, TestCategories.SlowOnEmulatedCpu)]
+		public void ManyStateMachineTypesWithTheSameMethodNameAreFast() {
+			SkipUnlessWindows();
+			var portable = CSharpCompiler.Compile("public class C { public static int Method(int a) { return a; } }", new CSharpCompilerOptions { AssemblyName = "Many", PdbKind = PdbKind.Portable });
+			using var module = RoundTrip.LoadWithPdb(portable.Image, portable.Pdb!);
+			var type = module.Find("C", isReflectionName: true)!;
+			var body = new CilBody();
+			for (int i = 0; i < 500; i++)
+				body.Instructions.Add(OpCodes.Nop.ToInstruction());
+			body.Instructions.Add(OpCodes.Ret.ToInstruction());
+			for (int i = 0; i < 10000; i++) {
+				var stateMachine = new TypeDefUser("", "<Z>d__" + i.ToString(CultureInfo.InvariantCulture), module.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.NestedPrivate };
+				stateMachine.Methods.Add(new MethodDefUser("MoveNext", MethodSig.CreateInstance(module.CorLibTypes.Void)));
+				type.NestedTypes.Add(stateMachine);
+				// Methods can share a body, so a small file can have many big bodies
+				type.Methods.Add(new MethodDefUser("Z", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Static) { Body = body });
+			}
+			var watch = System.Diagnostics.Stopwatch.StartNew();
+			Write(module);
+			// It takes 2-4 seconds, and it took more than 50 seconds
+			Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
+		}
+
 		// Tools that merge assemblies can create types with the same name. The PDB only has the name of the type.
 		[Fact]
 		public void StateMachineTypeOfTheAttributeIsFoundIfTwoTypesHaveItsName() {

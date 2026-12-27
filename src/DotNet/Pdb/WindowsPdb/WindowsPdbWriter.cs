@@ -597,51 +597,84 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					}
 				}
 			}
-			// Portable PDBs of older compilers don't have the kickoff methods of iterators. Like Pdb2Pdb, they're found with
-			// their attribute or the name of the state machine type.
+			// Portable PDBs of older compilers don't have the kickoff methods of iterators. They're found with their attribute,
+			// or the name of the state machine type if the kickoff method's body uses it.
 			if (pdbState.OriginalPdbFileKind != PdbFileKind.WindowsPDB) {
+				// A state machine type only has one kickoff method
+				var usedTypes = new HashSet<TypeDef>();
+				if (dict is not null)
+					usedTypes.UnionWith(dict.Values);
 				foreach (var type in module.GetTypes()) {
 					if (type is not null && type.HasNestedTypes)
-						AddStateMachineTypes(type, ref dict);
+						AddStateMachineTypes(type, usedTypes, ref dict);
 				}
 			}
 			return dict;
 		}
 
-		static void AddStateMachineTypes(TypeDef type, ref Dictionary<MethodDef, TypeDef>? dict) {
+		static void AddStateMachineTypes(TypeDef type, HashSet<TypeDef> usedTypes, ref Dictionary<MethodDef, TypeDef>? dict) {
 			Dictionary<string, TypeDef>? typeNameToType = null;
-			// The value is null if more than one type has the method's name
-			Dictionary<string, TypeDef?>? methodNameToType = null;
+			// Overloaded methods: more than one type can have the method's name
+			Dictionary<string, List<TypeDef>>? methodNameToTypes = null;
 			foreach (var nestedType in type.NestedTypes) {
-				if (nestedType is null)
+				if (nestedType is null || usedTypes.Contains(nestedType))
 					continue;
 				var name = nestedType.Name.String;
 				if (!TryGetStateMachineMethodName(name, out var methodName) || nestedType.FindMethod("MoveNext") is null)
 					continue;
 				typeNameToType ??= new(StringComparer.Ordinal);
-				methodNameToType ??= new(StringComparer.Ordinal);
+				methodNameToTypes ??= new(StringComparer.Ordinal);
 				// Merged files can have more than one type with the same name. The PDB only has the name, so it can be any of them.
 				if (!typeNameToType.ContainsKey(name))
 					typeNameToType.Add(name, nestedType);
-				// Overloaded methods: it's not known which one it is
-				methodNameToType[methodName] = methodNameToType.ContainsKey(methodName) ? null : nestedType;
+				if (!methodNameToTypes.TryGetValue(methodName, out var types))
+					methodNameToTypes.Add(methodName, types = []);
+				types.Add(nestedType);
 			}
 			if (typeNameToType is null)
 				return;
+			List<MethodDef>? methodsWithoutAttribute = null;
 			foreach (var method in type.Methods) {
 				if (method is null || (dict is not null && dict.ContainsKey(method)))
 					continue;
-				TypeDef? stateMachineType;
 				if (TryGetStateMachineAttribute(method, out var typeName)) {
-					if (typeName is null || !typeNameToType.TryGetValue(typeName, out var attributeType))
-						continue;
-					stateMachineType = attributeType;
+					if (typeName is not null && typeNameToType.TryGetValue(typeName, out var stateMachineType) && usedTypes.Add(stateMachineType))
+						(dict ??= [])[method] = stateMachineType;
 				}
 				// The attribute is only used if the target framework has it
-				else if (!methodNameToType!.TryGetValue(method.Name.String.Replace('.', '-'), out stateMachineType))
+				else if (methodNameToTypes!.ContainsKey(method.Name.String.Replace('.', '-')))
+					(methodsWithoutAttribute ??= []).Add(method);
+			}
+			if (methodsWithoutAttribute is null)
+				return;
+			var methodTypes = new HashSet<ITypeDefOrRef>();
+			foreach (var method in methodsWithoutAttribute) {
+				methodTypes.Clear();
+				AddUsedTypes(method.Body, methodTypes);
+				if (methodTypes.Count == 0)
 					continue;
-				if (stateMachineType is not null)
-					(dict ??= [])[method] = stateMachineType;
+				// It can also be a normal method with the same name as the kickoff method
+				foreach (var stateMachineType in methodNameToTypes![method.Name.String.Replace('.', '-')]) {
+					if (!usedTypes.Contains(stateMachineType) && methodTypes.Contains(stateMachineType)) {
+						usedTypes.Add(stateMachineType);
+						(dict ??= [])[method] = stateMachineType;
+						break;
+					}
+				}
+			}
+		}
+
+		// A kickoff method creates an instance of the class, or has a local if it's a struct
+		static void AddUsedTypes(CilBody? body, HashSet<ITypeDefOrRef> types) {
+			if (body is null)
+				return;
+			foreach (var local in body.Variables) {
+				if (local?.Type.RemovePinnedAndModifiers() is { } localType && localType.ToTypeDefOrRef()?.ScopeType is TypeDef type)
+					types.Add(type);
+			}
+			foreach (var instr in body.Instructions) {
+				if (instr?.OpCode.Code == Code.Newobj && instr.Operand is IMethod method && method.DeclaringType?.ScopeType is TypeDef type)
+					types.Add(type);
 			}
 		}
 
