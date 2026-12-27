@@ -379,6 +379,10 @@ namespace dnlib.DotNet.Writer {
 
 			var sectionSizes = new SectionSizes(FileAlignment, SectionAlignment, length, () => GetSectionSizeInfos());
 
+			bool is64Bit = !Use32BitOptionalHeader();
+			GetSizes(options.SizeOfStackReserve, options.SizeOfStackCommit, GetDefaultSizeOfStackReserve(is64Bit), GetDefaultSizeOfStackCommit(is64Bit), StackGuardSize, is64Bit, out ulong stackReserve, out ulong stackCommit);
+			GetSizes(options.SizeOfHeapReserve, options.SizeOfHeapCommit, DefaultSizeOfHeapReserve, GetDefaultSizeOfHeapCommit(is64Bit), 0, is64Bit, out ulong heapReserve, out ulong heapCommit);
+
 			// Image optional header
 			uint ep = StartupStub is null || !StartupStub.Enable ? 0 : (uint)StartupStub.EntryPointRVA;
 			if (Use32BitOptionalHeader()) {
@@ -407,11 +411,10 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				// A size that doesn't fit in a 32-bit header is replaced by the default size, like the image base
-				writer.WriteUInt32(GetSize32(options.SizeOfStackReserve, GetDefaultSizeOfStackReserve(is64Bit: false)));
-				writer.WriteUInt32(GetSize32(options.SizeOfStackCommit, GetDefaultSizeOfStackCommit(is64Bit: false)));
-				writer.WriteUInt32(GetSize32(options.SizeOfHeapReserve, DefaultSizeOfHeapReserve));
-				writer.WriteUInt32(GetSize32(options.SizeOfHeapCommit, GetDefaultSizeOfHeapCommit(is64Bit: false)));
+				writer.WriteUInt32((uint)stackReserve);
+				writer.WriteUInt32((uint)stackCommit);
+				writer.WriteUInt32((uint)heapReserve);
+				writer.WriteUInt32((uint)heapCommit);
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -440,10 +443,10 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteInt32(0);   // CheckSum
 				writer.WriteUInt16((ushort)(options.Subsystem ?? PEHeadersOptions.DEFAULT_SUBSYSTEM));
 				writer.WriteUInt16((ushort)(options.DllCharacteristics ?? PEHeadersOptions.DefaultDllCharacteristics));
-				writer.WriteUInt64(options.SizeOfStackReserve ?? GetDefaultSizeOfStackReserve(is64Bit: true));
-				writer.WriteUInt64(options.SizeOfStackCommit ?? GetDefaultSizeOfStackCommit(is64Bit: true));
-				writer.WriteUInt64(options.SizeOfHeapReserve ?? DefaultSizeOfHeapReserve);
-				writer.WriteUInt64(options.SizeOfHeapCommit ?? GetDefaultSizeOfHeapCommit(is64Bit: true));
+				writer.WriteUInt64(stackReserve);
+				writer.WriteUInt64(stackCommit);
+				writer.WriteUInt64(heapReserve);
+				writer.WriteUInt64(heapCommit);
 				writer.WriteUInt32(options.LoaderFlags ?? 0x00000000);
 				writer.WriteUInt32(options.NumberOfRvaAndSizes ?? 0x00000010);
 			}
@@ -512,7 +515,25 @@ namespace dnlib.DotNet.Writer {
 		internal const uint DefaultSizeOfHeapReserve = 0x00100000;
 		internal static uint GetDefaultSizeOfHeapCommit(bool is64Bit) => is64Bit ? 0x00002000U : 0x00001000;
 
-		static uint GetSize32(ulong? size, uint defaultSize) => size is ulong value && value <= uint.MaxValue ? (uint)value : defaultSize;
+		// Free space that the stack needs for its guard pages. 16 KB is enough, 4 KB isn't.
+		const uint StackGuardSize = 0x8000;
+
+		static void GetSizes(ulong? reserveOption, ulong? commitOption, uint defaultReserve, uint defaultCommit, uint minFreeSize, bool is64Bit, out ulong reserve, out ulong commit) {
+			// A size that doesn't fit in a 32-bit header is replaced by the default size, like the image base
+			ulong maxSize = is64Bit ? ulong.MaxValue : uint.MaxValue;
+			if (!is64Bit) {
+				if (reserveOption > uint.MaxValue)
+					reserveOption = null;
+				if (commitOption > uint.MaxValue)
+					commitOption = null;
+			}
+			// Windows doesn't start a program that commits more than it reserves. That's possible if only one size is set, eg. a
+			// 64-bit file that commits 2 MB and has the default reserve size (4 MB) is written as a 32-bit file (1 MB).
+			reserve = reserveOption ?? defaultReserve;
+			commit = commitOption ?? Math.Min(defaultCommit, reserve);
+			if (reserveOption is null && commit > defaultReserve - minFreeSize)
+				reserve = Math.Min(commit, maxSize - defaultReserve) + defaultReserve;
+		}
 
 		Characteristics GetCharacteristics() {
 			var chr = options.Characteristics ?? GetDefaultCharacteristics();

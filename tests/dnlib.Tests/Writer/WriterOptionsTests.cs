@@ -285,6 +285,36 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(((ulong)uint.MaxValue, (ulong)uint.MaxValue), (header.SizeOfStackReserve, header.SizeOfHeapReserve));
 		}
 
+		// Windows doesn't start a program if a commit size is bigger than its reserve size, or if the stack has no space for its
+		// guard pages (checked with .NET Framework programs). The defaults of 32-bit and
+		// 64-bit files aren't the same.
+		[Theory]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.I386, null, 0x200000UL, 0x300000UL, 0x300000UL, 0x200000UL)]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.I386, null, 0x100000UL, 0x200000UL, 0x100000UL, 0x100000UL)]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.I386, null, 0xF8000UL, 0x100000UL, 0x100000UL, 0xF8000UL)]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.I386, null, 0xFFFF0000UL, 0xFFFFFFFFUL, 0xFFFFFFFFUL, 0xFFFF0000UL)]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.AMD64, null, 0x3F8000UL, 0x400000UL, 0x4F8000UL, 0x3F8000UL)]
+		[InlineData(dnlib.PE.Machine.I386, dnlib.PE.Machine.AMD64, 0x1000UL, null, 0x1000UL, 0x1000UL, 0x1000UL)]
+		[InlineData(dnlib.PE.Machine.AMD64, dnlib.PE.Machine.I386, 0x800000UL, 0x200000UL, 0x800000UL, 0x800000UL, 0x200000UL)]
+		public void TheDefaultStackAndHeapSizesFitTheOtherSize(dnlib.PE.Machine from, dnlib.PE.Machine to, ulong? reserve, ulong? commit, ulong expectedStackReserve, ulong expectedHeapReserve, ulong expectedCommit) {
+			var file = Write(options => {
+				var headers = options.PEHeadersOptions;
+				headers.Machine = from;
+				headers.SizeOfStackReserve = headers.SizeOfHeapReserve = reserve;
+				headers.SizeOfStackCommit = headers.SizeOfHeapCommit = commit;
+			});
+
+			using var module = ModuleDefMD.Load(file);
+			var newOptions = new ModuleWriterOptions(module);
+			newOptions.PEHeadersOptions.Machine = to;
+			var stream = new MemoryStream();
+			module.Write(stream, newOptions);
+
+			var header = ReadHeaders(stream.ToArray(), a => a.PEHeader!);
+			Assert.Equal((expectedStackReserve, expectedCommit), (header.SizeOfStackReserve, header.SizeOfStackCommit));
+			Assert.Equal((expectedHeapReserve, expectedCommit), (header.SizeOfHeapReserve, header.SizeOfHeapCommit));
+		}
+
 		// The default options of a module depend on the runtime that the module is for: a file for .NET Framework
 		// 1.x has the older versions in its headers (its tables have no generics), unless the module itself has
 		// versions (a new module and a module that was read from a file have them).
