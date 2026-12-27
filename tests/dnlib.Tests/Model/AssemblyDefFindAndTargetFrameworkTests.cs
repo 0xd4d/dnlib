@@ -111,6 +111,33 @@ namespace dnlib.Tests.Model {
 
 		const string FrameworkName = ".NETCoreApp,Version=v8.0";
 
+		// The file on disk still has its original name
+		[Fact]
+		public void AModuleIsFoundIfItsFileDefWasRenamed() {
+			using var directory = new TempDirectory();
+			var netModule = CSharpCompiler.Compile("public class C { }", new CSharpCompilerOptions { AssemblyName = "Module", OutputKind = Microsoft.CodeAnalysis.OutputKind.NetModule }).Image;
+			File.WriteAllBytes(directory.GetPath("Module.netmodule"), netModule);
+			var options = new CSharpCompilerOptions();
+			options.ModuleReferences.Add(netModule);
+			var fileName = directory.GetPath("Main.dll");
+			File.WriteAllBytes(fileName, CSharpCompiler.Compile("class D : C { }", options).Image);
+
+			using var module = ModuleDefMD.Load(fileName);
+			var file = module.ResolveFile(1)!;
+			File.Move(directory.GetPath("Module.netmodule"), directory.GetPath(file.Name));
+			file.Name = "New.netmodule";
+			file.ContainsMetadata = false;
+			using var second = Assert.IsType<ModuleDefMD>(module.Assembly!.Modules[1]);
+			Assert.NotNull(second.Find("C", isReflectionName: true));
+		}
+
+		[Fact]
+		public void TheOriginalTargetFrameworkIsFoundIfTheAttributeTypeWasRenamed() {
+			var assembly = WriteAndReadWithAttribute("System.Runtime.Versioning", "TargetFrameworkAttribute", FrameworkName);
+			assembly.ManifestModule!.GetTypeRefs().Single(a => a.Name == "TargetFrameworkAttribute").Name = "New";
+			Assert.True(assembly.TryGetOriginalTargetFrameworkAttribute(out _, out _, out _));
+		}
+
 		// Found by mutation testing: an attribute with another name or namespace isn't the TargetFrameworkAttribute,
 		// also if its string looks like a framework name.
 		[Theory]

@@ -2266,12 +2266,7 @@ namespace dnlib.DotNet {
 		/// <returns>A new <see cref="ModuleDefMD"/> instance or <c>null</c> if <paramref name="fileRid"/>
 		/// is invalid or if it's not a .NET module.</returns>
 		internal ModuleDefMD? ReadModule(uint fileRid, AssemblyDef? owner) {
-			var fileDef = ResolveFile(fileRid);
-			if (fileDef is null)
-				return null;
-			if (!fileDef.ContainsMetadata)
-				return null;
-			var fileName = GetValidFilename(GetBaseDirectoryOfImage(), UTF8String.ToSystemString(fileDef.Name));
+			var fileName = GetModuleFilename(GetBaseDirectoryOfImage(), fileRid);
 			// A file that dnlib found (not one the user gave): a FIFO or a link to a pipe (eg. /dev/stdin) would block
 			if (fileName is null || !RegularFile.HasData(fileName))
 				return null;
@@ -2313,16 +2308,18 @@ namespace dnlib.DotNet {
 
 			var baseDir = GetBaseDirectoryOfImage();
 			for (uint fileRid = 1; fileRid <= rows; fileRid++) {
-				var fileDef = ResolveFile(fileRid);
-				if (fileDef is null)
-					continue;   // Should never happen
-				if (!fileDef.ContainsMetadata)
-					continue;
-				var pathName = GetValidFilename(baseDir, UTF8String.ToSystemString(fileDef.Name));
-				if (pathName is not null)
+				if (GetModuleFilename(baseDir, fileRid) is not null)
 					newModuleRidList.Add(fileRid);
 			}
 			Interlocked.CompareExchange(ref moduleRidList, new StrongBox<RidList>(RidList.Create(newModuleRidList)), null);
+		}
+
+		// Returns null if it's not a .NET module. FileDef isn't used: the module's file still has its original name if the
+		// FileDef was renamed.
+		string? GetModuleFilename(string? baseDir, uint fileRid) {
+			if (!TablesStream.TryReadFileRow(fileRid, out var row) || ((FileAttributes)row.Flags & FileAttributes.ContainsNoMetadata) != 0)
+				return null;
+			return GetValidFilename(baseDir, UTF8String.ToSystemString(StringsStream.ReadNoNull(row.Name)));
 		}
 
 		/// <summary>

@@ -1175,25 +1175,14 @@ namespace dnlib.DotNet {
 				if (!readerModule.TablesStream.TryReadCustomAttributeRow(caRid, out var caRow))
 					continue;
 
-				// Prevent a possible infinite loop.
-				// This can happen when a custom AssemblyResolver calls this function when resolving an AssemblyRef.
-				// If this function encounters a custom attribute whose type is a MemberRef with a TypeSpec class,
-				// the MemberRef constructor called by ResolveCustomAttributeType() will call ResolveTypeDef() which
-				// will make it back to the AssemblyResolver and back to this function creating an infinite loop.
-				// The TargetFrameworkAttribute will never be generic so we can just skip parsing any generic attributes.
-				if (!CodedToken.CustomAttributeType.Decode(caRow.Type, out MDToken token))
-					continue;
-				if (token.Table == Table.MemberRef &&
-					(!readerModule.TablesStream.TryReadMemberRefRow(token.Rid, out var mrRow) ||
-					 readerModule.ResolveMemberRefParent(mrRow.Class, gpContext) is TypeSpec ts &&
-					 ts.TypeSig.RemovePinnedAndModifiers() is GenericInstSig))
-					continue;
-
-				var caType = readerModule.ResolveCustomAttributeType(caRow.Type, gpContext);
-				if (!TryGetName(caType, out var ns, out var name))
+				// The name is read first, and only from the rows of a TypeRef or TypeDef. Resolving the constructor of a
+				// generic attribute can resolve an AssemblyRef, and a custom AssemblyResolver that calls this method would
+				// make it an infinite loop. The TargetFrameworkAttribute is never generic.
+				if (!CodedToken.CustomAttributeType.Decode(caRow.Type, out MDToken token) || !TryGetOriginalName(token, out var ns, out var name))
 					continue;
 				if (ns != nameSystemRuntimeVersioning || name != nameTargetFrameworkAttribute)
 					continue;
+				var caType = readerModule.ResolveCustomAttributeType(caRow.Type, gpContext);
 				// Only TargetFrameworkAttribute(string): the custom attribute reader resolves the types of enum
 				// arguments (a constructor argument or a named argument), and the assembly resolver calls this method
 				// again (eg. TargetRuntimeDetector) and the stack overflows. The string is read without the reader.
@@ -1244,20 +1233,24 @@ namespace dnlib.DotNet {
 		static readonly UTF8String nameSystemRuntimeVersioning = new("System.Runtime.Versioning");
 		static readonly UTF8String nameTargetFrameworkAttribute = new("TargetFrameworkAttribute");
 
-		static bool TryGetName(ICustomAttributeType? caType, [NotNullWhen(true)] out UTF8String? ns, [NotNullWhen(true)] out UTF8String? name) {
-			ITypeDefOrRef? type;
-			if (caType is MemberRef mr)
-				type = mr.DeclaringType;
-			else
-				type = (caType as MethodDef)?.DeclaringType;
-			if (type is TypeRef tr) {
-				ns = tr.Namespace;
-				name = tr.Name;
+		// Gets the name that the constructor's type has in the file, the type could've been renamed since then
+		bool TryGetOriginalName(MDToken ctor, [NotNullWhen(true)] out UTF8String? ns, [NotNullWhen(true)] out UTF8String? name) {
+			var tablesStream = readerModule.TablesStream;
+			MDToken type = default;
+			if (ctor.Table == Table.MemberRef) {
+				if (tablesStream.TryReadMemberRefRow(ctor.Rid, out var mrRow))
+					CodedToken.MemberRefParent.Decode(mrRow.Class, out type);
+			}
+			else if (ctor.Table == Table.Method)
+				type = new MDToken(Table.TypeDef, readerModule.Metadata.GetOwnerTypeOfMethod(ctor.Rid));
+			if (type.Table == Table.TypeRef && tablesStream.TryReadTypeRefRow(type.Rid, out var trRow)) {
+				ns = readerModule.StringsStream.ReadNoNull(trRow.Namespace);
+				name = readerModule.StringsStream.ReadNoNull(trRow.Name);
 				return true;
 			}
-			if (type is TypeDef td) {
-				ns = td.Namespace;
-				name = td.Name;
+			if (type.Table == Table.TypeDef && tablesStream.TryReadTypeDefRow(type.Rid, out var tdRow)) {
+				ns = readerModule.StringsStream.ReadNoNull(tdRow.Namespace);
+				name = readerModule.StringsStream.ReadNoNull(tdRow.Name);
 				return true;
 			}
 			ns = null;
