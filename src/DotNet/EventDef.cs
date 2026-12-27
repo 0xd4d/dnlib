@@ -449,10 +449,19 @@ namespace dnlib.DotNet {
 			return this;
 		}
 
+		/// <summary>
+		/// <c>true</c> if the event was moved to another type (or removed) before its methods were read. They could've been
+		/// removed too, and code that doesn't use them doesn't know that they exist.
+		/// </summary>
+		internal bool WasMovedBeforeRead { get; private set; }
+
 		/// <inheritdoc/>
 		protected override void InitializeEventMethods_NoLock() {
 			IList<MethodDef> newOtherMethods;
-			if (declaringType2 is not TypeDefMD dt)
+			// The event could've been moved to another type since the module was loaded
+			var origDeclaringType = declaringType2 is null ? null : ReaderModule.GetOwnerType(this) ?? declaringType2;
+			WasMovedBeforeRead = origDeclaringType != declaringType2;
+			if (origDeclaringType is not TypeDefMD dt)
 				newOtherMethods = [];
 			else
 				dt.InitializeEvent(this, out addMethod, out invokeMethod, out removeMethod, out newOtherMethods);

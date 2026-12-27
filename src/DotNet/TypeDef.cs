@@ -2484,10 +2484,14 @@ namespace dnlib.DotNet {
 				return null;
 
 			// If Class is MethodDef, then it should be a vararg method
-			var parent = mr.Class;
-			if (parent is MethodDef parentMethod)
+			if (mr.Class is MethodDef parentMethod)
 				return parentMethod;
 
+			return GetMethodImplType(mr.Class)?.FindMethod(mr.Name, mr.MethodSig);
+		}
+
+		// Gets the type of a MemberRef that is the method body of a MethodImpl row
+		private protected TypeDef? GetMethodImplType(IMemberRefParent? parent) {
 			// If it's a TypeSpec, it must be a generic instance type or a class (`CLASS token`: ilasm writes it for
 			// `.override ... with method instance void class C::M()` in the class scope). Like the CLR
 			// (MethodTableBuilder::FindMethodDeclarationForMethodImpl()), no other signature is accepted.
@@ -2506,7 +2510,7 @@ namespace dnlib.DotNet {
 			var td = parent as TypeDef;
 			// The body must be a method of this type. Several types can have the same name (.NET 10 or later loads such an
 			// assembly), so another type could be found below.
-			if (parent is TypeRef typeRef && IsSameName(typeRef))
+			if (parent is TypeRef typeRef && (IsSameName(typeRef) || HasOriginalName(typeRef)))
 				td = this;
 			if (td is null) {
 				// If it's a TypeRef, resolve it as if it is a reference to a type in the
@@ -2515,11 +2519,9 @@ namespace dnlib.DotNet {
 				// table (MDInternalRO::FindTypeDef()), not its type hash table, so the global
 				// type and the types nested in it are found too.
 				if (parent is TypeRef tr && Module is ModuleDef module)
-					td = module.Find(tr, canReferenceGlobalType: true);
+					td = FindOriginalType(tr) ?? module.Find(tr, canReferenceGlobalType: true);
 			}
-			if (td is null)
-				return null;
-			return td.FindMethod(mr.Name, mr.MethodSig);
+			return td;
 		}
 
 		// Checks the names of the types and of their enclosing types
@@ -2536,6 +2538,12 @@ namespace dnlib.DotNet {
 			}
 			return false;
 		}
+
+		// Finds a type of the module by the name it had when the module was loaded
+		private protected virtual TypeDef? FindOriginalType(TypeRef typeRef) => null;
+
+		// Same as IsSameName() but the names are the names the types had when the module was loaded
+		private protected virtual bool HasOriginalName(TypeRef typeRef) => false;
 
 		/// <inheritdoc/>
 		public override string ToString() => FullName;
@@ -2841,6 +2849,7 @@ namespace dnlib.DotNet {
 		void InitializeMethodOverrides() {
 			var newMethodRidToOverrides = new Dictionary<uint, IList<MethodOverrideTokens>>();
 
+			Dictionary<UTF8String, List<OriginalMethod>>? methodsByName = null;
 			var ridList = ReaderModule.Metadata.GetMethodImplRidList(OrigRid);
 			for (int i = 0; i < ridList.Count; i++) {
 				if (!ReaderModule.TablesStream.TryReadMethodImplRow(ridList[i], out var row))
@@ -2854,16 +2863,82 @@ namespace dnlib.DotNet {
 				// Find the real method. This is usually methodBody since it's usually a
 				// MethodDef. The CLR only allows method bodies in the current type, and
 				// so shall we.
-				var method = FindMethodImplMethod(methodBody);
-				if (method is null || method.DeclaringType != this)
+				// Only what's in the file is used: the methods could've been renamed, moved, removed, or got another rid
+				// before the first method's overrides are read.
+				uint rid = FindMethodImplMethodRid(methodBody, ref methodsByName);
+				if (ReaderModule.Metadata.GetOwnerTypeOfMethod(rid) != OrigRid)
 					continue;
 
-				uint rid = method.Rid;
 				if (!newMethodRidToOverrides.TryGetValue(rid, out var overrides))
 					newMethodRidToOverrides[rid] = overrides = [];
-				overrides.Add(new MethodOverrideTokens(methodBody.MDToken.Raw, methodDecl.MDToken.Raw));
+				overrides.Add(new MethodOverrideTokens(GetOriginalToken(methodBody), GetOriginalToken(methodDecl)));
 			}
 			Interlocked.CompareExchange(ref methodRidToOverrides, newMethodRidToOverrides, null);
+		}
+
+		static uint GetOriginalToken(IMethodDefOrRef method) => new MDToken(method.MDToken.Table, ((IMDTokenProviderMD)method).OrigRid).Raw;
+
+		// Same as FindMethodImplMethod() but it uses the names and signatures in the file. Returns 0 if it wasn't found.
+		uint FindMethodImplMethodRid(IMethodDefOrRef methodBody, ref Dictionary<UTF8String, List<OriginalMethod>>? methodsByName) {
+			if (methodBody is MethodDefMD md)
+				return md.OrigRid;
+			if (methodBody is not MemberRefMD mr || !ReaderModule.TablesStream.TryReadMemberRefRow(mr.OrigRid, out var mrRow))
+				return 0;
+			var parent = ReaderModule.ResolveMemberRefParent(mrRow.Class);
+			if (parent is MethodDefMD parentMethod)
+				return parentMethod.OrigRid;
+			if (GetMethodImplType(parent) != this || ReaderModule.ReadSignature(mrRow.Signature, new GenericParamContext(this)) is not MethodSig mrSig)
+				return 0;
+
+			// Usually no body is a MemberRef
+			methodsByName ??= CreateOriginalMethodsByName();
+			if (!methodsByName.TryGetValue(ReaderModule.StringsStream.ReadNoNull(mrRow.Name), out var methods))
+				return 0;
+			foreach (var method in methods) {
+				method.Signature ??= SignatureReader.ReadMethodDefSig(ReaderModule, method.SignatureOffset, new GenericParamContext(this)) as MethodSig ?? MethodSig.CreateInvalid();
+				if (!method.Signature.IsInvalid && new SigComparer().Equals(method.Signature, mrSig))
+					return method.Rid;
+			}
+			return 0;
+		}
+
+		sealed class OriginalMethod(uint rid, uint signatureOffset) {
+			public readonly uint Rid = rid;
+			public readonly uint SignatureOffset = signatureOffset;
+			public MethodSig? Signature;
+		}
+
+		Dictionary<UTF8String, List<OriginalMethod>> CreateOriginalMethodsByName() {
+			var result = new Dictionary<UTF8String, List<OriginalMethod>>();
+			var list = ReaderModule.Metadata.GetMethodRidList(OrigRid);
+			for (int i = 0; i < list.Count; i++) {
+				if (!ReaderModule.TablesStream.TryReadMethodRow(list[i], out var row))
+					continue;
+				// FindMethod() doesn't find private scope methods
+				if ((row.Flags & (int)MethodAttributes.MemberAccessMask) == (int)MethodAttributes.PrivateScope)
+					continue;
+				var name = ReaderModule.StringsStream.ReadNoNull(row.Name);
+				if (!result.TryGetValue(name, out var methods))
+					result[name] = methods = [];
+				methods.Add(new OriginalMethod(list[i], row.Signature));
+			}
+			return result;
+		}
+
+		private protected override TypeDef? FindOriginalType(TypeRef typeRef) => ReaderModule.FindOriginalTypeDef(typeRef);
+
+		private protected override bool HasOriginalName(TypeRef typeRef) {
+			TypeRef? tr = typeRef;
+			uint rid = OrigRid;
+			for (int i = 0; i < RecursionCounter.MAX_RECURSION_COUNT; i++) {
+				if (!ReaderModule.HasOriginalName(rid, tr))
+					return false;
+				tr = tr.ResolutionScope as TypeRef;
+				rid = ReaderModule.TablesStream.TryReadNestedClassRow(ReaderModule.Metadata.GetNestedClassRid(rid), out var row) ? CodedToken.GetTokenRid(Table.TypeDef, row.EnclosingClass) : 0;
+				if (tr is null || rid == 0)
+					return tr is null && rid == 0;
+			}
+			return false;
 		}
 
 		/// <summary>

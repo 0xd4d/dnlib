@@ -564,13 +564,22 @@ namespace dnlib.DotNet {
 			return this;
 		}
 
+		/// <summary>
+		/// <c>true</c> if the property was moved to another type (or removed) before its methods were read. They could've been
+		/// removed too, and code that doesn't use them doesn't know that they exist.
+		/// </summary>
+		internal bool WasMovedBeforeRead { get; private set; }
+
 		/// <inheritdoc/>
 		protected override void InitializePropertyMethods_NoLock() {
 			if (otherMethods is not null)
 				return;
 			IList<MethodDef> newOtherMethods;
 			IList<MethodDef> newGetMethods, newSetMethods;
-			if (declaringType2 is not TypeDefMD dt) {
+			// The property could've been moved to another type since the module was loaded
+			var origDeclaringType = declaringType2 is null ? null : ReaderModule.GetOwnerType(this) ?? declaringType2;
+			WasMovedBeforeRead = origDeclaringType != declaringType2;
+			if (origDeclaringType is not TypeDefMD dt) {
 				newGetMethods = [];
 				newSetMethods = [];
 				newOtherMethods = [];

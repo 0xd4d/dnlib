@@ -4,13 +4,14 @@ using System;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
 
 namespace dnlib.Tests.Model {
 	/// <summary>
-	/// Blobs with type names are read when they're needed. The names in the file are the original ones, so the
-	/// module can be edited before they're read. Each test does the same edit with a
+	/// Blobs with type names and some lists of a member are read when they're needed. The names and tokens in the file
+	/// are the original ones, so the module can be edited before they're read. Each test does the same edit with a
 	/// module that has read nothing and with one that has read everything.
 	/// </summary>
 	public class EditBeforeLazyReadTests {
@@ -27,6 +28,12 @@ namespace N {
 	public class Old { public class Nested { } }
 	public class Gen<T> { }
 	public class Other { }
+	public interface I { void F(); int P { get; set; } event Action Ev; }
+	public class Impl : I {
+		void I.F() { }
+		int I.P { get => 1; set { } }
+		event Action I.Ev { add { } remove { } }
+	}
 	public enum E : byte { V = 2, Big = 200 }
 	public class User {
 		[A(typeof(Old))] public int Type;
@@ -339,6 +346,166 @@ namespace N {
 			var found = ((TypeSig)dnlib.Tests.Writer.CreatedModule.GetType(read).CustomAttributes[0].ConstructorArguments[0].Value!).ToTypeDefOrRef();
 			Assert.Same(Find(read, name), found);
 			Assert.Equal("F" + expected, ((TypeDef)found).Fields[0].Name);
+		}
+
+		static string[] GetMemberValues(ModuleDef module) => [
+			.. module.GetTypes().SelectMany(a => a.Methods).OrderBy(a => a.Name.String, StringComparer.Ordinal).ThenBy(a => ((IMDTokenProviderMD)a).OrigRid)
+				.Select(a => $"{a.FullName} {a.SemanticsAttributes} overrides {string.Join(", ", a.Overrides.Select(b => $"{b.MethodBody} -> {b.MethodDeclaration}"))}"),
+			.. module.GetTypes().SelectMany(a => a.Properties).Select(a => $"{a.FullName} {a.GetMethod} {a.SetMethod}"),
+			.. module.GetTypes().SelectMany(a => a.Events).Select(a => $"{a.FullName} {a.AddMethod} {a.RemoveMethod}"),
+		];
+
+		static void VerifySameMembersAsAfterLoadEverything(Action<ModuleDefMD> edit) {
+			using var expected = ModuleDefMD.Load(image);
+			expected.LoadEverything();
+			edit(expected);
+			using var actual = ModuleDefMD.Load(image);
+			edit(actual);
+
+			var values = GetMemberValues(actual);
+			Assert.Equal(GetMemberValues(expected), values);
+			Assert.Equal(5, values.Count(a => a.Contains(" -> ", StringComparison.Ordinal)));
+			Assert.Contains(values, a => a.Contains("get_P() Getter", StringComparison.Ordinal));
+		}
+
+		static void MoveMembers(ModuleDefMD module, TypeDef newType) {
+			var type = Find(module, "N.Impl");
+			foreach (var property in type.Properties.ToArray()) {
+				type.Properties.Remove(property);
+				newType.Properties.Add(property);
+			}
+			foreach (var evt in type.Events.ToArray()) {
+				type.Events.Remove(evt);
+				newType.Events.Add(evt);
+			}
+			foreach (var method in type.Methods.Where(a => !a.IsConstructor).ToArray()) {
+				type.Methods.Remove(method);
+				newType.Methods.Add(method);
+			}
+		}
+
+		[Fact]
+		public void MembersCanBeMovedToAnotherType() {
+			VerifySameMembersAsAfterLoadEverything(m => MoveMembers(m, Find(m, "N.Other")));
+			VerifySameMembersAsAfterLoadEverything(m => {
+				var type = new TypeDefUser("N", "New", m.CorLibTypes.Object.TypeDefOrRef);
+				m.Types.Add(type);
+				MoveMembers(m, type);
+			});
+		}
+
+		[Fact]
+		public void MembersCanBeMovedToATypeOfAnotherModule() {
+			using var module = ModuleDefMD.Load(image);
+			using var other = ModuleDefMD.Load(image);
+			var type = Find(other, "N.Other");
+			MoveMembers(module, type);
+			Assert.All(type.Methods.Where(a => !a.IsConstructor), a => Assert.Same(a, Assert.Single(a.Overrides).MethodBody));
+			Assert.Same(type.Methods.Single(a => a.IsGetter), type.Properties[0].GetMethod);
+			Assert.Same(type.Methods.Single(a => a.IsAddOn), type.Events[0].AddMethod);
+		}
+
+		static ModuleDefMD WriteWithWarningsAndRead(ModuleDef module, int warnings) {
+			int count = 0;
+			var options = new ModuleWriterOptions(module);
+			options.MetadataLogger = new CountingLogger(() => count++);
+			var stream = new MemoryStream();
+			module.Write(stream, options);
+			Assert.Equal(warnings, count);
+			return ModuleDefMD.Load(stream.ToArray());
+		}
+
+		sealed class CountingLogger(Action onWarning) : ILogger {
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.NotEqual(LoggerEvent.Error, loggerEvent);
+				if (loggerEvent == LoggerEvent.Warning)
+					onWarning();
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
+		// Code that moves a member and removes the interface doesn't know that the member still has an override, because it
+		// was never read
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AMethodCanBeMovedIfTheMethodsThatItOverridesAreRemoved(bool newType) {
+			using var module = ModuleDefMD.Load(image);
+			TypeDef type = newType ? new TypeDefUser("N", "New", module.CorLibTypes.Object.TypeDefOrRef) : Find(module, "N.Other");
+			if (newType)
+				module.Types.Add(type);
+			MoveMembers(module, type);
+			Find(module, "N.Impl").Interfaces.Clear();
+			module.Types.Remove(Find(module, "N.I"));
+			using var written = WriteWithWarningsAndRead(module, 5);
+			Assert.All(Find(written, type.ReflectionFullName).Methods, a => Assert.Empty(a.Overrides));
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AMovedPropertyOrEventCanLoseItsAccessors(bool newType) {
+			using var module = ModuleDefMD.Load(image);
+			TypeDef type = newType ? new TypeDefUser("N", "New", module.CorLibTypes.Object.TypeDefOrRef) : Find(module, "N.Other");
+			if (newType)
+				module.Types.Add(type);
+			MoveMembers(module, type);
+			type.Methods.Remove(type.Methods.First(a => a.Name.EndsWith("get_P")));
+			type.Methods.Remove(type.Methods.First(a => a.Name.EndsWith("add_Ev")));
+			using var written = WriteWithWarningsAndRead(module, 2);
+			var writtenType = Find(written, type.ReflectionFullName);
+			Assert.Null(writtenType.Properties[0].GetMethod);
+			Assert.NotNull(writtenType.Properties[0].SetMethod);
+			Assert.Null(writtenType.Events[0].AddMethod);
+			Assert.NotNull(writtenType.Events[0].RemoveMethod);
+		}
+
+		[Fact]
+		public void MethodsCanGetAnotherRid() =>
+			VerifySameMembersAsAfterLoadEverything(m => {
+				foreach (var method in m.GetTypes().SelectMany(a => a.Methods))
+					method.Rid += 1000;
+			});
+
+		// The body of a MethodImpl row can be a MemberRef: the method is found by its name and signature
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void AMethodThatIsFoundByItsNameInAMethodImplRowCanBeChanged(bool typeRef) {
+			byte[] data;
+			using (var module = ModuleDefMD.Load(image)) {
+				var impl = Find(module, "N.Impl");
+				var method = impl.Methods.Single(a => a.Name.String.EndsWith(".F", StringComparison.Ordinal));
+				IMemberRefParent parent = typeRef ? new TypeRefUser(module, "N", "Impl", module) : impl;
+				method.Overrides[0] = new MethodOverride(new MemberRefUser(module, method.Name, method.MethodSig.Clone(), parent), method.Overrides[0].MethodDeclaration);
+				data = Write(module);
+			}
+
+			using var read = ModuleDefMD.Load(data);
+			var type = Find(read, "N.Impl");
+			var readMethod = type.Methods.Single(a => a.Name.String.EndsWith(".F", StringComparison.Ordinal));
+			readMethod.Name = "New";
+			readMethod.MethodSig.Params.Add(read.CorLibTypes.Int32);
+			type.Name = "NewImpl";
+			Assert.IsType<MemberRef>(Assert.Single(readMethod.Overrides).MethodBody, exactMatch: false);
+		}
+
+		// The body must be a method of the type with the MethodImpl row, not of the last type with that name
+		[Fact]
+		public void ARenamedTypeWithTheNameOfAnotherTypeHasItsOverrides() {
+			byte[] data;
+			using (var module = ModuleDefMD.Load(image)) {
+				var impl = Find(module, "N.Impl");
+				var method = impl.Methods.Single(a => a.Name.String.EndsWith(".F", StringComparison.Ordinal));
+				method.Overrides[0] = new MethodOverride(new MemberRefUser(module, method.Name, method.MethodSig.Clone(), new TypeRefUser(module, "N", "Impl", module)), method.Overrides[0].MethodDeclaration);
+				module.Types.Add(new TypeDefUser("N", "Impl", module.CorLibTypes.Object.TypeDefOrRef));
+				data = Write(module);
+			}
+
+			using var read = ModuleDefMD.Load(data);
+			var type = read.Types.First(a => a.Name == "Impl");
+			type.Name = "New";
+			Assert.Single(type.Methods.Single(a => a.Name.String.EndsWith(".F", StringComparison.Ordinal)).Overrides);
 		}
 
 		// Names in a blob that isn't in the module are looked up in the module as it is now

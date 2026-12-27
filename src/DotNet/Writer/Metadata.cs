@@ -3296,10 +3296,12 @@ namespace dnlib.DotNet.Writer {
 			if (rid == 0)
 				return;
 			var token = new MDToken(Table.Event, rid);
-			AddMethodSemantics(token, evt.AddMethod, MethodSemanticsAttributes.AddOn);
-			AddMethodSemantics(token, evt.RemoveMethod, MethodSemanticsAttributes.RemoveOn);
-			AddMethodSemantics(token, evt.InvokeMethod, MethodSemanticsAttributes.Fire);
-			AddMethodSemantics(token, evt.OtherMethods, MethodSemanticsAttributes.Other);
+			var otherMethods = evt.OtherMethods;
+			bool skipRemoved = evt is EventDefMD { WasMovedBeforeRead: true };
+			AddMethodSemantics(token, evt.AddMethod, MethodSemanticsAttributes.AddOn, skipRemoved);
+			AddMethodSemantics(token, evt.RemoveMethod, MethodSemanticsAttributes.RemoveOn, skipRemoved);
+			AddMethodSemantics(token, evt.InvokeMethod, MethodSemanticsAttributes.Fire, skipRemoved);
+			AddMethodSemantics(token, otherMethods, MethodSemanticsAttributes.Other, skipRemoved);
 		}
 
 		/// <summary>
@@ -3315,22 +3317,28 @@ namespace dnlib.DotNet.Writer {
 			if (rid == 0)
 				return;
 			var token = new MDToken(Table.Property, rid);
-			AddMethodSemantics(token, prop.GetMethods, MethodSemanticsAttributes.Getter);
-			AddMethodSemantics(token, prop.SetMethods, MethodSemanticsAttributes.Setter);
-			AddMethodSemantics(token, prop.OtherMethods, MethodSemanticsAttributes.Other);
+			var otherMethods = prop.OtherMethods;
+			bool skipRemoved = prop is PropertyDefMD { WasMovedBeforeRead: true };
+			AddMethodSemantics(token, prop.GetMethods, MethodSemanticsAttributes.Getter, skipRemoved);
+			AddMethodSemantics(token, prop.SetMethods, MethodSemanticsAttributes.Setter, skipRemoved);
+			AddMethodSemantics(token, otherMethods, MethodSemanticsAttributes.Other, skipRemoved);
 		}
 
-		void AddMethodSemantics(MDToken owner, IList<MethodDef>? methods, MethodSemanticsAttributes attrs) {
+		void AddMethodSemantics(MDToken owner, IList<MethodDef>? methods, MethodSemanticsAttributes attrs, bool skipRemoved) {
 			if (methods is null)
 				return;
 			int count = methods.Count;
 			for (int i = 0; i < count; i++)
-				AddMethodSemantics(owner, methods[i], attrs);
+				AddMethodSemantics(owner, methods[i], attrs, skipRemoved);
 		}
 
-		void AddMethodSemantics(MDToken owner, MethodDef? method, MethodSemanticsAttributes flags) {
+		void AddMethodSemantics(MDToken owner, MethodDef? method, MethodSemanticsAttributes flags, bool skipRemoved) {
 			if (method is null)
 				return;
+			if (skipRemoved && !IsDefinedInModule(method)) {
+				Warning("Method '{0}' was removed from the module but it's an accessor of a property or an event that was moved. The property or event is written without it.", method);
+				return;
+			}
 			uint methodRid = GetRid(method);
 			if (methodRid == 0)
 				return;
@@ -3340,6 +3348,63 @@ namespace dnlib.DotNet.Writer {
 			}
 			var row = new RawMethodSemanticsRow((ushort)flags, methodRid, encodedOwner);
 			methodSemanticsInfos.Add(method, row);
+		}
+
+		// false if the method is in another module, or if it or a type that it mentions was removed
+		bool IsDefinedInModule(IMethodDefOrRef? method) {
+			if (method is MethodDef md)
+				return md.Module == module;
+			if (method is not MemberRef mr)
+				return true;
+			var recursionCounter = new RecursionCounter();
+			var isDefined = mr.Class switch {
+				MethodDef parent => parent.Module == module,
+				ITypeDefOrRef type => IsDefinedInModule(type, ref recursionCounter),
+				_ => true,
+			};
+			return isDefined && IsDefinedInModule(mr.MethodSig, ref recursionCounter);
+		}
+
+		bool IsDefinedInModule(ITypeDefOrRef? type, ref RecursionCounter recursionCounter) =>
+			type switch {
+				TypeDef td => td.Module == module,
+				TypeSpec ts => IsDefinedInModule(ts.TypeSig, ref recursionCounter),
+				_ => true,
+			};
+
+		bool IsDefinedInModule(MethodSig? sig, ref RecursionCounter recursionCounter) {
+			if (sig is null)
+				return true;
+			if (!IsDefinedInModule(sig.RetType, ref recursionCounter))
+				return false;
+			foreach (var type in sig.Params) {
+				if (!IsDefinedInModule(type, ref recursionCounter))
+					return false;
+			}
+			return true;
+		}
+
+		bool IsDefinedInModule(TypeSig? type, ref RecursionCounter recursionCounter) {
+			// Too deep nesting is an error when the signature is written
+			if (type is null || !recursionCounter.Increment())
+				return true;
+			bool result = type switch {
+				TypeDefOrRefSig tdr => IsDefinedInModule(tdr.TypeDefOrRef, ref recursionCounter),
+				ModifierSig modifier => IsDefinedInModule(modifier.Modifier, ref recursionCounter) && IsDefinedInModule(modifier.Next, ref recursionCounter),
+				FnPtrSig fnPtr => IsDefinedInModule(fnPtr.MethodSig, ref recursionCounter),
+				GenericInstSig gis => IsDefinedInModule(gis.GenericType, ref recursionCounter),
+				_ => IsDefinedInModule(type.Next, ref recursionCounter),
+			};
+			if (result && type is GenericInstSig { GenericArguments: var args }) {
+				foreach (var arg in args) {
+					if (!IsDefinedInModule(arg, ref recursionCounter)) {
+						result = false;
+						break;
+					}
+				}
+			}
+			recursionCounter.Decrement();
+			return result;
 		}
 
 		void AddMethodImpls(MethodDef method, IList<MethodOverride>? overrides) {
@@ -3354,6 +3419,12 @@ namespace dnlib.DotNet.Writer {
 				int count = overrides.Count;
 				for (int i = 0; i < count; i++) {
 					var ovr = overrides[i];
+					// If the body is a MemberRef, the override could've been lost before if the method had been changed
+					if ((method is MethodDefMD { WasMovedBeforeRead: true } || ovr.MethodBody is MemberRef) &&
+						(!IsDefinedInModule(ovr.MethodBody) || !IsDefinedInModule(ovr.MethodDeclaration))) {
+						Warning("Method '{0}' overrides '{1}', which was removed from the module or uses a type that was removed. The method is written without the override.", method, ovr.MethodDeclaration);
+						continue;
+					}
 					var row = new RawMethodImplRow(rid,
 								AddMethodDefOrRef(ovr.MethodBody),
 								AddMethodDefOrRef(ovr.MethodDeclaration));

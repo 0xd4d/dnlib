@@ -1223,15 +1223,29 @@ namespace dnlib.DotNet {
 			Interlocked.CompareExchange(ref customDebugInfos, list, null);
 		}
 
+		// The method could've been moved to another type since the module was loaded. If the method has more than one owner
+		// (invalid metadata), each owner but one has its own copy, which isn't the method of the rid.
+		TypeDef? GetOriginalDeclaringType() =>
+			declaringType2 is not null && ReaderModule.ResolveMethod(OrigRid) == this ? ReaderModule.GetOwnerType(this) : declaringType2;
+
+		/// <summary>
+		/// <c>true</c> if the method was moved to another type (or removed) before its overrides were read. They can mention
+		/// a method that was removed too, and code that doesn't use them doesn't know that they exist.
+		/// </summary>
+		internal bool WasMovedBeforeRead { get; private set; }
+
 		/// <inheritdoc/>
 		protected override void InitializeOverrides() {
-			var tmp = declaringType2 is not TypeDefMD dt ? [] : dt.GetMethodOverrides(this, new GenericParamContext(declaringType2, this));
+			var origDeclaringType = GetOriginalDeclaringType();
+			var tmp = origDeclaringType is not TypeDefMD dt ? [] : dt.GetMethodOverrides(this, new GenericParamContext(declaringType2, this));
+			if (origDeclaringType != declaringType2)
+				WasMovedBeforeRead = true;
 			Interlocked.CompareExchange(ref overrides, tmp, null);
 		}
 
 		/// <inheritdoc/>
 		protected override void InitializeSemanticsAttributes() {
-			if (DeclaringType is TypeDefMD dt)
+			if (GetOriginalDeclaringType() is TypeDefMD dt)
 				dt.InitializeMethodSemanticsAttributes();
 			// Only if it's still not initialized: another thread could've written the attributes
 			Interlocked.CompareExchange(ref semAttrs, SEMATTRS_INITD, 0);
