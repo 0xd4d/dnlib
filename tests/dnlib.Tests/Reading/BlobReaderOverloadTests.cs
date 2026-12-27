@@ -77,5 +77,25 @@ namespace dnlib.Tests.Reading {
 			Assert.Same(type, context.Type);
 			Assert.Null(context.Method);
 		}
+
+		// Fixed in this commit: the data that is kept if the blob can't be read was all data of the reader, also the data
+		// before the blob
+		[Fact]
+		public void BlobThatCanNotBeReadStartsAtThePositionOfTheReader() {
+			// A custom marshaler whose first string is too long
+			byte[] marshalBlob = [(byte)NativeType.CustomMarshaler, 9, 9];
+			var reader = ByteArrayDataReaderFactory.CreateReader([9, 8, 7, .. marshalBlob]);
+			reader.Position = 3;
+			Assert.Equal(marshalBlob, Assert.IsType<RawMarshalType>(MarshalBlobReader.Read(module, reader)).Data);
+			Assert.Equal(marshalBlob, Assert.IsType<RawMarshalType>(MarshalBlobReader.Read(module, reader, new GenericParamContext())).Data);
+
+			// An array without an element type
+			byte[] signature = [(byte)ElementType.SZArray];
+			reader = ByteArrayDataReaderFactory.CreateReader([9, 8, 7, .. signature]);
+			reader.Position = 3;
+			var type = SignatureReader.ReadTypeSig(module, module.CorLibTypes, reader, new GenericParamContext(), out var extraData);
+			Assert.True(type.IsInvalid);
+			Assert.Equal(signature, extraData);
+		}
 	}
 }

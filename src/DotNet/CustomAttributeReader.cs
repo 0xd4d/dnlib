@@ -181,6 +181,7 @@ namespace dnlib.DotNet {
 		readonly ModuleDef module;
 		DataReader reader;
 		readonly uint caBlobOffset;
+		readonly uint startPosition;
 		readonly GenericParamContext gpContext;
 		RecursionCounter recursionCounter;
 		bool verifyReadAllBytes;
@@ -318,6 +319,7 @@ namespace dnlib.DotNet {
 			caBlobOffset = offset;
 			isOriginalData = true;
 			reader = readerModule.BlobStream.CreateReader(offset);
+			startPosition = 0;
 			recursionCounter = new RecursionCounter();
 			verifyReadAllBytes = false;
 			this.gpContext = gpContext;
@@ -328,12 +330,18 @@ namespace dnlib.DotNet {
 			this.isOriginalData = isOriginalData;
 			caBlobOffset = 0;
 			this.reader = reader;
+			startPosition = reader.Position;
 			recursionCounter = new RecursionCounter();
 			verifyReadAllBytes = false;
 			this.gpContext = gpContext;
 		}
 
-		readonly byte[] GetRawBlob() => reader.ToArray();
+		// The caller's reader can have other data before the blob
+		readonly byte[] GetRawBlob() {
+			var blobReader = reader;
+			blobReader.Position = startPosition;
+			return blobReader.ReadRemainingBytes();
+		}
 
 		CustomAttribute Read(ICustomAttributeType? ctor) {
 			var methodSig = ctor?.MethodSig;

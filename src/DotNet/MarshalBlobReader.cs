@@ -9,6 +9,7 @@ namespace dnlib.DotNet {
 	public struct MarshalBlobReader {
 		readonly ModuleDef module;
 		DataReader reader;
+		readonly uint startPosition;
 		readonly GenericParamContext gpContext;
 		// true if the blob is in the module's metadata: its type names are the names the types had when the module was loaded
 		readonly bool isOriginalData;
@@ -74,6 +75,7 @@ namespace dnlib.DotNet {
 			this.isOriginalData = isOriginalData;
 			this.module = module;
 			this.reader = reader;
+			startPosition = reader.Position;
 			this.gpContext = gpContext;
 		}
 
@@ -138,10 +140,17 @@ namespace dnlib.DotNet {
 				}
 			}
 			catch {
-				returnValue = new RawMarshalType(reader.ToArray());
+				returnValue = new RawMarshalType(GetRawBlob());
 			}
 
 			return returnValue;
+		}
+
+		// The caller's reader can have other data before the blob
+		readonly byte[] GetRawBlob() {
+			var blobReader = reader;
+			blobReader.Position = startPosition;
+			return blobReader.ReadRemainingBytes();
 		}
 
 		readonly bool CanRead() => reader.Position < reader.Length;

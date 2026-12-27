@@ -456,13 +456,14 @@ namespace dnlib.DotNet {
 		/// <paramref name="signature"/> is invalid.</returns>
 		public static TypeSig ReadTypeSig(ISignatureReaderHelper helper, ICorLibTypes corLibTypes, DataReader signature, GenericParamContext gpContext, out byte[]? extraData) {
 			try {
+				uint startPosition = signature.Position;
 				var reader = new SignatureReader(helper, corLibTypes, ref signature, gpContext);
 				TypeSig ts;
 				try {
 					ts = reader.ReadType();
 				}
 				catch (IOException) {
-					reader.reader.Position = 0;
+					reader.reader.Position = startPosition;
 					ts = InvalidTypeSig.Instance;
 				}
 				extraData = reader.GetExtraData();

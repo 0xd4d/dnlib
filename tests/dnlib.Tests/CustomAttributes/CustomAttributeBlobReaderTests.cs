@@ -296,5 +296,24 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Same(myEnum, ca.ConstructorArguments[0].Type.ToTypeDefOrRef().ResolveTypeDef());
 			Assert.Equal(5, ca.ConstructorArguments[0].Value);
 		}
+
+		// Fixed in this commit: the raw blob was all data of the reader, also the data before the blob
+		[Fact]
+		public void RawBlobStartsAtThePositionOfTheReader() {
+			// The length of the array is too big
+			var blob = Blob(0xFF, 0xFF, 0xFF, 0x7F, 1, 2);
+			var ctor = Ctor(new SZArraySig(Types.Int32));
+			var reader = ByteArrayDataReaderFactory.CreateReader([9, 8, 7, .. blob]);
+			reader.Position = 3;
+
+			foreach (var ca in new[] {
+				CustomAttributeReader.Read(module, reader, ctor),
+				CustomAttributeReader.Read(module, reader, ctor, new GenericParamContext()),
+				CustomAttributeReader.Read(module, reader, null),
+			}) {
+				Assert.True(ca.IsRawBlob);
+				Assert.Equal(blob, ca.RawData);
+			}
+		}
 	}
 }
