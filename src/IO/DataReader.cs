@@ -707,7 +707,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <returns></returns>
 		public readonly byte[] ToArray() {
-			int length = (int)Length;
+			int length = unchecked((int)Length);
 			if (length < 0)
 				ThrowInvalidOperationException();
 			// This is also true if 'this' is the 'default' instance ('stream' is null)
@@ -723,7 +723,7 @@ namespace dnlib.IO {
 		/// </summary>
 		/// <returns></returns>
 		public byte[] ReadRemainingBytes() {
-			int length = (int)BytesLeft;
+			int length = unchecked((int)BytesLeft);
 			if (length < 0)
 				ThrowInvalidOperationException();
 			return ReadBytes(length);
@@ -743,7 +743,7 @@ namespace dnlib.IO {
 				return null;
 			if (!stream.TryGetOffsetOf(currentOffset, endOffset, value, out var valueOffset))
 				return null;
-			int length = (int)(valueOffset - currentOffset);
+			int length = unchecked((int)(valueOffset - currentOffset));
 			if (length < 0)
 				return null;
 			return ReadBytes(length);
@@ -773,7 +773,7 @@ namespace dnlib.IO {
 				return null;
 			if (!stream.TryGetOffsetOf(currentOffset, endOffset, 0, out var valueOffset))
 				return null;
-			int length = (int)(valueOffset - currentOffset);
+			int length = unchecked((int)(valueOffset - currentOffset));
 			if (length < 0)
 				return null;
 			var value = length == 0 ? string.Empty : stream.ReadString(currentOffset, length, encoding);

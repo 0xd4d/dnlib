@@ -408,5 +408,25 @@ namespace dnlib.Tests.IO {
 			Assert.Equal(-1, stream.ReadByte());
 			Assert.Equal(0, stream.Read(new byte[1], 0, 1));
 		}
+
+		// A .NET array has less than 2 GB. The sizes were cast to an int before they were checked: it was an OverflowException in a
+		// checked build.
+		[Fact]
+		public void MoreThan2GBCanNotBeReadIntoAnArray() {
+			const uint length = 0x90000000;
+			var factory = new HugeDataReaderFactory(length, 1, (length - 1, [0]));
+
+			Assert.Throws<InvalidOperationException>(() => factory.CreateReader().ToArray());
+			Assert.Throws<InvalidOperationException>(() => {
+				var reader = factory.CreateReader();
+				reader.ReadRemainingBytes();
+			});
+			var reader2 = factory.CreateReader();
+			Assert.Null(reader2.TryReadBytesUntil(0));
+			Assert.Null(reader2.TryReadZeroTerminatedUtf8String());
+			Assert.Equal(0U, reader2.Position);
+			reader2.Position = length - 3;
+			Assert.Equal(new byte[] { 1, 1 }, reader2.TryReadBytesUntil(0));
+		}
 	}
 }

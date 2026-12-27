@@ -448,7 +448,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetOwnerTypeOfField(uint fieldRid) {
 			if (fieldRidToTypeDefRid is null)
 				InitializeInverseFieldOwnerRidList();
-			uint index = fieldRid - 1;
+			uint index = unchecked(fieldRid - 1);
 			if (index >= (uint)fieldRidToTypeDefRid.Length)
 				return 0;
 			return fieldRidToTypeDefRid[index];
@@ -476,7 +476,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetOwnerTypeOfMethod(uint methodRid) {
 			if (methodRidToTypeDefRid is null)
 				InitializeInverseMethodOwnerRidList();
-			uint index = methodRid - 1;
+			uint index = unchecked(methodRid - 1);
 			if (index >= (uint)methodRidToTypeDefRid.Length)
 				return 0;
 			return methodRidToTypeDefRid[index];
@@ -504,7 +504,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetOwnerTypeOfEvent(uint eventRid) {
 			if (eventRidToTypeDefRid is null)
 				InitializeInverseEventOwnerRidList();
-			uint index = eventRid - 1;
+			uint index = unchecked(eventRid - 1);
 			if (index >= (uint)eventRidToTypeDefRid.Length)
 				return 0;
 			return eventRidToTypeDefRid[index];
@@ -532,7 +532,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetOwnerTypeOfProperty(uint propertyRid) {
 			if (propertyRidToTypeDefRid is null)
 				InitializeInversePropertyOwnerRidList();
-			uint index = propertyRid - 1;
+			uint index = unchecked(propertyRid - 1);
 			if (index >= (uint)propertyRidToTypeDefRid.Length)
 				return 0;
 			return propertyRidToTypeDefRid[index];
@@ -580,7 +580,7 @@ namespace dnlib.DotNet.MD {
 			// added it.
 
 			var ownerRids = (gpOwners ?? InitializeGenericParamOwners()).OwnerRids;
-			uint index = gpRid - 1;
+			uint index = unchecked(gpRid - 1);
 			if (index >= (uint)ownerRids.Length)
 				return 0;
 			return ownerRids[index];
@@ -596,7 +596,7 @@ namespace dnlib.DotNet.MD {
 		/// its index is 0xFFFF or more</returns>
 		internal bool TryGetGenericParamIndex(uint gpRid, out ushort gpIndex) {
 			var indexes = (gpOwners ?? InitializeGenericParamOwners()).Indexes;
-			uint index = gpRid - 1;
+			uint index = unchecked(gpRid - 1);
 			if (index >= (uint)indexes.Length || indexes[index] == GenericParamOwners.NoIndex) {
 				gpIndex = 0;
 				return false;
@@ -648,7 +648,7 @@ namespace dnlib.DotNet.MD {
 
 			if (gpcRidToOwnerRid is null)
 				InitializeInverseGenericParamConstraintOwnerRidList();
-			uint index = gpcRid - 1;
+			uint index = unchecked(gpcRid - 1);
 			if (index >= (uint)gpcRidToOwnerRid.Length)
 				return 0;
 			return gpcRidToOwnerRid[index];
@@ -687,7 +687,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetOwnerOfParam(uint paramRid) {
 			if (paramRidToOwnerRid is null)
 				InitializeInverseParamOwnerRidList();
-			uint index = paramRid - 1;
+			uint index = unchecked(paramRid - 1);
 			if (index >= (uint)paramRidToOwnerRid.Length)
 				return 0;
 			return paramRidToOwnerRid[index];

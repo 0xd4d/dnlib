@@ -118,16 +118,17 @@ namespace dnlib.DotNet.MD {
 				endOffset = (endOffset + 3) / 4 * 4;
 			if (endOffset > reader.EndOffset)
 				throw new BadImageFormatException("Invalid MD version string");
-			var utf8Bytes = new byte[maxLength];
-			uint i;
-			for (i = 0; i < maxLength; i++) {
-				byte b = reader.ReadByte();
-				if (b == 0)
-					break;
-				utf8Bytes[i] = b;
-			}
+			// maxLength can be much bigger than the string (eg. 1 GB), so find the end of the string first
+			uint startOffset = reader.CurrentOffset;
+			uint length = 0;
+			while (length < maxLength && reader.ReadByte() != 0)
+				length++;
+			if (length > int.MaxValue)
+				throw new BadImageFormatException("Invalid MD version string");
+			reader.CurrentOffset = startOffset;
+			var utf8Bytes = reader.ReadBytes((int)length);
 			reader.CurrentOffset = (uint)endOffset;
-			return Encoding.UTF8.GetString(utf8Bytes, 0, (int)i);
+			return Encoding.UTF8.GetString(utf8Bytes);
 		}
 	}
 }

@@ -166,7 +166,7 @@ namespace dnlib.IO {
 				// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
 				creator.length = (uint)Math.Min(fileSize, uint.MaxValue);
 				creator.osType = OSType.Windows;
-				creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
+				creator.stream = DataStreamFactory.Create(unchecked((byte*)creator.data), creator);
 			}
 
 			public static void Dispose(IntPtr addr) {
@@ -236,7 +236,7 @@ namespace dnlib.IO {
 					creator.length = (uint)Math.Min(size, uint.MaxValue);
 					creator.origDataLength = size;
 					creator.osType = OSType.Unix;
-					creator.stream = DataStreamFactory.Create((byte*)creator.data, creator);
+					creator.stream = DataStreamFactory.Create(unchecked((byte*)creator.data), creator);
 				}
 				finally {
 					if (fd >= 0)
@@ -331,7 +331,7 @@ namespace dnlib.IO {
 				fileStream.Dispose();
 				creator = new MemoryMappedDataReaderFactory(fullPath) {
 					viewAccessor = viewAccessor,
-					data = (IntPtr)p,
+					data = unchecked((IntPtr)p),
 					// A reader has 32-bit offsets: only the first 4 GB of a bigger file can be read (a PE file isn't bigger)
 					length = (uint)Math.Min(size, uint.MaxValue),
 				};
@@ -393,7 +393,7 @@ namespace dnlib.IO {
 			dataAry = newAry;
 			gcHandle = GCHandle.Alloc(dataAry, GCHandleType.Pinned);
 			data = gcHandle.AddrOfPinnedObject();
-			stream = DataStreamFactory.Create((byte*)data, this);
+			stream = DataStreamFactory.Create(unchecked((byte*)data), this);
 			DataReaderInvalidated?.Invoke(this, EventArgs.Empty);
 		}
 

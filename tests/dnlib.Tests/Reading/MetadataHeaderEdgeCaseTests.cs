@@ -9,6 +9,7 @@ using dnlib.DotNet;
 using dnlib.DotNet.MD;
 using dnlib.IO;
 using dnlib.PE;
+using dnlib.Tests.IO;
 using dnlib.TestUtils;
 using Xunit;
 
@@ -534,6 +535,45 @@ public class Generic<T> { }
 			using var peImage = new PEImage(baseImage);
 			Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)2));
 			Assert.Throws<ArgumentOutOfRangeException>(() => MetadataFactory.CreateMetadata(peImage, (CLRRuntimeReaderKind)(-1), verify: false));
+		}
+
+		// ----- Files with more than 2 GB -----
+
+		// The offset of a stream is relative to the start of the metadata, so it can be past 4 GB. It wrapped around and the stream
+		// had the data at the start of the file (or it was an OverflowException in a checked build).
+		[Fact]
+		public void AStreamThatStartsPast4GBIsEmpty() {
+			const uint metadataOffset = 0x90000000;
+			var factory = new HugeDataReaderFactory(uint.MaxValue, 1);
+			var header = new StreamHeader(0x70000100, 0x40, "#US");
+
+			using var us = new USStream(factory, metadataOffset, header);
+			Assert.Equal(0U, us.StreamLength);
+			using var guids = new GuidStream(factory, metadataOffset, header);
+			Assert.Equal(0U, guids.StreamLength);
+			Assert.Null(guids.Read(1));
+			using var tables = new TablesStream(factory, metadataOffset, header, CLRRuntimeReaderKind.Mono);
+			Assert.Equal(0U, tables.StreamLength);
+		}
+
+		static byte[] CreateMetadataHeader(uint versionLength) => [
+			(byte)'B', (byte)'S', (byte)'J', (byte)'B', 1, 0, 1, 0, 0, 0, 0, 0, .. LittleEndian.GetBytes(versionLength),
+			(byte)'v', (byte)'4', 0,
+		];
+
+		// The version string ends at the first zero byte, but as many bytes as its field has were allocated. It was an
+		// OverflowException if it was more than 2 GB.
+		[Theory]
+		[InlineData(0x60000000U)]
+		[InlineData(0x90000000U)]
+		public void AVersionStringFieldCanBeHuge(uint versionLength) {
+			var reader = new HugeDataReaderFactory(0xF0000000, 0, (0, CreateMetadataHeader(versionLength))).CreateReader();
+
+			var header = new MetadataHeader(ref reader, CLRRuntimeReaderKind.CLR, verify: true);
+
+			Assert.Equal("v4", header.VersionString);
+			Assert.Equal((dnlib.IO.FileOffset)(16 + versionLength), header.StorageHeaderOffset);
+			Assert.Empty(header.StreamHeaders);
 		}
 	}
 }

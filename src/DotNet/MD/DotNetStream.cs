@@ -75,7 +75,8 @@ namespace dnlib.DotNet.MD {
 			if (mdReaderFactory is null || streamHeader is null)
 				dataReader = default;
 			else
-				dataReader = mdReaderFactory.CreateReader(metadataBaseOffset + streamHeader.Offset, streamHeader.StreamSize);
+				// The offset can be past 4 GB. The stream is empty if it starts after the end of the file.
+				dataReader = mdReaderFactory.CreateReader((uint)Math.Min((ulong)metadataBaseOffset + streamHeader.Offset, uint.MaxValue), streamHeader.StreamSize);
 			if (notifyThisClass)
 				OnReaderRecreated();
 		}
@@ -84,7 +85,7 @@ namespace dnlib.DotNet.MD {
 		private protected DataReader CreateReaderToEndOfFile() {
 			if (mdReaderFactory is null || StreamHeader is null)
 				return dataReader;
-			uint offset = metadataBaseOffset + StreamHeader.Offset;
+			uint offset = dataReader.StartOffset;
 			return mdReaderFactory.CreateReader(offset, mdReaderFactory.Length - offset);
 		}
 

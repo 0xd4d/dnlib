@@ -10,7 +10,6 @@ namespace dnlib.DotNet.MD {
 	/// </summary>
 	public sealed class GuidStream : HeapStream {
 		DataReaderFactory? mdReaderFactory;
-		readonly uint streamOffset;
 
 		/// <inheritdoc/>
 		public GuidStream() {
@@ -18,10 +17,7 @@ namespace dnlib.DotNet.MD {
 
 		/// <inheritdoc/>
 		public GuidStream(DataReaderFactory mdReaderFactory, uint metadataBaseOffset, StreamHeader streamHeader)
-			: base(mdReaderFactory, metadataBaseOffset, streamHeader) {
-			this.mdReaderFactory = mdReaderFactory;
-			streamOffset = metadataBaseOffset + streamHeader.Offset;
-		}
+			: base(mdReaderFactory, metadataBaseOffset, streamHeader) => this.mdReaderFactory = mdReaderFactory;
 
 		/// <inheritdoc/>
 		protected override void Dispose(bool disposing) {
@@ -55,7 +51,7 @@ namespace dnlib.DotNet.MD {
 				return reader.ReadGuid();
 			}
 			if (CanReadPastEnd(offset)) {
-				uint fileOffset = streamOffset + offset;
+				uint fileOffset = dataReader.StartOffset + offset;
 				var data = new byte[16];
 				var reader = mdReaderFactory.CreateReader(fileOffset, Math.Min(16, mdReaderFactory.Length - fileOffset));
 				reader.ReadBytes(data, 0, (int)reader.Length);

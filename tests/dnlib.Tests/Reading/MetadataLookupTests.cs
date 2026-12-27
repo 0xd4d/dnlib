@@ -1,5 +1,6 @@
 // dnlib: See LICENSE.txt for more info
 
+using System;
 using System.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
@@ -60,6 +61,12 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal(type.Rid, Metadata.GetOwnerTypeOfField(field.Rid));
 			Assert.Equal(type.Rid, Metadata.GetOwnerTypeOfMethod(method.Rid));
 			Assert.Equal(type.Rid, Metadata.GetOwnerTypeOfMethod(method.Rid));
+			// Rid 0 is no row: it was an OverflowException in a checked build
+			foreach (var getOwner in new Func<uint, uint>[] {
+				Metadata.GetOwnerTypeOfField, Metadata.GetOwnerTypeOfMethod, Metadata.GetOwnerTypeOfEvent, Metadata.GetOwnerTypeOfProperty,
+				Metadata.GetOwnerOfGenericParam, Metadata.GetOwnerOfGenericParamConstraint, Metadata.GetOwnerOfParam,
+			})
+				Assert.Equal(0U, getOwner(0));
 			Assert.Equal(0U, Metadata.GetOwnerTypeOfField(0xFFFFFF));
 			Assert.Equal(0U, Metadata.GetOwnerTypeOfMethod(0xFFFFFF));
 			Assert.Equal(0U, Metadata.GetOwnerTypeOfEvent(0xFFFFFF));

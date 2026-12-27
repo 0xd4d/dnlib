@@ -47,7 +47,7 @@ namespace dnlib.IO {
 		}
 
 		public override void ReadBytes(uint offset, byte[] destination, int destinationIndex, int length) {
-			Marshal.Copy((IntPtr)(data + offset), destination, destinationIndex, length);
+			Marshal.Copy(unchecked((IntPtr)(data + offset)), destination, destinationIndex, length);
 			GC.KeepAlive(this);
 		}
 

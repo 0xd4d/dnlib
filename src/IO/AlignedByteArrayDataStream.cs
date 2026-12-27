@@ -11,7 +11,7 @@ namespace dnlib.IO {
 		public AlignedByteArrayDataStream(byte[] data) => this.data = data;
 
 		public override void ReadBytes(uint offset, void* destination, int length) =>
-			Marshal.Copy(data, (int)offset, (IntPtr)destination, length);
+			Marshal.Copy(data, (int)offset, unchecked((IntPtr)destination), length);
 
 		public override void ReadBytes(uint offset, byte[] destination, int destinationIndex, int length) =>
 			Array.Copy(data, (int)offset, destination, destinationIndex, length);
