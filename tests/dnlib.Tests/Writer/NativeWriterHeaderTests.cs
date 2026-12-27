@@ -123,5 +123,38 @@ namespace dnlib.Tests.Writer {
 			var written = NativeWrite(module, optimizeImageSize: true, options => options.ModuleKind = ModuleKind.Dll);
 			Assert.NotEqual((System.Reflection.PortableExecutable.Characteristics)0, ReadHeaders(written, a => a.CoffHeader.Characteristics) & dllFlag);
 		}
+
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void RemovedWin32ResourcesAreNotKept(bool keepWin32Resources, bool optimizeImageSize) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(Compile(Platform.AnyCpu))) {
+				var root = new dnlib.W32Resources.ResourceDirectoryUser(new dnlib.W32Resources.ResourceName(0));
+				var type = new dnlib.W32Resources.ResourceDirectoryUser(new dnlib.W32Resources.ResourceName(10));
+				var name = new dnlib.W32Resources.ResourceDirectoryUser(new dnlib.W32Resources.ResourceName(1));
+				var data = dnlib.IO.ByteArrayDataReaderFactory.Create([1, 2, 3], filename: null);
+				name.Data.Add(new dnlib.W32Resources.ResourceData(new dnlib.W32Resources.ResourceName(0), data, 0, 3));
+				type.Directories.Add(name);
+				root.Directories.Add(type);
+				module.Win32Resources = new dnlib.W32Resources.Win32ResourcesUser { Root = root };
+				var stream = new MemoryStream();
+				module.Write(stream);
+				image = stream.ToArray();
+			}
+			Assert.NotEqual(0, ReadHeaders(image, a => a.PEHeader!.ResourceTableDirectory.Size));
+
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.NotNull(module.Win32Resources);
+				module.Win32Resources = null;
+				written = NativeWrite(module, optimizeImageSize, options => options.KeepWin32Resources = keepWin32Resources);
+			}
+
+			using (var module = ModuleDefMD.Load(written))
+				Assert.Equal(keepWin32Resources, module.Win32Resources is not null);
+		}
 	}
 }

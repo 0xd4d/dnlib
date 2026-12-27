@@ -1059,12 +1059,13 @@ namespace dnlib.DotNet.Writer {
 			}
 
 			// Update Win32 resources data directory, if we wrote a new one, or clear it if
-			// the user doesn't want any Win32 resources. Otherwise keep the original one.
+			// the user doesn't want any Win32 resources or removed them (ModuleDef.Win32Resources is
+			// null). Otherwise keep the original one.
 			if (win32Resources is not null) {
 				writer.Position = dataDirOffset + 2 * 8;
 				writer.WriteDataDirectory(win32Resources);
 			}
-			else if (Options.NoWin32Resources && !Options.KeepWin32Resources) {
+			else if (!Options.KeepWin32Resources) {
 				writer.Position = dataDirOffset + 2 * 8;
 				writer.WriteDataDirectory(null);
 			}
