@@ -140,6 +140,8 @@ namespace dnlib.DotNet.Writer {
 			// past its SizeOfRawData and all of it is written, its SizeOfRawData isn't aligned, or the image is cut
 			// off inside its data
 			internal bool HasDataPastRawData;
+			// The file could have too many sections with the new ones, and this section isn't written then: nothing in it is reused
+			internal bool CanBeRemoved;
 
 			/// <summary>
 			/// Constructor
@@ -273,6 +275,25 @@ namespace dnlib.DotNet.Writer {
 
 			AddChunksToSections();
 			OnWriterEvent(ModuleWriterEvent.ChunksAddedToSections);
+		}
+
+		// The number of sections has 16 bits
+		const int MaxSections = ushort.MaxValue;
+
+		/// <summary>
+		/// Removes the last original sections if there are too many sections. The new sections are needed, eg. they have the metadata.
+		/// </summary>
+		void RemoveExtraSections() {
+			int count = origSections.Count + sections.Count;
+			if (count <= MaxSections)
+				return;
+			Error("The file has too many sections: {0}. The max is {1}, the last original sections aren't written.", count, MaxSections);
+			int newCount = MaxSections - sections.Count;
+			if (newCount < 0)
+				throw new ModuleWriterException("Too many new sections");
+			for (int i = newCount; i < origSections.Count; i++)
+				origSections[i].Dispose();
+			origSections.RemoveRange(newCount, origSections.Count - newCount);
 		}
 
 		void CreateSections() {
@@ -616,7 +637,7 @@ namespace dnlib.DotNet.Writer {
 				return;
 			if (((uint)origRva & (requiredAlignment - 1)) != 0)
 				return;
-			if (!IsInOneSectionsFileData(origRva, origSize))
+			if (!IsReusableLocation(origRva, origSize))
 				return;
 
 			var origEnd = origRva + origSize;
@@ -658,13 +679,15 @@ namespace dnlib.DotNet.Writer {
 		/// Checks if the whole range is in one section's file data. Only such a range can be reused,
 		/// anything else would overwrite other data in the output file.
 		/// </summary>
-		bool IsInOneSectionsFileData(RVA rva, uint size) {
-			var sect = GetOrigSectionWithFileData(rva);
-			return sect is not null && (ulong)rva + size <= (ulong)sect.PESection.VirtualAddress + GetFileDataSize(sect);
-		}
+		bool IsInOneSectionsFileData(RVA rva, uint size) => IsInFileData(GetOrigSectionWithFileData(rva), rva, size);
+
+		bool IsInFileData(OrigSection? sect, RVA rva, uint size) =>
+			sect is not null && (ulong)rva + size <= (ulong)sect.PESection.VirtualAddress + GetFileDataSize(sect);
+
+		bool IsReusableLocation(RVA rva, uint size) => GetOrigSectionWithFileData(rva) is { CanBeRemoved: false } sect && IsInFileData(sect, rva, size);
 
 		FileOffset GetNewFileOffset(RVA rva) {
-			// All reused locations have been checked by IsInOneSectionsFileData()
+			// All reused locations have been checked by IsReusableLocation()
 			var sect = GetOrigSectionWithFileData(rva) ?? throw new ModuleWriterException("Invalid reused RVA");
 			return sect.Chunk.FileOffset + (rva - sect.PESection.VirtualAddress);
 		}
@@ -692,9 +715,14 @@ namespace dnlib.DotNet.Writer {
 				// reused if it overlaps them (invalid images only), else it would be overwritten.
 				inPlaceUpdatedRanges = GetInPlaceUpdatedRanges();
 
-				// Method bodies have already been added. Make sure no reused body overwrites another one.
-				// The chunks below aren't reused if they overlap a reused body.
-				methodBodies.RemoveOverlappingReusedBodies(OverlapsInPlaceUpdatedRange);
+				// There can be too many sections, see RemoveExtraSections(). No event handler can add more sections after this. Some of
+				// the new sections could be empty and aren't written, so it's not known yet if there are too many.
+				for (int i = Math.Max(0, MaxSections - sections.Count); i < origSections.Count; i++)
+					origSections[i].CanBeRemoved = true;
+
+				// Method bodies have already been added. Make sure no reused body overwrites another one and that none of them is in
+				// a section that isn't written. The chunks below aren't reused if they overlap a reused body.
+				methodBodies.RemoveOverlappingReusedBodies((rva, size) => OverlapsInPlaceUpdatedRange(rva, size) || !IsReusableLocation(rva, size));
 
 				// Check if we can reuse the old MD location for the new MD.
 				// If we can't reuse it, it could be due to several reasons:
@@ -746,8 +774,13 @@ namespace dnlib.DotNet.Writer {
 				rsrcSection = null;
 			}
 
-			if (origSections.Count + sections.Count > ushort.MaxValue)
-				throw new ModuleWriterException($"The file has too many sections: {origSections.Count + sections.Count}. The max is {ushort.MaxValue}.");
+			// The new sections are added after the original sections. The reader (and the CLR) find the section that contains
+			// an RVA by aligning its virtual size, not its end, so start the new sections after that: if a section's RVA
+			// isn't aligned (invalid but readable), AlignUp(RVA + VirtualSize) could be inside it.
+			// Only the first new section needs it, the following chunks are after it.
+			// It's also after the sections that aren't written: RVAs of data in them (eg. field RVAs) must not be in a new section.
+			var newSectionsRva = GetFirstNewSectionRva();
+			RemoveExtraSections();
 			var headerSection = CreateHeaderSection();
 			var chunks = new List<IChunk> { headerSection };
 			uint headerLen = headerSection.GetVirtualSize();
@@ -763,11 +796,6 @@ namespace dnlib.DotNet.Writer {
 			var origSectionsByChunk = new Dictionary<IChunk, OrigSection>(origSections.Count);
 			foreach (var origSection in origSections)
 				origSectionsByChunk[origSection.Chunk] = origSection;
-			// The new sections are added after the original sections. The reader (and the CLR) find the section that contains
-			// an RVA by aligning its virtual size, not its end, so start the new sections after that: if a section's RVA
-			// isn't aligned (invalid but readable), AlignUp(RVA + VirtualSize) could be inside it.
-			// Only the first new section needs it, the following chunks are after it.
-			var newSectionsRva = GetFirstNewSectionRva();
 			var firstNewSection = sections.Count > 0 ? sections[0] : null;
 			CalculateRvasAndFileOffsets(chunks, 0, 0, fileAlignment, sectionAlignment,
 				chunk => origSectionsByChunk.TryGetValue(chunk, out var origSection) ? origSection.PESection.VirtualAddress : chunk == firstNewSection ? newSectionsRva : null,

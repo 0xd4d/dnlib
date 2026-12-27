@@ -803,10 +803,17 @@ namespace dnlib.Tests.Writer {
 		// The number of sections has 16 bits: 0 sections were written without an error (or it was an OverflowException in a checked
 		// build)
 		[Theory]
-		[InlineData(65533, true)]
-		[InlineData(65535, false)]
-		public void TooManySectionsIsAnError(int sectionCount, bool isValid) {
+		[InlineData(65533, true, false, 0)]
+		[InlineData(65533, true, true, 0)]
+		[InlineData(65535, false, false, 0)]
+		// The last event handler that can add sections adds some
+		[InlineData(65533, false, false, 5)]
+		[InlineData(65533, false, true, 5)]
+		// The method body is in the last section: it's not reused since that section isn't written
+		[InlineData(65535, false, true, 0)]
+		public void TooManySectionsIsAnError(int sectionCount, bool isValid, bool bodyInLastSection, int addedSections) {
 			var created = new CreatedModule();
+			created.AddMethod("M", dnlib.DotNet.Emit.OpCodes.Nop.ToInstruction(), dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
 			var stream = new MemoryStream();
 			var options = new ModuleWriterOptions(created.Module);
 			// The headers have room for 65535 section headers
@@ -819,15 +826,60 @@ namespace dnlib.Tests.Writer {
 			uint endRva = LittleEndian.ToUInt32(image, peHeader + 24 + 56);
 			for (int i = LittleEndian.ToUInt16(image, peHeader + 6); i < sectionCount; i++)
 				LittleEndian.GetBytes(endRva).CopyTo(image, sectionHeaders + i * 40 + 12);
+			if (bodyInLastSection) {
+				uint bodyRva;
+				using (var module2 = ModuleDefMD.Load(image))
+					bodyRva = (uint)CreatedModule.GetType(module2).FindMethod("M")!.RVA;
+				// The last section has the same data as the first one.
+				int lastHeader = sectionHeaders + (sectionCount - 1) * 40;
+				uint textRva = LittleEndian.ToUInt32(image, sectionHeaders + 12);
+				Array.Copy(image, sectionHeaders, image, lastHeader, 40);
+				LittleEndian.GetBytes(endRva).CopyTo(image, lastHeader + 12);
+				LittleEndian.GetBytes(endRva + 0x400000).CopyTo(image, peHeader + 24 + 56);
+				int textOffset = LittleEndian.ToInt32(image, sectionHeaders + 20);
+				int rowOffset = Enumerable.Range(textOffset, image.Length - textOffset - 3).First(a => LittleEndian.ToUInt32(image, a) == bodyRva);
+				LittleEndian.GetBytes(bodyRva - textRva + endRva).CopyTo(image, rowOffset);
+			}
 			LittleEndian.GetBytes((ushort)sectionCount).CopyTo(image, peHeader + 6);
 
-			using var module = ModuleDefMD.Load(image);
-			if (isValid) {
-				using var written = ModuleDefMD.Load(NativeWrite(module, optimizeImageSize: false));
-				Assert.True(written.Metadata.PEImage.ImageSectionHeaders.Count > sectionCount);
+			byte[] WriteSections(ModuleDefMD module, bool optimizeImageSize, ILogger? logger) {
+				var writerOptions = new NativeModuleWriterOptions(module, optimizeImageSize) { Logger = logger };
+				writerOptions.WriterEvent += (sender, e) => {
+					if (e.Event == ModuleWriterEvent.BeginCalculateRvasAndFileOffsets) {
+						for (int i = 0; i < addedSections; i++)
+							e.Writer.Sections.Insert(0, new PESection(".added", 0x40000040));
+					}
+				};
+				var output = new MemoryStream();
+				module.NativeWrite(output, writerOptions);
+				return output.ToArray();
 			}
-			else
-				Assert.Contains("too many sections", Assert.Throws<ModuleWriterException>(() => NativeWrite(module, optimizeImageSize: false)).Message, StringComparison.Ordinal);
+
+			using var module = ModuleDefMD.Load(image);
+			Assert.Equal(2, CreatedModule.GetType(module).FindMethod("M")!.Body!.Instructions.Count);
+			if (!isValid)
+				Assert.Contains("too many sections", Assert.Throws<ModuleWriterException>(() => WriteSections(module, false, null)).Message, StringComparison.Ordinal);
+
+			// A new method needs a new section, also if everything else is reused
+			var newMethod = new MethodDefUser("New", MethodSig.CreateStatic(module.CorLibTypes.Void), MethodAttributes.Public | MethodAttributes.Static) { Body = new dnlib.DotNet.Emit.CilBody() };
+			newMethod.Body.Instructions.Add(dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			CreatedModule.GetType(module).Methods.Add(newMethod);
+
+			// If the error is ignored, the last original sections aren't written
+			foreach (bool optimizeImageSize in new[] { false, true }) {
+				using var written = ModuleDefMD.Load(WriteSections(module, optimizeImageSize, isValid ? null : DummyLogger.NoThrowInstance));
+				Assert.Equal(2, CreatedModule.GetType(written).FindMethod("M")!.Body!.Instructions.Count);
+				var sections = written.Metadata.PEImage.ImageSectionHeaders;
+				Assert.Equal(".text", sections[0].DisplayName);
+				Assert.Equal(Math.Min(sectionCount + 1 + addedSections, 65535), sections.Count);
+				// The new section
+				Assert.Equal(".text", sections[sections.Count - 1].DisplayName);
+				Assert.NotEqual(0U, sections[sections.Count - 1].SizeOfRawData);
+				// The RVAs of a section that isn't written aren't used by a new section: fields etc. can still have such an RVA
+				if (bodyInLastSection)
+					Assert.True((uint)sections[sections.Count - 1].VirtualAddress >= endRva + 0x400000);
+				Assert.Single(CreatedModule.GetType(written).FindMethod("New")!.Body!.Instructions);
+			}
 		}
 
 		// A method body in a section that ends past 4 GB. It was an OverflowException in a checked build.
