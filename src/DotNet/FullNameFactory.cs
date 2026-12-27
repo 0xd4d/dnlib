@@ -1588,8 +1588,12 @@ namespace dnlib.DotNet {
 
 			case ElementType.FnPtr:
 				if (createName) {
-					if (isReflection)
+					if (isReflection) {
 						sb.Append("(fnptr)");
+						// The runtime can't find a function pointer type by its name
+						if (isParsedByTheRuntime)
+							hasError = true;
+					}
 					else
 						CreateMethodFullName(null, null, ((FnPtrSig)typeSig).MethodSig, null);
 				}
@@ -2068,9 +2072,13 @@ namespace dnlib.DotNet {
 				result = GetDefinitionAssembly(genericType?.TypeDefOrRef);
 				break;
 
+			// System.Type.Assembly is the core library
+			case ElementType.FnPtr:
+				result = GetDefinitionAssembly(FindModule(typeSig)?.CorLibTypes.Object.TypeDefOrRef);
+				break;
+
 			case ElementType.Var:
 			case ElementType.MVar:
-			case ElementType.FnPtr:
 			case ElementType.VarZapSig:
 			case ElementType.Sentinel:
 			case ElementType.End:
@@ -2085,6 +2093,39 @@ namespace dnlib.DotNet {
 			genericArguments = old;
 			recursionCounter.Decrement();
 			return result;
+		}
+
+		/// <summary>
+		/// Gets the module of a type. A function pointer isn't a type of a module, so it's the module of the first type
+		/// in its signature that has one.
+		/// </summary>
+		ModuleDef? FindModule(TypeSig? typeSig) {
+			if (typeSig is null)
+				return null;
+			if (!recursionCounter.Increment())
+				return null;
+			ModuleDef? result;
+			if (typeSig is FnPtrSig { MethodSig: MethodSig sig }) {
+				result = FindModule(sig.RetType) ?? FindModule(sig.Params);
+				if (result is null && sig.ParamsAfterSentinel is not null)
+					result = FindModule(sig.ParamsAfterSentinel);
+			}
+			else if (typeSig is GenericSig gs)
+				result = GetOwnerModule(gs.OwnerType ?? gs.OwnerMethod?.DeclaringType);
+			else if (typeSig.Next is TypeSig next)
+				result = FindModule(next);
+			else
+				result = GetOwnerModule(typeSig);
+			recursionCounter.Decrement();
+			return result;
+		}
+
+		ModuleDef? FindModule(IList<TypeSig> types) {
+			for (int i = 0; i < types.Count; i++) {
+				if (FindModule(types[i]) is ModuleDef module)
+					return module;
+			}
+			return null;
 		}
 
 		ITypeDefOrRef? GetScopeType(TypeSig? typeSig) {

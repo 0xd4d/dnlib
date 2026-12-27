@@ -197,6 +197,18 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { (byte)NativeType.Array }, blob);
 		}
 
+		// It has a reflection name, but the runtime can't find a type by that name
+		[Fact]
+		public void SafeArrayOfFunctionPointersIsAnError() {
+			var module = new CreatedModule().Module;
+			var errors = new List<string>();
+
+			MarshalBlobWriter.Write(module, new SafeArrayMarshalType(VariantType.Record,
+				new TypeSpecUser(new SZArraySig(new FnPtrSig(MethodSig.CreateStatic(module.CorLibTypes.Void))))), new ErrorList(errors));
+
+			Assert.Equal(new[] { "Marshal type: UserDefinedSubType has a null value or is too deeply nested" }, errors);
+		}
+
 		// Found by mutation testing: a safe array's type whose name can't be written wasn't tested
 		[Fact]
 		public void SafeArrayTypeNestedTooDeeplyIsAnError() {

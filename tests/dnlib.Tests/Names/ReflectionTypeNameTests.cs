@@ -64,6 +64,35 @@ namespace dnlib.Tests.Names {
 			typeof(Outer<int>.NotGeneric),
 		];
 
+		// System.Type.Assembly of a type made of a function pointer is the core library. The name had <<<NULL>>> instead
+		// of the assembly.
+		[Fact]
+		public void AssemblyOfAFunctionPointerIsTheCoreLibrary() {
+			var module = new ModuleDefUser("Test.dll");
+			var types = module.CorLibTypes;
+			string coreLibrary = types.AssemblyRef.FullName;
+			var owner = new TypeDefUser("Ns", "Generic`1");
+			module.Types.Add(owner);
+			var signatures = new[] {
+				MethodSig.CreateStatic(types.Int32, types.String),
+				MethodSig.CreateStatic(new FnPtrSig(MethodSig.CreateStatic(new PtrSig(types.Void)))),
+				// Only the last type has a module
+				MethodSig.CreateStatic(new GenericVar(0), new GenericMVar(0), new SZArraySig(types.Int32)),
+				MethodSig.CreateStatic(new GenericVar(0, owner)),
+			};
+			var list = new TypeRefUser(module, "System.Collections.Generic", "List`1", types.AssemblyRef);
+
+			foreach (var signature in signatures) {
+				var functionPointer = new FnPtrSig(signature);
+				Assert.Equal(coreLibrary, functionPointer.DefinitionAssembly?.FullName);
+				Assert.Equal("(fnptr), " + coreLibrary, functionPointer.AssemblyQualifiedName);
+				Assert.Equal("(fnptr)[], " + coreLibrary, new SZArraySig(functionPointer).AssemblyQualifiedName);
+				Assert.Equal("(fnptr)*, " + coreLibrary, new TypeSpecUser(new PtrSig(functionPointer)).AssemblyQualifiedName);
+				Assert.Equal($"System.Collections.Generic.List`1[[(fnptr)[], {coreLibrary}]], {coreLibrary}",
+					new GenericInstSig(new ClassSig(list), new SZArraySig(functionPointer)).AssemblyQualifiedName);
+			}
+		}
+
 		public class Outer<T> {
 			public class Inner<U> {
 				public class Innermost { }
