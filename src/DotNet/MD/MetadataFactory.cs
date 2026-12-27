@@ -98,6 +98,8 @@ namespace dnlib.DotNet.MD {
 		/// <param name="options">Metadata reader options</param>
 		/// <returns>A new <see cref="MetadataBase"/> instance</returns>
 		static MetadataBase Create(IPEImage peImage, CLRRuntimeReaderKind runtime, bool verify, MetadataReaderOptions options = MetadataReaderOptions.None) {
+			if (runtime == CLRRuntimeReaderKind.CLR && peImage is PEImage { HasSectionDataOutsideMemory: true } filePEImage)
+				InitializeIgnoreSectionDataOutsideMemory(filePEImage);
 			MetadataBase? md = null;
 			try {
 				var dotNetDir = peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14];
@@ -145,6 +147,33 @@ namespace dnlib.DotNet.MD {
 				md?.Dispose();
 				throw;
 			}
+		}
+
+		// The CLR rejects a file if a section has data that isn't in the section's memory. Mono uses that data. If the metadata isn't
+		// there, it can be at the file offset that is the RVA: that's what an RVA is if it's not in a section.
+		static void InitializeIgnoreSectionDataOutsideMemory(PEImage peImage) {
+			if (peImage.IgnoreSectionDataOutsideMemory || HasMetadataSignature(peImage))
+				return;
+			peImage.IgnoreSectionDataOutsideMemory = true;
+			if (!HasMetadataSignature(peImage))
+				peImage.IgnoreSectionDataOutsideMemory = false;
+		}
+
+		static bool HasMetadataSignature(PEImage peImage) {
+			var offset = peImage.ToFileOffset(peImage.ImageNTHeaders.OptionalHeader.DataDirectories[14].VirtualAddress);
+			// The .NET header has the RVA of the metadata at offset 8
+			if (offset == 0 || !TryReadUInt32(peImage, (ulong)offset + 8, out uint rva))
+				return false;
+			offset = peImage.ToFileOffset((RVA)rva);
+			return offset != 0 && TryReadUInt32(peImage, (ulong)offset, out uint signature) && signature == 0x424A5342;
+		}
+
+		static bool TryReadUInt32(PEImage peImage, ulong offset, out uint value) {
+			value = 0;
+			if (offset + 4 > peImage.DataReaderFactory.Length)
+				return false;
+			value = peImage.CreateReader((FileOffset)offset, 4).ReadUInt32();
+			return true;
 		}
 
 		static DataReader CreateReader(DataReaderFactory factory, uint offset) => factory.CreateReader(offset, factory.Length - offset);

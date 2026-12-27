@@ -2,10 +2,12 @@
 
 using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
 using dnlib.PE;
 using dnlib.W32Resources;
 using Xunit;
@@ -370,6 +372,42 @@ namespace dnlib.Tests.Reading {
 			// It starts in the zeros
 			Assert.Equal(expected.Skip(expected.Length - 16), module.ReadDataAt((RVA)(nextRva - 8), 16));
 			Assert.Null(module.ReadDataAt((RVA)nextRva, 0x7FFFFFF0));
+		}
+
+		// The last section has more data in the file than in memory (only Mono loads it). The new sections of a written file were at the
+		// address of that data, so a field had data of a new section.
+		[Fact]
+		public void NewSectionsAreAfterAllDataOfTheLastSection() {
+			const uint fieldOffset = 0x2010;
+			byte[] expected = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+			static FieldDef GetFieldWithData(ModuleDefMD module) => module.GetTypes().SelectMany(a => a.Fields).Single(a => a.HasFieldRVA);
+			var data = Enumerable.Repeat((byte)0xCC, 0x5000).ToArray();
+			expected.CopyTo(data, (int)fieldOffset);
+			var image = CSharpCompiler.Compile("public static class C { public static readonly byte[] Data = { 1, 2, 3, 4, 5, 6, 7, 8, 9 }; }").Image;
+			image = AddSection(image, data, out uint rva);
+			using (var peReader = new PEReader(ImmutableArray.Create(image)))
+				Assert.True(peReader.PEHeaders.PEHeader!.SectionAlignment <= 0x2000);
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(expected, GetFieldWithData(module).InitialValue);
+				var table = module.TablesStream.FieldRVATable;
+				Assert.Equal(1U, table.Rows);
+				LittleEndian.GetBytes(rva + fieldOffset).CopyTo(image, (long)table.StartOffset);
+			}
+
+			var stream = new MemoryStream();
+			using (var module = ModuleDefMD.Load(image)) {
+				Assert.Equal(rva + fieldOffset, (uint)GetFieldWithData(module).RVA);
+				Assert.Equal(expected, GetFieldWithData(module).InitialValue);
+				module.NativeWrite(stream, new NativeModuleWriterOptions(module, optimizeImageSize: false));
+			}
+			using (var module = ModuleDefMD.Load(stream.ToArray())) {
+				Assert.Equal(expected, GetFieldWithData(module).InitialValue);
+				var sections = module.Metadata.PEImage.ImageSectionHeaders;
+				var section = sections.Single(a => (uint)a.VirtualAddress == rva);
+				var newSections = sections.SkipWhile(a => a != section).Skip(1).ToArray();
+				Assert.NotEmpty(newSections);
+				Assert.All(newSections, a => Assert.True((uint)a.VirtualAddress >= rva + data.Length));
+			}
 		}
 
 		// Adds a section header (the caller knows that there's space for it)

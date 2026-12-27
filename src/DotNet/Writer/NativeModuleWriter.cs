@@ -534,7 +534,7 @@ namespace dnlib.DotNet.Writer {
 		RVA GetFirstNewSectionRva() {
 			uint rva = 0;
 			foreach (var section in origSections) {
-				var end = OffsetUtils.Add((uint)section.PESection.VirtualAddress, OffsetUtils.AlignUp(section.VirtualSize, sectionAlignment));
+				var end = OffsetUtils.Add((uint)section.PESection.VirtualAddress, OffsetUtils.AlignUp(Math.Max(section.VirtualSize, section.Chunk.GetFileLength()), sectionAlignment));
 				rva = Math.Max(rva, end);
 			}
 			return (RVA)OffsetUtils.AlignUp(rva, sectionAlignment);

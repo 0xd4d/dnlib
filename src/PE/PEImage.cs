@@ -343,9 +343,18 @@ namespace dnlib.PE {
 		public FileOffset ToFileOffset(RVA rva) => peType.ToFileOffset(peInfo, rva);
 
 		/// <summary>
-		/// Returns the section containing <paramref name="rva"/> (aligned virtual size) or null
+		/// Returns the section containing <paramref name="rva"/> (aligned virtual size or raw data) or null
 		/// </summary>
 		internal ImageSectionHeader? ToImageSectionHeader(RVA rva) => peInfo.ToImageSectionHeader(rva);
+
+		/// <inheritdoc cref="PEInfo.HasSectionDataOutsideMemory"/>
+		internal bool HasSectionDataOutsideMemory => IsFileImageLayout && peInfo.HasSectionDataOutsideMemory;
+
+		/// <inheritdoc cref="PEInfo.IgnoreSectionDataOutsideMemory"/>
+		internal bool IgnoreSectionDataOutsideMemory {
+			get => peInfo.IgnoreSectionDataOutsideMemory;
+			set => peInfo.IgnoreSectionDataOutsideMemory = value;
+		}
 
 		/// <inheritdoc cref="PEInfo.GetSectionsWithRawData(ulong, ulong, ulong)"/>
 		internal List<int>? GetSectionsWithRawData(ulong start, ulong end, ulong maxBytes) => peInfo.GetSectionsWithRawData(start, end, maxBytes);

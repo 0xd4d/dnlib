@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Writer;
 using dnlib.IO;
 using dnlib.PE;
@@ -117,6 +118,128 @@ namespace dnlib.Tests.Reading {
 			Assert.Equal((FileOffset)0xFFFFFF10, peImage.ToFileOffset(section.VirtualAddress + 0x10));
 			// It used to be 0x80 (in the headers)
 			Assert.Equal((FileOffset)0, peImage.ToFileOffset(section.VirtualAddress + 0x180));
+		}
+
+		// Offsets in the optional header
+		const int sectionAlignmentOffset = 32, sizeOfImageOffset = 56;
+
+		// Mono only uses SizeOfRawData to find the section of an RVA. The data wasn't found if the RVA wasn't in the memory of the
+		// section (SizeOfImage, SectionAlignment and VirtualSize), or if it was in the memory of another section too.
+		[Theory]
+		[InlineData("SizeOfImage is 0")]
+		[InlineData("SizeOfImage ends in the first section")]
+		[InlineData("SectionAlignment is 0")]
+		[InlineData("small VirtualSize")]
+		[InlineData("VirtualSize that contains the next sections")]
+		public void SectionDataIsFoundLikeMonoFindsIt(string change) {
+			var image = (byte[])ValidImage.Clone();
+			int optionalHeader, firstSectionHeader;
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				optionalHeader = headers.PEHeaderStartOffset;
+				firstSectionHeader = optionalHeader + headers.CoffHeader.SizeOfOptionalHeader;
+				uint sizeOfImage = (uint)headers.PEHeader!.SizeOfImage;
+				void Write(int offset, uint value) => LittleEndian.GetBytes(value).CopyTo(image, offset);
+				switch (change) {
+				case "SizeOfImage is 0":
+					Write(optionalHeader + sizeOfImageOffset, 0);
+					break;
+				case "SizeOfImage ends in the first section":
+					Write(optionalHeader + sizeOfImageOffset, (uint)headers.SectionHeaders[0].VirtualAddress + 0x10);
+					break;
+				case "SectionAlignment is 0":
+					Write(optionalHeader + sectionAlignmentOffset, 0);
+					break;
+				case "small VirtualSize":
+					Write(optionalHeader + sectionAlignmentOffset, 0x200);
+					Write(firstSectionHeader + virtualSizeOffset, 0x10);
+					break;
+				case "VirtualSize that contains the next sections":
+					Write(firstSectionHeader + virtualSizeOffset, sizeOfImage);
+					break;
+				default:
+					throw new ArgumentException(change);
+				}
+			}
+
+			using var original = ModuleDefMD.Load(ValidImage);
+			foreach (var runtime in new[] { CLRRuntimeReaderKind.CLR, CLRRuntimeReaderKind.Mono }) {
+				using var module = ModuleDefMD.Load(image, new ModuleCreationOptions(runtime));
+				ModuleComparer.AssertEqual(original, module);
+
+				var peImage = (PEImage)module.Metadata.PEImage;
+				foreach (var section in peImage.ImageSectionHeaders) {
+					foreach (uint offset in new uint[] { 0, section.SizeOfRawData - 1 }) {
+						Assert.Same(section, peImage.ToImageSectionHeader(section.VirtualAddress + offset));
+						Assert.Equal((FileOffset)section.PointerToRawData + offset, peImage.ToFileOffset(section.VirtualAddress + offset));
+					}
+					var expected = image.Skip((int)section.PointerToRawData).Take((int)section.SizeOfRawData);
+					Assert.Equal(expected, module.ReadDataAt(section.VirtualAddress, (int)section.SizeOfRawData));
+				}
+			}
+		}
+
+		// If the RVA of the metadata isn't in the memory of a section, it's the file offset. If it's also in the data of a section,
+		// Mono looks there, but the file must still be loaded if the metadata isn't there.
+		[Fact]
+		public void MetadataAtItsRvaInTheFileIsFoundIfItIsNotInTheSectionData() {
+			var image = (byte[])ValidImage.Clone();
+			int metadataRva;
+			using (var peReader = new PEReader(ImmutableArray.Create(image))) {
+				var headers = peReader.PEHeaders;
+				int optionalHeader = headers.PEHeaderStartOffset;
+				var section = headers.SectionHeaders[0];
+				// Only the .NET header and the method bodies are in the section's memory
+				metadataRva = headers.CorHeader!.MetadataDirectory.RelativeVirtualAddress;
+				int size = metadataRva - section.VirtualAddress;
+				Assert.True(headers.CorHeaderStartOffset < section.PointerToRawData + size);
+				LittleEndian.GetBytes(4).CopyTo(image, optionalHeader + sectionAlignmentOffset);
+				LittleEndian.GetBytes(size).CopyTo(image, optionalHeader + headers.CoffHeader.SizeOfOptionalHeader + virtualSizeOffset);
+				// Move the rest to its RVA
+				Array.Resize(ref image, Math.Max(image.Length, section.VirtualAddress + section.SizeOfRawData));
+				Array.Clear(image, section.PointerToRawData + size, section.SizeOfRawData - size);
+				Array.Copy(ValidImage, section.PointerToRawData + size, image, section.VirtualAddress + size, section.SizeOfRawData - size);
+			}
+
+			using var original = ModuleDefMD.Load(ValidImage);
+			using (var module = ModuleDefMD.Load(image))
+				ModuleComparer.AssertEqual(original, module);
+			Assert.Throws<BadImageFormatException>(() => ModuleDefMD.Load(image, new ModuleCreationOptions(CLRRuntimeReaderKind.Mono)));
+
+			// If there's no metadata there either, nothing has changed
+			using var peImage = new PEImage(image);
+			var rva = (RVA)metadataRva;
+			var offset = peImage.ToFileOffset(rva);
+			Assert.NotEqual((FileOffset)rva, offset);
+			Array.Clear(image, (int)rva, image.Length - (int)rva);
+			Assert.Throws<BadImageFormatException>(() => MetadataFactory.CreateMetadata(peImage));
+			Assert.Equal(offset, peImage.ToFileOffset(rva));
+		}
+
+		// The section with raw data at the RVA is found with an index if there are many sections
+		[Theory, InlineData(10), InlineData(100)]
+		public void RvasAreConvertedToFileOffsets(int count) {
+			var random = new Random(count);
+			var sections = new (uint rva, uint virtualSize, uint offset, uint size)[count];
+			for (int i = 0; i < count; i++)
+				sections[i] = ((uint)random.Next(count * 2) * 0x800, (uint)random.Next(1, 0x3000), (uint)i * 0x10000 + 0x1000, (uint)random.Next(4) * 0x900);
+			using var peImage = new PEImage(CreateImageWithSections(count, 0x40, (header, i) => {
+				LittleEndian.GetBytes(sections[i].virtualSize).CopyTo(header, virtualSizeOffset);
+				LittleEndian.GetBytes(sections[i].rva).CopyTo(header, 12);
+				LittleEndian.GetBytes(sections[i].size).CopyTo(header, 16);
+				LittleEndian.GetBytes(sections[i].offset).CopyTo(header, pointerToRawDataOffset);
+			}), verify: false);
+			Assert.Equal(count, peImage.ImageSectionHeaders.Count);
+
+			for (uint rva = 0; rva < (uint)count * 0x1000 + 0x4000; rva += 0x80) {
+				int inMemory = Array.FindIndex(sections, a => a.rva <= rva && rva < a.rva + ((a.virtualSize + 0xFFF) & ~0xFFFU));
+				bool hasData = inMemory >= 0 && rva - sections[inMemory].rva < sections[inMemory].size;
+				int withData = hasData ? inMemory : Array.FindIndex(sections, a => a.rva <= rva && rva < a.rva + a.size);
+				uint expected = withData >= 0 ? sections[withData].offset + (rva - sections[withData].rva) : inMemory >= 0 ? 0 : rva;
+				Assert.Equal((FileOffset)expected, peImage.ToFileOffset((RVA)rva));
+				int index = withData >= 0 ? withData : inMemory;
+				Assert.Same(index < 0 ? null : peImage.ImageSectionHeaders[index], peImage.ToImageSectionHeader((RVA)rva));
+			}
 		}
 
 		// The index that finds the section of an RVA must find the same section as a search in the order of the section headers, also

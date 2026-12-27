@@ -2481,7 +2481,8 @@ namespace dnlib.DotNet {
 					}
 					return data;
 				}
-				if (end > virtualSize)
+				// If all of it is in the file, it's read below (Mono ignores the virtual size)
+				if (end > Math.Max(rawSize, virtualSize))
 					return ReadDataOfSections(pe, rva, (uint)size, isReadOnce);
 			}
 			// ToFileOffset() returns 0 if the RVA is invalid (eg. it's past SizeOfImage)

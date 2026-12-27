@@ -113,12 +113,42 @@ namespace dnlib.PE {
 		}
 
 		/// <summary>
-		/// Returns the first <see cref="ImageSectionHeader"/> that has data at RVA
+		/// Returns the <see cref="ImageSectionHeader"/> that has data at RVA
 		/// <paramref name="rva"/>
 		/// </summary>
 		/// <param name="rva">The RVA</param>
 		/// <returns></returns>
 		public ImageSectionHeader? ToImageSectionHeader(RVA rva) {
+			var section = FindSectionInMemory(rva);
+			if (section is not null && rva - section.VirtualAddress < section.SizeOfRawData)
+				return section;
+			// Mono only uses SizeOfRawData, it ignores VirtualSize, SectionAlignment and SizeOfImage. (If the RVA is also in the
+			// data of an earlier section, Mono uses that one, but the section above is what Windows uses.) The CLR rejects a file if
+			// a section's raw data isn't in its aligned VirtualSize, so nothing is found here if the CLR can load the file.
+			// See mono: metadata/image.c / mono_cli_rva_image_map()
+			return (IgnoreSectionDataOutsideMemory ? null : FindSectionWithRawData(rva)) ?? section;
+		}
+
+		/// <summary>
+		/// <c>true</c> if an RVA is only in a section if it's in the section's memory. If it's in no section, it's the file offset.
+		/// </summary>
+		internal bool IgnoreSectionDataOutsideMemory { get; set; }
+
+		/// <summary>
+		/// <c>true</c> if a section has data in the file that isn't in its memory (the CLR rejects the file)
+		/// </summary>
+		internal bool HasSectionDataOutsideMemory {
+			get {
+				foreach (var section in ImageSectionHeaders) {
+					if ((ulong)section.VirtualAddress + section.SizeOfRawData > GetSectionEnd(section))
+						return true;
+				}
+				return false;
+			}
+		}
+
+		// Finds the first section whose aligned virtual size contains the RVA
+		ImageSectionHeader? FindSectionInMemory(RVA rva) {
 			var sections = ImageSectionHeaders;
 			if (sections.Length > SectionMap.MaxLinearSearchSections) {
 				int index = (sectionRvaMap ??= CreateSectionMap()).GetSectionIndex((uint)rva);
@@ -131,8 +161,23 @@ namespace dnlib.PE {
 			return null;
 		}
 
+		// Finds the first section that has data in the file at the RVA
+		ImageSectionHeader? FindSectionWithRawData(RVA rva) {
+			var sections = ImageSectionHeaders;
+			if (sections.Length > SectionMap.MaxLinearSearchSections) {
+				int index = (sectionRawDataMap ??= new SectionMap(CreateRawDataRanges(a => (uint)a.VirtualAddress))).GetSectionIndex((uint)rva);
+				return index < 0 ? null : sections[index];
+			}
+			foreach (var section in sections) {
+				if (rva >= section.VirtualAddress && rva - section.VirtualAddress < section.SizeOfRawData)
+					return section;
+			}
+			return null;
+		}
+
 		// Only created if they're needed. They don't change, so it's not a problem if two threads create them.
 		volatile SectionMap? sectionRvaMap;
+		volatile SectionMap? sectionRawDataMap;
 		volatile SectionMap? sectionFileOffsetMap;
 		volatile SectionRangeFinder? rawDataFinder;
 
@@ -206,10 +251,6 @@ namespace dnlib.PE {
 		/// <param name="rva">The RVA to convert</param>
 		/// <returns>The file offset</returns>
 		public FileOffset ToFileOffset(RVA rva) {
-			// Check if rva is larger than memory layout size
-			if ((uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
-				return 0;
-
 			var section = ToImageSectionHeader(rva);
 			if (section is not null) {
 				uint offset = rva - section.VirtualAddress;
@@ -222,6 +263,10 @@ namespace dnlib.PE {
 				}
 				return 0;
 			}
+
+			// Check if rva is larger than memory layout size
+			if ((uint)rva >= ImageNTHeaders.OptionalHeader.SizeOfImage)
+				return 0;
 
 			// If not in any section, rva is in pe headers and don't convert it
 			return (FileOffset)rva;
