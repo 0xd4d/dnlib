@@ -596,25 +596,12 @@ namespace dnlib.DotNet.Writer {
 			writer.WriteUInt16((ushort)namedCount);
 			writer.WriteUInt16((ushort)idsCount);
 
-			// These must be sorted in ascending order. Names are case insensitive.
-			// Each name is uppercased once, not in every comparison, since many entries can
-			// have the same long name.
-			var upperNames = new Dictionary<string, string>(StringComparer.Ordinal);
-			var namedWithUpperNames = new List<KeyValuePair<string, ResourceDirectoryEntry>>(named.Count);
-			foreach (var d in named) {
-				var name = d.Name.Name!;
-				if (!upperNames.TryGetValue(name, out var upperName)) {
-					upperName = name.ToUpperInvariant();
-					upperNames.Add(name, upperName);
-				}
-				namedWithUpperNames.Add(new KeyValuePair<string, ResourceDirectoryEntry>(upperName, d));
-			}
-			// The comparison must be ordinal, it's what Windows uses and it doesn't depend on
-			// the current culture.
+			// These must be sorted in ascending order. Windows compares the chars of the names (after it has uppercased the
+			// name it searches for, but not the names in the file), so it must be an ordinal comparison. It also doesn't
+			// depend on the current culture.
 			// A stable sort (List<T>.Sort() isn't): entries with the same name or id (invalid) keep their
 			// order or they'd be written in another order every time the resources are written.
-			foreach (var kv in namedWithUpperNames.OrderBy(a => a.Key, StringComparer.Ordinal).Take(namedCount)) {
-				var d = kv.Value;
+			foreach (var d in named.OrderBy(a => a.Name.Name!, StringComparer.Ordinal).Take(namedCount)) {
 				writer.WriteUInt32(0x80000000 | stringsDict[d.Name.Name!]);
 				writer.WriteUInt32(GetDirectoryEntryOffset(d));
 			}

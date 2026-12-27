@@ -185,7 +185,21 @@ namespace dnlib.Tests.Win32Resources {
 			Assert.Equal(GetPaths(WriteWithCulture("en-US")), GetPaths(WriteWithCulture("tr-TR")));
 		}
 
-		// Fixed in bd1e676b: entries with the same name (a name's case is ignored) or the same ID aren't valid,
+		// Windows uppercases the name it searches for, but not the names in the file, and compares their chars. The entries
+		// were sorted by their upper case names, so Windows didn't find ZED: it's after abc if the case is ignored.
+		[Fact]
+		public void NamesAreSortedByTheirCharsAndNotByTheirUpperCaseChars() {
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+			var root = module.Win32Resources!.Root!;
+			foreach (var name in new[] { "abc", "ZED", "Ab", "AC", "A_" })
+				Add(root, 3, name, CreateData(0, [1]));
+
+			var written = GetPaths(Write(module)).Where(a => a.StartsWith("3/", StringComparison.Ordinal));
+
+			Assert.Equal(new[] { "3/\"AC\"/0", "3/\"A_\"/0", "3/\"Ab\"/0", "3/\"ZED\"/0", "3/\"abc\"/0" }, written);
+		}
+
+		// Fixed in bd1e676b: entries with the same name or the same ID aren't valid,
 		// but they were written in another order every time
 		[Fact]
 		public void EntriesWithTheSameNameKeepTheirOrder() {
@@ -194,8 +208,7 @@ namespace dnlib.Tests.Win32Resources {
 			var typeDirectory = new ResourceDirectoryUser(3);
 			module.Win32Resources!.Root!.Directories.Add(typeDirectory);
 			for (int i = 0; i < count; i++) {
-				// "SAME" and "same" are the same name
-				var nameDirectory = new ResourceDirectoryUser(i % 2 == 0 ? "SAME" : "same");
+				var nameDirectory = new ResourceDirectoryUser("SAME");
 				nameDirectory.Data.Add(CreateData(0, [(byte)i]));
 				typeDirectory.Directories.Add(nameDirectory);
 			}
