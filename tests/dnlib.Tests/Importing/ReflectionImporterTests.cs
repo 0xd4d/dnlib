@@ -238,6 +238,29 @@ namespace dnlib.Tests.Importing {
 			Assert.Null(importer.ImportAsOperandOrNull((System.Reflection.FieldInfo?)null));
 		}
 
+#if NET
+		// The types that Type.GetMethod() takes to find a method by the types of its parameters
+		[Fact]
+		public void SignatureTypes() {
+			var importer = CreateImporter();
+			var comparer = new SigComparer();
+			var parameter = Type.MakeGenericMethodParameter(1);
+
+			foreach (var (type, name) in new[] {
+				(parameter, "!!1"),
+				(parameter.MakeArrayType(), "!!1[]"),
+				(parameter.MakeByRefType(), "!!1&"),
+				(Type.MakeGenericSignatureType(typeof(List<>), parameter), "System.Collections.Generic.List`1<!!1>"),
+			}) {
+				var imported = importer.ImportAsTypeSig(type);
+				Assert.Equal(name, imported.FullName);
+				Assert.True(comparer.Equals(imported, type));
+				Assert.Equal(comparer.GetHashCode(imported), comparer.GetHashCode(type));
+			}
+			Assert.False(comparer.Equals(new GenericVar(1), parameter));
+		}
+#endif
+
 		public class KeyValuePairHolder<T> {
 			public T? Value;
 		}

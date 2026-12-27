@@ -91,7 +91,7 @@ namespace dnlib.DotNet {
 			if (a.IsFunctionPointer2())
 				return ElementType.FnPtr;
 			if (a.IsGenericParameter)
-				return a.DeclaringMethod is null ? ElementType.Var : ElementType.MVar;
+				return a.IsGenericMethodParameter2() ? ElementType.MVar : ElementType.Var;
 			if (a.IsGenericType && !a.IsGenericTypeDefinition)
 				return ElementType.GenericInst;
 
@@ -117,6 +117,24 @@ namespace dnlib.DotNet {
 			if (a.IsNativeValueType2())
 				return ElementType.NativeValueTypeZapSig;
 			return a.IsValueType ? ElementType.ValueType : ElementType.Class;
+		}
+
+		/// <summary>
+		/// Checks whether a generic parameter is a method's generic parameter. Also supports
+		/// <c>Type.MakeGenericMethodParameter()</c>, whose <see cref="Type.DeclaringMethod"/> throws.
+		/// </summary>
+		/// <param name="genericParameter">A generic parameter</param>
+		public static bool IsGenericMethodParameter2(this Type genericParameter) {
+#if NET
+			return genericParameter.IsGenericMethodParameter;
+#else
+			try {
+				return genericParameter.DeclaringMethod is not null;
+			}
+			catch (NotSupportedException) {
+				return true;
+			}
+#endif
 		}
 
 		/// <summary>

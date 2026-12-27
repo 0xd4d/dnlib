@@ -4045,13 +4045,13 @@ exit:;
 			case ElementType.Var:
 				result = b.IsGenericParameter &&
 						(uint)b.GenericParameterPosition == ((GenericSig)a).Number &&
-						b.DeclaringMethod is null;
+						!b.IsGenericMethodParameter2();
 				break;
 
 			case ElementType.MVar:
 				result = b.IsGenericParameter &&
 						(uint)b.GenericParameterPosition == ((GenericSig)a).Number &&
-						b.DeclaringMethod is not null;
+						b.IsGenericMethodParameter2();
 				break;
 
 			case ElementType.GenericInst:
