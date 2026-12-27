@@ -258,5 +258,29 @@ namespace dnlib.Tests.CustomAttributes {
 			Assert.Null(collection.Find("Ns.GenericAttribute`1<System.String>"));
 			Assert.Null(collection.Find("GenericAttribute`1"));
 		}
+
+		// Fixed in this commit: only a search by name found the generic instances
+		[Fact]
+		public void GenericAttributeIsFoundByItsGenericType() {
+			var genericType = new TypeRefUser(module, "Ns", "GenericAttribute`1", module);
+			CustomAttribute Create(TypeSig argument) =>
+				new(new MemberRefUser(module, ".ctor", MethodSig.CreateInstance(Types.Void), new TypeSpecUser(new GenericInstSig(new ClassSig(genericType), argument))));
+			var int32 = Create(Types.Int32);
+			var modifier = Create(Types.String);
+			var modifierSpec = (TypeSpec)((MemberRef)modifier.Constructor).Class;
+			modifierSpec.TypeSig = new CModOptSig(Types.Object.TypeDefOrRef, modifierSpec.TypeSig);
+			var collection = new CustomAttributeCollection { new CustomAttribute(CreateConstructor()), int32, modifier };
+
+			Assert.Same(int32, collection.Find(genericType));
+			Assert.Same(int32, collection.Find(genericType, SigComparerOptions.DontCompareTypeScope));
+			Assert.Equal(new[] { int32, modifier }, collection.FindAll(genericType));
+			Assert.Equal(new[] { int32, modifier }, collection.FindAll(genericType, SigComparerOptions.DontCompareTypeScope));
+			// An instance only finds that instance
+			Assert.Equal(new[] { int32 }, collection.FindAll(new TypeSpecUser(new GenericInstSig(new ClassSig(genericType), Types.Int32))));
+			Assert.Null(collection.Find(new TypeSpecUser(new GenericInstSig(new ClassSig(genericType), Types.Byte))));
+			Assert.Null(collection.Find(new TypeRefUser(module, "Ns", "GenericAttribute`2", module)));
+			Assert.Null(collection.Find((IType?)null));
+			Assert.Empty(collection.FindAll((IType?)null));
+		}
 	}
 }

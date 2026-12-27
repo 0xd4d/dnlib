@@ -71,13 +71,23 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="fullName">Full name of a custom attribute type</param>
 		internal bool IsType(string fullName) {
-			if (ctor is MemberRef { Class: TypeSpec { TypeSig: var typeSig } } && typeSig.RemovePinnedAndModifiers() is GenericInstSig gis) {
+			if (TryGetGenericInstSig(out var gis)) {
 				var genericType = gis.GenericType;
 				if (genericType is not null && fullName.EndsWith(genericType.TypeName, StringComparison.Ordinal) && genericType.FullName == fullName)
 					return true;
 				return fullName.Length > 0 && fullName[fullName.Length - 1] == '>' && TypeFullName == fullName;
 			}
 			return fullName.EndsWith(TypeName, StringComparison.Ordinal) && TypeFullName == fullName;
+		}
+
+		/// <summary>
+		/// The generic type (eg. <c>MyAttribute`1</c>) if the attribute type is a generic instance type, else <c>null</c>
+		/// </summary>
+		internal ITypeDefOrRef? GenericAttributeType => TryGetGenericInstSig(out var gis) ? gis.GenericType?.TypeDefOrRef : null;
+
+		bool TryGetGenericInstSig([NotNullWhen(true)] out GenericInstSig? gis) {
+			gis = ctor is MemberRef { Class: TypeSpec { TypeSig: var typeSig } } ? typeSig.RemovePinnedAndModifiers() as GenericInstSig : null;
+			return gis is not null;
 		}
 
 		/// <summary>
