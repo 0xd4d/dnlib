@@ -343,7 +343,8 @@ namespace dnlib.DotNet.Writer {
 		public ChecksumAlgorithm PdbChecksumAlgorithm { get; set; } = DefaultPdbChecksumAlgorithm;
 
 		/// <summary>
-		/// true if an <c>.mvid</c> section should be added to the assembly. Not used by native module writer.
+		/// true if an <c>.mvid</c> section should be added to the assembly. Not used by native module writer: it updates the
+		/// section if the original file has it.
 		/// </summary>
 		public bool AddMvidSection { get; set; }
 
@@ -447,15 +448,18 @@ namespace dnlib.DotNet.Writer {
 		static bool HasMvidSection(IList<ImageSectionHeader> sections) {
 			int count = sections.Count;
 			for (int i = 0; i < count; i++) {
-				var section = sections[i];
-				if (section.VirtualSize != 16)
-					continue;
-				var name = section.Name;
-				// Roslyn ignores the last 2 bytes
-				if (name[0] == '.' && name[1] == 'm' && name[2] == 'v' && name[3] == 'i' && name[4] == 'd' && name[5] == 0)
+				if (IsMvidSection(sections[i]))
 					return true;
 			}
 			return false;
+		}
+
+		internal static bool IsMvidSection(ImageSectionHeader section) {
+			if (section.VirtualSize != 16)
+				return false;
+			var name = section.Name;
+			// Roslyn ignores the last 2 bytes
+			return name[0] == '.' && name[1] == 'm' && name[2] == 'v' && name[3] == 'i' && name[4] == 'd' && name[5] == 0;
 		}
 
 		static bool HasDebugDirectoryEntry(IList<ImageDebugDirectory> debugDirs, ImageDebugType type) {

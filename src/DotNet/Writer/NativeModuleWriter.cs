@@ -893,6 +893,7 @@ namespace dnlib.DotNet.Writer {
 				writer.Position = pos;
 			}
 			UpdateFieldData(writer);
+			UpdateMvidSection(writer);
 			var sectionSizes = new SectionSizes(fileAlignment, sectionAlignment, headerLen, GetSectionSizeInfos);
 			UpdateHeaderFields(writer, entryPointIsManagedOrNoEntryPoint, entryPointToken, ref sectionSizes);
 			OnWriterEvent(ModuleWriterEvent.EndWriteChunks);
@@ -941,6 +942,18 @@ namespace dnlib.DotNet.Writer {
 			foreach (var kv in metadata.UpdatedFieldData) {
 				if (ranges.Overlaps(kv.Key, (uint)kv.Value.Length))
 					Warning("The new initial value of a field (RVA {0:X8}) is overwritten by a vtable: the field is a slot in the vtable. Use ModuleDef.VTableFixups.", (uint)kv.Key);
+			}
+		}
+
+		// The .mvid section has a copy of the module version ID so tools can read it without reading the metadata
+		void UpdateMvidSection(DataWriter writer) {
+			foreach (var section in origSections) {
+				if (!ModuleWriterOptionsBase.IsMvidSection(section.PESection) || section.Chunk.GetFileLength() < 16)
+					continue;
+				var pos = writer.Position;
+				writer.Position = destStreamBaseOffset + (uint)section.Chunk.FileOffset;
+				writer.WriteBytes((ModuleDefMD.Mvid ?? Guid.Empty).ToByteArray());
+				writer.Position = pos;
 			}
 		}
 

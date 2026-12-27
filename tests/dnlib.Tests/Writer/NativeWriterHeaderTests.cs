@@ -225,5 +225,28 @@ namespace dnlib.Tests.Writer {
 				Assert.Equal(new byte[] { 0x41, 0, 0, 0 }, peReader.GetSectionData(entry.DataRelativeVirtualAddress).GetContent(0, 4));
 			}
 		}
+
+		// Tools compare it with the .mvid section of another file to know if a reference assembly was changed
+		[Theory, InlineData(false), InlineData(true)]
+		public void MvidSectionHasTheNewMvid(bool optimizeImageSize) {
+			byte[] image;
+			using (var module = ModuleDefMD.Load(Compile(Platform.AnyCpu))) {
+				var stream = new MemoryStream();
+				module.Write(stream, new ModuleWriterOptions(module) { AddMvidSection = true });
+				image = stream.ToArray();
+			}
+			var mvid = new Guid("11223344-5566-7788-99AA-BBCCDDEEFF00");
+
+			byte[] written;
+			using (var module = ModuleDefMD.Load(image)) {
+				module.Mvid = mvid;
+				written = NativeWrite(module, optimizeImageSize);
+			}
+
+			var section = ReadHeaders(written, a => a.SectionHeaders).Single(a => a.Name == ".mvid");
+			Assert.Equal(mvid.ToByteArray(), written.Skip(section.PointerToRawData).Take(16));
+			using (var module = ModuleDefMD.Load(written))
+				Assert.Equal(mvid, module.Mvid);
+		}
 	}
 }
