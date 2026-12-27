@@ -911,7 +911,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="type">The type</param>
 		/// <returns>The imported type or <c>null</c></returns>
-		public ITypeDefOrRef? ImportOrNull(TypeDef? type) {
+		public ITypeDefOrRef? ImportOrNull(TypeDef? type) => ImportOrNull(type, out _);
+
+		// isClrValueType is null if it isn't a projected Windows Runtime type
+		ITypeDefOrRef? ImportOrNull(TypeDef? type, out bool? isClrValueType) {
+			isClrValueType = null;
 			if (type is null)
 				return null;
 			if (TryToUseTypeDefs && type.Module == module)
@@ -919,8 +923,16 @@ namespace dnlib.DotNet {
 			var mapped = mapper?.Map(type);
 			if (mapped is not null)
 				return mapped;
+			if (MustProjectWinMD(type.Module) && WinMDHelpers.ToCLR(module, type, out bool isValueType) is TypeRef clrType) {
+				isClrValueType = isValueType;
+				return TryResolve(Import2(clrType));
+			}
 			return Import2(type);
 		}
+
+		// The CLR shows some types of a WinMD file as .NET types, eg. Windows.Foundation.Uri as System.Uri, and only finds the
+		// .NET type's name. Another WinMD file has the original names.
+		readonly bool MustProjectWinMD(ModuleDef? source) => source is not null && source.IsWinMD && !module.IsWinMD;
 
 		TypeRefUser? Import2(TypeDef? type) {
 			if (type is null)
@@ -975,12 +987,20 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="type">The type</param>
 		/// <returns>The imported type or <c>null</c></returns>
-		public ITypeDefOrRef? ImportOrNull(TypeRef? type) {
+		public ITypeDefOrRef? ImportOrNull(TypeRef? type) => ImportOrNull(type, out _);
+
+		// isClrValueType is null if it isn't a projected Windows Runtime type
+		ITypeDefOrRef? ImportOrNull(TypeRef? type, out bool? isClrValueType) {
+			isClrValueType = null;
 			if (type is null)
 				return null;
 			var mapped = mapper?.Map(type);
 			if (mapped is not null)
 				return mapped;
+			if (MustProjectWinMD(type.Module) && WinMDHelpers.ToCLR(module, type, out bool isValueType) is TypeRef clrType) {
+				isClrValueType = isValueType;
+				type = clrType;
+			}
 
 			return TryResolve(Import2(type));
 		}
@@ -1152,9 +1172,16 @@ namespace dnlib.DotNet {
 			if (corLibType is not null)
 				return corLibType;
 
-			if (isValueType)
-				return new ValueTypeSig(ImportOrNull(type));
-			return new ClassSig(ImportOrNull(type));
+			bool? isClrValueType = null;
+			var imported = type switch {
+				TypeDef td => ImportOrNull(td, out isClrValueType),
+				TypeRef tr => ImportOrNull(tr, out isClrValueType),
+				_ => ImportOrNull(type),
+			};
+			// A projected Windows Runtime class can be a .NET value type, eg. IReference`1 and Nullable`1
+			if (isClrValueType ?? isValueType)
+				return new ValueTypeSig(imported);
+			return new ClassSig(imported);
 		}
 
 		/// <summary>
@@ -1438,7 +1465,10 @@ namespace dnlib.DotNet {
 				if (mapped is not null)
 					return mapped;
 
-				MemberRef result = module.UpdateRowId(new MemberRefUser(module, method.Name));
+				var name = method.Name;
+				if (MustProjectWinMD(method.Module) && WinMDHelpers.ToCLR(method.Module, method) is MemberRef clrMethod)
+					name = clrMethod.Name;
+				MemberRef result = module.UpdateRowId(new MemberRefUser(module, name));
 				result.Class = ImportParent(method.DeclaringType);
 				result.Signature = ImportMemberSignature(method.MethodSig, result.Class);
 				return result;
@@ -1488,7 +1518,10 @@ namespace dnlib.DotNet {
 				if (mapped is not null)
 					return mapped;
 
-				MemberRef? result = module.UpdateRowId(new MemberRefUser(module, memberRef.Name));
+				var name = memberRef.Name;
+				if (MustProjectWinMD(memberRef.Module) && WinMDHelpers.ToCLR(memberRef.Module, memberRef) is MemberRef clrMemberRef)
+					name = clrMemberRef.Name;
+				MemberRef? result = module.UpdateRowId(new MemberRefUser(module, name));
 				result.Class = ImportOrNull(memberRef.Class);
 				result.Signature = ImportMemberSignature(memberRef.Signature, result.Class);
 				// A reference without a valid class can't be imported
