@@ -19,7 +19,7 @@ namespace dnlib.Tests.StrongNames {
 		static byte[] CreateKeyPair() {
 			using var rsa = new RSACryptoServiceProvider(2048);
 			var blob = rsa.ExportCspBlob(includePrivateParameters: true);
-			// .NET exports a "key exchange" key (0xA400), strong name keys are signature keys (0x2400)
+			// .NET exports a "key exchange" key (0xA400), sn.exe creates signature keys (0x2400)
 			blob[4] = 0x00;
 			blob[5] = 0x24;
 			return blob;
@@ -94,7 +94,7 @@ namespace dnlib.Tests.StrongNames {
 		[Theory]
 		[InlineData(0, 6, "Not a public/private key pair")]
 		[InlineData(1, 3, "Invalid version")]
-		[InlineData(5, 0xA4, "Not RSA sign")]
+		[InlineData(5, 0x22, "Not RSA sign")]
 		[InlineData(8, (byte)'X', "Invalid RSA2 magic")]
 		public void KeyPairWithAnInvalidHeaderIsRejected(int offset, byte value, string expectedMessage) {
 			var invalid = (byte[])keyPair.Clone();
@@ -128,6 +128,56 @@ namespace dnlib.Tests.StrongNames {
 				Assert.Equal(key.PublicExponent, read.PublicExponent);
 				Assert.Equal(blob, read.CreatePublicKey());
 			}
+		}
+
+		// .NET's ExportCspBlob() writes a "key exchange" key. The C# compiler accepts it, the numbers are the same. The public
+		// key of a key pair is a signature key, but the compiler copies the bytes of a public key.
+		[Fact]
+		public void KeyExchangeKeysAreRead() {
+			var exchangePair = (byte[])keyPair.Clone();
+			exchangePair[5] = 0xA4;
+			var key = new StrongNameKey(keyPair);
+
+			Assert.Equal(key.PublicKey, new StrongNameKey(exchangePair).PublicKey);
+			Assert.Equal(keyPair, new StrongNameKey(exchangePair).CreateStrongName());
+
+			var exchangePublicKey = (byte[])key.PublicKey.Clone();
+			exchangePublicKey[17] = 0xA4;
+			var read = new StrongNamePublicKey(exchangePublicKey);
+			Assert.Equal(key.Modulus, read.Modulus);
+			// Another public key token
+			Assert.Equal(exchangePublicKey, read.CreatePublicKey());
+
+			// ExportCspBlob(false): there's no signature and hash algorithm before the key
+			var cspBlob = new byte[exchangePublicKey.Length - 12];
+			Array.Copy(exchangePublicKey, 12, cspBlob, 0, cspBlob.Length);
+			read = new StrongNamePublicKey(cspBlob);
+			Assert.Equal(AssemblyHashAlgorithm.SHA1, read.HashAlgorithm);
+			Assert.Equal(SignatureAlgorithm.CALG_RSA_SIGN, read.SignatureAlgorithm);
+			Assert.Equal(exchangePublicKey, read.CreatePublicKey());
+		}
+
+		// The signature algorithm before the key isn't checked when it's read
+		[Fact]
+		public void PublicKeyWithAnotherSignatureAlgorithmIsCreatedAgain() {
+			var blob = (byte[])new StrongNameKey(keyPair).PublicKey.Clone();
+			blob[1] = 0;
+
+			Assert.Equal(blob, new StrongNamePublicKey(blob).CreatePublicKey());
+			var key = new StrongNamePublicKey(blob);
+			Assert.Throws<ArgumentException>(() => new StrongNamePublicKey(key.Modulus, key.PublicExponent, AssemblyHashAlgorithm.SHA1, 0).CreatePublicKey());
+		}
+
+		// The exponent is 4 bytes in the blob. RSAParameters.Exponent has no leading zeros, it's 01 00 01 in almost all keys:
+		// the blob was one byte too short.
+		[Fact]
+		public void PublicExponentIsWrittenAsFourBytes() {
+			var key = new StrongNameKey(keyPair);
+
+			foreach (var exponent in new byte[][] { [1, 0, 1], [0, 1, 0, 1], [0, 0, 1, 0, 1] })
+				Assert.Equal(key.PublicKey, new StrongNamePublicKey(key.Modulus, exponent).CreatePublicKey());
+			Assert.Equal(new byte[] { 0, 0, 0, 3 }, new StrongNamePublicKey(new StrongNamePublicKey(key.Modulus, [3]).CreatePublicKey()).PublicExponent);
+			Assert.Throws<InvalidKeyException>(() => new StrongNamePublicKey(key.Modulus, [1, 0, 0, 0, 1]).CreatePublicKey());
 		}
 
 		[Fact]
@@ -165,7 +215,7 @@ namespace dnlib.Tests.StrongNames {
 		[Theory]
 		[InlineData(12, 7, "Not a public key")]
 		[InlineData(13, 3, "Invalid version")]
-		[InlineData(17, 0xA4, "Not RSA sign")]
+		[InlineData(17, 0x22, "Not RSA sign")]
 		[InlineData(20, (byte)'X', "Invalid RSA1 magic")]
 		public void PublicKeyWithAnInvalidHeaderIsRejected(int offset, byte value, string expectedMessage) {
 			var invalid = new StrongNameKey(keyPair).PublicKey;

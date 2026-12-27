@@ -46,6 +46,11 @@ namespace dnlib.DotNet {
 	}
 
 	static class StrongNameUtils {
+		// RSA key exchange. .NET's RSACryptoServiceProvider.ExportCspBlob() writes it, and the C# compiler accepts it.
+		internal const SignatureAlgorithm CALG_RSA_KEYX = (SignatureAlgorithm)0x0000A400;
+
+		public static bool IsRSA(SignatureAlgorithm algorithm) => algorithm is SignatureAlgorithm.CALG_RSA_SIGN or CALG_RSA_KEYX;
+
 		public static byte[] ReadBytesReverse(this BinaryReader reader, int len) {
 			// ReadBytes() allocates len bytes before reading so check it first (eg. a corrupt bit length)
 			var stream = reader.BaseStream;
@@ -63,6 +68,17 @@ namespace dnlib.DotNet {
 			Array.Reverse(d);
 			writer.Write(d);
 		}
+
+		// It's always 4 bytes in a key blob, but it's usually 3 bytes in RSAParameters (01 00 01)
+		public static void WritePublicExponent(this BinaryWriter writer, byte[] publicExponent) {
+			uint value = 0;
+			foreach (var b in publicExponent) {
+				if (value > 0x00FFFFFF)
+					throw new InvalidKeyException("The public exponent doesn't fit in 4 bytes");
+				value = (value << 8) | b;
+			}
+			writer.Write(value);
+		}
 	}
 
 	/// <summary>
@@ -70,6 +86,11 @@ namespace dnlib.DotNet {
 	/// </summary>
 	public sealed class StrongNamePublicKey {
 		const uint RSA1_SIG = 0x31415352;
+		// PUBLICKEYSTRUC: bType = 6, bVersion = 2, reserved = 0
+		const uint PUBLIC_KEY_HEADER = 0x00000206;
+
+		// The algorithm of the key (aiKeyAlg) if it was read from a public key, else 0. It's part of the public key and its token.
+		readonly SignatureAlgorithm keyAlgorithm;
 
 		/// <summary>
 		/// Gets/sets the signature algorithm
@@ -170,20 +191,32 @@ namespace dnlib.DotNet {
 		/// <exception cref="InvalidKeyException">Strong name key is invalid</exception>
 		public StrongNamePublicKey(BinaryReader reader) {
 			try {
-				// Read PublicKeyBlob
-				SignatureAlgorithm = (SignatureAlgorithm)reader.ReadUInt32();
-				HashAlgorithm = (AssemblyHashAlgorithm)reader.ReadUInt32();
-				/*int pkLen = */
-				reader.ReadInt32();
+				uint firstValue = reader.ReadUInt32();
+				uint secondValue = reader.ReadUInt32();
+				if (firstValue == PUBLIC_KEY_HEADER && StrongNameUtils.IsRSA((SignatureAlgorithm)secondValue)) {
+					// There's no PublicKeyBlob, eg. it was created by RSACryptoServiceProvider.ExportCspBlob(false). Like the
+					// C# compiler, use the default algorithms.
+					SignatureAlgorithm = SignatureAlgorithm.CALG_RSA_SIGN;
+					HashAlgorithm = AssemblyHashAlgorithm.SHA1;
+					keyAlgorithm = (SignatureAlgorithm)secondValue;
+				}
+				else {
+					// Read PublicKeyBlob
+					SignatureAlgorithm = (SignatureAlgorithm)firstValue;
+					HashAlgorithm = (AssemblyHashAlgorithm)secondValue;
+					/*int pkLen = */
+					reader.ReadInt32();
 
-				// Read PUBLICKEYSTRUC
-				if (reader.ReadByte() != 6)
-					throw new InvalidKeyException("Not a public key");
-				if (reader.ReadByte() != 2)
-					throw new InvalidKeyException("Invalid version");
-				reader.ReadUInt16();    // reserved
-				if ((SignatureAlgorithm)reader.ReadUInt32() != SignatureAlgorithm.CALG_RSA_SIGN)
-					throw new InvalidKeyException("Not RSA sign");
+					// Read PUBLICKEYSTRUC
+					if (reader.ReadByte() != 6)
+						throw new InvalidKeyException("Not a public key");
+					if (reader.ReadByte() != 2)
+						throw new InvalidKeyException("Invalid version");
+					reader.ReadUInt16();    // reserved
+					keyAlgorithm = (SignatureAlgorithm)reader.ReadUInt32();
+					if (!StrongNameUtils.IsRSA(keyAlgorithm))
+						throw new InvalidKeyException("Not RSA sign");
+				}
 
 				// Read RSAPUBKEY
 				if (reader.ReadUInt32() != RSA1_SIG)    // magic = RSA1
@@ -201,11 +234,14 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Creates a public key blob
 		/// </summary>
-		public byte[] CreatePublicKey() => CreatePublicKey(SignatureAlgorithm, HashAlgorithm, Modulus, PublicExponent);
-
-		internal static byte[] CreatePublicKey(SignatureAlgorithm sigAlg, AssemblyHashAlgorithm hashAlg, byte[] modulus, byte[] publicExponent) {
-			if (sigAlg != SignatureAlgorithm.CALG_RSA_SIGN)
+		public byte[] CreatePublicKey() {
+			// If it was read from a public key, the same bytes are created
+			if (keyAlgorithm == 0 && SignatureAlgorithm != SignatureAlgorithm.CALG_RSA_SIGN)
 				throw new ArgumentException("Signature algorithm must be RSA");
+			return CreatePublicKey(SignatureAlgorithm, HashAlgorithm, keyAlgorithm == 0 ? SignatureAlgorithm : keyAlgorithm, Modulus, PublicExponent);
+		}
+
+		internal static byte[] CreatePublicKey(SignatureAlgorithm sigAlg, AssemblyHashAlgorithm hashAlg, SignatureAlgorithm keyAlg, byte[] modulus, byte[] publicExponent) {
 			var outStream = new MemoryStream();
 			var writer = new BinaryWriter(outStream);
 			writer.Write((uint)sigAlg);     // SigAlgID
@@ -214,10 +250,10 @@ namespace dnlib.DotNet {
 			writer.Write((byte)6);          // bType (public key)
 			writer.Write((byte)2);          // bVersion
 			writer.Write((ushort)0);        // reserved
-			writer.Write((uint)sigAlg);     // aiKeyAlg
+			writer.Write((uint)keyAlg);     // aiKeyAlg
 			writer.Write(RSA1_SIG);         // magic (RSA1)
 			writer.Write((uint)modulus.Length * 8);   // bitlen
-			writer.WriteReverse(publicExponent);// pubexp
+			writer.WritePublicExponent(publicExponent);// pubexp
 			writer.WriteReverse(modulus);   // modulus
 			return outStream.ToArray();
 		}
@@ -372,7 +408,7 @@ namespace dnlib.DotNet {
 				if (reader.ReadByte() != 2)
 					throw new InvalidKeyException("Invalid version");
 				reader.ReadUInt16();    // reserved
-				if ((SignatureAlgorithm)reader.ReadUInt32() != SignatureAlgorithm.CALG_RSA_SIGN)
+				if (!StrongNameUtils.IsRSA((SignatureAlgorithm)reader.ReadUInt32()))
 					throw new InvalidKeyException("Not RSA sign");
 
 				// Read RSAPUBKEY
@@ -423,7 +459,7 @@ namespace dnlib.DotNet {
 
 		byte[] CreatePublicKey() {
 			var halg = HashAlgorithm == 0 ? AssemblyHashAlgorithm.SHA1 : HashAlgorithm;
-			return StrongNamePublicKey.CreatePublicKey(SignatureAlgorithm.CALG_RSA_SIGN, halg, Modulus, PublicExponent);
+			return StrongNamePublicKey.CreatePublicKey(SignatureAlgorithm.CALG_RSA_SIGN, halg, SignatureAlgorithm.CALG_RSA_SIGN, Modulus, PublicExponent);
 		}
 
 		/// <summary>
@@ -464,7 +500,7 @@ namespace dnlib.DotNet {
 			writer.Write((uint)SignatureAlgorithm.CALG_RSA_SIGN);   // aiKeyAlg
 			writer.Write(RSA2_SIG);         // magic (RSA2)
 			writer.Write((uint)Modulus.Length * 8);   // bitlen
-			writer.WriteReverse(PublicExponent);
+			writer.WritePublicExponent(PublicExponent);
 			writer.WriteReverse(Modulus);
 			writer.WriteReverse(Prime1);
 			writer.WriteReverse(Prime2);
