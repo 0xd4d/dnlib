@@ -63,7 +63,7 @@ namespace dnlib.DotNet.Pdb.Dss {
 					for (int i = 0; i < seqPoints.Length; i++) {
 						var unDoc = unDocs[i];
 						if (lastDoc is null || lastDoc.SymUnmanagedDocument != unDoc)
-							lastDoc = new SymbolDocumentImpl(unDoc);
+							lastDoc = reader.GetDocument(unDoc);
 						seqPoints[i] = new SymbolSequencePoint {
 							Offset = offsets[i],
 							Document = lastDoc,

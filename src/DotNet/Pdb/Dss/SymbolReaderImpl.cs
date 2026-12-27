@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using dnlib.DotNet.Emit;
+using dnlib.DotNet.MD;
 using dnlib.DotNet.Pdb.Symbols;
 using dnlib.DotNet.Pdb.WindowsPdb;
 using dnlib.IO;
@@ -58,9 +59,10 @@ namespace dnlib.DotNet.Pdb.Dss {
 					reader.GetDocuments(0, out uint numDocs, null);
 					var unDocs = new ISymUnmanagedDocument[numDocs];
 					reader.GetDocuments((uint)unDocs.Length, out numDocs, unDocs);
-					var docs = new SymbolDocument[numDocs];
+					var docs = new SymbolDocumentImpl[numDocs];
 					for (uint i = 0; i < numDocs; i++)
 						docs[i] = new SymbolDocumentImpl(unDocs[i]);
+					AddCheckSums(docs);
 					documents = docs;
 				}
 				return documents;
@@ -68,7 +70,57 @@ namespace dnlib.DotNet.Pdb.Dss {
 		}
 		volatile SymbolDocument[]? documents;
 
-		public override void Initialize(ModuleDef module) { }
+		// C++/CLI documents that got a checksum from a sequence point's document, by URL
+		Dictionary<string, SymbolDocumentImpl>? checkSumDocuments;
+
+		// The C++ compiler writes no document streams, and the native reader's documents don't have the checksum of such a
+		// document. Only the documents of the sequence points have it, so all methods must be read to find them. The native
+		// reader has a method that returns the methods of a document but it's very slow.
+		void AddCheckSums(SymbolDocumentImpl[] docs) {
+			// Only C++/CLI files have C++ documents. Many documents of other compilers have no checksum at all.
+			if (!Array.Exists(docs, a => a.Language == PdbDocumentConstants.LanguageCPlusPlus && a.CheckSum.Length == 0))
+				return;
+			var indexes = new Dictionary<string, int>(StringComparer.Ordinal);
+			for (int i = 0; i < docs.Length; i++) {
+				var url = docs[i].URL;
+				if (docs[i].CheckSum.Length == 0 && !indexes.ContainsKey(url))
+					indexes.Add(url, i);
+			}
+			var result = new Dictionary<string, SymbolDocumentImpl>(StringComparer.Ordinal);
+			var checkedDocs = new HashSet<ISymUnmanagedDocument>();
+			for (uint rid = 1; rid <= methodCount; rid++) {
+				try {
+					if (reader.GetMethodByVersion(new MDToken(Table.Method, rid).Raw, 1, out var unMethod) < 0 || unMethod is null)
+						continue;
+					foreach (var sequencePoint in new SymbolMethodImpl(this, unMethod).SequencePoints) {
+						var doc = (SymbolDocumentImpl)sequencePoint.Document;
+						if (!checkedDocs.Add(doc.SymUnmanagedDocument) || doc.CheckSum.Length == 0)
+							continue;
+						// The first checksum is used if modules have different ones, like in the managed reader
+						var url = doc.URL;
+						if (indexes.TryGetValue(url, out int index) && !result.ContainsKey(url))
+							result.Add(url, docs[index] = new SymbolDocumentImpl(docs[index].SymUnmanagedDocument, doc.SymUnmanagedDocument));
+					}
+				}
+				catch (Exception ex) when (IsComReaderError(ex)) {
+					// Only this method can't be read
+				}
+			}
+			checkSumDocuments = result;
+		}
+
+		/// <summary>
+		/// Gets the document of a sequence point. If it's a C++/CLI document, it's the one in <see cref="Documents"/>: some
+		/// modules don't have its checksum, and the documents wouldn't be equal.
+		/// </summary>
+		internal SymbolDocumentImpl GetDocument(ISymUnmanagedDocument document) {
+			var result = new SymbolDocumentImpl(document);
+			return checkSumDocuments is not null && checkSumDocuments.TryGetValue(result.URL, out var doc) ? doc : result;
+		}
+
+		public override void Initialize(ModuleDef module) =>
+			methodCount = module is ModuleDefMD moduleMD ? moduleMD.Metadata.TablesStream.MethodTable.Rows : 0;
+		uint methodCount;
 
 		public override SymbolMethod? GetMethod(MethodDef method, int version) {
 			int hr = reader.GetMethodByVersion(PdbUtils.GetOriginalToken(method).Raw, version, out var unMethod);

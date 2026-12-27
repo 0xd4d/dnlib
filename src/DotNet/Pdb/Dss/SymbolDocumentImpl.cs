@@ -6,15 +6,25 @@ using dnlib.DotNet.Pdb.Symbols;
 namespace dnlib.DotNet.Pdb.Dss {
 	sealed class SymbolDocumentImpl : SymbolDocument {
 		public ISymUnmanagedDocument SymUnmanagedDocument { get; }
-		public SymbolDocumentImpl(ISymUnmanagedDocument document) => SymUnmanagedDocument = document;
+		// The same document with a checksum, or SymUnmanagedDocument
+		readonly ISymUnmanagedDocument checkSumDocument;
+
+		public SymbolDocumentImpl(ISymUnmanagedDocument document)
+			: this(document, document) {
+		}
+
+		public SymbolDocumentImpl(ISymUnmanagedDocument document, ISymUnmanagedDocument checkSumDocument) {
+			SymUnmanagedDocument = document;
+			this.checkSumDocument = checkSumDocument;
+		}
 
 		public override Guid CheckSumAlgorithmId {
 			get {
-				SymUnmanagedDocument.GetCheckSumAlgorithmId(out var guid);
+				checkSumDocument.GetCheckSumAlgorithmId(out var guid);
 				// The native reader doesn't know the type of the SHA-256 checksums that the C++ compiler writes, and the native
 				// writer doesn't write a checksum without an algorithm
 				if (guid == Guid.Empty) {
-					SymUnmanagedDocument.GetCheckSum(0, out uint size, null);
+					checkSumDocument.GetCheckSum(0, out uint size, null);
 					if (size == 32)
 						return PdbDocumentConstants.HashSHA256;
 				}
@@ -56,9 +66,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 
 		public override byte[] CheckSum {
 			get {
-				SymUnmanagedDocument.GetCheckSum(0, out uint bufSize, null);
+				checkSumDocument.GetCheckSum(0, out uint bufSize, null);
 				var buffer = new byte[bufSize];
-				SymUnmanagedDocument.GetCheckSum((uint)buffer.Length, out _, buffer);
+				checkSumDocument.GetCheckSum((uint)buffer.Length, out _, buffer);
 				return buffer;
 			}
 		}
