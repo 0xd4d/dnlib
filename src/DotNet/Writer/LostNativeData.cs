@@ -23,6 +23,18 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		/// <summary>
+		/// Checks whether there's a method with native code that's in the original file
+		/// </summary>
+		public static bool HasNativeBodies(ModuleDef module, Metadata metadata) {
+			foreach (var kv in metadata.methodToNativeBody) {
+				// There's another warning if it's another module's method
+				if (kv.Key is MethodDefMD method && method.ReaderModule == module && Metadata.IsOriginalNativeBody(method, kv.Value))
+					return true;
+			}
+			return false;
+		}
+
+		/// <summary>
 		/// Checks whether there's a vtable slot whose method isn't exported: nothing refers to the slot of the new file
 		/// </summary>
 		public static bool HasVTableSlotsOfMethodsThatAreNotExported(ModuleDef module) {

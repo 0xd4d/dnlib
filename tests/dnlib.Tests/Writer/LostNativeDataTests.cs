@@ -208,5 +208,20 @@ namespace dnlib.Tests.Writer {
 			method.MethodBody = new dnlib.DotNet.Emit.NativeMethodBody((RVA)0x12345);
 			Assert.DoesNotContain(Write().Warnings, a => a.Contains(message, StringComparison.Ordinal));
 		}
+
+		[Fact]
+		public void NativeCodeIsAWarning() {
+			using var module = ModuleDefMD.Load(CreateNativeMethodImage());
+			LogCollector Write() {
+				var logger = new LogCollector();
+				module.Write(new MemoryStream(), new ModuleWriterOptions(module) { Logger = logger });
+				Assert.Empty(logger.Errors);
+				return logger;
+			}
+			Assert.Contains("methods with native code", Assert.Single(Write().Warnings), StringComparison.Ordinal);
+			// The user added the code
+			module.Find("C", isReflectionName: true)!.FindMethod("M")!.MethodBody = new dnlib.DotNet.Emit.NativeMethodBody((RVA)0x12345);
+			Assert.Empty(Write().Warnings);
+		}
 	}
 }

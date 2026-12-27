@@ -170,6 +170,8 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void WarnAboutLostNativeData() {
+			if (LostNativeData.HasNativeBodies(module, metadata))
+				Warning("The module has methods with native code. The code isn't written and the methods still have their old RVAs. Use NativeWrite().");
 			if (LostNativeData.HasVTableSlotsOfMethodsThatAreNotExported(module))
 				Warning("The module has vtable fixups with methods that aren't exported and they aren't written. Use NativeWrite(), or export the methods (MethodDef.ExportInfo).");
 			if (module is not ModuleDefMD moduleMD)
