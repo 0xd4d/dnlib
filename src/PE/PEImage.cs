@@ -99,13 +99,17 @@ namespace dnlib.PE {
 		/// <param name="dataReaderFactory">Data reader factory</param>
 		/// <param name="imageLayout">Image layout</param>
 		/// <param name="verify">Verify PE file data</param>
-		public PEImage(DataReaderFactory dataReaderFactory, ImageLayout imageLayout, bool verify) {
+		public PEImage(DataReaderFactory dataReaderFactory, ImageLayout imageLayout, bool verify)
+			: this(dataReaderFactory, imageLayout, verify, isLengthKnown: true) {
+		}
+
+		PEImage(DataReaderFactory dataReaderFactory, ImageLayout imageLayout, bool verify, bool isLengthKnown) {
 			try {
 				DataReaderFactory = dataReaderFactory;
 				peType = ConvertImageLayout(imageLayout);
 				var reader = dataReaderFactory.CreateReader();
 				try {
-					peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory);
+					peInfo = new PEInfo(ref reader, verify, imageLayout == ImageLayout.Memory, isLengthKnown);
 				}
 				catch (DataReaderException ex) {
 					// Truncated or invalid PE headers
@@ -250,7 +254,7 @@ namespace dnlib.PE {
 		[Obsolete(ObsoleteMessage)]
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		public unsafe PEImage(IntPtr baseAddr, ImageLayout imageLayout, bool verify)
-			: this(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify) =>
+			: this(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify, isLengthKnown: false) =>
 			SetLengthFromHeaders(imageLayout);
 
 		/// <summary>
@@ -327,7 +331,7 @@ namespace dnlib.PE {
 		/// <param name="verify">Verify PE file data</param>
 		/// <returns>A new <see cref="PEImage"/> instance</returns>
 		public static unsafe PEImage LoadUnsafe(IntPtr baseAddr, ImageLayout imageLayout, bool verify) {
-			var peImage = new PEImage(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify);
+			var peImage = new PEImage(NativeMemoryDataReaderFactory.Create(unchecked((byte*)baseAddr), HeadersLength, filename: null), imageLayout, verify, isLengthKnown: false);
 			peImage.SetLengthFromHeaders(imageLayout);
 			return peImage;
 		}

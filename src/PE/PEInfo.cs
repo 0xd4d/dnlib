@@ -30,8 +30,9 @@ namespace dnlib.PE {
 		/// <param name="reader">PE file reader pointing to the start of this section</param>
 		/// <param name="verify">Verify sections</param>
 		/// <param name="isMemoryLayout"><c>true</c> if the image was loaded by the OS</param>
+		/// <param name="isLengthKnown"><c>false</c> if it's not known how many bytes of <paramref name="reader"/> can be read</param>
 		/// <exception cref="BadImageFormatException">Thrown if verification fails</exception>
-		public PEInfo(ref DataReader reader, bool verify, bool isMemoryLayout) {
+		public PEInfo(ref DataReader reader, bool verify, bool isMemoryLayout, bool isLengthKnown = true) {
 			reader.Position = 0;
 			ImageDosHeader = new ImageDosHeader(ref reader, verify);
 
@@ -48,9 +49,17 @@ namespace dnlib.PE {
 			// section headers.
 			uint? endOffset = null;
 			for (int i = 0; i < numSections; i++) {
-				if ((ulong)reader.CurrentOffset + 0x28 > endOffset)
+				ulong headerEnd = (ulong)reader.CurrentOffset + 0x28;
+				bool isAfterEnd = headerEnd > endOffset;
+				// The section headers can overlap the data: the CLR only checks that they end at most SizeOfHeaders bytes after the
+				// start of the NT headers. If the length isn't known, that memory may not be mapped (SizeOfHeaders can be wrong).
+				// Windows doesn't load such a file, so an image in memory doesn't need it.
+				if (isAfterEnd && (!isLengthKnown || headerEnd > Math.Min((ulong)ImageDosHeader.NTHeadersOffset + ImageNTHeaders.OptionalHeader.SizeOfHeaders, reader.EndOffset)))
 					break;
 				var section = new ImageSectionHeader(ref reader, verify);
+				// It's data and not a header if the section count is too big
+				if (isAfterEnd && !IsValidNextSection(sections[sections.Count - 1], section, isMemoryLayout ? uint.MaxValue : reader.EndOffset))
+					break;
 				sections.Add(section);
 				if (endOffset is null && section.SizeOfRawData != 0 && section.PointerToRawData >= reader.CurrentOffset)
 					// 64-bit Windows changes the PE32 headers of an IL-only image to PE32+ headers in memory. They're 0x10
@@ -65,6 +74,19 @@ namespace dnlib.PE {
 				if (section.SizeOfRawData != 0)
 					endOfData = Math.Max(endOfData, (ulong)section.PointerToRawData + section.SizeOfRawData);
 			}
+		}
+
+		// The same checks as in the CLR: the section is after the previous one, in SizeOfImage, and its data is in its memory and in
+		// the file. See coreclr: utilcode/pedecoder.cpp / PEDecoder::CheckSection()
+		bool IsValidNextSection(ImageSectionHeader previous, ImageSectionHeader section, uint fileLength) {
+			ulong end = GetSectionEnd(section);
+			if ((uint)section.VirtualAddress < GetSectionEnd(previous) || end > ImageNTHeaders.OptionalHeader.SizeOfImage)
+				return false;
+			if (section.SizeOfRawData == 0)
+				return true;
+			return section.SizeOfRawData <= end - (uint)section.VirtualAddress &&
+				section.PointerToRawData >= (ulong)previous.PointerToRawData + previous.SizeOfRawData &&
+				(ulong)section.PointerToRawData + section.SizeOfRawData <= fileLength;
 		}
 
 		// The end of the headers and of the sections' data in the file. It can be past 4 GB (invalid).

@@ -7,10 +7,12 @@ using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Text;
 using dnlib.IO;
 using dnlib.PE;
 using dnlib.Tests.IO;
 using dnlib.TestUtils;
+using dnlib.TestUtils.Dumping;
 using dnlib.W32Resources;
 using Xunit;
 
@@ -292,12 +294,124 @@ namespace dnlib.Tests.Loading {
 				int sectionHeadersOffset = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
 				int end = sectionHeadersOffset + headers.SectionHeaders.Length * 0x28;
 				LittleEndian.GetBytes(end - 0x10).CopyTo(memoryLayout, sectionHeadersOffset + 20);
+				// SizeOfHeaders: if it's big enough, the last header is also read in the file layout
+				LittleEndian.GetBytes(0x100).CopyTo(memoryLayout, headers.PEHeaderStartOffset + 60);
 			}
 
 			using (var image = new PEImage(memoryLayout, ImageLayout.Memory, verify: true))
 				Assert.Equal(2, image.ImageSectionHeaders.Count);
 			using (var image = new PEImage(memoryLayout, ImageLayout.File, verify: true))
 				Assert.Single(image.ImageSectionHeaders);
+		}
+
+		// The CLR only checks that the section headers end at most SizeOfHeaders bytes after the start of the NT headers, so they can
+		// overlap the data of the first section. The headers after the start of the data were missing.
+		[Theory]
+		[InlineData(ImageLayout.File)]
+		[InlineData(ImageLayout.Memory)]
+		public void SectionHeadersCanOverlapTheFirstSectionsData(ImageLayout layout) {
+			var image = layout == ImageLayout.File ? (byte[])Image.Clone() : CreateMemoryLayout(Image);
+			int sectionHeadersOffset = GetSectionHeadersOffset(image);
+			// The data of the first section starts in the header of the second one
+			int dataOffset = sectionHeadersOffset + 0x28 + 8;
+			LittleEndian.GetBytes(dataOffset).CopyTo(image, sectionHeadersOffset + 20);
+			int size = sectionHeadersOffset + 2 * 0x28 - GetPEHeaderOffset(image);
+			int sizeOfHeadersOffset = GetPEHeaderOffset(image) + 24 + 60;
+
+			LittleEndian.GetBytes(size).CopyTo(image, sizeOfHeadersOffset);
+			using (var peImage = new PEImage(image, layout, verify: true))
+				Assert.Equal(new[] { ".text", ".reloc" }, peImage.ImageSectionHeaders.Select(a => a.DisplayName));
+			LittleEndian.GetBytes(size - 1).CopyTo(image, sizeOfHeadersOffset);
+			using (var peImage = new PEImage(image, layout, verify: true))
+				Assert.Equal(".text", Assert.Single(peImage.ImageSectionHeaders).DisplayName);
+
+			// The header isn't used if the CLR rejects it
+			LittleEndian.GetBytes(size).CopyTo(image, sizeOfHeadersOffset);
+			int secondHeader = sectionHeadersOffset + 0x28;
+			uint rva = LittleEndian.ToUInt32(image, secondHeader + 12);
+			uint sizeOfImage = LittleEndian.ToUInt32(image, GetPEHeaderOffset(image) + 24 + 56);
+			foreach (var (offset, value) in new (int, uint)[] {
+				(12, rva - 1),					// It starts in the first section
+				(12, sizeOfImage),				// It ends after the image
+				(16, sizeOfImage),				// The data is bigger than the memory
+				(20, (uint)dataOffset),			// The data starts in the data of the first section
+			}) {
+				var badImage = (byte[])image.Clone();
+				LittleEndian.GetBytes(value).CopyTo(badImage, secondHeader + offset);
+				using var peImage = new PEImage(badImage, layout, verify: true);
+				Assert.Single(peImage.ImageSectionHeaders);
+			}
+		}
+
+		// A file with 3 sections like a C# compiler's: there's no space for another header before the data of the first section, but
+		// SizeOfHeaders bytes after the start of the NT headers is after the start of that data
+		static byte[] CreateImageWith3Sections() {
+			var image = (byte[])Image.Clone();
+			int peHeader = GetPEHeaderOffset(image), sectionHeaders = GetSectionHeadersOffset(image);
+			using (var peImage = new PEImage(image)) {
+				Assert.Equal(2, peImage.ImageSectionHeaders.Count);
+				var section = peImage.ImageSectionHeaders[0];
+				Assert.True(sectionHeaders + 4 * 0x28 > section.PointerToRawData);
+				Assert.True(sectionHeaders + 6 * 0x28 <= peHeader + peImage.ImageNTHeaders.OptionalHeader.SizeOfHeaders);
+				uint rva = peImage.ImageNTHeaders.OptionalHeader.SizeOfImage;
+				uint alignment = peImage.ImageNTHeaders.OptionalHeader.SectionAlignment;
+				byte[] header = [.. Encoding.ASCII.GetBytes(".third\0\0"), .. LittleEndian.GetBytes(0x10U), .. LittleEndian.GetBytes(rva),
+					.. LittleEndian.GetBytes(0U), .. LittleEndian.GetBytes(0U), .. new byte[12], .. LittleEndian.GetBytes(0x40000040U)];
+				header.CopyTo(image, sectionHeaders + 2 * 0x28);
+				LittleEndian.GetBytes((ushort)3).CopyTo(image, peHeader + 6);
+				LittleEndian.GetBytes(rva + alignment).CopyTo(image, peHeader + 24 + 56);
+			}
+			return image;
+		}
+
+		// If the number of sections is a bit too big, the bytes after the real headers are the first section's data
+		[Theory]
+		[InlineData(4)]
+		[InlineData(5)]
+		[InlineData(6)]
+		[InlineData(300)]
+		public void DataAfterTheSectionHeadersIsNotASectionHeader(int count) {
+			var image = CreateImageWith3Sections();
+			var original = (byte[])image.Clone();
+			LittleEndian.GetBytes((ushort)count).CopyTo(image, GetPEHeaderOffset(image) + 6);
+			var memoryImage = CreateMemoryLayout(original);
+			LittleEndian.GetBytes((ushort)count).CopyTo(memoryImage, GetPEHeaderOffset(image) + 6);
+			// Changed in memory
+			LittleEndian.GetBytes(uint.MaxValue).CopyTo(memoryImage, GetPEHeaderOffset(image) + 24 + 60);
+
+			using var expected = dnlib.DotNet.ModuleDefMD.Load(original);
+			var stream = new MemoryStream();
+			using (var module = dnlib.DotNet.ModuleDefMD.Load(image)) {
+				Assert.Equal(3, module.Metadata.PEImage.ImageSectionHeaders.Count);
+				ModuleComparer.AssertEqual(expected, module);
+				// It throws if there's an error
+				module.NativeWrite(stream);
+			}
+			using (var written = dnlib.DotNet.ModuleDefMD.Load(stream.ToArray()))
+				Assert.Equal(expected.GetTypes().Select(a => a.FullName), written.GetTypes().Select(a => a.FullName));
+			using (var module = dnlib.DotNet.ModuleDefMD.LoadUnsafe(CopyToMemory(memoryImage))) {
+				Assert.Equal(3, module.Metadata.PEImage.ImageSectionHeaders.Count);
+				ModuleComparer.AssertEqual(expected, module);
+			}
+		}
+
+		// The memory after the start of the first section's data may not be mapped, so LoadUnsafe() doesn't read a header there, also not
+		// if SizeOfHeaders says that it's a header
+		[Theory]
+		[InlineData(ImageLayout.File)]
+		[InlineData(ImageLayout.Memory)]
+		public void LoadUnsafeDoesNotReadHeadersAfterTheStartOfTheData(ImageLayout layout) {
+			var image = layout == ImageLayout.File ? (byte[])Image.Clone() : CreateMemoryLayout(Image);
+			int sectionHeadersOffset = GetSectionHeadersOffset(image);
+			// The data of the first section starts in the header of the second one
+			LittleEndian.GetBytes(sectionHeadersOffset + 0x28 + 8).CopyTo(image, sectionHeadersOffset + 20);
+			LittleEndian.GetBytes(uint.MaxValue).CopyTo(image, GetPEHeaderOffset(image) + 24 + 60);
+			var memory = CopyToMemory(image);
+
+			using (var peImage = new PEImage(memory, (uint)image.Length, layout, verify: true))
+				Assert.Equal(2, peImage.ImageSectionHeaders.Count);
+			using (var peImage = PEImage.LoadUnsafe(memory, layout, verify: true))
+				Assert.Single(peImage.ImageSectionHeaders);
 		}
 
 		// A file that ends in its headers
