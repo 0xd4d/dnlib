@@ -616,14 +616,6 @@ namespace dnlib.DotNet {
 			if (methodBase is null)
 				return null;
 
-			if (TryToUseMethodDefs && IsThisModule(methodBase.Module) &&
-				!methodBase.IsGenericMethod && (methodBase.DeclaringType is null || !methodBase.DeclaringType.IsGenericType) &&
-				methodBase.TryGetMetadataToken(out int methodToken) && module.ResolveToken(methodToken) is MethodDef md) {
-				// In same module and method and declaring type are both non-generic, directly resolve method definition.
-				// Obfuscator may rename many methods into same name then TryResolveMethod will return inconsistent method.
-				return md;
-			}
-
 			bool isMethodSpec = methodBase.IsGenericButNotGenericMethodDefinition();
 			if (isMethodSpec) {
 				IMethodDefOrRef? method;
@@ -657,6 +649,12 @@ namespace dnlib.DotNet {
 
 		// Imports a method that isn't a generic method instance as a MemberRef, or as a MethodDef if it's in this module
 		IMethodDefOrRef? ImportMethodDefOrRef(MethodBase methodBase) {
+			if (TryToUseMethodDefs && IsMemberOfDefinitionInThisModule(methodBase) &&
+				methodBase.TryGetMetadataToken(out int methodToken) && module.ResolveToken(methodToken) is MethodDef md) {
+				// Obfuscator may rename many methods into same name then TryResolveMethod will return inconsistent method.
+				return md;
+			}
+
 			IMemberRefParent? parent;
 			if (methodBase.DeclaringType is null) {
 				// It's the global type. We can reference it with a ModuleRef token.
@@ -686,6 +684,19 @@ namespace dnlib.DotNet {
 			var methodSig = CreateMethodSig(origMethod, parent);
 			IMethodDefOrRef? methodRef = module.UpdateRowId(new MemberRefUser(module, methodBase.Name, methodSig, parent));
 			return TryResolveMethod(methodRef);
+		}
+
+		// If it's a member of a type definition in this module (or a global member), its token is the token of the member's
+		// definition. A member of a generic instance type can't be replaced by the definition.
+		readonly bool IsMemberOfDefinitionInThisModule(MemberInfo member) {
+			if (!IsThisModule(member.Module))
+				return false;
+			// The mapper can replace the type. It isn't called if neither the type nor the method is generic.
+			if (member is MethodBase { IsGenericMethod: true } && mapper is not null)
+				return false;
+			if (member.DeclaringType is not { IsGenericType: true } declaringType)
+				return true;
+			return declaringType.IsGenericTypeDefinition && !treatGenericTypeDefsAsGenericInsts && mapper is null;
 		}
 
 		static bool HasNilRid(int token) => (token & 0x00FFFFFF) == 0;
@@ -785,10 +796,8 @@ namespace dnlib.DotNet {
 			if (fieldInfo is null)
 				return null;
 
-			if (TryToUseFieldDefs && IsThisModule(fieldInfo.Module) &&
-				(fieldInfo.DeclaringType is null || !fieldInfo.DeclaringType.IsGenericType) &&
+			if (TryToUseFieldDefs && IsMemberOfDefinitionInThisModule(fieldInfo) &&
 				fieldInfo.TryGetMetadataToken(out int fieldToken) && module.ResolveToken(fieldToken) is FieldDef fd) {
-				// In same module and declaring type is non-generic, directly resolve field definition.
 				// Obfuscator may rename many fields into same name then TryResolveField will return inconsistent field.
 				return fd;
 			}

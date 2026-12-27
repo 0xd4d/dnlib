@@ -592,6 +592,55 @@ namespace dnlib.Tests.Importing {
 			Assert.Equal("System.Int32", Assert.Single(imported.GenericInstMethodSig!.GenericArguments).FullName);
 		}
 
+		// Obfuscators give several members of a type the same name and signature. The metadata token says which one it is. It
+		// was only used if neither the type nor the method was generic, else the first member with the name was returned.
+		[Fact]
+		public void MembersWithTheSameNameAndSignatureAreFoundByTheirToken() {
+			var created = new CreatedModule();
+			var types = created.Module.CorLibTypes;
+			var genericType = new TypeDefUser("Ns", "Generic`1", types.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public };
+			genericType.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "T"));
+			created.Module.Types.Add(genericType);
+			foreach (var type in new[] { created.Type, genericType }) {
+				for (int i = 0; i < 3; i++) {
+					var generic = new MethodDefUser("Same", MethodSig.CreateStaticGeneric(1, types.Void, new GenericMVar(0)), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+					generic.GenericParameters.Add(new GenericParamUser(0, GenericParamAttributes.NonVariant, "U"));
+					generic.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					type.Methods.Add(generic);
+					var method = new MethodDefUser("Same", MethodSig.CreateStatic(types.Void), MethodImplAttributes.IL, MethodAttributes.Public | MethodAttributes.Static) { Body = new CilBody() };
+					method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
+					type.Methods.Add(method);
+					type.Fields.Add(new FieldDefUser("Same", new FieldSig(types.Int32), FieldAttributes.Public | FieldAttributes.Static));
+				}
+			}
+			var image = created.Write();
+			using var loaded = new LoadedAssembly(image);
+			using var module = ModuleDefMD.Load(image);
+			var importer = new Importer(module, ImporterOptions.TryToUseDefs);
+			const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
+
+			foreach (var name in new[] { "Ns.Type", "Ns.Generic`1" }) {
+				var type = loaded.Assembly.GetType(name)!;
+				var methods = type.GetMethods(flags);
+				Assert.Equal(6, methods.Length);
+				foreach (var method in methods) {
+					Assert.Equal(method.MetadataToken, Assert.IsType<MethodDef>(importer.Import(method), exactMatch: false).MDToken.ToInt32());
+					if (method.IsGenericMethod) {
+						var instance = Assert.IsType<MethodSpec>(importer.Import(method.MakeGenericMethod(typeof(int))), exactMatch: false);
+						Assert.Equal(method.MetadataToken, Assert.IsType<MethodDef>(instance.Method, exactMatch: false).MDToken.ToInt32());
+					}
+				}
+				var fields = type.GetFields(flags);
+				Assert.Equal(3, fields.Length);
+				foreach (var field in fields)
+					Assert.Equal(field.MetadataToken, Assert.IsType<FieldDef>(importer.Import(field), exactMatch: false).MDToken.ToInt32());
+			}
+			// A method of a generic instance type, or of a generic type as an operand, isn't the definition
+			var genericMethod = loaded.Assembly.GetType("Ns.Generic`1")!.GetMethods(flags).First(a => !a.IsGenericMethod);
+			Assert.IsType<MemberRef>(importer.ImportAsOperand(genericMethod), exactMatch: false);
+			Assert.IsType<MemberRef>(importer.Import(loaded.Assembly.GetType("Ns.Generic`1")!.MakeGenericType(typeof(int)).GetMethods(flags).First(a => !a.IsGenericMethod)), exactMatch: false);
+		}
+
 		// With TryToUseExistingAssemblyRefs, the AssemblyRef that the module already has for the type's assembly
 		// is the scope of the imported type
 		[Fact]

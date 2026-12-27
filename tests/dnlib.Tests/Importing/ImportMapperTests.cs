@@ -52,6 +52,34 @@ public class Original {
 
 		Importer CreateImporter(ImportMapper mapper) => new(target, 0, new GenericParamContext(), mapper);
 
+		public class ReflectionOriginal {
+			public static void GenericMethod<T>() { }
+		}
+
+		public class GenericReflectionOriginal<T> {
+			public static readonly int Field;
+			public static void Method() { }
+		}
+
+		sealed class OwnTypeMapper(ITypeDefOrRef replacement) : ImportMapper {
+			public override ITypeDefOrRef? Map(Type source) =>
+				source == typeof(ReflectionOriginal) || source == typeof(GenericReflectionOriginal<>) ? replacement : null;
+		}
+
+		// The types and members belong to the module that they're imported into, so they could be replaced by their definitions
+		[Fact]
+		public void MapperReplacesTheTypesOfTheModuleItself() {
+			using var module = ModuleDefMD.Load(typeof(ImportMapperTests).Module.FullyQualifiedName);
+			var mapped = new TypeRefUser(module, "Ns", "Mapped", new AssemblyRefUser("Mapped"));
+			var importer = new Importer(module, ImporterOptions.TryToUseDefs, new GenericParamContext(), new OwnTypeMapper(mapped));
+			var genericMethod = typeof(ReflectionOriginal).GetMethod(nameof(ReflectionOriginal.GenericMethod))!;
+
+			Assert.Same(mapped, ((MemberRef)importer.Import(genericMethod)!).Class);
+			Assert.Same(mapped, ((MemberRef)((MethodSpec)importer.Import(genericMethod.MakeGenericMethod(typeof(int)))!).Method!).Class);
+			Assert.Same(mapped, ((MemberRef)importer.Import(typeof(GenericReflectionOriginal<>).GetMethod("Method"))!).Class);
+			Assert.Same(mapped, ((MemberRef)importer.Import(typeof(GenericReflectionOriginal<>).GetField("Field"))!).Class);
+		}
+
 		[Fact]
 		public void WithoutAMapperTheOriginalsAreReferenced() {
 			var importer = new Importer(target);
