@@ -83,9 +83,8 @@ namespace dnlib.Tests.Pdb {
 		// A sequence point that a portable PDB can't store is an error: a line or column that's negative or too
 		// big, or an end before the start. If the error is ignored, the values are changed to valid ones like
 		// Microsoft's PDB converter does it.
-		// Fixed in f712362a: too big values became 0xFEEFED (lines) and 0xFFFE (columns), the
-		// biggest values that System.Reflection.Metadata before .NET 12 reads. They're now the biggest valid
-		// values, so the written file is read with dnlib.
+		// Fixed in f712362a: too big lines became 0xFEEFED, the biggest line that System.Reflection.Metadata before
+		// .NET 12 reads. They're now the biggest valid line, so the written file is read with dnlib.
 		[Theory]
 		[InlineData(-1, 5, 10, 6, 0, 5, 10, 6)]                             // negative line
 		[InlineData(10, -3, 11, -1, 10, 0, 11, 0)]                          // negative columns
@@ -93,8 +92,8 @@ namespace dnlib.Tests.Pdb {
 		[InlineData(10, 9, 10, 4, 10, 9, 10, 10)]                           // ends at an earlier column
 		[InlineData(10, 5, 0xFEEFEE, 6, 10, 5, 0xFEEFED, 6)]                // the end line is the "hidden" line
 		[InlineData(0x20000000, 1, 0x20000001, 2, 0x1FFFFFFF, 1, 0x1FFFFFFF, 2)]    // lines are too big
-		[InlineData(10, 0x10000, 11, 0x20000, 10, 0xFFFF, 11, 0xFFFF)]      // columns are too big
-		[InlineData(10, 0x10000, 10, 0x20000, 10, 0xFFFE, 10, 0xFFFF)]      // and nothing is left of its width
+		[InlineData(10, 0x10000, 11, 0x20000, 10, 0xFFFE, 11, 0xFFFE)]      // columns are too big
+		[InlineData(10, 0x10000, 10, 0x20000, 10, 0xFFFD, 10, 0xFFFE)]      // and nothing is left of its width
 		public void InvalidSequencePointIsAnErrorAndIsWrittenWithValidValues(int startLine, int startColumn, int endLine, int endColumn,
 				int writtenStartLine, int writtenStartColumn, int writtenEndLine, int writtenEndColumn) {
 			void Change(ModuleDefMD module) {
@@ -120,10 +119,26 @@ namespace dnlib.Tests.Pdb {
 				(sequencePoint.StartLine, sequencePoint.StartColumn, sequencePoint.EndLine, sequencePoint.EndColumn));
 		}
 
-		// The biggest valid lines and columns, and the lines next to the "hidden" line, are written as they are
+		// Fixed in this commit: column 0xFFFF is valid, but System.Reflection.Metadata before .NET 12 then reads no sequence point of
+		// the method. It's written as 0xFFFE, like Roslyn does it.
 		[Theory]
-		[InlineData(0x1FFFFFFE, 0xFFFE, 0x1FFFFFFF, 0xFFFF)]
-		[InlineData(0x1FFFFFFF, 0xFFFE, 0x1FFFFFFF, 0xFFFF)]
+		[InlineData(10, 5, 10, 0xFFFF, 10, 5, 10, 0xFFFE)]
+		[InlineData(10, 0xFFFF, 11, 2, 10, 0xFFFE, 11, 2)]
+		[InlineData(10, 0xFFFE, 10, 0xFFFF, 10, 0xFFFD, 10, 0xFFFE)]
+		[InlineData(10, 0xFFFF, 10, 0xFFFF, 10, 0xFFFD, 10, 0xFFFE)]
+		public void ColumnFFFFIsWrittenAsFFFE(int startLine, int startColumn, int endLine, int endColumn,
+				int writtenStartLine, int writtenStartColumn, int writtenEndLine, int writtenEndColumn) {
+			var written = ChangeAndWrite(module => {
+				var sequencePoint = DebugInfoSource.GetMethod(module, "Sum").Body!.GetSequencePointOfEveryInstruction().OfType<SequencePoint>().First();
+				(sequencePoint.StartLine, sequencePoint.StartColumn, sequencePoint.EndLine, sequencePoint.EndColumn) = (startLine, startColumn, endLine, endColumn);
+			});
+			AssertFirstSequencePointOfSum(written, writtenStartLine, writtenStartColumn, writtenEndLine, writtenEndColumn);
+		}
+
+		// The biggest lines and columns, and the lines next to the "hidden" line, are written as they are
+		[Theory]
+		[InlineData(0x1FFFFFFE, 0xFFFE, 0x1FFFFFFF, 0xFFFE)]
+		[InlineData(0x1FFFFFFF, 0xFFFD, 0x1FFFFFFF, 0xFFFE)]
 		[InlineData(0xFEEFED, 0, 0xFEEFEF, 0)]
 		[InlineData(0xFEEFEF, 1, 0xFEEFEF, 2)]
 		[InlineData(0, 0, 0, 1)]

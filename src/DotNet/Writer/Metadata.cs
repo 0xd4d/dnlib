@@ -4292,18 +4292,22 @@ namespace dnlib.DotNet.Writer {
 					endColumn = startColumn;
 			}
 
+			// 0xFFFF is a valid column, but System.Reflection.Metadata before .NET 12 rejects it and then reads no sequence
+			// point of the method. Roslyn also writes 0xFFFE.
+			const int MaxWrittenColumn = MaxColumn - 1;
+			startColumn = Math.Min(startColumn, MaxWrittenColumn);
+			endColumn = Math.Min(endColumn, MaxWrittenColumn);
+
 			if (endLine == startLine && endColumn == startColumn) {
 				// Only hidden sequence points can have zero width: (0, 0) is the hidden-sequence-point-record.
 				// Do what Microsoft's Pdb2Pdb does: (line, 0, line, 0) (written by eg. C++/CLI) is the whole
-				// line, anything else gets a width of one column. Pdb2Pdb uses 0xFFFF as the end column of
-				// a whole line. That's a valid column, but System.Reflection.Metadata before .NET 12
-				// rejects it and then reads no sequence point of the method, so use 0xFFFE: it's still the
-				// whole line. A start column of 0xFFFF has no next column, so it becomes 0xFFFE-0xFFFF.
+				// line, anything else gets a width of one column. The biggest column has no next column, so it
+				// starts one column earlier.
 				if (startColumn == 0)
-					endColumn = MaxColumn - 1;
-				else if (startColumn == MaxColumn) {
-					startColumn = MaxColumn - 1;
-					endColumn = MaxColumn;
+					endColumn = MaxWrittenColumn;
+				else if (startColumn == MaxWrittenColumn) {
+					startColumn = MaxWrittenColumn - 1;
+					endColumn = MaxWrittenColumn;
 				}
 				else
 					endColumn = startColumn + 1;
