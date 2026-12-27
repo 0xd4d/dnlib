@@ -246,17 +246,59 @@ namespace dnlib.DotNet {
 		/// <returns></returns>
 		public static TypeRef? ToCLR(ModuleDef? module, TypeDef? td, out bool isClrValueType) {
 			isClrValueType = false;
-			if (td is null || !td.IsWindowsRuntime)
+			if (td is null)
 				return null;
+			if (!td.IsWindowsRuntime)
+				return ImplementationTypeToCLR(module, td, out isClrValueType);
 			var asm = td.DefinitionAssembly;
 			if (asm is null || !asm.IsContentTypeWindowsRuntime)
 				return null;
 
-			if (!winMDToCLR.TryGetValue(new ClassName(td.Namespace, td.Name), out var pc))
-				return null;
+			if (!winMDToCLR.TryGetValue(new ClassName(td.Namespace, td.Name), out var pc)) {
+				if (GetImplementationType(td) == td)
+					return null;
+				isClrValueType = td.IsValueType;
+				return new TypeRefUser(module, td.Namespace, WinRTPrefix + td.Name, new AssemblyRefUser(asm));
+			}
 
 			isClrValueType = pc.ClrClass.IsValueType;
 			return new TypeRefUser(module, pc.ClrClass.Namespace, pc.ClrClass.Name, CreateAssembly(module, pc.ContractAssembly));
+		}
+
+		// WinMDExp writes two versions of a class of a managed WinMD file: the public Foo, which only describes the Windows
+		// Runtime class (its methods have no code), and the internal <CLR>Foo with the implementation. The CLR swaps the names:
+		// Foo is the implementation, and the description is <WinRT>Foo.
+		const string ClrPrefix = "<CLR>";
+		const string WinRTPrefix = "<WinRT>";
+
+		static TypeRefUser? ImplementationTypeToCLR(ModuleDef? module, TypeDef td, out bool isClrValueType) {
+			isClrValueType = false;
+			if (!IsImplementationType(td) || td.DefinitionAssembly is not { IsContentTypeWindowsRuntime: true } asm)
+				return null;
+			isClrValueType = td.IsValueType;
+			return new TypeRefUser(module, td.Namespace, td.Name.String.Substring(ClrPrefix.Length), new AssemblyRefUser(asm));
+		}
+
+		static bool IsImplementationType(TypeDef td) =>
+			td.IsSpecialName && td.IsNotPublic && td.Module is { IsManagedWinMD: true } && UTF8String.ToSystemStringOrEmpty(td.Name).StartsWith(ClrPrefix, StringComparison.Ordinal);
+
+		/// <summary>
+		/// Checks whether <paramref name="td"/> only describes a class that has an implementation
+		/// </summary>
+		/// <param name="td">Type</param>
+		internal static bool HasImplementationType(TypeDef td) => GetImplementationType(td) != td;
+
+		/// <summary>
+		/// Gets the implementation of a type of a managed WinMD file. Returns <paramref name="td"/> if there's none.
+		/// </summary>
+		/// <param name="td">Type or <c>null</c></param>
+		internal static TypeDef? GetImplementationType(TypeDef? td) {
+			// Only classes and enums have two versions
+			if (td is null || !td.IsWindowsRuntime || !td.IsPublic || td.IsInterface || td.Module is not { IsManagedWinMD: true } module)
+				return td;
+			var name = ClrPrefix + td.Name;
+			var type = module.Find(UTF8String.IsNullOrEmpty(td.Namespace) ? name : td.Namespace + "." + name, isReflectionName: false);
+			return type is not null && IsImplementationType(type) ? type : td;
 		}
 
 		/// <summary>

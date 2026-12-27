@@ -69,7 +69,8 @@ namespace dnlib.DotNet {
 				var asm = assemblyResolver.Resolve(asmRef, sourceModule ?? nonNestedModule);
 				if (asm is null)
 					return null;
-				return asm.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
+				var type = asm.Find(typeRef, TypeRefCanReferenceGlobalType, out var forwarder) ?? ResolveExportedType(asm.Modules, typeRef, sourceModule, forwarder);
+				return ProjectWinMDRefs ? WinMDHelpers.GetImplementationType(type) : type;
 			}
 
 			if (nonNestedResolutionScope is ModuleDef moduleDef) {

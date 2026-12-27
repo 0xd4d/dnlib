@@ -923,7 +923,8 @@ namespace dnlib.DotNet {
 			var mapped = mapper?.Map(type);
 			if (mapped is not null)
 				return mapped;
-			if (MustProjectWinMD(type.Module) && WinMDHelpers.ToCLR(module, type, out bool isValueType) is TypeRef clrType) {
+			// A class that has an implementation is imported with its own name, which is the implementation's .NET name
+			if (MustProjectWinMD(type.Module) && !WinMDHelpers.HasImplementationType(type) && WinMDHelpers.ToCLR(module, type, out bool isValueType) is TypeRef clrType) {
 				isClrValueType = isValueType;
 				return TryResolve(Import2(clrType));
 			}

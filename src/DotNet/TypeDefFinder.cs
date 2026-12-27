@@ -12,7 +12,8 @@ namespace dnlib.DotNet {
 	sealed class TypeDefFinder : ITypeDefFinder, IDisposable {
 		// A TypeRef doesn't match the global type or a type nested in it, like the CLR: its type hash table
 		// (clsload.cpp PopulateAvailableClassHashTable()) doesn't have them
-		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope;
+		// The names are the names in the file: the Resolver has already projected a reference to a type of a WinMD file.
+		internal const SigComparerOptions TypeComparerOptions = SigComparerOptions.DontCompareTypeScope | SigComparerOptions.DontProjectWinMDRefs;
 		const SigComparerOptions GlobalTypeComparerOptions = TypeComparerOptions | SigComparerOptions.TypeRefCanReferenceGlobalType;
 		Dictionary<ITypeDefOrRef, TypeDef> typeRefCache = new(new TypeEqualityComparer(TypeComparerOptions));
 		Dictionary<string, TypeDef> normalNameCache = new(StringComparer.Ordinal);

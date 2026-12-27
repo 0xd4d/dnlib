@@ -1,6 +1,7 @@
 // dnlib: See LICENSE.txt for more info
 
 using System;
+using System.Collections.Generic;
 using dnlib.DotNet;
 using Xunit;
 
@@ -218,6 +219,65 @@ namespace dnlib.Tests.Comparing {
 			Assert.Null(otherClass.Resolve(Reference("Dispose", "OtherClass")));
 			Assert.Same(ownClose, otherClass.Resolve(Reference("Close", "OtherClass")));
 			Assert.Equal("System.IDisposable", WinMDHelpers.ToCLR(winmd, closable)!.FullName);
+		}
+
+		sealed class SingleAssemblyResolver(AssemblyDef assembly) : IAssemblyResolver {
+			public AssemblyDef? Resolve(IAssembly? asmRef, ModuleDef? sourceModule) => asmRef?.Name == assembly.Name ? assembly : null;
+		}
+
+		// WinMDExp writes two versions of the classes of a Windows Runtime component that is written in C#: Class1, whose methods
+		// have no code, and the internal <CLR>Class1 with the code. The CLR swaps their names, so a reference to Class1 is the
+		// class with the code.
+		[Theory, InlineData(false), InlineData(true)]
+		public void ReferenceToAClassOfAManagedWinMDFileIsItsImplementation(bool typeCache) {
+			var component = new ModuleDefUser("Component.winmd") { RuntimeVersion = "WindowsRuntime 1.4;CLR v4.0.30319" };
+			var assembly = new AssemblyDefUser("Component", new Version(255, 255, 255, 255)) { ContentType = AssemblyAttributes.ContentType_WindowsRuntime };
+			assembly.Modules.Add(component);
+			TypeDefUser AddType(string name, TypeAttributes attributes) {
+				var type = new TypeDefUser("Ns", name, component.CorLibTypes.Object.TypeDefOrRef) { Attributes = attributes };
+				component.Types.Add(type);
+				return type;
+			}
+			const TypeAttributes implementationAttributes = TypeAttributes.NotPublic | TypeAttributes.SpecialName;
+			var implementation = AddType("<CLR>Class1", implementationAttributes);
+			var description = AddType("Class1", TypeAttributes.Public | TypeAttributes.WindowsRuntime);
+			// The order of the rows doesn't matter
+			var description2 = AddType("Class2", TypeAttributes.Public | TypeAttributes.WindowsRuntime);
+			var implementation2 = AddType("<CLR>Class2", implementationAttributes);
+			var single = AddType("Single", TypeAttributes.Public | TypeAttributes.WindowsRuntime);
+			var method = new MethodDefUser("M", MethodSig.CreateInstance(new ClassSig(implementation2)));
+			implementation.Methods.Add(method);
+			component.EnableTypeDefFindCache = typeCache;
+			module.Context = new ModuleContext(new SingleAssemblyResolver(assembly));
+
+			TypeRefUser Reference(string name) => new(module, "Ns", name, new AssemblyRefUser(assembly));
+			Assert.Same(implementation, Reference("Class1").Resolve());
+			Assert.Same(implementation2, Reference("Class2").Resolve());
+			Assert.Same(single, Reference("Single").Resolve());
+			Assert.Same(method, new MemberRefUser(module, "M", MethodSig.CreateInstance(new ClassSig(Reference("Class2"))), Reference("Class1")).ResolveMethod());
+			// Without the projection, it's the type with the name
+			var resolver = new Resolver(module.Context.AssemblyResolver) { ProjectWinMDRefs = false };
+			foreach (var type in component.Types) {
+				if (type.IsGlobalModuleType)
+					continue;
+				Assert.Same(type, component.Find(Reference(type.Name)));
+				Assert.Same(type, resolver.Resolve(Reference(type.Name), module));
+			}
+			Assert.Same(implementation, Reference("<CLR>Class1").Resolve());
+			// The imported references are the implementation too
+			foreach (var type in new[] { implementation2, description2 })
+				Assert.Same(implementation2, new Importer(module).Import(type).ResolveTypeDef());
+
+			Assert.Equal("Ns.Class1", WinMDHelpers.ToCLR(module, implementation)!.FullName);
+			Assert.Equal("Ns.<WinRT>Class1", WinMDHelpers.ToCLR(module, description)!.FullName);
+			Assert.Null(WinMDHelpers.ToCLR(module, single));
+			Assert.True(new SigComparer().Equals(implementation, Reference("Class1")));
+			Assert.Equal(new SigComparer().GetHashCode(implementation), new SigComparer().GetHashCode(Reference("Class1")));
+			// They're different types, eg. in a dictionary
+			Assert.False(new SigComparer().Equals(description, Reference("Class1")));
+			Assert.False(new SigComparer().Equals(implementation, description));
+			Assert.False(new SigComparer(SigComparerOptions.DontProjectWinMDRefs).Equals(implementation, description));
+			Assert.Equal(component.Types.Count, new HashSet<TypeDef>(component.Types, TypeEqualityComparer.Instance).Count);
 		}
 
 		// A module that references System.Runtime 4.0.10.0 and 4.0.20.0, a Windows Runtime assembly that's also
