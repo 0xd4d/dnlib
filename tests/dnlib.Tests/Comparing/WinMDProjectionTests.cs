@@ -177,6 +177,49 @@ namespace dnlib.Tests.Comparing {
 			Assert.False(new SigComparer(options | SigComparerOptions.DontProjectWinMDRefs).Equals(closeRef, disposeRef));
 		}
 
+		// The CLR also gives the method of a Windows Runtime class that implements IClosable.Close() the name Dispose. The C#
+		// compiler references it as HttpClient::Dispose().
+		[Fact]
+		public void CloseMethodOfAClassThatImplementsIClosableIsDispose() {
+			var winmd = CreateWindowsRuntimeModule(out var closable, out var close);
+			var signature = MethodSig.CreateInstance(winmd.CorLibTypes.Void);
+			MethodDefUser AddClass(string name, out TypeDefUser type) {
+				type = new TypeDefUser("Windows.Web.Http", name, winmd.CorLibTypes.Object.TypeDefOrRef) { Attributes = TypeAttributes.Public | TypeAttributes.WindowsRuntime };
+				winmd.Types.Add(type);
+				var method = new MethodDefUser("Close", signature, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot);
+				type.Methods.Add(method);
+				return method;
+			}
+			// Real files use references to the interface, also if it's in the same file
+			var closableRef = new TypeRefUser(winmd, "Windows.Foundation", "IClosable", WindowsRuntimeAssembly());
+			var httpClose = AddClass("HttpClient", out var httpClient);
+			httpClose.Overrides.Add(new MethodOverride(httpClose, new MemberRefUser(winmd, "Close", signature, closableRef)));
+			var otherClose = AddClass("WithDefinition", out var withDefinition);
+			otherClose.Overrides.Add(new MethodOverride(otherClose, close));
+			// Not IClosable
+			var ownClose = AddClass("OtherClass", out var otherClass);
+			ownClose.Overrides.Add(new MethodOverride(ownClose, new MemberRefUser(winmd, "Close", signature, WindowsRuntimeType("Windows.Web.Http", "IOther"))));
+
+			const SigComparerOptions options = SigComparerOptions.CompareMethodFieldDeclaringType;
+			MemberRefUser Reference(string method, string type) => new(module, method, MethodSig.CreateInstance(module.CorLibTypes.Void), WindowsRuntimeType("Windows.Web.Http", type));
+			foreach (var (method, type) in new[] { (httpClose, httpClient), (otherClose, withDefinition) }) {
+				var dispose = Reference("Dispose", type.Name);
+				Assert.Equal("Dispose", WinMDHelpers.ToCLR(winmd, method)!.Name);
+				Assert.Same(method, type.Resolve(dispose));
+				Assert.Null(type.Resolve(dispose, SigComparerOptions.DontProjectWinMDRefs));
+				Assert.True(new SigComparer(options).Equals(method, dispose));
+				Assert.True(new SigComparer(options).Equals(dispose, method));
+				Assert.True(new SigComparer(options).Equals(method, method));
+				Assert.Equal(new SigComparer(options).GetHashCode(method), new SigComparer(options).GetHashCode(dispose));
+				Assert.False(new SigComparer(options).Equals(method, Reference("Close", type.Name)));
+				Assert.True(new SigComparer(options | SigComparerOptions.DontProjectWinMDRefs).Equals(method, Reference("Close", type.Name)));
+			}
+			Assert.Null(WinMDHelpers.ToCLR(winmd, ownClose));
+			Assert.Null(otherClass.Resolve(Reference("Dispose", "OtherClass")));
+			Assert.Same(ownClose, otherClass.Resolve(Reference("Close", "OtherClass")));
+			Assert.Equal("System.IDisposable", WinMDHelpers.ToCLR(winmd, closable)!.FullName);
+		}
+
 		// A module that references System.Runtime 4.0.10.0 and 4.0.20.0, a Windows Runtime assembly that's also
 		// called System.Runtime, and System.Runtime with another public key
 		static byte[] CreateImageWithReferencesToTheContractAssembly() {

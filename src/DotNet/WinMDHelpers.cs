@@ -399,8 +399,8 @@ namespace dnlib.DotNet {
 
 			return new MemberRefUser(mr.Module, DisposeName, msig, newCl);
 		}
-		static readonly UTF8String CloseName = new("Close");
-		static readonly UTF8String DisposeName = new("Dispose");
+		internal static readonly UTF8String CloseName = new("Close");
+		internal static readonly UTF8String DisposeName = new("Dispose");
 
 		static bool IsIDisposable(TypeRef tr) => tr.Name == IDisposableName && tr.Namespace == IDisposableNamespace;
 		static readonly UTF8String IDisposableNamespace = new("System");
@@ -422,11 +422,34 @@ namespace dnlib.DotNet {
 			if (declType is null)
 				return null;
 
-			var tr = ToCLR(module, declType);
-			if (tr is null || !IsIDisposable(tr))
-				return null;
+			// IClosable::Close()
+			if (ToCLR(module, declType) is TypeRef tr && IsIDisposable(tr))
+				return new MemberRefUser(md.Module, DisposeName, md.MethodSig, tr);
 
-			return new MemberRefUser(md.Module, DisposeName, md.MethodSig, tr);
+			// The method of a class that implements IClosable::Close(). The CLR gives it the same name.
+			if (ImplementsIClosableClose(module, declType, md))
+				return new MemberRefUser(md.Module, DisposeName, md.MethodSig, declType);
+
+			return null;
 		}
+
+		// See MethodDefTreatment.DisposeMethod in System.Reflection.Metadata's MetadataReader.CalculateMethodDefTreatmentAndRowId()
+		static bool ImplementsIClosableClose(ModuleDef? module, TypeDef declType, MethodDef md) {
+			if (!declType.IsWindowsRuntime || declType.IsInterface || declType.IsNested || declType.DefinitionAssembly is not { IsContentTypeWindowsRuntime: true })
+				return false;
+			foreach (var ovr in md.Overrides) {
+				if (ovr.MethodDeclaration is not { } decl || decl.Name != CloseName)
+					continue;
+				var declClr = decl switch {
+					MemberRef mr => ToCLR(module, mr.Class as TypeRef),
+					MethodDef closeDef => ToCLR(module, closeDef.DeclaringType),
+					_ => null,
+				};
+				if (declClr is not null && IsIDisposable(declClr))
+					return true;
+			}
+			return false;
+		}
+
 	}
 }

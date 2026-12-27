@@ -1045,7 +1045,7 @@ namespace dnlib.DotNet {
 			if (methodSig is not null)
 				return IsReadLikeMono(memberRef.Module) ?
 					ResolveMethodLikeMono(memberRef.Name, methodSig, options, memberRef.Module!) :
-					ResolveMethod(memberRef.Name, methodSig, options, memberRef.Module);
+					ResolveMethod(memberRef.Name, methodSig, options, memberRef.Module) ?? ResolveWinMDDispose(memberRef, options);
 
 			var fieldSig = memberRef.FieldSig;
 			if (fieldSig is not null) {
@@ -1093,6 +1093,14 @@ namespace dnlib.DotNet {
 				return firstMethod;
 			return ResolveMethod(name, sig, options, sourceModule) ??
 				(IsInterface ? sourceModule.CorLibTypes.Object.TypeDefOrRef.ResolveTypeDef()?.ResolveMethod(name, sig, options, sourceModule) : null);
+		}
+
+		// The CLR calls the Close() method of a Windows Runtime class Dispose() if it implements IClosable::Close()
+		MethodDef? ResolveWinMDDispose(MemberRef memberRef, SigComparerOptions options) {
+			if (memberRef.Name != WinMDHelpers.DisposeName || !IsWindowsRuntime || (options & SigComparerOptions.DontProjectWinMDRefs) != 0)
+				return null;
+			var method = ResolveMethod(WinMDHelpers.CloseName, memberRef.MethodSig, options, memberRef.Module);
+			return WinMDHelpers.ToCLR(method?.Module, method) is not null ? method : null;
 		}
 
 		// Like the CLR's MemberLoader::FindField(): only this type is searched and literal fields
