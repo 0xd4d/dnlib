@@ -437,13 +437,22 @@ namespace dnlib.DotNet.Pdb {
 		/// <param name="documents">All documents that will be written</param>
 		internal static Compiler GetCompilerOfDocuments(ModuleDef module, IEnumerable<PdbDocument> documents) => CalculateCompiler(module, documents);
 
-		internal void InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body) {
+		/// <summary>
+		/// Initializes a body that was just read. The caller holds the lock of the method's body.
+		/// </summary>
+		/// <param name="module">Module</param>
+		/// <param name="ownerMethod">Method</param>
+		/// <param name="body">Body</param>
+		/// <param name="readCustomDebugInfos"><c>true</c> to also read the method's custom debug infos</param>
+		/// <returns>The method's custom debug infos or <c>null</c> if they weren't read</returns>
+		internal IList<PdbCustomDebugInfo>? InitializeMethodBody(ModuleDefMD module, MethodDef ownerMethod, CilBody body, bool readCustomDebugInfos) {
 			var reader = this.reader;
 			if (reader is null)
-				return;
+				return null;
 
+			SymbolMethod? method;
 			try {
-				var method = reader.GetMethod(ownerMethod, 1);
+				method = reader.GetMethod(ownerMethod, 1);
 				if (method is not null) {
 					var pdbMethod = new PdbMethod();
 					bool sorted = AreOffsetsSorted(body.Instructions);
@@ -456,10 +465,29 @@ namespace dnlib.DotNet.Pdb {
 				// The method's PDB info can't be read (eg. the COM reader failed): the method has none
 				body.PdbMethod = null;
 				body.ClearSequencePoints();
+				return null;
 			}
+
+			if (!readCustomDebugInfos)
+				return null;
+			if (method is null)
+				return Array2.Empty<PdbCustomDebugInfo>();
+			var customDebugInfos = new MethodCustomDebugInfos();
+			try {
+				// Reading the body of another method could deadlock: another thread could read it, and it could need this body
+				if (!method.TryGetCustomDebugInfos(ownerMethod, body, false, customDebugInfos))
+					return null;
+			}
+			catch (Exception ex) when (reader.IsReadError(ex)) {
+				return Array2.Empty<PdbCustomDebugInfo>();
+			}
+			if (customDebugInfos.Count == 0)
+				return Array2.Empty<PdbCustomDebugInfo>();
+			customDebugInfos.SetOriginalBody(body);
+			return customDebugInfos;
 		}
 
-		internal void InitializeCustomDebugInfos(MethodDef ownerMethod, CilBody body, IList<PdbCustomDebugInfo> customDebugInfos) {
+		internal void InitializeCustomDebugInfos(MethodDef ownerMethod, CilBody? body, IList<PdbCustomDebugInfo> customDebugInfos) {
 			var reader = this.reader;
 			if (reader is null)
 				return;
@@ -467,7 +495,7 @@ namespace dnlib.DotNet.Pdb {
 			int count = customDebugInfos.Count;
 			try {
 				var method = reader.GetMethod(ownerMethod, 1);
-				method?.GetCustomDebugInfos(ownerMethod, body, customDebugInfos);
+				method?.TryGetCustomDebugInfos(ownerMethod, body, true, customDebugInfos);
 			}
 			catch (Exception ex) when (reader.IsReadError(ex)) {
 				RemoveAddedCustomDebugInfos(customDebugInfos, count);

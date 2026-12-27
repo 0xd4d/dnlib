@@ -22,12 +22,12 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		/// </summary>
 		/// <param name="method">Method</param>
 		/// <param name="body">The method's body. Needs to be provided by the caller since we're called from
-		/// PDB-init code when the Body property hasn't been initialized yet</param>
+		/// PDB-init code when the Body property hasn't been initialized yet. <c>null</c> if it has no CIL body.</param>
 		/// <param name="result">Place all custom debug info in this list</param>
 		/// <param name="data">Custom debug info from the PDB file</param>
 		/// <param name="pdbReader">Maps the method tokens or <c>null</c> if it's the COM reader, which has no method that returns the
 		/// token map</param>
-		public static void Read(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result, byte[] data, Managed.PdbReader? pdbReader = null) {
+		public static void Read(MethodDef method, CilBody? body, IList<PdbCustomDebugInfo> result, byte[] data, Managed.PdbReader? pdbReader = null) {
 			try {
 				var reader = ByteArrayDataReaderFactory.CreateReader(data);
 				var cdiReader = new PdbCustomDebugInfoReader(method, body, ref reader, pdbReader);
@@ -46,7 +46,7 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
-		PdbCustomDebugInfoReader(MethodDef method, CilBody body, ref DataReader reader, Managed.PdbReader? pdbReader) {
+		PdbCustomDebugInfoReader(MethodDef method, CilBody? body, ref DataReader reader, Managed.PdbReader? pdbReader) {
 			this.pdbReader = pdbReader;
 			module = PdbUtils.GetOriginalModule(method);
 			typeOpt = method.DeclaringType;

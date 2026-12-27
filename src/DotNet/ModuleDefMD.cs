@@ -2796,44 +2796,33 @@ namespace dnlib.DotNet {
 		/// <param name="rva">Method RVA</param>
 		/// <param name="implAttrs">Method impl attrs</param>
 		/// <param name="gpContext">Generic parameter context</param>
+		/// <param name="readCustomDebugInfos"><c>true</c> to also read the method's custom debug infos if it has a CIL body</param>
+		/// <param name="customDebugInfos">The method's custom debug infos or <c>null</c> if they weren't read</param>
 		/// <returns>A <see cref="MethodBody"/> or <c>null</c> if none</returns>
-		internal MethodBody? ReadMethodBody(MethodDefMD method, RVA rva, MethodImplAttributes implAttrs, GenericParamContext gpContext) {
+		internal MethodBody? ReadMethodBody(MethodDefMD method, RVA rva, MethodImplAttributes implAttrs, GenericParamContext gpContext, bool readCustomDebugInfos, out IList<PdbCustomDebugInfo>? customDebugInfos) {
+			customDebugInfos = null;
 			var mDec = MethodDecrypter;
 			if (mDec is not null && mDec.GetMethodBody(method.OrigRid, rva, method.Parameters, gpContext, out var mb)) {
 				if (mb is CilBody cilBody)
-					return InitializeBodyFromPdb(method, cilBody);
+					customDebugInfos = pdbState?.InitializeMethodBody(this, method, cilBody, readCustomDebugInfos);
 				return mb;
 			}
 
 			if (rva == 0)
 				return null;
 			var codeType = implAttrs & MethodImplAttributes.CodeTypeMask;
-			if (codeType == MethodImplAttributes.IL)
-				return InitializeBodyFromPdb(method, ReadCilBody(method.Parameters, rva, gpContext, isOriginalBody: true));
+			if (codeType == MethodImplAttributes.IL) {
+				var body = ReadCilBody(method.Parameters, rva, gpContext, isOriginalBody: true);
+				customDebugInfos = pdbState?.InitializeMethodBody(this, method, body, readCustomDebugInfos);
+				return body;
+			}
 			if (codeType == MethodImplAttributes.Native)
 				return new NativeMethodBody(rva);
 			return null;
 		}
 
-		/// <summary>
-		/// Updates <paramref name="body"/> with the PDB info (if any)
-		/// </summary>
-		/// <param name="method">Owner method</param>
-		/// <param name="body">Method body</param>
-		/// <returns>Returns originak <paramref name="body"/> value</returns>
-		CilBody InitializeBodyFromPdb(MethodDefMD method, CilBody body) {
-			var ps = pdbState;
-			ps?.InitializeMethodBody(this, method, body);
-			return body;
-		}
-
-		internal void InitializeCustomDebugInfos(MethodDefMD method, CilBody? body, IList<PdbCustomDebugInfo> customDebugInfos) {
-			if (body is null)
-				return;
-
-			var ps = pdbState;
-			ps?.InitializeCustomDebugInfos(method, body, customDebugInfos);
-		}
+		internal void InitializeCustomDebugInfos(MethodDefMD method, CilBody? body, IList<PdbCustomDebugInfo> customDebugInfos) =>
+			pdbState?.InitializeCustomDebugInfos(method, body, customDebugInfos);
 
 		/// <summary>
 		/// Reads a string from the #US heap

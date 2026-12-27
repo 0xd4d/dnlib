@@ -8,7 +8,10 @@ using dnlib.DotNet.Pdb.Symbols;
 
 namespace dnlib.DotNet.Pdb.WindowsPdb {
 	static class PseudoCustomDebugInfoFactory {
-		public static PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, MethodDef method, CilBody body, int asyncKickoffMethod, IList<SymbolAsyncStepInfo> asyncStepInfos, uint? asyncCatchHandlerILOffset) {
+		public static PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, MethodDef method, CilBody? body, int asyncKickoffMethod, IList<SymbolAsyncStepInfo> asyncStepInfos, uint? asyncCatchHandlerILOffset, bool canReadOtherBodies, out bool needsOtherBody) {
+			needsOtherBody = false;
+			if (body is null)
+				return null;
 			var kickoffToken = new MDToken(asyncKickoffMethod);
 			if (kickoffToken.Table != Table.Method)
 				return null;
@@ -47,6 +50,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 					Debug2.AssertInput(breakpointMethod is not null);
 					if (breakpointMethod is null)
 						continue;
+					if (!canReadOtherBodies) {
+						needsOtherBody = true;
+						return null;
+					}
 					var breakpointBody = breakpointMethod.Body;
 					if (breakpointBody != otherBody) {
 						otherBody = breakpointBody;

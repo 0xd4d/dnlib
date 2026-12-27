@@ -12,11 +12,13 @@ using dnlib.IO;
 
 namespace dnlib.DotNet.Pdb.Portable {
 	struct PortablePdbCustomDebugInfoReader {
-		public static PdbCustomDebugInfo? Read(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, Guid kind, ref DataReader reader) {
+		public static PdbCustomDebugInfo? Read(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, Guid kind, ref DataReader reader, bool canReadOtherBodies, out bool needsOtherBody) {
+			needsOtherBody = false;
 			try {
-				var cdiReader = new PortablePdbCustomDebugInfoReader(module, bodyOpt, gpContext, ref reader);
+				var cdiReader = new PortablePdbCustomDebugInfoReader(module, bodyOpt, gpContext, ref reader, canReadOtherBodies);
 				var cdi = cdiReader.Read(kind);
-				Debug2.AssertInput(cdiReader.reader.Position == cdiReader.reader.Length);
+				needsOtherBody = cdiReader.needsOtherBody;
+				Debug2.AssertInput(needsOtherBody || cdiReader.reader.Position == cdiReader.reader.Length);
 				return cdi;
 			}
 			catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or IOException) {
@@ -30,10 +32,14 @@ namespace dnlib.DotNet.Pdb.Portable {
 		int bodyOffsetsSorted;
 		CilBody? otherBody;
 		int otherBodyOffsetsSorted;
+		// See SymbolMethod.TryGetCustomDebugInfos()
+		readonly bool canReadOtherBodies;
+		bool needsOtherBody;
 		readonly GenericParamContext gpContext;
 		DataReader reader;
 
-		PortablePdbCustomDebugInfoReader(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, ref DataReader reader) {
+		PortablePdbCustomDebugInfoReader(ModuleDef module, CilBody? bodyOpt, GenericParamContext gpContext, ref DataReader reader, bool canReadOtherBodies) {
+			this.canReadOtherBodies = canReadOtherBodies;
 			this.module = module;
 			this.bodyOpt = bodyOpt;
 			this.gpContext = gpContext;
@@ -109,6 +115,10 @@ namespace dnlib.DotNet.Pdb.Portable {
 					Debug2.AssertInput(moveNextMethod is not null);
 					if (moveNextMethod is null)
 						return null;
+					if (!canReadOtherBodies) {
+						needsOtherBody = true;
+						return null;
+					}
 					resumeInstr = GetInstruction(moveNextMethod, resumeOffset);
 				}
 				Debug2.AssertInput(resumeInstr is not null);

@@ -577,8 +577,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 			scope.SetConstants(pdbMetadata, rids);
 		}
 
-		internal void GetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
-			GetCustomDebugInfos(PdbUtils.GetOriginalToken(method).ToInt32(), GenericParamContext.Create(method), result, body, out var asyncStepInfo);
+		internal bool TryGetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody? body, bool canReadOtherBodies, IList<PdbCustomDebugInfo> result) {
+			if (!TryGetCustomDebugInfos(PdbUtils.GetOriginalToken(method).ToInt32(), GenericParamContext.Create(method), result, body, canReadOtherBodies, out var asyncStepInfo))
+				return false;
 			if (asyncStepInfo is not null) {
 				var asyncMethod = TryCreateAsyncMethod(module, symMethod.KickoffMethod, asyncStepInfo.AsyncStepInfos, asyncStepInfo.CatchHandler);
 				Debug2.AssertInput(asyncMethod is not null);
@@ -591,6 +592,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 				if (iteratorMethod is not null)
 					result.Add(iteratorMethod);
 			}
+			return true;
 		}
 
 		static PdbAsyncMethodCustomDebugInfo? TryCreateAsyncMethod(ModuleDef module, int asyncKickoffMethod, IList<PdbAsyncStepInfo> asyncStepInfos, Instruction? asyncCatchHandler) {
@@ -619,16 +621,16 @@ namespace dnlib.DotNet.Pdb.Portable {
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
-			GetCustomDebugInfos(token, gpContext, result, null, out var asyncStepInfo);
+			TryGetCustomDebugInfos(token, gpContext, result, null, true, out var asyncStepInfo);
 			Debug2.AssertInput(asyncStepInfo is null);
 		}
 
-		void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result, CilBody? bodyOpt, out PdbAsyncMethodSteppingInformationCustomDebugInfo? asyncStepInfo) {
+		bool TryGetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result, CilBody? bodyOpt, bool canReadOtherBodies, out PdbAsyncMethodSteppingInformationCustomDebugInfo? asyncStepInfo) {
 			asyncStepInfo = null;
 			var mdToken = new MDToken(token);
 			var ridList = pdbMetadata.GetCustomDebugInformationRidList(mdToken.Table, mdToken.Rid);
 			if (ridList.Count == 0)
-				return;
+				return true;
 			for (int i = 0; i < ridList.Count; i++) {
 				var rid = ridList[i];
 				if (!pdbMetadata.TablesStream.TryReadCustomDebugInformationRow(rid, out var row))
@@ -639,7 +641,9 @@ namespace dnlib.DotNet.Pdb.Portable {
 				Debug2.AssertInput(guid is not null);
 				if (guid is null)
 					continue;
-				var cdi = PortablePdbCustomDebugInfoReader.Read(module, bodyOpt, gpContext, guid.Value, ref reader);
+				var cdi = PortablePdbCustomDebugInfoReader.Read(module, bodyOpt, gpContext, guid.Value, ref reader, canReadOtherBodies, out bool needsOtherBody);
+				if (needsOtherBody)
+					return false;
 				Debug2.AssertInput(cdi is not null);
 				if (cdi is not null) {
 					if (cdi is PdbAsyncMethodSteppingInformationCustomDebugInfo asyncStepInfoTmp) {
@@ -650,6 +654,7 @@ namespace dnlib.DotNet.Pdb.Portable {
 						result.Add(cdi);
 				}
 			}
+			return true;
 		}
 
 		public override void Dispose() => pdbMetadata.Dispose();

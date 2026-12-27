@@ -26,7 +26,7 @@ namespace dnlib.DotNet {
 		/// </summary>
 		protected uint rid;
 
-		readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
+		private protected readonly NonRecursiveLock theLock = NonRecursiveLock.Create();
 
 		/// <summary>
 		/// All parameters
@@ -252,6 +252,8 @@ namespace dnlib.DotNet {
 		/// Frees the method body if it has been loaded. This does nothing if <see cref="CanFreeMethodBody"/>
 		/// returns <c>false</c>.
 		/// </summary>
+		/// <remarks><see cref="CustomDebugInfos"/> is also read again if it has infos with instructions or locals of the freed body
+		/// (eg. <see cref="PdbAsyncMethodCustomDebugInfo"/>). Changes to that list are then lost, like the changes to the body.</remarks>
 		public void FreeMethodBody() {
 			if (!CanFreeMethodBody)
 				return;
@@ -260,11 +262,16 @@ namespace dnlib.DotNet {
 			theLock.Enter();
 			try {
 				methodBody = notLoadedMethodBody;
+				OnMethodBodyFreed_NoLock();
 			}
 			finally {
 				theLock.Exit();
 			}
 		}
+
+		private protected virtual void OnMethodBodyFreed_NoLock() { }
+
+		private protected bool IsMethodBody_NoLock(MethodBody? body) => methodBody == body;
 
 		/// <summary>Called to read the method body when <see cref="MethodBody"/> is used the first time, or after <see cref="FreeMethodBody"/></summary>
 		protected virtual MethodBody? GetMethodBody_NoLock() => null;
@@ -302,9 +309,11 @@ namespace dnlib.DotNet {
 		/// </summary>
 		public IList<PdbCustomDebugInfo> CustomDebugInfos {
 			get {
-				if (customDebugInfos is null)
+				// It's read once: FreeMethodBody() can remove the list at any time
+				IList<PdbCustomDebugInfo>? infos;
+				while ((infos = customDebugInfos) is null)
 					InitializeCustomDebugInfos();
-				return customDebugInfos;
+				return infos;
 			}
 		}
 		/// <summary/>
@@ -1194,7 +1203,23 @@ namespace dnlib.DotNet {
 		protected override ImplMap? GetImplMap_NoLock() => ReaderModule.ResolveImplMap(ReaderModule.Metadata.GetImplMapRid(Table.Method, OrigRid));
 
 		/// <inheritdoc/>
-		protected override MethodBody? GetMethodBody_NoLock() => ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(declaringType2, this));
+		protected override MethodBody? GetMethodBody_NoLock() =>
+			ReaderModule.ReadMethodBody(this, origRva, origImplAttributes, new GenericParamContext(GetOriginalDeclaringType(), this), customDebugInfos is null, out bodyCustomDebugInfos);
+
+		// true if customDebugInfos was created from infos that have instructions or locals of the body, also if they were left out
+		bool infosDependOnBody;
+
+		// The custom debug infos that were read together with the body, until customDebugInfos is initialized. The PDB has
+		// the offsets of instructions and the indexes of locals: they can only be looked up before the user changes the body.
+		// null if they weren't read. Only used if theLock is held.
+		IList<PdbCustomDebugInfo>? bodyCustomDebugInfos;
+
+		private protected override void OnMethodBodyFreed_NoLock() {
+			bodyCustomDebugInfos = null;
+			if (customDebugInfos is not null && (infosDependOnBody || MethodCustomDebugInfos.DependOnBody(customDebugInfos)))
+				customDebugInfos = null;
+			infosDependOnBody = false;
+		}
 
 		private protected override bool HasCustomAttributes_NoCollection() {
 			if ((knownEmpty & NoCustomAttributeRows) != 0)
@@ -1216,11 +1241,49 @@ namespace dnlib.DotNet {
 
 		/// <inheritdoc/>
 		protected override void InitializeCustomDebugInfos() {
-			// The list must be complete before other threads can see it
-			var list = new List<PdbCustomDebugInfo>();
-			var body = Body;
-			ReaderModule.InitializeCustomDebugInfos(this, body, list);
-			Interlocked.CompareExchange(ref customDebugInfos, list, null);
+			// FreeMethodBody() can set it to null again at any time, CustomDebugInfos then calls this method again
+#pragma warning disable CS8774 // Member must have a non-null value when exiting
+			while (true) {
+				// This also reads the infos if the body hasn't been read yet
+				var body = MethodBody;
+				if (TrySetCustomDebugInfos(body, null))
+					return;
+
+				// They weren't read together with the body (there was no PDB, there's no CIL body, or the body of another method is
+				// needed: that one can't be read if theLock is held), or the user replaced the body with another one. The offsets
+				// and indexes in the PDB are looked up in the current body.
+				var list = new List<PdbCustomDebugInfo>();
+				ReaderModule.InitializeCustomDebugInfos(this, body as CilBody, list);
+				if (TrySetCustomDebugInfos(body, list))
+					return;
+			}
+#pragma warning restore CS8774
+		}
+
+		// Returns false if there's no list, if the user replaced the body, or if another thread has freed or replaced it
+		bool TrySetCustomDebugInfos(MethodBody? body, List<PdbCustomDebugInfo>? list) {
+			theLock.Enter();
+			try {
+				if (customDebugInfos is not null)
+					return true;
+				if (!IsMethodBody_NoLock(body))
+					return false;
+				var infos = bodyCustomDebugInfos as MethodCustomDebugInfos;
+				if (list is not null)
+					infos?.FixEndsOfScopes(list);
+				else if (bodyCustomDebugInfos is not null)
+					list = infos is null ? [] : infos.GetInfosOfBody(body as CilBody);
+				if (list is null)
+					return false;
+				infosDependOnBody = bodyCustomDebugInfos is not null && MethodCustomDebugInfos.DependOnBody(bodyCustomDebugInfos);
+				bodyCustomDebugInfos = null;
+				// The list must be complete before other threads can see it
+				Interlocked.Exchange(ref customDebugInfos, list);
+				return true;
+			}
+			finally {
+				theLock.Exit();
+			}
 		}
 
 		// The method could've been moved to another type or removed since the module was loaded. If the method has more

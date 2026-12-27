@@ -119,6 +119,9 @@ namespace dnlib.DotNet.Pdb.Dss {
 		volatile SymbolAsyncStepInfo[]? asyncStepInfos;
 
 		public override void GetCustomDebugInfos(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) =>
-			reader.GetCustomDebugInfos(this, method, body, result);
+			TryGetCustomDebugInfos(method, body, true, result);
+
+		internal override bool TryGetCustomDebugInfos(MethodDef method, CilBody? body, bool canReadOtherBodies, IList<PdbCustomDebugInfo> result) =>
+			reader.TryGetCustomDebugInfos(this, method, body, canReadOtherBodies, result);
 	}
 }

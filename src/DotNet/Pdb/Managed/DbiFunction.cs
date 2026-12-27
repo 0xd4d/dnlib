@@ -109,6 +109,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 		}
 
 		public override void GetCustomDebugInfos(MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) =>
-			PdbReader.GetCustomDebugInfos(this, method, body, result);
+			TryGetCustomDebugInfos(method, body, true, result);
+
+		internal override bool TryGetCustomDebugInfos(MethodDef method, CilBody? body, bool canReadOtherBodies, IList<PdbCustomDebugInfo> result) =>
+			PdbReader.TryGetCustomDebugInfos(this, method, body, canReadOtherBodies, result);
 	}
 }

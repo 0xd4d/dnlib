@@ -130,18 +130,21 @@ namespace dnlib.DotNet.Pdb.Dss {
 			return unMethod is null ? null : new SymbolMethodImpl(this, unMethod);
 		}
 
-		internal void GetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
-			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos!, symMethod.AsyncCatchHandlerILOffset);
+		internal bool TryGetCustomDebugInfos(SymbolMethodImpl symMethod, MethodDef method, CilBody? body, bool canReadOtherBodies, IList<PdbCustomDebugInfo> result) {
+			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos!, symMethod.AsyncCatchHandlerILOffset, canReadOtherBodies, out bool needsOtherBody);
+			if (needsOtherBody)
+				return false;
 			if (asyncMethod is not null)
 				result.Add(asyncMethod);
 
 			const string CDI_NAME = "MD2";
 			reader.GetSymAttribute(PdbUtils.GetOriginalToken(method).Raw, CDI_NAME, 0, out uint bufSize, null);
 			if (bufSize == 0)
-				return;
+				return true;
 			var cdiData = new byte[bufSize];
 			reader.GetSymAttribute(PdbUtils.GetOriginalToken(method).Raw, CDI_NAME, (uint)cdiData.Length, out _, cdiData);
 			PdbCustomDebugInfoReader.Read(method, body, result, cdiData);
+			return true;
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {

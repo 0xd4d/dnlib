@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 using dnlib.TestUtils;
 using Xunit;
@@ -487,6 +488,7 @@ public class New<TNew> { }
 				Find(module, "New`1").Methods.Add(method);
 
 			Assert.Equal("System.Void I`1<TOriginal>::F(TOriginal)", Assert.Single(method.Overrides).MethodDeclaration.FullName);
+			Assert.Equal("TOriginal", ((IFullName)method.Body!.Instructions.Single(a => a.OpCode == OpCodes.Newarr).Operand!).FullName);
 		}
 
 		[Fact]

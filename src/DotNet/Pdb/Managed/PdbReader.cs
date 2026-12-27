@@ -805,16 +805,19 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		public override int UserEntryPoint => unchecked((int)entryPt);
 
-		internal static void GetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody body, IList<PdbCustomDebugInfo> result) {
+		internal static bool TryGetCustomDebugInfos(DbiFunction symMethod, MethodDef method, CilBody? body, bool canReadOtherBodies, IList<PdbCustomDebugInfo> result) {
 			const string CDI_NAME = "MD2";
-			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos, symMethod.AsyncCatchHandlerILOffset);
+			var asyncMethod = PseudoCustomDebugInfoFactory.TryCreateAsyncMethod(PdbUtils.GetOriginalModule(method), method, body, symMethod.AsyncKickoffMethod, symMethod.AsyncStepInfos, symMethod.AsyncCatchHandlerILOffset, canReadOtherBodies, out bool needsOtherBody);
+			if (needsOtherBody)
+				return false;
 			if (asyncMethod is not null)
 				result.Add(asyncMethod);
 
 			var cdiData = symMethod.Root.GetSymAttribute(CDI_NAME);
 			if (cdiData is null)
-				return;
+				return true;
 			PdbCustomDebugInfoReader.Read(method, body, result, cdiData, symMethod.reader);
+			return true;
 		}
 
 		public override void GetCustomDebugInfos(int token, GenericParamContext gpContext, IList<PdbCustomDebugInfo> result) {
