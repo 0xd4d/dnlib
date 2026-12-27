@@ -133,6 +133,18 @@ namespace dnlib.Tests.Resolving {
 			Assert.Equal(file, found);
 		}
 
+		// Mono searches MONO_PATH before the GAC. Fixed in this commit: the GAC was searched first
+		[Theory, InlineData(false), InlineData(true)]
+		public void MonoPathIsSearchedBeforeTheGac(bool findExactMatch) {
+			var name = "DnlibMonoPathAndGacLibrary" + findExactMatch;
+			WriteLibrary(GetGacDirectory(PrefixGac, name), name);
+			var file = WriteLibrary(MonoPath, name);
+
+			var found = Resolve(new AssemblyResolver { FindExactMatch = findExactMatch }, CreateReference(name));
+
+			Assert.Equal(file, found);
+		}
+
 		// A file in a version directory or in MONO_PATH has no version in its path: the version of the
 		// assembly decides if it's the wanted one
 		[Theory, InlineData(false), InlineData(true)]

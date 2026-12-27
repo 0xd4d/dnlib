@@ -23,6 +23,8 @@ namespace dnlib.DotNet {
 
 		static readonly List<GacInfo> gacInfos;
 		static readonly string[]? extraMonoPaths;
+		// The directories in the MONO_PATH environment variable
+		static readonly string[] monoPathDirs = [];
 		static readonly string[] monoVerDirs = [
 			// The "-api" dirs are reference assembly dirs.
 			"4.5", @"4.5\Facades", "4.5-api", @"4.5-api\Facades", "4.0", "4.0-api",
@@ -190,11 +192,13 @@ namespace dnlib.DotNet {
 
 				var paths = Environment.GetEnvironmentVariable("MONO_PATH");
 				if (paths is not null) {
+					var monoPathDirsList = new List<string>();
 					foreach (var tmp in paths.Split(Path.PathSeparator)) {
 						var path = tmp.Trim();
 						if (path.Length != 0 && Directory.Exists(path))
-							extraMonoPathsList.Add(path);
+							monoPathDirsList.Add(path);
 					}
+					monoPathDirs = [.. monoPathDirsList];
 				}
 				extraMonoPaths = [.. extraMonoPathsList];
 			}
@@ -1203,26 +1207,29 @@ namespace dnlib.DotNet {
 		}
 
 		IEnumerable<string> FindAssembliesGacExactly(IAssembly assembly, ModuleDef? sourceModule) {
+			foreach (var path in GetMonoPaths(monoPathDirs, assembly))
+				yield return path;
 			foreach (var gacInfo in GetGacInfos(sourceModule)) {
 				foreach (var path in FindAssembliesGacExactly(gacInfo, assembly, sourceModule))
 					yield return path;
 			}
 			if (extraMonoPaths is not null) {
-				foreach (var path in GetExtraMonoPaths(assembly))
+				foreach (var path in GetMonoPaths(extraMonoPaths, assembly))
 					yield return path;
 			}
 		}
 
-		static IEnumerable<string> GetExtraMonoPaths(IAssembly assembly) {
-			if (extraMonoPaths is not null) {
-				var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
-				if (!IsFileName(asmSimpleName))
-					yield break;
-				foreach (var dir in extraMonoPaths) {
-					var file = Path.Combine(dir, asmSimpleName + ".dll");
-					if (File2.Exists(file))
-						yield return file;
-				}
+		// Mono searches the MONO_PATH directories before the GAC. dnlib searches Mono's other directories after the GAC.
+		static IEnumerable<string> GetMonoPaths(string[] directories, IAssembly assembly) {
+			if (directories.Length == 0)
+				yield break;
+			var asmSimpleName = UTF8String.ToSystemStringOrEmpty(assembly.Name);
+			if (!IsFileName(asmSimpleName))
+				yield break;
+			foreach (var dir in directories) {
+				var file = Path.Combine(dir, asmSimpleName + ".dll");
+				if (File2.Exists(file))
+					yield return file;
 			}
 		}
 
@@ -1267,12 +1274,14 @@ namespace dnlib.DotNet {
 		}
 
 		IEnumerable<string> FindAssembliesGacAny(IAssembly assembly, ModuleDef? sourceModule) {
+			foreach (var path in GetMonoPaths(monoPathDirs, assembly))
+				yield return path;
 			foreach (var gacInfo in GetGacInfos(sourceModule)) {
 				foreach (var path in FindAssembliesGacAny(gacInfo, assembly, sourceModule))
 					yield return path;
 			}
 			if (extraMonoPaths is not null) {
-				foreach (var path in GetExtraMonoPaths(assembly))
+				foreach (var path in GetMonoPaths(extraMonoPaths, assembly))
 					yield return path;
 			}
 		}
