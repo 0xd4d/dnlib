@@ -523,6 +523,64 @@ namespace dnlib.Tests.Loading {
 			Assert.Equal(new[] { "<Module>", "First", "First/Nested", "Second" }, GetTypeNamesInFile(module, MetadataFlags.PreserveMethodRids));
 		}
 
+		// The type of the row is a type of the assembly that has the row, also if the assembly resolver doesn't know that
+		// assembly or finds another copy of it.
+		// Fixed in this commit: the assembly resolver was asked for the module's own assembly. It loaded the file again, or it
+		// found nothing if the assembly had a new name.
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ExportedTypeOfAnotherModuleResolvesToTheTypeOfItsOwnAssembly(bool rename) {
+			var assembly = AssemblyDef.Load(WriteAssembly(), ModuleDef.CreateModuleContext());
+			var resolver = (AssemblyResolver)assembly.ManifestModule!.Context.AssemblyResolver;
+			try {
+				if (rename)
+					assembly.Name = "Renamed";
+				var exportedType = assembly.ManifestModule.ExportedTypes.Single();
+				var type = assembly.Modules[1].Find("Ns.InOther", isReflectionName: true);
+				Assert.NotNull(type);
+
+				Assert.Same(type, exportedType.Resolve());
+				Assert.Same(type, exportedType.ToTypeRef().Resolve());
+				Assert.Empty(resolver.GetCachedAssemblies());
+			}
+			finally {
+				foreach (var copy in resolver.GetCachedAssemblies().Distinct().ToArray())
+					DisposeModules(copy);
+				DisposeModules(assembly);
+			}
+		}
+
+		// The other modules of an assembly that was loaded from memory aren't loaded, but the assembly resolver can find the
+		// assembly's file
+		[Theory]
+		[InlineData("search path")]
+		[InlineData("location")]
+		[InlineData("not found")]
+		public void TypeOfAnotherModuleIsFoundInTheFileIfTheAssemblyWasLoadedFromMemory(string how) {
+			var mainFile = WriteAssembly();
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(mainFile), ModuleDef.CreateModuleContext());
+			var resolver = (AssemblyResolver)module.Context.AssemblyResolver;
+			if (how == "search path")
+				resolver.PostSearchPaths.Add(directory.Path);
+			else if (how == "location")
+				module.Location = mainFile;
+			var mainReference = new AssemblyRefUser("Main", new Version(1, 0, 0, 0));
+			try {
+				var exportedType = module.ExportedTypes.Single();
+				string? expected = how == "not found" ? null : "Ns.InOther";
+				Assert.Equal(expected, exportedType.Resolve()?.FullName);
+				Assert.Equal(expected, new TypeRefUser(module, "Ns", "InOther").Resolve()?.FullName);
+				Assert.Equal(expected, new TypeRefUser(module, "Ns", "InOther", mainReference).Resolve()?.FullName);
+			}
+			finally {
+				foreach (var copy in resolver.GetCachedAssemblies().Distinct().ToArray()) {
+					if (copy != module.Assembly)
+						DisposeModules(copy);
+				}
+			}
+		}
+
 		// A row of the ExportedType table that says that the type is in another assembly (a type forwarder) means
 		// that this assembly doesn't have the type, also if one of its other modules has a type with that name
 		[Fact]

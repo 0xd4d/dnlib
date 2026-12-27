@@ -254,6 +254,10 @@ namespace dnlib.Tests.Comparing {
 			Assert.Same(implementation, Reference("Class1").Resolve());
 			Assert.Same(implementation2, Reference("Class2").Resolve());
 			Assert.Same(single, Reference("Single").Resolve());
+			// A type forwarder is resolved like a reference
+			ExportedTypeUser Forwarder(string name) => new(module, 0, "Ns", name, TypeAttributes.Forwarder, new AssemblyRefUser(assembly));
+			Assert.Same(implementation, Forwarder("Class1").Resolve());
+			Assert.Same(single, Forwarder("Single").Resolve());
 			Assert.Same(method, new MemberRefUser(module, "M", MethodSig.CreateInstance(new ClassSig(Reference("Class2"))), Reference("Class1")).ResolveMethod());
 			// Without the projection, it's the type with the name
 			var resolver = new Resolver(module.Context.AssemblyResolver) { ProjectWinMDRefs = false };
@@ -263,6 +267,9 @@ namespace dnlib.Tests.Comparing {
 				Assert.Same(type, component.Find(Reference(type.Name)));
 				Assert.Same(type, resolver.Resolve(Reference(type.Name), module));
 			}
+			module.Context.Resolver = resolver;
+			Assert.Same(description, Forwarder("Class1").Resolve());
+			module.Context.Resolver = new Resolver(module.Context.AssemblyResolver);
 			Assert.Same(implementation, Reference("<CLR>Class1").Resolve());
 			// The imported references are the implementation too
 			foreach (var type in new[] { implementation2, description2 })

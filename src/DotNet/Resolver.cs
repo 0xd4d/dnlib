@@ -139,6 +139,10 @@ namespace dnlib.DotNet {
 				forwarder = null;
 				if (exportedType is null)
 					return null;
+				// The type is in another file of the same assembly. If that file isn't loaded (eg. the assembly was loaded from
+				// memory), only another copy of the assembly can have the type.
+				if (AssemblyDef.GetImplementation(exportedType) is FileDef file && etModule!.Assembly is AssemblyDef ownAssembly && ownAssembly.IsModuleOfFileLoaded(file))
+					return ownAssembly.FindTypeInFile(exportedType, file, typeRef, TypeRefCanReferenceGlobalType);
 
 				var asmResolver = etModule!.Context.AssemblyResolver;
 				var etAsmRef = exportedType.DefinitionAssembly;
@@ -159,7 +163,7 @@ namespace dnlib.DotNet {
 			return null;
 		}
 
-		static ExportedType? FindExportedType(IList<ModuleDef> modules, TypeRef? typeRef, out ModuleDef? module) {
+		internal static ExportedType? FindExportedType(IList<ModuleDef> modules, TypeRef? typeRef, out ModuleDef? module) {
 			module = null;
 			if (typeRef is null)
 				return null;

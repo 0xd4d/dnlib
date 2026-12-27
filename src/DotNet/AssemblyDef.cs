@@ -710,21 +710,33 @@ namespace dnlib.DotNet {
 					forwarder = exportedType;
 					return true;
 				}
-				var module = FindModuleOfFile(file);
-				if (module is null)
-					return true;
-				uint typeDefId = exportedType.TypeDefId;
-				if (typeDefId == 0 || module is not ModuleDefMD moduleMD)
-					type = findType(module);
-				else if (MDToken.ToTable(typeDefId) == Table.TypeDef) {
-					type = moduleMD.ResolveTypeDef(MDToken.ToRID(typeDefId));
-					// Like a search by name: the global type and the types nested in it are found only if it's allowed
-					if (type is not null && !canReferenceGlobalType && IsInGlobalType(type))
-						type = null;
-				}
+				type = FindTypeInFile(exportedType, file, canReferenceGlobalType, findType);
 				return true;
 			}
 			return false;
+		}
+
+		// false if the file's module isn't loaded, eg. because the assembly was loaded from memory
+		internal bool IsModuleOfFileLoaded(FileDef file) => FindModuleOfFile(file) is not null;
+
+		// Finds the type of a row that says that it's in another file of this assembly, see TryFindExportedTypeInFile()
+		internal TypeDef? FindTypeInFile(ExportedType exportedType, FileDef file, TypeRef typeRef, bool canReferenceGlobalType) =>
+			FindTypeInFile(exportedType, file, canReferenceGlobalType, module => module.Find(typeRef, canReferenceGlobalType));
+
+		TypeDef? FindTypeInFile(ExportedType exportedType, FileDef file, bool canReferenceGlobalType, Func<ModuleDef, TypeDef?> findType) {
+			var module = FindModuleOfFile(file);
+			if (module is null)
+				return null;
+			uint typeDefId = exportedType.TypeDefId;
+			if (typeDefId == 0 || module is not ModuleDefMD moduleMD)
+				return findType(module);
+			if (MDToken.ToTable(typeDefId) != Table.TypeDef)
+				return null;
+			var type = moduleMD.ResolveTypeDef(MDToken.ToRID(typeDefId));
+			// Like a search by name: the global type and the types nested in it are found only if it's allowed
+			if (type is not null && !canReferenceGlobalType && IsInGlobalType(type))
+				return null;
+			return type;
 		}
 
 		// true if it's the global type or a type nested in it
@@ -735,7 +747,7 @@ namespace dnlib.DotNet {
 		}
 
 		// Where the type is, or the type that it's nested in: a file or an assembly
-		static IImplementation? GetImplementation(ExportedType exportedType) {
+		internal static IImplementation? GetImplementation(ExportedType exportedType) {
 			var implementation = exportedType.Implementation;
 			for (int i = 0; i < 100 && implementation is ExportedType declaringType; i++)
 				implementation = declaringType.Implementation;

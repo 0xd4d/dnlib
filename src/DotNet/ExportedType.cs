@@ -528,53 +528,39 @@ namespace dnlib.DotNet {
 			if (module is null)
 				return null;
 
-			return Resolve(sourceModule, this);
-		}
-
-		static TypeDef? Resolve(ModuleDef? sourceModule, ExportedType? et) {
+			// Like TypeRef.Resolve(), the names are compared and not the full name strings: the type B.C in the namespace A
+			// and the type C in the namespace A.B have the same full name
+			var typeRef = ToTypeRef(updateRowId: false);
+			bool canReferenceGlobalType = Resolver.CanReferenceGlobalType(module);
+			ExportedType? et = this;
+			ModuleDef? etModule = module;
 			var cycle = new ForwarderCycleDetector();
 			for (int i = 0; i < ForwarderCycleDetector.MaxForwarders; i++) {
-				if (et is null || et.module is null)
+				if (et is null || etModule is null)
 					break;
-				var resolver = et.module.Context.AssemblyResolver;
+				// The type is in another file of the same assembly. The resolver isn't asked for the assembly: it could
+				// return another copy of it, or nothing if the assembly has no file or a new name. But if that file isn't
+				// loaded (eg. the assembly was loaded from memory), only another copy can have the type.
+				if (AssemblyDef.GetImplementation(et) is FileDef file && etModule.Assembly is AssemblyDef ownAssembly && ownAssembly.IsModuleOfFileLoaded(file))
+					return ownAssembly.FindTypeInFile(et, file, typeRef, canReferenceGlobalType);
+				var resolver = etModule.Context.AssemblyResolver;
 				var etAsmRef = et.DefinitionAssembly;
-				var source = sourceModule ?? et.module;
+				var source = sourceModule ?? etModule;
 				if (cycle.IsCycle(etAsmRef, resolver, source))
 					break;
 				var etAsm = resolver.Resolve(etAsmRef, source);
 				if (etAsm is null)
 					break;
 
-				var td = etAsm.Find(et.FullName, false);
-				if (td is not null) {
-					// A search by name finds the global type and the types nested in it, but like a TypeRef, an
-					// ExportedType can reference them only if the resolver allows it (see SigComparer.Equals(TypeDef, ExportedType))
-					if (AssemblyDef.IsInGlobalType(td) && !Resolver.CanReferenceGlobalType(et.module))
-						return null;
-					return td;
-				}
+				var td = etAsm.Find(typeRef, canReferenceGlobalType, out et);
+				if (td is not null)
+					return module.Context.Resolver is Resolver { ProjectWinMDRefs: true } ? WinMDHelpers.GetImplementationType(td) : td;
 
-				et = FindExportedType(etAsm, et);
+				etModule = et?.module;
+				if (etModule is null)
+					et = Resolver.FindExportedType(etAsm.Modules, typeRef, out etModule);
 			}
 
-			return null;
-		}
-
-		static ExportedType? FindExportedType(AssemblyDef asm, ExportedType et) {
-			var modules = asm.Modules;
-			int count = modules.Count;
-			for (int i = 0; i < count; i++) {
-				var mod = modules[i];
-				if (mod is null)
-					continue;
-				// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
-				var exportedTypes = mod.ExportedTypes;
-				for (int j = exportedTypes.Count - 1; j >= 0; j--) {
-					var et2 = exportedTypes[j];
-					if (new SigComparer(SigComparerOptions.DontCompareTypeScope).Equals(et, et2))
-						return et2;
-				}
-			}
 			return null;
 		}
 
@@ -603,7 +589,10 @@ namespace dnlib.DotNet {
 		/// Converts this instance to a <see cref="TypeRef"/>
 		/// </summary>
 		/// <returns>A new <see cref="TypeRef"/> instance</returns>
-		public TypeRef ToTypeRef() {
+		public TypeRef ToTypeRef() => ToTypeRef(updateRowId: true);
+
+		// updateRowId: false if the TypeRef is only used to search for a type
+		TypeRef ToTypeRef(bool updateRowId) {
 			TypeRef? result = null, prev = null;
 			var mod = module;
 			var et = this;
@@ -612,7 +601,7 @@ namespace dnlib.DotNet {
 			var cycle = new CycleDetector<ExportedType>(et);
 			while (true) {
 				TypeRef newTr = new TypeRefUser(mod, et.TypeNamespace, et.TypeName);
-				if (mod is not null)
+				if (updateRowId && mod is not null)
 					newTr = mod.UpdateRowId(newTr);
 				result ??= newTr;
 				prev?.ResolutionScope = newTr;

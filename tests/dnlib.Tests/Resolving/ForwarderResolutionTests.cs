@@ -88,6 +88,38 @@ namespace dnlib.Tests.Resolving {
 			Assert.Same(moved, CreateReference("Moved", "New").Resolve());
 		}
 
+		// Two types with the same full name: the namespace of one of them is a part of the other one's name. The CLR compares
+		// the namespace and the name.
+		// Fixed in this commit: ExportedType.Resolve() searched for the full name, both rows resolved to the same type
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ForwardersOfTypesWithTheSameFullNameResolveToTheirOwnType(bool forwardedTwice) {
+			var module = CreateAssembly("New");
+			var type1 = new TypeDefUser("A.B", "C", module.CorLibTypes.Object.TypeDefOrRef);
+			var type2 = new TypeDefUser("A", "B.C", module.CorLibTypes.Object.TypeDefOrRef);
+			module.Types.Add(type1);
+			module.Types.Add(type2);
+			Assert.Equal(type1.FullName, type2.FullName);
+			static ExportedTypeUser[] AddForwarders(ModuleDef from, string targetAssembly) {
+				var target = new AssemblyRefUser(targetAssembly, new Version(1, 0, 0, 0));
+				var forwarder1 = new ExportedTypeUser(from, 0, "A.B", "C", TypeAttributes.Public | TypeAttributes.Forwarder, target);
+				var forwarder2 = new ExportedTypeUser(from, 0, "A", "B.C", TypeAttributes.Public | TypeAttributes.Forwarder, target);
+				from.ExportedTypes.Add(forwarder1);
+				from.ExportedTypes.Add(forwarder2);
+				return [forwarder1, forwarder2];
+			}
+			if (forwardedTwice)
+				AddForwarders(CreateAssembly("Newer"), "New");
+
+			var forwarders = AddForwarders(CreateAssembly("Old"), forwardedTwice ? "Newer" : "New");
+
+			Assert.Same(type1, forwarders[0].Resolve());
+			Assert.Same(type2, forwarders[1].Resolve());
+			Assert.Same(type1, forwarders[0].ToTypeRef().Resolve());
+			Assert.Same(type2, forwarders[1].ToTypeRef().Resolve());
+		}
+
 		[Fact]
 		public void TypeThatWasForwardedTwiceResolves() {
 			var moved = AddType(CreateAssembly("Newest"), "Moved");
