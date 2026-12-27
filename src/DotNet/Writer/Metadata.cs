@@ -924,6 +924,8 @@ namespace dnlib.DotNet.Writer {
 			this.netResources = netResources;
 			this.options = options ?? new MetadataOptions();
 			metadataHeader = new MetadataHeader(isStandaloneDebugMetadata ? this.options.DebugMetadataHeaderOptions : this.options.MetadataHeaderOptions);
+			if (!isStandaloneDebugMetadata)
+				metadataHeader.DefaultVersionString = module.RuntimeVersion;
 			tablesHeap = new TablesHeap(this, isStandaloneDebugMetadata ? this.options.DebugTablesHeapOptions : this.options.TablesHeapOptions);
 			stringsHeap = new();
 			stringsHeap.InvalidStringError = s => Error("String '{0}' contains a NUL byte. Strings in the #Strings heap can't contain NUL bytes.", s.String.Replace("\0", "\\0"));

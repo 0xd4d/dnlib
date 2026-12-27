@@ -13,7 +13,7 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public sealed class MetadataHeaderOptions {
 		/// <summary>
-		/// Default version string
+		/// Default version string of a new module, see also <see cref="VersionString"/>
 		/// </summary>
 		public const string DEFAULT_VERSION_STRING = MDHeaderRuntimeVersion.MS_CLR_20;
 
@@ -43,7 +43,8 @@ namespace dnlib.DotNet.Writer {
 		public uint? Reserved1;
 
 		/// <summary>
-		/// Version string. Default is <see cref="DEFAULT_VERSION_STRING"/>. It's stored as a
+		/// Version string. If it's <c>null</c>, it's the module's <see cref="ModuleDef.RuntimeVersion"/>
+		/// (<see cref="DEFAULT_VERSION_STRING"/> if it's a portable PDB). It's stored as a
 		/// zero-terminated UTF-8 string. Length should be &lt;= 255 bytes.
 		/// </summary>
 		public string? VersionString;
@@ -91,6 +92,11 @@ namespace dnlib.DotNet.Writer {
 		/// Gets/sets the heaps
 		/// </summary>
 		public IList<IHeap> Heaps { get; set; } = null!;
+
+		/// <summary>
+		/// The version string if the options have none
+		/// </summary>
+		internal string? DefaultVersionString { get; set; }
 
 		/// <summary>
 		/// Default constructor
@@ -157,7 +163,7 @@ namespace dnlib.DotNet.Writer {
 			}
 		}
 
-		byte[] GetVersionString() => Encoding.UTF8.GetBytes((options.VersionString ?? MetadataHeaderOptions.DEFAULT_VERSION_STRING) + "\0");
+		byte[] GetVersionString() => Encoding.UTF8.GetBytes((options.VersionString ?? DefaultVersionString ?? MetadataHeaderOptions.DEFAULT_VERSION_STRING) + "\0");
 
 		/// <summary>
 		/// Max length of a heap name in the metadata header, with its NUL byte

@@ -158,5 +158,34 @@ public static class Program {
 			}
 			AssertRunsOnTheClr(written);
 		}
+
+		// New options have no version. It was always v2.0.50727, and eg. a .NET Framework 4 C++/CLI program can't be started if it
+		// has that version.
+		[Theory]
+		[InlineData(false, "v4.0.30319")]
+		[InlineData(true, "v4.0.30319")]
+		[InlineData(false, "v1.1.4322")]
+		[InlineData(false, null)]
+		public void NewOptionsHaveTheVersionOfTheModule(bool nativeWriter, string? version) {
+			using var module = ModuleDefMD.Load(compiledImage);
+			module.RuntimeVersion = version;
+			for (int i = 0; i < 3; i++) {
+				var stream = new MemoryStream();
+				ModuleWriterOptionsBase options = nativeWriter ? new NativeModuleWriterOptions(module, optimizeImageSize: true) : new ModuleWriterOptions(module);
+				if (i == 0)
+					options.MetadataOptions = new MetadataOptions(MetadataFlags.PreserveAll);
+				else if (i == 1)
+					options.MetadataOptions.MetadataHeaderOptions = null;
+				else
+					options.MetadataOptions.MetadataHeaderOptions.VersionString = "v9.9";
+				if (nativeWriter)
+					module.NativeWrite(stream, (NativeModuleWriterOptions)options);
+				else
+					module.Write(stream, (ModuleWriterOptions)options);
+
+				using var written = ModuleDefMD.Load(stream.ToArray());
+				Assert.Equal(i == 2 ? "v9.9" : version ?? MetadataHeaderOptions.DEFAULT_VERSION_STRING, written.RuntimeVersion);
+			}
+		}
 	}
 }
