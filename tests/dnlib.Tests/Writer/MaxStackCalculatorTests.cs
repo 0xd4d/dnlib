@@ -321,6 +321,17 @@ namespace dnlib.Tests.Writer {
 		}
 
 		// null instructions and null handlers are errors of the writer, the calculator ignores them
+		// The writer accepts a StandAloneSig as the operand of calli too
+		[Theory, MemberData(nameof(Kinds))]
+		public void CalliPopsTheArgumentsOfItsSignature(Kind kind) {
+			var int32 = new ModuleDefUser("Test.dll").CorLibTypes.Int32;
+			var sig = MethodSig.CreateStatic(int32, int32, int32);
+			foreach (var operand in new object[] { sig, new StandAloneSigUser(sig) }) {
+				var instructions = Concat(Repeat(3, Push), new Instruction(OpCodes.Calli, operand), Repeat(2, Push), Repeat(3, Pop), Ret());
+				Assert.Equal((true, 3U), Calculate(kind, instructions));
+			}
+		}
+
 		[Theory, MemberData(nameof(Kinds))]
 		public void NullInstructionsAndHandlersAreIgnored(Kind kind) {
 			var first = Push();

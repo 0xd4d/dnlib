@@ -404,7 +404,7 @@ namespace dnlib.DotNet.Emit {
 			if (op is IMethod method)
 				sig = method.MethodSig;
 			else
-				sig = op as MethodSig;  // calli instruction
+				sig = op as MethodSig ?? (op as StandAloneSig)?.MethodSig;  // calli instruction
 
 			// Nothing is known about the stack without a valid signature
 			if (sig is null || sig.IsInvalid)
