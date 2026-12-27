@@ -75,8 +75,8 @@ namespace dnlib.DotNet {
 		/// <param name="filename">The app's main assembly (it has a runtimeconfig.json file, eg. <c>app.dll</c>), its app
 		/// host (<c>app.exe</c>, or <c>app</c> on Linux and macOS) or a library</param>
 		/// <param name="options">Options or <c>null</c></param>
-		/// <remarks>Add the modules you load to the cache (<see cref="AddToCache(ModuleDef)"/>), else a reference to one of
-		/// them loads a second copy. <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>
+		/// <remarks>Add the modules you load to the cache (<see cref="AddToCache(ModuleDef)"/>), else a reference of another
+		/// module to one of them loads a second copy. <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>
 		/// does that.</remarks>
 		public DotNetAssemblyResolver(string filename, DotNetAssemblyResolverOptions? options = null)
 			: this(filename ?? throw new ArgumentNullException(nameof(filename)), null, options) {
@@ -88,8 +88,8 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <param name="module">The app's main module or a library</param>
 		/// <param name="options">Options or <c>null</c></param>
-		/// <remarks>The module isn't added to the cache, call <see cref="AddToCache(ModuleDef)"/> (else a reference to it
-		/// loads a second copy), or use <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>.</remarks>
+		/// <remarks>The module isn't added to the cache, call <see cref="AddToCache(ModuleDef)"/> (else a reference of another
+		/// module to it loads a second copy), or use <see cref="AssemblyResolverFactory.SetModuleContext(ModuleDef, AssemblyResolverFactoryOptions?)"/>.</remarks>
 		public DotNetAssemblyResolver(ModuleDef module, DotNetAssemblyResolverOptions? options = null)
 			: this(GetLocation(module ?? throw new ArgumentNullException(nameof(module))), module, options) {
 		}
@@ -249,12 +249,25 @@ namespace dnlib.DotNet {
 			if (culture.Length != 0 && !IsFileName(culture))
 				return null;
 
+			// A reference to the module's own assembly: the runtime has already loaded it. It's not always in the cache
+			// (the user adds it), and its file would be another copy, or it's not found if the assembly has no file or a
+			// new name. But another assembly is better if some of its modules aren't loaded (eg. it was loaded from
+			// memory), or if it didn't have this name when it was loaded: the module's own references with the name are
+			// references to the assembly that already had it.
+			var ownAssembly = sourceModule?.Assembly;
+			if (ownAssembly is not null) {
+				if (!IsMatch(ownAssembly, simpleName, culture, ProbeKind.Normal) || !IsCompatibleVersion(version, ownAssembly.Version))
+					ownAssembly = null;
+				else if (ownAssembly is not AssemblyDefMD ownAssemblyMD || (!ownAssemblyMD.HasMissingModule && IsMatch(ownAssemblyMD.OriginalAssembly, simpleName, culture, ProbeKind.Normal)))
+					return ownAssembly;
+			}
+
 			theLock.Enter();
 			try {
 				// Both lists are always checked (no ||)
 				if (preSearchPaths.ResetIsChanged() | postSearchPaths.ResetIsChanged())
 					notFound.Clear();
-				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context);
+				return ResolveLocked(simpleName, culture, version, DefaultModuleContext ?? sourceModule?.Context) ?? ownAssembly;
 			}
 			finally {
 				theLock.Exit();

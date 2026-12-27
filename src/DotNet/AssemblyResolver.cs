@@ -594,6 +594,19 @@ namespace dnlib.DotNet {
 				TargetRuntimeDetector.Detect(sourceModule) != TargetRuntime.DotNet)
 				ApplyFrameworkRedirect(ref assembly, sourceModule, clrVersion);
 
+			// A reference to the module's own assembly: the runtime has already loaded it. It's not always in the cache
+			// (the user adds it), and its file would be another copy, or it's not found if the assembly has no file or a
+			// new name. But another assembly is better if some of its modules aren't loaded (eg. it was loaded from
+			// memory), or if it didn't have this name when it was loaded: the module's own references with the name are
+			// references to the assembly that already had it.
+			var ownAssembly = sourceModule?.Assembly;
+			if (ownAssembly is not null) {
+				if (!IsExactMatch(assembly, ownAssembly))
+					ownAssembly = null;
+				else if (ownAssembly is not AssemblyDefMD ownAssemblyMD || (!ownAssemblyMD.HasMissingModule && IsExactMatch(assembly, ownAssemblyMD.OriginalAssembly)))
+					return ownAssembly;
+			}
+
 			theLock.Enter();
 			try {
 				// Both lists are always checked (no ||)
@@ -621,7 +634,7 @@ namespace dnlib.DotNet {
 					// Make sure we don't search for this assembly again. This speeds up callers who
 					// keep asking for this assembly when trying to resolve many different TypeRefs
 					AddFailedResolve(assembly);
-					return null;
+					return ownAssembly;
 				}
 
 				var key1 = GetAssemblyNameKey(resolvedAssembly);

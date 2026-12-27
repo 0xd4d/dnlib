@@ -239,6 +239,106 @@ namespace dnlib.Tests.Resolving {
 			}
 		}
 
+		// A module can reference its own assembly (eg. an ILMerge'd or obfuscated file), and it's the assembly that's already
+		// loaded, like in the CLR and Mono.
+		// Fixed in this commit: the file was loaded again if the assembly wasn't in the cache, and nothing was found if it was
+		// loaded from memory
+		[Theory]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		public void ReferenceToTheModulesOwnAssemblyIsThatAssembly(bool loadFile, bool useDotNetResolver) {
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "1.0.0.0");
+			ICachingAssemblyResolver resolver = useDotNetResolver ? new DotNetAssemblyResolver(file) : CreateResolver();
+			using var module = loadFile ? ModuleDefMD.Load(file, resolver.DefaultModuleContext) : ModuleDefMD.Load(File.ReadAllBytes(file), resolver.DefaultModuleContext);
+			try {
+				var reference = CreateReferenceWithToken(LibraryName, "1.0.0.0");
+				Assert.Same(module.Assembly, resolver.Resolve(reference, module));
+				Assert.Same(module.GlobalType, new Resolver(resolver) { TypeRefCanReferenceGlobalType = true }.Resolve(new TypeRefUser(module, "", "<Module>", reference), module));
+				Assert.Empty(resolver.GetCachedAssemblies());
+
+				// Another assembly
+				Assert.NotSame(module.Assembly, resolver.Resolve(CreateReferenceWithToken(LibraryName, "2.0.0.0"), module));
+				Assert.Null(resolver.Resolve(CreateReferenceWithToken(LibraryName + "2", "1.0.0.0"), module));
+			}
+			finally {
+				foreach (var assembly in resolver.GetCachedAssemblies().Distinct().ToList()) {
+					foreach (var copy in assembly.Modules)
+						copy.Dispose();
+				}
+			}
+		}
+
+		// All File rows were read for every reference to the module's own assembly
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void ReferencesToTheModulesOwnAssemblyAreFoundFastIfThereAreManyFiles(bool useDotNetResolver) {
+			const int count = 20000;
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "1.0.0.0");
+			using (var original = ModuleDefMD.Load(File.ReadAllBytes(file))) {
+				for (int i = 0; i < count; i++)
+					original.Resources.Add(new LinkedResource("R" + i, new FileDefUser("F" + i, dnlib.DotNet.FileAttributes.ContainsNoMetadata, null), ManifestResourceAttributes.Public));
+				original.Write(file);
+			}
+			ICachingAssemblyResolver resolver = useDotNetResolver ? new DotNetAssemblyResolver(file) : CreateResolver();
+			using var module = ModuleDefMD.Load(File.ReadAllBytes(file), resolver.DefaultModuleContext);
+			var reference = CreateReferenceWithToken(LibraryName, "1.0.0.0");
+			Assert.Same(module.Assembly, resolver.Resolve(reference, module));
+
+			// The time to read all rows 200 times, so it doesn't depend on how fast the computer is
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			int files = 0;
+			for (int n = 0; n < 200; n++) {
+				for (uint rid = 1; module.TablesStream.TryReadFileRow(rid, out _); rid++)
+					files++;
+			}
+			var readTime = stopwatch.Elapsed;
+			Assert.Equal(count * 200, files);
+
+			// It's a short time, so try it again if something else used the CPU
+			var time = TimeSpan.MaxValue;
+			for (int n = 0; n < 5 && time >= readTime + readTime; n++) {
+				stopwatch = System.Diagnostics.Stopwatch.StartNew();
+				for (int i = 0; i < 2000; i++) {
+					if (resolver.Resolve(reference, module) != module.Assembly)
+						Assert.Fail("The assembly wasn't found");
+				}
+				time = stopwatch.Elapsed;
+			}
+			Assert.True(time < readTime + readTime, $"It took {time.TotalMilliseconds} ms, all rows were read 200 times in {readTime.TotalMilliseconds} ms");
+		}
+
+		// The module's references with the new name of its assembly were references to another assembly when it was loaded
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void ReferenceToTheNewNameOfARenamedAssemblyIsTheOtherAssemblyIfItExists(bool otherExists, bool useDotNetResolver) {
+			var file = WriteLibraryWithPublicKey("libs", LibraryName, "1.0.0.0");
+			var otherFile = otherExists ? WriteLibraryWithPublicKey("libs", "Other", "1.0.0.0") : null;
+			ICachingAssemblyResolver resolver = useDotNetResolver ? new DotNetAssemblyResolver(file) : CreateResolver(Path.GetDirectoryName(file)!);
+			using var module = ModuleDefMD.Load(file, resolver.DefaultModuleContext);
+			try {
+				module.Assembly!.Name = "Other";
+
+				var found = resolver.Resolve(CreateReferenceWithToken("Other", "1.0.0.0"), module);
+
+				if (otherExists)
+					Assert.Equal(otherFile, found?.ManifestModule?.Location);
+				else
+					Assert.Same(module.Assembly, found);
+			}
+			finally {
+				foreach (var assembly in resolver.GetCachedAssemblies().Distinct().ToList()) {
+					foreach (var copy in assembly.Modules)
+						copy.Dispose();
+				}
+			}
+		}
+
 		[Fact]
 		public void AssemblyIsFoundNextToTheModuleThatReferencesIt() {
 			var libraryFile = WriteLibrary("app", LibraryName, "1.0.0.0");

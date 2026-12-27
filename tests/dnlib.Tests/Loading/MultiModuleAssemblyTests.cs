@@ -572,6 +572,16 @@ namespace dnlib.Tests.Loading {
 				Assert.Equal(expected, exportedType.Resolve()?.FullName);
 				Assert.Equal(expected, new TypeRefUser(module, "Ns", "InOther").Resolve()?.FullName);
 				Assert.Equal(expected, new TypeRefUser(module, "Ns", "InOther", mainReference).Resolve()?.FullName);
+				Assert.Equal("Ns.InMain", new TypeRefUser(module, "Ns", "InMain", mainReference).Resolve()?.FullName);
+				Assert.Equal(how == "not found", module.Assembly == resolver.Resolve(mainReference, module));
+				var dotNetResolver = new DotNetAssemblyResolver(module);
+				if (how == "search path")
+					dotNetResolver.PostSearchPaths.Add(directory.Path);
+				var found = dotNetResolver.Resolve(mainReference, module);
+				Assert.Equal(how == "not found", found == module.Assembly);
+				Assert.Equal(how == "not found" ? 1 : 2, found!.Modules.Count);
+				if (found != module.Assembly)
+					DisposeModules(found);
 			}
 			finally {
 				foreach (var copy in resolver.GetCachedAssemblies().Distinct().ToArray()) {

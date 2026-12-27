@@ -1154,6 +1154,37 @@ namespace dnlib.DotNet {
 			return true;
 		}
 
+		/// <summary>
+		/// <c>true</c> if a file with metadata wasn't found when the assembly was loaded, eg. because it was loaded from memory.
+		/// A module that was removed from <see cref="AssemblyDef.Modules"/> isn't missing.
+		/// </summary>
+		internal bool HasMissingModule {
+			get {
+				if (readerModule.TablesStream.FileTable.Rows == 0)
+					return false;
+				if (hasMissingModule == 0)
+					hasMissingModule = GetHasMissingModule() ? 1 : 2;
+				return hasMissingModule == 1;
+			}
+		}
+		// It never changes: 0 = not known, 1 = true, 2 = false. It's checked for every reference to the assembly itself, and the
+		// File table can be big.
+		volatile int hasMissingModule;
+
+		bool GetHasMissingModule() {
+			uint rows = readerModule.TablesStream.FileTable.Rows;
+			// The rids are sorted
+			var list = readerModule.GetModuleRidList();
+			int index = 0;
+			for (uint rid = 1; rid <= rows; rid++) {
+				if (index < list.Count && list[index] == rid)
+					index++;
+				else if (readerModule.TablesStream.TryReadFileRow(rid, out var row) && ((FileAttributes)row.Flags & FileAttributes.ContainsNoMetadata) == 0)
+					return true;
+			}
+			return false;
+		}
+
 		static bool HasLostAllTypes(ModuleDef module) {
 			// The global type isn't moved. A module that never had another type is kept.
 			if (module is not ModuleDefMD moduleMD || moduleMD.Metadata.GetNonNestedClassRidList().Count <= 1)
