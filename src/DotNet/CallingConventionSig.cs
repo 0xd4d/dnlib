@@ -313,11 +313,18 @@ namespace dnlib.DotNet {
 		public IList<TypeSig> Params => parameters;
 
 		/// <summary>
-		/// Gets/sets the generic param count
+		/// Gets/sets the generic param count. The setter also sets <see cref="CallingConventionSig.Generic"/> if there's at
+		/// least one parameter (the count is only written if that bit is set), and clears it if the count is changed to 0.
 		/// </summary>
 		public uint GenParamCount {
 			get => genParamCount;
-			set => genParamCount = value;
+			set {
+				if (value != 0)
+					Generic = true;
+				else if (genParamCount != 0)
+					Generic = false;
+				genParamCount = value;
+			}
 		}
 
 		/// <summary>
@@ -525,7 +532,7 @@ namespace dnlib.DotNet {
 		/// <param name="genParamCount">Number of generic parameters</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			parameters = [];
 		}
 
@@ -537,7 +544,7 @@ namespace dnlib.DotNet {
 		/// <param name="retType">Return type</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = [];
 		}
@@ -551,7 +558,7 @@ namespace dnlib.DotNet {
 		/// <param name="argType1">Arg type #1</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, TypeSig? argType1) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = [InvalidTypeSig.IfNull(argType1)];
 		}
@@ -566,7 +573,7 @@ namespace dnlib.DotNet {
 		/// <param name="argType2">Arg type #2</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2)];
 		}
@@ -582,7 +589,7 @@ namespace dnlib.DotNet {
 		/// <param name="argType3">Arg type #3</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, TypeSig? argType1, TypeSig? argType2, TypeSig? argType3) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = [InvalidTypeSig.IfNull(argType1), InvalidTypeSig.IfNull(argType2), InvalidTypeSig.IfNull(argType3)];
 		}
@@ -596,7 +603,7 @@ namespace dnlib.DotNet {
 		/// <param name="argTypes">Argument types</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, params TypeSig?[] argTypes) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = InvalidTypeSig.ToList(argTypes);
 		}
@@ -610,7 +617,7 @@ namespace dnlib.DotNet {
 		/// <param name="argTypes">Argument types</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, IEnumerable<TypeSig?> argTypes) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = InvalidTypeSig.ToList(argTypes);
 		}
@@ -625,7 +632,7 @@ namespace dnlib.DotNet {
 		/// <param name="paramsAfterSentinel">Parameters after sentinel</param>
 		public MethodSig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, IEnumerable<TypeSig?> argTypes, IEnumerable<TypeSig?>? paramsAfterSentinel) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = InvalidTypeSig.ToList(argTypes);
 			this.paramsAfterSentinel = paramsAfterSentinel is null ? null : InvalidTypeSig.ToList(paramsAfterSentinel);
@@ -635,7 +642,7 @@ namespace dnlib.DotNet {
 		/// Clone this. <see cref="OriginalToken"/> isn't copied: the row belongs to the original signature.
 		/// </summary>
 		public MethodSig Clone() =>
-			CopyInvalid(new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { ExtraData = ExtraData }, this);
+			CopyInvalid(new MethodSig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { callingConvention = callingConvention, ExtraData = ExtraData }, this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);
@@ -822,7 +829,7 @@ namespace dnlib.DotNet {
 		/// <param name="paramsAfterSentinel">Parameters after sentinel</param>
 		internal PropertySig(CallingConvention callingConvention, uint genParamCount, TypeSig? retType, IEnumerable<TypeSig?> argTypes, IEnumerable<TypeSig?>? paramsAfterSentinel) {
 			this.callingConvention = callingConvention;
-			this.genParamCount = genParamCount;
+			GenParamCount = genParamCount;
 			this.retType = retType;
 			parameters = InvalidTypeSig.ToList(argTypes);
 			this.paramsAfterSentinel = paramsAfterSentinel is null ? null : InvalidTypeSig.ToList(paramsAfterSentinel);
@@ -831,7 +838,7 @@ namespace dnlib.DotNet {
 		/// <summary>
 		/// Clone this
 		/// </summary>
-		public PropertySig Clone() => CopyInvalid(new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { ExtraData = ExtraData }, this);
+		public PropertySig Clone() => CopyInvalid(new PropertySig(callingConvention, genParamCount, retType, parameters, paramsAfterSentinel) { callingConvention = callingConvention, ExtraData = ExtraData }, this);
 
 		/// <inheritdoc/>
 		public override string ToString() => FullNameFactory.MethodBaseSigFullName(this, null);

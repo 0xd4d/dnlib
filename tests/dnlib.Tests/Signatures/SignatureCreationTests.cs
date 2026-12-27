@@ -424,5 +424,31 @@ namespace dnlib.Tests.Signatures {
 			withTypes.HasThis = false;
 			Assert.Equal(CallingConvention.Default, withTypes.CallingConvention);
 		}
+
+		// The count of a signature without the Generic bit isn't written
+		[Fact]
+		public void ASignatureWithGenericParametersIsGeneric() {
+			var created = new dnlib.Tests.Writer.CreatedModule();
+			var method = created.AddMethod("Method", dnlib.DotNet.Emit.OpCodes.Ret.ToInstruction());
+			var sig = method.MethodSig;
+			Assert.False(sig.Generic);
+			sig.GenParamCount = 0;
+			Assert.False(sig.Generic);
+			sig.GenParamCount = 2;
+			Assert.True(sig.Generic);
+			using var written = created.WriteAndRead();
+			Assert.Equal(2U, dnlib.Tests.Writer.CreatedModule.GetType(written).FindMethod("Method")!.MethodSig.GenParamCount);
+
+			sig.GenParamCount = 0;
+			Assert.False(sig.Generic);
+
+			Assert.True(new MethodSig(CallingConvention.Default, 1).Generic);
+			Assert.True(new MethodSig(CallingConvention.Generic, 0).Generic);
+			// A copy has the same calling convention
+			var notGeneric = new MethodSig(CallingConvention.Default, 1) { Generic = false };
+			Assert.False(notGeneric.Clone().Generic);
+			Assert.True(new MethodSig(CallingConvention.Default, 1, Types.Void, Types.Int32).Generic);
+			Assert.False(new MethodSig(CallingConvention.Default, 0, Types.Void).Generic);
+		}
 	}
 }
