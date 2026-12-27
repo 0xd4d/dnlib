@@ -561,6 +561,26 @@ public class Generic<T> { }
 			(byte)'v', (byte)'4', 0,
 		];
 
+		// Mono pads the version string to 4 bytes, the CLR doesn't. The padding depended on the file offset of the metadata, so the
+		// streams weren't found if it wasn't a multiple of 4.
+		[Theory]
+		[InlineData(CLRRuntimeReaderKind.Mono, 12U, 12U)]
+		[InlineData(CLRRuntimeReaderKind.Mono, 13U, 16U)]
+		[InlineData(CLRRuntimeReaderKind.CLR, 12U, 12U)]
+		[InlineData(CLRRuntimeReaderKind.CLR, 13U, 13U)]
+		public void ThePaddingOfTheVersionStringIsRelativeToTheMetadata(CLRRuntimeReaderKind runtime, uint versionLength, uint paddedLength) {
+			for (uint metadataOffset = 0; metadataOffset < 8; metadataOffset++) {
+				byte[] data = [.. new byte[metadataOffset], .. CreateMetadataHeader(versionLength), .. new byte[0x20]];
+				var reader = ByteArrayDataReaderFactory.CreateReader(data);
+				reader.Position = metadataOffset;
+
+				var header = new MetadataHeader(ref reader, runtime, verify: true);
+
+				Assert.Equal("v4", header.VersionString);
+				Assert.Equal((dnlib.IO.FileOffset)(metadataOffset + 16 + paddedLength), header.StorageHeaderOffset);
+			}
+		}
+
 		// The version string ends at the first zero byte, but as many bytes as its field has were allocated. It was an
 		// OverflowException if it was more than 2 GB.
 		[Theory]

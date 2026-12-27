@@ -92,7 +92,7 @@ namespace dnlib.DotNet.MD {
 			MinorVersion = reader.ReadUInt16();
 			Reserved1 = reader.ReadUInt32();
 			StringLength = reader.ReadUInt32();
-			VersionString = ReadString(ref reader, StringLength, runtime);
+			VersionString = ReadString(ref reader, StringLength, runtime, (uint)startOffset);
 			StorageHeaderOffset = (FileOffset)reader.CurrentOffset;
 			Flags = (StorageFlags)reader.ReadByte();
 			Reserved2 = reader.ReadByte();
@@ -112,10 +112,12 @@ namespace dnlib.DotNet.MD {
 			SetEndoffset(ref reader);
 		}
 
-		static string ReadString(ref DataReader reader, uint maxLength, CLRRuntimeReaderKind runtime) {
+		static string ReadString(ref DataReader reader, uint maxLength, CLRRuntimeReaderKind runtime, uint metadataOffset) {
 			ulong endOffset = (ulong)reader.CurrentOffset + maxLength;
+			// The padding is relative to the start of the metadata, which can be at any file offset
+			// See mono: metadata/image.c / load_metadata_ptrs()
 			if (runtime == CLRRuntimeReaderKind.Mono)
-				endOffset = (endOffset + 3) / 4 * 4;
+				endOffset = metadataOffset + (endOffset - metadataOffset + 3) / 4 * 4;
 			if (endOffset > reader.EndOffset)
 				throw new BadImageFormatException("Invalid MD version string");
 			// maxLength can be much bigger than the string (eg. 1 GB), so find the end of the string first
