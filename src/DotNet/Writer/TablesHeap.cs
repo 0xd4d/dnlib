@@ -18,7 +18,7 @@ namespace dnlib.DotNet.Writer {
 
 		/// <summary>
 		/// Major version number. Default is 2. Valid versions are v1.0 (no generics),
-		/// v1.1 (generics are supported), or v2.0 (recommended).
+		/// v1.1 (generics are supported, only loaded by .NET Framework), or v2.0 (recommended).
 		/// </summary>
 		public byte? MajorVersion;
 
