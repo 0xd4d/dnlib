@@ -161,10 +161,20 @@ namespace dnlib.DotNet.Pdb.Managed {
 				ApplyRidMap(ref GetStreamContent(tokenMapStreamIndex));
 
 			functions = [];
+			List<DbiFunction>? unmappedFunctions = null;
 			foreach (var module in modules) {
 				foreach (var func in module.Functions) {
 					func.reader = this;
 					// The first function with a token is the method's function
+					if (func.isUnmapped)
+						(unmappedFunctions ??= []).Add(func);
+					else if (!functions.ContainsKey(func.Token))
+						functions.Add(func.Token, func);
+				}
+			}
+			// Another function can be mapped to the token that such a function has kept. That one is the method's function.
+			if (unmappedFunctions is not null) {
+				foreach (var func in unmappedFunctions) {
 					if (!functions.ContainsKey(func.Token))
 						functions.Add(func.Token, func);
 				}
@@ -727,8 +737,11 @@ namespace dnlib.DotNet.Pdb.Managed {
 			ridMap = map;
 
 			foreach (var module in modules) {
-				foreach (var func in module.Functions)
-					func.token = unchecked((int)MapToken(unchecked((uint)func.Token)));
+				foreach (var func in module.Functions) {
+					uint token = unchecked((uint)func.Token);
+					func.isUnmapped = !IsMapped(token);
+					func.token = unchecked((int)MapToken(token));
+				}
 			}
 			// The entry point is written after the tokens are known, it isn't mapped
 		}
@@ -737,13 +750,17 @@ namespace dnlib.DotNet.Pdb.Managed {
 
 		/// <summary>
 		/// Gets the real token of a method. All method tokens in the PDB must be mapped, also the tokens in the async method
-		/// info and in the custom debug info. A token whose row isn't in the map isn't changed.
+		/// info and in the custom debug info. A token whose row isn't in the map isn't changed, and neither is a token that's
+		/// mapped to row 0, which is no method.
 		/// </summary>
 		internal uint MapToken(uint token) {
+			return IsMapped(token) ? (token & 0xff000000) | ridMap[token & 0x00ffffff] : token;
+		}
+
+		[MemberNotNullWhen(true, nameof(ridMap))]
+		bool IsMapped(uint token) {
 			uint rid = token & 0x00ffffff;
-			if (ridMap is null || rid >= (uint)ridMap.Length)
-				return token;
-			return (token & 0xff000000) | ridMap[rid];
+			return ridMap is not null && rid < (uint)ridMap.Length && ridMap[rid] != 0;
 		}
 
 		internal static string ReadCString(ref DataReader reader) => reader.TryReadZeroTerminatedUtf8StringKeepUnpairedSurrogates() ?? string.Empty;

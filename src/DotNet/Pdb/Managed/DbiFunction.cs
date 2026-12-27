@@ -10,6 +10,8 @@ namespace dnlib.DotNet.Pdb.Managed {
 	sealed class DbiFunction : SymbolMethod {
 		public override int Token => token;
 		internal int token;
+		// true if there's a token map but it doesn't have the token
+		internal bool isUnmapped;
 
 		internal PdbReader reader = null!;
 

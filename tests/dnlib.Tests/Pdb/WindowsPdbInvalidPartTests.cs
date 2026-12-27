@@ -93,9 +93,12 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		// The token map has the real row of every row of the PDB. A token whose row isn't in the map isn't changed.
+		// Fixed in this commit: the token was changed to 0x06000000 if the map has row 0 (size 2 and 3).
 		[Theory]
 		[InlineData(0)]
 		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
 		public void TokenThatIsNotInTheTokenMapIsNotChanged(int mapSize) {
 			using (var module = LoadOneMethodModule(AddTokenMapAndEntryPoint(CreateWithOneMethod(), new uint[mapSize]))) {
 				Assert.Equal(OneMethodLine, GetOneMethodSequencePoint(module)!.StartLine);
@@ -170,6 +173,18 @@ namespace dnlib.Tests.Pdb {
 			var file = new WindowsPdbFile(CreateWithOneMethod());
 			WindowsPdbFile.WriteUInt32(file.Streams[StringTableStream]!, 8, size);
 			AssertSequencePointIsRead(file.ToArray());
+		}
+
+		// The first function has the method's token but isn't in the map, the second one is mapped to the method
+		[Fact]
+		public void MappedFunctionIsUsedIfAnUnmappedFunctionHasTheSameToken() {
+			var strings = new Strings();
+			var lines = Concat(FileInfo(new[] { strings.Add("a.cs") }),
+				Lines(0, 2, new[] { (0U, 0U, OneMethodLine + 1U) }),
+				Lines(2, 2, new[] { (0U, 0U, (uint)OneMethodLine) }));
+			var symbols = Concat(Function(MethodToken, 0, 2, 4), Function(MethodToken + 1, 2, 2, 4 + FunctionSize));
+			var pdb = Create(Encoding.ASCII.GetBytes("/names\0"), [new NamedStream(0, StringTableStream)], strings.ToTable(), symbols, lines);
+			AssertSequencePointIsRead(AddTokenMapAndEntryPoint(pdb, [0, 0, 1]));
 		}
 
 		// Only symbols with the C13 signature (4) are read: a module with another signature has no methods
