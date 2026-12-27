@@ -695,6 +695,40 @@ namespace dnlib.Tests.Pdb {
 			}
 		}
 
+		// Fixed in this commit: everything after the last ` was removed, so the type wasn't found
+		[Theory]
+		[InlineData("a`b")]
+		[InlineData("a`")]
+		[InlineData("a`b`1")]
+		[InlineData("a`1b")]
+		public void StateMachineTypeNameCanHaveABacktick(string name) {
+			SkipUnlessWindows();
+			CompiledAssembly written;
+			using (var module = Load()) {
+				GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type.Name = name;
+				written = Write(module);
+			}
+
+			using (var module = LoadWritten(written))
+				Assert.Equal(name, GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type.Name);
+		}
+
+		// The PDB only has the name of the nested type.
+		// Fixed in this commit: there was no message
+		[Fact]
+		public void StateMachineTypeThatIsNotANestedTypeIsAWarning() {
+			SkipUnlessWindows();
+			var logger = new ErrorCollector();
+			using var module = Load();
+			var type = GetInfo<PdbStateMachineTypeNameCustomDebugInfo>(DebugInfoSource.GetMethod(module, "Async")).Type;
+			type.DeclaringType!.NestedTypes.Remove(type);
+			type.Attributes = TypeAttributes.NotPublic;
+			module.Types.Add(type);
+			Write(module, logger);
+			Assert.Empty(logger.Errors);
+			Assert.Contains("isn't a nested type of the type of its method", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+		}
+
 		// Old compilers split the name of the state machine type of an explicitly implemented method into a namespace
 		// and a name. The PDB has the full name.
 		// Fixed in this commit: only the name was written, so the type wasn't found when the PDB was read

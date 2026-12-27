@@ -201,6 +201,10 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 						Error("State machine type is null");
 						return null;
 					}
+					if (type.DeclaringType != method.DeclaringType) {
+						logger.Log(this, LoggerEvent.Warning, "The state machine type {0} isn't a nested type of the type of its method. The PDB only has its name, so it can't be found. Method {1} ({2:X8})",
+							type, method, method.MDToken.Raw);
+					}
 					// Old compilers split the name of the state machine of an explicitly implemented method, eg.
 					// <System.Collections.IEnumerable.GetEnumerator>d__0, into a namespace and a name. The PDB has the full name.
 					var typeName = UTF8String.IsNullOrEmpty(type.Namespace) ? type.Name.String : type.Namespace.String + "." + type.Name.String;
@@ -343,8 +347,13 @@ namespace dnlib.DotNet.Pdb.WindowsPdb {
 			if (name is null)
 				return name;
 			int index = name.LastIndexOf('`');
-			if (index < 0)
+			// Only the number of generic parameters is removed. The name of an obfuscated type can have other '`' chars.
+			if (index < 0 || index + 1 == name.Length)
 				return name;
+			for (int i = index + 1; i < name.Length; i++) {
+				if (name[i] is < '0' or > '9')
+					return name;
+			}
 			return name.Substring(0, index);
 		}
 
