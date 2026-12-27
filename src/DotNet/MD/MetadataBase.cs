@@ -116,20 +116,29 @@ namespace dnlib.DotNet.MD {
 			/// <summary>
 			/// Constructor
 			/// </summary>
+			/// <param name="tablesStream">Tables stream</param>
 			/// <param name="mdTable">The MD table</param>
 			/// <param name="keyColIndex">Index of key column</param>
 			/// <param name="getKey">Converts a value of the key column to the key, or <c>null</c> if it's the key</param>
-			public SortedTable(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey = null) {
-				InitializeKeys(mdTable, keyColIndex, getKey);
+			public SortedTable(TablesStream tablesStream, MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey = null) {
+				InitializeKeys(tablesStream, mdTable, keyColIndex, getKey);
 				Array.Sort(rows);
 			}
 
-			void InitializeKeys(MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey) {
+			void InitializeKeys(TablesStream tablesStream, MDTable mdTable, int keyColIndex, Func<uint, uint>? getKey) {
 				var keyColumn = mdTable.TableInfo.Columns[keyColIndex];
 				Debug2.Assert(keyColumn.Size is 2 or 4);
 				rows = new RowInfo[mdTable.Rows + 1];
 				if (mdTable.Rows == 0)
 					return;
+				if (tablesStream.ColumnReader is not null) {
+					for (uint i = 1; i <= mdTable.Rows; i++) {
+						bool b = tablesStream.TryReadColumn24(mdTable, i, keyColumn, out uint value);
+						Debug.Assert(b);
+						rows[i] = new RowInfo(i, getKey is null ? value : getKey(value));
+					}
+					return;
+				}
 				var reader = mdTable.DataReader;
 				reader.Position = (uint)keyColumn.Offset;
 				uint increment = (uint)(mdTable.TableInfo.RowSize - keyColumn.Size);
@@ -426,7 +435,7 @@ namespace dnlib.DotNet.MD {
 			// an NGen image and it's the normal #- stream. The IsSorted bit must not be used
 			// to check whether the tables are sorted. See coreclr: md/inc/metamodel.h / IsVerified()
 			if (eventMapSortedTable is null)
-				Interlocked.CompareExchange(ref eventMapSortedTable, new SortedTable(tablesStream.EventMapTable, 0), null);
+				Interlocked.CompareExchange(ref eventMapSortedTable, new SortedTable(tablesStream, tablesStream.EventMapTable, 0), null);
 			var list = eventMapSortedTable.FindAllRows(typeDefRid);
 			return list.Count == 0 ? 0 : list[0];
 		}
@@ -434,7 +443,7 @@ namespace dnlib.DotNet.MD {
 		public override uint GetPropertyMapRid(uint typeDefRid) {
 			// Always unsorted, see comment in GetEventMapRid() above
 			if (propertyMapSortedTable is null)
-				Interlocked.CompareExchange(ref propertyMapSortedTable, new SortedTable(tablesStream.PropertyMapTable, 0), null);
+				Interlocked.CompareExchange(ref propertyMapSortedTable, new SortedTable(tablesStream, tablesStream.PropertyMapTable, 0), null);
 			var list = propertyMapSortedTable.FindAllRows(typeDefRid);
 			return list.Count == 0 ? 0 : list[0];
 		}

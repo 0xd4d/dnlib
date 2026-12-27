@@ -593,11 +593,21 @@ namespace dnlib.DotNet.MD {
 			SortedTable? sortedTable;
 			theLock.Enter();
 			try {
-				if (!sortedTables.TryGetValue(tableSource.Table, out sortedTable))
-					sortedTables[tableSource.Table] = sortedTable = new SortedTable(tableSource, keyColIndex, getKey);
+				sortedTables.TryGetValue(tableSource.Table, out sortedTable);
 			}
 			finally {
 				theLock.Exit();
+			}
+			if (sortedTable is null) {
+				// Not in the lock: it can call the user's IColumnReader, which can call this class
+				sortedTable = new SortedTable(tablesStream, tableSource, keyColIndex, getKey);
+				theLock.Enter();
+				try {
+					sortedTables[tableSource.Table] = sortedTable;
+				}
+				finally {
+					theLock.Exit();
+				}
 			}
 			return sortedTable.FindAllRows(key);
 		}
@@ -637,11 +647,21 @@ namespace dnlib.DotNet.MD {
 			Dictionary<uint, uint>? tokenToRid;
 			theLock.Enter();
 			try {
-				if (!clrTokenToRidTables.TryGetValue(tableSource.Table, out tokenToRid))
-					clrTokenToRidTables[tableSource.Table] = tokenToRid = CreateClrTokenToRidTable(tableSource, column);
+				clrTokenToRidTables.TryGetValue(tableSource.Table, out tokenToRid);
 			}
 			finally {
 				theLock.Exit();
+			}
+			if (tokenToRid is null) {
+				// Not in the lock, see FindAllRowsUnsorted()
+				tokenToRid = CreateClrTokenToRidTable(tableSource, column);
+				theLock.Enter();
+				try {
+					clrTokenToRidTables[tableSource.Table] = tokenToRid;
+				}
+				finally {
+					theLock.Exit();
+				}
 			}
 			return tokenToRid.TryGetValue(GetClrToken(column.ColumnSize, key), out uint rid) ? rid : 0;
 		}

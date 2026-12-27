@@ -163,5 +163,91 @@ public class Other {
 			Assert.False(tables.TryReadColumn(tables.TypeDefTable, tables.TypeDefTable.Rows + 1, methodList, out value));
 			Assert.Equal(0U, value);
 		}
+
+		// Asks the metadata for rows of other tables when a column is read
+		sealed class ReentrantColumnReader(Metadata metadata) : IColumnReader {
+			int depth;
+			public int Calls { get; private set; }
+
+			public bool ReadColumn(MDTable table, uint rid, ColumnInfo column, out uint value) {
+				if (depth == 0) {
+					depth++;
+					Calls++;
+					metadata.GetCustomAttributeRidList(Table.TypeDef, 1);
+					metadata.GetFieldRVARid(1);
+					depth--;
+				}
+				value = 0;
+				return false;
+			}
+		}
+
+		// The reader was called in a lock that isn't recursive, so it was a LockException if it called the metadata
+		[Fact]
+		public void ColumnReaderCanCallTheMetadata() {
+			var block = new MetadataBlock(CSharpCompiler.Compile(@"
+public class C : System.IDisposable {
+	public const int Constant = 1;
+	public static readonly int[] Array = { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+	public void Dispose() { }
+}
+").Image);
+			var stream = block.GetStream("#~");
+			stream.Name = "#-";
+			// No table is sorted
+			System.Array.Clear(stream.Data, 16, 8);
+			var image = block.Write();
+			using var expected = ModuleDefMD.Load(image);
+			uint type = expected.Find("C", isReflectionName: true)!.Rid;
+			uint field = expected.Find("C", isReflectionName: true)!.FindField("Constant")!.Rid;
+
+			// Two modules: a table is only created once
+			using (var module = ModuleDefMD.Load(image)) {
+				var reader = new ReentrantColumnReader(module.Metadata);
+				module.TablesStream.ColumnReader = reader;
+				Assert.Equal(1, module.Metadata.GetInterfaceImplRidList(type).Count);
+				Assert.NotEqual(0, reader.Calls);
+			}
+			using (var module = ModuleDefMD.Load(image)) {
+				var reader = new ReentrantColumnReader(module.Metadata);
+				module.TablesStream.ColumnReader = reader;
+				uint constant = module.Metadata.GetConstantRid(Table.Field, field);
+				Assert.NotEqual(0U, constant);
+				Assert.Equal(expected.Metadata.GetConstantRid(Table.Field, field), constant);
+				Assert.NotEqual(0, reader.Calls);
+			}
+		}
+
+		// The rows of these tables are sorted by dnlib because they can be in any order in the file. The values of the reader weren't
+		// used: a type had the events and properties that it has in the file.
+		[Theory, InlineData(false), InlineData(true)]
+		public void ColumnOfTheReaderIsUsedIfTheTableIsNotSorted(bool uncompressed) {
+			const string source = @"
+public class First : System.IDisposable {
+	public event System.Action Event { add { } remove { } }
+	public int Property => 0;
+	public void Dispose() { }
+}
+public class Second { }
+";
+			var block = new MetadataBlock(CSharpCompiler.Compile(source).Image);
+			if (uncompressed) {
+				var stream = block.GetStream("#~");
+				stream.Name = "#-";
+				// No table is sorted
+				System.Array.Clear(stream.Data, 16, 8);
+			}
+			using var module = ModuleDefMD.Load(block.Write());
+			uint first = module.Find("First", isReflectionName: true)!.Rid, second = module.Find("Second", isReflectionName: true)!.Rid;
+			var reader = new ColumnReader();
+			reader.Values[(Table.EventMap, 1, "Parent")] = second;
+			reader.Values[(Table.PropertyMap, 1, "Parent")] = second;
+			reader.Values[(Table.InterfaceImpl, 1, "Class")] = second;
+			module.TablesStream.ColumnReader = reader;
+
+			var metadata = module.Metadata;
+			Assert.Equal(new uint[] { 0, 0, 0 }, new[] { metadata.GetEventMapRid(first), metadata.GetPropertyMapRid(first), (uint)metadata.GetInterfaceImplRidList(first).Count });
+			Assert.Equal(new uint[] { 1, 1, 1 }, new[] { metadata.GetEventMapRid(second), metadata.GetPropertyMapRid(second), (uint)metadata.GetInterfaceImplRidList(second).Count });
+		}
 	}
 }
