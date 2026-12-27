@@ -69,13 +69,13 @@ namespace dnlib.DotNet {
 		/// if true, don't add an assembly name if it's a type in <paramref name="module"/> or the corlib.</param>
 		/// <returns><c>true</c> if the assembly name must be included, <c>false</c> otherwise</returns>
 		public static bool MustUseAssemblyName(ModuleDef module, IType? type, bool allowCorlib) {
+			if (IsInUnknownAssembly(type))
+				return false;
 			if (type is TypeDef td)
 				return td.Module != module;
 
 			if (type is not TypeRef tr)
 				return true;
-			if (tr.ResolutionScope == AssemblyRef.CurrentAssembly)
-				return false;
 			if (allowCorlib) {
 				if (!tr.DefinitionAssembly.IsCorLib())
 					return true;
@@ -86,6 +86,25 @@ namespace dnlib.DotNet {
 			}
 			else
 				return true;
+		}
+
+		// true if the type is in a module that has no assembly (a netmodule that isn't loaded with its manifest module), or if
+		// its name in a custom attribute of such a module has no assembly. There's no assembly name to write, and it isn't
+		// needed: the runtime searches the assembly of the module that has the name.
+		static bool IsInUnknownAssembly(IType? type) {
+			switch (type) {
+			case TypeDef td:
+				return td.Module is ModuleDef module && module.Assembly is null;
+			case TypeRef tr:
+				var scope = TypeRef.GetNonNestedTypeRef(tr)?.ResolutionScope;
+				if (scope is AssemblyRef)
+					return scope == AssemblyRef.CurrentAssembly;
+				return (tr.Module is not null || scope is ModuleDef) && tr.DefinitionAssembly is null;
+			case ExportedType et:
+				return et.Module is not null && et.DefinitionAssembly is null;
+			default:
+				return false;
+			}
 		}
 
 		/// <summary>
@@ -1110,9 +1129,10 @@ namespace dnlib.DotNet {
 		}
 
 		bool MustUseAssemblyName(IType? type) {
-			if (helper is null)
-				return true;
-			return helper.MustUseAssemblyName(GetDefinitionType(type));
+			type = GetDefinitionType(type);
+			if (IsInUnknownAssembly(type))
+				return false;
+			return helper is null || helper.MustUseAssemblyName(type);
 		}
 
 		IType? GetDefinitionType(IType? type) {

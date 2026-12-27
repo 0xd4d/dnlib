@@ -2827,7 +2827,8 @@ namespace dnlib.DotNet.Writer {
 		/// <param name="rs">Value</param>
 		/// <returns>Its encoded token</returns>
 		protected uint AddResolutionScope(IResolutionScope? rs) {
-			if (rs is null) {
+			// The current assembly isn't a real assembly: no scope means the same thing
+			if (rs is null || rs == AssemblyRef.CurrentAssembly) {
 				return 0;
 			}
 

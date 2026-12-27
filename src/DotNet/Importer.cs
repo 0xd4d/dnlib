@@ -978,6 +978,11 @@ namespace dnlib.DotNet {
 		// type is a non-nested TypeRef. Its Module is the module that has the TypeRef, not the type.
 		readonly IResolutionScope? CreateScopeReference(TypeRef type) =>
 			type.ResolutionScope switch {
+				// Only a type name in a custom attribute of a module without an assembly has this scope: it's not a real assembly.
+				// If the type isn't in that module, it's the same as no scope.
+				AssemblyRef asmRef when asmRef == AssemblyRef.CurrentAssembly => type.Module is not ModuleDef typeModule ? null :
+					typeModule.Find(type) is not null ? CreateScopeReference(typeModule.Assembly, typeModule.GetModuleRefName()) :
+					IsInThisAssembly(typeModule) ? null : CreateScopeReference(typeModule.Assembly, null),
 				// The type is in another module of the TypeRef's assembly
 				ModuleRef modRef => CreateScopeReference(type.DefinitionAssembly, modRef.Name),
 				// The type is in the manifest module of the referenced assembly

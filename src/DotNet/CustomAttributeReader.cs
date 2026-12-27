@@ -59,7 +59,12 @@ namespace dnlib.DotNet {
 				bool isInModule = modAsm is not null ?
 					HasName(modAsm.Find(nonNestedTypeRef, false, out var moduleForwarder), nonNestedTypeRef) || moduleForwarder is not null :
 					HasName(module.Find(nonNestedTypeRef), nonNestedTypeRef);
-				return isInModule ? GetCurrentAssemblyRef(modAsm) : module.CorLibTypes.AssemblyRef;
+				if (isInModule)
+					return GetCurrentAssemblyRef(modAsm);
+				// If the module has no assembly, it's a netmodule and the type can also be in another module of the assembly
+				if (modAsm is null && module.CorLibTypes.GetCorLibTypeSig(nonNestedTypeRef.Namespace, nonNestedTypeRef.Name, module.CorLibTypes.AssemblyRef) is null)
+					return AssemblyRef.CurrentAssembly;
+				return module.CorLibTypes.AssemblyRef;
 			}
 			if (FindInCorLib(corLibAsm, nonNestedTypeRef) is not AssemblyRef typeAsmRef)
 				return GetCurrentAssemblyRef(modAsm);
@@ -91,6 +96,9 @@ namespace dnlib.DotNet {
 			if (OriginalModule?.FindOriginalTypeDef(nestedTypeRef) is not null)
 				return null;
 			var corLibAsm = module.Context.AssemblyResolver.Resolve(module.CorLibTypes.AssemblyRef, module);
+			// If the module has no assembly, it's a netmodule and the type can also be in another module of the assembly
+			if (corLibAsm is null && module.Assembly is null)
+				return null;
 			// If the core library isn't known: it's the only other assembly that is searched
 			var asmRef = corLibAsm is null ? module.CorLibTypes.AssemblyRef : FindInCorLib(corLibAsm, nestedTypeRef);
 			if (asmRef is null)
