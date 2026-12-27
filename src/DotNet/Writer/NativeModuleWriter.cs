@@ -463,37 +463,32 @@ namespace dnlib.DotNet.Writer {
 		/// <summary>
 		/// Creates the PE header "section"
 		/// </summary>
-		IChunk CreateHeaderSection(out IChunk? extraHeaderData) {
+		PaddedChunk CreateHeaderSection() {
 			uint afterLastSectHeader = GetOffsetAfterLastSectionHeader() + (uint)sections.Count * 0x28;
-			uint firstRawOffset = Math.Min(GetFirstRawDataFileOffset(), sectionAlignment);
+			uint firstRawOffset = GetFirstRawDataFileOffset();
+			// No section has data in the file or it's past the end of the file: there's no data that must keep its offset.
+			// SectionAlignment can be 2 GB, so don't add that many zeros to the headers.
+			if (firstRawOffset >= peImage.DataReaderFactory.Length)
+				firstRawOffset = 0;
+			firstRawOffset = Math.Min(firstRawOffset, sectionAlignment);
 			uint headerLen = afterLastSectHeader;
 			if (firstRawOffset > headerLen)
 				headerLen = firstRawOffset;
 			headerLen = PEInfo.AlignUpWrap(headerLen, fileAlignment);
 			if (headerLen <= sectionAlignment) {
-				uint origHeadersLen = GetOriginalHeadersLength();
-				uint extraLen;
-				if (headerLen <= origHeadersLen)
-					extraLen = 0;
-				else {
-					extraLen = headerLen - origHeadersLen;
-					headerLen = origHeadersLen;
-				}
-				// Eg. a section's raw data is far past the end of the file
-				if (extraLen > int.MaxValue)
+				// The new section headers are written after the original headers. The original headers can be smaller than headerLen,
+				// also if SizeOfHeaders isn't (it can be past the end of the file): the rest is zeros. FileAlignment can be
+				// 2 GB, so don't allocate them.
+				var headers = peImage.CreateReader((FileOffset)0, Math.Min(headerLen, GetOriginalHeadersLength()));
+				if (headerLen - headers.Length > int.MaxValue)
 					throw new ModuleWriterException("Could not create header");
-				if (extraLen > 0)
-					extraHeaderData = new ByteArrayChunk(new byte[(int)extraLen]);
-				else
-					extraHeaderData = null;
-				return new DataReaderChunk(peImage.CreateReader((FileOffset)0, headerLen));
+				return new PaddedChunk(new DataReaderChunk(headers), headerLen, headerLen);
 			}
 
 			// The headers don't fit in SectionAlignment bytes. That's OK if they don't overlap the first section in memory,
 			// eg. crossgen2 images: SectionAlignment is 0x200 but the first section's RVA is 0x10200.
 			// All sections are moved in the file by a multiple of 64KB: crossgen2 places sections so that
 			// (RVA - file offset) is a multiple of 64KB (so the image can be mapped with 64KB pages) and this keeps it that way.
-			extraHeaderData = null;
 			uint firstRawDataOffset = GetFirstRawDataFileOffset();
 			if (firstRawDataOffset == uint.MaxValue || GetFirstSectionRva() < (ulong)PEInfo.AlignUpWrap(headerLen, sectionAlignment))
 				throw new ModuleWriterException("Could not create header");
@@ -751,20 +746,9 @@ namespace dnlib.DotNet.Writer {
 				rsrcSection = null;
 			}
 
-			var headerSection = CreateHeaderSection(out var extraHeaderData);
-			var chunks = new List<IChunk>();
-			uint headerLen;
-			if (extraHeaderData is not null) {
-				var list = new ChunkList<IChunk>();
-				list.Add(headerSection, 1);
-				list.Add(extraHeaderData, 1);
-				chunks.Add(list);
-				headerLen = OffsetUtils.Add(headerSection.GetVirtualSize(), extraHeaderData.GetVirtualSize());
-			}
-			else {
-				chunks.Add(headerSection);
-				headerLen = headerSection.GetVirtualSize();
-			}
+			var headerSection = CreateHeaderSection();
+			var chunks = new List<IChunk> { headerSection };
+			uint headerLen = headerSection.GetVirtualSize();
 			foreach (var origSection in origSections)
 				chunks.Add(origSection.Chunk);
 			foreach (var section in sections)

@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
+using dnlib.DotNet.Emit;
 using dnlib.DotNet.Writer;
 using dnlib.PE;
 using dnlib.TestUtils.Dumping;
@@ -242,6 +243,51 @@ namespace dnlib.Tests.Writer {
 			Assert.True(allocated < 256 * 1024 * 1024, $"Allocated {allocated} bytes");
 		}
 
+		[Theory]
+		// No section has file data
+		[InlineData(0U, 0U)]
+		// The file data is past the end of the file
+		[InlineData(2U, 0x200000U)]
+		[InlineData(2U, 0x70000000U)]
+		public void HeadersAreNotPaddedIfThereIsNoRawDataInTheFile(uint sizeOfRawData, uint pointerToRawData) {
+			var written = NativeWrite(CreateMemoryLayout(sizeOfRawData, pointerToRawData), optimizeImageSize: false);
+
+			AssertSameModule(written);
+			using var peReader = new PEReader(ImmutableArray.Create(written));
+			var headers = peReader.PEHeaders;
+			// It was the smallest of SectionAlignment and PointerToRawData
+			Assert.True(headers.SectionHeaders[0].PointerToRawData < headers.PEHeader!.SectionAlignment, $"PointerToRawData {headers.SectionHeaders[0].PointerToRawData:X}");
+			Assert.Equal(headers.PEHeader.SizeOfHeaders, headers.SectionHeaders[0].PointerToRawData);
+		}
+
+		[Theory]
+		[InlineData(0U, 0U, 0x200U)]
+		[InlineData(2U, 0x70000000U, 0x200U)]
+		// The headers were also padded to FileAlignment
+		[InlineData(0U, 0U, 0x80000000U)]
+		public void BigAlignmentDoesNotPadTheHeaders(uint sizeOfRawData, uint pointerToRawData, uint fileAlignment) {
+			// SectionAlignment is 2 GB: the headers were padded to it (found by the fuzzer)
+			var memoryImage = CreateMemoryLayout(sizeOfRawData, pointerToRawData);
+			int sectionAlignmentOffset;
+			using (var peReader = new PEReader(ImmutableArray.Create(Image)))
+				sectionAlignmentOffset = peReader.PEHeaders.PEHeaderStartOffset + 32;
+			Assert.Equal(0x2000U, BinaryPrimitives.ReadUInt32LittleEndian(memoryImage.AsSpan(sectionAlignmentOffset)));
+			BinaryPrimitives.WriteUInt32LittleEndian(memoryImage.AsSpan(sectionAlignmentOffset), 0x80000000);
+			BinaryPrimitives.WriteUInt32LittleEndian(memoryImage.AsSpan(sectionAlignmentOffset + 4), fileAlignment);
+
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			try {
+				using var module = ModuleDefMD.Load(new PEImage(memoryImage, ImageLayout.Memory, verify: false));
+				module.NativeWrite(new MemoryStream(), new(module, optimizeImageSize: true) { Logger = DummyLogger.NoThrowInstance });
+			}
+			catch (Exception ex) when (ex is ModuleWriterException or BadImageFormatException or IOException) {
+				// It doesn't have to be written
+			}
+			long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+			Assert.True(allocated < 256 * 1024 * 1024, $"Allocated {allocated} bytes");
+		}
+
 		// Moves the PE header and the section headers to the end of a memory layout image, so there's room for many section headers.
 		// Everything else keeps its address.
 		static byte[] MoveHeadersToTheEnd(byte[] memoryImage, int extraSize, params (uint rva, uint virtualSize)[] sections) {
@@ -261,6 +307,32 @@ namespace dnlib.Tests.Writer {
 				BinaryPrimitives.WriteUInt32LittleEndian(header.Slice(12), sections[i].rva);
 			}
 			return result;
+		}
+
+		[Fact]
+		public void HeadersThatEndAtTheEndOfTheFileArePadded() {
+			// Everything is in the headers and SizeOfHeaders is past the end of the file. The new section headers are after the end
+			// of the original file: they were written over the start of the first new section.
+			var created = new CreatedModule();
+			created.AddMethod("M", OpCodes.Nop.ToInstruction(), OpCodes.Ret.ToInstruction());
+			var originalImage = created.Write();
+			var image = MoveHeadersToTheEnd(CreateMemoryLayout(originalImage), 0xF8);
+			// The new section headers don't fit in the padding up to FileAlignment (0x200)
+			Assert.Equal(0x1F0, image.Length % 0x200);
+			int optionalHeaderOffset = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(0x3C)) + 24;
+			const uint sizeOfHeaders = 0x10000;
+			Assert.True(image.Length < sizeOfHeaders);
+			BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(optionalHeaderOffset + 32), sizeOfHeaders);    // SectionAlignment
+			BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(optionalHeaderOffset + 56), sizeOfHeaders);    // SizeOfImage
+			BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(optionalHeaderOffset + 60), sizeOfHeaders);
+
+			var stream = new MemoryStream();
+			using (var module = ModuleDefMD.Load(image))
+				module.NativeWrite(stream, new(module, optimizeImageSize: false));
+
+			using var original = ModuleDefMD.Load(originalImage);
+			using var reloaded = ModuleDefMD.Load(stream.ToArray());
+			ModuleComparer.AssertEqual(original, reloaded, new ModuleDumpOptions { MaxStack = true });
 		}
 
 		[Theory]
