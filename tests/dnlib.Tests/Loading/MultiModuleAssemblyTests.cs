@@ -581,6 +581,45 @@ namespace dnlib.Tests.Loading {
 			}
 		}
 
+		// .NET Framework uses the first row if two rows have the name of a type in another file (.NET doesn't support
+		// other files, and it uses the last one of two forwarders, see ForwarderResolutionTests)
+		// Fixed in this commit: the last row was used
+		[Fact]
+		public void FirstExportedTypeIsUsedIfTwoTypesOfAnotherModuleHaveTheName() {
+			var assembly = AssemblyDef.Load(WriteAssembly(), ModuleDef.CreateModuleContext());
+			try {
+				var manifestModule = assembly.ManifestModule!;
+				var first = manifestModule.ExportedTypes.Single();
+				first.TypeDefId = 0x02000002;
+				manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0x02000001, "Ns", "InOther", TypeAttributes.Public, first.Implementation));
+
+				Assert.Equal("Ns.InOther", assembly.Find("Ns.InOther", isReflectionName: true)?.FullName);
+				Assert.Equal("Ns.InOther", assembly.Find(new TypeRefUser(manifestModule, "Ns", "InOther"))?.FullName);
+				Assert.Equal("Ns.InOther", new TypeRefUser(manifestModule, "Ns", "InOther", manifestModule).Resolve()?.FullName);
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
+		// Mono uses the last row
+		[Fact]
+		public void LastExportedTypeIsUsedIfTwoTypesOfAnotherModuleHaveTheNameAndRuntimeIsMono() {
+			var assembly = AssemblyDef.Load(WriteAssembly(), new ModuleCreationOptions(CLRRuntimeReaderKind.Mono));
+			try {
+				var manifestModule = assembly.ManifestModule!;
+				var first = manifestModule.ExportedTypes.Single();
+				first.TypeDefId = 0x02000001;
+				manifestModule.ExportedTypes.Add(new ExportedTypeUser(manifestModule, 0x02000002, "Ns", "InOther", TypeAttributes.Public, first.Implementation));
+
+				Assert.Equal("Ns.InOther", assembly.Find("Ns.InOther", isReflectionName: true)?.FullName);
+				Assert.Equal("Ns.InOther", assembly.Find(new TypeRefUser(manifestModule, "Ns", "InOther"))?.FullName);
+			}
+			finally {
+				DisposeModules(assembly);
+			}
+		}
+
 		// A row of the ExportedType table that says that the type is in another assembly (a type forwarder) means
 		// that this assembly doesn't have the type, also if one of its other modules has a type with that name
 		[Fact]

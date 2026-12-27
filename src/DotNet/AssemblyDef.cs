@@ -692,7 +692,9 @@ namespace dnlib.DotNet {
 			forwarder = null;
 			if (manifestModule is null)
 				return false;
-			// If more than one row has the name, the CLR uses the last one (its type hash table returns the newest entry)
+			// If more than one row has the name, .NET uses the last one (its type hash table returns the newest entry). It
+			// has only forwarders. .NET Framework uses the first one of a type in another file of the assembly.
+			ExportedType? firstInFile = null;
 			var exportedTypes = manifestModule.ExportedTypes;
 			for (int i = exportedTypes.Count - 1; i >= 0; i--) {
 				var exportedType = exportedTypes[i];
@@ -706,14 +708,21 @@ namespace dnlib.DotNet {
 					continue;
 				// The type is in another assembly: it's not a type of this assembly, also if a module has a
 				// type with that name
-				if (implementation is not FileDef file) {
+				if (implementation is not FileDef) {
+					if (firstInFile is not null)
+						continue;
 					forwarder = exportedType;
 					return true;
 				}
-				type = FindTypeInFile(exportedType, file, canReferenceGlobalType, findType);
-				return true;
+				firstInFile = exportedType;
+				// Mono always uses the last one
+				if (manifestModule is ModuleDefMD { IsReadLikeMono: true })
+					break;
 			}
-			return false;
+			if (firstInFile is null)
+				return false;
+			type = FindTypeInFile(firstInFile, (FileDef)GetImplementation(firstInFile)!, canReferenceGlobalType, findType);
+			return true;
 		}
 
 		// false if the file's module isn't loaded, eg. because the assembly was loaded from memory
