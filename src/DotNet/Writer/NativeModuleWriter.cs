@@ -1389,14 +1389,40 @@ namespace dnlib.DotNet.Writer {
 				if (count == 0)
 					continue;
 				ulong size = (ulong)count * (vtable.Is64Bit ? 8U : 4);
-				// Adjacent original vtables are merged so a vtable can use more than one of them. That's fine since
-				// it's still written inside the original vtables.
+				// Adjacent original vtables are merged so a vtable can use more than one of them (eg. if one of them was
+				// removed). It's still written inside the original vtables.
 				if (!origVTables.Contains(vtable.RVA, size) || !IsInOneSectionsFileData(vtable.RVA, (uint)size)) {
 					Error("VTable (RVA {0:X8}, {1} slots) doesn't fit in an original vtable location", (uint)vtable.RVA, count);
 					return false;
 				}
 			}
+			WarnAboutOverwrittenVTableSlots(vtables);
 			return true;
+		}
+
+		// A vtable overwrites slots of another vtable eg. if it got another method and the next vtable follows it. If two
+		// vtables have the same slot with the same method, there's nothing wrong.
+		void WarnAboutOverwrittenVTableSlots(IList<VTable> vtables) {
+			if (vtables.Count <= 1)
+				return;
+			var slots = new Dictionary<uint, uint>();
+			foreach (var vtable in vtables) {
+				uint rva = (uint)vtable.RVA;
+				foreach (var method in vtable.Methods) {
+					if (IsOverwritten(rva, GetMethodToken(method)) || (vtable.Is64Bit && IsOverwritten(rva + 4, 0))) {
+						Warning("VTable (RVA {0:X8}, {1} slots) overlaps another vtable: one of them has a wrong method", (uint)vtable.RVA, vtable.Methods.Count);
+						return;
+					}
+					rva += vtable.Is64Bit ? 8U : 4;
+				}
+			}
+
+			bool IsOverwritten(uint rva, uint value) {
+				if (slots.TryGetValue(rva, out uint otherValue))
+					return value != otherValue;
+				slots.Add(rva, value);
+				return false;
+			}
 		}
 
 		void UpdateVTableFixups(DataWriter writer, long vtableFixupsDirOffset) {

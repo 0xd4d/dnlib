@@ -208,6 +208,43 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal("Method1 (64-bit) | Method3 | Method4,Method5", vtables);
 		}
 
+		sealed class WarningLogger : ILogger {
+			public readonly System.Collections.Generic.List<string> Warnings = [];
+			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
+				Assert.Equal(LoggerEvent.Warning, loggerEvent);
+				Warnings.Add(format);
+			}
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
+		}
+
+		// There's no space for the new slot: the first slot of the next vtable is written there
+		[Theory, InlineData(false), InlineData(true)]
+		public void VTableThatOverlapsTheNextOneIsAWarning(bool use64BitSlots) {
+			var logger = new WarningLogger();
+			var vtables = ChangeAndWrite(module => {
+				var all = module.VTableFixups!.VTables;
+				if (use64BitSlots)
+					all[1].Flags = (all[1].Flags & ~VTableFlags.Bit32) | VTableFlags.Bit64;
+				else
+					all[0].Methods.Add(GetMethod(module, "NotInAVTable"));
+			}, logger);
+
+			Assert.Contains("overlaps another vtable", Assert.Single(logger.Warnings), StringComparison.Ordinal);
+			if (!use64BitSlots)
+				Assert.Equal("Method1,Method2,Method3 | Method3 | Method4,Method5", vtables);
+		}
+
+		// Nothing is overwritten if both have the same method
+		[Fact]
+		public void VTablesCanShareASlot() {
+			var vtables = ChangeAndWrite(module => {
+				var all = module.VTableFixups!.VTables;
+				all[0].Methods.Add(all[1].Methods[0]);
+			});
+
+			Assert.Equal("Method1,Method2,Method3 | Method3 | Method4,Method5", vtables);
+		}
+
 		// Changes that need space that the original vtables don't have
 		static void MakeChangeThatDoesNotFit(ModuleDefMD module, string change) {
 			var vtables = module.VTableFixups!.VTables;
