@@ -1378,6 +1378,20 @@ namespace dnlib.DotNet {
 		/// Load everything in this module. All types, fields, asm refs, etc are loaded, all their
 		/// properties are read to make sure everything is cached.
 		/// </summary>
+		/// <remarks>
+		/// A module that is read from a file is read when it's needed. Types and members can be renamed, moved and removed
+		/// before the rest is read: what's in the file is then read with the original names and owners. Some data also
+		/// depends on something else that can be edited. Call this method (or read the data) before these edits:
+		/// <list type="bullet">
+		/// <item><description>The signature of a custom attribute's constructor is changed: its attributes are read with the
+		/// new signature, and if that fails, <see cref="CustomAttribute.IsRawBlob"/> is <c>true</c></description></item>
+		/// <item><description>The type of a field with an RVA, or the size of that type, is changed:
+		/// <see cref="FieldDef.InitialValue"/> is read with the new size</description></item>
+		/// <item><description>An enum of another module is renamed or changed, and a custom attribute of this module has an
+		/// argument with that type</description></item>
+		/// </list>
+		/// It reads all method bodies too, so it takes about as long as writing the module, and needs more memory.
+		/// </remarks>
 		/// <param name="cancellationToken">Cancellation token or <c>null</c></param>
 		public virtual void LoadEverything(ICancellationToken? cancellationToken = null) => ModuleLoader.LoadAll(this, cancellationToken);
 

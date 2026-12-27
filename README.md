@@ -55,6 +55,19 @@ If it's an obfuscated Unity/Mono assembly, you need to create a `ModuleCreationO
 
 A module loaded from a file is memory mapped. `module.Dispose()` unmaps it, so don't use the module or anything that came from it after that, eg. a type or resource that you moved to another module, or a `DataReader`. Reading unmapped memory crashes the process, and some reads silently return no data (eg. a resource is written with 0 bytes). You don't have to keep a reference to the module while you use a `DataReader` that you got from it: the file stays mapped until the reader is garbage collected too. A module loaded from a `byte[]` isn't memory mapped: using it after `Dispose()` still gives wrong results, but it can't crash the process.
 
+Editing a module that was read from a file
+------------------------------------------
+
+Most of a module is read when it's needed, eg. a type's custom attributes are read when you use `CustomAttributes` or when the module is written. You can rename, move and remove types and members before that: names and owners in the file are looked up with the original names and owners.
+
+Some data also depends on something else that you can edit. If you change the signature of a custom attribute's constructor, the type (or its size) of a field that has an `InitialValue`, or an enum of another module that the custom attributes of this module use, call `module.LoadEverything()` before the first edit. It reads the whole module, including all method bodies, so it's slower and needs more memory.
+
+```C#
+    ModuleDefMD module = ModuleDefMD.Load(@"C:\path\to\file.exe", modCtx);
+    module.LoadEverything();
+    // Edit the module
+```
+
 Saving a .NET assembly/module
 -----------------------------
 
