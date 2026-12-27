@@ -3,12 +3,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using dnlib.DotNet.MD;
+using dnlib.DotNet.Writer;
 using dnlib.Tests.Writer;
 using Xunit;
 
@@ -41,7 +43,14 @@ namespace dnlib.Tests.Reading {
 				big.Fields.Add(new FieldDefUser("F" + i, new FieldSig(int32), FieldAttributes.Public | FieldAttributes.Static));
 			for (int i = 0; i < emptyTypesAtTheEnd; i++)
 				AddType(created, "Empty" + i);
-			return created.Write();
+			return WriteIgnoringErrors(created);
+		}
+
+		// An empty list after 0xFFFF rows is an error: only dnlib can read the file
+		static byte[] WriteIgnoringErrors(CreatedModule created) {
+			var stream = new MemoryStream();
+			created.Module.Write(stream, new ModuleWriterOptions(created.Module) { Logger = DummyLogger.NoThrowInstance });
+			return stream.ToArray();
 		}
 
 		// Fixed in e7215596: with two or more types without fields at the end, the last type with fields had
@@ -95,7 +104,7 @@ namespace dnlib.Tests.Reading {
 			for (int i = 0; i < methodsWithoutParametersAtTheEnd; i++)
 				created.AddMethod("NoParameters" + i, OpCodes.Ret.ToInstruction());
 
-			using var module = created.WriteAndRead();
+			using var module = ModuleDefMD.Load(WriteIgnoringErrors(created));
 			Assert.Equal((uint)MaxRowsWithSmallIndexes, module.TablesStream.ParamTable.Rows);
 			var type = CreatedModule.GetType(module);
 			var last = type.FindMethod("Method" + (methodCount - 1))!;

@@ -1600,8 +1600,11 @@ namespace dnlib.DotNet.Writer {
 			OnMetadataEvent(Writer.MetadataEvent.OnAllTablesSorted);
 
 			CheckTableSizes(tablesHeap);
-			if (debugMetadata is not null)
+			CheckListColumns();
+			if (debugMetadata is not null) {
 				CheckTableSizes(debugMetadata.tablesHeap);
+				CheckLocalScopeListColumns(debugMetadata.tablesHeap);
+			}
 
 			EverythingInitialized();
 			OnMetadataEvent(Writer.MetadataEvent.EndCreateTables);
@@ -1618,6 +1621,45 @@ namespace dnlib.DotNet.Writer {
 				if ((uint)table.Rows > MaxTableRows)
 					Error("Table {0} has too many rows: {1} (0x{1:X}), max is 0x{2:X}. Tokens of the rows after that would be tokens of other rows.", table.Table, (uint)table.Rows, MaxTableRows);
 			}
+		}
+
+		/// <summary>
+		/// An empty list at the end of a table has the rid after the table's last row (see <see cref="ColumnInfo.WriteList24"/>).
+		/// If the table has exactly 0xFFFF rows, the column has 2 bytes and it's written as 0. The runtime and
+		/// System.Reflection.Metadata then read the previous type or method with a wrong list. The runtime reads the tables of
+		/// an ENC (<c>#-</c>) stream with other code, and 0 is the end of the table there.
+		/// </summary>
+		void CheckListColumns() {
+			if (tablesHeap.IsENC)
+				return;
+			var types = tablesHeap.TypeDefTable;
+			if (types.Rows > 0) {
+				var lastType = types[(uint)types.Rows];
+				CheckListColumn(tablesHeap.FieldTable, lastType.FieldList, "type");
+				CheckListColumn(tablesHeap.MethodTable, lastType.MethodList, "type");
+			}
+			if (tablesHeap.MethodTable.Rows > 0)
+				CheckListColumn(tablesHeap.ParamTable, tablesHeap.MethodTable[(uint)tablesHeap.MethodTable.Rows].ParamList, "method");
+		}
+
+		// The same rid in the LocalScope table of a portable PDB. It's only a warning, the module can be used.
+		void CheckLocalScopeListColumns(TablesHeap tables) {
+			if (tables.IsENC || (tables.LocalVariableTable.Rows != 0xFFFF && tables.LocalConstantTable.Rows != 0xFFFF))
+				return;
+			var scopes = tables.LocalScopeTable;
+			for (uint rid = 1; rid <= (uint)scopes.Rows; rid++) {
+				var row = scopes[rid];
+				bool isVariable = tables.LocalVariableTable.Rows == 0xFFFF && row.VariableList > 0xFFFF;
+				if (isVariable || (tables.LocalConstantTable.Rows == 0xFFFF && row.ConstantList > 0xFFFF)) {
+					Warning("The portable PDB has 0xFFFF {0} and the last scope has none of them. Other readers can read the wrong {0} of the scope before it.", isVariable ? "locals" : "constants");
+					return;
+				}
+			}
+		}
+
+		void CheckListColumn(IMDTable table, uint lastList, string owner) {
+			if (table.Rows == 0xFFFF && lastList > 0xFFFF)
+				Error("Table {0} has 0xFFFF rows and the last {1} has none of them. The runtime can't read such a file. Add or remove a row, or set TablesHeapOptions.UseENC to true.", table.Table, owner);
 		}
 
 		/// <summary>
