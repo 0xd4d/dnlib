@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using dnlib.IO;
 using dnlib.PE;
@@ -55,12 +56,22 @@ namespace dnlib.DotNet.Writer {
 		/// written (see the callers). Errors are only reported by the first <see cref="SetOffset"/> call.
 		/// </summary>
 		internal Action<string>? ErrorHandler { get; set; }
+
+		/// <summary>
+		/// Called with a warning if a resource is written with another ID. It's also only reported once.
+		/// </summary>
+		internal Action<string>? WarningHandler { get; set; }
 		bool reportErrors;
 
 		void Error(string message) {
 			var handler = ErrorHandler ?? throw new ModuleWriterException(message);
 			if (reportErrors)
 				handler(message);
+		}
+
+		void Warning(string message) {
+			if (reportErrors)
+				WarningHandler?.Invoke(message);
 		}
 
 		// Max number of named entries and max number of id entries in a directory (16-bit counts)
@@ -473,6 +484,9 @@ namespace dnlib.DotNet.Writer {
 		}
 
 		void AddString(ResourceName name) {
+			// See GetId()
+			if (name.HasId && name.Id < 0)
+				Warning($"A Win32 resource ID is negative: {name.Id.ToString(CultureInfo.InvariantCulture)}. Its high bit isn't written.");
 			if (!name.HasName || stringsDict.ContainsKey(name.Name))
 				return;
 			if (name.Name.Length > MaxNameLength)
@@ -605,13 +619,16 @@ namespace dnlib.DotNet.Writer {
 				writer.WriteUInt32(GetDirectoryEntryOffset(d));
 			}
 
-			foreach (var d in ids.OrderBy(a => a.Name.Id).Take(idsCount)) {
-				writer.WriteInt32(d.Name.Id);
+			foreach (var d in ids.OrderBy(GetId).Take(idsCount)) {
+				writer.WriteInt32(GetId(d));
 				writer.WriteUInt32(GetDirectoryEntryOffset(d));
 			}
 
 			return 16 + (uint)(namedCount + idsCount) * 8;
 		}
+
+		// If the high bit is set, it's the offset of a name. AddString() reported it.
+		static int GetId(ResourceDirectoryEntry e) => e.Name.Id & int.MaxValue;
 
 		uint GetDirectoryEntryOffset(ResourceDirectoryEntry e) {
 			if (e is ResourceData data)

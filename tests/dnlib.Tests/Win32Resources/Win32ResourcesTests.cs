@@ -530,6 +530,22 @@ namespace dnlib.Tests.Win32Resources {
 			}
 		}
 
+		// The high bit of an ID says that it's the offset of a name, so it can't be written
+		[Theory, InlineData(false), InlineData(true)]
+		public void ANegativeIdIsAWarning(bool native) {
+			var resources = new Win32ResourcesUser();
+			Add(resources.Root!, new ResourceName(versionType), new ResourceName(-1), CreateData(new ResourceName(-2), [1]));
+			using var module = ModuleDefMD.Load(compiledExe.Value);
+
+			// It's not an error: it doesn't throw if there's no logger
+			Assert.Equal(new[] { "16/2147483647/2147483646" }, GetPaths(WriteAny(module, native, options => options.Win32Resources = resources, null)));
+			var logger = new ErrorCollector(LoggerEvent.Warning);
+			WriteAny(module, native, options => options.Win32Resources = resources, logger);
+			Assert.Equal(2, logger.Errors.Count);
+			Assert.Contains(logger.Errors, a => a.Contains("ID is negative: -1"));
+			Assert.Contains(logger.Errors, a => a.Contains("ID is negative: -2"));
+		}
+
 		static Win32ResourcesUser CreateResourcesThatCanNotBeWritten(string what) {
 			var resources = new Win32ResourcesUser();
 			var root = resources.Root!;
@@ -562,13 +578,13 @@ namespace dnlib.Tests.Win32Resources {
 			});
 		}
 
-		sealed class ErrorCollector : ILogger {
+		sealed class ErrorCollector(LoggerEvent collectedEvent = LoggerEvent.Error) : ILogger {
 			public readonly List<string> Errors = [];
 			public void Log(object? sender, LoggerEvent loggerEvent, string format, params object?[] args) {
-				if (loggerEvent == LoggerEvent.Error)
+				if (loggerEvent == collectedEvent)
 					Errors.Add(string.Format(CultureInfo.InvariantCulture, format, args));
 			}
-			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
+			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != collectedEvent;
 		}
 
 		// The resources are 4-byte aligned (their directories and data are): their RVA must be. Everything in them is
