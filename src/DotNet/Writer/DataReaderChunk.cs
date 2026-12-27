@@ -10,7 +10,8 @@ namespace dnlib.DotNet.Writer {
 	/// </summary>
 	public class DataReaderChunk : IChunk {
 		DataReader data;
-		readonly uint virtualSize;
+		// null if it's the length of the data
+		readonly uint? virtualSize;
 		// Number of zeros that are written after the data
 		uint paddingSize;
 		bool setOffsetCalled;
@@ -42,9 +43,7 @@ namespace dnlib.DotNet.Writer {
 		/// Constructor
 		/// </summary>
 		/// <param name="data">The data</param>
-		internal DataReaderChunk(ref DataReader data)
-			: this(ref data, (uint)data.Length) {
-		}
+		internal DataReaderChunk(ref DataReader data) => this.data = data;
 
 		/// <summary>
 		/// Constructor
@@ -97,7 +96,7 @@ namespace dnlib.DotNet.Writer {
 		public uint GetFileLength() => data.Length + paddingSize;
 
 		/// <inheritdoc/>
-		public uint GetVirtualSize() => virtualSize;
+		public uint GetVirtualSize() => virtualSize ?? data.Length;
 
 		/// <inheritdoc/>
 		public uint CalculateAlignment() => 0;

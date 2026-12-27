@@ -41,6 +41,36 @@ namespace dnlib.Tests.Writer {
 			Assert.Equal(new byte[] { 1, 0, 0, 0, 2, 3, 0, 0, 4 }, WriteChunk(list));
 		}
 
+		// The size of a chunk's data and its size in memory can be different. The next chunk must be after both of them,
+		// and its RVA must be where its data is. There's no gap after the last chunk.
+		[Theory]
+		[InlineData(4, 6U, 6U, 7U, 7U)]
+		[InlineData(6, 4U, 6U, 7U, 7U)]
+		[InlineData(4, 4U, 4U, 5U, 5U)]
+		[InlineData(4, 0x20U, 0x20U, 0x21U, 0x21U)]
+		public void ChunkListHasAGapIfTheVirtualSizeIsNotTheFileLength(int length, uint virtualSize, uint expectedOffset, uint expectedFileLength, uint expectedVirtualSize) {
+			var data = new byte[length];
+			data[0] = data[length - 1] = 0xFF;
+			var a = new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader(data), virtualSize);
+			var b = new ByteArrayChunk([1]);
+			var list = new ChunkList<IChunk>();
+			list.Add(a, 1);
+			list.Add(b, 1);
+			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal(((FileOffset)(0x200 + expectedOffset), (RVA)(0x2000 + expectedOffset)), (b.FileOffset, b.RVA));
+			Assert.Equal((expectedFileLength, expectedVirtualSize), (list.GetFileLength(), list.GetVirtualSize()));
+			var expected = new byte[expectedFileLength];
+			data.CopyTo(expected, 0);
+			expected[expectedOffset] = 1;
+			Assert.Equal(expected, WriteChunk(list));
+
+			list = new ChunkList<IChunk>();
+			list.Add(a, 1);
+			list.SetOffset((FileOffset)0x200, (RVA)0x2000);
+			Assert.Equal(((uint)length, virtualSize), (list.GetFileLength(), list.GetVirtualSize()));
+			Assert.Equal(data, WriteChunk(list));
+		}
+
 		// A chunk that writes fewer bytes than its length
 		sealed class ShortChunk : IChunk {
 			public FileOffset FileOffset => 0;
@@ -108,6 +138,7 @@ namespace dnlib.Tests.Writer {
 		public void DataOfADataReaderChunkCanOnlyBeReplacedByDataOfTheSameSizeAfterSetOffset() {
 			var chunk = new DataReaderChunk(ByteArrayDataReaderFactory.CreateReader([1, 2]));
 			chunk.SetData(ByteArrayDataReaderFactory.CreateReader([3, 4, 5]));
+			Assert.Equal((3U, 3U), (chunk.GetFileLength(), chunk.GetVirtualSize()));
 			chunk.SetOffset((FileOffset)0x200, (RVA)0x2000);
 			chunk.SetData(ByteArrayDataReaderFactory.CreateReader([6, 7, 8]));
 			Assert.Throws<InvalidOperationException>(() => chunk.SetData(ByteArrayDataReaderFactory.CreateReader([1])));
