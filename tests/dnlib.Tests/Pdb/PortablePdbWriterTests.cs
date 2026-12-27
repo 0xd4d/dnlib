@@ -1346,10 +1346,13 @@ public class Members {
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent != LoggerEvent.Error;
 		}
 
-		// The attributes have 16 bits in the file: an OverflowException in a checked build
+		// The attributes have 16 bits in the file. More bits are lost, that's a warning.
 		[Fact]
 		public void AttributesOfALocalWithMoreThan16Bits() {
-			var written = ChangeAndWrite(module => DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes = (PdbLocalAttributes)0x10001);
+			static void Change(ModuleDefMD module) => DebugInfoSource.GetLocal(module, "Sum", "sum").Attributes = (PdbLocalAttributes)0x10001;
+			var warnings = new List<string>();
+			var written = ChangeAndWrite(Change, options => options.Logger = new WarningCollector(warnings));
+			Assert.Contains("PDB local 'sum' has attributes with more than 16 bits: 0x10001", Assert.Single(warnings), StringComparison.Ordinal);
 
 			using var writtenModule = RoundTrip.LoadWithPdb(written.Image, written.Pdb!);
 			Assert.Equal(PdbLocalAttributes.DebuggerHidden, DebugInfoSource.GetLocal(writtenModule, "Sum", "sum").Attributes);
