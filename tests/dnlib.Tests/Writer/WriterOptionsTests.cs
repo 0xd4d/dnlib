@@ -232,6 +232,38 @@ namespace dnlib.Tests.Writer {
 				ReadHeaders(written, a => a.CoffHeader.Characteristics));
 		}
 
+		// The options of an x86 file have its characteristics. A 64-bit program without LargeAddressAware can only use 2 GB of memory.
+		[Fact]
+		public void AnX86FileThatIsWrittenAsA64BitFileHasTheFlagsOfA64BitFile() {
+			var x86File = CSharpCompiler.Compile(Source, new CSharpCompilerOptions {
+				OutputKind = Microsoft.CodeAnalysis.OutputKind.ConsoleApplication,
+				Platform = Microsoft.CodeAnalysis.Platform.X86,
+			}).Image;
+			using var module = ModuleDefMD.Load(x86File);
+			byte[] WriteModule(ModuleWriterOptions options) {
+				options.Cor20HeaderOptions.Flags &= ~dnlib.DotNet.MD.ComImageFlags.Bit32Required;
+				var stream = new MemoryStream();
+				module.Write(stream, options);
+				return stream.ToArray();
+			}
+
+			var optionsMachine = new ModuleWriterOptions(module);
+			optionsMachine.PEHeadersOptions.Machine = dnlib.PE.Machine.AMD64;
+			var written = ReadHeaders(WriteModule(optionsMachine), a => a.CoffHeader.Characteristics);
+			module.Machine = dnlib.PE.Machine.AMD64;
+			var written2 = ReadHeaders(WriteModule(new ModuleWriterOptions(module)), a => a.CoffHeader.Characteristics);
+
+			Assert.Equal(written2, written);
+			Assert.Equal(System.Reflection.PortableExecutable.Characteristics.LargeAddressAware,
+				written & (System.Reflection.PortableExecutable.Characteristics.LargeAddressAware | System.Reflection.PortableExecutable.Characteristics.Bit32Machine));
+
+			// Without Bit32Machine, it can be a 64-bit file that was linked with /LARGEADDRESSAWARE:NO
+			var options = new ModuleWriterOptions(module);
+			options.PEHeadersOptions.Characteristics &= ~dnlib.PE.Characteristics.LargeAddressAware;
+			Assert.Equal((System.Reflection.PortableExecutable.Characteristics)0,
+				ReadHeaders(WriteModule(options), a => a.CoffHeader.Characteristics) & System.Reflection.PortableExecutable.Characteristics.LargeAddressAware);
+		}
+
 		// Fixed in this commit: the image base was truncated to 32 bits (0x80000000 here). The options of a module
 		// that was read have the image base of its file, so every 64-bit file that was written as a 32-bit file
 		// got a truncated image base. Found by the checked-arithmetic build.

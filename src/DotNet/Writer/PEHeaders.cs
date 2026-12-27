@@ -544,6 +544,10 @@ namespace dnlib.DotNet.Writer {
 			// The CLR rejects a file with relocations and this flag
 			if (HasRelocSection)
 				chr &= ~Characteristics.RelocsStripped;
+			// The options have the flags of a 32-bit file but Options.Machine was changed. Without LargeAddressAware, the
+			// 64-bit program could only use 2 GB of memory. A 64-bit file without both flags is valid.
+			if (!Use32BitOptionalHeader() && (chr & Characteristics.Bit32Machine) != 0)
+				chr = (chr & ~Characteristics.Bit32Machine) | Characteristics.LargeAddressAware;
 			return chr;
 		}
 
