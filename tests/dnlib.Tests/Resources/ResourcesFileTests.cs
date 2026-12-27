@@ -749,5 +749,31 @@ namespace dnlib.Tests.Resources {
 			Array.Copy(LittleEndian.GetBytes(file.Length), 0, file, 8, 4);
 			Assert.Throws<ResourceReaderException>(() => ReadWithDnlib(file));
 		}
+
+		// The CLR's ResourceManager also reads the names in a newer header.
+		// Fixed in this commit: the format and the length were part of the data
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)]
+		public void NewerHeaderCanHaveTheDeserializingReader(int headerVersion) {
+			var module = CreateModule();
+			var factory = new ResourceDataFactory(module);
+			var set = ResourceElementSet.CreateForDeserializingResourceReader(new Version(4, 0, 0, 0));
+			var data = new byte[] { 0xAB, 0xCD, 0xEF };
+			set.Add(new ResourceElement("value", factory.CreateSerialized(data, SerializationFormat.TypeConverterByteArray, factory.CreateUserResourceType(UserTypeName))));
+			var stream = new MemoryStream();
+			ResourceWriter.Write(factory, stream, set);
+			var file = stream.ToArray();
+			file[4] = (byte)headerVersion;
+
+			var read = ResourceReader.Read(module, ByteArrayDataReaderFactory.CreateReader(file));
+
+			Assert.Equal(ResourceReaderType.DeserializingResourceReader, read.ReaderType);
+			Assert.Equal(set.ResourceReaderTypeName, read.ResourceReaderTypeName);
+			Assert.Equal(set.ResourceSetTypeName, read.ResourceSetTypeName);
+			var resource = Assert.IsType<BinaryResourceData>(Assert.Single(read.ResourceElements).ResourceData);
+			Assert.Equal(SerializationFormat.TypeConverterByteArray, resource.Format);
+			Assert.Equal(data, resource.Data);
+		}
 	}
 }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Linq;
 using System.Text;
 using dnlib.IO;
@@ -398,12 +399,16 @@ namespace dnlib.DotNet.Resources {
 			int headerSize = reader.ReadInt32();
 			if (headerSize < 0)
 				throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
-			// The CLR skips a newer header (it has no reader type) and reads the resources with its own reader. The writer
-			// writes a version 1 header with the names of the CLR's reader and resource set.
+			// The CLR's reader skips a newer header. The ResourceManager also reads the two names in it, and it creates
+			// the DeserializingResourceReader if it's that name. The data then has another format. Else the resources are
+			// read with the CLR's reader. The writer writes a version 1 header.
 			if (headerVersion > 1) {
 				if ((uint)headerSize > reader.BytesLeft)
 					throw new ResourceReaderException($"Invalid header size: {headerSize:X8}");
+				var namesReader = reader;
 				reader.Position += (uint)headerSize;
+				if (ReadDeserializingReaderNames(ref namesReader) is ResourceElementSet deserializingResources)
+					return deserializingResources;
 				var defaultResources = ResourceElementSet.CreateForResourceReader(new Version(4, 0, 0, 0));
 				return new ResourceElementSet(defaultResources.ResourceReaderTypeName, defaultResources.ResourceSetTypeName, ResourceReaderType.ResourceReader);
 			}
@@ -416,6 +421,19 @@ namespace dnlib.DotNet.Resources {
 				return null;
 
 			return new ResourceElementSet(resourceReaderTypeName, resourceSetTypeName, readerType.Value);
+		}
+
+		static ResourceElementSet? ReadDeserializingReaderNames(ref DataReader reader) {
+			try {
+				string resourceReaderTypeName = reader.ReadSerializedString();
+				if (ResourceElementSet.GetReaderType(resourceReaderTypeName) != ResourceReaderType.DeserializingResourceReader)
+					return null;
+				return new ResourceElementSet(resourceReaderTypeName, reader.ReadSerializedString(), ResourceReaderType.DeserializingResourceReader);
+			}
+			catch (IOException) {
+				// A newer header doesn't have to have the names
+				return null;
+			}
 		}
 	}
 }
