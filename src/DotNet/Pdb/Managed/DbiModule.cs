@@ -24,6 +24,9 @@ namespace dnlib.DotNet.Pdb.Managed {
 		public List<DbiFunction> Functions { get; private set; }
 		public List<DbiDocument> Documents { get; private set; }
 
+		// The language of the module's source code or null if it's unknown
+		Guid? language;
+
 		public void Read(ref DataReader reader) {
 			reader.Position += 34;
 			StreamId = reader.ReadUInt16();
@@ -82,12 +85,40 @@ namespace dnlib.DotNet.Pdb.Managed {
 					func.Read(ref reader, end);
 					Functions.Add(func);
 					break;
+				case SymbolType.S_COMPILE:
+				case SymbolType.S_COMPILE2:
+				case SymbolType.S_COMPILE3:
+					// The native reader uses the first record
+					if (language is null) {
+						// S_COMPILE has the machine before the language
+						if (type == SymbolType.S_COMPILE)
+							reader.Position++;
+						if (reader.Position < end)
+							language = GetLanguage(reader.ReadByte());
+					}
+					reader.Position = end;
+					break;
 				default:
 					reader.Position = end;
 					break;
 				}
 			}
 		}
+
+		// The same languages as the native reader. All other values (CV_CFL_LANG) are C++, the default language of a document.
+		// The GUIDs are in corsym.h.
+		static Guid GetLanguage(byte language) =>
+			language switch {
+				0 => new Guid("63A08714-FC37-11D2-904C-00C04FA302A1"),// C
+				4 => new Guid("AF046CD2-D0E1-11D2-977C-00A0C9B4D50C"),// Pascal
+				6 => new Guid("AF046CD1-D0E1-11D2-977C-00A0C9B4D50C"),// Cobol
+				10 => PdbDocumentConstants.LanguageCSharp,
+				11 => PdbDocumentConstants.LanguageVisualBasic,
+				12 => new Guid("AF046CD3-D0E1-11D2-977C-00A0C9B4D50C"),// IL
+				13 => new Guid("3A12D0B4-C26C-11D0-B442-00A0244A1DD2"),// Java
+				14 => new Guid("3A12D0B6-C26C-11D0-B442-00A0244A1DD2"),// JScript
+				_ => PdbDocumentConstants.LanguageCPlusPlus,
+			};
 
 		void ReadLines(PdbReader pdbReader, DataReader reader) {
 			var docs = new Dictionary<uint, DbiDocument>();
@@ -138,20 +169,24 @@ namespace dnlib.DotNet.Pdb.Managed {
 		static uint GetNextSubsection(ref DataReader reader, uint end) =>
 			(uint)Math.Min(((ulong)end + 3) & ~3UL, reader.Length);
 
-		static void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
+		void ReadFiles(PdbReader pdbReader, Dictionary<uint, DbiDocument> documents, ref DataReader reader, uint end) {
 			var begin = reader.Position;
 			while (reader.Position < end) {
 				var id = reader.Position - begin;
 
 				var nameId = reader.ReadUInt32();
 				var len = reader.ReadByte();
-				/*var type = */
-				reader.ReadByte();
+				var type = reader.ReadByte();
 				// The sequence points that use an invalid file are ignored
-				if (pdbReader.TryGetDocument(nameId) is DbiDocument doc)
+				var doc = pdbReader.TryGetDocument(nameId);
+				if (doc is not null)
 					documents.Add(id, doc);
 
-				reader.Position += len;
+				var checkSumPos = reader.Position;
+				if (doc is not null && checkSumPos <= end && len <= end - checkSumPos)
+					doc.SetModuleInfo(language, type, doc.NeedsCheckSum ? reader.ReadBytes(len) : Array2.Empty<byte>());
+
+				reader.Position = checkSumPos + len;
 				reader.Position = (reader.Position + 3) & (~3U);
 			}
 		}

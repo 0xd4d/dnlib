@@ -224,6 +224,34 @@ namespace dnlib.Tests.Pdb {
 		}
 
 		/// <summary>
+		/// A file info subsection whose files have checksums. The first entry is at offset 0, the next one at the next multiple
+		/// of 4 after the 6 bytes of the entry and its checksum.
+		/// </summary>
+		public static byte[] FileInfo(params (uint nameId, byte checkSumType, byte[] checkSum)[] files) {
+			var entries = new MemoryStream();
+			var writer = new BinaryWriter(entries);
+			foreach (var (nameId, checkSumType, checkSum) in files) {
+				writer.Write(nameId);
+				writer.Write((byte)checkSum.Length);
+				writer.Write(checkSumType);
+				writer.Write(checkSum);
+				while (entries.Length % 4 != 0)
+					writer.Write((byte)0);
+			}
+			return Subsection(0xF4, entries.ToArray());
+		}
+
+		/// <summary>
+		/// The record with the language (CV_CFL_LANG) of a module: S_COMPILE (0x0001), S_COMPILE2 (0x1116) or S_COMPILE3 (0x113C)
+		/// </summary>
+		public static byte[] Compiler(ushort type, byte language) {
+			// S_COMPILE: machine, language, 2 bytes of flags. The others: language, 3 bytes of flags, machine and versions
+			byte[] data = type == 1 ? [0xD0, language, 0, 0, 0] : [language, 0, 0, 0, 0xD0, .. new byte[17]];
+			var record = Concat(LittleEndian.GetBytes(type), data, new byte[1]);
+			return Concat(LittleEndian.GetBytes((ushort)record.Length), record);
+		}
+
+		/// <summary>
 		/// A lines subsection of the function at <paramref name="offset"/> in section 1. Every block
 		/// has one sequence point: the file info entry, IL offset and line.
 		/// </summary>

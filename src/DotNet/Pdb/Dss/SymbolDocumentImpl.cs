@@ -11,6 +11,13 @@ namespace dnlib.DotNet.Pdb.Dss {
 		public override Guid CheckSumAlgorithmId {
 			get {
 				SymUnmanagedDocument.GetCheckSumAlgorithmId(out var guid);
+				// The native reader doesn't know the type of the SHA-256 checksums that the C++ compiler writes, and the native
+				// writer doesn't write a checksum without an algorithm
+				if (guid == Guid.Empty) {
+					SymUnmanagedDocument.GetCheckSum(0, out uint size, null);
+					if (size == 32)
+						return PdbDocumentConstants.HashSHA256;
+				}
 				return guid;
 			}
 		}
