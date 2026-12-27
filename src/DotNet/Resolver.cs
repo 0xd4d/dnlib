@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace dnlib.DotNet {
 	/// <summary>
@@ -28,7 +29,30 @@ namespace dnlib.DotNet {
 			this.assemblyResolver = assemblyResolver ?? throw new ArgumentNullException(nameof(assemblyResolver));
 
 		/// <inheritdoc/>
-		public TypeDef? Resolve(TypeRef? typeRef, ModuleDef? sourceModule) {
+		public TypeDef? Resolve(TypeRef? typeRef, ModuleDef? sourceModule) =>
+			ResolveTypeRef(typeRef, sourceModule) ?? ResolveNestedTypeLikeMono(typeRef, sourceModule);
+
+		// Mono ignores the namespace of a reference to a nested type (mono_class_from_typeref_checked())
+		TypeDef? ResolveNestedTypeLikeMono(TypeRef? typeRef, ModuleDef? sourceModule) {
+			if (typeRef is not { Module: ModuleDefMD { IsReadLikeMono: true }, ResolutionScope: TypeRef })
+				return null;
+			// The enclosing types can also have another namespace. A chain that is too long isn't resolved.
+			var names = new Stack<UTF8String?>();
+			while (typeRef.ResolutionScope is TypeRef enclosingRef) {
+				if (names.Count >= RecursionCounter.MAX_RECURSION_COUNT)
+					return null;
+				names.Push(typeRef.Name);
+				typeRef = enclosingRef;
+			}
+			var type = ResolveTypeRef(typeRef, sourceModule);
+			while (type is not null && names.Count > 0) {
+				var name = names.Pop();
+				type = type.NestedTypes.FirstOrDefault(a => UTF8String.Equals(a.Name, name));
+			}
+			return type;
+		}
+
+		TypeDef? ResolveTypeRef(TypeRef? typeRef, ModuleDef? sourceModule) {
 			if (typeRef is null)
 				return null;
 

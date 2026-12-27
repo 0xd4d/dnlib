@@ -182,8 +182,8 @@ namespace dnlib.DotNet {
 			if (td.Name == "Vector`1" && td.Namespace == "System.Numerics")
 				return false;
 			uint classSize = classLayout?.ClassSize ?? 0;
-			// The CLR ignores the size of a struct with auto layout
-			bool hasClassSize = classSize != 0 && !isAuto;
+			// The CLR ignores the size of a struct with auto layout, Mono doesn't
+			bool hasClassSize = classSize != 0 && (!isAuto || td.Module is ModuleDefMD { IsReadLikeMono: true });
 			uint packingSize = classLayout is null || classLayout.PackingSize == 0 ? uint.MaxValue : classLayout.PackingSize;
 
 			var fields = new List<Layout>();
@@ -199,6 +199,8 @@ namespace dnlib.DotNet {
 				if (isAuto && td.IsEnum) {
 					if (!TryGetLayout(td.GetEnumUnderlyingType(), null, depth + 1, out layout))
 						return false;
+					if (hasClassSize)
+						layout.Size = Math.Max(layout.Size, classSize);
 					layout.IsEnum = true;
 					return true;
 				}
@@ -219,6 +221,8 @@ namespace dnlib.DotNet {
 			uint alignment;
 			if (isAuto || (!isExplicit && hasReferences && isKnown)) {
 				size = GetAutoSize(fields, hasReferences, out alignment);
+				if (isAuto && hasClassSize)
+					size = Math.Max(size, classSize);
 			}
 			else
 				size = GetSequentialOrExplicitSize(fields, isExplicit || isUnion, classSize, packingSize, isFramework: false, out alignment);

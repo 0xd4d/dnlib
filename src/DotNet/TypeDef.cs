@@ -992,7 +992,8 @@ namespace dnlib.DotNet {
 			int count = fields.Count;
 			for (int i = 0; i < count; i++) {
 				var field = fields[i];
-				if (!field.IsLiteral && !field.IsStatic) {
+				// Only Mono uses a literal field
+				if (!field.IsStatic && (!field.IsLiteral || IsReadLikeMono(Module))) {
 					// A field without a valid signature is ignored. null if the field's type isn't known.
 					var fieldSig = field.FieldSig;
 					if (!fieldSig.IsInvalid)
@@ -1038,13 +1039,56 @@ namespace dnlib.DotNet {
 
 			var methodSig = memberRef.MethodSig;
 			if (methodSig is not null)
-				return ResolveMethod(memberRef.Name, methodSig, options, memberRef.Module);
+				return IsReadLikeMono(memberRef.Module) ?
+					ResolveMethodLikeMono(memberRef.Name, methodSig, options, memberRef.Module!) :
+					ResolveMethod(memberRef.Name, methodSig, options, memberRef.Module);
 
 			var fieldSig = memberRef.FieldSig;
-			if (fieldSig is not null)
-				return ResolveField(memberRef.Name, fieldSig, options, memberRef.Module);
+			if (fieldSig is not null) {
+				return ResolveField(memberRef.Name, fieldSig, options, memberRef.Module) ??
+					(IsReadLikeMono(memberRef.Module) ? ResolveBaseTypeFieldLikeMono(memberRef.Name, fieldSig, options, memberRef.Module) : null);
+			}
 
 			return null;
+		}
+
+		// true if Mono's rules are used instead of the CLR's rules
+		static bool IsReadLikeMono(ModuleDef? module) => module is ModuleDefMD { IsReadLikeMono: true };
+
+		// Mono also searches the base types if the CLR doesn't find a field (mono_class_get_field_from_name_full())
+		FieldDef? ResolveBaseTypeFieldLikeMono(UTF8String? name, FieldSig? sig, SigComparerOptions options, ModuleDef? sourceModule) {
+			IList<TypeSig>? typeArgs = null;
+			var td = this;
+			var cycle = new BaseTypeCycleDetector(td);
+			for (int level = 0; level < MAX_BASE_TYPE_DEPTH; level++) {
+				td = GetBaseTypeDef(td, ref typeArgs);
+				if (td is null || cycle.IsCycle(td))
+					break;
+				if (td.ResolveField(name, sig, options, sourceModule) is { } field)
+					return field;
+			}
+			return null;
+		}
+
+		// Mono uses the first method with the same name and signature, not the last one, and an interface also has
+		// System.Object's methods (find_method() in loader.c)
+		MethodDef? ResolveMethodLikeMono(UTF8String? name, MethodSig? sig, SigComparerOptions options, ModuleDef sourceModule) {
+			if (UTF8String.IsNull(name) || sig is null)
+				return null;
+			bool caseInsensitive = (options & SigComparerOptions.CaseInsensitiveMethodFieldNames) != 0;
+			var comparer = new SigComparer(options, sourceModule);
+			int paramCount = sig.Params is null ? -1 : sig.Params.Count;
+			MethodDef? firstMethod = null;
+			if (methods is null)
+				InitializeMethods();
+			for (int i = FindLastMethodIndex(methods, int.MaxValue, name, caseInsensitive, out var method); i >= 0; i = FindLastMethodIndex(methods, i - 1, name, caseInsensitive, out method)) {
+				if (SigEquals(method.MethodSig, null, sig, paramCount, ref comparer))
+					firstMethod = method;
+			}
+			if (firstMethod is not null)
+				return firstMethod;
+			return ResolveMethod(name, sig, options, sourceModule) ??
+				(IsInterface ? sourceModule.CorLibTypes.Object.TypeDefOrRef.ResolveTypeDef()?.ResolveMethod(name, sig, options, sourceModule) : null);
 		}
 
 		// Like the CLR's MemberLoader::FindField(): only this type is searched and literal fields
@@ -1458,8 +1502,17 @@ namespace dnlib.DotNet {
 		/// </summary>
 		/// <returns>The class constructor or <c>null</c> if none found</returns>
 		public MethodDef? FindStaticConstructor() {
-			// If there's more than one, the CLR uses the last one (MethodTableBuilder)
 			var methods = Methods;
+			// Mono uses the first one that has the SpecialName flag
+			if (IsReadLikeMono(Module)) {
+				for (int i = 0; i < methods.Count; i++) {
+					var method = methods[i];
+					if (method.IsSpecialName && method.Name == ".cctor")
+						return method;
+				}
+				return null;
+			}
+			// If there's more than one, the CLR uses the last one (MethodTableBuilder)
 			for (int i = methods.Count - 1; i >= 0; i--) {
 				var method = methods[i];
 				if (method.IsStaticConstructor)
