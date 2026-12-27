@@ -379,8 +379,8 @@ namespace dnlib.DotNet.Emit {
 				}
 				else {
 					reader.BaseStream.Position--;
-					// Signed math like DynamicResolver: a size less than 4 is no handler
-					int numHandlers = (ushort)(((int)(reader.ReadUInt32() >> 8) - 4) / 24);
+					// Signed math like DynamicResolver: a size less than 4 is no handler. The count is 16 bits (also in the CLR).
+					int numHandlers = unchecked((ushort)(((int)(reader.ReadUInt32() >> 8) - 4) / 24));
 					for (int i = 0; i < numHandlers; i++) {
 						if (reader.BaseStream.Position + 24 > reader.BaseStream.Length)
 							break;
@@ -388,10 +388,10 @@ namespace dnlib.DotNet.Emit {
 						eh.HandlerType = unchecked((ExceptionHandlerType)reader.ReadUInt32());
 						var offs = reader.ReadUInt32();
 						eh.TryStart = GetInstructionOrThrow((uint)offs);
-						eh.TryEnd = GetInstruction((uint)(reader.ReadUInt32() + offs));
+						eh.TryEnd = GetInstruction(unchecked(reader.ReadUInt32() + offs));
 						offs = reader.ReadUInt32();
 						eh.HandlerStart = GetInstructionOrThrow((uint)offs);
-						eh.HandlerEnd = GetInstruction((uint)(reader.ReadUInt32() + offs));
+						eh.HandlerEnd = GetInstruction(unchecked(reader.ReadUInt32() + offs));
 
 						if (eh.IsCatch)
 							eh.CatchType = ReadToken(reader.ReadUInt32()) as ITypeDefOrRef;
@@ -426,13 +426,16 @@ namespace dnlib.DotNet.Emit {
 			}
 		}
 
+		// DynamicILInfo.SetCode() doesn't check the value, it can be negative
+		static ushort GetMaxStack(int maxStack) => (ushort)Math.Min(unchecked((uint)maxStack), ushort.MaxValue);
+
 		/// <summary>
 		/// Returns the created method. Must be called after <see cref="Read()"/>.
 		/// </summary>
 		/// <returns>A new <see cref="CilBody"/> instance</returns>
 		public MethodDef GetMethod() {
 			var cilBody = new CilBody(initLocals, instructions, exceptionHandlers, locals);
-			cilBody.MaxStack = (ushort)Math.Min(maxStack, ushort.MaxValue);
+			cilBody.MaxStack = GetMaxStack(maxStack);
 			instructions = Array2.Empty<Instruction>();
 			exceptionHandlers = Array2.Empty<ExceptionHandler>();
 			locals = Array2.Empty<Local>();
@@ -594,7 +597,7 @@ namespace dnlib.DotNet.Emit {
 			// The base method has thrown if there's no body
 			var body = method.Body!;
 			body.InitLocals = initLocals;
-			body.MaxStack = (ushort)Math.Min(maxStack, ushort.MaxValue);
+			body.MaxStack = GetMaxStack(maxStack);
 
 			// The operands are the parameters of the method this reader created: use the same parameters of the method
 			if (method != this.method) {

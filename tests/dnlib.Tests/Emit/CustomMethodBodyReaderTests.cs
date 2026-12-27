@@ -141,6 +141,17 @@ namespace dnlib.Tests.Emit {
 			Assert.Empty(reader.ExceptionHandlers);
 		}
 
+		// The end of the code wrapped around in the check: it was an OverflowException in a checked build
+		[Theory]
+		[InlineData(4)]
+		[InlineData(-1)]
+		public void CodeSizeThatIsTooBigIsInvalid(int codeSize) {
+			var reader = new ListTokenReader([nop, nop, nop, ret], new object[0]);
+			reader.ReadCode(1);
+			// The reader's position is 1 now
+			Assert.Throws<InvalidMethodException>(() => reader.ReadCode(codeSize));
+		}
+
 		[Fact]
 		public void NumberOfInstructionsCanBeGivenInsteadOfTheSizeOfTheCode() {
 			var code = new byte[] { nop, nop, nop, ret, nop };

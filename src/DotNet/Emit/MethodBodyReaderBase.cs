@@ -139,7 +139,7 @@ namespace dnlib.DotNet.Emit {
 		/// <param name="codeSize">Size of code</param>
 		protected void ReadInstructionsNumBytes(uint codeSize) {
 			codeStartOffs = reader.Position;
-			codeEndOffs = reader.Position + codeSize;
+			codeEndOffs = unchecked(reader.Position + codeSize);
 			if (codeEndOffs < codeStartOffs || codeEndOffs > reader.Length)
 				throw new InvalidMethodException("Invalid code size");
 
@@ -242,7 +242,7 @@ namespace dnlib.DotNet.Emit {
 			// opcode with a switch operand)
 			if (operandType == OperandType.InlineSwitch) {
 				var targets = (IList<uint>)instr.Operand!;
-				currentOffset += (uint)(opCode.Size + 4 + 4 * targets.Count);
+				currentOffset += (uint)opCode.Size + 4 + 4 * (uint)targets.Count;
 			}
 			else
 				currentOffset += (uint)instr.GetSize(opCode);

@@ -590,7 +590,8 @@ namespace dnlib.DotNet.Emit {
 						afterShortInstr = (int)instr.Offset + shortOpCode.Size + operandSize;
 					}
 
-					int displ = (int)targetInstr.Offset - afterShortInstr;
+					// A target that isn't in the list can have any offset
+					long displ = (long)targetInstr.Offset - afterShortInstr;
 					if (displ is >= sbyte.MinValue and <= sbyte.MaxValue) {
 						instr.OpCode = shortOpCode;
 						modified = true;

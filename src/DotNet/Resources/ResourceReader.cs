@@ -370,7 +370,10 @@ namespace dnlib.DotNet.Resources {
 			IResourceData? res;
 			switch (readerType) {
 			case ResourceReaderType.ResourceReader:
-				serializedData = reader.ReadBytes((int)(dataOffsets.GetEndOfData(reader.Position) - reader.Position));
+				long serializedLength = dataOffsets.GetEndOfData(reader.Position) - reader.Position;
+				if (serializedLength > int.MaxValue)
+					throw new ResourceReaderException($"Invalid length of serialized data: {serializedLength:X}");
+				serializedData = reader.ReadBytes((int)serializedLength);
 				res = createResourceDataDelegate?.Invoke(resourceDataFactory, type, serializedData, SerializationFormat.BinaryFormatter);
 				return res ?? resourceDataFactory.CreateSerialized(serializedData, SerializationFormat.BinaryFormatter, type);
 			case ResourceReaderType.DeserializingResourceReader: {

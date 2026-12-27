@@ -403,6 +403,61 @@ namespace dnlib.Tests.Emit {
 			Assert.Empty(body.ExceptionHandlers);
 		}
 
+		// Reads a method with the code ldc.i4.5, ret that isn't compiled: the runtime would reject the values below
+		static CilBody ReadUncompiled(int maxStack, byte[]? exceptionHandlers) {
+			SkipOnMono();
+			var dynamicMethod = new DynamicMethod("Uncompiled", typeof(int), Type.EmptyTypes);
+			var info = dynamicMethod.GetDynamicILInfo();
+			info.SetCode([0x1B, 0x2A], maxStack);
+			info.SetLocalSignature(SignatureHelper.GetLocalVarSigHelper().GetSignature());
+			if (exceptionHandlers is not null)
+				info.SetExceptions(exceptionHandlers);
+			var reader = new DynamicMethodBodyReader(CreateModule(), dynamicMethod);
+			Assert.True(reader.Read());
+			var body = reader.GetMethod().Body!;
+			// The same value is used when it's restored
+			var other = new MethodDefUser("Other", MethodSig.CreateStatic(CreateModule().CorLibTypes.Int32)) { Body = new CilBody() };
+			reader.RestoreMethod(other);
+			Assert.Equal(body.MaxStack, other.Body.MaxStack);
+			return body;
+		}
+
+		// DynamicILInfo.SetCode() accepts any value. It was an OverflowException in a checked build if it was negative, and
+		// the low 16 bits in a release build.
+		[Theory]
+		[InlineData(5, 5)]
+		[InlineData(0x10000, 0xFFFF)]
+		[InlineData(-1, 0xFFFF)]
+		[InlineData(-0x10000, 0xFFFF)]
+		[InlineData(int.MinValue, 0xFFFF)]
+		public void MaxStackThatDoesNotFitIsTheMaxValue(int maxStack, int expected) =>
+			Assert.Equal(expected, ReadUncompiled(maxStack, null).MaxStack);
+
+		// The number of handlers is 16 bits like in the runtime, and the end of a block can wrap around. Both were an
+		// OverflowException in a checked build.
+		[Theory]
+		[InlineData(28U, 1U, 1U)]
+		// 699050 handlers
+		[InlineData(0xFFFFFFU, 1U, 1U)]
+		[InlineData(28U, 0xFFFFFFFFU, 1U)]
+		[InlineData(28U, 1U, 0xFFFFFFFFU)]
+		public void FatExceptionHandlerWithABigSizeOrLength(uint size, uint tryLength, uint handlerLength) {
+			var body = ReadUncompiled(1, [
+				.. LittleEndian.GetBytes(0x41 | size << 8),     // fat exception handlers
+				2, 0, 0, 0,                                     // finally
+				1, 0, 0, 0, .. LittleEndian.GetBytes(tryLength),
+				1, 0, 0, 0, .. LittleEndian.GetBytes(handlerLength),
+				0, 0, 0, 0,
+			]);
+
+			var handler = Assert.Single(body.ExceptionHandlers);
+			Assert.Same(body.Instructions[1], handler.TryStart);
+			Assert.Same(body.Instructions[1], handler.HandlerStart);
+			// 1 + 0xFFFFFFFF is 0
+			Assert.Same(tryLength == 1 ? null : body.Instructions[0], handler.TryEnd);
+			Assert.Same(handlerLength == 1 ? null : body.Instructions[0], handler.HandlerEnd);
+		}
+
 		// Fixed in e19fba56: the reader gets the code from private fields of two runtime classes, one for methods
 		// created with ILGenerator and one for DynamicILInfo. Both have fields with the same names (eg. m_code),
 		// and the reader kept the field of the class it saw first: reading a method of the other kind threw.

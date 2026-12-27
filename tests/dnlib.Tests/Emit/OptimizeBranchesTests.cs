@@ -317,5 +317,17 @@ namespace dnlib.Tests.Emit {
 				return list;
 			});
 		}
+
+		// The offset was an int: an OverflowException in a checked build, and uint.MaxValue was -1, which is near the
+		// first instruction, so the branch got the short form
+		[Theory]
+		[InlineData(0x80000000U)]
+		[InlineData(uint.MaxValue)]
+		public void TargetNotInTheListWithABigOffset(uint offset) {
+			var branch = new Instruction(OpCodes.Br, new Instruction(OpCodes.Nop) { Offset = offset });
+			new List<Instruction> { branch, new(OpCodes.Ret) }.OptimizeBranches();
+
+			Assert.Equal(OpCodes.Br, branch.OpCode);
+		}
 	}
 }
