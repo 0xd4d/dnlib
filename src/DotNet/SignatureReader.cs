@@ -1105,12 +1105,24 @@ namespace dnlib.DotNet {
 		/// The generic type of a generic instance is <c>CLASS</c> or <c>VALUETYPE</c> followed by a token. The CLR
 		/// reads that byte and only checks whether it's <c>CLASS</c> (<c>SigPointer::GetGenericInstType()</c>): any
 		/// other byte followed by a token is a generic value type. If the next byte is such a byte (not
-		/// <c>CLASS</c>, not <c>VALUETYPE</c>), it's read and <c>true</c> is returned.
+		/// <c>CLASS</c>, not <c>VALUETYPE</c>), it's read and <c>true</c> is returned. Custom modifiers before the
+		/// byte are skipped, like the CLR does (<c>SigParser::GetElemType()</c>).
 		/// </summary>
 		bool IsGenericInstTypeKindIgnored() {
-			if (reader.BytesLeft == 0)
-				return false;
-			var kind = (ElementType)reader.ReadByte();
+			ElementType kind;
+			while (true) {
+				if (reader.BytesLeft == 0)
+					return false;
+				kind = (ElementType)reader.ReadByte();
+				if (kind is ElementType.CModReqd or ElementType.CModOpt)
+					reader.TryReadCompressedUInt32(out _);
+				else if (kind == ElementType.CModInternal) {
+					reader.ReadByte();
+					SkipInternalAddress();
+				}
+				else
+					break;
+			}
 			if (kind is ElementType.Class or ElementType.ValueType or ElementType.Internal) {
 				reader.Position--;
 				return false;

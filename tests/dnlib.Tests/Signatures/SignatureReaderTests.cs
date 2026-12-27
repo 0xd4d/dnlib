@@ -108,6 +108,30 @@ namespace dnlib.Tests.Signatures {
 			Assert.Equal("System.Int32", Assert.Single(type.GenericArguments)?.FullName);
 		}
 
+		// The CLR skips modifiers before CLASS or VALUETYPE. dnlib read a generic instance without a generic type and
+		// misread the rest.
+		[Fact]
+		public void ModifiersBeforeTheTypeOfAGenericInstanceAreSkipped() {
+			var type = Assert.IsType<GenericInstSig>(ReadType(GenericInst, CModOpt, structToken, CModReqd, structToken, Class, classToken, 1, I4));
+			Assert.Equal("MyClass", Assert.IsType<ClassSig>(type.GenericType).FullName);
+			Assert.Equal("System.Int32", Assert.Single(type.GenericArguments).FullName);
+
+			type = Assert.IsType<GenericInstSig>(ReadType([GenericInst, CModInternal, 1, .. new byte[IntPtr.Size], ValueType, structToken, 1, I4]));
+			Assert.Equal("MyStruct", Assert.IsType<ValueTypeSig>(type.GenericType).FullName);
+
+			// Any other byte than CLASS is a value type, also after a modifier
+			type = Assert.IsType<GenericInstSig>(ReadType(GenericInst, CModOpt, classToken, Ptr, structToken, 1, I4));
+			Assert.Equal("MyStruct", Assert.IsType<ValueTypeSig>(type.GenericType).FullName);
+
+			// The next parameter is also read
+			var methodSig = Assert.IsType<MethodSig>(ReadSig(DefaultCall, 2, Void, GenericInst, CModOpt, structToken, Class, classToken, 1, I4, String));
+			Assert.Equal("MyClass<System.Int32>", methodSig.Params[0].FullName);
+			Assert.Equal("System.String", methodSig.Params[1].FullName);
+
+			AssertInvalid(ReadType(GenericInst, CModOpt));
+			AssertInvalid(ReadType(GenericInst, CModOpt, structToken));
+		}
+
 		[Fact]
 		public void MultiDimensionalArray() {
 			// int[,] with a size of 3 for the first dimension and lower bounds 0 and -1 (compressed signed: 0x7F)
@@ -244,6 +268,8 @@ namespace dnlib.Tests.Signatures {
 			data.Add("internal modifier", [CModInternal, 1, .. new byte[IntPtr.Size], I4]);
 			// The byte before the generic type's token isn't CLASS or VALUETYPE (the CLR ignores it)
 			data.Add("generic instance of an int", [GenericInst, I4, classToken, 1, I4]);
+			data.Add("generic instance with modifiers", [GenericInst, CModOpt, classToken, CModReqd, classToken, Class, classToken, 1, I4]);
+			data.Add("generic instance with an internal modifier", [GenericInst, CModInternal, 1, .. new byte[IntPtr.Size], Class, classToken, 1, I4]);
 			data.Add("array without dimensions", [Array, I4, 0]);
 			return data;
 		}
