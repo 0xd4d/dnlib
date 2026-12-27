@@ -315,27 +315,45 @@ namespace dnlib.DotNet.DotNetHost {
 					ctx.AppPaths.Add(appDir);
 			}
 
-			// System.Runtime.Loader.UseRidGraph: the graph is in the root framework's deps.json (or the app's if self-contained)
+			// The RID graph is in the root framework's deps.json (or the app's if self-contained). .NET 7 and older always use
+			// it, later versions only if System.Runtime.Loader.UseRidGraph is true.
 			Dictionary<string, List<string>>? ridGraph = null;
 			string? graphRid = null;
-			if (properties.TryGetValue("System.Runtime.Loader.UseRidGraph", out var useRidGraph) &&
-				StringComparer.OrdinalIgnoreCase.Equals(useRidGraph, "true")) {
+			bool alwaysUsesRidGraph = GetRuntimeVersion(ctx, config) is { Major: <= 7 };
+			if (alwaysUsesRidGraph || (properties.TryGetValue("System.Runtime.Loader.UseRidGraph", out var useRidGraph) &&
+				StringComparer.OrdinalIgnoreCase.Equals(useRidGraph, "true"))) {
 				var rootDepsJson = ctx.Frameworks.Count != 0 ? rootFxDepsJson : appDepsJson;
 				ridGraph = rootDepsJson is null ? [] : DepsJson.ReadRidFallbackGraph(rootDepsJson);
 				// The host's get_current_machine_rid(): DOTNET_RUNTIME_ID, else this OS's RID (eg. a Linux distro's),
 				// else (not in the graph) the host's own RID (eg. linux-x64, or a distro's .NET's arch-x64). dnlib: the RID
-				// option is this computer's RID. On other OSes the host uses a versioned RID (eg. win10, osx.13, freebsd.14),
-				// dnlib the portable RID (win, osx, freebsd): the RID graph is a legacy opt-in and versioned RIDs have no
-				// assets since .NET 8. Use the RID option to get a versioned RID.
+				// option is this computer's RID, and an app that was published for another OS is resolved like on that OS.
+				// On Windows both are win10 (also on Windows 11). On other OSes the host uses a versioned RID (eg. osx.13,
+				// freebsd.14), dnlib the portable RID (osx, freebsd): the graph doesn't have the RIDs of new versions and the
+				// host then uses the portable RID too. Use the RID option to get a versioned RID.
 				var arch = ctx.Rid.Architecture.Length == 0 ? HostEnvironment.GetOSArchitecture(settings) : ctx.Rid.Architecture;
-				if (!String2.IsNullOrEmpty(options.RuntimeIdentifier))
-					graphRid = ctx.Rid.Rid;
-				else if (settings.GetEnvironmentVariable("DOTNET_RUNTIME_ID") is string envRid2)
-					graphRid = envRid2;
-				else
-					graphRid = HostEnvironment.GetOSRid(settings) + "-" + arch;
-				if (!ridGraph.ContainsKey(graphRid))
-					graphRid = hostRidOS + "-" + arch;
+				bool isWindows = HostEnvironment.GetOS(settings) == HostOS.Windows;
+				string? envRid2 = null;
+				if (String2.IsNullOrEmpty(options.RuntimeIdentifier))
+					envRid2 = settings.GetEnvironmentVariable("DOTNET_RUNTIME_ID");
+				bool isThisComputer = envRid2 is not null || (String2.IsNullOrEmpty(options.RuntimeIdentifier) && StringComparer.Ordinal.Equals(ctx.Rid.OS, hostRidOS));
+				if (isThisComputer && rootDepsJson is not null) {
+					graphRid = envRid2 ?? (isWindows ? "win10" : HostEnvironment.GetOSRid(settings)) + "-" + arch;
+					// If the graph doesn't have the host's own RID either, only assets with exactly that RID are used
+					if (!ridGraph.ContainsKey(graphRid))
+						graphRid = (isWindows ? "win10" : hostRidOS) + "-" + arch;
+				}
+				else {
+					graphRid = envRid2 ?? ctx.Rid.Rid;
+					if (!ridGraph.ContainsKey(graphRid))
+						graphRid = ctx.Rid.GetHostRids().Find(ridGraph.ContainsKey) ?? hostRidOS + "-" + arch;
+					if (StringComparer.Ordinal.Equals(graphRid, "win-" + arch) && ridGraph.ContainsKey("win10-" + arch))
+						graphRid = "win10-" + arch;
+					// No host has this RID or graph: use the RIDs of a later version
+					if (alwaysUsesRidGraph && !ridGraph.ContainsKey(graphRid)) {
+						graphRid = null;
+						ridGraph = null;
+					}
+				}
 			}
 
 			// The app's deps.json is index 0, then the frameworks. The lowest (root) framework is read as self-contained.
@@ -360,9 +378,13 @@ namespace dnlib.DotNet.DotNetHost {
 		}
 
 		// .NET 10 and older: X.ni.dll (and X.ni.exe) is a native image of X, it's used instead of X.dll (removed in .NET 11).
+		// Unknown: .NET 11 and later.
+		static bool UsesNativeImageNames(DotNetAppContext ctx, RuntimeConfig config) =>
+			GetRuntimeVersion(ctx, config) is { Major: <= 10 };
+
 		// The runtime is the root framework's (the requested version if it's missing) or a self-contained app's
-		// (includedFrameworks). Unknown: .NET 11 and later.
-		static bool UsesNativeImageNames(DotNetAppContext ctx, RuntimeConfig config) {
+		// (includedFrameworks). Null if it's unknown.
+		static FxVersion? GetRuntimeVersion(DotNetAppContext ctx, RuntimeConfig config) {
 			string? version = null;
 			for (int i = ctx.Frameworks.Count - 1; i >= 0 && version is null; i--) {
 				if (StringComparer.Ordinal.Equals(ctx.Frameworks[i].Name, NetCoreApp))
@@ -372,7 +394,7 @@ namespace dnlib.DotNet.DotNetHost {
 				if (version is null && StringComparer.Ordinal.Equals(fx.Name, NetCoreApp))
 					version = fx.VersionString;
 			}
-			return FxVersion.TryParse(version, out var v) && v.Major <= 10;
+			return FxVersion.TryParse(version, out var v) ? v : null;
 		}
 
 		// The host's corehost_init_t: the configProperties of the app and its frameworks, the first one wins (the app,

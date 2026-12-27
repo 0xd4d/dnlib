@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using dnlib.DotNet;
 using Xunit;
 
@@ -126,6 +127,73 @@ namespace dnlib.Tests.Resolving {
 			var props = appValue is null ? "" : $@", ""configProperties"": {{""System.Runtime.Loader.UseRidGraph"": {appValue}}}";
 			var app = WriteRuntimeConfig($@"{{""runtimeOptions"": {{""framework"": {{""name"": {Json(NetCoreApp)}, ""version"": ""8.0.0""}}{props}}}}}");
 			Assert.Contains($"app/runtimes/{(isUsed ? "my-unix" : "unix")}/lib/net8.0/Ports.dll", RelTpa(Create(app)));
+		}
+
+		// .NET 7 and older always use the RID graph (.NET 8 and later only if the app asks for it). Old packages have assets
+		// with versioned RIDs or a distro's RID that only the graph has.
+		// Fixed in this commit: the graph was only used if the app asked for it
+		[Theory]
+		[InlineData("7.0.20", "win-x64", null, "win7")]
+		[InlineData("8.0.1", "win-x64", null, null)]
+		[InlineData("7.0.20", "linux-x64", null, "unix")]
+		[InlineData("7.0.20", null, null, "my-distro")]
+		[InlineData("8.0.1", null, null, "unix")]
+		// An app that was published for another OS is resolved like on that OS
+		[InlineData("7.0.20", null, "win-x64", "win7")]
+		// The graph doesn't have the RID: the RIDs that .NET 8 and later use
+		[InlineData("7.0.20", "osx-x64", null, "unix")]
+		public void TheRidGraphIsAlwaysUsedByOldRuntimes(string runtimeVersion, string? rid, string? targetRid, string? expected) {
+			var dir = Path.Combine(Root, "shared", NetCoreApp, runtimeVersion);
+			Directory.CreateDirectory(dir);
+			File.WriteAllText(Path.Combine(dir, NetCoreApp + ".deps.json"), @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {}}, ""libraries"": {}, ""runtimes"": {
+				""win10-x64"": [""win10"", ""win7-x64"", ""win7"", ""win-x64"", ""win"", ""any""], ""win-x64"": [""win"", ""any""],
+				""my-distro.1-x64"": [""my-distro.1"", ""my-distro"", ""linux-x64"", ""linux"", ""unix"", ""any""], ""linux-x64"": [""linux"", ""unix"", ""any""]}}");
+			WriteAppDeps(@"""Ports/7.0.0"": { ""runtime"": { ""lib/net7.0/Ports.dll"": {} }, ""runtimeTargets"": {
+				""runtimes/win7/lib/net7.0/Ports.dll"": { ""rid"": ""win7"", ""assetType"": ""runtime"" },
+				""runtimes/my-distro/lib/net7.0/Ports.dll"": { ""rid"": ""my-distro"", ""assetType"": ""runtime"" },
+				""runtimes/unix/lib/net7.0/Ports.dll"": { ""rid"": ""unix"", ""assetType"": ""runtime"" } } }",
+				@"""Ports/7.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }",
+				target: ".NETCoreApp,Version=v7.0" + (targetRid is null ? "" : "/" + targetRid));
+			var osReleaseFile = Path.Combine(temp.Path, "os-release");
+			File.WriteAllText(osReleaseFile, "ID=my-distro\nVERSION_ID=1");
+			var options = Options(rid);
+			options.TestHooks = new dnlib.DotNet.DotNetHost.HostTestHooks { OS = dnlib.DotNet.DotNetHost.HostOS.Linux, OSArchitecture = "x64", OSReleaseFile = osReleaseFile };
+			var r = Create(WriteFrameworkDependentApp(runtimeVersion), options);
+			Assert.Equal(NetCoreApp + " " + runtimeVersion, Fx(r));
+			Assert.Equal(expected is null ? "app/Ports.dll" : $"app/runtimes/{expected}/lib/net7.0/Ports.dll",
+				Assert.Single(RelTpa(r), a => a.EndsWith("/Ports.dll", StringComparison.Ordinal)));
+		}
+
+		// If the graph doesn't have this computer's RID and the RID that's built into the host (always win10 on Windows), the
+		// host only uses assets with exactly the latter
+		[Theory]
+		[InlineData("7.0.20", @"""win10-x64"": [""win7"", ""win""], ""win-x64"": [""win""]", null, "win7")]
+		[InlineData("7.0.20", @"""win-x64"": [""win""]", null, "win10-x64")]
+		[InlineData("7.0.20", "", null, "win10-x64")]
+		[InlineData("7.0.20", @"""win10-x64"": [""win7"", ""win""], ""win-x64"": [""win""]", "win-x64", "win")]
+		[InlineData("7.0.20", @"""win10-x64"": [""win7"", ""win""], ""win-x64"": [""win""]", "unknown", "win7")]
+		[InlineData("8.0.1", "", null, "win")]
+		public void OnlyTheRidOfTheHostIsUsedIfTheRidGraphDoesNotHaveIt(string runtimeVersion, string graph, string? envRid, string expected) {
+			var dir = Path.Combine(Root, "shared", NetCoreApp, runtimeVersion);
+			Directory.CreateDirectory(dir);
+			File.WriteAllText(Path.Combine(dir, NetCoreApp + ".deps.json"), @"{""runtimeTarget"": ""t"", ""targets"": {""t"": {}}, ""libraries"": {}, ""runtimes"": {" + graph + "}}");
+			WriteAppDeps(@"""Ports/7.0.0"": { ""runtimeTargets"": {
+				""runtimes/win10-x64/lib/net7.0/Exact.dll"": { ""rid"": ""win10-x64"", ""assetType"": ""runtime"" } } },
+				""Ports2/7.0.0"": { ""runtimeTargets"": {
+				""runtimes/win7/lib/net7.0/Ports.dll"": { ""rid"": ""win7"", ""assetType"": ""runtime"" },
+				""runtimes/win/lib/net7.0/Ports.dll"": { ""rid"": ""win"", ""assetType"": ""runtime"" } } }",
+				@"""Ports/7.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }, ""Ports2/7.0.0"": { ""type"": ""package"", ""serviceable"": true, ""sha512"": """" }");
+			var options = new DotNetAssemblyResolverOptions {
+				DotNetRoot = Root,
+				EnvironmentVariables = name => name == "DOTNET_RUNTIME_ID" ? envRid : null,
+				TestHooks = new dnlib.DotNet.DotNetHost.HostTestHooks { OS = dnlib.DotNet.DotNetHost.HostOS.Windows, OSArchitecture = "x64" },
+			};
+			var tpa = RelTpa(Create(WriteFrameworkDependentApp(runtimeVersion), options)).Where(a => a.StartsWith("app/runtimes/", StringComparison.Ordinal)).ToArray();
+			Assert.Equal(expected == "win10-x64", !tpa.Any(a => a.EndsWith("/Ports.dll", StringComparison.Ordinal)));
+			if (expected == "win10-x64")
+				Assert.Equal(new[] { "app/runtimes/win10-x64/lib/net7.0/Exact.dll" }, tpa);
+			else
+				Assert.Contains($"app/runtimes/{expected}/lib/net7.0/Ports.dll", tpa);
 		}
 
 		// The RID option is the computer the app runs on: this computer's DOTNET_RUNTIME_ID isn't used
