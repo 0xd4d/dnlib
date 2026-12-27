@@ -470,11 +470,12 @@ namespace dnlib.DotNet.Writer {
 
 		MDStreamFlags GetMDStreamFlags() {
 			var flags = MDStreamFlags.None;
-			if (BigStrings)
+			// The CLR ignores the flags if there's a #JTD heap, but System.Reflection.Metadata only ignores the row counts
+			if (BigStrings || ForceBigColumns)
 				flags |= MDStreamFlags.BigStrings;
-			if (BigGuid)
+			if (BigGuid || ForceBigColumns)
 				flags |= MDStreamFlags.BigGUID;
-			if (BigBlob)
+			if (BigBlob || ForceBigColumns)
 				flags |= MDStreamFlags.BigBlob;
 			if (options.ExtraData.HasValue)
 				flags |= MDStreamFlags.ExtraData;

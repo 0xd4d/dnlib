@@ -212,5 +212,34 @@ namespace dnlib.Tests.Writer {
 			}
 			public bool IgnoresEvent(LoggerEvent loggerEvent) => loggerEvent > LoggerEvent.Warning;
 		}
+
+		// The size flags of the heaps weren't set, and System.Reflection.Metadata read 2-byte columns
+		[Theory, InlineData(false), InlineData(true)]
+		public void BigColumnsCanBeReadByOtherReaders(bool uncompressed) {
+			using var module = ModuleDefMD.Load(CompiledImage);
+			var written = Write(module, options => {
+				options.MetadataOptions.TablesHeapOptions.ForceBigColumns = true;
+				options.MetadataOptions.TablesHeapOptions.UseENC = uncompressed;
+				options.MetadataOptions.CustomHeaps.Add(new CustomHeap("#JTD", []));
+			});
+
+			using (var writtenModule = ModuleDefMD.Load(written)) {
+				const MDStreamFlags sizeFlags = MDStreamFlags.BigStrings | MDStreamFlags.BigGUID | MDStreamFlags.BigBlob;
+				Assert.Equal(sizeFlags, writtenModule.TablesStream.Flags & sizeFlags);
+			}
+			// The CLR ignores the #JTD heap if the tables heap is #~, and only .NET's Mono knows it (it's for hot reload deltas)
+			if (!uncompressed)
+				return;
+			using (var peReader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(written))) {
+				var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(peReader);
+				Assert.Equal(module.Types.Select(a => a.Name.String), reader.TypeDefinitions.Select(a => reader.GetString(reader.GetTypeDefinition(a).Name)));
+			}
+			using (var writtenModule = ModuleDefMD.Load(written))
+				ModuleComparer.AssertEqual(module, writtenModule);
+			if (!TestRuntime.IsMono) {
+				using var loaded = new LoadedAssembly(written);
+				Assert.Equal("text", loaded.Assembly.GetType("C")!.GetMethod("M")!.Invoke(null, null));
+			}
+		}
 	}
 }

@@ -56,6 +56,14 @@ public static class Marker {
 		// The metadata of the file without the padding stream
 		static MetadataBlock CreateBlock() => new MetadataBlock(baseImage).RemoveStream("#Pad");
 
+		// All columns that can have 2 or 4 bytes have 4 bytes, but the header says that the heaps are small (the writer doesn't):
+		// a reader only knows it if there's a #JTD stream
+		static MetadataBlock CreateBlockWithBigColumns() {
+			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
+			block.GetStream("#-").Data[6] &= unchecked((byte)~7);
+			return block;
+		}
+
 		static void Replace(byte[] data, byte[] oldBytes, byte[] newBytes) {
 			Assert.Equal(oldBytes.Length, newBytes.Length);
 			int count = 0;
@@ -540,7 +548,7 @@ public static class Marker {
 		[InlineData("#~", "#JTD", "????", "rejected")]
 		[InlineData("#~", "", "????", "rejected")]
 		public void TablesWithBigColumnsNeedAJtdStream(string tablesName, string otherStreams, string expectedDnlib, string expectedRuntime) {
-			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
+			var block = CreateBlockWithBigColumns();
 			Assert.Equal("#-", block.Streams.Single(a => a.Name is "#-" or "#~").Name);
 			block.GetStream("#-").Name = tablesName;
 			foreach (var name in otherStreams.Split([' '], StringSplitOptions.RemoveEmptyEntries))
@@ -556,7 +564,7 @@ public static class Marker {
 		[InlineData("#-", "#JTD")]
 		[InlineData("#~", "#Schema #JTD")]
 		public void TablesWithBigColumnsCanEndAfterTheTablesStream(string tablesName, string otherStreams) {
-			var block = new MetadataBlock(CreateBaseImage(Source, bigColumns: true)).RemoveStream("#Pad");
+			var block = CreateBlockWithBigColumns();
 			var tables = block.GetStream("#-");
 			tables.Name = tablesName;
 			tables.SizeInHeader = (uint)CreateBlock().GetStream("#~").Data.Length;

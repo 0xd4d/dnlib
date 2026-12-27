@@ -72,7 +72,7 @@ namespace dnlib.Tests.Reading {
 			using (var original = ModuleDefMD.Load(ValidImage))
 			using (var module = ModuleDefMD.Load(image)) {
 				Assert.False(module.Metadata.IsCompressed);
-				Assert.False(module.TablesStream.HasBigBlob);
+				Assert.True(module.TablesStream.HasBigBlob);
 				foreach (var column in module.TablesStream.MethodTable.TableInfo.Columns)
 					Assert.True(column.Size == 4 || column.ColumnSize == ColumnSize.UInt16, column.Name);
 				// A row is bigger: RVA (4), ImplFlags (2), Flags (2), Name, Signature, ParamList
@@ -107,7 +107,11 @@ namespace dnlib.Tests.Reading {
 		// bits if the heap is small. Mono uses all bits.
 		[Fact]
 		public void HighBitsOfABlobOffsetAreIgnoredIfThereIsAJtdStream() {
-			var patcher = new MetadataPatcher(CreateImageWithJtdStream());
+			var jtdImage = CreateImageWithJtdStream();
+			// The CLR only does this if the BigBlob flag isn't set. The writer sets it.
+			using (var module = ModuleDefMD.Load(jtdImage))
+				jtdImage[(int)module.TablesStream.StartOffset + 6] &= unchecked((byte)~MDStreamFlags.BigBlob);
+			var patcher = new MetadataPatcher(jtdImage);
 			uint rid = patcher.FindRow(Table.Method, "Name", "Main");
 			uint signatureOffset = patcher.GetCell(Table.Method, rid, "Signature");
 			Assert.InRange(signatureOffset, 1U, 0xFFFFU);
